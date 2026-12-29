@@ -1,3 +1,5 @@
+import { shownIngredientName } from "./ingredientCase";
+
 // The supplement names every app has from the start: a scanned facts panel is read by them (`scan/factsPanel.ts`),
 // and the medication form's ingredient boxes suggest from them. Each is one substance, spelled as it is shown. The
 // long list (`supplementNames.txt`, the web's `drugNames.ts`) adds to them once it is here.
@@ -58,6 +60,6 @@ export const COMMON_SUPPLEMENTS = supplementList();
 export const smallName = (name: string) =>
   /^\p{Lu}\p{Ll}/u.test(name) ? name.charAt(0).toLowerCase() + name.slice(1) : name;
 
-/** How an ingredient line writes a listed name, scanned or suggested alike: a supplement as its list does, a medicine small. */
+/** How an ingredient line writes a listed name, scanned or suggested alike: a supplement as its list does, a medicine with a capital first. */
 export const ingredientName = (name: string, find: FindSupplement = findCommon) =>
-  find(name) ?? smallName(name);
+  find(name) ?? shownIngredientName(name);

@@ -32,6 +32,7 @@ export function IngredientFields({
   onChange,
   box,
   hadLines,
+  untouched,
   medicationName,
   type: chosen,
 }: {
@@ -41,6 +42,8 @@ export function IngredientFields({
   box: ReactNode;
   /** The medication was saved with lines: with all of them removed, the form still says so to the save. */
   hadLines: boolean;
+  /** A saved medication's lines, as the form opened with them: the save leaves them out. */
+  untouched: boolean;
   /** The name as it stands in the form now. */
   medicationName: () => string;
   /** The type chosen in the form, null for none. */
@@ -182,6 +185,7 @@ export function IngredientFields({
         })}
       </ul>
       {add}
+      {untouched && <input type="hidden" name={FIELD.ingredientsUntouched} value="1" />}
       <Field label={t("ingredients.per")} kind="input">
         {(control) => (
           <input

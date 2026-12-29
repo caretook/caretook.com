@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { shownIngredientName } from "./ingredientCase";
 import { ingredientName, SUPPLEMENT_NAMES, supplementFinder } from "./supplementNames";
 
 describe("supplementFinder", () => {
@@ -22,9 +23,16 @@ describe("supplementFinder", () => {
 });
 
 describe("ingredientName", () => {
-  it("spells a supplement as the list it is given does, and a medicine small", () => {
+  it("spells a supplement as the list it is given does, and a medicine with a capital first", () => {
     expect(ingredientName("magnesium")).toBe("Magnesium");
-    expect(ingredientName("Examplol")).toBe("examplol");
-    expect(ingredientName("examplol", supplementFinder([...SUPPLEMENT_NAMES, "Examplol"]))).toBe("Examplol");
+    expect(ingredientName("examplol")).toBe("Examplol");
+    expect(ingredientName("examplol", supplementFinder([...SUPPLEMENT_NAMES, "ExamplOL"]))).toBe("ExamplOL");
   });
+});
+
+it("shows a name with a capital first, the rest and a chemist's prefix as stored", () => {
+  expect(shownIngredientName("north American coral snake")).toBe("North American coral snake");
+  expect(shownIngredientName("ácido fólico")).toBe("Ácido fólico");
+  for (const own of ["DHA", "dl-alpha tocopherol", "n-acetyl cysteine", "pH", ""])
+    expect(shownIngredientName(own), own).toBe(own);
 });

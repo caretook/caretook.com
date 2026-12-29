@@ -96,7 +96,7 @@ describe("doseChoicesQuery", () => {
     ).toEqual([
       { id: "m1", name: "Metformin", strength: "500 mg", dose: "1 tablet", type: "otc" },
       { id: "m2", name: "Iron", strength: null, dose: null, type: null },
-      { id: "m3", name: "Daytime Cold", strength: "acetaminophen 325 mg", dose: "30 mL", type: "otc" },
+      { id: "m3", name: "Daytime Cold", strength: "Acetaminophen 325 mg", dose: "30 mL", type: "otc" },
     ]);
   });
 });

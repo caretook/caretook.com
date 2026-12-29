@@ -628,8 +628,8 @@ describe("ingredients", () => {
     await open(LIST);
     await openAddSheet();
     const each = [
-      ["hydrocodone", "5 mg"],
-      ["acetaminophen", "325 mg"],
+      ["Hydrocodone", "5 mg"],
+      ["Acetaminophen", "325 mg"],
     ];
     const pick = async () => {
       await userEvent.fill(await found(() => field("name")), "vicodin");
@@ -639,8 +639,8 @@ describe("ingredients", () => {
     await pick();
     await expect.poll(lines).toEqual(each);
 
-    await userEvent.click(await removeButton("hydrocodone"));
-    await userEvent.click(await removeButton("acetaminophen"));
+    await userEvent.click(await removeButton("Hydrocodone"));
+    await userEvent.click(await removeButton("Acetaminophen"));
     await expect.poll(() => field("strength")?.value).toBe("");
     await pick();
     await expect.poll(lines).toEqual(each.map(([name]) => [name, ""]));
@@ -655,13 +655,13 @@ describe("ingredients", () => {
     await userEvent.click(await addButton());
     await userEvent.fill(await line("ingredientName", 0), "acetamin");
     expect(suggestion("Acetaminophen (Tylenol)")).toBeFalsy();
-    await userEvent.click(await found(() => suggestion("acetaminophen")));
+    await userEvent.click(await found(() => suggestion("Acetaminophen")));
     await userEvent.click(await addButton());
     await userEvent.fill(await line("ingredientName", 1), "magnes");
     await userEvent.click(await found(() => suggestion("Magnesium")));
     await userEvent.click(await addButton());
     await userEvent.fill(await line("ingredientName", 2), "Madeupine");
-    await expect.poll(() => all("ingredientName")).toEqual(["acetaminophen", "Magnesium", "Madeupine"]);
+    await expect.poll(() => all("ingredientName")).toEqual(["Acetaminophen", "Magnesium", "Madeupine"]);
     expect(field("name")?.value).toBe("");
   });
 
@@ -741,10 +741,10 @@ describe("the type", () => {
     await userEvent.click(
       await found(() => FORM()?.querySelector<HTMLElement>("[data-add-ingredient]") ?? null),
     );
-    await suggests("ingredientName", "l", "Lutein", "lisinopril");
+    await suggests("ingredientName", "l", "Lutein", "Lisinopril");
     expect(field("name")?.value).toBe("Lisinopril");
     await userEvent.click(await found(() => FORM()?.querySelector<HTMLElement>("[data-clear-type]") ?? null));
-    await suggests("ingredientName", "lis", "lisinopril", "Lutein");
+    await suggests("ingredientName", "lis", "Lisinopril", "Lutein");
   });
 
   test("an old one with no type starts on none; a chosen type can be cleared again; the type writes no change entry; with an Rx number it opens on Essentials with Refills marked; an as-needed one shows its maximum and least hours, and a save keeps them", async () => {

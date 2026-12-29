@@ -231,7 +231,7 @@ describe("the ingredients", () => {
     const lines = Array.from({ length: 20 }, (_, i) => ({ name: `vitamin ${i + 1}`, strength: "2 mg" }));
     await openWith(fx.medication({ name: "Daily Multi", ingredients: { per: "2 gummies", lines } }));
     expect(plain(document.querySelector("main h1"))).toBe("Daily Multi");
-    expect(within()).toEqual([1, 2, 3, 4].map((n) => `vitamin ${n} 2 mg`));
+    expect(within()).toEqual([1, 2, 3, 4].map((n) => `Vitamin ${n} 2 mg`));
     expect(plain(document.querySelector("main [data-ingredients-per]"))).toBe("Amounts per 2 gummies");
     await userEvent.click(page.getByRole("button", { name: "Show all 20" }));
     await expect.poll(() => within().length).toBe(20);
@@ -251,7 +251,7 @@ describe("the ingredients", () => {
       }),
     );
     expect(plain(document.querySelector("main h1"))).toBe("Hydrocodone-acetaminophen 5-325 mg");
-    expect(within()).toEqual(["hydrocodone 5 mg", "acetaminophen 325 mg"]);
+    expect(within()).toEqual(["Hydrocodone 5 mg", "Acetaminophen 325 mg"]);
   });
 
   test("no section for a plain medication: its title says it", async () => {

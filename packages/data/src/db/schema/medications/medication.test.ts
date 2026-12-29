@@ -570,7 +570,7 @@ describe("medicationChange", () => {
             .concat({ name: "acetaminophen", strength: acetaminophen }),
         },
       });
-    const said = (strength: string) => `a 1 mg, b 1 mg, c 1 mg, d 1 mg, acetaminophen ${strength}`;
+    const said = (strength: string) => `A 1 mg, B 1 mg, C 1 mg, D 1 mg, Acetaminophen ${strength}`;
     expect(medicationChange(cold("325 mg"), cold("500 mg"))).toEqual({
       change: "changed",
       fields: ["strength"],
