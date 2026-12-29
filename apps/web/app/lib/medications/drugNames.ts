@@ -1,6 +1,6 @@
 import type { DrugNames } from "@caretook/data/domain";
 
-import { drugNames } from "@caretook/data/domain";
+import { drugNames, ingredientName, SUPPLEMENT_NAMES } from "@caretook/data/domain";
 import { useSyncExternalStore } from "react";
 import { errorKind } from "~/lib/scan/errorKind";
 import url from "./data/drugNames.txt?url";
@@ -13,16 +13,30 @@ import { MEDICATION_NAMES, MEDICATION_SHORT_NAMES } from "./medicationNameList";
 export type MedicationNameLists = {
   /** To suggest from: the short list, then the long one's names it doesn't have. */
   suggested: readonly string[];
+  /** To suggest as an ingredient: single substances, never a brand or a combination. */
+  ingredients: readonly string[];
   /** To match a printed name with. */
   names: DrugNames;
 };
+
+/** More than one substance, though no hyphen or mark says so. */
+const MIXED = new Set(["Calcium with vitamin D", "Multivitamin", "Vitamin B complex"]);
+const generic = (entry: string) => entry.replace(/\s*\(.*$/, "");
+
+/** The supplements ("Magnesium" before "magnesium oxide"), the short list's substances, then the long list's. */
+function ingredientNames(substances: readonly string[]): string[] {
+  const short = MEDICATION_NAMES.map(generic).filter((name) => !name.includes("-"));
+  const medicines = [...short, ...substances.map(generic)].filter((name) => !MIXED.has(name));
+  return [...new Set([...SUPPLEMENT_NAMES, ...medicines.map(ingredientName)])];
+}
 
 /**
  * Both lists as one, the short list's entries (with their brands) first. The long list's entries hold their
  * brands too ("Desvenlafaxine (Khedezla, Pristiq)"): to match with, each brand is its generic's, so a scan tells
  * that two rows are one medicine. To suggest, each of its names is a line of its own, as before.
+ * `substances`: the long list's entries that are one substance (`listedSubstances`).
  */
-export function nameLists(long: readonly string[]): MedicationNameLists {
+export function nameLists(long: readonly string[], substances: readonly string[] = []): MedicationNameLists {
   const short = drugNames(MEDICATION_NAMES);
   const known = new Set(short.all.map((one) => one.folded));
   // The short names are matched with and never suggested.
@@ -32,11 +46,14 @@ export function nameLists(long: readonly string[]): MedicationNameLists {
   const turned = (one: { folded: string; name: string }) =>
     longNames.generic.get(one.folded) === one.name && names.generic.get(one.folded) !== one.name;
   const more = longNames.all.flatMap((one) => (known.has(one.folded) || turned(one) ? [] : [one.name]));
-  return { suggested: [...MEDICATION_NAMES, ...more], names };
+  return { suggested: [...MEDICATION_NAMES, ...more], ingredients: ingredientNames(substances), names };
 }
 
-/** The file's names: a line each, under a line that says where they're from. */
-export const listedNames = (file: string) => file.split("\n").filter((line) => line && !line.startsWith("#"));
+const linesOf = (file: string) => file.split("\n").filter((line) => line && !line.startsWith("#"));
+/** The file's names: a line each, under lines that say where they're from. */
+export const listedNames = (file: string) => linesOf(file).map((line) => line.replace(/\*$/, ""));
+/** Those of one substance: the file marks a brand alone and a combination with a * at the end. */
+export const listedSubstances = (file: string) => linesOf(file).filter((line) => !line.endsWith("*"));
 
 let lists: MedicationNameLists | undefined;
 /** `lists` holds the long list. */
@@ -69,7 +86,8 @@ export function loadDrugNames(): Promise<void> {
     .then(() => fetch(url))
     .then(async (answer) => {
       if (!answer.ok) throw new Error(`The medicine names answered ${answer.status}`);
-      lists = nameLists(listedNames(await answer.text()));
+      const file = await answer.text();
+      lists = nameLists(listedNames(file), listedSubstances(file));
       long = true;
     })
     .catch((error: unknown) => {
