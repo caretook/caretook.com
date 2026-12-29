@@ -277,6 +277,7 @@ export function medicationTarget({
         links: ["prescriberName", "pharmacyName"],
         filled: ["form", "quantity", "refillsLeft", "rxNumber", "lastFilledOn"],
         safe: [],
+        lists: { listed: (line) => listedName(line, matchName), near: mended },
         signs: ["rxNumber", "refillsLeft", "lastFilledOn", "prescriberName"],
         look(text, reading) {
           const { nameRead: _, ...from } = rowsOf(text, reading.values);
@@ -296,7 +297,7 @@ export function medicationTarget({
           return {
             reading: { ...reading, values },
             from,
-            big: bigLines(text.lines, (line) => listedName(line, matchName), mended),
+            big: bigLines(text.lines),
             ...(heading && { panel: heading.toLowerCase() as TurnPart["kind"] }),
             ...(parts.length && { parts }),
             ...(serving && { serving }),

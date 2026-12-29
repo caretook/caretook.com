@@ -644,7 +644,7 @@ describe("Scan label", () => {
     await expect.poll(() => (capture.turn(at % 16 < 8 ? box : front, at++), scanCue())).toBe("enough");
     await userEvent.click(page.getByRole("button", { name: "Done" }));
     await found(() => document.querySelector("[data-scan-more]"));
-    expect(value("name")?.textContent).toBe("Example Head Relief");
+    await expect.poll(() => value("name")?.textContent).toBe("Example Head Relief");
     expect(document.querySelector("[data-scan-under]")?.textContent).toContain(
       "aspirin 500 mg, caffeine 65 mg",
     );

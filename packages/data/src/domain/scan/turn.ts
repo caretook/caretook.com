@@ -2,7 +2,7 @@ import type { MedicationIngredients } from "../../db/schema/medications/medicati
 import type { Reading } from "./target";
 
 import { type CountedPart, hasNew, joinedParts, panelIngredients, supplementMeant } from "./factsPanel";
-import { type BigLines, frontName, type FrontSeen, NO_FRONT, seenFront } from "./frontName";
+import { type BigLines, type FrontLists, frontName, type FrontSeen, NO_FRONT, seenFront } from "./frontName";
 import { lettersApart } from "./gatherLines";
 import { scanTokens } from "./scanText";
 
@@ -21,6 +21,8 @@ export type TurnSpec<Key extends string = string> = {
   safe: readonly Key[];
   /** The fields a product with a facts panel never prints (a prescription's number): the scan looks for none of them. */
   signs: readonly Key[];
+  /** The lists a box's front is read by. With none, no name is looked for there. */
+  lists?: FrontLists;
 };
 
 /** One row of a facts panel: an ingredient and how much of it. */
@@ -79,6 +81,8 @@ export type TurnState<Key extends string = string> = {
   servings: Readonly<Record<string, number>>;
   /** The biggest words of every view, over every turn: they name a product once a facts panel is seen. */
   front: FrontSeen;
+  /** Those of the views before a panel was seen, looked up in no list: most are a bottle's, which has no such name. */
+  views: readonly BigLines[];
   /**
    * After "Keep scanning" (`turnAgain`): what the turns before it read. The new turn runs its own time, and what is
    * said is of all their looks. `stood`: the vital values that were sure as the person went on, which stay sure.
@@ -101,6 +105,7 @@ export const NOT_TURNED: TurnState<never> = {
   parts: {},
   servings: {},
   front: NO_FRONT,
+  views: [],
 };
 
 /** Looks that make a value sure where they read it with no doubt, and looks that do whatever they doubted. */
@@ -374,9 +379,14 @@ export function turnStep<Key extends string>(
     ...(look?.serving && {
       servings: { ...was.servings, [look.serving]: (was.servings[look.serving] ?? 0) + 1 },
     }),
-    ...(look?.big && { front: seenFront(was.front, look.big) }),
+    ...(look?.big && { views: [...was.views, look.big] }),
     ...(look && { counts: counted(spec, was, look), looks: was.looks + 1 }),
   };
+  const { lists } = spec;
+  if (state.panel && lists && state.views.length) {
+    state.front = state.views.reduce((front, view) => seenFront(front, view, lists), state.front);
+    state.views = [];
+  }
   const sums = { ...whole(spec, state) };
   const joined = joinedParts(state.parts);
   // A joined name grows with each ingredient: none of its forms is the first.
@@ -436,6 +446,7 @@ export function turnAgain<Key extends string>(spec: TurnSpec<Key>, was: TurnStat
     parts: was.parts,
     servings: was.servings,
     front: was.front,
+    views: was.views,
     past: { counts: sums.counts, first: sums.first, stood },
   };
 }

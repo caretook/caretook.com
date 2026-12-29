@@ -19,6 +19,10 @@ const SPEC: TurnSpec<"name" | "strength"> = {
   filled: [],
   safe: [],
   signs: [],
+  lists: {
+    listed: (line) => listedName(line, matchName),
+    near: (word) => nearListed(word, (text) => nearDrug(text, LISTED)),
+  },
 };
 type State = TurnState<"name" | "strength">;
 const part = (name: string, amount: string, kind: TurnPart["kind"] = "supplement") => ({
@@ -50,11 +54,7 @@ const scan = () => {
               unsure: [],
             },
             ...(more.panel && { panel: more.panel }),
-            big: bigLines(
-              lines,
-              (line) => listedName(line, matchName),
-              (word) => nearListed(word, (text) => nearDrug(text, LISTED)),
-            ),
+            big: bigLines(lines),
             ...(parts.length && { panel: parts[0]!.kind, parts }),
           },
         });
@@ -134,30 +134,84 @@ describe("a box's name", () => {
     // The panel says all of a name cut on the front.
     expect(named(["xamplol", 10])).toBe("Examplol");
     expect(named(["Examplol", 10], ["Glow", 9])).toBe("Examplol Glow");
+    const hyphened = scan();
+    hyphened.see(5, view(["Glow", 10], ["L-Theanine", 9]));
+    hyphened.see(3, PANEL, [part("L-Theanine", "11 mg")]);
+    expect(hyphened.read().reading.values.name).toBe("Glow L-Theanine");
   });
 
-  it("has a misread word as the lists do where a view read it so, and else the word as printed", () => {
-    const named = (...texts: string[]) => {
-      const box = scan();
-      for (const text of texts) box.see(1, view([text, 10]));
-      box.see(3, PANEL, [ZINC, IRON]);
-      return box.read().reading.values.name;
-    };
-    expect(named("Exampiol Glow", "Exampiol Glow", "Examplol Glow")).toBe("Examplol Glow");
-    // A word of its own, two letters off a medicine, read well or now and then badly.
-    expect(named("Examples Glow", "Examples Glow", "Examples Glow")).toBe("Examples Glow");
-    expect(named("Examples Glow", "Examples Glow", "Example5 Glow")).toBe("Examples Glow");
-    expect(named("Zimc Calm", "Zimc Calm", "Zinc Calm")).toBe("Zinc Calm");
-    expect(named("Aspiran Glow", "Aspiran Glow", "Aspiran Glow")).toBe("Aspiran Glow");
-    expect(named("BRANDEXAPE", "BRANDEXAPE", "BRANDEXAPE")).toBe("Brandexa PE");
-    expect(named("Calm L-Theanine", "Calm L-Theanine", "Calm L-Theanine")).toBe("Calm L-Theanine");
-  });
-
-  it("has both of two listed names a letter or two apart, and no amount", () => {
+  /** What a box is called whose front was read so, a text or a view of rows each time, and whether that is asked about. */
+  const called = (views: readonly (string | [string, number][])[], parts = [ZINC, IRON]) => {
     const box = scan();
-    box.see(5, view(["Vitamin D3 50 mcg", 10], ["Vitamin K2", 10]));
-    box.see(3, PANEL, [ZINC, IRON]);
-    expect(box.read().reading.values.name).toBe("Vitamin D3 Vitamin K2");
+    for (const one of views)
+      box.see(1, view(...(typeof one === "string" ? [[one, 10] as [string, number]] : one)));
+    box.see(3, PANEL, parts);
+    const { values, doubt } = box.read().reading;
+    return [values.name, doubt?.includes("name") ?? false];
+  };
+  const times = <T>(n: number, one: T) => Array.from({ length: n }, () => one);
+
+  it("has a misread word as the lists do: by the look of its letters, a view that read it well, or its panel", () => {
+    expect(called(times(5, "Exampiol Glow"))).toEqual(["Examplol Glow", false]);
+    expect(called([...times(4, "Zimc Calm"), "Zlnc Calm"])).toEqual(["Zinc Calm", false]);
+    expect(called([...times(4, "Aspiran Glow"), "Aspirin Glow"])).toEqual(["Aspirin Glow", false]);
+    expect(called(times(5, "Aspiran Glow"), [part("Aspirin", "20 mg", "drug")])).toEqual([
+      "Aspirin Glow",
+      false,
+    ]);
+    expect(called(times(5, "BRANDEXAPE"))).toEqual(["Brandexa PE", false]);
+    expect(called(times(5, "Calm L-Theanine"))).toEqual(["Calm L-Theanine", false]);
+  });
+
+  it("keeps an ordinary word that is a letter or two off a medicine, asked about where its views don't agree", () => {
+    expect(called(times(5, "Examples Glow"))).toEqual(["Examples Glow", false]);
+    expect(called([...times(4, "Examples Glow"), ...times(2, "Exampleo Glow")])).toEqual([
+      "Examples Glow",
+      true,
+    ]);
+  });
+
+  it("has two lines of one view as two, however near, and two readings of one line as one", () => {
+    const both = (a: string, b: string) =>
+      times(5, [
+        [a, 10],
+        [b, 10],
+      ] as [string, number][]);
+    expect(called(both("Vitamin D3", "Vitamin K2"))).toEqual(["Vitamin D3 Vitamin K2", false]);
+    expect(called(both("Glow Day", "Glow Dax"))).toEqual(["Glow Day Glow Dax", false]);
+    expect(called(both("Ironwood", "Iron"))).toEqual(["Ironwood Iron", false]);
+    // One print on two faces, misread on one.
+    expect(called(both("GLOW 5", "CLOW S"))[0]).toBe("GLOW 5");
+    expect(called([...times(5, "Vitamin C"), ...times(3, "Vitamin E")])).toEqual(["Vitamin C", true]);
+    expect(called([...times(5, "Ironwood"), ...times(3, "Ironwoo")])).toEqual(["Ironwood", false]);
+  });
+
+  it("leaves out how much is in it, and nothing else", () => {
+    const cases = {
+      "Glow Cream 1%": "Glow Cream",
+      "Glow D3 50 µg": "Glow D3",
+      "Glow Syrup 100 mg/5 mL": "Glow Syrup",
+      "Glow (500 mg/65 mg)": "Glow",
+      "100% Glow": "100% Glow",
+      "Glow 7-QZX": "Glow 7-QZX",
+      "Glow 50+": "Glow 50+",
+      Act: "Act",
+    };
+    for (const [front, name] of Object.entries(cases)) expect(called(times(5, front))[0]).toBe(name);
+  });
+
+  it("is looked up in the lists only once a facts panel was seen", () => {
+    let asked = 0;
+    const lists = { listed: () => (asked++, null), near: () => (asked++, null) };
+    let state: State = NOT_TURNED;
+    const see = (panel?: "drug") => {
+      const look = { reading: { values: {}, unsure: [] }, big: bigLines(FRONT), ...(panel && { panel }) };
+      state = turnStep({ ...SPEC, lists }, state, { at: state.looks * 200, words: 9, look });
+    };
+    for (let i = 0; i < 9; i++) see();
+    expect(asked).toBe(0);
+    see("drug");
+    expect(asked).toBeGreaterThan(0);
   });
 
   it("is, with no look at the front, a listed name beside the panel, never an ingredient's nor other words", () => {
