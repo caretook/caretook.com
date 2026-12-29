@@ -125,6 +125,9 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
                 }
                 #endif
             } else if self.lit == nil, !self.wantsLight {
+                // Decided (B-4681): a light that is on stays on through Start over and "Done, scan another" in mid-scan.
+                // With it on nobody can tell how dark it is, and putting it out to look would blink and hold back every
+                // next bottle. One a scan's end put out is weighed anew here.
                 // One wanted already is on its way back to another camera of this scan (`relight`): never weighed anew.
                 self.wantsLight = !ifDark
                 self.onlyIfDark = ifDark

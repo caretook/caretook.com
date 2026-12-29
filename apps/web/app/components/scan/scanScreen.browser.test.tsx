@@ -624,6 +624,29 @@ describe("the cue to turn it on", () => {
     expect(ticked()).toHaveLength(2);
   });
 
+  // Decided (B-4681): with the light on nobody can tell how dark it is, so only a scan's end has it weighed anew.
+  test("Start over in mid-scan leaves the light on; after the scan's end it is weighed anew", async () => {
+    await open("ios", NEEDS);
+    await expect.poll(lightOn).toBe(true);
+    capture.dark = false;
+    capture.show(NUMBER_ONLY);
+    await expect.poll(() => ticked().length).toBe(1);
+    capture.show();
+    await button("Start over").click();
+    await expect.poll(ticked).toEqual([]);
+    // It reads again: the light was settled before that.
+    capture.show(NUMBER_ONLY);
+    await expect.poll(() => ticked().length).toBe(1);
+    expect([capture.light, lightOn()]).toEqual([true, true]);
+    capture.show(LABEL);
+    await expect.poll(() => capture.held).toBe(true);
+    capture.show();
+    await button("Start over").click();
+    capture.show(NUMBER_ONLY);
+    await expect.poll(() => ticked().length).toBe(1);
+    expect([capture.light, lightOn()]).toEqual([false, false]);
+  });
+
   test("another kind picked over a scan that is over brings the light back, and the picture", async () => {
     await open("ios", NEEDS, [labelReader(NEEDS), rowsReader]);
     await expect.poll(lightOn).toBe(true);

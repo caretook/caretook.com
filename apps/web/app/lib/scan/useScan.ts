@@ -189,6 +189,8 @@ export function useScan<Kind extends string>({
     setResting(on);
     if (was !== on) void holdCapture(on, goesOn);
   };
+  /** What the camera last said is in view: it says only what changed. */
+  const view = useRef<ScanText | null>(null);
   /** The light isn't settled yet: nothing seen is read, and no time runs. Rises (`settled`) as it is. */
   const hasLight = !!light;
   const unlit = useRef(hasLight);
@@ -210,8 +212,6 @@ export function useScan<Kind extends string>({
     });
     return unlit.current;
   };
-  /** What the camera last said is in view: it says only what changed. */
-  const view = useRef<ScanText | null>(null);
   const see = (text: ScanText) => {
     const at = now();
     live.current.see(text, at);

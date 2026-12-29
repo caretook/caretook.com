@@ -92,7 +92,10 @@ export const capture = {
   },
   /** Puts a label, a barcode or both in front of the camera. */
   show: (label?: Shown, ...barcodes: ScanBarcode[]) => {
-    if (capture.running) tell("text", (inView = textOf(label, ...barcodes)));
+    if (!capture.running) return;
+    const seen = textOf(label, ...barcodes);
+    if (!capture.held) inView = seen;
+    tell("text", seen);
   },
   /**
    * A label held and turned a little: one row by its edge goes and comes back, call after call, so each is another
@@ -188,6 +191,8 @@ const PLUGIN = {
   },
   hold: () => {
     wantedAtRest = capture.light;
+    // A scan that is over is put down: a test that leaves it in view shows it again.
+    inView = null;
     if (capture.light) tell("light", { on: (capture.light = false) });
     return Promise.resolve(void (capture.held = true));
   },
