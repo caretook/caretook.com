@@ -4,7 +4,7 @@ import type { PickableProvider } from "../providers/providerPicker";
 
 import { isEnteredTwice } from "./contactMatch";
 import { scannedProvider } from "./scanFill";
-import { isSameName, isOtherStrength, sameText } from "./scannedMedications";
+import { hasOtherAmounts, isSameName, isOtherStrength, sameText } from "./scannedMedications";
 
 // A scanned refill bottle of a medication the group already has: which one it is, and what of its fill the
 // label says anew. Only the fill's five facts are ever written: never the name, strength, form, directions or
@@ -50,7 +50,7 @@ export type RefillUpdate = {
 
 /**
  * The one current medication this label is a refill of, and what would change; null when the group has none of
- * that name and strength (or none on either side), or two, for the scan can't tell which to change. A fact the
+ * that name and strength (or none on either side) with the same amounts of what is in it, or two, for the scan can't tell which to change. A fact the
  * label lacks is never changed; the pharmacy only when the group has the one contact of that name, and not where
  * the medicine has that same shop's other entry, unless the person picked this one (`own`).
  */
@@ -64,7 +64,8 @@ export function refillUpdate(
     (one) =>
       (one.status ?? "current") === "current" &&
       isSameName(one.name, scanned.name) &&
-      !isOtherStrength(scanned.strength, one),
+      !isOtherStrength(scanned.strength, one) &&
+      !hasOtherAmounts(scanned.ingredients, one),
   );
   const [match] = same;
   if (!match || same.length > 1) return null;

@@ -187,3 +187,28 @@ it("a brand kept with its ingredient's strength takes no other strength's refill
   expect(refillUpdate({ ...label, strength: "500 mg" }, [kept], CONTACTS)).toBeNull();
   expect(refillUpdate({ ...label, strength: "325 mg" }, [kept], CONTACTS)?.patch.refillsLeft).toBe(5);
 });
+
+it("a multivitamin with other amounts is no refill of the one kept; one read in part still is", () => {
+  const box = (...lines: { name: string; strength?: string }[]) => ({
+    ...LABEL,
+    name: "Example Daily",
+    strength: null,
+    quantity: "120 tablets",
+    ingredients: { per: "2 tablets", lines },
+  });
+  const kept = {
+    ...HERE,
+    name: "Example Daily",
+    strength: null,
+    ingredients: box({ name: "Zinc", strength: "11 mg" }, { name: "Vitamin D", strength: "25 mcg" })
+      .ingredients,
+  };
+  const isRefill = (...lines: Parameters<typeof box>) =>
+    refillUpdate(box(...lines), [kept], CONTACTS) !== null;
+  expect(isRefill({ name: "vitamin D", strength: "25mcg" }, { name: "zinc", strength: "11 MG" })).toBe(true);
+  expect(isRefill({ name: "Zinc", strength: "8 mg" }, { name: "Vitamin D", strength: "25 mcg" })).toBe(false);
+  // One row missed, one with no amount, and one the kept medicine doesn't name.
+  expect(isRefill({ name: "Zinc", strength: "11 mg" })).toBe(true);
+  expect(isRefill({ name: "Zinc" }, { name: "Vitamin D", strength: "25 mcg" })).toBe(true);
+  expect(isRefill({ name: "Zinc", strength: "11 mg" }, { name: "Biotin", strength: "30 mcg" })).toBe(true);
+});

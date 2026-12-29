@@ -2,7 +2,13 @@ import type { ListedField, ScannedMedication, ScanRow } from "@caretook/data/dom
 import type { MedicationContentInput, MedicationIngredients } from "@caretook/data/schema";
 import type { Here } from "../scan/reviewRows";
 
-import { MEDICATION_FORMS, MEDICATION_LIMITS, strengthKey, strengthsTogether } from "@caretook/data/schema";
+import {
+  MEDICATION_FORMS,
+  MEDICATION_LIMITS,
+  namedLines,
+  strengthKey,
+  strengthsTogether,
+} from "@caretook/data/schema";
 import { fold } from "../providers/providerDirectory";
 
 // A scanned list's rows on their way to the group's medications: which are here
@@ -88,14 +94,37 @@ export const isOtherStrength = (
 };
 
 /**
+ * Whether a box's ingredients say another amount of one the medication names too ("Zinc 11 mg" for its "Zinc 8 mg").
+ * One that either side lacks, or gives no amount, tells nothing: a panel is often read in part.
+ */
+export const hasOtherAmounts = (
+  box: MedicationIngredients | null | undefined,
+  { ingredients }: Pick<Strong, "ingredients">,
+) =>
+  namedLines(box).some(({ name, strength }) => {
+    const kept = namedLines(ingredients).filter((line) => line.strength && isSameName(line.name, name));
+    return (
+      !!strength &&
+      kept.length > 0 &&
+      !kept.some((line) => strengthKey(line.strength) === strengthKey(strength))
+    );
+  });
+
+/**
  * Whether the group has this medicine among its current ones: `here` by the same name (`isSameName`) and
  * strength (or where one of the two says no strength, so nothing tells them apart), `other` by the same name at
- * another strength.
+ * another strength, or with another amount of one of a box's `ingredients`.
  */
-export function isMedicationHere(values: Listed, current: readonly Strong[]): Here {
+export function isMedicationHere(
+  values: Listed,
+  current: readonly Strong[],
+  ingredients?: MedicationIngredients | null,
+): Here {
   const named = current.filter((one) => isSameName(one.name, values.name));
   if (!named.length) return false;
-  return named.some((one) => !isOtherStrength(values.strength, one)) ? "here" : "other";
+  return named.some((one) => !isOtherStrength(values.strength, one) && !hasOtherAmounts(ingredients, one))
+    ? "here"
+    : "other";
 }
 
 /** What two rows of one medicine share: its name and strength. */
