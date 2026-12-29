@@ -53,7 +53,7 @@ const BIG = "h-[clamp(min(17rem,48dvh),100dvh-25.5rem-env(safe-area-inset-bottom
  * outline is gone by then, so on a short phone it needs no more than its words and the ways on.
  */
 const SMALL = {
-  another: "h-[clamp(10rem,100dvh-29.5rem-env(safe-area-inset-bottom),50dvh)]",
+  another: "h-[clamp(10rem+env(safe-area-inset-top),100dvh-29.5rem-env(safe-area-inset-bottom),50dvh)]",
   one: "h-[clamp(12.5rem,100dvh-26.5rem-env(safe-area-inset-bottom),50dvh)]",
 } as const;
 
