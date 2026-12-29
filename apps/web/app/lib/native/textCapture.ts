@@ -44,6 +44,9 @@ export type CaptureReader = {
   languages?: string[];
 };
 
+/** Whether a scan wants the phone's light: on, off, or, chosen by nobody, on only where the phone finds it dark. */
+export type CaptureLight = boolean | "ifDark";
+
 /** A language the phone's reader can be asked for. */
 export type ReadLanguage = "en" | "es";
 /**
@@ -70,6 +73,8 @@ type TextCapturePlugin = {
     fast: boolean;
     languages: ReadLanguage[];
     light: boolean;
+    /** `light` only where it is dark. An older app doesn't know it, and turns it on. */
+    ifDark: boolean;
   }): Promise<{ ok: true; reader?: CaptureReader } | Failed>;
   place(options: { window: ScanBox }): Promise<void>;
   stop(): Promise<void>;
@@ -169,7 +174,8 @@ const dropListeners = () => {
  * page must be see-through there). Answers once it runs, or with why not.
  * `onText`: everything in view, at most ten times a second. `onEnded`: it
  * stopped by itself; not after `stopCapture`. `reader`: which reader it is, where the app says.
- * `light`: the phone's light comes on once the camera runs (`watchLight` tells), where it can.
+ * `light`: the phone's light comes on once the camera runs (`watchLight` tells), where it can, and for "ifDark"
+ * only where it is dark.
  */
 export async function startCapture({
   window,
@@ -181,7 +187,7 @@ export async function startCapture({
   window: ScanBox;
   /** The quicker, rougher reading. */
   fast?: boolean;
-  light?: boolean;
+  light?: CaptureLight;
   onText: (text: ScanText) => void;
   onEnded: (why: CaptureFailure) => void;
 }): Promise<{ ok: true; reader?: CaptureReader } | { failed: CaptureFailure }> {
@@ -205,7 +211,13 @@ export async function startCapture({
     }
     dropListeners();
     listeners = added;
-    const answer = await TextCapture.start({ window, fast, languages: asked(), light });
+    const answer = await TextCapture.start({
+      window,
+      fast,
+      languages: asked(),
+      light: light !== false,
+      ifDark: light === "ifDark",
+    });
     if (!live()) return { failed: "stopped" };
     if ("ok" in answer) return { ok: true, ...(answer.reader && { reader: answer.reader }) };
     turn++;

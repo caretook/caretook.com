@@ -1,5 +1,5 @@
 import type { ScanBox, ScanText } from "@caretook/data/domain";
-import type { CaptureFailure, CaptureReader } from "~/lib/native/textCapture";
+import type { CaptureFailure, CaptureLight, CaptureReader } from "~/lib/native/textCapture";
 
 import { type RefObject, useEffect, useEffectEvent, useRef, useState } from "react";
 import { watchAway } from "~/lib/native/platform";
@@ -36,7 +36,7 @@ export function useCapture({
   /** Rises to start the camera again: one that failed to start is still `on`, so nothing else would ask twice. */
   again?: number;
   fast?: boolean;
-  light?: () => boolean;
+  light?: () => CaptureLight;
   onText: (text: ScanText) => void;
   onEnded?: (why: CaptureFailure) => void;
   onBack?: () => void;
