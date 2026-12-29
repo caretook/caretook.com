@@ -8,6 +8,7 @@ import { beforeEach, describe, expect, onTestFinished, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import { applyLanguage } from "../../lib/i18n/language";
+import { watchLight } from "../../lib/native/textCapture";
 import { chooseLight, lightChoice } from "../../lib/scan/scanLight";
 import { found } from "../../../test/found";
 import { capture, onPhone, textOf } from "../../../test/standInCapture";
@@ -619,6 +620,24 @@ describe("the cue to turn it on", () => {
     await expect.poll(() => capture.held).toBe(true);
     expect(capture.light).toBe(false);
     expect(document.querySelector("[data-scan-light-hint]")).toBeNull();
+  });
+
+  test("where it is not dark the light stays off by itself, with no hint; tapped on, it is on in any light from then", async () => {
+    capture.dark = false;
+    onPhone();
+    const heard = vi.fn();
+    onTestFinished(watchLight(heard));
+    await open("ios", NEEDS);
+    await expect.poll(() => heard.mock.calls).toEqual([[false]]);
+    await expect.element(button("Light")).toHaveAttribute("aria-pressed", "false");
+    expect(document.querySelector("[data-scan-light-hint]")).toBeNull();
+    await button("Light").click();
+    await expect.poll(() => capture.light).toBe(true);
+    // A new start of the camera: the choice holds, however bright it is.
+    capture.leave();
+    capture.back();
+    await expect.poll(() => [capture.starts, capture.light]).toEqual([2, true]);
+    await expect.element(button("Light")).toHaveAttribute("aria-pressed", "true");
   });
 
   test("a choice the phone's storage refuses still holds, over the older one stored, and is logged", () => {

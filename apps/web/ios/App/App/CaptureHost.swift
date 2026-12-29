@@ -126,6 +126,9 @@ class CaptureHostController: UIViewController {
     func removeScanner(keepingFrame: Bool = false) {
         removeStand()
         if !keepingFrame { dropFrame() }
+        #if DEBUG
+        if !keepingFrame { weighed.removeFromSuperview() }
+        #endif
         guard let scanner else { return }
         self.scanner = nil
         scanner.stopScanning()
@@ -136,6 +139,24 @@ class CaptureHostController: UIViewController {
         seeThrough(false)
         UIApplication.shared.isIdleTimerDisabled = false
     }
+
+    #if DEBUG
+    private let weighed = UILabel()
+
+    /// How bright the scan's camera found it, over the page until the scan ends: to settle `darkBelow` on a phone
+    /// (B-4658). In a debug build alone, never in a release; on the screen only, kept and logged nowhere.
+    func showWeighed(_ seen: Float?, darkBelow: Float, on: Bool) {
+        let said = seen.map { String(format: "%.1f", $0) } ?? "can't say"
+        weighed.text = " brightness \(said), dark below \(darkBelow): light \(on ? "on" : "off") "
+        weighed.font = .monospacedSystemFont(ofSize: 12, weight: .regular)
+        weighed.textColor = .white
+        weighed.backgroundColor = .black
+        weighed.isUserInteractionEnabled = false
+        weighed.sizeToFit()
+        weighed.center = CGPoint(x: view.bounds.midX, y: view.safeAreaInsets.top + 80)
+        view.addSubview(weighed)
+    }
+    #endif
 
     private func seeThrough(_ on: Bool) {
         guard let page = web.webView else { return }

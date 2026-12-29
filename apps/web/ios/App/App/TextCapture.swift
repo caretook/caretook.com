@@ -68,6 +68,12 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
     /// The person wants the light: it comes back with the next camera of the same scan (`relight`), until they tap it
     /// off or the scanner closes (`lightOut`).
     @MainActor private var wantsLight = false
+    /// Nobody chose the light, so it comes on only where it is dark: weighed once a scan, before it is on (`weigh`),
+    /// for with it on the picture is bright and a second look would put it out again. False once weighed, or tapped.
+    @MainActor private var onlyIfDark = false
+    /// Darker than this is dark, in `brightness`: a lit room is about 5 to 8, one lamp 3 to 4. A guess until it is
+    /// tried on a phone (B-4658); a debug build shows what it was compared with (`CaptureHostController.showWeighed`).
+    private static let darkBelow: Float = 4
     private static let lightQueue = DispatchQueue(label: "com.caretook.light")
 
     /// The phone's own light, on or off, beside the scan: nothing here stops or starts the scanner. Answers whether
@@ -78,6 +84,11 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
             guard on else {
                 self.lightOut()
                 return call.resolve(["on": false])
+            }
+            // A tap wins over what would be weighed, one that comes while no light can be had too.
+            if self.onlyIfDark {
+                self.onlyIfDark = false
+                self.wantsLight = true
             }
             guard let scanner = self.scanner, scanner.isScanning, !self.shooting else {
                 return call.resolve(["on": false])
@@ -103,21 +114,52 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
 
     /// The light that is wanted, on the camera of a scanner that has just been run: at the open, or the person's own
     /// back again. Never before the camera runs, where others saw it stop the picture: at the scanner's first word,
-    /// or 1.5 seconds on, for in the dark no word may come. A camera may still drop it, so it looks once more.
+    /// or 1.5 seconds on, for in the dark no word may come. One nobody chose is weighed first (`weigh`). A camera
+    /// may still drop it, so it looks once more.
     @MainActor private func relight(_ scanner: DataScannerViewController) {
-        guard wantsLight else { return }
+        guard wantsLight || onlyIfDark else { return }
         let heard = said
         Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(400))
             for _ in 0..<11 where said == heard { try? await Task.sleep(for: .milliseconds(100)) }
-            guard wantsLight, lit == nil, !shooting, self.scanner === scanner else { return }
+            // Half a second at most for the camera to settle on how bright it is.
+            for _ in 0..<5 where onlyIfDark && Self.ownCamera(of: scanner)?.isAdjustingExposure == true {
+                try? await Task.sleep(for: .milliseconds(100))
+            }
+            guard wantsLight || onlyIfDark, lit == nil, !shooting, self.scanner === scanner else { return }
             guard scanner.isScanning else { return lightOut() }
+            weigh(scanner)
+            guard wantsLight else { return }
             guard await shine(scanner) else { return }
             notifyListeners("light", data: ["on": true])
             try? await Task.sleep(for: .seconds(1))
             guard let camera = lit, !camera.isTorchActive, self.scanner === scanner else { return }
             _ = await shine(scanner)
         }
+    }
+
+    /// Settles a light nobody chose, by how dark the scanner's camera finds it: wanted where it is dark, or where the
+    /// camera can't say. Not wanted, the page is told it is off.
+    @MainActor private func weigh(_ scanner: DataScannerViewController) {
+        guard onlyIfDark else { return }
+        onlyIfDark = false
+        let seen = Self.ownCamera(of: scanner).flatMap(Self.brightness)
+        wantsLight = seen.map { $0 < Self.darkBelow } ?? true
+        #if DEBUG
+        host?.showWeighed(seen, darkBelow: Self.darkBelow, on: wantsLight)
+        #endif
+        if !wantsLight { notifyListeners("light", data: ["on": false]) }
+    }
+
+    /// How bright what the camera sees is, from how it exposes it: the exposure value at ISO 100, where one less is
+    /// half the light. What it says it is still short of (in the dark, at its limits) or over is counted in. Nil when
+    /// it can't say.
+    private static func brightness(of camera: AVCaptureDevice) -> Float? {
+        let time = Float(camera.exposureDuration.seconds)
+        let (iso, lens) = (camera.iso, camera.lensAperture)
+        guard time > 0, iso > 0, lens > 0 else { return nil }
+        let seen = log2(lens * lens / time) - log2(iso / 100) + camera.exposureTargetOffset
+        return seen.isFinite ? seen : nil
     }
 
     /// The light out while the scan is without a camera; the person still wants it.
@@ -131,6 +173,7 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
     @MainActor private func lightOut() {
         let was = wantsLight || lit != nil
         wantsLight = false
+        onlyIfDark = false
         dim()
         if was { notifyListeners("light", data: ["on": false]) }
     }
@@ -160,14 +203,17 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
     /// The camera the scanner itself has. Any other camera's light stops the scanner's picture, developers say
     /// (developer.apple.com/forums/thread/717017), so it is asked of the scanner's own session where that is found.
     @MainActor private static func camera(of scanner: DataScannerViewController) -> AVCaptureDevice? {
-        let inputs = session(in: scanner.view.layer)?.inputs ?? []
-        if let own = inputs.compactMap({ ($0 as? AVCaptureDeviceInput)?.device }).first(where: { $0.hasTorch }) {
-            return own
-        }
+        if let own = ownCamera(of: scanner) { return own }
         if #available(iOS 17, *), let preferred = AVCaptureDevice.userPreferredCamera, preferred.position == .back {
             return preferred
         }
         return AVCaptureDevice.default(for: .video)
+    }
+
+    /// The camera in the scanner's own session, or nil when it isn't found there.
+    @MainActor private static func ownCamera(of scanner: DataScannerViewController) -> AVCaptureDevice? {
+        let inputs = session(in: scanner.view.layer)?.inputs ?? []
+        return inputs.compactMap { ($0 as? AVCaptureDeviceInput)?.device }.first { $0.hasTorch }
     }
 
     // MARK: The live scanner
@@ -178,7 +224,9 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
         let quality: DataScannerViewController.QualityLevel = call.getBool("fast") == true ? .fast : .accurate
         let asked = Self.asked(by: call)
         // The light from the open on: asked for only once the scanner runs (`relight`), and a scan without it if not.
+        // `ifDark`: nobody chose it, so only where it is dark.
         let light = call.getBool("light") == true
+        let ifDark = call.getBool("ifDark") == true
         Task { @MainActor in
             let fail: @MainActor (String) -> Void = { why in
                 call.resolve(["failed": why])
@@ -224,7 +272,8 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
             }
             self.mind(for: Self.firstSilence)
             self.watch(scanner)
-            self.wantsLight = light
+            self.wantsLight = light && !ifDark
+            self.onlyIfDark = light && ifDark
             self.relight(scanner)
             // For a recording's header: nothing of what is read.
             var reader = Self.phone()
@@ -508,6 +557,8 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
             // One camera, one user: the scanner lets it go first, and says no more (a camera it lost would
             // otherwise end the scan under the photo).
             self.gate.drop()
+            // The photo is lit as the scan would be: weighed now, if it wasn't yet.
+            if let scanner = host.scanner { self.weigh(scanner) }
             await self.letGo(host.scanner)
             // Stopped or left while the camera was let go: nothing takes it again.
             guard mine == self.turn else {

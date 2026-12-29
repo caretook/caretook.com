@@ -1,5 +1,5 @@
 import type { Cued, DisplayKind, Reading, ScanCue, ScanLine, ScanText } from "@caretook/data/domain";
-import type { CaptureFailure, StillText } from "~/lib/native/textCapture";
+import type { CaptureFailure, CaptureLight, StillText } from "~/lib/native/textCapture";
 import type { StillRefusal } from "./readStill";
 import type { LiveTurn } from "./liveReading";
 import type { OneReader, PagesRead, ScanFound, ScanPicture, ScreenReader } from "./scanFound";
@@ -131,7 +131,7 @@ export function useScan<Kind extends string>({
   /** `seen`: the device its own words name, in the photo or in view at the tap (a cuff's SYSTOLIC). */
   takesPicture?: (picture: Blob, seen?: DisplayKind | null) => void;
   /** Whether the phone's light is wanted, asked as the camera starts. */
-  light?: () => boolean;
+  light?: () => CaptureLight;
   paused?: boolean;
 }) {
   const followed = (canCapture && readers.find(isOne)) || null;
