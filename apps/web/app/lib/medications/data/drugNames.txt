@@ -1,103 +1,104 @@
 # RxNorm Prescribable Content, 2026-12-07
+# A * at the end: no single substance (a brand alone, or a combination).
 4-aminobenzoate (Potaba)
 4-aminobenzoic acid
 4-cresyl acetate
 5-hydroxytryptophan
 6-aminocaproic acid (Amicar)
 6-O-palmitoylascorbic acid
-A+D Original
+A+D Original*
 Abacavir (Ziagen)
-Abacavir-dolutegravir-lamivudine (Triumeq)
-Abacavir-lamivudine (Epzicom)
+Abacavir-dolutegravir-lamivudine (Triumeq)*
+Abacavir-lamivudine (Epzicom)*
 Abatacept (Orencia)
 Abemaciclib (Verzenio)
 Abiraterone (Abirtega, Yonsa, Zytiga)
-Abiraterone-niraparib (Akeega)
-Abrilada
+Abiraterone-niraparib (Akeega)*
+Abrilada*
 Abrocitinib (Cibinqo)
-Abrysvo
+Abrysvo*
 Acalabrutinib (Calquence)
 Acamprosate
 Acarbose (Precose)
 Acebutolol
 Aceclidine (Vizz)
 Acetaminophen (Acephen, Anacin AF, Cetafen, Feverall, Mapap, Panadol, Pharbetol, Redutemp, Tactinal, Tempra Quicklets, Tycolene, Tylenol)
-Acetaminophen-aspirin-caffeine (Arthriten Inflammatory Pain, Backaid IPF, Excedrin, Pamprin Max Formula)
-Acetaminophen-benzhydrocodone (Apadaz)
-Acetaminophen-butalbital (Allzital, Bupap, Marten-Tab, Tencon)
-Acetaminophen-butalbital-caffeine (Capacet, Esgic, Fioricet, Repan, Vanatol, Vtol)
-Acetaminophen-caffeine (Excedrin Mild Headache, Excedrin Quick Tab, Excedrin Tension Headache, Panadol Extra)
-Acetaminophen-caffeine-dihydrocodeine (Trezix)
-Acetaminophen-chlophedianol-pyrilamine (Ninjacof A)
-Acetaminophen-codeine (Tylenol with Codeine)
-Acetaminophen-diphenhydramine (Acetadryl, Excedrin PM, Legatrin PM, Panadol PM, Tylenol PM)
-Acetaminophen-hydrocodone (Hycet, Norco, Verdrocet)
-Acetaminophen-ibuprofen (Combogesic)
-Acetaminophen-oxycodone (Endocet, Nalocet, Percocet, Primlev)
-Acetaminophen-pamabrom-pyrilamine (Pamprin Multi-Symptom, Premsyn PMS)
-Acetaminophen-phenyltoloxamine (Contragesic, Relagesic)
-Acetaminophen-tramadol (Ultracet)
+Acetaminophen-aspirin-caffeine (Arthriten Inflammatory Pain, Backaid IPF, Excedrin, Pamprin Max Formula)*
+Acetaminophen-benzhydrocodone (Apadaz)*
+Acetaminophen-butalbital (Allzital, Bupap, Marten-Tab, Tencon)*
+Acetaminophen-butalbital-caffeine (Capacet, Esgic, Fioricet, Repan, Vanatol, Vtol)*
+Acetaminophen-caffeine (Excedrin Mild Headache, Excedrin Quick Tab, Excedrin Tension Headache, Panadol Extra)*
+Acetaminophen-caffeine-dihydrocodeine (Trezix)*
+Acetaminophen-chlophedianol-pyrilamine (Ninjacof A)*
+Acetaminophen-codeine (Tylenol with Codeine)*
+Acetaminophen-diphenhydramine (Acetadryl, Excedrin PM, Legatrin PM, Panadol PM, Tylenol PM)*
+Acetaminophen-hydrocodone (Hycet, Norco, Verdrocet)*
+Acetaminophen-ibuprofen (Combogesic)*
+Acetaminophen-oxycodone (Endocet, Nalocet, Percocet, Primlev)*
+Acetaminophen-pamabrom-pyrilamine (Pamprin Multi-Symptom, Premsyn PMS)*
+Acetaminophen-phenyltoloxamine (Contragesic, Relagesic)*
+Acetaminophen-tramadol (Ultracet)*
 Acetazolamide
 Acetic acid
-Acetic acid-oxyquinoline (Fem pH, Relagard)
+Acetic acid-oxyquinoline (Fem pH, Relagard)*
 Acetohydroxamic acid (Lithostat)
 Acetylcarnitine
 Acetylcholine (Miochol)
 Acetylcysteine (Acetadote)
 Acitretin
 Aclidinium (Tudorza)
-Aclidinium-formoterol (Duaklir)
-Acnomel
+Aclidinium-formoterol (Duaklir)*
+Acnomel*
 Acoltremon (Tryptyr)
 Acoramidis (Attruby)
-ActHIB
-Actimmune
+ActHIB*
+Actimmune*
 Activated charcoal (Actidose, CharcoCaps, Insta-Char)
 Acyclovir (Avaclyr, Sitavig, Zovirax)
-Acyclovir-hydrocortisone (Xerese)
-Adacel
+Acyclovir-hydrocortisone (Xerese)*
+Adacel*
 Adagrasib (Krazati)
-Adakveo
+Adakveo*
 Adapalene (Differin)
-Adapalene-benzoyl peroxide (Differin Epiduo, Epiduo)
-Adapalene-benzoyl peroxide-clindamycin (Cabtreo)
-Adbry
+Adapalene-benzoyl peroxide (Differin Epiduo, Epiduo)*
+Adapalene-benzoyl peroxide-clindamycin (Cabtreo)*
+Adbry*
 Adefovir (Hepsera)
 Adenosine (Adenocard)
 Adenosine triphosphate
 Adenovirus type 4 vaccine live
 Adenovirus type 7 vaccine live
-Adstiladrin
-Adthyza
-Aduhelm
-Advate
-Adynovate
-Adzynma
+Adstiladrin*
+Adthyza*
+Aduhelm*
+Advate*
+Adynovate*
+Adzynma*
 Afamelanotide (Scenesse)
 Afamitresgene autoleucel (Tecelra)
 Afatinib (Gilotrif)
 Aficamten (Myqorzo)
-Afrezza
-Afstyla
+Afrezza*
+Afstyla*
 Agalsidase beta (Fabrazyme)
 Agkistrodon piscivorus antivenin
-Ahzantive
-Aimovig
-Ajovy
+Ahzantive*
+Aimovig*
+Ajovy*
 Akkermansia muciniphila
-Ala Seb T
+Ala Seb T*
 Alanine
 Albendazole (Albenza)
-Albuked
-Albuminex
-Alburx
-Albutein
+Albuked*
+Albuminex*
+Alburx*
+Albutein*
 Albuterol (ProAir, Proventil, Ventolin)
-Albuterol-budesonide (Airsupra)
-Albuterol-ipratropium (Combivent)
+Albuterol-budesonide (Airsupra)*
+Albuterol-ipratropium (Combivent)*
 Alcaftadine (Lastacaft)
 Alclometasone
-Alcortin A
+Alcortin A*
 Aldesleukin (Proleukin)
 Aldioxa
 Alectinib (Alecensa)
@@ -105,48 +106,48 @@ Alemtuzumab (Campath, Lemtrada)
 Alfentanil
 Alfuzosin (UroXatral)
 Alglucosidase alfa (Lumizyme)
-Alhemo
+Alhemo*
 Alirocumab (Praluent)
 Aliskiren (Tekturna)
-Aliskiren-hydrochlorothiazide (Tekturna HCT)
+Aliskiren-hydrochlorothiazide (Tekturna HCT)*
 Alitretinoin (Panretin)
 Allantoin (Mederma Advanced Scar, Mederma for Kids)
 Allopurinol (Aloprim, Zyloprim)
-Almacone
+Almacone*
 Almotriptan
 Aloe polysaccharide
-Aloe polysaccharide-iodoquinol (Quinja)
+Aloe polysaccharide-iodoquinol (Quinja)*
 Alogliptin (Nesina)
-Alogliptin-metformin (Kazano)
-Alogliptin-pioglitazone (Oseni)
+Alogliptin-metformin (Kazano)*
+Alogliptin-pioglitazone (Oseni)*
 Alosetron (Lotronex)
 Alpelisib (Piqray, Vijoice)
 Alpha hydroxy acids
 Alpha tocopherol
 Alpha-D-galactosidase enzyme (Gas-X Prevention)
-Alphanate
+Alphanate*
 Alprazolam (Xanax)
-Alprolix
+Alprolix*
 Alprostadil (Caverject, Edex, Prostin VR)
-Altalube
+Altalube*
 Alteplase (Activase)
-Altuviiio
+Altuviiio*
 Aluminum
 Aluminum acetate (Dermeleve)
 Aluminum chloride (Drysol, Hemox A, Lumicain, Xerac AC)
 Aluminum hydroxide (Derma Gran)
-Aluminum hydroxide-magnesium carbonate (Acid Gone, Gaviscon)
-Aluminum hydroxide-magnesium trisilicate (Gaviscon Chewable)
+Aluminum hydroxide-magnesium carbonate (Acid Gone, Gaviscon)*
+Aluminum hydroxide-magnesium trisilicate (Gaviscon Chewable)*
 Aluminum sulfate
-Aluminum sulfate-calcium acetate (Domeboro)
+Aluminum sulfate-calcium acetate (Domeboro)*
 Alvimopan (Entereg)
-Alyglo
+Alyglo*
 Amantadine (Gocovri, Osmolex)
 Ambrisentan (Letairis)
 Amcinonide
 Amdinocillin
 Amdinocillin pivoxil (Pivya)
-Amerithroid
+Amerithroid*
 Amifampridine (Firdapse)
 Amifostine (Ethyol)
 Amikacin (Arikayce)
@@ -158,55 +159,55 @@ Aminosalicylic acid (Paser D/R)
 Amiodarone (Nexterone, Pacerone)
 Amisulpride (Barhemsys)
 Amitriptyline (Elavil)
-Amjevita
-Amlactin
+Amjevita*
+Amlactin*
 Amlexanox
 Amlodipine (Katerzia, Norliqva, Norvasc, Sdamlo)
-Amlodipine-atorvastatin (Caduet)
-Amlodipine-benazepril (Lotrel)
-Amlodipine-celecoxib (Consensi)
-Amlodipine-hydrochlorothiazide-valsartan (Exforge HCT)
-Amlodipine-indapamide-telmisartan (Widaplik)
-Amlodipine-olmesartan (Azor)
-Amlodipine-perindopril (Prestalia)
-Amlodipine-telmisartan (Twynsta)
-Amlodipine-valsartan (Exforge)
+Amlodipine-atorvastatin (Caduet)*
+Amlodipine-benazepril (Lotrel)*
+Amlodipine-celecoxib (Consensi)*
+Amlodipine-hydrochlorothiazide-valsartan (Exforge HCT)*
+Amlodipine-indapamide-telmisartan (Widaplik)*
+Amlodipine-olmesartan (Azor)*
+Amlodipine-perindopril (Prestalia)*
+Amlodipine-telmisartan (Twynsta)*
+Amlodipine-valsartan (Exforge)*
 Ammonia
-Ammonul
+Ammonul*
 Amobarbital (Amytal)
 Amoxapine
 Amoxicillin (Moxatag)
-Amoxicillin-clavulanate (Augmentin)
-Amoxicillin-omeprazole-rifabutin (Talicia)
-Amphadase
+Amoxicillin-clavulanate (Augmentin)*
+Amoxicillin-omeprazole-rifabutin (Talicia)*
+Amphadase*
 Amphetamine (Adzenys, Dyanavel, Evekeo)
-Amphetamine-dextroamphetamine (Adderall, Mydayis)
+Amphetamine-dextroamphetamine (Adderall, Mydayis)*
 Amphotericin B (Abelcet, AmBisome)
 Ampicillin
-Ampicillin-sulbactam (Unasyn)
-Amvisc
-Amvuttra
+Ampicillin-sulbactam (Unasyn)*
+Amvisc*
+Amvuttra*
 Amyl nitrite
 Amylase
-Amylase-lipase-protease (Creon, Pancreaze, Pertzye, Viokace, Zenpep)
-Anabar
+Amylase-lipase-protease (Creon, Pancreaze, Pertzye, Viokace, Zenpep)*
+Anabar*
 Anagrelide (Agrylin)
-Anascorp
-Anasept
+Anascorp*
+Anasept*
 Anastrozole (Arimidex)
-Anavip
-Andembry
-Andexxa
+Anavip*
+Andembry*
+Andexxa*
 Angiotensin II (Giapreza)
 Anidulafungin (Eraxis)
-Anktiva
+Anktiva*
 Anthralin (Drithocreme, Micanol, Zithranol)
-Anthrasil
+Anthrasil*
 Anti-inhibitor coagulant complex (Feiba)
 Apalutamide (Erleada)
-Apidra
+Apidra*
 Apixaban (Eliquis)
-Aplisol
+Aplisol*
 Apomorphine (Apokyn, Onapgo)
 Apple cider vinegar
 Apple pectin
@@ -214,105 +215,105 @@ Apraclonidine (Brytly, Iopidine)
 Apremilast (Otezla)
 Aprepitant (Aponvie, Cinvanti)
 Aprocitentan (Tryvio)
-Aquaphor
-Aralast
-Arepanrix
-Arexvy
+Aquaphor*
+Aralast*
+Arepanrix*
+Arexvy*
 Arformoterol (Brovana)
 Argatroban
 Arginine
 Arimoclomol (Miplyffa)
 Aripiprazole (Abilify, Opipza)
-Aristada
-Arixtra
-Armlupeg
+Aristada*
+Arixtra*
+Armlupeg*
 Armodafinil (Nuvigil)
-Armour Thyroid
+Armour Thyroid*
 Arsenic trioxide (Trisenox)
 Artemether
-Artemether-lumefantrine (Coartem)
+Artemether-lumefantrine (Coartem)*
 Artesunate
-Articadent
-Artiss
-Asceniv
+Articadent*
+Artiss*
+Asceniv*
 Asciminib (Scemblix)
-Ascomp
+Ascomp*
 Ascorbic acid (Ascor, C-Time)
-Ascorbic acid-cholecalciferol-vitamin a (Tri-Vi-Sol)
-Ascorbic acid-ferrous sulfate-folic acid (Folitab)
-Ascorbic acid-iron carbonyl (Icar C)
+Ascorbic acid-cholecalciferol-vitamin a (Tri-Vi-Sol)*
+Ascorbic acid-ferrous sulfate-folic acid (Folitab)*
+Ascorbic acid-iron carbonyl (Icar C)*
 Asenapine (Saphris, Secuado)
 Asfotase alfa (Strensiq)
 Asparaginase (Erwinaze, Rylaze)
-Asparlas
+Asparlas*
 Aspartate
 Aspirin (Aspi-Cor, Bayer Aspirin, Bufferin, Durlaza, Ecotrin, Miniprin, Norwich Aspirin, St. Joseph Aspirin, Vazalore)
-Aspirin-caffeine (Anacin, BC Arthritis, BC Original Formula)
-Aspirin-caffeine-orphenadrine (Norgesic, Orphengesic)
-Aspirin-citric acid-sodium bicarbonate (Alka-Seltzer)
-Aspirin-omeprazole (Yosprala)
+Aspirin-caffeine (Anacin, BC Arthritis, BC Original Formula)*
+Aspirin-caffeine-orphenadrine (Norgesic, Orphengesic)*
+Aspirin-citric acid-sodium bicarbonate (Alka-Seltzer)*
+Aspirin-omeprazole (Yosprala)*
 Astaxanthin
 Asundexian (Sunharbo)
 Atazanavir (Reyataz)
-Atazanavir-cobicistat (Evotaz)
+Atazanavir-cobicistat (Evotaz)*
 Atenolol (Tenormin)
-Atenolol-chlorthalidone (Tenoretic)
+Atenolol-chlorthalidone (Tenoretic)*
 Atezolizumab (Tecentriq)
-Atgam
+Atgam*
 Atidarsagene autotemcel (Lenmeldy)
 Atogepant (Qulipta)
 Atomoxetine (Atoncy, Strattera)
 Atorvastatin (Atorvaliq, Lipitor)
 Atovaquone (Mepron)
-Atovaquone-proguanil (Malarone)
-Atrac-Tain
+Atovaquone-proguanil (Malarone)*
+Atrac-Tain*
 Atracurium
 Atrasentan (Vanrafia)
-Atripla
+Atripla*
 Atropine (Atropen, Isopto Atropine)
-Atropine-difenoxin (Motofen)
-Atropine-diphenoxylate (Lomotil)
-Atropine-pralidoxime (Duodote)
-ATryn
-Audenz
+Atropine-difenoxin (Motofen)*
+Atropine-diphenoxylate (Lomotil)*
+Atropine-pralidoxime (Duodote)*
+ATryn*
+Audenz*
 Auranofin (Ridaura)
 Avacopan (Tavneos)
-Avagard
+Avagard*
 Avanafil (Stendra)
-Avance
+Avance*
 Avapritinib (Ayvakit)
-Avar
+Avar*
 Avatrombopag (Doptelet)
 Avelumab (Bavencio)
 Avibactam
-Avibactam-aztreonam (Emblaveo)
-Avibactam-ceftazidime (Avycaz)
-Avlayah
-Avonex
+Avibactam-aztreonam (Emblaveo)*
+Avibactam-ceftazidime (Avycaz)*
+Avlayah*
+Avonex*
 Avutometinib (Avmapki)
-Awiqli
+Awiqli*
 Axicabtagene ciloleucel (Yescarta)
 Axitinib (Inlyta)
 Azacitidine (Onureg, Vidaza)
 Azathioprine (Azasan, Imuran)
-Azedra
+Azedra*
 Azelastine (Astepro)
-Azelastine-fluticasone (Dymista)
-Azelex
+Azelastine-fluticasone (Dymista)*
+Azelex*
 Azilsartan (Edarbi)
-Azilsartan-chlorthalidone (Edarbyclor)
+Azilsartan-chlorthalidone (Edarbyclor)*
 Azithromycin (AzaSite, Zithromax)
 Aztreonam (Azactam, Cayston)
 Bacillus coagulans
 Bacillus subtilis
 Bacitracin (Baciguent)
-Bacitracin-dimethicone-zinc oxide (Rash Relief Antibacterial)
-Bacitracin-neomycin-polymyxin b (Neo-Polycin)
-Bacitracin-polymyxin b (Polycin, Polysporin)
-Backprin
+Bacitracin-dimethicone-zinc oxide (Rash Relief Antibacterial)*
+Bacitracin-neomycin-polymyxin b (Neo-Polycin)*
+Bacitracin-polymyxin b (Polycin, Polysporin)*
+Backprin*
 Baclofen (Fleqsuvy, Gablofen, Lioresal, Lyvispah, Ozobax)
-Balfaxar
-Balmex Ointment
+Balfaxar*
+Balmex Ointment*
 Baloxavir
 Baloxavir marboxil (Xofluza)
 Balsalazide (Colazal)
@@ -320,11 +321,11 @@ Baricitinib (Olumiant)
 Barley grain
 Basiliximab (Simulect)
 Baxdrostat (Baxfendy)
-Baza Clear
+Baza Clear*
 Bazedoxifene
 Becaplermin (Regranex)
 Beclomethasone (Beconase, Qnasl, Qvar)
-Beclomethasone-formoterol-glycopyrronium (Trimbow)
+Beclomethasone-formoterol-glycopyrronium (Trimbow)*
 Bedaquiline (Sirturo)
 Belatacept (Nulojix)
 Belimumab (Benlysta)
@@ -333,81 +334,81 @@ Belladonna alkaloids
 Belumosudil (Rezurock)
 Belzutifan (Welireg)
 Bempedoic acid (Nexletol)
-Bempedoic acid-ezetimibe (Nexlizet)
+Bempedoic acid-ezetimibe (Nexlizet)*
 Benazepril (Lotensin)
-Benazepril-hydrochlorothiazide (Lotensin HCT)
+Benazepril-hydrochlorothiazide (Lotensin HCT)*
 Bendamustine (Belrapzo, Bendeka, Gobarden, Treanda, Vivimusta)
 Benoxinate
-Benoxinate-fluorescein (Altafluor)
+Benoxinate-fluorescein (Altafluor)*
 Benphothiamine
 Benralizumab (Fasenra)
 Benzalkonium (Bactine Wound Wash, RevitaDERM Wound Care, Tridergel)
-Benzalkonium-lidocaine (Alocane Max Strength, Alocane Plus, Bactine, Band-Aid Hurt-Free)
+Benzalkonium-lidocaine (Alocane Max Strength, Alocane Plus, Bactine, Band-Aid Hurt-Free)*
 Benzethonium (Bedside-Care, New-Skin Liquid Bandage, NoRisc)
-Benzethonium-benzocaine (Dermoplast Antibacterial, Lanacane)
-Benzethonium-lidocaine (StaphAseptic)
+Benzethonium-benzocaine (Dermoplast Antibacterial, Lanacane)*
+Benzethonium-lidocaine (StaphAseptic)*
 Benzgalantamine (Zunveyl)
 Benzhydrocodone
 Benznidazole
 Benzocaine (Americaine, Americaine Hemorrhoidal, Anacaine, Anbesol, Benz-O-Sthetic, Benzodent, Boil-ease, Cepacol, Chloraseptic, Comfort Caine, Dermoplast, Freez Eez, Hurricaine, LolliCaine, Medicone, Monistat Care, OraMagic Plus, Orabase, Orajel, Outgro Pain Relief, Solarcaine Plus Aloe, Tanac Liquid, Topicale, Zilactin B)
-Benzocaine-butamben-tetracaine (Cetacaine)
-Benzocaine-chloroxylenol (Foille)
-Benzocaine-docusate (Enemeez Plus)
-Benzocaine-menthol (Chloraseptic Sore Throat, Dermoplast Pain, Medicaine Sting, Sting-Kill)
-Benzocaine-resorcinol (Vagisil Original Formula)
-Benzocaine-salicylic acid (Salinocaine)
+Benzocaine-butamben-tetracaine (Cetacaine)*
+Benzocaine-chloroxylenol (Foille)*
+Benzocaine-docusate (Enemeez Plus)*
+Benzocaine-menthol (Chloraseptic Sore Throat, Dermoplast Pain, Medicaine Sting, Sting-Kill)*
+Benzocaine-resorcinol (Vagisil Original Formula)*
+Benzocaine-salicylic acid (Salinocaine)*
 Benzoin resin
 Benzonatate (Tessalon Perles)
 Benzoyl peroxide (Acne-Clear, Benzac, Benzefoam, Benzepro, Clearplex, Clearskin, Del-Aqua, Desquam, Epsolay, Inova, NeoBenz Micro, NeoBenz Micro Wash, Pacnex, Persa-Gel, Soluclenz)
-Benzoyl peroxide-clindamycin (Acanya, Neuac, Onexton)
-Benzoyl peroxide-erythromycin (Benzamycin)
-Benzoyl peroxide-hydrocortisone (Vanoxide-HC)
-Benzoyl peroxide-salicylic acid (Inova 8-2)
-Benzoyl peroxide-tretinoin (Twyneo)
+Benzoyl peroxide-clindamycin (Acanya, Neuac, Onexton)*
+Benzoyl peroxide-erythromycin (Benzamycin)*
+Benzoyl peroxide-hydrocortisone (Vanoxide-HC)*
+Benzoyl peroxide-salicylic acid (Inova 8-2)*
+Benzoyl peroxide-tretinoin (Twyneo)*
 Benzphetamine
 Benztropine
 Benzyl alcohol (Ulesfia, Zilactin Cold Sore)
-Benzyl alcohol-camphor-menthol (Ivy-Dry Cream)
-Benzyl alcohol-pramoxine (Itch-X)
-Beovu
+Benzyl alcohol-camphor-menthol (Ivy-Dry Cream)*
+Benzyl alcohol-pramoxine (Itch-X)*
+Beovu*
 Bepirovirsen (Hibsago)
 Bepotastine (Bepreve)
-Beqvez
+Beqvez*
 Beractant (Survanta)
 Berdazimer (Zelsuvmi)
 Berotralstat (Orladeyo)
 Besifloxacin (Besivance)
-Besremi
+Besremi*
 Beta carotene (B-Caro-T)
 Betaine (Cystadane)
 Betamethasone (Celestone Soluspan, Del-Beta, Diprolene, Sernivo)
-Betamethasone-calcipotriene (Attero, Enstilar, Taclonex, Wynzora)
+Betamethasone-calcipotriene (Attero, Enstilar, Taclonex, Wynzora)*
 Betaxolol (Betoptic S)
 Bethanechol
 Betibeglogene autotemcel (Zynteglo)
 Bevacizumab (Alymsys, Avastin, Avzivi, Jobevne, Lytenava, Mvasi, Vegzelma, Zirabev)
 Bexagliflozin (Brenzavvy)
 Bexarotene (Targretin)
-Bexlutry
-Bexsero
-Beyfortus
+Bexlutry*
+Bexsero*
+Beyfortus*
 Bezlotoxumab (Zinplava)
 Bicalutamide (Casodex)
 Bictegravir
-Bictegravir-lenacapavir (Bixlenvo)
-Bifera
+Bictegravir-lenacapavir (Bixlenvo)*
+Bifera*
 Bifidobacterium animalis
 Bifidobacterium bifidum
 Bifidobacterium infantis (Evivo)
 Bifidobacterium longum
-Biktarvy
+Biktarvy*
 Bimatoprost (Durysta, Latisse, Lumigan, Zolymbus)
-Bimzelx
+Bimzelx*
 Binimetinib (Mektovi)
-Binosto
-Biolon
-Bionect
-Biothrax
+Binosto*
+Biolon*
+Bionect*
+Biothrax*
 Biotin (Appearex, Lexinal)
 Birch triterpenes (Filsuvez)
 Bisacodyl (Bisac-Evac, Dulcolax, Ex-lax Ultra, The Magic Bullet)
@@ -418,27 +419,27 @@ Bismuth subsalicylate (Bismarex, Pepto-bismol, Percy Medicine)
 Bismuth-formic-iodide
 Bisoprolol
 Bivalirudin (Angiomax)
-Bivigam
-Bizengri
+Bivigam*
+Bizengri*
 Black currant oil
-Blenrep
+Blenrep*
 Bleomycin
 Blinatumomab (Blincyto)
-Blink Tears
-Blis-To-Sol Powder
-Boniva
-Boostrix
+Blink Tears*
+Blis-To-Sol Powder*
+Boniva*
+Boostrix*
 Borage oil
-Boroleum
+Boroleum*
 Boron
 Bortezomib (Boruzu, Velcade)
 Bosentan (Tracleer)
 Bosutinib (Bosulif)
-Botox
-Botox Cosmetic
+Botox*
+Botox Cosmetic*
 Botulism immune globulin IV human (BabyBIG)
-BP 10-Wash
-BP Cleansing Wash
+BP 10-Wash*
+BP Cleansing Wash*
 Bran
 Brensocatib (Brinsupri)
 Brentuximab vedotin (Adcetris)
@@ -447,39 +448,39 @@ Bretylium
 Brexanolone (Zulresso)
 Brexpiprazole (Rexulti)
 Brexucabtagene autoleucel (Tecartus)
-Breyanzi
+Breyanzi*
 Brigatinib (Alunbrig)
 Brilliant green
 Brimonidine (Alphagan, Lumify, Mirvaso)
-Brimonidine-brinzolamide (Simbrinza)
-Brimonidine-carbachol (Yuvezzi)
-Brimonidine-timolol (Combigan)
+Brimonidine-brinzolamide (Simbrinza)*
+Brimonidine-carbachol (Yuvezzi)*
+Brimonidine-timolol (Combigan)*
 Brincidofovir (Tembexa)
 Brinzolamide (Azopt)
-Briumvi
+Briumvi*
 Brivaracetam (Briviact)
 Bromelains
-Bromfed DM
+Bromfed DM*
 Bromfenac (Bromsite, Prolensa)
 Bromocriptine (Cycloset, Parlodel)
 Brompheniramine (Respa-BR)
-Brompheniramine-codeine (BroveX CB)
-Brompheniramine-codeine-phenylephrine (Brovex PBC, M-End PE)
-BSS Ophthalmic Solution
-Bucalsep
+Brompheniramine-codeine (BroveX CB)*
+Brompheniramine-codeine-phenylephrine (Brovex PBC, M-End PE)*
+BSS Ophthalmic Solution*
+Bucalsep*
 Budesonide (Eohilia, Ortikos, Pulmicort, Rhinocort, Tarpeyo, Uceris)
-Budesonide-formoterol (Breyna, Symbicort)
-Budesonide-formoterol-glycopyrronium (Breztri)
+Budesonide-formoterol (Breyna, Symbicort)*
+Budesonide-formoterol-glycopyrronium (Breztri)*
 Bumetanide (Bumex, Enbumyst)
-Buphenyl
+Buphenyl*
 Bupivacaine (Exparel, Marcaine, Posimir, Sensorcaine, Xaracoll)
-Bupivacaine-epinephrine (Marcaine with Epinephrine, Sensorcaine with Epinephrine, Vivacaine)
-Bupivacaine-meloxicam (Zynrelef)
+Bupivacaine-epinephrine (Marcaine with Epinephrine, Sensorcaine with Epinephrine, Vivacaine)*
+Bupivacaine-meloxicam (Zynrelef)*
 Buprenorphine (Belbuca, Brixadi, BuTrans, Buprenex, Sublocade)
-Buprenorphine-naloxone (Bunavail, Suboxone, Zubsolv)
+Buprenorphine-naloxone (Bunavail, Suboxone, Zubsolv)*
 Bupropion (Aplenzin, Forfivo, Wellbutrin)
-Bupropion-dextromethorphan (Auvelity)
-Bupropion-naltrexone (Contrave)
+Bupropion-dextromethorphan (Auvelity)*
+Bupropion-naltrexone (Contrave)*
 Buspirone (Bucapsol, Buspar)
 Busulfan (Busulfex, Myleran)
 Butalbital
@@ -487,52 +488,52 @@ Butamben
 Butenafine
 Butoconazole (Gynazole-1)
 Butorphanol
-Byooviz
+Byooviz*
 C1 esterase inhibitor (Berinert, Cinryze, Haegarda, Ruconest)
 Cabergoline
-Cablivi
+Cablivi*
 Cabotegravir (Apretude, Vocabria)
 Cabozantinib (Cabometyx, Cometriq, Omcazio)
 Cadexomer iodine (Iodoflex, Iodosorb)
 Caffeine (Cafcit, Jet-Alert, No Doz, Pep-Back, Vivarin)
-Caffeine-ergotamine (Cafergot, Migergot)
-Calagel
+Caffeine-ergotamine (Cafergot, Migergot)*
+Calagel*
 Calamine
-Calamine-menthol-zinc oxide (Lantiseptic Multi-Purpose)
-Calamine-pramoxine (Caladryl, Calagesic)
+Calamine-menthol-zinc oxide (Lantiseptic Multi-Purpose)*
+Calamine-pramoxine (Caladryl, Calagesic)*
 Calcifediol (Rayaldee)
 Calcipotriene (Calcitrene, Dovonex, Pellix, Sorilux)
 Calcitriol (Rocaltrol, Vectical)
 Calcium acetate (Calphron, Phoslo, Phoslyra)
 Calcium ascorbate
 Calcium carbonate (Alka-Mints, Alkums, Cal Gest, Caltrate, Chooz, Healthy Mama, Nutralox, Pepto-Bismol Children's, Titralac, Tums)
-Calcium carbonate-cholecalciferol (Caltrate Plus D, Osteo-Poretical, Oysco D)
-Calcium carbonate-magnesium carbonate (MagneBind)
-Calcium carbonate-simethicone (Gas-X Total Relief, Gas-X with Maalox, Mylicon Children's)
-Calcium carbonate-sodium fluoride (Florical)
+Calcium carbonate-cholecalciferol (Caltrate Plus D, Osteo-Poretical, Oysco D)*
+Calcium carbonate-magnesium carbonate (MagneBind)*
+Calcium carbonate-simethicone (Gas-X Total Relief, Gas-X with Maalox, Mylicon Children's)*
+Calcium carbonate-sodium fluoride (Florical)*
 Calcium chloride
 Calcium citrate
-Calcium citrate-cholecalciferol (Calcet)
+Calcium citrate-cholecalciferol (Calcet)*
 Calcium gluconate (Calgonate)
 Calcium glycerophosphate (Prelief)
 Calcium lactate
 Calcium phosphate
 Calcium polycarbophil (Equalactin, Fiber Tab, FiberCon)
 Calcium threonate
-Caldesene
+Caldesene*
 Calfactant (Infasurf)
-Calmoseptine
+Calmoseptine*
 Camizestrant (Etcamah)
 Camphor (Benadryl Children's Anti-Itch, Camphor Ice)
-Camphor-eucalyptus oil-menthol (Vaporex)
-Camphor-menthol (DermaSarra, Fast Freeze, Freeze It, Mentholatum, Ortho-Nesic, Polar Freeze, Rhuli)
-Camphor-menthol-methyl salicylate (Flexall Ultra Plus)
-Camphor-phenol (Campho-Phenique)
+Camphor-eucalyptus oil-menthol (Vaporex)*
+Camphor-menthol (DermaSarra, Fast Freeze, Freeze It, Mentholatum, Ortho-Nesic, Polar Freeze, Rhuli)*
+Camphor-menthol-methyl salicylate (Flexall Ultra Plus)*
+Camphor-phenol (Campho-Phenique)*
 Canagliflozin (Invokana)
-Canagliflozin-metformin (Invokamet)
+Canagliflozin-metformin (Invokamet)*
 Canakinumab (Ilaris)
 Candesartan (Atacand)
-Candesartan-hydrochlorothiazide (Atacand HCT)
+Candesartan-hydrochlorothiazide (Atacand HCT)*
 Cangrelor (Kengreal)
 Cannabidiol (Epidiolex)
 Cantharidin (Ycanth)
@@ -540,20 +541,20 @@ Capecitabine (Xeloda)
 Capivasertib (Truqap)
 Capmatinib (Tabrecta)
 Capsaicin (Capzasin-HP, Capzasin-P, Castiva Warming, Qutenza, Zostrix, Zostrix Sports)
-Capsaicin-menthol (Capzasin Quick Relief)
-Capsaicin-menthol-methyl salicylate (Dendracin Neurodendraxcin, Medi-Derm, Medrox, Xoten-C, ZIKS Pain Relief)
-Capsaicin-turpentine (Sloan's Liniment)
+Capsaicin-menthol (Capzasin Quick Relief)*
+Capsaicin-menthol-methyl salicylate (Dendracin Neurodendraxcin, Medi-Derm, Medrox, Xoten-C, ZIKS Pain Relief)*
+Capsaicin-turpentine (Sloan's Liniment)*
 Captopril
-Capvaxive
+Capvaxive*
 Carbachol (Isopto Carbachol, Miostat)
 Carbamazepine (Carbatrol, Epitol, Equetro, Tegretol)
 Carbamide peroxide (Auraphene-B, Clearcanal, Debrox, E-r-o, Gly-Oxide, Mollifene, Murine Ear)
 Carbetapentane
 Carbidopa (Lodosyn)
-Carbidopa-entacapone-levodopa (Stalevo)
-Carbidopa-levodopa (Crexont, Dhivy, Duopa, Rytary, Sinemet, Vyalev)
+Carbidopa-entacapone-levodopa (Stalevo)*
+Carbidopa-levodopa (Crexont, Dhivy, Duopa, Rytary, Sinemet, Vyalev)*
 Carbinoxamine (Carbzah, Karbinal, Ryvent)
-Carbocaine with NeoCobefrin
+Carbocaine with NeoCobefrin*
 Carbocysteine (Availnex)
 Carbon dioxide
 Carboplatin (Kyxata, Paraplatin)
@@ -566,20 +567,20 @@ Carisoprodol (Vanadom)
 Carmustine (BiCNU, Gliadel)
 Carteolol
 Carvedilol (Coreg)
-Casgevy
+Casgevy*
 Casimersen (Amondys 45)
 Caspofungin (Cancidas)
 Castor oil
-Castor oil-peruvian balsam (Venelex)
+Castor oil-peruvian balsam (Venelex)*
 Cedazuridine
-Cedazuridine-decitabine (Inqovi)
+Cedazuridine-decitabine (Inqovi)*
 Cefaclor
 Cefadroxil
 Cefazolin
 Cefdinir
 Cefepime
-Cefepime-enmetazobactam (Exblifep)
-Cefepime-zidebactam (Zaynich)
+Cefepime-enmetazobactam (Exblifep)*
+Cefepime-zidebactam (Zaynich)*
 Cefiderocol (Fetroja)
 Cefixime (Suprax)
 Cefotaxime (Claforan)
@@ -592,61 +593,61 @@ Ceftaroline fosamil (Teflaro)
 Ceftazidime (Fortaz, Tazicef)
 Ceftobiprole (Zevtera)
 Ceftolozane
-Ceftolozane-tazobactam (Zerbaxa)
+Ceftolozane-tazobactam (Zerbaxa)*
 Ceftriaxone
 Cefuroxime
 Celecoxib (Celebrex, Elyxyb, Vyscoxa)
-Celecoxib-tramadol (Seglentis)
+Celecoxib-tramadol (Seglentis)*
 Cellulose (Unifiber)
 Cemdisiran (Livsayis)
 Cenobamate (Xcopri)
 Centanafadine (Simtriyo)
 Cephalexin
-Ceprotin
+Ceprotin*
 Ceritinib (Zykadia)
 Cerliponase (Brineura)
 Certolizumab pegol (Cimzia)
 Cetirizine (Aller-Tec, Quzyttir, Wal-Zyr, Zerviate, Zyrtec)
-Cetirizine-pseudoephedrine (Aller-Tec D, Wal Zyr D, Zyrtec-D)
+Cetirizine-pseudoephedrine (Aller-Tec D, Wal Zyr D, Zyrtec-D)*
 Cetrorelix (Cetrotide)
 Cetuximab (Erbitux)
 Cetylpyridinium (Cepacol Antibacterial Mouthwash, Crest Mouthwash)
 Cevimeline (Evoxac)
 Chenodeoxycholate (Chenodal, Ctexli)
 Chia seed oil
-Chirhostim
+Chirhostim*
 Chlophedianol
-Chlophedianol-pyrilamine (Ninjacof, Vanacof AC)
+Chlophedianol-pyrilamine (Ninjacof, Vanacof AC)*
 Chlorambucil (Leukeran)
 Chloramphenicol
 Chlorcyclizine (Ahist Antihistamine)
-Chlorcyclizine-pseudoephedrine (Stahist AD)
+Chlorcyclizine-pseudoephedrine (Stahist AD)*
 Chlordiazepoxide
-Chlordiazepoxide-clidinium (Librax)
+Chlordiazepoxide-clidinium (Librax)*
 Chlorhexidine (Bactoshield, Betasept, Dyna-Hex, Exidine, Hibiclens, Nupro Chlorhexidine, Oro Clense, Paroex, Peridex, PerioChip, Periogard)
-Chlorhexidine-isopropyl alcohol (ChloraPrep)
+Chlorhexidine-isopropyl alcohol (ChloraPrep)*
 Chlorophyll (Derifil)
 Chlorophyllin copper complex
 Chloroprocaine (Clorotekal, Iheezo, Nesacaine)
 Chloroquine
 Chlorothiazide (Diuril)
 Chloroxylenol (Perigiene)
-Chloroxylenol-hydrocortisone-pramoxine (Cortane-B)
+Chloroxylenol-hydrocortisone-pramoxine (Cortane-B)*
 Chlorpheniramine (Aller-Chlor, Chlor-Trimeton, Wal-finate)
-Chlorpheniramine-codeine (Tuxarin)
+Chlorpheniramine-codeine (Tuxarin)*
 Chlorpromazine
 Chlorthalidone (Hemiclor, Thalitone)
 Chlorzoxazone (Lorzone)
 Cholecalciferol (D-Vi-Sol, Decara, Delta D3, Maximum D3, Thera-D)
-Cholecalciferol-folic acid (Folditam)
-Cholecalciferol-levomefolate (Folixate)
-Cholecalciferol-tricalcium phosphate (Caltrate Gummy Bites)
-Cholecalciferol-vitamin e (Replesta NX)
+Cholecalciferol-folic acid (Folditam)*
+Cholecalciferol-levomefolate (Folixate)*
+Cholecalciferol-tricalcium phosphate (Caltrate Gummy Bites)*
+Cholecalciferol-vitamin e (Replesta NX)*
 Cholestyramine resin (Prevalite, Questran)
 Cholic acid (Cholbam)
 Choline
 Chondroitin sulfates (Optiflex-C)
-Chondroitin sulfates-glucosamine (Cidaflex, Cosamin, Schiff)
+Chondroitin sulfates-glucosamine (Cidaflex, Cosamin, Schiff)*
 Chorionic gonadotropin (Novarel, Ovidrel, Pregnyl)
 Chromic chloride
 Chromium nicotinic acid complex
@@ -657,48 +658,48 @@ Ciclopirox (Ciclodan, Loprox)
 Cider vinegar
 Cidofovir
 Cilastatin
-Cilastatin-imipenem (Primaxin)
-Cilastatin-imipenem-relebactam (Recarbrio)
+Cilastatin-imipenem (Primaxin)*
+Cilastatin-imipenem-relebactam (Recarbrio)*
 Cilostazol
 Ciltacabtagene autoleucel (Carvykti)
-Cimerli
+Cimerli*
 Cimetidine (Tagamet)
 Cinacalcet (Sensipar)
 Cinnamon bark
 Ciprofloxacin (Cetraxal, Ciloxan, Cipro)
-Ciprofloxacin-dexamethasone (Ciprodex)
-Ciprofloxacin-fluocinolone (Otovel)
-Ciprofloxacin-hydrocortisone (Cipro HC)
+Ciprofloxacin-dexamethasone (Ciprodex)*
+Ciprofloxacin-fluocinolone (Otovel)*
+Ciprofloxacin-hydrocortisone (Cipro HC)*
 Cisatracurium (Nimbex)
 Cisplatin (Axycis)
 Citalopram (Celexa)
 Citicoline (CerAxon)
 Citric acid
-Citric acid-potassium citrate (Cytra-K)
-Citric acid-sodium citrate (Cytra 2, Oracit)
+Citric acid-potassium citrate (Cytra-K)*
+Citric acid-sodium citrate (Cytra 2, Oracit)*
 Citrulline
 Cladribine (Mavenclad)
 Clarithromycin
 Clascoterone (Winlevi)
 Clavulanate
-ClearLax
+ClearLax*
 Clemastine (Clemasz, Clemsza, Dayhist-1, Tavist)
-Clenia
-Clenpiq
+Clenia*
+Clenpiq*
 Clevidipine (Cleviprex)
 Clidinium
 Clindamycin (Cleocin, Cleocin-T, Clindacin, Clindagel, Clindamax, Clindesse, Xaciato)
-Clindamycin-tretinoin (Veltin, Ziana)
-Clinimix 4.25/10
-Clinimix 4.25/5
-Clinimix 5/15
-Clinimix 5/20
-Clinimix E 2.75/5
-Clinimix E 4.25/10
-Clinimix E 4.25/5
-Clinimix E 5/15
-Clinimix E 5/20
-Clinisol 15
+Clindamycin-tretinoin (Veltin, Ziana)*
+Clinimix 4.25/10*
+Clinimix 4.25/5*
+Clinimix 5/15*
+Clinimix 5/20*
+Clinimix E 2.75/5*
+Clinimix E 4.25/10*
+Clinimix E 4.25/5*
+Clinimix E 5/15*
+Clinimix E 5/20*
+Clinisol 15*
 Clobazam (Onfi, Sympazan)
 Clobetasol (Byqlovi, Clobex, Clodan, Impoyz, Temovate, Tovet)
 Clocortolone (Cloderm)
@@ -712,22 +713,22 @@ Clopidogrel (Plavix)
 Clorazepate (Tranxene)
 Clotrimazole (Alevazol, Clotic, Cruex Antifungal, Fungicure Solution, Lasolex Liquid, Lotrimin, Trimazole)
 Clozapine (Clozaril, Versacloz)
-Coagadex
+Coagadex*
 Coal tar (Balnetar, Cutar, DHS Tar Shampoo, Ionil T, Medicasp, Oxipor VHC, Psoriasin, Scytera, Tarsum Reformulated, X-Seb T Plus)
-Coal tar-salicylic acid (X-Seb T Pearl)
+Coal tar-salicylic acid (X-Seb T Pearl)*
 Cobamamide
 Cobicistat (Tybost)
-Cobicistat-darunavir (Prezcobix)
+Cobicistat-darunavir (Prezcobix)*
 Cobimetinib (Cotellic)
 Cocaine (Goprelto, Numbrino)
 Coccidioides immitis spherule (Spherusol)
 Cocoa butter
-Cocoa butter-zinc oxide (Calmol)
+Cocoa butter-zinc oxide (Calmol)*
 Coconut oil
 Codeine
-Codeine-guaifenesin (Cheratussin, M-Clear WC, Mar-cof CG, Ninjacof XG)
-Codeine-guaifenesin-pseudoephedrine (Lortuss EX)
-Colace w/Sennosides
+Codeine-guaifenesin (Cheratussin, M-Clear WC, Mar-cof CG, Ninjacof XG)*
+Codeine-guaifenesin-pseudoephedrine (Lortuss EX)*
+Colace w/Sennosides*
 Colchicine (Colcrys, Gloperba, Lodoco, Mitigare)
 Colesevelam (Welchol)
 Colestipol (Colestid)
@@ -736,56 +737,56 @@ Collagen
 Collagenase (Santyl)
 Collagenase Clostridium histolyticum (Xiaflex)
 Colloidal oatmeal (Eucerin Eczema Relief)
-Columvi
-Comfort Gel
-Complera
-Concept OB
+Columvi*
+Comfort Gel*
+Complera*
+Concept OB*
 Conivaptan (Vaprisol)
 Copanlisib (Aliqopa)
 Copper gluconate
 Copper histidinate (Zycubo)
 Copper sulfate
-Corifact
+Corifact*
 Corn starch (Mexsana)
 Cornsilk
 Corticotropin (Acthar, Cortrophin)
 Cortisone
-Cortisporin-TC
-Covaryx
+Cortisporin-TC*
+Covaryx*
 Creatine
 Crinecerfont (Crenessity)
 Crisaborole (Eucrisa)
-Critic-Aid Clear Moisture
+Critic-Aid Clear Moisture*
 Crizotinib (Xalkori)
-CroFab
+CroFab*
 Crofelemer (Mytesi)
 Cromolyn (Gastrocrom, Nasalcrom)
 Crotalus adamanteus antivenin
 Crotalus atrox antivenin
 Crotalus scutulatus antivenin
 Crotamiton (Crotan, Eurax)
-Crysvita
+Crysvita*
 Cupric chloride
 Cupric oxide
 Cuprous oxide
 Curcumin
-Cutaquig
-Cuvitru
+Cutaquig*
+Cuvitru*
 Cyclobenzaprine (Amrix, Fexmid, Tonmya)
 Cyclopentolate (Cyclogyl, Cylate)
-Cyclopentolate-phenylephrine (Cyclomydril)
+Cyclopentolate-phenylephrine (Cyclomydril)*
 Cyclophosphamide (Frindovyx)
 Cycloserine (Seromycin)
 Cyclosporine (Cequa, Gengraf, Neoral, Restasis, Sandimmune, Verkazia, Vevye)
-Cyfendus
-Cyltezo
+Cyfendus*
+Cyltezo*
 Cyproheptadine (Cyprolara)
 Cysteamine (Cystadrops, Cystagon, Cystaran, Procysbi)
 Cysteine (Elcys, Nouress)
 Cytarabine
-Cytarabine-daunorubicin (Vyxeos)
-Cytogam
-Cytra-3
+Cytarabine-daunorubicin (Vyxeos)*
+Cytogam*
+Cytra-3*
 D-biotin
 Dabigatran
 Dabigatran etexilate (Pradaxa)
@@ -799,14 +800,14 @@ Dalteparin (Fragmin)
 Danazol
 Danicopan (Voydeya)
 Dantrolene (Dantrium, Revonto, Ryanodex)
-Danyelza
+Danyelza*
 Dapagliflozin (Farxiga)
-Dapagliflozin-metformin (Xigduo)
-Dapagliflozin-saxagliptin (Qtern)
+Dapagliflozin-metformin (Xigduo)*
+Dapagliflozin-saxagliptin (Qtern)*
 Dapiprazole
 Daprodustat (Jesduvroq)
 Dapsone (Aczone)
-Daptacel
+Daptacel*
 Daptomycin (Dapzura)
 Daratumumab (Darzalex)
 Daraxonrasib (Rasonque)
@@ -815,37 +816,37 @@ Daridorexant (Quviviq)
 Darifenacin (Enablex)
 Darolutamide (Nubeqa)
 Darunavir (Prezista)
-Darzalex Faspro
+Darzalex Faspro*
 Dasatinib (Phyrago, Sprycel)
-Datroway
+Datroway*
 Daunorubicin
-Dawnzera
-Daxxify
+Dawnzera*
+Daxxify*
 Decitabine (Dacogen)
-Decnupaz
+Decnupaz*
 Defactinib (Fakzynja)
 Deferasirox (Exjade, Jadenu)
 Deferiprone (Ferriprox)
 Deferoxamine (Desferal)
-Defitelio
+Defitelio*
 Deflazacort (Emflaza, Jaythari, Kymbee, Pyquvi)
 Degarelix (Firmagon)
 Delafloxacin (Baxdela)
 Delgocitinib (Anzupgo)
-Delstrigo
+Delstrigo*
 Demeclocycline
-Dengvaxia
+Dengvaxia*
 Denosumab (Aukelso, Bildyos, Bilprevda, Bomyntra, Boncresa, Bosaya, Conexxence, Enoby, Jubbonti, Jubereq, Osenvelt, Ospomyv, Osvyrti, Oziltus, Prolia, Stoboclo, Wyost, Xbryk, Xgeva, Xtrenbo)
-Depakote
-DermaCerin
-Dermafix
-DermaPhor
+Depakote*
+DermaCerin*
+Dermafix*
+DermaPhor*
 Desflurane (Suprane)
 Desipramine (Norpramin)
 Desirudin
-Desitin Clear
+Desitin Clear*
 Desloratadine (Clarinex)
-Desloratadine-pseudoephedrine (Clarinex-D)
+Desloratadine-pseudoephedrine (Clarinex-D)*
 Desmopressin (Ddavp, Desmoda, Nocdurna, Noctiva, Stimate)
 Desogestrel
 Desonide (Desowen, Tridesilon, Verdeso)
@@ -855,38 +856,38 @@ Deucravacitinib (Sotyktu)
 Deuruxolitinib (Leqselvi)
 Deutetrabenazine (Austedo)
 Deutivacaftor
-Deutivacaftor-tezacaftor-vanzacaftor (Alyftrek)
-Dex4
+Deutivacaftor-tezacaftor-vanzacaftor (Alyftrek)*
+Dex4*
 Dexamethasone (Decadron, Dexlyt, Dextenza, Dexycu, Hemady, Maxidex, Ozurdex)
-Dexamethasone-neomycin-polymyxin b (Maxitrol, Poly-Dex)
-Dexamethasone-tobramycin (Tobradex)
+Dexamethasone-neomycin-polymyxin b (Maxitrol, Poly-Dex)*
+Dexamethasone-tobramycin (Tobradex)*
 Dexbrompheniramine (Ala-Hist IR)
 Dexchlorpheniramine (Ryclora)
 Dexlansoprazole (Dexilant)
 Dexmedetomidine (Igalmi, Precedex)
 Dexmethylphenidate (Focalin)
-Dexmethylphenidate-serdexmethylphenidate (Azstarys)
+Dexmethylphenidate-serdexmethylphenidate (Azstarys)*
 Dexpanthenol
 Dexrazoxane (Totect)
 Dextran 40
 Dextran 70
-Dextran 70-glycerin-hypromellose (Tears Naturale Forte)
-Dextran 70-hypromellose (Bion Tears)
+Dextran 70-glycerin-hypromellose (Tears Naturale Forte)*
+Dextran 70-hypromellose (Bion Tears)*
 Dextroamphetamine (Dexedrine, ProCentra, Xelstrym, Zenzedi)
 Dextromethorphan (Babee Cof, Buckley's Cough Suppressant, Creomulsion, DayQuil Cough, Delsym, Elixsure Cough, Robafen Cough, Scot-tussin Diabetic CF)
-Dextromethorphan-quinidine (Nuedexta)
-Di-Dak-Sol
-Dianeal PD-2/1.5
-Dianeal PD-2/2.5
-Dianeal PD-2/4.25
+Dextromethorphan-quinidine (Nuedexta)*
+Di-Dak-Sol*
+Dianeal PD-2/1.5*
+Dianeal PD-2/2.5*
+Dianeal PD-2/4.25*
 Diazepam (Diastat, Libervant, Valium, Valtoco)
 Diazoxide (Proglycem, Vykat)
 Dibasic potassium phosphate
 Dibucaine (Nupercainal)
 Dichlorphenamide (Keveyis, Ormalvi)
 Diclofenac (Aleve Arthritis Pain, Cambia, Cataflam, Licart, Lofena, Pennsaid, Voltaren, Xiclo, Zipsor, Zorvolex)
-Diclofenac-lidocaine-menthol (Trifena)
-Diclofenac-misoprostol (Arthrotec)
+Diclofenac-lidocaine-menthol (Trifena)*
+Diclofenac-misoprostol (Arthrotec)*
 Dicloxacillin
 Dicyclomine (Bentyl)
 Didanosine
@@ -898,7 +899,7 @@ Difenoxin
 Diflorasone (Apexicon, Psorcon)
 Diflunisal (Dolobid)
 Difluprednate (Durezol)
-DigiFab
+DigiFab*
 Digoxin (Digox, Lanoxin)
 Dihydrocodeine
 Dihydroergotamine (Atzumi, Brekiya, Migranal, Trudhesa)
@@ -907,25 +908,25 @@ Diltiazem (Cardizem, Cartia, Dilt, Diltzac, Matzim, Taztia, Tiadylt, Tiazac)
 Dimenhydrinate (Dramamine, Driminate, TripTone, Wal-Dram)
 Dimercaprol (BAL in Oil)
 Dimethicone (Comfort Shield, Cool bottoms, Dermasil, Mederma PM, Moisturel Therapeutic, Monistat Soothing Care, NeutrapHor, Normlshield, TheraSeal Hand Protection)
-Dimethicone-miconazole-zinc oxide (Rash Relief Antifungal)
-Dimethicone-zinc oxide (A+D Diaper Rash, Baza-Protect)
+Dimethicone-miconazole-zinc oxide (Rash Relief Antifungal)*
+Dimethicone-zinc oxide (A+D Diaper Rash, Baza-Protect)*
 Dimethyl fumarate (Tecfidera)
 Dimethyl sulfoxide (Rimso-50)
-Dimethyl sulfoxide-miconazole (Fungizyl)
+Dimethyl sulfoxide-miconazole (Fungizyl)*
 Dinoprostone (Cervidil, Prepidil)
 Dinutuximab (Unituxin)
 Diosmin
-Diosmin-hesperidin (Vasoflex D1)
+Diosmin-hesperidin (Vasoflex D1)*
 Diphenhydramine (Banophen, Benadryl, Dermamycin, Diphedryl, Diphenhist, Dormin, Genahist, Nytol, Pediaclear Cough, Siladryl, Simply Sleep, Sleepinal, Sominex, The Itch Eraser, Twilite, Unisom Sleep, Vanamine, Wal-Dryl Allergy, Wal-Dryl Childrens, Wal-Sleep Z, Wal-Som, Wal-Som Maximum Strength, Z-Sleep, Zzzquil)
-Diphenhydramine-ibuprofen (Motrin PM)
-Diphenhydramine-magnesium salicylate (Doans PM)
-Diphenhydramine-naproxen (Aleve PM)
-Diphenhydramine-phenylephrine (Wal-Dryl PE, Wal-Dryl-D)
-Diphenhydramine-zinc acetate (Banophen Cream, Benadryl Itch Stopping, Wal-Dryl)
+Diphenhydramine-ibuprofen (Motrin PM)*
+Diphenhydramine-magnesium salicylate (Doans PM)*
+Diphenhydramine-naproxen (Aleve PM)*
+Diphenhydramine-phenylephrine (Wal-Dryl PE, Wal-Dryl-D)*
+Diphenhydramine-zinc acetate (Banophen Cream, Benadryl Itch Stopping, Wal-Dryl)*
 Diphenoxylate
 Dipyridamole
 Diroximel fumarate (Vumerity)
-DisCoVisc
+DisCoVisc*
 Disopyramide (Norpace)
 Disulfiram (Antabuse)
 Dobutamine
@@ -936,57 +937,57 @@ Docosanol (Abreva)
 Docusate (Colace, DOK, Doculase, Docusol, Enemeez, Pedia-Lax Liquid, Phillips Stool Softener, Prolaxa, Promolaxin, Surfak Stool Softener)
 Dofetilide (Tikosyn)
 Dolasetron (Anzemet)
-Doloracin with Lidocaine
+Doloracin with Lidocaine*
 Dolutegravir (Tivicay)
-Dolutegravir-lamivudine (Dovato)
-Dolutegravir-rilpivirine (Juluca)
+Dolutegravir-lamivudine (Dovato)*
+Dolutegravir-rilpivirine (Juluca)*
 Donepezil (Adlarity, Aricept)
-Donepezil-memantine (Namzaric)
-Donnatal
+Donepezil-memantine (Namzaric)*
+Donnatal*
 Dopamine
 Doravirine (Pifeltro)
-Doravirine-islatravir (Idvynso)
+Doravirine-islatravir (Idvynso)*
 Dordaviprone (Modeyso)
 Dornase alfa (Pulmozyme)
 Dorzolamide
-Dorzolamide-timolol (Cosopt)
+Dorzolamide-timolol (Cosopt)*
 Doxapram (Dopram)
 Doxazosin (Cardura)
 Doxecitine
-Doxecitine-doxribtimine (Kygevvi)
+Doxecitine-doxribtimine (Kygevvi)*
 Doxepin (Prudoxin, Silenor, Zonalon)
 Doxercalciferol (Hectorol)
 Doxorubicin (Adriamycin, Caelyx, Doxil, Oxderys)
 Doxribtimine
 Doxycycline (Acticlate, Adoxa, Alodox, Avidoxy, Doryx, Mondoxyne, Morgidox, Oracea, Periostat, Targadox, Vibramycin)
 Doxylamine (Aldex AN, Unisom)
-Doxylamine-pyridoxine (Bonjesta, Diclegis)
+Doxylamine-pyridoxine (Bonjesta, Diclegis)*
 Dronabinol (Marinol, Syndros)
 Dronedarone (Multaq)
 Droperidol
 Drospirenone
 Droxidopa (Northera)
-Duavee
+Duavee*
 Duloxetine (Cymbalta, Drizalma, Irenka)
-Duo Fusion
+Duo Fusion*
 Dupilumab (Dupixent)
 Durlobactam
-Durlobactam-sulbactam (Xacduro)
-Durolane
+Durlobactam-sulbactam (Xacduro)*
+Durolane*
 Durvalumab (Imfinzi)
 Dutasteride (Avodart)
-Dutasteride-tamsulosin (Jalyn)
+Dutasteride-tamsulosin (Jalyn)*
 Duvelisib (Copiktra)
 Dyclonine (Dyclopro, Sucrets)
-Dyclonine-menthol (Sucrets Sore Throat)
-Dysport
-E-Z-Gas II
-Ebanga
-Ebglyss
+Dyclonine-menthol (Sucrets Sore Throat)*
+Dysport*
+E-Z-Gas II*
+Ebanga*
+Ebglyss*
 Ecallantide (Kalbitor)
 Econazole (Ecoza)
 Eculizumab (Bkemv, Epysqli, Soliris)
-Ed Flex
+Ed Flex*
 Edaravone (Radicava)
 Edetate calcium
 Edoxaban (Savaysa)
@@ -997,69 +998,69 @@ Efmoroctocog alfa (Eloctate)
 Elacestrant (Orserdu)
 Elafibranor (Iqirvo)
 Elagolix (Orilissa)
-Elahere
+Elahere*
 Elbasvir
-Elbasvir-grazoprevir (Zepatier)
-Eldertonic
+Elbasvir-grazoprevir (Zepatier)*
+Eldertonic*
 Eletriptan (Relpax)
-Elevidys
+Elevidys*
 Elexacaftor
-Elfabrio
+Elfabrio*
 Eliglustat (Cerdelga)
 Elinzanetant (Lynkuet)
 Elivaldogene autotemcel (Skysona)
-Ellis Tonic
-Elon Dual Defense
+Ellis Tonic*
+Elon Dual Defense*
 Elosulfase alfa (Vimizim)
 Elotuzumab (Empliciti)
-Elrexfio
+Elrexfio*
 Eltrombopag (Alvaiz, Promacta)
 Eluxadoline (Viberzi)
 Elvitegravir
-Elzonris
-Emetrol
-Emgality
+Elzonris*
+Emetrol*
+Emgality*
 Empagliflozin (Jardiance)
-Empagliflozin-linagliptin (Glyxambi)
-Empagliflozin-linagliptin-metformin (Trijardy)
-Empagliflozin-metformin (Synjardy)
+Empagliflozin-linagliptin (Glyxambi)*
+Empagliflozin-linagliptin-metformin (Trijardy)*
+Empagliflozin-metformin (Synjardy)*
 Emtricitabine (Emtriva)
-Emtricitabine-tenofovir alafenamide (Descovy)
-Emtricitabine-tenofovir disoproxil (Truvada)
+Emtricitabine-tenofovir alafenamide (Descovy)*
+Emtricitabine-tenofovir disoproxil (Truvada)*
 Enalapril (Epaned, Vasotec)
-Enalapril-hydrochlorothiazide (Vaseretic)
+Enalapril-hydrochlorothiazide (Vaseretic)*
 Enalaprilat
 Enasidenib (Idhifa)
-Encelto
-Encora AM Tablet
-Encora Capsule
-Encora PM Tablet
+Encelto*
+Encora AM Tablet*
+Encora Capsule*
+Encora PM Tablet*
 Encorafenib (Braftovi)
-Enfamil Glucose
-Enflonsia
+Enfamil Glucose*
+Enflonsia*
 Enfortumab (Padcev)
 Enfuvirtide (Fuzeon)
-Enjaymo
+Enjaymo*
 Enlicitide (Lipfendra)
 Enmetazobactam
 Enoxaparin (Lovenox)
 Ensartinib (Ensacove)
 Ensifentrine (Ohtuvayre)
 Ensitrelvir (Xocova)
-Enspryng
+Enspryng*
 Entacapone (Comtan)
 Entecavir (Baraclude)
 Entrectinib (Rozlytrek)
 Enzalutamide (Xtandi)
-Enzeevu
+Enzeevu*
 Ephedrine (Akovaz, Bronkaid Max, Emerphed, Primatene with ephedrine, Rezipres)
-Ephedrine-guaifenesin (Bronkaid)
+Ephedrine-guaifenesin (Bronkaid)*
 Epinastine
 Epinephrine (Adrenalin, Auvi-Q, Epipen, Primatene Mist Inhaler, Symjepi)
-Epinephrine-lidocaine (Flavalta, Lignospan, Xylocaine with Epinephrine)
-Epinephrine-prilocaine (Citanest Forte)
+Epinephrine-lidocaine (Flavalta, Lignospan, Xylocaine with Epinephrine)*
+Epinephrine-prilocaine (Citanest Forte)*
 Epirubicin (Ellence)
-Epkinly
+Epkinly*
 Eplerenone (Inspra)
 Epoetin alfa (Epogen, Procrit, Retacrit)
 Epoprostenol (Flolan, Veletri)
@@ -1072,26 +1073,26 @@ Eribulin (Halaven)
 Erlotinib (Tarceva)
 Ertapenem (Invanz)
 Ertugliflozin (Steglatro)
-Ertugliflozin-metformin (Segluromet)
-Ertugliflozin-sitagliptin (Steglujan)
-Ervebo
+Ertugliflozin-metformin (Segluromet)*
+Ertugliflozin-sitagliptin (Steglujan)*
+Ervebo*
 Erythromycin (E.e.s., Emcin Clear, Emgel, Ery, Ery-Tab, EryPed, Erygel, Erythrocin, Erythrocin Stearate, Eyemycin, Theramycin)
 Escitalopram (Lexapro)
 Esketamine (Spravato)
 Eslicarbazepine (Aptiom)
 Esmolol (Brevibloc)
 Esomeprazole (Nexium)
-Esomeprazole-naproxen (Vimovo)
-Esperoct
+Esomeprazole-naproxen (Vimovo)*
+Esperoct*
 Estazolam
 Estetrol
 Estradiol (Alora, Climara, Delestrogen, Depo-estradiol, Divigel, Dotti, Elestrin, Estrace, Estring, Estrogel, Evamist, Femring, Imvexxy, Lyllana, Menostar, Minivelle, Vagifem, Vivelle, Yuvafem)
-Estradiol-levonorgestrel (Climara Pro)
-Estradiol-norethindrone (Combipatch)
-Estradiol-norethindrone-relugolix (Myfembree)
-Estradiol-progesterone (Bijuva)
+Estradiol-levonorgestrel (Climara Pro)*
+Estradiol-norethindrone (Combipatch)*
+Estradiol-norethindrone-relugolix (Myfembree)*
+Estradiol-progesterone (Bijuva)*
 Estramustine (Emcyt)
-Estratest
+Estratest*
 Estropipate
 Eszopiclone (Lunesta)
 Etanercept (Enbrel, Eticovo)
@@ -1102,11 +1103,11 @@ Ethambutol (Myambutol)
 Ethanolamine
 Ethanolamine oleate (Ethamolin)
 Ethinyl estradiol
-Ethinyl estradiol-etonogestrel (EluRyng, Enilloring, Haloette, NuvaRing)
-Ethinyl estradiol-levonorgestrel (Twirla)
-Ethinyl estradiol-norelgestromin (Gwyn Lo, Xulane, Zafemy)
-Ethinyl estradiol-norethindrone (Fyavolv, Jevantique, Jinteli)
-Ethinyl estradiol-segesterone (Annovera)
+Ethinyl estradiol-etonogestrel (EluRyng, Enilloring, Haloette, NuvaRing)*
+Ethinyl estradiol-levonorgestrel (Twirla)*
+Ethinyl estradiol-norelgestromin (Gwyn Lo, Xulane, Zafemy)*
+Ethinyl estradiol-norethindrone (Fyavolv, Jevantique, Jinteli)*
+Ethinyl estradiol-segesterone (Annovera)*
 Ethionamide (Trecator)
 Ethosuximide (Zarontin)
 Ethyl chloride
@@ -1121,34 +1122,34 @@ Etripamil (Cardamyst)
 Etuvetidigene autotemcel (Waskyra)
 Eucalyptol
 Eucalyptus oil
-Euflexxa
+Euflexxa*
 Eugenol
-Evarrest
+Evarrest*
 Evening primrose oil
-Evenity
+Evenity*
 Everolimus (Afinitor, Torpenz, Yulithira, Zortress)
-Evexithroid
-Evicel
-Evkeeza
+Evexithroid*
+Evicel*
+Evkeeza*
 Evolocumab (Repatha)
-Ex-Lax Chocolated
-Exaprin
-Exdensur
+Ex-Lax Chocolated*
+Exaprin*
+Exdensur*
 Exemestane (Aromasin)
 Exenatide (Bydureon, Byetta)
-Extraneal
-Eydenzelt
-Eye Stream
-Eylea
+Extraneal*
+Eydenzelt*
+Eye Stream*
+Eylea*
 Ezetimibe (Zetia)
-Ezetimibe-rosuvastatin (Roszet)
-Ezetimibe-simvastatin (Vytorin)
+Ezetimibe-rosuvastatin (Roszet)*
+Ezetimibe-simvastatin (Vytorin)*
 Factor IX (Alphanine SD, BeneFIX, Idelvion, Ixinity, Rebinyn, Rixubis)
 Factor IX complex (Profilnine)
 Famciclovir
 Famotidine (Pepcid)
-Famotidine-ibuprofen (Duexis)
-Fayuvi
+Famotidine-ibuprofen (Duexis)*
+Fayuvi*
 Fe heme polypeptide (Proferrin)
 Febuxostat (Uloric)
 Fedratinib (Inrebic)
@@ -1158,9 +1159,9 @@ Fenfluramine (Fintepla)
 Fenofibrate (Antara, Fenoglide, Fibricor, Lipofen, Tricor, Trilipix)
 Fenoprofen (Fenopron, Nalfon)
 Fentanyl (Abstral, Actiq, Fentora, Ionsys)
-Ferocon
-Ferralet 90
-Ferraplus
+Ferocon*
+Ferralet 90*
+Ferraplus*
 Ferric carboxymaltose (Injectafer)
 Ferric citrate (Auryxia)
 Ferric derisomaltose (Monoferric)
@@ -1169,34 +1170,34 @@ Ferric subsulfate solution (Astringyn)
 Ferrous asparto glycinate
 Ferrous bisglycinate
 Ferrous fumarate (Ferrocite)
-Ferrous fumarate-folic acid (Hemocyte-F)
+Ferrous fumarate-folic acid (Hemocyte-F)*
 Ferrous gluconate (Ferate, Fergon)
 Ferrous sulfate (Feosol, Fer-in-Sol, Slow-Fe)
 Ferumoxytol (Feraheme)
-Fesilty
+Fesilty*
 Fesoterodine (Toviaz)
 Fexinidazole
 Fexofenadine (Allegra, Wal-Fex)
-Fexofenadine-pseudoephedrine (Allegra-D, Wal-Fex D)
+Fexofenadine-pseudoephedrine (Allegra-D, Wal-Fex D)*
 Fezolinetant (Veozah)
-Fiasp
-Fibryga
+Fiasp*
+Fibryga*
 Fidaxomicin (Dificid)
 Filgrastim (Filkri, Granix, Neupogen, Nivestym, Nypozi, Releuko, Zarxio)
-Finacea
+Finacea*
 Finafloxacin (Xtoro)
 Finasteride (Propecia, Proscar)
-Finasteride-tadalafil (Entadfi)
+Finasteride-tadalafil (Entadfi)*
 Finerenone (Kerendia)
 Fingolimod (Gilenya, Tascenso)
-Fioricet with Codeine
+Fioricet with Codeine*
 Flavoxate
-Flebogamma
+Flebogamma*
 Flecainide
-Fletchers Castoria
-Flexbumin
+Fletchers Castoria*
+Flexbumin*
 Flibanserin (Addyi)
-Florajen3
+Florajen3*
 Floxuridine
 Fluconazole (Diflucan)
 Flucytosine (Ancobon)
@@ -1205,44 +1206,44 @@ Fludrocortisone
 Flumazenil
 Flunisolide
 Fluocinolone (Derma-Smoothe FS, Dermotic, Flac, Iluvien, Retisert, Synalar, Yutiq)
-Fluocinolone-hydroquinone-tretinoin (Tri-Luma)
-Fluocinolone-neomycin (Neo-Synalar)
+Fluocinolone-hydroquinone-tretinoin (Tri-Luma)*
+Fluocinolone-neomycin (Neo-Synalar)*
 Fluocinonide (Vanos)
 Fluorescein
-Fluorescein-proparacaine (Flucaine, Fluoracaine)
+Fluorescein-proparacaine (Flucaine, Fluoracaine)*
 Fluorometholone (FML, FML Forte Liquifilm, Flarex)
 Fluorouracil (Adrucil, Carac, Efudex, Favlyxa, Fluoroplex, Tolak)
 Fluoxetine (Prozac)
-Fluoxetine-olanzapine (Symbyax)
+Fluoxetine-olanzapine (Symbyax)*
 Fluphenazine
 Flurandrenolide (Cordran)
 Flurazepam
 Flurbiprofen (Ansaid, Lurbipr, Lurbiro, Ocufen)
 Flutamide (Eulexin)
 Fluticasone (Aller-Flo, Armonair, Arnuity, Beser, Clarispray, Cutivate, Flonase, Flonase Sensimist, Flovent, Fluticare, Xhance)
-Fluticasone-salmeterol (Advair, AirDuo, Wixela)
-Fluticasone-umeclidinium-vilanterol (Trelegy)
-Fluticasone-vilanterol (Breo)
+Fluticasone-salmeterol (Advair, AirDuo, Wixela)*
+Fluticasone-umeclidinium-vilanterol (Trelegy)*
+Fluticasone-vilanterol (Breo)*
 Fluvastatin (Lescol)
 Fluvoxamine
-Folbecal
-Folgard OS
+Folbecal*
+Folgard OS*
 Folic acid (Folacin, Quiofic)
-Folic acid-inositol (Pregnitude)
-Folic acid-pyridoxine-vitamin b12 (Vita-Respa)
-Folic acid-vitamin b12 (Foltrate, MTX Support)
-Folic acid-vitamin b12-vitamin b6 (Folbee, Folbic, Folgard, Foltabs)
-Folivane-F
+Folic acid-inositol (Pregnitude)*
+Folic acid-pyridoxine-vitamin b12 (Vita-Respa)*
+Folic acid-vitamin b12 (Foltrate, MTX Support)*
+Folic acid-vitamin b12-vitamin b6 (Folbee, Folbic, Folgard, Foltabs)*
+Folivane-F*
 Follicle stimulating hormone
-Follistim
+Follistim*
 Follitropin alfa (Gonal F)
 Formic acid
 Formoterol (Perforomist)
-Formoterol-glycopyrronium (Bevespi)
-Formoterol-mometasone (Dulera)
-Forzinity
-Fosamax
-Fosamax Plus D
+Formoterol-glycopyrronium (Bevespi)*
+Formoterol-mometasone (Dulera)*
+Forzinity*
+Fosamax*
+Fosamax Plus D*
 Fosamprenavir (Lexiva)
 Fosaprepitant (Emend Injection, Focinvez, Navitrux)
 Foscarnet (Foscavir)
@@ -1256,164 +1257,164 @@ Frovatriptan (Frova)
 Fructooligosaccharide
 Fructose
 Fruquintinib (Fruzaqla)
-Fulphila
+Fulphila*
 Fulvestrant (Cligavyx, Faslodex)
-Fungi-Nail
-FungiCure Maximum Strength
+Fungi-Nail*
+FungiCure Maximum Strength*
 Furosemide (Furoscix, Lasix)
 Futibatinib (Lytgobi)
-Fylnetra
-Fyremadel
+Fylnetra*
+Fyremadel*
 Gabapentin (Gabarone, Gralise, Horizant, Neurontin, Relgaabi)
 Galantamine
 Galsulfase (Naglazyme)
-GamaSTAN
+GamaSTAN*
 Gamboge
-Gamifant
-Gammagard
-Gammagard ERC
-Gammaked
-Gammaplex
-Gamunex
+Gamifant*
+Gammagard*
+Gammagard ERC*
+Gammaked*
+Gammaplex*
+Gamunex*
 Ganaxolone (Ztalmy)
 Ganciclovir (Zirgan)
-Gardasil 9
-Garzulys
+Gardasil 9*
+Garzulys*
 Gatifloxacin (Zymaxid)
-Gavilax
-GaviLyte-C
-Gavilyte-G
-Gavilyte-H
-GaviLyte-N
+Gavilax*
+GaviLyte-C*
+Gavilyte-G*
+Gavilyte-H*
+GaviLyte-N*
 Gedatolisib (Revtorpyk)
 Gefitinib (Iressa)
-Gel-One
-Gel-Syn
+Gel-One*
+Gel-Syn*
 Gelatin
-Gelusil
+Gelusil*
 Gemcitabine (Avgemsi, Infugem, Inlexzo)
 Gemfibrozil (Lopid)
 Gemtuzumab ozogamicin (Mylotarg)
-Genglycos
+Genglycos*
 Gentamicin (Gentak)
 Gentian violet
-GentleLax
-Genvisc
-Genvoya
+GentleLax*
+Genvisc*
+Genvoya*
 Gepirone (Exxua)
 Gepotidacin (Blujepa)
-Geri-Hydrolac
+Geri-Hydrolac*
 Gilteritinib (Xospata)
 Ginger root
 Giredestrant (Wilserdly)
 Givinostat (Duvyzat)
 Givosiran (Givlaari)
 Glasdegib (Daurismo)
-Glassia
+Glassia*
 Glatiramer (Copaxone, Glatopa)
 Glecaprevir
-Glecaprevir-pibrentasvir (Mavyret)
+Glecaprevir-pibrentasvir (Mavyret)*
 Glimepiride
-Glimepiride-pioglitazone (Duetact)
+Glimepiride-pioglitazone (Duetact)*
 Glipizide (Glucotrol)
 Glucagon (Baqsimi, GlucaGen, Gvoke)
 Glucarpidase (Voraxaze)
-Glucoburst
+Glucoburst*
 Gluconolactone
 Glucosamine (Optiflex-G)
 Glutamate
 Glutamine (Endari)
 Glyburide (Glynase)
 Glycerin (Blink Dry Eye, Oasis Tears, Regener-Eyes)
-Glycerin-lidocaine (Recticare Wipes)
-Glycerin-phenol (Chloraseptic Max Spray)
-Glycerin-sodium chloride (Pretz)
+Glycerin-lidocaine (Recticare Wipes)*
+Glycerin-phenol (Chloraseptic Max Spray)*
+Glycerin-sodium chloride (Pretz)*
 Glycerol phenylbutyrate (Ravicti)
 Glycine
 Glycolate
-Glycophos
+Glycophos*
 Glycopyrronium (Cuvposa, Dartisla, Glycate, Glyrx, Lonhala, Qbrexza, Robinul)
-Glycopyrronium-neostigmine (Prevduo)
+Glycopyrronium-neostigmine (Prevduo)*
 Golimumab (Simponi)
 Golodirsen (Vyondys 53)
-Golytely
+Golytely*
 Goserelin (Zoladex)
 Gramicidin
 Granisetron (Granisol, Sancuso, Sustol)
-Grastek
+Grastek*
 Grazoprevir
 Griseofulvin (Fulvicin P/G)
 Guaiacol
-Guaiacol-methyl salicylate (Methagual)
+Guaiacol-methyl salicylate (Methagual)*
 Guaifenesin (Allfen Jr, Bidex, Diabetic Tussin EX, Liquibid, Mucinex, Refenesen, Robafen, Scot-Tussin, Siltussin)
-Guaifenesin-hydrocodone (Obredon)
+Guaifenesin-hydrocodone (Obredon)*
 Guanfacine (Intuniv)
 Guselkumab (Tremfya)
-Hadlima
+Hadlima*
 Halcinonide (Halog)
 Halobetasol (Bryhali, Lexette, Ultravate)
-Halobetasol-tazarotene (Duobrii)
+Halobetasol-tazarotene (Duobrii)*
 Haloperidol (Haldol)
-Havrix
-Healon
-Healon5
-HealthyLax
+Havrix*
+Healon*
+Healon5*
+HealthyLax*
 Heavy mineral oil
 Helium
-Hemax
-Hemgenix
+Hemax*
+Hemgenix*
 Hemin (Panhematin)
-Hemlibra
-Hemocyte Plus
-Hemofil
+Hemlibra*
+Hemocyte Plus*
+Hemofil*
 Heparin
-Heparin-taurolidine (Defencath)
+Heparin-taurolidine (Defencath)*
 Hepatitis B immune globulin (HepaGam B, Hyperhep B, Nabi-HB)
 Hepatitis B surface antigen vaccine (Engerix-B, Heplisav-B, Prehevbrio, Recombivax)
-Hepcludex
-Herceptin Hylecta
+Hepcludex*
+Herceptin Hylecta*
 Hesperidin
 Hetastarch (Hespan, Hextend)
 Hexachlorophene
 Hexylresorcinol (ST-37, Sucrets Original)
-Hiberix
+Hiberix*
 Histamine
-Histamine-menthol (ActivOn Arthritis)
+Histamine-menthol (ActivOn Arthritis)*
 Histidine
 Histrelin (Supprelin)
-Hizentra
+Hizentra*
 Homatropine (Homatropaire)
-Homatropine-hydrocodone (Hycodan, Hydromet)
+Homatropine-hydrocodone (Hycodan, Hydromet)*
 Horse chestnut seed
-Hulio
-Humalog Mix
-Human Albumin Grifols
+Hulio*
+Humalog Mix*
+Human Albumin Grifols*
 Human vaccinia immune globulin
-Humate-P
-Humira
-Humulin
-Humulin N
-Humulin R
-Hyalgan
+Humate-P*
+Humira*
+Humulin*
+Humulin N*
+Humulin R*
+Hyalgan*
 Hydralazine
-Hydralazine-isosorbide dinitrate (Bidil)
+Hydralazine-isosorbide dinitrate (Bidil)*
 Hydrochlorothiazide (Inzirqo)
-Hydrochlorothiazide-irbesartan (Avalide)
-Hydrochlorothiazide-lisinopril (Zestoretic)
-Hydrochlorothiazide-losartan (Hyzaar)
-Hydrochlorothiazide-metoprolol (Lopressor HCT)
-Hydrochlorothiazide-olmesartan (Benicar HCT)
-Hydrochlorothiazide-quinapril (Accuretic)
-Hydrochlorothiazide-telmisartan (Micardis-HCT)
-Hydrochlorothiazide-triamterene (Dyazide, Maxzide)
-Hydrochlorothiazide-valsartan (Diovan HCT)
+Hydrochlorothiazide-irbesartan (Avalide)*
+Hydrochlorothiazide-lisinopril (Zestoretic)*
+Hydrochlorothiazide-losartan (Hyzaar)*
+Hydrochlorothiazide-metoprolol (Lopressor HCT)*
+Hydrochlorothiazide-olmesartan (Benicar HCT)*
+Hydrochlorothiazide-quinapril (Accuretic)*
+Hydrochlorothiazide-telmisartan (Micardis-HCT)*
+Hydrochlorothiazide-triamterene (Dyazide, Maxzide)*
+Hydrochlorothiazide-valsartan (Diovan HCT)*
 Hydrocodone (Hysingla, Zohydro)
-Hydrocodone-ibuprofen (Ibudone, Reprexain, Vicoprofen)
+Hydrocodone-ibuprofen (Ibudone, Reprexain, Vicoprofen)*
 Hydrocortisone (Ala-Cort, Ala-Scalp, Alkindi, Anucort-HC, Anusol HC, Aquanil HC, Aquaphor Itch Relief, Beta-HC, Caldecort, Cortaid, Cortef, Cortenema, Corticool, Cortifoam, Cortizone, Dermacort, Dermtex HC, Evesse, Gynecort, Hemmorex, Hemril, Instacort, Khindivi, Locoid, MiCort-HC, Monistat Itch Relief, Nucort, Pandel, Procto-Kit, Procto-Med, Procto-Pak, Proctocort, Proctosol, Proctozone HC, Recort Plus, Sarnol-HC, Scalacort, Scalpicin Itch Relief, Solu-Cortef, Texacort, U-Cort, Vagisil Satin, Westcort)
-Hydrocortisone-iodoquinol (Alcortin, Dermazene, Vytone)
-Hydrocortisone-lidocaine (Ana-Lex)
-Hydrocortisone-neomycin-polymyxin b (Cortisporin, Oticin HC)
-Hydrocortisone-pramoxine (Analpram HC, Epifoam, Novacort, Pramosone, Procort 1.85/1.15, Proctofoam-HC)
+Hydrocortisone-iodoquinol (Alcortin, Dermazene, Vytone)*
+Hydrocortisone-lidocaine (Ana-Lex)*
+Hydrocortisone-neomycin-polymyxin b (Cortisporin, Oticin HC)*
+Hydrocortisone-pramoxine (Analpram HC, Epifoam, Novacort, Pramosone, Procort 1.85/1.15, Proctofoam-HC)*
 Hydrofluoric acid
 Hydrogen peroxide (Eskata)
 Hydromorphone (Dilaudid)
@@ -1424,84 +1425,84 @@ Hydroxypropylcellulose (Lacrisert)
 Hydroxyurea (Droxia, Hydrea, Siklos, Xromi)
 Hydroxyzine (Vistaril)
 Hylan G-F 20 (Synvisc)
-Hylenex
-Hymovis
-Hympavzi
-Hyophen
+Hylenex*
+Hymovis*
+Hympavzi*
+Hyophen*
 Hyoscyamine (Anaspaz, Digenyx, Ed Spaz, Levbid, Levsin, Nulev, Oscimin, Symax)
-Hyoscyamine-phenyltoloxamine (Digex)
-HyperRAB
-HyperRHO
-Hypertet
+Hyoscyamine-phenyltoloxamine (Digex)*
+HyperRAB*
+HyperRHO*
+Hypertet*
 Hypromellose (Cellugel, GenTeal, Goniosoft, Goniovisc, Isopto Alkaline)
-Hyrimoz
-Hysept
+Hyrimoz*
+Hysept*
 Iberdomide (Zenbexus)
 Ibrexafungerp (Brexafemme)
 Ibrutinib (Imbruvica)
 Ibuprofen (Addaprin, Advil, Caldolor, Genpril, Ibu, Ibuprohm, Motrin, Neoprofen, Proprinal, Samson 8, Wal-Profen)
 Ibutilide (Corvert)
-Icar-C Plus
+Icar-C Plus*
 Icatibant (Firazyr, Sajazir)
 Ichthammol
 Icodextrin
 Icosapent ethyl (Vascepa)
 Icotrokinra (Icotyde)
-Idacio
+Idacio*
 Idarubicin (Idamycin)
 Idarucizumab (Praxbind)
 Idecabtagene vicleucel (Abecma)
 Idelalisib (Zydelig)
 Idursulfase (Elaprase)
 Ifosfamide (Ifex)
-Ilex Skin
+Ilex Skin*
 Iloperidone (Fanapt)
 Iloprost (Aurlumyn, Ventavis)
-Ilumya
-Imaavy
+Ilumya*
+Imaavy*
 Imatinib (Gleevec, Imkeldi)
-Imdelltra
+Imdelltra*
 Imetelstat (Rytelo)
 Imiglucerase (Cerezyme)
 Imipenem
 Imipramine
 Imiquimod (Zyclara)
-Imjudo
+Imjudo*
 Imlunestrant (Inluriyo)
-Imlygic
-Imogam
-Imovax
+Imlygic*
+Imogam*
+Imovax*
 Inavolisib (Itovebi)
 Indapamide
 Indomethacin (Indocin, Tivorbex)
 Inert ingredients
-Infanrix
+Infanrix*
 Infigratinib (Truseltiq)
 Infliximab (Avsola, Inflectra, Remicade, Renflexis, Zymfentra)
-Infuvite
-Infuvite Pediatric
-Inmazeb
+Infuvite*
+Infuvite Pediatric*
+Inmazeb*
 Inositol
 Inotuzumab ozogamicin (Besponsa)
-Insta-Glucose
+Insta-Glucose*
 Insulin degludec (Tresiba)
-Insulin degludec-liraglutide (Xultophy)
+Insulin degludec-liraglutide (Xultophy)*
 Insulin detemir (Levemir)
 Insulin glargine (Basaglar, Langlara, Lantus, Rezvoglar, Semglee, Toujeo)
-Insulin glargine-lixisenatide (Soliqua)
+Insulin glargine-lixisenatide (Soliqua)*
 Insulin lispro (Admelog, Humalog, Lyumjev)
-Integra F
+Integra F*
 Interferon alfa-n3 (Alferon N)
 Interferon beta-1b (Betaseron, Extavia)
 Intrinsic factor
 Inulin (Fiber Choice)
 Iodine povacrylex
-Iodine povacrylex-isopropyl alcohol (DuraPrep)
+Iodine povacrylex-isopropyl alcohol (DuraPrep)*
 Iodoquinol
-Ionosol-MB
+Ionosol-MB*
 Ipilimumab (Yervoy)
-IPM Wound
-Ipol
+IPM Wound*
+Ipol*
 Ipratropium (Atrovent)
 Iptacopan (Fabhalta)
 Irbesartan (Avapro)
@@ -1510,15 +1511,15 @@ Iron carbonyl (Feosol Caplet, Icar)
 Iron succinyl milk protein complex (Ferretts IPS)
 Iron sucrose (Venofer)
 Iron-dextran complex (InFed)
-Irospan Tablet
+Irospan Tablet*
 Isavuconazonium (Cresemba)
-Isembyld
+Isembyld*
 Islatravir
 Isocarboxazid (Marplan)
 Isoflurane (Terrell)
 Isoleucine
-Isolyte P
-Isolyte S
+Isolyte P*
+Isolyte S*
 Isoniazid
 Isopropyl alcohol
 Isoproterenol (Isuprel)
@@ -1529,87 +1530,87 @@ Isoxsuprine
 Isradipine
 Istradefylline (Nourianz)
 Itraconazole (Sporanox, Tolsura)
-Itvisma
+Itvisma*
 Ivabradine (Corlanor)
 Ivacaftor (Kalydeco)
-Ivacaftor-lumacaftor (Orkambi)
+Ivacaftor-lumacaftor (Orkambi)*
 Ivermectin (Sklice, Soolantra, Stromectol)
 Ivosidenib (Tibsovo)
 Ixabepilone (Ixempra)
 Ixazomib (Ninlaro)
-Ixchiq
+Ixchiq*
 Ixekizumab (Taltz)
-Ixiaro
-Izervay
-Jemperli
-Jeuveau
-Jevtana
-Jivi
-Jynneos
-K-Phos Neutral
-K-Phos No 2
+Ixiaro*
+Izervay*
+Jemperli*
+Jeuveau*
+Jevtana*
+Jivi*
+Jynneos*
+K-Phos Neutral*
+K-Phos No 2*
 Kaolin
-Kcentra
-Kebilidi
-Kedbumin
-Kedrab
+Kcentra*
+Kebilidi*
+Kedbumin*
+Kedrab*
 Ketamine (Ketalar)
 Ketoconazole (Ketodan, Kuric, Nizoral, Recorlev, Xolegel)
 Ketoprofen (Kiprofen, Orudis)
 Ketorolac (Acular, Acuvail, Sprix)
-Ketorolac-phenylephrine (Omidria)
+Ketorolac-phenylephrine (Omidria)*
 Ketotifen (Alaway, Claritin Eye, Wal-Zyr Itchy Eye, Zaditor)
-Kevzara
-Keytruda Qlex
-Kimmtrak
-Kineret
-Kinrix
-Kirsty
-Kisunla
-Klygefa
-Koate
-Kogenate
+Kevzara*
+Keytruda Qlex*
+Kimmtrak*
+Kineret*
+Kinrix*
+Kirsty*
+Kisunla*
+Klygefa*
+Koate*
+Kogenate*
 Korean ginseng root
-Korsuva
-Kovaltry
+Korsuva*
+Kovaltry*
 Krill oil
-Kybella
+Kybella*
 Labetalol (Trandate)
-Lac-Hydrin
+Lac-Hydrin*
 Lacosamide (Motpoly, Vimpat)
 Lactase (Lactaid)
-Lacticare
+Lacticare*
 Lacticaseibacillus casei
 Lacticaseibacillus rhamnosus
-Lactinol
+Lactinol*
 Lactiplantibacillus plantarum
 Lactobacillus acidophilus (Intestinex)
-Lactocal
+Lactocal*
 Lactulose (Constulose, Enulose, Generlac, Kristalose)
 Lamivudine (Epivir)
-Lamivudine-tenofovir disoproxil (Cimduo, Temixys)
-Lamivudine-zidovudine (Combivir)
+Lamivudine-tenofovir disoproxil (Cimduo, Temixys)*
+Lamivudine-zidovudine (Combivir)*
 Lamotrigine (Lamictal, Subvenite)
-Lamzede
-Lanabiotic
+Lamzede*
+Lanabiotic*
 Landiolol (Rapiblyk)
 Lanolin (Lanashield, Lansinoh, Lantiseptic)
 Lansoprazole (Prevacid)
 Lanthanum carbonate (Fosrenol)
-Lantidra
+Lantidra*
 Lapatinib (Tykerb)
 Laronidase (Aldurazyme)
 Larotrectinib (Vitrakvi)
 Lasmiditan (Reyvow)
 Latanoprost (Iyuzeh, Xalatan, Xelpros)
-Latanoprost-netarsudil (Rocklatan)
+Latanoprost-netarsudil (Rocklatan)*
 Latanoprostene bunod (Vyzulta)
 Latrodectus mactans antivenin
-Laxacin
+Laxacin*
 Lazertinib (Lazcluze)
 Lecithin
 Ledipasvir
-Ledipasvir-sofosbuvir (Harvoni)
+Ledipasvir-sofosbuvir (Harvoni)*
 Lefamulin (Xenleta)
 Leflunomide (Arava)
 Lemborexant (Dayvigo)
@@ -1617,13 +1618,13 @@ Lenacapavir (Sunlenca, Yeztugo)
 Lenalidomide (Revlimid)
 Leniolisib (Joenja)
 Lenvatinib (Lenvima)
-Leqembi
-Leqvio
-Lerochol
+Leqembi*
+Leqvio*
+Lerochol*
 Lesinurad
 Letermovir (Prevymis)
 Letrozole (Femara)
-Letybo
+Letybo*
 Leucine
 Leucovorin (Vykoura)
 Leuprolide (Camcevi, Eligard, Fensolvi, Lupron, Lutrate, Vabrinty)
@@ -1643,20 +1644,20 @@ Levomilnacipran (Fetzima)
 Levonorgestrel (Aftera, Afterpill, Curae, EContra, Her Style, Julie, Kyleena, Liletta, Mirena, Morning After, My Choice, My Way, New Day, Opcicon One-Step, Option 2, Plan B One-Step, Preventeza, Shewise, Skyla, Take Action, Your Choice)
 Levorphanol (Xyvona)
 Levothyroxine (Ermeza, Euthyrox, Levo-T, Levoxyl, Synthroid, Thyquidity, Tirosint, Unithroid)
-Levothyroxine-liothyronine (Thyrolar)
-Libtayo
+Levothyroxine-liothyronine (Thyrolar)*
+Libtayo*
 Lidocaine (Akten, Alocane, AneCream, Bondlido, Bruselix, Burn Jel Plus, Glydo, LMX, Lido King, Lidocan, Lidocream, Lidoderm, Lidoguard, Lidoguard Pain Relief, Lidotral, Lidotran, Lipocaine, Lydexa, RadiaGuard, Recticare, Regenecare, Solarcaine, Topicaine, Topicaine Ultra, Tranzarel, Tridacaine, Xolido, Xylocaine, ZTlido, Zingo, Zionodil)
-Lidocaine-menthol (Lenzagel, Lenzapatch, Lidopatch, Lidozen)
-Lidocaine-menthol-methyl salicylate (LidoPro Patch)
-Lidocaine-prilocaine (Oraqix, Relador)
-Lidocaine-tetracaine (Pliaglis, Synera)
-LidoPro
+Lidocaine-menthol (Lenzagel, Lenzapatch, Lidopatch, Lidozen)*
+Lidocaine-menthol-methyl salicylate (LidoPro Patch)*
+Lidocaine-prilocaine (Oraqix, Relador)*
+Lidocaine-tetracaine (Pliaglis, Synera)*
+LidoPro*
 Lifileucel (Amtagvi)
 Lifitegrast (Xiidra)
 Limosilactobacillus reuteri
 Linaclotide (Linzess)
 Linagliptin (Tradjenta)
-Linagliptin-metformin (Jentadueto)
+Linagliptin-metformin (Jentadueto)*
 Lincomycin (Lincocin)
 Lindane
 Linerixibat (Lynavoy)
@@ -1664,74 +1665,74 @@ Linezolid (Zyvox)
 Linseed oil
 Liothyronine (Cytomel, Liomny)
 Lipase
-Liquimat
+Liquimat*
 Liraglutide (Saxenda, Victoza)
 Lisdexamfetamine (Arynta, Vyvanse)
 Lisinopril (Prinivil, Qbrelis, Zestril)
-Listerine Antiseptic
-Listerine Ultraclean
+Listerine Antiseptic*
+Listerine Ultraclean*
 Lithium
 Lithium carbonate (Lithobid)
 Lithium citrate
 Liver stomach concentrate
 Lixisenatide
-Loargys
+Loargys*
 Lodoxamide (Alomide)
 Lofexidine (Lucemyra)
 Lomitapide (Juxtapid)
 Lomustine (Gleostine)
 Lonafarnib (Zokinvy)
 Loperamide (Diamode, Imodium)
-Loperamide-simethicone (Imodium Advanced, Imodium Multi-Symptom Relief)
+Loperamide-simethicone (Imodium Advanced, Imodium Multi-Symptom Relief)*
 Lopinavir
-Lopinavir-ritonavir (Kaletra)
-Loqtorzi
+Lopinavir-ritonavir (Kaletra)*
+Loqtorzi*
 Loratadine (Alavert, Claritin, Loradamed, Tavist Non-Sedating, Wal-itin, Wal-vert)
-Loratadine-pseudoephedrine (Alavert D, Allerclear, Claritin-D, Wal-itin D)
+Loratadine-pseudoephedrine (Alavert D, Allerclear, Claritin-D, Wal-itin D)*
 Lorazepam (Ativan, Loreev)
 Lorlatinib (Lorbrena)
 Losartan (Arbli, Cozaar)
 Loteprednol
 Loteprednol etabonate (Alrex, Eysuvis, Inveltys, Lotemax)
-Loteprednol etabonate-tobramycin (Zylet)
+Loteprednol etabonate-tobramycin (Zylet)*
 Lotilaner (Xdemvy)
 Lovastatin (Altoprev)
-Lovaza
+Lovaza*
 Lovotibeglogene autotemcel (Lyfgenia)
 Loxapine (Adasuve)
 Lubiprostone (Amitiza)
-Lubrifresh P.M.
-Lucamzi
-Lucentis
+Lubrifresh P.M.*
+Lucamzi*
+Lucentis*
 Luliconazole (Luzu)
 Lumacaftor
 Lumateperone (Caplyta)
 Lumefantrine
-Lumoxiti
-Lumryz
-Lumvoa
-Lunsumio
+Lumoxiti*
+Lumryz*
+Lumvoa*
+Lunsumio*
 Lurasidone (Latuda)
 Lurbinectedin (Zepzelca)
 Lusutrombopag (Mulpleta)
-Lutathera
+Lutathera*
 Lutein
 Luteinizing hormone
-Luxturna
+Luxturna*
 Lycopene
-Lymphir
-Lynozyfic
+Lymphir*
+Lynozyfic*
 Lysine (L-Formula)
-M-End Max D
-M-m-r ii
-Maalox Max
-Maalox Plus
+M-End Max D*
+M-m-r ii*
+Maalox Max*
+Maalox Plus*
 Macitentan (Opsumit)
-Macitentan-tadalafil (Opsynvi)
-Macuvite with Lutein
+Macitentan-tadalafil (Opsynvi)*
+Macuvite with Lutein*
 Mafenide (Sulfamylon)
 Magaldrate
-Magaldrate-simethicone (Ri-Mag Plus)
+Magaldrate-simethicone (Ri-Mag Plus)*
 Magnesium acetate
 Magnesium amino acid chelate (MG Plus Protein)
 Magnesium aspartate (Maginex)
@@ -1743,7 +1744,7 @@ Magnesium glycinate
 Magnesium hydroxide (Mirafast, Pedia-Lax Chewable)
 Magnesium lactate (Mag-Tab)
 Magnesium oxide (Phillips' Cramp-free, Uro-Mag)
-Magnesium oxide-pyridoxine (Beelith)
+Magnesium oxide-pyridoxine (Beelith)*
 Magnesium salicylate (Doans, Nuprin Backache, Percogesic Backache)
 Magnesium sulfate
 Magnesium trisilicate
@@ -1757,7 +1758,7 @@ Mannitol (Bronchitol, Osmitrol)
 Mannose
 Maralixibat (Livmarli)
 Maraviroc (Selzentry)
-Margenza
+Margenza*
 Maribavir (Livtencity)
 Marnetegragene autotemcel (Kresladi)
 Mavacamten (Camzyos)
@@ -1769,51 +1770,51 @@ Mechlorethamine (Valchlor)
 Meclizine (Antivert, Bonine, Dramamine Less Drowsy, Dramamine Nausea Relief, Pepto Nausea, Wal-Dram 2)
 Meclofenamate
 Mecobalamin
-Medi-Derm with Lidocaine
-Medi-Lyte
+Medi-Derm with Lidocaine*
+Medi-Lyte*
 Medroxyprogesterone (Depo-Provera, Depo-subQ provera, Provera)
 Mefloquine
 Megestrol
 Melatonin
-Melatonin-pyridoxine (Melatonex)
+Melatonin-pyridoxine (Melatonex)*
 Meloxicam (Anjeso, Mobic, Qamzova, Qmiiz, Vivlodex, Xifyrm, Zybic)
-Meloxicam-rizatriptan (Symbravo)
+Meloxicam-rizatriptan (Symbravo)*
 Melphalan (Alkeran, Evomela, Hepzato, Ivra)
 Memantine (Namenda)
-Menactra
+Menactra*
 Menatetrenone
-Menest
-Menopur
-Menquadfi
+Menest*
+Menopur*
+Menquadfi*
 Menthol (Absorbine Jr., ActivICE, Biofreeze, Fisherman's Friend, Flexall, Halls, Koldets Cough Drop, Luden's, Lysine Plus, Mineral ice, N'ice, Numotizine, Polar Frost, Ricola, Stopain, Therastat, Thoracol)
-Menthol-methyl salicylate (Castiva Cooling, Thera-Gesic, Thera-Gesic Plus, Tricylate, Xoten)
-Menthol-pectin (Luden's Dual Relief)
-Menthol-zinc oxide (Calprotect, Risamine)
-Menveo
+Menthol-methyl salicylate (Castiva Cooling, Thera-Gesic, Thera-Gesic Plus, Tricylate, Xoten)*
+Menthol-pectin (Luden's Dual Relief)*
+Menthol-zinc oxide (Calprotect, Risamine)*
+Menveo*
 Meperidine (Demerol)
 Mepivacaine (Carbocaine, Polocaine, Scandonest)
 Mepolizumab (Nucala)
 Meprobamate
-Mepsevii
+Mepsevii*
 Merbromin
 Mercaptopurine (Purixan)
-Merilog
+Merilog*
 Meropenem
-Meropenem-vaborbactam (Vabomere)
+Meropenem-vaborbactam (Vabomere)*
 Mesalamine (Apriso, Canasa, Delzicol, Lialda, Pentasa, Rowasa)
 Mesna (Mesnex)
 Metaproterenol
 Metaxalone (Skelaxin)
 Metformin (Glucophage, Glumetza, Riomet)
-Metformin-pioglitazone (Actoplus Met)
-Metformin-saxagliptin (Kombiglyze)
-Metformin-sitagliptin (Janumet, Zituvimet)
+Metformin-pioglitazone (Actoplus Met)*
+Metformin-saxagliptin (Kombiglyze)*
+Metformin-sitagliptin (Janumet, Zituvimet)*
 Methacholine
 Methadone (Diskets, Dolophine, Methadose)
 Methamphetamine (Desoxyn)
 Methazolamide
 Methenamine (Hiprex, Urex)
-Methenamine-salicylic acid (Cystex)
+Methenamine-salicylic acid (Cystex)*
 Methimazole
 Methionine
 Methocarbamol (Atmeksi, Robaxin, Tanlor)
@@ -1838,13 +1839,13 @@ Metolazone
 Metoprolol (Kapspargo, Lopressor, Toprol)
 Metreleptin (Myalept)
 Metronidazole (Flagyl, Likmez, MetroCream, MetroGel, MetroLotion, Noritate, Nuvessa, Nydamax, Rosadan, Vandazole)
-Metvixia
+Metvixia*
 Metyrapone (Metopirone)
 Metyrosine (Demser)
 Mexiletine
 Micafungin (Mycamine)
 Miconazole (Aloe Vesta Antifungal, Baza, Critic-Aid Clear, Cruex Prescription Strength, DermaFungal, Dermagran, Desenex, Inzo, Lagicam, Lasolex, Micaderm, Micatin, Micro-Guard, Monistat, Oravig, Tetterine, Triple Paste AF, Vagistat, Zeasorb)
-MICRhoGAM
+MICRhoGAM*
 Midazolam (Nayzilam)
 Midodrine
 Midostaurin (Rydapt)
@@ -1859,11 +1860,11 @@ Miltefosine (Impavido)
 Mineral oil
 Minocycline (Amzeeq, Arestin, Cleeravue-M, Emrosi, Minocin, Minolira, Solodyn, Ximino, Zilxi)
 Minoxidil (Regoxidine, Rogaine)
-Mintox Plus
+Mintox Plus*
 Mipomersen
 Mirabegron (Myrbetriq)
-Miralax
-Mircera
+Miralax*
+Mircera*
 Mirdametinib (Gomekli)
 Mirtazapine (Remeron)
 Misoprostol (Cytotec)
@@ -1871,7 +1872,7 @@ Mitapivat (Aqvesme, Pyrukynd)
 Mitomycin (Jelmyto, Mitosol, Mutamycin, Zusduri)
 Mitotane (Lysodren)
 Mitoxantrone
-Miudella
+Miudella*
 Mobocertinib (Exkivity)
 Modafinil (Provigil)
 Moexipril
@@ -1880,31 +1881,31 @@ Molnupiravir (Lagevrio)
 Molybdenum
 Momelotinib (Ojjaara)
 Mometasone (Asmanex, Nasonex, Propel, Sinuva)
-Mometasone-olopatadine (Ryaltris)
-Monjuvi
-Monocal
+Mometasone-olopatadine (Ryaltris)*
+Monjuvi*
+Monocal*
 Monomethyl fumarate (Bafiertam)
-Monovisc
+Monovisc*
 Montelukast (Singulair)
 Morphine (Duramorph, Infumorph, Kadian, MS Contin, Mitigo)
 Motixafortide (Aphexda)
-MoviPrep
+MoviPrep*
 Moxidectin
 Moxifloxacin (Avelox, Vigamox)
-Mozobil
-Mresvia
-Multi-Delyn
-Multigen
-Multigen Plus
-Multitrace-4
-Multitrace-5
-Multrys
+Mozobil*
+Mresvia*
+Multi-Delyn*
+Multigen*
+Multigen Plus*
+Multitrace-4*
+Multitrace-5*
+Multrys*
 Mupirocin (Bactroban, Centany, Pirnuo)
-MVC-Fluoride
+MVC-Fluoride*
 Mycophenolate mofetil (Cellcept, Myhibbin)
 Mycophenolic acid (Myfortic)
-Myobloc
-Myxredlin
+Myobloc*
+Myxredlin*
 Nabilone (Cesamet)
 Nabumetone (Relafen)
 Nadolol (Corgard)
@@ -1918,18 +1919,18 @@ Naloxegol (Movantik)
 Naloxone (Kloxxado, Narcan, Rextovy, Rezenopy, Zimhi)
 Naltrexone (ReVia, Vivitrol)
 Naphazoline (Privine)
-Naphazoline-pheniramine (Naphcon A, Opcon-A)
+Naphazoline-pheniramine (Naphcon A, Opcon-A)*
 Naproxen (Aleve, Anaprox, Naprelan, Naprosyn, Wal-Proxen)
-Naproxen-sumatriptan (Treximet)
+Naproxen-sumatriptan (Treximet)*
 Naratriptan
 Natalizumab (Tyruko, Tysabri)
 Natamycin (Natacyn)
 Nateglinide
 Nattokinase
-Nature-Throid
+Nature-Throid*
 Navepegritide (Yuviwel)
 Nebivolol (Bystolic)
-Nebivolol-valsartan (Byvalson)
+Nebivolol-valsartan (Byvalson)*
 Necitumumab (Portrazza)
 Nedocromil (Alocril)
 Nedosiran (Rivfloza)
@@ -1937,8 +1938,8 @@ Nefazodone
 Neladalkib (Nelkarmi)
 Nelarabine (Arranon)
 Nelfinavir (Viracept)
-Nemluvio
-Neo-Polycin HC
+Nemluvio*
+Neo-Polycin HC*
 Neomycin
 Neostigmine (Bloxiverz)
 Nepafenac (Ilevro, Nevanac)
@@ -1946,27 +1947,27 @@ Nerandomilast (Jascayd)
 Neratinib (Nerlynx)
 Netarsudil (Rhopressa)
 Netupitant
-Netupitant-palonosetron (Akynzeo)
-Neulasta
+Netupitant-palonosetron (Akynzeo)*
+Neulasta*
 Nevirapine (Viramune)
-Nexavir
-Nexobrid
-Nexviazyme
-Ngenla
+Nexavir*
+Nexobrid*
+Nexviazyme*
+Ngenla*
 Niacin (Endur-Acin, Niacor, Niaspan, Slo-Niacin)
 Niacinamide
 Nicardipine (Cardene)
-NicAzel
-Nicomide
+NicAzel*
+Nicomide*
 Nicotine (Habitrol, Nicoderm C-Q, Nicorelief, Nicorette, Nicotrol)
 Nifedipine (Procardia)
 Nifurtimox (Lampit)
-Niktimvo
+Niktimvo*
 Nilotinib (Cavhanza, Danziten, Tasigna)
 Nilutamide (Nilandron)
 Nimodipine (Nimotop, Nymalize)
 Nintedanib (Ofev)
-Nipride
+Nipride*
 Niraparib (Zejula)
 Nirmatrelvir
 Nirogacestat (Ogsiveo)
@@ -1974,12 +1975,12 @@ Nisoldipine (Sular)
 Nitazoxanide (Alinia)
 Nitisinone (Harliku, Nityr, Orfadin)
 Nitric oxide
-Nitric oxide-nitrogen (INOmax, Noxivent, Ulspira)
+Nitric oxide-nitrogen (INOmax, Noxivent, Ulspira)*
 Nitrofurantoin (Furadantin, Macrobid, Macrodantin)
 Nitrogen
 Nitroglycerin (Gonitro, Nitro-Bid, Nitro-Dur, NitroMist, Nitrolingual, Nitrostat, Rectiv)
 Nitrous oxide
-Niva Thyroid
+Niva Thyroid*
 Nivolumab (Opdivo)
 Nizatidine
 Nonoxynol-9 (Conceptrol, Gynol II, VCF Contraceptive)
@@ -1988,82 +1989,82 @@ Norepinephrine (Levophed)
 Norethindrone (Gallifrey)
 Norgestimate
 Norgestrel
-Normosol-M
-Normosol-R
+Normosol-M*
+Normosol-R*
 North American coral snake antivenin
 Nortriptyline (Pamelor)
-Novoeight
-Novolin
-Novolin N
-Novolin R
-NovoLog
-NovoLog Mix
-Novoseven
-NP Thyroid
-Nufymco
-NuOx
+Novoeight*
+Novolin*
+Novolin N*
+Novolin R*
+NovoLog*
+NovoLog Mix*
+Novoseven*
+NP Thyroid*
+Nufymco*
+NuOx*
 Nusinersen (Spinraza)
-Nutrilyte
-Nuwiq
+Nutrilyte*
+Nuwiq*
 Nystatin (Bio-Statin, Nyamyc, Nystop)
-Nyvepria
+Nyvepria*
 Obecabtagene autoleucel (Aucatzyl)
 Obeticholic acid (Ocaliva)
 Obiltoxaximab (Anthim)
 Obinutuzumab (Gazyva)
-Obizur
+Obizur*
 Ocrelizumab (Ocrevus)
-Ocrevus Zunovo
-Octagam
+Ocrevus Zunovo*
+Octagam*
 Octreotide (Bynfezia, Mycapssa, Sandostatin)
-Ocuvite
-Ocuvite Lutein
-Odactra
-Odefsey
+Ocuvite*
+Ocuvite Lutein*
+Odactra*
+Odefsey*
 Odevixibat (Bylvay)
 Ofatumumab (Arzerra, Kesimpta)
 Ofloxacin (Ocuflox)
 Olanzapine (Weltruza, Zyprexa)
-Olanzapine-samidorphan (Lybalvi)
+Olanzapine-samidorphan (Lybalvi)*
 Olaparib (Lynparza)
 Oliceridine (Olinvyk)
 Olive oil
-Olive oil-soybean oil (Clinolipid)
+Olive oil-soybean oil (Clinolipid)*
 Olmesartan (Benicar)
 Olodaterol (Striverdi)
-Olodaterol-tiotropium (Stiolto)
+Olodaterol-tiotropium (Stiolto)*
 Olopatadine (Pataday)
-Olpruva
+Olpruva*
 Olsalazine (Dipentum)
 Olutasidenib (Rezlidhia)
 Omacetaxine mepesuccinate (Synribo)
 Omadacycline (Nuzyra)
 Omalizumab (Omlyclo, Xolair)
 Omaveloxolone (Skyclarys)
-Omegaven
+Omegaven*
 Omeprazole (Prilosec)
-Omeprazole-sodium bicarbonate (Konvomep)
+Omeprazole-sodium bicarbonate (Konvomep)*
 Omidenepag (Omlonti)
-Omvoh
+Omvoh*
 Ondansetron
-Onswik
-Opdivo Qvantig
-Opdualag
+Onswik*
+Opdivo Qvantig*
+Opdualag*
 Opicapone (Ongentys)
 Opium
 Oprelvekin
-Opuviz
-Orabloc
+Opuviz*
+Orabloc*
 Orforglipron (Foundayo)
 Oritavancin (Kimyrsa, Orbactiv)
 Orlistat (Alli, Xenical)
 Orphenadrine
-Orthovisc
+Orthovisc*
 Oseltamivir (Tamiflu)
 Osilodrostat (Isturisa)
 Osimertinib (Tagrisso)
 Ospemifene (Osphena)
-Otarmeni
+Otarmeni*
 Oteseconazole (Vivjoa)
 Oveporexton (Orzeyful)
 Oxacillin
@@ -2072,35 +2073,35 @@ Oxandrolone
 Oxaprozin (Coxanto, Daypro)
 Oxazepam
 Oxcarbazepine (Oxtellar, Trileptal)
-Oxervate
+Oxervate*
 Oxiconazole (Oxistat)
-Oxlumo
+Oxlumo*
 Oxybutynin (Gelnique, Oxytrol)
 Oxychlorosene (Clorpactin WCS-90)
 Oxycodone (Oxaydo, Oxycontin, Roxicodone, Roxybond, Xtampza)
 Oxymetazoline (Afrin, Duramist Plus, Neo-Synephrine 12 Hour, Nostrilla, Qlearquil Nasal Decongestant, Rhofade, Sinex Long-Acting, Sudafed OM, Upneeq, Zicam Sinus Relief)
-Oxymetazoline-tetracaine (Kovanaze)
+Oxymetazoline-tetracaine (Kovanaze)*
 Oxymorphone
 Oxyquinoline
 Oxytocin (Pitocin)
 Ozanimod (Zeposia)
 Ozenoxacin (Xepi)
 P-hydroxyamphetamine
-P-hydroxyamphetamine-tropicamide (Paremyd)
+P-hydroxyamphetamine-tropicamide (Paremyd)*
 Paclitaxel (Abraxane)
 Pacritinib (Vonjo)
 Palbociclib (Ibrance)
-Palforzia
+Palforzia*
 Palifermin (Kepivance)
 Paliperidone (Erzofri, Invega)
 Palivizumab (Synagis)
 Palonosetron (Posfrea)
 Palovarotene (Sohonos)
 Paltusotine (Palsonify)
-Palynziq
+Palynziq*
 Pamabrom (Aqua-Ban)
 Pamidronate
-Pamprin Cramp Formula
+Pamprin Cramp Formula*
 Pancreatin
 Pancuronium
 Panitumumab (Vectibix)
@@ -2109,26 +2110,26 @@ Pantethine
 Pantoprazole (Protonix)
 Pantothenate
 Pantothenic acid
-Panzyga
+Panzyga*
 Papain
 Papaverine
-Papzimeos
-ParaGard
+Papzimeos*
+ParaGard*
 Parathyroid hormone (Natpara)
 Paricalcitol (Zemplar)
 Paromomycin (Humatin)
 Paroxetine (Brisdelle, Paxil)
-Pasatru
+Pasatru*
 Pasireotide (Signifor)
 Patiromer (Veltassa)
 Patisiran (Onpattro)
-Pavblu
+Pavblu*
 Pazopanib (Votrient)
 Pectin (Luden's Drops)
-Pedia-Lax
-Pediarix
-Pedmark
-PedvaxHIB
+Pedia-Lax*
+Pediarix*
+Pedmark*
+PedvaxHIB*
 Pegaspargase (Oncaspar)
 Pegcetacoplan (Empaveli, Syfovre)
 Peginterferon alfa-2a (Pegasys)
@@ -2139,13 +2140,13 @@ Pemetrexed (Alimta, Axtle, Pemfexy, Pemrydi Rtu)
 Pemigatinib (Pemazyre)
 Pemirolast
 Pemivibart (Pemgarda)
-Penbraya
+Penbraya*
 Penciclovir (Denavir)
 Penicillamine (Aagylur, Cuprimine, Depen)
 Penicillin G (Bicillin, Bicillin L-A, Extencilline, Lentocilin, Pfizerpen)
 Penicillin V
-Penmenvy
-Pentacel
+Penmenvy*
+Pentacel*
 Pentamidine (NebuPent, Pentam)
 Pentazocine
 Pentetate calcium
@@ -2153,52 +2154,52 @@ Pentobarbital (Nembutal)
 Pentosan polysulfate (Elmiron)
 Pentostatin (Nipent)
 Pentoxifylline
-Pepcid Complete
+Pepcid Complete*
 Pepsin A
 Peramivir (Rapivab)
 Perampanel (Fycompa)
-Perdiem Overnight
+Perdiem Overnight*
 Perfluorohexyloctane (Miebo)
-PeriGuard Ointment
+PeriGuard Ointment*
 Perindopril (Aceon)
 Permethrin (Acticin, Elimite, Nix Cream Rinse)
-Pernox Scrub Cleanser
+Pernox Scrub Cleanser*
 Perphenazine
 Pertuzumab (Perjeta)
 Peruvian balsam
 Pexidartinib (Turalio)
-Pheburane
+Pheburane*
 Phenazopyridine (Baridium, Pyridium, Uricalm, Uristat)
 Phendimetrazine (Melfiat)
 Phenelzine (Nardil)
 Pheniramine
-Pheniramine-phenylephrine (Alahist D)
+Pheniramine-phenylephrine (Alahist D)*
 Phenobarbital (Sezaby)
-Phenohytro
+Phenohytro*
 Phenol (Castellani Paint, Chloraseptic Spray, Ora Relief, Ulcerease, Unguentine)
 Phenoxybenzamine (Dibenzyline)
 Phentermine (Adipex-P, Lomaira)
-Phentermine-topiramate (Qsymia)
+Phentermine-topiramate (Qsymia)*
 Phentolamine (OraVerse, Ryzumvi)
 Phenyl salicylate
 Phenylalanine
 Phenylephrine (Biorphen, Immphentiv, Little Noses Decongestant, Medicone Hemorrhoidal, Neo-Synephrine, Rhinall, Sudafed PE, Sudo-Tab, Vazculep, Wal-Four, Wal-Phed PE)
-Phenylephrine-thonzylamine (Nasopen PE)
-Phenylephrine-tropicamide (Mydcombi)
+Phenylephrine-thonzylamine (Nasopen PE)*
+Phenylephrine-tropicamide (Mydcombi)*
 Phenyltoloxamine
 Phenytoin (Dilantin, Phenytek)
-Phesgo
-Phexx
-Phexxi
-Phosphasal
-Phospholine Iodide
+Phesgo*
+Phexx*
+Phexxi*
+Phosphasal*
+Phospholine Iodide*
 Phosphoric acid
-Photofrin
-Physiolyte
-Physiosol
+Photofrin*
+Physiolyte*
+Physiosol*
 Physostigmine (Anticholium)
 Phytosterols
-Piasky
+Piasky*
 Pibrentasvir
 Pilocarpine (Isoptocarpine, Pilocar, Qlosi, Salagen, Vuity)
 Pimavanserin (Nuplazid)
@@ -2208,42 +2209,42 @@ Pimozide
 Pindolol
 Pioglitazone (Actos)
 Piperacillin
-Piperacillin-tazobactam (Zosyn)
+Piperacillin-tazobactam (Zosyn)*
 Piperonyl butoxide
-Piperonyl butoxide-pyrethrins (Pronto Plus, Tegrin-LT Shampoo, Vanalice)
+Piperonyl butoxide-pyrethrins (Pronto Plus, Tegrin-LT Shampoo, Vanalice)*
 Pirfenidone (Esbriet)
 Piroxicam (Feldene)
 Pirtobrutinib (Jaypirca)
 Pitavastatin (Livalo, Nikita, Zypitamag)
 Pitolisant (Wakix)
 Plant stanol ester
-Plasbumin
+Plasbumin*
 Plasma protein fraction (Plasmanate)
-Plasmalyte A
+Plasmalyte A*
 Plazomicin (Zemdri)
 Plecanatide (Trulance)
-Plegridy
-Plenamine
-Plexion
-Pluvicto
-Pneumovax 23
+Plegridy*
+Plenamine*
+Plexion*
+Pluvicto*
+Pneumovax 23*
 Podofilox (Condylox)
 Podophyllin (Podocon)
 Policosanol
 Polidocanol (Asclera, Varithena)
-Polivy
-Poly Hist PD
-Poly-Vi-Sol
+Polivy*
+Poly Hist PD*
+Poly-Vi-Sol*
 Polyethylene glycols
-Polyethylene glycols-polyvinyl alcohol (Hypotears)
+Polyethylene glycols-polyvinyl alcohol (Hypotears)*
 Polymyxin B
 Polypodium leucotomos
 Polysaccharide iron complex (EZFE, Hematex, Iferex)
 Polysorbate 80
 Polyvinyl alcohol
-Polyvinyl alcohol-povidone (Freshkote, MiniDrops, Murine Dry Eyes)
+Polyvinyl alcohol-povidone (Freshkote, MiniDrops, Murine Dry Eyes)*
 Pomalidomide (Pomalyst)
-Pombiliti
+Pombiliti*
 Ponatinib (Iclusig)
 Ponesimod (Ponvory)
 Poractant alfa (Curosurf)
@@ -2252,17 +2253,17 @@ Potassium acetate
 Potassium aspartate
 Potassium bicarbonate (Effer-K, Klor-Con/EF)
 Potassium bitartrate
-Potassium bitartrate-sodium bicarbonate (Ceo-Two)
+Potassium bitartrate-sodium bicarbonate (Ceo-Two)*
 Potassium chloride (Klor-Con, Pokonza)
 Potassium citrate (Urocit-K)
 Potassium gluconate
 Potassium iodide (Iosat, ThyroSafe)
 Potassium nitrate
-Potassium nitrate-silver nitrate (Avoca, Styptstix)
-Potassium nitrate-sodium fluoride (Fluorimax Sensitive)
+Potassium nitrate-silver nitrate (Avoca, Styptstix)*
+Potassium nitrate-sodium fluoride (Fluorimax Sensitive)*
 Potassium phosphate (K-Phos)
 Potassium sulfate
-Poteligeo
+Poteligeo*
 Povidone (IVizia)
 Povidone-iodine (Betadine, Clinidine, Summer's Eve Medicated)
 Prademagene zamikeracel (Zevaskyn)
@@ -2271,8 +2272,8 @@ Pralidoxime (Protopam)
 Pralsetinib (Gavreto)
 Pramipexole (Mirapex)
 Pramoxine (Eczemin, Prax, Proctofoam, Summers Eve Anti-Itch, Vagisil Wipes)
-Pramoxine-zinc acetate (Calaclear, Caladryl Clear)
-Pramoxine-zinc oxide (Tronolane Anesthetic)
+Pramoxine-zinc acetate (Calaclear, Caladryl Clear)*
+Pramoxine-zinc oxide (Tronolane Anesthetic)*
 Prasterone (Intrarosa)
 Prasugrel (Effient)
 Pravastatin (Pravachol)
@@ -2280,30 +2281,30 @@ Praziquantel (Biltricide)
 Prazosin (Minipress)
 Prednicarbate (Dermatop)
 Prednisolone (Millipred, Orapred, Pediapred, Pred Forte, Pred Mild, Veripred)
-Prednisolone-sulfacetamide (Blephamide)
+Prednisolone-sulfacetamide (Blephamide)*
 Prednisone (Deltasone, Rayos)
 Pregabalin (Lyrica)
-Premarin
-PremaSol
-PreserVision
-PreserVision with Lutein
+Premarin*
+PremaSol*
+PreserVision*
+PreserVision with Lutein*
 Pretomanid
-Prevnar 13
-Prevnar 20
+Prevnar 13*
+Prevnar 20*
 Prilocaine (Citanest)
 Primaquine
 Primidone (Mysoline)
-Priorix
-Privigen
+Priorix*
+Privigen*
 Probenecid
-Probenecid-sulopenem (Orlynvah)
+Probenecid-sulopenem (Orlynvah)*
 Procainamide
 Procarbazine (Matulane)
 Prochlorperazine (Compazine, Compro)
 Proflavine
 Progesterone (Crinone, Endometrin, Prometrium)
 Proguanil
-Prolastin
+Prolastin*
 Proline
 Promethazine (Phenadoz, Phenergan, Promethegan)
 Propafenone (Rythmol)
@@ -2316,18 +2317,18 @@ Propylene
 Propylene glycol
 Propylhexedrine (Benzedrex)
 Propylthiouracil
-ProQuad
-Prosol
+ProQuad*
+Prosol*
 Protease
 Protriptyline
-Provisc
+Provisc*
 Prucalopride (Motegrity)
 Prussian blue insoluble (Radiogardase)
 Pseudoephedrine (Contac Cold, Genaphed, Nexafed, Sudafed, Sudogest, Wal-Phed, Zephrex-D)
-Pseudoephedrine-triprolidine (Wal-Act)
+Pseudoephedrine-triprolidine (Wal-Act)*
 Psyllium (Hydrocil, Konsyl, Metamucil, Mucilin, Reguloid, Wal-Mucil)
-PureLax
-Pylera
+PureLax*
+Pylera*
 Pyrantel (Ascarel)
 Pyrazinamide
 Pyrethrins
@@ -2336,9 +2337,9 @@ Pyridoxine
 Pyrilamine (Pediaclear)
 Pyrimethamine (Daraprim)
 Pyrogallol
-Qfitlia
-Qivigy
-Quadracel
+Qfitlia*
+Qivigy*
+Quadracel*
 Quazepam (Doral)
 Quercetin
 Quetiapine (Seroquel)
@@ -2350,7 +2351,7 @@ Rabeprazole (Aciphex)
 Rabies virus vaccine flury-lep strain (RabAvert)
 Racepinephrine (Asthmanefrin, S-2)
 Radium (Xofigo)
-Ragwitek
+Ragwitek*
 Raloxifene (Evista)
 Raltegravir (Isentress)
 Ramelteon (Rozerem)
@@ -2360,28 +2361,28 @@ Ranitidine
 Ranolazine (Aspruzyo, Ranexa)
 Rasagiline (Azilect)
 Rasburicase (Elitek)
-Rash Relief Clear
+Rash Relief Clear*
 Raxibacumab
-Rebif
-Reblozyl
-Rebyota
-Recombinate
-RectiCare Advance Cream
+Rebif*
+Reblozyl*
+Rebyota*
+Recombinate*
+RectiCare Advance Cream*
 Red yeast rice
-Redemplo
+Redemplo*
 Regorafenib (Stivarga)
 Relacorilant (Lifyorli)
 Relebactam
-ReliOn Glucose
-Reltone
+ReliOn Glucose*
+Reltone*
 Relugolix (Orgovyx)
 Remdesivir (Veklury)
 Remibrutinib (Rhapsido)
 Remifentanil (Ultiva)
 Remimazolam (Byfavo)
-Rena-Vite
-Renacidin
-Renthyroid
+Rena-Vite*
+Renacidin*
+Renthyroid*
 Repaglinide
 Repotrectinib (Augtyro)
 Reslizumab (Cinqair)
@@ -2390,15 +2391,15 @@ Resorcinol (R A Acne)
 Resveratrol
 Retapamulin (Altabax)
 Reteplase (Retavase)
-Rethymic
-Revcovi
+Rethymic*
+Revcovi*
 Revefenacin (Yupelri)
 Revumenib (Revuforj)
 Rezafungin (Rezzayo)
-Rezamid
-RhoGAM
-Rhophylac
-RiaSTAP
+Rezamid*
+RhoGAM*
+Rhophylac*
+RiaSTAP*
 Ribavirin (Virazole)
 Ribociclib (Kisqali)
 Riboflavin
@@ -2421,26 +2422,26 @@ Risedronate (Actonel)
 Risperidone (Perseris, Risperdal, Rykindo, Uzedy)
 Ritlecitinib (Litfulo)
 Ritonavir (Norvir)
-Rituxan Hycela
+Rituxan Hycela*
 Rituximab (Riabni, Rituxan, Ruxience, Truxima)
 Rivaroxaban (Xarelto)
 Rivastigmine (Exelon)
 Rizatriptan (Maxalt, Rizafilm)
-Roctavian
+Roctavian*
 Rocuronium
 Roflumilast (Daliresp, Zoryve)
 Rolapitant (Varubi)
-Rolvedon
+Rolvedon*
 Romidepsin (Istodax)
 Romiplostim (Nplate)
 Ropinirole
 Ropivacaine (Naropin)
-Rosanil
+Rosanil*
 Rosiglitazone
-Rosula
+Rosula*
 Rosuvastatin (Crestor, Ezallor)
-Rotarix
-RotaTeq
+Rotarix*
+RotaTeq*
 Rotigotine (Neupro)
 Royal jelly
 Rucaparib (Rubraca)
@@ -2448,21 +2449,21 @@ Rufinamide (Banzel)
 Rusfertide (Mimrylo)
 Rutin
 Ruxolitinib (Jakafi, Opzelura)
-Rybrevant
-Rybrevant Faspro
-Ryoncil
-Ryplazim
-Rystiggo
-Ryzneuta
+Rybrevant*
+Rybrevant Faspro*
+Ryoncil*
+Ryplazim*
+Rystiggo*
+Ryzneuta*
 S-adenosylmethionine
 Saccharomyces boulardii (Florastor)
 Saccharomyces cerevisiae
 Sacituzumab (Trodelvy)
 Sacrosidase (Sucraid)
 Sacubitril
-Sacubitril-valsartan (Entresto)
+Sacubitril-valsartan (Entresto)*
 Safinamide (Xadago)
-Saleto
+Saleto*
 Salicylamide
 Salicylic acid (Acnevir, Bensal, DermalZone, Differin Acne Clearing, Duofilm, Duoplant, Freezone, Gordofilm, Ionil Plus, Keralyt, Keralyt 5, Mediplast, Nizoral Psoriasis, Noxzema Clean, P & s, Propa P.H., Psoriasin Wash, Rayasal, Salvax, Salycim, Salyntra, Scalpicin Scalp Relief, Sebasorb, Selsun Blue Naturals, Stri-Dex, Stri-Dex Clear Gel, Stridex, Ultrasal, Virasal, Xalix)
 Salmeterol (Serevent)
@@ -2472,17 +2473,17 @@ Salmonella typhi Ty21a live antigen (Vivotif)
 Salsalate (Disalcid)
 Samarium (Quadramet)
 Samidorphan
-Saphnelo
+Saphnelo*
 Sapropterin (Javygtor, Kuvan, Zelvysia)
-Sarclisa
+Sarclisa*
 Sarecycline (Seysara)
 Sargramostim (Leukine)
 Saxagliptin (Onglyza)
 Scopolamine (Transderm Scop)
 Sebelipase alfa (Kanuma)
 Sebetralstat (Ekterly)
-Sebex
-Sebulex
+Sebex*
+Sebulex*
 Secnidazole (Solosec)
 Secukinumab (Cosentyx)
 Segesterone
@@ -2497,16 +2498,16 @@ Selinexor (Xpovio)
 Selpercatinib (Retevmo)
 Selumetinib (Koselugo)
 Semaglutide (Ozempic, Rybelsus, Wegovy)
-Senaklear
-Senexon
-Senexon S
-Senna-Time
-Senokot
-Senokot-s
-SenoSol
-SenoSol-SS
+Senaklear*
+Senexon*
+Senexon S*
+Senna-Time*
+Senokot*
+Senokot-s*
+SenoSol*
+SenoSol-SS*
 Sepiapterin (Sephience)
-Septocaine
+Septocaine*
 Serdexmethylphenidate
 Serine
 Sertaconazole (Ertaczo)
@@ -2514,20 +2515,20 @@ Sertraline (Finjozy, Zoloft)
 Setmelanotide (Imcivree)
 Sevabertinib (Hyrnuo)
 Sevelamer (RenaGel, Renvela)
-Sevenfact
+Sevenfact*
 Sevoflurane (Ultane)
 Shark liver oil
-Shingrix
+Shingrix*
 Sildenafil (Liqrev, Revatio, Viagra, Vybrique)
 Silicon
 Silicon dioxide
-Siliq
+Siliq*
 Silodosin (Rapaflo)
 Siltuximab (Sylvant)
 Silver nitrate
 Silver sulfadiazine (SSD, Silvadene, Thermazene)
 Simethicone (Bicarsim, Gas Aide, Gas-X, Little Tummys, Mi-Acid Gas Relief, Mylicon, Phazyme)
-Simlandi
+Simlandi*
 Simvastatin (Flolipid, Zocor)
 Sincalide (Kinevac)
 Sinecatechins (Veregen)
@@ -2535,14 +2536,14 @@ Siponimod (Mayzent)
 Sipuleucel-T (Provenge)
 Sirolimus (Fyarro, Hyftor, Rapamune)
 Sitagliptin (Brynovin, Januvia, Zituvio)
-Skyrizi
-Skytrofa
+Skyrizi*
+Skytrofa*
 Sodium acetate
 Sodium ascorbate
 Sodium bicarbonate
 Sodium bisulfite
 Sodium chloride (Altamist, Ayr Saline Nasal, Deep Sea, ENTsol, Hyper-Sal, Little Noses, Mycinaire, Na-zone, Nebusal, PulmoSal, Rhinaris, Saljet, SaltAire, Sea Soft, Simply Saline)
-Sodium chloride-sodium citrate (Regiocit)
+Sodium chloride-sodium citrate (Regiocit)*
 Sodium citrate (Emetrol Chewables)
 Sodium ferric gluconate complex (Ferrlecit)
 Sodium fluoride (ACT Fluoride Rinse, Allday, Dentagel, DentiCare Neutral, Duraflor, Epiflur, Fluorabon, Fluoridex, Fluorimax, Fluorinse, Fluoritab, Gelato sodium fluoride, Kolorz, Listerine, Ludent, Nafrinse, NeutraGard, Neutracare, Neutramaxx, PCxx Neutral Foam, PCxx Neutral Rinse, Phos-Flur, Prevident, Prevident Dental Rinse, ProDenRx Rinse, Zooby Fluoride Foam)
@@ -2558,19 +2559,19 @@ Sodium sulfate
 Sodium tetradecyl sulfate (Sotradecol)
 Sodium zirconium cyclosilicate (Lokelma)
 Sofosbuvir (Sovaldi)
-Sofosbuvir-velpatasvir (Epclusa)
-Sofosbuvir-velpatasvir-voxilaprevir (Vosevi)
+Sofosbuvir-velpatasvir (Epclusa)*
+Sofosbuvir-velpatasvir-voxilaprevir (Vosevi)*
 Sofpironium (Sofdra)
-Sogroya
+Sogroya*
 Solifenacin (Vesicare)
 Solriamfetol (Sunosi)
 Somatropin (Genotropin, Humatrope, Norditropin, Nutropin, Omnitrope, Saizen, Serostim, Zomacton, Zorbtive)
-Somatuline
-Somnicin
+Somatuline*
+Somnicin*
 Sonidegib (Odomzo)
 Sonrotoclax (Beqalzi)
-Soothe Mineral Oil
-Soothe Night Time
+Soothe Mineral Oil*
+Soothe Night Time*
 Sorafenib (Nexavar)
 Sorbitol
 Sotagliflozin (Inpefa)
@@ -2580,21 +2581,21 @@ Soy protein isolate
 Soybean lecithin
 Soybean oil (Intralipid, Nutrilipid)
 Sparsentan (Filspari)
-Spevigo
+Spevigo*
 Spinosad (Natroba)
 Spironolactone (Aldactone, Carospir)
 Spirulina
-Stamaril
+Stamaril*
 Stannous fluoride (Doctor's Choice, Gel-Kam, Gelato Perio Rinse, Gingi Med, Kid's Choice, Omni Gel, Perfect Choice, Perio Med, Stangard)
 Stavudine
-Stimufend
+Stimufend*
 Stiripentol (Diacomit)
-Stratagraft
+Stratagraft*
 Streptomycin
 Streptozocin (Zanosar)
-Stribild
+Stribild*
 Strontium
-Stye
+Stye*
 Succimer (Chemet)
 Succinic acid
 Succinylcholine (Anectine, Quelicin)
@@ -2608,46 +2609,46 @@ Sulconazole (Exelderm)
 Sulfacetamide (Klaron, Ovace)
 Sulfadiazine
 Sulfamethoxazole
-Sulfamethoxazole-trimethoprim (Bactrim, Sulfatrim)
+Sulfamethoxazole-trimethoprim (Bactrim, Sulfatrim)*
 Sulfasalazine (Azulfidine)
-Sulfo-Lo
-Sulfoam
+Sulfo-Lo*
+Sulfoam*
 Sulfonated phenol
-Sulfonated phenol-sulfuric acid (Debacterol)
+Sulfonated phenol-sulfuric acid (Debacterol)*
 Sulfuric acid
 Sulindac
 Sulopenem
-Sulpho-Lac
-Sumadan Wash
+Sulpho-Lac*
+Sumadan Wash*
 Sumatriptan (Imitrex, Onzetra, Tosymra, Zembrace)
-Sumaxin
+Sumaxin*
 Sunitinib (Sutent)
 Sunvozertinib (Zegfrovy)
-Supartz
-Susvimo
-Sutab
+Supartz*
+Susvimo*
+Sutab*
 Suvorexant (Belsomra)
 Suzetrigine (Journavx)
-Symfi
-Symlin
-Symtuza
-Symvess
+Symfi*
+Symlin*
+Symtuza*
+Symvess*
 Synthetic camphor
-TachoSil
+TachoSil*
 Tacrolimus (Astagraf, Envarsus, Prograf)
 Tadalafil (Adcirca, Alyq, Cialis, Tadliq)
 Tafamidis (Vyndamax, Vyndaqel)
 Tafenoquine (Arakoda, Kodatef, Krintafel)
 Tafluprost (Zioptan)
-Takhzyro
+Takhzyro*
 Talazoparib (Talzenna)
 Talc (Sclerosol, Steritalc)
 Taletrectinib (Ibtrozi)
 Taliglucerase alfa (Elelyso)
-Talvey
+Talvey*
 Tamoxifen (Soltamox)
 Tamsulosin (Flomax)
-Tandem Plus
+Tandem Plus*
 Tannic acid
 Tapentadol (Nucynta)
 Tapinarof (Vtama)
@@ -2659,18 +2660,18 @@ Tavapadon (Juvmo)
 Tazarotene (Arazlo, Fabior, Tazorac, Trilitas)
 Tazemetostat (Tazverik)
 Tazobactam
-Tdvax
+Tdvax*
 Tea tree oil
-Tears Naturale PM
+Tears Naturale PM*
 Tebipenem
 Tebipenem pivoxil (Utebzi)
-Tecentriq Hybreza
+Tecentriq Hybreza*
 Tecovirimat (Tpoxx)
-Tecvayli
+Tecvayli*
 Tedizolid (Sivextro)
 Teduglutide (Gattex)
 Tegaserod (Zelnorm)
-Tegsedi
+Tegsedi*
 Telavancin (Vibativ)
 Telisotuzumab (Emrelis)
 Telmisartan (Micardis)
@@ -2680,10 +2681,10 @@ Temazepam (Restoril)
 Temozolomide (Temodar)
 Tenapanor (Ibsrela, Xphozah)
 Tenecteplase (Tnkase)
-Tenivac
+Tenivac*
 Tenofovir alafenamide (Vemlidy)
 Tenofovir disoproxil (Viread)
-Tepezza
+Tepezza*
 Tepotinib (Tepmetko)
 Terazosin (Tezruly)
 Terbinafine (Lamisil, Silka Cream)
@@ -2698,9 +2699,9 @@ Tetrabenazine (Xenazine)
 Tetracaine (Altacaine, Pontocaine, Tetcaine)
 Tetracycline (Viabecline)
 Tetrahydrozoline (Altazine, Optigene, Visine)
-Tevimbra
+Tevimbra*
 Tezacaftor
-Tezspire
+Tezspire*
 Thalidomide (Thalomid)
 Theophylline (Elixophyllin, Theo-24)
 Thiamine
@@ -2711,33 +2712,33 @@ Thiothixene
 Thonzonium
 Thonzylamine
 Threonine
-Thrombate III
+Thrombate III*
 Thrombin (Recothrom, Thrombin-JMI)
-Thymoglobulin
+Thymoglobulin*
 Thymol
 Thyrotropin alfa (Thyrogen)
 Tiagabine (Gabitril)
 Ticagrelor (Brilinta)
-Tice BCG
-Ticovac
+Tice BCG*
+Ticovac*
 Tigecycline (Tygacil)
 Timolol (Betimol, Istalol, Timoptic)
-Tineacide Antifungal
+Tineacide Antifungal*
 Tinidazole (Tindamax)
 Tioconazole (Monistat Simple Therapy, Vagistat-1)
 Tiopronin (Thiola, Tiocystin, Venxxiva)
 Tiotropium (Spiriva)
 Tipiracil
-Tipiracil-trifluridine (Lonsurf)
+Tipiracil-trifluridine (Lonsurf)*
 Tipranavir (Aptivus)
 Tiratricol (Emcitate)
 Tirbanibulin (Klisyri)
 Tirofiban (Aggrastat)
 Tirzepatide (Mounjaro, Zepbound)
-Tis-U-Sol
+Tis-U-Sol*
 Tisagenlecleucel (Kymriah)
 Tisotumab (Tivdak)
-Tisseel
+Tisseel*
 Tivozanib (Fotivda)
 Tizanidine (Ontralfy, Zanaflex)
 Tobramycin (Bethkis, Tobi, Tobrex)
@@ -2754,33 +2755,33 @@ Tolvaptan (Jynarque, Samsca)
 Topiramate (Eprontia, Qudexy, Topamax, Trokendi)
 Topotecan (Hycamtin)
 Toremifene (Fareston)
-Torisel
+Torisel*
 Torsemide (Soaanz)
 Tovorafenib (Ojemda)
 Trabectedin (Evdi, Yondelis)
 Tradipitant (Nereus)
 Tragacanth
-Tralement
+Tralement*
 Tramadol (ConZip, Qdolo, Ultram)
 Trametinib (Mekinist)
 Trandolapril
 Tranexamic acid (Cyklokapron, Lysteda)
 Tranylcypromine (Parnate)
 Trastuzumab (Enhertu, Herceptin, Hercessi, Herzuma, Kadcyla, Kanjinti, Ogivri, Ontruzant, Trazimera)
-Travasol 10
+Travasol 10*
 Travoprost (Travatan)
 Trazodone (Raldesy)
-Tregzi
+Tregzi*
 Treosulfan (Grafapex)
 Treprostinil (Orenitram, Remodulin, Tyvaso, Yutrepia)
 Tretinoin (Altreno, Atralin, Refissa, Renova, Retin-A, Tretin X)
-Tretten
-Tri Biozene
+Tretten*
+Tri Biozene*
 Triacetin
 Triamcinolone (Aller-Cort, AllerNaze, Hexatrione, Kenalog, Kourzeq, Nasacort, Oralone, Trianex, Triderm, Triesence, Xipere, Zilretta)
 Triamterene (Dyrenium)
 Triazolam (Halcion)
-Tribenzor
+Tribenzor*
 Tricalcium phosphate
 Trichloroacetate (Tri-Chlor, Trichlor Fresh Pak)
 Trichophyton antigen
@@ -2788,76 +2789,76 @@ Triclabendazole (Egaten)
 Triclosan
 Trientine (Cuvrior, Syprine)
 Trifarotene (Aklief)
-Triferic
+Triferic*
 Trifluoperazine
 Trifluridine
 Triheptanoin (Dojolvi)
 Trihexyphenidyl
 Trilaciclib (Cosela)
 Trilostane
-Triluron
-TriLyte
+Triluron*
+TriLyte*
 Trimethobenzamide (Tigan)
 Trimethoprim (Primsol)
 Trimipramine
-Trimo San
+Trimo San*
 Tripelennamine
-Tripenicol
+Tripenicol*
 Triprolidine (Flonase Nighttime, Pediaclear Childrens)
 Triptorelin (Trelstar, Triptodur)
-Trivisc
+Trivisc*
 Trofinetide (Daybue)
-Trogarzo
+Trogarzo*
 Trolamine salicylate (Aspercreme, Mobisyl, Myoflex, Salicor, Sportscreme, Tru-micin)
 Tromethamine
 Tropicamide (Mydriacyl)
 Trospium
-Trospium-xanomeline (Cobenfy)
-Trulicity
-Trumenba
-Trutakna
-Tryngolza
+Trospium-xanomeline (Cobenfy)*
+Trulicity*
+Trumenba*
+Trutakna*
+Tryngolza*
 Tryptophan
-Tubersol
+Tubersol*
 Tucatinib (Tukysa)
-Tudriqev
-Tums Dual Action
+Tudriqev*
+Tums Dual Action*
 Turpentine
-Twinrix
-Tymlos
-Typhim VI
+Twinrix*
+Tymlos*
+Typhim VI*
 Tyrosine
-Tzield
-U-Lactin
+Tzield*
+U-Lactin*
 Ubidecarenone (LiQsorb, Q-Sorb Co Q-10, QuinZyme)
-Ubidecarenone-vitamin e (NeoQ10)
+Ubidecarenone-vitamin e (NeoQ10)*
 Ubiquinol (Active Q)
 Ubrogepant (Ubrelvy)
-Udenyca
+Udenyca*
 Ulipristal (Ella)
-Ultacan
-Ultomiris
+Ultacan*
+Ultomiris*
 Umeclidinium (Incruse)
-Umeclidinium-vilanterol (Anoro)
-Unloxcyt
+Umeclidinium-vilanterol (Anoro)*
+Unloxcyt*
 Upadacitinib (Rinvoq)
-Uplizna
+Uplizna*
 Urea (Aluvea, Aqua Care, Aquaphilic with Urea, CEM-Urea, Carmol, Epimide 50, Gormel, Gormel 10, Hydro 35, Hydro 40, Kera Nail, Kera-42, Keralac, Nutraplus, Rea-Lo, Ultra Mide, Umecta, Uramaxin, Ureacin-10, Ureacin-20, Utopic)
-Urelle
-Uretron DS
-Uribel
-Uribel Tabs
+Urelle*
+Uretron DS*
+Uribel*
+Uribel Tabs*
 Uridine
 Uridine triacetate (Vistogard, Xuriden)
-Uro-Blue
-Uroqid-Acid No.2
-Urso
-Urso Forte
-Ursolign
+Uro-Blue*
+Uroqid-Acid No.2*
+Urso*
+Urso Forte*
+Ursolign*
 Ustekinumab (Imuldosa, Otulfi, Pyzchiva, Selarsdi, Starjemza, Stelara, Steqeyma, Wezlana, Yesintek)
-Ustell
+Ustell*
 Vaborbactam
-Vabysmo
+Vabysmo*
 Vadadustat (Vafseo)
 Valacyclovir (Valtrex)
 Valbenazine (Ingrezza)
@@ -2869,16 +2870,16 @@ Vamorolone (Agamree)
 Vancomycin (Firvanq, Tyzavan, Vancocin)
 Vandetanib (Caprelsa)
 Vanzacaftor
-Vaqta
+Vaqta*
 Vardenafil (Levitra, Staxyn)
 Varenicline (Chantix, Tyrvaya)
-Varivax
-Varizig
-Vaseline
-Vasostrict
-Vaxchora
-Vaxelis
-Vaxneuvance
+Varivax*
+Varizig*
+Vaseline*
+Vasostrict*
+Vaxchora*
+Vaxelis*
+Vaxneuvance*
 Vecuronium
 Vedolizumab (Entyvio)
 Velaglucerase alfa (Vpriv)
@@ -2887,11 +2888,11 @@ Vemurafenib (Zelboraf)
 Venetoclax (Venclexta)
 Venglustat (Infilbray)
 Venlafaxine (Effexor)
-Veopoz
+Veopoz*
 Vepdegestrant (Veppanu)
 Verapamil (Calan, Isoptin, Verelan)
 Vericiguat (Verquvo)
-Versiclear
+Versiclear*
 Verteporfin (Visudyne)
 Vibegron (Gemtesa)
 Vigabatrin (Sabril, Vigadrone, Vigafyde, Vigpoder)
@@ -2900,16 +2901,16 @@ Vilazodone (Viibryd)
 Vilobelimab (Gohibic)
 Viloxazine (Qelbree)
 Viltolarsen (Viltepso)
-Vimkunya
+Vimkunya*
 Vimseltinib (Romvimza)
 Vinblastine
 Vincristine (Marqibo, Vincasar)
 Vinorelbine (Navelbine)
-Visco-3
-Viscoat
+Visco-3*
+Viscoat*
 Vismodegib (Erivedge)
-Vistaseal
-Vitafol-One
+Vistaseal*
+Vitafol-One*
 Vitamin A (Aquasol A)
 Vitamin B complex
 Vitamin B12 (Dodex, Nascobal)
@@ -2927,59 +2928,59 @@ Voriconazole (Vfend)
 Vorinostat (Zolinza)
 Vortioxetine (Trintellix)
 Vosoritide (Voxzogo)
-Vowst
+Vowst*
 Voxilaprevir
-Voyxact
-Vusion
-Vyepti
-Vyjuvek
-Vyleesi
-Vyloy
-Vyvgart
-Vyvgart Hytrulo
-Wainua
+Voyxact*
+Vusion*
+Vyepti*
+Vyjuvek*
+Vyleesi*
+Vyloy*
+Vyvgart*
+Vyvgart Hytrulo*
+Wainua*
 Warfarin (Jantoven)
-Westhroid
+Westhroid*
 Wheat dextrin (Benefiber)
-Wilate
-Winrevair
-WinRho
+Wilate*
+Winrevair*
+WinRho*
 Witch hazel (A.E.R. Witch Hazel, Tucks)
-WP Thyroid
+WP Thyroid*
 Xanomeline
-Xembify
-Xenpozyme
-Xeomin
+Xembify*
+Xenpozyme*
+Xeomin*
 Xylitol
 Xylometazoline
-Xyntha
-Xyrem
-Xywav
-Yartemlea
-Yesafili
-YF-Vax
-Yimmugo
-Yuflyma
-Yusimry
-Z-Guard
+Xyntha*
+Xyrem*
+Xywav*
+Yartemlea*
+Yesafili*
+YF-Vax*
+Yimmugo*
+Yuflyma*
+Yusimry*
+Z-Guard*
 Zafirlukast (Accolate)
 Zaleplon
-Zaltrap
+Zaltrap*
 Zanamivir (Relenza)
 Zanubrutinib (Brukinsa)
-Zanvastro
+Zanvastro*
 Zavegepant (Zavzpret)
 Zeaxanthin
-Zegalogue
-Zemaira
+Zegalogue*
+Zemaira*
 Ziconotide (Prialt)
 Zidebactam
 Zidesamtinib (Jideytro)
 Zidovudine (Retrovir)
-Ziextenzo
+Ziextenzo*
 Ziftomenib (Komzifti)
-Ziihera
-Zilbrysq
+Ziihera*
+Zilbrysq*
 Zileuton (Zyflo)
 Zilurgisertib (Atebrioz)
 Zinc acetate (Derma Gran Spray, Galzin, Wilzin)
@@ -2992,13 +2993,13 @@ Zinc pyrithione (DHS Zinc, Dermazinc, Head & Shoulders, Theraplex Z, Zincon)
 Zinc sulfate (Orazinc)
 Ziprasidone (Geodon)
 Zoledronic acid (Reclast)
-Zolgensma
+Zolgensma*
 Zoliflodacin (Nuzolvence)
 Zolmitriptan (Zomig)
 Zolpidem (Ambien, Edluar)
 Zongertinib (Hernexeos)
 Zonisamide (Zonegran, Zonisade)
-Zorcaine
+Zorcaine*
 Zuranolone (Zurzuvae)
-Zynlonta
-Zynyz
+Zynlonta*
+Zynyz*

@@ -23,7 +23,7 @@ describe("the medicine names", () => {
     ];
     expect(drugNamesFrom(rows, new Set(["tablet"]))).toEqual([
       "Examplol",
-      "Exampra",
+      "Exampra*",
       "Fictazine",
       "Samplide",
     ]);
@@ -58,10 +58,10 @@ describe("the medicine names with RXNREL", () => {
     expect(drugNamesFrom(rows, new Set(), relations)).toEqual([
       "Examplol (Exampra)",
       "Fictazine",
-      "Fictazine-samplide (Duofict)",
-      "Lonebrand",
+      "Fictazine-samplide (Duofict)*",
+      "Lonebrand*",
       // Its ingredient is in no medicine kept here: the brand stays a name alone.
-      "Madeupra",
+      "Madeupra*",
       "Samplide",
     ]);
   });

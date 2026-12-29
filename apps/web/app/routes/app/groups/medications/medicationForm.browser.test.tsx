@@ -649,6 +649,22 @@ describe("ingredients", () => {
     await expect.poll(lines).toEqual(each);
   });
 
+  test("an ingredient's name suggests single substances as you type; a pick fills that line alone, and any name may be typed", async () => {
+    await open(LIST);
+    await openAddSheet();
+    await userEvent.click(await addButton());
+    await userEvent.fill(await line("ingredientName", 0), "acetamin");
+    expect(suggestion("Acetaminophen (Tylenol)")).toBeFalsy();
+    await userEvent.click(await found(() => suggestion("acetaminophen")));
+    await userEvent.click(await addButton());
+    await userEvent.fill(await line("ingredientName", 1), "magnes");
+    await userEvent.click(await found(() => suggestion("Magnesium")));
+    await userEvent.click(await addButton());
+    await userEvent.fill(await line("ingredientName", 2), "Madeupine");
+    await expect.poll(() => all("ingredientName")).toEqual(["acetaminophen", "Magnesium", "Madeupine"]);
+    expect(field("name")?.value).toBe("");
+  });
+
   test("every saved line removed leaves a plain medication with the strength typed", async () => {
     const COLD = fx.medication({
       name: "Daytime Cold",
