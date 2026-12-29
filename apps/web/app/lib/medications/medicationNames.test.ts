@@ -182,13 +182,18 @@ describe("ingredientNameSuggestions", () => {
     expect(suggested("beta car")).toEqual(["Beta carotene"]);
   });
 
-  it("lists every supplement before any medicine, one where a later word matches too", () => {
+  it("lists what starts with the letters typed first, then a later word's, supplements before medicines in each", () => {
+    const kindsOf = (typed: string) =>
+      suggested(typed).map(
+        (name) => (foldSearchText(name).startsWith(typed) ? 0 : 2) + (ingredients[2].includes(name) ? 1 : 0),
+      );
+    for (const typed of ["met", "gluc", "zinc", "sod"])
+      expect(kindsOf(typed), typed).toEqual(kindsOf(typed).sort());
+    expect(new Set(kindsOf("gluc"))).toEqual(new Set([0, 1, 2]));
+    // Among the first seven, which show without a scroll.
+    expect(suggested("met").indexOf("metformin")).toBeLessThan(7);
     // The common ones before the long list's many.
     expect(suggested("oil").slice(0, 3)).toEqual(["Evening primrose oil", "Fish oil", "Krill oil"]);
-    const listed = suggested("lit");
-    const firstSmall = listed.findIndex((name) => /^\p{Ll}/u.test(name));
-    expect(firstSmall).toBeGreaterThan(0);
-    expect(listed.slice(firstSmall).filter((name) => /^\p{Lu}/u.test(name))).toEqual([]);
   });
 
   it("keeps places for the medicines that start with what's typed, however many supplements match", () => {

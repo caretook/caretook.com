@@ -39,10 +39,10 @@ export const medicationNameSuggestions = (
 };
 
 /**
- * Up to `limit` ingredient names (`useDrugNames`) for what's typed: the common supplements, the others, then the
- * medicines, never mixed (supplements and medicines are spelled differently, as a scan spells them); in each,
- * those that start with it first. The supplements are many: up to half the places are kept for the medicines
- * that start with what's typed, so "hydro" still shows hydrochlorothiazide.
+ * Up to `limit` ingredient names (`useDrugNames`) for what's typed: the supplements that start with it, the
+ * medicines that do, then those where only a later word matches, supplements before medicines again (the two are
+ * spelled differently, as a scan spells them). Of the supplements, the common ones first. Where both kinds start
+ * with it, each has at least half the places, as far as it fills them.
  */
 export const ingredientNameSuggestions = (
   query: string,
@@ -50,10 +50,11 @@ export const ingredientNameSuggestions = (
   limit = MEDICATION_SUGGESTION_LIMIT,
 ): string[] => {
   const typed = foldSearchText(query.trim());
+  const supplements = [...common, ...others];
   const starting = (some: readonly string[]) =>
     typed ? some.filter((name) => foldSearchText(name).startsWith(typed)) : [];
-  const startsFirst = (some: readonly string[]) => [...starting(some), ...some];
-  const kept = Math.min(starting(medicines).length, Math.floor(limit / 2));
-  const supplements = suggestNames(query, startsFirst(common), startsFirst(others), limit - kept);
-  return suggestNames(query, supplements, startsFirst(medicines), limit);
+  const startingMedicines = starting(medicines);
+  const kept = Math.min(startingMedicines.length, Math.floor(limit / 2));
+  const first = [...starting(supplements).slice(0, limit - kept), ...startingMedicines];
+  return suggestNames(query, first, [...supplements, ...medicines], limit);
 };

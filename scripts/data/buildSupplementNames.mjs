@@ -44,7 +44,9 @@ const TOO_PLAIN = new Set(
     "pepper mushroom"
   )
     .split(" ")
-    .concat("distilled water", "vanilla flavor", "typical fatty acid profile", "grain alcohol"),
+    .concat("distilled water", "vanilla flavor", "typical fatty acid profile", "grain alcohol")
+    // Methylsulfonylmethane, spelled apart.
+    .concat("methyl sulphonyl methane"),
 );
 /** Common on labels under few enough spellings to miss, or worth keeping whatever the count. */
 const ALWAYS = ["CoQ10", "Flaxseed", "L-Theanine", "MSM", "Thiamin"];
