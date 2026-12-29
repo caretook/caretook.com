@@ -96,7 +96,9 @@ export const timelineForms = defineNamespace("timelineForms", {
     showAll: "Show all {{count}}",
     remove: "Remove the other totals",
     removed: "Other totals removed",
-    tooMuch: "One of these is too large to save. Remove them, or choose a smaller amount.",
+    // What is wrong, then what to do about it: a drink has no portion.
+    tooLarge: { one: "{{name}} is too large to save.", some: "Some of these are too large to save." },
+    makeSmaller: { food: "Remove these, or pick a smaller portion.", drink: "Remove these." },
   },
   quickAdd: { to: "Add to {{day}}" },
   pass: {

@@ -96,7 +96,11 @@ export default {
       showAll: "Ver los {{count}}",
       remove: "Quitar los otros totales",
       removed: "Se quitaron los otros totales",
-      tooMuch: "Uno de estos es demasiado grande para guardarlo. Quítalos o elige una cantidad menor.",
+      tooLarge: {
+        one: "{{name}}: es una cantidad demasiado grande para guardarla.",
+        some: "Algunas de estas cantidades son demasiado grandes para guardarlas.",
+      },
+      makeSmaller: { food: "Quítalas o elige una porción menor.", drink: "Quítalas." },
     },
     quickAdd: { to: "Agregar a {{day}}" },
     pass: {

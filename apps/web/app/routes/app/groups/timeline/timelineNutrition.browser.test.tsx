@@ -148,9 +148,9 @@ describe("the other totals an entry holds", () => {
   test("they follow the portion, and are saved as shown", async () => {
     const SHAKE = holding(FOOD);
     const device = await openEdit(SHAKE, [SHAKE]);
-    expect(totals()).toEqual(["Servings: 0.5 × 1 cup", "Sodium: 120 mg", "Protein: 6.25 g"]);
+    expect(totals()).toEqual(["Servings: 0.5 × 1 cup", "Sodium: 120 mg", "Protein: 6.3 g"]);
     await pick("Ate half");
-    await expect.poll(totals).toEqual(["Servings: 1 × 1 cup", "Sodium: 240 mg", "Protein: 12.5 g"]);
+    await expect.poll(totals).toEqual(["Servings: 1 × 1 cup", "Sodium: 240 mg", "Protein: 13 g"]);
     await save();
     expect(await storedDetails(device, SHAKE.id)).toEqual({
       ...FOOD,
@@ -218,7 +218,8 @@ describe("the other totals an entry holds", () => {
     await userEvent.click(
       await found(() => document.querySelector<HTMLElement>('[role=dialog] form button[type="submit"]')),
     );
-    await found(() => document.querySelector("[data-other-totals] [role=alert]"));
+    const refusal = await found(() => document.querySelector("[data-other-totals] [role=alert]"));
+    expect(refusal.textContent).toContain("Protein");
     expect(await storedDetails(device, BIG.id)).toMatchObject({ portion: "quarter" });
   });
 });

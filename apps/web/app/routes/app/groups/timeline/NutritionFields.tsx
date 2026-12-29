@@ -150,6 +150,7 @@ export function NutritionFields({
         error={amountIssue(issues, "energy", units, words)}
       />
       <StoredNutrients
+        item={item}
         totals={others.totals}
         issues={issues}
         onRemove={others.remove}

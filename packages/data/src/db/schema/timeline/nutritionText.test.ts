@@ -50,12 +50,17 @@ describe("nutritionLine", () => {
 });
 
 describe("the other totals", () => {
-  it("come in the panel's order, each with its unit and the row it is part of", () => {
-    expect(nutrientLines({ nutrients: { iron: 0, addedSugars: 2.345, sodium: 1500 } })).toEqual([
-      { nutrient: "sodium", name: "Sodium", amount: "1500 mg" },
-      { nutrient: "addedSugars", name: "Added sugars", amount: "2.35 g", parent: "totalSugars" },
-      { nutrient: "iron", name: "Iron", amount: "0 mg" },
+  it("come in the panel's order, as far in as the panel lists them, rounded as a label's or exact", () => {
+    const totals = { nutrients: { iron: 0, addedSugars: 2.345, totalSugars: 13.75, sodium: 1500 } };
+    expect(nutrientLines(totals)).toEqual([
+      { nutrient: "sodium", name: "Sodium", amount: "1500 mg", depth: 0 },
+      { nutrient: "totalSugars", name: "Total sugars", amount: "14 g", depth: 1 },
+      { nutrient: "addedSugars", name: "Added sugars", amount: "2.3 g", depth: 2 },
+      { nutrient: "iron", name: "Iron", amount: "0 mg", depth: 0 },
     ]);
+    expect(nutrientsText(totals)).toBe(
+      "Sodium 1500 mg · Total sugars 13.75 g · Added sugars 2.35 g · Iron 0 mg",
+    );
     expect(nutrientLines({ nutrients: null })).toEqual([]);
   });
 

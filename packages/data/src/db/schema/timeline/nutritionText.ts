@@ -38,21 +38,38 @@ export const nutritionLine = (
     : t("line", { had, energy: amount("energy", details.energy, units, words) });
 };
 
-/** One of an entry's other totals, as it reads: its name, its amount in the label's unit, the one it is part of. */
-export type NutrientLine = { nutrient: Nutrient; name: string; amount: string; parent?: Nutrient };
+/** How many rows of the panel a nutrient is part of: 0 for total fat, 2 for added sugars. */
+const nutrientDepth = (nutrient: Nutrient): number => {
+  const { parent }: { unit: string; parent?: Nutrient } = NUTRIENTS[nutrient];
+  return parent ? nutrientDepth(parent) + 1 : 0;
+};
 
-/** The known nutrients, in the panel's order. */
+/** One of an entry's other totals, as it reads: its name, its amount in the label's unit, how far in it is listed. */
+export type NutrientLine = { nutrient: Nutrient; name: string; amount: string; depth: number };
+
+/**
+ * The known nutrients, in the panel's order. Amounts are rounded as a label's
+ * are (whole from 10 up, else one decimal), or `exact`, to the two decimals
+ * they are scaled to.
+ */
 export const nutrientLines = (
   { nutrients }: Pick<NutritionTotals, "nutrients">,
   words: Words = ENGLISH,
+  { exact = false }: { exact?: boolean } = {},
 ): NutrientLine[] => {
   const t = words.of(nutritionText);
   return (Object.keys(NUTRIENTS) as Nutrient[]).flatMap((nutrient) => {
     const value = nutrients?.[nutrient];
     if (value == null) return [];
-    const { unit, parent }: { unit: string; parent?: Nutrient } = NUTRIENTS[nutrient];
-    const line = { nutrient, name: t(`nutrient.${nutrient}`), amount: `${written(value, 2, words)} ${unit}` };
-    return [parent ? { ...line, parent } : line];
+    const number = written(value, exact ? 2 : value >= 10 ? 0 : 1, words);
+    return [
+      {
+        nutrient,
+        name: t(`nutrient.${nutrient}`),
+        amount: `${number} ${NUTRIENTS[nutrient].unit}`,
+        depth: nutrientDepth(nutrient),
+      },
+    ];
   });
 };
 
@@ -67,12 +84,12 @@ export const servingLine = (
   return { name: t("servings"), amount: serving ? `${count} × ${serving}` : count };
 };
 
-/** Every total beside the calories, on one line ("Servings: 2 · Sodium 480 mg · Protein 12 g"); "" for none. */
+/** Every total beside the calories, exact, on one line ("Servings: 2 · Sodium 480 mg · Protein 12 g"); "" for none. */
 export const nutrientsText = (totals: NutritionTotals, words: Words = ENGLISH): string => {
   const serving = servingLine(totals, words);
   return [
     ...(serving ? [`${serving.name}: ${serving.amount}`] : []),
-    ...nutrientLines(totals, words).map((line) => `${line.name} ${line.amount}`),
+    ...nutrientLines(totals, words, { exact: true }).map((line) => `${line.name} ${line.amount}`),
   ].join(" · ");
 };
 

@@ -1,5 +1,6 @@
 import type { FieldIssue } from "~/lib/core/api";
 import type { OtherTotals } from "@caretook/data/domain";
+import type { NutritionDetails } from "@caretook/data/schema";
 
 import { timelineForms } from "@caretook/data/i18n";
 import { firstIngredients, nutrientLines, servingLine } from "@caretook/data/schema";
@@ -20,11 +21,13 @@ import { storedTotalsIssue } from "./formIssues";
  * all, as a medication's ingredients do. Hidden inputs carry them to the save.
  */
 export function StoredNutrients({
+  item,
   totals,
   issues,
   onRemove,
   onPutBack,
 }: {
+  item: NutritionDetails["item"];
   /** As they'd be saved now; empty once removed. */
   totals: OtherTotals;
   issues: FieldIssue[];
@@ -46,7 +49,7 @@ export function StoredNutrients({
   const serving = servingLine(totals, words);
   const lines = nutrientLines(totals, words);
   const shown = all ? lines : firstIngredients(lines);
-  const issue = storedTotalsIssue(issues, words);
+  const issue = storedTotalsIssue(issues, item, words);
 
   const remove = () => {
     onRemove();
@@ -77,7 +80,7 @@ export function StoredNutrients({
           <ul className="space-y-1">
             {serving && <TotalLine name={serving.name} amount={serving.amount} />}
             {shown.map((line) => (
-              <TotalLine key={line.nutrient} name={line.name} amount={line.amount} part={!!line.parent} />
+              <TotalLine key={line.nutrient} name={line.name} amount={line.amount} depth={line.depth} />
             ))}
           </ul>
           {shown.length < lines.length && (
@@ -103,10 +106,10 @@ export function StoredNutrients({
   );
 }
 
-/** One total: its name, then its amount at the end of the line; `part` of the one above it, a step in. */
-function TotalLine({ name, amount, part }: { name: string; amount: string; part?: boolean }) {
+/** One total: its name, a step in for each total it is part of (`depth`), and its amount at the end of the line. */
+function TotalLine({ name, amount, depth = 0 }: { name: string; amount: string; depth?: number }) {
   return (
-    <li className={`flex justify-between gap-4 ${part ? "ps-4" : ""}`} data-total="">
+    <li className={`flex justify-between gap-4 ${["", "ps-4", "ps-8"][depth] ?? "ps-8"}`} data-total="">
       <span>{name}</span>
       <span className="min-w-0 text-end wrap-break-word tabular-nums">{keepUnits(amount)}</span>
     </li>
