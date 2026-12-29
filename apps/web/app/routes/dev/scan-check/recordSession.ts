@@ -1,6 +1,6 @@
 import type { Reading, ScannedField } from "@caretook/data/domain";
 import type { CheckField } from "~/lib/medications/labelCheck";
-import type { RecordingHeader, RecordingMode, ScanRecording } from "~/lib/scan/recording";
+import type { RecordedNames, RecordingHeader, RecordingMode, ScanRecording } from "~/lib/scan/recording";
 import type { OnSaw, ScanSaw } from "~/lib/scan/scanSaw";
 
 import { scannedKey } from "~/lib/medications/labelCheck";
@@ -37,6 +37,12 @@ export function recordSession({ mode, header }: { mode: RecordingMode; header: R
   let dropped = false;
   let begun = false;
   let cue: Extract<ScanSaw, { saw: "says" }>["cue"] = null;
+  let lit: boolean | null = null;
+  /** The light went on or out. The phone tells a tap's twice over, as it goes out and as the answer: kept once. */
+  const light = (on: boolean) => {
+    if (on !== lit) note("lit", { on });
+    lit = on;
+  };
   /** The check's values as it opened, and as they last were. */
   let opened: Values = {};
   let last: Values = {};
@@ -56,6 +62,8 @@ export function recordSession({ mode, header }: { mode: RecordingMode; header: R
       begun = true;
       keeper.still(seen.text, seen.photo);
       note("still", { photo: seen.photo });
+    } else if (seen.saw === "lit") {
+      light(seen.on);
     } else if (seen.saw === "done") {
       note("done", { cue });
     } else if (seen.saw === "fresh") {
@@ -78,6 +86,12 @@ export function recordSession({ mode, header }: { mode: RecordingMode; header: R
     mode,
     saw,
     note,
+    light,
+    /** The name lists there are now, and whether the long one of medicines is on its way. */
+    names: (names: RecordedNames, loading: boolean) => {
+      keeper.names(names);
+      note("names", { ...names, loading });
+    },
     /** The camera said something, or a still was read: there is a scan to keep. */
     begun: () => begun,
     coded: () => keeper.code() !== undefined,

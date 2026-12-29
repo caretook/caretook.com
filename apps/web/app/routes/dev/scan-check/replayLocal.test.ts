@@ -1,7 +1,8 @@
-import type { ScanRecording } from "~/lib/scan/recording";
+import type { RecordedNames, ScanRecording } from "~/lib/scan/recording";
 import type { BandResult, Marks, Replayed, SavedRun, TurnResult } from "~/lib/scan/replay";
 
 import { scanLanguagesFor } from "@caretook/data/domain";
+import { parseLanguage } from "@caretook/data/language";
 import { printLabel } from "@caretook/data/scan-print-labels";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -35,19 +36,24 @@ const marks =
     ? (JSON.parse(readFileSync(marksFile, "utf8")) as Record<string, Marks>)
     : {};
 
-/** The app's own long lists, which a recording that says its mode was read with. */
-const longLists = () => {
-  const file = (name: string) =>
-    readFileSync(new URL(`../../../lib/medications/data/${name}.txt`, import.meta.url), "utf8");
-  const medicines = file("drugNames");
-  return nameLists(listedNames(medicines), listedSubstances(medicines), listedNames(file("supplementNames")));
-};
-/** The app's short lists, which stand in until the long ones are here. */
+const file = (name: string) =>
+  readFileSync(new URL(`../../../lib/medications/data/${name}.txt`, import.meta.url), "utf8");
+/** The app's short lists, which stand in until each long one is here. */
 const shortLists = nameLists([]);
-/** Whether the scan had the long names by its last read: a list that came midway counts from the start here. */
-const hadLongNames = ({ events = [], framesFrom = 0, reads }: ScanRecording) => {
-  const known = events.filter(({ what, at }) => what === "names" && at <= framesFrom + (reads.at(-1) ?? 0));
-  return Number(known.at(-1)?.size) > shortLists.names.all.length;
+const kept = new Map<string, typeof shortLists>();
+/** The app's lists as a scan had them, by how many names each held: the two come apart, or not at all. */
+const listsOf = ({ medicines, supplements }: RecordedNames) => {
+  const long = [
+    medicines > shortLists.names.all.length,
+    supplements > shortLists.supplements.names.length,
+  ] as const;
+  const key = long.join();
+  if (!kept.has(key)) {
+    const names = long[0] ? file("drugNames") : "";
+    const more = long[1] ? file("supplementNames") : "";
+    kept.set(key, nameLists(listedNames(names), listedSubstances(names), listedNames(more)));
+  }
+  return kept.get(key)!;
 };
 /** A recording's own kind, each counted apart: a free record has no end, so its counts are no scan's as the app has it. */
 const KINDS = { app: "as the app", free: "free record", old: "from before the modes" };
@@ -60,19 +66,21 @@ describe("the recordings on this Mac", () => {
   }
   const results: (Replayed & { kind: Kind })[] = [];
   const turns: { name: string; turn: TurnResult; said: string }[] = [];
-  let lists: ReturnType<typeof longLists> | undefined;
-  /** What the scan was read with, as far as the recording says: an older one says nothing. */
-  const targetOf = (recording: ScanRecording) => {
-    const { day, mode, header } = recording;
+  /** What the scan was read with at each time, as far as the recording says: an older one says nothing. */
+  const targetOf = ({ day, mode, header, names }: ScanRecording) => {
     if (!mode) return checkTarget(day);
-    const names = hadLongNames(recording) ? (lists ??= longLists()) : shortLists;
-    const language = header?.language;
-    return checkTarget(
-      day,
-      { contacts: [] },
-      names,
-      language === "en" || language === "es" ? scanLanguagesFor(language) : undefined,
-    );
+    const language = parseLanguage(header?.language);
+    const had = (names ?? []).map(({ at, ...counts }) => ({
+      from: at,
+      target: checkTarget(
+        day,
+        { contacts: [] },
+        listsOf(counts),
+        language ? scanLanguagesFor(language) : undefined,
+      ),
+    }));
+    if (!had.length) throw new Error("a recording with a mode and no names");
+    return (at: number) => (had.filter(({ from }) => from <= at).at(-1) ?? had[0]!).target;
   };
   const stills: string[] = [];
   const skipped: string[] = [];

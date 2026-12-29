@@ -31,6 +31,9 @@ export type RecordingMode = "app" | "free";
 /** One thing that happened, in milliseconds from the screen's opening: `what`, and whatever tells it. */
 export type RecordedEvent = { at: number; what: string; [more: string]: unknown };
 
+/** How many names each list to read with held: more than the short one's once the long one was here (drugNames.ts). */
+export type RecordedNames = { medicines: number; supplements: number };
+
 /** One run of the reading: what the reader said and when it was read, in milliseconds from the first frame. */
 export type RecordedRun = {
   frames: { at: number; text: ScanText }[];
@@ -39,6 +42,8 @@ export type RecordedRun = {
   framesFrom?: number;
   /** The first read at which it was known for a label: a turn's clock waits for that. Left out, from the start. */
   knownFrom?: number;
+  /** The names it was read with, from the read at each time on. The first is what the run began with. */
+  names?: (RecordedNames & { at: number })[];
   /** When the scan went on after it had stopped, right after the read at that time. */
   goneOn?: number[];
   /** A photo, a file or pasted words, read in the camera's place: then there are no frames. No replay plays it. */
@@ -104,6 +109,9 @@ export function recorder({
   let start: number | null = null;
   let dropped = false;
   let code: string | undefined;
+  /** The names there are now, and those the reading started with. */
+  let names: RecordedNames | undefined;
+  let namesFirst: RecordedNames | undefined;
   const layAside = () => {
     if (run.frames.length || run.still) before.push(run);
     run = newRun();
@@ -117,7 +125,10 @@ export function recorder({
       dropped = false;
       if (start === null) {
         start = at;
-        if (mode) run.framesFrom = Math.round(wall - opened);
+        if (mode) {
+          run.framesFrom = Math.round(wall - opened);
+          if (namesFirst) run.names = [{ at: 0, ...namesFirst }];
+        }
       }
       code ??= codeIn(text);
       run.frames.push({ at: at - start, text });
@@ -128,14 +139,23 @@ export function recorder({
       if (start === null || dropped) return null;
       run.reads.push(at - start);
       if (mode && known) run.knownFrom ??= at - start;
+      const had = run.names?.at(-1);
+      if (had && names && (had.medicines !== names.medicines || had.supplements !== names.supplements))
+        run.names!.push({ at: at - start, ...names });
       return at - start;
     },
     /** The scan had stopped, and goes on. */
     goOn(at: number) {
       if (start !== null && !dropped) (run.goneOn ??= []).push(at - start);
     },
+    /** The names a read from now on is made with. */
+    names({ medicines, supplements }: RecordedNames) {
+      names = { medicines, supplements };
+      namesFirst ??= names;
+    },
     fresh() {
       dropped = true;
+      namesFirst = names;
     },
     /** A still was read: a run of its own. A code in it proves nothing of a scan, so none is kept. */
     still(text: ScanText, photo: boolean) {
@@ -194,8 +214,21 @@ function wrongRun(value: Record<string, unknown>): string | null {
     if (from !== undefined && !isTime(from)) return "a start with no time";
   if (value.goneOn !== undefined && !(Array.isArray(value.goneOn) && value.goneOn.every(isTime)))
     return "a going on with no time";
-  if (value.still !== undefined && !(isObject(value.still) && isObject(value.still.text)))
-    return "a still with no text";
+  if (
+    value.names !== undefined &&
+    !(
+      Array.isArray(value.names) &&
+      value.names.every(
+        (one) => isObject(one) && isTime(one.at) && isTime(one.medicines) && isTime(one.supplements),
+      )
+    )
+  )
+    return "names with no time or no count";
+  if (
+    value.still !== undefined &&
+    !(isObject(value.still) && isObject(value.still.text) && typeof value.still.photo === "boolean")
+  )
+    return "a still with no text, or that doesn't say if it is a photo";
   const texts = value.still ? [value.still.text] : [];
   for (const frame of value.frames as unknown[]) {
     if (!isObject(frame) || !isTime(frame.at) || !isObject(frame.text))
@@ -248,7 +281,7 @@ function wrongShape(value: unknown): string | null {
       return "a reading of another shape";
     if (!Object.values(reading.values).every((one) => typeof one === "string"))
       return "a value that is no text";
-    for (const fields of [reading.unsure, reading.doubt ?? []])
+    for (const fields of [reading.unsure, reading.doubt === undefined ? [] : reading.doubt])
       if (!Array.isArray(fields) || !fields.every((one) => typeof one === "string"))
         return "an unsure field with no name";
   }

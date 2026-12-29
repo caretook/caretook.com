@@ -41,11 +41,15 @@ const Page = ({ title, foot, children }: { title: string; foot: ReactNode; child
 /** The scanner as the app has it, then the label's check; `onEnd` once either is left. */
 function Scan({ session, onEnd }: { session: RecordSession; onEnd: () => void }) {
   const { all, words, loading } = useMedicationScanner(NONE, NONE, true);
-  const names = useDrugNames().names.all.length;
+  const lists = useDrugNames();
+  const [medicines, supplements] = [lists.names.all.length, lists.supplements.names.length];
   const [scanned, setScanned] = useState<ScannedMedication | null>(null);
 
-  useEffect(() => session.note("names", { size: names, loading }), [session, names, loading]);
-  useEffect(() => watchLight((on) => session.note("lit", { on })), [session]);
+  useEffect(
+    () => session.names({ medicines, supplements }, loading),
+    [session, medicines, supplements, loading],
+  );
+  useEffect(() => watchLight(session.light), [session]);
   useEffect(() => watchWeighed((weighed) => session.note("weighed", weighed)), [session]);
   useEffect(() => {
     const tapped = (event: MouseEvent) => session.tapped(event.target);

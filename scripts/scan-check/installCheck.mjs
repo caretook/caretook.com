@@ -39,7 +39,9 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     const kept = await pull(runQuiet, dir, join(ROOT, COMMITTED_FOLDER));
     if (kept.unread.length) console.log(unreadLine(dir, kept.unread));
     if (kept.onPhone)
-      console.log(`Fetched first: ${kept.written + kept.printed} new, ${kept.already} here already.`);
+      console.log(
+        `Fetched first: ${kept.onPhone - kept.already - kept.unreadable} new, ${kept.already} here already.`,
+      );
     installCheck(runQuiet, phone, APP);
     console.log(`Label check ${env.VITE_SCAN_BUILD} is on the phone.`);
   } catch (error) {

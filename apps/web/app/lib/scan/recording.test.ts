@@ -115,6 +115,35 @@ describe("a recorder told how the scan runs", () => {
     });
   });
 
+  it("keeps the names each read was made with: what it began with, then each change at its first read", () => {
+    const one = recorder({ day: "2026-12-23", fields: FIELDS, mode: "app", opened: START });
+    const [short, some, all] = [
+      { medicines: 10, supplements: 5 },
+      { medicines: 90, supplements: 5 },
+      { medicines: 90, supplements: 50 },
+    ];
+    one.names(short);
+    one.see(seen([row("QTY: 30")]), START);
+    one.readAt(START + 200);
+    one.names(some);
+    one.readAt(START + 400);
+    one.readAt(START + 600);
+    // Started over: the next run begins with what there was then.
+    one.fresh();
+    one.names(all);
+    one.see(seen([row("QTY: 30")]), START + 1000);
+    one.readAt(START + 1200);
+    const recording = one.finish({ values: {}, unsure: [] }, []);
+    expect(recording.before?.[0]?.names).toEqual([
+      { at: 0, ...short },
+      { at: 400, ...some },
+    ]);
+    expect(recording.names).toEqual([
+      { at: 0, ...some },
+      { at: 200, ...all },
+    ]);
+  });
+
   it("lays a scan started over aside once something new is seen, and keeps it where nothing is", () => {
     const one = scan();
     one.fresh();
@@ -156,6 +185,9 @@ describe("parseRecording", () => {
       { ...good(), events: [{ what: "QTY" }] },
       { ...good(), before: [{ frames: [{ at: 0, text: "QTY" }], reads: [] }] },
       { ...good(), goneOn: ["soon"] },
+      { ...good(), names: [{ at: 0, medicines: 10 }] },
+      { ...good(), still: { text: { lines: [], barcodes: [] } } },
+      { ...good(), reading: { values: {}, unsure: [], doubt: null } },
       { ...good(), reading: { values: { quantity: 30 }, unsure: [] } },
       [good()],
     ];

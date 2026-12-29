@@ -121,7 +121,8 @@ test("a free record goes on past the turn's end with no Done, and Cancel ends it
   await page.getByRole("switch", { name: /Free record/ }).click();
   await button("Start").click();
   await expect.poll(() => capture.running).toBe(true);
-  capture.weighs(2.5);
+  const weighed = { seen: 2.5, darkBelow: 4, on: true };
+  capture.weighs(weighed);
   // Turned off and on by hand: each answer of the phone is kept, as what it does by itself is.
   const light = document.querySelector<HTMLElement>("[data-scan-light]")!;
   for (const on of [false, true]) {
@@ -146,13 +147,9 @@ test("a free record goes on past the turn's end with no Done, and Cancel ends it
   expect(saved[0]?.mode).toBe("free");
   expect(saved[0]?.goneOn?.length).toBeGreaterThan(0);
   expect(whats(saved[0])).not.toContain("over");
-  expect(saved[0]?.events?.find(({ what }) => what === "weighed")).toMatchObject({
-    seen: 2.5,
-    darkBelow: 4,
-    on: true,
-  });
+  expect(saved[0]?.events?.find(({ what }) => what === "weighed")).toMatchObject(weighed);
   const lit = saved[0]?.events?.filter(({ what }) => what === "lit").map(({ on }) => on);
-  expect(lit?.slice(-2)).toEqual([false, true]);
+  expect(lit).toEqual([true, false, true]);
 });
 
 test("a printed label's code asks for no mark, and a scan of nothing is not offered to be saved", async () => {

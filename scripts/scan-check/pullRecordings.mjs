@@ -91,10 +91,13 @@ export async function pull(run, dir, committed) {
         mkdirSync(committed, { recursive: true });
         const path = committedPath(committed, printLabel(form.code).id, JSON.stringify(form));
         if (path) writeFileSync(path, JSON.stringify(form));
+        if (path) counts.printed++;
         // The committed form leaves out how the scan went, which only the label check's own scans tell: those are
-        // kept whole too, as any other.
-        if (parsed.recording.mode) writeRaw(dir, name, text);
-        counts[path ? "printed" : "already"]++;
+        // kept whole too, and counted there, as any other.
+        if (parsed.recording.mode) {
+          writeRaw(dir, name, text);
+          counts.written++;
+        } else if (!path) counts.already++;
       } else {
         writeRaw(dir, name, text);
         counts.written++;

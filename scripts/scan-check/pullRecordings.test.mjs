@@ -220,6 +220,12 @@ describe("a printed label's recording that says how the scan went", () => {
     };
     const device = phone({ [ONE]: JSON.stringify(whole) });
     await pull(device);
+    expect(said.join("\n")).toMatch(/Fetched 1 recording .*\n1 recording of printed/);
+    // The same scan's committed form is there already: the whole one is new all the same.
+    rmSync(join(dir, ONE));
+    said = [];
+    await pull(device);
+    expect(said.join("\n")).toMatch(/Fetched 1 recording [^;]*$/m);
     await pull(device);
     expect(readdirSync(committed)).toEqual(["Hyphen-1.json"]);
     expect(JSON.parse(readFileSync(join(committed, "Hyphen-1.json"), "utf8"))).not.toHaveProperty("events");
