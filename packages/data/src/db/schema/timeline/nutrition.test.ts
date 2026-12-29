@@ -59,7 +59,6 @@ describe("the totals of a food and a drink", () => {
   const every = Object.fromEntries(Object.keys(NUTRIENTS).map((nutrient, i) => [nutrient, i]));
 
   it.each([FOOD, DRINK])("$item takes the whole panel, some of it, or none", (base) => {
-    expect(Object.keys(every)).toHaveLength(14);
     for (const totals of [
       { energy: 150, nutrients: every, serving: "1 bottle (237 mL)", servings: 1.5 },
       { nutrients: { sodium: 0 } },

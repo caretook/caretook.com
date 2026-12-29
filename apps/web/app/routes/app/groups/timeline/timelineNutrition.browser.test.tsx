@@ -203,12 +203,13 @@ describe("the other totals an entry holds", () => {
   });
 
   test("a whole panel waits behind Show all, but for the serving and the first few", async () => {
-    const nutrients = Object.fromEntries((Object.keys(NUTRIENTS) as Nutrient[]).map((name) => [name, 1]));
+    const every = Object.keys(NUTRIENTS) as Nutrient[];
+    const nutrients = Object.fromEntries(every.map((name) => [name, 1]));
     const WHOLE = holding({ item: "food", portion: "all", nutrients, serving: "2 scoops" });
     await openEdit(WHOLE, [WHOLE]);
     expect(totals()).toHaveLength(5);
-    await userEvent.click(page.getByRole("button", { name: "Show all 14" }));
-    await expect.poll(totals).toHaveLength(15);
+    await userEvent.click(page.getByRole("button", { name: `Show all ${every.length}` }));
+    await expect.poll(totals).toHaveLength(every.length + 1);
   });
 
   test("a portion that takes one past its limit is refused out loud, not dropped", async () => {

@@ -67,7 +67,7 @@ describe("the other totals", () => {
   it("have a name of their own in each language", () => {
     const nutrients = Object.fromEntries(Object.keys(NUTRIENTS).map((nutrient) => [nutrient, 1]));
     const spanish = nutrientLines({ nutrients }, SPANISH).map((line) => line.name);
-    expect(new Set(spanish).size).toBe(14);
+    expect(new Set(spanish).size).toBe(Object.keys(NUTRIENTS).length);
     expect(spanish).toContain("Proteína");
     const spain = wordsOf(serverText("es", { throwOnMissing: true }), "es", "es-ES");
     expect(nutrientsText({ nutrients: { protein: 7.5 } }, spain)).toBe("Proteína 7,5 g");
