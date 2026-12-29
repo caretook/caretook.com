@@ -28,7 +28,12 @@ export type IngredientNames = readonly [
 ];
 
 /** Names to suggest as a medication's: `untyped` come after all else, where a type is chosen. */
-export type SuggestedNames = { names: readonly string[]; untyped: readonly string[] };
+export type SuggestedNames = {
+  names: readonly string[];
+  untyped: readonly string[];
+  /** Whether a name may be of the type: a list has it so, or none has it. */
+  fits: (name: string) => boolean;
+};
 
 export type MedicationNameLists = {
   /**
@@ -117,8 +122,8 @@ export function nameLists(
       for (const type of types.get(nameKey(name))?.all ?? []) found.add(type);
       if (supplements.find(name)) found.add("supplement");
     }
-    if (found.size) return found;
-    // "Metoprolol succinate", "Bisoprolol-hydrochlorothiazide": what holds a prescription medicine is one.
+    if (found.size || !MEDICATION_NAMES.includes(entry)) return found;
+    // Of the short list's own, which are known medicines. "Metoprolol succinate", "Bisoprolol-hydrochlorothiazide": what holds a prescription medicine is one.
     for (const part of generic(entry).split("-")) {
       const { all } = types.get(nameKey(part)) ?? types.get(nameKey(part.split(" ")[0]!)) ?? {};
       if (all?.size === 1 && all.has("prescription")) found.add("prescription");
@@ -134,13 +139,24 @@ export function nameLists(
   };
   const ofType = (some: readonly string[], type: MedicationType) =>
     some.filter((entry) => typesOf(entry).has(type));
+  /** An entry with the brands of that type alone: "Fluticasone (Flonase, Flovent)" is no Flovent over the counter. */
+  const brandsOf = (entry: string, type: MedicationType) => {
+    const [name = "", brands] = entry.split(/\s*[()]/);
+    if (!brands) return entry;
+    const own = brands.split(/,\s*/).filter((brand) => !typesOf(brand).size || typesOf(brand).has(type));
+    return own.length ? `${name} (${own.join(", ")})` : name;
+  };
   const untyped = (some: readonly string[], type: MedicationType) =>
     type === "supplement" ? [] : some.filter((entry) => !typesOf(entry).size);
   return {
     suggestedFor: byType((type) =>
       type
-        ? { names: ofType(suggested, type), untyped: untyped(suggested, type) }
-        : { names: suggested, untyped: [] },
+        ? {
+            names: ofType(suggested, type).map((entry) => brandsOf(entry, type)),
+            untyped: untyped(suggested, type),
+            fits: (name) => !typesOf(name).size || typesOf(name).has(type),
+          }
+        : { names: suggested, untyped: [], fits: () => true },
     ),
     ingredientsFor: byType((type) =>
       type

@@ -14,15 +14,20 @@ import { MEDICATION_NAMES } from "./medicationNameList";
 /** How many names are suggested at most. */
 export const MEDICATION_SUGGESTION_LIMIT = 20;
 
-const SHORT = new Set(MEDICATION_NAMES);
+/** An entry without its brands: a chosen type leaves some of them out. */
+const generic = (entry: string) => entry.replace(/\s*\(.*$/, "");
+const SHORT = new Set(MEDICATION_NAMES.map(generic));
 
 /** A name the group has used, with the types it was saved under, joined by commas (`medicationNamesQuery`). */
 type GroupName = { name: string; types?: string | null };
-/** Whether one goes with the chosen type: saved under it, or once under none or Other, which say nothing else. */
-const goesWith = ({ types }: GroupName, type: MedicationType | null) =>
+/**
+ * Whether one goes with the chosen type: saved under it; or once under none or Other, unless the lists know it as
+ * another type's (`fits`). One no list has is shown under each: the family wrote it, and nothing says it is wrong.
+ */
+const goesWith = ({ name, types }: GroupName, type: MedicationType | null, fits: (name: string) => boolean) =>
   !type ||
   type === "other" ||
-  (types ?? "").split(",").some((saved) => !saved || saved === "other" || saved === type);
+  (types ?? "").split(",").some((saved) => saved === type || ((!saved || saved === "other") && fits(name)));
 
 /**
  * Up to `limit` medication names for what's typed: the group's first, then the curated list, its names that
@@ -36,22 +41,24 @@ export const medicationNameSuggestions = (
   {
     names = MEDICATION_NAMES,
     untyped = [],
+    fits = () => true,
     type = null,
     limit = MEDICATION_SUGGESTION_LIMIT,
   }: {
     names?: readonly string[];
     untyped?: readonly string[];
+    fits?: (name: string) => boolean;
     type?: MedicationType | null;
     limit?: number;
   } = {},
 ): string[] => {
   const typed = foldSearchText(query.trim());
   const starts = typed
-    ? names.filter((name) => SHORT.has(name) && foldSearchText(name).startsWith(typed))
+    ? names.filter((name) => SHORT.has(generic(name)) && foldSearchText(name).startsWith(typed))
     : [];
   return suggestNames(
     query,
-    groupMedications.filter((m) => goesWith(m, type)).map((m) => m.name),
+    groupMedications.filter((m) => goesWith(m, type, fits)).map((m) => m.name),
     // The matcher keeps the first of a name said twice.
     [...starts, ...names, ...untyped],
     limit,

@@ -68,16 +68,14 @@ const wordsIn = (name) => name.toLowerCase().match(/[a-z0-9]+/g) ?? [];
 
 /**
  * How a name is sold, from product.txt's rows: "r" by prescription, "o" over the counter, both where products of both
- * kinds have it, a capital where it is common; "" where none has it. A name is looked up as it is, then with a salt
- * after it, then as what is in a product, whatever the order.
+ * kinds have it, a capital where it is common; "" where none has it. A product counts once for a name: it is called
+ * so, with a salt after it or not, or that is what is in it, whatever the order.
  */
 export function saleMarks(products) {
-  const [named, salted, holding] = [new Map(), new Map(), new Map()];
-  const count = (map, key, sold) => {
-    if (!key) return;
-    const counts = map.get(key) ?? { r: 0, o: 0 };
-    counts[sold]++;
-    map.set(key, counts);
+  /** By name, and by what is in it: the products, each by its place. */
+  const [named, holding] = [new Map(), new Map()];
+  const put = (map, key, at) => {
+    if (key) map.set(key, (map.get(key) ?? new Set()).add(at));
   };
   const substance = (name) => {
     const words = wordsIn(name);
@@ -85,27 +83,28 @@ export function saleMarks(products) {
     return (own.length ? own : words).join(" ");
   };
   const together = (substances) => [...new Set(substances.map(substance))].sort().join("|");
-  for (const row of products) {
-    const sold = SOLD[row[SOLD_AS]];
+  for (const [at, row] of products.entries()) {
     // Homeopathic products put odd substances over the counter.
-    if (!sold || /homeopathic/i.test(row[CATEGORY] ?? "")) continue;
+    if (!SOLD[row[SOLD_AS]] || /homeopathic/i.test(row[CATEGORY] ?? "")) continue;
     const substances = (row[SUBSTANCES] ?? "").split(";").filter((one) => one.trim());
-    const names = [row[BRAND], row[GENERIC], ...(substances.length === 1 ? substances : [])];
-    for (const name of new Set(names.map((one) => wordsIn(one ?? "").join(" ")))) {
-      count(named, name, sold);
-      const words = name.split(" ");
+    for (const name of [row[BRAND], row[GENERIC], ...(substances.length === 1 ? substances : [])]) {
+      const words = wordsIn(name ?? "");
+      put(named, words.join(" "), at);
       while (words.length > 1 && SALTS.has(words.at(-1))) {
         words.pop();
-        count(salted, words.join(" "), sold);
+        put(named, words.join(" "), at);
       }
     }
-    count(holding, together(substances), sold);
+    put(holding, together(substances), at);
   }
   return (name) => {
-    const key = wordsIn(name).join(" ");
-    const counts = named.get(key) ?? salted.get(key) ?? holding.get(together(name.split("-")));
-    if (!counts) return "";
-    const least = COMMON_SHARE * (counts.r + counts.o);
+    const found = new Set([
+      ...(named.get(wordsIn(name).join(" ")) ?? []),
+      ...(holding.get(together(name.split("-"))) ?? []),
+    ]);
+    const counts = { r: 0, o: 0 };
+    for (const at of found) counts[SOLD[products[at][SOLD_AS]]]++;
+    const least = COMMON_SHARE * found.size;
     return ["r", "o"]
       .filter((sold) => counts[sold])
       .map((sold) => (counts[sold] >= least ? sold.toUpperCase() : sold))
@@ -234,8 +233,8 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     [
       `# RxNorm Prescribable Content, ${released}; how each is sold: FDA National Drug Code Directory, ${downloaded}`,
       "# A * at the end: no single substance (a brand alone, or a combination).",
-      "# After a name, how its products are sold: R by prescription, O over the counter. A small letter: under 3% of",
-      "# them. A brand with no mark is sold as its generic is; a name with none at all is not in the directory.",
+      "# After a name, how its products are sold: R by prescription, O over the counter. A small letter: under",
+      `# ${COMMON_SHARE * 100}% of them. A brand with no mark is sold as its generic is; a name with none at all is not in the directory.`,
       ...names,
       "",
     ].join("\n"),

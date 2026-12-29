@@ -81,6 +81,8 @@ describe("how a medicine is sold, by the FDA's directory", () => {
     product(RX, "Fictazine", "Fictazine"),
     product(RX, "Duofict", "Samplide and Fictazine", "SAMPLIDE SODIUM; FICTAZINE"),
     product(OTC, "Madeupra", "madeupyl", "MADEUPYL", "UNAPPROVED HOMEOPATHIC"),
+    product(OTC, "Examplotad", "Olosample"),
+    product(RX, "Olosample hydrochloride", "Olosample hydrochloride"),
     product("VACCINE", "Vaxample", "vaccine"),
   ]);
 
@@ -88,6 +90,7 @@ describe("how a medicine is sold, by the FDA's directory", () => {
     ["Exampra", "R"],
     ["Examplol", "R"],
     ["Fictazine", "rO"],
+    ["Olosample", "RO"],
     ["Fictazine-samplide", "R"],
     ["Madeupyl", ""],
     ["Vaxample", "R"],

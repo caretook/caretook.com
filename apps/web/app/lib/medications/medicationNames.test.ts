@@ -279,8 +279,8 @@ describe("the lists by type", () => {
 
   it("offers a name of several types under each, a rare one too", () => {
     for (const type of ["prescription", "otc"] as const) {
-      expect(named("ibuprofen", type), type).toContain("Ibuprofen (Advil, Motrin)");
-      expect(named("loratadine", type), type).toContain("Loratadine (Claritin)");
+      expect(named("ibuprofen", type)[0], type).toMatch(/^Ibuprofen\b/);
+      expect(named("loratadine", type)[0], type).toMatch(/^Loratadine\b/);
       expect(ingredient("ibuprofen", type), type).toContain("ibuprofen");
     }
     expect(named("folic acid", "supplement")).toContain("Folic acid");
@@ -288,6 +288,19 @@ describe("the lists by type", () => {
     // The short list writes a combination its own way round.
     expect(named("norco", "prescription")).toEqual(["Hydrocodone-acetaminophen (Norco, Vicodin)"]);
     expect(named("norco", "otc")).toEqual([]);
+  });
+
+  it("leaves out an entry's brands of another type", () => {
+    expect(named("fluticasone", "otc")).toContain("Fluticasone (Flonase)");
+    expect(named("flovent", "otc")).toEqual([]);
+    expect(named("flovent", "prescription")[0]).toMatch(/Flovent/);
+    expect(named("advil", "prescription")).toEqual([]);
+    expect(named("advil", "otc")[0]).toBe("Ibuprofen (Advil, Motrin)");
+  });
+
+  it("leaves a name the directory lacks unknown, though its first word is a medicine", () => {
+    expect(lists.suggestedFor("otc").fits("Manganese gluconate")).toBe(true);
+    expect(named("manganese gluc", "otc")).toContain("Manganese gluconate");
   });
 
   it("offers a name of no known type last under Prescription and Over the counter, never as a supplement", () => {
@@ -318,6 +331,10 @@ describe("the lists by type", () => {
       { name: "Zznone", types: "" },
       { name: "Zzother", types: "other" },
     ];
+    // Saved with no type: the lists know this one is no supplement.
+    const untyped = [{ name: "Oxybutynin", types: "" }];
+    expect(named("oxybutynin", "supplement", untyped)).toEqual([]);
+    expect(named("oxybutynin", "prescription", untyped)[0]).toBe("Oxybutynin");
     expect(named("zz", "supplement", group)).toEqual(["Zzboth", "Zznone", "Zzother"]);
     for (const type of [null, "other"] as const)
       expect(named("zz", type, group).slice(0, 4), `${type}`).toEqual(group.map(({ name }) => name));

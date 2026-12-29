@@ -736,7 +736,6 @@ describe("the type", () => {
     };
     await userEvent.click(typeRadio("supplement"));
     await expect.poll(checkedType).toBe("supplement");
-    await suggests("name", "zi", "Zinc", "Simvastatin (Zocor)");
     await suggests("name", "l", "Lutein", "Lisinopril (Zestril, Prinivil)");
     await userEvent.fill(await found(() => field("name")), "Lisinopril");
     await userEvent.click(

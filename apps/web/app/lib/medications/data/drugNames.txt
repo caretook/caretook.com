@@ -1,7 +1,7 @@
 # RxNorm Prescribable Content, 2026-12-07; how each is sold: FDA National Drug Code Directory, 2026-12-29
 # A * at the end: no single substance (a brand alone, or a combination).
-# After a name, how its products are sold: R by prescription, O over the counter. A small letter: under 3% of
-# them. A brand with no mark is sold as its generic is; a name with none at all is not in the directory.
+# After a name, how its products are sold: R by prescription, O over the counter. A small letter: under
+# 3% of them. A brand with no mark is sold as its generic is; a name with none at all is not in the directory.
 4-aminobenzoate (Potaba)
 4-aminobenzoic acid
 4-cresyl acetate
@@ -35,7 +35,7 @@ Acetaminophen-chlophedianol-pyrilamine (Ninjacof A)*
 Acetaminophen-codeine:R (Tylenol with Codeine)*
 Acetaminophen-diphenhydramine:O (Acetadryl, Excedrin PM, Legatrin PM, Panadol PM, Tylenol PM)*
 Acetaminophen-hydrocodone:R (Hycet, Norco, Verdrocet)*
-Acetaminophen-ibuprofen:O (Combogesic:R)*
+Acetaminophen-ibuprofen:RO (Combogesic:R)*
 Acetaminophen-oxycodone:R (Endocet, Nalocet, Percocet, Primlev)*
 Acetaminophen-pamabrom-pyrilamine:O (Pamprin Multi-Symptom, Premsyn PMS)*
 Acetaminophen-phenyltoloxamine (Contragesic, Relagesic)*
@@ -135,7 +135,7 @@ Altalube:O*
 Alteplase:R (Activase)
 Altuviiio:R*
 Aluminum:RO
-Aluminum acetate:O (Dermeleve)
+Aluminum acetate:RO (Dermeleve:O)
 Aluminum chloride:RO (Drysol, Hemox A:R, Lumicain:R, Xerac AC:O)
 Aluminum hydroxide:O (Derma Gran)
 Aluminum hydroxide-magnesium carbonate:O (Acid Gone, Gaviscon)*
@@ -213,7 +213,7 @@ Aplisol:R*
 Apomorphine:R (Apokyn, Onapgo)
 Apple cider vinegar:O
 Apple pectin
-Apraclonidine:R (Brytly:O, Iopidine)
+Apraclonidine:RO (Brytly:O, Iopidine)
 Apremilast:R (Otezla)
 Aprepitant:R (Aponvie, Cinvanti)
 Aprocitentan:R (Tryvio)
@@ -453,7 +453,7 @@ Brexucabtagene autoleucel:R (Tecartus)
 Breyanzi:R*
 Brigatinib:R (Alunbrig)
 Brilliant green
-Brimonidine:R (Alphagan, Lumify, Mirvaso)
+Brimonidine:RO (Alphagan, Lumify, Mirvaso:R)
 Brimonidine-brinzolamide:R (Simbrinza)*
 Brimonidine-carbachol:R (Yuvezzi)*
 Brimonidine-timolol:R (Combigan)*
@@ -497,7 +497,7 @@ Cablivi:R*
 Cabotegravir:R (Apretude, Vocabria)
 Cabozantinib:R (Cabometyx, Cometriq, Omcazio)
 Cadexomer iodine (Iodoflex, Iodosorb)
-Caffeine:rO (Cafcit, Jet-Alert, No Doz, Pep-Back, Vivarin:O)
+Caffeine:RO (Cafcit, Jet-Alert, No Doz, Pep-Back, Vivarin:O)
 Caffeine-ergotamine:R (Cafergot, Migergot)*
 Calagel*
 Calamine:O
@@ -676,7 +676,7 @@ Cisatracurium:R (Nimbex)
 Cisplatin:R (Axycis)
 Citalopram:R (Celexa)
 Citicoline (CerAxon)
-Citric acid:O
+Citric acid:RO
 Citric acid-potassium citrate:R (Cytra-K)*
 Citric acid-sodium citrate:R (Cytra 2, Oracit)*
 Citrulline
@@ -752,7 +752,7 @@ Corifact:R*
 Corn starch:O (Mexsana)
 Cornsilk
 Corticotropin:R (Acthar, Cortrophin)
-Cortisone:O
+Cortisone:RO
 Cortisporin-TC:R*
 Covaryx*
 Creatine
@@ -1165,7 +1165,7 @@ Ferocon*
 Ferralet 90:R*
 Ferraplus*
 Ferric carboxymaltose:R (Injectafer)
-Ferric citrate:R (Auryxia)
+Ferric citrate:RO (Auryxia:R)
 Ferric derisomaltose:R (Monoferric)
 Ferric maltol:R (Accrufer)
 Ferric subsulfate solution (Astringyn)
@@ -1646,13 +1646,13 @@ Levomilnacipran:R (Fetzima)
 Levonorgestrel:RO (Aftera:O, Afterpill:O, Curae, EContra, Her Style:O, Julie:O, Kyleena:R, Liletta:R, Mirena:R, Morning After:O, My Choice:O, My Way:O, New Day:O, Opcicon One-Step:O, Option 2:O, Plan B One-Step:O, Preventeza, Shewise:O, Skyla:R, Take Action:O, Your Choice:O)
 Levorphanol:R (Xyvona)
 Levothyroxine:R (Ermeza, Euthyrox, Levo-T, Levoxyl, Synthroid, Thyquidity, Tirosint, Unithroid)
-Levothyroxine-liothyronine:R (Thyrolar)*
+Levothyroxine-liothyronine:RO (Thyrolar)*
 Libtayo:R*
 Lidocaine:RO (Akten:R, Alocane, AneCream:O, Bondlido:R, Bruselix, Burn Jel Plus, Glydo:R, LMX, Lido King, Lidocan:R, Lidocream, Lidoderm:R, Lidoguard:O, Lidoguard Pain Relief, Lidotral, Lidotran:R, Lipocaine, Lydexa, RadiaGuard, Recticare:O, Regenecare, Solarcaine, Topicaine:O, Topicaine Ultra:O, Tranzarel, Tridacaine, Xolido, Xylocaine:R, ZTlido:R, Zingo, Zionodil)
-Lidocaine-menthol:O (Lenzagel, Lenzapatch, Lidopatch, Lidozen)*
+Lidocaine-menthol:RO (Lenzagel, Lenzapatch, Lidopatch, Lidozen:O)*
 Lidocaine-menthol-methyl salicylate:O (LidoPro Patch)*
 Lidocaine-prilocaine:R (Oraqix, Relador)*
-Lidocaine-tetracaine:O (Pliaglis:R, Synera)*
+Lidocaine-tetracaine:RO (Pliaglis:R, Synera)*
 LidoPro:O*
 Lifileucel:R (Amtagvi)
 Lifitegrast:R (Xiidra)
@@ -1739,8 +1739,8 @@ Magnesium acetate:rO
 Magnesium amino acid chelate (MG Plus Protein)
 Magnesium aspartate (Maginex)
 Magnesium carbonate:O
-Magnesium chloride:R (Mag 64)
-Magnesium citrate:O (Citroma)
+Magnesium chloride:rO (Mag 64)
+Magnesium citrate:rO (Citroma:O)
 Magnesium gluconate (Mag-G, Magtrate)
 Magnesium glycinate
 Magnesium hydroxide:O (Mirafast, Pedia-Lax Chewable)
@@ -1918,7 +1918,7 @@ Nalbuphine:R
 Naldemedine:R (Symproic)
 Nalmefene:R (Opvee, Zurnai)
 Naloxegol:R (Movantik)
-Naloxone:O (Kloxxado:R, Narcan:RO, Rextovy:R, Rezenopy:R, Zimhi:R)
+Naloxone:RO (Kloxxado:R, Narcan, Rextovy:R, Rezenopy:R, Zimhi:R)
 Naltrexone:R (ReVia, Vivitrol)
 Naphazoline:O (Privine)
 Naphazoline-pheniramine:O (Naphcon A, Opcon-A)*
@@ -1942,7 +1942,7 @@ Nelarabine:R (Arranon)
 Nelfinavir:R (Viracept)
 Nemluvio:R*
 Neo-Polycin HC*
-Neomycin:O
+Neomycin:RO
 Neostigmine:R (Bloxiverz)
 Nepafenac:R (Ilevro, Nevanac)
 Nerandomilast:R (Jascayd)
@@ -2035,7 +2035,7 @@ Olive oil-soybean oil:R (Clinolipid)*
 Olmesartan:R (Benicar)
 Olodaterol:R (Striverdi)
 Olodaterol-tiotropium:R (Stiolto)*
-Olopatadine:O (Pataday)
+Olopatadine:RO (Pataday)
 Olpruva:R*
 Olsalazine:R (Dipentum)
 Olutasidenib:R (Rezlidhia)
@@ -2078,10 +2078,10 @@ Oxcarbazepine:R (Oxtellar, Trileptal)
 Oxervate:R*
 Oxiconazole:R (Oxistat)
 Oxlumo:R*
-Oxybutynin:RO (Gelnique, Oxytrol:R)
+Oxybutynin:Ro (Gelnique, Oxytrol:R)
 Oxychlorosene:O (Clorpactin WCS-90)
 Oxycodone:R (Oxaydo, Oxycontin, Roxicodone, Roxybond, Xtampza)
-Oxymetazoline:O (Afrin, Duramist Plus, Neo-Synephrine 12 Hour, Nostrilla, Qlearquil Nasal Decongestant, Rhofade:R, Sinex Long-Acting, Sudafed OM, Upneeq:R, Zicam Sinus Relief)
+Oxymetazoline:rO (Afrin:O, Duramist Plus, Neo-Synephrine 12 Hour, Nostrilla:O, Qlearquil Nasal Decongestant, Rhofade:R, Sinex Long-Acting, Sudafed OM, Upneeq:R, Zicam Sinus Relief)
 Oxymetazoline-tetracaine (Kovanaze)*
 Oxymorphone:R
 Oxyquinoline
@@ -2171,7 +2171,7 @@ Pertuzumab:R (Perjeta)
 Peruvian balsam
 Pexidartinib:R (Turalio)
 Pheburane:R*
-Phenazopyridine:R (Baridium, Pyridium, Uricalm:O, Uristat)
+Phenazopyridine:RO (Baridium, Pyridium:R, Uricalm:O, Uristat)
 Phendimetrazine:R (Melfiat)
 Phenelzine:R (Nardil)
 Pheniramine
@@ -2253,7 +2253,7 @@ Poractant alfa:R (Curosurf)
 Posaconazole:R (Noxafil)
 Potassium acetate:R
 Potassium aspartate
-Potassium bicarbonate:R (Effer-K, Klor-Con/EF)
+Potassium bicarbonate:RO (Effer-K:R, Klor-Con/EF:R)
 Potassium bitartrate
 Potassium bitartrate-sodium bicarbonate:O (Ceo-Two)*
 Potassium chloride:R (Klor-Con, Pokonza)
@@ -2698,7 +2698,7 @@ Terlipressin:R (Terlivaz)
 Tesamorelin:R (Egrifta)
 Testosterone:R (Androgel, Aveed, Azmiro, Depo-testosterone, Fortesta, Jatenzo, Kyzatrex, Natesto, Testim, Testopel, Tlando, Undecatrex, Vogelxo, Xyosted)
 Tetrabenazine:R (Xenazine)
-Tetracaine:O (Altacaine, Pontocaine, Tetcaine)
+Tetracaine:RO (Altacaine, Pontocaine, Tetcaine)
 Tetracycline:RO (Viabecline:O)
 Tetrahydrozoline:O (Altazine, Optigene, Visine)
 Tevimbra:R*
@@ -2985,14 +2985,14 @@ Ziihera:R*
 Zilbrysq:R*
 Zileuton:R (Zyflo)
 Zilurgisertib:R (Atebrioz)
-Zinc acetate:O (Derma Gran Spray, Galzin, Wilzin)
-Zinc chloride:R
+Zinc acetate:RO (Derma Gran Spray, Galzin, Wilzin)
+Zinc chloride:RO
 Zinc citrate:RO
 Zinc gluconate
 Zinc glycinate
 Zinc oxide:O (Aquaphor Diaper Rash, Balmex, Critic-Aid Skin, Desitin, Dynashield ZO, PeriGuard, Triple Paste, Z-Bum)
 Zinc pyrithione:O (DHS Zinc, Dermazinc, Head & Shoulders, Theraplex Z, Zincon)
-Zinc sulfate:R (Orazinc)
+Zinc sulfate:RO (Orazinc)
 Ziprasidone:R (Geodon)
 Zoledronic acid:R (Reclast)
 Zolgensma:R*
