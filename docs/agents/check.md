@@ -5,7 +5,8 @@
 - **Screens get component tests.** Only a flow across devices, sync, the server or a production build gets a browser check; roles, filters and pure logic get unit tests.
 - **Each kept test catches a real bug no other test does.** No wording, class-name or wall-clock assertions; wait on state, never a sleep; all data is fictional.
 - **A screen, check or shared module added, moved or deleted:** change its rule in `scripts/project/check-areas.d/` in the same commit (a new check also adds its line to `scripts/project/checks`).
-- **A branch that lands by `risa check-and-land`** (a builder's, a hotfix's) never runs the whole suite here, `pnpm check` included: GitHub runs it at every landing call. Here, only the test files the change touches or that import what changed, and ESLint and Prettier on the changed files.
+- **A branch that lands by `risa check-and-land`** (a builder's, a hotfix's) runs here only the test files the change touches or that import what changed, and ESLint and Prettier on the changed files. `pnpm check` and the whole component suite are GitHub's, at every landing call.
+- **The unit set, a choice and never required:** when it takes about 4 minutes or less, a builder may run it once before its first landing call, not again at each try: `risa lease run --expect 240 -- pnpm exec vitest run --project '*:unit'`. Until the scanner's full set is out of it (B-4687) it takes 4 to 11 minutes: for now, only the files above.
 - **Heavier work** (a folder of browser tests, a whole-repo typecheck or lint, films, app builds) goes through the queue: `risa lease run --expect <s> -- <command>`.
 - **A timeout in a test you didn't touch:** run its file alone 3 times. All pass: load, rerun. One fails: likely a read before render; use `found()` or `expect.poll`, not a longer wait.
 - **Browser checks:** what `--changed` names, never `--suite` unasked.
