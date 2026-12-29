@@ -71,7 +71,7 @@ describe("Paste a list, on the website", () => {
     expect(document.querySelector("[data-scan-photo]")).toBeNull();
     expect(document.querySelector<HTMLInputElement>("[data-scan-file]")?.accept).toBe("application/pdf");
     await expect.element(page.getByRole("heading", { name: "Add from a list or a label" })).toBeVisible();
-    await expect.element(page.getByRole("button", { name: "Choose a PDF" })).toBeVisible();
+    await expect.element(page.getByRole("button", { name: "Choose PDF" })).toBeVisible();
     // The promise of where the words go is there, and nothing to press after a paste.
     expect(document.querySelector("[data-scan-privacy]")).not.toBeNull();
     expect(document.querySelector('[data-scan-way="read"]')).toBeNull();

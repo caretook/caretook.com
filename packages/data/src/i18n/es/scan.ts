@@ -50,9 +50,9 @@ export default {
     lightHint: "¿La etiqueta o la pantalla brilla? Apaga la luz.",
     startOver: "Reiniciar",
     cancel: "Cancelar",
-    file: "Foto o PDF",
+    file: "Elegir archivo",
     photo: "Tomar foto",
-    pickPhoto: "Elegir una foto",
+    pickPhoto: "Elegir foto",
     kind: {
       name: "Qué es",
       label: "Etiqueta",
@@ -77,12 +77,29 @@ export default {
         front: { box: "Sin receta", jar: "Suplemento" },
         list: "Una lista o informe: llena la imagen",
       },
-      point: "Apunta la cámara a uno de estos",
+      point: "Puedes escanear cualquiera de estos",
       guide: {
+        medications: "Medicamentos",
+        ways: { turn: "Gíralo", photo: "Foto", pdf: "PDF" },
+        open: "Cómo escanear cada uno",
+        title: "Cómo escanear",
+        bottle: {
+          name: "Etiqueta de farmacia",
+          how: "No hace falta que puedas leerla: la cámara sí puede. Empieza por el nombre y la dosis, y gira despacio.",
+        },
+        box: {
+          name: "Medicamento sin receta",
+          how: "Empieza por el panel Drug Facts. Luego gira al frente para ver el nombre.",
+        },
+        jar: {
+          name: "Suplemento",
+          how: "Empieza por el panel Supplement Facts. Luego gira al frente para ver el nombre.",
+        },
+        device: { name: "Aparato", how: "{{list}}. Llena el recuadro con la pantalla y toma una foto." },
         typed: "Toma una foto y escribe los números que muestra.",
-        device: {
-          name: "Aparato",
-          how: "{{list}}. Toma una foto. Cuesta leerlo si la pantalla no se ve nítida o no llena el recuadro.",
+        recent: {
+          reads: "Solo los iPhone recientes y actualizados leen los números.",
+          typed: "Solo los iPhone recientes y actualizados los leen por ti.",
         },
         devices: {
           cuff: "tensiómetro",
@@ -90,17 +107,17 @@ export default {
           thermometer: "termómetro",
           scale: "báscula",
         },
-        label: {
-          name: "Etiqueta de medicamento",
-          how: "No hace falta que puedas leerla: la cámara sí puede. Llena el recuadro con la etiqueta. Empieza por el nombre y la dosis, y gira despacio.",
-        },
         list: {
           name: "Lista",
-          how: "Ponla plana, que se vea toda. Toma una foto, ahora o cuando se te pida.",
+          how: "Medicamentos o contactos. Ponla plana, que se vea toda. Toma una foto.",
         },
         labs: {
           name: "Informe de laboratorio",
-          how: "El PDF de tu portal se lee mejor. Toca Foto o PDF, o toma una foto.",
+          how: "El PDF de tu portal se lee mejor: toca Elegir archivo. O toma una foto.",
+        },
+        paper: {
+          name: "Papeles médicos",
+          how: "Papeles del alta, órdenes médicas o una carta. Un PDF se lee mejor: toca Elegir archivo. O elige una foto donde se vea todo.",
         },
       },
       // Beside the kind's name: shows the kinds to pick from.
@@ -138,8 +155,8 @@ export default {
       orFile: "Pégalo, o elige un archivo",
       only: "Pégalo aquí",
       starts: "La lectura empieza sola.",
-      choose: "Elegir un archivo",
-      choosePdf: "Elegir un PDF",
+      choose: "Elegir archivo",
+      choosePdf: "Elegir PDF",
       devicePhoto: "Foto de un aparato",
       here: "Pega aquí",
       read: "Leerlo",

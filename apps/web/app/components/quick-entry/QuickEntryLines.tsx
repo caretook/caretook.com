@@ -224,12 +224,13 @@ function Lines({
   // The scanner's opening screen: each kind it takes here. A list that takes one more.
   const guide = useMemo<GuideKind[]>(
     () => [
-      "device",
       ...(labelScan ? (["label"] as const) : []),
+      "device",
       "list",
       ...(labScan ? (["labs"] as const) : []),
+      ...(papers ? (["paper"] as const) : []),
     ],
-    [labelScan, labScan],
+    [labelScan, labScan, papers],
   );
   const ways: ReadAs[] = [
     "note",

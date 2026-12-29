@@ -51,7 +51,7 @@ test("a camera the phone refuses the app says so, with the way to its settings, 
   expect(button("Open settings").element().getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
   expect(outline()).toBeNull();
   // The phone's own camera screen is refused with it: nothing is offered that would open on nothing.
-  expect(button("Take a photo").query()).toBeNull();
+  expect(button("Take Photo").query()).toBeNull();
 });
 
 test("a camera that stopped is no dead end: the phone's own camera's photo is handed on whole", async () => {
@@ -63,7 +63,7 @@ test("a camera that stopped is no dead end: the phone's own camera's photo is ha
   await expect.element(alert).toHaveTextContent(scanText.text.display.stopped);
   const own = document.querySelector<HTMLInputElement>("[data-display-own]")!;
   const opened = vi.spyOn(own, "click").mockImplementation(() => {});
-  await button("Take a photo").click();
+  await button("Take Photo").click();
   expect(opened).toHaveBeenCalledTimes(1);
   expect(capture.photos).toBe(0);
   const file = new File([Uint8Array.from(atob(still()), (char) => char.charCodeAt(0))], "photo.jpg", {
@@ -79,7 +79,7 @@ test("a camera that stopped is no dead end: the phone's own camera's photo is ha
   await expect.element(alert).toHaveTextContent(scanText.text.display.stoppedKept);
   expect(alert.element().textContent).not.toContain(scanText.text.display.stopped);
   await button("Done, scan another").click();
-  await expect.element(button("Take a photo")).toBeEnabled();
+  await expect.element(button("Take Photo")).toBeEnabled();
   await expect.element(alert).toHaveTextContent(scanText.text.display.stopped);
 });
 
@@ -88,14 +88,14 @@ test("a live camera that gives no still at all (Android): every tap opens the ph
   capture.photo = null;
   const onPhoto = vi.fn();
   await render(<DisplayCamera onPhoto={onPhoto} onCancel={() => {}} />);
-  await expect.element(button("Take a photo")).toBeEnabled();
+  await expect.element(button("Take Photo")).toBeEnabled();
   const own = document.querySelector<HTMLInputElement>("[data-display-own]")!;
   const opened = vi.spyOn(own, "click").mockImplementation(() => {});
-  await button("Take a photo").click();
+  await button("Take Photo").click();
   await expect.poll(() => opened.mock.calls.length).toBe(1);
-  await expect.element(button("Take a photo")).toBeEnabled();
+  await expect.element(button("Take Photo")).toBeEnabled();
   expect(page.getByText("Couldn't take the photo. Try again.").query()).toBeNull();
-  await button("Take a photo").click();
+  await button("Take Photo").click();
   expect(opened).toHaveBeenCalledTimes(2);
   // The camera is asked for a still once: it has none to give.
   expect(capture.photos).toBe(1);
@@ -105,13 +105,13 @@ test("a live camera that gives no still at all (Android): every tap opens the ph
 test("where no camera runs (the website) no fault is said, and the button picks a photo", async () => {
   const onPhoto = vi.fn<(picture: Blob) => void>();
   await render(<DisplayCamera onPhoto={onPhoto} onCancel={() => {}} />);
-  await expect.element(button("Pick a photo")).toBeEnabled();
+  await expect.element(button("Choose Photo")).toBeEnabled();
   expect(page.getByRole("alert").query()).toBeNull();
   expect(button("Use the camera").query()).toBeNull();
   expect(outline()).toBeNull();
   const own = document.querySelector<HTMLInputElement>("[data-display-own]")!;
   const opened = vi.spyOn(own, "click").mockImplementation(() => {});
-  await button("Pick a photo").click();
+  await button("Choose Photo").click();
   expect(opened).toHaveBeenCalledTimes(1);
   const file = new File([new Uint8Array([1])], "photo.jpg", { type: "image/jpeg" });
   await page.elementLocator(own).upload(file);
@@ -122,11 +122,11 @@ test("the phone locked and unlocked, twice: the camera starts again by itself, a
   onPhone();
   const onPhoto = vi.fn();
   await render(<DisplayCamera strip={<p data-strip="">So far</p>} onPhoto={onPhoto} onCancel={() => {}} />);
-  await expect.element(button("Take a photo")).toBeEnabled();
+  await expect.element(button("Take Photo")).toBeEnabled();
   for (const time of [1, 2]) {
     let come = () => {};
     capture.photoWait = new Promise<void>((done) => (come = done));
-    await button("Take a photo").click();
+    await button("Take Photo").click();
     await expect.poll(() => capture.photos).toBe(time * 2 - 1);
     capture.leave();
     come();
@@ -138,8 +138,8 @@ test("the phone locked and unlocked, twice: the camera starts again by itself, a
     expect(page.getByText("Couldn't take the photo. Try again.").query()).toBeNull();
     // The live camera takes the next one, not the phone's own.
     capture.photoWait = null;
-    await expect.element(button("Take a photo")).toBeEnabled();
-    await button("Take a photo").click();
+    await expect.element(button("Take Photo")).toBeEnabled();
+    await button("Take Photo").click();
     await expect.poll(() => onPhoto.mock.calls.length).toBe(time);
   }
 });
@@ -172,14 +172,14 @@ test("it stays open for one device after another: one small outline whatever the
       onCancel={() => {}}
     />,
   );
-  await expect.element(button("Take a photo")).toBeEnabled();
+  await expect.element(button("Take Photo")).toBeEnabled();
   // No device is asked for: the phone's model names each from its photo.
   expect(document.querySelectorAll("[aria-pressed]")).toHaveLength(0);
   await expect.element(page.getByText("Fill the box with the device's screen")).toBeVisible();
   expect(document.querySelector("[data-strip]")).not.toBeNull();
   const small = outline()!.getBoundingClientRect();
   const buzzes = capture.buzzes;
-  await button("Take a photo").click();
+  await button("Take Photo").click();
   await expect.poll(() => onPhoto.mock.calls.length).toBe(1);
   await expect.element(page.getByText("Got it")).toBeVisible();
   expect(capture.buzzes).toBe(buzzes + 1);
@@ -192,7 +192,7 @@ test("it stays open for one device after another: one small outline whatever the
   expect(cut.width).toBeLessThan(STILL.width * 0.7);
   // The camera is still there, the outline as it was; Done leads until the person goes on to the next.
   await button("Done, scan another").click();
-  await button("Take a photo").click();
+  await button("Take Photo").click();
   await expect.poll(() => onPhoto.mock.calls.length).toBe(2);
   const after = outline()!.getBoundingClientRect();
   expect(after.width).toBe(small.width);
@@ -218,8 +218,8 @@ test("a photo still on its way is dropped by Cancel, and Done waits for it", asy
         onCancel={onCancel}
       />,
     );
-    await expect.element(button("Take a photo")).toBeEnabled();
-    await button("Take a photo").click();
+    await expect.element(button("Take Photo")).toBeEnabled();
+    await button("Take Photo").click();
     return { come, screen };
   };
   const shown: { close?: () => void } = {};
@@ -246,8 +246,8 @@ test("a photo still on its way when the camera is left with no Cancel is handed 
   let come = () => {};
   capture.photoWait = new Promise<void>((done) => (come = done));
   const screen = await render(<DisplayCamera onPhoto={left} onCancel={() => {}} />);
-  await expect.element(button("Take a photo")).toBeEnabled();
-  await button("Take a photo").click();
+  await expect.element(button("Take Photo")).toBeEnabled();
+  await button("Take Photo").click();
   // The page is left under the camera: nobody tapped Cancel.
   await screen.unmount();
   // The still was already taken as the camera stopped, and comes all the same.
@@ -259,8 +259,8 @@ test("a photo still on its way when the camera is left with no Cancel is handed 
   capture.photoWait = null;
   const next = vi.fn<(picture: Blob) => void>();
   await render(<DisplayCamera onPhoto={next} onCancel={() => {}} />);
-  await expect.element(button("Take a photo")).toBeEnabled();
-  await button("Take a photo").click();
+  await expect.element(button("Take Photo")).toBeEnabled();
+  await button("Take Photo").click();
   await expect.poll(() => next.mock.calls.length).toBe(1);
   expect(left).not.toHaveBeenCalled();
 });
@@ -275,7 +275,7 @@ test("each device this phone reads is drawn in the outline, twice round, and non
     <DisplayCamera examples={["cuff", "oximeter"]} onPhoto={() => {}} onCancel={() => {}} />,
   );
   await expect.poll(examples).toEqual(["cuff", "oximeter"]);
-  await button("Take a photo").click();
+  await button("Take Photo").click();
   await expect.poll(examples).toEqual([]);
   await first.unmount();
 

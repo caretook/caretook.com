@@ -102,9 +102,9 @@ export const entrySections = defineNamespace("entrySections", {
   },
   // Choosing a new paper's files, before it is saved.
   paperFiles: {
-    pdf: "Choose a PDF",
-    camera: "Take a photo",
-    photos: "Choose photos",
+    pdf: "Choose PDF",
+    camera: "Take Photo",
+    photos: "Choose Photos",
     pdfBetter: "A PDF reads better.",
     // Over the three ways to choose, once a file is there.
     another: "Add a file",

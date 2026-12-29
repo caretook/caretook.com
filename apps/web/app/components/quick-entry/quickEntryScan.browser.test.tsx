@@ -920,7 +920,7 @@ describe("one scan after another", () => {
       expect([capture.running, capture.held]).toEqual([true, false]);
       // Kept: Done leads, and the way to the next is beside it.
       await userEvent.click(inScan("Done, scan another"));
-      await expect.element(inScan("Take a photo")).toBeEnabled();
+      await expect.element(inScan("Take Photo")).toBeEnabled();
       // From the phone's photos it is the same one way.
       await pick("[data-scan-file]");
       await expect.poll(rows).toEqual(["reading", "reading"]);
@@ -998,7 +998,7 @@ describe("one scan after another", () => {
       expect(row.querySelector("[role=alert]")?.textContent).toBeTruthy();
       expect([capture.running, capture.held]).toEqual([true, false]);
       await userEvent.click(inScan("Done, scan another"));
-      await expect.element(inScan("Take a photo")).toBeEnabled();
+      await expect.element(inScan("Take Photo")).toBeEnabled();
     });
   });
 

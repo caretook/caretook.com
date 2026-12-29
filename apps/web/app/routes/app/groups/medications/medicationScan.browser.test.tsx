@@ -198,7 +198,7 @@ describe("one scan after another, where the frame offers Jot", () => {
     await expect.poll(() => [capture.running, capture.held]).toEqual([true, false]);
     await expect.element(inScan("Done")).toBeEnabled();
     await userEvent.click(inScan("Done, scan another"));
-    await expect.element(inScan("Take a photo")).toBeEnabled();
+    await expect.element(inScan("Take Photo")).toBeEnabled();
   });
 
   test("one bottle and Done is its quick check, as before, and nothing waits in Jot", async () => {
@@ -1942,6 +1942,6 @@ describe("a whole list", () => {
       )
       .toBe(true);
     expect(page.getByRole("button", { name: "Done" }).query()).toBeNull();
-    await expect.element(page.getByRole("button", { name: "Take a photo" })).toBeEnabled();
+    await expect.element(page.getByRole("button", { name: "Take Photo" })).toBeEnabled();
   });
 });
