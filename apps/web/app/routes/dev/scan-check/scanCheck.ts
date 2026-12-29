@@ -1,4 +1,4 @@
-import type { Reading, ScannedField, ScanText } from "@caretook/data/domain";
+import type { Reading, ScanLanguage, ScannedField, ScanText } from "@caretook/data/domain";
 import type { FixtureLabel } from "@caretook/data/scan-labels";
 import type { MedicationNameLists } from "~/lib/medications/drugNames";
 import type { LiveReading } from "~/lib/scan/liveReading";
@@ -29,17 +29,20 @@ const NAMES = drugNames(MEDICATION_NAMES);
 /**
  * The check's target: today's, or as of a recording's day ("YYYY-MM-DD"), which a fill date is read against.
  * `turn`: read over one turn, as a live label is. `lists`: the app's long lists, in place of the short one.
+ * `languages`: whose words a label is read by; with none, every one's.
  */
 export const checkTarget = (
   day?: string,
   turn?: Parameters<typeof medicationTarget>[0]["turn"],
   lists: Pick<MedicationNameLists, "names"> & Partial<MedicationNameLists> = { names: NAMES },
+  languages?: readonly ScanLanguage[],
 ) =>
   medicationTarget({
     matchName: (text) => matchDrug(text, lists.names),
     nearestNames: (text) => nearestDrugs(text, lists.names),
     nearName: (text) => nearDrug(text, lists.names),
     supplements: lists.supplements,
+    languages,
     passes: [],
     now: () => (day ? new Date(`${day}T12:00:00`) : new Date()),
     turn,

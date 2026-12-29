@@ -9,6 +9,7 @@ import { LabelCheck } from "~/components/medications/MedicationLabelCheck";
 import { useMedicationScanner } from "~/components/medications/useMedicationScanner";
 import { ScanScreen } from "~/components/scan";
 import { Button, Message, ToggleField } from "~/components/ui";
+import { useLanguage } from "~/lib/i18n/useText";
 import { useDrugNames } from "~/lib/medications/drugNames";
 import { labelRow } from "~/lib/medications/labelCheck";
 import { readAnything } from "~/lib/medications/scanFill";
@@ -39,7 +40,7 @@ const Page = ({ title, foot, children }: { title: string; foot: ReactNode; child
 
 /** The scanner as the app has it, then the label's check; `onEnd` once either is left. */
 function Scan({ session, onEnd }: { session: RecordSession; onEnd: () => void }) {
-  const { all, words, loading } = useMedicationScanner(NONE, NONE);
+  const { all, words, loading } = useMedicationScanner(NONE, NONE, true);
   const names = useDrugNames().names.all.length;
   const [scanned, setScanned] = useState<ScannedMedication | null>(null);
 
@@ -51,9 +52,16 @@ function Scan({ session, onEnd }: { session: RecordSession; onEnd: () => void })
     return () => document.removeEventListener("click", tapped, true);
   }, [session]);
 
+  // The app left and come back to, by name: the reading says only that it started over.
+  useEffect(() => {
+    const seen = () => session.note("app", { shown: document.visibilityState === "visible" });
+    document.addEventListener("visibilitychange", seen);
+    return () => document.removeEventListener("visibilitychange", seen);
+  }, [session]);
+
   const done = (found: ScanFound<MedicinesKind>) => {
     const first = found.readings[0];
-    session.done({ found: first?.kind ?? null, ...(found.still && { still: true }) });
+    session.note("found", { kind: first?.kind ?? null });
     // As the app: a label with nothing read has no check. A list's check needs a group, so a list ends here.
     if (first?.rows !== "one") return onEnd();
     const label = first.draft as ScannedMedication;
@@ -91,6 +99,9 @@ function Scan({ session, onEnd }: { session: RecordSession; onEnd: () => void })
   );
 }
 
+/** How many recordings are on the phone, or why they can't be counted. */
+type Count = { here: number } | { failed: string };
+
 /** What was read, to mark what is wrong or missing, then Save. */
 function Keep({
   session,
@@ -98,10 +109,10 @@ function Keep({
   onDiscard,
 }: {
   session: RecordSession;
-  onSaved: (count: number | null) => void;
+  onSaved: (count: Count) => void;
   onDiscard: () => void;
 }) {
-  const { label } = useMedicationScanner(NONE, NONE).readers;
+  const { label } = useMedicationScanner(NONE, NONE, true).readers;
   const fields = useMemo(
     () => label.target.fields.filter((field) => !field.quiet).map((field) => field.key as ScannedField),
     [label],
@@ -117,8 +128,13 @@ function Keep({
     } catch {
       return setStep("failed");
     }
-    // Saved all the same where the folder can't be counted: the label check's first screen says why it can't.
-    onSaved(await countRecordings().catch(() => null));
+    // Saved all the same where the folder can't be counted, and both are said.
+    onSaved(
+      await countRecordings().then(
+        (here) => ({ here }),
+        (error: unknown) => ({ failed: error instanceof Error ? error.message : String(error) }),
+      ),
+    );
   };
   const mark = (key: ScannedField) =>
     setMarks((before) => (before.includes(key) ? before.filter((one) => one !== key) : [...before, key]));
@@ -177,8 +193,9 @@ export function Record({
   onFree: (free: boolean) => void;
   onBack: () => void;
 }) {
-  /** One was just saved, and how many are on the phone where that is known. */
-  const [saved, setSaved] = useState<{ count: number | null } | null>(null);
+  const language = useLanguage();
+  /** One was just saved. */
+  const [saved, setSaved] = useState<Count | null>(null);
   const [scan, setScan] = useState<{ session: RecordSession; ended: boolean } | null>(null);
   const start = () =>
     setScan({
@@ -188,7 +205,7 @@ export function Record({
         header: {
           appCommit: import.meta.env.VITE_SCAN_BUILD,
           userAgent: navigator.userAgent,
-          language: document.documentElement.lang,
+          language,
           contacts: "none",
           medTimes: "none",
         },
@@ -206,10 +223,7 @@ export function Record({
         onEnd={() => (scan.session.begun() ? setScan({ ...scan, ended: true }) : ready(null))}
       />
     );
-  if (scan)
-    return (
-      <Keep session={scan.session} onSaved={(count) => ready({ count })} onDiscard={() => ready(null)} />
-    );
+  if (scan) return <Keep session={scan.session} onSaved={ready} onDiscard={() => ready(null)} />;
   return (
     <Page
       title="Record a scan"
@@ -222,7 +236,10 @@ export function Record({
         </>
       }
     >
-      {saved && <p role="status">Saved.{saved.count !== null && ` ${saved.count} on this phone.`}</p>}
+      {saved && <p role="status">Saved.{"here" in saved && ` ${saved.here} on this phone.`}</p>}
+      {saved && "failed" in saved && (
+        <Message tone="error">Couldn't count the recordings on this phone: {saved.failed}</Message>
+      )}
       <ToggleField
         label="Free record"
         help="The target shows. No Done, no All we can read. Cancel ends it."

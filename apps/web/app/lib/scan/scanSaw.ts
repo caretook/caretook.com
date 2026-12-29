@@ -13,6 +13,8 @@ export type ScanSaw =
   | { saw: "view"; at: number; text: ScanText }
   /** It was read. `known`: it was known for a label by then, which a turn's clock waits for. */
   | { saw: "read"; at: number; known: boolean; reading: Reading }
+  /** A photo, a file or pasted words were read in the camera's place. A page's `reading` is empty: it has rows. */
+  | { saw: "still"; text: ScanText; photo: boolean; reading: Reading }
   /** What was read so far is dropped, and the reading starts from nothing (Start over, the app left). */
   | { saw: "fresh" }
   /** The scan stopped by itself, and why: its turn `held` or ran to its `limit`, or all was read. */
@@ -22,6 +24,10 @@ export type ScanSaw =
   | { saw: "camera"; state: CaptureState; reader?: CaptureReader }
   /** Whether the phone's light was asked for, as the camera starts. */
   | { saw: "light"; wanted: unknown }
+  /** What the phone answered to a tap on the light. What it does by itself it tells on its own (`watchLight`). */
+  | { saw: "lit"; on: boolean }
+  /** Done was tapped, over what the screen last said. */
+  | { saw: "done" }
   /** What the screen takes the thing for and the word it shows in its band now, with the fields that word names. */
   | { saw: "says"; kind: ScanKind | null; cue: ScanCue | "none" | null; lacks: readonly string[] };
 export type OnSaw = (seen: ScanSaw) => void;

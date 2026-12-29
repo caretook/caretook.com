@@ -11,9 +11,9 @@ import { chooseLight, LIGHT_HINT_MS, lightChoice } from "~/lib/scan/scanLight";
  * when it did, or when it went out. Until the person has made their own choice, a line beside the button says when
  * to turn it off, for a few seconds or until the button is used. Their choice is kept (`chooseLight`).
  * It stands for as long as the screen does, `shown` or not: the light burns on while a scan is handed over for the
- * next, and the phone tells of it only as it changes.
+ * next, and the phone tells of it only as it changes. `onTold`: what the phone answered to a tap.
  */
-export function ScanLight({ shown }: { shown: boolean }) {
+export function ScanLight({ shown, onTold }: { shown: boolean; onTold?: (on: boolean) => void }) {
   const t = useText(scanText);
   const [on, setOn] = useState(false);
   const [hint, setHint] = useState<"due" | "shown" | "gone">(() => (lightChoice() === null ? "due" : "gone"));
@@ -43,7 +43,10 @@ export function ScanLight({ shown }: { shown: boolean }) {
         onClick={() => {
           setHint("gone");
           chooseLight(!on);
-          void setLight(!on).then(setOn);
+          void setLight(!on).then((lit) => {
+            setOn(lit);
+            onTold?.(lit);
+          });
         }}
       />
       {hint === "shown" && (

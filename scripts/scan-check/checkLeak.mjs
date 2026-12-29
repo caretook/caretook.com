@@ -136,8 +136,8 @@ export function recordedTokens(dir) {
       );
     // Not its header or its states: a build id and a field's name are ours.
     // `on`: a tap's words, which may be an answer read off the label.
-    const { frames, before, events, reading } = recording;
-    for (const text of texts({ frames, before, events, reading }, []))
+    const { frames, still, before, events, reading } = recording;
+    for (const text of texts({ frames, still, before, events, reading }, []))
       for (const token of tokens(text)) all.add(token);
   }
   // A file the pull kept because it couldn't be read: every word in it is guarded, as written.

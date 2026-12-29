@@ -1,6 +1,7 @@
-import type { RecordingMode } from "~/lib/scan/recording";
+import type { ScanRecording } from "~/lib/scan/recording";
 import type { BandResult, Marks, Replayed, SavedRun, TurnResult } from "~/lib/scan/replay";
 
+import { scanLanguagesFor } from "@caretook/data/domain";
 import { printLabel } from "@caretook/data/scan-print-labels";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -41,6 +42,13 @@ const longLists = () => {
   const medicines = file("drugNames");
   return nameLists(listedNames(medicines), listedSubstances(medicines), listedNames(file("supplementNames")));
 };
+/** The app's short lists, which stand in until the long ones are here. */
+const shortLists = nameLists([]);
+/** Whether the scan had the long names by its last read: a list that came midway counts from the start here. */
+const hadLongNames = ({ events = [], framesFrom = 0, reads }: ScanRecording) => {
+  const known = events.filter(({ what, at }) => what === "names" && at <= framesFrom + (reads.at(-1) ?? 0));
+  return Number(known.at(-1)?.size) > shortLists.names.all.length;
+};
 /** A recording's own kind, each counted apart: a free record has no end, so its counts are no scan's as the app has it. */
 const KINDS = { app: "as the app", free: "free record", old: "from before the modes" };
 type Kind = keyof typeof KINDS;
@@ -53,8 +61,20 @@ describe("the recordings on this Mac", () => {
   const results: (Replayed & { kind: Kind })[] = [];
   const turns: { name: string; turn: TurnResult; said: string }[] = [];
   let lists: ReturnType<typeof longLists> | undefined;
-  const targetOf = ({ day, mode }: { day: string; mode?: RecordingMode }) =>
-    mode ? checkTarget(day, { contacts: [] }, (lists ??= longLists())) : checkTarget(day);
+  /** What the scan was read with, as far as the recording says: an older one says nothing. */
+  const targetOf = (recording: ScanRecording) => {
+    const { day, mode, header } = recording;
+    if (!mode) return checkTarget(day);
+    const names = hadLongNames(recording) ? (lists ??= longLists()) : shortLists;
+    const language = header?.language;
+    return checkTarget(
+      day,
+      { contacts: [] },
+      names,
+      language === "en" || language === "es" ? scanLanguagesFor(language) : undefined,
+    );
+  };
+  const stills: string[] = [];
   const skipped: string[] = [];
   const bands: { name: string; band: BandResult }[] = [];
   const fronts: { name: string; band: BandResult }[] = [];
@@ -64,6 +84,7 @@ describe("the recordings on this Mac", () => {
       const parsed = parseRecording(readFileSync(join(dir, name), "utf8"));
       if ("error" in parsed) throw new Error(`${name} is no recording: ${parsed.error}`);
       const recording = withMarks(parsed.recording, marks[name]);
+      if (recording.still) return void stills.push(name);
       // Saved before the reader had said anything: nothing to replay.
       if (!recording.frames.length) return void skipped.push(name);
       const label = (recording.code && printLabel(recording.code)) || undefined;
@@ -73,7 +94,9 @@ describe("the recordings on this Mac", () => {
       if (recording.mode === "app") {
         const { events = [], framesFrom = 0 } = recording;
         const seconds = (at: number) => `${((at - framesFrom) / 1000).toFixed(1)} s`;
-        const told = events.flatMap(({ what, at, ...more }) =>
+        // What came before this run's first frame is of one started over: its stops are none of this one's.
+        const own = events.filter(({ at }) => at >= framesFrom);
+        const told = own.flatMap(({ what, at, ...more }) =>
           what === "over"
             ? [`stopped at ${seconds(at)} (${String(more.why)})`]
             : what === "done"
@@ -114,6 +137,10 @@ describe("the recordings on this Mac", () => {
     // Said, so that a recording missing from the table is never a silent one.
     if (skipped.length)
       process.stdout.write(`skipped, saved before the reader had said anything: ${skipped.join(", ")}\n\n`);
+    if (stills.length)
+      process.stdout.write(
+        `not replayed, read from a photo, a file or pasted words: ${stills.join(", ")}\n\n`,
+      );
     // Around each scan's word to stop: keys and times, never a value.
     const told = bands.filter(({ band }) => band.greenAt !== null || band.band);
     for (const { name, band } of told)
@@ -142,11 +169,19 @@ describe("the recordings on this Mac", () => {
     if (SCAN_REPLAY_STRICT !== "1") return;
     // Scanned on past all green, nothing that stood clean may come in doubt (B-3624).
     expect(dropped, "a value that stood clean came in doubt with a later look").toEqual([]);
-    const all = results.flatMap(({ fields }) => Object.values(fields));
-    const wrong = all.filter(({ verdict, unsure }) => verdict === "wrong" && !unsure).length;
-    const changed = all.filter(({ verdict }) => verdict === "changed").length;
-    if (!wrong && changed)
-      throw new Error(`not yet passed: ${changed} changed fields need your look (pnpm scan:replay --show)`);
-    expect(gatePassed(results), `${wrong} wrong values the scan didn't mark, ${changed} changed`).toBe(true);
+    // Each kind by itself, and all of them said, whichever fails.
+    const failed = (Object.keys(KINDS) as Kind[]).flatMap((kind) => {
+      const own = results.filter((one) => one.kind === kind);
+      if (gatePassed(own)) return [];
+      const all = own.flatMap(({ fields }) => Object.values(fields));
+      const wrong = all.filter(({ verdict, unsure }) => verdict === "wrong" && !unsure).length;
+      const changed = all.filter(({ verdict }) => verdict === "changed").length;
+      return [
+        wrong
+          ? `${KINDS[kind]}: ${wrong} wrong values the scan didn't mark, ${changed} changed`
+          : `${KINDS[kind]}: not yet passed, ${changed} changed fields need your look (pnpm scan:replay --show)`,
+      ];
+    });
+    expect(failed).toEqual([]);
   });
 });

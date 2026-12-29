@@ -35,12 +35,14 @@ export type RecordedEvent = { at: number; what: string; [more: string]: unknown 
 export type RecordedRun = {
   frames: { at: number; text: ScanText }[];
   reads: number[];
-  /** The first frame on the events' clock. */
+  /** The first frame on the events' clock, which runs on while a scan that stopped rests. */
   framesFrom?: number;
   /** The first read at which it was known for a label: a turn's clock waits for that. Left out, from the start. */
   knownFrom?: number;
   /** When the scan went on after it had stopped, right after the read at that time. */
   goneOn?: number[];
+  /** A photo, a file or pasted words, read in the camera's place: then there are no frames. No replay plays it. */
+  still?: { text: ScanText; photo: boolean };
 };
 
 export type ScanRecording = RecordedRun & {
@@ -102,18 +104,20 @@ export function recorder({
   let start: number | null = null;
   let dropped = false;
   let code: string | undefined;
+  const layAside = () => {
+    if (run.frames.length || run.still) before.push(run);
+    run = newRun();
+    start = null;
+    code = undefined;
+  };
   return {
-    see(text: ScanText, at: number): number {
-      if (dropped && start !== null) {
-        before.push(run);
-        run = newRun();
-        start = null;
-        code = undefined;
-      }
+    /** `wall`: the same moment by the clock of `note`, where `at` is one that stands while a scan rests. */
+    see(text: ScanText, at: number, wall = at): number {
+      if (dropped) layAside();
       dropped = false;
       if (start === null) {
         start = at;
-        if (mode) run.framesFrom = at - opened;
+        if (mode) run.framesFrom = Math.round(wall - opened);
       }
       code ??= codeIn(text);
       run.frames.push({ at: at - start, text });
@@ -132,6 +136,12 @@ export function recorder({
     },
     fresh() {
       dropped = true;
+    },
+    /** A still was read: a run of its own. A code in it proves nothing of a scan, so none is kept. */
+    still(text: ScanText, photo: boolean) {
+      layAside();
+      dropped = false;
+      run.still = { text, photo };
     },
     note(at: number, what: string, more: object = {}) {
       events.push({ ...more, at: Math.round(at - opened), what });
@@ -184,10 +194,16 @@ function wrongRun(value: Record<string, unknown>): string | null {
     if (from !== undefined && !isTime(from)) return "a start with no time";
   if (value.goneOn !== undefined && !(Array.isArray(value.goneOn) && value.goneOn.every(isTime)))
     return "a going on with no time";
+  if (value.still !== undefined && !(isObject(value.still) && isObject(value.still.text)))
+    return "a still with no text";
+  const texts = value.still ? [value.still.text] : [];
   for (const frame of value.frames as unknown[]) {
     if (!isObject(frame) || !isTime(frame.at) || !isObject(frame.text))
       return "a frame with no time or no text";
-    const { lines, barcodes } = frame.text;
+    texts.push(frame.text);
+  }
+  for (const text of texts as Record<string, unknown>[]) {
+    const { lines, barcodes } = text;
     if (!Array.isArray(lines) || !lines.every((row) => isObject(row) && typeof row.text === "string"))
       return "a row with no text";
     if (
@@ -232,7 +248,9 @@ function wrongShape(value: unknown): string | null {
       return "a reading of another shape";
     if (!Object.values(reading.values).every((one) => typeof one === "string"))
       return "a value that is no text";
-    if (!reading.unsure.every((one) => typeof one === "string")) return "an unsure field with no name";
+    for (const fields of [reading.unsure, reading.doubt ?? []])
+      if (!Array.isArray(fields) || !fields.every((one) => typeof one === "string"))
+        return "an unsure field with no name";
   }
   if (value.states !== undefined) {
     if (!isObject(value.states) || !Object.values(value.states).every((state) => STATES.includes(state)))

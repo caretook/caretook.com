@@ -211,6 +211,23 @@ describe("a recording of a printed made-up label", () => {
   });
 });
 
+describe("a printed label's recording that says how the scan went", () => {
+  it("is kept whole in the private folder too, and is there already at the next pull", async () => {
+    const whole = {
+      ...phoneRecording("Hyphen"),
+      mode: "free",
+      events: [{ at: 5, what: "tap", on: "Cancel" }],
+    };
+    const device = phone({ [ONE]: JSON.stringify(whole) });
+    await pull(device);
+    await pull(device);
+    expect(readdirSync(committed)).toEqual(["Hyphen-1.json"]);
+    expect(JSON.parse(readFileSync(join(committed, "Hyphen-1.json"), "utf8"))).not.toHaveProperty("events");
+    expect(JSON.parse(readFileSync(join(dir, ONE), "utf8"))).toEqual(whole);
+    expect(said.join("\n")).toMatch(/1 more were here already/);
+  });
+});
+
 describe("--forget", () => {
   it("deletes one recording by name, or all of them", async () => {
     await pull(phone({ [ONE]: recording("SAMPLEWOOD, AVERY"), [TWO]: recording("NOTREAL, LEE") }));

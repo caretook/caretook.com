@@ -515,6 +515,7 @@ export function useScan<Kind extends string>({
       !!(most.target.toDraft(most.target.read(text1), text1) as { maybe?: true }).maybe;
     if (!most || !isOne(most) || unsure) {
       setPhase("sorting");
+      onSaw?.({ saw: "still", text, photo, reading: NOTHING });
       const readings = await readingsOf({ text, photo }, matches);
       if (mine !== turn.current) return;
       const found = {
@@ -535,7 +536,9 @@ export function useScan<Kind extends string>({
     file.current = { text, matches, photo };
     setHasFile(true);
     setShown(most);
-    setReading(most.target.read(forOne(most, { text, photo })));
+    const read = most.target.read(forOne(most, { text, photo }));
+    setReading(read);
+    onSaw?.({ saw: "still", text, photo, reading: read });
     if (pages) setFileNote({ kind: "pages", ...pages });
   };
 
@@ -625,6 +628,8 @@ export function useScan<Kind extends string>({
     // A page's photo is kept already: the next one starts, the box the default one again.
     if (taken) return void (again && setTaken(false));
     if (!shown) return;
+    // Before the wait below takes the word in the band away.
+    onSaw?.({ saw: "done" });
     setStaying(again && phase === "live");
     setPhase("sorting");
     const mine = turn.current;

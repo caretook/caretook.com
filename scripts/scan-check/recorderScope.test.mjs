@@ -56,10 +56,9 @@ describe("what the scanner tells of a scan", () => {
     expect(users).toEqual([`${CHECK_ROUTE}recordSession.ts`]);
   });
 
-  it("is in the label check's build alone: no other has the route", () => {
+  // Which build has the route is `composeRoutes`' own test (routes.test.ts); here, that only the flag asks for it.
+  it("is in the label check's build alone", () => {
     const routes = readFileSync(`${ROOT}apps/web/app/routes.ts`, "utf8");
-    expect(routes.match(/index\("[^"]*scan-check[^"]*"\)/g)).toHaveLength(1);
-    expect(routes).toMatch(/labelCheck\s*\? checkRoutes/);
     expect(routes).toMatch(/composeRoutes\(isNative, process\.env\.LABEL_CHECK === "1"\)/);
   });
 });

@@ -748,7 +748,7 @@ function Screen<Kind extends string>({
             )
           }
           onCancel={onCancel}
-          onDone={sorted || waitsHere ? onWay.done : undefined}
+          onDone={!endless && (sorted || waitsHere) ? onWay.done : undefined}
           onText={(text) => {
             // Where one scan follows another a pasted page is kept as it is read: the screen that says so is the
             // scanner's, not this step.
@@ -825,7 +825,7 @@ function Screen<Kind extends string>({
                 can stay), so it is dimmed enough to read as over, and one quiet button reads on. */}
             {scan.resting && <div data-scan-resting="" className="bg-neutral/75 absolute inset-0" />}
             {/* Android's camera has no light of ours yet: no button that does nothing. */}
-            {lit && <ScanLight shown={running} />}
+            {lit && <ScanLight shown={running} onTold={(on) => onSaw?.({ saw: "lit", on })} />}
             {/* Not over a camera that stopped: the line under the picture says so, and how to hold it helps nobody. */}
             {live && note.kind !== "stopped" && (
               <div className="relative flex w-full flex-col items-center gap-2">

@@ -35,6 +35,7 @@ const recording = {
   reading: { values: { lastFilledOn: "3/14/2031" } },
   states: { name: "right" },
   before: [{ frames: [{ at: 0, text: { lines: [{ text: "BRINDAMOX" }], barcodes: [] } }], reads: [] }],
+  still: { photo: true, text: { lines: [{ text: "Quorvesta" }], barcodes: [] } },
   events: [
     { at: 5, what: "corrected", field: "directions", before: "Plimsorin", after: "Tavquelle" },
     { at: 6, what: "tap", on: "Wexcombe" },
@@ -55,7 +56,7 @@ describe("the words a recording says", () => {
     for (const token of ["zorvellin", "quillfeather", "apothecary", "77120045", "3/14/2031", "250"])
       expect(said.has(token), token).toBe(true);
     // A run started over, a correction and a tap on an answer say a label's words too.
-    for (const token of ["brindamox", "plimsorin", "tavquelle", "wexcombe"])
+    for (const token of ["brindamox", "plimsorin", "tavquelle", "wexcombe", "quorvesta"])
       expect(said.has(token), token).toBe(true);
     expect(said.has("abcdef123")).toBe(false);
     expect(said.has("right")).toBe(false);

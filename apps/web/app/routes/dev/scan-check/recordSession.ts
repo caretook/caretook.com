@@ -3,6 +3,7 @@ import type { CheckField } from "~/lib/medications/labelCheck";
 import type { RecordingHeader, RecordingMode, ScanRecording } from "~/lib/scan/recording";
 import type { OnSaw, ScanSaw } from "~/lib/scan/scanSaw";
 
+import { scannedKey } from "~/lib/medications/labelCheck";
 import { recorder } from "~/lib/scan/recording";
 
 // One recorded scan, from the scanner's opening to its save (record.tsx): what the scanner says it saw, what was
@@ -15,11 +16,6 @@ const today = () => {
   return new Date(at.getTime() - at.getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
 };
 
-/** The check's own names for two of the label's fields. */
-const READ_AS: Partial<Record<CheckField, ScannedField>> = {
-  prescriber: "prescriberName",
-  pharmacy: "pharmacyName",
-};
 type Values = Partial<Record<CheckField, string>>;
 
 /** What a tap was on, by the words on it. A file input's is the scanner's own click. */
@@ -51,9 +47,17 @@ export function recordSession({ mode, header }: { mode: RecordingMode; header: R
       if (dropped) reading = NOTHING;
       dropped = false;
       begun = true;
-      keeper.see(seen.text, seen.at);
+      keeper.see(seen.text, seen.at, now());
     } else if (seen.saw === "read") {
       if (keeper.readAt(seen.at, seen.known) !== null) reading = seen.reading;
+    } else if (seen.saw === "still") {
+      reading = seen.reading;
+      dropped = false;
+      begun = true;
+      keeper.still(seen.text, seen.photo);
+      note("still", { photo: seen.photo });
+    } else if (seen.saw === "done") {
+      note("done", { cue });
     } else if (seen.saw === "fresh") {
       dropped = true;
       keeper.fresh();
@@ -74,12 +78,10 @@ export function recordSession({ mode, header }: { mode: RecordingMode; header: R
     mode,
     saw,
     note,
-    /** The camera said something: there is a scan to keep. */
+    /** The camera said something, or a still was read: there is a scan to keep. */
     begun: () => begun,
     coded: () => keeper.code() !== undefined,
     reading: () => reading,
-    /** Done, with the word that stood in the band. */
-    done: (more: object) => note("done", { cue, ...more }),
     tapped: (target: EventTarget | null) => {
       const on = nameOf(target);
       if (on) note("tap", { on });
@@ -100,7 +102,7 @@ export function recordSession({ mode, header }: { mode: RecordingMode; header: R
     corrected: (): ScannedField[] =>
       (Object.keys({ ...opened, ...last }) as CheckField[])
         .filter((field) => (opened[field] ?? "") !== (last[field] ?? ""))
-        .map((field) => READ_AS[field] ?? (field as ScannedField)),
+        .map(scannedKey),
     /** The recording, with a state for each of `fields`. A printed label's code says what is right: no marks. */
     finish: (fields: readonly ScannedField[], marks: readonly ScannedField[]): ScanRecording =>
       keeper.finish(reading, keeper.code() ? [] : marks, fields),
