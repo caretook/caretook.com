@@ -135,12 +135,12 @@ Altalube:O*
 Alteplase:R (Activase)
 Altuviiio:R*
 Aluminum:RO
-Aluminum acetate:RO (Dermeleve:O)
+Aluminum acetate:O (Dermeleve)
 Aluminum chloride:RO (Drysol, Hemox A:R, Lumicain:R, Xerac AC:O)
 Aluminum hydroxide:O (Derma Gran)
 Aluminum hydroxide-magnesium carbonate:O (Acid Gone, Gaviscon)*
 Aluminum hydroxide-magnesium trisilicate (Gaviscon Chewable)*
-Aluminum sulfate:RO
+Aluminum sulfate
 Aluminum sulfate-calcium acetate:O (Domeboro)*
 Alvimopan:R (Entereg)
 Alyglo:R*
@@ -517,7 +517,7 @@ Calcium chloride:R
 Calcium citrate
 Calcium citrate-cholecalciferol (Calcet)*
 Calcium gluconate:R (Calgonate)
-Calcium glycerophosphate:R (Prelief)
+Calcium glycerophosphate (Prelief)
 Calcium lactate
 Calcium phosphate
 Calcium polycarbophil:O (Equalactin, Fiber Tab, FiberCon)
@@ -676,7 +676,7 @@ Cisatracurium:R (Nimbex)
 Cisplatin:R (Axycis)
 Citalopram:R (Celexa)
 Citicoline (CerAxon)
-Citric acid:RO
+Citric acid:O
 Citric acid-potassium citrate:R (Cytra-K)*
 Citric acid-sodium citrate:R (Cytra 2, Oracit)*
 Citrulline
@@ -747,7 +747,7 @@ Conivaptan (Vaprisol)
 Copanlisib (Aliqopa)
 Copper gluconate
 Copper histidinate:R (Zycubo)
-Copper sulfate:R
+Copper sulfate
 Corifact:R*
 Corn starch:O (Mexsana)
 Cornsilk
@@ -1165,13 +1165,13 @@ Ferocon*
 Ferralet 90:R*
 Ferraplus*
 Ferric carboxymaltose:R (Injectafer)
-Ferric citrate:RO (Auryxia:R)
+Ferric citrate:R (Auryxia)
 Ferric derisomaltose:R (Monoferric)
 Ferric maltol:R (Accrufer)
 Ferric subsulfate solution (Astringyn)
 Ferrous asparto glycinate
 Ferrous bisglycinate
-Ferrous fumarate:O (Ferrocite)
+Ferrous fumarate (Ferrocite)
 Ferrous fumarate-folic acid:R (Hemocyte-F)*
 Ferrous gluconate (Ferate, Fergon)
 Ferrous sulfate:O (Feosol, Fer-in-Sol, Slow-Fe)
@@ -1735,12 +1735,12 @@ Macuvite with Lutein*
 Mafenide:R (Sulfamylon)
 Magaldrate
 Magaldrate-simethicone (Ri-Mag Plus)*
-Magnesium acetate:rO
+Magnesium acetate
 Magnesium amino acid chelate (MG Plus Protein)
 Magnesium aspartate (Maginex)
 Magnesium carbonate:O
-Magnesium chloride:rO (Mag 64)
-Magnesium citrate:rO (Citroma:O)
+Magnesium chloride:R (Mag 64)
+Magnesium citrate:O (Citroma)
 Magnesium gluconate (Mag-G, Magtrate)
 Magnesium glycinate
 Magnesium hydroxide:O (Mirafast, Pedia-Lax Chewable)
@@ -1755,7 +1755,7 @@ Malic acid
 Manganese:R
 Manganese chloride:R
 Manganese gluconate
-Manganese sulfate:R
+Manganese sulfate
 Mannitol:R (Bronchitol, Osmitrol)
 Mannose
 Maralixibat:R (Livmarli)
@@ -2253,12 +2253,12 @@ Poractant alfa:R (Curosurf)
 Posaconazole:R (Noxafil)
 Potassium acetate:R
 Potassium aspartate
-Potassium bicarbonate:RO (Effer-K:R, Klor-Con/EF:R)
+Potassium bicarbonate:R (Effer-K, Klor-Con/EF)
 Potassium bitartrate
 Potassium bitartrate-sodium bicarbonate:O (Ceo-Two)*
 Potassium chloride:R (Klor-Con, Pokonza)
 Potassium citrate:R (Urocit-K)
-Potassium gluconate:R
+Potassium gluconate
 Potassium iodide:RO (Iosat:O, ThyroSafe:O)
 Potassium nitrate:O
 Potassium nitrate-silver nitrate:R (Avoca, Styptstix)*
@@ -2549,9 +2549,9 @@ Sodium chloride-sodium citrate (Regiocit)*
 Sodium citrate:O (Emetrol Chewables)
 Sodium ferric gluconate complex:R (Ferrlecit)
 Sodium fluoride:RO (ACT Fluoride Rinse, Allday, Dentagel:R, DentiCare Neutral, Duraflor, Epiflur, Fluorabon, Fluoridex, Fluorimax, Fluorinse, Fluoritab, Gelato sodium fluoride, Kolorz, Listerine:O, Ludent, Nafrinse, NeutraGard, Neutracare, Neutramaxx, PCxx Neutral Foam, PCxx Neutral Rinse, Phos-Flur, Prevident:R, Prevident Dental Rinse, ProDenRx Rinse, Zooby Fluoride Foam)
-Sodium gluconate:R
+Sodium gluconate
 Sodium hydroxide
-Sodium iodide:RO (Iodopen)
+Sodium iodide (Iodopen)
 Sodium metabisulfite
 Sodium nitrite:R
 Sodium phosphate:O
@@ -2985,14 +2985,14 @@ Ziihera:R*
 Zilbrysq:R*
 Zileuton:R (Zyflo)
 Zilurgisertib:R (Atebrioz)
-Zinc acetate:RO (Derma Gran Spray, Galzin, Wilzin)
-Zinc chloride:RO
-Zinc citrate:RO
+Zinc acetate:O (Derma Gran Spray, Galzin, Wilzin)
+Zinc chloride:R
+Zinc citrate
 Zinc gluconate
 Zinc glycinate
 Zinc oxide:O (Aquaphor Diaper Rash, Balmex, Critic-Aid Skin, Desitin, Dynashield ZO, PeriGuard, Triple Paste, Z-Bum)
 Zinc pyrithione:O (DHS Zinc, Dermazinc, Head & Shoulders, Theraplex Z, Zincon)
-Zinc sulfate:RO (Orazinc)
+Zinc sulfate:R (Orazinc)
 Ziprasidone:R (Geodon)
 Zoledronic acid:R (Reclast)
 Zolgensma:R*

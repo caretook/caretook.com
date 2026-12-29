@@ -275,12 +275,17 @@ describe("the lists by type", () => {
     expect(ingredient("lisinopril", "prescription")).toEqual(["lisinopril"]);
     expect(ingredient("lisinopril", "supplement")).toEqual([]);
     expect(ingredient("ashwagandha", "otc")).toEqual([]);
+    // Of the short list, with a salt the long one doesn't write.
+    expect(ingredient("metoprolol succ", "prescription")).toEqual(["metoprolol succinate"]);
+    expect(ingredient("metoprolol succ", "otc")).toEqual([]);
   });
 
   it("offers a name of several types under each, a rare one too", () => {
+    expect(named("ibuprofen", "otc")).toContain("Ibuprofen (Advil, Motrin)");
+    expect(named("ibuprofen", "prescription")).toContain("Ibuprofen");
+    expect(named("loratadine", "otc")).toContain("Loratadine (Claritin)");
+    expect(named("loratadine", "prescription")).toContain("Loratadine");
     for (const type of ["prescription", "otc"] as const) {
-      expect(named("ibuprofen", type)[0], type).toMatch(/^Ibuprofen\b/);
-      expect(named("loratadine", type)[0], type).toMatch(/^Loratadine\b/);
       expect(ingredient("ibuprofen", type), type).toContain("ibuprofen");
     }
     expect(named("folic acid", "supplement")).toContain("Folic acid");
@@ -294,12 +299,18 @@ describe("the lists by type", () => {
     expect(named("fluticasone", "otc")).toContain("Fluticasone (Flonase)");
     expect(named("flovent", "otc")).toEqual([]);
     expect(named("flovent", "prescription")[0]).toMatch(/Flovent/);
+    // A brand the FDA writes "Slow-Fe".
+    expect(named("slow fe", "supplement")).toEqual([]);
+    expect(named("slow fe", "otc")).toContain("Ferrous sulfate (Slow Fe)");
+    const saved = [{ name: "Fluticasone (Flonase, Flovent)", types: "" }];
+    expect(named("flovent", "otc", saved)).toEqual([]);
+    expect(named("fluticasone", "otc", saved)[0]).toBe("Fluticasone (Flonase)");
     expect(named("advil", "prescription")).toEqual([]);
     expect(named("advil", "otc")[0]).toBe("Ibuprofen (Advil, Motrin)");
   });
 
   it("leaves a name the directory lacks unknown, though its first word is a medicine", () => {
-    expect(lists.suggestedFor("otc").fits("Manganese gluconate")).toBe(true);
+    expect(lists.suggestedFor("otc").shown("Manganese gluconate")).toBe("Manganese gluconate");
     expect(named("manganese gluc", "otc")).toContain("Manganese gluconate");
   });
 

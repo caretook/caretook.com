@@ -10,6 +10,9 @@
 // bare. Look-alikes (hydroxyzine, hydralazine) are both here on purpose: the
 // list shows each in full, and a pick is the only way one fills the field.
 
+/** An entry's own name, without the brands after it. */
+export const genericName = (entry: string) => entry.replace(/\s*\(.*$/, "");
+
 export const MEDICATION_NAMES: readonly string[] = [
   "Acetaminophen (Tylenol)",
   "Albuterol (Ventolin, ProAir)",

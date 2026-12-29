@@ -3,7 +3,7 @@ import type { IngredientNames } from "./drugNames";
 
 import { foldSearchText } from "@caretook/data/domain";
 import { suggestNames } from "../core/nameSuggestions";
-import { MEDICATION_NAMES } from "./medicationNameList";
+import { genericName, MEDICATION_NAMES } from "./medicationNameList";
 
 // Name suggestions for the medication name field (`NameField`): names the
 // group has used before (any status, most recently saved first, as
@@ -14,20 +14,26 @@ import { MEDICATION_NAMES } from "./medicationNameList";
 /** How many names are suggested at most. */
 export const MEDICATION_SUGGESTION_LIMIT = 20;
 
-/** An entry without its brands: a chosen type leaves some of them out. */
-const generic = (entry: string) => entry.replace(/\s*\(.*$/, "");
-const SHORT = new Set(MEDICATION_NAMES.map(generic));
+/** By the generic: a chosen type leaves some of an entry's brands out. */
+const SHORT = new Set(MEDICATION_NAMES.map(genericName));
 
 /** A name the group has used, with the types it was saved under, joined by commas (`medicationNamesQuery`). */
 type GroupName = { name: string; types?: string | null };
 /**
- * Whether one goes with the chosen type: saved under it; or once under none or Other, unless the lists know it as
- * another type's (`fits`). One no list has is shown under each: the family wrote it, and nothing says it is wrong.
+ * One as it is suggested under the chosen type, or none: as it is where it was saved under that type; one saved under
+ * none or Other as the lists know it (`shown`). One no list has is shown under each: the family wrote it, and nothing
+ * says it is of another type.
  */
-const goesWith = ({ name, types }: GroupName, type: MedicationType | null, fits: (name: string) => boolean) =>
-  !type ||
-  type === "other" ||
-  (types ?? "").split(",").some((saved) => saved === type || ((!saved || saved === "other") && fits(name)));
+const underType = (
+  { name, types }: GroupName,
+  type: MedicationType | null,
+  shown: (name: string) => string | null,
+): string[] => {
+  const saved = (types ?? "").split(",");
+  if (!type || type === "other" || saved.includes(type)) return [name];
+  const known = saved.some((one) => !one || one === "other") ? shown(name) : null;
+  return known ? [known] : [];
+};
 
 /**
  * Up to `limit` medication names for what's typed: the group's first, then the curated list, its names that
@@ -41,24 +47,24 @@ export const medicationNameSuggestions = (
   {
     names = MEDICATION_NAMES,
     untyped = [],
-    fits = () => true,
+    shown = (name) => name,
     type = null,
     limit = MEDICATION_SUGGESTION_LIMIT,
   }: {
     names?: readonly string[];
     untyped?: readonly string[];
-    fits?: (name: string) => boolean;
+    shown?: (name: string) => string | null;
     type?: MedicationType | null;
     limit?: number;
   } = {},
 ): string[] => {
   const typed = foldSearchText(query.trim());
   const starts = typed
-    ? names.filter((name) => SHORT.has(generic(name)) && foldSearchText(name).startsWith(typed))
+    ? names.filter((name) => SHORT.has(genericName(name)) && foldSearchText(name).startsWith(typed))
     : [];
   return suggestNames(
     query,
-    groupMedications.filter((m) => goesWith(m, type, fits)).map((m) => m.name),
+    groupMedications.flatMap((m) => underType(m, type, shown)),
     // The matcher keeps the first of a name said twice.
     [...starts, ...names, ...untyped],
     limit,

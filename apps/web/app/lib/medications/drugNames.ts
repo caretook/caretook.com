@@ -12,7 +12,7 @@ import { useSyncExternalStore } from "react";
 import { errorKind } from "~/lib/scan/errorKind";
 import url from "./data/drugNames.txt?url";
 import supplementsUrl from "./data/supplementNames.txt?url";
-import { MEDICATION_NAMES, MEDICATION_SHORT_NAMES } from "./medicationNameList";
+import { genericName, MEDICATION_NAMES, MEDICATION_SHORT_NAMES } from "./medicationNameList";
 
 // The long lists of medicine and supplement names (scripts/data/buildDrugNames.mjs,
 // buildSupplementNames.mjs): files of their own, asked for once the app is idle
@@ -31,8 +31,8 @@ export type IngredientNames = readonly [
 export type SuggestedNames = {
   names: readonly string[];
   untyped: readonly string[];
-  /** Whether a name may be of the type: a list has it so, or none has it. */
-  fits: (name: string) => boolean;
+  /** A name saved with no type, with its brands of this one; null where the lists know it as another type's. */
+  shown: (name: string) => string | null;
 };
 
 export type MedicationNameLists = {
@@ -50,7 +50,6 @@ export type MedicationNameLists = {
 
 /** More than one substance, though no hyphen or mark says so. */
 const MIXED = new Set(["Calcium with vitamin D", "Multivitamin", "Vitamin B complex"]);
-const generic = (entry: string) => entry.replace(/\s*\(.*$/, "");
 
 type SoldAs = Extract<MedicationType, "prescription" | "otc">;
 /** By a name (`nameKey`): how its products are sold, and which of those are common. */
@@ -58,13 +57,10 @@ export type ListedTypes = ReadonlyMap<
   string,
   { all: ReadonlySet<MedicationType>; common: ReadonlySet<MedicationType> }
 >;
-/** A name as the types are kept by: a combination is one whatever the order of its parts. */
-const nameKey = (name: string) =>
-  foldSearchText(name)
-    .split("-")
-    .map((part) => (part.match(/[\p{L}\p{N}]+/gu) ?? []).join(" "))
-    .sort()
-    .join(" ");
+/** A name as the types are kept by: one whatever the order of a combination's parts, and "Slow Fe" is "Slow-Fe". */
+const nameKey = (name: string) => (foldSearchText(name).match(/[\p{L}\p{N}]+/gu) ?? []).sort().join(" ");
+/** The short list's own names. */
+const SHORT = new Set(MEDICATION_NAMES.map((entry) => nameKey(genericName(entry))));
 
 /** What `find` keeps of an answer worked out once for each type. */
 function byType<Answer>(find: (type: SoldAs | "supplement" | null) => Answer) {
@@ -78,8 +74,8 @@ function byType<Answer>(find: (type: SoldAs | "supplement" | null) => Answer) {
 
 /** The medicines that are no supplement: the short list's substances, then the long list's. */
 function medicineNames(supplements: SupplementList, substances: readonly string[]): string[] {
-  const short = MEDICATION_NAMES.map(generic).filter((name) => !name.includes("-"));
-  const medicines = [...short, ...substances.map(generic)].filter(
+  const short = MEDICATION_NAMES.map(genericName).filter((name) => !name.includes("-"));
+  const medicines = [...short, ...substances.map(genericName)].filter(
     (name) => !MIXED.has(name) && !supplements.find(name),
   );
   return [...new Set(medicines.map((name) => ingredientName(name)))];
@@ -108,7 +104,7 @@ export function nameLists(
   const turned = (one: { folded: string; name: string }) =>
     longNames.generic.get(one.folded) === one.name && names.generic.get(one.folded) !== one.name;
   const others = longNames.all.flatMap((one) => (known.has(one.folded) || turned(one) ? [] : [one.name]));
-  const lined = new Set([...MEDICATION_NAMES, ...others].map((entry) => nameKey(generic(entry))));
+  const lined = new Set([...MEDICATION_NAMES, ...others].map((entry) => nameKey(genericName(entry))));
   const unlined = (some: readonly string[]) => some.filter((name) => !lined.has(nameKey(name)));
   const longer = supplements.names.slice(SUPPLEMENT_NAMES.length);
   const suggested = [...MEDICATION_NAMES, ...unlined(SUPPLEMENT_NAMES), ...others, ...unlined(longer)];
@@ -117,14 +113,14 @@ export function nameLists(
   /** Every type of an entry, its brands' too. None: nobody knows. */
   const findTypes = (entry: string): ReadonlySet<MedicationType> => {
     const found = new Set<MedicationType>();
-    if (MIXED.has(generic(entry))) found.add("supplement");
+    if (MIXED.has(genericName(entry))) found.add("supplement");
     for (const name of entry.split(/\s*[(),]\s*/).filter(Boolean)) {
       for (const type of types.get(nameKey(name))?.all ?? []) found.add(type);
       if (supplements.find(name)) found.add("supplement");
     }
-    if (found.size || !MEDICATION_NAMES.includes(entry)) return found;
+    if (found.size || !SHORT.has(nameKey(genericName(entry)))) return found;
     // Of the short list's own, which are known medicines. "Metoprolol succinate", "Bisoprolol-hydrochlorothiazide": what holds a prescription medicine is one.
-    for (const part of generic(entry).split("-")) {
+    for (const part of genericName(entry).split("-")) {
       const { all } = types.get(nameKey(part)) ?? types.get(nameKey(part.split(" ")[0]!)) ?? {};
       if (all?.size === 1 && all.has("prescription")) found.add("prescription");
     }
@@ -154,9 +150,9 @@ export function nameLists(
         ? {
             names: ofType(suggested, type).map((entry) => brandsOf(entry, type)),
             untyped: untyped(suggested, type),
-            fits: (name) => !typesOf(name).size || typesOf(name).has(type),
+            shown: (name) => (!typesOf(name).size || typesOf(name).has(type) ? brandsOf(name, type) : null),
           }
-        : { names: suggested, untyped: [], fits: () => true },
+        : { names: suggested, untyped: [], shown: (name) => name },
     ),
     ingredientsFor: byType((type) =>
       type

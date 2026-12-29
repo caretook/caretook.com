@@ -83,6 +83,14 @@ describe("how a medicine is sold, by the FDA's directory", () => {
     product(OTC, "Madeupra", "madeupyl", "MADEUPYL", "UNAPPROVED HOMEOPATHIC"),
     product(OTC, "Examplotad", "Olosample"),
     product(RX, "Olosample hydrochloride", "Olosample hydrochloride"),
+    product(OTC, "Laxample", "Magnesium citrate"),
+    product(RX, "Dripample", "Magnesium chloride"),
+    product(
+      OTC,
+      "Chewample",
+      "Calcium carbonate and magnesium hydroxide",
+      "CALCIUM CARBONATE; MAGNESIUM HYDROXIDE",
+    ),
     product("VACCINE", "Vaxample", "vaccine"),
   ]);
 
@@ -91,6 +99,11 @@ describe("how a medicine is sold, by the FDA's directory", () => {
     ["Examplol", "R"],
     ["Fictazine", "rO"],
     ["Olosample", "RO"],
+    // Another salt of a mineral is another substance.
+    ["Magnesium chloride", "R"],
+    ["Magnesium citrate", "O"],
+    ["Calcium carbonate-magnesium hydroxide", "O"],
+    ["Calcium citrate-magnesium hydroxide", ""],
     ["Fictazine-samplide", "R"],
     ["Madeupyl", ""],
     ["Vaxample", "R"],

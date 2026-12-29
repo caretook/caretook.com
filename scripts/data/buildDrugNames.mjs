@@ -77,30 +77,34 @@ export function saleMarks(products) {
   const put = (map, key, at) => {
     if (key) map.set(key, (map.get(key) ?? new Set()).add(at));
   };
-  const substance = (name) => {
+  /** A substance as it is, then without each salt at its end; never without its first word, which a mineral is. */
+  const forms = (name, salts = NO_SUBSTANCE) => {
     const words = wordsIn(name);
-    const own = words.filter((word) => !NO_SUBSTANCE.has(word));
-    return (own.length ? own : words).join(" ");
+    const all = [words.join(" ")];
+    while (words.length > 1 && salts.has(words.at(-1))) {
+      words.pop();
+      all.push(words.join(" "));
+    }
+    return all;
   };
-  const together = (substances) => [...new Set(substances.map(substance))].sort().join("|");
+  const together = (parts) => [...new Set(parts)].sort().join("|");
+  /** Every way to say what is in a product, each part in one of its forms. */
+  const waysOf = (substances) =>
+    substances.reduce((ways, one) => ways.flatMap((way) => forms(one).map((form) => [...way, form])), [[]]);
   for (const [at, row] of products.entries()) {
     // Homeopathic products put odd substances over the counter.
     if (!SOLD[row[SOLD_AS]] || /homeopathic/i.test(row[CATEGORY] ?? "")) continue;
     const substances = (row[SUBSTANCES] ?? "").split(";").filter((one) => one.trim());
     for (const name of [row[BRAND], row[GENERIC], ...(substances.length === 1 ? substances : [])]) {
-      const words = wordsIn(name ?? "");
-      put(named, words.join(" "), at);
-      while (words.length > 1 && SALTS.has(words.at(-1))) {
-        words.pop();
-        put(named, words.join(" "), at);
-      }
+      for (const form of forms(name ?? "", SALTS)) put(named, form, at);
     }
-    put(holding, together(substances), at);
+    // No name here is of more than three.
+    if (substances.length <= 3) for (const way of waysOf(substances)) put(holding, together(way), at);
   }
   return (name) => {
     const found = new Set([
       ...(named.get(wordsIn(name).join(" ")) ?? []),
-      ...(holding.get(together(name.split("-"))) ?? []),
+      ...(holding.get(together(name.split("-").map((part) => wordsIn(part).join(" ")))) ?? []),
     ]);
     const counts = { r: 0, o: 0 };
     for (const at of found) counts[SOLD[products[at][SOLD_AS]]]++;

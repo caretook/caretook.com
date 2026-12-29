@@ -1,6 +1,6 @@
 import { expect, test } from "vitest";
 import { appUrls } from "~/lib/app-shell/appUrls";
-import { useDrugNames } from "~/lib/medications/drugNames";
+import { nameLists, useDrugNames } from "~/lib/medications/drugNames";
 import { renderWithDevice } from "../../../../test/device";
 import { TEST_GROUP } from "../../../../test/fixtures";
 
@@ -21,8 +21,8 @@ test("the frame asks for the long list of medicine names once the page is idle",
     frame: true,
   });
   await expect.poll(() => waiting.length).toBeGreaterThan(0);
-  const early = names();
-  expect(early).toBeGreaterThan(0);
+  const early = nameLists([]).suggestedFor(null).names.length;
+  expect(names()).toBe(early);
 
   // Idle from here on: the loader is a chunk of its own, so its ask may come after Jot's.
   const idle = () => waiting.splice(0).forEach((run) => run({ didTimeout: false, timeRemaining: () => 50 }));
