@@ -1403,10 +1403,12 @@ describe("where devices are read too", () => {
     // What shows nothing more when large is no button.
     expect(shown.querySelectorAll("[data-scan-how-to-enlarge]")).toHaveLength(3);
     const large = () => document.querySelector<HTMLElement>("[data-scan-how-to-large]");
-    const words = await found(() => howToOf("jar")?.closest("div") ?? null);
+    const words = await found(() => howToOf("jar")?.closest("ul")?.parentElement ?? null);
+    jar.scrollIntoView({ block: "center" });
+    const at = words.scrollTop;
+    expect(at).toBeGreaterThan(0);
     for (const close of ["tap", "Escape", "X"] as const) {
       await userEvent.click(page.elementLocator(jar));
-      const at = words.scrollTop;
       const own = await found(large);
       expect(own.dataset.scanHowToLarge).toBe("jar");
       if (close === "tap") await userEvent.click(page.elementLocator(own).getByRole("heading"));

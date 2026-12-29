@@ -1,11 +1,11 @@
 import type { CSSProperties } from "react";
 
 import type { SpinSide } from "~/lib/scan/exampleSpin";
-import type { Layer, MedicineKind } from "./exampleDrawings";
+import type { Layer, MedicineFace, MedicineKind } from "./exampleDrawings";
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { edgeFrames, SPIN_TIME, spinFrames } from "~/lib/scan/exampleSpin";
-import { DETAILED, DRAWN } from "./exampleDrawings";
+import { DETAILED, DRAWN, FACES } from "./exampleDrawings";
 
 /** How long each side rests before the next half turn, in seconds. */
 const REST = 3;
@@ -16,6 +16,9 @@ const VIEW = { x: -124, y: -166, width: 248, height: 332 };
 /** The scanner's own four corners, round the label. */
 const CORNERS =
   "M-84 -52V-68Q-84 -84 -68 -84H-52M52 -84H68Q84 -84 84 -68V-52M84 52V68Q84 84 68 84H52M-52 84H-68Q-84 84 -84 68V52";
+
+/** Which half of the turn each side is. */
+const sideOf = (face: MedicineFace): SpinSide => (face === "facts" ? "first" : "last");
 
 /** Which layers stand on show while a side rests to the front. */
 const stands = ({ part, side = "last" }: Layer, front: SpinSide) => {
@@ -56,14 +59,14 @@ export function MedicineTurn({
   className = "",
 }: {
   kind: MedicineKind;
-  face?: "facts" | "front";
+  face?: MedicineFace;
   /** Its label's rows as lines, only the title in words: for where it stands too small to read. */
   plain?: boolean;
   className?: string;
 }) {
   const ref = useRef<HTMLSpanElement>(null);
-  const [turnedTo, setTurnedTo] = useState<SpinSide>(kind === "bottle" ? "last" : "first");
-  const front = face ? (face === "facts" ? "first" : "last") : turnedTo;
+  const [turnedTo, setTurnedTo] = useState<SpinSide>(sideOf(FACES[kind][0]));
+  const front = face ? sideOf(face) : turnedTo;
   const moving = useMoving(ref, !face);
   const { layers } = (plain ? DRAWN : DETAILED)[kind];
 

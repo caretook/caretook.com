@@ -314,6 +314,17 @@ describe("the scanner's Paperwork, on a phone", () => {
     const { papers } = await open();
     await userEvent.click(page.getByRole("button", { name: "Scan a label, a list or a report" }));
     await expect.poll(() => capture.running).toBe(true);
+    // The how-to's Paperwork opens the same chooser, and closes with the scanner; Cancel goes back to the camera (B-4638).
+    await userEvent.click(
+      page.elementLocator(await found(() => document.querySelector("[data-scan-how-open]"))),
+    );
+    await userEvent.click(
+      page.elementLocator(await found(() => document.querySelector("[data-scan-how-to-choose]"))),
+    );
+    const opened = await found(() => document.querySelector<HTMLElement>("[data-paper-choose]"));
+    expect(document.querySelector("[data-scan-how-to]")).toBeNull();
+    await userEvent.click(page.elementLocator(opened).getByRole("button", { name: "Cancel" }));
+    await expect.poll(() => capture.running).toBe(true);
     // The kinds stand behind "Change" once the camera has named what it sees.
     await expect.poll(() => (capture.show(LABEL), !!document.querySelector("[data-scan-kind]"))).toBe(true);
     await userEvent.click(

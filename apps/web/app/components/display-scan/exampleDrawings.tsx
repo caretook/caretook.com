@@ -6,11 +6,23 @@ import type { SpinPart, SpinSide } from "~/lib/scan/exampleSpin";
 import { scan as scanText } from "@caretook/data/i18n";
 import { useText } from "~/lib/i18n/useText";
 
+/** The medicines, in the order the help shows them. */
+export const MEDICINES = ["bottle", "box", "jar"] as const;
+export type MedicineKind = (typeof MEDICINES)[number];
+
+/** A medicine's two sides, in the order they are scanned: a pharmacy bottle's front has its Rx. */
+export type MedicineFace = "facts" | "front";
+export const FACES: Record<MedicineKind, readonly [MedicineFace, MedicineFace]> = {
+  bottle: ["front", "facts"],
+  box: ["facts", "front"],
+  jar: ["facts", "front"],
+};
+
 /**
  * What an example is drawn of: a device whose screen is read, or (a camera that sorts what it sees) a pharmacy
  * bottle, an over-the-counter box, a supplement's jar or a list.
  */
-export type ExampleKind = DisplayKind | "bottle" | "box" | "jar" | "list";
+export type ExampleKind = DisplayKind | MedicineKind | "list";
 
 /**
  * One flat picture of a drawing. A medicine makes half a turn, so each part of it that moves is a layer of its
@@ -324,8 +336,6 @@ function Row({ x = -66, y, children }: { x?: number; y: number; children: string
     </text>
   );
 }
-
-export type MedicineKind = "bottle" | "box" | "jar";
 
 /** The three medicines. `detailed`: with a label's first rows in words, for where they stand large enough to read. */
 const medicines = (detailed: boolean): Record<MedicineKind, Drawing> => ({

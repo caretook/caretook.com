@@ -114,5 +114,5 @@ test("the slanted edges are drawn as at rest where the turn starts and ends, thi
     expect(Number(at["--edge-along"])).toBeCloseTo(1, 2);
     expect(Number(at["--edge-away"])).toBeCloseTo(1, 2);
   }
-  expect(Number(frames[30]!["--edge-along"])).toBeLessThan(0.5);
+  expect(Number(frames[Math.floor(frames.length / 2)]!["--edge-along"])).toBeLessThan(0.5);
 });

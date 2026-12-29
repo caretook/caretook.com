@@ -1,6 +1,7 @@
 import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
+import type { MedicineKind } from "~/components/display-scan/exampleDrawings";
 import type { Help, NotOnPhoneWhy } from "~/components/ui";
 
 import type { DisplayKind } from "@caretook/data/domain";
@@ -8,7 +9,7 @@ import type { DisplayKind } from "@caretook/data/domain";
 import { common, scan as scanText } from "@caretook/data/i18n";
 import { Camera, ChevronRight, CircleQuestionMark, Files, FileText, Maximize2, RotateCw } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { DRAWN, stillLayers } from "~/components/display-scan/exampleDrawings";
+import { DRAWN, FACES, MEDICINES, stillLayers } from "~/components/display-scan/exampleDrawings";
 import { MedicineTurn } from "~/components/display-scan/MedicineTurn";
 import { Button, HelpPanel, InSheet } from "~/components/ui";
 import { formatOrList } from "~/lib/core/format";
@@ -24,10 +25,8 @@ import { FullFrame } from "./FullFrame";
 export const GUIDE_KINDS = ["label", "device", "list", "labs", "paper"] as const;
 export type GuideKind = (typeof GUIDE_KINDS)[number];
 
-const MEDICINES = ["bottle", "box", "jar"] as const;
-type Medicine = (typeof MEDICINES)[number];
-type HowToKind = Exclude<GuideKind, "label"> | Medicine;
-const isMedicine = (kind: HowToKind): kind is Medicine => (MEDICINES as readonly string[]).includes(kind);
+type HowToKind = Exclude<GuideKind, "label"> | MedicineKind;
+const isMedicine = (kind: HowToKind): kind is MedicineKind => (MEDICINES as readonly string[]).includes(kind);
 
 /** The way that reads each best. A paper's or a report's own PDF reads better than any picture of it. */
 type Way = "turn" | "photo" | "pdf";
@@ -217,13 +216,12 @@ export function ScanStartGuide({
  * nothing more when large. Where less motion is asked for both sides stand beside each other, in the order they
  * are scanned.
  */
-function MedicinePicture({ kind }: { kind: Medicine }) {
+function MedicinePicture({ kind }: { kind: MedicineKind }) {
   const t = useText(scanText);
   const [large, setLarge] = useState(false);
   const name = t(`kind.guide.${kind}.name`);
   // Two beside each other on the smallest phones: a row's words would be specks.
   const narrow = large && window.matchMedia("(max-width: 359px)").matches;
-  const sides = kind === "bottle" ? (["front", "facts"] as const) : (["facts", "front"] as const);
   return (
     <>
       <button
@@ -251,7 +249,7 @@ function MedicinePicture({ kind }: { kind: Medicine }) {
             <div className="my-auto flex w-full max-w-sm flex-col items-center gap-4">
               <MedicineTurn kind={kind} className="w-60 motion-reduce:hidden" />
               <div className="grid w-full grid-cols-2 gap-2 motion-safe:hidden">
-                {sides.map((side) => (
+                {FACES[kind].map((side) => (
                   <MedicineTurn key={side} kind={kind} face={side} plain={narrow} className="w-full" />
                 ))}
               </div>

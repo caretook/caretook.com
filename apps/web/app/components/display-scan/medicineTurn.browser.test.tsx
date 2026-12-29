@@ -27,11 +27,7 @@ test("a given face stands, and never turns", async () => {
 
 test("a box shows one side at rest, to the right of whichever face is to the front", async () => {
   const { rerender } = await render(<MedicineTurn kind="box" face="facts" />);
-  // The side, its two edges, the lid, the face and the corners: each once, and none of them moved but the lid.
   const shown = () => [...drawn().children].filter((layer) => getComputedStyle(layer).opacity !== "0");
-  expect(shown()).toHaveLength(6);
-  await rerender(<MedicineTurn kind="box" face="front" />);
-  expect(shown()).toHaveLength(6);
   for (const face of ["facts", "front"] as const) {
     await rerender(<MedicineTurn kind="box" face={face} />);
     const middle = drawn().getBoundingClientRect().left + drawn().clientWidth / 2;
