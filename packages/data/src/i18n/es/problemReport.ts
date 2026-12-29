@@ -26,7 +26,7 @@ export default {
     picture: {
       warning:
         "Una imagen puede mostrar información de salud de la persona a la que cuidas, y el equipo de Caretook la verá.",
-      add: "Agregar una imagen",
+      add: "Elegir foto",
       remove: "Quitar",
       alt: "La imagen que se enviará con tu informe",
       needsConnection:

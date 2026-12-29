@@ -1259,7 +1259,8 @@ describe("where devices are read too", () => {
       kinds = ["cuff", "scale"],
       camera = true,
       list = false,
-    }: { kinds?: readonly DisplayKind[]; camera?: boolean; list?: boolean } = {},
+      onPaper,
+    }: { kinds?: readonly DisplayKind[]; camera?: boolean; list?: boolean; onPaper?: () => void } = {},
   ) => {
     onPhone("ios");
     capture.can = camera;
@@ -1292,15 +1293,16 @@ describe("where devices are read too", () => {
               onCheck,
             }}
             guide={guide}
+            onPaper={onPaper}
             onDone={onDone}
             onCancel={() => {}}
           />
         </>
       );
     };
-    await render(<Place />);
+    const { unmount } = await render(<Place />);
     if (camera) await expect.poll(() => capture.running).toBe(true);
-    return { taken, seen, onCheck, onDone };
+    return { taken, seen, onCheck, onDone, unmount };
   };
 
   test("it opens with a short row for each kind it reads and the way that reads it best; gone once something is seen (B-4045, B-4635)", async () => {
@@ -1410,6 +1412,51 @@ describe("where devices are read too", () => {
       }
     },
   );
+
+  test("a medicine's picture opens large and closes back to the how-to as it was, the scan still waiting (B-4661)", async () => {
+    await page.viewport(320, 568);
+    await openWith(["label", "device"]);
+    await userEvent.click(page.getByRole("button", { name: scanText.text.kind.guide.open }));
+    const shown = await found(howTo);
+    const jar = await found(() => shown.querySelector<HTMLElement>('[data-scan-how-to-enlarge="jar"]'));
+    // What shows nothing more when large is no button.
+    expect(shown.querySelectorAll("[data-scan-how-to-enlarge]")).toHaveLength(3);
+    const large = () => document.querySelector<HTMLElement>("[data-scan-how-to-large]");
+    const words = await found(() => howToOf("jar")?.closest("ul")?.parentElement ?? null);
+    jar.scrollIntoView({ block: "center" });
+    const at = words.scrollTop;
+    expect(at).toBeGreaterThan(0);
+    for (const close of ["tap", "Escape", "X"] as const) {
+      await userEvent.click(page.elementLocator(jar));
+      const own = await found(large);
+      expect(own.dataset.scanHowToLarge).toBe("jar");
+      if (close === "tap") await userEvent.click(page.elementLocator(own).getByRole("heading"));
+      else if (close === "Escape") await userEvent.keyboard("{Escape}");
+      else await userEvent.click(page.elementLocator(own).getByRole("button"));
+      await expect.poll(large).toBeNull();
+      expect(howTo()).toBe(shown);
+      expect(document.activeElement).toBe(jar);
+      expect(words.scrollTop).toBe(at);
+    }
+    expect(capture.running).toBe(true);
+  });
+
+  test("Paperwork's part of the how-to goes on to choosing its files, where they can be kept (B-4638)", async () => {
+    const onPaper = vi.fn();
+    const chooser = () => howToOf("paper")?.querySelector<HTMLElement>("button") ?? null;
+    const open = async () => {
+      await userEvent.click(page.getByRole("button", { name: scanText.text.kind.guide.open }));
+      await found(() => howToOf("paper"));
+    };
+    const { unmount } = await openWith(["label", "paper"], { onPaper });
+    await open();
+    await userEvent.click(page.elementLocator(await found(chooser)));
+    expect(onPaper).toHaveBeenCalledOnce();
+    await unmount();
+    await openWith(["label", "paper"]);
+    await open();
+    expect(chooser()).toBeNull();
+  });
 
   test("nothing is read behind the how-to; what is in view is, once it closes (B-4635)", async () => {
     await openWith(["label", "device"]);
@@ -1685,7 +1732,7 @@ describe("where devices are read too", () => {
     const input = await found(() => document.querySelector<HTMLInputElement>("[data-scan-device-photo]"));
     const opened = vi.spyOn(input, "click").mockImplementation(() => {});
     expect(button("Done").query()).toBeNull();
-    await button("Photo of a device").click();
+    await button("Choose Device Photo").click();
     expect(opened).toHaveBeenCalledOnce();
     await page.elementLocator(input).upload(await photo());
     await expect.poll(() => taken.length).toBe(1);

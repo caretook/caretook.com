@@ -1,10 +1,9 @@
 import type { ScanBox } from "@caretook/data/domain";
 import type { PointerEvent as ReactPointerEvent } from "react";
 
-import { X } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
-import { Button } from "~/components/ui";
+import { useRef, useState } from "react";
 import { readScale } from "~/lib/scan/rowStrip";
+import { FullFrame } from "./FullFrame";
 
 const MOST = 6;
 const DOUBLE_TAP = 2.5;
@@ -14,7 +13,7 @@ const WHOLE: View = { scale: 1, x: 0, y: 0 };
 
 /**
  * A photo over the whole screen, to check what was read against it: two fingers enlarge it, one drags it once
- * enlarged, a double tap goes in and out. A native dialog, so it opens over the check it was tapped in; the
+ * enlarged, a double tap goes in and out. It opens over the check it was tapped in (`FullFrame`); the
  * picture is the caller's (an object URL) and is kept nowhere here. Shared by every check that shows a photo.
  */
 export function PhotoFull({
@@ -32,12 +31,6 @@ export function PhotoFull({
   at?: ScanBox;
   onClose: () => void;
 }) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    const own = dialog.current;
-    own?.showModal();
-    return () => own?.close();
-  }, []);
   const [view, setView] = useState(WHOLE);
   /** Where the line lies on the screen before anything is enlarged. */
   const [mark, setMark] = useState<ScanBox | null>(null);
@@ -97,17 +90,7 @@ export function PhotoFull({
     down.current.delete(e.pointerId);
   };
   return (
-    <dialog
-      ref={dialog}
-      aria-label={alt}
-      className="fixed inset-0 m-0 h-dvh max-h-none w-screen max-w-none bg-black p-0 backdrop:bg-black"
-      data-scan-photo-full={view.scale.toFixed(2)}
-      onCancel={(e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        onClose();
-      }}
-    >
+    <FullFrame label={alt} close={close} onClose={onClose} data-scan-photo-full={view.scale.toFixed(2)}>
       <div
         className="size-full touch-none overflow-hidden"
         onPointerDown={(e) => {
@@ -142,14 +125,6 @@ export function PhotoFull({
           )}
         </div>
       </div>
-      <Button
-        variant="ghost"
-        icon={X}
-        label={close}
-        className="bg-base-100/90 absolute end-2 top-[max(env(safe-area-inset-top),0.5rem)] size-11"
-        data-scan-photo-close=""
-        onClick={onClose}
-      />
-    </dialog>
+    </FullFrame>
   );
 }
