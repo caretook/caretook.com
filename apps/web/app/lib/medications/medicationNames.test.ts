@@ -185,6 +185,7 @@ describe("ingredientNameSuggestions", () => {
       expect(suggested(brand), brand).toEqual([]);
     expect(suggested("hydrocodone")).toEqual(["hydrocodone"]);
     expect(suggested("multivitamin")).toEqual([]);
+    expect(suggested("vitamin b comp")).toEqual([]);
     expect(suggested("interferon beta")).toContain("interferon beta-1b");
   });
 

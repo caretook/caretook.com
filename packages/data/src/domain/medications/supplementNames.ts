@@ -15,3 +15,12 @@ export const SUPPLEMENT_NAMES: readonly string[] = [
   ...COMMON.split(","),
   ...VITAMINS.split(" ").map((letter) => `Vitamin ${letter}`),
 ].map((name) => name.trim());
+
+const BY_LOWER = new Map(SUPPLEMENT_NAMES.map((name) => [name.toLowerCase(), name]));
+
+/** A listed name inside a line: "acetaminophen", but "S-adenosylmethionine" and "DHA" as they are. */
+export const smallName = (name: string) =>
+  /^\p{Lu}\p{Ll}/u.test(name) ? name.charAt(0).toLowerCase() + name.slice(1) : name;
+
+/** How an ingredient line writes a listed name, scanned or suggested alike: a supplement as its list does, a medicine small. */
+export const ingredientName = (name: string) => BY_LOWER.get(name.toLowerCase()) ?? smallName(name);

@@ -1,6 +1,6 @@
 import type { DrugNames } from "@caretook/data/domain";
 
-import { drugNames, SUPPLEMENT_NAMES } from "@caretook/data/domain";
+import { drugNames, ingredientName, SUPPLEMENT_NAMES } from "@caretook/data/domain";
 import { useSyncExternalStore } from "react";
 import { errorKind } from "~/lib/scan/errorKind";
 import url from "./data/drugNames.txt?url";
@@ -19,18 +19,15 @@ export type MedicationNameLists = {
   names: DrugNames;
 };
 
-/** On the short list, and more than one substance though no hyphen says so. */
-const MIXED = new Set(["Calcium with vitamin D", "Multivitamin"]);
+/** More than one substance, though no hyphen or mark says so. */
+const MIXED = new Set(["Calcium with vitamin D", "Multivitamin", "Vitamin B complex"]);
 const generic = (entry: string) => entry.replace(/\s*\(.*$/, "");
-/** As an ingredient line writes a medicine's name: "acetaminophen", but "L-..." and "DNA..." as they are. */
-const small = (name: string) => (/^\p{Lu}\p{Ll}/u.test(name) ? name[0]!.toLowerCase() + name.slice(1) : name);
 
-/** The supplements ("Magnesium" before "magnesium oxide"), the short list's substances, then the long list's; a name in two is spelled as a supplement. */
+/** The supplements ("Magnesium" before "magnesium oxide"), the short list's substances, then the long list's. */
 function ingredientNames(substances: readonly string[]): string[] {
-  const supplements = new Map(SUPPLEMENT_NAMES.map((name) => [name.toLowerCase(), name]));
-  const short = MEDICATION_NAMES.map(generic).filter((name) => !name.includes("-") && !MIXED.has(name));
-  const spelled = (name: string) => supplements.get(name.toLowerCase()) ?? small(name);
-  return [...new Set([...SUPPLEMENT_NAMES, ...short.map(spelled), ...substances.map(generic).map(spelled)])];
+  const short = MEDICATION_NAMES.map(generic).filter((name) => !name.includes("-"));
+  const medicines = [...short, ...substances.map(generic)].filter((name) => !MIXED.has(name));
+  return [...new Set([...SUPPLEMENT_NAMES, ...medicines.map(ingredientName)])];
 }
 
 /**

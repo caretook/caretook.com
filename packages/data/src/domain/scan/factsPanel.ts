@@ -8,7 +8,7 @@ import type { ScanLine } from "./scanText";
 import type { TurnPart } from "./turn";
 
 import { STRENGTH_UNITS, UNIT_TEXT } from "../medications/medicationWords";
-import { SUPPLEMENT_NAMES } from "../medications/supplementNames";
+import { ingredientName, smallName, SUPPLEMENT_NAMES } from "../medications/supplementNames";
 
 // The table of a Drug Facts or Supplement Facts panel: each ingredient with its amount. A view gives the rows it
 // shows (`panelParts`), a turn counts them, and they are one medicine: its name and strength joined
@@ -215,9 +215,6 @@ function namedParts(counted: Readonly<Record<string, CountedPart>>) {
   return { parts, drug: drug.length > 0 };
 }
 
-/** As a combination is written: only its first ingredient starts with a capital. */
-const small = (name: string) => name.charAt(0).toLowerCase() + name.slice(1);
-
 /**
  * One medicine's name and strength of all the ingredients: "Aspirin-caffeine", "500 mg-65 mg", in the order of the
  * alphabet, as the list of medicines writes a combination. A strength is each one's or none: half of it would be
@@ -235,7 +232,8 @@ export function joinedParts(counted: Readonly<Record<string, CountedPart>>): {
   const more = (counted[""]?.looks ?? 0) >= NAMED_IN;
   const names: string[] = [];
   for (const { name } of parts) {
-    const next = drug && names.length ? small(name) : name;
+    // As a combination is written: only its first ingredient starts with a capital.
+    const next = drug && names.length ? smallName(name) : name;
     if ([...names, next].join(", ").length <= NAME_MAX) names.push(next);
   }
   const amounts = parts.map(({ amount }) => amount);
@@ -301,7 +299,7 @@ export function panelIngredients(
   return {
     ...(per && { per }),
     lines: parts.slice(0, LINES_MAX).map(({ name, amount }) => ({
-      name: drug ? small(name) : name,
+      name: ingredientName(name),
       ...(amount && { strength: amount }),
     })),
   };
