@@ -103,9 +103,11 @@ describe("a facts panel as a camera reads it", () => {
 
   it.each([
     [["Supplement Fact"]],
-    [["Supplemert Faces"]],
-    [["Supplement Pacts"]],
-    [["Supplement Focts"]],
+    [["Supplement Factss"]],
+    [["Snpplement Facts"]],
+    [["Supplemert Facks"]],
+    [["SupplementFacts"]],
+    [["Amounl Per Serving"]],
     [["Serving Size 1 capsule", "Amount", "Per Serving"]],
     [["Serwing Size 1 capsule"]],
   ])("starts at the heading %j", (heading) => {
@@ -117,6 +119,9 @@ describe("a facts panel as a camera reads it", () => {
       "Supplement factory",
       "Dietary supplement",
       "Supplement pack",
+      "Support facts",
+      // Two letters short, as one the edge of view cut: the names under it are cut too.
+      "Supplent Facts",
       "Per Serving",
       "4 per serving",
       "Family size",

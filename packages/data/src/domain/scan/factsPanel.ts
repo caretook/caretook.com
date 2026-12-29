@@ -30,9 +30,7 @@ const PANELS = {
     skips: /^\W*\(?\s*in\s+each|^\W*purposes?\W*$/i,
   },
   supplement: {
-    // Its heading a letter off or cut ("Supplement Fact"). Split over two rows ("Amount", "Per Serving") it starts at
-    // the serving size over it: started at "Per Serving" alone, views with less of the panel gave more misread amounts.
-    starts: /amount\s+per\s+serving|\bsup\w{4,}\s*(?:fa\w{2,3}|f\wcts?|\wacts?)\b|\bser\w{1,4}g\s+si[zc]e/i,
+    starts: /amount\s+per\s+serving|supplement\s*facts/i,
     stops: /other\s+ingredients|not\s+established|^\W*[*†]|percent\s+daily|^\W*(?:directions|warning)/i,
     skips: /serving\s+size|servings?\s+per|amount\s+per|daily\s+value|^\W*%/i,
   },
@@ -218,6 +216,28 @@ function nearSupplement(text: string): string | null {
   return null;
 }
 
+/**
+ * What a supplement's panel starts at, its spaces aside. Its heading may be split over two rows ("Amount", "Per
+ * Serving"): then the serving size over it is the start, for at "Per Serving" alone, views with less of the panel gave
+ * more misread amounts.
+ */
+const HEADINGS = ["supplementfacts", "amountperserving", "servingsize"];
+const HEADING_SLIPS = 2;
+
+/**
+ * Whether a row says one of them, up to two letters off, but no more than one short: where the edge of view cut the
+ * heading it cut the names under it too.
+ */
+const isHeading = (text: string) =>
+  runsOf(wordsOf(text)).some(({ from, to, words }) => {
+    if (to - from > 3) return false;
+    const said = words.toLowerCase().replace(/[ -]/g, "");
+    return HEADINGS.some(
+      (heading) =>
+        said.length >= heading.length - 1 && lettersApart(said, heading, HEADING_SLIPS) <= HEADING_SLIPS,
+    );
+  });
+
 const ingredientIn = (text: string, names: Names, supplement: boolean) =>
   supplement ? (supplementOf(text, names) ?? nearSupplement(text)) : drugIn(text, names);
 
@@ -227,10 +247,10 @@ const UNTOLD = /^((?:\W*[\p{L}-]+){1,3})[^\p{L}\p{N}]+\d/u;
 /** The ingredients one view shows, or none; one with no name stands for those a supplement has that no list knows. A row's name stands before its amount, beside it or right above it. */
 export function panelParts(lines: readonly ScanLine[], names: Names): TurnPart[] {
   const placed = lines.flatMap((line) => (line.box ? [{ ...line, box: line.box }] : []));
-  const firstOf = (test: RegExp) =>
-    placed.filter((line) => test.test(line.text)).sort((a, b) => a.box.y - b.box.y)[0];
-  const drug = firstOf(PANELS.drug.starts);
-  const start = drug ?? firstOf(PANELS.supplement.starts);
+  const firstOf = (starts: (text: string) => boolean) =>
+    placed.filter((line) => starts(line.text)).sort((a, b) => a.box.y - b.box.y)[0];
+  const drug = firstOf((text) => PANELS.drug.starts.test(text));
+  const start = drug ?? firstOf((text) => PANELS.supplement.starts.test(text) || isHeading(text));
   if (!start) return [];
   const kind = drug ? "drug" : "supplement";
   const { stops, skips } = PANELS[kind];
