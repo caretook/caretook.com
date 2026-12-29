@@ -35,6 +35,8 @@ export type Drawing = {
   /** For how long it shows, in seconds, and for one that turns when the turn starts. */
   shows: number;
   turnsAt?: number;
+  /** It wants a photo, not only to be held in view: it ends with the photo button pressed and a shutter (`PhotoHint`). */
+  photo?: boolean;
 };
 
 /** The drawing as a plain picture: a medicine's facts (the pharmacy bottle's Rx), no part of it moving. */
@@ -43,6 +45,8 @@ export const stillLayers = ({ layers }: Drawing) =>
 
 /** Read, turn, read: the facts need reading before the turn, the pharmacy bottle's plain lines don't. */
 const FACTS_FIRST = { shows: 4, turnsAt: 1.5 };
+/** A second longer than a drawing that only stands: the user saw it so and said yes (2026-12-29, B-4652). */
+const WANTS_PHOTO = { shows: 3.4, photo: true };
 const LINES_FIRST = { shows: 3.2, turnsAt: 0.7 };
 
 /** All of a drawing is see-through (the user, 2026-12-28): what is being lined up shows behind it. */
@@ -400,7 +404,7 @@ export const DRAWN: Record<ExampleKind, Drawing> = {
   ),
   ...MEDICINES,
   list: {
-    shows: 2.4,
+    ...WANTS_PHOTO,
     // Dotted corners where the outline will be once a list is seen: the sheet is drawn at the size it is held.
     layers: [
       {
