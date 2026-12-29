@@ -5,6 +5,7 @@ import { expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { textOf } from "~/lib/i18n/text";
 import { renderWithDevice } from "../../../../../test/device";
+import { encoded } from "../../../../../test/encoded";
 import { TEST_GROUP } from "../../../../../test/fixtures";
 import { found, waitUntil } from "../../../../../test/found";
 import { getByCss } from "../../../../../test/locators";
@@ -18,12 +19,7 @@ vi.mock("@capacitor/core", () => import("../../../../../test/standInCapture"));
 vi.mock("@capacitor/app", () => ({
   App: { addListener: () => Promise.resolve({ remove: () => Promise.resolve() }) },
 }));
-vi.mock("capacitor-secure-storage-plugin", () => ({
-  SecureStoragePlugin: {
-    get: () => Promise.reject(new Error("Item with given key does not exist")),
-    keys: () => Promise.resolve({ value: [] }),
-  },
-}));
+vi.mock("capacitor-secure-storage-plugin", () => import("../../../../../test/emptyKeychain"));
 // The phone's SQLite: the browser's, which has the same class.
 vi.mock("@powersync/capacitor", async () => ({
   PowerSyncDatabase: (await import("@powersync/web")).PowerSyncDatabase,
@@ -65,9 +61,8 @@ test("a scanned list is added above setup's form, and Undo takes it away", async
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = 40;
   canvas.getContext("2d")!.fillRect(0, 0, 40, 40);
-  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
   const files = new DataTransfer();
-  files.items.add(new File([blob!], "photo.png", { type: "image/png" }));
+  files.items.add(new File([encoded(canvas)], "photo.png", { type: "image/png" }));
   const input = await found(() => document.querySelector<HTMLInputElement>("[data-scan-photo]"));
   input.files = files.files;
   input.dispatchEvent(new Event("change", { bubbles: true }));

@@ -31,27 +31,28 @@
 
 ## Component tests
 
-- **Project** `web:components`: Vitest browser, Chromium. `*.browser.test.tsx`; `pnpm test:components` (`--changed <base>`). Defaults (`test/setup.ts`): 420×900, Los Angeles, en-US, ticking clock 2027-06-09 12:00 (`VITE_TEST_CLOCK`); `CARETOOK_BROWSER_UNTHROTTLED=1` uncaps frames.
+- **Project** `web:components`: Vitest, Chromium. `*.browser.test.tsx`; `pnpm test:components` (`--changed <base>`). Defaults (`test/setup.ts`): 420×900, Los Angeles, en-US, ticking clock 2027-06-09 12:00 (`VITE_TEST_CLOCK`); `CARETOOK_BROWSER_UNTHROTTLED=1` uncaps frames.
 - **CI:** nine shards; `component-durations.json` (`shards.mjs refresh <run>…`); cutoffs at pace ≤ 1.35. **The ceiling** (`ceilings.json`) sums table seconds; a refresh books speed-ups (suite: `--pace <n> --change <sha>`; prune: `--changed-since <sha>`), lowers it (total + 3%); within 2% warns; over it, added seconds fail; only the user raises it.
 - **A second zone:** `web:components:ny` runs files importing `test/zone.ts` on a New York device (release: all files). `test/zone.ts`: worlds build the recipient's day with `recipientTime`, viewer-zone expectations with `deviceTime`, and `inSecondZone("B-n")` is the only New York skip.
 - **Primitives' tests:** `ui/primitives.browser.test.tsx`; in screens, `ui/inScreens.browser.test.tsx`.
 - **The test device** (`apps/web/test/`) is the only data source. `renderWithDevice({ route: { path, module } | element, url, role, fixtures: [fx.note(…)], width, theme, frame, api })` renders routes in memory (a copy of the page's first; `storedDatabases()`: IndexedDB), offline unless `api` answers oRPC; online-only: `connected: true`/`device.connect(bool)`. `openDevice`: database; `renderInRouter`: primitives.
 - **Settle:** `device.settle()` (after a write or sync) waits for live queries, held sync results, then a quiet frame and task; settles at mount (`settle: false`: first paint; `{ timeout }` caps it). After a saving click, poll the screen (settle sees the database), its added list or line too (it moves rows); read a faded color once `getAnimations()` is empty. `closeDevices` waits out a session check; no page is idle (`setup.ts`): put `requestIdleCallback` back.
-- **Server-loaded and auth routes:** a `DeviceRoute` with a server `loader`/`action` takes `loaderData`, `actionResult` (value or function), else throws. `~/.server/*` resolves to throwing stubs (`apps/web/test/server/`). An `api` key starting with `/` answers that path with plain JSON.
+- **Server-loaded and auth routes:** a `DeviceRoute` with a server `loader`/`action` takes `loaderData`, `actionResult` (value or function), else throws. `~/.server/*` resolves to throwing stubs (`apps/web/test/server/`). An `api` key `/…` answers that path in plain JSON.
 - **Fixtures:** `fx` builders cover every synced kind. Worlds (`*World.tsx`) by routes. Helpers: `refusal(code)`, `apiCalls()`, `commands.colorScheme(...)`, `commands.media("print" | "screen" | null)`.
 - **Keep files cheap** (~200ms a render): one screen, many checks; siblings, one file; `shortHold` timers, `scanClock()` for scans; shared controls' proof and shared paths' matrix (`failedSaveFor`, roles) once, one elsewhere; merging spares `quarantine.txt`'s tests; CI is CPU-bound: profile the harness first
-- **No fixed copy** (B-907): find controls by role and name, other text by the code's constant or builder, `data-*` hook or state. `toHaveTextContent(str)` is exact.
+- **No fixed copy**: find controls by role and name, other text by the code's constant or builder, `data-*` hook or state. `toHaveTextContent(str)` is exact.
 - **Gotchas:**
   - Test Back by a `BackProbe` (`navigate(-1)`), not `history.back()`.
-  - Where a `clientLoader` calls the `api`, or before the first rows, wait on an element: `await found(() => X()?.querySelector(…))` (`test/found.ts`: `found`, `waitUntil`, `stopsMoving`, `fixClock`, 5 s `WAIT_TIMEOUT`) first; `expect.poll` for values. `data-` hooks: `getByCss(sel, { within? })` (`test/locators.ts`), also to `fill` a field whose placeholder changes.
-  - **Lint** (`scripts/eslint/plugin.mjs`) bans call timeouts, fixed sleeps and `!`; disable per line `-- <reason>`.
+  - Where a `clientLoader` calls the `api`, or before the first rows, wait on an element: `await found(() => X()?.querySelector(…))` (`test/found.ts`: `found`, `waitUntil`, `stopsMoving`, `fixClock`, 5 s `WAIT_TIMEOUT`); `expect.poll` for values. `data-` hooks: `getByCss(sel, { within? })` (`test/locators.ts`), also to `fill` a field whose placeholder changes.
+  - **Lint** bans call timeouts, sleeps and `!`; disable per line `-- <reason>`.
   - A centred `Sheet` grows ~40 ms late: fit it (`test/sheet.ts`) first.
   - A closed `<dialog>` leaves `getByRole` (assert `dialog.open`; poll `dialog[open]` after a `ConfirmDialog`). So does a menu popover: find sheets by name.
-  - Click a row's text `{ force: true }` (a link covers it); `hover` needs a locator. Await a renamed button.
+  - Click a row's text `{ force: true }` (a link covers it); `hover` needs a locator. Await a renamed one.
   - `preventScrollReset`: only `keepsScroll` (`lib/app-shell`).
   - Set a caret by `setSelectionRange`/Selection: `{Home}`/`{End}` scroll on macOS.
-  - A `DeviceRoute` child on its parent's path takes an `id`.
-  - Encode by `toDataURL`: `toBlob` idles ~1 s.
+  - A `DeviceRoute` on its parent's path takes an `id`.
+  - Encode by `test/encoded.ts`: `toBlob` idles 1 s.
+  - `onPhone()`: mock the keychain (`test/emptyKeychain.ts`), else 3 s a page.
   - Pointer stays: `unhover` first.
   - Clipped sr-only: `relative`.
-  - A patched `fetch` can be answered in the next test.
+  - A patched `fetch` can answer in the next test.

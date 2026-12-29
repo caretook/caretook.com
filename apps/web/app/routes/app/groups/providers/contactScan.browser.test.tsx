@@ -3,6 +3,7 @@ import { page, userEvent } from "vitest/browser";
 import { closeQuickEntry, offerQuickEntry, quickEntryIsOpen } from "~/lib/assistant/quickEntryOpen";
 import { dropWaitingScans, keepScan, scansNow, startScan } from "~/lib/scan/waitingScans";
 import { renderWithDevice } from "../../../../../test/device";
+import { encoded } from "../../../../../test/encoded";
 import { fx, TEST_GROUP, TEST_USER } from "../../../../../test/fixtures";
 import { found, waitUntil } from "../../../../../test/found";
 import { capture, onPhone } from "../../../../../test/standInCapture";
@@ -14,12 +15,7 @@ vi.mock("@capacitor/core", () => import("../../../../../test/standInCapture"));
 vi.mock("@capacitor/app", () => ({
   App: { addListener: () => Promise.resolve({ remove: () => Promise.resolve() }) },
 }));
-vi.mock("capacitor-secure-storage-plugin", () => ({
-  SecureStoragePlugin: {
-    get: () => Promise.reject(new Error("Item with given key does not exist")),
-    keys: () => Promise.resolve({ value: [] }),
-  },
-}));
+vi.mock("capacitor-secure-storage-plugin", () => import("../../../../../test/emptyKeychain"));
 // The phone's SQLite: the browser's, which has the same class.
 vi.mock("@powersync/capacitor", async () => ({
   PowerSyncDatabase: (await import("@powersync/web")).PowerSyncDatabase,
@@ -57,9 +53,8 @@ const pickPhoto = async (lines = PAGE) => {
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = 40;
   canvas.getContext("2d")!.fillRect(0, 0, 40, 40);
-  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
   const files = new DataTransfer();
-  files.items.add(new File([blob!], "photo.png", { type: "image/png" }));
+  files.items.add(new File([encoded(canvas)], "photo.png", { type: "image/png" }));
   const input = await found(() => document.querySelector<HTMLInputElement>("[data-scan-photo]"));
   input.files = files.files;
   input.dispatchEvent(new Event("change", { bubbles: true }));

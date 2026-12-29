@@ -13,6 +13,7 @@ const phone = vi.hoisted(() => ({
   watchers: new Set<() => void>(),
 }));
 vi.mock("@capacitor/core", () => import("../../../../../test/standInCapture"));
+vi.mock("capacitor-secure-storage-plugin", () => import("../../../../../test/emptyKeychain"));
 vi.mock("~/lib/scan/displayRead", async (original) => {
   const { useSyncExternalStore } = await import("react");
   const watch = (watcher: () => void) => {
