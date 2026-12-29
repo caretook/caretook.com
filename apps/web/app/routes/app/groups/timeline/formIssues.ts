@@ -73,7 +73,7 @@ export const vitalFieldIssue = (
 };
 
 /**
- * The message for a nutrition amount (a drink's volume, a food's energy):
+ * The message for a nutrition amount (a drink's volume, a food's or drink's energy):
  * an issue on its field, in words that name the range in the user's unit.
  */
 export const amountIssue = (
@@ -91,6 +91,12 @@ export const amountIssue = (
     max: shown(max),
     unit: measureUnitLabel(measure, units),
   });
-  // A food's energy may be left blank; a drink's amount may not.
+  // The energy may be left blank; a drink's amount may not.
   return t(measure === "energy" ? "issues.enter.optionalNumber" : "issues.enter.number", { range });
 };
+
+/** What to say when a total beside the calories is refused: only picking a larger portion takes one past its limit. */
+export const storedTotalsIssue = (issues: FieldIssue[], words: Words = activeWords()) =>
+  issues.some((i) => /^details\.(?:nutrients|servings?)(?:\.|$)/.test(i.path))
+    ? words.of(timelineForms)("otherTotals.tooMuch")
+    : undefined;

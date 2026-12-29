@@ -90,6 +90,14 @@ export const timelineForms = defineNamespace("timelineForms", {
     addReading: "Add another reading",
     menu: "Vital type",
   },
+  // The totals an entry holds beside its calories, written by a connected assistant.
+  otherTotals: {
+    title: "Also stored",
+    showAll: "Show all {{count}}",
+    remove: "Remove the other totals",
+    removed: "Other totals removed",
+    tooMuch: "One of these is too large to save. Remove them, or choose a smaller amount.",
+  },
   quickAdd: { to: "Add to {{day}}" },
   pass: {
     checkDoses: "Check the doses marked above.",
