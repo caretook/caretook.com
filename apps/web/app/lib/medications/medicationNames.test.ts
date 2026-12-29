@@ -1,8 +1,12 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { listedNames, nameLists } from "./drugNames";
+import { listedNames, listedSubstances, nameLists } from "./drugNames";
 import { MEDICATION_NAMES } from "./medicationNameList";
-import { MEDICATION_SUGGESTION_LIMIT, medicationNameSuggestions } from "./medicationNames";
+import {
+  ingredientNameSuggestions,
+  MEDICATION_SUGGESTION_LIMIT,
+  medicationNameSuggestions,
+} from "./medicationNames";
 import { foldSearchText, genericOfDrug, matchDrug, medicineKey } from "@caretook/data/domain";
 
 const names = (...list: string[]) => list.map((name) => ({ name }));
@@ -150,5 +154,44 @@ describe("the long list", () => {
     expect(key("Hycet")).not.toBe(key("Hydrocodone"));
     expect(suggested.filter((name) => /^acetaminophen-hydrocodone/i.test(name))).toEqual([]);
     expect(suggested).toContain("Pristiq");
+  });
+});
+
+describe("ingredientNameSuggestions", () => {
+  const file = readFileSync(new URL("./data/drugNames.txt", import.meta.url), "utf8");
+  const { ingredients } = nameLists(listedNames(file), listedSubstances(file));
+  const suggested = (typed: string) => ingredientNameSuggestions(typed, ingredients);
+
+  it("offers single substances, each once, spelled as a scan's lines are", () => {
+    expect(suggested("acetaminophen")).toEqual(["acetaminophen"]);
+    expect(suggested("magnesium")[0]).toBe("Magnesium");
+    expect(suggested("coq")).toEqual(["CoQ10"]);
+    expect(suggested("vitamin d3")).toEqual(["Vitamin D3"]);
+    // On the long list with no brand beside it, and only as a part of combinations on the short one.
+    expect(suggested("fludrocort")).toEqual(["fludrocortisone"]);
+    expect(suggested("clavul")).toEqual(["clavulanate"]);
+    expect(new Set(ingredients.map(foldSearchText)).size).toBe(ingredients.length);
+  });
+
+  it("lists every supplement before any medicine, one where a later word matches too", () => {
+    const listed = suggested("c");
+    const firstSmall = listed.findIndex((name) => /^\p{Ll}/u.test(name));
+    expect(listed.slice(0, firstSmall)).toContain("Vitamin C");
+    expect(listed.slice(firstSmall).filter((name) => /^\p{Lu}/u.test(name))).toEqual([]);
+  });
+
+  it("offers no brand and no combination, but a substance with a hyphen of its own", () => {
+    for (const brand of ["tylenol", "biktarvy", "shingrix", "norco"])
+      expect(suggested(brand), brand).toEqual([]);
+    expect(suggested("hydrocodone")).toEqual(["hydrocodone"]);
+    expect(suggested("multivitamin")).toEqual([]);
+    expect(suggested("vitamin b comp")).toEqual([]);
+    expect(suggested("interferon beta")).toContain("interferon beta-1b");
+  });
+
+  it("has the short list's substances and the supplements before the long list is here", () => {
+    const { ingredients: early } = nameLists([]);
+    expect(ingredientNameSuggestions("lisin", early)).toEqual(["lisinopril"]);
+    expect(ingredientNameSuggestions("zinc", early)).toEqual(["Zinc"]);
   });
 });

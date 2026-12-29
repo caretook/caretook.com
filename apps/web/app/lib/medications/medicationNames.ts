@@ -1,4 +1,4 @@
-import { foldSearchText } from "@caretook/data/domain";
+import { foldSearchText, SUPPLEMENT_NAMES } from "@caretook/data/domain";
 import { suggestNames } from "../core/nameSuggestions";
 import { MEDICATION_NAMES } from "./medicationNameList";
 
@@ -32,6 +32,28 @@ export const medicationNameSuggestions = (
     groupMedications.map((m) => m.name),
     // The matcher keeps the first of a name said twice.
     starts.length ? [...starts, ...names] : names,
+    limit,
+  );
+};
+
+const SUPPLEMENTS = new Set(SUPPLEMENT_NAMES);
+
+/**
+ * Up to `limit` ingredient names (`useDrugNames`) for what's typed: the supplements, then the medicines, never
+ * mixed (the two are spelled differently, as a scan spells them); in each, those that start with it first.
+ */
+export const ingredientNameSuggestions = (
+  query: string,
+  names: readonly string[],
+  limit = MEDICATION_SUGGESTION_LIMIT,
+): string[] => {
+  const typed = foldSearchText(query.trim());
+  const startsFirst = (some: string[]) =>
+    typed ? [...some.filter((name) => foldSearchText(name).startsWith(typed)), ...some] : some;
+  return suggestNames(
+    query,
+    startsFirst(names.filter((name) => SUPPLEMENTS.has(name))),
+    startsFirst(names.filter((name) => !SUPPLEMENTS.has(name))),
     limit,
   );
 };
