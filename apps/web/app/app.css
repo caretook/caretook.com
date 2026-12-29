@@ -695,7 +695,7 @@ body:has([data-page-loading-startup="steady"]) {
 
 /* The example drawings in a camera's outline (`ScanExamples`): one after another (`--at` is each one's place,
    `--from` its start, `--for` how long it shows, `--fade` a quicker fade for one that turns), each fading in and
-   out once round. Where less motion is asked for each stands longer. */
+   out in each round. Where less motion is asked for each stands longer. */
 [data-scan-turn] {
   opacity: 0;
   animation: var(--fade, scan-example) var(--for) linear var(--from) both;

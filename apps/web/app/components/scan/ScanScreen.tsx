@@ -382,7 +382,7 @@ function Screen<Kind extends string>({
     scan.canFinish &&
     (!live || (note.kind === "read" && (scan.kind === undefined || scan.kind === "label")));
   const kindId = useId();
-  // The example drawings: one full turn as the camera opens, gone for the sitting at the first photo or once
+  // The example drawings: two rounds as the camera opens, gone for the sitting at the first photo or once
   // words are in view, so nothing lies over a thing being lined up. Back at the next opening.
   const [examples, setExamples] = useState(true);
   const [example, setExample] = useState<ExampleKind | null>(null);

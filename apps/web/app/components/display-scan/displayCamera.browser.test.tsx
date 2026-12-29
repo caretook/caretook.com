@@ -265,7 +265,7 @@ test("a photo still on its way when the camera is left with no Cancel is handed 
   expect(left).not.toHaveBeenCalled();
 });
 
-test("each device this phone reads is drawn in the outline, once round, and none after the first photo", async () => {
+test("each device this phone reads is drawn in the outline, twice round, and none after the first photo", async () => {
   onPhone();
   const examples = () =>
     [...document.querySelectorAll<SVGElement>("[data-display-outline] [data-scan-example]")].map(
@@ -279,13 +279,22 @@ test("each device this phone reads is drawn in the outline, once round, and none
   await expect.poll(examples).toEqual([]);
   await first.unmount();
 
-  // The next opening shows them again; left alone, they are gone when the last has had its turn.
+  // The next opening shows them again; left alone, they go round twice and are gone.
   await render(<DisplayCamera examples={["cuff", "oximeter"]} onPhoto={() => {}} onCancel={() => {}} />);
   await expect.poll(examples).toEqual(["cuff", "oximeter"]);
-  const drawn = document.querySelectorAll("[data-scan-example]");
-  drawn[0]!.dispatchEvent(new AnimationEvent("animationend", { bubbles: true }));
-  expect(examples()).toHaveLength(2);
-  drawn[1]!.dispatchEvent(new AnimationEvent("animationend", { bubbles: true }));
+  const round = () => document.querySelector<HTMLElement>("[data-scan-examples]")?.dataset.scanExamples;
+  const ends = (kind: string) =>
+    document
+      .querySelector(`[data-scan-example=${kind}]`)!
+      .dispatchEvent(new AnimationEvent("animationend", { bubbles: true }));
+  ends("cuff");
+  expect(round()).toBe("1");
+  ends("oximeter");
+  await expect.poll(round).toBe("2");
+  expect(examples()).toEqual(["cuff", "oximeter"]);
+  ends("cuff");
+  expect(round()).toBe("2");
+  ends("oximeter");
   await expect.poll(examples).toEqual([]);
   expect(outline()).not.toBeNull();
 });

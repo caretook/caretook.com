@@ -16,6 +16,9 @@ const UNSEEN = {
   turning: "opacity-0",
 };
 
+/** How many times the drawings go round (the user, 2026-12-29: "a couple of times"). */
+const ROUNDS = 2;
+
 /** One drawing: its layers one over another, the turning ones started with it. */
 function Example({ kind, from }: { kind: ExampleKind; from: number }) {
   const ref = useRef<HTMLSpanElement>(null);
@@ -70,13 +73,13 @@ function Example({ kind, from }: { kind: ExampleKind; from: number }) {
 
 /**
  * See-through drawings inside a camera's outline, one after another, that show how to hold the thing: a device
- * with its screen filling the outline, or a medicine whose facts do (the pharmacy bottle's plain lines), which then turns to its front. They
- * go once through `kinds` (a soft fade between; slower, and none turning, where less motion is asked for) and are
- * then gone; whoever shows them takes them away at the first photo. They are drawn to the outline's size and never
+ * with its screen filling the outline, or a medicine whose facts do (the pharmacy bottle's plain lines), which
+ * then turns to its front. They go twice through `kinds` (a soft fade between; slower, and none turning, where
+ * less motion is asked for) and are then gone; whoever shows them takes them away at the first photo. They are drawn to the outline's size and never
  * move it, and say nothing to a screen reader: the camera's own line does.
  *
  * Put it inside the outline's box, which must be a size container (`container-type: size`). `onShow` names the
- * drawing now showing, and null once the turn is over.
+ * drawing now showing, and null once the last round is over.
  */
 export function ScanExamples({
   kinds,
@@ -85,12 +88,18 @@ export function ScanExamples({
   kinds: readonly ExampleKind[];
   onShow?: (kind: ExampleKind | null) => void;
 }) {
-  const [over, setOver] = useState(false);
-  if (over || !kinds.length) return null;
+  const [round, setRound] = useState(0);
+  if (round >= ROUNDS || !kinds.length) return null;
   const last = kinds.length - 1;
   const startOf = (at: number) => kinds.slice(0, at).reduce((sum, kind) => sum + DRAWN[kind].shows, 0);
   return (
-    <span aria-hidden="true" data-scan-examples="" className="pointer-events-none absolute inset-0">
+    <span
+      // Each round starts the same drawings anew, so no more of them stand there than one round needs.
+      key={round}
+      aria-hidden="true"
+      data-scan-examples={round + 1}
+      className="pointer-events-none absolute inset-0"
+    >
       {kinds.map((kind, at) => (
         <span
           key={`${kind}-${at}`}
@@ -107,8 +116,8 @@ export function ScanExamples({
           onAnimationStart={() => onShow?.(kind)}
           onAnimationEnd={() => {
             if (at !== last) return;
-            setOver(true);
-            onShow?.(null);
+            setRound(round + 1);
+            if (round + 1 >= ROUNDS) onShow?.(null);
           }}
         >
           <Example kind={kind} from={startOf(at)} />
