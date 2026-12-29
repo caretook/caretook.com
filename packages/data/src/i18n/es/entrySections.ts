@@ -101,7 +101,7 @@ export default {
     },
     paperFiles: {
       pdf: "Elegir PDF",
-      camera: "Tomar una foto",
+      camera: "Tomar foto",
       photos: "Elegir fotos",
       pdfBetter: "Un PDF se lee mejor.",
       another: "Agregar un archivo",

@@ -45,14 +45,8 @@ export const stillLayers = ({ layers }: Drawing) =>
 const FACTS_FIRST = { shows: 4, turnsAt: 1.5 };
 const LINES_FIRST = { shows: 3.2, turnsAt: 0.7 };
 
-/**
- * All of a drawing is see-through (the user, 2026-12-28): what is being lined up shows behind it. Whoever shows
- * one where no camera is behind it can make it more solid: `--example-solid` on anything round it, 0 to 1.
- */
-const seeThrough = (least: number, most: number) => ({
-  fillOpacity: `calc(${least} + ${(most - least).toFixed(2)} * var(--example-solid, 0))`,
-});
-const SEE_THROUGH = { tint: seeThrough(0.3, 0.85), cap: seeThrough(0.45, 0.95), pane: seeThrough(0.28, 0.8) };
+/** All of a drawing is see-through (the user, 2026-12-28): what is being lined up shows behind it. */
+const SEE_THROUGH = { tint: { fillOpacity: 0.3 }, cap: { fillOpacity: 0.45 }, pane: { fillOpacity: 0.28 } };
 
 type Line = { d: string; width?: number; soft?: boolean };
 
@@ -287,33 +281,16 @@ function box({ tint, edge }: { tint: string; edge: string }, first: ReactNode, l
 
 /**
  * The words on the labels as a package prints them, so not from the catalogs: they are what a person finds on the
- * thing in their hand, English in every language. The pharmacy label's are made up.
+ * thing in their hand, English in every language.
  */
 const PRINTED = {
-  name: "Rosa Example",
-  dose: "EXAMPLIN 10 MG",
   drugFacts: "Drug Facts",
-  ingredient: "Active ingredient",
-  uses: "Uses",
-  warnings: "Warnings",
   supplementFacts: "Supplement Facts",
-  serving: "Serving size",
-  amount: "Amount per serving",
 };
 
-/** One of a label's own rows. */
-function Row({ x = -66, y, children }: { x?: number; y: number; children: string }) {
-  return (
-    <text x={x} y={y} fontSize="15" fontWeight="600" letterSpacing="-0.25" fill="currentColor" stroke="none">
-      {children}
-    </text>
-  );
-}
+type MedicineKind = "bottle" | "box" | "jar";
 
-export type MedicineKind = "bottle" | "box" | "jar";
-
-/** The three medicines. `detailed`: with a label's first rows in words, for where they stand large enough to read. */
-const medicines = (detailed: boolean): Record<MedicineKind, Drawing> => ({
+const MEDICINES: Record<MedicineKind, Drawing> = {
   bottle: bottle(
     { tint: "#f08a1c", edge: "#ffb45c" },
     "M-60 -116V-108Q-92 -102 -92 -76V118Q-92 138 -72 138H72Q92 138 92 118V-76Q92 -102 60 -108V-116",
@@ -328,19 +305,9 @@ const medicines = (detailed: boolean): Record<MedicineKind, Drawing> => ({
             d: "M-60 -14V-62H-42Q-26 -62 -26 -48T-42 -34H-60M-44 -34L-24 -14M-14 -38L6 -14M6 -38L-14 -14",
             width: 6,
           },
-          { d: detailed ? "M-60 46H60M-60 62H14" : "M-60 12H60M-60 34H60M-60 56H14", soft: true },
+          { d: "M-60 12H60M-60 34H60M-60 56H14", soft: true },
         ]}
       />
-      {detailed && (
-        <>
-          <Row x={-61} y={10}>
-            {PRINTED.name}
-          </Row>
-          <Row x={-61} y={30}>
-            {PRINTED.dose}
-          </Row>
-        </>
-      )}
     </>,
     "last",
     LINES_FIRST,
@@ -351,28 +318,13 @@ const medicines = (detailed: boolean): Record<MedicineKind, Drawing> => ({
       <Heading y={-46} size={26}>
         {PRINTED.drugFacts}
       </Heading>
-      {detailed ? (
-        <>
-          <Ink
-            lines={[
-              { d: "M-64 -33H64", width: 5 },
-              { d: "M-64 3H64M-64 39H64", width: 2 },
-              { d: "M-64 -6H44M-64 30H58M-64 67H30", soft: true },
-            ]}
-          />
-          <Row y={-15}>{PRINTED.ingredient}</Row>
-          <Row y={21}>{PRINTED.uses}</Row>
-          <Row y={57}>{PRINTED.warnings}</Row>
-        </>
-      ) : (
-        <Ink
-          lines={[
-            { d: "M-64 -33H64", width: 5 },
-            { d: "M-64 8H64M-64 48H64", width: 3 },
-            { d: "M-64 -20H-8M34 -20H64M-64 -6H40M-64 22H60M-64 36H30M-64 62H44", soft: true },
-          ]}
-        />
-      )}
+      <Ink
+        lines={[
+          { d: "M-64 -33H64", width: 5 },
+          { d: "M-64 8H64M-64 48H64", width: 3 },
+          { d: "M-64 -20H-8M34 -20H64M-64 -6H40M-64 22H60M-64 36H30M-64 62H44", soft: true },
+        ]}
+      />
     </>,
     <FrontWords of="box" />,
   ),
@@ -385,39 +337,22 @@ const medicines = (detailed: boolean): Record<MedicineKind, Drawing> => ({
       <Heading y={-48} size={19}>
         {PRINTED.supplementFacts}
       </Heading>
-      {detailed ? (
-        <>
-          <Row y={-28}>{PRINTED.serving}</Row>
-          <Ink
-            lines={[
-              { d: "M-62 -17H62M-62 58H62", width: 6 },
-              { d: "M-64 11H64M-64 34H64", width: 1.5 },
-              { d: "M-64 23H-4M44 23H64M-64 46H-20M44 46H64M-64 69H30", soft: true },
-            ]}
-          />
-          <Row y={4}>{PRINTED.amount}</Row>
-        </>
-      ) : (
-        <Ink
-          lines={[
-            { d: "M-62 -22H62M-62 46H62", width: 7 },
-            { d: "M-64 4H64M-64 24H64", width: 1.5 },
-            {
-              d: "M-64 -36H6M-64 -6H-14M44 -6H64M-64 14H4M44 14H64M-64 34H-24M44 34H64M-64 62H30",
-              soft: true,
-            },
-          ]}
-        />
-      )}
+      <Ink
+        lines={[
+          { d: "M-62 -22H62M-62 46H62", width: 7 },
+          { d: "M-64 4H64M-64 24H64", width: 1.5 },
+          {
+            d: "M-64 -36H6M-64 -6H-14M44 -6H64M-64 14H4M44 14H64M-64 34H-24M44 34H64M-64 62H30",
+            soft: true,
+          },
+        ]}
+      />
     </>,
     <FrontWords of="jar" />,
     "first",
     FACTS_FIRST,
   ),
-});
-
-/** The medicines as the help shows them, large (`MedicineTurn`). */
-export const DETAILED = medicines(true);
+};
 
 /**
  * Each drawing in its own units: the outline is the square -84..84 both ways round 0,0, so a device's screen, or
@@ -463,7 +398,7 @@ export const DRAWN: Record<ExampleKind, Drawing> = {
     "M-58 -18h20v36h-20zM-58 0h20M-29 -18h20v36h-20zM-29 0h20M0 -18h20v36h-20zM0 0h20M29 -18h20v36h-20zM29 0h20M24.5 18v.1M64 10h8",
     78,
   ),
-  ...medicines(false),
+  ...MEDICINES,
   list: {
     shows: 2.4,
     // Dotted corners where the outline will be once a list is seen: the sheet is drawn at the size it is held.
