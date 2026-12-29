@@ -83,6 +83,8 @@ export default {
         ways: { turn: "Gíralo", photo: "Foto", pdf: "PDF" },
         open: "Cómo escanear cada uno",
         title: "Cómo escanear",
+        enlarge: "Ampliar: {{name}}",
+        closeLarge: "Cerrar",
         bottle: {
           name: "Etiqueta de farmacia",
           how: "No hace falta que puedas leerla: la cámara sí puede. Empieza por el nombre y la dosis, y gira despacio.",

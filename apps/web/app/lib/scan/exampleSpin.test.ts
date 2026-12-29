@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 
 import type { SpinPart, SpinSide } from "./exampleSpin";
-import { placeOf, spinFrames } from "./exampleSpin";
+import { edgeFrames, placeOf, spinFrames } from "./exampleSpin";
 
 const PARTS: SpinPart[] = ["label", "front", "side", "near", "far", "top"];
 const VIEW = { width: 390, height: 372 };
@@ -106,4 +106,13 @@ describe("a medicine's example drawing turning", () => {
         expect([offsets[0], offsets.at(-1)]).toEqual([0, 1]);
       }
   });
+});
+
+test("the slanted edges are drawn as at rest where the turn starts and ends, thinner where the lid is seen deep", () => {
+  const frames = edgeFrames("top", "last");
+  for (const at of [frames[0]!, frames.at(-1)!]) {
+    expect(Number(at["--edge-along"])).toBeCloseTo(1, 2);
+    expect(Number(at["--edge-away"])).toBeCloseTo(1, 2);
+  }
+  expect(Number(frames[30]!["--edge-along"])).toBeLessThan(0.5);
 });

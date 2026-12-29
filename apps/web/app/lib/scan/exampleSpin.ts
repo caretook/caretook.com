@@ -156,6 +156,12 @@ function turning(part: SpinPart, angle: number, a: number): string {
   }
 }
 
+/** How far the half turn has come at a step's time, starting and stopping softly, as an angle. */
+function angleAt(time: number, side: SpinSide) {
+  const turned = time < 0.5 ? 2 * time ** 2 : 1 - 2 * (1 - time) ** 2;
+  return Math.PI * (side === "first" ? turned : turned - 1);
+}
+
 /**
  * One part's keyframes over the half turn, starting and stopping softly. The two sides' parts never show in one
  * place: each is seen only while it faces the person, so their words don't mix though all is see-through.
@@ -168,14 +174,35 @@ export function spinFrames(
   const round = (n: number) => Number(n.toFixed(4)) + 0;
   return Array.from({ length: STEPS + 1 }, (_, step): Keyframe => {
     const time = step / STEPS;
-    const turned = time < 0.5 ? 2 * time ** 2 : 1 - 2 * (1 - time) ** 2;
-    const angle = Math.PI * (side === "first" ? turned : turned - 1);
+    const angle = angleAt(time, side);
     const at = placeOf(part, angle);
     return {
       offset: time,
       opacity: round(at.seen),
       transform:
         `translate(${round((at.e / view.width) * 100)}%, ${round((at.f / view.height) * 100)}%) ${turning(part, angle, at.a)}`.trim(),
+    };
+  });
+}
+
+/**
+ * What the box's side and top need besides, where it is shown large: how much thinner or wider its slanted edges are
+ * drawn, so that each looks as wide as it does at rest, with ends that don't stick out. Not for a drawing over a
+ * running camera: unlike `spinFrames` it is redrawn at each frame.
+ */
+export function edgeFrames(part: "side" | "top", side: SpinSide): Keyframe[] {
+  const away = Math.hypot(BOX.right, BOX.up);
+  return Array.from({ length: STEPS + 1 }, (_, step): Keyframe => {
+    const { a, b, c, d } = placeOf(part, angleAt(step / STEPS, side));
+    const area = Math.abs(a * d - b * c);
+    // A line along x, y of the drawing is made this much wider by the face's slant.
+    const undo = (x: number, y: number) =>
+      Math.min(2, Math.hypot(a * x + c * y, b * x + d * y) / Math.max(area, 0.01));
+    return {
+      offset: step / STEPS,
+      "--edge-along": undo(1, 0).toFixed(3),
+      "--edge-away": undo(BOX.right / away, BOX.up / away).toFixed(3),
+      "--edge-cap": "butt",
     };
   });
 }

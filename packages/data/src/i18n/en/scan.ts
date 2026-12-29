@@ -95,6 +95,9 @@ export const scan = defineNamespace("scan", {
       // Under the rows, and what it opens: how to scan each kind, only what must be known.
       open: "How to scan each one",
       title: "How to scan",
+      // A medicine's small picture, for a screen reader, and the way back from the large one.
+      enlarge: "Enlarge: {{name}}",
+      closeLarge: "Close",
       bottle: {
         name: "Pharmacy label",
         how: "You don't have to be able to read it: the camera can. Start at the name and dose, then turn it slowly.",
