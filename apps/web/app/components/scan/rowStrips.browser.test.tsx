@@ -4,6 +4,7 @@ import { expect, onTestFinished, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import { cutPrinted } from "~/lib/scan/rowStrip";
+import { encoded } from "../../../test/encoded";
 import { found } from "../../../test/found";
 import { StripQuestion } from "./StripQuestion";
 import { useRowStrips } from "./useRowStrips";
@@ -18,7 +19,7 @@ const REPORT = [
 const TILT = 0.05;
 
 /** The report as a photo that leans, with where each of its words lies in it. */
-const photographed = async (): Promise<ScanPicture> => {
+const photographed = (): ScanPicture => {
   const canvas = document.createElement("canvas");
   [canvas.width, canvas.height] = [1600, 900];
   const context = canvas.getContext("2d")!;
@@ -39,7 +40,7 @@ const photographed = async (): Promise<ScanPicture> => {
     }),
   );
   return {
-    photo: await new Promise<Blob>((done) => canvas.toBlob((made) => done(made!), "image/png")),
+    photo: encoded(canvas),
     lines,
   };
 };
@@ -69,7 +70,7 @@ const slot = () => document.querySelector<HTMLElement>("[data-scan-strip]")!;
 const answerAt = () => document.querySelector("[data-scan-answer]")!.getBoundingClientRect().top;
 
 test("the row's own piece of the photo takes the words' place, and no answer moves", async () => {
-  const picture = await photographed();
+  const picture = photographed();
   const printed = REPORT[1]!.join(" ");
   // The photo opens late: its words stand there first, in the piece's own place.
   let opens = (): void => undefined;
@@ -98,19 +99,19 @@ test("the row's own piece of the photo takes the words' place, and no answer mov
 
 /** A photo of `REPORT` as the camera took it, 2.5 times what was read, and the copy at 2,000 px it was read from. */
 const taken = async (): Promise<ScanPicture> => {
-  const { photo, lines } = await photographed();
+  const { photo, lines } = photographed();
   const image = await createImageBitmap(photo);
   const drawAt = (width: number) => {
     const canvas = document.createElement("canvas");
     [canvas.width, canvas.height] = [width, (width * image.height) / image.width];
     canvas.getContext("2d")!.drawImage(image, 0, 0, canvas.width, canvas.height);
-    return new Promise<Blob>((done) => canvas.toBlob((made) => done(made!), "image/png"));
+    return encoded(canvas);
   };
   const larger = lines.map(({ box, ...line }) => ({
     ...line,
     box: { x: box!.x * 1.25, y: box!.y * 1.25, width: box!.width * 1.25, height: box!.height * 1.25 },
   }));
-  return { photo: await drawAt(2000), original: await drawAt(4000), lines: larger };
+  return { photo: drawAt(2000), original: drawAt(4000), lines: larger };
 };
 
 test("a piece is cut from the photo as taken, and from the copy that was read where that one can't be opened", async () => {
@@ -144,7 +145,7 @@ test("a tap on the piece opens the whole photo, enlarged, with that line in the 
 });
 
 test("a row that isn't in the photo has no strip, beside one that has", async () => {
-  const { strips } = await cutPrinted(await photographed(), {
+  const { strips } = await cutPrinted(photographed(), {
     missing: "Magnesium 2.0 mg/dL",
     there: REPORT[0]!.join(" "),
   });
@@ -164,7 +165,7 @@ test("a printed line too long to read on one line of the strip goes on to a seco
     "Heparin 5,000 units under the skin first given 12/18/2026, last given 12/20/2026 by the night nurse";
   context.fillText(text, 40, 100);
   const width = context.measureText(text).width;
-  const photo = await new Promise<Blob>((done) => canvas.toBlob((made) => done(made!), "image/png"));
+  const photo = encoded(canvas);
   const picture = { photo, lines: [{ text, box: { x: 40, y: 84, width, height: 32 } }] };
   const { strips } = await cutPrinted(picture, { long: text });
   const strip = await createImageBitmap(strips.long!);

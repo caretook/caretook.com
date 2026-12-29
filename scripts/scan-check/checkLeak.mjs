@@ -101,8 +101,8 @@ const plain = (word) => [
   ),
 ];
 
-/** A row's id and a barcode's kind are the phone's and ours; what a label says is a text or a value. */
-const SAID = ["text", "value"];
+/** A row's id and a barcode's kind are the phone's and ours; what a label says is a text, a value, or a correction. */
+const SAID = ["text", "value", "before", "after", "on"];
 const texts = (value, into, said = false) => {
   if (typeof value === "string") {
     if (said) into.push(value);
@@ -135,7 +135,9 @@ export function recordedTokens(dir) {
         `caretook hooks: refused: ${name} in the recordings folder can't be read, so its words can't be guarded (pnpm scan:pull --forget ${name} deletes it)`,
       );
     // Not its header or its states: a build id and a field's name are ours.
-    for (const text of texts({ frames: recording.frames, reading: recording.reading }, []))
+    // `on`: a tap's words, which may be an answer read off the label.
+    const { frames, still, before, events, reading } = recording;
+    for (const text of texts({ frames, still, before, events, reading }, []))
       for (const token of tokens(text)) all.add(token);
   }
   // A file the pull kept because it couldn't be read: every word in it is guarded, as written.

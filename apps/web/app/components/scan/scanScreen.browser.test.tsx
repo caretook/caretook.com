@@ -8,6 +8,7 @@ import { beforeEach, describe, expect, onTestFinished, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import { applyLanguage } from "../../lib/i18n/language";
+import { watchLight } from "../../lib/native/textCapture";
 import { chooseLight, lightChoice } from "../../lib/scan/scanLight";
 import { found } from "../../../test/found";
 import { capture, onPhone, textOf } from "../../../test/standInCapture";
@@ -619,6 +620,24 @@ describe("the cue to turn it on", () => {
     await expect.poll(() => capture.held).toBe(true);
     expect(capture.light).toBe(false);
     expect(document.querySelector("[data-scan-light-hint]")).toBeNull();
+  });
+
+  test("where it is not dark the light stays off by itself, with no hint; tapped on, it is on in any light from then", async () => {
+    capture.dark = false;
+    onPhone();
+    const heard = vi.fn();
+    onTestFinished(watchLight(heard));
+    await open("ios", NEEDS);
+    await expect.poll(() => heard.mock.calls).toEqual([[false]]);
+    await expect.element(button("Light")).toHaveAttribute("aria-pressed", "false");
+    expect(document.querySelector("[data-scan-light-hint]")).toBeNull();
+    await button("Light").click();
+    await expect.poll(() => capture.light).toBe(true);
+    // A new start of the camera: the choice holds, however bright it is.
+    capture.leave();
+    capture.back();
+    await expect.poll(() => [capture.starts, capture.light]).toEqual([2, true]);
+    await expect.element(button("Light")).toHaveAttribute("aria-pressed", "true");
   });
 
   test("a choice the phone's storage refuses still holds, over the older one stored, and is logged", () => {
@@ -1236,7 +1255,11 @@ describe("a whole page", () => {
 describe("where devices are read too", () => {
   const openWith = async (
     guide?: readonly GuideKind[],
-    { kinds = ["cuff", "scale"], camera = true }: { kinds?: readonly DisplayKind[]; camera?: boolean } = {},
+    {
+      kinds = ["cuff", "scale"],
+      camera = true,
+      list = false,
+    }: { kinds?: readonly DisplayKind[]; camera?: boolean; list?: boolean } = {},
   ) => {
     onPhone("ios");
     capture.can = camera;
@@ -1251,7 +1274,7 @@ describe("where devices are read too", () => {
           {/* The place lists its devices' photos itself: here, only how many. */}
           <p data-test-strip="">{count} taken</p>
           <ScanScreen
-            readers={[labelReader()]}
+            readers={list ? [labelReader(), rowsReader] : [labelReader()]}
             words={{
               title: "Scan it",
               sheet: "Add it from text",
@@ -1509,6 +1532,40 @@ describe("where devices are read too", () => {
     await button("Done").click();
     expect(onCheck).toHaveBeenCalledOnce();
     expect(onDone).not.toHaveBeenCalled();
+  });
+
+  test("a list's drawing shows the photo button pressed, each time it comes round; a real tap then takes the photo", async () => {
+    // Only the starts sent here count: the drawings' own come on the clock, and one between two steps undoes a step.
+    const own = (event: Event) => event.isTrusted && event.stopImmediatePropagation();
+    document.addEventListener("animationstart", own, true);
+    onTestFinished(() => document.removeEventListener("animationstart", own, true));
+    const { taken } = await openWith(undefined, { list: true });
+    const starts = (kind: string) =>
+      document
+        .querySelector(`[data-scan-example=${kind}]`)!
+        .dispatchEvent(new AnimationEvent("animationstart", { bubbles: true }));
+    const tap = () => document.querySelector("[data-photo-tap]");
+    await expect.poll(() => document.querySelector("[data-scan-example=list]")).not.toBeNull();
+    expect(tap()).toBeNull();
+    starts("list");
+    await expect.poll(tap).not.toBeNull();
+    const first = tap()!;
+    expect(first.closest("button")?.dataset.scanWay).toBe("photo");
+    expect(document.querySelector("[data-scan-ahead] [data-photo-caught]")).not.toBeNull();
+    // Nothing for a drawing that wants no photo.
+    starts("jar");
+    await expect.poll(tap).toBeNull();
+    starts("list");
+    await expect.poll(tap).not.toBeNull();
+    expect(tap()).not.toBe(first);
+    // The press only shows: a person's own tap, meanwhile, takes the running camera's photo, with nothing picked.
+    const still = await photo();
+    capture.photo = btoa(String.fromCharCode(...new Uint8Array(await still.arrayBuffer())));
+    capture.still = { ...textOf(), pages: 1, pagesRead: 1 };
+    await button("Take Photo").click();
+    await expect.poll(() => taken.length).toBe(1);
+    expect(capture.photos).toBe(1);
+    expect(tap()).toBeNull();
   });
 
   test("example drawings turn in the outline as it opens: what this phone scans, gone once words are in view", async () => {

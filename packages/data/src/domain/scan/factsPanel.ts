@@ -3,6 +3,7 @@ import type {
   INGREDIENT_LIMITS,
   MedicationIngredients,
 } from "../../db/schema/medications/medicationIngredients";
+import type { PanelType } from "./drugMatch";
 import type { LabelLists } from "./medicationRules";
 import type { ScanLine } from "./scanText";
 import type { TurnPart } from "./turn";
@@ -63,16 +64,18 @@ export const listedName = (text: string, matchName: Names["matchName"]): string 
   return name && (supplementMeant(name) ?? name);
 };
 
-/** The one name of the lists that a misread word is a letter off, or two where it is long: a supplement's first. */
-export const nearListed = (word: string, nearName: Names["nearName"]): string | null => {
+/** The one name of the lists that a misread word is a letter off, or two where it is long: a supplement's first, but on a Drug Facts box. */
+export const nearListed = (word: string, nearName: Names["nearName"], type?: PanelType): string | null => {
   const said = word.toLowerCase();
   const slips = said.length >= 8 ? 2 : 1;
   const close = (name: string) => lettersApart(said, name.toLowerCase(), slips) <= slips;
   const near = [...SUPPLEMENTS.values()].filter((name) => name.length >= 4 && close(name));
-  if (near.length) return near.length === 1 ? near[0]! : null;
-  const name = nearName?.(word);
+  // On a Drug Facts box a medicine comes before a supplement as near.
+  if (near.length && type !== "otc") return near.length === 1 ? near[0]! : null;
+  const name = nearName?.(word, type);
   // Never the rest of a name cut short: that much isn't printed there.
-  return name && close(name) ? name : null;
+  if (name && close(name)) return name;
+  return near.length === 1 ? near[0]! : null;
 };
 
 /** A percent is of the daily value, never how much. */
@@ -140,7 +143,7 @@ function drugIn(text: string, { matchName, nearName }: Names): string | null {
     if (name) return name;
   }
   for (const word of nearName ? said : []) {
-    const name = nearName!(word);
+    const name = nearName!(word, "otc");
     if (name) return name;
   }
   return null;

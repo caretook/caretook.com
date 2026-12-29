@@ -18,7 +18,8 @@ async function loader() {
   const seen = () => {
     let all = { medicine: false, supplement: false, loading: false };
     const Screen = () => {
-      const { suggested, supplements } = names.useDrugNames();
+      const { suggestedFor, supplements } = names.useDrugNames();
+      const suggested = suggestedFor(null).names;
       all = {
         medicine: suggested.includes("Examplol"),
         supplement: supplements.find("Madeup root") !== null,

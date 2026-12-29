@@ -140,6 +140,14 @@ describe("a replay", () => {
       if (reading.values[key]) expect(fields[key]!.firstAt, key).toBeLessThanOrEqual(fields[key]!.filledAt!);
   });
 
+  it("reads each time with what there was to read with then", () => {
+    const nothing = { ...target, read: () => ({ values: {}, unsure: [] }) };
+    const { fields } = replay(scanned().recording, (at) => (at < 1000 ? nothing : target));
+    const first = Object.values(fields).flatMap(({ firstAt }) => firstAt ?? []);
+    expect(first.length).toBeGreaterThan(0);
+    expect(Math.min(...first)).toBeGreaterThanOrEqual(1000);
+  });
+
   it("counts a later judgement: a value marked wrong, an empty field marked missing", () => {
     const { recording } = scanned();
     const read = Object.keys(recording.states!).find((key) => recording.states![key] === "right")!;

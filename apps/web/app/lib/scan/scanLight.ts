@@ -1,12 +1,12 @@
 import { errorKind } from "./errorKind";
 
 /**
- * The phone's light is on as the scanner opens (the user, 2026-12-27: "I think we should turn it on and
- * suggest turning it off for glossy displays or labels"), until the person turns it on or off: then their choice
- * is kept on this device, the next openings too ("keep the user setting if the user changes it"). The camera for
- * devices alone (`DisplayCamera`) asks for none.
+ * The phone's light comes on by itself as the scanner opens only where it is dark, which the phone weighs (the user,
+ * 2026-12-29, of four rules: "Only when dark"), until the person turns it on or off: then their choice is kept on
+ * this device, the next openings too, however dark it is (2026-12-27: "keep the user setting if the user changes
+ * it"). The camera for devices alone (`DisplayCamera`) asks for none.
  */
-export const LIGHT_AT_OPEN = true;
+export const LIGHT_AT_OPEN = "ifDark";
 
 /** How long the hint beside the light's button stays, unless the button is used first. */
 export const LIGHT_HINT_MS = 6000;

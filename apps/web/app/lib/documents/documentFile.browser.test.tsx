@@ -14,6 +14,7 @@ import {
   wrapFileKey,
   type PreparedFile,
 } from "./documentFile";
+import { encoded } from "../../../test/encoded";
 
 const toJpeg = vi.hoisted(() => vi.fn<(asked: { photo: string; maxSide: number }) => Promise<object>>());
 // As Capacitor's proxy does, the plugin answers any property, `then` too, so resolving a promise to it hangs.
@@ -28,7 +29,7 @@ vi.mock("@capacitor/core", () => ({
 const DOC = "0b9c6a52-5d2e-4f43-9a51-1f0c3e7d2a10";
 const OTHER_DOC = "7f3e1c0a-2b4d-4e6f-8a9b-0c1d2e3f4a5b";
 
-const drawn = (width: number, height: number, type: string) => {
+const drawn = (width: number, height: number, type: Parameters<typeof encoded>[1]) => {
   const canvas = document.createElement("canvas");
   canvas.width = width;
   canvas.height = height;
@@ -38,10 +39,7 @@ const drawn = (width: number, height: number, type: string) => {
   context.fillRect(0, 0, width, height);
   context.fillStyle = "#a37";
   context.fillRect(0, 0, width / 2, height / 2);
-  // Encoded at once: toBlob waits for the tab's idle time, a second for each drawing.
-  const url = canvas.toDataURL(type);
-  if (!url.startsWith(`data:${type};base64,`)) throw new Error(`Could not draw a ${type}`);
-  return new Blob([Uint8Array.from(atob(url.slice(url.indexOf(",") + 1)), (c) => c.charCodeAt(0))], { type });
+  return encoded(canvas, type);
 };
 
 const bytesOf = async (blob: Blob) => new Uint8Array(await blob.arrayBuffer());

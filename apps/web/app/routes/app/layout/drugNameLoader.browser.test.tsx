@@ -1,7 +1,6 @@
 import { expect, test } from "vitest";
 import { appUrls } from "~/lib/app-shell/appUrls";
-import { useDrugNames } from "~/lib/medications/drugNames";
-import { MEDICATION_NAMES } from "~/lib/medications/medicationNameList";
+import { nameLists, useDrugNames } from "~/lib/medications/drugNames";
 import { renderWithDevice } from "../../../../test/device";
 import { TEST_GROUP } from "../../../../test/fixtures";
 
@@ -10,7 +9,7 @@ import { TEST_GROUP } from "../../../../test/fixtures";
 // readied then too is quickEntryFirstOpen's.
 
 /** A screen that says how many names there are to suggest. */
-const Screen = () => <main data-names={useDrugNames().suggested.length} />;
+const Screen = () => <main data-names={useDrugNames().suggestedFor(null).names.length} />;
 const names = () => Number(document.querySelector("[data-names]")?.getAttribute("data-names"));
 
 test("the frame asks for the long list of medicine names once the page is idle", async () => {
@@ -22,7 +21,8 @@ test("the frame asks for the long list of medicine names once the page is idle",
     frame: true,
   });
   await expect.poll(() => waiting.length).toBeGreaterThan(0);
-  expect(names()).toBe(MEDICATION_NAMES.length);
+  const early = nameLists([]).suggestedFor(null).names.length;
+  expect(names()).toBe(early);
 
   // Idle from here on: the loader is a chunk of its own, so its ask may come after Jot's.
   const idle = () => waiting.splice(0).forEach((run) => run({ didTimeout: false, timeRemaining: () => 50 }));
@@ -31,5 +31,5 @@ test("the frame asks for the long list of medicine names once the page is idle",
       idle();
       return names();
     })
-    .toBeGreaterThan(MEDICATION_NAMES.length);
+    .toBeGreaterThan(early);
 });

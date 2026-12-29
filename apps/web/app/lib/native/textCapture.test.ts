@@ -77,7 +77,27 @@ describe("text capture", () => {
     ] as const) {
       vi.stubGlobal("document", { documentElement: { lang: setting } });
       await begin().started;
-      expect(plugin.start).toHaveBeenLastCalledWith({ window: WINDOW, fast: false, languages, light: false });
+      expect(plugin.start).toHaveBeenLastCalledWith({
+        window: WINDOW,
+        fast: false,
+        languages,
+        light: false,
+        ifDark: false,
+      });
+      await capture.stopCapture();
+    }
+  });
+
+  // An older app reads `light` alone, and turns on a light nobody chose as it always did (B-4658).
+  it("tells the phone whether the light was chosen, or comes on only where it is dark", async () => {
+    for (const [light, told] of [
+      [undefined, { light: false, ifDark: false }],
+      [false, { light: false, ifDark: false }],
+      [true, { light: true, ifDark: false }],
+      ["ifDark", { light: true, ifDark: true }],
+    ] as const) {
+      await capture.startCapture({ window: WINDOW, light, onText: vi.fn(), onEnded: vi.fn() });
+      expect(plugin.start).toHaveBeenLastCalledWith(expect.objectContaining(told));
       await capture.stopCapture();
     }
   });

@@ -294,6 +294,8 @@ export const groupDosesQuery = (groupId: string, from: string | Date, to: string
 
 export type MedicationNameRow = Filled<DeviceRow<typeof medications, "name">, "name"> & {
   last_used: string | null;
+  /** The types it was saved under, joined by commas; "" among them for none. */
+  types?: string | null;
 };
 
 /**
@@ -302,7 +304,7 @@ export type MedicationNameRow = Filled<DeviceRow<typeof medications, "name">, "n
  * behind name suggestions.
  */
 export const medicationNamesQuery = (groupId: string): LocalQuery => ({
-  sql: `SELECT name, MAX(updated_at) AS last_used FROM medication
+  sql: `SELECT name, MAX(updated_at) AS last_used, GROUP_CONCAT(DISTINCT COALESCE(type, '')) AS types FROM medication
         WHERE group_id = ? AND deleted_at IS NULL AND name IS NOT NULL
         GROUP BY name COLLATE NOCASE
         ORDER BY last_used DESC, name COLLATE NOCASE`,

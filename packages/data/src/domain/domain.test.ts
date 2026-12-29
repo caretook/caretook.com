@@ -297,6 +297,7 @@ const DOMAIN_EXPORTS = [
   "isImageMime",
   "isJobTitle",
   "isNoRole",
+  "isNumber",
   "isOneContact",
   "isOtherForm",
   "isOwnTodoClaim",

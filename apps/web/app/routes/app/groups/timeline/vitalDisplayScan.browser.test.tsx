@@ -20,6 +20,7 @@ const phone = vi.hoisted(() => ({
   reads: [] as { options: ReadOptions; answer: (said: DisplayRead) => void }[],
 }));
 vi.mock("@capacitor/core", () => import("../../../../../test/standInCapture"));
+vi.mock("capacitor-secure-storage-plugin", () => import("../../../../../test/emptyKeychain"));
 vi.mock("~/lib/scan/displayRead", async (original) => ({
   ...(await original<Record<string, unknown>>()),
   useDisplayReads: () => phone.kinds,
@@ -159,30 +160,12 @@ test("three devices are three quick photos, checked together while one still rea
   await expect.poll(() => entries(device)).toEqual([]);
 });
 
-test("one photo from the vitals form is one reading, saved by the check's Save", async () => {
+test("Cancel saves nothing and leaves at once; its Undo brings the photo back to the check, whose Save saves its one reading", async () => {
   const device = await open(BOTH);
   await button("Scan a reading").click();
   await expect.element(button("Take Photo")).toBeEnabled();
   await snap();
   phone.reads[0]!.answer(oximeter({ spo2: 96, heartRate: 70 }));
-  await done().click();
-  await expect.poll(title).toContain("1 reading");
-  await button("Save").click();
-  await expect.poll(() => document.querySelector("[data-sheet=panel]")).toBeNull();
-  expect((await entries(device)).map((one) => JSON.parse(one.readings) as unknown)).toEqual([
-    [
-      { type: "spo2", value: 96 },
-      { type: "heartRate", value: 70 },
-    ],
-  ]);
-});
-
-test("Cancel saves nothing and leaves at once; its Undo brings the photos back to the check", async () => {
-  const device = await open(BOTH);
-  await button("Scan a reading").click();
-  await expect.element(button("Take Photo")).toBeEnabled();
-  await snap();
-  phone.reads[0]!.answer(cuff({ systolic: 121, diastolic: 79 }));
   await done().click();
   await expect.poll(title).toContain("1 reading");
   await page
@@ -194,7 +177,15 @@ test("Cancel saves nothing and leaves at once; its Undo brings the photos back t
   expect(await entries(device)).toEqual([]);
   await button("Undo").click();
   await expect.poll(() => cards().length).toBe(1);
-  expect(cards()[0]?.textContent).toContain("121");
+  expect(cards()[0]?.textContent).toContain("96");
+  await button("Save").click();
+  await expect.poll(() => document.querySelector("[data-sheet=panel]")).toBeNull();
+  expect((await entries(device)).map((one) => JSON.parse(one.readings) as unknown)).toEqual([
+    [
+      { type: "spo2", value: 96 },
+      { type: "heartRate", value: 70 },
+    ],
+  ]);
 });
 
 test("a photo the phone can't name asks which reading on its card, and a bin takes a card out with an Undo", async () => {

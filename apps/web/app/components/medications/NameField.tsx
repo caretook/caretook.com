@@ -1,4 +1,5 @@
 import type { ScannedMedication } from "@caretook/data/domain";
+import type { MedicationType } from "@caretook/data/schema";
 import type { MedicationNameRow } from "~/lib/medications/medications.sync";
 
 import { useCallback, useMemo, useState } from "react";
@@ -15,7 +16,7 @@ import { SuggestingNameBox } from "./SuggestingNameBox";
 /**
  * The medication's name (`SuggestingNameBox`), with
  * suggestions once you type (the group's names first, then the common medications,
- * then the long list; nothing on focus or for an empty field). Look-alike
+ * then the long lists; nothing on focus or for an empty field), of the chosen `type` alone. Look-alike
  * names (hydroxyzine, hydralazine) are a real risk, so each is listed in
  * full and only a pick fills the field: typing never completes a name, and
  * a pick fills the name, and a combination's ingredient names (`onPick`), never
@@ -27,6 +28,7 @@ import { SuggestingNameBox } from "./SuggestingNameBox";
 export function NameField({
   defaultValue,
   names,
+  type,
   read,
   error,
   ingredientNames,
@@ -34,6 +36,8 @@ export function NameField({
 }: {
   defaultValue: string;
   names: readonly MedicationNameRow[];
+  /** The type chosen in the form, null for none: any name may still be typed. */
+  type: MedicationType | null;
   /** A scan read this and no listed name is clearly it: the box holds it, the nearest names are picks under it. */
   read?: ScannedMedication["nameRead"];
   error?: string;
@@ -45,10 +49,10 @@ export function NameField({
   const t = useText(medications);
   const said = useText(scan);
   const [name, setName] = useState(defaultValue);
-  const { suggested } = useDrugNames();
+  const { suggestedFor } = useDrugNames();
   const suggest = useCallback(
-    (typed: string) => medicationNameSuggestions(typed, names, { names: suggested }),
-    [names, suggested],
+    (typed: string) => medicationNameSuggestions(typed, names, { ...suggestedFor(type), type }),
+    [names, suggestedFor, type],
   );
   const warn = useAllergyWarning();
   const warning = useMemo(() => warn(name, ingredientNames) ?? undefined, [warn, name, ingredientNames]);

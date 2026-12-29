@@ -19,6 +19,7 @@ export {
 } from "./enough";
 export {
   type DrugNames,
+  type PanelType,
   drugNames,
   genericOfDrug,
   isOtherForm,
@@ -75,6 +76,7 @@ export {
   cutEnds,
   cutParts,
   FILL_FIRST,
+  isNumber,
   type KnowsWord,
   level,
   type ScanBarcode,
