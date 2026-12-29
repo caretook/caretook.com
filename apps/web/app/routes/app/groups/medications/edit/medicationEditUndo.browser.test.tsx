@@ -130,6 +130,34 @@ describe("a medication's edit Undo of its ingredients", () => {
   });
 });
 
+describe("a medication's edit of its dose alone", () => {
+  test("leaves its ingredients as they were stored, two that differ only in case too", async () => {
+    const lines = [
+      { name: "zinc", strength: "9 mg" },
+      { name: "Zinc", strength: "2 mg" },
+    ];
+    const multi = fx.medication({ name: "Daily Multi", ingredients: { per: "1 tablet", lines } });
+    const device = await renderWithDevice({
+      route: MEDICATION_ROUTES,
+      url: `${LIST}/${multi.id}/edit`,
+      role: "caretaker",
+      fixtures: [world(), multi],
+    });
+    const stored = async () =>
+      (
+        await device.query<{ dose: string; ingredients: string }>(
+          "SELECT dose, ingredients FROM medication WHERE id = ?",
+          [multi.id],
+        )
+      )[0];
+    const before = await stored();
+    await userEvent.fill(await found(() => field("dose")), "2 tablets");
+    await userEvent.click(submit());
+    await expect.poll(SHEET).toBeNull();
+    await expect.poll(stored).toEqual({ dose: "2 tablets", ingredients: before?.ingredients });
+  });
+});
+
 describe("a medication's edit Undo of two saves, a strength then an ingredient", () => {
   test("goes back to the strength before the first", async () => {
     const device = await openMedication();

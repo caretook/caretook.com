@@ -107,6 +107,20 @@ describe("withStoredNames", () => {
     ]);
     expect(withStoredNames(changed, null)).toEqual(changed);
   });
+
+  it("keeps each of two lines that differ only in case as its own, with one of them gone too", () => {
+    const zinc = { name: "zinc", strength: "9 mg" };
+    const Zinc = { name: "Zinc", strength: "2 mg" };
+    for (const lines of [[zinc, Zinc], [Zinc, zinc], [zinc], [Zinc], [zinc, { ...Zinc, strength: "9 mg" }]])
+      expect(
+        withStoredNames(
+          { lines: draftOf({ lines }).lines.map(({ name, strength }) => ({ name, strength })) },
+          {
+            lines: lines.length > 1 ? lines : [zinc, Zinc],
+          },
+        ).lines,
+      ).toEqual(lines);
+  });
 });
 
 describe("adding and removing lines", () => {

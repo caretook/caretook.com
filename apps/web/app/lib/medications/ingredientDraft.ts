@@ -40,21 +40,23 @@ export const draftOf = (
 
 /**
  * The posted lines with each name left as it was stored where only its shown case differs (`shownLine`): a save that
- * doesn't touch an ingredient never rewrites it.
+ * doesn't touch an ingredient never rewrites it. Each stored line answers for one posted line, the one with its
+ * strength first, so "zinc" and "Zinc" in one medication each stay as they are.
  */
 export const withStoredNames = (
   posted: MedicationIngredients,
   stored: MedicationIngredients | null | undefined,
 ): MedicationIngredients => {
-  const names = new Map(
-    stored?.lines.flatMap(({ name }) => (name ? [[shownIngredientName(name), name] as const] : [])),
-  );
+  const left = [...(stored?.lines ?? [])];
   return {
     ...posted,
-    lines: posted.lines.map((line) => ({
-      ...line,
-      ...(line.name && { name: names.get(line.name) ?? line.name }),
-    })),
+    lines: posted.lines.map((line) => {
+      const same = left.filter(({ name }) => name && shownIngredientName(name) === line.name);
+      const own = same.find(({ strength }) => (strength ?? "") === (line.strength ?? "")) ?? same[0];
+      if (!own) return line;
+      left.splice(left.indexOf(own), 1);
+      return { ...line, name: own.name };
+    }),
   };
 };
 
