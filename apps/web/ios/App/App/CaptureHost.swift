@@ -141,20 +141,49 @@ class CaptureHostController: UIViewController {
     }
 
     #if DEBUG
-    private let weighed = UILabel()
+    private lazy var weighed: UILabel = {
+        let line = UILabel()
+        line.font = .monospacedSystemFont(ofSize: 12, weight: .regular)
+        line.textColor = .white
+        line.backgroundColor = .black
+        line.textAlignment = .center
+        line.numberOfLines = 2
+        line.isUserInteractionEnabled = true
+        line.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(forgetLight)))
+        return line
+    }()
+    private var weighedSaid = ""
+    /// Where the page keeps the person's choice (lib/scan/scanLight.ts).
+    private static let lightKey = "caretook:scan-light"
 
     /// How bright the scan's camera found it, over the page until the scan ends: to settle `darkBelow` on a phone
-    /// (B-4658). In a debug build alone, never in a release; on the screen only, kept and logged nowhere.
+    /// (B-4658), whether the light was chosen or not. In a debug build alone, never in a release; on the screen only,
+    /// kept and logged nowhere.
     func showWeighed(_ seen: Float?, darkBelow: Float, on: Bool) {
-        let said = seen.map { String(format: "%.1f", $0) } ?? "can't say"
-        weighed.text = " brightness \(said), dark below \(darkBelow): light \(on ? "on" : "off") "
-        weighed.font = .monospacedSystemFont(ofSize: 12, weight: .regular)
-        weighed.textColor = .white
-        weighed.backgroundColor = .black
-        weighed.isUserInteractionEnabled = false
-        weighed.sizeToFit()
-        weighed.center = CGPoint(x: view.bounds.midX, y: view.safeAreaInsets.top + 80)
+        weighedSaid = "brightness \(seen.map { String(format: "%.1f", $0) } ?? "can't say"), dark below \(darkBelow)"
+        drawWeighed("by itself: \(on ? "on" : "off")")
+        weighed.frame = CGRect(x: 0, y: 0, width: min(view.bounds.width - 16, 320), height: 44)
+        weighed.center = CGPoint(x: view.bounds.midX, y: view.safeAreaInsets.top + 90)
         view.addSubview(weighed)
+        showLightChoice()
+    }
+
+    /// The line says the choice the page keeps, where there is one: at a scan's start, and as the light is tapped.
+    func showLightChoice() {
+        web.webView?.evaluateJavaScript("localStorage.getItem('\(Self.lightKey)')") { [weak self] kept, _ in
+            guard let kept = kept as? String else { return }
+            self?.drawWeighed("your choice: \(kept), tap to forget")
+        }
+    }
+
+    private func drawWeighed(_ light: String) {
+        weighed.text = "\(weighedSaid)\n\(light)"
+    }
+
+    @objc private func forgetLight() {
+        web.webView?.evaluateJavaScript("localStorage.removeItem('\(Self.lightKey)')") { [weak self] _, failed in
+            self?.drawWeighed(failed == nil ? "no choice kept: open the scan again" : "not forgotten")
+        }
     }
     #endif
 

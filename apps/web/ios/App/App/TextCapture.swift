@@ -73,7 +73,7 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
     @MainActor private var onlyIfDark = false
     /// Darker than this is dark, in `brightness`: a lit room is about 5 to 8, one lamp 3 to 4. A guess until it is
     /// tried on a phone (B-4658); a debug build shows what it was compared with (`CaptureHostController.showWeighed`).
-    private static let darkBelow: Float = 4
+    static let darkBelow: Float = 4
     private static let lightQueue = DispatchQueue(label: "com.caretook.light")
 
     /// The phone's own light, on or off, beside the scan: nothing here stops or starts the scanner. Answers whether
@@ -81,6 +81,9 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
     @objc func light(_ call: CAPPluginCall) {
         let on = call.getBool("on") == true
         Task { @MainActor in
+            #if DEBUG
+            self.host?.showLightChoice()
+            #endif
             guard on else {
                 self.lightOut()
                 return call.resolve(["on": false])
@@ -118,14 +121,8 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
     /// may still drop it, so it looks once more.
     @MainActor private func relight(_ scanner: DataScannerViewController) {
         guard wantsLight || onlyIfDark else { return }
-        let heard = said
         Task { @MainActor in
-            try? await Task.sleep(for: .milliseconds(400))
-            for _ in 0..<11 where said == heard { try? await Task.sleep(for: .milliseconds(100)) }
-            // Half a second at most for the camera to settle on how bright it is.
-            for _ in 0..<5 where onlyIfDark && Self.ownCamera(of: scanner)?.isAdjustingExposure == true {
-                try? await Task.sleep(for: .milliseconds(100))
-            }
+            await underWay(scanner)
             guard wantsLight || onlyIfDark, lit == nil, !shooting, self.scanner === scanner else { return }
             guard scanner.isScanning else { return lightOut() }
             weigh(scanner)
@@ -138,10 +135,26 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
         }
     }
 
+    /// The scanner's first word, or 1.5 seconds, and where the light is to be weighed, half a second more at most for
+    /// the camera to settle on how bright it is.
+    @MainActor private func underWay(_ scanner: DataScannerViewController) async {
+        let heard = said
+        try? await Task.sleep(for: .milliseconds(400))
+        for _ in 0..<11 where said == heard { try? await Task.sleep(for: .milliseconds(100)) }
+        for _ in 0..<5 where onlyIfDark && Self.ownCamera(of: scanner)?.isAdjustingExposure == true {
+            try? await Task.sleep(for: .milliseconds(100))
+        }
+    }
+
     /// Settles a light nobody chose, by how dark the scanner's camera finds it: wanted where it is dark, or where the
     /// camera can't say. Not wanted, the page is told it is off.
     @MainActor private func weigh(_ scanner: DataScannerViewController) {
-        guard onlyIfDark else { return }
+        guard onlyIfDark else {
+            #if DEBUG
+            showChosen(scanner)
+            #endif
+            return
+        }
         onlyIfDark = false
         let seen = Self.ownCamera(of: scanner).flatMap(Self.brightness)
         wantsLight = seen.map { $0 < Self.darkBelow } ?? true
@@ -150,6 +163,15 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
         #endif
         if !wantsLight { notifyListeners("light", data: ["on": false]) }
     }
+
+    #if DEBUG
+    /// The reading of a scan whose light was chosen, on or off, which it settles nothing for. None with the light on.
+    @MainActor private func showChosen(_ scanner: DataScannerViewController) {
+        guard lit == nil, self.scanner === scanner else { return }
+        let seen = Self.ownCamera(of: scanner).flatMap(Self.brightness)
+        host?.showWeighed(seen, darkBelow: Self.darkBelow, on: wantsLight)
+    }
+    #endif
 
     /// How bright what the camera sees is, from how it exposes it: the exposure value at ISO 100, where one less is
     /// half the light. What it says it is still short of (in the dark, at its limits) or over is counted in. Nil when
@@ -275,6 +297,14 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
             self.wantsLight = light && !ifDark
             self.onlyIfDark = light && ifDark
             self.relight(scanner)
+            #if DEBUG
+            if !light {
+                Task { @MainActor in
+                    await self.underWay(scanner)
+                    self.showChosen(scanner)
+                }
+            }
+            #endif
             // For a recording's header: nothing of what is read.
             var reader = Self.phone()
             reader["level"] = quality == .fast ? "fast" : "accurate"
