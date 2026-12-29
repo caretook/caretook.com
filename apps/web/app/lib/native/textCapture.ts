@@ -123,16 +123,17 @@ export async function setLight(on: boolean): Promise<boolean> {
 /**
  * Settles the phone's light before a scan begins, and answers once it is, with whether it is on: a first word is
  * waited for, 1.5 seconds at most, and "ifDark" turns it on only where the phone finds it dark. One that is on
- * stays on. It always answers: with no light to be had the scan begins without it.
+ * stays on. It always answers: with no light to be had the scan begins without it. After the answer to one that
+ * was wanted the phone says again what is in view (`onText`). `null`: this app has no such call, and says nothing.
  */
-export async function settleLight(light: CaptureLight): Promise<boolean> {
-  if (!isNativeApp()) return false;
+export async function settleLight(light: CaptureLight): Promise<boolean | null> {
+  if (!isNativeApp()) return null;
   try {
     const { TextCapture } = await loadCapture();
     return (await TextCapture.settle({ light: light !== false, ifDark: light === "ifDark" })).on;
   } catch (error) {
     console.warn("The phone's light wasn't settled", errorKind(error));
-    return false;
+    return null;
   }
 }
 

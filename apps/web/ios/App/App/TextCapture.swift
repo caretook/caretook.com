@@ -74,6 +74,8 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
     @MainActor private var onlyIfDark = false
     /// When the light last came on: the camera takes a moment to expose for it (`settle`).
     @MainActor private var litSince: ContinuousClock.Instant?
+    /// How many asks for the light still wait for the camera's answer: until then `lit` is only a hope.
+    @MainActor private var shining = 0
     /// The light was wanted as the scan came to rest, which put it out: "Keep scanning" brings it back.
     @MainActor private var wantedAtRest = false
     /// Rises with each `settle`: the last one asked is the one that waits.
@@ -128,23 +130,30 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
                 self.onlyIfDark = ifDark
             }
             let last = ContinuousClock.now + .seconds(6)
-            while self.wantsLight || self.onlyIfDark, self.lit == nil, mine == self.settles, scan == self.turn,
-                ContinuousClock.now < last {
-                // Its camera is taken for a photo, or changes hands: the next one is asked.
-                guard !self.shooting, let scanner = self.scanner, scanner.isScanning else {
+            while self.shining > 0 || ((self.wantsLight || self.onlyIfDark) && self.lit == nil),
+                mine == self.settles, scan == self.turn, ContinuousClock.now < last {
+                // A tap's ask is on its way. Or its camera is taken for a photo, or changes hands: the next one is asked.
+                guard self.shining == 0, !self.shooting, let scanner = self.scanner, scanner.isScanning else {
                     try? await Task.sleep(for: .milliseconds(100))
                     continue
                 }
                 await self.bring(scanner)
             }
             // What is read is the lit picture, once the camera has exposed for it.
+            let heard = self.said
+            let fresh = self.litSince.map { ContinuousClock.now - $0 < .milliseconds(600) } ?? false
             while self.lit != nil, scan == self.turn, let since = self.litSince {
                 let on = ContinuousClock.now - since
                 let adjusting = self.scanner.flatMap(Self.ownCamera(of:))?.isAdjustingExposure == true
                 if on >= .milliseconds(600) || (on >= .milliseconds(200) && !adjusting) { break }
                 try? await Task.sleep(for: .milliseconds(50))
             }
+            for _ in 0..<8 where fresh && self.lit != nil && self.said == heard && scan == self.turn {
+                try? await Task.sleep(for: .milliseconds(50))
+            }
             call.resolve(["on": self.lit != nil])
+            // The page dropped what it was told before this: what is in view now is said again, after the answer.
+            if light, mine == self.settles, scan == self.turn { self.send() }
         }
     }
 
@@ -156,6 +165,8 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
         }
         // Before it is waited for: a stop that comes meanwhile puts it out after it.
         lit = camera
+        shining += 1
+        defer { shining -= 1 }
         let went = await Self.within(.seconds(2), else: false) { await Self.torch(camera, on: true) }
         guard lit === camera else { return false }
         if went { litSince = .now } else { lightOut() }
@@ -189,10 +200,13 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
     /// The scanner's first word, or 1.5 seconds, and where the light is to be weighed, half a second more at most for
     /// the camera to settle on how bright it is. With words in view already there is none to wait for.
     @MainActor private func underWay(_ scanner: DataScannerViewController) async {
-        if current.isEmpty {
-            let heard = said
+        // A barcode is no word.
+        let worded: @MainActor () -> Bool = {
+            self.current.contains { if case .text = $0 { true } else { false } }
+        }
+        if !worded() {
             try? await Task.sleep(for: .milliseconds(400))
-            for _ in 0..<11 where said == heard { try? await Task.sleep(for: .milliseconds(100)) }
+            for _ in 0..<11 where !worded() { try? await Task.sleep(for: .milliseconds(100)) }
         }
         for _ in 0..<5 where onlyIfDark && Self.ownCamera(of: scanner)?.isAdjustingExposure == true {
             try? await Task.sleep(for: .milliseconds(100))

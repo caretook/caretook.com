@@ -376,7 +376,7 @@ describe("the camera", () => {
     await expect.poll(() => ticked().length).toBe(10);
     // Once the scan is over: while it runs the picture is big, and they scroll under it.
     await expect.poll(() => document.querySelector("[data-scan-size=small]")).not.toBeNull();
-    const list = document.querySelector("[data-scan-fields]")!.parentElement!;
+    const list = document.querySelector("[data-scan-fields]")!.closest<HTMLElement>(".overflow-y-auto")!;
     await expect.poll(() => list.clientHeight).toBeGreaterThanOrEqual(list.scrollHeight);
     expect(list.scrollHeight).toBeLessThanOrEqual(list.clientHeight);
     const camera = document.querySelector("[data-scan-size]")!;
@@ -655,7 +655,11 @@ describe("the cue to turn it on", () => {
     await expect.poll(() => [capture.starts, capture.running]).toEqual([2, true]);
     capture.show(NUMBER_ONLY);
     await expect.poll(() => ticked().length).toBe(1);
-    expect([capture.light, lightOn(), localStorage.length]).toEqual([false, false, 0]);
+    expect([capture.light, lightOn(), localStorage.getItem("caretook:scan-light")]).toEqual([
+      false,
+      false,
+      null,
+    ]);
   });
 
   test("tapped on in mid-scan it starts the scan over; the same light back by itself clears nothing", async () => {
@@ -675,14 +679,34 @@ describe("the cue to turn it on", () => {
     capture.relight();
     await expect.poll(lightOn).toBe(true);
     await expect(vi.waitUntil(() => !ticked().length, { timeout: 600 })).rejects.toThrow();
+    // The phone locked and back: a new start of the camera, and the tap still holds, however bright it is.
+    capture.leave();
+    capture.back();
+    await expect.poll(() => [capture.starts, capture.light, lightOn()]).toEqual([2, true, true]);
+  });
+
+  test("what was seen before the light is dropped: only what the lit camera says is read", async () => {
+    const settle = holdLight();
+    await open("ios", NEEDS);
+    await expect.poll(() => capture.running).toBe(true);
+    capture.show(LABEL);
+    capture.show();
+    settle();
+    await expect.poll(lightOn).toBe(true);
+    await expect(vi.waitUntil(() => ticked().length, { timeout: 800 })).rejects.toThrow();
+    capture.show(LABEL);
+    await expect.poll(() => ticked().length).toBe(2);
   });
 
   // The user, 2026-12-29: "picture stays big until "done" or "read all i can read" and then shrinks smoothly".
-  test.each([{ on: "Keep scanning" }, { on: "Start over" }])(
-    "the picture is big for the whole scan, small once it is over and big again on $on, the camera never moved",
-    async ({ on }) => {
-      await page.viewport(375, 812);
-      await open("ios", NEEDS);
+  test.each([
+    { on: "Keep scanning", high: 812 },
+    { on: "Start over", high: 667 },
+  ])(
+    "the picture is big for the whole scan, small once it is over and big again on $on, the camera never moved ($high)",
+    async ({ on, high }) => {
+      await page.viewport(375, high);
+      await open("ios", NEEDS, [labelReader(NEEDS), rowsReader]);
       const tall = () =>
         Math.round(document.querySelector("[data-scan-size]")?.getBoundingClientRect().height ?? 0);
       await expect.poll(() => capture.running).toBe(true);
@@ -731,6 +755,8 @@ describe("the cue to turn it on", () => {
       button("Keep scanning").element().parentElement,
     );
 
+    // Gone meanwhile: what the page was last told is no longer in view.
+    capture.show();
     await button("Start over").click();
     await expect.poll(() => capture.held).toBe(false);
     // The thing the picture was held over may be gone: nothing of it is read again unless the camera says it.

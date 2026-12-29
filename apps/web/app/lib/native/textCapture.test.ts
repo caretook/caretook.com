@@ -100,7 +100,7 @@ describe("text capture", () => {
     }
     const said = vi.spyOn(console, "warn").mockImplementation(() => {});
     plugin.settle.mockRejectedValueOnce(new Error("not implemented"));
-    expect(await capture.settleLight("ifDark")).toBe(false);
+    expect(await capture.settleLight("ifDark")).toBeNull();
     said.mockRestore();
   });
 

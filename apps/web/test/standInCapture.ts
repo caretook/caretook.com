@@ -91,8 +91,9 @@ export const capture = {
     capture.still = { ...textOf(), pages: 1, pagesRead: 1 };
   },
   /** Puts a label, a barcode or both in front of the camera. */
-  show: (label?: Shown, ...barcodes: ScanBarcode[]) =>
-    capture.running && tell("text", textOf(label, ...barcodes)),
+  show: (label?: Shown, ...barcodes: ScanBarcode[]) => {
+    if (capture.running) tell("text", (inView = textOf(label, ...barcodes)));
+  },
   /**
    * A label held and turned a little: one row by its edge goes and comes back, call after call, so each is another
    * look at it (a scan counts its looks, and one held still is one). `at` is the call's number.
@@ -152,6 +153,8 @@ export const onPhone = (platform: "ios" | "android" = "ios") => {
   });
 };
 
+/** What the running camera last saw. */
+let inView: ScanText | null = null;
 /** The light was on as the scan came to rest. */
 let wantedAtRest = false;
 const PLUGIN = {
@@ -159,6 +162,7 @@ const PLUGIN = {
   start: ({ window }: { window: ScanBox }) => {
     capture.starts++;
     capture.windows.push(window);
+    inView = null;
     if (capture.refuses) return Promise.resolve({ failed: capture.refuses });
     capture.running = true;
     return Promise.resolve({ ok: true });
@@ -178,6 +182,8 @@ const PLUGIN = {
     await capture.settleWait;
     if (light && !capture.light && capture.running && capture.lights)
       tell("light", { on: (capture.light = !ifDark || capture.dark) });
+    // What is in view is said again once it has answered.
+    if (light) setTimeout(() => capture.running && !capture.held && inView && tell("text", inView));
     return { on: capture.light };
   },
   hold: () => {

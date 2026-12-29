@@ -48,9 +48,11 @@ export const STILL_PIXELS = 9_000_000;
  * fields scroll under it.
  */
 const BIG = "h-[clamp(min(17rem,48dvh),100dvh-25.5rem-env(safe-area-inset-bottom),55dvh)]";
-/** Once the scan is over: ten read fields fit under it, with the fold line's row where one scan follows another. */
+/**
+ * Once the scan is over: ten read fields fit under it, with the fold line's row where one scan follows another. The
+ * outline is gone by then, so on a short phone it needs no more than its words and the ways on.
+ */
 const SMALL = {
-  sorts: "h-[clamp(min(17rem,48dvh),100dvh-29.5rem-env(safe-area-inset-bottom),50dvh)]",
   another: "h-[clamp(10rem,100dvh-29.5rem-env(safe-area-inset-bottom),50dvh)]",
   one: "h-[clamp(12.5rem,100dvh-26.5rem-env(safe-area-inset-bottom),50dvh)]",
 } as const;
@@ -402,8 +404,7 @@ function Screen<Kind extends string>({
     );
   // Where the camera may see a label or a page (`scan.kind` is told), nothing says which until one is known, and
   // no field shows before there is a label to read them from.
-  const sorting = scan.kind !== undefined;
-  const sorts = live && sorting;
+  const sorts = live && scan.kind !== undefined;
   /** Devices' photos wait for their check. */
   const devicesTaken = !!device && device.count > 0;
   // Something of a label is read and shows: where the scan sorts, only once it has named it a label. A page's photo is kept already: nothing of it is in hand. Nor is
@@ -805,7 +806,7 @@ function Screen<Kind extends string>({
         {hasCamera && (
           <div
             data-scan-size={scan.over ? "small" : "big"}
-            className={`relative flex shrink-0 flex-col justify-end motion-safe:transition-[height] motion-safe:duration-(--motion) motion-safe:ease-(--motion-ease) landscape:h-full landscape:w-1/2 ${scan.over ? SMALL[sorting ? "sorts" : another ? "another" : "one"] : BIG} ${running ? "" : "bg-neutral"}`}
+            className={`relative flex shrink-0 flex-col justify-end motion-safe:transition-[height] motion-safe:duration-(--motion) motion-safe:ease-(--motion-ease) landscape:h-full landscape:w-1/2 ${scan.over ? SMALL[another || scan.kind !== undefined ? "another" : "one"] : BIG} ${running ? "" : "bg-neutral"}`}
           >
             {/* Where the phone shows its camera: always the big place, so its picture never stretches or starts again
                 as the size changes. The lower part, which nothing shows through, slides over it. */}

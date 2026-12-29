@@ -201,9 +201,11 @@ export function useScan<Kind extends string>({
     onSaw?.({ saw: "light", wanted });
     const mine = ++settles.current;
     unlit.current = wanted !== false;
-    void settleLight(wanted).then(() => {
+    void settleLight(wanted).then((on) => {
       if (mine !== settles.current || !unlit.current) return;
       unlit.current = false;
+      // What was seen before the light counts for nothing: the phone says what is in view again, right after this.
+      if (on !== null) view.current = null;
       setSettled(mine);
     });
     return unlit.current;
