@@ -28,44 +28,35 @@ const storedPortion = (stored: NutritionDetails | undefined) =>
 /**
  * A food's or drink's calories, in the user's unit, and a food's portion,
  * which they follow (`nextCalories`). One state for both, so switching Food
- * and Drink keeps what was typed; a drink's number follows no portion.
+ * and Drink (`item`) keeps what was typed; a drink's number follows no portion.
  */
-export function useCalories(stored: NutritionDetails | undefined, units: UnitChoices) {
-  type State = { calories: EatenCalories; drink: boolean; amount: AmountShown };
-  const [{ calories, amount }, setState] = useState<State>(() => ({
-    calories: startCalories(storedPortion(stored), stored?.energy ?? null),
-    drink: stored?.item === "drink",
-    amount: put("energy", stored?.energy, units),
-  }));
-  const kcalOf = ({ calories, drink }: Pick<State, "calories" | "drink">) =>
-    drink ? drinkCalories(calories) : calories.kcal;
-  // A number that stays the same keeps the text as it was typed.
-  const change = (to: (now: State) => Pick<State, "calories" | "drink">) =>
-    setState((now) => {
-      const next = to(now);
-      const kcal = kcalOf(next);
-      return { ...next, amount: kcal === kcalOf(now) ? now.amount : put("energy", kcal, units) };
-    });
+export function useCalories(
+  stored: NutritionDetails | undefined,
+  item: NutritionDetails["item"],
+  units: UnitChoices,
+) {
+  const kcalOf = (calories: EatenCalories) => (item === "drink" ? drinkCalories(calories) : calories.kcal);
+  // `box`: the text last typed (or stored), with the number it stands for.
+  const [{ calories, box }, setState] = useState(() => {
+    const calories = startCalories(storedPortion(stored), stored?.energy ?? null);
+    return { calories, box: { ...put("energy", stored?.energy, units), kcal: kcalOf(calories) } };
+  });
+  // The text stands while its number does; any other number is put there by the form.
+  const kcal = kcalOf(calories);
+  const amount: AmountShown = kcal === box.kcal ? box : put("energy", kcal, units);
   const send = (event: CaloriesEvent) =>
-    change(({ calories, drink }) => ({ calories: nextCalories(calories, event), drink }));
+    setState((now) => ({ ...now, calories: nextCalories(now.calories, event) }));
   return {
     portion: calories.portion,
     amount,
-    pickItem: (item: NutritionDetails["item"]) =>
-      change(({ calories }) => ({ calories, drink: item === "drink" })),
     pickPortion: (portion: Portion) => send({ type: "portion", portion }),
     suggest: (suggestion: Extract<CaloriesEvent, { type: "suggestion" }>["suggestion"]) =>
       send({ type: "suggestion", suggestion }),
-    type: (text: string) =>
-      setState((now) => ({
-        ...now,
-        calories: nextCalories(now.calories, {
-          type: "typed",
-          drink: now.drink,
-          kcal: amountFromInput("energy", text, now.amount.put, units),
-        }),
-        amount: { ...now.amount, text },
-      })),
+    type: (text: string) => {
+      const typed = amountFromInput("energy", text, amount.put, units);
+      const next = nextCalories(calories, { type: "typed", drink: item === "drink", kcal: typed });
+      setState({ calories: next, box: { text, put: amount.put, kcal: kcalOf(next) } });
+    },
   };
 }
 

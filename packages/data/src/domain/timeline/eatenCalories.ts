@@ -79,7 +79,8 @@ const numberTyped = (
   // 0 is what None means, so an earlier figure is kept for the next portion.
   if (!drink && kcal === 0 && portion === "none" && figure && figure.portion !== "none")
     return show(portion, { ...figure, suggested: false });
-  return show(portion, { kcal, portion, suggested: false });
+  // Nor is a drink's number given at the None picked while it was a food.
+  return show(portion, { kcal, portion: drink && portion === "none" ? null : portion, suggested: false });
 };
 
 /** The state after something happened in the form. */

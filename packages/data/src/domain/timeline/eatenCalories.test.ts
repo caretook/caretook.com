@@ -194,7 +194,10 @@ describe("a drink's numbers follow no portion", () => {
 
   it("a 0 typed for one is its number, with None picked before", () => {
     const none = nextCalories(startCalories("half", 80), at("none"));
-    expect(drinkCalories(nextCalories(none, { type: "typed", kcal: 0, drink: true }))).toBe(0);
+    const zero = nextCalories(none, { type: "typed", kcal: 0, drink: true });
+    expect(drinkCalories(zero)).toBe(0);
+    // Taken for a food again, the None before it says nothing about it.
+    expect(drinkCalories(nextCalories(zero, at("half")))).toBe(0);
   });
 });
 

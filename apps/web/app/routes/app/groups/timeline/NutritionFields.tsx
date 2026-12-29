@@ -58,7 +58,7 @@ export function NutritionFields({
   const words = useWords();
   const [item, setItem] = useState<Item>(stored?.item ?? "food");
   const drink = stored?.item === "drink" ? stored : undefined;
-  const calories = useCalories(stored, units);
+  const calories = useCalories(stored, item, units);
   const others = useOtherTotals(stored, item);
   const volume = useDrinkAmount(drink?.volume, units);
   const { id: groupId } = useGroup();
@@ -85,7 +85,6 @@ export function NutritionFields({
         value={item}
         onChange={(picked) => {
           setItem(picked);
-          calories.pickItem(picked);
           if (typed !== null) suggestFor(picked, typed);
         }}
         error={issueForIn(words, issues, "details.item")}
