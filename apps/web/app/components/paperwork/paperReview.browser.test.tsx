@@ -350,6 +350,7 @@ describe("a paper's check", () => {
     await typeDay("paper-day", "2026-12-20");
     // Then Save writes the ticked rows and the paper, and goes to its page; nothing unticked is changed.
     await save();
+    await expect.poll(async () => (await papers(device)).length).toBe(1);
     const [paper] = await papers(device);
     await expect.poll(() => device.location()).toBe(appUrls.entry(TEST_GROUP.id, paper!.id));
     const now = await medications(device);
@@ -482,8 +483,6 @@ describe("a paper's check", () => {
     const device = await open("caretaker", [day, night]);
     await pick("pdf", [pdf()]);
     const which = await found(() => asked("which"));
-    // Unanswered, it is left out, and the foot says so.
-    await found(() => document.querySelector("[data-scan-left-out]"));
     expect(
       [...which.querySelectorAll<HTMLElement>("[data-scan-answer]")]
         .map((one) => one.dataset.scanAnswer)
@@ -502,6 +501,23 @@ describe("a paper's check", () => {
     const now = await medications(device);
     expect(now.find(({ id }) => id === night.id)?.strength).toBe("500 mg");
     expect(now.find(({ id }) => id === day.id)?.strength).toBe("325 mg");
+  });
+
+  test("a pick that makes the row a change never ticks it: the row says what it would change, and Save leaves it", async () => {
+    const pill = (directions: string) =>
+      fx.medication({ name: "Acetaminophen", strength: "325 mg", directions });
+    const [day, night] = [pill("1 in the morning"), pill("1 at night")];
+    const device = await open("caretaker", [day, night]);
+    await pick("pdf", [pdf()]);
+    // Unanswered, it is left out, and the foot says so.
+    await found(() => document.querySelector("[data-scan-left-out]"));
+    await answer("which", night.id);
+    await answer("strength", "500 mg");
+    const picked = await row("Acetaminophen");
+    expect(picked.dataset.scanRow).toBe("unticked");
+    expect(picked.querySelector("[data-scan-note]")?.textContent).toContain("500 mg");
+    await save();
+    expect((await medications(device)).find(({ id }) => id === night.id)?.strength).toBe("325 mg");
   });
 
   test("a name typed into one the group has closes unticked, with old and new said", async () => {

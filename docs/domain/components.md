@@ -47,12 +47,12 @@
   - **Lint** bans call timeouts, sleeps and `!`; disable per line `-- <reason>`.
   - A centred `Sheet` grows ~40 ms late: fit it (`test/sheet.ts`) first.
   - A closed `<dialog>` leaves `getByRole` (assert `dialog.open`; poll `dialog[open]` after a `ConfirmDialog`). So does a menu popover: find sheets by name.
-  - Click a row's text `{ force: true }` (a link covers it); `hover` needs a locator. Await renamed buttons.
+  - Click a row's text `{ force: true }` (a link covers it); `hover` needs a locator. Await a renamed one.
   - `preventScrollReset`: only `keepsScroll` (`lib/app-shell`).
   - Set a caret by `setSelectionRange`/Selection: `{Home}`/`{End}` scroll on macOS.
   - A `DeviceRoute` on its parent's path takes an `id`.
-  - Encode by `test/encoded.ts`: `toBlob` idles ~1 s.
-  - `onPhone()`: mock `capacitor-secure-storage-plugin`, else 3 s a page.
+  - Encode by `test/encoded.ts`: `toBlob` idles 1 s.
+  - `onPhone()`: mock the keychain (`test/emptyKeychain.ts`), else 3 s a page.
   - Pointer stays: `unhover` first.
   - Clipped sr-only: `relative`.
   - A patched `fetch` can answer in the next test.

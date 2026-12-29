@@ -13,13 +13,7 @@ const phone = vi.hoisted(() => ({
   watchers: new Set<() => void>(),
 }));
 vi.mock("@capacitor/core", () => import("../../../../../test/standInCapture"));
-// A phone's keychain with nothing in it: Capacitor's stand-in answers none, and each page would wait 3 s for it.
-vi.mock("capacitor-secure-storage-plugin", () => ({
-  SecureStoragePlugin: {
-    get: () => Promise.reject(new Error("Item with given key does not exist")),
-    keys: () => Promise.resolve({ value: [] }),
-  },
-}));
+vi.mock("capacitor-secure-storage-plugin", () => import("../../../../../test/emptyKeychain"));
 vi.mock("~/lib/scan/displayRead", async (original) => {
   const { useSyncExternalStore } = await import("react");
   const watch = (watcher: () => void) => {
