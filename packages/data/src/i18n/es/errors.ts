@@ -437,6 +437,7 @@ export default {
       stopReason: "Elige por qué se suspendió",
       choosePrescriber: "Elige un profesional clínico o un consultorio de este grupo de cuidado",
       choosePharmacy: "Elige una farmacia de este grupo de cuidado",
+      moreThanZero: "Escribe más de 0",
       atLeastMinute: "Debe durar al menos un minuto",
       atMostDay: "Un día como máximo",
       providerTwice: "Un contacto aparece dos veces",
