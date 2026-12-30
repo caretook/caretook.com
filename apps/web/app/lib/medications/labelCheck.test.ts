@@ -235,6 +235,21 @@ describe("a box's ingredients", () => {
     const read: ScannedMedication = { ...box, strength: null, ingredients: many, type: "supplement" };
     expect(labelRow(read, []).reading.values.strength).toBeUndefined();
     expect(offersStrength(read)).toBe(false);
+    // By the panel's rows, whatever the words around them made of its type.
+    for (const type of [null, "otc"] as const) {
+      const cropped: ScannedMedication = { ...read, type, panel: "supplement" };
+      expect(labelRow(cropped, []).reading.values.strength).toBeUndefined();
+      expect(offersStrength(cropped)).toBe(false);
+    }
+    expect(labelRow({ ...read, type: null, panel: "drug" }, []).reading.values.strength).toBeTruthy();
+  });
+
+  test("give a name of their own where the box has another, one alone too", () => {
+    const one = { lines: [{ name: "Magnesium", strength: "100 mg" }] };
+    const read: ScannedMedication = { ...box, name: "Example Calm", ingredients: one };
+    expect(isNamedByIngredients(read, "Magnesium")).toBe(true);
+    expect(isNamedByIngredients(read)).toBe(false);
+    expect(isNamedByIngredients({ ...read, name: "Magnesium" })).toBe(false);
   });
 
   test("are told apart as the name's source from a name the box printed", () => {

@@ -47,6 +47,20 @@ describe("one photo of a facts panel", () => {
     expect(reading.doubt).toContain("name");
   });
 
+  it("knows a supplement by its rows with the panel's heading out of view", () => {
+    const minerals = ["Calcium", "Chromium", "Copper", "Iodine", "Iron", "Magnesium", "Biotin", "Potassium"];
+    const more = ["Selenium", "Molybdenum", "Zinc"];
+    const { draft } = photo([
+      "Serving Size 2 capsules",
+      ...[...minerals, ...more].map((one) => `${one} 10 mg`),
+    ]);
+    expect(draft).toMatchObject({ panel: "supplement", name: "", ingredients: { per: "2 capsules" } });
+    expect(draft.ingredients?.lines).toHaveLength(11);
+    expect(draft.strength).toBeNull();
+    expect(draft.doubt ?? []).not.toContain("name");
+    expect(photo(DRUG).draft.panel).toBe("drug");
+  });
+
   it("gives a drug's, and asks about what one look alone says", () => {
     const { draft } = photo(DRUG);
     expect(draft.ingredients).toEqual({

@@ -108,7 +108,7 @@ export type ScanTarget<Key extends string = string, Draft = unknown> = {
   toDraft(
     reading: Reading<Key>,
     text?: ScanText,
-    turned?: Pick<TurnReading<Key>, "others" | "from" | "othersFrom" | "ingredients" | "nameless">,
+    turned?: Pick<TurnReading<Key>, "others" | "from" | "othersFrom" | "ingredients" | "panel" | "nameless">,
   ): Draft;
 };
 

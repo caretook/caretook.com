@@ -32,6 +32,8 @@ export type ScannedMedication = {
   strength: string | null;
   /** A box's ingredients from its facts panel, a line each: they are saved in place of `strength`, which says them as one. */
   ingredients?: MedicationIngredients;
+  /** The kind of facts panel those stand in, as its rows say: `type` is a guess from words that may be out of view. */
+  panel?: TurnPart["kind"];
   form: MedicationForm | null;
   directions: string | null;
   /** What it is taken for: only a list says it. */
@@ -409,7 +411,9 @@ export function medicationTarget({
       // Not from what a model found: a part left out ("for 5 days") would change it.
       const proposed =
         directions && !found?.includes("directions") ? proposedSchedule(directions, passes, now()) : null;
-      const doubts = (doubt ?? []).filter((key) => values[key] !== undefined);
+      const doubts = (doubt ?? []).filter(
+        (key) => values[key] !== undefined && !(key === "name" && turned?.nameless),
+      );
       const typeSaid =
         !!values.type &&
         !!text &&
@@ -419,6 +423,7 @@ export function medicationTarget({
         nameRead: !name && nameRead ? { text: nameRead, nearest: nearestNames(nameRead) } : null,
         strength: values.strength ?? null,
         ...(turned?.ingredients && { ingredients: turned.ingredients }),
+        ...(turned?.panel && { panel: turned.panel }),
         form: (values.form as MedicationForm | undefined) ?? null,
         directions: directions ?? null,
         quantity: values.quantity ?? null,

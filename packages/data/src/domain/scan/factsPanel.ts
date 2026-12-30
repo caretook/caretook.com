@@ -461,6 +461,7 @@ export function joinedParts(counted: Readonly<Record<string, CountedPart>>): {
   strength: string | null;
   told: boolean;
   looks: number;
+  kind: TurnPart["kind"];
   doubt: { name: boolean; strength: boolean };
 } | null {
   const { parts, drug } = namedParts(counted);
@@ -479,6 +480,7 @@ export function joinedParts(counted: Readonly<Record<string, CountedPart>>): {
     strength: strength && strength.length <= STRENGTH_MAX ? strength : null,
     told: parts.length > 1 || parts.some(({ told }) => told),
     looks: Math.min(...parts.map(({ looks }) => looks)),
+    kind: drug ? "drug" : "supplement",
     doubt: {
       name: !drug && parts.length === 1 && more,
       strength: !drug && (parts.length > 1 || more),

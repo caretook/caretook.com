@@ -64,6 +64,7 @@ export const acceptChecked = (key: CheckField, value: string): string => {
 };
 
 const ROLES = ["prescriber", "pharmacy"] as const;
+const PANEL_TYPES = { drug: "otc", supplement: "supplement" } as const;
 
 /**
  * The strength as the check shows it: a box's ingredients' own, together as the saved medicine says them, so it is
@@ -71,9 +72,11 @@ const ROLES = ["prescriber", "pharmacy"] as const;
  * never sure as one: "30 mcg / 2 mg / 18 mg" is no question to answer, and each stands beside its name. A Drug Facts
  * box's few are one, asked where one photo alone says them.
  */
-const strengthOf = ({ name, strength, ingredients, doubt, type }: ScannedMedication) => {
+const strengthOf = ({ name, strength, ingredients, doubt, type, panel }: ScannedMedication) => {
   const several = !!ingredients && ingredients.lines.length > 1;
-  if (several && (type === "supplement" || (type !== "otc" && doubt?.includes("strength")))) return "";
+  // By the panel's own rows where it was read: a photo of its lower half has no word that says the type.
+  const kind = panel ? PANEL_TYPES[panel] : type;
+  if (several && (kind === "supplement" || (kind !== "otc" && doubt?.includes("strength")))) return "";
   const said = ingredients?.lines.every((line) => line.strength)
     ? strengthsTogether({ name, ingredients })
     : strength;
@@ -270,10 +273,13 @@ export const nameAnswers = (scanned: ScannedMedication): string[] =>
 export const strengthAnswers = (scanned: ScannedMedication): string[] =>
   uniqueAnswers("strength", [strengthOf(scanned), ...(scanned.others?.strength ?? [])]);
 
-/** Whether the name is only its ingredients', joined: nothing on the box was read as its name. */
-export const isNamedByIngredients = ({ name, ingredients }: ScannedMedication) => {
-  const lines = namedLines(ingredients);
-  if (lines.length < 2) return false;
+/**
+ * Whether a name is only its ingredients', joined: nothing on the box was read as its name. One ingredient's is the
+ * medicine's own, unless the box has another.
+ */
+export const isNamedByIngredients = (scanned: ScannedMedication, name = scanned.name) => {
+  const lines = namedLines(scanned.ingredients);
+  if (lines.length < (name === scanned.name ? 2 : 1)) return false;
   let rest = name.toLowerCase();
   for (const one of lines.map((line) => line.name.toLowerCase()).sort((a, b) => b.length - a.length))
     rest = rest.replace(one, "");

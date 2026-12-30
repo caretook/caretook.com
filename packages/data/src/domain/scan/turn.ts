@@ -485,6 +485,8 @@ export type TurnReading<Key extends string = string> = {
   othersFrom: Partial<Record<Key, Readonly<Record<string, readonly string[]>>>>;
   /** What a facts panel says is in it, a line for each. */
   ingredients?: MedicationIngredients;
+  /** The kind of panel they stand in, by its rows: its heading may be out of view. */
+  panel?: TurnPart["kind"];
   /** Its name is only those, too many to be one: shown as the scan reads on, never handed over. */
   nameless?: true;
 };
@@ -525,6 +527,7 @@ export function turnReading<Key extends string>(
       else doubt.splice(doubt.indexOf(name), 1);
   }
   const ingredients = panelIngredients(state.parts, state.servings, called || undefined);
+  const panel = ingredients && joinedParts(state.parts)?.kind;
   const lines = ingredients?.lines ?? [];
   // More ingredients than a card shows are no name: the person gives it one (the user, 2026-12-29).
   const nameless = name && !called && firstIngredients(lines).length < lines.length;
@@ -541,6 +544,7 @@ export function turnReading<Key extends string>(
     from,
     othersFrom,
     ...(ingredients && { ingredients }),
+    ...(panel && { panel }),
     ...(nameless && { nameless: true as const }),
   };
 }
