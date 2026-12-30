@@ -4,7 +4,7 @@ import type { RowPiece } from "./useRowStrips";
 import { scan as scanText } from "@caretook/data/i18n";
 import { Check } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { Button, Field, Message } from "~/components/ui";
+import { Button, Field } from "~/components/ui";
 import { useText } from "~/lib/i18n/useText";
 import { PhotoFull } from "./PhotoFull";
 import { CHANGE, LINE, TAP } from "./reviewParts";
@@ -200,9 +200,9 @@ export function StripQuestion({
   unit,
   under,
   matched,
-  heads,
   open,
-  first,
+  step,
+  held,
   disabled,
   onAnswer,
   onOpen,
@@ -223,11 +223,11 @@ export function StripQuestion({
   under?: string | null;
   /** The app found the value among the group's own: answered with no tap, it says so with a green check. */
   matched?: boolean;
-  /** It is the record's name: answered, it heads the record, with no label. */
-  heads?: boolean;
   open: boolean;
-  /** Save waits for this answer: said under the question. */
-  first?: boolean;
+  /** Which of its card's questions it is ("1 of 2"), beside it. */
+  step?: string;
+  /** What its box held when another question took its place: it opens with it again. */
+  held?: string;
   disabled?: boolean;
   /** An answer tapped, or the words typed in "Other" (none: there is no such value). */
   onAnswer: (answer: StripAnswer) => void;
@@ -254,7 +254,7 @@ export function StripQuestion({
   const line = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLInputElement>(null);
   const resting = asked.typed ? (asked.read ?? "") : null;
-  const [other, setOther] = useState<string | null>(resting);
+  const [other, setOther] = useState<string | null>(held || resting);
   const typing = other !== null;
   /** The box opened by a tap takes the focus; one that stands open from the start waits for its own tap. */
   const tapped = useRef(false);
@@ -347,9 +347,9 @@ export function StripQuestion({
               {unit && value && <span className="text-muted text-sm">{unit}</span>}
             </>
           ) : (
-            <span className={heads ? "min-w-0 grow" : `${LINE} min-w-0 grow items-start`}>
-              {!heads && <span className="text-muted text-sm wrap-anywhere">{asked.label}</span>}
-              <span className={`min-w-0 wrap-anywhere ${heads ? "font-medium" : ""}`}>
+            <span className={`${LINE} min-w-0 grow items-start`}>
+              <span className="text-muted text-sm wrap-anywhere">{asked.label}</span>
+              <span className="min-w-0 wrap-anywhere">
                 {matched && (
                   <Check
                     aria-hidden="true"
@@ -388,7 +388,7 @@ export function StripQuestion({
   const stacked = asked.answers.some((one) => one.under);
   const typed = other?.trim() ?? "";
   const cantUse = !typed && !asked.none;
-  const says = above && (refused ?? (first ? t("review.answerFirst") : typing ? asked.none : undefined));
+  const says = above && (refused ?? (typing ? asked.none : undefined));
   return (
     <section
       ref={root}
@@ -402,19 +402,26 @@ export function StripQuestion({
       data-scan-ask={name}
     >
       {title && <p className="text-muted wrap-anywhere">{title}</p>}
-      <h3 id={`scan-ask-${name}`} className="font-semibold">
-        {asked.ask}
-        {/* In a card the box is named by the question over it, and what is said of it stands there too: a phone's keys cover what is under it. */}
-        {says && (
-          <span
-            id={`scan-ask-${name}-says`}
-            role={refused || first ? "alert" : undefined}
-            className={`block text-sm font-normal ${refused || first ? "text-error-ink" : "text-muted"}`}
-          >
-            {says}
+      <div className="flex items-baseline justify-between gap-2">
+        <h3 id={`scan-ask-${name}`} className="min-w-0 font-semibold">
+          {asked.ask}
+          {/* In a card the box is named by the question over it, and what is said of it stands there too: a phone's keys cover what is under it. */}
+          {says && (
+            <span
+              id={`scan-ask-${name}-says`}
+              role={refused ? "alert" : undefined}
+              className={`block text-sm font-normal ${refused ? "text-error-ink" : "text-muted"}`}
+            >
+              {says}
+            </span>
+          )}
+        </h3>
+        {step && (
+          <span className="text-muted shrink-0 text-sm" data-scan-ask-step="">
+            {step}
           </span>
         )}
-      </h3>
+      </div>
       {asked.quoted && asked.printed && (
         <PrintedPiece ref={row} printed={asked.printed} piece={asked.piece} />
       )}
@@ -435,7 +442,6 @@ export function StripQuestion({
           </div>
         </div>
       )}
-      {first && !above && <Message tone="error">{t("review.answerFirst")}</Message>}
       {typing ? (
         // No form of its own: the check may stand inside one (the vitals form's), and forms don't nest.
         // In a card the button stands beside the box: a phone's number keys have no Enter, and cover what is under it.

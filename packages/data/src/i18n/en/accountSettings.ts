@@ -109,6 +109,10 @@ export const accountSettings = defineNamespace("accountSettings", {
     removeMessage: "It won't sign in to your account any more.",
     // After it, when it's the last one and two-factor is off.
     removeLast: "This is your only passkey. Without it, your password, if you have one, signs you in again.",
+    // The same, for Caretook staff whom nothing but a passkey signs in; and what the Passkeys and Password cards say then.
+    removeLastOnly:
+      "This is your only passkey. Without it, your password or an emailed link or code signs you in again.",
+    onlyPasskey: "Only a passkey signs you in.",
     // One line on what signs the account in: with a passkey, and with one and two-factor on. With none yet: auth.ts's passkeyOffer.stopsPassword.
     signsIn: "Your passkey or an emailed link or code signs you in. Your password alone doesn't.",
     signsInWithCode:
@@ -130,6 +134,11 @@ export const accountSettings = defineNamespace("accountSettings", {
     offPasskey:
       "Turn it on to ask for a code from an authenticator app when you sign in without your passkey. Your password then signs you in again, with the code.",
     onPasskey: "On. Signing in without your passkey asks for the 6-digit code from your authenticator app.",
+    // Where nothing but a passkey signs in (Caretook staff).
+    offOnlyPasskey:
+      "Only a passkey signs you in, so no code is asked for. Turn it on, and signing in asks for a code if you ever have no passkey.",
+    onOnlyPasskey:
+      "On. Only a passkey signs you in, so no code is asked for. If you ever have no passkey, signing in asks for the code.",
     turnOffPasskey:
       "With a passkey and no two-factor code, your password alone stops signing you in. Your passkey or an emailed link or code still will.",
     turnOn: "Turn on",

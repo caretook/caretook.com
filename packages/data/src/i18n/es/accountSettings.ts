@@ -110,6 +110,9 @@ export default {
       removeMessage: "Ya no podrá iniciar sesión en tu cuenta.",
       removeLast:
         "Es tu única llave de acceso. Sin ella, tu contraseña, si tienes una, vuelve a iniciar sesión.",
+      removeLastOnly:
+        "Es tu única llave de acceso. Sin ella, tu contraseña o un enlace o código por correo vuelven a servir para iniciar sesión.",
+      onlyPasskey: "Solo una llave de acceso te permite iniciar sesión.",
       signsIn:
         "Inicias sesión con tu llave de acceso o con un enlace o código por correo. Tu contraseña sola no basta.",
       signsInWithCode:
@@ -132,6 +135,10 @@ export default {
         "Actívala para que se pida un código de una aplicación de autenticación cuando inicies sesión sin tu llave de acceso. Tu contraseña volverá a iniciar sesión, con el código.",
       onPasskey:
         "Activada. Al iniciar sesión sin tu llave de acceso se pide el código de 6 dígitos de tu aplicación de autenticación.",
+      offOnlyPasskey:
+        "Solo una llave de acceso te permite iniciar sesión, así que no se pide ningún código. Actívala y, si algún día no tienes llave de acceso, al iniciar sesión se pedirá un código.",
+      onOnlyPasskey:
+        "Activada. Solo una llave de acceso te permite iniciar sesión, así que no se pide ningún código. Si algún día no tienes llave de acceso, al iniciar sesión se pedirá el código.",
       turnOffPasskey:
         "Con una llave de acceso y sin código de verificación en dos pasos, tu contraseña sola deja de iniciar sesión. Tu llave de acceso o un enlace o código por correo seguirán sirviendo.",
       turnOn: "Activar",

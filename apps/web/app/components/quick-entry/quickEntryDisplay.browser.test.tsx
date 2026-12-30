@@ -350,26 +350,37 @@ test("a phone that reads no device: three devices' photos are rows with their ti
   expect(phone.reads).toHaveLength(0);
   await userEvent.click(inScan("Done"));
   await expect.poll(() => document.querySelector("[data-scan-step]")?.textContent).toBe("1 of 2");
-  await expect.poll(() => document.querySelectorAll("[data-scan-card]").length).toBe(3);
+  // One card at a time, all three counted.
+  await expect
+    .poll(() => document.querySelector("[data-scan-review] [data-scan-to-check]")?.textContent)
+    .toContain("3 to check");
+  expect(document.querySelectorAll("[data-scan-card]")).toHaveLength(1);
   await page.getByRole("button", { name: "Cancel" }).last().click();
   await expect.poll(review).toBeNull();
   // One list, each where it was taken.
   await expect.poll(lines).toEqual(["device", "device", "medicationList", "device"]);
   await page.getByRole("button", { name: "Check all", exact: true }).click();
   // The words round their screens named two of them; the third says nothing, and is no device after all.
-  await expect.poll(() => document.querySelectorAll('[data-scan-card="ask"]').length).toBe(1);
+  for (const [ask, value] of [
+    ["0-systolic", "121"],
+    ["0-diastolic", "79"],
+    ["0-heartRate", ""],
+    ["1-systolic", "118"],
+    ["1-diastolic", "76"],
+    ["1-heartRate", ""],
+  ] as const) {
+    const box = getByCss(`[data-scan-ask="${ask}"] [data-scan-other-box]`);
+    if (value) await userEvent.fill(box, value);
+    else {
+      await expect.element(box).toBeVisible();
+      await page.getByRole("button", { name: "Leave out" }).click();
+    }
+  }
   await userEvent.click(
     page
       .elementLocator(await found(() => document.querySelector<HTMLElement>('[data-scan-card="ask"]')))
       .getByRole("button", { name: "Remove this photo" }),
   );
-  for (const [ask, value] of [
-    ["0-systolic", "121"],
-    ["0-diastolic", "79"],
-    ["1-systolic", "118"],
-    ["1-diastolic", "76"],
-  ] as const)
-    await userEvent.fill(getByCss(`[data-scan-ask="${ask}"] [data-scan-other-box]`), value);
   await page.getByRole("button", { name: /^Save/ }).click();
   await expect.poll(async () => (await vitals(device)).length).toBe(2);
   expect(phone.reads).toHaveLength(0);

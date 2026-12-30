@@ -31,3 +31,12 @@ export function displayAnswers(
     .filter((value) => !checkRefusal(field, value, { ...values, [field]: value }))
     .slice(0, MOST);
 }
+
+/**
+ * A device whose numbers were read with no heart rate among them, by any of the answers: it may show none (many
+ * cuffs don't), so the check asks for none. A photo nothing was read of asks for every number.
+ */
+export const showsNoHeartRate = (one: QueuedDisplay | undefined): boolean =>
+  one?.state === "read" &&
+  Object.keys(one.named.values).length > 0 &&
+  !displayAnswers(one, "heartRate", {}).length;

@@ -62,15 +62,16 @@ export function ReadAsMenu({
   );
 }
 
-const KINDS = ["medicationLabel", "medicationList", "contacts", "labResults", "paperwork"] as const;
+/** The kinds with a prompt of their own are the catalog's: one added there is asked here. */
+const PROMPTS = scan.text.review.notThis;
+const hasPrompt = (as: string): as is keyof typeof PROMPTS => Object.hasOwn(PROMPTS, as);
 
 /** The last line of a review: for the few pages that were taken for something else. */
 export function ReadAsLine(choice: Omit<ReadAsChoice, "onLeave"> & { disabled?: boolean }) {
   const t = useText(scan);
-  const kind = KINDS.find((one) => one === choice.as);
   return (
     <p className="text-muted flex flex-wrap items-center gap-x-1 pt-4 pb-2 text-sm" data-scan-read-as="">
-      {kind && <span>{t(`review.notThis.${kind}`)}</span>}
+      {hasPrompt(choice.as) && <span>{t(`review.notThis.${choice.as}`)}</span>}
       <ReadAsMenu {...choice} quiet={t("review.readOther")} />
     </p>
   );

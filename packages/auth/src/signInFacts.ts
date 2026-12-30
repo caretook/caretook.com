@@ -1,11 +1,14 @@
 import { accountSchema, getDb, passkeySchema, userSchema } from "@caretook/data";
 import { and, eq, exists, isNotNull, sql } from "drizzle-orm";
+import { staffPasskeyOnly } from "./staffPasskeyOnly";
 
 /** What decides how an account may sign in. */
 export type SignInFacts = {
   disabled: boolean;
   hasPasskey: boolean;
   twoFactorEnabled: boolean;
+  /** Once it has a passkey, nothing else signs it in (passkeyOnly.ts). */
+  passkeyOnly: boolean;
   /** The account has a password of its own (one made by an invitation or the demo may not). */
   hasPassword: boolean;
 };
@@ -40,6 +43,7 @@ export const signInFacts = async (
   const [row] = await db
     .select({
       disabledAt: userSchema.disabledAt,
+      role: userSchema.role,
       twoFactorEnabled: userSchema.twoFactorEnabled,
       hasPasskey: sql<boolean>`${exists(passkeys)}`,
       hasPassword: sql<boolean>`${exists(passwords)}`,
@@ -56,6 +60,7 @@ export const signInFacts = async (
     disabled: Boolean(row.disabledAt),
     hasPasskey: row.hasPasskey,
     twoFactorEnabled: Boolean(row.twoFactorEnabled),
+    passkeyOnly: staffPasskeyOnly([row.role]),
     hasPassword: row.hasPassword,
   };
 };

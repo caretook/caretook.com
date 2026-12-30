@@ -28,13 +28,11 @@ export type ReviewRow<Key extends string = string> = {
   /** An earlier row on the page is the same entry. */
   twice: boolean;
   ticked: boolean;
-  /** The person answered a question of this row's own: a tick that answer earned stands, whatever it asks next. */
-  heard?: true;
   /** Its tick is the person's own (their tick, Tick all, Done), not one the app gave for what was answered. */
   own?: true;
   /** The person said its `ReviewRules.apart` value is right, or typed it: only then is that value saved. */
   said?: true;
-  /** The person changed a value. */
+  /** The person changed a value, answered a question of this row's own or looked at it: a tick that earned stands. */
   edited: boolean;
   /** The person took its tick off: no edit puts it back. */
   unticked?: boolean;
@@ -319,6 +317,12 @@ export function editRow<Key extends string>(
     );
     const { unsure, doubt } = settled;
     const now: ReviewRow<Key> = { ...own, values, unsure, doubt, edited: true };
+    // A name typed over the record it was matched with, or picked for, is that record's no more.
+    if (row.picked && key in row.picked) {
+      const { [key]: _was, ...others } = row.picked;
+      now.picked = others as NonNullable<typeof row.picked>;
+    }
+    if (row.matched) now.matched = row.matched.filter((each) => each !== key);
     // Typed, the value the tick doesn't stand for is the person's word, unless what follows from it is in doubt.
     if (key === rules.apart) now.said = value && !after?.unsure.includes(key) ? true : undefined;
     if (!after?.unsure.length) return after ? { ...now, values: after.values } : now;

@@ -1,9 +1,19 @@
-import type { ReactNode } from "react";
+import type { ReactNode, Ref } from "react";
 
-import { useEffect, useRef, useState } from "react";
+import { scan } from "@caretook/data/i18n";
+import { createContext, useEffect, useRef, useState } from "react";
+import { useText } from "~/lib/i18n/useText";
 
 /** How long nothing takes a tap once a question gave way to another, in ms: longer than a double tap. */
 export const GUARD = 350;
+/** A card's question: the one asked in it, else what heads it. */
+export const questionOf = (card: Element) =>
+  card.querySelector<HTMLElement>("[data-scan-ask] h3") ?? card.querySelector<HTMLElement>("h3");
+/**
+ * Under "Checked": what a row there leaves in doubt was answered or left out, so nothing on it is marked. Asked
+ * again by "Change", it has its marks back.
+ */
+export const Settled = createContext(false);
 /** What is left clear at the room's edges, in px. */
 const EDGE = 8;
 
@@ -20,6 +30,8 @@ const clearAnswers = (card: HTMLElement) => {
   const room = scroller.getBoundingClientRect();
   const hidden = answer.getBoundingClientRect().bottom + EDGE - room.bottom;
   const above = card.getBoundingClientRect().top - room.top;
+  // The last one was scrolled through (a photo over its question): the next is seen from its top.
+  if (above < 0) scroller.scrollTop += above;
   if (hidden > 0 && above > 0) scroller.scrollTop += Math.min(hidden, above);
 };
 
@@ -45,7 +57,7 @@ export function CheckCard({
     const own = root.current;
     // A row opened to fix has the focus in its box already.
     if (own && !own.contains(document.activeElement)) {
-      const asks = own.querySelector<HTMLElement>("h3");
+      const asks = questionOf(own);
       if (asks) {
         asks.tabIndex = -1;
         asks.focus({ preventScroll: true });
@@ -62,5 +74,53 @@ export function CheckCard({
     >
       {children}
     </div>
+  );
+}
+
+/** The section "To check": its one card (`name`), with which it is of how many over it. */
+export function CheckPart({
+  name,
+  first,
+  aside,
+  done,
+  left,
+  children,
+}: {
+  name: string;
+  first: boolean;
+  /** It waits, out of sight with what was typed in it, while an answer is changed under "Checked". */
+  aside: boolean;
+  done: number;
+  left: number;
+  children: ReactNode;
+}) {
+  const t = useText(scan);
+  return (
+    <section className="pt-4 pb-2" hidden={aside} data-scan-part="to-check">
+      <div className="flex items-baseline justify-between gap-2 pb-1">
+        <h3 className="font-semibold">{t("review.toCheckTitle")}</h3>
+        <span className="text-muted text-sm" role="status" data-scan-at="">
+          {t("review.step", { at: done + 1, of: done + left })}
+        </span>
+      </div>
+      <CheckCard key={name} first={first}>
+        {children}
+      </CheckCard>
+    </section>
+  );
+}
+
+/** The section "Checked": what was answered, a list item each with what parts it from the next, the newest first. */
+export function CheckedPart({ head, children }: { head: Ref<HTMLHeadingElement>; children: ReactNode }) {
+  const t = useText(scan);
+  return (
+    <section className="pt-4 pb-2" data-scan-part="checked">
+      <h3 ref={head} tabIndex={-1} className="pb-1 font-semibold outline-none">
+        {t("review.checked")}
+      </h3>
+      <Settled value>
+        <ul>{children}</ul>
+      </Settled>
+    </section>
   );
 }

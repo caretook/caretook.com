@@ -71,15 +71,41 @@ const cachedUser = (): SessionUser | null => {
   }
 };
 
+/**
+ * The signed-in user as this page has them, where storage didn't take it
+ * (blocked or full): it holds while storage still says what it did then
+ * (`over`), so a sign-out or another tab's word ends it.
+ */
+let unstored: { user: SessionUser; over: string | null } | null = null;
+
+const tellUser = (user: SessionUser) => {
+  const over = readItem(USER_KEY);
+  unstored = over === JSON.stringify(user) ? null : { user, over };
+  for (const listener of userListeners) listener();
+};
+
+/** The signed-in user as this page last learned, whether or not storage took it (null for none). */
+export const pageSessionUser = (): SessionUser | null => {
+  if (unstored && unstored.over !== readItem(USER_KEY)) unstored = null;
+  return unstored?.user ?? cachedUser();
+};
+
+/** The cached user with what storage refused of theirs: null where nothing is cached, whatever this page knows. */
+const cachedAsChanged = () => {
+  const cached = cachedUser();
+  const page = pageSessionUser();
+  return cached && page?.id === cached.id ? page : cached;
+};
+
 /** Storage unavailable: offline starts go to sign-in instead (so too for `confirmNow`). */
 const cacheUser = (user: SessionUser) => {
   writeItem(USER_KEY, JSON.stringify(user));
-  for (const listener of userListeners) listener();
+  tellUser(user);
 };
 
 const userListeners = new Set<() => void>();
 
-/** Call `listener` each time this page caches the signed-in user; returns the unsubscribe. */
+/** Call `listener` each time this page learns or changes the signed-in user; returns the unsubscribe. */
 export const onSessionUser = (listener: () => void) => {
   userListeners.add(listener);
   return () => void userListeners.delete(listener);
@@ -94,6 +120,7 @@ const confirmNow = (userId: string) => writeItem(CONFIRMED_PREFIX + userId, Stri
 
 /** Forget the cached user and when their session was last confirmed, all but what's `next`'s by now. */
 const forgetSessionUser = (next?: string | null) => {
+  unstored = null;
   try {
     if (!next) localStorage.removeItem(USER_KEY);
     for (const key of Object.keys(localStorage))
@@ -343,7 +370,7 @@ const resolveUser = async (): Promise<Resolved> => {
     if (cachedUser() && (await endSession()) === "taken") return resolveUser();
     return "signedOut";
   }
-  const cached = cachedUser();
+  const cached = cachedAsChanged();
   return withoutAnswer(answer.kind, cached, cached && lastConfirmed(cached.id), Date.now());
 };
 
@@ -558,8 +585,10 @@ export const updateSessionUser = (
   changes: Partial<Pick<SessionUser, "name" | "email" | "twoFactorEnabled">>,
 ) => {
   if (known) known = { ...known, user: { ...known.user, ...changes } };
-  const cached = cachedUser();
+  const cached = cachedAsChanged();
   if (cached && (!known || cached.id === known.user.id)) cacheUser({ ...cached, ...changes });
+  // Nothing cached: storage is blocked, or another tab signed out, whose word a write would undo.
+  else if (!cached && known) tellUser(known.user);
 };
 
 /** The cached signed-in user, the one an offline start opens with (null for none). */

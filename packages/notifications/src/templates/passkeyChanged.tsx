@@ -23,6 +23,11 @@ export const passkeyChanged = defineNotification({
      * before the field existed lacks it, and then says nothing of the password.
      */
     passwordBack: z.boolean().optional(),
+    /**
+     * Caretook staff, while the server's switch is on. Added: only a passkey signs
+     * the account in now. Removed: it was the last, so every other way in is back.
+     */
+    passkeyOnly: z.boolean().optional(),
     /** Where to write if it wasn't them (the team's support address). */
     supportEmail: z.email().max(254),
   }),
@@ -35,9 +40,15 @@ export const passkeyChanged = defineNotification({
         <EmailLayout language={language} preview={sentence}>
           <Paragraph>{greeting(data.name, words)}</Paragraph>
           <Paragraph>{sentence}</Paragraph>
-          {data.change === "added" && <Paragraph>{t("passkeyChanged.added.password")}</Paragraph>}
-          {data.change === "removed" && data.passwordBack && (
-            <Paragraph>{t("passkeyChanged.removed.password")}</Paragraph>
+          {data.change === "added" && (
+            <Paragraph>
+              {t(data.passkeyOnly ? "passkeyChanged.added.passkeyOnly" : "passkeyChanged.added.password")}
+            </Paragraph>
+          )}
+          {data.change === "removed" && (data.passkeyOnly || data.passwordBack) && (
+            <Paragraph>
+              {t(data.passkeyOnly ? "passkeyChanged.removed.passkeyOnly" : "passkeyChanged.removed.password")}
+            </Paragraph>
           )}
           <ButtonLink href={link("/app/settings/sign-in")}>{t("passkeyChanged.button")}</ButtonLink>
           <Muted>{t(`passkeyChanged.${data.change}.footer`, { support: data.supportEmail })}</Muted>

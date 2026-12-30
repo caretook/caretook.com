@@ -118,22 +118,22 @@ test("three devices are three quick photos, checked together while one still rea
 
   await done().click();
   await expect.poll(title).toContain("3 readings");
-  expect(cards().map((card) => card.dataset.scanCard)).toEqual(["read", "reading", "read"]);
+  expect(cards().map((card) => card.dataset.scanCard)).toEqual(["read", "read", "reading"]);
   expect(cards()[0]?.textContent).toContain("Blood pressure");
   expect(cards()[0]?.querySelector("img")).not.toBeNull();
   await expect.element(button("Save")).toBeDisabled();
 
-  // The second lands with its oxygen not read: it is asked, and Save goes there.
+  // The second lands with its oxygen not read: it is asked, under the two read clearly: the third
+  // showed no heart rate, and is asked nothing. The count beside Save goes to the card.
   phone.reads[1]!.answer(oximeter({ heartRate: 71 }, ["spo2"]));
-  await expect.poll(() => cards()[1]?.dataset.scanCard).toBe("read");
-  await button("Save").click();
-  await expect.poll(() => cards()[1]?.contains(document.activeElement)).toBe(true);
+  await button("1 to check").click();
+  await expect.poll(() => cards()[2]?.contains(document.activeElement)).toBe(true);
   // The vitals form's own limits judge what is typed.
   await userEvent.fill(page.getByRole("textbox", { name: "Oxygen (SpO₂)" }), "140");
-  await expect.poll(() => cards()[1]?.querySelector("[data-scan-ask]")?.textContent).toContain("100");
+  await expect.poll(() => cards()[2]?.querySelector("[data-scan-ask]")?.textContent).toContain("100");
   await button("Save").click();
   await userEvent.fill(page.getByRole("textbox", { name: "Oxygen (SpO₂)" }), "97");
-  await expect.element(button("Save")).toBeEnabled();
+  await expect.element(button("Use this")).toBeEnabled();
   expect(await entries(device)).toEqual([]);
 
   await button("Save").click();
@@ -188,6 +188,21 @@ test("Cancel saves nothing and leaves at once; its Undo brings the photo back to
   ]);
 });
 
+test("a device nobody finished is left out on Save, and the toast says so", async () => {
+  const device = await open(BOTH);
+  await button("Scan a reading").click();
+  await expect.element(button("Take Photo")).toBeEnabled();
+  await snap();
+  await snap();
+  phone.reads[0]!.answer(oximeter({ spo2: 96, heartRate: 70 }));
+  phone.reads[1]!.answer(cuff({ systolic: 121 }, ["diastolic"]));
+  await done().click();
+  await expect.element(button("1 to check")).toBeVisible();
+  await button("Save").click();
+  await expect.element(page.getByText("1 reading saved · 1 not added")).toBeVisible();
+  expect(await entries(device)).toHaveLength(1);
+});
+
 test("a photo the phone can't name asks which reading on its card, and a bin takes a card out with an Undo", async () => {
   await open(BOTH);
   await button("Scan a reading").click();
@@ -203,12 +218,12 @@ test("a photo the phone can't name asks which reading on its card, and a bin tak
     .elementLocator(document.querySelector<HTMLElement>("[data-display-taken] [data-scan-item-open]")!)
     .click();
   await expect.poll(() => cards().map((card) => card.dataset.scanCard)).toEqual(["read", "ask"]);
-  await expect.element(button("Save")).toBeDisabled();
+  await expect.element(button("1 to check")).toBeVisible();
   await button("Blood pressure").click();
   await expect.poll(() => phone.reads[2]?.options.known).toBe("cuff");
   // Read as a cuff and still no number: its boxes are typed beside the photo.
   phone.reads[2]!.answer({ failed: true });
-  await expect.poll(() => cards()[1]?.querySelectorAll("[data-scan-other-box]").length).toBe(3);
+  await expect.poll(() => cards()[1]?.querySelectorAll("[data-scan-other-box]").length).toBe(1);
   await button("Remove this photo").last().click();
   await expect.poll(() => cards().length).toBe(1);
   await expect.element(button("Save")).toBeEnabled();

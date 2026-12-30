@@ -331,6 +331,13 @@ export function checkDeployEnv(
   if (has("NATIVE_APP_ORIGINS") && value(env, "NATIVE_APP_ORIGINS") !== "1")
     problem("NATIVE_APP_ORIGINS", 'must be unset or "1"');
 
+  // Staff sign in with their passkey alone: off (unset), or exactly 1. Never on the
+  // demo, whose sign-in page has no passkey button.
+  if (has("ADMIN_PASSKEY_ONLY")) {
+    if (target === "demo") problem("ADMIN_PASSKEY_ONLY", "must be empty in demo");
+    else if (value(env, "ADMIN_PASSKEY_ONLY") !== "1") problem("ADMIN_PASSKEY_ONLY", 'must be unset or "1"');
+  }
+
   // Documents storage: all three or none; the problem names the missing ones.
   const storageSet = STORAGE_VARIABLES.filter(has);
   if (storageSet.length > 0 && storageSet.length < STORAGE_VARIABLES.length)

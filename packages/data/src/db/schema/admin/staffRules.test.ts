@@ -67,7 +67,14 @@ describe("isStaff", () => {
 });
 
 describe("roleChangeRefusal", () => {
-  const base = { actorId: "a", targetId: "t", from: "member", to: "support", adminCount: 1 };
+  const base = {
+    actorId: "a",
+    targetId: "t",
+    from: "member",
+    to: "support",
+    adminCount: 1,
+    hasPasskey: true,
+  };
 
   it("allows a change to someone else", () => {
     expect(roleChangeRefusal(base)).toBeNull();
@@ -87,6 +94,14 @@ describe("roleChangeRefusal", () => {
     expect(roleChangeRefusal({ ...base, to: "system" })).toBe("unknownRole");
     expect(roleChangeRefusal({ ...base, to: "owner" })).toBe("unknownRole");
     expect(roleChangeRefusal({ ...base, from: "support", to: "support" })).toBe("unchanged");
+  });
+
+  it("gives a staff role only to an account with a passkey, and takes one from any", () => {
+    const without = { ...base, hasPasskey: false, adminCount: 2 };
+    expect(roleChangeRefusal(without)).toBe("noPasskey");
+    expect(roleChangeRefusal({ ...without, from: "admin" })).toBe("noPasskey");
+    expect(roleChangeRefusal({ ...without, from: "support", to: "admin" })).toBe("noPasskey");
+    expect(roleChangeRefusal({ ...without, from: "admin", to: "member" })).toBeNull();
   });
 
   it("lets the system (no actor) change anyone", () => {
