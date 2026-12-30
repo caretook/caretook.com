@@ -103,7 +103,8 @@ export function TwoFactorCard({
                 <li key={code}>{code}</li>
               ))}
             </ol>
-            <Button variant="primary" onClick={() => go(null)}>
+            {/* Outlined: the password card's Save, on screen with it, is the one solid. */}
+            <Button variant="outlined" onClick={() => go(null)}>
               {t("twoFactor.done")}
             </Button>
           </>

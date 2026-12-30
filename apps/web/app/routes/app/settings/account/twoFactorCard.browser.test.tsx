@@ -312,6 +312,10 @@ describe("on an account with a passkey", () => {
     await press("Make new codes");
     await expect.element(card().getByText(words.twoFactor.backupCodesOnlyPasskey)).toBeVisible();
     expect(card().getByText(BACKUP_CODES_HELP).elements()).toHaveLength(0);
+    // One solid button on the page: the password card's own (B-4848).
+    const fill = (el: Element) => getComputedStyle(el).backgroundColor;
+    const save = page.getByRole("region", { name: "Password" }).getByRole("button", { name: /^Save/ });
+    expect(fill(card().getByRole("button", { name: "Done" }).element())).not.toBe(fill(save.element()));
   });
 
   test("with none, turning it off says nothing of passkeys", async () => {
