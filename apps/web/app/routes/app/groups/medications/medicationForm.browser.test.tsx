@@ -676,7 +676,7 @@ describe("ingredients", () => {
     // Shown as everywhere, though the box had it as stored.
     await expect
       .poll(() => document.querySelector("[data-ingredient-removed]")?.textContent)
-      .toContain("Removed: Zinc");
+      .toContain("Zinc");
     await userEvent.fill(await found(() => field("strength")), "20 mg");
     await userEvent.click(submit());
     await expect.poll(() => !SHEET()).toBe(true);

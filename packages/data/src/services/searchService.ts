@@ -9,7 +9,6 @@ import { dbMayFail, txOrDb } from "../db";
 import {
   medicationSchema,
   medicationTitle,
-  namedLines,
   providerSchema,
   recipientDocumentSchema,
   recipientDocumentTextSchema,
@@ -22,7 +21,7 @@ import { entryKind } from "../i18n/en/labels/timeline";
 import { careGroupModel, recipientDocumentTextModel } from "../models";
 import { generateQueryWhere } from "../models/base/queryHelpers";
 import { compactPending } from "./noteDocumentService";
-import { shownIngredientName } from "../domain/medications/ingredientCase";
+import { OWN_CASE } from "../domain/medications/ingredientCase";
 import { parseSearch, toTsQuery } from "../domain/search/search";
 
 // Server search over one care group's entries, providers and medications,
@@ -153,10 +152,14 @@ type HitRow = {
   ingredients?: MedicationIngredients | null;
 };
 
+/** A line's name as a snippet shows it: `shownIngredientName` in SQL, since the passage is cut there. */
+const SHOWN_NAME = sql`CASE WHEN l.line->>'name' ~ ${OWN_CASE} THEN l.line->>'name'
+  ELSE upper(left(l.line->>'name', 1)) || substr(l.line->>'name', 2) END`;
+
 /** A medication's ingredient lines as text in SQL, one per line: their names and strengths, or one of them. */
 const lineTexts = (
   ingredients: SQL,
-  { value = sql`concat_ws(' ', l.line->>'name', l.line->>'strength')`, named = false } = {},
+  { value = sql`concat_ws(' ', ${SHOWN_NAME}, l.line->>'strength')`, named = false } = {},
 ) => sql`(SELECT string_agg(${value}, E'\n' ORDER BY l.n)
   FROM jsonb_array_elements(CASE WHEN jsonb_typeof(${ingredients}->'lines') = 'array'
     THEN ${ingredients}->'lines' END) WITH ORDINALITY AS l(line, n)
@@ -164,22 +167,6 @@ const lineTexts = (
 
 const medicationTitleOf = ({ medicationName, ingredients }: HitRow) =>
   medicationName ? medicationTitle({ name: medicationName, ingredients: ingredients ?? null }) : null;
-
-/**
- * A snippet in one line, an ingredient's name in it as it is shown: each ingredient stands on a line of its own
- * in the text searched (`lineTexts`), whose end the passage may cut.
- */
-const snippetOf = ({ snippet, ingredients }: HitRow) => {
-  const stored = namedLines(ingredients ?? null).map(({ name, strength }) =>
-    [name, strength].filter(Boolean).join(" "),
-  );
-  return (snippet ?? "")
-    .split("\n")
-    .map((line) => line.replace(/\s+/g, " ").trim())
-    .map((line) => (stored.some((text) => text.startsWith(line)) ? shownIngredientName(line) : line))
-    .filter(Boolean)
-    .join(" ");
-};
 
 const toHit = (type: ServerSearchItemType, row: HitRow): SearchHit => ({
   id: row.id,
@@ -189,7 +176,7 @@ const toHit = (type: ServerSearchItemType, row: HitRow): SearchHit => ({
     row.title?.trim() ||
     medicationTitleOf(row) ||
     (row.kind ? ((entryKind as Record<string, string>)[row.kind] ?? row.kind) : ""),
-  snippet: snippetOf(row),
+  snippet: row.snippet?.replace(/\s+/g, " ").trim() ?? "",
   occurredAt: row.occurredAt,
   status: row.status,
   rank: Number(row.rank),
@@ -253,7 +240,7 @@ const searchEntries = async (
         WITH q AS (SELECT to_tsquery('english', ${query}) AS query),
         med AS (
           SELECT m.id::text AS id, m.name, m.ingredients,
-            nullif(concat_ws(E'\n', m.name, ${lineTexts(sql`m.ingredients`)}), '') AS text,
+            nullif(concat_ws(' ', m.name, ${lineTexts(sql`m.ingredients`)}), '') AS text,
             setweight(to_tsvector('english', immutable_unaccent(concat_ws(' ', m.name, ${lineTexts(sql`m.ingredients`)}))), 'A') AS v
           FROM medication m WHERE m.group_id = ${groupId}
         ),

@@ -113,7 +113,12 @@ const setup = async () => {
 describe("searchService: what matches", () => {
   it("finds a medication by an ingredient or its strength, titled by what is in it", async () => {
     const { caretaker, group, search, addEntry } = await setup();
-    const add = async (content: { name: string; strength?: string; ingredients?: MedicationIngredients }) =>
+    const add = async (content: {
+      name: string;
+      strength?: string;
+      directions?: string;
+      ingredients?: MedicationIngredients;
+    }) =>
       ok(
         await medicationService.create(caretaker.ctx, {
           groupId: group.id,
@@ -134,8 +139,16 @@ describe("searchService: what matches", () => {
       snippet: "Acetaminophen 325 mg Guaifenesin",
     });
     await addEntry({ kind: "dose", details: { medicationId: cold, status: "given" } });
-    expect((await search(caretaker.ctx, "guaifenesin")).entries[0]?.snippet).toBe(
-      "Daytime Cold Acetaminophen 325 mg Guaifenesin",
+    const doses = (await search(caretaker.ctx, "guaifenesin", { kinds: ["dose"] })).entries;
+    expect(doses.map((hit) => hit.snippet)).toEqual(["Daytime Cold Acetaminophen 325 mg Guaifenesin"]);
+    // Only an ingredient's own name takes the capital, one with its own case not at all.
+    await add({
+      name: "Evening Calm",
+      directions: "magnesium at bedtime",
+      ingredients: { lines: [{ name: "magnesium  oxide" }, { name: "l-theanine" }, { name: "pH blend" }] },
+    });
+    expect((await search(caretaker.ctx, "theanine")).medications[0]?.snippet).toBe(
+      "Magnesium oxide l-theanine pH blend magnesium at bedtime",
     );
     expect((await search(caretaker.ctx, "zanthoxyl")).medications[0]?.title).toBe("Zanthoxyl 325 mg");
   });
