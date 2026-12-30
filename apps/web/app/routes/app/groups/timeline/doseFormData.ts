@@ -43,7 +43,7 @@ import {
 import { ENGLISH, labelWords, timelineForms } from "@caretook/data/i18n";
 import { doseStatus } from "@caretook/data/labels/medications";
 import { formString } from "../../../../lib/core/form";
-import { medicationLabel } from "../../../../lib/medications/medicationEntries";
+import { choiceNames } from "../../../../lib/medications/medicationEntries";
 import { parseOccurredAt } from "./entryFormData";
 
 // What the Dose sheet posts, as the medications module's writes take it.
@@ -314,7 +314,8 @@ export function doseSheetWarnings(
  * opened for, null when that's nothing in particular (easy mode starts there).
  * Slots of `shownRounds` (the keys, `DuePass.key`, of the rounds the sheet
  * shows above, with Given all and each medication) aren't repeated here,
- * unless asked for.
+ * unless asked for. Two medications of one short name say what is in each
+ * (`choiceNames`).
  */
 export function doseSheetOptions(
   choices: readonly DoseChoice[],
@@ -325,6 +326,7 @@ export function doseSheetOptions(
   words: Words = ENGLISH,
 ): { options: DoseOption[]; asked: string | null; initial: string | null } {
   const byId = new Map(choices.map((c) => [c.id, c]));
+  const names = choiceNames(choices, words);
   const slotOptions: DoseOption[] = [];
   const seen = new Set<string>();
   const add = (
@@ -337,7 +339,10 @@ export function doseSheetOptions(
     seen.add(value);
     slotOptions.push({
       value,
-      label: dueSlotLabel({ medication: choice, time: slot.time, state: slot.state }, words),
+      label: dueSlotLabel(
+        { medication: { name: names.get(choice.id) ?? choice.name }, time: slot.time, state: slot.state },
+        words,
+      ),
       medicationId: choice.id,
       slot: slot.time,
       passId: slot.passId ?? null,
@@ -370,7 +375,7 @@ export function doseSheetOptions(
     ...roundOptions.filter((o) => o !== askedRound),
     ...choices.map((c) => ({
       value: c.id,
-      label: medicationLabel(c, words),
+      label: names.get(c.id) ?? c.name,
       medicationId: c.id,
       slot: null,
       passId: null,

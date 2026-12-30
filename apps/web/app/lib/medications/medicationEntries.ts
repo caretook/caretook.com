@@ -14,6 +14,8 @@ import {
   isPassMovedDetails,
   changeText,
   doseText,
+  ingredientsText,
+  medicationCardText,
   passMovedText,
   shortMedicationName,
 } from "@caretook/data/schema";
@@ -62,6 +64,53 @@ export const medicationLabel = (
     : medication.deletedAt
       ? words.of(medications)("card.removed")
       : shortMedicationName({ name: medication.name, ingredients: medication.ingredients });
+
+type Choosable = Pick<EntryMedication, "id" | "name" | "ingredients"> & { deletedAt?: string | null };
+
+/**
+ * What tells apart the medications of a list to choose from, by id: what is
+ * in one (as its card says), or each ingredient with its strength where two
+ * would read the same. None for one whose name says it all.
+ */
+export const medicationsWithin = (
+  medications: readonly (Choosable | null | undefined)[],
+  words: Words,
+): ReadonlyMap<string, string> => {
+  const byId = new Map(medications.flatMap((m) => (m && !m.deletedAt ? [[m.id, m] as const] : [])));
+  const said = [...byId.values()].map((m) => {
+    const { name, within } = medicationCardText(m, words);
+    return { m, within, key: JSON.stringify([name.toLowerCase(), within]) };
+  });
+  return new Map(
+    said.flatMap(({ m, within, key }) => {
+      const alike = said.some((other) => other.m !== m && other.key === key);
+      const text = alike ? (ingredientsText(m, words) ?? within) : within;
+      return text ? [[m.id, text] as const] : [];
+    }),
+  );
+};
+
+/**
+ * Each medication's name in a list with one line a choice (a select, the Dose
+ * sheet's), by id: its short name, and only where another's is the same, what
+ * is in it too (`medicationsWithin`), so nobody logs the wrong one of two
+ * strengths: "Daytime Cold (Acetaminophen 325 mg)".
+ */
+export const choiceNames = (
+  medications: readonly Choosable[],
+  words: Words = activeWords(),
+): ReadonlyMap<string, string> => {
+  const within = medicationsWithin(medications, words);
+  const named = medications.map((m) => ({ id: m.id, name: medicationLabel(m, words) }));
+  const isShared = ({ id, name }: (typeof named)[number]) =>
+    named.some((other) => other.id !== id && other.name.toLowerCase() === name.toLowerCase());
+  return new Map(
+    named.map((one) => {
+      const text = isShared(one) ? within.get(one.id) : undefined;
+      return [one.id, text ? `${one.name} (${text})` : one.name];
+    }),
+  );
+};
 
 /** The medication a dose's or change's details name, or null for any other entry. */
 export const medicationIdOf = (entry: {

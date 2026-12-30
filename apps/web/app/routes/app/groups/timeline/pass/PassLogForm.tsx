@@ -13,7 +13,7 @@ import { DateTimeField } from "~/components/ui/date";
 import { useSaveOnce } from "~/lib/core/useSaveOnce";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
-import { medicationLabel } from "~/lib/medications/medicationEntries";
+import { choiceNames } from "~/lib/medications/medicationEntries";
 import { doseStatusOptions } from "../doseFormData";
 import { issueForIn } from "../formIssues";
 import { useEntryFormSave } from "../useEntryFormSave";
@@ -58,6 +58,8 @@ export function PassLogForm({
   // Each try's refusal is a new alert, even in the same words, so it's announced and the sheet's guard sees it.
   const [sideTry, setSideTry] = useState(0);
   const addable = addableMedications(choices, doses);
+  // Among them all: one of the same name may be in the round above.
+  const names = choiceNames(choices, words);
   const [adding, setAdding] = useState("");
   const toAdd = addable.find((c) => c.id === adding) ?? addable[0];
   const sideError = (adder.state === "idle" && adder.data && !adder.data.ok && adder.data.error) || null;
@@ -109,7 +111,7 @@ export function PassLogForm({
               >
                 {addable.map((c) => (
                   <option key={c.id} value={c.id}>
-                    {medicationLabel(c, words)}
+                    {names.get(c.id)}
                   </option>
                 ))}
               </select>
