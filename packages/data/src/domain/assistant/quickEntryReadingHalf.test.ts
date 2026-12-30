@@ -64,7 +64,15 @@ test.each([
   ["Weight 72 1/2 hr 70", ["72? (1/2)", "70"]],
   ["Weight 72 and a half, gave metformin", ["72? (a half)", "dose 1 tablet"]],
   ["Weight 72 and a half, then gave metformin 1 tablet", ["72? (a half)", "dose 1 tablet"]],
-  ["Weight 72 and a half kg, metformin at 8", ["72? (a half)", "dose 1 tablet"]],
+  ["Weight 72 and a half and then metformin 2 tablets", ["72?", "note"]],
+  ["bp 120/80 weight 72 1/2 temp 99 1/2", ["bloodPressure+72? (1/2)", "37.2? (1/2)"]],
+  // A half that may be the dose's too: the reading asks, and the dose stays as it is read without the question.
+  ["Weight 72, and a half, metformin at 8", ["72?", "dose half a tablet"]],
+  ["Weight 72 kg, and a half, metformin at 8", ["72?", "dose half a tablet"]],
+  ["Weight 72 and a half, tablet of metformin at 8", ["72?", "dose a half, tablet"]],
+  ["Weight 72 and a half given, metformin at 8", ["72?", "note"]],
+  // Only the second of two that say the same.
+  ["Weight 72, weight 72 and a half, gave metformin", ["72", "72? (a half)", "dose 1 tablet"]],
 ])("a half keeps to its own card: %s", (line, cards) => {
   expect(shown(line)).toEqual(cards);
 });
@@ -72,9 +80,6 @@ test.each([
 test.each([
   // A half of something else, a time's, a date's or a dose's; and a note asked for.
   ["Weight 72 and a half tablet of metformin", ["72", "dose a half tablet"]],
-  ["Weight 72, and a half, metformin at 8", ["72", "dose half a tablet"]],
-  ["Weight 72 and a half, tablet of metformin at 8", ["72", "dose a half, tablet"]],
-  ["Weight 72 kg, and a half, metformin at 8", ["72", "dose half a tablet"]],
   ["Temp 99 1/2 hour after meds", ["37.2 (1/2 hour after meds)"]],
   ["Pulse 72 1/2 hour ago", ["72 (1/2 hour ago)"]],
   ["labs: glucose 100 1/2", ["note"]],

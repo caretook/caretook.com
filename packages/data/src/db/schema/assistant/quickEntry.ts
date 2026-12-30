@@ -54,7 +54,7 @@ import {
   mixedAt,
 } from "../../../domain/assistant/quickEntryFractions";
 import { spelledNumber } from "../../../domain/assistant/quickEntryNumberWords";
-import { askReadingHalf, readingHalfSpans } from "../../../domain/assistant/quickEntryReadingHalf";
+import { askReadingHalves, readingHalfSpans } from "../../../domain/assistant/quickEntryReadingHalf";
 import { spokenAsDigits } from "../../../domain/assistant/quickEntrySpokenNumbers";
 import { settleCorrections } from "../../../domain/assistant/quickEntryCorrection";
 import { foldSearchText } from "../../../domain/search/search";
@@ -5430,6 +5430,11 @@ const maskSpan = (span: string) =>
     /\b(a)(n)(d)\b/gi,
     (_, a: string, n: string, d: string) => `${a}${n === "n" ? "\uE004" : "\uE005"}${d}`,
   );
+/** Whether words anywhere in a text name one of the medications. */
+const namesAny = (medications: readonly QuickEntryMedication[]) => (text: string) => {
+  const words = (text.match(/[^\s,;]+/g) ?? []).map((raw) => ({ raw, w: readWord(raw) }));
+  return words.some((_, i) => medications.some((med) => matchMedication(med, words, [i])));
+};
 /**
  * A chunk with the "and" inside a dose's amount hidden ("gave one and a half tablets"), as an amount of
  * time's is: split there, its first part would be read as the whole of it.
@@ -5469,15 +5474,8 @@ const maskAmounts = (chunk: string, medications: readonly QuickEntryMedication[]
     const until = Math.min(to, found.length) - 1;
     return { start: found[from]!.index, end: found[until]!.index + found[until]![0].length };
   });
-  // "weight 172 and a half": a reading's number, whose half is asked about (`askReadingHalf`). A medication named
-  // after a comma or "and" may be what it is half of, but not one a dose verb leads ("then gave metformin").
-  const isDoses = (rest: string) => {
-    const clause = /^(?:[^,;.!?]|[.,](?=\d))*/.exec(rest)![0];
-    const said = (clause.match(/\S+/g) ?? []).map((raw) => ({ raw, w: readWord(raw) }));
-    const name = said.findIndex((_, i) => medications.some((med) => matchMedication(med, said, [i])));
-    return name >= 0 && !said.slice(0, name).some(({ w }) => Object.hasOwn(DOSE_VERBS, w));
-  };
-  return [...spans, ...readingHalfSpans(chunk, isDoses)].reduce((text, { start, end }) => {
+  // "weight 172 and a half": a reading's number, whose half is asked about (`askReadingHalves`).
+  return [...spans, ...readingHalfSpans(chunk, namesAny(medications))].reduce((text, { start, end }) => {
     const amount = LIST_MASKS.reduce((t, [was, mask]) => t.replaceAll(was, mask), text.slice(start, end));
     return text.slice(0, start) + maskSpan(amount) + text.slice(end);
   }, chunk);
@@ -8644,8 +8642,8 @@ export const parseQuickEntry = (typed: string, context: QuickEntryContext): Quic
     parts.push(...groups.flatMap(settle));
   }
   const readOne = (part: string) => parsePart(part, context, null).part;
-  const asked = takenBackLater(parts, context).map((part) => askReadingHalf(part, readOne));
-  return { parts: mergeVitals(asked) };
+  const read = takenBackLater(parts, context);
+  return { parts: mergeVitals(askReadingHalves(read, text, readOne, namesAny(context.medications))) };
 };
 
 /**
