@@ -219,6 +219,8 @@ describe("Jot's lines", () => {
     await userEvent.click(page.elementLocator(offer));
     await found(review);
     await expect.poll(() => document.querySelector("[data-scan-leads]")?.textContent).toBe("2 to check");
+    // The one the group has is no third question.
+    expect(document.querySelector("[data-scan-at]")?.textContent).toBe("1 of 2");
     expect(
       document.querySelectorAll<HTMLInputElement>('[data-scan-row] input[type="checkbox"]:checked'),
     ).toHaveLength(0);

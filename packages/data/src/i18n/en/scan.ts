@@ -252,17 +252,16 @@ export const scan = defineNamespace("scan", {
       "These lines aren't part of a medication. Do any of them mean a medication was stopped or changed, or is for someone else?",
     askNo: "No, tick the medications",
     askOne: "I'll go one by one",
-    askHeld_one: "This line may mean a medication was stopped or changed. Tick the ones still taken.",
-    askHeld_other: "These lines may mean a medication was stopped or changed. Tick the ones still taken.",
+    askHeld_one: "This line may mean a medication was stopped or changed. Say which are still taken.",
+    askHeld_other: "These lines may mean a medication was stopped or changed. Say which are still taken.",
     askMark: "May mean a medication was stopped or changed",
     // Lines that hold the rows unticked and that no tap waves off, shown the same way: the person ticks what is right.
-    heldState_one: "This line may say a medication was stopped or changed. Tick the ones still taken:",
-    heldState_other: "These lines may say a medication was stopped or changed. Tick the ones still taken:",
-    heldUnread_one: "This line wasn't read, and may be about any of these. Tick the ones that are right:",
-    heldUnread_other:
-      "These lines weren't read, and may be about any of these. Tick the ones that are right:",
+    heldState_one: "This line may say a medication was stopped or changed. Say which are still taken:",
+    heldState_other: "These lines may say a medication was stopped or changed. Say which are still taken:",
+    heldUnread_one: "This line wasn't read, and may be about any of these. Say which are right:",
+    heldUnread_other: "These lines weren't read, and may be about any of these. Say which are right:",
     heldOrder:
-      "It isn't clear which directions go with which medication. Check each one's directions before you tick it.",
+      "It isn't clear which directions go with which medication. Check each one's directions before you say yes.",
     // A row's tick, and a value as a line to tap, for a screen reader: "Add Lisinopril 10 mg", "Edit strength, 10 mg".
     tick: "Add {{name}}",
     editValue: "Edit {{label}}, {{value}}",
@@ -282,9 +281,6 @@ export const scan = defineNamespace("scan", {
     inDoubt: "read, but not sure",
     fix: "Fix it",
     done: "Done",
-    // Under the last row: it ticks every row with nothing against it.
-    tickAll: "Tick all {{n}}",
-    untickAll: "Untick all",
     // The foot's count, once: rows not settled yet; of one record, values with a "?".
     needLook_one: "{{count}} needs a look",
     needLook_other: "{{count}} need a look",

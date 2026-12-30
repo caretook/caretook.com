@@ -85,7 +85,10 @@ test("an aside is shown once, as printed, and no row of its page is ticked until
   // Undo asks again, and unticks only what the tap ticked: a row ticked by hand since stays.
   await userEvent.click(page.getByRole("checkbox", { name: /^Add Bravo/ }));
   await tap("data-scan-aside-undo");
-  await expect.poll(ticks).toEqual(["unticked", "ticked", "unticked", "unticked"]);
+  // Both it held wait again behind one card, none asks among what was checked.
+  await expect.poll(ticks).toEqual(["unticked", "ticked"]);
+  expect(document.querySelectorAll("[data-scan-now]")).toHaveLength(1);
+  expect(document.querySelector("[data-scan-asks-anew]")).toBeNull();
   expect(aside.dataset.scanAside).toBe("asked");
   await userEvent.click(page.getByRole("checkbox", { name: /^Add Bravo/ }));
   await tap("data-scan-aside-none");

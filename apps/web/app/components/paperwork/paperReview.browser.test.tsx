@@ -585,6 +585,7 @@ describe("a paper's check", () => {
     await userEvent.click(page.elementLocator(await of("Acetaminophen", "new")));
     await answer("strength", "500 mg");
     await expect.poll(() => ticked("Acetaminophen")).toBe(true);
+    await sayRight("Acetaminophen");
     await card("Ondansetron");
     await userEvent.click(page.elementLocator(await of("Ondansetron", night)));
     await expect.poll(() => ticked("Ondansetron")).toBe(true);
@@ -707,6 +708,8 @@ describe("a paper's check", () => {
         "Medications to take at home",
         "Metoprolol 25 mg tablet - 1 tablet in the morning",
         "Metformin 1000 mg tablet - 1 tablet twice a day",
+        // With two new ones, both stand read clearly: saved, and their directions only once said right.
+        "Atorvastatin 40 mg tablet - 1 tablet daily",
       ]),
     ]);
     // The change is said yes to, and its directions, asked next, are left open: it keeps the group's own.

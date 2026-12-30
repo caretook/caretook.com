@@ -20,7 +20,11 @@ const row = (name: string, more: Partial<ScanRow<Key>> = {}): ScanRow<Key> => ({
   ...more,
 });
 const ASK = { doubt: "page", why: { kind: "ask", lines: LINES } } as const;
-const said = () => document.querySelector<HTMLElement>("[data-scan-list-ask]")?.dataset.scanListAsk;
+const said = () =>
+  document.querySelector<HTMLElement>("[data-scan-list-ask]")?.dataset.scanListAsk ??
+  document.querySelector<HTMLElement>("[data-scan-list-said]")?.dataset.scanListSaid;
+/** The answer taken back: the question asks again, on the card. */
+const change = () => tap("data-scan-list-said] [data-scan-reopen");
 const toCheck = () =>
   parseInt(document.querySelector("[data-scan-need-look], [data-scan-leads]")?.textContent ?? "0");
 const RULES: ReviewRules<Key> = { name: "name", isHere: () => false, same: ({ name }) => name ?? "" };
@@ -59,7 +63,7 @@ const open = async (rows: readonly ScanRow<Key>[]) => {
 const tap = async (mark: string) =>
   userEvent.click(await found(() => document.querySelector<HTMLElement>(`[${mark}]`)));
 
-test("the lines are shown word for word and a No ticks the rows that waited on them; pressing it again takes it back", async () => {
+test("the lines are shown word for word and a No ticks the rows that waited on them; Change takes it back", async () => {
   const save = await open([
     row("Alpha", ASK),
     row("Bravo", { doubt: "unsure", why: { kind: "ask", lines: LINES } }),
@@ -80,12 +84,10 @@ test("the lines are shown word for word and a No ticks the rows that waited on t
   expect(said()).toBe("no");
   // The question is counted no more at the foot.
   expect(toCheck()).toBe(open1 - 1);
-  // The lines stay in sight.
-  expect([...document.querySelectorAll("[data-scan-list-ask] li")].map((line) => line.textContent)).toEqual(
-    LINES,
-  );
+  // Answered, it is a line with Change: no answer stands beside the next question.
+  expect(document.querySelector("[data-scan-list-answer]")).toBeNull();
 
-  await tap('data-scan-list-answer="no"');
+  await change();
   await expect.poll(ticks).toEqual(["unticked"]);
   expect(said()).toBe("asked");
 
@@ -106,7 +108,7 @@ test("the question is the first to check, and what it held stands under its answ
   const stand = (part: string) =>
     [
       ...document.querySelectorAll<HTMLElement>(
-        `[data-scan-part=${part}] :is([data-scan-list-ask], [data-scan-line])`,
+        `[data-scan-part=${part}] :is([data-scan-list-ask], [data-scan-list-said], [data-scan-line])`,
       ),
     ].map((one) => one.dataset.scanLine ?? "asks");
   await expect.poll(() => stand("to-check")).toEqual(["asks"]);
@@ -127,11 +129,12 @@ test("one by one ticks nothing, and a tick given by hand stays through a change 
 
   await tap("data-scan-now] [data-scan-yes");
   await expect.poll(ticks).toEqual(["ticked", "unticked"]);
+  await change();
   await tap('data-scan-list-answer="no"');
   await expect.poll(ticks).toEqual(["ticked", "ticked"]);
   // Taking the No back unticks what it ticked, never the person's own.
-  await tap('data-scan-list-answer="no"');
-  await expect.poll(ticks).toEqual(["ticked", "unticked"]);
+  await change();
+  await expect.poll(ticks).toEqual(["ticked"]);
 });
 
 test("where the app sees a stop or a change itself nothing is asked: the line is marked and the rows wait", async () => {

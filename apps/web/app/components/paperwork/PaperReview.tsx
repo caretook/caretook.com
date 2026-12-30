@@ -26,7 +26,7 @@ import { useMemo, useRef, useState } from "react";
 import { useDosingChanges, useNewTimes, useOneStart } from "~/components/medications/useDosingChanges";
 import { type ReviewField, ScanReview, useCanScan } from "~/components/scan";
 import { KeepDocument } from "~/components/scan/KeepDocument";
-import { ChangeLines } from "~/components/scan/ReviewUpdates";
+import { ChangeLines, changesInLine } from "~/components/scan/ReviewUpdates";
 import { Badge, Button, Field, toast, unfinishedDay } from "~/components/ui";
 import { DayField, InlineCalendars } from "~/components/ui/date";
 import { useGroup } from "~/lib/app-shell/group";
@@ -1061,7 +1061,7 @@ export function PaperReview({
           if (act?.act !== "change") return null;
           const { changes } = saidOf(changeOf(act, row.values));
           return {
-            line: changes.flatMap(({ brief, text }) => (brief ?? text) || []).join(" · ") || line,
+            line: changesInLine(changes) || line,
             answer: t("review.willUpdate"),
           };
         },

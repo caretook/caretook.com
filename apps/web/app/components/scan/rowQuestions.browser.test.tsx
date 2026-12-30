@@ -283,3 +283,40 @@ test("an update's answered value, and directions said right, can be changed too"
   await userEvent.click(page.elementLocator(await found(() => change(0))));
   await expect.element(page.getByRole("textbox", { name: "Color" })).toHaveFocus();
 });
+
+test("a row that opened ticked and whose card nobody answered is left out, and told to the save", async () => {
+  const save = await open([row("Alpha"), row("Bravo", ["color"], { doubt: "unsure" })], { apart: true });
+  await press("[data-scan-ask='0-color'] [data-scan-answer=yes]");
+  await press("[data-scan-save]");
+  await expect.poll(() => saved(save)).toEqual([["Alpha", "12"]]);
+  expect(save.mock.calls[0]?.[1]).toBe(1);
+});
+
+test("as a question gives way nothing in the review takes a tap for a moment; asked again, its focus is on the question", async () => {
+  await open([row("Alpha"), row("Bravo", ["name", "size"])]);
+  const list = () => document.querySelector<HTMLElement>("[data-scan-part=ticked]")!;
+  expect(getComputedStyle(list()).pointerEvents).toBe("auto");
+  await press("[data-scan-leave-out]");
+  await expect.poll(() => getComputedStyle(list()).pointerEvents).toBe("auto");
+  (
+    await found(() => document.querySelector<HTMLElement>("[data-scan-part=checked] [data-scan-reopen]"))
+  ).click();
+  await Promise.resolve();
+  expect(getComputedStyle(list()).pointerEvents).toBe("none");
+  await press("[data-scan-ask='1-name'] [data-scan-answer='Bravo']");
+  await expect.poll(asks).toEqual(["1-size"]);
+  await expect.poll(() => document.activeElement?.closest("[data-scan-ask]")).not.toBeNull();
+  expect(document.activeElement?.matches("[data-scan-answer]")).toBe(false);
+});
+
+test("an update left out and ticked again under Checked says it will update, and is saved", async () => {
+  const save = await open([row("Alpha"), row("Bravo")], { has: "Bravo" });
+  await press("[data-scan-now] [data-scan-leave-out]");
+  const line = () => document.querySelector("[data-scan-part=checked] [data-scan-row]");
+  await expect.poll(() => line()?.querySelector("[data-scan-badge=left]")).not.toBeNull();
+  await press("[data-scan-part=checked] [data-scan-row] input[type=checkbox]");
+  await expect.poll(() => line()?.getAttribute("data-scan-row")).toBe("ticked");
+  expect(line()?.querySelector("[data-scan-badge=left]")).toBeNull();
+  await press("[data-scan-save]");
+  await expect.poll(() => saved(save)?.map(([name]) => name)).toEqual(["Alpha", "Bravo"]);
+});

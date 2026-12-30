@@ -198,7 +198,9 @@ export function LabReportReview({
           ? said("labs.leadDay", { count: dated, day: dayWord(days[0] ?? today) })
           : days[0]
             ? said("labs.leadDay", { count, day: dayWord(entryDay) })
-            : said("labs.leadNoDay", { count });
+            : onEntry
+              ? said("labs.leadDay", { count, day: dayWord(entryDay) })
+              : said("labs.leadNoDay", { count });
   const whose = apart ? `${where} · ${said("labs.leadUndated", { count: undated })}` : where;
   const lead = listed.unchecked ? `${said("labs.unchecked")} ${whose}` : whose;
   // Once every date asked about is answered, the line says where the results go, as a page that asked nothing.
@@ -207,7 +209,9 @@ export function LabReportReview({
     const now = [...new Set(rows.flatMap(({ values }) => values.day ?? []))];
     const [day] = now;
     // So once the page's one day is picked for the rows that had none.
-    if (onEntry || (!asked.size && !pickDay) || !day || rows.some(({ values }) => !values.day)) return lead;
+    if (onEntry || !day || rows.some(({ values }) => !values.day)) return lead;
+    // As it was read: nobody has said another day.
+    if (now.join() === days.join()) return lead;
     const line =
       now.length > 1
         ? said("labs.leadDates", { count, dates: now.length })

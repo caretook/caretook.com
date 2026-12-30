@@ -21,6 +21,10 @@ export type ReviewChange<Key extends string> = {
   brief?: string;
 };
 
+/** The changes in one line, each in its fewest words. */
+export const changesInLine = (changes: readonly Pick<ReviewChange<string>, "brief" | "text">[]) =>
+  changes.flatMap(({ brief, text }) => (brief ?? text) || []).join(" · ");
+
 /** The changes, a line each: what it is called, then old → new, with the mark of doubt where its value has one. */
 export function ChangeLines<Key extends string>({
   changes,

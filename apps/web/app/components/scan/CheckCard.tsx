@@ -2,8 +2,8 @@ import type { ReactNode } from "react";
 
 import { useEffect, useRef, useState } from "react";
 
-/** How long a card that took another's place lets no tap through, in ms: longer than a double tap. */
-const GUARD = 350;
+/** How long nothing takes a tap once a question gave way to another, in ms: longer than a double tap. */
+export const GUARD = 350;
 /** What is left clear at the room's edges, in px. */
 const EDGE = 8;
 
@@ -25,13 +25,20 @@ const clearAnswers = (card: HTMLElement) => {
 
 /**
  * The one thing to check a page's review shows (`ScanReview`). The next one takes the same place at once, its
- * buttons where the last one's were: so the focus goes to its question, never to an answer, and for a moment a
- * second tap reaches nothing. Mounted anew for each question (`key`); `first`: the one the review opened with,
- * which takes no focus.
+ * buttons where the last one's were: so the focus goes to its question, never to an answer, and the review lets no
+ * tap through for a moment (`GUARD`). Mounted anew for each question (`key`); `first`: the one the review opened
+ * with, which takes no focus. `anew`: one asked again under "Checked", beside the card.
  */
-export function CheckCard({ first, children }: { first: boolean; children: ReactNode }) {
+export function CheckCard({
+  first,
+  anew = false,
+  children,
+}: {
+  first: boolean;
+  anew?: boolean;
+  children: ReactNode;
+}) {
   const root = useRef<HTMLDivElement>(null);
-  const [guarded, setGuarded] = useState(!first);
   const [moves] = useState(!first);
   useEffect(() => {
     if (!moves) return;
@@ -45,15 +52,13 @@ export function CheckCard({ first, children }: { first: boolean; children: React
       }
     }
     if (own) clearAnswers(own);
-    const over = setTimeout(() => setGuarded(false), GUARD);
-    return () => clearTimeout(over);
   }, [moves]);
   return (
     <div
       ref={root}
-      className={`[&_h3]:outline-none ${guarded ? "pointer-events-none" : ""}`}
+      className="[&_h3]:outline-none"
       data-scan-look=""
-      data-scan-now=""
+      {...(anew ? { "data-scan-asks-anew": "" } : { "data-scan-now": "" })}
     >
       {children}
     </div>

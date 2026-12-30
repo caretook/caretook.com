@@ -1455,6 +1455,7 @@ describe("a whole list", () => {
       ["Aspirin", "81 mg", "Take 1 tablet by mouth daily"],
     );
     await pickPhoto();
+    await userEvent.click(await directionsAnswer("Aspirin", "yes"));
     // On the card, unticked: its strength, its directions, and the dose times that follow from them.
     await expect
       .poll(() => updateRows().map((row) => row.getAttribute("data-scan-row")))
@@ -1465,8 +1466,8 @@ describe("a whole list", () => {
     // Left unticked, it changes nothing: only the other row is added.
     await expect.element(page.getByRole("button", { name: /^Add 1 / })).toBeVisible();
     await yesTo("Lisinopril");
-    // Its directions said right after, with the other row's: the tick given before stays.
-    await userEvent.click(await sayAll());
+    // Its directions asked next: the tick given before stays.
+    await userEvent.click(await directionsAnswer("Lisinopril", "yes"));
     await expect.element(page.getByRole("checkbox", { name: /^Update Lisinopril/ })).toBeChecked();
     await userEvent.click(page.getByRole("button", { name: "Add 1, update 1" }));
 
@@ -1565,16 +1566,15 @@ describe("a whole list", () => {
       ["Aspirin", "81 mg", "Take 1 tablet every 12 hours"],
     );
     await pickPhoto();
+    await expect.poll(() => underDirections("Aspirin")).toBeTruthy();
+    const added = underDirections("Aspirin");
+    await userEvent.click(await directionsAnswer("Aspirin", "yes"));
     await expect.poll(() => changesOf(updateRows()[0])).toEqual(["directions", "schedule"]);
     const update = updateRows()[0]?.querySelector('[data-scan-change="schedule"]')?.textContent;
-    const added = underDirections("Aspirin");
     // The review stays open past the minute it was read in: what it said is still what is saved.
     vi.setSystemTime(Date.now() + 3 * 60_000);
     onTestFinished(() => void vi.useRealTimers());
-    await yesTo("Lisinopril");
-    const aspirin = page.getByRole("checkbox", { name: /^Add Aspirin/ });
-    if (!(aspirin.element() as HTMLInputElement).checked) await userEvent.click(aspirin);
-    await userEvent.click(await sayAll());
+    await userEvent.click(await directionsAnswer("Lisinopril", "yes"));
     await userEvent.click(page.getByRole("button", { name: "Add 1, update 1" }));
     const starts = async (name: string) =>
       (await saved(device, name))
@@ -1673,17 +1673,17 @@ describe("a whole list", () => {
     expect(document.querySelector("[data-scan-said-right]")).toBeNull();
     expect(lineOf("Warfarin")?.querySelector("[data-scan-ask]")).not.toBeNull();
 
-    await userEvent.click(page.getByRole("button", { name: /^Add 3 / }));
+    await userEvent.click(page.getByRole("button", { name: /^Add 2 / }));
     await expect
       .poll(() => storedAs(device, "Carvedilol"))
       .toEqual([["25 mg", "Take 1 tablet by mouth twice daily", "scheduled"]]);
     expect(await storedAs(device, "Aspirin")).toEqual([
       ["81 mg", "Take 1 tablet by mouth daily", "scheduled"],
     ]);
-    expect(await storedAs(device, "Warfarin")).toEqual([["5 mg", null, "unknown"]]);
+    // Nobody answered its card: left out, though it opened ticked.
+    expect(await storedAs(device, "Warfarin")).toEqual([]);
     const toast = await found(() => document.querySelector<HTMLElement>("[data-medications-scanned]"));
-    // What went in without its directions is said once it is in.
-    expect(toast.textContent).toContain("1 without directions");
+    expect(toast.textContent).toContain("1 not added");
     await userEvent.click(page.elementLocator(toast).getByRole("button", { name: "Undo" }));
     await expect.poll(() => live(device)).toEqual([]);
   });
@@ -1729,7 +1729,12 @@ describe("a whole list", () => {
       { text: "Aspirin 81 mg tablet\t81 mg\tTake 1 tablet by mouth daily\tActive" },
     ];
     await pickPhoto();
+    await userEvent.click(await directionsAnswer("Aspirin", "yes"));
     await yesTo("Lisinopril");
+    // What was checked says only what is saved: its directions are still asked.
+    await expect
+      .poll(() => document.querySelector("[data-scan-now]")?.textContent)
+      .toContain("Are the directions right?");
     await userEvent.click(page.getByRole("button", { name: "Add 1, update 1" }));
     await expect.poll(async () => (await lisinoprils(device)).map((one) => one.strength)).toEqual(["20 mg"]);
     const [now] = read(await lisinoprils(device));
@@ -1744,11 +1749,12 @@ describe("a whole list", () => {
       ["Aspirin", "81 mg", "Take 1 tablet by mouth daily"],
     );
     await pickPhoto();
+    await userEvent.click(await directionsAnswer("Aspirin", "yes"));
     await expect.poll(() => changesOf(updateRows()[0])).toEqual(["directions", "schedule"]);
     const tick = page.getByRole("checkbox", { name: /^Update Lisinopril/ });
-    await yesTo("Lisinopril");
+    await userEvent.click(await directionsAnswer("Lisinopril", "yes"));
     await expect.element(tick).toBeChecked();
-    expect(updateRows()[0]?.querySelector("[data-scan-said-right]")).not.toBeNull();
+    expect(lineOf("Lisinopril")?.closest("[data-scan-part=checked]")).not.toBeNull();
     await userEvent.click(page.getByRole("button", { name: "Add 1, update 1" }));
     await expect
       .poll(async () => (await lisinoprils(device)).map((one) => one.directions))
@@ -1763,6 +1769,7 @@ describe("a whole list", () => {
       ["Aspirin", "81 mg", "Take 1 tablet by mouth daily"],
     );
     await pickPhoto();
+    await userEvent.click(await directionsAnswer("Aspirin", "yes"));
     const other = await found(() => updateRows()[0]?.querySelector<HTMLElement>("[data-scan-fix]"));
     await userEvent.click(page.elementLocator(other));
     const box = await found(() => document.querySelector<HTMLElement>('[data-scan-box="directions"]'));
@@ -1775,25 +1782,27 @@ describe("a whole list", () => {
       .toEqual(["Take 2 tablets by mouth twice daily"]);
   });
 
-  test("the one tap for all ticks an update of nothing but directions, and its Undo takes the tick off", async () => {
-    await open();
+  test("the one tap for all never says right what no card has shown: two updates of directions are asked one by one", async () => {
+    const device = await open();
+    const was = await lisinoprils(device);
     await userEvent.click(scanButton());
     capture.still = listOf(
       ["Lisinopril", "10 mg", "Take 1 tablet by mouth twice daily"],
+      ["Metformin", "500 mg", "Take 1 tablet by mouth once daily"],
       ["Aspirin", "81 mg", "Take 1 tablet by mouth daily"],
+      ["Carvedilol", "25 mg", "Take 1 tablet by mouth twice daily"],
     );
     await pickPhoto();
-    const tick = page.getByRole("checkbox", { name: /^Update Lisinopril/ });
-    await expect
-      .poll(() => updateRows().map((row) => row.getAttribute("data-scan-row")))
-      .toEqual(["unticked"]);
+    await userEvent.click(await directionsAnswer("Lisinopril", "yes"));
     await userEvent.click(await sayAll());
-    await expect.element(tick).toBeChecked();
-    await expect.element(page.getByRole("button", { name: "Add 1, update 1" })).toBeVisible();
-    await userEvent.click(await sayAll());
+    await expect.element(page.getByRole("button", { name: "Add 2, update 1" })).toBeVisible();
+    await userEvent.click(page.getByRole("button", { name: "Add 2, update 1" }));
     await expect
-      .poll(() => updateRows().map((row) => row.getAttribute("data-scan-row")))
-      .toEqual(["unticked"]);
+      .poll(async () => (await lisinoprils(device)).map((one) => one.directions))
+      .not.toEqual(was.map((one) => one.directions));
+    expect((await saved(device, "Metformin")).map((one) => one.directions)).not.toContain(
+      "Take 1 tablet by mouth once daily",
+    );
   });
 
   test("a name on no list never ticks by itself: it is asked, over its line, with a way to leave it out", async () => {
@@ -1832,6 +1841,7 @@ describe("a whole list", () => {
       ["Aspirin", "81 mg", "Take 1 tablet by mouth daily"],
     );
     await pickPhoto();
+    await userEvent.click(await directionsAnswer("Aspirin", "yes"));
     await expect.poll(reviewRows).toContainEqual(["unticked", "here"]);
     // Which of the two it is nobody can tell: it stays in sight.
     expect(lineOf("Lisinopril")?.closest<HTMLElement>("[data-scan-part]")?.dataset.scanPart).toBe("to-check");
@@ -1861,9 +1871,9 @@ describe("a whole list", () => {
     await readAs("Medicine label");
     await expect.poll(() => reviewRows().length).toBe(1);
     await readAs("Medication list");
-    await expect.poll(() => reviewRows().length).toBe(3);
-    // What opens ticked stands first.
-    expect(reviewRows().map(([ticked]) => ticked)).toEqual(["ticked", "ticked", "unticked"]);
+    // Ticked by hand, the stopped one is asked its directions; the one to update waits behind its card.
+    await expect.poll(() => reviewRows().map(([ticked]) => ticked)).toEqual(["ticked", "ticked"]);
+    expect(document.querySelector("[data-scan-at]")?.textContent).toBe("1 of 2");
     // Left now, there is something to lose: Cancel asks.
     const review = await found(() => document.querySelector<HTMLElement>("[data-scan-review]"));
     await userEvent.click(page.elementLocator(review).getByRole("button", { name: "Cancel", exact: true }));

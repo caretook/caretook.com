@@ -426,6 +426,15 @@ describe("Scan report, on the website", () => {
     expect(mine?.at).toBe(before?.at);
   });
 
+  test("a page with no date, scanned into a stored entry, says the entry's day it is saved under", async () => {
+    const entry = fx.labResults({ title: "Panel", details: pgJson({ results: [SODIUM] }) });
+    await renderWithDevice({ route: ROUTE, url: path(entry.id), fixtures: [entry] });
+    await userEvent.click(scanButton());
+    await paste("Test\tResult\tUnits\tReference Range\nPotassium\t4.1\tmmol/L\t3.5 - 5.1");
+    await expect.poll(() => rows().length).toBe(1);
+    expect(document.querySelector("[data-scan-lead]")?.textContent).toMatch(/\b20\d\d\b/);
+  });
+
   test("a stored entry, the undated row closed with Done instead of a tick: the dated row is still a report of its own", async () => {
     const entry = fx.labResults({ title: "Panel", details: pgJson({ results: [SODIUM] }) });
     const device = await renderWithDevice({ route: ROUTE, url: path(entry.id), fixtures: [entry] });

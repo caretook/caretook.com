@@ -468,7 +468,15 @@ export const tickUpdate = <Key extends string>(
     const off = row.ticked && row.as === "update";
     if (off || !named(row, rules) || updateHeldBy(row, rules, writes, needs) !== null)
       return { ...rest, ticked: false, ...(off && { unticked: true }) };
-    return { ...rest, ticked: true, unticked: false, own: true as const, as: "update" as const, seen };
+    return {
+      ...rest,
+      ticked: true,
+      unticked: false,
+      left: undefined,
+      own: true as const,
+      as: "update" as const,
+      seen,
+    };
   });
 
 /**
@@ -484,7 +492,15 @@ export const tickNew = <Key extends string>(
   rows.map((row) => {
     if (row.id !== id || !named(row, rules)) return row;
     const { seen: _seen, ...rest } = row;
-    return { ...rest, ticked: true, unticked: false, own: true as const, as: "new" as const, seen: beside };
+    return {
+      ...rest,
+      ticked: true,
+      unticked: false,
+      left: undefined,
+      own: true as const,
+      as: "new" as const,
+      seen: beside,
+    };
   });
 
 /** The rows with one standing as an update again, unticked: the person ticks it once its lines are in view. */
