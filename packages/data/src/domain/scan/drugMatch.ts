@@ -304,6 +304,26 @@ export function nearDrug(text: string, names: DrugNames, type?: PanelType): stri
   return name ? matchDrug(said.map((one) => (one === word ? name : one)).join(" "), names) : null;
 }
 
+/** The fewest letters a listed name needs to be looked for inside other words ("iron" is in "environment"). */
+const NAME_WITHIN = 6;
+/** What a device runs on, printed on it: no medicine. */
+const BATTERY = /\blithium[\s-]*(?:ion|batter)/gi;
+/**
+ * Whether a photo's words hold a listed medicine's name, joined to its neighbors or not ("LISINOPRILTABLETS",
+ * "FOLIC ACIDTABS"): enough to say what the photo is of, never to fill a name in. A name of one word is looked for
+ * inside each printed word, one of more across its row. A word a device prints ("oxygen") is none.
+ */
+export function namesMedicine(rows: readonly string[], names: DrugNames): boolean {
+  const said = rows.map((row) => words(row.replace(BATTERY, " ")));
+  const all = said.flat().join(" ");
+  const joined = said.map((row) => row.join("")).join(" ");
+  return names.all.some(({ folded }) => {
+    const letters = folded.replaceAll(" ", "");
+    if (letters.length < NAME_WITHIN || isDeviceWord(folded)) return false;
+    return (letters === folded ? all : joined).includes(letters);
+  });
+}
+
 /** Salt words sold as a product by themselves ("MAGNESIUM 250 MG"): whole, one may be the name. */
 const NAMES_ALONE = new Set(["calcium", "magnesium", "potassium", "sodium"]);
 
