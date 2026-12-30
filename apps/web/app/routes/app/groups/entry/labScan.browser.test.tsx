@@ -292,7 +292,9 @@ describe("Scan report, on the website", () => {
     await userEvent.click(
       page.elementLocator(await found(() => overs()[0])).getByRole("button", { name: "Use this" }),
     );
-    await expect.poll(() => overs()[0]?.textContent).toContain("Zorb Protein");
+    // A name typed is an answer of its own: the row is no more of the group.
+    await expect.poll(() => overs()[0]?.textContent).not.toContain("Protein");
+    expect(document.querySelector("[data-scan-review]")?.textContent).toContain("Zorb Protein");
     await userEvent.click(save(4));
     await expect
       .poll(() => savedNames(device))

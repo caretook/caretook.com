@@ -825,17 +825,27 @@ export function ScanReview<Key extends string>({
     });
     return [...all.values()];
   });
-  const overOf = (id: number) => overs.find(({ ids }) => ids.includes(id));
+  /** The group a row is asked with: not once a name was typed in it, nor where only earlier results are left. */
+  const inOver = (row: ReviewRow<Key>) =>
+    !!over?.of(row) &&
+    row.doubt !== "past" &&
+    !isMissed(row) &&
+    overs.some(({ ids }) => ids.includes(row.id));
+  const overOf = (row: ReviewRow<Key>) =>
+    over?.of(row)
+      ? overs.find(
+          ({ ids }) => ids.includes(row.id) && rows.some((one) => ids.includes(one.id) && inOver(one)),
+        )
+      : undefined;
   /** Those whose rows ask one by one ("Other"), and the one answered that a tap asks again. */
   const [apiece, setApiece] = useState<ReadonlySet<string>>(
     () =>
       new Set(
-        // Kept from an earlier look with some answered and some not, they were asked one by one.
+        // Kept from an earlier look with more than one answer, or one for some alone, they were asked one by one.
         overs
           .filter(({ ids }) => {
-            const own = rows.filter((row) => ids.includes(row.id));
-            const open = own.filter((row) => !!over && row.unsure.includes(over.key)).length;
-            return open > 0 && open < own.length;
+            const own = rows.filter((row) => ids.includes(row.id) && !!over?.of(row));
+            return new Set(own.map((row) => row.values[over!.key] ?? "")).size > 1;
           })
           .map(({ key }) => key),
       ),
@@ -845,7 +855,7 @@ export function ScanReview<Key extends string>({
   const [againOver, setAgainOver] = useState<string | null>(null);
   /** A row that waits for the answer given over it: it asks nothing itself before. */
   const waitsOver = (row: ReviewRow<Key>) => {
-    const group = overOf(row.id);
+    const group = overOf(row);
     return !!over && !!group && !apiece.has(group.key) && row.unsure.includes(over.key);
   };
   const overAsks = (group: { ids: readonly number[] }) =>
@@ -1028,7 +1038,7 @@ export function ScanReview<Key extends string>({
         (row) =>
           !folds(row) &&
           !stood.get(row.id) &&
-          (overOf(row.id)
+          (inOver(row)
             ? !isMissed(row) && row.doubt !== "past"
             : rowAsks({ ...row, left: undefined }).length > 0),
       )
@@ -1419,7 +1429,7 @@ export function ScanReview<Key extends string>({
    */
   const changeOf = (row: ReviewRow<Key>) => {
     const own = checks.includes(row.id);
-    const group = overOf(row.id);
+    const group = overOf(row);
     const last = answers[row.id] ?? (own ? focusOf(row) : undefined);
     // What was asked over it has no box of its own: the row opens at its name.
     const key = last === over?.key ? rules.name : last;
@@ -1872,9 +1882,11 @@ export function ScanReview<Key extends string>({
       );
     }
     const Item = compact ? CompactItem : ReviewItem;
-    const asksFirst = !!over && wanted === row.id && row.unsure.includes(over.key);
+    const firsts =
+      over && wanted === row.id ? [over.key, rules.name].filter((key) => row.unsure.includes(key)) : [];
+    const asksFirst = firsts.length > 0;
     const [doubt] = asksFirst
-      ? rowQuestions!.of({ ...row, unsure: [over.key] })
+      ? rowQuestions!.of({ ...row, unsure: firsts })
       : !one && row.here && !checks.includes(row.id)
         ? rowAsks(row)
         : [];
@@ -1890,7 +1902,7 @@ export function ScanReview<Key extends string>({
         onAnswer={(answer) => {
           answerRow(row.id, doubt.key, answer);
           // Its tick was what the person asked for.
-          if (!asksFirst) return;
+          if (!asksFirst || firsts.length > 1) return;
           setWanted(null);
           setRows((now) => (now.find(({ id }) => id === row.id)?.ticked ? now : tickRow(now, row.id, rules)));
         }}
@@ -1995,11 +2007,11 @@ export function ScanReview<Key extends string>({
           // Under a question nobody answered yet the row has no day: the tick says to answer first.
           if (waits(row)) return setNudged(row.id);
           // Nor is it known what it is saved as before what is asked over it is answered: the tick goes there.
-          if (waitsOver(row)) return toOver(overOf(row.id)!.key);
-          if (over && !row.ticked && row.unsure.includes(over.key) && !rowAsks(row).length)
-            return setWanted(row.id);
+          if (waitsOver(row)) return toOver(overOf(row)!.key);
           // One left out with something still in doubt is asked about again: no tick takes a doubt unsaid.
           if (row.left && askAgain(row.id)) return;
+          // An earlier result asks nothing until its tick is tapped.
+          if (over && !row.ticked && row.unsure.includes(over.key)) return setWanted(row.id);
           const now = latest.current.find((each) => each.id === row.id) ?? row;
           // The day's answer ticks it, or no longer does.
           if (
@@ -2281,7 +2293,7 @@ export function ScanReview<Key extends string>({
   const checkRows = checking.length > 0 && (
     <section data-scan-part="check">
       {overs.map((group) => {
-        const own = checking.filter((row) => group.ids.includes(row.id));
+        const own = checking.filter((row) => group.ids.includes(row.id) && inOver(row));
         if (!over || !own.length) return null;
         const said = new Set(own.flatMap((row) => row.values[over.key] ?? []));
         const each = apiece.has(group.key);
@@ -2290,8 +2302,7 @@ export function ScanReview<Key extends string>({
         const name = `over-${group.key}`;
         return (
           <section key={group.key} className="py-1.5" data-scan-over={group.key}>
-            {/* With every name typed there is nothing left to ask or to change over them. */}
-            <div data-scan-look={waiting ? "" : undefined} hidden={!own.some((row) => over.of(row))}>
+            <div data-scan-look={waiting ? "" : undefined}>
               <StripQuestion
                 name={name}
                 asked={rowAsked({ ...group.asked, opens: true }, name)}
@@ -2306,7 +2317,7 @@ export function ScanReview<Key extends string>({
           </section>
         );
       })}
-      <ul>{checking.filter((row) => !overOf(row.id)).map((row) => checkItem(row))}</ul>
+      <ul>{checking.filter((row) => !inOver(row)).map((row) => checkItem(row))}</ul>
     </section>
   );
   /** The lines over a list, or the one question asked over them: they hold its rows. */

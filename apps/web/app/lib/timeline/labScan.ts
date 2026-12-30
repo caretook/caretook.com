@@ -244,12 +244,11 @@ const specimenEdited = (values: Values, key: "specimen" | "name") => {
 
 /**
  * The scanned rows as the review takes them: a test that is surely urine's under its own name; one that may be
- * urine's or blood's unsure in that (`specimen`), but a past result, which asks nothing; and one whose number the
- * by-hand form would refuse ("1,200", where the comma may part thousands) unsure in that value, shown as printed for
- * the person to retype.
+ * urine's or blood's unsure in that (`specimen`); and one whose number the by-hand form would refuse ("1,200", where
+ * the comma may part thousands) unsure in that value, shown as printed for the person to retype.
  */
 export const checkLabRows = (rows: readonly ScanRow[], marks: NumberMarks): ScanRow<LabKey>[] =>
-  asksOfPresent(rows as readonly ScanRow<LabKey>[]).map((given) => {
+  (rows as readonly ScanRow<LabKey>[]).map((given) => {
     const values = specimenNamed(given.reading.values);
     const row = { ...given, reading: { ...given.reading, values } };
     const refused: LabKey[] = [
@@ -266,17 +265,6 @@ export const checkLabRows = (rows: readonly ScanRow[], marks: NumberMarks): Scan
       ...(!row.doubt && { byField: true as const }),
     };
   });
-
-/** The rows with "Urine or blood?" only in a group with a result of this report's: past ones alone ask nothing. */
-const asksOfPresent = (rows: readonly ScanRow<LabKey>[]) => {
-  const groupOf = (row: ScanRow<LabKey>) => askedSpecimen(row.reading.values.specimenAsked)?.group;
-  const present = new Set(rows.filter(({ doubt }) => doubt !== "past" && doubt !== "missed").map(groupOf));
-  return rows.map((row) => {
-    if (!groupOf(row) || present.has(groupOf(row))) return row;
-    const { specimenAsked: _, ...values } = row.reading.values;
-    return { ...row, reading: { ...row.reading, values } };
-  });
-};
 
 /** A day a printed date may be, and the order of its numbers that gives it. */
 type DayWay = { way: DateWay; day: string };

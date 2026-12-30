@@ -6,6 +6,7 @@ import type { StillRefusal } from "./readStill";
 import type { ReviewRow } from "./reviewRows";
 import type { ScanFound, ScanMatch } from "./scanFound";
 
+import { specimensApart } from "@caretook/data/domain";
 import { useEffect, useMemo, useSyncExternalStore } from "react";
 import { addUnsaved } from "~/lib/app-shell/unsaved";
 import { onForget } from "~/lib/auth/onForget";
@@ -171,22 +172,6 @@ const placed = ({ pictures }: ScanFound<ScanKind>, rows: readonly ScanRow[], bef
     return { ...row, photo: own < 0 ? -1 : own + before };
   });
 
-/**
- * A later page's lab results with their groups of "Urine or blood?" (`askedSpecimen`) told apart from those before it:
- * each scan counts its own, and one answer is never two scans'. Here by its text alone, to load no lab code at the start.
- */
-const groupsApart = (rows: readonly ScanRow[], before: number) =>
-  rows.map((row): ScanRow => {
-    const { specimenAsked } = row.reading.values;
-    if (!specimenAsked) return row;
-    const [likely, group, ...rest] = specimenAsked.split("\n");
-    const values = {
-      ...row.reading.values,
-      specimenAsked: [likely, `${group}+${before}`, ...rest].join("\n"),
-    };
-    return { ...row, reading: { ...row.reading, values } };
-  });
-
 /** Two pages of one thing as one scan: the words of both, and each kind's rows together. Read again, it is from its words. */
 const joined = (was: ScanFound<ScanKind>, more: ScanFound<ScanKind>): ScanFound<ScanKind> => {
   const pages = was.pages ?? more.pages;
@@ -203,7 +188,7 @@ const joined = (was: ScanFound<ScanKind>, more: ScanFound<ScanKind>): ScanFound<
         const reading = own(one, was, 0);
         const other = later.find(({ kind }) => kind === reading.kind);
         return reading.rows === "many" && other?.rows === "many"
-          ? { ...reading, found: [...reading.found, ...groupsApart(other.found, reading.found.length)] }
+          ? { ...reading, found: [...reading.found, ...specimensApart(other.found, reading.found.length)] }
           : reading;
       }),
       // What only the later page reads as stays a way to read the line ("Read as").

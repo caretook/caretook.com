@@ -1,6 +1,7 @@
 import type { ScanKind } from "@caretook/data/domain";
 import type { ScanFound } from "./scanFound";
 
+import { askedSpecimen } from "@caretook/data/domain";
 import { afterEach, expect, it } from "vitest";
 import { renderHook } from "vitest-browser-react";
 import { forgetUserData } from "~/lib/auth/forgetUserData";
@@ -113,11 +114,15 @@ it("tells a later scan's groups of a question from the first's, which counts its
   growScan(id, page(asked("Potassium", "Lytes")));
   const reading = scansNow().find((one) => one.id === id)?.found?.readings[0];
   const rows = reading?.rows === "many" ? reading.found : [];
-  expect(rows.map(({ reading }) => (reading.values as Record<string, string>).specimenAsked)).toEqual([
-    "urine\n0.3\nCreatinine\nUrinalysis",
-    "urine\n0.3+1\nSodium\nMetabolic Panel",
-    "urine\n0.3+2\nPotassium\nLytes",
+  const asks = rows.map(({ reading }) =>
+    askedSpecimen((reading.values as Record<string, string>).specimenAsked),
+  );
+  expect(asks.map((one) => [one?.name, one?.head])).toEqual([
+    ["Creatinine", "Urinalysis"],
+    ["Sodium", "Metabolic Panel"],
+    ["Potassium", "Lytes"],
   ]);
+  expect(new Set(asks.map((one) => one?.group)).size).toBe(3);
 });
 
 it("grows a line by another page: rows of a kind join, and a kind only the later page reads as is kept", () => {

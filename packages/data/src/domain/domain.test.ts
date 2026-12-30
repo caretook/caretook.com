@@ -468,6 +468,7 @@ const DOMAIN_EXPORTS = [
   "snippetIfHidden",
   "sortConditions",
   "spamVerdict",
+  "specimensApart",
   "staffDeviceZSchema",
   "staffPasskeyNeed",
   "staffPushDue",

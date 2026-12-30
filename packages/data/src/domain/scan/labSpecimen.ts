@@ -1,35 +1,21 @@
 import type { LabKey } from "./labRules";
 import type { PageRow } from "./pageRows";
 
-import { foldHead } from "./pageColumns";
 import { labTestOf, nearLabName, plainSpecimen, urineLabName } from "../labs/labTestLookup";
+import { foldHead } from "./pageColumns";
+import { specimenAskedOf } from "./specimenAsked";
 
-// Whose a lab page's results are, urine's or blood's, where a test's printed name is both's ("Glucose"). It
-// settles nothing by a heading on a page that may hold both: it parts the rows into groups, and the review asks
-// "Urine or blood?" once a group. A question too many is a small loss; a value under the other's name is the fault.
-
-/** A group of results the review asks about: which answer is the likelier, and what tells the group from others. */
-export type AskedSpecimen = {
-  likely: "urine" | "blood";
-  group: string;
-  /** The row's name as printed. */
-  name: string;
-  /** The line over the group, as printed; "" with none. */
-  head: string;
-};
-
-/** What a row in doubt carries (`specimenAsked`), read back. */
-export const askedSpecimen = (asked: string | undefined): AskedSpecimen | null => {
-  const [likely, group, name = "", head = ""] = asked?.split("\n") ?? [];
-  return group && (likely === "urine" || likely === "blood") ? { likely, group, name, head } : null;
-};
+// Whose a lab page's results are, urine's or blood's, where a test's printed name is both's ("Glucose"). Only what a
+// row prints itself settles it, never a heading, but on a page whose rows are all urine's: the rest are parted into
+// groups, and the review asks "Urine or blood?" once a group. A question too many is a small loss; a value under the other's name is
+// the fault.
 
 /** Words that say urine. */
 const URINE = /\b(?:u a|ua|urine|urinary|urinalysis|orina|urinari[oa]|uroanalisis|urianalisis|ego)\b/;
-/** What only a urinalysis has: a row of it proves the bare names beside it urine's. Never a name blood's panels print ("pH"). */
+/** Tests only a urinalysis has: a page with one is asked about, though it never says urine. */
 const URINALYSIS =
   /^(?:specific gravity|gravedad especifica|densidad|leukocyte esterase|esterasa leucocitaria|nitrites?|nitritos?|urobilinogen|urobilinogeno)\b/;
-/** What a urinalysis prints beside those, that no list has by that name. */
+/** What a urinalysis prints beside those, that no list has by that name: no sign of either. */
 const BESIDE = /^(?:bacterias?|yeast|levaduras?|clarity|appearance|mucus|casts?|crystals?)\b/;
 /** A table's own column names. */
 const COLUMNS =
@@ -37,112 +23,102 @@ const COLUMNS =
 /** A page's number, or a remark on the row over it. */
 const ASIDE =
   /^(?:(?:page|pagina|pag) \d+ (?:of|de) \d+$|(?:comments?|notes?|footnotes?|comentarios?|notas?)\b)/;
-const MONTHS =
-  /\b(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\b/g;
-/** Numbers alone, dates too: an earlier result's, printed under its row. */
-const NUMBERS = (text: string) => /^[\d ]+$/.test(foldHead(text).replace(MONTHS, "").trim());
+/** How far a panel's report is, printed beside its heading ("Metabolic Panel | Final"): no result of a test. */
+const STATUS =
+  /^(?:final|finalizado|prelim\w*|parcial|completed?|complet[oa]|corrected|corregido|amended|reviewed|revisado|verified|status|estado|reported|resulted|collected|received|active)\b/;
 
 type Read = { at: number; last: number; values: Partial<Record<LabKey, string>> };
 type Group = { rows: Read[]; head: string; key: string };
+/** What the report's own reader knows of a line. */
+type Reader = {
+  /** A footnote or a legend. */
+  explains: (line: PageRow) => boolean;
+  /** A text of dates alone. */
+  isDates: (text: string) => boolean;
+};
 
-/** Whether a listed test has a name that says urine: a bare one ("pH") proves nothing either way. */
-const mayBeUrines = (name: string) => {
-  const test = labTestOf(name);
-  return !!test && [test.name, ...test.others].some((one) => URINE.test(foldHead(one)));
-};
-/** The name a row is listed under, a letter off or not, where both urine and blood have a test of that name. */
-const bothHave = (name = "") => urineLabName(nearLabName(name) ?? name) !== undefined;
 const nameOf = ({ values: { name = "" } }: Read) => nearLabName(name) ?? name;
-/** Whose a row is by what it prints itself; undefined where it could be either's, or nobody lists it. */
-const ownOf = (row: Read): "urine" | "blood" | undefined => {
+/** Whether a row is no urine test by any of its names: a blood one's, or one nobody lists. */
+const isOther = (row: Read) => {
   const name = nameOf(row);
-  if (bothHave(name)) return plainSpecimen(name, row.values);
-  if (URINALYSIS.test(foldHead(name))) return "urine";
-  return labTestOf(name) && !mayBeUrines(name) && !BESIDE.test(foldHead(name)) ? "blood" : undefined;
+  if (urineLabName(name)) return plainSpecimen(name, row.values) === "blood";
+  if (URINALYSIS.test(foldHead(name)) || BESIDE.test(foldHead(name))) return false;
+  const test = labTestOf(name);
+  return !test || ![test.name, ...test.others].some((one) => URINE.test(foldHead(one)));
 };
-/** Whether nobody knows a row's name: it may be a heading read as a result. */
-const isUnknown = (row: Read) => {
-  const name = nameOf(row);
-  return ![
-    labTestOf(name),
-    bothHave(name),
-    URINALYSIS.test(foldHead(name)),
-    BESIDE.test(foldHead(name)),
-  ].some(Boolean);
+/** Whether a row read as a result may be a heading: a panel's status or a date for a value, or words by a name nobody lists. */
+const mayHead = (row: Read, { isDates }: Reader) => {
+  const { result = "" } = row.values;
+  if (STATUS.test(foldHead(result)) || isDates(result)) return true;
+  return !/\d/.test(result) && !labTestOf(nameOf(row)) && !urineLabName(nameOf(row));
 };
 
 /**
- * What each row of a page is marked with, by its place in `found`: `specimen` where a name both have is surely urine's,
- * `specimenAsked` where the person is asked, nothing on one that is blood's or that only one of the two has.
+ * What each row of a page is marked with, by its place in `found`: `specimen` where a name both have is urine's by what
+ * the row prints, `specimenAsked` where the person is asked, nothing on any other. A page that neither says urine nor
+ * prints a urine test asks nothing, and nor does one all urine's: each of its rows may be (`isOther`), and each group
+ * with a row in doubt holds one that surely is. No heading counts: "No urine received" says the word too.
  *
- * - A page that nowhere speaks of urine is blood's, and nothing is asked.
- * - Any line no row was read from starts a new group, whatever it says: but a remark, a page's number, numbers under
- *   their row, and column names over the group's first row. So does a row nobody lists with no number for a result
- *   ("Basic Metabolic Panel | Final").
- * - A page is all urine's only where no row is blood's by itself or unknown, and each group that would be asked holds
- *   a row that is urine's by itself. No heading counts: "No urine received" says the word too.
- * - Else each row a test of both's, that doesn't tell by its own unit, range or words, is asked about with its group.
+ * Any line no row was read from begins a new group, whatever it says, and so does a row that may be a heading
+ * (`mayHead`). Only these don't: a remark, a page's number, dates or numbers under their row, and column names over the
+ * group's first row.
  */
 export function specimensOf(
   lines: readonly PageRow[],
   found: readonly Read[],
-  explains: (line: PageRow) => boolean,
+  reader: Reader,
 ): Partial<Record<"specimen" | "specimenAsked", string>>[] {
   const pageOf = (line: PageRow) => line.cells[0]?.page ?? 0;
   const pages = new Map<number, { groups: Group[]; speaks: boolean }>();
-  let open = "";
   lines.forEach((line, at) => {
-    const page = pages.get(pageOf(line)) ?? {
-      groups: [{ rows: [], head: (open = ""), key: "" }],
-      speaks: false,
-    };
+    const page = pages.get(pageOf(line)) ?? { groups: [{ rows: [], head: "", key: "" }], speaks: false };
     pages.set(pageOf(line), page);
     page.speaks ||= URINE.test(foldHead(line.text));
+    const text = line.text.trim();
+    const begin = (head: string) => page.groups.push({ rows: [], head, key: "" });
     const own = found.filter((row) => row.at <= at && at <= row.last);
     if (own.length) {
-      if (own.some((row) => row.at === at && isUnknown(row) && !/\d/.test(row.values.result ?? ""))) {
-        open = line.text.trim();
-        page.groups.push({ rows: [], head: open, key: "" });
-      }
+      const first = own.filter((row) => row.at === at);
+      if (first.some((row) => mayHead(row, reader))) begin(text);
       const group = page.groups.at(-1)!;
       group.key ||= `${pageOf(line)}.${at}`;
-      group.rows.push(...own.filter((row) => row.at === at));
+      group.rows.push(...first);
       return;
     }
     const now = page.groups.at(-1)!;
-    const text = line.text.trim();
-    const starred = /^\*.*\*$/.test(text);
-    if (!starred && (ASIDE.test(foldHead(text)) || explains(line))) return;
-    if (now.rows.length && NUMBERS(text)) return;
-    if (!starred && line.cells.length > 1 && COLUMNS.test(foldHead(text))) {
-      // Column names again begin another table, under no heading.
-      if (now.rows.length) page.groups.push({ rows: [], head: (open = ""), key: "" });
-      return;
+    const isUnder = now.rows.length > 0;
+    // A line in stars is a heading, whatever is in it.
+    if (!/^\*.*\*$/.test(text)) {
+      if (
+        ASIDE.test(foldHead(text)) ||
+        reader.explains(line) ||
+        (isUnder && (reader.isDates(text) || !/\p{L}/u.test(text)))
+      )
+        return;
+      if (line.cells.length > 1 && COLUMNS.test(foldHead(text))) return void (isUnder && begin(""));
     }
+    if (isUnder) begin(text);
     // Of lines one under another the last heads the rows, but a date or a label's under one that does ("Collected:").
-    open = !now.rows.length && now.head && /[:\d]/.test(text) ? now.head : text;
-    if (now.rows.length) page.groups.push({ rows: [], head: open, key: "" });
-    else now.head = open;
+    else if (!now.head || !/[:\d]/.test(text)) now.head = text;
   });
   const marks = new Map<Read, Partial<Record<"specimen" | "specimenAsked", string>>>();
   for (const { groups, speaks } of pages.values()) {
-    const full = groups.filter(({ rows }) => rows.length);
-    const has = (rows: readonly Read[], whose: "urine" | "blood") => rows.some((row) => ownOf(row) === whose);
-    const all = full.flatMap(({ rows }) => rows);
-    if (!speaks && !has(all, "urine")) continue;
-    const open = (row: Read) => bothHave(row.values.name) && !ownOf(row);
-    const allUrine =
-      !has(all, "blood") &&
-      !all.some(isUnknown) &&
-      full.every(({ rows }) => !rows.some(open) || has(rows, "urine"));
-    for (const { rows, head, key } of full) {
-      const likely =
-        URINE.test(foldHead(head)) || (has(rows, "urine") && !has(rows, "blood")) ? "urine" : "blood";
-      for (const row of rows)
-        if (bothHave(row.values.name) && (ownOf(row) === "urine" || (allUrine && open(row))))
-          marks.set(row, { specimen: "urine" });
-        else if (open(row))
-          marks.set(row, { specimenAsked: [likely, key, row.values.name, head].join("\n") });
+    const ownOf = (row: Read) => plainSpecimen(nameOf(row), row.values);
+    const isUrines = (row: Read) => ownOf(row) === "urine" || URINALYSIS.test(foldHead(nameOf(row)));
+    if (!speaks && !groups.some(({ rows }) => rows.some(isUrines))) continue;
+    const isOpen = (row: Read) => !!urineLabName(nameOf(row)) && !ownOf(row);
+    const allUrine = groups.every(
+      ({ rows }) => !rows.some(isOther) && (!rows.some(isOpen) || rows.some(isUrines)),
+    );
+    for (const { rows, head, key } of groups) {
+      const likely = URINE.test(foldHead(head)) || rows.some(isUrines) ? "urine" : "blood";
+      for (const row of rows) {
+        const { name = "" } = row.values;
+        if (!urineLabName(nameOf(row))) continue;
+        const own = ownOf(row);
+        if (own === "urine" || (allUrine && !own)) marks.set(row, { specimen: "urine" });
+        else if (!own) marks.set(row, { specimenAsked: specimenAskedOf({ likely, group: key, name, head }) });
+      }
     }
   }
   return found.map((row) => marks.get(row) ?? {});

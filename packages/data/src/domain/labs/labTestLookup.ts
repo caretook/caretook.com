@@ -39,11 +39,6 @@ type Index = {
   urine: ReadonlyMap<string, { test: LabTest; name: string }>;
 };
 
-/** A name that says the sample is blood, or that it was taken fasting. */
-const BLOODS = /\b(?:serum|plasma|serica|serico|suero|fasting|ayunas|blood(?! (?:cells?|count)\b))/;
-/** A blood test's further names in Spanish, which its list doesn't mark. */
-const SPANISH = /^(?:eritrocitos|leucocitos|hematies|osmolalidad|proteinas?)\b/;
-
 let built: Index | undefined;
 /** The list by its folded names, built once, on first use. */
 const index = (): Index => {
@@ -57,22 +52,8 @@ const index = (): Index => {
       listed.spellings.push(name);
       names.set(folded, listed);
     }
-  }
-  for (const test of LAB_TESTS) {
-    const set = (bare: string, name: string) => {
-      const folded = foldLabName(bare);
-      if (!urine.has(folded)) urine.set(folded, { test, name });
-    };
-    const spanish = test.es ?? test.name;
-    for (const bare of test.bareEs ?? []) set(bare, spanish);
-    for (const bare of test.bare ?? []) set(bare, test.name);
-    // The blood test's other names are a urine panel's too ("Na", "Erythrocytes"), but one that says it is blood's.
-    for (const bare of test.bare ?? []) {
-      const blood = names.get(foldLabName(bare))?.test;
-      for (const other of blood ? namesOf(blood) : [])
-        if (!BLOODS.test(foldLabName(other)))
-          set(other, other === blood?.es || SPANISH.test(foldLabName(other)) ? spanish : test.name);
-    }
+    for (const bare of test.bareEs ?? []) urine.set(foldLabName(bare), { test, name: test.es ?? test.name });
+    for (const bare of test.bare ?? []) urine.set(foldLabName(bare), { test, name: test.name });
   }
   const closed = new Map(
     [...names].reverse().map(([folded, listed]) => [folded.replaceAll(" ", ""), listed]),
@@ -192,9 +173,8 @@ export const plainSpecimen = (
   { unit = "", low, result = "" }: { unit?: string; low?: string; result?: string },
 ): "urine" | "blood" | undefined => {
   const urine = index().urine.get(foldLabName(printed))?.test;
-  const blood = labTestOf(printed);
   // A name blood has no test of ("Blood") may be a stool's.
-  if (!urine || !blood) return undefined;
+  if (!urine || !labTestOf(printed)) return undefined;
   const words = urine.unit === "words";
   const urines = /^\/[hl]pf$/.test(foldUnit(unit)) || (words && DIPSTICK.test(result.trim()));
   const bloods =

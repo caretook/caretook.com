@@ -100,6 +100,8 @@ const DIGITS = String.raw`(\d{1,2})[-/.](\d{1,2})[-/.](\d{4}|\d{2})`;
 /** A printed date, in any of the forms read. */
 const DATE = `(?:${[YEAR_FIRST, DAY_MONTH, MONTH_DAY, DAY_MONTH_SHORT, DAY_MONTH_SPACED, DIGITS].join("|").replace(/\((?!\?)/g, "(?:")})`;
 
+const DATES = new RegExp(DATE, "g");
+
 // A year of two digits with a colon after it is a time's hour ("4 Mar 08:15").
 const whole = (form: string) => new RegExp(`^${form}(?![\\d/-]|:\\d)`);
 const WHOLE_DIGITS = whole(DIGITS);
@@ -5119,7 +5121,14 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
   const whose = specimensOf(
     rows,
     every.map(({ at, last, reading: { values } }) => ({ at, last: last ?? at, values })),
-    explains,
+    {
+      explains,
+      isDates: (text) => {
+        const line = foldLine(text);
+        const rest = line.replace(DATES, "");
+        return rest !== line && !/[\p{L}\p{N}]/u.test(rest);
+      },
+    },
   );
   return every.map(({ at: _, last: __, table: ___, shown: ____, dated: _____, ...row }, i) => ({
     ...row,

@@ -454,7 +454,7 @@ describe("checkLabRows", () => {
     expect(rows[1]?.source).toBe("Glucose 7");
   });
 
-  it("leaves one that may be either's as printed, in doubt by that alone; past results by themselves ask nothing", () => {
+  it("leaves one that may be either's as printed, in doubt by that alone, an earlier result too", () => {
     const rows = checkLabRows(
       [
         read("Sodium", asked("Sodium")),
@@ -468,7 +468,7 @@ describe("checkLabRows", () => {
     ).toEqual([
       ["Sodium", ["specimen"], "unsure", true],
       ["Sodium", ["specimen"], "past", undefined],
-      ["Sodium", [], "past", undefined],
+      ["Sodium", ["specimen"], "past", undefined],
     ]);
   });
 

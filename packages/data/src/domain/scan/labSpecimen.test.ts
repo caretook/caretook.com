@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { readLabReport } from "./labRules";
-import { askedSpecimen } from "./labSpecimen";
 import { at } from "./pages.fixture";
 import { level } from "./scanText";
+import { askedSpecimen } from "./specimenAsked";
 
 /** Each row's name: a star after a sure urine test's, "?U" or "?B" after one asked about, by its likelier answer. */
 const rowsOf = (...pages: string[][]) =>
@@ -78,6 +78,10 @@ describe("whose a page's results are", () => {
     ["*** Current Lab Test Results ***", "a starred one of column words"],
     ["Lab Results", "column words alone"],
     ["Basic Metabolic Panel | Final", "one read as a result"],
+    ["CREATININE | Final", "a test's own name with a status"],
+    ["CREATININE | Final 12/13/2026", "a status with a date"],
+    ["CREATININE | 12/13/2026", "a date beside it"],
+    ["*** 12/13/2026 ***", "a starred date"],
     ["*** Basic Renal Function Panel ***", "a starred heading of four words"],
     ["*** Zorb Quarterly Renal Function Panel ***", "a longer starred one"],
     ["Metabolic Panel", "a plain one"],
@@ -90,7 +94,7 @@ describe("whose a page's results are", () => {
       const last = rows.pop();
       expect([last?.name, last?.specimen, !!last?.asked]).toEqual(["Creatinine", undefined, true]);
       // Its own group, never the urinalysis's.
-      expect(rows.map(({ asked }) => asked?.group)).not.toContain(last?.asked?.group);
+      expect(rows.slice(0, 2).map(({ asked }) => asked?.group)).not.toContain(last?.asked?.group);
     }
   });
 
@@ -186,6 +190,26 @@ describe("whose a page's results are", () => {
     expect(new Set(rowsOf(page).flatMap(({ asked }) => asked?.head ?? []))).toEqual(
       new Set(["Urine Chemistry"]),
     );
+  });
+
+  it("knows an earlier result's date in Spanish under its row", () => {
+    const page = [
+      ...["Urine Chemistry", "Test | Result | Units | Previous Result", "Creatinine | 88 | mg/dL | 80"],
+      ...["14 de octubre de 2026", "Sodium | 100 | mmol/L | 90"],
+    ];
+    expect(groups(page)).toBe(1);
+  });
+
+  it("leaves a name that says blood as it is, beside a urinalysis's rows", () => {
+    expect(
+      read([HEAD, "Specific Gravity | 1.015", "Azúcar en la Sangre | 94 | mg/dL", "FBS | 94 | mg/dL"]),
+    ).toEqual([...["Specific Gravity", "Azúcar en la Sangre", "FBS"]]);
+  });
+
+  it("asks nothing of a urinalysis with a row for blood in it", () => {
+    expect(
+      read(["Urinalysis", HEAD, "Specific Gravity | 1.015", "Blood | Negative", "Ketones | Negative"]),
+    ).toEqual([...["Specific Gravity", "Blood*", "Ketones"]]);
   });
 
   it("weighs each page by itself", () => {
