@@ -16,7 +16,7 @@ const NOT_THEIRS =
  * a label. How a condition goes ("Type 2 diabetes - no complications") denies none.
  */
 const DENIED =
-  /^(?:no|not|sin)\s|(?:[:;]|\s[-–—])\s*(?:no|sin)\s(?!(?:new |further |other |nuev[oa]s? )?(?:changes?|complications?|symptoms?|treatment|medications?|medicines?|follow|longer|cambios?|complicaci|s[ií]ntomas?|tratamiento|medicament))/iu;
+  /^(?:no|not|sin)\s|(?::|\s[-–—])\s*(?:no|sin)\s(?!(?:new |further |other |nuev[oa]s? )?(?:changes?|complications?|symptoms?|treatment|medications?|medicines?|follow|longer|cambios?|complicaci|s[ií]ntomas?|tratamiento|medicament))/iu;
 /** What a condition is called by, though it looks like a code: a vitamin, a virus, a bone, a test, a gene, a stage. */
 const NAMED = "(?!A1C|B12|B19|B27|G3[AB]|T1[0-2])";
 const BARE = "[A-TV-Z]\\d[\\dAB]";

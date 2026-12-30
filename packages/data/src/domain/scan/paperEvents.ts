@@ -175,8 +175,8 @@ const wordsOf = (rest: string) => {
   return (text.charAt(0).toUpperCase() + text.slice(1)).slice(0, LONGEST);
 };
 
-/** `empty`: it stands behind an empty box. */
-type Item = { kind: "visit" | "todo"; row: ScanRow<PaperFindField>; at: number; empty: boolean };
+/** `empty`: it stands behind an empty box, or ("maybe") under one's words and may go on from them. */
+type Item = { kind: "visit" | "todo"; row: ScanRow<PaperFindField>; at: number; empty: boolean | "maybe" };
 /** A printed row; `box`: whether the box it stood behind is ticked, null with none. */
 type Printed = { text: string; place?: string; box: boolean | null };
 
@@ -246,7 +246,7 @@ function nextRows(parts: readonly PaperPart[], stay: PaperStay, foreign: PaperDa
     /** A row no visit and nothing to book took: the name of a visit whose day stands under it. */
     let over: string | null = null;
     /** Whether what the lines go on from stood behind an empty box: what goes with it is as little said. */
-    let empty = false;
+    let empty: Item["empty"] = false;
     for (const { text, place, box } of printedOf(part)) {
       // A box of its own starts anew: it goes on from nothing.
       if (box !== null) [last, over, empty] = [null, null, !box];
@@ -262,8 +262,8 @@ function nextRows(parts: readonly PaperPart[], stay: PaperStay, foreign: PaperDa
           const told = weekday >= 0 && weekday === new Date(`${moment.day}T00:00:00Z`).getUTCDay();
           const doubt = !told && (!!moment.doubt || yearless);
           const who = personIn(`${over && !own ? over : ""} ${sentence}`);
-          // With no box and words of its own it is not the empty box's any more.
-          if (box === null && own) empty = false;
+          // With words of its own and no box it may be another's than the empty box's name over it.
+          if (box === null && own) empty = empty && over ? "maybe" : false;
           last = {
             kind: "visit",
             at: items.length,
@@ -346,7 +346,7 @@ function nextRows(parts: readonly PaperPart[], stay: PaperStay, foreign: PaperDa
   return items.flatMap(({ row: { byField, ...row }, empty }) =>
     !empty
       ? [{ ...row, ...(byField && { byField }) }]
-      : parts.some(({ ticks }) => ticks)
+      : empty === true && parts.some(({ ticks }) => ticks)
         ? []
         : [{ ...row, doubt: "unsure" as const }],
   );

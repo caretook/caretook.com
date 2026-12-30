@@ -342,6 +342,26 @@ describe("a paper's check", () => {
     await expect.poll(tables).toEqual(before);
   });
 
+  test("a stay of one day alone asks when it ended, and is saved with its end", async () => {
+    const device = await open();
+    await pick("pdf", [
+      typed("stay.pdf", ["Discharge Instructions", "Admitted: 12/18/2026", "Discharged: 12/18/2026"]),
+    ]);
+    // The day the paper prints, or another moment typed.
+    await answer("to", "2026-12-18");
+    await save();
+    await expect
+      .poll(() =>
+        device.query(
+          "SELECT type, date_only AS day FROM care_period WHERE deleted_at IS NULL ORDER BY started_at",
+        ),
+      )
+      .toEqual([
+        { type: "hospital", day: 1 },
+        { type: "home", day: 1 },
+      ]);
+  });
+
   test("a visit's day in doubt is asked over its line, and its answer ticks it", async () => {
     const device = await open();
     await pick("pdf", [

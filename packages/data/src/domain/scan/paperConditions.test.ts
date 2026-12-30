@@ -91,8 +91,13 @@ describe("a paper's conditions", () => {
         "Tórax (dos vistas): sin neumonía",
         "Type 2 diabetes - no complications",
         "Hypertension, no change",
+        "High cholesterol; no diabetes",
       ),
-    ).toEqual(["Type 2 diabetes - no complications", "Hypertension, no change"]);
+    ).toEqual([
+      "Type 2 diabetes - no complications",
+      "Hypertension, no change",
+      "High cholesterol; no diabetes",
+    ]);
   });
 
   it("are none that is ruled out, only possible, over, or somebody else's", () => {
