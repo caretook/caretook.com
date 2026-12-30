@@ -35,7 +35,7 @@ const HEADING_SLIPS = 2;
  * more than one short: where the edge of view cut the heading it cut the names under it too.
  */
 function isHeading(text: string): boolean {
-  const words = text.toLowerCase().match(/\p{L}+/gu) ?? [];
+  const words = text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
   const near = (said: string) =>
     HEADINGS.some(
       (heading) =>
@@ -43,7 +43,13 @@ function isHeading(text: string): boolean {
     );
   return (
     HEADINGS.some((heading) => words.join("").includes(heading)) ||
-    words.some((_, from) => [1, 2, 3].some((many) => near(words.slice(from, from + many).join(""))))
+    words.some((_, from) =>
+      [1, 2, 3].some((many) => {
+        const said = words.slice(from, from + many).join("");
+        // A digit may be a letter misread ("Am0unt"), or start what follows ("Size15mL").
+        return near(said) || near(said.replace(/\p{N}.*$/u, ""));
+      }),
+    )
   );
 }
 

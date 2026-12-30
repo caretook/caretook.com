@@ -111,9 +111,12 @@ describe("a facts panel as a camera reads it", () => {
     [["Supplement Focts"]],
     [["SupplementFacts"]],
     [["Amounl Per Serving"]],
+    [["Am0unt Per Serving"]],
+    [["Supplement Fac7s"]],
     [["Serving Size 1 capsule", "Amount", "Per Serving"]],
     [["Serwing Size 1 capsule"]],
     [["Serving Size15mL", "Amount", "Per Serving"]],
+    [["Serwing Size15mL"]],
   ])("starts at the heading %j", (heading) => {
     expect(said(...heading.map((text, i) => at(text, 10, 10 + 2 * i)), ...rows)).toEqual(both);
   });
