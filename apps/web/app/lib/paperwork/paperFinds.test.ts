@@ -131,6 +131,26 @@ describe("the periods of a stay", () => {
     expect(periodsOf(STAY, group({ periods: next }))).toHaveLength(1);
   });
 
+  it("are never one still going on where the paper prints one day for both, and the hour is asked", () => {
+    const day = { ...STAY, from: "2026-12-18", to: "2026-12-18" };
+    const misread = { ...day, from: "2026-12-18T15:40", to: "2026-12-18T11:15" };
+    for (const values of [day, { ...day, from: "2026-12-18T15:40" }, misread]) {
+      expect(periodsOf(values)).toMatchObject([
+        { type: "hospital" },
+        { type: "home", startedAt: "2026-12-19T06:00:00.000Z", dateOnly: true },
+      ]);
+      expect(findRows([row(values)], EMPTY_GROUP, clock)[0]).toMatchObject({
+        reading: { unsure: ["to"] },
+        doubt: "unsure",
+        byField: true,
+      });
+    }
+    // With the hour it is as any other, and asks nothing.
+    const told = { ...day, from: "2026-12-18T08:00", to: "2026-12-18T21:15" };
+    expect(periodsOf(told)[1]).toMatchObject({ startedAt: "2026-12-19T03:15:00.000Z", dateOnly: false });
+    expect(findRows([row(told)], EMPTY_GROUP, clock)[0]).not.toHaveProperty("doubt");
+  });
+
   it("end on the day alone where the hour is still ahead, and start on it where none is printed", () => {
     expect(periodsOf(STAY, EMPTY_GROUP, new Date("2026-12-21T15:00:00Z"))[1]).toMatchObject({
       startedAt: "2026-12-21T06:00:00.000Z",
