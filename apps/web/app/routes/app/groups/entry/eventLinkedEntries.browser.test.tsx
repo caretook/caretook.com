@@ -115,6 +115,9 @@ describe("an event's Linked entries", () => {
     // Never food and drink, an event, or what's linked already; the older note is past the first 20.
     expect(offered()).toEqual([PULSE.id, ...DAILY.slice(0, 19).map((v) => v.id)]);
 
+    // These differ in kind, so each says its own.
+    expect(document.querySelector('[role="option"]')?.children[1]?.textContent).toMatch(/^Vitals · /);
+
     // Two picks in a row, the list open throughout.
     await choose(PULSE.id);
     await expect.poll(() => linkedTo(device)).toContain(PULSE.id);

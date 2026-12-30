@@ -728,8 +728,8 @@ function Lines({
     openNext(line);
   }, [oldestFirst, checking]);
 
-  const more = async (id: number, scanned: ScannedMedication) => {
-    handScan(scanned, id);
+  const more = async (id: number, scanned: ScannedMedication, part?: "ingredients") => {
+    handScan(scanned, id, part);
     // A form's scanner that asked for this check isn't come back to: the full form is where this goes.
     endAskedCheck()?.gone();
     leaveForForm();
@@ -1027,7 +1027,7 @@ function Lines({
           scanned={checking.scanned}
           current={checking.current}
           providers={checking.providers}
-          onMore={(checked) => void more(checking.id, checked)}
+          onMore={(checked, part) => void more(checking.id, checked, part)}
         />
       )}
       {review && checking.kind === "medicationList" && (

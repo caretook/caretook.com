@@ -78,13 +78,16 @@ const marks = () =>
   ]);
 /** One row, to look in: two rows can hold the same value, and a row with no name has its name's box open. */
 const inRow = (at: number) => page.elementLocator(rows()[at] as HTMLElement);
-/** The third section, opened as its count at the title does. */
-const openOthers = async () =>
-  userEvent.click(
-    page.elementLocator(await found(() => document.querySelector<HTMLElement>("[data-scan-to=others]"))),
-  );
-/** How many are to check, as said at the title. */
-const toCheck = () => parseInt(document.querySelector("[data-scan-to=to-check]")?.textContent ?? "0");
+const tap = async (selector: string) =>
+  userEvent.click(page.elementLocator(await found(() => document.querySelector<HTMLElement>(selector))));
+/** The other lines, closed until a tap on their heading. */
+const openOthers = () => tap("[data-scan-part=others] summary");
+/** The row on the one card that asks. */
+const onCard = async () =>
+  page.elementLocator(await found(() => document.querySelector<HTMLElement>("[data-scan-now]")));
+/** How many are to check, as said at the foot: beside the primary, or by it. */
+const toCheck = () =>
+  parseInt(document.querySelector("[data-scan-need-look], [data-scan-leads]")?.textContent ?? "0");
 const saveButton = () => document.querySelector<HTMLButtonElement>("[data-scan-save]");
 
 describe("the review of a scanned page", () => {
@@ -94,7 +97,6 @@ describe("the review of a scanned page", () => {
       ["ticked"],
       ["ticked"],
       ["unticked", "noName"],
-      ["unticked", "check"],
       ["unticked", "stopped"],
       ["unticked", "here"],
     ]);
@@ -102,10 +104,10 @@ describe("the review of a scanned page", () => {
     const sources = rows().map((one) => one.querySelector("[data-scan-source]")?.textContent ?? null);
     expect(sources.slice(0, 2)).toEqual([null, null]);
     expect(
-      sources.slice(2).map((said, i) => !!said?.includes(FOUND[[4, 5, 2, 3][i]!]?.source ?? "?")),
+      sources.slice(2).map((said, i) => !!said?.includes(FOUND[[4, 2, 3][i]!]?.source ?? "?")),
     ).not.toContain(false);
-    // A row with no name can't be ticked; the others can, by hand.
-    await expect.element(page.getByRole("checkbox").nth(2)).toBeDisabled();
+    // The one asked about has no tick of its own; the other lines have, for a hand.
+    expect((await onCard()).getByRole("checkbox").elements()).toHaveLength(0);
     expect(saveButton()?.textContent).toContain("2");
     await openOthers();
     await page.getByRole("checkbox", { name: "Add Charlie, small" }).click();
@@ -125,7 +127,7 @@ describe("the review of a scanned page", () => {
     await userEvent.keyboard("medium{Enter}");
     await expect.element(inRow(1).getByRole("button", { name: "Edit Size, medium" })).toBeVisible();
     expect(marks()[1]).toEqual(["ticked", "checked"]);
-    // Among the ticked rows nothing opens by itself.
+    // Nothing opens by itself.
     expect(document.querySelector("[data-scan-open]")).toBeNull();
     // A row with no name says so where the name would be; opened, the names to pick stand under its box.
     await inRow(2).getByRole("button", { name: "Add Name" }).click();
@@ -133,8 +135,12 @@ describe("the review of a scanned page", () => {
     await userEvent.keyboard("Fox");
     await inRow(2).getByRole("button", { name: "Foxtrot" }).click();
     await inRow(2).getByRole("button", { name: "Done" }).click();
-    // Named now and checked: Done ticks it.
-    await expect.poll(() => marks()[2]).toEqual(["ticked", "checked"]);
+    // Named now and checked: Done ticks it, and it leaves the card.
+    await expect
+      .poll(() =>
+        document.querySelector("[data-scan-part=checked] [data-scan-row]")?.getAttribute("data-scan-row"),
+      )
+      .toBe("ticked");
     saveButton()?.click();
     await expect.poll(() => onSaved.mock.calls).toEqual([[3]]);
     expect(save.mock.calls[0]?.[0].map((one) => one.values)).toEqual([
@@ -144,23 +150,119 @@ describe("the review of a scanned page", () => {
     ]);
   });
 
-  test("after Done on a row to look at the next row still asking opens by itself, and Put back closes a row as it opened", async () => {
+  test("after Done on a row to look at the next one takes its place on the card, closed, and Put back closes a row as it opened", async () => {
     await open();
-    await inRow(2).getByRole("button", { name: "Add Name" }).click();
+    await (await onCard()).getByRole("button", { name: "Add Name" }).click();
     await userEvent.keyboard("Foxtrot");
+    await (await onCard()).getByRole("button", { name: "Done" }).click();
+    await expect.element(page.getByRole("button", { name: "Edit Name, Echo" })).toBeVisible();
+    expect(document.querySelector("[data-scan-open]")).toBeNull();
     // Nothing changed yet in a row just opened: no way back is offered until something has.
-    await inRow(2).getByRole("button", { name: "Done" }).click();
-    // The row in doubt after it opens, the cursor in its first box; its tick waits for its own Done.
-    await expect.poll(() => rows()[3]?.hasAttribute("data-scan-open")).toBe(true);
-    await expect.element(inRow(3).getByRole("textbox", { name: "Name" })).toHaveFocus();
-    expect(inRow(3).getByRole("button", { name: "Put back" }).query()).toBeNull();
+    await (await onCard()).getByRole("button", { name: "Edit Name, Echo" }).click();
+    expect((await onCard()).getByRole("button", { name: "Put back" }).query()).toBeNull();
     await userEvent.keyboard("Echoes");
-    await inRow(3).getByRole("button", { name: "Put back" }).click();
-    await expect.element(inRow(3).getByRole("button", { name: "Edit Name, Echo" })).toBeVisible();
-    expect(marks()[3]).toEqual(["unticked", "check"]);
-    // Ticked by hand, a row no longer says to check it.
-    await page.getByRole("checkbox", { name: "Add Echo, small" }).click();
-    await expect.poll(() => marks()[3]).toEqual(["ticked"]);
+    await (await onCard()).getByRole("button", { name: "Put back" }).click();
+    await expect.element((await onCard()).getByRole("button", { name: "Edit Name, Echo" })).toBeVisible();
+    // Said yes to, a row no longer says to check it.
+    await tap("[data-scan-now] [data-scan-yes]");
+    await expect.poll(() => marks()[2]).toEqual(["ticked"]);
+  });
+
+  test("one thing to check shows at a time; answered or left out it moves to Checked, the newest on top, and asks again there", async () => {
+    await open(undefined, [
+      row("Alpha", "small"),
+      ...["Golf", "Hotel", "India"].map((name) => row(name, "small", { doubt: "unsure" })),
+    ]);
+    const at = () => document.querySelector("[data-scan-at]")?.textContent;
+    const checked = () =>
+      [...document.querySelectorAll("[data-scan-answered-thing]")].map((one) => [
+        /Golf|Hotel|India/.exec(one.textContent)?.[0],
+        one.querySelector("[data-scan-row]")?.getAttribute("data-scan-row"),
+      ]);
+    const asked = () =>
+      /Golf|Hotel|India/.exec(document.querySelector("[data-scan-now]")?.textContent ?? "")?.[0];
+    expect([asked(), at(), toCheck(), checked()]).toEqual(["Golf", "1 of 3", 3, []]);
+    await tap("[data-scan-now] [data-scan-yes]");
+    await expect.poll(asked).toBe("Hotel");
+    expect([at(), toCheck(), checked()]).toEqual(["2 of 3", 2, [["Golf", "ticked"]]]);
+    await tap("[data-scan-now] [data-scan-leave-out]");
+    await expect.poll(asked).toBe("India");
+    expect(checked()).toEqual([
+      ["Hotel", "unticked"],
+      ["Golf", "ticked"],
+    ]);
+    // Changed there, it asks there, and the card stays at its own.
+    await tap("[data-scan-answered-thing] [data-scan-reopen]");
+    await tap("[data-scan-answered-thing] [data-scan-yes]");
+    await expect.poll(checked).toEqual([
+      ["Hotel", "ticked"],
+      ["Golf", "ticked"],
+    ]);
+    expect(asked()).toBe("India");
+    // The last one answered, the focus goes on to what was checked.
+    await tap("[data-scan-now] [data-scan-yes]");
+    await expect.poll(() => document.querySelector("[data-scan-part=to-check]")).toBeNull();
+    await expect
+      .poll(() => document.activeElement?.closest<HTMLElement>("[data-scan-part]")?.dataset.scanPart)
+      .toBe("checked");
+  });
+
+  test("the next card's first answer is brought into view where the card opens under the foot", async () => {
+    await page.viewport(320, 600);
+    await open(undefined, [
+      row("Alpha", "small"),
+      row("Golf", "small", { doubt: "unsure" }),
+      row("Hotel", "small\n".repeat(4), { doubt: "unsure" }),
+    ]);
+    const scroller = await found(() => document.querySelector<HTMLElement>("[data-scan-scroll]"));
+    const yes = () => document.querySelector<HTMLElement>("[data-scan-now] [data-scan-yes]")!;
+    // The first card's yes just in view: the longer card's would open below.
+    scroller.scrollTop += yes().getBoundingClientRect().bottom + 4 - scroller.getBoundingClientRect().bottom;
+    yes().click();
+    await expect.poll(() => document.querySelector("[data-scan-now]")?.textContent).toContain("Hotel");
+    await expect
+      .poll(() => yes().getBoundingClientRect().bottom <= scroller.getBoundingClientRect().bottom)
+      .toBe(true);
+  });
+
+  test("a row left out with its doubt is unmarked under Checked, and has its mark back once it is added", async () => {
+    await open(undefined, [
+      row("Alpha", "small"),
+      {
+        ...row("Golf", "small", { doubt: "unsure" }),
+        reading: { values: { name: "Golf", size: "small" }, unsure: ["size"] },
+      },
+    ]);
+    await tap("[data-scan-now] [data-scan-leave-out]");
+    const left = () => document.querySelector("[data-scan-answered-thing]");
+    await expect.poll(() => left()?.querySelector("[data-scan-badge=left]")).not.toBeNull();
+    expect(left()?.querySelector("[data-doubt-mark]")).toBeNull();
+    await tap("[data-scan-answered-thing] [data-scan-reopen]");
+    await expect.poll(() => left()?.querySelector("[data-scan-badge=left]")).toBeNull();
+    expect(left()?.querySelector("[data-doubt-mark]")).not.toBeNull();
+  });
+
+  test("the next card takes the focus on its question, and a second tap in the same place answers nothing", async () => {
+    await open(
+      undefined,
+      ["Golf", "Hotel", "India"].map((name) => row(name, "small", { doubt: "unsure" })),
+    );
+    const yes = await found(() => document.querySelector<HTMLElement>("[data-scan-now] [data-scan-yes]"));
+    const box = yes.getBoundingClientRect();
+    /** A finger's tap where the button was, whatever is there now. */
+    const again = () =>
+      document
+        .elementFromPoint(box.left + box.width / 2, box.top + box.height / 2)
+        ?.closest("button")
+        ?.click();
+    again();
+    await expect.poll(() => document.querySelector("[data-scan-now]")?.textContent).toContain("Hotel");
+    again();
+    await expect.poll(() => document.activeElement?.tagName).toBe("H3");
+    expect(document.querySelectorAll("[data-scan-answered-thing]")).toHaveLength(1);
+    // A moment later it can be tapped.
+    await tap("[data-scan-now] [data-scan-yes]");
+    await expect.poll(() => document.querySelectorAll("[data-scan-answered-thing]").length).toBe(2);
   });
 
   test("keeps every row when the save is refused, and says why on the row at fault", async () => {
@@ -210,12 +312,12 @@ describe("the review of a scanned page", () => {
   test("a tap on a name edits it and ticks nothing, and Escape puts it back without leaving the review", async () => {
     const { onCancel } = await open();
     await openOthers();
-    await inRow(4).getByRole("button", { name: "Edit Name, Charlie" }).click();
-    await inRow(4).getByRole("textbox", { name: "Name" }).fill("Charles");
+    await inRow(3).getByRole("button", { name: "Edit Name, Charlie" }).click();
+    await inRow(3).getByRole("textbox", { name: "Name" }).fill("Charles");
     await userEvent.keyboard("{Escape}");
-    await expect.element(inRow(4).getByRole("button", { name: "Edit Name, Charlie" })).toBeVisible();
+    await expect.element(inRow(3).getByRole("button", { name: "Edit Name, Charlie" })).toBeVisible();
     expect(onCancel).not.toHaveBeenCalled();
-    expect(marks()[4]).toEqual(["unticked", "stopped"]);
+    expect(marks()[3]).toEqual(["unticked", "stopped"]);
     // Nothing was changed, so Cancel has nothing to ask about.
     await page.getByRole("button", { name: "Cancel" }).click();
     expect(onCancel).toHaveBeenCalledOnce();
@@ -267,77 +369,6 @@ describe("the review of a scanned page", () => {
       ]);
   });
 
-  /** Rows their page held, said to be right in one tap and then unticked by hand, each. */
-  const heldThenOff = async (names: readonly string[], more: readonly ScanRow<Key>[] = []) => {
-    const why = { kind: "ask", lines: ["Bring this page"] } as const;
-    const opened = await open(undefined, [
-      ...names.map((name) => row(name, "small", { doubt: "page", why })),
-      ...more,
-    ]);
-    await userEvent.click(
-      page.elementLocator(
-        await found(() => document.querySelector<HTMLElement>('[data-scan-list-answer="no"]')),
-      ),
-    );
-    for (const name of names)
-      await userEvent.click(page.getByRole("checkbox", { name: `Add ${name}, small` }));
-    return opened;
-  };
-  test("Tick all, under the rows that open unticked with nothing against them, ticks those, never a row in doubt, and is undone in one tap", async () => {
-    const names = ["Golf", "Hotel", "India", "Juliett", "Kilo", "Lima"];
-    const { save } = await heldThenOff(names, [
-      row("Charlie", "small", { doubt: "stopped" }),
-      row("Delta", "small"),
-    ]);
-    const states = () =>
-      [...document.querySelectorAll("[data-scan-row]")].map((one) => one.getAttribute("data-scan-row"));
-    const all = await found(() => document.querySelector<HTMLElement>("[data-scan-tick-all]"));
-    // At the foot of the rows it takes, over the rows in doubt; and not the primary.
-    const list = [...(all.closest("ul")?.children ?? [])];
-    expect(list.findIndex((one) => one.contains(all))).toBe(names.length);
-    expect(all.className).not.toContain("btn-primary");
-    await userEvent.click(page.elementLocator(all));
-    await expect.poll(states).toEqual([...names.map(() => "ticked"), "unticked", "unticked"]);
-    await expect.element(page.getByRole("button", { name: "Add 6 things" })).toBeVisible();
-    await userEvent.click(page.getByRole("button", { name: "Untick all" }));
-    await expect.poll(states).toEqual(names.map(() => "unticked").concat(["unticked", "unticked"]));
-    await userEvent.click(
-      page.elementLocator(
-        await found(() => document.querySelector<HTMLElement>('[data-scan-tick-all="on"]')),
-      ),
-    );
-    await userEvent.click(page.getByRole("button", { name: "Add 6 things" }));
-    await expect.poll(() => save.mock.calls[0]?.[0].map((one) => one.values.name)).toEqual(names);
-  });
-
-  test("Tick all with a box still open keeps what the box holds first: a row left with no name, or made a second of another, isn't ticked", async () => {
-    const names = ["Golf", "Hotel", "India", "Juliett", "Kilo", "Lima"];
-    const { save } = await heldThenOff(names);
-    const states = () => rows().map((one) => one.getAttribute("data-scan-row"));
-    const tickAll = async () =>
-      userEvent.click(
-        page.elementLocator(
-          await found(() => document.querySelector<HTMLElement>('[data-scan-tick-all="on"]')),
-        ),
-      );
-    // The name is emptied and the row not left: the button was drawn while the row still had its name.
-    await inRow(0).getByRole("button", { name: "Edit Name, Golf" }).click();
-    await inRow(0).getByRole("textbox", { name: "Name" }).fill("");
-    await tickAll();
-    await expect.poll(states).toEqual(["unticked", ...names.slice(1).map(() => "ticked")]);
-    // The same for a row whose open box makes it the second of another.
-    await userEvent.click(page.getByRole("button", { name: "Untick all" }));
-    await expect.poll(states).toEqual(names.map(() => "unticked"));
-    await inRow(2).getByRole("button", { name: "Edit Name, India" }).click();
-    await inRow(2).getByRole("textbox", { name: "Name" }).fill("Hotel");
-    await tickAll();
-    await expect.poll(states).toEqual(["unticked", "ticked", "unticked", "ticked", "ticked", "ticked"]);
-    await userEvent.click(page.getByRole("button", { name: "Add 4 things" }));
-    await expect
-      .poll(() => save.mock.calls[0]?.[0].map((one) => one.values.name))
-      .toEqual(["Hotel", ...names.slice(3)]);
-  });
-
   test("lines that gave no row stand among the other lines, closed: unticked, uncounted, added by a tap", async () => {
     const { save } = await open(undefined, [
       row("Golf", "small"),
@@ -366,53 +397,32 @@ describe("the review of a scanned page", () => {
     await expect.poll(() => save.mock.calls[0]?.[0].map((one) => one.values.name)).toEqual(["Golf", "Lima"]);
   });
 
-  test("rows their page holds unticked count as one look at the foot, till none waits; one unticked by hand doesn't", async () => {
-    const held = ["Golf", "Hotel", "India"].map((name) => row(name, "small", { doubt: "page" }));
-    await open(undefined, held);
-    await expect.poll(toCheck).toBe(1);
-    await userEvent.click(page.getByRole("checkbox", { name: "Add Golf, small" }));
-    await expect.poll(() => rows()[0]?.getAttribute("data-scan-row")).toBe("ticked");
-    // The person's own untick is their answer: it asks for no look again.
-    await userEvent.click(page.getByRole("checkbox", { name: "Add Golf, small" }));
-    await expect.poll(() => rows()[0]?.getAttribute("data-scan-row")).toBe("unticked");
-    expect(toCheck()).toBe(1);
-    for (const name of ["Hotel", "India"])
-      await userEvent.click(page.getByRole("checkbox", { name: `Add ${name}, small` }));
-    await expect.poll(toCheck).toBe(0);
+  test("rows their page holds unticked are each asked; one unticked by hand since doesn't ask again", async () => {
+    await open(
+      undefined,
+      ["Golf", "Hotel", "India"].map((name) => row(name, "small", { doubt: "page" })),
+    );
+    await expect.poll(toCheck).toBe(3);
+    await tap("[data-scan-now] [data-scan-yes]");
+    await expect.poll(toCheck).toBe(2);
+    const golf = page.getByRole("checkbox", { name: "Add Golf, small" });
+    await userEvent.click(golf);
+    await expect.element(golf).not.toBeChecked();
+    expect(toCheck()).toBe(2);
   });
 
-  test("with fewer than five rows to tick there is no Tick all", async () => {
-    await heldThenOff(["Golf", "Hotel", "India", "Juliett"]);
-    await expect.poll(() => rows().map((one) => one.getAttribute("data-scan-row"))).not.toContain("ticked");
-    expect(document.querySelector("[data-scan-tick-all]")).toBeNull();
-  });
-
-  test("what was read clearly stands first, then what wants a look, then the rest, each with its count, and a row unticked stays where it is", async () => {
+  test("what was read clearly stands first, then the one card, then the rest, and a row unticked stays where it is", async () => {
     await open();
     const parts = () =>
-      [...document.querySelectorAll<HTMLElement>("[data-scan-to]")].map((one) => [
-        one.dataset.scanTo,
-        parseInt(one.textContent),
-      ]);
-    const all = [
-      ["ticked", 2],
-      ["to-check", 2],
-      ["others", 2],
-    ];
-    await expect.poll(parts).toEqual(all);
+      [...document.querySelectorAll<HTMLElement>("[data-scan-part]")].map((one) => one.dataset.scanPart);
+    await expect.poll(parts).toEqual(["ticked", "to-check", "others"]);
     const names = () =>
-      rows().map(
-        (one) =>
-          /(\S+) \w+ as printed/.exec(one.querySelector("[data-scan-source]")?.textContent ?? "")?.[1] ??
-          // A ticked row shows no printed line at rest: it is known by its tick's name.
-          /^Add (\w+)/.exec(one.querySelector("input[type=checkbox]")?.getAttribute("aria-label") ?? "")?.[1],
-      );
-    expect(names()).toEqual(["Alpha", "Bravo", "???", "Echo", "Charlie", "Delta"]);
-    // Unticked by hand, a row stays under the first heading, which counts what was read clearly.
+      [...document.querySelectorAll<HTMLElement>("[data-scan-line]")].map((one) => one.dataset.scanLine);
+    const before = names();
     await userEvent.click(page.getByRole("checkbox", { name: "Add Alpha, small" }));
     await expect.poll(() => rows()[0]?.getAttribute("data-scan-row")).toBe("unticked");
-    expect(parts()).toEqual(all);
-    expect(names()).toEqual(["Alpha", "Bravo", "???", "Echo", "Charlie", "Delta"]);
+    expect(names()).toEqual(before);
+    expect(parts()).toEqual(["ticked", "to-check", "others"]);
   });
 
   test("one of several checks says which, skips on with its edits kept, and opens with them again", async () => {
@@ -553,7 +563,7 @@ describe("the review of a scanned page", () => {
     await expect.element(inRow(1).getByRole("textbox", { name: "Size" })).toHaveFocus();
     expect(rows()[1]?.querySelector("[data-scan-said='size']")).not.toBeNull();
     await userEvent.keyboard("huge{Enter}");
-    await expect.poll(() => marks()[1]).toEqual(["ticked", "checked"]);
+    await expect.poll(() => marks()[1]).toEqual(["ticked"]);
   });
 });
 
@@ -572,6 +582,7 @@ describe("a day for the whole page", () => {
       label: "Day of these",
       value: "2026-01-09",
     });
+    await tap("[data-scan-part=checked] [data-scan-reopen]");
     await expect.poll(() => postedDay("scan-day")).toBe("2026-01-09");
     expect(saveButton()?.disabled).toBe(false);
     await userEvent.click(page.elementLocator(await found(saveButton)));
@@ -592,10 +603,11 @@ describe("a day for the whole page", () => {
       settles: "size",
     });
     const ticks = () => rows().map((one) => one.getAttribute("data-scan-row"));
-    // Its tick shows what the day will do; until then the button goes to the day.
-    await expect.poll(ticks).toEqual(["ticked", "unticked"]);
+    // Its tick shows what the day will do; until then the button goes to the day, the one thing asked.
+    await expect.poll(ticks).toEqual(["ticked"]);
     saveButton()?.click();
     await typeDay("scan-day", "2026-03-04");
+    await tap("[data-scan-use-day]");
     await expect.poll(() => saveButton()?.textContent).toBe("Add 1 things");
     expect(save).not.toHaveBeenCalled();
     expect(ticks()).toEqual(["ticked", "unticked"]);
@@ -619,8 +631,10 @@ describe("a day for the whole page", () => {
     const offer = () => document.querySelector<HTMLElement>("[data-scan-offer-day]")!;
     offer().click();
     await expect.poll(leads).toBe(false);
+    await expect.poll(() => document.querySelector("[data-scan-part=to-check]")).toBeNull();
+    // Opened again in Checked and pressed again, the day is taken back and its rows wait for it as they opened.
+    await tap("[data-scan-part=checked] [data-scan-reopen]");
     await expect.poll(() => postedDay("scan-day")).toBe("2026-03-04");
-    // Pressed again, the day is taken back and its rows wait for it as they opened.
     offer().click();
     await expect.poll(leads).toBe(true);
     await expect.poll(() => postedDay("scan-day")).toBe("");
@@ -644,6 +658,7 @@ describe("a day for the whole page", () => {
     await expect.poll(ticks).toEqual(["ticked", "ticked"]);
     const offer = () => document.querySelector<HTMLElement>("[data-scan-offer-day]")!;
     offer().click();
+    await tap("[data-scan-part=checked] [data-scan-reopen]");
     await expect.poll(() => postedDay("scan-day")).toBe("2026-03-04");
     offer().click();
     await expect.poll(() => postedDay("scan-day")).toBe("2026-03-09");
@@ -665,6 +680,7 @@ describe("a day for the whole page", () => {
     const ticks = () => rows().map((one) => one.getAttribute("data-scan-row"));
     await expect.poll(ticks).toEqual(["ticked", "unticked"]);
     await typeDay("scan-day", "2026-03-04");
+    await tap("[data-scan-use-day]");
     await expect.poll(ticks).toEqual(["ticked", "unticked"]);
     expect(rows()[1]?.textContent).not.toContain("2026");
   });
@@ -685,6 +701,7 @@ describe("a day for the whole page", () => {
       value: "2026-03-04",
       settles: "size",
     });
+    await tap("[data-scan-part=checked] [data-scan-reopen]");
     await typeDay("scan-day", "2026-03-05");
     await userEvent.click(page.elementLocator(await found(saveButton)));
     await expect
@@ -776,46 +793,37 @@ describe("a heading in doubt, asked once over its rows", () => {
     );
     return save;
   };
-  const heads = () =>
-    [...document.querySelectorAll("[data-scan-doubted]")].map((one) => [
-      one.querySelector("h4")?.firstElementChild?.textContent,
-      one.getAttribute("data-scan-doubted"),
-    ]);
   const ticks = () => rows().map((one) => one.getAttribute("data-scan-row"));
-  const pick = async (value: string) =>
+  const card = () => document.querySelector("[data-scan-now] h3")?.textContent;
+  const checked = () =>
+    [...document.querySelectorAll("[data-scan-part=checked] [data-scan-dated] h4")].map(
+      (one) => one.firstElementChild?.textContent,
+    );
+  const pick = (value: string) => tap(`[data-scan-pick-group="${value}"]`);
+  /** "Change" of a date answered, by its place in Checked: the newest is first. */
+  const change = async (at: number) =>
     userEvent.click(
       page.elementLocator(
-        await found(() => document.querySelector<HTMLElement>(`[data-scan-pick-group="${value}"]`)),
+        await found(
+          () => document.querySelectorAll<HTMLElement>("[data-scan-dated] h4 [data-scan-reopen]")[at],
+        ),
       ),
     );
-  const pressed = () =>
-    [...document.querySelectorAll('[data-scan-pick-group][aria-pressed="true"]')].map((one) =>
-      one.getAttribute("data-scan-pick-group"),
-    );
 
-  test("a date that reads two ways is asked once: no row ticks before, every row takes the answer, and it can be changed", async () => {
+  test("a date that reads two ways is asked once: every row takes the answer, and it can be changed", async () => {
     const save = await show([dated("Hotel", null, "03/04"), dated("India", null, "03/04")]);
-    await expect.poll(heads).toEqual([["03/04read, but not sure", "open"]]);
-    expect(ticks()).toEqual(["unticked", "unticked"]);
-    // One thing to check, whatever the rows; no "Tick all" for a day nobody said; no mark on a row.
+    // One thing to check, whatever the rows; whose date it is stands over it.
     expect(toCheck()).toBe(1);
-    expect(document.querySelector("[data-scan-tick-all]")).toBeNull();
-    expect(marks()).toEqual([["unticked"], ["unticked"]]);
-    // A tick before the answer ticks nothing, and says what to do first.
-    await userEvent.click(inRow(0).getByRole("checkbox"));
-    await expect.element(inRow(0).getByText("Pick the day first")).toBeVisible();
-    expect(ticks()).toEqual(["unticked", "unticked"]);
+    expect(document.querySelector("[data-scan-now]")?.textContent).toMatch(/Hotel.*India/);
     expect(document.querySelector("[data-scan-lead]")?.textContent).toBe("2 wait for their day");
     await pick("2026-03-04");
     await expect.poll(ticks).toEqual(["ticked", "ticked"]);
     expect(document.querySelector("[data-scan-lead]")?.textContent).toBe("0 wait for their day");
-    expect(heads()).toEqual([["On 2026-03-04", "settled"]]);
-    expect(pressed()).toEqual(["2026-03-04"]);
-    expect(document.querySelector("[data-scan-need-look]")).toBeNull();
-    expect(rows()[0]?.textContent).not.toContain("Pick the day first");
-    // The answers stay: the other one changes every row's day.
+    expect([card(), checked()]).toEqual([undefined, ["On 2026-03-04"]]);
+    // The other day, picked after all, changes every row's.
+    await change(0);
     await pick("2026-04-03");
-    await expect.poll(pressed).toEqual(["2026-04-03"]);
+    await expect.poll(checked).toEqual(["On 2026-04-03"]);
     await userEvent.click(page.elementLocator(await found(saveButton)));
     await expect
       .poll(() => save.mock.calls[0]?.[0].map((one) => one.values.day))
@@ -824,25 +832,25 @@ describe("a heading in doubt, asked once over its rows", () => {
 
   test("one answer goes for every date nobody answered by hand, read the same way; one answered by hand is kept", async () => {
     await show([dated("Hotel", null, "03/04"), dated("India", "2026-05-06", "05/06")]);
-    await expect.poll(() => heads().length).toBe(2);
     await pick("2026-04-03");
-    await expect.poll(pressed).toEqual(["2026-04-03", "2026-06-05"]);
+    // Both are answered by the one tap.
+    await expect.poll(() => checked().sort()).toEqual(["On 2026-04-03", "On 2026-06-05"]);
+    const at = (day: string) => checked().indexOf(`On ${day}`);
     // The second, answered by hand, stays as said when the first is changed.
+    await change(at("2026-06-05"));
     await pick("2026-05-06");
+    await expect.poll(() => at("2026-05-06")).toBeGreaterThan(-1);
+    await change(at("2026-04-03"));
     await pick("2026-03-04");
-    await expect.poll(pressed).toEqual(["2026-03-04", "2026-05-06"]);
-    // And the first, answered by hand too, when the second is.
-    await pick("2026-06-05");
-    await expect.poll(pressed).toEqual(["2026-03-04", "2026-06-05"]);
+    await expect.poll(() => checked().sort()).toEqual(["On 2026-03-04", "On 2026-05-06"]);
   });
 
   test("an answer stays on its own page: another page's date waits for its own", async () => {
     await show([dated("Hotel", null, "03/04"), dated("India", null, "05/06*")]);
-    await expect.poll(() => heads().length).toBe(2);
     await pick("2026-04-03");
-    await expect.poll(pressed).toEqual(["2026-04-03"]);
-    expect(ticks()).toEqual(["ticked", "unticked"]);
-    expect(heads()[1]).toEqual(["05/06*read, but not sure", "open"]);
+    await expect.poll(checked).toEqual(["On 2026-04-03"]);
+    await expect.poll(toCheck).toBe(1);
+    expect(card()).toBeDefined();
   });
 });
 
@@ -886,7 +894,6 @@ describe("a row that would update an entry the group has", () => {
           add: (count, updates = 0) => `Add ${count - updates}, update ${updates}`,
           summary: ({ name, size }) => [name, size].filter(Boolean).join(", "),
           hereMore: (count) => `${count} here already`,
-          updates: "New for things you have",
           // Two rows of its name: nothing says which is the one the group has.
           update: ({ id, values }, all) =>
             values.name &&
@@ -916,21 +923,22 @@ describe("a row that would update an entry the group has", () => {
     return save;
   };
   const tick = () => page.getByRole("checkbox", { name: /^Update Golf/ });
-  const update = () => document.querySelector('[data-scan-part="updates"] [data-scan-row]');
+  const yes = () => tap("[data-scan-yes]");
+  /** What it asks, on its card or, once answered, where it stands in Checked. */
+  const asks = () => document.querySelector("[data-scan-act=change]");
 
   test("a box still open at Save is never written as the update that was ticked: the new lines show, unticked, and Save waits", async () => {
     const save = await openUpdates([row("Golf", "large"), row("Hotel", "small")]);
-    await userEvent.click(tick());
+    await yes();
     await expect.element(tick()).toBeChecked();
     // Fixed after the tick, and Save pressed with the box still open.
-    await userEvent.click(page.getByRole("button", { name: "Fix it" }));
+    await userEvent.click(page.getByRole("button", { name: "Edit Name, Golf" }));
     await page.getByRole("textbox", { name: "Size" }).fill("huge");
     await userEvent.click(page.elementLocator(await found(saveButton)));
-    await expect.poll(() => update()?.textContent ?? "").toContain("small → huge");
+    await expect.poll(() => asks()?.textContent ?? "").toContain("small → huge");
     expect(save).not.toHaveBeenCalled();
-    await expect.element(tick()).not.toBeChecked();
-    // Seen, ticked, saved: what is written is what the row says now.
-    await userEvent.click(tick());
+    // Seen, said yes to, saved: what is written is what the row says now.
+    await yes();
     await userEvent.click(page.elementLocator(await found(saveButton)));
     await expect.poll(() => save.mock.calls).toHaveLength(1);
     expect(save.mock.calls[0]?.[0].map((one) => [one.values.size, one.as])).toEqual([
@@ -939,16 +947,32 @@ describe("a row that would update an entry the group has", () => {
     ]);
   });
 
+  test("Change on a row said to update asks it again with every answer, and another answer stands", async () => {
+    const save = await openUpdates([row("Golf", "large"), row("Hotel", "small")]);
+    await yes();
+    await expect.element(tick()).toBeChecked();
+    await tap("[data-scan-answered-thing] [data-scan-reopen]");
+    await expect.poll(() => asks()?.textContent ?? "").toContain("small → large");
+    expect(toCheck()).toBe(1);
+    await tap("[data-scan-act=change] [data-scan-as=new]");
+    await expect.element(page.getByRole("checkbox", { name: "Add Golf, large" })).toBeChecked();
+    // And back: what was taken as a new one is asked again too.
+    await tap("[data-scan-answered-thing] [data-scan-reopen]");
+    await yes();
+    await userEvent.click(page.elementLocator(await found(saveButton)));
+    await expect.poll(() => save.mock.calls[0]?.[0].map((one) => one.as)).toEqual(["update", undefined]);
+  });
+
   test("a value fixed and closed with Done after the tick takes the tick off too", async () => {
     await openUpdates([row("Golf", "large"), row("Hotel", "small")]);
-    await userEvent.click(tick());
-    await userEvent.click(page.getByRole("button", { name: "Fix it" }));
+    await yes();
+    await userEvent.click(page.getByRole("button", { name: "Edit Name, Golf" }));
     await page.getByRole("textbox", { name: "Size" }).fill("huge");
     await userEvent.click(
       page.elementLocator(await found(() => document.querySelector<HTMLElement>("[data-scan-done]"))),
     );
-    await expect.poll(() => update()?.textContent ?? "").toContain("small → huge");
-    await expect.element(tick()).not.toBeChecked();
+    // It asks again, for what it would change now.
+    await expect.poll(() => asks()?.textContent ?? "").toContain("small → huge");
   });
 
   test("a row ticked to be added that becomes an update loses that tick: it is never an update nobody ticked, nor a second entry", async () => {
@@ -1003,7 +1027,6 @@ describe("a row that would update an entry the group has", () => {
     await page.getByRole("textbox", { name: "Name" }).fill("Juliet");
     return save;
   };
-  const juliet = () => page.getByRole("checkbox", { name: /^Update Juliet/ });
 
   test("a row taken as a new one, then renamed to another entry the group has, stands as that entry's update, unticked", async () => {
     await takenThenRenamed();
@@ -1011,8 +1034,7 @@ describe("a row that would update an entry the group has", () => {
       page.elementLocator(await found(() => document.querySelector<HTMLElement>("[data-scan-done]"))),
     );
     // "Add as a new one" was said beside Golf, never beside Juliet: no second Juliet, and no update unseen.
-    await expect.element(juliet()).not.toBeChecked();
-    expect(update()?.textContent ?? "").toContain("small → large");
+    await expect.poll(() => asks()?.textContent ?? "").toMatch(/Juliet is here.*small → large/);
     await expect.element(page.getByRole("button", { name: "Add as a new one" })).toBeInTheDocument();
   });
 
@@ -1025,10 +1047,9 @@ describe("a row that would update an entry the group has", () => {
       page.elementLocator(await found(() => document.querySelector<HTMLElement>("[data-scan-done]"))),
     );
     const kilo = page.getByRole("checkbox", { name: "Add Kilo, large" });
-    await expect.element(kilo).not.toBeChecked();
     const said = page.getByText(scanText.text.review.updateChanged);
     await expect.element(said).toBeVisible();
-    await userEvent.click(kilo);
+    await yes();
     await expect.element(kilo).toBeChecked();
     expect(said.query()).toBeNull();
   });
@@ -1054,7 +1075,7 @@ describe("a row that would update an entry the group has", () => {
   test("Save with that box still open adds nothing: the row shows as the other entry's update first", async () => {
     const save = await takenThenRenamed();
     await userEvent.click(page.elementLocator(await found(saveButton)));
-    await expect.element(juliet()).not.toBeChecked();
+    await expect.poll(() => asks()?.textContent ?? "").toContain("Juliet is here");
     expect(save).not.toHaveBeenCalled();
   });
 });
@@ -1354,7 +1375,7 @@ describe("a page that is saved itself, its rows under the kinds of thing they ar
           of: ({ name }) => (name && name < "C" ? "2early" : "1late"),
           title: (key) => key,
           count: (count) => `${count} ticked`,
-          whole: { beside: (key) => key === "1late" && <span data-beside="">A choice</span> },
+          whole: { after: (key) => key === "1late" && <span data-after="">A choice</span> },
         }}
         about={<p data-page-itself="">The page itself</p>}
         saveNone="Save the page"
@@ -1373,7 +1394,7 @@ describe("a page that is saved itself, its rows under the kinds of thing they ar
     row("Echo", NOON),
   ];
 
-  test("in each section the rows stand under their kinds, what stands beside one is there once, and it counts the ticked", async () => {
+  test("in each section the rows stand under their kinds, what is said of them is their last line once, and it counts the ticked", async () => {
     await openPage(PAGE);
     const groups = [...document.querySelectorAll<HTMLElement>("[data-scan-group]")];
     expect(
@@ -1384,10 +1405,13 @@ describe("a page that is saved itself, its rows under the kinds of thing they ar
     ).toEqual([
       ["2early", "ticked"],
       ["1late", "ticked"],
-      ["2early", "unticked"],
       ["1late", "unticked"],
     ]);
-    expect(groups.map((one) => !!one.querySelector("[data-beside]"))).toEqual([false, true, false, false]);
+    expect(groups.map((one) => !!one.lastElementChild?.querySelector("[data-after]"))).toEqual([
+      false,
+      true,
+      false,
+    ]);
     await inRow(0).getByRole("checkbox").click();
     await expect.poll(() => groups[0]?.querySelector("h4")?.textContent).toContain("0 ticked");
   });

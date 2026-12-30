@@ -36,6 +36,7 @@ import {
   isOpen,
   isPassDueNow,
   passKeyOf,
+  shortMedicationName,
   slotMomentOf,
   slotTap,
 } from "@caretook/data/schema";
@@ -238,7 +239,7 @@ const asNeededOption = (round: AsNeededRound, words: Words): DoseOption => ({
   value: asNeededOptionValue(round.passId),
   label: words.of(timelineForms)("dose.roundOption", {
     name: round.name,
-    medications: round.medications.map((a) => medicationLabel(a.medication, words)).join(", "),
+    medications: round.medications.map((a) => shortMedicationName(a.medication)).join(", "),
   }),
   medicationId: "",
   slot: null,

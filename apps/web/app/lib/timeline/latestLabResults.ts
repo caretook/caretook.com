@@ -1,6 +1,6 @@
 import type { DatedLabResult } from "./labHistory.sync";
 
-import { localDate } from "@caretook/data/domain";
+import { labHistoryKey, localDate } from "@caretook/data/domain";
 import { labTestKey } from "@caretook/data/schema";
 
 // Each lab test's latest result in a time span, for the booklet and visit
@@ -8,9 +8,16 @@ import { labTestKey } from "@caretook/data/schema";
 
 export type LatestLabResult = {
   latest: DatedLabResult;
-  /** The next older result of the same test, from any time; null with none. */
+  /**
+   * The test's result on its next older report, from any time: the one of the same saved name there, else the
+   * report's first; null with none.
+   */
   previous: DatedLabResult | null;
 };
+
+/** Whether two results were saved under one name. */
+export const isSameName = (a: DatedLabResult, b: DatedLabResult) =>
+  labTestKey(a.result.name) === labTestKey(b.result.name);
 
 const ms = (iso: string) => new Date(iso).getTime();
 
@@ -25,10 +32,11 @@ const since = ({ occurredAt, allDay, timeZone }: DatedLabResult, from: string, d
   (allDay && localDate(occurredAt, timeZone) >= localDate(from, dayZone ?? timeZone));
 
 /**
- * For each test (`labTestKey`) with a result from `from` to `to` (both ends
+ * For each test (`labHistoryKey`) with a result from `from` to `to` (both ends
  * in; an all-day one on `from`'s day too, that day read in `dayZone` when
- * given), its newest one there and the one before it, however old. `dated` may
- * come in any order; the tests come newest result first.
+ * given), its newest one there and the one before it, however old. A newest
+ * report with the test under two names gives both. `dated` may come in any
+ * order; the tests come newest result first.
  */
 export const latestLabResults = (
   dated: readonly DatedLabResult[],
@@ -37,18 +45,33 @@ export const latestLabResults = (
   const byTest = new Map<string, DatedLabResult[]>();
   const newestFirst = dated
     .filter(({ occurredAt }) => ms(occurredAt) <= ms(to))
-    .sort((a, b) => ms(b.occurredAt) - ms(a.occurredAt) || (a.entryId < b.entryId ? 1 : -1));
+    .sort(
+      (a, b) =>
+        ms(b.occurredAt) - ms(a.occurredAt) || (a.entryId < b.entryId ? 1 : a.entryId > b.entryId ? -1 : 0),
+    );
   for (const one of newestFirst) {
-    const key = labTestKey(one.result.name);
+    const key = labHistoryKey(one.result.name);
     byTest.set(key, [...(byTest.get(key) ?? []), one]);
   }
-  return [...byTest.values()].flatMap(([latest, previous = null]) =>
-    latest && since(latest, from, dayZone) ? [{ latest, previous }] : [],
-  );
+  const found = [...byTest.values()].flatMap((all) => {
+    // Not always the first: an all-day report on `from`'s day counts, a timed one earlier that day doesn't.
+    const at = all.findIndex((one) => since(one, from, dayZone));
+    const newest = all[at];
+    if (!newest) return [];
+    const older = all.slice(at).filter(({ entryId }) => entryId !== newest.entryId);
+    const before = older.filter(({ entryId }) => entryId === older[0]?.entryId);
+    return all
+      .filter(({ entryId }) => entryId === newest.entryId)
+      .map((latest) => ({
+        latest,
+        previous: before.find((one) => isSameName(one, latest)) ?? before[0] ?? null,
+      }));
+  });
+  return found.sort((a, b) => ms(b.latest.occurredAt) - ms(a.latest.occurredAt));
 };
 
 /**
- * The booklet's lab results: each test's latest result in the 12 months to
+ * The booklet's lab results: each test's latest (`latestLabResults`) in the 12 months to
  * `now`, by name in the sheet's language (`collatorOf`).
  */
 export const latestYearByName = (dated: readonly DatedLabResult[], now: Date, collator: Intl.Collator) => {

@@ -23,6 +23,7 @@ import {
   labFlag,
   labReading,
   labResultLine,
+  labSavedAs,
   symptomKey,
   toDisplay,
   VITAL_TYPES,
@@ -39,7 +40,7 @@ import { dateTimeFormatOf } from "@caretook/data/domain";
 import { ENGLISH, labelWords, localeOf, visitText } from "@caretook/data/i18n";
 import { periodTypeShort } from "@caretook/data/labels/carePeriods";
 import { vital } from "@caretook/data/labels/vitals";
-import { latestLabResults } from "../timeline/latestLabResults";
+import { isSameName, latestLabResults } from "../timeline/latestLabResults";
 import type { NoteSectionLine, PeriodSpan, TrackPeriod } from "@caretook/data/domain";
 import type { DueDose, SchedulePass } from "@caretook/data/schema";
 
@@ -265,7 +266,7 @@ const vitalLines = (
   });
 };
 
-/** Each test's latest result in the window and the one before it, from any time: flagged ones first, then by name. */
+/** Each test's latest result in the window and the one before it, with its name if another, from any time: flagged ones first, then by name. */
 const labLines = (window: VisitWindow, data: VisitPrepData, words: Words) => {
   const t = say(words);
   // An all-day report's day is its own zone's date.
@@ -284,8 +285,11 @@ const labLines = (window: VisitWindow, data: VisitPrepData, words: Words) => {
       .map(({ latest, previous }) => {
         const line = { result: labResultLine(latest.result, words), date: date(latest) };
         if (!previous) return t("lab.latest", line);
-        const before = { before: labReading(previous.result, words), beforeDate: date(previous) };
-        return t("lab.latestBefore", { ...line, ...before });
+        const reading = labReading(previous.result, words);
+        const before = isSameName(latest, previous)
+          ? reading
+          : `${reading} · ${labSavedAs(previous.result, words)}`;
+        return t("lab.latestBefore", { ...line, before, beforeDate: date(previous) });
       })
   );
 };

@@ -149,6 +149,21 @@
 ) {
   --color-base-200: var(--color-quiet-btn);
 }
+/* A button grows with its words (B-4750): daisyUI's height is fixed, so words on
+   two lines filled it edge to edge. Its size is the least it is, with room above
+   and below the words that one line fits inside. An icon-only button and a radio
+   drawn as one keep daisyUI's. In daisyUI's layers, so a utility still wins. */
+@layer utilities.daisyui.l1.l2 {
+  .btn:not(.btn-square, .btn-circle, input) {
+    height: auto;
+    min-height: var(--size);
+    padding-block: 0.25rem;
+    line-height: 1.25;
+  }
+  .btn-xs:not(.btn-square, .btn-circle, input) {
+    padding-block: 0.125rem;
+  }
+}
 /* A toggle that is on and the current chip (`TOGGLE_ON`): daisyUI's `neutral`
    is near-black in both themes, which on a dark page or card barely shows, so
    in dark they turn over to a near-white fill with dark text (B-3738). */

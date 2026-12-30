@@ -17,7 +17,7 @@ import type { TodoRow } from "../todos/todos.sync";
 import { MAX_TODO_DEPTH } from "@caretook/data/domain";
 import { TAG_TARGET_COLUMNS, TAG_TARGETS } from "@caretook/data/schema";
 import { linkedMemberSql, placeNamesColumn, providerColumns } from "../providers/providerPlaces.sync";
-import { windowLinksQuery } from "../providers/providers.sync";
+import { entriesLinksQuery } from "../providers/providers.sync";
 import { readRows } from "../timeline/timeline.sync";
 import { todoRowSql } from "../todos/todoRow.sync";
 
@@ -72,12 +72,9 @@ export const readSearchEntryMedications = (db: SyncDb, groupId: string, ids: str
     [groupId, ids],
   );
 
-/** The providers linked to the entries with these ids, in link order (`windowLinksQuery`). */
+/** The providers linked to the entries with these ids, in link order (`entriesLinksQuery`). */
 export const readSearchEntryLinks = (db: SyncDb, entryIds: string) =>
-  readRows<EntryProviderLinkRow>(
-    db,
-    windowLinksQuery({ sql: `FROM timeline_entry WHERE ${inIds("id")}`, params: [entryIds] }),
-  );
+  readRows<EntryProviderLinkRow>(db, entriesLinksQuery(entryIds));
 
 /** The live providers with these ids, with their practice's name. */
 export const readSearchProviders = (db: SyncDb, groupId: string, ids: string) =>
