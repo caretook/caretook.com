@@ -375,10 +375,8 @@ describe("Scan label", () => {
     const before = await saved(device, "Lisinopril");
     await check();
 
-    await expect.element(page.getByRole("heading", { name: "Check this medication" })).toBeVisible();
-    expect(document.querySelector("[data-scan-lead]")?.textContent).toBe(
-      "Compare with the label, then update.",
-    );
+    await expect.element(page.getByRole("heading", { name: "Medication label found" })).toBeVisible();
+    expect(document.querySelector("[data-scan-lead]")?.textContent).toBe("Lisinopril 10 mg");
     // One record: nothing to tick, and no headings where nothing is asked.
     expect(document.querySelector('[data-scan-review] input[type="checkbox"]')).toBeNull();
     expect(document.querySelector("[data-scan-section]")).toBeNull();
@@ -450,6 +448,8 @@ describe("Scan label", () => {
       pharmacy_id: null,
     });
     expect(JSON.parse(String(row?.schedule))).toEqual({ type: "unknown" });
+    // What nobody answered is said with what was added.
+    await expect.element(page.getByText(/ · Pharmacy not linked$/).first()).toBeVisible();
     // The one action, with its Undo, which takes it back.
     await userEvent.click(page.getByRole("button", { name: "Undo" }));
     await expect.poll(() => added(device, before)).toEqual([]);
@@ -888,10 +888,12 @@ describe("Scan label", () => {
         [...document.querySelectorAll<HTMLElement>("[data-scan-row-field]")]
           .map((one) => one.dataset.scanRowField!)
           .filter((key) => ["prescriber", "refillsLeft", "pharmacy"].includes(key));
-      expect(lines()).toEqual(["prescriber", "refillsLeft", "pharmacy"]);
+      expect(lines()).toEqual(["prescriber", "refillsLeft"]);
       await press('[data-scan-ask="pharmacy"] [data-scan-answer=""]');
       await expect.poll(() => at("[data-scan-to-check]")).toBeNull();
-      expect(lines()).toEqual(["prescriber", "refillsLeft", "pharmacy"]);
+      // Answered it stands under "Checked", not back among what was read clearly.
+      expect(lines()).toEqual(["prescriber", "refillsLeft"]);
+      expect(at('[data-scan-part="checked"] [data-scan-answered="pharmacy"]')).not.toBeNull();
       // Said by the person, not found by the app.
       expect(at('[data-scan-answered="pharmacy"] [data-scan-matched]')).toBeNull();
       await userEvent.click(inCheck("Add medication"));
