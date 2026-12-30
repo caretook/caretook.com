@@ -77,9 +77,20 @@ describe("list_lab_results", { timeout: 60_000 }, () => {
     const later = await call("list_lab_results", { test: "Sodium", from: "2026-02-01T00:00:00Z" });
     expect(later.results.map((r) => r.value)).toEqual([150, 139]);
 
+    // The test's other names count too, each value under its own; urine's is another test.
+    const fourth = await add("2026-03-08T17:00:00Z", [
+      { name: "Sodium, Serum", value: 141 },
+      { name: "Sodium, Urine", value: 60 },
+    ]);
+    const otherNames = await call("list_lab_results", { test: "na", from: "2026-03-01T00:00:00Z" });
+    expect(otherNames.results.map((r) => [r.name, r.value, r.entryId])).toEqual([
+      ["Sodium, Serum", 141, fourth.id],
+      ["SODIUM", 150, third.id],
+    ]);
+
     const unknown = await call("list_lab_results", { test: "Chloride" });
     expect(unknown.results).toEqual([]);
-    expect(unknown.text).toContain("Tests there are: SODIUM; Ketones.");
+    expect(unknown.text).toContain("Tests there are: Sodium, Serum; Sodium, Urine; SODIUM; Ketones.");
 
     const listed = await call("list_timeline", { from: "2026-01-01T00:00:00Z", kinds: ["labResults"] });
     expect(listed.text).toContain("Sodium 139 mmol/L; Ketones Negative");
@@ -98,6 +109,6 @@ describe("list_lab_results", { timeout: 60_000 }, () => {
     // Too many tests to name: the newest reports' first, then how many are left.
     const many = await call("list_lab_results", { test: "Chloride" });
     const named = Array.from({ length: 50 }, (_, i) => `Test ${100 + i}`).join("; ");
-    expect(many.text).toContain(`Tests there are: ${named}; and 152 more.`);
+    expect(many.text).toContain(`Tests there are: ${named}; and 154 more.`);
   });
 });
