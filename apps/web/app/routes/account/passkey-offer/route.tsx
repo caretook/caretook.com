@@ -74,10 +74,16 @@ export async function clientLoader({ request }: Route.ClientLoaderArgs) {
         : passwordAloneSignsIn({ twoFactorEnabled })
           ? ("passkeyOffer.stopsPassword" as const)
           : null,
-    () => null,
+    (error: unknown) => {
+      console.warn("Couldn't ask what signs the account in, so the offer says nothing of it", error);
+      return null;
+    },
   );
   // Not known, or not in time: the offer stands without its line.
-  const line = await withTimeout(rule, NETWORK_ANSWER_MS, () => null);
+  const line = await withTimeout(rule, NETWORK_ANSWER_MS, () => {
+    console.warn("No answer in time on what signs the account in, so the offer says nothing of it");
+    return null;
+  });
   return { show: "setUp" as const, userId, next, notNow: next, line };
 }
 

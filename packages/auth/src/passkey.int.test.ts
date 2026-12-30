@@ -11,6 +11,7 @@ import {
   sessionSchema,
   twoFactorSchema,
   userSchema,
+  verificationSchema,
 } from "@caretook/data";
 import { staffPasskeyNeed } from "@caretook/data/domain";
 import { emails } from "@caretook/data/i18n";
@@ -809,6 +810,23 @@ describe("staff whom only a passkey signs in (ADMIN_PASSKEY_ONLY)", () => {
       expect(answers[0]).toEqual(answers[1]);
       expect(answers[0]).toMatchObject([400, { code: "VALIDATION_ERROR" }]);
     }
+    // Nor does the code sent before tell, however often it's tried, or once it has expired.
+    const nobodys = await byCode("nobody-here@example.com", code);
+    const stored = eq(verificationSchema.identifier, `sign-in-otp-${account.email.toLowerCase()}`);
+    const [kept] = await getDb().select().from(verificationSchema).where(stored);
+    expect(kept).toBeDefined();
+    for (let tries = 0; tries < 5; tries += 1) {
+      const again = await byCode(account.email, "000000");
+      expect([again.status, again.body]).toEqual([nobodys.status, nobodys.body]);
+    }
+    expect((await getDb().select().from(verificationSchema).where(stored))[0]?.value).toBe(kept?.value);
+    await getDb()
+      .update(verificationSchema)
+      .set({ expiresAt: new Date(0) })
+      .where(stored);
+    const late = await byCode(account.email, code);
+    expect([late.status, late.body]).toEqual([nobodys.status, nobodys.body]);
+
     const link = await byLink(linkOf(text));
     const expired = await byLink("no-such-token");
     expect([link.status, link.location]).toEqual([expired.status, expired.location]);
