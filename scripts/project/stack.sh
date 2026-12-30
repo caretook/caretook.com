@@ -89,15 +89,16 @@ case $cmd in
       [[ -n $slot ]] || die "stack.sh up: $name has no stack, so it needs --slot"
       require_main_env
       base=$(base_of)
-      # Undo a half-made stack: its containers and env files.
+      # Undo a half-made stack: its containers and env files. On EXIT, not ERR: macOS's bash 3.2 fires no
+      # ERR trap when a subshell fails.
       trap 'echo "stack up failed: taking it down again" >&2; stack_teardown "$dir" >&2 || true
         rm -f "$dir/.env" "$dir/packages/data/.env" "$dir/apps/web/.env"
-        write_stackless_env "$dir" "$base"' ERR
+        write_stackless_env "$dir" "$base"' EXIT
       write_stack_env "$dir" "$slot" "$base"
     fi
     [[ -f $dir/packages/data/.env.test.local ]] || bash "$here/test-db.sh" use "$name" >/dev/null
     (cd "$dir" && use_node && pnpm datastore:start) >&2
-    trap - ERR
+    trap - EXIT
     stack_facts "$dir"
     ;;
   down)
