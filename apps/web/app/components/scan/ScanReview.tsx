@@ -156,6 +156,10 @@ export type ReviewRowQuestions<Key extends string> = {
    * A value asked once over the rows that stand together on the page, before anything else is asked of them: `of` gives
    * a row's group and its question, null for one that isn't asked. Its answer is said for all of them; "Other" has each
    * row ask its own (`ReviewRowQuestions.of`), and a tap on the answer asks again.
+   *
+   * Not a heading's question (`ReviewGroups.ask`): that one is of the value the page is saved and headed by (`by`, its
+   * day), one a page's kind has, and a row may wait for its day and for this at once. Nor can that one be handed to
+   * its rows one by one.
    */
   over?: {
     key: Key;
