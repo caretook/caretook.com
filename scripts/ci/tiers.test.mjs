@@ -168,8 +168,17 @@ describe("the plan job's outputs", () => {
     const { staticCheck } = JSON.parse(readFileSync(join(ROOT, "risa.json"), "utf8")).commands;
     const { STATIC_TIER } = tierData();
     expect(STATIC_TIER).toBe("static");
-    const { jobs: names } = tiers.jobsFor(STATIC_TIER);
-    const runs = names.flatMap((name) => jobs[name].steps.map((/** @type {{ run?: string }} */ s) => s.run));
+    // Only what a passing run of that tier really runs: the plan turns the job on, and the step has no condition
+    // but "even after a failure".
+    const on = planOutputs(`ci/${STATIC_TIER}/x`);
+    const runs = tiers
+      .jobsFor(STATIC_TIER)
+      .jobs.filter((name) =>
+        on.includes(`${/^\$\{\{ needs\.plan\.outputs\.(\w+) == 'true' \}\}$/.exec(jobs[name].if)?.[1]}=true`),
+      )
+      .flatMap((name) => jobs[name].steps)
+      .filter((/** @type {{ if?: string }} */ s) => s.if === undefined || s.if === "${{ !cancelled() }}")
+      .map((/** @type {{ run?: string }} */ s) => s.run);
     expect(runs).toEqual(expect.arrayContaining(staticCheck.split(" && ")));
   });
 
