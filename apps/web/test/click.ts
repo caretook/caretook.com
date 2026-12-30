@@ -10,11 +10,12 @@
 // inside it, and nothing running that could move it (a transition or animation on the layout, or a transform
 // on it or around it; colours, shadows and opacity move nothing). All of it true at once, they click. Else they
 // look again each frame, and then the target must also have stood still for a frame, as it must on a centred
-// sheet's card, whose resize to what it holds starts only a frame later. The click is `force`d, which still presses
-// the real mouse at the centre. A target not ready within a second, one that matches more than one element and a
+// sheet's card, whose resize to what it holds starts only a frame later. Then the real mouse is pressed at the
+// centre just checked (`commands.pressAt`): one trip to the browser, where Playwright's click makes several. As in Playwright's, a press that lands on
+// something else, as the target moved meanwhile, is kept from the page and made again. A target not ready within a second, one that matches more than one element and a
 // call that passes options are left to Playwright's own click, with its own waits and its own errors.
 
-import { page, userEvent, type Locator } from "vitest/browser";
+import { commands, page, userEvent, type Locator } from "vitest/browser";
 import { clock } from "./found";
 
 type ClickTarget = Parameters<typeof userEvent.click>[0];
@@ -96,41 +97,80 @@ const nextFrame = () => new Promise((resolve) => frame(resolve));
 /** How long a click waits for its target here before it is Playwright's. */
 const PATIENCE = 1000;
 
-/** Whether the target can be clicked now, waited for frame by frame; false: Playwright's to wait for or refuse. */
-const ready = async (target: ClickTarget): Promise<boolean> => {
-  const until = clock() + PATIENCE;
+/** The target's box once it can be clicked, waited for frame by frame; null: Playwright's to wait for or refuse. */
+const readyBoxOf = async (target: ClickTarget, until: number): Promise<DOMRect | null> => {
   let last: DOMRect | null = null;
   for (let first = true; ; first = false) {
     const el = targetOf(target);
-    if (el === "several") return false;
+    if (el === "several") return null;
     const box = el === "none" ? null : readyBox(el);
     if (box && el !== "none") {
-      if (first && !onCentredSheet(el) && !moving(el)) return true;
+      if (first && !onCentredSheet(el) && !moving(el)) return box;
       if (last && (["top", "left", "width", "height"] as const).every((side) => last![side] === box[side]))
-        return true;
+        return box;
     }
     last = box;
-    if (clock() > until) return false;
+    if (clock() > until) return null;
     await nextFrame();
   }
 };
 
+/** What one press sends. */
+const PRESS = ["pointerdown", "mousedown", "pointerup", "mouseup", "click"] as const;
+
+/** Whether `at` is the target or inside it, as the page stands now. */
+const lands = (target: ClickTarget, at: EventTarget | null) =>
+  at instanceof Node && (isLocator(target) ? target.elements() : [target]).some((el) => el.contains(at));
+
+/**
+ * The mouse pressed at the middle of `box`, a box of this frame, as the page around it counts. False when the
+ * press came down on something other than the target, which then heard nothing of it.
+ */
+const press = async (target: ClickTarget, box: DOMRect): Promise<boolean> => {
+  // The keys go to the element clicked only while its frame has the focus.
+  if (!document.hasFocus()) window.focus();
+  const frameBox = window.frameElement?.getBoundingClientRect();
+  const scale = frameBox ? frameBox.width / innerWidth : 1;
+  let missed = false;
+  const hear = (e: Event) => {
+    if (e.type === "pointerdown") missed = !lands(target, e.target);
+    if (!missed) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+  };
+  for (const type of PRESS) window.addEventListener(type, hear, true);
+  try {
+    await commands.pressAt(
+      (frameBox?.left ?? 0) + (box.left + box.width / 2) * scale,
+      (frameBox?.top ?? 0) + (box.top + box.height / 2) * scale,
+    );
+  } finally {
+    for (const type of PRESS) window.removeEventListener(type, hear, true);
+  }
+  return !missed;
+};
+
 type ClickOptions = Parameters<typeof userEvent.click>[1];
-/** The options to click with once the target is ready: `force`, or the caller's own for Playwright's wait. */
-const whenReady = async (target: ClickTarget, options: ClickOptions): Promise<ClickOptions> =>
-  (!options || Object.keys(options).length === 0) && (await ready(target)) ? { force: true } : options;
+/** Clicks the target here if it can: false when the click is Playwright's (its options, or never ready). */
+const clickHere = async (target: ClickTarget, options: ClickOptions): Promise<boolean> => {
+  if (options && Object.keys(options).length > 0) return false;
+  const until = clock() + PATIENCE;
+  for (;;) {
+    const box = await readyBoxOf(target, until);
+    if (!box) return false;
+    if (await press(target, box)) return true;
+  }
+};
 
 // `userEvent.click` ends in the locator's `click`, at once: true while it does, so no click is waited for twice.
 let waited = false;
 
-// The click gets the caller's own target, never the element a locator resolved to: Vitest names a
-// bare element by a selector of its own (its role and name), which can match another element too.
 const userClick = userEvent.click.bind(userEvent);
 userEvent.click = async (target, options) => {
-  const given = await whenReady(target, options);
+  if (await clickHere(target, options)) return;
   waited = true;
   try {
-    return userClick(target, given);
+    return userClick(target, options);
   } finally {
     waited = false;
   }
@@ -141,5 +181,5 @@ const locators = Object.getPrototypeOf(page.getByRole("button")) as Locator;
 // eslint-disable-next-line @typescript-eslint/unbound-method -- called with its locator
 const locatorClick = locators.click;
 locators.click = async function (this: Locator, options) {
-  return locatorClick.call(this, waited ? options : await whenReady(this, options));
+  if (waited || !(await clickHere(this, options))) await locatorClick.call(this, options);
 };

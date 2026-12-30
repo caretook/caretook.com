@@ -9,9 +9,10 @@ import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import { applyLanguage } from "../../lib/i18n/language";
 import { watchLight } from "../../lib/native/textCapture";
-import { chooseLight, lightChoice } from "../../lib/scan/scanLight";
+import { chooseLight, LIGHT_HINT_MS, lightChoice } from "../../lib/scan/scanLight";
 import { encoded } from "../../../test/encoded";
 import { found } from "../../../test/found";
+import { shortHold } from "../../../test/holdTimers";
 import { scanClock } from "../../../test/scanClock";
 import { capture, onPhone, textOf } from "../../../test/standInCapture";
 import { ScanScreen } from "./ScanScreen";
@@ -148,6 +149,7 @@ beforeEach(() => {
 
 describe("the camera", () => {
   test("shows its fields and its line at once, ticks what it reads, and Done hands over only that", async () => {
+    shortHold(LIGHT_HINT_MS);
     const { drafts } = await open();
     await expect.element(page.getByText("Hold it still.")).toBeVisible();
     await expect.element(page.getByText("Number")).toBeVisible();
@@ -192,6 +194,7 @@ describe("the camera", () => {
   test.each([{ lost: false }, { lost: true }])(
     "leaving the app forgets what was read, and the camera starts again by itself, time after time ($lost)",
     async ({ lost }) => {
+      shortHold(LIGHT_HINT_MS);
       const { drafts } = await open();
       await expect.poll(() => capture.running).toBe(true);
       for (const time of [1, 2]) {
@@ -506,6 +509,7 @@ describe("the cue to turn it on", () => {
     capture.end("failed");
     await button("Start over").click();
     await expect.poll(ticked).toEqual([]);
+    await expect.poll(() => capture.running).toBe(true);
     capture.show(NUMBER_ONLY);
     await expect.poll(later).toBe("missing");
     await button("Done").click();
