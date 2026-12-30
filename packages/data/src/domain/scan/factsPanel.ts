@@ -22,15 +22,46 @@ import { lettersApart } from "./gatherLines";
 // shows (`panelParts`), a turn counts them, and they are one medicine: its name and strength joined
 // (`joinedParts`), and a line for each (`panelIngredients`).
 
+/**
+ * What a supplement's panel starts at, its spaces aside. Its heading may be split over two rows ("Amount", "Per
+ * Serving"): then the serving size over it is the start, for at "Per Serving" alone, views with less of the panel gave
+ * more misread amounts.
+ */
+const HEADINGS = ["supplementfacts", "amountperserving", "servingsize"];
+const HEADING_SLIPS = 2;
+
+/**
+ * Whether a row says one of them, run together with other words ("Serving Size15mL") or up to two letters off, but no
+ * more than one short: where the edge of view cut the heading it cut the names under it too.
+ */
+function isHeading(text: string): boolean {
+  const words = text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+  const near = (said: string) =>
+    HEADINGS.some(
+      (heading) =>
+        said.length >= heading.length - 1 && lettersApart(said, heading, HEADING_SLIPS) <= HEADING_SLIPS,
+    );
+  return (
+    HEADINGS.some((heading) => words.join("").includes(heading)) ||
+    words.some((_, from) =>
+      [1, 2, 3].some((many) => {
+        const said = words.slice(from, from + many).join("");
+        // A digit may be a letter misread ("Am0unt"), or start what follows ("Size15mL").
+        return near(said) || near(said.replace(/\p{N}.*$/u, ""));
+      }),
+    )
+  );
+}
+
 /** Drug Facts print columns side by side; Supplement Facts are one table. */
 const PANELS = {
   drug: {
-    starts: /(?<!in)active\s+ingredients?/i,
+    starts: (text: string) => /(?<!in)active\s+ingredients?/i.test(text),
     stops: /^\W*(?:uses?|warnings?|directions?|other\s+information|inactive|questions)\b/i,
     skips: /^\W*\(?\s*in\s+each|^\W*purposes?\W*$/i,
   },
   supplement: {
-    starts: /amount\s+per\s+serving|supplement\s*facts/i,
+    starts: isHeading,
     stops: /other\s+ingredients|not\s+established|^\W*[*†]|percent\s+daily|^\W*(?:directions|warning)/i,
     skips: /serving\s+size|servings?\s+per|amount\s+per|daily\s+value|^\W*%/i,
   },
@@ -201,8 +232,23 @@ function supplementOf(text: string, names: Names): string | null {
   return (known ?? own.at(-1) ?? found[0])?.name ?? null;
 }
 
+/** Shorter names are a letter off too many other words. */
+const NEAR_FROM = 7;
+
+/** The one common supplement that words of a panel's row are a letter off: "Magnezium" is magnesium. */
+function nearSupplement(text: string): string | null {
+  for (const { words } of runsOf(wordsOf(text))) {
+    const said = words.toLowerCase().replaceAll("-", " ");
+    if (said.length < NEAR_FROM) continue;
+    const near = new Set<string>();
+    for (const [word, name] of SUPPLEMENTS) if (lettersApart(said, word, 1) <= 1) near.add(name);
+    if (near.size === 1) return [...near][0]!;
+  }
+  return null;
+}
+
 const ingredientIn = (text: string, names: Names, supplement: boolean) =>
-  supplement ? supplementOf(text, names) : drugIn(text, names);
+  supplement ? (supplementOf(text, names) ?? nearSupplement(text)) : drugIn(text, names);
 
 /** A drug's name and a number whose unit was misread ("Examplol 7 rng"): the ingredient is there, how much isn't told. */
 const UNTOLD = /^((?:\W*[\p{L}-]+){1,3})[^\p{L}\p{N}]+\d/u;
@@ -210,8 +256,8 @@ const UNTOLD = /^((?:\W*[\p{L}-]+){1,3})[^\p{L}\p{N}]+\d/u;
 /** The ingredients one view shows, or none; one with no name stands for those a supplement has that no list knows. A row's name stands before its amount, beside it or right above it. */
 export function panelParts(lines: readonly ScanLine[], names: Names): TurnPart[] {
   const placed = lines.flatMap((line) => (line.box ? [{ ...line, box: line.box }] : []));
-  const firstOf = (test: RegExp) =>
-    placed.filter((line) => test.test(line.text)).sort((a, b) => a.box.y - b.box.y)[0];
+  const firstOf = (starts: (text: string) => boolean) =>
+    placed.filter((line) => starts(line.text)).sort((a, b) => a.box.y - b.box.y)[0];
   const drug = firstOf(PANELS.drug.starts);
   const start = drug ?? firstOf(PANELS.supplement.starts);
   if (!start) return [];
@@ -253,19 +299,25 @@ export function panelParts(lines: readonly ScanLine[], names: Names): TurnPart[]
     const name = ingredientIn(row.text.slice(0, amount.at), names, !drug);
     const own = /\p{L}{3}/u.test(row.text.slice(0, amount.at));
     const above = (one: Placed) => middle(row) - middle(one);
-    const level = (one: Placed) => Math.abs(above(one)) < 0.6 * row.box.height;
+    const beside = (one: Placed) => Math.abs(above(one)) < 0.6 * row.box.height;
+    const rightOf = ({ box }: Placed) => box.x + box.width;
     const near = own
       ? []
       : rows
           .filter((one) => one !== row && !AMOUNT.test(one.text))
           .filter((one) =>
-            level(one)
+            beside(one)
               ? one.box.x < row.box.x
               : above(one) > 0 &&
                 above(one) < 2.2 * row.box.height &&
                 Math.abs(one.box.x - row.box.x) < 8 * row.box.height,
           )
-          .sort((a, b) => Number(level(b)) - Number(level(a)) || Math.abs(above(a)) - Math.abs(above(b)));
+          // Of two tables side by side, the name nearest on its left is an amount's own.
+          .sort(
+            (a, b) =>
+              Number(beside(b)) - Number(beside(a)) ||
+              (beside(a) ? rightOf(b) - rightOf(a) : Math.abs(above(a)) - Math.abs(above(b))),
+          );
     const found = name ?? (near[0] ? ingredientIn(near[0].text, names, !drug) : null);
     // An amount of something no list knows: the panel holds more than is named.
     if (!found && !drug) parts.set("", { name: "", amount: "", kind });
