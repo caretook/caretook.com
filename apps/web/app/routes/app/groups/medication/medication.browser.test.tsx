@@ -261,22 +261,33 @@ describe("the ingredients", () => {
     expect(document.querySelector("main [data-ingredient-list]")).toBeNull();
   });
 
+  /** The other medicines named, by where each link goes. */
   const alsoIn = () =>
-    [...document.querySelectorAll<HTMLElement>("main [data-also-in-medication]")].map((li) => plain(li));
+    [...document.querySelectorAll<HTMLElement>("main [data-also-in-medication] a")].map((a) =>
+      a.getAttribute("href"),
+    );
   const COLD = fx.medication({
     name: "Daytime Cold",
     ingredients: { lines: [{ name: "guaifenesin" }, { name: "acetaminophen", strength: "325 mg" }] },
   });
   const STOPPED = fx.medication({ name: "Tylenol", status: "completed" });
+  // As a picked suggestion is saved, and a liquid's strength is.
+  const LIQUID = fx.medication({
+    name: "Acetaminophen (Tylenol)",
+    ingredients: { per: "5 mL", lines: [{ strength: "160 mg" }] },
+  });
 
   test("the other current medicines that hold one of them, each a link: under the ingredients, and in a plain one's header; a stopped one names none and is never named", async () => {
-    const device = await open(medicationUrl(COLD.id), { fixtures: [world(), COLD, STOPPED] });
+    const device = await open(medicationUrl(COLD.id), { fixtures: [world(), COLD, STOPPED, LIQUID] });
     await waitUntil(onPage, "the page");
-    await expect.poll(alsoIn).toEqual(["Also in Acetaminophen 500 mg: Acetaminophen"]);
+    await expect.poll(alsoIn).toEqual([ACETAMINOPHEN, LIQUID].map((m) => medicationUrl(m.id)));
+    expect(plain(document.querySelector(`main [data-also-in-medication="${LIQUID.id}"]`))).toContain(
+      "160 mg/5 mL",
+    );
     expect(document.querySelector("main header [data-also-in]")).toBeNull();
-    await userEvent.click(getByCss("main [data-also-in] a"));
+    await userEvent.click(getByCss(`main [data-also-in-medication="${ACETAMINOPHEN.id}"] a`));
     await expect.poll(device.location).toBe(medicationUrl(ACETAMINOPHEN.id));
-    await expect.poll(alsoIn).toEqual(["Also in Daytime Cold: Acetaminophen"]);
+    await expect.poll(alsoIn).toEqual([LIQUID, COLD].map((m) => medicationUrl(m.id)));
     expect(document.querySelector("main header [data-also-in]")).toBeTruthy();
   });
 

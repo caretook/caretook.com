@@ -2,7 +2,7 @@ import type { MedicationIngredients } from "@caretook/data/schema";
 import type { MedicationRow } from "~/lib/medications/medications.sync";
 
 import { medicationText } from "@caretook/data/i18n";
-import { firstIngredients, medicationTitle } from "@caretook/data/schema";
+import { firstIngredients, medicationTitle, strengthAfterName } from "@caretook/data/schema";
 import { useMemo } from "react";
 import { RecordLink } from "~/components/links";
 import { appUrls } from "~/lib/app-shell/appUrls";
@@ -52,7 +52,7 @@ export function AlsoIn({
         const shown = firstIngredients(names);
         const rest = names.length - shown.length;
         // Its ingredients follow, so its title doesn't list them too.
-        const title = keepUnits(medicationTitle(other, { bare: true }));
+        const title = keepUnits(strengthAfterName(other)?.listed ? other.name : medicationTitle(other));
         return (
           <li key={other.id} className="wrap-break-word" data-also-in-medication={other.id}>
             <RichText

@@ -1,10 +1,14 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { listedNames, nameLists } from "./drugNames";
+import { listedNames, listedSubstances, nameLists } from "./drugNames";
 import { sharedIngredients } from "./sharedIngredients";
 
 const file = (name: string) => readFileSync(new URL(`./data/${name}`, import.meta.url), "utf8");
-const long = nameLists(listedNames(file("drugNames.txt")), [], listedNames(file("supplementNames.txt")));
+const long = nameLists(
+  listedNames(file("drugNames.txt")),
+  listedSubstances(file("drugNames.txt")),
+  listedNames(file("supplementNames.txt")),
+);
 
 const of = (name: string, ...lines: string[]) => ({
   id: name,
@@ -46,7 +50,21 @@ describe("sharedIngredients", () => {
     expect(shared(of("Multivitamin"), [{ ...of("Multivitamin"), id: "other" }])).toEqual([]);
   });
 
+  it("reads a suggestion picked with its brands, and a mixture's parts", () => {
+    expect(shared(of("Acetaminophen (Tylenol)"), [cold])).toEqual([["Daytime Cold", "Acetaminophen"]]);
+    expect(shared(cold, [of("Hydrocodone-acetaminophen (Norco, Vicodin)")])).toHaveLength(1);
+    expect(
+      shared(of("Calcium with vitamin D (Caltrate, Os-Cal)"), [of("A", "calcium", "vitamin D")]),
+    ).toEqual([["A", "Calcium", "Vitamin D"]]);
+    expect(shared(of("Hydrochlorothiazide / telmisartan"), [of("Telmisartan")])).toHaveLength(1);
+    expect(shared(of("Metoprolol succinate ER"), [of("Lopressor")])).toHaveLength(1);
+  });
+
   it("keeps look-alikes and hyphened names apart", () => {
+    expect(shared(of("Aspirin-free"), [of("Aspirin")])).toEqual([]);
+    expect(shared(of("Beta-Alanine"), [of("A", "alanine")])).toEqual([]);
+    // A brand the lists know nothing of but its name.
+    expect(shared(of("Aquaphor"), [{ ...of("Aquaphor"), id: "other" }])).toEqual([]);
     expect(shared(of("Magnesium oxide"), [of("Magnesium citrate")])).toEqual([]);
     expect(shared(of("A", "Omega-3"), [of("B", "Omega-6")])).toEqual([]);
     expect(shared(of("Hydroxyzine"), [of("Hydralazine")])).toEqual([]);

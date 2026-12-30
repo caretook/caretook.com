@@ -6,6 +6,7 @@ import {
   foldSearchText,
   genericOfDrug,
   ingredientName,
+  medicineKey,
   SUPPLEMENT_NAMES,
   supplementList,
 } from "@caretook/data/domain";
@@ -43,14 +44,25 @@ export type MedicationNameLists = {
    */
   suggestedFor: (type: MedicationType | null) => SuggestedNames;
   ingredientsFor: (type: MedicationType | null) => IngredientNames;
+  /**
+   * The substances a name stands for, as the lists write them: a brand's or a salt's own, each of a combination's
+   * ("Percocet"), none for a brand or a mixture nobody says more of. Null for a name no list has.
+   */
+  ingredientsIn: (name: string) => readonly string[] | null;
   /** To match a printed name with. */
   names: DrugNames;
   /** To match a printed supplement with. */
   supplements: SupplementList;
 };
 
-/** More than one substance, though no hyphen or mark says so. */
-const MIXED = new Set(["Calcium with vitamin D", "Multivitamin", "Vitamin B complex"]);
+/** More than one substance, though no hyphen or mark says so: which, where the name tells. */
+const MIXED: ReadonlyMap<string, readonly string[]> = new Map([
+  ["Calcium with vitamin D", ["Calcium", "Vitamin D"]],
+  ["Multivitamin", []],
+  ["Vitamin B complex", []],
+]);
+/** What joins the parts of a combination's name. */
+const JOINED = /\s*[-/]\s*/;
 
 type SoldAs = Extract<MedicationType, "prescription" | "otc">;
 /** By a name (`nameKey`): how its products are sold, and which of those are common. */
@@ -110,6 +122,35 @@ export function nameLists(
   const longer = supplements.names.slice(SUPPLEMENT_NAMES.length);
   const suggested = [...MEDICATION_NAMES, ...unlined(SUPPLEMENT_NAMES), ...others, ...unlined(longer)];
   const medicines = medicineNames(supplements, substances);
+
+  const mixtures = new Map([...MIXED].map(([name, parts]) => [nameKey(name), parts]));
+  const single = new Set(
+    [
+      ...MEDICATION_NAMES.map(genericName).filter((name) => !name.includes("-")),
+      ...substances.map(genericName),
+    ]
+      .filter((name) => !MIXED.has(name))
+      .map(nameKey),
+  );
+  const genericOf = (name: string) => genericOfDrug(name, names);
+  const ingredientsIn = (name: string): readonly string[] | null => {
+    // A suggestion picked is saved with its brands: "Acetaminophen (Tylenol)".
+    const said = genericName(name).trim();
+    // "Metoprolol succinate ER" is no entry, and metoprolol is.
+    const generic = genericOf(said) ?? genericOf(medicineKey(said, genericOf));
+    const mixture = mixtures.get(nameKey(generic ?? said));
+    if (mixture) return mixture;
+    // Of one substance, a hyphen in it or not: "Beta-Alanine", "Povidone-iodine".
+    const supplement = supplements.find(said);
+    if (supplement) return [supplement];
+    if (generic && single.has(nameKey(generic))) return [generic];
+    const parts = (generic ?? said).split(JOINED).filter(Boolean);
+    if (parts.length < 2) return generic ? [] : null;
+    const within = parts.map(ingredientsIn);
+    if (generic) return parts.flatMap((part, i) => within[i] ?? [part]);
+    // Typed another way than the lists have it: a combination only if each part is a substance ("Aspirin-free").
+    return within.every((part) => part?.length === 1) ? within.flatMap((part) => part ?? []) : null;
+  };
 
   /** Every type of an entry, its brands' too. None: nobody knows. */
   const findTypes = (entry: string): ReadonlySet<MedicationType> => {
@@ -175,6 +216,7 @@ export function nameLists(
           ]
         : [SUPPLEMENT_NAMES, longer, medicines, []],
     ),
+    ingredientsIn,
     names: {
       ...names,
       mayBe: (name, type) => {

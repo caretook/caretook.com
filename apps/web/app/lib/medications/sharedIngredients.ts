@@ -8,36 +8,34 @@ import { namedLines } from "@caretook/data/schema";
 // already there: nothing is stored, no strength is read or added up. Pure: web:unit tests it.
 
 type WithIngredients = { id?: string; name: string; ingredients: MedicationIngredients | null };
-type Lists = Pick<MedicationNameLists, "names" | "supplements">;
+type Lists = Pick<MedicationNameLists, "names" | "supplements" | "ingredientsIn">;
 
 /** Another medicine, and what it has in common with this one, as this one names it and in its order. */
 export type SharedWith<M> = { medication: M; ingredients: string[] };
 
-/** Of the short list, though they name no one ingredient: two multivitamins share nothing that can be said. */
-const NO_INGREDIENT = new Set(["multivitamin", "vitamin b complex"]);
-
 /**
- * What is in a medicine, by the one key of "is it one medicine" (`medicineKey`): its named lines, else its own
- * name where our lists have it. A combination's name ("Hydrocodone-acetaminophen", or a brand of it) is each of
- * its parts the lists have; "Omega-3" has none, and stays whole.
+ * What is in a medicine, by the one key of "is it one medicine" (`medicineKey`): its named lines, else what the
+ * lists say its own name stands for (`ingredientsIn`). A line no list has is an ingredient as it was typed; a name
+ * no list has is a product's.
  */
-function ingredientsOf({ name, ingredients }: WithIngredients, { names, supplements }: Lists) {
+function ingredientsOf({ name, ingredients }: WithIngredients, { names, supplements, ingredientsIn }: Lists) {
   const listed = (one: string) => genericOfDrug(one, names) ?? supplements.find(one);
+  const lines = namedLines(ingredients).map((line) => line.name);
+  const within = lines.length
+    ? lines.flatMap((line) => {
+        const parts = ingredientsIn(line);
+        // One substance is shown as its line writes it.
+        return !parts || parts.length === 1 ? [{ of: parts?.[0] ?? line, shown: line }] : parts.map(asListed);
+      })
+    : (ingredientsIn(name) ?? []).map(asListed);
   const found = new Map<string, string>();
-  const add = (key: string, shown: string) => {
-    if (key && !NO_INGREDIENT.has(key) && !found.has(key)) found.set(key, shownIngredientName(shown));
-  };
-  const lines = namedLines(ingredients);
-  for (const said of lines.length ? lines.map((line) => line.name) : [name]) {
-    const key = medicineKey(said, listed);
-    const parts = key.split("-").filter((part) => listed(part));
-    if (key.includes("-") && parts.length) for (const part of parts) add(part, listed(part)!);
-    else if (lines.length) add(key, said);
-    // A name no list has is a product's, not an ingredient's.
-    else if (listed(said) ?? listed(key)) add(key, listed(key) ?? key);
+  for (const { of, shown } of within) {
+    const key = medicineKey(of, listed);
+    if (key && !found.has(key)) found.set(key, shownIngredientName(shown));
   }
   return found;
 }
+const asListed = (name: string) => ({ of: name, shown: name });
 
 /** The medicines of `others` that hold an ingredient of `medication` (itself left out), in their own order. */
 export function sharedIngredients<M extends WithIngredients>(
