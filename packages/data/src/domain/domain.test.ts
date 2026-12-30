@@ -349,6 +349,7 @@ const DOMAIN_EXPORTS = [
   "movedPositions",
   "nameAnswer",
   "nameDisplay",
+  "namesMedicine",
   "nearDrug",
   "nearLabName",
   "nearestDrugs",
