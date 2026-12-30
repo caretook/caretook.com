@@ -131,19 +131,6 @@ describe("renaming a tag", () => {
     await userEvent.fill(page.getByRole("searchbox", { name: "Find or add a tag" }), "Physio");
     await userEvent.click(page.getByRole("button", { name: "Close", exact: true }));
     await found(DIALOG);
-    await userEvent.click(page.getByRole("button", { name: "Keep editing" }));
-    await expect.poll(DIALOG).toBeNull();
-
-    // So may a word of a tag's name be, unless a tag was ticked since.
-    await userEvent.fill(page.getByRole("searchbox", { name: "Find or add a tag" }), "Care");
-    await userEvent.click(page.getByRole("button", { name: "Close", exact: true }));
-    await found(DIALOG);
-    await userEvent.click(page.getByRole("button", { name: "Keep editing" }));
-    await expect.poll(DIALOG).toBeNull();
-    await userEvent.click(page.getByRole("checkbox", { name: "Care home move" }));
-    await userEvent.click(page.getByRole("button", { name: "Close", exact: true }));
-    await expect.poll(PICKER).toBeNull();
-    expect(DIALOG()).toBeNull();
   });
 
   test("an Easy helper renames a tag they created, and gets no Rename on another's", async () => {

@@ -10,14 +10,14 @@ import {
   CheckField,
   EmptyState,
   Field,
+  holdSheets,
   IconButton,
   Message,
   Sheet,
-  holdSheets,
 } from "~/components/ui";
 import { useGroup } from "~/lib/app-shell/group";
 import { useText } from "~/lib/i18n/useText";
-import { exactTag, isWordsOfTag, matchingTags, newTagName } from "~/lib/tags/tagPicker";
+import { exactTag, matchingTags, newTagName } from "~/lib/tags/tagPicker";
 import { TagEditor } from "./TagEditor";
 import { TagSwatch } from "./TagSwatch";
 import { useGroupTags } from "./useTags";
@@ -74,18 +74,15 @@ export function TagPickerSheet({
     ...stored.map((tag) => ({ ...tag, isNew: false })),
   ];
   const [typed, setTyped] = useState("");
-  /** A tag was ticked since the text was typed: it was a search, and it found it. */
-  const [searched, setSearched] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
   const shown = matchingTags(tags, typed);
   const canAdd = canCreateTag(group.role);
   const adding = canAdd ? newTagName(tags, typed) : null;
 
-  // A name that finds no tag, a tag's whole words with nothing ticked since, or one that was refused, is a tag
-  // being written; any other text only filters the list.
-  const drafting =
-    adding !== null && (shown.length === 0 || error !== null || (!searched && isWordsOfTag(shown, typed)));
+  // A name no tag has, or one that was refused, is a tag being written. Text that finds a tag ("Knee" and
+  // "Left knee") is a search, though Add offers it too: asking to discard it would stop whoever only looked.
+  const drafting = adding !== null && (shown.length === 0 || error !== null);
 
   const run = async (write: Promise<ActionResult>) => {
     setError(null);
@@ -93,10 +90,7 @@ export function TagPickerSheet({
     if (!res.ok) setError(res.issues[0]?.message ?? res.error);
     return res.ok;
   };
-  const toggle = (tagId: string, checked: boolean) => {
-    setSearched(true);
-    void run(picks.toggle(tagId, checked));
-  };
+  const toggle = (tagId: string, checked: boolean) => void run(picks.toggle(tagId, checked));
   const add = async (name: string) => {
     if (await run(picks.add(name))) setTyped("");
   };
@@ -131,10 +125,7 @@ export function TagPickerSheet({
               autoComplete="off"
               enterKeyHint="done"
               value={typed}
-              onChange={(e) => {
-                setTyped(e.target.value);
-                setSearched(false);
-              }}
+              onChange={(e) => setTyped(e.target.value)}
               data-tag-filter=""
             />
           )}

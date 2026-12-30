@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { chipSplit, exactTag, isWordsOfTag, matchingTags, namedFirst, newTagName } from "./tagPicker";
+import { chipSplit, exactTag, matchingTags, namedFirst, newTagName } from "./tagPicker";
 
 const tag = (name: string) => ({ id: `id-${name}`, name, name_key: name.toLowerCase() });
 const URGENT = tag("Urgent");
@@ -34,16 +34,6 @@ describe("exact-name reuse (exactTag, newTagName)", () => {
     expect(newTagName(TAGS, "  ")).toBeNull();
     expect(newTagName(TAGS, "x".repeat(41))).toBeNull();
     expect(newTagName(TAGS, "x".repeat(40))).toBe("x".repeat(40));
-  });
-});
-
-describe("a tag's whole words (isWordsOfTag)", () => {
-  it("counts whole words, in any case or spacing, not the start of one", () => {
-    const tags = [{ name_key: "left knee" }];
-    expect(isWordsOfTag(tags, " KNEE ")).toBe(true);
-    expect(isWordsOfTag(tags, "left  knee")).toBe(true);
-    expect(isWordsOfTag(tags, "kne")).toBe(false);
-    expect(isWordsOfTag(tags, " ")).toBe(false);
   });
 });
 

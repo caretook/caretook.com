@@ -29,15 +29,6 @@ export const newTagName = (tags: readonly Named[], typed: string): string | null
   return name;
 };
 
-/**
- * Whether the typed text is a tag's whole words ("Knee" in "Left knee"): it may be a
- * new name as well as a search, where the start of a word ("Kne") only looks for the tag.
- */
-export const isWordsOfTag = (tags: readonly Named[], typed: string): boolean => {
-  const key = tagKey(typed);
-  return key !== "" && tags.some((t) => ` ${t.name_key} `.includes(` ${key} `));
-};
-
 /** How many chips a row shows before "+N". */
 export const ROW_CHIPS = 2;
 
