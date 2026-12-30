@@ -94,7 +94,9 @@ const openLine = async () => {
   await found(review);
 };
 const readAs = async (kind: string) => {
-  await userEvent.click(page.elementLocator(await found(review)).getByRole("button", { name: /Read as/ }));
+  await userEvent.click(
+    page.elementLocator(await found(review)).getByRole("button", { name: /^Read it another way/ }),
+  );
   await userEvent.click(page.getByRole("menuitemradio", { name: kind, exact: true }));
 };
 const save = async () => {
@@ -193,7 +195,9 @@ describe("a paper in Jot", () => {
     await pickPdf();
     await expect.poll(lines).toEqual(["medicationList"]);
     await openLine();
-    await userEvent.click(page.elementLocator(await found(review)).getByRole("button", { name: /Read as/ }));
+    await userEvent.click(
+      page.elementLocator(await found(review)).getByRole("button", { name: /^Read it another way/ }),
+    );
     await found(() => document.querySelector("[role=menuitemradio]"));
     expect(
       [...document.querySelectorAll("[role=menuitemradio]")].map((one) => one.textContent.trim()),

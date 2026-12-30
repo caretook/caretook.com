@@ -323,7 +323,10 @@ describe("a paper's check", () => {
     const order = [...document.querySelectorAll<HTMLElement>("[data-scan-group]")]
       .filter((one) => !one.closest('[data-scan-part="to-check"], [data-scan-part="others"]'))
       .map((one) => one.dataset.scanGroup);
-    expect(order).toEqual([STAY, CONDITION, HOME, NEXT]);
+    expect(order).toEqual([STAY, CONDITION, NEXT]);
+    // The one medicine is asked its directions, after the contact, which the helper leaves out.
+    await card("Metoprolol");
+    await sayRight("Metoprolol");
     // A kind of one row has no heading; what comes next has two and more.
     expect(document.querySelector(`[data-scan-group="${STAY}"] h4`)).toBeNull();
     expect(document.querySelector(`[data-scan-group="${NEXT}"] h4`)).not.toBeNull();

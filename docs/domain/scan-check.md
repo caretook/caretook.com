@@ -15,7 +15,7 @@
 3. **Checked:** what was answered or left out, the newest on top, one flat list. No "?" and no amber there, answered or left out (`Settled`): the words stay, muted. Every row is short: its name, the rest in a line, the answer in words (`CheckedItem`). "Change", at the right, is the one way back: it asks again right there, with every answer.
 4. **Other lines, left out:** closed and unticked: past results, a test the page says twice, and lines that may be no result (`doubt: "missed"`). They ask nothing and never hold Save; a tap adds one. Open only where the page has nothing else.
 
-A row whose tick stops or changes what the group has, one its page holds, and one the group has but the page says otherwise (`seen`; a list's at another strength, with nothing to say which of the group's it is) are to check, never other lines. An empty section isn't there.
+A row whose tick stops or changes what the group has, one its page holds, and one the group has but the page says otherwise (`seen`; a list's at another strength, with nothing to say which of the group's it is) are to check, never other lines.
 
 **The next card takes the last one's place:** the focus goes to its question, never to an answer, and for a moment the review takes no tap (`GUARD`). It scrolls only to bring its answers clear, the question in view.
 

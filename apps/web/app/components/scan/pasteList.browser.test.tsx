@@ -206,7 +206,9 @@ describe("Paste a list, on the website", () => {
     area.dispatchEvent(new DragEvent("dragover", { dataTransfer: files, bubbles: true, cancelable: true }));
     await expect.poll(() => area.dataset.scanDrop).toBe("over");
     area.dispatchEvent(new DragEvent("drop", { dataTransfer: files, bubbles: true, cancelable: true }));
-    await expect.poll(reviewRows).toEqual(["ticked", "unticked"]);
+    // Aspirin's directions are asked first; Lisinopril, which the group has, waits behind that card.
+    await expect.poll(reviewRows).toEqual(["ticked"]);
+    expect(document.querySelector("[data-scan-at]")?.textContent).toBe("1 of 2");
   });
 
   test("Add medication: a PDF with text of its own gives the same review, and a picture is refused in words", async () => {
@@ -245,8 +247,9 @@ describe("Paste a list, on the website", () => {
         ],
       ]),
     );
-    // Lisinopril 10 mg is in the group.
-    await expect.poll(reviewRows).toEqual(["ticked", "unticked"]);
+    // Aspirin's directions are asked first; Lisinopril, which the group has, waits behind that card.
+    await expect.poll(reviewRows).toEqual(["ticked"]);
+    expect(document.querySelector("[data-scan-at]")?.textContent).toBe("1 of 2");
   });
 
   test("Add contact: a pasted care team is checked and saved together", async () => {
