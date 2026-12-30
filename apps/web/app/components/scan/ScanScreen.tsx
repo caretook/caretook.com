@@ -26,7 +26,7 @@ import { ReaderNotice, readerNoticeDue } from "./ReaderNotice";
 import { useCanScan } from "./ScanButton";
 import { BAND_LINE, ScanDialog } from "./ScanDialog";
 import { ScanFoot } from "./ScanFoot";
-import { dropKeptLight, LIGHT_AT_OPEN } from "~/lib/scan/scanLight";
+import { dropKeptLight, lightAtOpen } from "~/lib/scan/scanLight";
 import { ScanLight } from "./ScanLight";
 import { ScanOutline } from "./ScanOutline";
 import type { NotOnPhoneWhy } from "~/components/ui";
@@ -261,7 +261,7 @@ function Screen<Kind extends string>({
   const howTo = useHelp();
   const scan = useScan({
     readers,
-    light: lit ? () => lightTapped.current ?? LIGHT_AT_OPEN : undefined,
+    light: lit ? () => lightTapped.current ?? lightAtOpen() : undefined,
     ready: !noticeDue && !pasting,
     paused: howTo.open,
     takesWords,

@@ -85,6 +85,21 @@ export default {
       easyAlways: "Siempre",
       easyNever: "Nunca",
     },
+    scanLight: {
+      title: "Luz del escáner",
+      says: {
+        never: "Nunca se enciende sola.",
+        dark: "Se enciende sola solo a oscuras.",
+        dim: "Se enciende sola con poca luz.",
+        most: "Se enciende sola en casi cualquier lugar.",
+        always: "Siempre se enciende.",
+      },
+      never: "Nunca",
+      always: "Siempre",
+      reset: "Restablecer",
+      lookOn: "Último escaneo {{seen}}, luz encendida · ajuste {{limit}}",
+      lookOff: "Último escaneo {{seen}}, luz apagada · ajuste {{limit}}",
+    },
     contact: {
       offline: "Se necesita conexión para ver y editar tus datos de contacto.",
       check: "Revisa los campos marcados.",

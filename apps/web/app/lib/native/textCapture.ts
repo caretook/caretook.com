@@ -44,8 +44,8 @@ export type CaptureReader = {
   languages?: string[];
 };
 
-/** Whether a scan wants the phone's light: on, off, or, chosen by nobody, on only where the phone finds it dark. */
-export type CaptureLight = boolean | "ifDark";
+/** Whether a scan wants the phone's light: on, off, or, chosen by nobody, on only where it is darker than `below`. */
+export type CaptureLight = boolean | { below: number };
 
 /** How bright the scan's camera found it (none: it can't say), what it was compared with, and whether that asks for the light. */
 export type LightWeighed = { seen?: number; darkBelow: number; on: boolean };
@@ -93,7 +93,9 @@ type TextCapturePlugin = {
   buzz(): Promise<void>;
   light(options: { on: boolean }): Promise<{ on: boolean }>;
   /** `ifDark`: `light` only where it is dark. */
-  settle(options: { light: boolean; ifDark: boolean }): Promise<{ on: boolean }>;
+  settle(options: { light: boolean; ifDark: boolean; darkBelow?: number }): Promise<{ on: boolean }>;
+  /** How dark the last scan was found: in a try alone, nothing in any other build. */
+  lastLook(): Promise<Partial<LightLook>>;
   sortText(options: { fields: SortField[]; text: string }): Promise<Sorted>;
   addListener(event: "text", fn: (seen: Seen) => void): Promise<Handle>;
   addListener(event: "ended", fn: (end: { why: string }) => void): Promise<Handle>;
@@ -122,7 +124,7 @@ export async function setLight(on: boolean): Promise<boolean> {
 
 /**
  * Settles the phone's light before a scan begins, and answers once it is, with whether it is on: a first word is
- * waited for, 1.5 seconds at most, and "ifDark" turns it on only where the phone finds it dark. One that is on
+ * waited for, 1.5 seconds at most, and `below` turns it on only where the phone finds it darker than that. One that is on
  * stays on. It always answers: with no light to be had the scan begins without it. After the answer to one that
  * was wanted the phone says again what is in view (`onText`). `null`: this app has no such call, and says nothing.
  */
@@ -130,9 +132,28 @@ export async function settleLight(light: CaptureLight): Promise<boolean | null> 
   if (!isNativeApp()) return null;
   try {
     const { TextCapture } = await loadCapture();
-    return (await TextCapture.settle({ light: light !== false, ifDark: light === "ifDark" })).on;
+    const asked =
+      typeof light === "boolean"
+        ? { light, ifDark: false }
+        : { light: true, ifDark: true, darkBelow: light.below };
+    return (await TextCapture.settle(asked)).on;
   } catch (error) {
     console.warn("The phone's light wasn't settled", errorKind(error));
+    return null;
+  }
+}
+
+/** How bright the last scan's camera found it (none: it couldn't say), and whether the light came on for it. */
+export type LightLook = { seen?: number; on: boolean };
+
+/** The last scan's, for the setting to say in a try; null in any other build, and before a scan. */
+export async function lastLightLook(): Promise<LightLook | null> {
+  if (!isNativeApp()) return null;
+  try {
+    const { on, seen } = await (await loadCapture()).TextCapture.lastLook();
+    return on === undefined ? null : { on, seen };
+  } catch {
+    // An app with no such call.
     return null;
   }
 }

@@ -6,7 +6,7 @@ import { useText } from "~/lib/i18n/useText";
 import { setLight, watchLight } from "~/lib/native/textCapture";
 
 /**
- * The phone's own light. It comes on by itself before a scan begins, where it is dark (`LIGHT_AT_OPEN`), and the
+ * The phone's own light. It comes on by itself before a scan begins, where it is dark (`lightAtOpen`), and the
  * phone says when it did, or when it went out. It stands for as long as the screen does, `shown` or not: the light
  * burns on while a scan is handed over for the next, and the phone tells of it only as it changes.
  * `onTap`: what the person asked for. `onTold`: what the phone answered to it.

@@ -92,7 +92,7 @@ describe("text capture", () => {
     for (const [light, told] of [
       [false, { light: false, ifDark: false }],
       [true, { light: true, ifDark: false }],
-      ["ifDark", { light: true, ifDark: true }],
+      [{ below: 3 }, { light: true, ifDark: true, darkBelow: 3 }],
     ] as const) {
       plugin.settle.mockResolvedValueOnce({ on: light !== false });
       expect(await capture.settleLight(light)).toBe(light !== false);
@@ -100,7 +100,7 @@ describe("text capture", () => {
     }
     const said = vi.spyOn(console, "warn").mockImplementation(() => {});
     plugin.settle.mockRejectedValueOnce(new Error("not implemented"));
-    expect(await capture.settleLight("ifDark")).toBeNull();
+    expect(await capture.settleLight({ below: 3 })).toBeNull();
     said.mockRestore();
   });
 

@@ -42,6 +42,10 @@ export const capture = {
   lights: true,
   /** Whether the phone finds it dark: a light nobody chose comes on only then. */
   dark: true,
+  /** The limit the last scan asked the light by. */
+  darkBelow: undefined as number | undefined,
+  /** How dark the last scan was found, as a try says it; nothing in any other build. */
+  look: {} as { seen?: number; on?: boolean },
   /** What settling the light waits for (a first word, on a phone), or null. */
   settleWait: null as Promise<void> | null,
   /** The lit camera says nothing of its own of what stood in view before: only what a test shows from then on. */
@@ -75,6 +79,8 @@ export const capture = {
       lights: true,
       dark: true,
       settleWait: null,
+      darkBelow: undefined,
+      look: {},
       silent: false,
       photo: null,
       photoSize: { width: 4032, height: 3024 },
@@ -184,7 +190,8 @@ const PLUGIN = {
     return Promise.resolve({ on: (capture.light = on && capture.running && capture.lights) });
   },
   // As the phone: one that is on stays; what comes on, or is found not to be needed, is told.
-  settle: async ({ light, ifDark }: { light: boolean; ifDark: boolean }) => {
+  settle: async ({ light, ifDark, ...asked }: { light: boolean; ifDark: boolean; darkBelow?: number }) => {
+    capture.darkBelow = asked.darkBelow;
     await capture.settleWait;
     if (light && !capture.light && capture.running && capture.lights)
       tell("light", { on: (capture.light = !ifDark || capture.dark) });
@@ -193,6 +200,7 @@ const PLUGIN = {
       setTimeout(() => capture.running && !capture.held && inView && tell("text", inView));
     return { on: capture.light };
   },
+  lastLook: () => Promise.resolve(capture.look),
   hold: () => {
     wantedAtRest = capture.light;
     // A scan that is over is put down: a test that leaves it in view shows it again.

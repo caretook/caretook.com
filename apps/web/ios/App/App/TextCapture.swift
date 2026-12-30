@@ -26,7 +26,8 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "readPdf", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "sortText", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "light", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "settle", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "settle", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "lastLook", returnType: CAPPluginReturnPromise)
     ]
 
     @MainActor weak var host: CaptureHostController? {
@@ -72,6 +73,10 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
     /// Nobody chose the light, so it comes on only where it is dark: weighed once a scan, before it is on (`weigh`),
     /// for with it on the picture is bright and a second look would put it out again. False once weighed, or tapped.
     @MainActor private var onlyIfDark = false
+    /// Darker than this is dark for this scan: what the person set, or ours (`LightGauge`).
+    @MainActor private var darkBelow = LightGauge.darkBelow
+    /// The last look at how dark it was, for `lastLook`.
+    @MainActor private var looked: [String: Any] = [:]
     /// When the light last came on: the camera takes a moment to expose for it (`settle`).
     @MainActor private var litSince: ContinuousClock.Instant?
     /// How many asks for the light still wait for the camera's answer: until then `lit` is only a hope.
@@ -102,13 +107,21 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
         }
     }
 
+    /// How dark the last scan was found, for the setting to say beside its slider: in a try alone (`keepWeighed`), and
+    /// nothing in any other build.
+    @objc func lastLook(_ call: CAPPluginCall) {
+        Task { @MainActor in call.resolve(self.looked) }
+    }
+
     /// Settles the light before a scan begins, and answers once it is: at the scanner's first word, or 1.5 seconds on.
     /// `ifDark`: nobody chose it, so it comes on only where it is dark (`weigh`). One on already stays as it is. It
     /// always answers, with the light or without: the page reads nothing until then.
     @objc func settle(_ call: CAPPluginCall) {
         let light = call.getBool("light") == true
         let ifDark = call.getBool("ifDark") == true
+        let below = call.getFloat("darkBelow") ?? LightGauge.darkBelow
         Task { @MainActor in
+            self.darkBelow = below
             self.settles += 1
             let (mine, scan) = (self.settles, self.turn)
             if !light {
@@ -193,10 +206,8 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
         guard scanner.isScanning else { return lightOut() }
         // Said to be dark, it is looked at for half a second more: one look that says otherwise is enough (`isDark`).
         // Where it is bright nothing waits.
-        // Where it is dim it waits up to 2.5 seconds more for a word: one read, there is no need of the light.
         var looks = [Self.brightness(before: scanner)]
-        while onlyIfDark,
-            LightGauge.isDark(looks) ? looks.count < 6 : LightGauge.isDim(looks) && !worded && looks.count < 26 {
+        while onlyIfDark, LightGauge.isDark(looks, below: darkBelow), looks.count < 6 {
             try? await Task.sleep(for: .milliseconds(100))
             guard wantsLight || onlyIfDark, lit == nil, !shooting, self.scanner === scanner else { return }
             looks.append(Self.brightness(before: scanner))
@@ -211,25 +222,24 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
         }
     }
 
-    /// A word is in view. A barcode is none.
-    @MainActor private var worded: Bool {
-        current.contains { if case .text = $0 { true } else { false } }
-    }
-
     /// The scanner's first word, or 1.5 seconds, and where the light is to be weighed, half a second more at most for
     /// the camera to settle on how bright it is. With words in view already there is none to wait for.
     @MainActor private func underWay(_ scanner: DataScannerViewController) async {
-        if !worded {
+        // A barcode is no word.
+        let worded: @MainActor () -> Bool = {
+            self.current.contains { if case .text = $0 { true } else { false } }
+        }
+        if !worded() {
             try? await Task.sleep(for: .milliseconds(400))
-            for _ in 0..<11 where !worded { try? await Task.sleep(for: .milliseconds(100)) }
+            for _ in 0..<11 where !worded() { try? await Task.sleep(for: .milliseconds(100)) }
         }
         for _ in 0..<5 where onlyIfDark && Self.ownCamera(of: scanner)?.isAdjustingExposure == true {
             try? await Task.sleep(for: .milliseconds(100))
         }
     }
 
-    /// Settles a light nobody chose, by how dark the scanner's camera finds it (`LightGauge.wantsLight`). Where the
-    /// camera can't say it is wanted too, on purpose (B-4658): a dark scan with no light reads nothing, and that is
+    /// Settles a light nobody chose, by how dark the scanner's camera finds it (`LightGauge`): wanted where it is
+    /// dark. Where the camera can't say it is wanted too, on purpose (B-4658): a dark scan with no light reads nothing, and that is
     /// how it was before it was weighed. Not wanted, the page is told it is off.
     @MainActor private func weigh(_ scanner: DataScannerViewController, _ looks: [Float?]) {
         guard onlyIfDark else {
@@ -239,26 +249,26 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
             return
         }
         onlyIfDark = false
-        wantsLight = LightGauge.wantsLight(looks, worded: worded)
+        wantsLight = LightGauge.isDark(looks, below: darkBelow)
         #if LABEL_CHECK
         tellWeighed(looks.compactMap { $0 }.max())
         #elseif DEBUG
-        Self.keepWeighed(looks.compactMap { $0 }.max(), worded: worded, on: wantsLight)
+        keepWeighed(looks.compactMap { $0 }.max())
         #endif
         if !wantsLight { notifyListeners("light", data: ["on": false]) }
     }
 
     #if DEBUG && !LABEL_CHECK
     /// A try's own note of how dark it was found each time, so a remark on the light comes with its number: the last
-    /// 200, numbers only, on no screen and sent nowhere. Off the phone by `xcrun devicectl device copy from --device
-    /// <id> --domain-type appDataContainer --domain-identifier <app id> --source Library/Caches/light-weighed.txt
-    /// --destination <file>`.
-    private static func keepWeighed(_ seen: Float?, worded: Bool, on: Bool) {
+    /// 200, numbers only, sent nowhere. Off the phone by `xcrun devicectl device copy from --device <id> --domain-type
+    /// appDataContainer --domain-identifier <app id> --source Library/Caches/light-weighed.txt --destination <file>`.
+    @MainActor private func keepWeighed(_ seen: Float?) {
+        looked = ["below": Double(darkBelow), "on": wantsLight]
+        if let seen { looked["seen"] = Double(seen) }
         guard let folder = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first else { return }
         let file = folder.appendingPathComponent("light-weighed.txt")
         let bright = seen.map { String(format: "%.1f", $0) } ?? "none"
-        let line = "\(Date().ISO8601Format()) brightness \(bright) word \(worded) light \(on)"
-            + " limits \(LightGauge.darkBelow) \(LightGauge.dimBelow)"
+        let line = "\(Date().ISO8601Format()) brightness \(bright) below \(darkBelow) light \(wantsLight)"
         let before = (try? String(contentsOf: file, encoding: .utf8))?.split(separator: "\n").map(String.init) ?? []
         try? (before.suffix(199) + [line]).joined(separator: "\n")
             .write(to: file, atomically: true, encoding: .utf8)
@@ -275,7 +285,7 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
     /// How dark it was found, told to the label check's recorder by an event of its own that no screen of the app
     /// hears. No build draws it.
     @MainActor private func tellWeighed(_ seen: Float?) {
-        var said: [String: Any] = ["darkBelow": Double(LightGauge.darkBelow), "on": wantsLight]
+        var said: [String: Any] = ["darkBelow": Double(darkBelow), "on": wantsLight]
         if let seen, seen.isFinite { said["seen"] = Double(seen) }
         notifyListeners("weighed", data: said)
     }

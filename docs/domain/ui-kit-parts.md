@@ -18,7 +18,7 @@ What each part of the [kit](ui-kit.md) takes and promises; which one to use is t
 - `UserAvatar`: `look` first.
 - `Field` gives its control `id`, `aria-invalid`, `aria-describedby`; a `warning` line (not invalid) if no error. `kind` (`input`, `select`, `textarea`): `<kind> w-full`, `<kind>-error` on error (`fieldControlClass`). Resting edge: `--color-field-border` (3:1; notes' box too).
 - **Required fields pass `required`** (`Field`, `ChoiceGroup`, `CheckField`, `DateTimeField`, `DayField`, `TimeSelect`): an `aria-hidden` `*` after the label (`text-error-ink`), `aria-required`, no native `required` (`CheckField` `nativeRequired`: consent boxes). No "(optional)".
-- `CheckField`, `ToggleField`: a native checkbox (toggle: `role="switch"`). `ChoiceGroup` `help?` under its label; `labelAside` (`Field` too): a control beside it.
+- `SliderField`: a native range of a few `steps`; `says`: its step in words, `ends`. `CheckField`, `ToggleField`: a native checkbox (toggle: `role="switch"`). `ChoiceGroup` `help?` under its label; `labelAside` (`Field` too): a control beside it.
 - `IconSelect`: when tiles make a form scroll.
 - `Card`: titled, a `section`.
 - `List`: a `ul` box with dividers (`LIST_BOX`: for own rows). `ListRow` (`to?`, `trailing?`): with `to` one stretched link, `trailing` controls above it; for `href` or `state`, hand-write it.

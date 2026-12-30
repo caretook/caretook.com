@@ -6,8 +6,9 @@ import { SCAN_LABELS } from "@caretook/data/scan-labels";
 import { useState } from "react";
 import { beforeEach, describe, expect, onTestFinished, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
-import { render } from "vitest-browser-react";
+import { cleanup, render } from "vitest-browser-react";
 import { applyLanguage } from "../../lib/i18n/language";
+import { DEFAULT_STEP, keepLightStep, LIGHT_STEPS } from "../../lib/scan/scanLight";
 import { encoded } from "../../../test/encoded";
 import { found } from "../../../test/found";
 import { capture, onPhone, textOf } from "../../../test/standInCapture";
@@ -622,6 +623,28 @@ describe("the cue to turn it on", () => {
     await button("Keep scanning").click();
     await expect.poll(lightOn).toBe(true);
     expect(ticked()).toHaveLength(2);
+  });
+
+  // Settings, Display: how dark it must be. A tap on the button still wins for its scan.
+  test("the scan asks by the limit that is set, and with Never the light comes on by a tap alone", async () => {
+    const step = (at: (typeof LIGHT_STEPS)[number]) => keepLightStep(LIGHT_STEPS.indexOf(at));
+    onTestFinished(() => keepLightStep(DEFAULT_STEP));
+    step(4);
+    await open("ios", NEEDS);
+    await expect.poll(lightOn).toBe(true);
+    expect(capture.darkBelow).toBe(4);
+    await button("Cancel").click();
+    await cleanup();
+    capture.reset();
+
+    step("never");
+    await open("ios", NEEDS);
+    await expect.poll(() => capture.running).toBe(true);
+    capture.show(NUMBER_ONLY);
+    await expect.poll(() => ticked().length).toBe(1);
+    expect(capture.light).toBe(false);
+    await button("Light").click();
+    await expect.poll(lightOn).toBe(true);
   });
 
   // Decided (B-4681): with the light on nobody can tell how dark it is, so only a scan's end has it weighed anew.
