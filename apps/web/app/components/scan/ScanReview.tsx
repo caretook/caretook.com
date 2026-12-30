@@ -391,10 +391,10 @@ export type ReviewGroups<Key extends string> = {
   /**
    * In each section the rows stand under their headings, and what is said over the page stands over them all: for
    * a page whose headings are kinds of thing (a paper's medicines, what a
-   * hospital gave), where a row is looked for under its kind. A heading stands even alone. `beside`: what
-   * stands by a heading's title (a choice about its rows), and keeps the heading there.
+   * hospital gave), where a row is looked for under its kind. A heading stands even alone. `after`: the
+   * last line under a heading's rows (a choice about them), which keeps the heading there.
    */
-  whole?: { beside?: (key: string) => ReactNode };
+  whole?: { after?: (key: string) => ReactNode };
 };
 
 /**
@@ -2639,16 +2639,36 @@ export function ScanReview<Key extends string>({
       .map((row) => words.summary(row.values))
       .filter(Boolean)
       .join(", ");
-  /** What is asked over rows: on its card with their names, then as its answer over those that ask nothing more. */
+  /**
+   * What is asked over rows: on its card with their names, then as its answer over all its rows, in the page's order,
+   * those answered one by one or named by hand since too, so none stands under another group's answer. Once every row
+   * was named by hand there is nothing to ask, and the rows stand alone.
+   */
   const overQuestion = (group: (typeof overs)[number], onCard: boolean) => {
     const own = checking.filter((row) => group.ids.includes(row.id) && inOver(row));
-    if (!over || !own.length) return null;
+    // By the group as it was read: a row renamed since is asked nothing over it, and is still to be saved.
+    const under = byId(group.ids).filter(
+      (row) => checks.includes(row.id) && (isAnswered(row.id) || !rowNeeds(row)),
+    );
+    const list = !onCard && under.length > 0 && (
+      <ul className="divide-base-300 divide-y">
+        {under.map((row) =>
+          isAnswered(row.id) ? (
+            <li key={row.id} data-scan-answered-thing={`row-${row.id}`}>
+              {thingAnswered(rowThing(row.id))}
+            </li>
+          ) : (
+            checkItem(row, tagOf(row), true)
+          ),
+        )}
+      </ul>
+    );
+    if (!over || !own.length) return list || null;
     const said = new Set(own.flatMap((row) => row.values[over.key] ?? []));
     const each = apiece.has(group.key);
     const answer = group.asked.answers.find(({ value }) => !each && said.has(value));
     const waiting = overAsks(group);
     const name = `over-${group.key}`;
-    const under = own.filter((row) => !isAnswered(row.id) && !rowNeeds(row));
     return (
       <section className="py-1.5" data-scan-over={group.key}>
         <div data-scan-look={waiting ? "" : undefined}>
@@ -2663,9 +2683,7 @@ export function ScanReview<Key extends string>({
             onOpen={() => setAgainOver(group.key)}
           />
         </div>
-        {!onCard && under.length > 0 && (
-          <ul className="divide-base-300 divide-y">{under.map((row) => checkItem(row, tagOf(row), true))}</ul>
-        )}
+        {list}
       </section>
     );
   };
@@ -2908,6 +2926,56 @@ export function ScanReview<Key extends string>({
       </CheckCard>
     );
   };
+  /** A group with every row named by hand: nothing is asked over it any more, so it has no line. */
+  const isBare = (group: (typeof overs)[number]) =>
+    !rows.some((row) => group.ids.includes(row.id) && inOver(row));
+  /** The group a thing stands with: the answered question's own, or the one its row was asked under. */
+  const blockOf = (thing: Thing) =>
+    overs.find(
+      (group) =>
+        (isBare(group) || answered.includes(`over-${group.key}`)) &&
+        (thing.kind === "over"
+          ? thing.group.key === group.key
+          : thing.kind === "row" && checks.includes(thing.id) && group.ids.includes(thing.id)),
+    );
+  /**
+   * What was answered, the newest on top: a question over rows and all of them are one block, where its newest is. A
+   * group with no line comes first, in the page's order: under another's block its rows would read as that one's.
+   */
+  const answeredList = () => {
+    const seen = new Set<string>();
+    const all = answered.flatMap((key) => {
+      const thing = things.find((one) => one.key === key);
+      if (!thing) return [];
+      const group = blockOf(thing);
+      const block: Thing = group ? { key: `over-${group.key}`, kind: "over", group } : thing;
+      if (seen.has(block.key)) return [];
+      seen.add(block.key);
+      return [{ thing: block, isBlock: !!group, bareAt: group && isBare(group) ? overs.indexOf(group) : -1 }];
+    });
+    const list = [
+      ...all.filter(({ bareAt }) => bareAt >= 0).sort((a, b) => a.bareAt - b.bareAt),
+      ...all.filter(({ bareAt }) => bareAt < 0),
+    ];
+    return list.map(({ thing, isBlock }, at) => {
+      const [before, after] = [list[at - 1], list[at + 1]];
+      return (
+        <li
+          key={thing.key}
+          className={[
+            // A block is parted by room, two lone things by a line.
+            before && (isBlock || before.isBlock) && "mt-3",
+            after && !isBlock && !after.isBlock && "border-base-300 border-b",
+          ]
+            .filter(Boolean)
+            .join(" ")}
+          data-scan-answered-thing={thing.key}
+        >
+          {thingAnswered(thing)}
+        </li>
+      );
+    });
+  };
   // The last card is gone with the button tapped: the focus goes to what was answered.
   const checkedHead = useRef<HTMLHeadingElement>(null);
   const hadCard = useRef(!!cardAt);
@@ -2920,7 +2988,7 @@ export function ScanReview<Key extends string>({
   const bare = (key: string) =>
     !!whole &&
     !!compact?.icon &&
-    !whole.beside?.(key) &&
+    !whole.after?.(key) &&
     rows.filter((row) => groups?.of(row.values) === key).length === 1;
   /** With no heading to part it from the kind before it, a line does, as between two rows. */
   const parted = (key: string, at: number) => (at > 0 && bare(key) ? "border-base-300 border-t" : undefined);
@@ -2931,6 +2999,11 @@ export function ScanReview<Key extends string>({
       : rows.some((row) => queued(row.id) && groups?.of(row.values) === key)
         ? "to-check"
         : "others";
+  /** The choice about a kind's rows, its last line and in from their ticks: over them it would read as "tick all". */
+  const afterRows = (key: string, part: "ticked" | "others") => {
+    const choice = firstAt(key) === part && whole?.after?.(key);
+    return choice && <div className="ps-9 pb-2">{choice}</div>;
+  };
   /** A section's rows under the headings of their kinds. */
   const kindRows = (rows: readonly ReviewRow<Key>[]) =>
     kindsOf(rows).map((kind, at) => (
@@ -2942,10 +3015,7 @@ export function ScanReview<Key extends string>({
       >
         {!bare(kind.key) && (
           <h4 className="bg-base-200 -mx-4 flex items-baseline justify-between gap-2 px-4 py-2 font-semibold">
-            <span className="flex min-w-0 flex-wrap items-center gap-2">
-              {groups!.title(kind.key)}
-              {firstAt(kind.key) === "others" && whole?.beside?.(kind.key)}
-            </span>
+            <span className="flex min-w-0 flex-wrap items-center gap-2">{groups!.title(kind.key)}</span>
             {/* Its title has the section's count: here only what was ticked since. */}
             {kind.rows.some((row) => row.ticked) && (
               <span className="text-muted shrink-0 text-sm font-normal whitespace-nowrap">
@@ -2955,6 +3025,7 @@ export function ScanReview<Key extends string>({
           </h4>
         )}
         <ul className="divide-base-300 divide-y">{kind.rows.map((row) => item(row, null, true))}</ul>
+        {afterRows(kind.key, "others")}
       </section>
     ));
   /**
@@ -2991,17 +3062,17 @@ export function ScanReview<Key extends string>({
   const sayAllFirst = !!whole || sure.length > 0 || !things.length;
   /** A choice about rows of a kind of which none was read clearly: over the card, for its rows come one by one. */
   const besideCard =
-    whole?.beside &&
+    whole?.after &&
     keys
       .filter((key) => firstAt(key) === "to-check")
       .flatMap((key) => {
-        const choice = whole.beside!(key);
+        const choice = whole.after!(key);
         return choice
           ? [
-              <p key={key} className="flex flex-wrap items-center gap-2 pt-4 font-semibold">
-                {groups!.title(key)}
+              <div key={key} className="flex flex-wrap items-center gap-x-4 gap-y-1 pt-4">
+                <span className="font-semibold">{groups!.title(key)}</span>
                 {choice}
-              </p>,
+              </div>,
             ]
           : [];
       });
@@ -3021,10 +3092,7 @@ export function ScanReview<Key extends string>({
         >
           {groups && split && !bare(section.key) && (
             <h4 className="bg-base-200 -mx-4 flex items-baseline justify-between gap-2 px-4 py-2 font-semibold">
-              <span className="flex min-w-0 flex-wrap items-center gap-2">
-                {groups.title(section.key)}
-                {firstAt(section.key) === "ticked" && whole?.beside?.(section.key)}
-              </span>
+              <span className="flex min-w-0 flex-wrap items-center gap-2">{groups.title(section.key)}</span>
               <span className="text-muted shrink-0 text-sm font-normal whitespace-nowrap">
                 {groups.count(
                   whole
@@ -3037,6 +3105,7 @@ export function ScanReview<Key extends string>({
           )}
           <ul className="divide-base-300 divide-y">{section.rows.map((row) => item(row))}</ul>
           {sayAllUnder === section.key && sayAllRow}
+          {afterRows(section.key, "ticked")}
         </section>
       ))}
     </>
@@ -3126,18 +3195,7 @@ export function ScanReview<Key extends string>({
                     {t("review.checked")}
                   </h3>
                   <Settled value>
-                    <ul className="divide-base-300 divide-y">
-                      {answered.map((key) => {
-                        const thing = things.find((one) => one.key === key);
-                        return (
-                          thing && (
-                            <li key={key} data-scan-answered-thing={key}>
-                              {thingAnswered(thing)}
-                            </li>
-                          )
-                        );
-                      })}
-                    </ul>
+                    <ul>{answeredList()}</ul>
                   </Settled>
                 </section>
               )}

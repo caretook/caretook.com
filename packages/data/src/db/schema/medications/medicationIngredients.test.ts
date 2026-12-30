@@ -55,6 +55,12 @@ describe("two medications' ingredients", () => {
     expect(isSameIngredients(of({ name: "zinc" }, { name: "zinc" }), of({ name: "zinc" }))).toBe(false);
   });
 
+  it("are not the same with two strengths of no name turned round, which only their order tells apart", () => {
+    const [five, more] = [{ strength: "5 mg" }, { strength: "325 mg" }];
+    expect(isSameIngredients(of(five, more), of(more, five))).toBe(false);
+    expect(isSameIngredients(of(five, more), of({ strength: "5mg" }, more))).toBe(true);
+  });
+
   it("are said whole, with what the amounts are for", () => {
     expect(ingredientsSaid({ per: "2 gummies", lines: [{ name: "vitamin A" }, { name: "zinc" }] })).toBe(
       "Vitamin A, Zinc (2 gummies)",

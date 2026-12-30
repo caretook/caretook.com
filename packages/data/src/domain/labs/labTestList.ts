@@ -11,6 +11,12 @@ export type LabTest = {
   es?: string;
   /** Every other name it goes by, abbreviations and Spanish ones too: each names this test only. */
   others: readonly string[];
+  /**
+   * Groups of its own names that have a history of their own, each group one: a name that says when or in what state
+   * the sample was taken ("Glucose, Fasting"), a method whose numbers stand on another scale, or urine where the plain
+   * name may be blood's ("pH, Urine"). In doubt, apart.
+   */
+  apart?: readonly (readonly string[])[];
   /** The usual US unit; null for a test that has none by its nature, "words" for one usually told in words. */
   unit: string | null;
   /** Other units US labs give it in. */
@@ -19,6 +25,8 @@ export type LabTest = {
   bare?: readonly string[];
   /** The same, in Spanish. */
   bareEs?: readonly string[];
+  /** With `bare`: the blood test those names are too, by its `name`. Said here, so that no missing one hides itself. */
+  blood?: string;
 };
 
 export const LAB_TESTS: readonly LabTest[] = [
@@ -40,6 +48,10 @@ export const LAB_TESTS: readonly LabTest[] = [
       "Glucose Level",
       "Glucosa en Ayunas",
       "Azúcar en la Sangre",
+    ],
+    apart: [
+      ["Glucose, Fasting", "Fasting Glucose", "Fasting Blood Sugar", "FBS", "Glucosa en Ayunas"],
+      ["Glucose, Random", "Random Glucose"],
     ],
     unit: "mg/dL",
   },
@@ -139,12 +151,14 @@ export const LAB_TESTS: readonly LabTest[] = [
     name: "Bilirubin, Direct",
     es: "Bilirrubina Directa",
     others: ["Direct Bilirubin", "Conjugated Bilirubin", "Bilirubin, Conjugated"],
+    apart: [["Conjugated Bilirubin", "Bilirubin, Conjugated"]],
     unit: "mg/dL",
   },
   {
     name: "Bilirubin, Indirect",
     es: "Bilirrubina Indirecta",
     others: ["Indirect Bilirubin", "Unconjugated Bilirubin", "Bilirubin, Unconjugated"],
+    apart: [["Unconjugated Bilirubin", "Bilirubin, Unconjugated"]],
     unit: "mg/dL",
   },
   {
@@ -265,7 +279,12 @@ export const LAB_TESTS: readonly LabTest[] = [
   },
   { name: "NT-proBNP", others: ["proBNP", "N-Terminal proBNP"], unit: "pg/mL" },
   { name: "Troponin I", others: ["Troponina I"], unit: "ng/L" },
-  { name: "Troponin T", others: ["Troponin T, High Sensitivity", "Troponina T"], unit: "ng/L" },
+  {
+    name: "Troponin T",
+    others: ["Troponin T, High Sensitivity", "Troponina T"],
+    apart: [["Troponin T, High Sensitivity"]],
+    unit: "ng/L",
+  },
   {
     name: "CK",
     es: "Creatina Cinasa",
@@ -410,6 +429,7 @@ export const LAB_TESTS: readonly LabTest[] = [
   {
     name: "Estimated Average Glucose",
     others: ["eAG", "Mean Plasma Glucose", "Average Glucose"],
+    apart: [["Mean Plasma Glucose"]],
     unit: "mg/dL",
   },
   { name: "Glucose, 2 Hour", others: [], unit: "mg/dL" },
@@ -418,6 +438,7 @@ export const LAB_TESTS: readonly LabTest[] = [
     name: "Insulin",
     es: "Insulina",
     others: ["Insulin, Fasting", "Fasting Insulin", "Insulin, Serum"],
+    apart: [["Insulin, Fasting", "Fasting Insulin"]],
     unit: "uIU/mL",
   },
   { name: "C-Peptide", es: "Péptido C", others: ["C-Peptide, Serum"], unit: "ng/mL" },
@@ -448,7 +469,9 @@ export const LAB_TESTS: readonly LabTest[] = [
     others: ["Triiodothyronine (T3)", "T3", "Total T3"],
     unit: "ng/dL",
   },
-  { name: "T3 Uptake", others: ["T3 Resin Uptake", "T Uptake"], unit: "%" },
+  { name: "T3 Uptake", others: ["T3 Resin Uptake"], unit: "%" },
+  // Not T3 Uptake: a binding index, about 0.8 to 1.3, which some labs still give as a percent.
+  { name: "T Uptake", others: [], unit: "TBI", units: ["%"] },
   { name: "Free Thyroxine Index", others: ["FTI", "Free T4 Index"], unit: null },
   { name: "Reverse T3", others: ["T3, Reverse", "rT3"], unit: "ng/dL" },
   {
@@ -519,7 +542,13 @@ export const LAB_TESTS: readonly LabTest[] = [
   },
   { name: "Folate, RBC", others: ["RBC Folate", "Red Cell Folate"], unit: "ng/mL" },
   { name: "Methylmalonic Acid", others: ["Methylmalonic Acid, Serum"], unit: "nmol/L" },
-  { name: "Vitamin B1", es: "Tiamina", others: ["Thiamine", "Vitamin B1, Whole Blood"], unit: "nmol/L" },
+  {
+    name: "Vitamin B1",
+    es: "Tiamina",
+    others: ["Thiamine", "Vitamin B1, Whole Blood"],
+    apart: [["Vitamin B1, Whole Blood"]],
+    unit: "nmol/L",
+  },
   { name: "Vitamin B6", es: "Vitamina B6", others: ["Pyridoxal 5-Phosphate", "Pyridoxine"], unit: "ug/L" },
   { name: "Vitamin A", es: "Vitamina A", others: ["Retinol"], unit: "ug/dL" },
   { name: "Vitamin E", es: "Vitamina E", others: ["Alpha-Tocopherol"], unit: "mg/L" },
@@ -528,7 +557,13 @@ export const LAB_TESTS: readonly LabTest[] = [
   { name: "Copper", es: "Cobre", others: ["Copper, Serum", "Cu"], unit: "ug/dL" },
   { name: "Ceruloplasmin", es: "Ceruloplasmina", others: [], unit: "mg/dL" },
   { name: "Selenium", es: "Selenio", others: ["Selenium, Serum"], unit: "ug/L" },
-  { name: "Lead, Blood", es: "Plomo", others: ["Blood Lead", "Lead, Venous"], unit: "ug/dL" },
+  {
+    name: "Lead, Blood",
+    es: "Plomo",
+    others: ["Blood Lead", "Lead, Venous"],
+    apart: [["Lead, Venous"]],
+    unit: "ug/dL",
+  },
   // Kidney and urine numbers
   {
     name: "Albumin/Creatinine Ratio, Urine",
@@ -549,14 +584,17 @@ export const LAB_TESTS: readonly LabTest[] = [
     unit: "ug/mL",
     bare: ["Albumin", "Alb"],
     bareEs: ["Albúmina"],
+    blood: "Albumin",
   },
   {
     name: "Creatinine, Urine",
     es: "Creatinina en Orina",
     others: ["Urine Creatinine", "Creatinine, Random Urine"],
+    apart: [["Creatinine, Random Urine"]],
     unit: "mg/dL",
     bare: ["Creatinine", "Creat", "Creatinine Level"],
     bareEs: ["Creatinina"],
+    blood: "Creatinine",
   },
   {
     name: "Protein/Creatinine Ratio, Urine",
@@ -573,6 +611,7 @@ export const LAB_TESTS: readonly LabTest[] = [
     unit: "mmol/L",
     bare: ["Sodium", "Na", "Sodium Level"],
     bareEs: ["Sodio"],
+    blood: "Sodium",
   },
   {
     name: "Potassium, Urine",
@@ -580,6 +619,7 @@ export const LAB_TESTS: readonly LabTest[] = [
     unit: "mmol/L",
     bare: ["Potassium", "K", "Potassium Level"],
     bareEs: ["Potasio"],
+    blood: "Potassium",
   },
   {
     name: "Osmolality, Urine",
@@ -587,6 +627,7 @@ export const LAB_TESTS: readonly LabTest[] = [
     unit: "mOsm/kg",
     bare: ["Osmolality"],
     bareEs: ["Osmolalidad"],
+    blood: "Osmolality",
   },
   // Clotting
   { name: "PT", es: "Tiempo de Protrombina", others: ["Prothrombin Time", "Protime"], unit: "sec" },
@@ -616,6 +657,7 @@ export const LAB_TESTS: readonly LabTest[] = [
     name: "Testosterone, Free",
     es: "Testosterona Libre",
     others: ["Free Testosterone", "Free Testosterone(Direct)"],
+    apart: [["Free Testosterone(Direct)"]],
     unit: "pg/mL",
   },
   { name: "Testosterone, Bioavailable", others: ["Bioavailable Testosterone"], unit: "ng/dL" },
@@ -685,6 +727,7 @@ export const LAB_TESTS: readonly LabTest[] = [
     name: "ANA",
     es: "Anticuerpos Antinucleares",
     others: ["Antinuclear Antibodies", "Antinuclear Antibody", "ANA, IFA"],
+    apart: [["ANA, IFA"]],
     unit: "words",
   },
   {
@@ -787,12 +830,13 @@ export const LAB_TESTS: readonly LabTest[] = [
     others: ["Neisseria gonorrhoeae", "Neisseria gonorrhoeae, NAA"],
     unit: "words",
   },
-  { name: "Rapid Strep", others: ["Strep A", "Strep A Rapid"], unit: "words" },
+  { name: "Rapid Strep", others: ["Strep A", "Strep A Rapid"], apart: [["Strep A"]], unit: "words" },
   { name: "Influenza A", others: ["Flu A"], unit: "words" },
   { name: "Influenza B", others: ["Flu B"], unit: "words" },
   {
     name: "COVID-19",
     others: ["SARS-CoV-2", "SARS-CoV-2, NAA", "SARS-CoV-2 RNA", "Coronavirus (COVID-19)"],
+    apart: [["SARS-CoV-2, NAA", "SARS-CoV-2 RNA"]],
     unit: "words",
   },
   { name: "RSV", others: ["Respiratory Syncytial Virus"], unit: "words" },
@@ -821,12 +865,14 @@ export const LAB_TESTS: readonly LabTest[] = [
     name: "Occult Blood, Stool",
     es: "Sangre Oculta en Heces",
     others: ["Fecal Occult Blood", "FOBT", "Fecal Immunochemical Test", "Occult Blood, Fecal, IA", "iFOBT"],
+    apart: [["Fecal Immunochemical Test", "Occult Blood, Fecal, IA", "iFOBT"]],
     unit: "words",
   },
   { name: "Stool Culture", es: "Coprocultivo", others: ["Culture, Stool"], unit: "words" },
   {
     name: "C. difficile",
     others: ["C. diff", "Clostridioides difficile", "Clostridium difficile Toxin", "C. difficile Toxin, PCR"],
+    apart: [["Clostridium difficile Toxin"], ["C. difficile Toxin, PCR"]],
     unit: "words",
   },
   {
@@ -842,14 +888,20 @@ export const LAB_TESTS: readonly LabTest[] = [
   { name: "Antibody Screen", others: ["Indirect Coombs"], unit: "words" },
   // Blood gases
   { name: "pH, Arterial", others: [], unit: null },
-  { name: "pCO2", others: ["PaCO2"], unit: "mmHg" },
-  { name: "pO2", others: ["PaO2"], unit: "mmHg" },
+  { name: "pCO2", others: ["PaCO2"], apart: [["PaCO2"]], unit: "mmHg" },
+  { name: "pO2", others: ["PaO2"], apart: [["PaO2"]], unit: "mmHg" },
   { name: "Bicarbonate, Arterial", others: ["HCO3, Arterial"], unit: "mmol/L" },
-  { name: "Base Excess", others: ["Base Excess, Arterial"], unit: "mmol/L" },
+  {
+    name: "Base Excess",
+    others: ["Base Excess, Arterial"],
+    apart: [["Base Excess, Arterial"]],
+    unit: "mmol/L",
+  },
   {
     name: "O2 Saturation",
     es: "Saturación de Oxígeno",
     others: ["Oxygen Saturation", "O2 Sat", "SaO2"],
+    apart: [["SaO2"]],
     unit: "%",
   },
   { name: "Carboxyhemoglobin", others: ["Carbon Monoxide"], unit: "%" },
@@ -894,6 +946,7 @@ export const LAB_TESTS: readonly LabTest[] = [
   {
     name: "Ethanol",
     others: ["Alcohol, Ethyl", "Ethyl Alcohol", "Blood Alcohol", "Alcohol Level", "Ethanol, Serum"],
+    apart: [["Blood Alcohol"], ["Ethanol, Serum"]],
     unit: "mg/dL",
   },
   { name: "Methotrexate", others: ["MTX"], unit: "umol/L" },
@@ -906,7 +959,7 @@ export const LAB_TESTS: readonly LabTest[] = [
     others: ["Specific Gravity, Urine", "Urine Specific Gravity"],
     unit: null,
   },
-  { name: "pH", others: ["pH, Urine", "Urine pH"], unit: null },
+  { name: "pH", others: ["pH, Urine", "Urine pH"], apart: [["pH, Urine", "Urine pH"]], unit: null },
   {
     name: "Protein, Urine",
     es: "Proteínas en Orina",
@@ -915,6 +968,7 @@ export const LAB_TESTS: readonly LabTest[] = [
     units: ["mg/dL"],
     bare: ["Protein", "Protein, Total", "Total Protein"],
     bareEs: ["Proteína", "Proteínas", "Proteína Total", "Proteínas Totales"],
+    blood: "Protein, Total",
   },
   {
     name: "Glucose, Urine",
@@ -923,8 +977,15 @@ export const LAB_TESTS: readonly LabTest[] = [
     unit: "words",
     bare: ["Glucose", "Glucose Level", "Glucose, Random", "Random Glucose"],
     bareEs: ["Glucosa"],
+    blood: "Glucose",
   },
-  { name: "Ketones", es: "Cetonas", others: ["Ketones, Urine", "Urine Ketones", "Ketone"], unit: "words" },
+  {
+    name: "Ketones",
+    es: "Cetonas",
+    others: ["Ketones, Urine", "Urine Ketones", "Ketone"],
+    apart: [["Ketones, Urine", "Urine Ketones"]],
+    unit: "words",
+  },
   {
     name: "Blood, Urine",
     es: "Sangre en Orina",
@@ -951,6 +1012,7 @@ export const LAB_TESTS: readonly LabTest[] = [
     unit: "words",
     bare: ["Bilirubin"],
     bareEs: ["Bilirrubina"],
+    blood: "Bilirubin, Total",
   },
   {
     name: "WBC, Urine",
@@ -965,6 +1027,7 @@ export const LAB_TESTS: readonly LabTest[] = [
       "Leukocyte Count",
     ],
     bareEs: ["Glóbulos Blancos"],
+    blood: "WBC",
   },
   {
     name: "RBC, Urine",
@@ -979,6 +1042,7 @@ export const LAB_TESTS: readonly LabTest[] = [
       "Erythrocytes",
     ],
     bareEs: ["Glóbulos Rojos", "Eritrocitos"],
+    blood: "RBC",
   },
   {
     name: "Epithelial Cells",
@@ -989,6 +1053,7 @@ export const LAB_TESTS: readonly LabTest[] = [
       "Squamous Epithelial",
       "Epithelial Cells, Urine",
     ],
+    apart: [["Squamous Epithelial Cells", "Squamous Epithelial"]],
     unit: "/hpf",
   },
   { name: "Bacteria", es: "Bacterias", others: [], unit: "words" },

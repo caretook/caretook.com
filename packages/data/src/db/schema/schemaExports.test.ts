@@ -529,6 +529,7 @@ const SCHEMA_EXPORTS = [
   "labResultLine",
   "labResultZSchema",
   "labResultsDetailsZSchema",
+  "labSavedAs",
   "labTestKey",
   "labValue",
   "languageFromCookies",

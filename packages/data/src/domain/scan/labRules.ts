@@ -3,12 +3,13 @@ import type { PagePlace, PageRow } from "./pageRows";
 import type { ScanLine, ScanText } from "./scanText";
 import type { ScanRow } from "./target";
 
-import { isListedLabName, nearLabName } from "../labs/labTestLookup";
+import { isListedLabName, labTestOf, nearLabName } from "../labs/labTestLookup";
 import { type HeadKind, partPage } from "./labColumns";
 import { LAB_TEXT_LIMITS as LAB_VALUE_LIMITS } from "./labLimits";
 import { specimensOf } from "./labSpecimen";
 import { holdsTestWord, isKnownTest, isWhollyTest } from "./labTests";
 import { unitMisfits, unitTest } from "./labUnits";
+import { isReportStatus, STATUS_CELLS } from "./labWords";
 import { printedDay } from "./medicationRules";
 import { columnAt, columnsOf, foldHead } from "./pageColumns";
 import { pageRows } from "./pageRows";
@@ -816,10 +817,7 @@ const SET_APART: readonly (readonly [head: RegExp, cell: RegExp])[] = [
     /^(?:(?:test |order |lab )?code|loinc(?: code)?|cpt(?: code)?|codigo(?: de prueba)?)$/,
     /^(?:[a-z]{1,5}-?\d{2,6}|0\d{3,7}|\d{3,5}-\d)$/,
   ],
-  [
-    /^(?:(?:result |test )?status|estado|estatus)$/,
-    /^(?:final(?: results?)?|completed?|verified|completado|completo|definitivo|validado|verificado)$/,
-  ],
+  [/^(?:(?:result |test )?status|estado|estatus)$/, new RegExp(`^(?:${STATUS_CELLS.join("|")})$`)],
   [
     /^(?:(?:test )?method(?:ology)?|technique|metodo|metodologia|tecnica)$/,
     /^(?:immunoassay|immunoturbidimetric|enzymatic|colorimetric|enzymatic colorimetric|hplc|calculated|calculation|electrode|ion selective electrode|ise|photometric|spectrophotometry|turbidimetric|nephelometry|chemiluminescence|eclia|clia|elisa|pcr|lc-ms\/ms|flow cytometry|microscopy|automated|hexokinase|jaffe|kinetic|inmunoensayo|enzimatico|colorimetrico|calculado|quimioluminiscencia)$/,
@@ -1636,6 +1634,19 @@ const isDates = (text: string) => {
   const line = foldLine(text);
   const rest = line.replace(DATES, "");
   return rest !== line && !/[\p{L}\p{N}]/u.test(rest);
+};
+
+/** Whether a text is a report's status, a date beside it or not, and nothing else ("Final 12/13/2026"). */
+const isStatus = (text: string) => isReportStatus(foldLine(text).replace(DATES, " "));
+/**
+ * Whether words over a date, under a row's name, are a heading and not the name's end: a status, or a listed test's
+ * whole name ("CREATININE" under "Glucose"), but one that makes a listed test with the name ("A1c" under
+ * "Hemoglobin") or is the name's own test in a bracket ("(TSH)" under "Thyroid Stimulating Hormone").
+ */
+const isHeadingUnder = (words: string, name: string) => {
+  if (isStatus(words)) return true;
+  if (!isListedLabName(words) || isListedLabName(`${name} ${words}`)) return false;
+  return !/^[([]/.test(words) || labTestOf(words) !== labTestOf(name);
 };
 
 /** A line that explains the page, and so is no part of a name: a footnote, a legend, the order of its dates. */
@@ -3641,7 +3652,7 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
   {
     let over: Table | null = null;
     rows.forEach((row, at) => {
-      if (tables[at] && over && pageOn(row) === pageOn(rows[at - 1]) && daysUnder(row, over))
+      if (tables[at] && over && pageOn(row) === pageOn(rows[at - 1]) && daysUnder(row, over, rows[at - 1]))
         tables[at] = null;
       else if (tables[at])
         over = tables[at].columns.some(({ kind }) => kind === "result") ? tables[at] : null;
@@ -4364,11 +4375,12 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
     const away = !!table?.days.size && pageOf(at) !== tablePage;
     if (away && dates.some((date) => date.rank === 0 && pageOf(date.row) === pageOf(at)))
       [table, last] = [null, null];
-    if (table && pageOf(at) === tablePage && daysUnder(row, table)) {
-      // The days of the row over it: no row. Words before the dates are the end of that row's name.
+    if (table && pageOf(at) === tablePage && daysUnder(row, table, rows[at - 1])) {
+      // The days of the row over it: no row. Words before the dates are the end of that row's name, but a heading's.
       const words = row.cells.find((_, i) => !DATE_CELL.test(foldLine(row.cells[i]!.text)));
       if (words && last?.count && last.at === at - 1)
         for (const above of found.slice(-last.count)) {
+          if (isHeadingUnder(words.text.trim(), above.reading.values.name ?? "")) continue;
           above.reading.values.name = `${above.reading.values.name ?? ""} ${words.text.trim()}`.trim();
           above.source += `\n${row.text}`;
           doubtName(above);
@@ -4960,6 +4972,7 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
         // A footnote, a legend's line and a line that says the order of the dates explain; they name nothing.
         !explains(one) &&
         !STARRED.test(text) &&
+        !isStatus(text) &&
         // The row's own name over it heads its panel, and under it is a small table's title: the name is whole.
         !saysOwn(text, name) &&
         // Nor does it end the name over it where it heads the row under it.
@@ -5066,7 +5079,10 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
         delete row.byField;
       }
   }
-  const kept = found.filter((row) => !row.table || !logs.has(row.table));
+  const kept = withoutHeadings(
+    found.filter((row) => !row.table || !logs.has(row.table)),
+    pageOf,
+  );
   // A report's own words on what a value means, read as a row ("Desirable <200" over "High >240"), are no result.
   for (const row of kept)
     if (row.doubt !== "past" && isLevelLine(rows, row.at) && row.at === row.last) {
@@ -5130,7 +5146,7 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
   const whose = specimensOf(
     rows,
     every.map(({ at, last, reading: { values } }) => ({ at, last: last ?? at, values })),
-    { isDates, isNumber: (text) => !isDates(text) && NUMBER_ALONE.test(text) },
+    { isDates, isStatus, isNumber: (text) => !isDates(text) && NUMBER_ALONE.test(text) },
   );
   return every.map(({ at: _, last: __, table: ___, shown: ____, dated: _____, ...row }, i) => ({
     ...row,
@@ -5173,6 +5189,22 @@ type PlacedRow = ScanRow<LabKey> & {
   shown?: boolean;
   dated?: true;
 };
+/**
+ * The rows without a heading read as one: a test's name with only a status or a date for its result, right over the
+ * same test's row with a real one ("CREATININE | Final" over "Creatinine | 1.1"). Any other such row stays, in doubt.
+ */
+function withoutHeadings(found: readonly PlacedRow[], pageOf: (at: number) => number): PlacedRow[] {
+  const inOrder = [...found].sort((a, b) => a.at - b.at);
+  const saysNone = ({ reading: { values } }: PlacedRow) =>
+    !!values.result && (isStatus(values.result) || isDates(values.result));
+  const testOf = ({ reading: { values } }: PlacedRow) =>
+    labTestOf(values.name ?? "") ?? foldHead(values.name ?? "");
+  return found.filter((row) => {
+    if (!saysNone(row)) return true;
+    const next = inOrder.find((one) => one.at > row.last);
+    return !next || pageOf(next.at) !== pageOf(row.at) || testOf(next) !== testOf(row) || saysNone(next);
+  });
+}
 /** The most words after a test's name, with no number among them, that may be a value nobody could read. */
 const UNREAD_WORDS = 2;
 /**
@@ -5296,6 +5328,7 @@ function mayGoOn(row: PageRow, above: PageRow, { columns }: Table) {
     row.place.top - above.place.bottom < tall &&
     text.split(/\s+/).length <= 5 &&
     /\p{Ll}/u.test(text) &&
+    !isStatus(text) &&
     !/:/.test(text) &&
     !HAS_DATE.test(foldLine(text)) &&
     !/:$/.test(text) &&
@@ -5316,6 +5349,7 @@ function mayStart(row: PageRow, under: PageRow, { columns }: Table) {
     under.place.top - row.place.bottom < tall &&
     text.split(/\s+/).length <= 5 &&
     /\p{Ll}/u.test(text) &&
+    !isStatus(text) &&
     !/:/.test(text) &&
     !HAS_DATE.test(foldLine(text)) &&
     // A heading by its look starts a name only where the row's own begins as a name's end ("Hormone").
@@ -5358,13 +5392,17 @@ function withDayUnder(row: PageRow, next: PageRow | undefined, { columns }: Tabl
  * Whether a line under a table's row says only when the values over it were taken: a date under the results'
  * column or the earlier results', one for each at most, and nothing else but words in the names' column.
  */
-function daysUnder(row: PageRow, { columns }: Table) {
+function daysUnder(row: PageRow, { columns }: Table, above?: PageRow) {
+  // A number is no name's end, but in a listed test's own name ("A1c") or one it ends ("A2" under "Hemoglobin").
+  const isNamed = (text: string) =>
+    !/\d/.test(text) || [text, `${above?.cells[0]?.text ?? ""} ${text}`].some(isListedLabName);
   let dates = 0;
   const kinds = row.cells.map((cell, i) => {
     const kind = columnAt(columns, row.places[i]!)?.column.kind;
     const date = DATE_CELL.test(foldLine(cell.text));
     if (date) dates++;
-    return date ? kind === "result" || kind === "previous" : kind === "name" && !/\d/.test(cell.text);
+    if (date) return kind === "result" || kind === "previous";
+    return kind === "name" && isNamed(cell.text);
   });
   // Words that head a names' column ("Test" before the dates) open a table of dates of their own.
   const heads = row.cells.some(
@@ -5408,6 +5446,7 @@ function goesOn(row: PageRow, above: PageRow, { columns }: Table, below?: PageRo
     (!at.across || row.places[0]!.left <= at.column.place.left) &&
     gap < tall &&
     (/^[\p{Ll}\p{N}([]/u.test(text) || closes || tight) &&
+    !isStatus(text) &&
     !NOT_A_TEST.test(foldHead(text))
   );
 }

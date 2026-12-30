@@ -13,6 +13,8 @@ const NOT_THEIRS =
   /\b(?:no (?:sign|evidence|history|indication|acute|known)|without (?:any )?(?:evidence|signs?|indication)|negative for|denies|ruled?[- ]out|r\/o|vs|versus|possibl[ey]|probabl[ey]|suspect(?:ed|s)?|likely|presumed|maybe|may be|differential|family history|fam hx|fh|risk (?:of|for|factors?)|at risk|resolved|sin (?:signos?|evidencia|datos)|no se (?:encontr|observ)|descart\w*|posibles?|probables?|sospecha|presunt[oa]|antecedentes? (?:familiar(?:es)?|de famili)|riesgo|resuelt[oa]s?|aftercare|encounter for|screening|status post|s\/p)\b/iu;
 /** "No diabetes", "Sin fractura": the paper says it isn't there. */
 const DENIED = /^(?:no|not|sin)\s/iu;
+/** "Left wrist - no fracture" says so too, but "Diabetes - no retinopathy" doesn't: which it is waits for a look. */
+const DENIES_AFTER = /(?::|\s[-–—])\s*(?:no|sin)\s/iu;
 /** What a condition is called by, though it looks like a code: a vitamin, a virus, a bone, a test, a gene, a stage. */
 const NAMED = "(?!A1C|B12|B19|B27|G3[AB]|T1[0-2])";
 const BARE = "[A-TV-Z]\\d[\\dAB]";
@@ -45,7 +47,7 @@ const LONGEST = 200;
  * paper ticks others; where it ticks none the boxes may be its bullets, so the row waits for a look.
  */
 export function paperConditions(parts: readonly PaperPart[]): ScanRow<PaperFindField>[] {
-  const lines: { text: string; empty: boolean; ticks: boolean }[] = [];
+  const lines: { text: string; empty: boolean; ticks: boolean; unsure?: true }[] = [];
   for (const part of parts) {
     if (part.kind !== "diagnoses") continue;
     const empty = new Set(part.empty);
@@ -55,22 +57,20 @@ export function paperConditions(parts: readonly PaperPart[]): ScanRow<PaperFindF
       for (const [at, { ticked, text: said }] of byBox(own).entries()) {
         const text = said.trim();
         const before = lines.at(-1);
-        // In a list with no capitals and no marks, a small letter starts the next condition as well.
-        const wrapped =
-          open &&
-          at === 0 &&
-          ticked === null &&
-          !empty.has(own) &&
-          /^\p{Ll}/u.test(text) &&
-          (GOES_ON.test(before!.text) || !/^\p{Ll}/u.test(before!.text));
-        if (wrapped) before!.text += ` ${text}`;
-        else lines.push({ text, empty: ticked === false || empty.has(own), ticks: !!part.ticks });
+        // Small letters after an unfinished line go on from it, or in a list with no capitals start the next
+        // condition: only a line that can't end where it does says which, so any other waits for a look.
+        const after = open && at === 0 && ticked === null && !empty.has(own) && /^\p{Ll}/u.test(text);
+        const goesOn = after && GOES_ON.test(before!.text);
+        const unsure = after && !goesOn && { unsure: true as const };
+        if (goesOn || (after && !/^\p{Ll}/u.test(before!.text)))
+          Object.assign(before!, { text: `${before!.text} ${text}`, ...unsure });
+        else lines.push({ text, empty: ticked === false || empty.has(own), ticks: !!part.ticks, ...unsure });
         open = !/[.;]$/.test(text);
       }
     }
   }
   const seen = new Set<string>();
-  return lines.flatMap(({ text: line, empty, ticks }) => {
+  return lines.flatMap(({ text: line, empty, ticks, unsure }) => {
     const own = line.replace(MARK, "").trim();
     if ((empty && ticks) || NOT_THEIRS.test(line) || DENIED.test(own)) return [];
     const name = CODES.reduce((said, code) => said.replace(code, " "), own)
@@ -89,7 +89,7 @@ export function paperConditions(parts: readonly PaperPart[]): ScanRow<PaperFindF
       {
         reading: { values: { part: "condition", name }, unsure: [] },
         source: line,
-        ...(empty && { doubt: "unsure" as const }),
+        ...((empty || unsure || DENIES_AFTER.test(own)) && { doubt: "unsure" as const }),
       },
     ];
   });
