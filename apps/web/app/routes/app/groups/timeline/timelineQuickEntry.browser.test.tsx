@@ -103,7 +103,11 @@ describe("a bare number at the strength with a usual dose of several units (B-66
       [...(list?.querySelectorAll("button") ?? [])].map((b) => plain(b));
     expect(chips(question.nextElementSibling)).toEqual(["1 tablet", "2 tablets"]);
     const others = () => cards()[0]?.querySelector('ul[aria-label^="Other ways to save"]');
-    expect(chips(others()).every((label) => label?.startsWith("Make it "))).toBe(true);
+    expect(chips(others())[0]).toMatch(/^Make it /);
+    expect(chips(others()).filter((label) => !label?.startsWith("Make it "))).toEqual([]);
+    const [answers, makeIt] = [question.nextElementSibling!, others()!];
+    const after = answers.compareDocumentPosition(makeIt) & Node.DOCUMENT_POSITION_FOLLOWING;
+    expect(after).toBeTruthy();
 
     await userEvent.click(page.getByRole("button", { name: "2 tablets", exact: true }));
     await waitUntil(() => !cards()[0]?.querySelector("[data-quick-blocking]"), "the choice");

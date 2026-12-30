@@ -151,7 +151,12 @@ export function QuickEntryCard({
         {(card.kindChoices.length > 0 || card.alternatives.length > 0) && (
           <ChipGroup
             label={t("card.otherWays", { text: card.text })}
-            actions={[...card.alternatives, ...card.kindChoices].map(chip)}
+            actions={[
+              // The other amount first: it was one of the question's answers.
+              ...card.alternatives.filter((a) => a.amount),
+              ...card.kindChoices,
+              ...card.alternatives.filter((a) => !a.amount),
+            ].map(chip)}
           />
         )}
         <Button

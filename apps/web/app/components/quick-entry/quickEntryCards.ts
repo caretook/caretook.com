@@ -52,10 +52,10 @@ export type QuickEntryCard = {
   /** While the card asks a dose's amount: the amounts to choose from, right under the question. */
   answers: { index: number; label: string }[];
   /**
-   * Other readings of the same kind (two medications; the other amount once one is chosen), as named chips: their
-   * index and a label.
+   * Other readings of the same kind (two medications; the other `amount` once one is chosen), as named chips:
+   * their index and a label.
    */
-  alternatives: { index: number; label: string }[];
+  alternatives: { index: number; label: string; amount?: true }[];
   /** The other kinds the part reads as, one button each ("Make it a note"), on that kind's best reading. */
   kindChoices: { index: number; kind: string; label: string }[];
   /** Messages that stop this card from saving. */
@@ -153,8 +153,10 @@ export const buildCards = (
           const same = sameMedication(r, reading);
           if (r.amountChoice && (!same || reading.asksAmount)) return [];
           if (r.asksAmount && same) return [];
-          const title = r.amountChoice ?? titleOf(r);
-          return [{ index: k, label: words.of(jot)("card.instead", { title }) }];
+          const instead = (title: string) => words.of(jot)("card.instead", { title });
+          return r.amountChoice
+            ? [{ index: k, label: instead(r.amountChoice), amount: true }]
+            : [{ index: k, label: instead(titleOf(r)) }];
         }),
         kindChoices: part.readings.flatMap((r, k) =>
           r.kind !== reading.kind && part.readings.findIndex((o) => o.kind === r.kind) === k

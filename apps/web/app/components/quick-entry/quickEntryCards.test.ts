@@ -329,7 +329,7 @@ describe("buildCards", () => {
     // Once one is chosen, the other's chip says it switches.
     const [answered] = buildCards([part], { ...none, chosen: new Map([[partKey(0, part), 2]]) }, titleOf);
     expect(answered!.answers).toEqual([]);
-    expect(answered!.alternatives).toEqual([{ index: 3, label: "2 tablets instead" }]);
+    expect(answered!.alternatives).toEqual([{ index: 3, label: "2 tablets instead", amount: true }]);
   });
 
   test("a chosen reading, removed parts, and a choice past the readings", () => {
