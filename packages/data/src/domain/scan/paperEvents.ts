@@ -245,11 +245,14 @@ function nextRows(parts: readonly PaperPart[], stay: PaperStay, foreign: PaperDa
     let last: Item | null = null;
     /** A row no visit and nothing to book took: the name of a visit whose day stands under it. */
     let over: string | null = null;
+    /** The box that name itself stood behind. */
+    let overBox: Printed["box"] = null;
     /** Whether what the lines go on from stood behind an empty box: what goes with it is as little said. */
     let empty: Item["empty"] = false;
     for (const { text, place, box } of printedOf(part)) {
       // An empty box starts anew, but for a name with none over its day, and so does a ticked one after it.
-      if (box === false || (box && empty)) [last, over, empty] = [null, empty ? null : over, !box];
+      if (box === false || (box && empty))
+        [last, over, empty] = [null, overBox === false ? null : over, !box];
       for (const sentence of sentencesOf(text)) {
         const { moments, rest } = momentsAndRest(sentence, how);
         const [moment] = moments.filter(({ day }) => day);
@@ -337,7 +340,7 @@ function nextRows(parts: readonly PaperPart[], stay: PaperStay, foreign: PaperDa
           }
         }
         over = RETURN_IF.test(sentence) || MEDICINE.test(sentence) ? null : sentence;
-        if (over) last = null;
+        if (over) [last, overBox] = [null, box];
         // A line of its own under an unticked name may be its address, or something else's name.
         if (over && box === null && empty) empty = "maybe";
       }

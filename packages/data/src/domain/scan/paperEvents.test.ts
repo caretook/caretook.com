@@ -147,6 +147,28 @@ describe("what a paper leaves unticked", () => {
     ]);
   });
 
+  it("never changes whose a ticked visit is, in any order and however each is laid out", () => {
+    const visits = [
+      ["Dr. Ada Sample", "01/05/2027 at 10:30 AM"],
+      ["Dr. Ola Fenn", "01/06/2027 at 2:00 PM"],
+      ["Dr. Bo Carr", "01/07/2027 at 9:00 AM"],
+    ] as const;
+    const layouts = [
+      (who: string, day: string, box: string) => [`${box} ${who} on ${day}`],
+      (who: string, day: string, box: string) => [who, `${box} ${day}`],
+      (who: string, day: string, box: string) => [`${box} ${who}`, day],
+      (who: string, day: string, box: string) => [`${box} ${who} on ${day}`, "14 Sample Street"],
+    ];
+    for (const layout of layouts)
+      // Every way to tick one or two of the three.
+      for (const ticks of [1, 2, 3, 4, 5, 6]) {
+        const isTicked = (i: number) => !!(ticks & (1 << i));
+        const lines = visits.flatMap(([who, day], i) => layout(who, day, isTicked(i) ? "☑" : "☐"));
+        const sure = next(...lines).flatMap((one) => ("doubt" in one ? [] : [one.who]));
+        expect(sure, lines.join(" | ")).toEqual(visits.flatMap(([who], i) => (isTicked(i) ? [who] : [])));
+      }
+  });
+
   it("waits for a look where it ticks nothing: the boxes may be its bullets", () => {
     expect(next(`☐ ${ADA}`, "☐ Lab work in 2 weeks").map(({ doubt }) => doubt)).toEqual(["unsure", "unsure"]);
   });
