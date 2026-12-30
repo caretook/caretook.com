@@ -21,7 +21,7 @@ const shown = (line: string) =>
     if (action.type === "logDose") return `dose ${action.amount}${asks}`;
     if (action.type !== "logVital") return best!.kind;
     const values = action.readings.map((r) => ("value" in r ? r.value : r.type));
-    return `${values.join("+")}${asks}${action.note ? ` (${action.note})` : ""}`;
+    return `${values.map((v) => (typeof v === "number" ? Math.round(v * 10) / 10 : v)).join("+")}${asks}${action.note ? ` (${action.note})` : ""}`;
   });
 
 test.each([
@@ -54,11 +54,15 @@ test.each([
 
 test.each([
   // Each half on its own card, whatever else the line says read as it is without the half.
-  ["Weight 72 and a half, temp 99 1/2, hr 70", ["72? (a half)", "37.22222222222222? (1/2)", "70"]],
+  ["Weight 72 and a half, temp 99 1/2, hr 70", ["72? (a half)", "37.2? (1/2)", "70"]],
   ["Weight 72 and a half and gave metformin", ["72? (a half)", "dose 1 tablet"]],
   ["Gave metformin 1 and a half, weight 72 and a half", ["dose 1 and a half tablets", "72? (a half)"]],
   ["bp 120/80 weight 72 1/2", ["bloodPressure+72? (1/2)"]],
   ["Weight 72 1/2 after breakfast", ["72? (1/2, after breakfast)"]],
+  ["Weight 72 1/2 kg @0830", ["72? (1/2)"]],
+  ["Weight 72 and a half yesterday at 8pm", ["72? (a half)"]],
+  ["Weight 72 1/2 hr 70", ["72? (1/2)", "70"]],
+  ["Weight 72 and a half, gave metformin", ["72? (a half)", "dose 1 tablet"]],
 ])("a half keeps to its own card: %s", (line, cards) => {
   expect(shown(line)).toEqual(cards);
 });
@@ -67,6 +71,10 @@ test.each([
   // A half of something else, a time's, a date's or a dose's; and a note asked for.
   ["Weight 72 and a half tablet of metformin", ["72", "dose a half tablet"]],
   ["Weight 72, and a half, metformin at 8", ["72", "dose half a tablet"]],
+  ["Weight 72 and a half, tablet of metformin at 8", ["72", "dose a half, tablet"]],
+  ["Temp 99 1/2 hour after meds", ["37.2 (1/2 hour after meds)"]],
+  ["Pulse 72 1/2 hour ago", ["72 (1/2 hour ago)"]],
+  ["labs: glucose 100 1/2", ["note"]],
   ["Weight 72, and half her lunch", ["72", "note"]],
   ["Weight 72 and a half cup of soup", ["72", "note"]],
   ["Weight 72 and half and half in her coffee", ["72", "note"]],

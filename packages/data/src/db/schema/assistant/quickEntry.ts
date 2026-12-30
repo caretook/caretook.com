@@ -5322,7 +5322,8 @@ const parsePart = (
   else if (forced) {
     readings = DETECTORS[forced](s, true);
     if (!readings.length && forced === "event") readings = [eventFromText(s, 1)];
-    const confidence = readings.length ? 0.4 : 0.5;
+    // Asked for another kind, what can't be read as it is surely a note, and never a vital.
+    const confidence = readings.length ? 0.4 : forced === "vital" ? 0.5 : 1;
     const fallback =
       forced === "todo" || ahead ? noteReading(s, confidence, { now: true }) : noteReading(s, confidence);
     if (!readings.length)
@@ -5470,12 +5471,15 @@ const maskAmounts = (chunk: string, medications: readonly QuickEntryMedication[]
     const until = Math.min(to, found.length) - 1;
     return { start: found[from]!.index, end: found[until]!.index + found[until]![0].length };
   });
-  // "weight 172 and a half": a reading's number, whose half is asked about (`askReadingHalf`).
-  const opensWithName = (rest: string) => {
-    const w = readWord(/^\S+/.exec(rest)?.[0] ?? "");
-    return medications.some((med) => matchMedication(med, [{ raw: w, w }], [0]));
+  // "weight 172 and a half": a reading's number, whose half is asked about (`askReadingHalf`). A medication named
+  // after a comma, with no verb of its own first, may be what it is half of.
+  const isDoses = (at: number) => {
+    const first = found.findIndex((m) => m.index >= at);
+    if (first < 0 || Object.hasOwn(DOSE_VERBS, words[first]!.w)) return false;
+    const last = words.findIndex((word, i) => i >= first && /[,;.!?]$/.test(word.raw));
+    return words.slice(first, last < 0 ? undefined : last + 1).some((_, i) => isName(first + i));
   };
-  return [...spans, ...readingHalfSpans(chunk, opensWithName)].reduce((text, { start, end }) => {
+  return [...spans, ...readingHalfSpans(chunk, isDoses)].reduce((text, { start, end }) => {
     const amount = LIST_MASKS.reduce((t, [was, mask]) => t.replaceAll(was, mask), text.slice(start, end));
     return text.slice(0, start) + maskSpan(amount) + text.slice(end);
   }, chunk);

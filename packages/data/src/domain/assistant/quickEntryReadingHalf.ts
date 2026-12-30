@@ -1,6 +1,8 @@
 import type { QuickEntryPart, QuickEntryReading } from "../../db/schema/assistant/quickEntry";
+import type { VitalType } from "../../db/schema/timeline/vitals";
 
 import { AFTER_AMOUNT } from "./quickEntryFractions";
+import { findTime } from "./quickEntryTime";
 import { IMPLYING_UNITS, UNIT_WORDS, VITAL_WORDS } from "./quickEntryVitalWords";
 
 // A half right after a reading's number ("172 1/2", "172½", "172 and a half pounds"), which the parser leaves out
@@ -13,18 +15,53 @@ const HALF =
   `(?:½|1[/⁄]2(?![\\d/⁄])|(?:(?:a|one)${GAP}+)?half\\b))`;
 /** A whole number, perhaps its unit, then a half. */
 const NUMBER_AND_HALF = new RegExp(`(?<![\\d.,:/⁄-])(\\d+)(${GAP}*[a-z°%]+(?:/[a-z]+)?)??(${HALF})`, "gi");
+const VITAL = `(?:${VITAL_WORDS.map(([words]) => words.join("\\s+")).join("|")})`;
 /** Words that end in a vital's name, and at most a few small ones: "she weighs", "her temp today is". */
 const NAMES_VITAL = new RegExp(
-  `(?<![\\p{L}\\p{N}])(?:${VITAL_WORDS.map(([words]) => words.join("\\s+")).join("|")})` +
+  `(?<![\\p{L}\\p{N}])${VITAL}` +
     `(?:\\s+(?:is|was|of|at|now|today|tonight|about|around|${Object.keys(UNIT_WORDS).join("|")}))*\\s*[:=]?\\s*$`,
   "iu",
+);
+/** The next reading, begun with no mark before it: "… hr 72", "… her O2 sat is 97". */
+const NEXT_READING = new RegExp(
+  `^\\s+(?:(?:her|his|their|the)\\s+)?${VITAL}(?:\\s+(?:is|was|of|at))*\\s*[:=]?\\s*\\d`,
+  "i",
 );
 
 /** Words that a half may be of, or a clock's: never a reading's own. */
 const NOT_AFTER = new Set(["of", "de", "too", "more", "extra", "mas", "más"]);
-const TELLS_WHEN = new Set("fasting before after during since until this at am pm noon midnight".split(" "));
+const TELLS_WHEN = new Set(
+  (
+    "fasting resting standing sitting lying before after during since until from this at am pm noon midnight " +
+    "but up down"
+  ).split(" "),
+);
 
 const isUnit = (word: string) => Object.hasOwn(UNIT_WORDS, word.toLowerCase());
+const MEASURED = {
+  temperature: "temperature",
+  weight: "weight",
+  glucose: "bloodGlucose",
+  volume: "urineOutput",
+} satisfies Partial<Record<string, VitalType>>;
+/** Whether a unit is one the vital is measured in: "99 1/2 hour after meds" is a time, not a temperature. */
+const measures = (word: string, type: VitalType) => {
+  const unit = UNIT_WORDS[word.toLowerCase()]!;
+  return "fixed" in unit
+    ? unit.fixed.includes(type)
+    : (MEASURED as Partial<Record<string, VitalType>>)[unit.measure] === type;
+};
+/** The unit right after a half, unless it opens the next reading ("172 1/2 hr 72"). */
+const unitAfter = (rest: string) => {
+  const word = NEXT_READING.test(rest) ? "" : (/^\s*([^\s,;.]+)/.exec(rest)?.[1] ?? "");
+  return isUnit(word) ? word : "";
+};
+/** Whether words open with a time: "@0830", "8am", "yesterday". "An hour ago" may be half of one. */
+const opensWithTime = (rest: string) => {
+  const words = rest.toLowerCase().split(/\s+/).filter(Boolean).slice(0, 4);
+  if (/^(?:an?|past|to|til|till)$/.test(words[0] ?? "")) return false;
+  return !!findTime(words.map((word) => word.replace(/[,;.!?)]+$/, "")))?.used.has(0);
+};
 
 /** Whether what follows a half goes on after a reading: nothing, a mark, its unit, or a word on when or why. */
 const goesOn = (rest: string, hasUnit: boolean): boolean => {
@@ -32,8 +69,9 @@ const goesOn = (rest: string, hasUnit: boolean): boolean => {
   if (!next || /^\s*[,;.!?)]/.test(rest)) return true;
   // "half and half": what goes in the coffee.
   if (/^\s+(?:and|&)\s+half\b/i.test(rest)) return false;
+  if (NEXT_READING.test(rest)) return true;
   if (isUnit(next)) return !hasUnit && goesOn(rest.replace(/^\s*[^\s,;.]+/, ""), true);
-  return !NOT_AFTER.has(next) && (AFTER_AMOUNT.has(next) || TELLS_WHEN.has(next));
+  return !NOT_AFTER.has(next) && (AFTER_AMOUNT.has(next) || TELLS_WHEN.has(next) || opensWithTime(rest));
 };
 
 const vitalOf = (reading: QuickEntryReading | undefined) => {
@@ -62,11 +100,13 @@ const asked = (part: QuickEntryPart, read: (text: string) => QuickEntryPart): Qu
   const changed = a.readings.filter((r, i) => JSON.stringify(r) !== JSON.stringify(b.readings[i]));
   if (changed.length !== 1 || a.readings.some((r, i) => r.type !== b.readings[i]!.type)) return null;
 
+  const own = unit.trim() || unitAfter(after);
+  if (own && !measures(own, changed[0]!.type)) return null;
+
   // "1/2" may have been a date or something else's: the number alone keeps it, as the reading's note.
   const said = half.replace(/^[\s,]*(?:(?:and|&)\s+)?/i, "");
   const whole = { ...without, actions: [{ ...b, note: [said, b.note].filter(Boolean).join(", ") }] };
-  const own = unit.trim() || (/^\s*([^\s,;.]+)/.exec(after)?.[1] ?? "");
-  const named = (value: string) => (isUnit(own) ? `${value} ${own}` : value);
+  const named = (value: string) => (own ? `${value} ${own}` : value);
   const [more, less] = [named(`${number}.5`), named(number)];
   const message = `Choose the reading: “${all.trim()}” can be ${more} or ${less}.`;
   return {
@@ -82,20 +122,21 @@ const asked = (part: QuickEntryPart, read: (text: string) => QuickEntryPart): Qu
 
 /**
  * Where a chunk says a vital's number "and a half", from the number to the half's end: the "and" there never parts
- * the line. `names`: whether words open with a known medication, whose half one after a comma may be ("weight 172,
- * and a half, metformin").
+ * the line. `isDoses`: whether what a comma parts from the half, from `at` on, is a dose the half may be of
+ * ("weight 172, and a half, metformin").
  */
-export const readingHalfSpans = (chunk: string, names: (rest: string) => boolean) =>
+export const readingHalfSpans = (chunk: string, isDoses: (at: number) => boolean) =>
   [...chunk.matchAll(NUMBER_AND_HALF)].flatMap((match) => {
     const [all, , unit = "", half = ""] = match;
     if (!/^,?\s+(?:and|&)\s/i.test(half) || (unit && !isUnit(unit.trim()))) return [];
     const end = match.index + all.length;
     const rest = chunk.slice(end);
-    const after = /^\s*([^\s,;.]+)/.exec(rest)?.[1] ?? "";
     const isVitals =
       NAMES_VITAL.test(chunk.slice(0, match.index)) ||
-      [unit.trim(), after].some((word) => Object.hasOwn(IMPLYING_UNITS, word.toLowerCase()));
-    const isOthers = /^\s*,/.test(rest) && names(rest.replace(/^[\s,]+/, ""));
+      [unit.trim(), unitAfter(rest)].some((word) => Object.hasOwn(IMPLYING_UNITS, word.toLowerCase()));
+    // The half's own unit may stand before the comma: "and a half pounds, metformin".
+    const comma = /^\s*(\p{L}*)\s*,\s*/u.exec(rest);
+    const isOthers = !!comma && !unit && !unitAfter(rest) && isDoses(end + comma[0].length);
     return isVitals && !isOthers && goesOn(rest, !!unit) ? [{ start: match.index, end }] : [];
   });
 
