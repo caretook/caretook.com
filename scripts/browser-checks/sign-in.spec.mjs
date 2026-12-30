@@ -12,6 +12,7 @@
 import {
   BASE,
   PASSWORD,
+  addVirtualAuthenticator,
   continueToPassword,
   expect,
   passwordSubmit,
@@ -20,6 +21,13 @@ import {
 } from "./fixtures.mjs";
 
 const submitButton = passwordSubmit;
+
+/** The sign-in emails the dev mailbox holds for `address`, newest first. */
+const signInMails = async (address) => {
+  const res = await fetch(`${BASE}/dev/mail.json?to=${encodeURIComponent(address)}`);
+  if (!res.ok) throw new Error(`/dev/mail.json answered ${res.status}: is this the dev server?`);
+  return (await res.json()).messages.filter((mail) => mail.name === "signInEmail");
+};
 
 async function fillSignIn(page, password) {
   await page.goto("/sign-in");
@@ -104,8 +112,12 @@ test(
 // A passkey (B-3115): added in Account settings on a virtual authenticator,
 // then, signed out, the email box's passkey (its autofill, which the virtual
 // authenticator answers unasked, or its button) signs in with no address, no
-// password and no email.
-test("a passkey added in Account settings signs in from the email box", async ({ device }) => {
+// password and no email. From then on that account's password alone is
+// refused; the emailed code still signs in, and the page after it asks for the passkey.
+test("a passkey added in Account settings signs in from the email box; then its password alone doesn't, and the emailed code's sign-in is asked for it", async ({
+  device,
+}) => {
+  const EMAIL = "groupadmin@example.com";
   const { page, errors } = await device("passkey");
   const verified = [];
   page.on("response", (r) => {
@@ -116,14 +128,52 @@ test("a passkey added in Account settings signs in from the email box", async ({
     const path = new URL(r.url()).pathname;
     if (path === "/api/auth/sign-in/email" || path === "/api/auth/sign-in/magic-link") sent.push(path);
   });
-  await signInWithPasskey(page, "groupadmin@example.com");
+  const authenticator = await signInWithPasskey(page, EMAIL);
   await test.step("the passkey signed in, with no password or email after the sign-out", async () => {
     expect(verified).toEqual([200]);
     // The one password sign-in is the fixture's, before the passkey was added.
     expect(sent).toEqual(["/api/auth/sign-in/email"]);
     await expect(page.locator('input[name="email"]')).toHaveCount(0, { timeout: 20_000 });
   });
+
+  // On another device, with no passkey of its own: the email box would sign in by itself here.
+  const { page: other, errors: otherErrors } = await device("no passkey yet");
+  await test.step("the right password is refused, naming the other ways in", async () => {
+    await other.goto("/sign-in");
+    await continueToPassword(other, EMAIL);
+    await other.locator('input[name="password"]').fill(PASSWORD);
+    const answer = other.waitForResponse((r) => new URL(r.url()).pathname === "/api/auth/sign-in/email");
+    await passwordSubmit(other).click();
+    expect((await answer).status()).toBe(401);
+    await expect(other.getByRole("alert")).toBeVisible({ timeout: 15_000 });
+    await expect(other.getByRole("status").filter({ hasText: "passkey" })).toBeVisible();
+  });
+  await test.step("the emailed code signs in, and the page asks for the passkey", async () => {
+    const before = await signInMails(EMAIL);
+    await other.getByRole("button", { name: "Email me a sign-in link" }).click();
+    let mails = [];
+    await expect
+      .poll(async () => (mails = await signInMails(EMAIL)).length, { timeout: 15_000, intervals: [300] })
+      .toBeGreaterThan(before.length);
+    await other.locator('input[name="code"]').fill(mails[0].text.match(/\b(\d{6})\b/)[1]);
+    await other.getByRole("button", { name: "Sign in", exact: true }).click();
+    await expect(other.locator('[data-passkey-offer="ask"]')).toBeVisible({ timeout: 20_000 });
+  });
+  await test.step("the passkey, brought to this device, lands on /app", async () => {
+    const { credentials } = await authenticator.cdp.send("WebAuthn.getCredentials", {
+      authenticatorId: authenticator.authenticatorId,
+    });
+    const here = await addVirtualAuthenticator(other);
+    await here.cdp.send("WebAuthn.addCredential", {
+      authenticatorId: here.authenticatorId,
+      credential: credentials[0],
+    });
+    await other.locator('form[data-passkey-offer] button[type="submit"]').click();
+    await other.waitForURL((url) => url.pathname.startsWith("/app"), { timeout: 45_000 });
+  });
   expect(errors).toEqual([]);
+  // The refused password is the browser's own log line.
+  expect(otherErrors.filter((line) => !/401/.test(line))).toEqual([]);
 });
 
 // The reader's language, with no choice made here before: the server reads

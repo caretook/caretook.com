@@ -178,8 +178,8 @@ export function MedicationForm({
    * "More details"; no tabs, so no Details or Refills unless a scan filled them.
    */
   essentials?: boolean;
-  /** Where it opens: on the Refills tab, or at the Prescriber picker, focused. Null: at its start. */
-  startAt?: MedicationSheetPart | null;
+  /** Where it opens: on the Refills tab, or at the Prescriber picker or the first ingredient, focused. Null: at its start. */
+  startAt?: MedicationSheetPart | "ingredients" | null;
   /** Adding: a label scanned elsewhere (Jot), which the form starts filled from, marked as any scan's. */
   handed?: ScannedMedication | null;
   /** After a save; adding one passes the new medication's id. The form itself never navigates. */
@@ -340,9 +340,12 @@ export function MedicationForm({
         setFill((now) => followDirections(now, says));
       });
   };
-  const scanned = (read: ScannedMedication) => {
+  /** How many times the ingredients were asked for: as the form opened, then by a scan's check. */
+  const [toIngredients, setToIngredients] = useState(startAt === "ingredients" ? 1 : 0);
+  const scanned = (read: ScannedMedication, part?: "ingredients") => {
     setScanning(false);
     if (!formRef.current || !readAnything(read)) return;
+    if (part) setToIngredients((n) => n + 1);
     directionsNow.current = null;
     const posted = new FormData(formRef.current);
     const turn = scans + 1;
@@ -468,6 +471,17 @@ export function MedicationForm({
     });
     return () => cancelAnimationFrame(frame);
   }, [startAt]);
+  // The same way: a sheet just opened, or the scanner just closed over this form, moves focus itself first.
+  useEffect(() => {
+    if (!toIngredients) return;
+    const frame = requestAnimationFrame(() =>
+      revealField(
+        formRef.current,
+        formRef.current?.querySelector('[data-ingredients] input:not([type="hidden"])') ?? undefined,
+      )?.scrollIntoView({ block: "center" }),
+    );
+    return () => cancelAnimationFrame(frame);
+  }, [toIngredients]);
 
   const unshown = issues.filter((i) => !isFieldIssue(i.path));
   const general =

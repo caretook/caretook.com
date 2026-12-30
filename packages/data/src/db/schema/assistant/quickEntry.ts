@@ -305,6 +305,8 @@ const FILLER = new Set([
   "some",
   "is",
   "was",
+  "are",
+  "were",
   "has",
   "had",
   "it",
@@ -887,7 +889,7 @@ const numberAfterUnit = (unit: string | undefined, next: string | undefined) => 
   return n?.bare ? n : null;
 };
 
-const CONNECTORS = new Set([":", "=", "-", "is", "was", "of", "at", "about", "around", "~"]);
+const CONNECTORS = new Set([":", "=", "-", "is", "was", "are", "were", "of", "at", "about", "around", "~"]);
 
 const readVitalValue = (
   type: VitalType,
@@ -931,6 +933,8 @@ const readVitalValue = (
   if (afterUnit && unitBefore)
     return { reading: { value: afterUnit.value }, units: unitBefore, used: [i, i + 1] };
   const n = numberToken(w(i));
+  // "Total sugars 15 g": a food's, never a blood sugar.
+  if (type === "bloodGlucose" && /^(?:g|grams?)$/.test(w(i + 1) ?? "")) return null;
   if (!n) return type === "urineOutput" ? { reading: { value: null }, units, used: [] } : null;
   // "37.2c", "c37.2", "37.2 c", or "65 kg"; "7 hours", "fl oz" (two words).
   let readUnits = units;

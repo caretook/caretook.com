@@ -57,6 +57,22 @@ export const lockForDoses = (groupId: string, mode: "shared" | "exclusive", tx: 
 };
 
 /**
+ * Lock row `id` until `tx` ends, so an edit reads it with no other save in
+ * between: a save writes the whole row back. It is the lock its UPDATE takes
+ * anyway, only sooner, so a dose naming the medication never waits for it.
+ * No permission scope: the read after it has one.
+ */
+export const lockForEdit = async (id: string, tx: Tx) => {
+  const t = medicationSchema;
+  const res = await dbMayFail(
+    () => tx.select({ id: t.id }).from(t).where(eq(t.id, id)).for("no key update"),
+    "baseModel:update",
+    { schemaName },
+  );
+  return isError(res) ? res : null;
+};
+
+/**
  * How far back a device's add time may date a medication: a device keeps
  * unsent changes about 30 days (the web app's `KEPT_COPY_LIMIT_MS`), so an
  * add time older than that is a wrong clock, not a late upload.

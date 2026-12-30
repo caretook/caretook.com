@@ -1,9 +1,12 @@
 import type { HookContext } from "./twoFactorGate";
 
+import { passwordAloneSignsIn } from "@caretook/data/domain";
 import { getSupportEmail, inBackground, notify } from "@caretook/notifications";
 import { isAPIError } from "better-auth/api";
-import { isDisabledUser } from "./disabled";
+import { noSession, wrongPassword } from "./disabled";
 import { keyFor, logFailure } from "./emails";
+import { USER_HEADER } from "./namedUser";
+import { signInFacts } from "./signInFacts";
 
 /** The passkey plugin's sign-in: the only path that sets a session's passkey flag. */
 export const PASSKEY_SIGN_IN_PATH = "/passkey/verify-authentication";
@@ -13,6 +16,7 @@ const NAME_MAX = 100;
 
 type SessionHookContext = {
   path?: string;
+  headers?: Headers;
   context?: { session?: { session: { userId: string; signedInWithPasskey?: unknown } } | null };
 } | null;
 
@@ -31,6 +35,40 @@ export const passkeySessionFlag = (session: { userId: string }, ctx: SessionHook
     return { data: { signedInWithPasskey: true } };
   }
   return undefined;
+};
+
+/**
+ * The session hook's part for a passkey asked of someone already signed in
+ * (the ask after another sign-in names them, namedUser.ts): another account's
+ * passkey makes no session. The options list the account's own passkeys, but
+ * once its last is gone they list none, and the browser offers any.
+ */
+export const refuseOthersPasskey = (session: { userId: string }, ctx: SessionHookContext) => {
+  const named = ctx?.path === PASSKEY_SIGN_IN_PATH && ctx.headers?.get(USER_HEADER);
+  if (named && named !== session.userId) throw noSession();
+};
+
+/**
+ * After a password sign-in: when no code step follows, the session goes again
+ * unless the account, as it is now, lets the password sign in alone.
+ * `refuseSignIn` (auth.ts) refuses such an account first; this is for one that
+ * changed since. Whether a step follows is the two-factor plugin's own test
+ * (`newSession`'s user, read with the password); the rest is one read of the
+ * account, never a mix of the two, which could allow what no state of it did.
+ * The answer is a wrong password's to the last header: the session's cookies, and
+ * the `Location` a right one gets with a `callbackURL`, are taken back unsent, since expiring them would say the password was right, and
+ * end a session another tab has made meanwhile.
+ */
+export const passwordGate = async (ctx: HookContext) => {
+  const created = ctx.path === "/sign-in/email" ? ctx.context.newSession : null;
+  if (!created || (created.user as { twoFactorEnabled?: boolean | null }).twoFactorEnabled) return;
+  const facts = await signInFacts({ id: created.user.id });
+  if (facts && passwordAloneSignsIn(facts)) return;
+  ctx.context.responseHeaders?.delete("set-cookie");
+  ctx.context.responseHeaders?.delete("location");
+  await ctx.context.internalAdapter.deleteSession(created.session.token);
+  ctx.context.setNewSession(null);
+  throw wrongPassword();
 };
 
 /**
@@ -75,11 +113,19 @@ export const passkeyNotice = (ctx: HookContext) => {
   const { id, email, name }: { id: string; email: string; name: string | null } = session.user;
   const idempotencyKey = keyFor("passkeyChanged", `${change}:${passkeyId}`);
   inBackground(async () => {
-    if (await isDisabledUser(id)) return;
+    const facts = await signInFacts({ id });
+    if (!facts || facts.disabled) return;
+    // The password signs in again by itself: no passkey left, no two-factor, and there is one.
+    const passwordBack = change === "removed" && facts.hasPassword && passwordAloneSignsIn(facts);
     logFailure("passkeyChanged")(
       await notify("passkeyChanged", {
         to: email,
-        data: { name: name?.trim().slice(0, NAME_MAX), change, supportEmail: getSupportEmail() },
+        data: {
+          name: name?.trim().slice(0, NAME_MAX),
+          change,
+          supportEmail: getSupportEmail(),
+          ...(passwordBack ? { passwordBack } : {}),
+        },
         idempotencyKey,
       }),
     );

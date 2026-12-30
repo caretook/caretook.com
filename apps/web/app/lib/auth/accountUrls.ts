@@ -67,7 +67,9 @@ export const accountUrls = {
   /** A staff access code's page (`/join/CARE-…`): an account and a new care group. */
   join: (code: string) => `/join/${encodeURIComponent(code)}`,
   /**
-   * The passkey offer after a sign-in without one (B-3117), then on to `next`.
+   * The passkey page after a sign-in without one (B-3117), then on to `next`:
+   * it asks for the account's passkey, or offers to set one up. The server
+   * writes this path too, with `ask=1` (packages/auth's demoAccount.ts).
    * An offer already is left as it is: a link's sign-in on a two-factor
    * account carries it through the code step, and it wraps once.
    */

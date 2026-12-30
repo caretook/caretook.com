@@ -156,6 +156,8 @@ export const en: ScanWords = {
   ],
   formLeads: "oral otic ophthalmic nasal topical rectal vaginal powder ear eye".split(" "),
   forms: {
+    caplet: "tablet",
+    caplets: "tablet",
     // No form of its own in the app, and never a cream or a liquid: "other".
     suppository: "other",
     suppositories: "other",

@@ -397,6 +397,37 @@ describe("Jot's lines", () => {
     expect(inLine("Undo").query()).not.toBeNull();
   });
 
+  test("a tap on a scanned box's ingredients opens the form at the first of them", async () => {
+    const clock = scanClock();
+    await open();
+    await userEvent.click(scanButton());
+    await expect.poll(() => capture.running).toBe(true);
+    const front = {
+      lines: ["Example Head", "Relief", "made up"].map((text, i) => ({ text, height: i < 2 ? 15 : 6 })),
+    };
+    const panel = {
+      lines: [
+        "Drug Facts",
+        "Active ingredients (in each tablet)",
+        "Aspirin 500 mg",
+        "Caffeine 65 mg",
+        "Uses",
+      ].map((text) => ({ text })),
+    };
+    clock.eachRead((read) => void capture.turn(read < 10 ? front : panel, read));
+    await expect.poll(scanCue).toBe("enough");
+    await userEvent.click(inScan("Done"));
+    await check();
+    await userEvent.click(
+      page.elementLocator(await found(() => document.querySelector<HTMLElement>("[data-scan-at]"))),
+    );
+    const names = () => [
+      ...(FORM()?.querySelectorAll<HTMLInputElement>('[name="ingredientName"]:not([type="hidden"])') ?? []),
+    ];
+    await expect.poll(() => names().map((one) => one.value)).toEqual(["Aspirin", "Caffeine"]);
+    await expect.poll(() => document.activeElement).toBe(names()[0]);
+  });
+
   test("More details saved with nothing beside the medication has its Undo on its line", async () => {
     const device = await open();
     // The label without its pharmacy's rows: the save makes the medication and its entry alone.

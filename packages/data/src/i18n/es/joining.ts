@@ -158,6 +158,8 @@ export default {
       saving: "Guardando…",
       save: "Guardar contraseña nueva",
       ask: "Escribe tu correo electrónico y te enviaremos un enlace para elegir una contraseña nueva.",
+      passkey:
+        "Si tu cuenta tiene una llave de acceso, una contraseña nueva sola no basta para iniciar sesión. Usa tu llave de acceso, o un enlace o código por correo.",
       send: "Enviarme un enlace",
       sendAnother: "Enviar otro enlace",
     },
