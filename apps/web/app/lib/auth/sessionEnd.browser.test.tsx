@@ -3,7 +3,16 @@ import type { SyncDb } from "~/lib/sync";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { KEPT_COPY_LIMIT_MS } from "./localCopyRules";
 import { expireKeptCopy } from "./keptCopy";
-import { endSession, holdPage, leaveFor, pageLoad, wipeDevice } from "./session";
+import {
+  endSession,
+  holdPage,
+  leaveFor,
+  onSessionUser,
+  pageLoad,
+  pageSessionUser,
+  updateSessionUser,
+  wipeDevice,
+} from "./session";
 import { closeHandle, countWaiting, open, setTestDatabaseFile } from "../sync/client";
 import { getSync, installTestDatabase } from "../sync/index";
 import { TEST_GROUP, TEST_RECIPIENT, TEST_USER } from "../../../test/fixtures";
@@ -269,4 +278,30 @@ describe("expireKeptCopy", () => {
     expect(await countWaiting(null)).toBe(0);
     expect(caretookKeys()).toEqual([]);
   });
+});
+
+test("another tab taking the user out and putting the same back ends a change storage didn't take", () => {
+  leaveUserKeys();
+  const stored = localStorage.getItem("caretook:session-user");
+  const full = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+    throw new DOMException("full", "QuotaExceededError");
+  });
+  const told = vi.fn();
+  const stop = onSessionUser(told);
+  try {
+    updateSessionUser({ twoFactorEnabled: true });
+    const hear = (newValue: string | null) =>
+      window.dispatchEvent(new StorageEvent("storage", { key: "caretook:session-user", newValue }));
+    // The word it was set over, heard late, is no change.
+    hear(stored);
+    expect(pageSessionUser()).toMatchObject({ id: TEST_USER.id, twoFactorEnabled: true });
+    told.mockClear();
+    hear(null);
+    hear(stored);
+    expect(pageSessionUser()).toEqual(JSON.parse(stored!));
+    expect(told).toHaveBeenCalledOnce();
+  } finally {
+    stop();
+    full.mockRestore();
+  }
 });
