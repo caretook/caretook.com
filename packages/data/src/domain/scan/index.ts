@@ -23,6 +23,7 @@ export {
   drugNames,
   genericOfDrug,
   isOtherForm,
+  JOINED,
   matchDrug,
   medicineKey,
   nearDrug,

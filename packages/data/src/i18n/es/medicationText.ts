@@ -24,6 +24,7 @@ export default {
     },
     ingredients: {
       per: "Cantidades por {{per}}",
+      alsoIn: "También en <medicine>{{medicine}}</medicine>: {{ingredients}}",
       count_one: "{{count}} ingrediente",
       count_many: "{{count}} de ingredientes",
       count_other: "{{count}} ingredientes",
