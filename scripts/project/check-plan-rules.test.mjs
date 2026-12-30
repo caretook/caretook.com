@@ -1,7 +1,7 @@
 // The check's rules beyond the tool's check plan: check-companions.mjs, the tests a
 // slice check adds for a diff that reaches them only through an import.
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { COMPANIONS, companionTests } from "./check-companions.mjs";
@@ -72,6 +72,22 @@ describe("check-plan-rules.json", () => {
       "packages/data/src/domain/medications/dueDoses.test.ts",
     ])
       expect(propose(file), file).toBe("integration");
+  });
+
+  it("follows the data package's exports: what screens import is at components, server-only words aren't (B-4725)", () => {
+    const { exports } = JSON.parse(readFileSync(`${ROOT}/packages/data/package.json`, "utf8"));
+    // The package itself is server only; the rest is client-safe, or (the server's text) run by component tests.
+    for (const [name, path] of Object.entries(exports))
+      if (name !== ".") {
+        const file = `packages/data/${path.replace("./", "").replace("*", "timeline")}`;
+        expect(propose(file), name).toBe("components");
+      }
+    const words = "packages/data/src/i18n";
+    const serverOnly = readFileSync(`${ROOT}/${words}/es/serverOnly.ts`, "utf8");
+    const names = [...serverOnly.matchAll(/^import \w+ from "\.\/(\w+)";$/gm)].map((m) => m[1]);
+    expect(names.length).toBeGreaterThan(0);
+    for (const file of ["es/serverOnly", ...names.flatMap((n) => [`en/${n}`, `es/${n}`])])
+      expect(propose(`${words}/${file}.ts`), file).toBe("integration");
   });
 
   it("knows the folders only unit and tooling tests cover (B-3429, B-4646, B-4679)", () => {

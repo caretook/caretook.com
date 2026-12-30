@@ -25,7 +25,12 @@
     { "match": "^docs/brand/", "tier": "static", "why": "the brand kit (design files no code reads)" },
     { "match": "^apps/", "tier": "components", "why": "app code" },
     {
-      "match": "^packages/ui/|^packages/data/src/(domain|errors|i18n|permissions|db/schema)/(?!.*\\.test\\.ts$)",
+      "match": "^packages/data/src/i18n/(en|es)/(serverOnly|emails|calendar)\\.ts$",
+      "tier": "integration",
+      "why": "words only servers read"
+    },
+    {
+      "match": "^packages/ui/|^packages/data/src/((domain|errors|i18n|permissions|db/schema)/(?!.*\\.test\\.ts$)|(constants/push|utils/deployedEnvs)\\.ts$)",
       "tier": "components",
       "why": "code the screens run too"
     },
