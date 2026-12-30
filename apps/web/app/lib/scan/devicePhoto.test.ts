@@ -44,6 +44,13 @@ describe.each(Object.entries(LISTS))("a photo's few words, with the app's %s lis
     ["LISINOPRIL-HYDROCHLOROTHIAZIDETABLETS", "20-12.5 MG"],
     ["IBUPROFENLIQUIGELS", "200 MG"],
     ["IBUPROFEN CAPLETS", "200 MG"],
+    // A short name, right before a form or a salt (B-4762).
+    ["SENNATABLETS", "8.6 MG"],
+    ["ADVILTABLETS", "200 MG"],
+    ["ADVILCAPLETS", "200 MG"],
+    ["ADVILLIQUIGELS", "200 MG"],
+    // The medicine itself, not a battery.
+    ["LITHIUM", "CARBONATECAPS", "300 MG"],
     // A label prints a device's weaker words too.
     ["LISINOPRILTABLETS", "DO NOT STOP"],
   ])("are a medicine's where they hold a listed name, however joined: %s (B-4080)", (...rows) => {
@@ -58,9 +65,11 @@ describe.each(Object.entries(LISTS))("a photo's few words, with the app's %s lis
     ["SYSTOLIC mmHg", "DIASTOLIC mmHg", "PULSE"],
     // A bottle beside the cuff.
     ["SYSTOLIC", "118", "LISINOPRILTABLETS"],
-    // "iron" stands in many a word, so a name under six letters isn't looked for inside one (B-4762).
+    ["LITHIUM", "BATTERY", "98.6"],
+    ["3V LITHIUM-", "ION", "98.6"],
+    // A name under six letters stands in many a word: only one right before a form or a salt counts.
     ["ENVIRONMENT", "72"],
-    ["SENNATABLETS", "8.6 MG"],
+    ["IRONING", "72"],
   ])("are a device's where they hold none, or a word only a device prints: %s", (...rows) => {
     expect(isDevice(...rows)).toBe(true);
   });
