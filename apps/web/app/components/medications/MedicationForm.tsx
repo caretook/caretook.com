@@ -505,8 +505,9 @@ export function MedicationForm({
         ingredientNames={ingredientNames}
         onName={setName}
         onPick={(label) => {
-          // One substance with a hyphen in it ("Povidone-iodine") has no parts to fill in.
-          if (ingredientsIn(label)?.length !== 1) setIngredients((now) => filledFrom(now, label));
+          // Only what the lists know as a combination: "Povidone-iodine" is one substance, and a name they
+          // don't have (yet) may be too.
+          if ((ingredientsIn(label)?.length ?? 0) > 1) setIngredients((now) => filledFrom(now, label));
         }}
         error={issueFor(issues, "name")}
       />

@@ -155,11 +155,12 @@ export function nameLists(
     if (parts.length < 2) return generic ? [] : null;
     const within = parts.map(ingredientsIn);
     const isSubstance = (part: readonly string[] | null) => part?.length === 1;
-    // A brand with a hyphen is no combination: none of its words is a substance ("Poly-Vi-Sol"). The short list has none.
-    if (generic)
-      return SHORT.has(nameKey(generic)) || within.some(isSubstance)
-        ? parts.flatMap((part, i) => within[i] ?? [part])
-        : [];
+    // A brand with a hyphen is no combination: "Senna-Time" has a capital in it, "Cytra-3" no substance. All of
+    // the short list's are combinations.
+    if (generic) {
+      const listed = !/[-/]\s*\p{Lu}/u.test(generic) && within.some(isSubstance);
+      return SHORT.has(nameKey(generic)) || listed ? parts.flatMap((part, i) => within[i] ?? [part]) : [];
+    }
     // Typed another way than the lists have it: a combination only if each part is a substance ("Aspirin-free").
     return within.every(isSubstance) ? within.flatMap((part) => part ?? []) : null;
   };

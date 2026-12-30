@@ -68,9 +68,10 @@ describe("sharedIngredients", () => {
     expect(shared(of("Povidone-iodine"), [of("Iodine"), of("Betadine")])).toEqual([
       ["Betadine", "Povidone-iodine"],
     ]);
-    expect(
-      shared(of("Paremyd"), [of("A", "p-hydroxyamphetamine"), of("B", "hydroxyamphetamine")]),
-    ).toHaveLength(1);
+    expect(shared(of("Paremyd"), [of("A", "p-hydroxyamphetamine"), of("B", "hydroxyamphetamine")])).toEqual([
+      ["A", "P-hydroxyamphetamine"],
+    ]);
+    expect(shared(of("Senna-Time"), [{ ...of("Senna-Time"), id: "other" }])).toEqual([]);
     expect(shared(of("Poly-Vi-Sol"), [of("Di-Dak-Sol")])).toEqual([]);
     // A brand the lists know nothing of but its name.
     expect(shared(of("Aquaphor"), [{ ...of("Aquaphor"), id: "other" }])).toEqual([]);

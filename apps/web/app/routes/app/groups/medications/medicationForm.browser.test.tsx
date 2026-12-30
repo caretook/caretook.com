@@ -668,6 +668,23 @@ describe("ingredients", () => {
     await expect.poll(note).toEqual([LISINOPRIL.id]);
   });
 
+  test("a picked combination fills its lines; a name with a hyphen the lists don't have yet fills none", async () => {
+    await open(LIST, {
+      fixtures: [world(), fx.medication({ name: "Povidone-iodine", status: "completed" })],
+    });
+    await openAddSheet();
+    await userEvent.fill(await found(() => field("name")), "povid");
+    await userEvent.click(await found(() => suggestion("Povidone-iodine")));
+    await expect.poll(() => field("name")?.value).toBe("Povidone-iodine");
+    expect(lines()).toEqual([]);
+    await userEvent.fill(await found(() => field("name")), "hydrocodone");
+    await userEvent.click(await found(() => suggestion("Hydrocodone-acetaminophen (Norco, Vicodin)")));
+    await expect.poll(lines).toEqual([
+      ["Hydrocodone", ""],
+      ["Acetaminophen", ""],
+    ]);
+  });
+
   test("editing, a medicine is no match for itself", async () => {
     const device = await open(`${LIST}/${LISINOPRIL.id}/edit`);
     await waitUntil(() => field("name")?.value === "Lisinopril", "the edit sheet");
