@@ -638,8 +638,7 @@ describe("the cue to turn it on", () => {
   });
 
   test("Keep scanning reads nothing until its light is back, then what is in view by it", async () => {
-    let count = "30";
-    const read = vi.fn(() => ({ values: { rx: "6104427", count }, unsure: [] }));
+    const read = vi.fn((text: Parameters<typeof NEEDS.read>[0]) => NEEDS.read(text));
     await open("ios", { ...NEEDS, read });
     await expect.poll(lightOn).toBe(true);
     capture.show(LABEL);
@@ -648,14 +647,16 @@ describe("the cue to turn it on", () => {
     capture.resumeWait = new Promise<void>((done) => (lit = done));
     await button("Keep scanning").click();
     await expect.poll(() => capture.held).toBe(false);
-    count = "90";
     read.mockClear();
-    capture.show(LABEL);
+    // Another view than the one before the rest: only the lit camera saw this row.
+    const LIT = "Kept from the light";
+    capture.show({ lines: [...LABEL.lines, { text: LIT }] });
     // Longer than several reads take: none is made, of the view before the rest either.
     await expect(vi.waitUntil(() => read.mock.calls.length, { timeout: 1000 })).rejects.toThrow();
     lit();
     await expect.poll(() => capture.held).toBe(true);
-    expect(read).toHaveBeenCalled();
+    const reads = read.mock.calls.map(([{ lines }]) => lines.some(({ text }) => text === LIT));
+    expect(reads).toContain(true);
     expect(capture.buzzes).toBe(2);
   });
 
