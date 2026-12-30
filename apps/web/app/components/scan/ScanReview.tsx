@@ -2711,13 +2711,10 @@ export function ScanReview<Key extends string>({
       />
     </div>
   );
-  /** The same answered, in a line. */
+  /** The same answered, in words that say it without the question, which "Change" has for a screen reader. */
   const listAnswered = ask && (
     <div className="flex items-center gap-2 py-1.5" data-scan-list-said={askAnswer ?? undefined}>
-      <span className="min-w-0 grow">
-        <span className="text-muted block text-sm">{t("review.ask", { count: ask.lines.length })}</span>
-        {t(askAnswer === "one" ? "review.askOne" : "review.askNo")}
-      </span>
+      <span className="min-w-0 grow">{t(askAnswer === "one" ? "review.askedOne" : "review.askedNo")}</span>
       <ChangeTap
         says={t("review.ask", { count: ask.lines.length })}
         disabled={saving}

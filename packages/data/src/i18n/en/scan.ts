@@ -252,6 +252,9 @@ export const scan = defineNamespace("scan", {
       "These lines aren't part of a medication. Do any of them mean a medication was stopped or changed, or is for someone else?",
     askNo: "No, tick the medications",
     askOne: "I'll go one by one",
+    // The answer given, on its line under "Checked", with no question over it.
+    askedNo: "The other lines change nothing",
+    askedOne: "Going one by one",
     askHeld_one: "This line may mean a medication was stopped or changed. Say which are still taken.",
     askHeld_other: "These lines may mean a medication was stopped or changed. Say which are still taken.",
     askMark: "May mean a medication was stopped or changed",

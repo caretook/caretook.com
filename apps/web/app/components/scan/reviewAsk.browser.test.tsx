@@ -118,6 +118,21 @@ test("the question is the first to check, and what it held stands under its answ
   expect(stand("to-check")).toEqual(["1"]);
 });
 
+test("answered, the question goes: its answer says it alone, and Change has the question for a screen reader", async () => {
+  await open([row("Alpha", ASK), row("Bravo", ASK)]);
+  await tap('data-scan-list-answer="no"');
+  const line = await found(() => document.querySelector<HTMLElement>("[data-scan-list-said]"));
+  expect(line.textContent).toBe("The other lines change nothingChange");
+  expect(line.querySelector("[data-scan-reopen]")?.getAttribute("aria-label")).toMatch(
+    /^Change: These lines aren't part of a medication/,
+  );
+  await change();
+  await tap('data-scan-list-answer="one"');
+  await expect
+    .poll(() => document.querySelector("[data-scan-list-said]")?.textContent)
+    .toBe("Going one by oneChange");
+});
+
 test("one by one ticks nothing, and a tick given by hand stays through a change of mind", async () => {
   await open([row("Alpha", ASK), row("Bravo", ASK)]);
   await found(() => document.querySelector<HTMLElement>("[data-scan-list-ask]"));

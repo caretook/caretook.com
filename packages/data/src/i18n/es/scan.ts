@@ -223,6 +223,8 @@ export default {
         "Estas líneas no son parte de un medicamento. ¿Alguna indica que un medicamento se suspendió, se cambió o es de otra persona?",
       askNo: "No, marcar los medicamentos",
       askOne: "Iré uno por uno",
+      askedNo: "Las otras líneas no cambian nada",
+      askedOne: "Se revisan uno por uno",
       askHeld_one:
         "Esta línea puede indicar que un medicamento se suspendió o se cambió. Di cuáles se toman aún.",
       askHeld_many:
