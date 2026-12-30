@@ -77,7 +77,9 @@ export async function clientLoader({ context }: Route.ClientLoaderArgs) {
  * - header `group` (left): `GroupMenu` on group routes, else a title linking home,
  *   then `status`: `SyncIndicator`, right after the group menu (or the link),
  *   at every width, so its badges coming and going move nothing else (the
- *   group menu's name truncates for them when the header is tight);
+ *   group menu's name truncates for them when the header is tight). Below
+ *   `sm`, on a page with a way back, that link (`PageBack`) is in the menu's
+ *   or the title's place, with the group's plain name for someone in several;
  * - header `sections` (wide screens): `SectionNav` on group routes;
  * - header `search`: the magnifier that opens the group's search, on group routes;
  * - header `waitlist`: on the demo build only, `DemoWaitlist` (Ask to join),

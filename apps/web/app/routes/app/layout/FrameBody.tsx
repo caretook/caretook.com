@@ -51,6 +51,13 @@ const loadDrugNameLoader = layoutChunk((chunks) => chunks.drugNameLoader());
  * It reads as an app's bar, not a site's: no logo (only the demo keeps it,
  * with its ribbon). The group menu leads, or where there is none, the group's
  * name (the easy frame) or Caretook's as a plain title, the link to `/app`.
+ *
+ * Below `sm`, a page with a way back puts it there instead (`PageBack`, through
+ * a portal into `data-back-slot`, so nothing here renders for it): while the
+ * slot holds one, CSS hides the menu or the title. Someone in several groups
+ * then sees the group's name after it as plain text, on the group's own pages.
+ * Its box is one line that wraps and hides what wrapped: the name goes whole
+ * when under 4rem is left for it, and only then is Back's label cut.
  */
 export const FrameHeader = memo(function FrameHeader({
   user,
@@ -71,6 +78,7 @@ export const FrameHeader = memo(function FrameHeader({
 }) {
   const t = useText(frame);
   const group = rows.find((row) => row.id === groupId);
+  const named = group && rows.length > 1 && pathname.startsWith(`${appUrls.groupHome(group.id)}/`);
   return (
     <>
       {/* The header's height in the page's flow, before it, so the announcement stays right after the header. */}
@@ -82,11 +90,14 @@ export const FrameHeader = memo(function FrameHeader({
         data-app-header=""
         className="navbar fixed inset-x-0 top-0 z-40 h-(--app-header-h) min-h-(--app-header-h) gap-2 border-b border-base-300 bg-base-100/95 px-4 pt-[env(safe-area-inset-top,0px)] pb-0 backdrop-blur lg:px-6 print:hidden"
       >
-        <div data-region="group" className="flex min-w-0 flex-1 items-center gap-2">
+        <div
+          data-region="group"
+          className="group/lead flex min-w-0 flex-1 items-center gap-2 has-[[data-page-back]]:[&>[data-menu-trigger]]:hidden"
+        >
           {(import.meta.env.DEMO_BUILD || !groupFrame) && (
             <Link
               to={appUrls.home()}
-              className={`rounded-field ${import.meta.env.DEMO_BUILD ? "shrink-0 origin-left scale-[0.85]" : "min-w-0"}`}
+              className={`rounded-field ${import.meta.env.DEMO_BUILD ? "shrink-0 origin-left scale-[0.85]" : "min-w-0 group-has-[[data-page-back]]/lead:hidden"}`}
             >
               {import.meta.env.DEMO_BUILD ? (
                 <FullLogo wordHiddenBelow={groupId ? "sm" : undefined} />
@@ -97,6 +108,17 @@ export const FrameHeader = memo(function FrameHeader({
               )}
             </Link>
           )}
+          <div className="-ml-px hidden h-11 min-w-0 flex-wrap content-start gap-x-1 overflow-y-clip group-has-[[data-page-back]]/lead:flex">
+            <div data-back-slot="" className="flex h-11 min-w-0 items-center" />
+            {named && (
+              <span
+                data-back-group=""
+                className="text-muted h-11 max-w-max shrink-0 grow basis-16 truncate text-sm leading-11"
+              >
+                {displayName(toMyGroup(group))}
+              </span>
+            )}
+          </div>
           {groupFrame && <GroupMenu groupId={groupFrame} rows={rows} />}
           <div data-region="status" className="flex shrink-0 items-center">
             <SyncIndicator />
