@@ -17,11 +17,6 @@ apps/web/app/routes/app/groups/entry/entryDraftNavigation.browser.test.tsx	a cha
 apps/web/app/components/ui/searchFilterBar.browser.test.tsx	SearchFilterBar's sheet a chip's x and Clear all show Undo, and Undo puts the choice back, the text and the list's other parameters kept	B-2771
 packages/api/src/admin/waitlistAdmin.int.test.ts	admin.waitlist.invite makes a one-use code, mails its /join link once, records invited-at and an audit entry	B-2873
 apps/web/app/components/quick-entry/quickEntryUsage.browser.test.tsx	Jot's usage events Jot closed while Edit's write for a note runs tracks only jot.editOpened once the write finishes	B-2903
-packages/data/src/services/assistantActionDoseThenPass.int.test.ts	assistantActionService.run: a dose, then its med time, every 4 hours from given is written once	B-2935
-packages/data/src/services/assistantActionDoseThenPass.int.test.ts	assistantActionService.run: a dose, then its med time, every 4 hours from given skipped, writes what two calls write	B-2936
-packages/data/src/services/assistantActionDoseThenPass.int.test.ts	assistantActionService.run: a dose, then its med time, every 4 hours from given refused, writes what two calls write	B-2937
-packages/data/src/services/assistantActionDoseThenPass.int.test.ts	assistantActionService.run: a dose, then its med time, every 4 hours from given with an amount and a note, writes what two calls write	B-2938
-packages/data/src/services/assistantActionDoseThenPass.int.test.ts	assistantActionService.run: a dose, then its med time, every 4 hours from given as needed, writes what two calls write	B-2939
 apps/web/app/routes/app/layout/pullToRefresh.browser.test.tsx	pull to refresh in the installed app the frame attaches its touch listener; a short pull shows the indicator and goes; the frame moves together mid-pull and comes back; a second finger, an inner list, a sheet or a scrolled page don't reload	B-2942
 apps/web/app/routes/app/groups/profile/conditions.browser.test.tsx	a condition's sheet shows the status, since and note; resolving moves it to Past and reactivating back	B-3008
 packages/data/src/services/appGroup.int.test.ts	appGroupService shows no group the app isn't on for, nor to a second app	B-3016
@@ -43,7 +38,6 @@ packages/data/src/services/accountDeletionIndexes.int.test.ts	account deletion's
 packages/data/src/domain/scan/labJoined.sweep.test.ts	a page's dates are its own holds for every made-up date page beside the others	B-3993
 apps/web/app/components/todos/linkedTodos.browser.test.tsx	LinkedTodos a provider's page lists its open todos, overdue first, with ticks; a tick holds the row, done, marked to fold; unticked in the hold, it shows open again and stays (B-2427); ticked and left, it goes, and Undo brings it back	B-3995
 apps/web/app/routes/app/groups/entry/labScan.browser.test.tsx	Scan report, on the website a new entry: the PDF's rows are checked, one fixed in its opened row, saved with the report's day, and one Undo takes them back	B-4145
-packages/auth/src/auth.int.test.ts	the per-session limit (limits on, low counts) answers 429 with retry-after past a session's count; the user's other session is unaffected	B-4458
 apps/web/app/components/quick-entry/quickEntryUsage.browser.test.tsx	Jot's usage events Edit on one of two parts, then Jot closed with the other still typed, is one jot.abandoned	B-4475
 apps/web/app/routes/app/groups/timeline/timelineTags.browser.test.tsx	the chips rows and cards show two, then +N; EntryFilters.tag narrows a window (with a search, both apply); a soft-deleted tagged entry shows nowhere, at once or later	B-4507
 apps/web/app/components/ui/sheetExit.browser.test.tsx	closed by navigating a search-only change isn't held, and the sheet stays open; a link that leaves is held for the exit, then lands; the caller isn't called; Back is held for the exit, then lands; Escape, then Back during the exit: Back wins, the sheet is gone, the caller isn't called	B-4511
