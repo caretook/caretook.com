@@ -743,10 +743,13 @@ export const scan = defineNamespace("scan", {
     saveAdd: "Save and add {{count}}",
     saveUpdate: "Save and update {{count}}",
     saveAddUpdate: "Save, add {{added}}, update {{updated}}",
-    // Over the rows: what the paper may be linked to, each taken by its tap.
+    // Over the rows: what the paper may be linked to. One offered is a question; its Yes links it.
     about: "About",
-    visit: "Visit",
-    visitAdd: "Add a visit",
+    aboutAsk: "About {{name}}?",
+    event: "Event",
+    eventAsk: "From {{name}}?",
+    eventPick: "Choose an event",
+    take: "Yes",
     change: "Change",
     linkChange: "Change: {{what}}",
     aboutFind: "Find a contact",
