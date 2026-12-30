@@ -85,6 +85,9 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
     @MainActor private var shining = 0
     /// The light was wanted as the scan came to rest, which put it out: "Keep scanning" brings it back.
     @MainActor private var wantedAtRest = false
+    /// "Keep scanning" waits for its light: nothing is sent, for what is in view was read in the dark. The one that
+    /// waits, so an older one never ends a newer one's wait.
+    @MainActor private var awaitsLight: UUID?
     /// Rises with each `settle`: the last one asked is the one that waits.
     @MainActor private var settles = 0
     private static let lightQueue = DispatchQueue(label: "com.caretook.light")
@@ -155,30 +158,34 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
                 }
                 await self.bring(scanner)
             }
-            // What is read is the lit picture, once the camera has exposed for it.
-            while self.lit != nil, scan == self.turn, let since = self.litSince {
-                let on = ContinuousClock.now - since
-                let adjusting = self.scanner.flatMap(Self.ownCamera(of:))?.isAdjustingExposure == true
-                if on >= .milliseconds(600) || (on >= .milliseconds(200) && !adjusting) { break }
-                try? await Task.sleep(for: .milliseconds(50))
-            }
-            // The words in view until now are the dark picture's: each counts again once the scanner reads it anew.
-            if self.newlyLit, self.lit != nil, scan == self.turn {
-                self.newlyLit = false
-                let until = (self.litSince ?? .now) + .seconds(1)
-                self.litWords.lightCame(over: self.current.compactMap(Self.reading), until: until)
-                // A label held still may never be read anew: what is in view then is told once the time is up.
-                Task { @MainActor in
-                    try? await Task.sleep(until: until, clock: .continuous)
-                    if scan == self.turn, !self.holding { self.gate.changed() }
-                }
-                for _ in 0..<8 where !self.worded && self.lit != nil && scan == self.turn {
-                    try? await Task.sleep(for: .milliseconds(50))
-                }
-            }
+            await self.seenByLight(scan)
             call.resolve(["on": self.lit != nil])
             // The page dropped what it was told before this: what is in view now is said again, after the answer.
             if light, mine == self.settles, scan == self.turn { self.send() }
+        }
+    }
+
+    /// What is read is the lit picture: waits until the camera has exposed for a light just come on, and what was in
+    /// view until then counts again only as it is read anew. At once with no light.
+    @MainActor private func seenByLight(_ scan: Int) async {
+        while lit != nil, scan == turn, let since = litSince {
+            let on = ContinuousClock.now - since
+            let adjusting = scanner.flatMap(Self.ownCamera(of:))?.isAdjustingExposure == true
+            if on >= .milliseconds(600) || (on >= .milliseconds(200) && !adjusting) { break }
+            try? await Task.sleep(for: .milliseconds(50))
+        }
+        // The words in view until now are the dark picture's: each counts again once the scanner reads it anew.
+        guard newlyLit, lit != nil, scan == turn else { return }
+        newlyLit = false
+        let until = (litSince ?? .now) + .seconds(1)
+        litWords.lightCame(over: current.compactMap(Self.reading), until: until)
+        // A label held still may never be read anew: what is in view then is told once the time is up.
+        Task { @MainActor in
+            try? await Task.sleep(until: until, clock: .continuous)
+            if scan == turn, !holding { gate.changed() }
+        }
+        for _ in 0..<8 where !worded && lit != nil && scan == turn {
+            try? await Task.sleep(for: .milliseconds(50))
         }
     }
 
@@ -479,6 +486,7 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
     @objc func hold(_ call: CAPPluginCall) {
         Task { @MainActor in
             self.holding = true
+            self.awaitsLight = nil
             self.gate.drop()
             self.wantedAtRest = self.wantsLight
             self.lightOut()
@@ -487,11 +495,13 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
     }
 
     /// On with a scan that was held. `light`: it is the same scan that goes on, so a light the rest put out comes
-    /// back; without it the next scan begins, whose light is settled anew (`settle`).
+    /// back, and what is in view is said once it has; without it the next scan begins, whose light is settled anew
+    /// (`settle`).
     @objc func resume(_ call: CAPPluginCall) {
         let light = call.getBool("light") == true
         Task { @MainActor in
             self.holding = false
+            self.awaitsLight = nil
             let again = light && self.wantedAtRest
             self.wantedAtRest = false
             // Stopped meanwhile, on purpose: a hand-over lets go of a hold as its screen closes, and nothing failed.
@@ -505,11 +515,22 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
             // It ran all along: what is in view now is said at once, nothing too, so the page never waits on a change.
             if scanner.isScanning {
                 self.mind(for: self.current.isEmpty ? Self.firstSilence : Self.stillSilence)
-                self.send()
+                // A photo under way brings the light at its own end.
+                guard again, self.lit == nil, !self.shooting else {
+                    self.send()
+                    return call.resolve()
+                }
+                // But not what was read in the dark while it rested: that waits for the light, had or not.
+                let (mine, scan) = (UUID(), self.turn)
+                self.awaitsLight = mine
                 call.resolve()
-                // A photo under way brings it at its own end.
-                guard again, self.lit == nil, !self.shooting, await self.shine(scanner) else { return }
-                return self.notifyListeners("light", data: ["on": true])
+                if await self.shine(scanner) {
+                    self.notifyListeners("light", data: ["on": true])
+                    await self.seenByLight(scan)
+                }
+                guard self.awaitsLight == mine else { return }
+                self.awaitsLight = nil
+                return self.send()
             }
             // It stopped by itself: it starts as a scan does. One that won't start again reads nothing: the page is
             // told, as Android's is, and never waits on a picture that stands still (B-3672).
@@ -871,6 +892,7 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
 
     @MainActor private func forget() {
         gate.drop()
+        awaitsLight = nil
         current = []
         litWords = LitWords()
         rowsRead = [:]
@@ -884,7 +906,7 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
     }
 
     @MainActor private func send() {
-        guard !holding, let scanner = host?.scanner, let page = host?.web.webView else { return }
+        guard !holding, awaitsLight == nil, let scanner = host?.scanner, let page = host?.web.webView else { return }
         var lines: [[String: Any]] = []
         var barcodes: [[String: Any]] = []
         for item in current where counts(item) {
