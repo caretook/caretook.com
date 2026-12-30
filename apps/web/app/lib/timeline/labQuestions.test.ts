@@ -1,7 +1,7 @@
 import type { LabKey } from "@caretook/data/domain";
 
 import { describe, expect, it } from "vitest";
-import { labQuestions } from "./labQuestions";
+import { labQuestions, specimenOver } from "./labQuestions";
 import { numberMarks } from "./labResultsForm";
 
 // What a scanned result asks of its values in doubt. Every value is made up.
@@ -12,6 +12,7 @@ const words = {
   label: (key: string) => key,
   flag: (flag: string) => flag.toUpperCase(),
   noFlag: "No flag",
+  specimen: { urine: "Urine", blood: "Blood" },
   leaveOut: "may go",
 };
 const asks = (
@@ -21,6 +22,37 @@ const asks = (
 ) => labQuestions({ values, unsure, source }, marks, words);
 
 describe("a scanned result's questions", () => {
+  it("asks whose a test both have is once over its group, the likelier answer first, over the line that heads it", () => {
+    const values = { name: "Creatinine", result: "88", specimenAsked: "urine\n0.4\nCreatinine\nUrinalysis" };
+    expect(specimenOver({ values, source: "Creatinine 88" }, words)).toMatchObject({
+      group: "0.4",
+      asked: { ask: "specimen?", printed: "Urinalysis", answers: [{ value: "urine" }, { value: "blood" }] },
+    });
+    const bare = { ...values, specimenAsked: "blood\n0.4\nCreatinine\n" };
+    expect(specimenOver({ values: bare, source: "Creatinine 88" }, words)?.asked).toMatchObject({
+      printed: "Creatinine 88",
+      answers: [{ value: "blood" }, { value: "urine" }],
+    });
+    expect(specimenOver({ values: { name: "Ferritin" }, source: "" }, words)).toBeNull();
+    // Asked of the row itself: a name can be typed in its "Other".
+    const [own] = asks(values, ["specimen"], "Creatinine 88");
+    expect(own).toMatchObject({
+      key: "specimen",
+      printed: "Creatinine 88",
+      answers: [{ value: "urine" }, {}],
+    });
+    expect(own?.only).toBeUndefined();
+  });
+
+  it("offers a misread name and a missing unit by what the row is said to be", () => {
+    const names = asks({ name: "Creatinin", specimen: "urine" }, ["name"])[0]?.answers.map(
+      ({ value }) => value,
+    );
+    expect(names).toEqual(["Creatinine, Urine", "Creatinin"]);
+    const [unit] = asks({ name: "WBC", result: "2", specimen: "urine" }, ["unit"]);
+    expect(unit?.answers[0]?.value).toBe("/hpf");
+  });
+
   it("asks each value in doubt in its turn, never the day, and offers what was read", () => {
     const got = asks({ name: "Potassium", result: "4.1", unit: "mmol/L" }, ["day", "unit", "result"]);
     expect(got.map(({ key, answers }) => [key, answers])).toEqual([

@@ -1,6 +1,7 @@
 import type { ScanKind } from "@caretook/data/domain";
 import type { ScanFound } from "./scanFound";
 
+import { askedSpecimen } from "@caretook/data/domain";
 import { afterEach, expect, it } from "vitest";
 import { renderHook } from "vitest-browser-react";
 import { forgetUserData } from "~/lib/auth/forgetUserData";
@@ -93,23 +94,54 @@ it("is emptied at sign-out, by the forget list: the same person back finds Jot e
   expect(ids(back)).toEqual([]);
 });
 
+/** A row by its name alone. */
+const named = (name: string, values: Record<string, string> = {}) => ({
+  source: name,
+  reading: { values: { name, ...values }, unsure: [] },
+});
+
+it("tells a later scan's groups of a question from the first's, which counts its own the same", () => {
+  const asked = (name: string, head: string) =>
+    named(name, { specimenAsked: `urine\n0.3\n${name}\n${head}` });
+  const page = (row: object) =>
+    ({
+      text: "",
+      readings: [{ kind: "labResults", rows: "many", found: [row] }],
+    }) as unknown as ScanFound<ScanKind>;
+  const id = startScan("ours", "ana");
+  keepScan(id, page(asked("Creatinine", "Urinalysis")));
+  growScan(id, page(asked("Sodium", "Metabolic Panel")));
+  growScan(id, page(asked("Potassium", "Lytes")));
+  const reading = scansNow().find((one) => one.id === id)?.found?.readings[0];
+  const rows = reading?.rows === "many" ? reading.found : [];
+  const asks = rows.map(({ reading }) =>
+    askedSpecimen((reading.values as Record<string, string>).specimenAsked),
+  );
+  expect(asks.map((one) => [one?.name, one?.head])).toEqual([
+    ["Creatinine", "Urinalysis"],
+    ["Sodium", "Metabolic Panel"],
+    ["Potassium", "Lytes"],
+  ]);
+  expect(new Set(asks.map((one) => one?.group)).size).toBe(3);
+});
+
 it("grows a line by another page: rows of a kind join, and a kind only the later page reads as is kept", () => {
   const page = (text: string, ...readings: { kind: string; rows: string; found: unknown }[]) =>
     ({ text, readings }) as unknown as ScanFound<ScanKind>;
   const id = startScan("ours", "ana");
-  keepScan(id, page("Sodium 140", { kind: "labResults", rows: "many", found: ["sodium"] }));
+  keepScan(id, page("Sodium 140", { kind: "labResults", rows: "many", found: [named("sodium")] }));
   growScan(
     id,
     page(
       "Potassium 4.1",
-      { kind: "labResults", rows: "many", found: ["potassium"] },
+      { kind: "labResults", rows: "many", found: [named("potassium")] },
       { kind: "medications", rows: "many", found: ["examplol"] },
     ),
   );
   expect(scansNow().find((one) => one.id === id)?.found).toEqual({
     text: "Sodium 140\nPotassium 4.1",
     readings: [
-      { kind: "labResults", rows: "many", found: ["sodium", "potassium"] },
+      { kind: "labResults", rows: "many", found: [named("sodium"), named("potassium")] },
       { kind: "medications", rows: "many", found: ["examplol"] },
     ],
   });
@@ -122,7 +154,7 @@ it("keeps both photos of a grown line, each row saying which it is from, until t
   const page = (text: string, photos: object[], ...names: string[]) =>
     ({
       text,
-      readings: [{ kind: "labResults", rows: "many", found: names.map((source) => ({ source })) }],
+      readings: [{ kind: "labResults", rows: "many", found: names.map((name) => named(name)) }],
       ...(photos.length && { pictures: photos }),
     }) as unknown as ScanFound<ScanKind>;
   const id = startScan("ours", "ana");
