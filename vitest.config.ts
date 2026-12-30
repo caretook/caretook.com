@@ -137,7 +137,8 @@ const unitWorkerCount = unitWorkers(process.env.CARETOOK_UNIT_WORKERS);
 if (unitWorkerCount === undefined) throw new Error("CARETOOK_UNIT_WORKERS must be a number from 1 to 64");
 // The unit projects: one group (Vitest runs the projects that share a
 // sequence.groupOrder on one pool, so they must share maxWorkers too).
-const unit = { maxWorkers: unitWorkerCount };
+// A test's limit is the tooling's 20 s: on a loaded machine Vitest's 5 failed sound tests (B-3326).
+const unit = { maxWorkers: unitWorkerCount, testTimeout: 20_000 };
 // The tooling projects: Vitest's default workers, in a group of their own (3, after
 // integration) so a run with every project doesn't put two caps in one group.
 // `pnpm test:tooling` and the check's tooling step run them alone.
