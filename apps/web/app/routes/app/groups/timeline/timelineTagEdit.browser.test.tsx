@@ -126,6 +126,13 @@ describe("renaming a tag", () => {
     await expect.poll(PICKER).toBeNull();
     expect(DIALOG()).toBeNull();
 
+    // A stored tag's whole name is a search as well.
+    await openPicker("Walked to the mailbox");
+    await userEvent.fill(page.getByRole("searchbox", { name: "Find or add a tag" }), "urgent");
+    await userEvent.click(page.getByRole("button", { name: "Close", exact: true }));
+    await expect.poll(PICKER).toBeNull();
+    expect(DIALOG()).toBeNull();
+
     // A name no tag has is one being written.
     await openPicker("Walked to the mailbox");
     await userEvent.fill(page.getByRole("searchbox", { name: "Find or add a tag" }), "Physio ".repeat(8));
