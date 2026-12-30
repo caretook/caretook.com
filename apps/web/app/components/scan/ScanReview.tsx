@@ -47,6 +47,7 @@ import {
   apartOpen,
   clear,
   asksLook,
+  askedOf,
   canTick,
   doneRow,
   doubtsOf,
@@ -751,9 +752,7 @@ export function ScanReview<Key extends string>({
       : one
         ? latest.current.map((row) => ({ ...row, order: inTurn(row) }))
         : latest.current.map((row) => {
-            // A name not there is asked for with nothing in doubt.
-            const open = canTick(row, rules) ? row.unsure : [...new Set([rules.name, ...row.unsure])];
-            const typed = open.flatMap((key) => {
+            const typed = askedOf(row, rules).flatMap((key) => {
               const text = typedNow.current[`${row.id}-${key}`];
               return text ? [[key, text]] : [];
             });
@@ -1097,7 +1096,7 @@ export function ScanReview<Key extends string>({
     if (row.here || row.twice || row.doubt === "past" || row.doubt === "stopped") return [];
     // The page's day is asked once, over the rows that wait for it.
     const unsure = doubtsOf(row, rules).filter((key) => key !== by && key !== day?.settles);
-    const doubts = canTick(row, rules) ? unsure : [...new Set([rules.name, ...unsure])];
+    const doubts = askedOf(row, rules, unsure);
     const asks = rowQuestions.of({ ...row, unsure: doubts });
     const whole =
       (rowQuestions.whole?.(row, rows) ?? true) &&

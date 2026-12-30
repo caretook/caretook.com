@@ -630,6 +630,28 @@ describe("the cue to turn it on", () => {
     expect(ticked()).toHaveLength(2);
   });
 
+  test("Keep scanning reads nothing until its light is back, then what is in view by it", async () => {
+    let count = "30";
+    const read = vi.fn(() => ({ values: { rx: "6104427", count }, unsure: [] }));
+    await open("ios", { ...NEEDS, read });
+    await expect.poll(lightOn).toBe(true);
+    capture.show(LABEL);
+    await expect.poll(() => capture.held).toBe(true);
+    let lit = () => {};
+    capture.resumeWait = new Promise<void>((done) => (lit = done));
+    await button("Keep scanning").click();
+    await expect.poll(() => capture.held).toBe(false);
+    count = "90";
+    read.mockClear();
+    capture.show(LABEL);
+    // Longer than several reads take: none is made, of the view before the rest either.
+    await expect(vi.waitUntil(() => read.mock.calls.length, { timeout: 1000 })).rejects.toThrow();
+    lit();
+    await expect.poll(() => capture.held).toBe(true);
+    expect(read).toHaveBeenCalled();
+    expect(capture.buzzes).toBe(2);
+  });
+
   // Settings, Display: how dark it must be. A tap on the button still wins for its scan.
   test("the scan asks by the limit that is set, and with Never the light comes on by a tap alone", async () => {
     const step = (at: (typeof LIGHT_STEPS)[number]) => keepLightStep(LIGHT_STEPS.indexOf(at));
