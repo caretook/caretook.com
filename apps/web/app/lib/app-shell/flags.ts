@@ -26,6 +26,8 @@ export const FLAGS = {
     description: "Record usage counts (pages opened, Jot's funnel) for the /admin Usage page",
     production: false,
   },
+  // The scan switches (these three and the four screen scans below): before any is on in production, the user
+  // is asked whether it is time to retire the rule "No data migration for rows that don't exist" (B-4742).
   labScan: {
     description: "Scan a lab report into a Lab results entry's values (Scan report on the entry)",
     production: false,
