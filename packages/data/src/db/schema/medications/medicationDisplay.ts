@@ -26,6 +26,7 @@ import {
   firstIngredients,
   ingredientText,
   ingredientTextPer,
+  isSameIngredients,
   medicationTitle,
   namedLines,
   namesEveryIngredient,
@@ -253,34 +254,49 @@ export const medicationCardText = (medication: TitledMedication, words: Words = 
 
 const foldedName = (name: string | undefined) => foldSearchText(name ?? "").trim();
 
-/** How `one` differs from `others`, all of one short name: the lines whose strength differs where they hold the same ingredients, else every line. */
-const apartFrom = (one: MedicationIngredients | null, others: readonly (MedicationIngredients | null)[]) => {
+/**
+ * How `one` differs from each of `others`, all of one short name, in as few
+ * ingredients as it takes (one, for one other), never the whole list: this is
+ * said on a button. One that holds only what another holds too says how many.
+ */
+const apartFrom = (
+  one: MedicationIngredients | null,
+  others: readonly (MedicationIngredients | null)[],
+  words: Words,
+) => {
   if (!one || !namedLines(one).length) return null;
-  const namesOf = (it: MedicationIngredients | null) =>
-    JSON.stringify((it?.lines ?? []).map((line) => foldedName(line.name)).sort());
-  const strengthsOf = (it: MedicationIngredients | null, name: string) =>
-    JSON.stringify(
-      (it?.lines ?? [])
-        .filter((line) => foldedName(line.name) === name)
-        .map((line) => strengthKey(line.strength))
-        .sort(),
+  // An amount always says what it is for: "100 mg" of a liquid is no dose.
+  const linesOf = (it: MedicationIngredients | null) =>
+    (it?.lines ?? []).map((line) => ({
+      text: ingredientTextPer(line, it?.per),
+      key: JSON.stringify([
+        foldedName(line.name),
+        strengthKey(ingredientTextPer({ strength: line.strength }, it?.per)),
+      ]),
+    }));
+  const own = linesOf(one);
+  let left = others
+    .filter((other) => !isSameIngredients(one, other))
+    .map((other) => ({ keys: new Set(linesOf(other).map(({ key }) => key)), per: other?.per }));
+  const said: string[] = [];
+  while (left.length) {
+    const lacking = own.map(({ text, key }) => ({
+      text,
+      key,
+      by: left.filter(({ keys }) => !keys.has(key)),
+    }));
+    const best = lacking.reduce((most, line) => (line.by.length > most.by.length ? line : most));
+    if (!best.by.length) break;
+    said.push(best.text);
+    left = left.filter(({ keys }) => keys.has(best.key));
+  }
+  if (left.length)
+    said.push(
+      one.per && left.every(({ per }) => strengthKey(per) !== strengthKey(one.per))
+        ? one.per
+        : say(words)("ingredients.count", { count: own.length }),
     );
-  const { lines, per } = one;
-  // Amounts always say what they are for: "100 mg" of a liquid is no dose.
-  const said = (some: readonly IngredientLine[]) =>
-    some.map((line) => ingredientTextPer(line, per)).join(", ");
-  const isUnmeasured = !lines.some((line) => line.strength);
-  const isOtherPer = others.some((other) => strengthKey(other?.per) !== strengthKey(per));
-  if (others.some((other) => namesOf(other) !== namesOf(one)))
-    return isUnmeasured && per && isOtherPer ? `${said(lines)} · ${per}` : said(lines);
-  if (isOtherPer) return isUnmeasured ? (per ?? null) : said(lines);
-  return (
-    said(
-      lines.filter(({ name }) =>
-        others.some((other) => strengthsOf(other, foldedName(name)) !== strengthsOf(one, foldedName(name))),
-      ),
-    ) || null
-  );
+  return said.join(", ") || null;
 };
 
 /**
@@ -291,6 +307,7 @@ const apartFrom = (one: MedicationIngredients | null, others: readonly (Medicati
  */
 export const toldApart = <M extends TitledMedication & { id: string }>(
   medications: readonly M[],
+  words: Words = ENGLISH,
   counts: (medication: M) => boolean = () => true,
 ): (M & { apart?: string | null })[] => {
   const named = medications.map((m) => ({
@@ -299,12 +316,11 @@ export const toldApart = <M extends TitledMedication & { id: string }>(
   }));
   return named.map(({ m, short }) => {
     const others = named.filter((other) => short !== null && other.short === short && other.m.id !== m.id);
-    const apart = others.length
-      ? apartFrom(
-          m.ingredients ?? null,
-          others.map((other) => other.m.ingredients ?? null),
-        )
-      : null;
+    const apart = apartFrom(
+      m.ingredients ?? null,
+      others.map((other) => other.m.ingredients ?? null),
+      words,
+    );
     return apart ? { ...m, apart } : m;
   });
 };
@@ -826,12 +842,11 @@ type PassWording = {
 };
 
 /** A pass's name, or, for a time of its own, its medication: "Morning", "Metformin 500 mg". */
-export const passTitle = (pass: Pick<PassWording, "name" | "slots">) =>
-  pass.name ?? (pass.slots[0] ? shortMedicationName(pass.slots[0].medication) : "");
+export const passTitle = (pass: Pick<PassWording, "name" | "slots">, nameOf = shortMedicationName) =>
+  pass.name ?? (pass.slots[0] ? nameOf(pass.slots[0].medication) : "");
 
 /** A pass's title where it is given: of a time of its own, which of two medications of one name (`chosenMedicationName`). */
-const givenPassTitle = (pass: Pick<PassWording, "name" | "slots">) =>
-  pass.name ?? (pass.slots[0] ? chosenMedicationName(pass.slots[0].medication) : "");
+const givenPassTitle = (pass: Pick<PassWording, "name" | "slots">) => passTitle(pass, chosenMedicationName);
 
 /** A pass's state as it reads: "Later", "Due", "Overdue", "Done"; while partly done, "Due · 1 left". */
 export const passStateText = (

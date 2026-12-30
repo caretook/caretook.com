@@ -27,6 +27,7 @@ import { passLogLabel } from "~/lib/medications/passLogs";
 import { passQuery } from "~/lib/medications/medicationPasses.sync";
 import { doseChoicesQuery, toDoseChoices } from "~/lib/medications/medicationTimeline.sync";
 import { addToPassLog, passLogDosesQuery, updateDoses } from "~/lib/medications/passLogs.sync";
+import { activeWords } from "~/lib/i18n/useWords";
 import { fromLocalTimestamp, readRows } from "~/lib/timeline/timeline.sync";
 import { useCloseSheet } from "../sheet";
 import { PassLogForm } from "./PassLogForm";
@@ -62,7 +63,7 @@ const toPassLogDoses = (rows: PassLogDoseRow[]): (PassLogDose & RoundDose)[] => 
         ]
       : [],
   );
-  const apart = new Map(toldApart(inRound).map((m) => [m.id, m.apart]));
+  const apart = new Map(toldApart(inRound, activeWords()).map((m) => [m.id, m.apart]));
   return rows.flatMap((row) => {
     const details = parseDetails(row.details);
     if (!details || !row.occurred_at) return [];

@@ -6,6 +6,7 @@ import type { IntervalAnchors } from "./medicationFormData";
 
 import { useMemo } from "react";
 import { lastAnswersQuery, scheduleChangesQuery } from "./doseFeed.sync";
+import { activeWords } from "../i18n/useWords";
 import { useNow } from "../live-notes/editors.sync";
 import { useRememberedQuery } from "../sync/useRememberedQuery";
 import { intervalAnchors } from "./medicationFormData";
@@ -95,7 +96,7 @@ export async function loadDueDoses(db: SyncDb, groupId: string, now = new Date()
 /** The rows as the engine reads them (`dueDoses`, `givenByName`). */
 export const toDueDosesInput = (rows: DueDosesRows, now: Date) =>
   ({
-    medications: toldApart(toMedications(rows.medications), (m) => m.status === "current"),
+    medications: toldApart(toMedications(rows.medications), activeWords(), (m) => m.status === "current"),
     passes: toPasses(rows.passes),
     doses: toMedicationEntries(rows.doses).filter(isDoseEntry),
     lastAnswers: toMedicationEntries(rows.lastAnswers).filter(isDoseEntry),

@@ -266,7 +266,7 @@ describe("medication wording", () => {
       "Thin",
     ]);
     expect(names(["Cold", cold("325 mg")], ["Cold", [{ name: "zinc" }]])).toEqual([
-      "Cold (Guaifenesin 200 mg, Acetaminophen 325 mg)",
+      "Cold (Guaifenesin 200 mg)",
       "Cold (Zinc)",
     ]);
     // Only what the amounts are for differs.
@@ -290,6 +290,15 @@ describe("medication wording", () => {
     expect(
       names(["Cold", zinc("5 mg"), "5 mL"], ["Cold", zinc("5 mg"), "15 mL"], ["Cold", [{ name: "iron" }]]),
     ).toEqual(["Cold (Zinc 5 mg/5 mL)", "Cold (Zinc 5 mg/15 mL)", "Cold (Iron)"]);
+    // One ingredient is enough, however long the lists; one that holds nothing of its own says how many.
+    const many = (...last: Lines): Lines => [
+      ...["biotin", "folate", "iodine", "niacin"].map((name) => ({ name, strength: "1 mg" })),
+      ...last,
+    ];
+    expect(names(["Multi", many()], ["Multi", many({ name: "iron", strength: "18 mg" })])).toEqual([
+      "Multi (4 ingredients)",
+      "Multi (Iron 18 mg)",
+    ]);
     // Where nobody chooses (the timeline, a round's title) the name stays short.
     const [one] = toldApart(
       ["325 mg", "650 mg"].map((strength) => ({

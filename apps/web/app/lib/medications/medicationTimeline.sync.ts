@@ -5,6 +5,7 @@ import type { DeviceRow, medications } from "../sync/schema";
 import type { EntryFilters, LocalQuery } from "../timeline/timeline.sync";
 
 import { parseIngredients, toldApart } from "@caretook/data/schema";
+import { activeWords } from "../i18n/useWords";
 import { useCallback, useMemo } from "react";
 import { useLiveRows } from "../sync/useLiveRows";
 import { entryWindow, fromLocalTimestamp, historyWindow } from "../timeline/timeline.sync";
@@ -162,4 +163,5 @@ export const toDoseChoices = (rows: DoseChoiceRow[]): DoseChoice[] =>
       dose: row.dose,
       type: isMedicationType(row.type) ? row.type : null,
     })),
+    activeWords(),
   );
