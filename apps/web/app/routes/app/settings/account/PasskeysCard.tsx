@@ -1,6 +1,6 @@
 import type { PasskeyRow, usePasskeys } from "./usePasskeys";
 
-import { passwordAloneSignsIn, passwordRefused } from "@caretook/data/domain";
+import { dateTimeFormat, passwordAloneSignsIn, passwordRefused } from "@caretook/data/domain";
 import { accountSettings, auth, common } from "@caretook/data/i18n";
 import { Fingerprint, KeyRound } from "lucide-react";
 import { useState } from "react";
@@ -78,8 +78,16 @@ export function PasskeysCard({
   };
   const addedOn = (row: PasskeyRow) => {
     const date = dayOf(row);
-    const alike = rows?.some((r) => r.id !== row.id && nameOf(r) === nameOf(row) && dayOf(r) === date);
-    return alike ? t("passkeys.dateTime", { date, time: format.time(row.createdAt) }) : date;
+    const alike = (rows ?? []).filter(
+      (r) => r.id !== row.id && nameOf(r) === nameOf(row) && dayOf(r) === date,
+    );
+    if (!alike.length) return date;
+    const minute = format.time(row.createdAt);
+    // Two of one minute say their seconds too: the wrong one is never removed for want of a mark.
+    const time = alike.some((r) => format.time(r.createdAt) === minute)
+      ? dateTimeFormat(format.locale, { timeStyle: "medium" }).format(new Date(row.createdAt))
+      : minute;
+    return t("passkeys.dateTime", { date, time });
   };
   const removeMessage = (row: PasskeyRow) =>
     [

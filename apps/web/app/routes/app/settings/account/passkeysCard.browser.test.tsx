@@ -25,6 +25,7 @@ const ZERO_AAGUID = "00000000-0000-0000-0000-000000000000";
 const realCreate = navigator.credentials.create.bind(navigator.credentials);
 afterEach(() => {
   vi.useRealTimers();
+  vi.unstubAllEnvs();
   Object.defineProperty(navigator.credentials, "create", { value: realCreate, configurable: true });
 });
 
@@ -126,36 +127,42 @@ describe("the Passkeys card", () => {
       .toBeVisible();
   });
 
-  test("two that would read the same say their times, in the row, Remove's name and the dialog; another day's says none (B-4753)", async () => {
-    const at = (day: number, hour: number, minute: number) =>
-      new Date(2026, 4, day, hour, minute).toISOString();
+  test("two that would read the same are told apart in the row, Remove's name and the dialog, in one minute too; one alone says its day (B-4753)", async () => {
+    fixClock(new Date("2026-05-02T19:00:00.000Z"));
+    const at = (time: string) => `2026-05-02T${time}.000Z`;
     await open(
       authServer([
-        { id: "pk-1", name: null, aaguid: ZERO_AAGUID, createdAt: at(2, 14, 14) },
-        { id: "pk-2", name: null, aaguid: ZERO_AAGUID, createdAt: at(2, 14, 31) },
-        { id: "pk-3", name: null, aaguid: ZERO_AAGUID, createdAt: at(3, 9, 5) },
-        { id: "pk-4", name: null, aaguid: APPLE_AAGUID, createdAt: at(2, 9, 5) },
+        { id: "pk-1", name: null, aaguid: ZERO_AAGUID, createdAt: at("18:14:05") },
+        { id: "pk-2", name: null, aaguid: ZERO_AAGUID, createdAt: at("18:14:45") },
+        { id: "pk-3", name: null, aaguid: ZERO_AAGUID, createdAt: at("18:31:00") },
+        { id: "pk-4", name: null, aaguid: APPLE_AAGUID, createdAt: at("18:14:05") },
       ]),
     );
     await expect.poll(() => shownRows().length).toBe(4);
-    const said = [...shownRows()].map((row) => plain(row.querySelector("p + p")?.textContent));
-    expect(said).toEqual([
-      "Added Saturday, May 2, 2:14 PM",
-      "Added Saturday, May 2, 2:31 PM",
-      "Added Sunday, May 3",
-      "Added Saturday, May 2",
-    ]);
-    await userEvent.click(card().getByRole("button", { name: /^Remove Passkey, added .* 2:31\sPM$/ }));
-    await expect
-      .poll(() => plain(document.querySelector("dialog[open]")?.textContent))
-      .toContain("Passkey, added Saturday, May 2, 2:31 PM. It won't sign in to your account any more.");
+    const rows = [...shownRows()].map((row) => ({
+      said: plain(row.querySelector("p + p")?.textContent) ?? "",
+      remove: row.querySelector("button")!,
+    }));
+    const lines = rows.map(({ said }) => said);
+    expect(lines[3]).toBe("Added today");
+    expect(new Set(lines).size).toBe(4);
+    for (const { said, remove } of rows.slice(0, 3)) {
+      const added = said.replace(/^Added/, "added");
+      expect(plain(remove.getAttribute("aria-label"))).toBe(`Remove Passkey, ${added}`);
+      await userEvent.click(remove);
+      const dialog = () => document.querySelector("dialog[open]");
+      await expect.poll(() => plain(dialog()?.textContent)).toContain(`Passkey, ${added}.`);
+      await userEvent.click(page.getByRole("dialog").getByRole("button", { name: "Cancel" }));
+      await expect.poll(dialog).toBeNull();
+    }
   });
 
-  test("one added today says so in small letters", async () => {
-    const now = new Date("2026-05-02T19:00:00.000Z");
-    fixClock(now);
-    await open(authServer([{ id: "pk-1", name: null, aaguid: ZERO_AAGUID, createdAt: now.toISOString() }]));
-    await expect.element(card().getByText("Added today", { exact: true })).toBeVisible();
+  test("on the demo, whose sign-in page has no passkey button, the notice doesn't send anyone to it", async () => {
+    vi.stubEnv("APP_ENV", "demo");
+    device(true);
+    await open(authServer([]));
+    await userEvent.click(card().getByRole("button", { name: "Add a passkey" }));
+    await expect.element(card().getByText(accountSettings.text.passkeys.addedNoticeDemo)).toBeVisible();
   });
 
   test("with none, says so", async () => {

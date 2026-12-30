@@ -117,6 +117,7 @@ export const accountSettings = defineNamespace("accountSettings", {
     removed: "Passkey removed.",
     // {{button}}: the sign-in page's own (auth.ts's signIn.passkey).
     addedNotice: "Passkey added. Next time, choose “{{button}}” on the sign-in page.",
+    addedNoticeDemo: "Passkey added. Next time, sign in with your email, then use it when we ask.",
     cancelled: "No passkey was added.",
     already: "This device already has a passkey for your account.",
     unsupported: "This browser can't make passkeys.",

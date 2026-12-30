@@ -118,6 +118,8 @@ export default {
       removed: "Se quitó la llave de acceso.",
       addedNotice:
         "Se agregó la llave de acceso. La próxima vez, elige “{{button}}” en la página de inicio de sesión.",
+      addedNoticeDemo:
+        "Se agregó la llave de acceso. La próxima vez, inicia sesión con tu correo y úsala cuando te la pidamos.",
       cancelled: "No se agregó ninguna llave de acceso.",
       already: "Este dispositivo ya tiene una llave de acceso para tu cuenta.",
       unsupported: "Este navegador no puede crear llaves de acceso.",
