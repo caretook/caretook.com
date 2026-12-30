@@ -45,7 +45,7 @@ function LightSlider() {
         </p>
       )}
       {step !== DEFAULT_STEP && (
-        <Button size="sm" variant="ghost" className="-ml-3 self-start" onClick={() => choose(DEFAULT_STEP)}>
+        <Button variant="ghost" className="-ml-4 min-h-11 self-start" onClick={() => choose(DEFAULT_STEP)}>
           {t("scanLight.reset")}
         </Button>
       )}

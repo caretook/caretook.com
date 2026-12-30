@@ -42,6 +42,7 @@ test("on the iPhone the light's slider goes from never to always, counts at once
   await expect.element(slider()).toHaveAttribute("aria-valuetext", text.says.always);
   expect(lightAtOpen()).toBe(true);
 
+  expect(reset().element().getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
   await userEvent.click(reset());
   await expect.element(slider()).toHaveAttribute("aria-valuetext", text.says.dim);
   expect(lightAtOpen()).toEqual({ below: 2.5 });

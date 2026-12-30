@@ -259,19 +259,11 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
     }
 
     #if DEBUG && !LABEL_CHECK
-    /// A try's own note of how dark it was found each time, so a remark on the light comes with its number: the last
-    /// 200, numbers only, sent nowhere. Off the phone by `xcrun devicectl device copy from --device <id> --domain-type
-    /// appDataContainer --domain-identifier <app id> --source Library/Caches/light-weighed.txt --destination <file>`.
+    /// A try's own note of how dark it was found, so a remark on the light comes with its number (`lastLook`): the last
+    /// one alone, in memory, sent nowhere.
     @MainActor private func keepWeighed(_ seen: Float?) {
-        looked = ["below": Double(darkBelow), "on": wantsLight]
+        looked = ["on": wantsLight]
         if let seen { looked["seen"] = Double(seen) }
-        guard let folder = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first else { return }
-        let file = folder.appendingPathComponent("light-weighed.txt")
-        let bright = seen.map { String(format: "%.1f", $0) } ?? "none"
-        let line = "\(Date().ISO8601Format()) brightness \(bright) below \(darkBelow) light \(wantsLight)"
-        let before = (try? String(contentsOf: file, encoding: .utf8))?.split(separator: "\n").map(String.init) ?? []
-        try? (before.suffix(199) + [line]).joined(separator: "\n")
-            .write(to: file, atomically: true, encoding: .utf8)
     }
     #endif
 

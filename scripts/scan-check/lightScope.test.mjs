@@ -19,11 +19,11 @@ describe("the scanner's light", () => {
     expect(app(swift("TextCapture"))).not.toMatch(/tellChosen|tellWeighed|"weighed"/);
   });
 
-  it("keeps its readings on the phone in a debug build alone", () => {
+  it("keeps its last reading in a debug build alone", () => {
     const released = code(swift("TextCapture"))
       .replace(/^ *#if DEBUG && !LABEL_CHECK\n[\s\S]*?^ *#endif\n/gm, "")
       .replace(/^ *#if LABEL_CHECK\n(?:(?!^ *#endif)[\s\S])*?^ *#elseif DEBUG\n[\s\S]*?^ *#endif\n/gm, "");
-    expect(swift("TextCapture")).toMatch(/light-weighed/);
-    expect(released).not.toMatch(/keepWeighed|light-weighed/);
+    expect(swift("TextCapture")).toMatch(/keepWeighed/);
+    expect(released).not.toMatch(/keepWeighed/);
   });
 });
