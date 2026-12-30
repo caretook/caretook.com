@@ -528,7 +528,7 @@ describe("the password of an account with a passkey", () => {
       const wrong = await answer(email, "not the password at all");
       const headers: [string, string][] = [];
       res.headers.forEach((value, name) => headers.push([name, value]));
-      expect({ status: res.status, headers, body: await res.json() }).toEqual(wrong);
+      expect({ status: res.status, headers, body: (await res.json()) as unknown }).toEqual(wrong);
       expect(await laptop.session()).toBeNull();
       expect(await getDb().$count(sessionSchema, eq(sessionSchema.userId, id))).toBe(before);
     },
