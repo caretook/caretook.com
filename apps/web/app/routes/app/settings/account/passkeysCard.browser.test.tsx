@@ -39,6 +39,7 @@ const authServer = (rows: Row[]) => {
     api: {} as Record<string, (input: unknown) => unknown>,
   };
   server.api["me.get"] = () => ({ id: TEST_USER.id, avatar: { color: null, icon: null } });
+  server.api["me.signInRule"] = () => ({ passkeyOnly: false });
   server.api["/api/auth/get-session"] = () => ({
     session: { id: "session-fictional", userId: TEST_USER.id },
     user: { ...TEST_USER, emailVerified: true },
@@ -255,6 +256,86 @@ describe("what signs the account in", () => {
     else await expect.element(card().getByText("No passkeys yet.")).toBeVisible();
     expect(said()).toEqual(lines);
     expect(passwordSays()).toEqual(password);
+  });
+
+  // Caretook staff, while the server says a passkey alone signs them in (`me.signInRule`).
+  describe("where only a passkey does", () => {
+    const { onlyPasskey: before } = auth.text.passkeyOffer;
+    const { onlyPasskey, removeLastOnly } = accountSettings.text.passkeys;
+    const { on, off, onPasskey, offPasskey, onOnlyPasskey, offOnlyPasskey, turnOffPasskey } =
+      accountSettings.text.twoFactor;
+    const codes = [on, off, onPasskey, offPasskey, onOnlyPasskey, offOnlyPasskey];
+    const section = (name: string) => page.getByRole("region", { name });
+    const says = (name: string, lines: string[]) => {
+      const text = section(name).element().textContent;
+      return lines.filter((line) => text.includes(line));
+    };
+    const staffServer = (rows: number) => {
+      const server = authServer(Array.from({ length: rows }, (_, i) => row(`pk-${i}`)));
+      server.api["me.signInRule"] = () => ({ passkeyOnly: true });
+      return server;
+    };
+
+    test.each([
+      {
+        rows: 1,
+        twoFactorEnabled: false,
+        card: [onlyPasskey],
+        password: [onlyPasskey],
+        code: offOnlyPasskey,
+      },
+      { rows: 1, twoFactorEnabled: true, card: [onlyPasskey], password: [onlyPasskey], code: onOnlyPasskey },
+      // With none yet: what the first changes, whatever two-factor is.
+      { rows: 0, twoFactorEnabled: false, card: [before], password: [], code: off },
+      { rows: 0, twoFactorEnabled: true, card: [before], password: [], code: on },
+    ])("$rows passkeys, two-factor $twoFactorEnabled", async (is) => {
+      await open(staffServer(is.rows), { role: "admin", twoFactorEnabled: is.twoFactorEnabled });
+      await expect.poll(() => says("Passkeys", [onlyPasskey, before, ...LINES])).toEqual(is.card);
+      expect(says("Password", [onlyPasskey, withPasskey, withCode])).toEqual(is.password);
+      expect(says("Two-factor sign-in", codes)).toEqual([is.code]);
+    });
+
+    test("removing the last says every other way signs in again, two-factor on or not", async () => {
+      await open(staffServer(1), { role: "admin", twoFactorEnabled: true });
+      await expect.poll(() => says("Passkeys", [onlyPasskey])).toEqual([onlyPasskey]);
+      await userEvent.click(card().getByRole("button", { name: /^Remove Passkey, added / }));
+      const dialog = page.getByRole("dialog", { name: "Remove this passkey?" });
+      await expect.element(dialog).toMatchTextContent(removeLastOnly);
+      expect(dialog.element().textContent).not.toContain(removeLast);
+    });
+
+    test("turning two-factor off says nothing of the password, which signs nobody in", async () => {
+      await open(staffServer(1), { role: "admin", twoFactorEnabled: true });
+      await expect.element(section("Two-factor sign-in").getByText(onOnlyPasskey)).toBeVisible();
+      await userEvent.click(section("Two-factor sign-in").getByRole("button", { name: "Turn off" }));
+      await expect.element(section("Two-factor sign-in").getByLabelText(/Your password/)).toBeVisible();
+      expect(says("Two-factor sign-in", [turnOffPasskey])).toEqual([]);
+    });
+
+    test("while the server hasn't said, no card says what signs them in", async () => {
+      const server = authServer([row("pk-1")]);
+      let answer = () => undefined as void;
+      server.api["me.signInRule"] = () =>
+        new Promise((resolve) => (answer = () => resolve({ passkeyOnly: true })));
+      await open(server, { role: "admin" });
+      await expect.poll(() => shownRows().length).toBe(1);
+      expect(says("Passkeys", [onlyPasskey, before, ...LINES])).toEqual([]);
+      expect(says("Password", [onlyPasskey, withPasskey, withCode])).toEqual([]);
+      expect(says("Two-factor sign-in", codes)).toEqual([]);
+      answer();
+      await expect.poll(() => says("Passkeys", [onlyPasskey])).toEqual([onlyPasskey]);
+      expect(says("Two-factor sign-in", codes)).toEqual([offOnlyPasskey]);
+    });
+
+    test("nor once it couldn't", async () => {
+      const server = authServer([row("pk-1")]);
+      server.api["me.signInRule"] = () => Response.json({ message: "down" }, { status: 503 });
+      await open(server, { role: "admin" });
+      await expect.poll(() => shownRows().length).toBe(1);
+      expect(says("Passkeys", [onlyPasskey, before, ...LINES])).toEqual([]);
+      expect(says("Password", [onlyPasskey, withPasskey, withCode])).toEqual([]);
+      expect(says("Two-factor sign-in", codes)).toEqual([]);
+    });
   });
 
   test("adding the first one changes what the Password card says, with no reload", async () => {

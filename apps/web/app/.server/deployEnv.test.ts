@@ -180,6 +180,13 @@ describe("checkDeployEnv", () => {
       expect(variables(target, { NATIVE_APP_ORIGINS: bad }), bad).toEqual(["NATIVE_APP_ORIGINS"]);
   });
 
+  it.each(TARGETS)("takes ADMIN_PASSKEY_ONLY unset or 1, nothing else (%s)", (target) => {
+    expect(variables(target, { ADMIN_PASSKEY_ONLY: "" })).toEqual([]);
+    expect(variables(target, { ADMIN_PASSKEY_ONLY: "1" })).toEqual([]);
+    for (const bad of ["0", "true"])
+      expect(variables(target, { ADMIN_PASSKEY_ONLY: bad }), bad).toEqual(["ADMIN_PASSKEY_ONLY"]);
+  });
+
   it.each(TARGETS)("takes the app link group both or neither, each its shape (%s)", (target) => {
     // Fictional: a made-up team id and fingerprint.
     const print = Array.from({ length: 32 }, () => "AB").join(":");
@@ -439,6 +446,11 @@ describe("role names per environment", () => {
 describe("the demo target", () => {
   const demoVariables = (changes: Record<string, string | undefined>) =>
     checkDeployEnv("demo", { ...demo, ...changes }).map((p) => p.variable);
+
+  it("refuses ADMIN_PASSKEY_ONLY: its sign-in page has no passkey button", () => {
+    expect(demoVariables({ ADMIN_PASSKEY_ONLY: undefined })).toEqual([]);
+    expect(demoVariables({ ADMIN_PASSKEY_ONLY: "1" })).toEqual(["ADMIN_PASSKEY_ONLY"]);
+  });
 
   it("is a deploy target, and the targets are the data package's deployed environments", () => {
     expect(isDeployTarget("demo")).toBe(true);

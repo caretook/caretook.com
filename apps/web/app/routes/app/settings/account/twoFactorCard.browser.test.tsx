@@ -59,6 +59,7 @@ const authServer = (on = false) => {
     };
   };
   server.api["me.get"] = () => ({ id: TEST_USER.id, avatar: { color: null, icon: null } });
+  server.api["me.signInRule"] = () => ({ passkeyOnly: false });
   server.api["/api/auth/get-session"] = () => {
     server.log.push("session");
     return {
