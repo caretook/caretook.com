@@ -10,6 +10,7 @@ import { and, asc, eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import * as Y from "yjs";
 import { createWorld, ok, system, typeParagraph } from "../../test/fixtures";
+import { racing } from "../../test/racing";
 import { getDb, withTransaction } from "../db";
 import { medicationChangeId, medicationSchema, timelineEntrySchema } from "../db/schema";
 import { isError, newError } from "../errors";
@@ -832,34 +833,32 @@ describe("medicationService: change entries", () => {
     expect(await update(cold.id, { ingredients: null })).toBeNull();
   });
 
-  it("changes a part of the ingredients as they are once a save made meanwhile is in", async () => {
-    const { u, addMedication } = await setup();
-    const of = (strength: string, per?: string) => ({
-      ...(per && { per }),
-      lines: [{ name: "zinc", strength }, { name: "iron" }],
-    });
-    const med = await addMedication({ name: "Daily Multi", strength: undefined, ingredients: of("81 mg") });
-    let saved!: ReturnType<typeof medicationService.update>;
-    ok(
-      await withTransaction(async (tx) => {
-        const fixed = await medicationService.update({ ...u.owner.ctx, tx }, med.id, {
-          ingredients: of("18 mg"),
-        });
-        // Waits for this save's row.
-        saved = medicationService.update(
-          u.caretaker.ctx,
-          med.id,
-          {},
-          {
-            ingredientsOf: (current) => ({ ...current!, per: "2 tablets" }),
-          },
-        );
-        await new Promise((resolve) => setTimeout(resolve, 200));
-        return fixed;
-      }),
-    );
-    expect(ok(await saved)?.ingredients).toEqual(of("18 mg", "2 tablets"));
-  });
+  it.each(["a part of the ingredients", "another field"] as const)(
+    "keeps a correction being saved when %s is changed beside it",
+    async (what) => {
+      const { u, addMedication } = await setup();
+      const of = (strength: string) => ({ lines: [{ name: "zinc", strength }, { name: "iron" }] });
+      const med = await addMedication({ name: "Daily Multi", strength: undefined, ingredients: of("81 mg") });
+      const change = () =>
+        what === "another field"
+          ? medicationService.update(u.caretaker.ctx, med.id, { dose: "2 tablets" })
+          : medicationService.update(
+              u.caretaker.ctx,
+              med.id,
+              {},
+              { ingredientsOf: ({ ingredients }) => ({ ...ingredients!, per: "2 tablets" }) },
+            );
+      const { second } = await racing(
+        (tx) => medicationService.update({ ...u.owner.ctx, tx }, med.id, { ingredients: of("18 mg") }),
+        change,
+      );
+      expect(ok(second)).toMatchObject(
+        what === "another field"
+          ? { dose: "2 tablets", ingredients: of("18 mg") }
+          : { ingredients: { ...of("18 mg"), per: "2 tablets" } },
+      );
+    },
+  );
 
   it("can't be created or edited by hand, but a writer can delete one", async () => {
     const { u, group, addMedication, changesOf } = await setup();

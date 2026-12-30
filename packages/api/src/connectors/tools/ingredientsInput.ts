@@ -57,7 +57,7 @@ export const toStoredIngredients = (
   { strength, ingredients, amountsPer }: Said,
   current: MedicationIngredients | null = null,
 ): MedicationIngredients | null | undefined | AppError => {
-  if (strength && ingredients !== undefined)
+  if (strength !== undefined && ingredients !== undefined)
     return refusal("strength", "Give either strength or ingredients, not both");
   if (ingredients === undefined && amountsPer === undefined) return undefined;
   const lines =

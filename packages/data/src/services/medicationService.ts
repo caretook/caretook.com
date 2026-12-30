@@ -99,15 +99,13 @@ export type MedicationCreateOptions = MedicationWriteOptions & {
 };
 
 /**
- * An edit's options: `ingredientsOf` makes the ingredients from the ones there
- * (a change to a part of them), called with the row locked, so a save made
- * meanwhile is what it changes. What it gives stands over the input's own;
- * undefined leaves those, and an error refuses the edit.
+ * An edit's options: `ingredientsOf` makes the ingredients from the medication
+ * as it is before the save (a change to a part of them), its row locked. What
+ * it gives stands over the input's own; undefined leaves those, and an error
+ * refuses the edit.
  */
 export type MedicationUpdateOptions = MedicationCreateOptions & {
-  ingredientsOf?: (
-    current: MedicationIngredients | null,
-  ) => MedicationIngredients | null | undefined | AppError;
+  ingredientsOf?: (before: MedicationContent) => MedicationIngredients | null | undefined | AppError;
 };
 
 /** The save's change times: the device's for the entry's id, never later than now for its date. */
@@ -398,10 +396,9 @@ export const update = (
     const { strength, ingredients: given, ...fields } = parsed.data;
     const patch = Object.fromEntries(Object.entries(fields).filter(([, v]) => v !== undefined));
 
-    if (opts.ingredientsOf) {
-      const locked = await medicationModel.lockForRestore(id, tx);
-      if (isError(locked)) return locked;
-    }
+    // The whole row is written back, so nothing may be saved between this read and that.
+    const locked = await medicationModel.lockForEdit(id, tx);
+    if (isError(locked)) return locked;
     const existing = await medicationModel.getById(id, { ...ctx, tx });
     if (isError(existing)) return existing;
     if (!existing) return notFound();
@@ -409,7 +406,7 @@ export const update = (
     // Read through the schema, so an old-shape stored schedule compares as slots.
     const stored = medicationContentZSchema.safeParse(medicationContentOf(existing));
     const before = stored.success ? stored.data : medicationContentOf(existing);
-    const made = opts.ingredientsOf?.(before.ingredients);
+    const made = opts.ingredientsOf?.(before);
     if (isError(made)) return made;
     const ingredients = made === undefined ? given : made;
     const merged = medicationContentZSchema.safeParse({
