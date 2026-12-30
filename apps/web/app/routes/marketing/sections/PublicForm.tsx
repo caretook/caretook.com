@@ -52,7 +52,8 @@ export function usePublicForm(
   // A prerendered form was there, and maybe typed in, before the page's code came: its time is the page's own.
   const [prerendered] = useState(useHydrating());
   useEffect(() => {
-    shownAt.current = Date.now() - (prerendered ? performance.now() : 0);
+    // Whole ms, as the API takes them: `performance.now()` gives fractions.
+    shownAt.current = Date.now() - (prerendered ? Math.round(performance.now()) : 0);
   }, [prerendered]);
 
   // Fetched now, not at a failure, so a send that fails offline still has its words.
