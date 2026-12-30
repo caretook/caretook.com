@@ -8488,20 +8488,20 @@ const settledLine = (text: string, context: QuickEntryContext) => {
   const cue = kindCue(text)?.kind;
   if (WHOLE_CUES.has(cue) || keepsNewItemLine(text.trim())) return text;
   const isMedication = namesMedicationWord(context);
+  const halved = (words: string) =>
+    withReadingHalves(
+      words,
+      (type) => VITALS[type].fields.length === 1 && !VITALS[type].fields[0]!.integer,
+      (type, word) => Object.hasOwn(UNIT_WORDS, word) && !!unitFor(type, word, context.units),
+    );
   const said: string[] = [];
   const settled: string[] = [];
+  const read: string[] = [];
   for (const { from, to, cue: kind } of spansOf(text)) {
     const plain = !kind || (from === 0 && kind !== "todo");
     const ownWords = WHOLE_CUES.has(kind) || kind === "todo";
-    const typed = text.slice(from, to);
     // Its halves first, so a correction takes the whole number ("weight 72 and a half, no sorry 73").
-    const words = ownWords
-      ? typed
-      : withReadingHalves(
-          typed,
-          (type) => VITALS[type].fields.length === 1 && !VITALS[type].fields[0]!.integer,
-          (type, word) => Object.hasOwn(UNIT_WORDS, word) && !!unitFor(type, word, context.units),
-        );
+    const words = ownWords ? text.slice(from, to) : halved(text.slice(from, to));
     const own = ownWords ? words : settleCorrections(words, isMedication, namesSymptomWord);
     if (own === null || (!plain && own !== words)) return null;
     // "pain 3, d: metformin 10 mg, sorry 5": a correction reaching into the part before is a guess.
@@ -8513,8 +8513,10 @@ const settledLine = (text: string, context: QuickEntryContext) => {
     if (reaches) return null;
     said.push(words);
     settled.push(own);
+    // And the number put in its place may have one of its own ("no sorry 73 and a half").
+    read.push(ownWords ? own : halved(own));
   }
-  return settled.join("");
+  return read.join("");
 };
 
 /** The whole line as one note and nothing else. */

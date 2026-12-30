@@ -29,7 +29,11 @@ const NEXT_READING = new RegExp(
   `^(?:(?:her|his|their|the)[ \\t]+)?(?:${labels(() => true)})${LINK}\\d`,
   "iu",
 );
-const AGO = /^an?[ \t]+(?:minute|hour|day|week)[ \t]+ago(?!\p{L})/iu;
+/** When it was: "an hour ago", "30 minutes ago", "right now". */
+const WHEN =
+  /^(?:(?:an?|\d{1,2})[ \t]*(?:minutes?|mins?|hours?|hrs?|days?|weeks?)[ \t]+ago|right[ \t]+now)(?!\p{L})/iu;
+/** The least a "fever" is a temperature: "fever 3 and a half" is how bad it is. */
+const LEAST_FEVER = 30;
 
 /**
  * The words with each reading's "and a half" written into its number: "weight 72.5". `takesHalf`: whether a kind
@@ -55,16 +59,20 @@ export const withReadingHalves = (
       const type = VITAL_WORDS.find(([words]) => words.join(" ") === said)?.[1];
       if (!type || (unit && !isUnit(type, unit.trim().toLowerCase()))) return all;
       let rest = text.slice(at + all.length);
+      if (said === "fever" && Number(number) < LEAST_FEVER) return all;
       const own = unit ? null : /^[ \t]*([a-z°/]+)/i.exec(rest);
-      if (own && isUnit(type, own[1]!.toLowerCase())) rest = rest.slice(own[0].length);
+      const measured = !!own && isUnit(type, own[1]!.toLowerCase());
+      if (measured) rest = rest.slice(own[0].length);
       const next = rest.trimStart();
       const word = /^\p{L}+/u.exec(next)?.[0].toLowerCase();
       const isReading =
-        /^(?:$|[.,;!?()])/.test(next) ||
+        /^(?:$|[,;!?)]|\.(?!\d))/.test(next) ||
         /^[ \t]*\n/.test(rest) ||
         (word !== undefined && GOES_ON.has(word)) ||
         NEXT_READING.test(next) ||
-        AGO.test(next);
+        WHEN.test(next) ||
+        // Its own unit after it says the half is the reading's: "72 and a half pounds fully clothed".
+        (measured && word !== undefined && !/^(?:of|ago|de)$/.test(word));
       return isReading ? `${label}${link}${number}.5${unit ?? ""}` : all;
     },
   );
