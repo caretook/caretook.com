@@ -74,19 +74,19 @@ const targetOf = (target: ClickTarget): Element | "none" | "several" => {
   return more.length > 0 ? "several" : (first ?? "none");
 };
 
-/** Its box, if a click on its centre would land on it now. */
-const readyBox = (el: Element): DOMRect | null => {
+/** Its box, if a click on its centre would land on it now; "scrolled" when it had to be brought on screen first, "covered" when another is hit. */
+const readyBox = (el: Element): DOMRect | "scrolled" | "covered" | null => {
   if (!el.isConnected || !el.checkVisibility({ visibilityProperty: true })) return null;
   if (el.matches(":disabled") || el.closest("[aria-disabled='true'], [inert]")) return null;
-  let box = el.getBoundingClientRect();
+  const box = el.getBoundingClientRect();
   if (box.width === 0 || box.height === 0) return null;
   if (offScreen(box)) {
+    // Not yet: the page hears of the scroll a frame later, and an open list closes on it.
     (el as Scrolls).scrollIntoViewIfNeeded(true);
-    box = el.getBoundingClientRect();
-    if (offScreen(box)) return null;
+    return "scrolled";
   }
   const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
-  if (!hit || (hit !== el && !el.contains(hit))) return null;
+  if (!hit || (hit !== el && !el.contains(hit))) return "covered";
   return box;
 };
 
@@ -94,16 +94,45 @@ const readyBox = (el: Element): DOMRect | null => {
 const frame = window.requestAnimationFrame.bind(window);
 const nextFrame = () => new Promise((resolve) => frame(resolve));
 
+/**
+ * The page has done what it had queued (a render, a query's answer, an effect's own update), as it has by the time
+ * Playwright's several trips to it are over: a press right after a change would come before a finger could. A
+ * background task runs only once nothing else waits to; idle time would come some 50 ms later.
+ */
+const caughtUp = async () => {
+  for (let i = 0; i < TURNS; i++) await scheduler.postTask(() => undefined, { priority: "background" });
+};
+/** Chromium's task queue, which TypeScript's own types don't have yet. */
+const { scheduler } = window as unknown as {
+  scheduler: { postTask: (run: () => void, options: { priority: "background" }) => Promise<void> };
+};
+/** How many times over: what a task was waiting for can queue the next. */
+const TURNS = 3;
+
 /** How long a click waits for its target here before it is Playwright's. */
 const PATIENCE = 1000;
+/** How many times it is brought on screen before that is left to Playwright too. */
+const SCROLLS = 2;
+/** After this many frames covered it is scrolled to another place, out from under a bar that stays, as Playwright does. */
+const COVERED = 5;
+const PLACES = ["end", "center", "start"] as const;
 
 /** The target's box once it can be clicked, waited for frame by frame; null: Playwright's to wait for or refuse. */
 const readyBoxOf = async (target: ClickTarget, until: number): Promise<DOMRect | null> => {
   let last: DOMRect | null = null;
+  let scrolls = 0;
+  let covered = 0;
   for (let first = true; ; first = false) {
     const el = targetOf(target);
     if (el === "several") return null;
-    const box = el === "none" ? null : readyBox(el);
+    const found = el === "none" ? null : readyBox(el);
+    // Too large to be wholly on screen, or on a page that scrolls it away again.
+    if (found === "scrolled" && ++scrolls > SCROLLS) return null;
+    if (found === "covered" && ++covered % COVERED === 0 && el !== "none") {
+      const place = PLACES[(covered / COVERED - 1) % PLACES.length]!;
+      el.scrollIntoView({ block: place, inline: place });
+    }
+    const box = typeof found === "string" ? null : found;
     if (box && el !== "none") {
       if (first && !onCentredSheet(el) && !moving(el)) return box;
       if (last && (["top", "left", "width", "height"] as const).every((side) => last![side] === box[side]))
@@ -147,6 +176,7 @@ const press = async (target: ClickTarget, box: DOMRect): Promise<boolean> => {
   } finally {
     for (const type of PRESS) window.removeEventListener(type, hear, true);
   }
+  await caughtUp();
   return !missed;
 };
 
@@ -154,6 +184,7 @@ type ClickOptions = Parameters<typeof userEvent.click>[1];
 /** Clicks the target here if it can: false when the click is Playwright's (its options, or never ready). */
 const clickHere = async (target: ClickTarget, options: ClickOptions): Promise<boolean> => {
   if (options && Object.keys(options).length > 0) return false;
+  await caughtUp();
   const until = clock() + PATIENCE;
   for (;;) {
     const box = await readyBoxOf(target, until);
