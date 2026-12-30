@@ -1,43 +1,10 @@
-import {
-  genericOfDrug,
-  matchDrug,
-  medicationListTarget,
-  nearDrug,
-  nearestDrugs,
-} from "@caretook/data/domain";
-import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { reviewRows, tickUpdate, updateHeldBy } from "../scan/reviewRows";
-import { listedNames, nameLists } from "./drugNames";
+import { asking, nameOf, read, ticked, today } from "./listRead.fixture";
 import { sameMedication } from "./scannedMedications";
 
 // Whose the medicines on a list are, and a medicine the list itself says was stopped. Another person's rows never
 // tick by a "No" to the list's question. Read with the names the app has. Every page is made up.
-
-const { names } = nameLists(
-  listedNames(readFileSync(new URL("./data/drugNames.txt", import.meta.url), "utf8")),
-);
-const lists = {
-  matchName: (text: string) => matchDrug(text, names),
-  nearestNames: (text: string) => nearestDrugs(text, names),
-  genericOf: (name: string) => genericOfDrug(name, names),
-  nearName: (text: string) => nearDrug(text, names),
-  passes: [],
-  now: () => new Date("2026-12-26T18:00:00Z"),
-};
-const today = medicationListTarget(lists);
-const asking = medicationListTarget({ ...lists, ask: true });
-/** Each entry a page's lines. */
-const read = (target: typeof asking, ...pages: string[][]) =>
-  target.readRows({
-    lines: pages.flatMap((lines, page) => lines.map((text) => ({ text, page }))),
-    barcodes: [],
-  });
-type Rows = ReturnType<typeof read>;
-const nameOf = ({ reading }: Rows[number]) => reading.values.name ?? reading.values.nameRead;
-/** The rows ticked at open, and those a "No" to the question would tick. */
-const ticked = (rows: Rows) =>
-  rows.filter(({ doubt, why }) => !doubt || (doubt === "page" && why?.kind === "ask")).map(nameOf);
 
 const MINE = [
   "Losartan 50 mg",
@@ -283,7 +250,7 @@ describe("a caution not to share them", () => {
   it.each(CAUTIONS.flatMap((line) => [true, false].map((ask) => ({ line, ask }))))(
     "$line holds nothing (the question on: $ask)",
     ({ line, ask }) => {
-      const target = medicationListTarget(ask ? { ...lists, ask: true } : lists);
+      const target = ask ? asking : today;
       for (const page of [
         ["My medicines", ...PLAIN, line],
         [line, ...PLAIN],

@@ -406,7 +406,7 @@ if ((md_only)); then
 fi
 static
 if [[ $mode == full ]]; then
-  projects=(--project '!tooling:browser' --project '!project:tooling')
+  projects=(--project '!tooling:browser' --project '!project:tooling' --project '!scan:sweep')
   tests tests
   begin docs; pnpm docs:budget
   begin build; pnpm build:budget
@@ -507,7 +507,7 @@ else
       no_related_list
     fi
   fi
-  all_list=$(files --project '!tooling:browser' --project '!project:tooling')
+  all_list=$(files --project '!tooling:browser' --project '!project:tooling' --project '!scan:sweep')
   all=$(grep -c . <<< "$all_list" || true)
   # A diff that reaches half the integration tests or more through what it imports (a
   # shared module or index, as the data models' or the errors') runs them all, past a

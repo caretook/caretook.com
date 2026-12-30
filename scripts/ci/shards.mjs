@@ -91,6 +91,7 @@ const COMPONENT_JOB = /^components-\d+$/;
 export const PROJECT_ROOTS = /** @type {Record<string, string>} */ ({
   "data:unit": "packages/data",
   "web:unit": "apps/web",
+  "scan:sweep": ".",
   "notifications:unit": "packages/notifications",
   "ui:unit": "packages/ui",
   "server:unit": ".",

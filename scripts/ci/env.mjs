@@ -48,11 +48,11 @@ export function ciEnv(
     SCAN_REPLAY_ACCEPT: "0",
     // Off: the scan corpus prints its score table only when asked (corpus.test.ts).
     CORPUS_TABLE: "0",
-    // Off: the paper sets print what each misses only when asked (paperMedicines.test.ts, paperGiven.test.ts).
+    // Off: the paper sets print what each misses only when asked (paperMedicines.test.ts, paperGiven.sweep.test.ts).
     PAPERS_TABLE: "0",
     // Off: the lab report sets print their totals only when asked (labCorpus.test.ts).
     LAB_TABLE: "0",
-    // The seeded sample: every place of every page is read only when asked, before a landing (listLaw.test.ts).
+    // The seeded sample: every place of every page is read only when asked (listLaw.sweep.test.ts).
     LIST_LAW: "0",
     LIST_LAW_SEED: "1",
     // A file the swap test writes its counts to; none in CI.
