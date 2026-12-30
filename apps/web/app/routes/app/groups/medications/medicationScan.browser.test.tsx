@@ -707,6 +707,36 @@ describe("Scan label", () => {
     });
   });
 
+  test("a photo of a long panel says how many ingredients it read, and is saved only with the name it is given", async () => {
+    const device = await open();
+    await userEvent.click(scanButton());
+    await expect.poll(() => capture.running).toBe(true);
+    const rows = [
+      "Zinc 11 mg",
+      "Iron 18 mg",
+      "Biotin 30 mcg",
+      "Copper 2 mg",
+      "Iodine 150 mcg",
+      "Selenium 55 mcg",
+    ];
+    await choosePhoto("Supplement Facts", ...rows);
+    await userEvent.click(await found(() => page.getByRole("button", { name: "Done" }).query()));
+    const ask = await found(() => document.querySelector<HTMLElement>('[data-scan-ask="name"]'));
+    expect(ask.querySelector("[data-scan-strip]")?.textContent).toContain(
+      textOf(scanText)("check.noNameRead", { count: 6 }),
+    );
+    const save = () => document.querySelector<HTMLElement>("[data-scan-save]");
+    await userEvent.click(await found(save));
+    expect(document.querySelector('[data-scan-ask="name"]')).not.toBeNull();
+    await userEvent.fill(await found(() => ask.querySelector("input")), "Example Daily");
+    await userEvent.keyboard("{Enter}");
+    await waitUntil(() => !document.querySelector('[data-scan-ask="name"]'), "the name to be answered");
+    await userEvent.click(await found(save));
+    await expect.poll(async () => (await saved(device, "Example Daily")).length).toBe(1);
+    const [row] = await saved(device, "Example Daily");
+    expect((JSON.parse(String(row?.ingredients)) as { lines: unknown[] }).lines).toHaveLength(6);
+  });
+
   test("a supplement's lines and serving go on to the full form, and the next scan's take their place", async () => {
     await open();
     const table = (...rows: string[]) => ({

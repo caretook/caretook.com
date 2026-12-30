@@ -258,7 +258,12 @@ export function LabelCheck({
             : contacts(key);
       // A pharmacy the group doesn't have is nothing an Update can write.
       if (refill && key === "pharmacy" && !answers.length) return [];
-      const [printed, ...printedToo] = rowsOf(key, answers);
+      const inIt = namedLines(scanned.ingredients).length;
+      // With no name read, an empty box alone would look as if nothing was.
+      const [printed, ...printedToo] =
+        key === "name" && !scanned.name && !scanned.nameRead && inIt
+          ? [said("check.noNameRead", { count: inIt })]
+          : rowsOf(key, answers);
       return [
         {
           key,
