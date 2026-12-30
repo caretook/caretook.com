@@ -161,6 +161,18 @@ describe("the plan job's outputs", () => {
     for (const files of narrowed) expect(tiers.narrowedJobs(files), `${files}`).not.toContain("build");
   });
 
+  // A landing leaves risa.json's staticCheck to the run of staticTier (B-4713), so
+  // that tier's jobs must run every part of it, whichever job a part is moved to.
+  it("run all of the landing's static check at the static tier", () => {
+    const { jobs } = parseYaml(readFileSync(join(ROOT, ".github/workflows/ci.yml"), "utf8"));
+    const { staticCheck } = JSON.parse(readFileSync(join(ROOT, "risa.json"), "utf8")).commands;
+    const { STATIC_TIER } = tierData();
+    expect(STATIC_TIER).toBe("static");
+    const { jobs: names } = tiers.jobsFor(STATIC_TIER);
+    const runs = names.flatMap((name) => jobs[name].steps.map((/** @type {{ run?: string }} */ s) => s.run));
+    expect(runs).toEqual(expect.arrayContaining(staticCheck.split(" && ")));
+  });
+
   // The plan, the workflow's jobs and the verdict's needs name the same shards, each
   // with its place in the same count, so a shard left out anywhere fails here.
   it.each([
