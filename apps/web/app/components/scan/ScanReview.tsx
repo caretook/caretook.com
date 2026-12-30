@@ -751,8 +751,10 @@ export function ScanReview<Key extends string>({
       : one
         ? latest.current.map((row) => ({ ...row, order: inTurn(row) }))
         : latest.current.map((row) => {
-            const typed = row.unsure.flatMap((key) => {
-              const text = rowTyped[`${row.id}-${key}`];
+            // A name not there is asked for with nothing in doubt.
+            const open = canTick(row, rules) ? row.unsure : [...new Set([rules.name, ...row.unsure])];
+            const typed = open.flatMap((key) => {
+              const text = typedNow.current[`${row.id}-${key}`];
               return text ? [[key, text]] : [];
             });
             return {
@@ -1657,6 +1659,11 @@ export function ScanReview<Key extends string>({
       ),
     ),
   );
+  /** The same at once, for what hands the rows over in the act that just took a box's words. */
+  const typedNow = useRef(rowTyped);
+  useLayoutEffect(() => {
+    typedNow.current = rowTyped;
+  }, [rowTyped]);
   /** How often each row was answered: a question still open after its answer is asked afresh, its box closed. */
   const [tries, setTries] = useState<Readonly<Record<number, number>>>({});
   /**
