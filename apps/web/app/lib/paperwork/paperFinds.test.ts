@@ -145,6 +145,15 @@ describe("the periods of a stay", () => {
         byField: true,
       });
     }
+    // Read on that very day, as papers mostly are: they are home from now, not from a day still to come.
+    const noon = new Date("2026-12-18T18:00:00Z");
+    for (const from of ["2026-12-18", "2026-12-18T08:00"])
+      expect(periodsOf({ ...day, from }, EMPTY_GROUP, noon)).toMatchObject([
+        { type: "hospital" },
+        { type: "home", startedAt: noon.toISOString(), dateOnly: false },
+      ]);
+    // Begun later than now it is still to come, and has no end yet.
+    expect(periodsOf({ ...day, from: "2026-12-18T15:40" }, EMPTY_GROUP, noon)).toHaveLength(1);
     // With the hour it is as any other, and asks nothing.
     const told = { ...day, from: "2026-12-18T08:00", to: "2026-12-18T21:15" };
     expect(periodsOf(told)[1]).toMatchObject({ startedAt: "2026-12-19T03:15:00.000Z", dateOnly: false });

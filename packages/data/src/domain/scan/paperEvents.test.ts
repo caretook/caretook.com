@@ -130,6 +130,10 @@ describe("what a paper leaves unticked", () => {
       { part: "todo", name: "Eye exam in 3 months" },
       expect.objectContaining({ part: "visit", when: "2027-01-06T14:00", doubt: "unsure" }),
     ]);
+    expect(next(`☑ ${ADA}`, "☐ Dr. Ola Fenn", "14 Sample Street", "01/06/2027 at 2:00 PM")[1]).toMatchObject({
+      when: "2027-01-06T14:00",
+      doubt: "unsure",
+    });
     // Ticked itself, it is its own.
     expect(next("☐ See Cardiology in 2 weeks", "☑ Call Dr. Ada Sample to schedule")).toEqual([
       { part: "todo", name: "Call Dr. Ada Sample to schedule" },

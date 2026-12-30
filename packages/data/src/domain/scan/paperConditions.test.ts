@@ -92,11 +92,13 @@ describe("a paper's conditions", () => {
         "Type 2 diabetes - no complications",
         "Hypertension, no change",
         "High cholesterol; no diabetes",
+        "Asthma - no recent exacerbations",
       ),
     ).toEqual([
       "Type 2 diabetes - no complications",
       "Hypertension, no change",
       "High cholesterol; no diabetes",
+      "Asthma - no recent exacerbations",
     ]);
   });
 

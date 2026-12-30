@@ -188,7 +188,8 @@ const beforeStay = (from: Date, { periods }: PaperGroup): Period => {
 /**
  * The care periods a stay's row makes: the stay, and where they went back to at its end. No second one where the paper
  * prints no end, the end is still to come, or the group has what came next. An end later today is that day, no hour. One
- * on the day it began with no hour after it did is the day after, so it is never still going on.
+ * on the day it began with no hour after it did is the day after, or this moment while that day lasts: the paper says it
+ * is over.
  */
 export function stayPeriods(
   values: CheckValues,
@@ -213,9 +214,10 @@ export function stayPeriods(
   };
   if (!to || goesOn(values, group, timeZone)) return [stay];
   const sameDay = endsAsItBegan(values, timeZone);
-  const hour = !sameDay && !!timeOf(to) && instantOf(to, timeZone) <= now;
-  const lastDay = sameDay ? dayAfter(dayOf(to)) : dayOf(to);
-  const ends = hour ? instantOf(to, timeZone) : zonedInstant(lastDay, "00:00", timeZone);
+  const dayEnds = zonedInstant(sameDay ? dayAfter(dayOf(to)) : dayOf(to), "00:00", timeZone);
+  const stillToday = sameDay && dayEnds > now;
+  const hour = stillToday || (!sameDay && !!timeOf(to) && instantOf(to, timeZone) <= now);
+  const ends = stillToday ? now : hour ? instantOf(to, timeZone) : dayEnds;
   if (ends > now || ends <= starts) return [stay];
   const back = beforeStay(starts, group);
   const live = contacts.some(({ id, deletedAt }) => id === back.placeProviderId && !deletedAt);

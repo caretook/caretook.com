@@ -338,7 +338,8 @@ function nextRows(parts: readonly PaperPart[], stay: PaperStay, foreign: PaperDa
         }
         over = RETURN_IF.test(sentence) || MEDICINE.test(sentence) ? null : sentence;
         if (over) last = null;
-        if (over && box === null) empty = false;
+        // A line of its own under an unticked name may be its address, or something else's name.
+        if (over && box === null && empty) empty = "maybe";
       }
     }
   }
