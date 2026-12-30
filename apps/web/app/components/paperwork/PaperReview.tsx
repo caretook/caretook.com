@@ -664,7 +664,7 @@ export function PaperReview({
     [added && t("paper.onlyAdded", { count: added }), updated && t("paper.onlyUpdated", { count: updated })]
       .filter(Boolean)
       .join(", ");
-  const write: Save = async (rows, left, all) => {
+  const write: Save = async (rows, left, all, _day, unsaid) => {
     // What is being read may add rows nobody has seen yet.
     if (reading) return { failed: t("paper.stillReading") };
     if (unfinishedDay(aboutRef.current) || noDay.current) return { failed: t("review.pickDay") };
@@ -759,7 +759,7 @@ export function PaperReview({
     const action = recordAction({
       groupId,
       quiet: !!shown,
-      label: left ? `${label} · ${t("labs.notAdded", { count: left })}` : label,
+      label: [label, left && t("labs.notAdded", { count: left }), unsaid].filter(Boolean).join(" · "),
       toastData: { "data-paper-saved": result.entry ?? "" },
       undo: async () => {
         const undone = await undoPaper(db, groupId, result);
@@ -1030,6 +1030,10 @@ export function PaperReview({
               }
             : null,
         note,
+        acting: (row, rows) => {
+          const act = actOf(row, rows)?.act;
+          return act === "stop" || act === "change" ? act : null;
+        },
         tickSays: (row, rows) => {
           const act = actOf(row, rows)?.act;
           return act === "stop" ? t("paper.tickStop") : act === "change" ? t("paper.tickChange") : null;

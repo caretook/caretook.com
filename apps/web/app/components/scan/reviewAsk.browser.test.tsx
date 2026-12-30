@@ -21,7 +21,8 @@ const row = (name: string, more: Partial<ScanRow<Key>> = {}): ScanRow<Key> => ({
 });
 const ASK = { doubt: "page", why: { kind: "ask", lines: LINES } } as const;
 const said = () => document.querySelector<HTMLElement>("[data-scan-list-ask]")?.dataset.scanListAsk;
-const toCheck = () => parseInt(document.querySelector("[data-scan-to=to-check]")?.textContent ?? "0");
+const toCheck = () =>
+  parseInt(document.querySelector("[data-scan-need-look], [data-scan-leads]")?.textContent ?? "0");
 const RULES: ReviewRules<Key> = { name: "name", isHere: () => false, same: ({ name }) => name ?? "" };
 /** Each row's tick, by the row's name: the review shows what is ticked first, so their order on screen moves. */
 const ticks = () =>
@@ -67,7 +68,8 @@ test("the lines are shown word for word and a No ticks the rows that waited on t
   const block = await found(() => document.querySelector<HTMLElement>("[data-scan-list-ask]"));
   expect([...block.querySelectorAll("li")].map((line) => line.textContent)).toEqual(LINES);
   expect(said()).toBe("asked");
-  expect(ticks()).toEqual(["unticked", "unticked", "unticked"]);
+  // What it holds waits behind it.
+  expect(ticks()).toEqual([]);
   // Neither chip is chosen for the person.
   expect(document.querySelectorAll("[data-scan-list-answer][aria-pressed=true]")).toHaveLength(0);
   const open1 = toCheck();
@@ -79,10 +81,12 @@ test("the lines are shown word for word and a No ticks the rows that waited on t
   // The question is counted no more at the foot.
   expect(toCheck()).toBe(open1 - 1);
   // The lines stay in sight.
-  expect([...block.querySelectorAll("li")].map((line) => line.textContent)).toEqual(LINES);
+  expect([...document.querySelectorAll("[data-scan-list-ask] li")].map((line) => line.textContent)).toEqual(
+    LINES,
+  );
 
   await tap('data-scan-list-answer="no"');
-  await expect.poll(ticks).toEqual(["unticked", "unticked", "unticked"]);
+  await expect.poll(ticks).toEqual(["unticked"]);
   expect(said()).toBe("asked");
 
   await tap('data-scan-list-answer="no"');
@@ -93,23 +97,23 @@ test("the lines are shown word for word and a No ticks the rows that waited on t
     .toEqual(["Alpha", "Charlie"]);
 });
 
-test("the question is the first to check, over the rows it holds, and a No moves none of them", async () => {
+test("the question is the first to check, and what it held stands under its answer", async () => {
   await open([
     row("Alpha", ASK),
     row("Bravo", { doubt: "unsure", why: { kind: "ask", lines: LINES } }),
     row("Charlie", ASK),
   ]);
-  const part = await found(() => document.querySelector<HTMLElement>("[data-scan-part='to-check']"));
-  const stand = () =>
-    [...part.querySelectorAll<HTMLElement>("[data-scan-list-ask], [data-scan-line]")].map(
-      (one) => one.dataset.scanLine ?? "asks",
-    );
-  const before = stand();
-  expect(before[0]).toBe("asks");
-  expect(before.slice(1).sort()).toEqual(["0", "1", "2"]);
+  const stand = (part: string) =>
+    [
+      ...document.querySelectorAll<HTMLElement>(
+        `[data-scan-part=${part}] :is([data-scan-list-ask], [data-scan-line])`,
+      ),
+    ].map((one) => one.dataset.scanLine ?? "asks");
+  await expect.poll(() => stand("to-check")).toEqual(["asks"]);
+  expect(stand("checked")).toEqual([]);
   await tap('data-scan-list-answer="no"');
-  await expect.poll(ticks).toEqual(["ticked", "unticked", "ticked"]);
-  expect(stand()).toEqual(before);
+  await expect.poll(() => stand("checked")).toEqual(["asks", "0", "2"]);
+  expect(stand("to-check")).toEqual(["1"]);
 });
 
 test("one by one ticks nothing, and a tick given by hand stays through a change of mind", async () => {
@@ -117,17 +121,17 @@ test("one by one ticks nothing, and a tick given by hand stays through a change 
   await found(() => document.querySelector<HTMLElement>("[data-scan-list-ask]"));
   await tap('data-scan-list-answer="one"');
   await expect.poll(said).toBe("one");
-  expect(ticks()).toEqual(["unticked", "unticked"]);
+  expect(ticks()).toEqual(["unticked"]);
   // Each row its page holds is a look of its own now, as on any held page.
   expect(toCheck()).toBe(2);
 
-  await userEvent.click(page.getByRole("checkbox", { name: /^Add Bravo/ }));
-  await expect.poll(ticks).toEqual(["unticked", "ticked"]);
+  await tap("data-scan-now] [data-scan-yes");
+  await expect.poll(ticks).toEqual(["ticked", "unticked"]);
   await tap('data-scan-list-answer="no"');
   await expect.poll(ticks).toEqual(["ticked", "ticked"]);
   // Taking the No back unticks what it ticked, never the person's own.
   await tap('data-scan-list-answer="no"');
-  await expect.poll(ticks).toEqual(["unticked", "ticked"]);
+  await expect.poll(ticks).toEqual(["ticked", "unticked"]);
 });
 
 test("where the app sees a stop or a change itself nothing is asked: the line is marked and the rows wait", async () => {
@@ -138,7 +142,7 @@ test("where the app sees a stop or a change itself nothing is asked: the line is
   expect(document.querySelectorAll("[data-scan-list-answer]")).toHaveLength(0);
   // The same lines are not said twice in the old block.
   expect(document.querySelectorAll("[data-scan-held]")).toHaveLength(0);
-  expect(ticks()).toEqual(["unticked", "unticked"]);
+  expect(ticks()).toEqual(["unticked"]);
 });
 
 test("at a phone's width, in Spanish, the chips stand in the page and take a finger", async () => {

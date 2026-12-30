@@ -103,10 +103,12 @@ const addNote = async (at = 0, name = "Add note") => {
   await check(at);
   await userEvent.click(page.getByRole("button", { name, exact: true }));
 };
-/** "Read as" is in the step's head, where every check has it. */
+/** "Read as" is in a note's step, and the last line of every check. */
 const readAs = async (kind: string, at = 0) => {
   await check(at);
-  await userEvent.click(page.elementLocator(await found(step)).getByRole("button", { name: /^Read as/ }));
+  await userEvent.click(
+    page.elementLocator(await found(step)).getByRole("button", { name: /^Read (as|it another way)/ }),
+  );
   const item = await found(() => page.getByRole("menuitemradio", { name: kind, exact: true }).query());
   await userEvent.click(item);
 };
@@ -216,8 +218,7 @@ describe("Jot's lines", () => {
     const offer = await found(() => document.querySelector<HTMLElement>("[data-quick-offer]"));
     await userEvent.click(page.elementLocator(offer));
     await found(review);
-    // Asked about one by one, or a line of what the group has.
-    await expect.poll(() => document.querySelectorAll("[data-scan-check], [data-scan-row]").length).toBe(3);
+    await expect.poll(() => document.querySelector("[data-scan-leads]")?.textContent).toBe("2 to check");
     expect(
       document.querySelectorAll<HTMLInputElement>('[data-scan-row] input[type="checkbox"]:checked'),
     ).toHaveLength(0);
@@ -226,7 +227,7 @@ describe("Jot's lines", () => {
     await expect.poll(lines).toEqual(["medicationList", "note"]);
     // Asked for as medicines, it offers no other way to read it.
     const listCheck = page.elementLocator(await found(review));
-    expect(listCheck.getByRole("button", { name: /^Read as/ }).elements()).toHaveLength(0);
+    expect(listCheck.getByRole("button", { name: /^Read (as|it another way)/ }).elements()).toHaveLength(0);
     await userEvent.click(inReview("Cancel"));
     await expect.poll(lines).toEqual(["note"]);
     await check();

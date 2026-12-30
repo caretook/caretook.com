@@ -1328,11 +1328,23 @@ const reviewRows = () =>
     row.getAttribute("data-scan-row"),
     ...[...row.querySelectorAll("[data-scan-badge]")].map((badge) => badge.getAttribute("data-scan-badge")),
   ]);
-/** The check's last section, opened as its count at the title does. */
+/** The check's other lines, closed until a tap. */
 const openOthers = async () =>
   userEvent.click(
-    page.elementLocator(await found(() => document.querySelector<HTMLElement>("[data-scan-to=others]"))),
+    page.elementLocator(
+      await found(() => document.querySelector<HTMLElement>("[data-scan-part=others] summary")),
+    ),
   );
+/** The yes to what the card asks about, once it is this one. */
+const yesTo = async (name: string) => {
+  const card = await found(() => {
+    const now = document.querySelector<HTMLElement>("[data-scan-now]");
+    return now?.textContent.includes(name) ? now : null;
+  });
+  await userEvent.click(
+    page.elementLocator(await found(() => card.querySelector<HTMLElement>("[data-scan-yes]"))),
+  );
+};
 const live = (device: Awaited<ReturnType<typeof open>>) =>
   device.query<{ name: string; status: string }>(
     "SELECT name, status FROM medication WHERE deleted_at IS NULL AND name IN ('Aspirin', 'Warfarin') ORDER BY name",
@@ -1398,7 +1410,13 @@ describe("a whole list", () => {
   /** Rows with their schedule read: the store's own spacing of it says nothing. */
   const read = <Row extends { schedule: string }>(rows: Row[]) =>
     rows.map((row) => ({ ...row, schedule: JSON.parse(row.schedule) as unknown }));
-  const updateRows = () => [...document.querySelectorAll('[data-scan-part="updates"] [data-scan-row]')];
+  /** The row that would change what the group has, on its card or, said yes to, in Checked. */
+  const updateRows = () =>
+    [
+      ...document.querySelectorAll(
+        "[data-scan-now] [data-scan-row], [data-scan-part=checked] [data-scan-row]",
+      ),
+    ].filter((row) => row.querySelector("[data-scan-change]"));
   /** The line under a new row's directions, by the row's name. */
   const underDirections = (name: string) =>
     [...document.querySelectorAll("[data-scan-review] [data-scan-row]")]
@@ -1437,7 +1455,7 @@ describe("a whole list", () => {
       ["Aspirin", "81 mg", "Take 1 tablet by mouth daily"],
     );
     await pickPhoto();
-    // A part of its own, unticked: its strength, its directions, and the dose times that follow from them.
+    // On the card, unticked: its strength, its directions, and the dose times that follow from them.
     await expect
       .poll(() => updateRows().map((row) => row.getAttribute("data-scan-row")))
       .toEqual(["unticked"]);
@@ -1446,7 +1464,7 @@ describe("a whole list", () => {
 
     // Left unticked, it changes nothing: only the other row is added.
     await expect.element(page.getByRole("button", { name: /^Add 1 / })).toBeVisible();
-    await userEvent.click(page.getByRole("checkbox", { name: /^Update Lisinopril/ }));
+    await yesTo("Lisinopril");
     // Its directions said right after, with the other row's: the tick given before stays.
     await userEvent.click(await sayAll());
     await expect.element(page.getByRole("checkbox", { name: /^Update Lisinopril/ })).toBeChecked();
@@ -1494,7 +1512,8 @@ describe("a whole list", () => {
     expect(fold.querySelector('input[type="checkbox"]')).toBeNull();
     expect(fold.querySelector('[data-scan-as="new"]')).not.toBeNull();
 
-    await userEvent.click(page.getByRole("checkbox", { name: /^Update Metformin/ }));
+    // With nothing else to change, the yes to its directions is the yes to it.
+    await userEvent.click(await directionsAnswer("Metformin", "yes"));
     await userEvent.click(page.getByRole("button", { name: "Update 1" }));
     await expect
       .poll(async () => (await metformin()).map((one) => one.directions))
@@ -1513,13 +1532,16 @@ describe("a whole list", () => {
       ["Aspirin", "81 mg", "Take 1 tablet by mouth daily"],
     );
     await pickPhoto();
+    await userEvent.click(await directionsAnswer("Aspirin", "yes"));
     await expect.poll(() => changesOf(updateRows()[0])).toEqual(["strength"]);
     await userEvent.click(page.getByRole("button", { name: "Add as a new one" }));
-    await expect.element(page.getByRole("checkbox", { name: /^Add Lisinopril/ })).toBeChecked();
+    await expect.poll(() => lineOf("Lisinopril")?.getAttribute("data-scan-row")).toBe("ticked");
     // Back: it stands as an update again, unticked, for its lines are only now in view. Then a second medicine.
     await userEvent.click(page.getByRole("button", { name: "Update the one you have" }));
-    await expect.element(page.getByRole("checkbox", { name: /^Update Lisinopril/ })).not.toBeChecked();
-    await userEvent.click(page.getByRole("checkbox", { name: /^Update Lisinopril/ }));
+    await expect
+      .poll(() => document.querySelector("[data-scan-act=change]")?.textContent)
+      .toContain("Lisinopril");
+    await yesTo("Lisinopril");
     await expect.element(page.getByRole("button", { name: "Add 1, update 1" })).toBeVisible();
     await userEvent.click(page.getByRole("button", { name: "Add as a new one" }));
     await userEvent.click(page.getByRole("button", { name: /^Add 2 / }));
@@ -1542,10 +1564,10 @@ describe("a whole list", () => {
     // The review stays open past the minute it was read in: what it said is still what is saved.
     vi.setSystemTime(Date.now() + 3 * 60_000);
     onTestFinished(() => void vi.useRealTimers());
-    await userEvent.click(page.getByRole("checkbox", { name: /^Update Lisinopril/ }));
+    await yesTo("Lisinopril");
     const aspirin = page.getByRole("checkbox", { name: /^Add Aspirin/ });
     if (!(aspirin.element() as HTMLInputElement).checked) await userEvent.click(aspirin);
-    await userEvent.click(await directionsAnswer("Aspirin", "yes"));
+    await userEvent.click(await sayAll());
     await userEvent.click(page.getByRole("button", { name: "Add 1, update 1" }));
     const starts = async (name: string) =>
       (await saved(device, name))
@@ -1638,13 +1660,11 @@ describe("a whole list", () => {
     await expect.poll(() => reviewRows().map(([tick]) => tick)).toEqual(["ticked", "ticked", "ticked"]);
     // The marked one is to check; the two to say at once stand under their rows, outside the count.
     expect(document.querySelector("[data-scan-need-look]")?.textContent).toMatch(/^1 /);
-    expect(document.querySelector("[data-scan-apart-left]")?.getAttribute("data-scan-apart-left")).toBe("3");
     await userEvent.click(await sayAll());
     // Said once for both, beside its Undo: no row says it again.
     await expect.poll(async () => (await sayAll()).dataset.scanSayAll).toBe("off");
     expect(document.querySelector("[data-scan-said-right]")).toBeNull();
     expect(lineOf("Warfarin")?.querySelector("[data-scan-ask]")).not.toBeNull();
-    expect(document.querySelector("[data-scan-apart-left]")?.getAttribute("data-scan-apart-left")).toBe("1");
 
     await userEvent.click(page.getByRole("button", { name: /^Add 3 / }));
     await expect
@@ -1655,6 +1675,8 @@ describe("a whole list", () => {
     ]);
     expect(await storedAs(device, "Warfarin")).toEqual([["5 mg", null, "unknown"]]);
     const toast = await found(() => document.querySelector<HTMLElement>("[data-medications-scanned]"));
+    // What went in without its directions is said once it is in.
+    expect(toast.textContent).toContain("1 without directions");
     await userEvent.click(page.elementLocator(toast).getByRole("button", { name: "Undo" }));
     await expect.poll(() => live(device)).toEqual([]);
   });
@@ -1700,9 +1722,7 @@ describe("a whole list", () => {
       { text: "Aspirin 81 mg tablet\t81 mg\tTake 1 tablet by mouth daily\tActive" },
     ];
     await pickPhoto();
-    await userEvent.click(
-      await found(() => page.getByRole("checkbox", { name: /^Update Lisinopril/ }).query()),
-    );
+    await yesTo("Lisinopril");
     await userEvent.click(page.getByRole("button", { name: "Add 1, update 1" }));
     await expect.poll(async () => (await lisinoprils(device)).map((one) => one.strength)).toEqual(["20 mg"]);
     const [now] = read(await lisinoprils(device));
@@ -1719,7 +1739,7 @@ describe("a whole list", () => {
     await pickPhoto();
     await expect.poll(() => changesOf(updateRows()[0])).toEqual(["directions", "schedule"]);
     const tick = page.getByRole("checkbox", { name: /^Update Lisinopril/ });
-    await userEvent.click(tick);
+    await yesTo("Lisinopril");
     await expect.element(tick).toBeChecked();
     expect(updateRows()[0]?.querySelector("[data-scan-said-right]")).not.toBeNull();
     await userEvent.click(page.getByRole("button", { name: "Add 1, update 1" }));
@@ -1757,14 +1777,16 @@ describe("a whole list", () => {
     );
     await pickPhoto();
     const tick = page.getByRole("checkbox", { name: /^Update Lisinopril/ });
-    await expect.element(tick).not.toBeChecked();
-    // Only the row to add would be saved with none: the medicine the group has keeps its own.
-    expect(document.querySelector("[data-scan-apart-left]")?.textContent).toBe("1 will have no directions");
+    await expect
+      .poll(() => updateRows().map((row) => row.getAttribute("data-scan-row")))
+      .toEqual(["unticked"]);
     await userEvent.click(await sayAll());
     await expect.element(tick).toBeChecked();
     await expect.element(page.getByRole("button", { name: "Add 1, update 1" })).toBeVisible();
     await userEvent.click(await sayAll());
-    await expect.element(tick).not.toBeChecked();
+    await expect
+      .poll(() => updateRows().map((row) => row.getAttribute("data-scan-row")))
+      .toEqual(["unticked"]);
   });
 
   test("a name on no list never ticks by itself: it is asked, over its line, with a way to leave it out", async () => {
@@ -1777,7 +1799,7 @@ describe("a whole list", () => {
       box,
     );
     const ask = await found(() =>
-      document.querySelector<HTMLElement>('[data-scan-part="check"] [data-scan-ask$="-name"]'),
+      document.querySelector<HTMLElement>('[data-scan-part="to-check"] [data-scan-ask$="-name"]'),
     );
     expect(ask.textContent).toContain("Zorbexatine 10 mg");
     expect(ask.querySelector("[data-scan-leave-out]")).not.toBeNull();
@@ -1819,7 +1841,9 @@ describe("a whole list", () => {
     await expect.poll(() => reviewRows().length).toBe(3);
     const readAs = async (kind: string) => {
       const review = await found(() => document.querySelector<HTMLElement>("[data-scan-review]"));
-      await userEvent.click(page.elementLocator(review).getByRole("button", { name: /^Read as/ }));
+      await userEvent.click(
+        page.elementLocator(review).getByRole("button", { name: /^Read (as|it another way)/ }),
+      );
       await userEvent.click(
         await found(() => page.getByRole("menuitemradio", { name: kind, exact: true }).query()),
       );
@@ -1849,7 +1873,9 @@ describe("a whole list", () => {
     await userEvent.click(page.getByRole("checkbox", { name: /^Add Warfarin 5 mg/ }));
     await expect.poll(() => reviewRows()[2]?.[0]).toBe("ticked");
     const review = () => found(() => document.querySelector<HTMLElement>("[data-scan-review]"));
-    await userEvent.click(page.elementLocator(await review()).getByRole("button", { name: /^Read as/ }));
+    await userEvent.click(
+      page.elementLocator(await review()).getByRole("button", { name: /^Read (as|it another way)/ }),
+    );
     await userEvent.click(
       await found(() => page.getByRole("menuitemradio", { name: "Medicine label", exact: true }).query()),
     );
@@ -1870,7 +1896,9 @@ describe("a whole list", () => {
       await found(() => page.getByRole("checkbox", { name: /^Add Aspirin 81 mg/ }).query()),
     );
     const review = () => found(() => document.querySelector<HTMLElement>("[data-scan-review]"));
-    await userEvent.click(page.elementLocator(await review()).getByRole("button", { name: /^Read as/ }));
+    await userEvent.click(
+      page.elementLocator(await review()).getByRole("button", { name: /^Read (as|it another way)/ }),
+    );
     await userEvent.click(
       await found(() => page.getByRole("menuitemradio", { name: "Medicine label", exact: true }).query()),
     );

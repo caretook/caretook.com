@@ -2,7 +2,7 @@ import type { LabResult } from "@caretook/data/schema";
 import type * as LabHistory from "~/lib/timeline/labHistory.sync";
 import type { Device } from "../../../../../test/device";
 
-import { common } from "@caretook/data/i18n";
+import { common, scan } from "@caretook/data/i18n";
 import { LAB_PAGES } from "@caretook/data/scan-lab-pages";
 import { photographed } from "@caretook/data/scan-pages";
 import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from "vitest";
@@ -231,14 +231,14 @@ describe("Scan report, on the website", () => {
     "Collected: 03/04/2026\nUrinalysis\nTest\tResult\tUnits\tReference Range\nSpecific Gravity\t1.015\t\t1.005 - 1.030\nGlucose\t12\tmg/dL\t0 - 15\nProtein\t8\tmg/dL\t0 - 14\n" +
     "Metabolic Panel\nTest\tResult\tUnits\tReference Range\nGlucose\t88\tmg/dL\t0 - 99\nSodium\t139\tmmol/L\t135 - 145\nALT\t22\tU/L\t7 - 40";
   const overs = () => [...document.querySelectorAll<HTMLElement>("[data-scan-over]")];
-  /** A tap on an answer of a group's question, or of a row's own. */
-  const say = async (group: number, answer: string, row?: string) => {
-    const at = await found(() =>
-      [...(overs()[group]?.querySelectorAll<HTMLElement>("[data-scan-ask]") ?? [])].find((one) =>
-        row ? one.textContent?.includes(row) : one.dataset.scanAsk?.startsWith("over-"),
-      ),
+  /** The one question that asks. */
+  const card = () => found(() => document.querySelector<HTMLElement>("[data-scan-now]"));
+  /** A tap on an answer: of the card, once it asks about `of`, or of a group's own question. */
+  const say = async (answer: string, of: string | RegExp = "", at?: () => HTMLElement | undefined) => {
+    await expect.poll(async () => (await (at ? found(at) : card())).textContent).toMatch(of);
+    await userEvent.click(
+      page.elementLocator(await (at ? found(at) : card())).getByRole("button", { name: answer, exact: true }),
     );
-    await userEvent.click(page.elementLocator(at).getByRole("button", { name: answer, exact: true }));
   };
   const savedNames = async (device: Device) =>
     (await reports(device))[0]?.results?.map(({ name, value }) => `${name} ${value}`);
@@ -247,25 +247,25 @@ describe("Scan report, on the website", () => {
     const device = await renderWithDevice({ route: ROUTE, url: NEW, role: "caretaker", fixtures: [] });
     await userEvent.click(scanButton());
     await paste(BOTH);
-    await expect.poll(() => overs().length).toBe(2);
+    await expect.poll(() => overs().length).toBe(1);
     // The rest is read clearly; each group counts once.
     expect(primary()).toMatch(/2/);
-    expect(overs().map((one) => one.querySelector("[data-scan-answer]")?.textContent)).toEqual([
-      "Urine",
-      "Blood",
-    ]);
-    await say(0, "Urine");
-    await expect.poll(() => overs()[0]?.textContent).toContain("Glucose, Urine");
-    await say(1, "Urine");
-    await expect.poll(() => overs()[1]?.textContent).toContain("Sodium, Urine");
-    // A tap on the answer asks again, and the other one puts the printed names back.
+    expect((await card()).querySelector("[data-scan-answer]")?.textContent).toBe("Urine");
+    await say("Urine", "Protein");
+    await expect.poll(async () => (await card()).textContent).toContain("Sodium");
+    expect((await card()).querySelector("[data-scan-answer]")?.textContent).toBe("Blood");
+    expect(overs()[1]?.textContent).toContain("Glucose, Urine");
+    await say("Urine", "Sodium");
+    const blood = () => overs().find((one) => one.textContent.includes("Sodium"));
+    await expect.poll(() => blood()?.textContent).toContain("Sodium, Urine");
+    // "Change" asks again, and the other answer puts the printed names back.
     await userEvent.click(
       page.elementLocator(
-        await found(() => overs()[1]?.querySelector<HTMLElement>("[data-scan-answered] button")),
+        await found(() => blood()?.querySelector<HTMLElement>("[data-scan-answered] button")),
       ),
     );
-    await say(1, "Blood");
-    await expect.poll(() => overs()[1]?.textContent).not.toContain("Sodium, Urine");
+    await say("Blood", "Sodium", blood);
+    await expect.poll(() => blood()?.textContent).not.toContain("Sodium, Urine");
     await userEvent.click(save(6));
     await expect
       .poll(() => savedNames(device))
@@ -279,18 +279,17 @@ describe("Scan report, on the website", () => {
     const device = await renderWithDevice({ route: ROUTE, url: NEW, role: "caretaker", fixtures: [] });
     await userEvent.click(scanButton());
     await paste(BOTH);
-    await expect.poll(() => overs().length).toBe(2);
-    await say(0, "Other");
-    await say(0, "Urine", "Glucose");
-    await say(0, "Other", "Protein");
-    const box = await found(() => overs()[0]?.querySelector<HTMLInputElement>("[data-scan-other-box]"));
-    await userEvent.fill(box, "Zorb Protein");
-    await userEvent.click(
-      page.elementLocator(await found(() => overs()[0])).getByRole("button", { name: "Use this" }),
+    await say("Other", "Protein");
+    await say("Urine", /^(?!.*Protein).*Glucose/s);
+    await say("Other", /^(?!.*Glucose).*Protein/s);
+    const box = await found(() =>
+      document.querySelector<HTMLInputElement>("[data-scan-now] [data-scan-other-box]"),
     );
+    await userEvent.fill(box, "Zorb Protein");
+    await say("Use this");
     // A name typed is an answer of its own: the row is no more of the group.
-    await expect.poll(() => overs()[0]?.textContent).not.toContain("Protein");
-    expect(document.querySelector("[data-scan-review]")?.textContent).toContain("Zorb Protein");
+    await expect.poll(async () => (await card()).textContent).toContain("Sodium");
+    expect(document.querySelector("[data-scan-part=checked]")?.textContent).toContain("Zorb Protein");
     await userEvent.click(save(4));
     await expect
       .poll(() => savedNames(device))
@@ -310,7 +309,7 @@ describe("Scan report, on the website", () => {
     expect(document.querySelector("[data-scan-lead]")?.textContent).toContain("2 dates");
     const asks = () =>
       [...document.querySelectorAll<HTMLElement>("[data-scan-ask]")].map((one) => one.dataset.scanAsk);
-    expect(asks()).toEqual(["day-2026-03-04", "day-2026-02-01"]);
+    expect(asks()).toEqual(["day-2026-03-04"]);
     expect(document.querySelector('[data-scan-badge="check"]')).toBeNull();
     for (const day of ["2026-03-04", "2026-02-01"])
       await userEvent.click(
@@ -416,8 +415,7 @@ describe("Scan report, on the website", () => {
     expect(document.querySelector("[data-scan-day]")).toBeNull();
     // The person's tick says it is this entry's; the dated page is a report of its own day, and no date moves.
     const [before] = await reports(device);
-    const undated = await found(() => rows()[1]);
-    await userEvent.click(page.elementLocator(undated).getByRole("checkbox"));
+    await userEvent.click(page.getByRole("button", { name: scan.text.review.addYes }));
     await userEvent.click(save(2));
     await expect
       .poll(async () =>
@@ -544,9 +542,10 @@ describe("Scan report, on the website", () => {
     const picks = (day: string) => [
       ...document.querySelectorAll<HTMLElement>(`[data-scan-pick-group="${day}"]`),
     ];
-    await expect.poll(() => picks("2026-04-03").length).toBe(2);
+    await expect.poll(() => picks("2026-04-03").length).toBe(1);
     await userEvent.click(page.elementLocator(await found(() => picks("2026-04-03")[0])));
-    await userEvent.click(page.elementLocator(await found(() => picks("2026-03-04")[1])));
+    await expect.poll(() => document.querySelectorAll("[data-scan-answered-thing]").length).toBe(1);
+    await userEvent.click(page.elementLocator(await found(() => picks("2026-03-04")[0])));
     await expect.poll(ticks).toEqual(["ticked", "ticked"]);
     await userEvent.click(save(2));
     await expect.poll(async () => (await reports(device)).length).toBe(3);
@@ -572,7 +571,7 @@ describe("Scan report, on the website", () => {
     await paste("Collected: 26-01-09\nTest\tResult\tUnits\tReference Range\nSodium\t139\tmmol/L\t135 - 145");
     const pick = (day: string) => document.querySelector<HTMLElement>(`[data-scan-pick-group="${day}"]`);
     await expect.poll(() => !!pick("2009-01-26") && !!pick("2026-01-09")).toBe(true);
-    expect(ticks()).toEqual(["unticked"]);
+    expect(document.querySelector("[data-scan-now]")?.textContent).toContain("Sodium");
     await userEvent.click(page.elementLocator(await found(() => pick("2026-01-09"))));
     await expect.poll(ticks).toEqual(["ticked"]);
   });
@@ -584,7 +583,7 @@ describe("Scan report, on the website", () => {
       "Prueba\t05/01/2026\t01/05/2026\t03/02/2026\tUnidades\tValores de referencia\nSodio\t139\t140\t141\tmmol/L\t135 - 145\n" +
         "Resultados anteriores\nPotasio\n02/31/2026 4.1 mmol/L",
     );
-    await expect.poll(() => document.querySelectorAll('[data-scan-dated=""]').length).toBe(3);
+    await expect.poll(primary).toBe("3 to check");
     // The past result's own date can't be read: no day for the page is asked, which would be put on it.
     expect(document.querySelector("[data-scan-day]")).toBeNull();
     expect(document.querySelector("[data-scan-pick-day]")).toBeNull();
@@ -673,8 +672,6 @@ describe("Scan report, on the website", () => {
     await paste("Collected: 12/03/2026\nTest\tResult\tUnits\nPlatelets\t1.200\t10^3/uL\nSodium\t139\tmmol/L");
     await expect.poll(ticks).toEqual(["ticked"]);
     expect(document.querySelector("[data-scan-need-look]")?.getAttribute("data-scan-need-look")).toBe("1");
-    // Before Save it is said too.
-    expect(document.querySelector("[data-scan-left-out]")?.textContent).toMatch(/^1 /);
     await userEvent.click(save(1));
     await expect.poll(async () => (await reports(device))[0]?.results?.length).toBe(1);
     const said = await found(() => document.querySelector("[data-labs-scanned]"));
@@ -780,13 +777,13 @@ describe("a long report", () => {
     await paste(
       `Collected: 12/03/2026\nTest\tResult\tUnits\n${values.map((value, i) => `Analyte ${i + 1}\t${value}\tmg/dL`).join("\n")}`,
     );
-    const asks = () => document.querySelectorAll("[data-scan-ask]").length;
-    await expect.poll(asks).toBe(3);
+    const left = () => document.querySelector("[data-scan-need-look]")?.getAttribute("data-scan-need-look");
+    await expect.poll(left).toBe("3");
+    expect(document.querySelectorAll("[data-scan-ask]")).toHaveLength(1);
     // Those read clearly stand open, none under a fold.
     expect(rows().filter((row) => row.checkVisibility())).toHaveLength(27);
     await userEvent.click(page.getByRole("button", { name: "4,200", exact: true }));
-    await expect.poll(asks).toBe(2);
-    expect(document.querySelector("[data-scan-left-out]")?.textContent).toMatch(/^2 /);
+    await expect.poll(left).toBe("2");
     await userEvent.click(save(28));
     await expect.poll(async () => (await reports(device))[0]?.results?.length).toBe(28);
     const [report] = await reports(device);

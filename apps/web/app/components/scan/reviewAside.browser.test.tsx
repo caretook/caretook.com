@@ -67,10 +67,13 @@ test("an aside is shown once, as printed, and no row of its page is ticked until
   expect(document.querySelectorAll("[data-scan-aside]")).toHaveLength(1);
   // Word for word: each line whole, its own spaces kept.
   expect([...aside.querySelectorAll("li")].map((line) => line.textContent)).toEqual(LINES);
-  expect(ticks()).toEqual(["unticked", "unticked", "unticked", "unticked"]);
+  // The first of those to check, and the stopped one among the other lines.
+  expect(ticks()).toEqual(["unticked", "unticked"]);
 
   const asked = aside.getBoundingClientRect().height;
-  await tap("data-scan-to=others");
+  await userEvent.click(
+    await found(() => document.querySelector<HTMLElement>("[data-scan-part=others] summary")),
+  );
   await tap("data-scan-aside-none");
   // The rows with nothing else against them tick; the stopped one and the one in doubt wait as before.
   await expect.poll(ticks).toEqual(["ticked", "unticked", "ticked", "unticked"]);
@@ -130,7 +133,7 @@ test("a held line shows though every row under it has a doubt of its own, and ro
     row("Bravo", { doubt: "stopped", why: { kind: "state", lines: ["Stopped in March"] } }),
     row("Charlie", { doubt: "page", why: { kind: "order", lines: [] } }),
   ]);
-  await expect.poll(ticks).toEqual(["unticked", "unticked", "unticked"]);
+  await expect.poll(ticks).toEqual(["unticked", "unticked"]);
   const state = await found(() => document.querySelector<HTMLElement>('[data-scan-held="state"]'));
   expect([...state.querySelectorAll("li")].map((line) => line.textContent)).toEqual(["Stopped in March"]);
   // No line to show for an order nobody can prove: the block says so in words, with no tap.
@@ -148,7 +151,7 @@ test("lines that say a state, and lines nothing read, are shown over the rows wi
       why: { kind: "unread", lines: ["The little white ones", "he gave  up"] },
     }),
   ]);
-  await expect.poll(ticks).toEqual(["unticked", "unticked", "unticked"]);
+  await expect.poll(ticks).toEqual(["unticked"]);
   const held = (kind: string) =>
     found(() => document.querySelector<HTMLElement>(`[data-scan-held="${kind}"]`));
   const state = await held("state");
