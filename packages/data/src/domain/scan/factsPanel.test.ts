@@ -97,6 +97,63 @@ describe("a facts panel", () => {
   });
 });
 
+describe("a facts panel as a camera reads it", () => {
+  const rows = [at("Biotin", 10, 16), at("30 mcg", 50, 16), at("Zinc", 10, 19), at("11 mg", 50, 19)];
+  const both = ["Biotin: 30 mcg", "Zinc: 11 mg"];
+
+  it.each([
+    [["Supplement Fact"]],
+    [["Supplement Factss"]],
+    [["Snpplement Facts"]],
+    [["Supplemert Facks"]],
+    [["Supplemert Faces"]],
+    [["Supplement Pacts"]],
+    [["Supplement Focts"]],
+    [["SupplementFacts"]],
+    [["Amounl Per Serving"]],
+    [["Am0unt Per Serving"]],
+    [["Supplement Fac7s"]],
+    [["Serving Size 1 capsule", "Amount", "Per Serving"]],
+    [["Serwing Size 1 capsule"]],
+    [["Serving Size15mL", "Amount", "Per Serving"]],
+    [["Serwing Size15mL"]],
+  ])("starts at the heading %j", (heading) => {
+    expect(said(...heading.map((text, i) => at(text, 10, 10 + 2 * i)), ...rows)).toEqual(both);
+  });
+
+  it("starts at no other words near a heading's", () => {
+    for (const text of [
+      "Supplement factory",
+      "Dietary supplement",
+      "Supplement pack",
+      "Support facts",
+      // Two letters short, as one the edge of view cut: the names under it are cut too.
+      "Supplent Facts",
+      "Per Serving",
+      "4 per serving",
+      "Family size",
+    ])
+      expect(said(at(text, 10, 10), ...rows), text).toEqual([]);
+  });
+
+  it("names a supplement's row a letter off one common supplement, never a short or a doubtful one", () => {
+    const row = (text: string) => said(at("Supplement Facts", 10, 10), at(text, 10, 16));
+    expect(row("Vitamim A (as made up) 90 mcg")).toEqual(["Vitamin A: 90 mcg"]);
+    expect(row("Magnezium 90 mg")).toEqual(["Magnesium: 90 mg"]);
+    // Iron or another; vitamin B1, B2 or another.
+    expect(row("Iran 9 mg")).toEqual([":"]);
+    expect(row("Vitamin B4 9 mg")).toEqual([":"]);
+    // A drug's panel has no supplement a letter off.
+    expect(said(at("Active ingredient", 10, 10), at("Magnezium 90 mg", 10, 13))).toEqual([]);
+  });
+
+  it("gives an amount the name nearest on its left where two tables stand side by side", () => {
+    // The left table's name is nearer by height.
+    const two = [at("Biotin", 10, 16), at("30 mcg", 30, 16), at("Zinc", 50, 16.6), at("11 mg", 70, 16)];
+    expect(said(at("Supplement Facts", 10, 10), ...two)).toEqual(both);
+  });
+});
+
 const SPEC: TurnSpec<"name" | "strength"> = {
   vital: ["name", "strength"],
   links: [],
