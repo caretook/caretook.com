@@ -457,8 +457,10 @@ function readsPanels(
   target: ScanTarget<ScannedField, ScannedMedication>,
   spec: NonNullable<ScanTarget<ScannedField>["turn"]>,
 ): Pick<ScanTarget<ScannedField, ScannedMedication>, "read" | "toDraft"> {
+  // No prescriber or pharmacy, its heading in view or not: a box may name its distributor's.
+  const boxes = { ...spec, links: [] };
   const panelIn = (text: ScanText, read: Reading<ScannedField>) =>
-    text.seen ? stillReading(spec, spec.look(text, read)) : null;
+    text.seen ? stillReading(boxes, spec.look(text, read)) : null;
   return {
     read(text) {
       const read = target.read(text);
@@ -471,7 +473,7 @@ function readsPanels(
         keys.filter((key) => !spec.vital.includes(key) && values[key] !== undefined);
       return {
         values,
-        unsure: read.unsure.filter((key) => !spec.vital.includes(key)),
+        unsure: read.unsure.filter((key) => !spec.vital.includes(key) && !spec.links.includes(key)),
         doubt: [...spec.vital.filter((key) => values[key] !== undefined), ...others(read.doubt)],
         cut: others(read.cut),
         guessed: others(read.guessed),

@@ -11,7 +11,7 @@ const target = medicationTarget({
   nearName: (text) => nearDrug(text, LISTED),
   passes: [],
   now: () => new Date("2026-12-29T12:00:00Z"),
-  turn: { contacts: [] },
+  turn: { contacts: [{ name: "Maple Example Pharmacy", pharmacy: true }] },
 });
 /** Rows from the top down, as a photo's reader gives them; `seen: false` is pasted text. */
 const photo = (rows: readonly (string | [text: string, height: number])[], seen = true) => {
@@ -61,15 +61,22 @@ describe("one photo of a facts panel", () => {
     expect(photo(DRUG).draft.panel).toBe("drug");
   });
 
-  it("names no prescriber or pharmacy, as the live scan does, for the box may name one of its own", () => {
-    const { draft } = photo([
-      ...DRUG,
-      "Keep dry",
-      "MAPLE EXAMPLE PHARMACY",
-      "Rx# 1234567",
-      "Dr. Ada Example, MD",
-    ]);
-    expect(draft).toMatchObject({ rxNumber: "1234567", pharmacyName: null, prescriberName: null });
+  it("names no prescriber or pharmacy, its heading in view or not, for the box may name its distributor's", () => {
+    const stuck = ["Distributed by Maple Example Pharmacy", "Birch Example Pharmacy", "Rx# 1234567"];
+    for (const rows of [DRUG, DRUG.slice(1)]) {
+      const { reading, draft } = photo([...rows, ...stuck, "Dr. Ada Example, MD"]);
+      expect(draft).toMatchObject({ rxNumber: "1234567", pharmacyName: null, prescriberName: null });
+      expect(draft.ingredients?.lines).toHaveLength(2);
+      expect(reading.unsure).toEqual([]);
+    }
+  });
+
+  it("leaves a pharmacy's own label as the label's rules read it", () => {
+    const label = ["MAPLE EXAMPLE PHARMACY", "Rx# 1234567", "Examplol 20 mg tablets", "Dr. Ada Example, MD"];
+    const { reading, draft } = photo(label);
+    expect(reading).toEqual(photo(label, false).reading);
+    expect(draft.pharmacyName).toBe("Maple Example Pharmacy");
+    expect(draft.prescriberName).toContain("Ada Example");
   });
 
   it("gives a drug's, and asks about what one look alone says", () => {
