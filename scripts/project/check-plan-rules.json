@@ -24,7 +24,23 @@
     },
     { "match": "^docs/brand/", "tier": "static", "why": "the brand kit (design files no code reads)" },
     { "match": "^apps/", "tier": "components", "why": "app code" },
+    {
+      "match": "^packages/ui/|^packages/data/src/(domain|errors|i18n|permissions|db/schema)/(?!.*\\.test\\.ts$)",
+      "tier": "components",
+      "why": "code the screens run too"
+    },
     { "match": "^packages/", "tier": "integration", "why": "server code" },
+    { "match": "^tools/deploy/", "tier": "unit", "why": "the deploy tools' pins (unit-tested)" },
+    {
+      "match": "^scripts/data/",
+      "tier": "unit",
+      "why": "a word list's build script (its lists are unit-tested)"
+    },
+    {
+      "match": "^scripts/scan-check/",
+      "tier": "unit",
+      "why": "a scan tool on the user's Mac (tooling tests)"
+    },
     {
       "match": "^scripts/build/(service-worker|manifest|chunks|budget|check)\\.(?!test\\.)",
       "tier": "full",

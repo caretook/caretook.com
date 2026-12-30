@@ -60,6 +60,29 @@ describe("check-plan-rules.json", () => {
     for (const file of [".prettierignore", ".prettierrc.json"]) expect(propose(file), file).toBe("static");
   });
 
+  it("gives rules the screens run the components tier, server code the integration one (B-4334)", () => {
+    for (const file of [
+      "packages/data/src/domain/medications/dueDoses.ts",
+      "packages/data/src/db/schema/medications/medication.ts",
+      "packages/ui/src/Button.tsx",
+    ])
+      expect(propose(file), file).toBe("components");
+    for (const file of [
+      "packages/data/src/services/documentService.ts",
+      "packages/data/src/domain/medications/dueDoses.test.ts",
+    ])
+      expect(propose(file), file).toBe("integration");
+  });
+
+  it("knows the folders only unit and tooling tests cover (B-3429, B-4646, B-4679)", () => {
+    for (const file of [
+      "tools/deploy/pnpm-workspace.yaml",
+      "scripts/data/buildDrugNames.mjs",
+      "scripts/scan-check/checkLeak.mjs",
+    ])
+      expect(propose(file), file).toBe("unit");
+  });
+
   it("gives the brand kit the static tier, whatever its file type (B-3335)", () => {
     for (const file of ["docs/brand/index.html", "docs/brand/logo.svg", "docs/brand/OFL.txt"])
       expect(propose(file), file).toBe("static");
