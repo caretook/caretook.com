@@ -28,7 +28,11 @@ const tables = (text) => {
   }
   return out;
 };
-const HEADER = ["Slice", "Item", "State", "Merge"];
+/** An orchestrator's table and a builder's; a history that saw both holds both. */
+const HEADERS = [
+  ["Slice", "Item", "State", "Merge"],
+  ["Part", "Title", "Wave", "State", "Merge"],
+];
 
 describe("fix topics", () => {
   it("has a rules file naming the category rule and its tie-break", () => {
@@ -44,43 +48,38 @@ describe("fix topics", () => {
     expect(text).toContain(`Topic \`fixes-${cat}\``);
     const status = text.split(/^## Status$/m)[1];
     expect(status).toBeDefined();
-    const rows = status
-      .split("\n")
-      .filter((l) => l.startsWith("|"))
-      .map((l) =>
-        l
-          .split("|")
-          .slice(1, -1)
-          .map((c) => c.trim()),
-      );
-    expect(rows[0]).toEqual(["Slice", "Item", "State", "Merge"]);
+    const [rows] = tables(status);
+    expect(HEADERS).toContainEqual(rows[0]);
     expect(rows[1].every((c) => /^-+$/.test(c))).toBe(true);
-    expect(rows[1]).toHaveLength(4);
+    expect(rows[1]).toHaveLength(rows[0].length);
   });
 
-  it.each(CATEGORIES)("fixes-%s's history, if any, holds only slice tables of the same columns", (cat) => {
-    const file = `${plans}fixes-${cat}-history.md`;
-    if (!existsSync(file)) return;
-    const found = tables(readFileSync(file, "utf8"));
-    expect(found.length).toBeGreaterThan(0);
-    for (const rows of found) {
-      expect(rows[0]).toEqual(HEADER);
-      expect(rows[1].every((c) => /^-+$/.test(c))).toBe(true);
-      for (const row of rows.slice(2)) expect(row[0]).toMatch(/^\d+$/);
-    }
-  });
+  it.each(CATEGORIES)(
+    "fixes-%s's history, if any, holds only slice and part tables of the same columns",
+    (cat) => {
+      const file = `${plans}fixes-${cat}-history.md`;
+      if (!existsSync(file)) return;
+      const found = tables(readFileSync(file, "utf8"));
+      expect(found.length).toBeGreaterThan(0);
+      for (const rows of found) {
+        expect(HEADERS).toContainEqual(rows[0]);
+        expect(rows[1].every((c) => /^-+$/.test(c))).toBe(true);
+        for (const row of rows.slice(2)) expect(row[0]).toMatch(/^\d+$/);
+      }
+    },
+  );
 
   it.for(CATEGORIES)(
-    "fixes-%s's next slice number is past every slice in the plan and its history",
+    "fixes-%s's next number is past every slice and part in the plan and its history",
     (cat, { skip }) => {
       skip(noPlan(cat), "the plan is kept outside this repository");
       const text = readFileSync(`${plans}fixes-${cat}-plan.md`, "utf8");
       const file = `${plans}fixes-${cat}-history.md`;
       const history = existsSync(file) ? readFileSync(file, "utf8") : "";
       const next = nextSlice(text, history);
-      const seen = [...`${text}\n${history}`.matchAll(/^(?:#{2,4} Slice (\d+)\b|\| (\d+) +\|)/gm)].map((m) =>
-        Number(m[1] ?? m[2]),
-      );
+      const seen = [
+        ...`${text}\n${history}`.matchAll(/^(?:#{2,4} (?:Slice|Part) (\d+)\b|\| (\d+) +\|)/gm),
+      ].map((m) => Number(m[1] ?? m[2]));
       expect(seen.every((n) => n < next)).toBe(true);
     },
   );

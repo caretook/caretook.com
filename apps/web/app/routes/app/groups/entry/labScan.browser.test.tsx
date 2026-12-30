@@ -11,6 +11,7 @@ import { closeQuickEntry, offerQuickEntry, quickEntryIsOpen } from "~/lib/assist
 import { dropWaitingScans, scansNow } from "~/lib/scan/waitingScans";
 import { clearToasts } from "~/components/ui";
 import { clearRecentActions } from "~/lib/app-shell/recentActions";
+import { encoded } from "../../../../../test/encoded";
 import { postedDay, typeDay } from "../../../../../test/dayField";
 import { renderWithDevice } from "../../../../../test/device";
 import { pasteText } from "../../../../../test/pasteText";
@@ -26,12 +27,7 @@ vi.mock("@capacitor/core", () => import("../../../../../test/standInCapture"));
 vi.mock("@capacitor/app", () => ({
   App: { addListener: () => Promise.resolve({ remove: () => Promise.resolve() }) },
 }));
-vi.mock("capacitor-secure-storage-plugin", () => ({
-  SecureStoragePlugin: {
-    get: () => Promise.reject(new Error("Item with given key does not exist")),
-    keys: () => Promise.resolve({ value: [] }),
-  },
-}));
+vi.mock("capacitor-secure-storage-plugin", () => import("../../../../../test/emptyKeychain"));
 // The phone's SQLite: the browser's, which has the same class.
 vi.mock("@powersync/capacitor", async () => ({
   PowerSyncDatabase: (await import("@powersync/web")).PowerSyncDatabase,
@@ -867,9 +863,8 @@ describe("Scan report, in the phone app", () => {
     const canvas = document.createElement("canvas");
     canvas.width = canvas.height = 40;
     canvas.getContext("2d")!.fillRect(0, 0, 40, 40);
-    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
     const files = new DataTransfer();
-    files.items.add(new File([blob!], "photo.png", { type: "image/png" }));
+    files.items.add(new File([encoded(canvas)], "photo.png", { type: "image/png" }));
     const field = await found(() => document.querySelector<HTMLInputElement>(input));
     field.files = files.files;
     field.dispatchEvent(new Event("change", { bubbles: true }));
@@ -998,9 +993,8 @@ describe("Scan report, in the phone app", () => {
     const canvas = document.createElement("canvas");
     canvas.width = canvas.height = 40;
     canvas.getContext("2d")!.fillRect(0, 0, 40, 40);
-    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
     const files = new DataTransfer();
-    files.items.add(new File([blob!], "photo.png", { type: "image/png" }));
+    files.items.add(new File([encoded(canvas)], "photo.png", { type: "image/png" }));
     const input = await found(() => document.querySelector<HTMLInputElement>("[data-scan-photo]"));
     input.files = files.files;
     input.dispatchEvent(new Event("change", { bubbles: true }));

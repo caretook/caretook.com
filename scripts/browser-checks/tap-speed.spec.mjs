@@ -17,6 +17,11 @@ const HOLD = 80;
 const GROUP = `/app/groups/${DEV_FAMILY}`;
 /** `TAP_ONLY=Jot`: only the taps whose name has it. */
 const only = (tap) => new RegExp(process.env.TAP_ONLY ?? "").test(tap.name);
+/** `TAP_ENGINE=webkit` (or `chromium`): that engine alone, half the time. */
+const ENGINES = [webkit, chromium].filter(
+  (type) => !process.env.TAP_ENGINE || type.name() === process.env.TAP_ENGINE,
+);
+if (!ENGINES.length) throw new Error(`TAP_ENGINE is webkit or chromium, not ${process.env.TAP_ENGINE}`);
 
 const PHONE = { viewport: { width: 420, height: 900 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 };
 const WIDE = { viewport: { width: 1280, height: 900 } };
@@ -62,7 +67,7 @@ async function pressOnce(page, name) {
   return page.evaluate(() => window.__tap.result());
 }
 
-for (const type of [webkit, chromium]) {
+for (const type of ENGINES) {
   test(`taps in ${type.name()}`, async ({}, testInfo) => {
     test.setTimeout(24 * 60_000);
     const browser = await start(type);

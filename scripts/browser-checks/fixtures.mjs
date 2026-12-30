@@ -491,6 +491,10 @@ export const test = base.extend({
     await use(async (label = `device ${made.length + 1}`, { offlineable = false, ...opts } = {}) => {
       // `<-loopback>`: the app is on localhost, which Chrome otherwise never proxies.
       const proxy = offlineable ? await startProxy() : null;
+      const ip = randomIp();
+      // A phone's page syncs itself, with no shared worker, so the header on every request would be on the
+      // sync's too, which PowerSync's CORS preflight refuses: there only the app's own origin gets it.
+      const phone = /iPhone|iPad|Android/.test(opts.userAgent ?? "");
       const context = await browser.newContext({
         ...(proxy && { proxy: { server: proxy.server, bypass: "<-loopback>" } }),
         baseURL: BASE,
@@ -499,8 +503,12 @@ export const test = base.extend({
         timezoneId: process.env.CARETOOK_TEST_ZONE || "America/Los_Angeles",
         locale: "en-US",
         ...opts,
-        extraHTTPHeaders: { "x-forwarded-for": randomIp(), ...opts.extraHTTPHeaders },
+        extraHTTPHeaders: { ...(!phone && { "x-forwarded-for": ip }), ...opts.extraHTTPHeaders },
       });
+      if (phone)
+        await context.route(`${BASE}/**`, (route) =>
+          route.continue({ headers: { ...route.request().headers(), "x-forwarded-for": ip } }),
+        );
       const sink = { errors: [], uncaught: [], csp };
       context.on("page", (p) => watchPage(p, label, sink));
       const page = await context.newPage();

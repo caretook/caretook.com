@@ -7,6 +7,13 @@ import { getAuth } from ".";
 // The demo's first sign-in on the seeded database: a new session runs the
 // copier for its person (demoFirstSignIn.ts, through auth.ts's session hook).
 
+// A template that another file gave sample documents has a file key, which a copy needs the key service for.
+// The demo's own is Amazon's; here it is the stand-in that wrapped that key.
+vi.mock("../../data/src/files/keyService", async (importOriginal) => {
+  const real = await importOriginal<{ keyService: (env?: NodeJS.ProcessEnv) => unknown }>();
+  return { ...real, keyService: () => real.keyService({ ...process.env, APP_ENV: "development" }) };
+});
+
 const { TEMPLATE_GROUP_IDS } = demoCopyService;
 const EVENT = "auth: demo copy failed";
 

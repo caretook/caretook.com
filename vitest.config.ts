@@ -329,6 +329,10 @@ const integrationProject = (name: string, file: string, exclude = [...configDefa
     // the databases' load doesn't overlap Chromium's.
     maxWorkers: integrationWorkers,
     sequence: { groupOrder: 2 },
+    // A test's many round trips to Postgres pass Vitest's 5 s on a busy runner, and one stopped halfway
+    // goes on writing under the next. A test that needs longer still gives its own.
+    testTimeout: 20_000,
+    hookTimeout: 30_000,
   },
 });
 

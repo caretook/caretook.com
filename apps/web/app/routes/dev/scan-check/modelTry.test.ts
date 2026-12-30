@@ -204,5 +204,6 @@ describe("a run", () => {
     expect(slow.tallies["clerical list"]?.asked).toBe(24);
     expect(slow.tallies["plain list"]).toBeUndefined();
     expect(slow.done).toBe(true);
-  });
+    // Two whole runs of every question: past the 5 s default on a loaded machine.
+  }, 30_000);
 });

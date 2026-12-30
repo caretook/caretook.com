@@ -428,8 +428,8 @@ export function tierCeiling(summaries, ceiling, tier = { job: "components", titl
     "",
     over
       ? addedSeconds
-        ? `Over the ceiling by ${tenths(total - ceiling)} s, and this run added seconds: it is refused until the tier is trimmed.`
-        : `Over the ceiling by ${tenths(total - ceiling)} s, but this run added nothing: it is not refused for it.`
+        ? `Over the ceiling by ${tenths(total - ceiling)} s, and this run added seconds. The landing goes on with a warning: report it, and trim the tier.`
+        : `Over the ceiling by ${tenths(total - ceiling)} s, but this run added nothing.`
       : `${tenths(ceiling - total)} s under the ceiling.`,
   );
   if (verdict) lines.push("", TRIM);

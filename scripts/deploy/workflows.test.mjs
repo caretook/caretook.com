@@ -57,6 +57,7 @@ describe("the deploy workflows", () => {
       ".github/workflows/ci.yml",
       ".github/workflows/codeql.yml",
       ".github/workflows/db-access.yml",
+      ".github/workflows/deploy-environment.yml",
       ".github/workflows/deploy.yml",
       ".github/workflows/first-account.yml",
       ".github/workflows/label-check-build.yml",
@@ -84,23 +85,32 @@ describe("the deploy workflows", () => {
     expect(Object.keys(deploy.on)).toEqual(["push", "workflow_dispatch"]);
     // Any change but one to the help site alone, which has its own deploy.
     expect(deploy.on.push).toEqual({ branches: ["staging", "main"], "paths-ignore": ["apps/docs/**"] });
-    expect(deploy.concurrency.group).toMatch(/production.*staging/);
-    expect(deploy.concurrency["cancel-in-progress"]).toBe("false");
-    expect(deploy.jobs.deploy.environment).toMatch(/main.*production.*staging/);
+    const target = "${{ inputs.environment || (github.ref_name == 'main' && 'production' || 'staging') }}";
+    expect(deploy.jobs.deploy.with.environment).toBe(target);
+    const one = parseYaml(read(".github/workflows/deploy-environment.yml"));
+    expect(Object.keys(one.on)).toEqual(["workflow_call"]);
+    expect(one.jobs.deploy.concurrency).toEqual({
+      group: "deploy-${{ inputs.environment }}",
+      "cancel-in-progress": "false",
+    });
+    expect(one.jobs.deploy.environment).toBe("${{ inputs.environment }}");
+    expect(one.jobs.deploy.env.DEPLOY_TARGET).toBe("${{ inputs.environment }}");
   });
 
-  it("deploys the demo by a manual run, from main only", () => {
+  it("deploys the demo after a green production deploy, or by a manual run, from main only (B-3037)", () => {
     const deploy = parseYaml(read(".github/workflows/deploy.yml"));
+    // `needs` with no status function in `if`: a failed or cancelled production deploy skips it.
+    expect(deploy.jobs.demo).toMatchObject({
+      needs: "deploy",
+      if: "github.event_name == 'push' && github.ref_name == 'main'",
+      uses: deploy.jobs.deploy.uses,
+      with: { environment: "demo" },
+    });
     expect(deploy.on.workflow_dispatch.inputs.environment.options).toEqual(["demo"]);
-    // The push mapping is kept; a dispatch takes the input.
-    const target = "${{ inputs.environment || (github.ref_name == 'main' && 'production' || 'staging') }}";
-    expect(deploy.concurrency.group).toBe(`deploy-${target}`);
-    expect(deploy.jobs.deploy.environment).toBe(target);
-    expect(deploy.jobs.deploy.env.DEPLOY_TARGET).toBe(target);
 
-    const guard = deploy.jobs.deploy.steps[0];
+    const guard = parseYaml(read(".github/workflows/deploy-environment.yml")).jobs.deploy.steps[0];
     expect(guard.id).toBe("guard");
-    expect(guard.if).toBe("github.event_name == 'workflow_dispatch'");
+    expect(guard.if).toBe("inputs.environment == 'demo'");
     const runGuard = (ref) =>
       spawnSync("bash", ["-c", guard.run], { env: { ...process.env, REF_NAME: ref }, encoding: "utf8" });
     expect(runGuard("main").status).toBe(0);
@@ -111,7 +121,10 @@ describe("the deploy workflows", () => {
   // TestFlight's archive on a push to a `testflight/` one (scripts/build/testflight.test.mjs).
   it.each(
     WORKFLOWS.filter(
-      (p) => !/\/(deploy|ci|codeql|chromium-image|watch|label-check-build|testflight-archive)\.yml$/.test(p),
+      (p) =>
+        !/\/(deploy|deploy-environment|ci|codeql|chromium-image|watch|label-check-build|testflight-archive)\.yml$/.test(
+          p,
+        ),
     ),
   )("%s runs only by hand", (path) => {
     expect(Object.keys(parseYaml(read(path)).on)).toEqual(["workflow_dispatch"]);
@@ -647,8 +660,7 @@ esac
   });
 
   it("runs the deploy's steps in order", () => {
-    const deploy = parseYaml(read(".github/workflows/deploy.yml"));
-    const steps = deploy.jobs.deploy.steps;
+    const { steps } = parseYaml(read(".github/workflows/deploy-environment.yml")).jobs.deploy;
     expect(steps.map((s) => s.id)).toEqual([
       "guard",
       "checkout",
@@ -679,7 +691,7 @@ esac
   });
 
   describe("the deploy's promote and rollback", () => {
-    const { steps, env: jobEnv } = parseYaml(read(".github/workflows/deploy.yml")).jobs.deploy;
+    const { steps, env: jobEnv } = parseYaml(read(".github/workflows/deploy-environment.yml")).jobs.deploy;
     const step = (id) => steps.find((s) => s.id === id);
 
     let dir;
@@ -830,7 +842,7 @@ esac
   });
 
   it("migrates and applies roles as the migrations role, in a deployed APP_ENV", () => {
-    const steps = parseYaml(read(".github/workflows/deploy.yml")).jobs.deploy.steps;
+    const steps = parseYaml(read(".github/workflows/deploy-environment.yml")).jobs.deploy.steps;
     for (const id of ["migrate", "roles"]) {
       const { env } = steps.find((s) => s.id === id);
       expect(env.MIGRATIONS_DATABASE_URL).toBe("${{ secrets.MIGRATIONS_DATABASE_URL }}");
@@ -840,7 +852,7 @@ esac
   });
 
   it("gives the env check every variable it knows", () => {
-    const steps = parseYaml(read(".github/workflows/deploy.yml")).jobs.deploy.steps;
+    const steps = parseYaml(read(".github/workflows/deploy-environment.yml")).jobs.deploy.steps;
     const { env } = steps.find((s) => s.id === "env");
     expect(Object.keys(env).sort()).toEqual([...DEPLOY_ENV_VARIABLES].sort());
   });
@@ -1074,7 +1086,7 @@ describe("the pinned deploy tools", () => {
   });
 
   it("are installed frozen and on the PATH before the deploy runs a CLI", () => {
-    const steps = parseYaml(read(".github/workflows/deploy.yml")).jobs.deploy.steps;
+    const steps = parseYaml(read(".github/workflows/deploy-environment.yml")).jobs.deploy.steps;
     const install = steps.findIndex((s) => s.id === "deploy-tools");
     expect(steps[install].run).toContain("pnpm --dir tools/deploy install --frozen-lockfile");
     expect(steps[install].run).toContain(
