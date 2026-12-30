@@ -2469,6 +2469,8 @@ export function ScanReview<Key extends string>({
     !!compact?.icon &&
     !whole.beside?.(key) &&
     rows.filter((row) => groups?.of(row.values) === key).length === 1;
+  /** With no heading to part it from the kind before it, a line does, as between two rows. */
+  const parted = (key: string, at: number) => (at > 0 && bare(key) ? "border-base-300 border-t" : undefined);
   /** Where a heading stands first: what stands beside it is there, once. */
   const firstAt = (key: string) =>
     sections.some((section) => section.key === key && section.rows.length > 0)
@@ -2478,8 +2480,13 @@ export function ScanReview<Key extends string>({
         : "others";
   /** A section's rows under the headings of their kinds. */
   const kindRows = (part: "to-check" | "others", rows: readonly ReviewRow<Key>[]) =>
-    kindsOf(rows).map((kind) => (
-      <section key={kind.key} data-scan-group={kind.key} aria-label={groups!.title(kind.key)}>
+    kindsOf(rows).map((kind, at) => (
+      <section
+        key={kind.key}
+        className={parted(kind.key, at)}
+        data-scan-group={kind.key}
+        aria-label={groups!.title(kind.key)}
+      >
         {!bare(kind.key) && (
           <h4 className="bg-base-200 -mx-4 flex items-baseline justify-between gap-2 px-4 py-2 font-semibold">
             <span className="flex min-w-0 flex-wrap items-center gap-2">
@@ -2538,9 +2545,10 @@ export function ScanReview<Key extends string>({
           {t("review.clearly", { count: sure.length })}
         </h3>
       )}
-      {sections.map((section) => (
+      {sections.map((section, at) => (
         <section
           key={section.key}
+          className={parted(section.key, at)}
           data-scan-group={groups && split ? section.key : undefined}
           aria-label={whole && groups ? groups.title(section.key) : undefined}
         >

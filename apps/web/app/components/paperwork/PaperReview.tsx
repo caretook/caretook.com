@@ -284,20 +284,16 @@ export function PaperReview({
   const titleOf = (id: string) => medications.find((one) => one.id === id)?.title ?? "";
   const nameOf = (id: string) => medications.find((one) => one.id === id)?.name;
   /** A day, with its year where that isn't this one: a December paper is often read in January. */
-  const dayWord = (day: string) =>
-    formatDate(
-      `${day}T00:00:00Z`,
-      day.slice(0, 4) === today.slice(0, 4) ? "monthDay" : "monthDayYear",
-      "UTC",
-    );
+  const dayWord = (day: string, year = day.slice(0, 4) !== today.slice(0, 4)) =>
+    formatDate(`${day}T00:00:00Z`, year ? "monthDayYear" : "monthDay", "UTC");
   /** A moment as its paper prints it, in the paper's own clock: "Dec 18, 9:00 PM", or the part it gives. */
-  const momentWord = (moment: string) => {
+  const momentWord = (moment: string, year?: true) => {
     const [day, time] = moment.includes("T")
       ? moment.split("T")
       : moment.includes("-")
         ? [moment, undefined]
         : [undefined, moment];
-    return [day && dayWord(day), time && clockText(time, words)].filter(Boolean).join(", ");
+    return [day && dayWord(day, year), time && clockText(time, words)].filter(Boolean).join(", ");
   };
   /** The same with its year, as a person may type it into the box of times. */
   const momentTyped = (moment: string) => {
@@ -369,7 +365,7 @@ export function PaperReview({
     const moments = momentsOf(values);
     const every = everyWord(values.every);
     const whole = moments.filter(isWholeMoment);
-    const short = moments.filter((moment) => !whole.includes(moment)).map(momentWord);
+    const short = moments.filter((moment) => !whole.includes(moment)).map((one) => momentWord(one));
     if (!whole.length)
       return [
         t(isDayless(values) ? "paper.unloggedDay" : "paper.unlogged"),
@@ -922,7 +918,11 @@ export function PaperReview({
       key: "times",
       label: t("paper.times"),
       long: true,
-      say: (value) => value.split(/\s+/).map(momentWord).join("; "),
+      say: (value) =>
+        value
+          .split(/\s+/)
+          .map((one) => momentWord(one))
+          .join("; "),
       typed: (value) => value.split(/\s+/).map(momentTyped).join(", "),
       shows: (values) => !!values.times,
     },
@@ -969,7 +969,12 @@ export function PaperReview({
       },
       when: (key, alone) => t(alone ? "paper.asks.once" : `paper.asks.${key}`),
       whenLabel: (key) => t(`paper.${key}`),
-      moments: (value) => value.split(/\s+/).map(momentWord).join("; "),
+      // With its year: that may be all the paper leaves out.
+      moments: (value) =>
+        value
+          .split(/\s+/)
+          .map((one) => momentWord(one, true))
+          .join("; "),
       find: (key) => ({ ask: t(`paper.asks.${key}`), label: t(`paper.find.${key}`) }),
       contact: contact.questionWords,
     });

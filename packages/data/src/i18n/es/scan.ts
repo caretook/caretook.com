@@ -702,9 +702,10 @@ export default {
       },
       fromTo: "{{from}} a {{to}}",
       stayThen: "Después: {{place}}, desde el {{day}}.",
-      count_one: "{{count}} marcado",
-      count_other: "{{count}} marcados",
-      count_many: "{{count}} marcados",
+      // Of visits as of medicines: a word with no gender of its own.
+      count_one: "{{count}} con marca",
+      count_other: "{{count}} con marca",
+      count_many: "{{count}} con marca",
       save: "Guardar",
       saveAdd: "Guardar y agregar {{count}}",
       saveUpdate: "Guardar y actualizar {{count}}",
