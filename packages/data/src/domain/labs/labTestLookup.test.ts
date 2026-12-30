@@ -61,6 +61,11 @@ describe("what is one test in a history", () => {
     expect(keys("FBS", "Fasting Glucose", "glucosa en ayunas")).toBe(1);
     expect(nameOf("FBS")).toBe("Glucose");
   });
+
+  it("offers a T uptake its index first, never as a T3 uptake's percent alone", () => {
+    expect(labUnitsOf(labTestOf("T Uptake"))[0]).toBe("TBI");
+    expect(keys("T Uptake", "T3 Uptake")).toBe(2);
+  });
 });
 
 describe("whose a row says it is by itself", () => {
