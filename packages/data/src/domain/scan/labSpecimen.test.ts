@@ -102,6 +102,42 @@ describe("whose a page's results are", () => {
     }
   });
 
+  it.each([
+    "CREATININE | Final",
+    "CREATININE | Final 12/13/2026",
+    "CREATININE | Approved",
+    "CREATININE | 12/13/2026",
+    "Final | 12/13/2026",
+    "12/13/2026 Final",
+  ])("takes %s over a row for no result and no part of a name", (heading) => {
+    for (const over of [
+      [heading, HEAD],
+      [HEAD, heading],
+    ]) {
+      const rows = rowsOf([...URINALYSIS, ...over, "Creatinine | 1.1 | mg/dL"]);
+      expect(rows.map(({ name, result }) => [name, result])).toEqual([
+        ["Specific Gravity", "1.015"],
+        ["Glucose", "12"],
+        ["Creatinine", "1.1"],
+      ]);
+      const [, glucose, creatinine] = rows.map(({ asked }) => asked?.group);
+      expect([glucose, creatinine]).not.toContain(undefined);
+      expect(creatinine).not.toBe(glucose);
+    }
+  });
+
+  it("keeps a status that no real result follows as a row, and a name's end over a date", () => {
+    expect(read([HEAD, "Urine Culture | Final", EITHERS[0]!])[0]).toBe("Urine Culture");
+    const page = [HEAD, "Cholesterol | 52 | mg/dL", "HDL | 12/13/2026", EITHERS[1]!];
+    expect(rowsOf(page)[0]?.name).toBe("Cholesterol HDL");
+  });
+
+  it("parts two tables at a urinalysis's word with a status, never at one with a result", () => {
+    const page = (row: string) => [...URINALYSIS, row, EITHERS[1]!];
+    expect(groups(page("Yeast Culture | Final"))).toBe(2);
+    expect(groups(page("Yeast | Present"))).toBe(1);
+  });
+
   it.each(["CREATININE", "*** Random Urine Chemistry Panel ***"])(
     "asks under %s after a blood panel, on a page that says urine",
     (heading) => {
@@ -211,7 +247,12 @@ describe("whose a page's results are", () => {
     expect(rows).toContainEqual(
       expect.objectContaining({ name: "Creatinine", result: "80", day: "2026-10-14" }),
     );
-    expect(new Set(rows.map(({ specimenAsked }) => askedSpecimen(specimenAsked)?.group)).size).toBe(1);
+    // Both current rows and the earlier result are asked about, in one group.
+    const asked = (name: string, result: string) =>
+      askedSpecimen(rows.find((one) => one.name === name && one.result === result)?.specimenAsked)?.group;
+    const group = asked("Creatinine", "88");
+    expect(group).toBeDefined();
+    expect([asked("Sodium", "100"), asked("Creatinine", "80")]).toEqual([group, group]);
   });
 
   it("leaves a name that says blood as it is, beside a urinalysis's rows", () => {
