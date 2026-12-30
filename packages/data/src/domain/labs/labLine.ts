@@ -24,11 +24,12 @@ const FLAG = /^\(?(high|low|h|l)\)?$/i;
 const LINK = /^\s*(?:[:=→]|[-–]+>|[-–—](?=\s)|(?:is|was|of)(?=\s))\s*/i;
 /** A word said after a listed name that belongs to it: "vitamin D level 28", "ANA titer 1:80". */
 const SORT_WORD = /^\s+(?:level|count|titer|test)(?=[\s:=]|$)/i;
-/** What opens a piece that isn't its test's name: a small word, whose it is, or when ("my sodium", "yesterday sodium", "11/18 sodium"). */
-const NOT_A_NAME =
-  /^(?:an?(?=\s)|(?:and|then|also|plus|next|but|as\s+well\s+as|with|or|up|down|now|was|is|than|about|before|after|prior|previous(?:ly)?|my|his|her|their|our|mom|dad|mom's|dad's|the|from|on|at|in|this|last|today'?s?|yesterday'?s?|tonight|drawn|taken|collected|results?|(?:mon|tues|wednes|thurs|fri|satur|sun)day|(?:jan|feb|mar|apr|may|jun|jul|aug|sept?|oct|nov|dec)[a-z]*\.? \d+)(?![\p{L}\p{N}])|\d{1,4}[/-]\d)/iu;
-/** A word that joins two results. */
+/** What joins two results, so it opens no name either. */
 const JOIN = String.raw`(?:and|&|then|also|plus|next|but|as\s+well\s+as)`;
+const JOINS_ON = new RegExp(String.raw`^${JOIN}(?![\p{L}\p{N}])`, "iu");
+/** What else opens a piece that isn't its test's name: a small word, whose it is, or when ("my sodium", "yesterday sodium", "11/18 sodium"). */
+const NOT_A_NAME =
+  /^(?:an?(?=\s)|(?:with|or|up|down|now|was|is|than|about|before|after|prior|previous(?:ly)?|my|his|her|their|our|mom|dad|mom's|dad's|the|from|on|at|in|this|last|today'?s?|yesterday'?s?|tonight|drawn|taken|collected|results?|(?:mon|tues|wednes|thurs|fri|satur|sun)day|(?:jan|feb|mar|apr|may|jun|jul|aug|sept?|oct|nov|dec)[a-z]*\.? \d+)(?![\p{L}\p{N}])|\d{1,4}[/-]\d)/iu;
 /** What ends an unlisted name that is none: "up from 6.8". */
 const NO_END = /\s(?:from|to|at|in|by|for|than|about|with|and|or)$/i;
 /** What a lab line may say beside its results that is no lab's: a vital, a rating, a number of something. */
@@ -65,7 +66,7 @@ const nameEnd = (text: string, from: number): number | null => {
       return end + (SORT_WORD.exec(text.slice(end))?.[0].length ?? 0);
   }
   const piece = text.slice(from, endOf(text, from));
-  if (NOT_A_NAME.test(piece)) return null;
+  if (JOINS_ON.test(piece) || NOT_A_NAME.test(piece)) return null;
   const number = /\s(?=[<>≤≥]?=?\s?[-−]?\.?\d)/.exec(piece.replace(/[:=]/g, " "));
   const name = piece.slice(0, number?.index ?? 0).replace(/\s+(?:is|was|of)$/i, "");
   const whole = name.replace(/\s+[^\p{L}\p{N}%)]*$/u, "");
