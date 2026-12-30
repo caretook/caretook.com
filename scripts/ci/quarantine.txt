@@ -63,3 +63,5 @@ apps/web/app/components/quick-entry/quickEntryUsage.browser.test.tsx	Jot's usage
 apps/web/app/routes/app/groups/timeline/timelineTags.browser.test.tsx	the chips rows and cards show two, then +N; EntryFilters.tag narrows a window (with a search, both apply); a soft-deleted tagged entry shows nowhere, at once or later	B-4507
 apps/web/app/components/ui/sheetExit.browser.test.tsx	closed by navigating a search-only change isn't held, and the sheet stays open; a link that leaves is held for the exit, then lands; the caller isn't called; Back is held for the exit, then lands; Escape, then Back during the exit: Back wins, the sheet is gone, the caller isn't called	B-4511
 packages/data/src/services/connectorImportUndoService.int.test.ts	connectorImportUndoService.undo runs once more after a deadlock undid it	B-4675
+packages/data/src/domain/scan/medicationRules.test.ts	medicationTarget's rules, filling first directions on a turned bottle leaves no direction or strength changed by a strange row or a word cut short unmarked	B-4698
+apps/web/app/routes/account/agree/agree.browser.test.tsx	the terms page Sign out signs out the person it was shown to	B-4699
