@@ -35,6 +35,7 @@ import {
   checkedInput,
   checkedMedication,
   contactAnswers,
+  isNamedByIngredients,
   labelRow,
   nameAnswers,
   strengthAnswers,
@@ -229,6 +230,10 @@ export function LabelCheck({
         const from = answerFrom(scanned, key, value);
         return {
           value,
+          // Nothing on the box said this name: it is told apart from one that was read.
+          ...(key === "name" &&
+            value === scanned.name &&
+            isNamedByIngredients(scanned) && { under: said("check.byIngredients") }),
           ...(from === "near" && { under: said("review.nearName") }),
           ...(from === "look" && { under: said("check.otherLook") }),
         };

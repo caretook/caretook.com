@@ -6,7 +6,13 @@ import type { SuggestedProvider } from "./scanFill";
 import type { ReviewRow } from "../scan/reviewRows";
 
 import { fitsContact, guessMedicationType } from "@caretook/data/domain";
-import { hasNamedLines, MEDICATION_FORMS, MEDICATION_LIMITS, strengthsTogether } from "@caretook/data/schema";
+import {
+  hasNamedLines,
+  MEDICATION_FORMS,
+  MEDICATION_LIMITS,
+  namedLines,
+  strengthsTogether,
+} from "@caretook/data/schema";
 import { contactMatch } from "./contactMatch";
 import { fitsRole } from "./medicationProviders";
 import { isSamePerson, LONGEST, nameAsRead, scannedProvider } from "./scanFill";
@@ -61,10 +67,11 @@ const ROLES = ["prescriber", "pharmacy"] as const;
 /**
  * The strength as the check shows it: a box's ingredients' own, together as the saved medicine says them, so it is
  * known again; none unless each has one, for half of them would be another strength. Nor of a supplement's several,
- * never sure as one: "30 mcg / 2 mg / 18 mg" is no question to answer, and each stands beside its name.
+ * never sure as one: "30 mcg / 2 mg / 18 mg" is no question to answer, and each stands beside its name. A Drug Facts
+ * box's few are one, asked where one photo alone says them.
  */
-const strengthOf = ({ name, strength, ingredients, doubt }: ScannedMedication) => {
-  if (ingredients && ingredients.lines.length > 1 && doubt?.includes("strength")) return "";
+const strengthOf = ({ name, strength, ingredients, doubt, type }: ScannedMedication) => {
+  if (ingredients && ingredients.lines.length > 1 && type !== "otc" && doubt?.includes("strength")) return "";
   const said = ingredients?.lines.every((line) => line.strength)
     ? strengthsTogether({ name, ingredients })
     : strength;
@@ -250,6 +257,16 @@ export const nameAnswers = (scanned: ScannedMedication): string[] =>
   ]);
 export const strengthAnswers = (scanned: ScannedMedication): string[] =>
   uniqueAnswers("strength", [strengthOf(scanned), ...(scanned.others?.strength ?? [])]);
+
+/** Whether the name is only its ingredients', joined: nothing on the box was read as its name. */
+export const isNamedByIngredients = ({ name, ingredients }: ScannedMedication) => {
+  const lines = namedLines(ingredients);
+  if (lines.length < 2) return false;
+  let rest = name.toLowerCase();
+  for (const one of lines.map((line) => line.name.toLowerCase()).sort((a, b) => b.length - a.length))
+    rest = rest.replace(one, "");
+  return name !== "" && !/[\p{L}\p{N}]/u.test(rest);
+};
 
 /** Where an answer comes from that the row its value was read from doesn't show. */
 export type AnswerFrom = { rows: readonly string[] } | "look" | "near" | null;

@@ -359,6 +359,8 @@ export const scan = defineNamespace("scan", {
     from: "Read from the label:",
     // Under an answer no printed row shown gives: another look at the label did.
     otherLook: "Read in another look",
+    // Under a name no box printed: a facts panel's ingredients, joined.
+    byIngredients: "Named by its ingredients",
     noContact: "Not linked to a contact: {{names}}. You can pick one on the form.",
     // A refill's label of a medication the group has: what it would change there, in place of adding a second.
     refill: "{{name}} is already in your medications. This label would update it:",

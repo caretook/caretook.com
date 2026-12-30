@@ -6,6 +6,7 @@ import {
   checkedInput,
   checkedMedication,
   contactAnswers,
+  isNamedByIngredients,
   labelRow,
   answerFrom,
   nameAnswers,
@@ -189,6 +190,21 @@ describe("a box's ingredients", () => {
     expect(checkedMedication(mixed, row).ingredients).toEqual({ lines });
     const typed = { values: { ...row.values, strength: "1 tablet" }, unsure: [] };
     expect(checkedMedication(mixed, typed).ingredients).toBeUndefined();
+  });
+
+  test("of a Drug Facts box ask for their strength where it is in doubt, and the answer keeps the lines", () => {
+    const photo: ScannedMedication = { ...box, type: "otc", doubt: ["name", "strength"] };
+    const { reading } = labelRow(photo, []);
+    expect(reading).toMatchObject({ values: { strength: "500-65 mg" }, unsure: ["name", "strength"] });
+    expect(checkedMedication(photo, { ...reading, unsure: [] }).ingredients).toEqual({ lines });
+  });
+
+  test("are told apart as the name's source from a name the box printed", () => {
+    expect(isNamedByIngredients(box)).toBe(true);
+    expect(isNamedByIngredients({ ...box, name: "Aspirin" })).toBe(true);
+    expect(isNamedByIngredients({ ...box, name: "Example Relief" })).toBe(false);
+    expect(isNamedByIngredients({ ...box, name: "Aspirin-caffeine PM" })).toBe(false);
+    expect(isNamedByIngredients(scanned)).toBe(false);
   });
 });
 
