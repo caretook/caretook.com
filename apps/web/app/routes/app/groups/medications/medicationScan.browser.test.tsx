@@ -1735,9 +1735,8 @@ describe("a whole list", () => {
     await press("[data-scan-part=checked] [data-scan-reopen]");
     await press("[data-scan-asks-anew] [data-scan-yes]");
     await expect
-      .poll(() => document.querySelector("[data-scan-asks-anew] h3")?.textContent)
-      .toBe("Are the directions right?");
-    await expect.poll(() => document.activeElement?.tagName).toBe("H3");
+      .poll(() => document.activeElement?.matches("[data-scan-asks-anew] [data-scan-ask$=-directions] h3"))
+      .toBe(true);
     expect(document.querySelector("[data-scan-asks-anew] [data-scan-leave-out]")).not.toBeNull();
   });
 

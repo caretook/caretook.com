@@ -1321,15 +1321,19 @@ export function ScanReview<Key extends string>({
   const current = things.find(({ key }) => asking.includes(key) && !answered.includes(key));
   const isAnswered = (id: number) => answered.includes(`row-${id}`);
   const queued = (id: number) => things.some((thing) => thing.kind === "row" && thing.id === id);
-  /** How often each row was answered: a question still open after its answer is asked afresh, its box closed. */
-  const [tries, setTries] = useState<Readonly<Record<number, number>>>({});
   /**
    * A row whose card nobody has answered, though it is ticked: as it was read, or by an answer over the page or the
-   * list. Save leaves it out as any other card's. A tick the person gave, or an answer to this row earned, stands,
+   * list. Save leaves it out as any other card's. A tick the person gave, an answer to this row or a value typed in it stands,
    * whatever its card asks next.
    */
   const unsaid = (row: ReviewRow<Key>) =>
-    row.ticked && !row.own && !tries[row.id] && queued(row.id) && !isAnswered(row.id) && rowNeeds(row);
+    row.ticked &&
+    !row.own &&
+    !row.heard &&
+    !row.edited &&
+    queued(row.id) &&
+    !isAnswered(row.id) &&
+    rowNeeds(row);
   /** The rows as Save takes them: what is said of a row by another's tick, and what is saved, go by these. */
   const asSaved = (now: readonly ReviewRow<Key>[]) =>
     now.some(unsaid) ? now.map((row) => (unsaid(row) ? { ...row, ticked: false } : row)) : now;
@@ -1539,6 +1543,8 @@ export function ScanReview<Key extends string>({
     if (!queued(id) || isAnswered(id)) answeredRow.current = id;
   };
   const answeredAt = (id: number, key: Key) => setAnswers((now) => ({ ...now, [id]: key }));
+  /** How often each row was answered: a question still open after its answer is asked afresh, its box closed. */
+  const [tries, setTries] = useState<Readonly<Record<number, number>>>({});
   /**
    * An answer to one of a row's questions: as read it is settled, anything else is an edit. It never ticks a row
    * that would change what the group has: what it would change shows on the row only then, for the person's own tick.
@@ -1555,7 +1561,8 @@ export function ScanReview<Key extends string>({
     setTries((now) => ({ ...now, [id]: (now[id] ?? 0) + 1 }));
     const asked = latest.current.find((each) => each.id === id);
     if (asked) answeredAt(id, key === WHOLE ? focusOf(asked) : (key as Key));
-    setRows((now) => {
+    setRows((all) => {
+      const now = all.map((each) => (each.id === id ? { ...each, heard: true as const } : each));
       if (key === WHOLE) return seeing(doneRow(now, id, rulesOf(id)), [id]);
       const own = key as Key;
       const row = now.find((each) => each.id === id);

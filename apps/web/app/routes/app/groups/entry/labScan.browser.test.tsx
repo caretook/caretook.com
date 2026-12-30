@@ -394,7 +394,7 @@ describe("Scan report, on the website", () => {
     // On the other page's day, both are of one day, and the line says no more that one has none.
     await typeDay("scan-day", "2026-03-04");
     await expect.poll(lead).not.toBe(asRead);
-    expect(lead()).toContain("2 results");
+    expect(lead()).toMatch(/Mar\w* 4, 2026.*2 results/);
     expect(lead()).not.toContain("no date");
     await typeDay("scan-day", "2026-03-11");
     await expect.poll(ticks).toEqual(["ticked", "ticked"]);

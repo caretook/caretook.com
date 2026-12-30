@@ -28,6 +28,8 @@ export type ReviewRow<Key extends string = string> = {
   /** An earlier row on the page is the same entry. */
   twice: boolean;
   ticked: boolean;
+  /** The person answered a question of this row's own: a tick that answer earned stands, whatever it asks next. */
+  heard?: true;
   /** Its tick is the person's own (their tick, Tick all, Done), not one the app gave for what was answered. */
   own?: true;
   /** The person said its `ReviewRules.apart` value is right, or typed it: only then is that value saved. */

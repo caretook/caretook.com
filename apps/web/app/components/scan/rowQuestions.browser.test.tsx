@@ -331,3 +331,29 @@ test("rows an answer over the page ticks are saved only once their own card is a
   await expect.poll(() => saved(save)).toEqual([["Alpha", "12"]]);
   expect(save.mock.calls[0]?.[1]).toBe(1);
 });
+
+test("a value left in Other goes with Save though the row would ask one thing more", async () => {
+  const save = await open([row("Alpha"), row("Bravo"), row("Charlie", ["size"])], { apart: true });
+  await press("[data-scan-ask='2-size'] [data-scan-other]");
+  await userEvent.fill(
+    page.elementLocator(await found(() => document.querySelector<HTMLElement>("[data-scan-other-box]"))),
+    "34",
+  );
+  await press("[data-scan-save]");
+  await expect
+    .poll(() => saved(save))
+    .toEqual([
+      ["Alpha", "12"],
+      ["Bravo", "12"],
+      ["Charlie", "34"],
+    ]);
+});
+
+test("a value typed in a row's open box goes with Save though its card asks one thing more", async () => {
+  // Its color is marked, so it is asked on a card of its own; the other two stand read clearly.
+  const save = await open([row("Alpha"), row("Bravo"), row("Charlie", ["color"])], { apart: true });
+  await press("[data-scan-now] [data-scan-value=size]");
+  await userEvent.fill(page.getByRole("textbox", { name: "Size" }), "34");
+  await press("[data-scan-save]");
+  await expect.poll(() => saved(save)).toContainEqual(["Charlie", "34"]);
+});
