@@ -1,12 +1,9 @@
 import { scan as scanText } from "@caretook/data/i18n";
-import { Flashlight, type LucideProps } from "lucide-react";
+import { Flashlight } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Button } from "~/components/ui";
 import { useText } from "~/lib/i18n/useText";
 import { setLight, watchLight } from "~/lib/native/textCapture";
-
-/** On, the torch is filled too: its state never hangs on colour alone. */
-const FlashlightOn = (props: LucideProps) => <Flashlight {...props} fill="currentColor" />;
 
 /**
  * The phone's own light. It comes on by itself before a scan begins, where it is dark (`lightAtOpen`), and the
@@ -34,10 +31,11 @@ export function ScanLight({
       <Button
         pressed={on}
         size="lg"
-        icon={on ? FlashlightOn : Flashlight}
+        icon={Flashlight}
         label={t("light")}
-        // Lit, the picture under it is bright too: a dark edge keeps the pale button's shape.
-        className={`absolute top-[max(0.5rem,env(safe-area-inset-top))] left-2 ${on ? "border-black/50" : ""}`}
+        // Lit, the torch is filled, so its state never hangs on colour alone; and the picture under it is bright
+        // too: a dark edge keeps the pale button's shape.
+        className={`absolute top-[max(0.5rem,env(safe-area-inset-top))] left-2 ${on ? "border-black/50 [&_svg]:fill-current" : ""}`}
         data-scan-light=""
         onClick={() => {
           onTap(!on);
