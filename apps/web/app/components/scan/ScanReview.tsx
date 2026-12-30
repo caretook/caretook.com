@@ -750,7 +750,16 @@ export function ScanReview<Key extends string>({
       ? inCardOrder(latest.current)
       : one
         ? latest.current.map((row) => ({ ...row, order: inTurn(row) }))
-        : latest.current;
+        : latest.current.map((row) => {
+            const typed = row.unsure.flatMap((key) => {
+              const text = rowTyped[`${row.id}-${key}`];
+              return text ? [[key, text]] : [];
+            });
+            return {
+              ...row,
+              typed: typed.length ? (Object.fromEntries(typed) as typeof row.typed) : undefined,
+            };
+          });
   /** One record's way on to its full form, with the row as it stands. */
   const toFullForm = (part?: "ingredients") => {
     flushSync(close);
@@ -1641,7 +1650,13 @@ export function ScanReview<Key extends string>({
   };
   const answeredAt = (id: number, key: Key) => setAnswers((now) => ({ ...now, [id]: key }));
   /** What the "Other" boxes of the rows' questions hold: another question may take one's place before it is answered. */
-  const [rowTyped, setRowTyped] = useState<Readonly<Record<string, string>>>({});
+  const [rowTyped, setRowTyped] = useState<Readonly<Record<string, string>>>(() =>
+    Object.fromEntries(
+      opened.flatMap(({ id, typed }) =>
+        Object.entries<string | undefined>(typed ?? {}).map(([key, text]) => [`${id}-${key}`, text ?? ""]),
+      ),
+    ),
+  );
   /** How often each row was answered: a question still open after its answer is asked afresh, its box closed. */
   const [tries, setTries] = useState<Readonly<Record<number, number>>>({});
   /**

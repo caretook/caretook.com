@@ -900,17 +900,24 @@ test("the page's day opened again holds the card back until it is said", async (
 
 test("what was typed for a row is kept while what is asked over it is asked again", async () => {
   const lab = either("Creatinine");
-  await openLabs(
-    [
-      {
-        ...lab,
-        reading: { ...lab.reading, unsure: ["result"] },
-        doubt: "unsure",
-        byField: true,
-      },
-    ],
-    [],
-  );
+  const rows: ScanRow<LabKey>[] = [
+    { ...lab, reading: { ...lab.reading, unsure: ["result"] }, doubt: "unsure", byField: true },
+  ];
+  let kept: readonly ReviewRow<LabKey>[] | undefined;
+  const show = () =>
+    render(
+      <LabReportReview
+        listed={{ found: rows, onDays: new Set() }}
+        into={{ isNew: true, results: [], day: ENTRY_DAY }}
+        today={ENTRY_DAY}
+        kept={kept}
+        keep={(now) => (kept = now)}
+        save={vi.fn()}
+        onSaved={vi.fn()}
+        onCancel={vi.fn()}
+      />,
+    );
+  await show();
   const box = () =>
     document.querySelector<HTMLInputElement>("[data-scan-ask='0-result'] [data-scan-other-box]");
   await press(`${over} [data-scan-answer=blood]`);
@@ -919,6 +926,15 @@ test("what was typed for a row is kept while what is asked over it is asked agai
   await press("[data-scan-answered^=over-] button");
   await press(`${over} [data-scan-answer=opens]`);
   await press("[data-scan-ask='0-specimen'] [data-scan-answer=blood]");
+  expect((await found(box)).value).toBe("77");
+  // Left while the other is asked again, it is there at the next look too.
+  await press("[data-scan-answered-thing='over-0.3'] [data-scan-reopen]");
+  await press(`${over} [data-scan-answer=opens]`);
+  await userEvent.click(page.getByRole("button", { name: "Cancel", exact: true }));
+  await expect.poll(() => kept?.length).toBe(1);
+  await cleanup();
+  await show();
+  await press("[data-scan-now] [data-scan-answer=blood]");
   expect((await found(box)).value).toBe("77");
 });
 

@@ -51,6 +51,8 @@ export type ReviewRow<Key extends string = string> = {
   doubted?: readonly Key[];
   /** One record's, as a look at it left them: the values answered, the newest first. */
   order?: readonly Key[];
+  /** A page's row, as a look at it left it: what was typed for a value still asked about and not taken yet. */
+  typed?: Partial<Record<Key, string>>;
   /** By a value an answer gave: the record that answer named, by its id, or "" as a new one. */
   picked?: Partial<Record<Key, string>>;
   /** Those of `picked` the app found by itself, till the person answers. */
