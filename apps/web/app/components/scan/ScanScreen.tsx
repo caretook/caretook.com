@@ -26,7 +26,7 @@ import { ReaderNotice, readerNoticeDue } from "./ReaderNotice";
 import { useCanScan } from "./ScanButton";
 import { BAND_LINE, ScanDialog } from "./ScanDialog";
 import { ScanFoot } from "./ScanFoot";
-import { LIGHT_AT_OPEN, lightChoice } from "~/lib/scan/scanLight";
+import { dropKeptLight, lightAtOpen } from "~/lib/scan/scanLight";
 import { ScanLight } from "./ScanLight";
 import { ScanOutline } from "./ScanOutline";
 import type { NotOnPhoneWhy } from "~/components/ui";
@@ -41,6 +41,21 @@ import { DoubtMark } from "./ScannedMark";
  * some smaller camera's, and the phone's own opens.
  */
 export const STILL_PIXELS = 9_000_000;
+
+/**
+ * The camera's picture while it scans: one height from the opening to the scan's end, whatever is found, so nothing
+ * moves under the eye. On a short phone the outline needs its 17rem first (a true square with air round it), and the
+ * fields scroll under it.
+ */
+const BIG = "h-[clamp(min(17rem,48dvh),100dvh-25.5rem-env(safe-area-inset-bottom),55dvh)]";
+/**
+ * Once the scan is over: ten read fields fit under it, with the fold line's row where one scan follows another. The
+ * outline is gone by then, so on a short phone it needs no more than its words and the ways on.
+ */
+const SMALL = {
+  another: "h-[clamp(10rem+env(safe-area-inset-top),100dvh-29.5rem-env(safe-area-inset-bottom),50dvh)]",
+  one: "h-[clamp(12.5rem,100dvh-26.5rem-env(safe-area-inset-bottom),50dvh)]",
+} as const;
 
 /** One thing scanned and kept where the scans go, as that place's own waiting line says it. */
 export type ScanKept = {
@@ -237,11 +252,16 @@ function Screen<Kind extends string>({
   /** One was handed on in this sitting: only then is "kept" said of the newest in the list. */
   const [handed, setHanded] = useState(false);
   const lit = nativePlatform() === "ios";
+  /** The person's own word on the light, till the scanner closes. */
+  const lightTapped = useRef<boolean | null>(null);
+  useEffect(dropKeptLight, []);
+  /** Rises as a tap has turned the light on. */
+  const [litByTap, setLitByTap] = useState(0);
   /** The opening screen's how-to: nothing is read behind it, or what is seen would take it away. */
   const howTo = useHelp();
   const scan = useScan({
     readers,
-    light: () => lit && (lightChoice() ?? LIGHT_AT_OPEN),
+    light: lit ? () => lightTapped.current ?? lightAtOpen() : undefined,
     ready: !noticeDue && !pasting,
     paused: howTo.open,
     takesWords,
@@ -477,10 +497,20 @@ function Screen<Kind extends string>({
     hold,
   );
   if (row.hold !== hold) setHold(row.hold);
-  const fromTheStart = () => {
+  const fromTheStart = (how?: { keepKind: boolean }) => {
     setHold(null);
-    scan.startOver();
+    scan.startOver(how);
   };
+  // The light came on by a tap in mid-scan: the scan starts over (the user, 2026-12-29). The same light the phone
+  // puts back by itself (after a photo, on a fresh camera) is no tap, and clears nothing. By what is so as the light
+  // is on, not as it was tapped: Done may have come between.
+  const litInScan = useEffectEvent(() => {
+    if (scan.begun()) fromTheStart({ keepKind: true });
+  });
+  useEffect(() => {
+    // After this render is done with: it sets the screen's state.
+    if (litByTap) void Promise.resolve().then(litInScan);
+  }, [litByTap]);
   // Never in the row of ways on. While the camera runs it stands on the line that counts what it empties, once
   // a field is read, and beside Keep scanning once the scan has stopped by itself (the user, 2026-12-27); else by
   // the message that names it, or over what a photo gave.
@@ -504,7 +534,7 @@ function Screen<Kind extends string>({
       status
     );
   const startOver = hasCamera && !busy && (!live || note.kind === "stopped") && (
-    <Button className="min-h-11" onClick={fromTheStart}>
+    <Button className="min-h-11" onClick={() => fromTheStart()}>
       {live ? t("startOver") : t("camera")}
     </Button>
   );
@@ -771,15 +801,20 @@ function Screen<Kind extends string>({
   return (
     <ScanDialog titleId={titleId} behind ownFocus data-scan-screen="" onCancel={onCancel}>
       <div className="flex h-full flex-col landscape:flex-row">
-        {/* Half the screen, less on a short one so ten read fields fit under it (26.5rem), but enough for a label. */}
+        {/* Big for the whole scan, small once it is over (`scan.over`), so what was read has its room (the user,
+            2026-12-29). In landscape the two stand side by side, and nothing changes. */}
         {hasCamera && (
           <div
-            ref={windowRef}
-            // The picture gives the fold line's row its room, so a short phone's ten fields still fit under it. Where
-            // the scan sorts what it sees the outline needs its room first (a true square with air round it, about
-            // 17rem of picture): on a short phone the fields scroll under it (app-ux-review, m596).
-            className={`relative flex flex-col justify-end ${scan.kind !== undefined ? "h-[clamp(min(17rem,48dvh),100dvh-29.5rem-env(safe-area-inset-bottom),50dvh)]" : another ? "h-[clamp(10rem,100dvh-29.5rem-env(safe-area-inset-bottom),50dvh)]" : "h-[clamp(12.5rem,100dvh-26.5rem-env(safe-area-inset-bottom),50dvh)]"} shrink-0 landscape:h-full landscape:w-1/2 ${running ? "" : "bg-neutral"}`}
+            data-scan-size={scan.over ? "small" : "big"}
+            className={`relative flex shrink-0 flex-col justify-end motion-safe:transition-[height] motion-safe:duration-(--motion) motion-safe:ease-(--motion-ease) landscape:h-full landscape:w-1/2 ${scan.over ? SMALL[another || scan.kind !== undefined ? "another" : "one"] : BIG} ${running ? "" : "bg-neutral"}`}
           >
+            {/* Where the phone shows its camera: always the big place, so its picture never stretches or starts again
+                as the size changes. The lower part, which nothing shows through, slides over it. */}
+            <div
+              ref={windowRef}
+              data-scan-window=""
+              className={`pointer-events-none absolute inset-x-0 top-0 landscape:h-full ${BIG}`}
+            />
             {running && !scan.resting && (
               <ScanOutline
                 size={scan.kind === "page" ? "page" : "small"}
@@ -821,16 +856,25 @@ function Screen<Kind extends string>({
                 {import.meta.env.VITE_SCAN_BUILD}
               </span>
             )}
-            {/* It said to stop, and has. The picture may move on under it (an iPhone's camera runs on, so its light
-                can stay), so it is dimmed enough to read as over, and one quiet button reads on. */}
+            {/* It said to stop, and has. The picture may move on under it (an iPhone's camera runs on, its light
+                out), so it is dimmed enough to read as over, and one quiet button reads on. */}
             {scan.resting && <div data-scan-resting="" className="bg-neutral/75 absolute inset-0" />}
             {/* Android's camera has no light of ours yet: no button that does nothing. */}
-            {lit && <ScanLight shown={running} onTold={(on) => onSaw?.({ saw: "lit", on })} />}
+            {lit && (
+              <ScanLight
+                shown={running && !scan.over}
+                onTap={(on) => (lightTapped.current = on)}
+                onTold={(on) => {
+                  onSaw?.({ saw: "lit", on });
+                  if (on) setLitByTap((n) => n + 1);
+                }}
+              />
+            )}
             {/* Not over a camera that stopped: the line under the picture says so, and how to hold it helps nobody. */}
             {live && note.kind !== "stopped" && (
               <div className="relative flex w-full flex-col items-center gap-2">
                 {scan.resting && (
-                  <div className="flex items-center justify-center gap-3 px-4">
+                  <div className="scan-ways-on flex items-center justify-center gap-3 px-4">
                     {emptying}
                     <Button
                       variant="ghost"
@@ -880,7 +924,10 @@ function Screen<Kind extends string>({
           </div>
         )}
         <div className="bg-base-100 flex min-h-0 grow flex-col">
-          <div className="min-h-0 grow space-y-2 overflow-y-auto px-4 pt-[max(0.5rem,env(safe-area-inset-top))]">
+          <div
+            // Under the picture it is clear of the notch already.
+            className={`min-h-0 grow space-y-2 overflow-y-auto px-4 ${hasCamera ? "pt-2 landscape:pt-[max(0.5rem,env(safe-area-inset-top))]" : "pt-[max(0.5rem,env(safe-area-inset-top))]"}`}
+          >
             {/* The switch's row says what the title did, and a short phone's ten fields need its room. */}
             <h2 id={titleId} className={sorts ? "sr-only" : "text-lg font-semibold"}>
               {words.title}

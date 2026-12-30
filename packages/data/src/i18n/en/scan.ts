@@ -17,9 +17,9 @@ export const scan = defineNamespace("scan", {
   // The same with nothing new for a few seconds: many labels lack them, so Done is fine too.
   lackingOrDone: "Turn it to read: {{fields}}. Or tap Done.",
   // Its time is up, or it was turned round: what is empty or has a "?" may never come, so nothing is wrong.
-  ready: "We read all we can. Tap Done.",
+  ready: "Scanning paused. Keep scanning, or tap Done to fill in the rest.",
   // The same with nothing read: there is nothing to be done with, and Keep scanning stands over it.
-  readNothing: "We read all we can.",
+  readNothing: "Scanning paused. Nothing read yet. Tap Keep scanning.",
   // The picture shows no words: held too close, a phone's camera can't focus.
   farther: "Back a little",
   // Every needed value is read and one still has a "?": turning more has not helped.
@@ -51,7 +51,6 @@ export const scan = defineNamespace("scan", {
     },
   },
   light: "Light",
-  lightHint: "Shiny label or screen? Turn the light off.",
   startOver: "Start over",
   cancel: "Cancel",
   // What opens the camera or a file is named by what it opens, both words with a capital (docs/domain/i18n.md).

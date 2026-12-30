@@ -23,6 +23,7 @@
 		C47A00012F00000000000026 /* Dictation.swift in Sources */ = {isa = PBXBuildFile; fileRef = C47A00012F00000000000027 /* Dictation.swift */; };
 		C47A00012F00000000000032 /* DisplayPhoto.swift in Sources */ = {isa = PBXBuildFile; fileRef = C47A00012F00000000000033 /* DisplayPhoto.swift */; };
 		C47A00012F00000000000030 /* SendGate.swift in Sources */ = {isa = PBXBuildFile; fileRef = C47A00012F00000000000031 /* SendGate.swift */; };
+		C47A00012F00000000000090 /* LightGauge.swift in Sources */ = {isa = PBXBuildFile; fileRef = C47A00012F00000000000091 /* LightGauge.swift */; };
 		C47A00012F000000000000A0 /* PictureHold.swift in Sources */ = {isa = PBXBuildFile; fileRef = C47A00012F000000000000A1 /* PictureHold.swift */; };
 		C47A00012F0000000000000A /* ModelPicker.swift in Sources */ = {isa = PBXBuildFile; fileRef = C47A00012F0000000000000B /* ModelPicker.swift */; };
 		C47A00012F0000000000001C /* DisplayTry.swift in Sources */ = {isa = PBXBuildFile; fileRef = C47A00012F0000000000001D /* DisplayTry.swift */; };
@@ -55,6 +56,7 @@
 		C47A00012F00000000000027 /* Dictation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Dictation.swift; sourceTree = "<group>"; };
 		C47A00012F00000000000033 /* DisplayPhoto.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DisplayPhoto.swift; sourceTree = "<group>"; };
 		C47A00012F00000000000031 /* SendGate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SendGate.swift; sourceTree = "<group>"; };
+		C47A00012F00000000000091 /* LightGauge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LightGauge.swift; sourceTree = "<group>"; };
 		C47A00012F000000000000A1 /* PictureHold.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PictureHold.swift; sourceTree = "<group>"; };
 		C47A00012F0000000000000B /* ModelPicker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ModelPicker.swift; sourceTree = "<group>"; };
 		C47A00012F0000000000001D /* DisplayTry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DisplayTry.swift; sourceTree = "<group>"; };
@@ -111,6 +113,7 @@
 				C47A00012F00000000000027 /* Dictation.swift */,
 				C47A00012F00000000000033 /* DisplayPhoto.swift */,
 				C47A00012F00000000000031 /* SendGate.swift */,
+				C47A00012F00000000000091 /* LightGauge.swift */,
 				C47A00012F000000000000A1 /* PictureHold.swift */,
 				C47A00012F0000000000000B /* ModelPicker.swift */,
 				C47A00012F0000000000001D /* DisplayTry.swift */,
@@ -225,6 +228,7 @@
 				C47A00012F00000000000026 /* Dictation.swift in Sources */,
 				C47A00012F00000000000032 /* DisplayPhoto.swift in Sources */,
 				C47A00012F00000000000030 /* SendGate.swift in Sources */,
+				C47A00012F00000000000090 /* LightGauge.swift in Sources */,
 				C47A00012F000000000000A0 /* PictureHold.swift in Sources */,
 				C47A00012F0000000000000A /* ModelPicker.swift in Sources */,
 				C47A00012F0000000000001C /* DisplayTry.swift in Sources */,
