@@ -151,6 +151,9 @@ export const accountSettings = defineNamespace("accountSettings", {
     turnedOff: "Two-factor sign-in is off.",
     backupCodes:
       "Keep these backup codes somewhere safe. Each one signs you in once if you lose your phone. They won't be shown again.",
+    // The same where nothing but a passkey signs in (Caretook staff): a code is asked for only once the passkeys are gone.
+    backupCodesOnlyPasskey:
+      "Keep these backup codes somewhere safe: they won't be shown again. If you lose your passkeys, another admin removes them first; then each code signs you in once.",
     password: "Your password",
     wrongPassword: "That's not your password.",
     passwordRequired: "Enter your password.",

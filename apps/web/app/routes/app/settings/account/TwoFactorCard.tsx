@@ -32,8 +32,8 @@ const PASSWORD_SUBMIT = {
  * a link that opens the app, the setup key and a code box; a right code turns it on and shows
  * the 10 backup codes once, as selectable text. On, new backup codes and
  * turning it off each ask for the password. With a passkey on the account it
- * says so in its own words, a passkey asking for no code, and what the code is
- * for where nothing but a passkey signs in; what the code is for isn't said while that isn't known. Needs a connection.
+ * says so in its own words, a passkey asking for no code, and what the code and the
+ * backup codes are for where nothing but a passkey signs in; what the code is for isn't said while that isn't known. Needs a connection.
  */
 export function TwoFactorCard({
   twoFactor,
@@ -97,7 +97,7 @@ export function TwoFactorCard({
         )}
         {step.kind === "codes" && (
           <>
-            <p>{t("twoFactor.backupCodes")}</p>
+            <p>{t(words === "OnlyPasskey" ? "twoFactor.backupCodesOnlyPasskey" : "twoFactor.backupCodes")}</p>
             <ol data-backup-codes="" className="grid grid-cols-2 gap-x-4 gap-y-1 font-mono select-text">
               {step.backupCodes.map((code) => (
                 <li key={code}>{code}</li>

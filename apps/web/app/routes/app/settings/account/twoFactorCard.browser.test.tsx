@@ -302,6 +302,18 @@ describe("on an account with a passkey", () => {
     await expect.element(passkeys().getByText(words.passkeys.signsIn)).toBeVisible();
   });
 
+  test("where only a passkey signs in, the backup codes say another admin comes first, not that they sign in alone (B-4828)", async () => {
+    const server = withPasskey(true);
+    server.api["me.signInRule"] = () => ({ passkeyOnly: true });
+    await open(server, true);
+    await expect.element(card().getByText(words.twoFactor.onOnlyPasskey)).toBeVisible();
+    await press("New backup codes");
+    await typePassword(PASSWORD);
+    await press("Make new codes");
+    await expect.element(card().getByText(words.twoFactor.backupCodesOnlyPasskey)).toBeVisible();
+    expect(card().getByText(BACKUP_CODES_HELP).elements()).toHaveLength(0);
+  });
+
   test("with none, turning it off says nothing of passkeys", async () => {
     const server = authServer(true);
     server.api["/api/auth/passkey/list-user-passkeys"] = () => [];
