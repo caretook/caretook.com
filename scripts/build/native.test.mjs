@@ -1,11 +1,12 @@
 import { spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it, vi } from "vitest";
 
-import { buildNumber, DEV_PORT, LABEL_CHECK_ID, labelCheckStep, nativeEnv, onlyBuild, parseArgs, releaseSteps, SERVER_ORIGINS, xcodeMajor } from "./native.mjs";
+import { buildNumber, buildWebPart, capSync, DEV_PORT, LABEL_CHECK_ID, labelCheckStep, nativeEnv, onlyBuild, parseArgs, releaseSteps, SERVER_ORIGINS, xcodeMajor } from "./native.mjs";
 
 const POWERSYNC = "https://fictional.powersync.journeyapps.com";
 
@@ -175,6 +176,18 @@ describe("native release build", () => {
 });
 
 describe("one native build at a time", () => {
+  it("runs what writes the web part with no launcher between, which would keep the hold to itself", () => {
+    const web = fileURLToPath(new URL("../../apps/web/", import.meta.url));
+    const steps = [];
+    const run = (command, [script, ...args]) => steps.push([command, existsSync(script), ...args]);
+    buildWebPart({ web, env: {}, run });
+    capSync({ web, env: {}, run, platform: "ios" });
+    expect(steps).toEqual([
+      [process.execPath, true, "build"],
+      [process.execPath, true, "sync", "ios"],
+    ]);
+  });
+
   it("keeps a second out of the checkout until the first and the step it runs have ended, even killed", async () => {
     const web = `${mkdtempSync(join(tmpdir(), "native-build-"))}/`;
     const first = spawn("node", [

@@ -315,10 +315,11 @@ export function onlyBuild(web) {
     throw error.code === "EAGAIN" ? new Error(busy) : error;
   }
   if (!mac) {
-    const { status, error } = spawnSync("flock", ["-n", "3"], { stdio: ["ignore", "ignore", "inherit", file] });
+    const { status, signal, error } = spawnSync("flock", ["-n", "3"], { stdio: ["ignore", "ignore", "inherit", file] });
     if (status !== 0) {
       closeSync(file);
-      throw error ?? new Error(busy);
+      // 1 is flock's word for a file another process holds.
+      throw error ?? new Error(status === 1 ? busy : `flock failed: ${signal ?? `exit ${status}`}`);
     }
   }
   hold = file;
@@ -333,9 +334,19 @@ export const holdingBuild = (kind) => [kind, kind, kind, ...(hold === undefined 
  */
 export function buildWebPart({ web, env, run }) {
   const client = `${web}build/native/client`;
-  run("pnpm", ["exec", "react-router", "build"], { cwd: web, env });
+  run(...webTool(web, "@react-router/dev/bin.cjs", "build"), { cwd: web, env });
   return client;
 }
+
+/** Lays the web part into the native project. */
+export const capSync = ({ web, env, run, platform }) =>
+  run(...webTool(web, "@capacitor/cli/bin/capacitor", "sync", platform), { cwd: web, env });
+
+/**
+ * A tool of `web`'s as `[command, args]`, run by this Node itself: a launcher between (`pnpm exec`) hands its own
+ * child no hold on the checkout (`holdingBuild`), and that child is the one that writes.
+ */
+const webTool = (web, script, ...args) => [process.execPath, [`${web}node_modules/${script}`, ...args]];
 
 const run = (command, args, options) => {
   const result = spawnSync(command, args, { stdio: holdingBuild("inherit"), ...options });
@@ -369,7 +380,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     process.exit(1);
   }
   buildWebPart({ web, env, run });
-  run("pnpm", ["exec", "cap", "sync", options.platform], { cwd: web, env });
+  capSync({ web, env, run, platform: options.platform });
   const studioJava = "/Applications/Android Studio.app/Contents/jbr/Contents/Home";
   const toolEnv = { ...env, JAVA_HOME: env.JAVA_HOME || studioJava };
   if (options.labelCheck || options.try) {
