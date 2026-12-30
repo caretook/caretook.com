@@ -122,6 +122,7 @@
     "checkAreas": "node scripts/project/check-areas.mjs",
     "docBudget": "node scripts/project/doc-budget.mjs",
     "landing": "node scripts/project/landing.mjs",
+    "landPrepare": "! test -f scripts/project/land-prepare.sh || scripts/project/land-prepare.sh",
     "quarantineCheck": "node scripts/ci/quarantine-check.mjs",
     "stackUp": "scripts/project/stack.sh up",
     "stackDown": "scripts/project/stack.sh down",
