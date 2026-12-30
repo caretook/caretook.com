@@ -1,6 +1,6 @@
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
-import { createUser, ok, system } from "../../test/fixtures";
+import { createUser, givePasskeys, ok, system } from "../../test/fixtures";
 import { getDb } from "../db";
 import { adminAuditLogSchema } from "../db/schema";
 import { isError } from "../errors";
@@ -16,6 +16,7 @@ const entriesFor = (userId: string) =>
 describe("adminGrantService.grant", () => {
   it("makes an account staff and records it with no actor", async () => {
     const { user } = await createUser("grant-me");
+    await givePasskeys(user.id);
     const res = ok(await adminGrantService.grant({ email: user.email.toUpperCase(), role: "support" }));
     expect(res).toMatchObject({ userId: user.id, role: "support", changed: true });
     expect(ok(await userModel.getWholeById(user.id, system))?.role).toBe("support");
@@ -40,6 +41,14 @@ describe("adminGrantService.grant", () => {
       changed: false,
     });
     expect(await entriesFor(user.id)).toHaveLength(0);
+  });
+
+  it.each(["admin", "support"])("refuses the %s role for an account with no passkey", async (role) => {
+    const { user } = await createUser("grant-bare");
+    const res = await adminGrantService.grant({ email: user.email, role });
+    expect(isError(res) && res.code).toBe("adminGrant:noPasskey");
+    expect(ok(await userModel.getWholeById(user.id, system))?.role).toBe("member");
+    expect(await entriesFor(user.id)).toEqual([]);
   });
 
   it("refuses an unknown address and a role that isn't staff", async () => {

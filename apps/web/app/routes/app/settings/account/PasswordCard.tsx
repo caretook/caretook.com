@@ -1,7 +1,7 @@
 import type { FormEvent } from "react";
 import type { ActionResult } from "~/lib/core/api";
 
-import { passwordRefused } from "@caretook/data/domain";
+import { onlyPasskeySignsIn, passwordRefused } from "@caretook/data/domain";
 import { accountSettings } from "@caretook/data/i18n";
 import { useState } from "react";
 import { Link } from "react-router";
@@ -48,10 +48,12 @@ const changeFailure = (error: { status?: number; code?: string; message?: string
 export function PasswordCard({
   userId,
   hasPasskey,
+  passkeyOnly = false,
   twoFactorEnabled,
 }: {
   userId: string;
   hasPasskey: boolean | undefined;
+  passkeyOnly?: boolean;
   twoFactorEnabled: boolean;
 }) {
   const t = useText(accountSettings);
@@ -91,7 +93,8 @@ export function PasswordCard({
   return (
     <SettingsCard id="password" title={t("password.title")}>
       <form onSubmit={(e) => void submit(e)} noValidate className="space-y-4">
-        {hasPasskey && (
+        {onlyPasskeySignsIn({ hasPasskey, passkeyOnly }) && <p>{t("passkeys.onlyPasskey")}</p>}
+        {hasPasskey && !passkeyOnly && (
           <p>
             {t("password.withPasskey")}
             {!passwordRefused({ hasPasskey, twoFactorEnabled }) && ` ${t("password.withCode")}`}

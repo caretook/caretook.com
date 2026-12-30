@@ -50,13 +50,18 @@ function SignInCards({
   twoFactorEnabled: boolean;
   staff: boolean;
 }) {
-  const passkeys = usePasskeys();
+  const passkeys = usePasskeys(userId);
   const twoFactor = useTwoFactor(userId, twoFactorEnabled);
-  const { hasPasskey } = passkeys;
+  const { hasPasskey, passkeyOnly } = passkeys;
   return (
     <>
-      <PasswordCard userId={userId} hasPasskey={hasPasskey} twoFactorEnabled={twoFactor.on} />
-      <TwoFactorCard twoFactor={twoFactor} hasPasskey={hasPasskey} />
+      <PasswordCard
+        userId={userId}
+        hasPasskey={hasPasskey}
+        passkeyOnly={passkeyOnly}
+        twoFactorEnabled={twoFactor.on}
+      />
+      <TwoFactorCard twoFactor={twoFactor} hasPasskey={hasPasskey} passkeyOnly={passkeyOnly} />
       <PasskeysCard passkeys={passkeys} twoFactorEnabled={twoFactor.on} staff={staff} />
     </>
   );

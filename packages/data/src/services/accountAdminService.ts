@@ -37,6 +37,7 @@ import {
   verificationSchema,
 } from "../db/schema";
 import { isError, newError } from "../errors";
+import { accountHasPasskey } from "./accountHasPasskey";
 import * as adminAuditService from "./adminAuditService";
 import { invalid } from "./invalid";
 import { signOutEverywhere } from "./signOutEverywhere";
@@ -381,6 +382,7 @@ const REFUSAL_CODES = {
   lastAdmin: "accountAdmin:lastAdmin",
   unknownRole: "accountAdmin:unknownRole",
   unchanged: "accountAdmin:unchanged",
+  noPasskey: "accountAdmin:noPasskey",
 } as const satisfies Record<StaffRefusal, string>;
 
 /** A guard's refusal as an error (an unknown role is an issue on its field). */
@@ -560,7 +562,8 @@ export const enable = (ctx: ServiceContext, input: AccountHelpInput) =>
 
 /**
  * Admins (`users.setRole`): make an account support or admin, or a member
- * again, with a reason. Never your own role, never the last admin.
+ * again, with a reason. Never your own role, never the last admin, and a staff
+ * role only for an account with a passkey.
  */
 export const setRole = (ctx: ServiceContext, input: SetRoleInput) =>
   withTransaction(async (tx) => {
@@ -570,12 +573,15 @@ export const setRole = (ctx: ServiceContext, input: SetRoleInput) =>
     // A disabled admin isn't one of the enabled admins, so demoting them
     // leaves every enabled admin in place.
     const adminCount = enabled + (account.role === "admin" && account.disabledAt ? 1 : 0);
+    const hasPasskey = await accountHasPasskey(tx, account.id);
+    if (isError(hasPasskey)) return hasPasskey;
     const refusal = roleChangeRefusal({
       actorId: auditActorId(ctx),
       targetId: account.id,
       from: account.role,
       to: target.input.role,
       adminCount,
+      hasPasskey,
     });
     if (refusal) return refused(refusal);
     const role = target.input.role as (typeof account)["role"];

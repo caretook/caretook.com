@@ -122,6 +122,8 @@ export const passkeyNotice = (ctx: HookContext) => {
           change,
           supportEmail: getSupportEmail(),
           ...(passwordBack ? { passwordBack } : {}),
+          // Staff whom only a passkey signs in: from the first one, until the last is gone.
+          ...(facts.passkeyOnly && facts.hasPasskey === (change === "added") ? { passkeyOnly: true } : {}),
         },
         idempotencyKey,
       }),

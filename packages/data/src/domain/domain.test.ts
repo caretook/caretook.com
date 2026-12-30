@@ -366,6 +366,7 @@ const DOMAIN_EXPORTS = [
   "nutrientsPortion",
   "offeredRoles",
   "oneAssignee",
+  "onlyPasskeySignsIn",
   "open",
   "openRoles",
   "ordinal",

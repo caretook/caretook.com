@@ -15,6 +15,7 @@ import {
   verificationSchema,
 } from "@caretook/data";
 import { setBackgroundRunner, sharedMemorySender } from "@caretook/notifications";
+import { fromBase32 } from "../../data/test/base32";
 import { createUser } from "../../data/test/fixtures";
 import { getAuth } from ".";
 import { TWO_FACTOR_HEADER, withAuthCors } from "./host";
@@ -130,17 +131,6 @@ const twoFactorOf = async (userId: string) => {
   const [user] = await getDb().select().from(userSchema).where(eq(userSchema.id, userId));
   const [row] = await getDb().select().from(twoFactorSchema).where(eq(twoFactorSchema.userId, userId));
   return { enabled: user?.twoFactorEnabled ?? null, verified: row?.verified ?? null };
-};
-
-/** RFC 4648 base32 (the otpauth URI's secret) back to the secret Better Auth generated. */
-const fromBase32 = (encoded: string) => {
-  const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
-  let bits = "";
-  for (const char of encoded.replace(/=+$/, "").toUpperCase()) {
-    bits += alphabet.indexOf(char).toString(2).padStart(5, "0");
-  }
-  const bytes = bits.match(/.{8}/g)?.map((byte) => parseInt(byte, 2)) ?? [];
-  return new TextDecoder().decode(new Uint8Array(bytes));
 };
 
 const codeFor = async (secret: string) => (await getAuth().api.generateTOTP({ body: { secret } })).code;
