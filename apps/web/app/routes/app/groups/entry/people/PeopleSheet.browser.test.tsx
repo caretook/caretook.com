@@ -9,7 +9,15 @@ import { page, userEvent } from "vitest/browser";
 import { clearToasts } from "~/components/ui";
 import { HELP_PAGES, HELP_SITE } from "~/lib/app-shell/helpSite";
 import { renderWithDevice } from "../../../../../../test/device";
-import { entryMember, fx, hoursAgo, newId, TEST_GROUP, TEST_USER } from "../../../../../../test/fixtures";
+import {
+  entryMember,
+  entryNeed,
+  fx,
+  hoursAgo,
+  newId,
+  TEST_GROUP,
+  TEST_USER,
+} from "../../../../../../test/fixtures";
 import { found, waitUntil } from "../../../../../../test/found";
 import { pressHelpLink } from "../../../../../../test/helpLink";
 import * as entryRoute from "../route";
@@ -148,6 +156,20 @@ test("closing it over a new role's half typed name asks, and Keep editing keeps 
   await userEvent.click(page.getByRole("button", { name: "Keep editing" }));
   await expect.poll(DIALOG).toBeNull();
   await expect.element(name).toHaveValue("Brings lun");
+});
+
+test("a new name typed in Fill it stays when focus leaves it, and closing asks", async () => {
+  await openOn(needsModule, [entryNeed(VISIT.id, "driver")]);
+  await userEvent.click(page.getByRole("tab", { name: sheet.needs.title }));
+  await userEvent.click(await found(() => document.querySelector<HTMLElement>("[data-fill-need]")));
+  const box = page.getByRole("combobox");
+  await userEvent.fill(box, "Ivo Marsh");
+  // As a swipe's first pull does, to put the keyboard away.
+  SHEET()?.querySelector<HTMLElement>("[role=dialog]")?.focus();
+  await userEvent.click(page.getByRole("button", { name: "Close", exact: true }));
+  await found(DIALOG);
+  await userEvent.click(page.getByRole("button", { name: "Keep editing" }));
+  await expect.element(box).toHaveValue("Ivo Marsh");
 });
 
 test("a new role added to someone's step but not saved yet asks too; with it unpicked, closing asks nothing", async () => {

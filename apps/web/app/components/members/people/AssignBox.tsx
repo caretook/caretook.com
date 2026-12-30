@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 
 import { entryMembers as entryMembersText } from "@caretook/data/i18n";
 import { Plus } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { MemberAvatar } from "~/components/members/MemberAvatar";
 import { ProviderTypeIcon } from "~/components/providers/ProviderTypeIcon";
 import { ComboBox } from "~/components/ui/combobox";
@@ -79,14 +79,21 @@ export function AssignBox({
       options: section.options.map((option) => ({ ...option, mark: marks.get(option.id) })),
     }));
   }, [members, people, meId, without, only, text, words]);
-  const drafting = keepsDraft && !only && mayAdd(text) && sections.every(({ options }) => !options.length);
+  // Whatever its length: one too long to add is still words someone typed.
+  const drafting = !only && text.trim() !== "" && sections.every(({ options }) => !options.length);
+  const mark = useRef<HTMLSpanElement>(null);
+  /** Focus leaving a name that finds nobody, in a sheet, keeps the box, or the name would go with it. */
+  const close = (reason: "blur" | "escape") => {
+    if (reason === "blur" && drafting && mark.current?.closest("[data-sheet]")) return;
+    onClose?.(reason);
+  };
   const pick = (picked: AssignPick, person?: AssignPerson) => {
     setText("");
     onPick(picked, person);
   };
   return (
     <>
-      {drafting && <span hidden data-sheet-unsaved="" />}
+      {drafting && <span ref={mark} hidden data-sheet-unsaved={keepsDraft ? "" : undefined} />}
       <ComboBox
         label={label}
         placeholder={t("assign.placeholder")}
@@ -107,7 +114,7 @@ export function AssignBox({
           })}
         emptyText={t("assign.none")}
         listMaxHeight={LIST_MAX_HEIGHT}
-        onClose={onClose}
+        onClose={onClose && close}
         focusOnMount={focusOnMount}
       />
     </>

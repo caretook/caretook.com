@@ -128,7 +128,7 @@ describe("renaming a tag", () => {
 
     // A name no tag has is one being written.
     await openPicker("Walked to the mailbox");
-    await userEvent.fill(page.getByRole("searchbox", { name: "Find or add a tag" }), "Physio");
+    await userEvent.fill(page.getByRole("searchbox", { name: "Find or add a tag" }), "Physio ".repeat(8));
     await userEvent.click(page.getByRole("button", { name: "Close", exact: true }));
     await found(DIALOG);
   });

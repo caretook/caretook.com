@@ -82,9 +82,9 @@ export function TagPickerSheet({
   const canAdd = canCreateTag(group.role);
   const adding = canAdd ? newTagName(tags, typed) : null;
 
-  // A name no tag has, or one that was refused, is a tag being written. Text that finds a tag ("Knee" and
+  // A name no tag has (one too long to add too), or one that was refused, is a tag being written. Text that finds a tag ("Knee" and
   // "Left knee") is a search, though Add offers it too: asking to discard it would stop whoever only looked.
-  const drafting = adding !== null && (shown.length === 0 || adding === refused);
+  const drafting = canAdd && typed.trim() !== "" && (shown.length === 0 || adding === refused);
 
   const run = async (write: Promise<ActionResult>) => {
     setError(null);

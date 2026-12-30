@@ -123,6 +123,11 @@ describe("what it lists", () => {
     await userEvent.click(page.getByRole("button", { name: "Close", exact: true }));
     await userEvent.click(page.getByRole("button", { name: "Keep editing" }));
     await expect.poll(() => BOX()?.value).toBe("Ivo Marsh");
+    // Too long to add, it is still words typed.
+    await type("a".repeat(PROVIDER_LIMITS.name + 1));
+    await userEvent.keyboard("{Escape}");
+    await userEvent.click(page.getByRole("button", { name: "Close", exact: true }));
+    await expect.element(page.getByRole("heading", { name: "Discard changes?" })).toBeVisible();
   });
 
   test("someone new, chosen but in no saved role yet: closing the sheet asks", async () => {

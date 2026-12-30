@@ -127,7 +127,7 @@ export function useFillScope({
 
   /** Without a move, an Undo's refusal has nowhere to show but a toast. */
   const plain: Move = async (on, write) => {
-    const res = await write();
+    const res = await holdSheets(write());
     if (!res.ok && !on) toast({ message: res.error });
     return res.ok;
   };
