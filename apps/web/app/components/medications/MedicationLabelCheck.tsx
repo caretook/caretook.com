@@ -274,7 +274,7 @@ export function LabelCheck({
   };
   const rules: ReviewRules<CheckField> = {
     name: "name",
-    isHere: (values) => isMedicationHere(values, current),
+    isHere: (values) => isMedicationHere(values, current, checked({ values, unsure: [] }).ingredients),
     same: () => "",
     // Only an answer settles what is asked: a look at the other values doesn't.
     holds: (key) => (ASKED as readonly CheckField[]).includes(key),

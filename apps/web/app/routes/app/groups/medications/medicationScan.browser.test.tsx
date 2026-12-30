@@ -686,6 +686,36 @@ describe("Scan label", () => {
     await expect.poll(() => typed("ingredientName")).toEqual(["Copper", "Selenium"]);
   });
 
+  test.each([
+    ["8 mg", false],
+    ["11 mg", true],
+  ])("a multivitamin here with zinc 11 mg, scanned with %s: a refill of it is %s", async (zinc, refill) => {
+    const ingredients = {
+      lines: [
+        { name: "Zinc", strength: "11 mg" },
+        { name: "Iron", strength: "18 mg" },
+      ],
+    };
+    await open({ fixtures: [world(), fx.medication({ name: "Example Daily", ingredients })] });
+    const front = {
+      lines: ["Example Daily", "made up"].map((text, i) => ({ text, height: i ? 6 : 15 })),
+    };
+    const table = {
+      lines: ["Supplement Facts", "Serving Size 2 capsules", `Zinc ${zinc}`, "Iron 18 mg"].map((text) => ({
+        text,
+      })),
+    };
+    await userEvent.click(scanButton());
+    await expect.poll(() => capture.running).toBe(true);
+    clock.eachRead((read) => void capture.turn(read < 10 ? front : table, read));
+    await expect.poll(scanCue).toBe("enough");
+    await userEvent.click(page.getByRole("button", { name: "Done" }));
+    await found(() => document.querySelector("[data-scan-more]"));
+    expect(value("name")?.textContent).toBe("Example Daily");
+    // Adding a second is offered beside a refill only; else it is the check's one button.
+    expect(document.querySelector("[data-scan-add-new]") !== null).toBe(refill);
+  });
+
   test("a label that says no refills are left shows the nought, and saves it", async () => {
     const device = await open();
     const before = await saved(device, "Lisinopril");

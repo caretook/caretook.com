@@ -237,6 +237,8 @@ const DOMAIN_EXPORTS = [
   "dosePushText",
   "doseSlotDay",
   "dosesOf",
+  "drinkCalories",
+  "drinkNutrients",
   "drugNames",
   "dueFeedWindow",
   "dueText",
