@@ -214,7 +214,6 @@ describe("doesn't show", () => {
     expect(tips()).toEqual([]);
     vi.unstubAllEnvs();
     resetInstall();
-    await userEvent.click(getByCss('[data-go="timelineSheet"]'));
     await expect.element(tip("ios")).toBeVisible();
   });
 
