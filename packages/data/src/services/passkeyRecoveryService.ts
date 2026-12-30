@@ -11,7 +11,7 @@ import { passkeySchema, sessionSchema, userSchema } from "../db/schema";
 import { isError, newError } from "../errors";
 import { userModel } from "../models";
 import * as adminAuditService from "./adminAuditService";
-import { revokeAllForUser } from "./connectorGrantService";
+import { endAppSignIns, revokeAssistantsForUser } from "./connectorGrantService";
 import { signOutEverywhere } from "./signOutEverywhere";
 
 export const schemaName = userModel.schemaName;
@@ -129,8 +129,10 @@ export const removePasskeys = (
  * assistant connected since (its session may be gone by now), and records what
  * it found; a session made meanwhile by an emailed link stays. By the account's
  * id, never its email: the address can have changed hands since. The caller
- * looks again until a look finds nothing. Each look also ends the account's
- * sign-ins to registered apps, uncounted, as the first does.
+ * looks again until a look finds nothing. A look that finds something also ends
+ * the account's sign-ins to registered apps, uncounted, as the first does; one
+ * that finds nothing leaves them, since an emailed link's session may have made
+ * them.
  *
  * What stays open, on purpose: until a look finds it, such a session can act,
  * as it could the minute before; and a passkey still being written while a look
@@ -145,10 +147,12 @@ export const removeLatePasskeys = ({ userId, reason, appEnv }: Recovery & { user
     if (isError(account)) return account;
     const off = await takeOff(tx, userId);
     if (isError(off)) return off;
-    const disconnected = await revokeAllForUser(userId, tx);
+    const disconnected = await revokeAssistantsForUser(tx, userId);
     if (isError(disconnected)) return disconnected;
     const found = { ...off, assistants: disconnected.count };
     if (!found.passkeys && !found.sessions && !found.assistants) return found;
+    const failed = await endAppSignIns(tx, userId);
+    if (failed) return failed;
     const recorded = await record(tx, userId, reason, found);
     if (isError(recorded)) return recorded;
     return found;

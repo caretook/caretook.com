@@ -3,7 +3,15 @@ import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { connectAssistant, createUser, givePasskeys, liveGrants, ok } from "../../test/fixtures";
 import { getDb } from "../db";
-import { adminAuditLogSchema, databaseEnvironmentSchema, passkeySchema, sessionSchema } from "../db/schema";
+import {
+  adminAuditLogSchema,
+  databaseEnvironmentSchema,
+  oauthClientSchema,
+  oauthRefreshTokenSchema,
+  passkeySchema,
+  registeredAppSchema,
+  sessionSchema,
+} from "../db/schema";
 import { isError, newError } from "../errors";
 import { accountAdminService, passkeyRecoveryService } from ".";
 
@@ -40,6 +48,44 @@ const furnish = async (account: Account) => {
   await addSession(userId);
   await connectAssistant(account);
   return account;
+};
+
+/** The account signed in to a registered app: whether that still works. */
+const appSignIn = async (userId: string) => {
+  const slug = `app-${randomUUID()}`;
+  const site = "https://harbor.example.com";
+  await getDb()
+    .insert(oauthClientSchema)
+    .values({ clientId: slug, name: "Harbor Notes", redirectUris: [`${site}/callback`], scopes: ["openid"] });
+  await getDb()
+    .insert(registeredAppSchema)
+    .values({
+      clientId: slug,
+      slug,
+      name: "Harbor Notes",
+      homeUrl: site,
+      termsUrl: `${site}/terms`,
+      privacyUrl: `${site}/privacy`,
+      createdBy: userId,
+      updatedBy: userId,
+    });
+  await getDb()
+    .insert(oauthRefreshTokenSchema)
+    .values({
+      token: randomUUID(),
+      clientId: slug,
+      userId,
+      expiresAt: new Date("2099-01-01T00:00:00Z"),
+      createdAt: new Date("2026-01-15T12:00:00Z"),
+      scopes: ["openid"],
+    });
+  return {
+    live: async () => {
+      const mine = eq(oauthRefreshTokenSchema.clientId, slug);
+      const [token] = await getDb().select().from(oauthRefreshTokenSchema).where(mine);
+      return token?.revoked === null;
+    },
+  };
 };
 
 /** What the account still has, and its audit entries. */
@@ -182,5 +228,17 @@ describe("passkeyRecoveryService.removeLatePasskeys", () => {
     const last = await left(admin);
     expect(last.sessions).toBe(1);
     expect(last.entries).toHaveLength(2);
+  });
+
+  it("ends a sign-in to a registered app only when it finds something (B-4825)", async () => {
+    const admin = await furnish(await createUser("recover-app", "admin"));
+    const { id } = admin.user;
+    ok(await remove(admin.user.email));
+    const signIn = await appSignIn(id);
+    ok(await again(id));
+    expect(await signIn.live()).toBe(true);
+    await givePasskeys(id);
+    expect(ok(await again(id))).toMatchObject({ passkeys: 1 });
+    expect(await signIn.live()).toBe(false);
   });
 });
