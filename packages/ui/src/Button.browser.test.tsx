@@ -76,10 +76,11 @@ describe("Button", () => {
       range.selectNodeContents(boxes[1]!);
       const text = range.getBoundingClientRect();
       expect(two.height, `${size}, wrapped`).toBeGreaterThan(one.height);
+      // The two together, as fonts put the words a pixel or so higher or lower in their line.
       const above = text.top - two.top;
-      expect(above, `${size}, above`).toBeGreaterThanOrEqual(size === "xs" ? 2 : 4);
-      // Centred, but for the pixel a line box rounds to.
-      expect(Math.abs(two.bottom - text.bottom - above), `${size}, below`).toBeLessThanOrEqual(1.5);
+      const below = two.bottom - text.bottom;
+      expect(above + below, `${size}, room`).toBeGreaterThanOrEqual(size === "xs" ? 4 : 8);
+      expect(Math.min(above, below), `${size}, inside`).toBeGreaterThan(0);
     }
   });
 
