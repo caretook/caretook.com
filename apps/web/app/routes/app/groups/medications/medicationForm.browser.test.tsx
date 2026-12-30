@@ -20,6 +20,7 @@ import {
   TEST_TIME_ZONE,
 } from "../../../../../test/fixtures";
 import {
+  ACETAMINOPHEN,
   CHANGES_SQL,
   CLOCK,
   daysAgo,
@@ -606,14 +607,14 @@ describe("ingredients", () => {
     await userEvent.keyboard("codeine");
     await expect.poll(() => FORM()?.textContent).toContain("Matches an allergy on file: Codeine (severe)");
 
-    await userEvent.click(await removeButton("acetaminophen"));
+    await userEvent.click(await removeButton("Acetaminophen"));
     await expect.poll(lines).toEqual([["codeine", ""]]);
     await userEvent.click(await undo());
     await expect.poll(lines).toEqual([
       ["acetaminophen", "325 mg"],
       ["codeine", ""],
     ]);
-    await userEvent.click(await removeButton("codeine"));
+    await userEvent.click(await removeButton("Codeine"));
     await expect.poll(() => FORM()?.textContent).not.toContain("Matches an allergy");
     await userEvent.fill(await found(() => field("ingredientsPer")), "15 mL");
     await userEvent.click(submit());
@@ -628,8 +629,8 @@ describe("ingredients", () => {
     await open(LIST);
     await openAddSheet();
     const each = [
-      ["hydrocodone", "5 mg"],
-      ["acetaminophen", "325 mg"],
+      ["Hydrocodone", "5 mg"],
+      ["Acetaminophen", "325 mg"],
     ];
     const pick = async () => {
       await userEvent.fill(await found(() => field("name")), "vicodin");
@@ -639,8 +640,8 @@ describe("ingredients", () => {
     await pick();
     await expect.poll(lines).toEqual(each);
 
-    await userEvent.click(await removeButton("hydrocodone"));
-    await userEvent.click(await removeButton("acetaminophen"));
+    await userEvent.click(await removeButton("Hydrocodone"));
+    await userEvent.click(await removeButton("Acetaminophen"));
     await expect.poll(() => field("strength")?.value).toBe("");
     await pick();
     await expect.poll(lines).toEqual(each.map(([name]) => [name, ""]));
@@ -649,19 +650,61 @@ describe("ingredients", () => {
     await expect.poll(lines).toEqual(each);
   });
 
+  test("what another current medicine shares with it stands as text under the strength, then under the lines; never itself", async () => {
+    const note = () =>
+      [...(FORM()?.querySelectorAll<HTMLElement>("[data-also-in-medication]") ?? [])].map(
+        (li) => li.dataset.alsoInMedication,
+      );
+    await open(LIST);
+    await openAddSheet();
+    await userEvent.fill(await found(() => field("name")), "Tylenol");
+    await expect.poll(note).toEqual([ACETAMINOPHEN.id]);
+    expect(FORM()?.querySelector("[data-also-in] a")).toBeNull();
+    expect(FORM()?.querySelector("[data-also-in]")?.textContent).toMatch(/: Acetaminophen$/);
+    await userEvent.fill(await found(() => field("name")), "Nighttime Cold");
+    await expect.poll(() => FORM()?.querySelector("[data-also-in]")).toBeNull();
+    await userEvent.click(await addButton());
+    await userEvent.fill(await line("ingredientName", 0), "lisinopril");
+    await expect.poll(note).toEqual([LISINOPRIL.id]);
+  });
+
+  test("a picked combination fills its lines; a name with a hyphen the lists don't have yet fills none", async () => {
+    await open(LIST, {
+      fixtures: [world(), fx.medication({ name: "Povidone-iodine", status: "completed" })],
+    });
+    await openAddSheet();
+    await userEvent.fill(await found(() => field("name")), "povid");
+    await userEvent.click(await found(() => suggestion("Povidone-iodine")));
+    await expect.poll(() => field("name")?.value).toBe("Povidone-iodine");
+    expect(lines()).toEqual([]);
+    await userEvent.fill(await found(() => field("name")), "hydrocodone");
+    await userEvent.click(await found(() => suggestion("Hydrocodone-acetaminophen (Norco, Vicodin)")));
+    await expect.poll(lines).toEqual([
+      ["Hydrocodone", ""],
+      ["Acetaminophen", ""],
+    ]);
+  });
+
+  test("editing, a medicine is no match for itself", async () => {
+    const device = await open(`${LIST}/${LISINOPRIL.id}/edit`);
+    await waitUntil(() => field("name")?.value === "Lisinopril", "the edit sheet");
+    await device.settle();
+    expect(FORM()?.querySelector("[data-also-in]")).toBeNull();
+  });
+
   test("an ingredient's name suggests single substances as you type; a pick fills that line alone, and any name may be typed", async () => {
     await open(LIST);
     await openAddSheet();
     await userEvent.click(await addButton());
     await userEvent.fill(await line("ingredientName", 0), "acetamin");
     expect(suggestion("Acetaminophen (Tylenol)")).toBeFalsy();
-    await userEvent.click(await found(() => suggestion("acetaminophen")));
+    await userEvent.click(await found(() => suggestion("Acetaminophen")));
     await userEvent.click(await addButton());
     await userEvent.fill(await line("ingredientName", 1), "magnes");
     await userEvent.click(await found(() => suggestion("Magnesium")));
     await userEvent.click(await addButton());
     await userEvent.fill(await line("ingredientName", 2), "Madeupine");
-    await expect.poll(() => all("ingredientName")).toEqual(["acetaminophen", "Magnesium", "Madeupine"]);
+    await expect.poll(() => all("ingredientName")).toEqual(["Acetaminophen", "Magnesium", "Madeupine"]);
     expect(field("name")?.value).toBe("");
   });
 
@@ -672,7 +715,11 @@ describe("ingredients", () => {
     });
     const device = await open(`${LIST}/${COLD.id}/edit`, { fixtures: [world(), COLD] });
     await expect.poll(lines).toEqual([["zinc", "11 mg"]]);
-    await userEvent.click(await removeButton("zinc"));
+    await userEvent.click(await removeButton("Zinc"));
+    // Shown as everywhere, though the box had it as stored.
+    await expect
+      .poll(() => document.querySelector("[data-ingredient-removed]")?.textContent)
+      .toContain("Zinc");
     await userEvent.fill(await found(() => field("strength")), "20 mg");
     await userEvent.click(submit());
     await expect.poll(() => !SHEET()).toBe(true);
@@ -741,10 +788,10 @@ describe("the type", () => {
     await userEvent.click(
       await found(() => FORM()?.querySelector<HTMLElement>("[data-add-ingredient]") ?? null),
     );
-    await suggests("ingredientName", "l", "Lutein", "lisinopril");
+    await suggests("ingredientName", "l", "Lutein", "Lisinopril");
     expect(field("name")?.value).toBe("Lisinopril");
     await userEvent.click(await found(() => FORM()?.querySelector<HTMLElement>("[data-clear-type]") ?? null));
-    await suggests("ingredientName", "lis", "lisinopril", "Lutein");
+    await suggests("ingredientName", "lis", "Lisinopril", "Lutein");
   });
 
   test("an old one with no type starts on none; a chosen type can be cleared again; the type writes no change entry; with an Rx number it opens on Essentials with Refills marked; an as-needed one shows its maximum and least hours, and a save keeps them", async () => {

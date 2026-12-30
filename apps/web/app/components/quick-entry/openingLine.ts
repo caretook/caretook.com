@@ -8,7 +8,7 @@ import { onForget } from "~/lib/auth/onForget";
 // sheet, which goes with its group's layout (another group, a page outside it), as what waits in Jot is
 // (`waitingScans`). In memory only, each its person's in its group, and dropped at sign-out.
 
-const NOTHING: QuickEntryStart = { text: "", startedAt: null };
+const NOTHING: QuickEntryStart = { text: "", startedAt: null, counted: false };
 const lines = new Map<string, QuickEntryStart>();
 const listeners = new Set<() => void>();
 const notify = () => {

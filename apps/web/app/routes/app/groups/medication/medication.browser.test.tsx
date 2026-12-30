@@ -18,6 +18,7 @@ import { getSync } from "~/lib/sync";
 import * as medicationPage from "./route";
 import * as provider from "../provider/route";
 import {
+  ACETAMINOPHEN,
   daysAgo,
   dialogButton,
   DOSES_SQL,
@@ -231,7 +232,7 @@ describe("the ingredients", () => {
     const lines = Array.from({ length: 20 }, (_, i) => ({ name: `vitamin ${i + 1}`, strength: "2 mg" }));
     await openWith(fx.medication({ name: "Daily Multi", ingredients: { per: "2 gummies", lines } }));
     expect(plain(document.querySelector("main h1"))).toBe("Daily Multi");
-    expect(within()).toEqual([1, 2, 3, 4].map((n) => `vitamin ${n} 2 mg`));
+    expect(within()).toEqual([1, 2, 3, 4].map((n) => `Vitamin ${n} 2 mg`));
     expect(plain(document.querySelector("main [data-ingredients-per]"))).toBe("Amounts per 2 gummies");
     await userEvent.click(page.getByRole("button", { name: "Show all 20" }));
     await expect.poll(() => within().length).toBe(20);
@@ -251,13 +252,52 @@ describe("the ingredients", () => {
       }),
     );
     expect(plain(document.querySelector("main h1"))).toBe("Hydrocodone-acetaminophen 5-325 mg");
-    expect(within()).toEqual(["hydrocodone 5 mg", "acetaminophen 325 mg"]);
+    expect(within()).toEqual(["Hydrocodone 5 mg", "Acetaminophen 325 mg"]);
   });
 
   test("no section for a plain medication: its title says it", async () => {
     await openWith(fx.medication({ name: "Losartan", strength: "25 mg" }));
     expect(plain(document.querySelector("main h1"))).toBe("Losartan 25 mg");
     expect(document.querySelector("main [data-ingredient-list]")).toBeNull();
+  });
+
+  /** The other medicines named, by where each link goes. */
+  const alsoIn = () =>
+    [...document.querySelectorAll<HTMLElement>("main [data-also-in-medication] a")].map((a) =>
+      a.getAttribute("href"),
+    );
+  const COLD = fx.medication({
+    name: "Daytime Cold",
+    ingredients: { lines: [{ name: "guaifenesin" }, { name: "acetaminophen", strength: "325 mg" }] },
+  });
+  const STOPPED = fx.medication({ name: "Tylenol", status: "completed" });
+  // As a picked suggestion is saved, and a liquid's strength is.
+  const LIQUID = fx.medication({
+    name: "Acetaminophen (Tylenol)",
+    ingredients: { per: "5 mL", lines: [{ strength: "160 mg" }] },
+  });
+
+  test("the other current medicines that hold one of them, each a link: under the ingredients, and in a plain one's header; a stopped one names none and is never named", async () => {
+    const device = await open(medicationUrl(COLD.id), { fixtures: [world(), COLD, STOPPED, LIQUID] });
+    await waitUntil(onPage, "the page");
+    await expect.poll(alsoIn).toEqual([ACETAMINOPHEN, LIQUID].map((m) => medicationUrl(m.id)));
+    expect(plain(document.querySelector(`main [data-also-in-medication="${LIQUID.id}"]`))).toContain(
+      "160 mg/5 mL",
+    );
+    // What they share, and not what only this one holds.
+    expect(document.querySelector("main [data-also-in]")?.textContent).toMatch(/: Acetaminophen$/);
+    expect(document.querySelector("main [data-also-in]")?.textContent).not.toContain("Guaifenesin");
+    expect(document.querySelector("main header [data-also-in]")).toBeNull();
+    await userEvent.click(getByCss(`main [data-also-in-medication="${ACETAMINOPHEN.id}"] a`));
+    await expect.poll(device.location).toBe(medicationUrl(ACETAMINOPHEN.id));
+    await expect.poll(alsoIn).toEqual([LIQUID, COLD].map((m) => medicationUrl(m.id)));
+    expect(document.querySelector("main header [data-also-in]")).toBeTruthy();
+  });
+
+  test("a stopped medicine's page names no other", async () => {
+    await open(medicationUrl(STOPPED.id), { fixtures: [world(), COLD, STOPPED] });
+    await waitUntil(onPage, "the page");
+    expect(alsoIn()).toEqual([]);
   });
 });
 

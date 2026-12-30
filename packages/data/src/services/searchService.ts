@@ -21,6 +21,7 @@ import { entryKind } from "../i18n/en/labels/timeline";
 import { careGroupModel, recipientDocumentTextModel } from "../models";
 import { generateQueryWhere } from "../models/base/queryHelpers";
 import { compactPending } from "./noteDocumentService";
+import { SMALL_FIRST } from "../domain/medications/ingredientCase";
 import { parseSearch, toTsQuery } from "../domain/search/search";
 
 // Server search over one care group's entries, providers and medications,
@@ -151,10 +152,21 @@ type HitRow = {
   ingredients?: MedicationIngredients | null;
 };
 
+/**
+ * `shownIngredientName` in SQL, by the same pattern. It has this twin because Postgres cuts a snippet's passage, so
+ * the names must have their capital before. One test runs both over the same names and holds them together
+ * (`search.int.test.ts`).
+ */
+export const shownNameSql = (name: SQL) =>
+  sql`CASE WHEN ${name} ~ ${SMALL_FIRST} THEN upper(left(${name}, 1)) || substr(${name}, 2) ELSE ${name} END`;
+
 /** A medication's ingredient lines as text in SQL, one per line: their names and strengths, or one of them. */
 const lineTexts = (
   ingredients: SQL,
-  { value = sql`concat_ws(' ', l.line->>'name', l.line->>'strength')`, named = false } = {},
+  {
+    value = sql`concat_ws(' ', ${shownNameSql(sql`l.line->>'name'`)}, l.line->>'strength')`,
+    named = false,
+  } = {},
 ) => sql`(SELECT string_agg(${value}, E'\n' ORDER BY l.n)
   FROM jsonb_array_elements(CASE WHEN jsonb_typeof(${ingredients}->'lines') = 'array'
     THEN ${ingredients}->'lines' END) WITH ORDINALITY AS l(line, n)

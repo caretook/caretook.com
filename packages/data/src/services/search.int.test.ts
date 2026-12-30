@@ -9,8 +9,10 @@ import { createGroup, createWorld, newYDoc, ok, typeParagraph } from "../../test
 import { PHRASE_CASES, PHRASE_TITLES } from "../../test/searchPhrases";
 import { getDb } from "../db";
 import { entrySearchDocument, noteDocumentSchema, timelineEntrySchema } from "../db/schema";
+import { shownIngredientName } from "../domain/medications/ingredientCase";
 import { TS_STOP_WORDS } from "../domain/search/searchStopWords";
 import { isError } from "../errors";
+import { shownNameSql } from "./searchService";
 import {
   entryProviderService,
   medicationService,
@@ -112,8 +114,13 @@ const setup = async () => {
 
 describe("searchService: what matches", () => {
   it("finds a medication by an ingredient or its strength, titled by what is in it", async () => {
-    const { caretaker, group, search } = await setup();
-    const add = async (content: { name: string; strength?: string; ingredients?: MedicationIngredients }) =>
+    const { caretaker, group, search, addEntry } = await setup();
+    const add = async (content: {
+      name: string;
+      strength?: string;
+      directions?: string;
+      ingredients?: MedicationIngredients;
+    }) =>
       ok(
         await medicationService.create(caretaker.ctx, {
           groupId: group.id,
@@ -129,10 +136,38 @@ describe("searchService: what matches", () => {
     const found = async (q: string) => (await search(caretaker.ctx, q)).medications.map((m) => m.id);
     expect(await found("guaifenesin")).toEqual([cold]);
     expect((await found("325")).sort()).toEqual([cold, plain].sort());
-    expect((await search(caretaker.ctx, "acetaminophen")).medications[0]?.title).toBe(
-      "Daytime Cold (acetaminophen 325 mg, guaifenesin)",
+    expect((await search(caretaker.ctx, "acetaminophen")).medications[0]).toMatchObject({
+      title: "Daytime Cold (Acetaminophen 325 mg, Guaifenesin)",
+      snippet: "Acetaminophen 325 mg Guaifenesin",
+    });
+    await addEntry({ kind: "dose", details: { medicationId: cold, status: "given" } });
+    const doses = (await search(caretaker.ctx, "guaifenesin", { kinds: ["dose"] })).entries;
+    expect(doses.map((hit) => hit.snippet)).toEqual(["Daytime Cold Acetaminophen 325 mg Guaifenesin"]);
+    // Only an ingredient's own name takes the capital, one with its own case not at all.
+    await add({
+      name: "Evening Calm",
+      directions: "magnesium at bedtime",
+      ingredients: { lines: [{ name: "magnesium  oxide" }, { name: "l-theanine" }, { name: "pH blend" }] },
+    });
+    expect((await search(caretaker.ctx, "theanine")).medications[0]?.snippet).toBe(
+      "Magnesium oxide l-theanine pH blend magnesium at bedtime",
     );
     expect((await search(caretaker.ctx, "zanthoxyl")).medications[0]?.title).toBe("Zanthoxyl 325 mg");
+  });
+
+  it("shows an ingredient's name in SQL exactly as shownIngredientName does", async () => {
+    const names = ["zinc", "Zinc", "magnesium  oxide", "ñame", "ácido fólico", "dl-alpha tocopherol"];
+    names.push("l-theanine", "pH blend", "DHA", "5-HTP", "ßeta", "\ufb02uoxetine", "\u01c6em", "");
+    // Every letter the pattern lets in, so none hangs on how the database writes its capital.
+    for (let code = 0x61; code < 0x1f00; code += 1) {
+      const letter = String.fromCharCode(code);
+      if (shownIngredientName(letter) !== letter) names.push(`${letter}x`);
+    }
+    expect(names.length).toBeGreaterThan(500);
+    const { rows } = await getDb().execute<{ shown: string }>(sql`
+      SELECT ${shownNameSql(sql`n.name`)} AS shown
+      FROM jsonb_array_elements_text(${JSON.stringify(names)}::jsonb) WITH ORDINALITY AS n(name, i) ORDER BY n.i`);
+    expect(rows.map((row) => row.shown)).toEqual(names.map(shownIngredientName));
   });
 
   it("finds entries by every searchable field", async () => {

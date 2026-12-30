@@ -66,7 +66,7 @@ export type PrintCurrentRow = {
   id: string;
   /** "Lisinopril 10 mg". */
   title: string;
-  /** "acetaminophen 325 mg, guaifenesin 200 mg · Amounts per 15 mL": every one. Null for a plain medication. */
+  /** "Acetaminophen 325 mg, Guaifenesin 200 mg · Amounts per 15 mL": every one. Null for a plain medication. */
   ingredients: string | null;
   form: string | null;
   dose: string | null;

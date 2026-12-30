@@ -43,9 +43,11 @@ import { ConditionsField } from "./ConditionsField";
 import { DirectionsNote } from "./DirectionsNote";
 import { useSaveOnce } from "~/lib/core/useSaveOnce";
 import { FIELD, isFieldIssue, issueFor, postedSchedule } from "~/lib/medications/medicationFormData";
-import { draftNames, draftOf, filledFrom } from "~/lib/medications/ingredientDraft";
+import { useDrugNames } from "~/lib/medications/drugNames";
+import { draftNames, draftOf, filledFrom, sameDraft } from "~/lib/medications/ingredientDraft";
 import { fillFromScan, followDirections, readAnything } from "~/lib/medications/scanFill";
 import { optionalChunk } from "~/lib/app-shell/optionalChunk";
+import { AlsoIn } from "./AlsoIn";
 import { IngredientFields } from "./IngredientFields";
 import { ProviderPickerField } from "./ProviderPickerField";
 import { ScheduleFields } from "./ScheduleFields";
@@ -238,7 +240,15 @@ export function MedicationForm({
   /** The lines a scan put here, while nobody has changed them: the next scan's take their place. */
   const scannedLines = useRef(wasHanded && handed?.ingredients ? ingredients : null);
   const [hadLines] = useState(ingredients.lines.length > 0);
+  const [savedIngredients] = useState(() => medication && draftOf(medication.ingredients));
   const ingredientNames = useMemo(() => draftNames(ingredients), [ingredients]);
+  const { ingredientsIn } = useDrugNames();
+  /** The name as it stands, for what other medicines share with it. */
+  const [name, setName] = useState("");
+  const within = useMemo(
+    () => (ingredientNames.length ? { lines: ingredientNames.map((one) => ({ name: one })) } : null),
+    [ingredientNames],
+  );
   const nameNow = () => (formRef.current ? formString(new FormData(formRef.current), FIELD.name) : "");
   const scheduleKey = `${keyOf(fill.schedule)}-${fill.schedule?.follows ?? 0}`;
   // The setup step's short form shows a schedule as times of day to tap, where those can say it.
@@ -493,7 +503,12 @@ export function MedicationForm({
         type={type}
         read={fill.nameRead}
         ingredientNames={ingredientNames}
-        onPick={(label) => setIngredients((now) => filledFrom(now, label))}
+        onName={setName}
+        onPick={(label) => {
+          // Only what the lists know as a combination: "Povidone-iodine" is one substance, and a name they
+          // don't have (yet) may be too.
+          if ((ingredientsIn(label)?.length ?? 0) > 1) setIngredients((now) => filledFrom(now, label));
+        }}
         error={issueFor(issues, "name")}
       />
     </ScannedMark>
@@ -545,8 +560,15 @@ export function MedicationForm({
         draft={ingredients}
         onChange={setIngredients}
         hadLines={hadLines}
+        untouched={!!savedIngredients && sameDraft(ingredients, savedIngredients)}
         medicationName={nameNow}
         type={type}
+        note={
+          <AlsoIn
+            className="pt-2"
+            medication={{ id: medication?.id, name, ingredients: within, status: medication?.status }}
+          />
+        }
         box={
           <TextField
             label={t("form.strength")}

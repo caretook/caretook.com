@@ -1,6 +1,6 @@
 import type { MedicationIngredients } from "@caretook/data/schema";
 
-import { foldSearchText } from "@caretook/data/domain";
+import { foldSearchText, shownIngredientName } from "@caretook/data/domain";
 import { hasNamedLines, medicationStrength, splitStrength } from "@caretook/data/schema";
 import { MEDICATION_NAMES } from "./medicationNameList";
 
@@ -25,7 +25,11 @@ const newLine = (line: Partial<Omit<DraftLine, "key">> = {}): DraftLine => ({
   ...line,
 });
 
-/** A saved medication's: its lines when one is named or their amounts are for something, else one Strength text. */
+/**
+ * A saved medication's: its lines when one is named or their amounts are for something, else one Strength text.
+ * The names in the case they are stored in: the one exception to `shownIngredientName`, so that opening the form
+ * never changes a record or looks as if it had, and a save never rewrites a name nobody touched.
+ */
 export const draftOf = (
   ingredients: MedicationIngredients | null | undefined,
   strength: string | null | undefined = medicationStrength({ name: "", ingredients }),
@@ -33,6 +37,13 @@ export const draftOf = (
   ingredients && (hasNamedLines(ingredients) || ingredients.per)
     ? { strength: "", lines: ingredients.lines.map(newLine), per: ingredients.per ?? "" }
     : { strength: strength ?? "", lines: [], per: "" };
+
+/** Both say the same, letter for letter: with the draft a form opened with, nobody has changed it. */
+export const sameDraft = (a: IngredientDraft, b: IngredientDraft) => {
+  const said = ({ strength, lines, per }: IngredientDraft) =>
+    JSON.stringify([strength, per, lines.map((line) => [line.name, line.strength])]);
+  return said(a) === said(b);
+};
 
 /** A line more, last; the first takes the Strength box's text with it. */
 export const addLine = (draft: IngredientDraft): IngredientDraft => ({
@@ -111,7 +122,9 @@ export const filledFrom = (draft: IngredientDraft, label: string): IngredientDra
   if (!names.length || draft.lines.some((line) => line.name.trim())) return draft;
   const typed = [draft.strength, ...draft.lines.map((line) => line.strength)].flatMap((s) => s.trim() || []);
   if (typed.length > 1) return draft;
-  const lines = names.map((name, i) => newLine({ name, strength: i ? "" : (typed[0] ?? "") }));
+  const lines = names.map((name, i) =>
+    newLine({ name: shownIngredientName(name), strength: i ? "" : (typed[0] ?? "") }),
+  );
   const next = { ...draft, strength: "", lines };
   if (!typed.length) return next;
   const spread = spreadStrength(next, label);

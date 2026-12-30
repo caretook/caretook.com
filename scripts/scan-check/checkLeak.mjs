@@ -6,8 +6,9 @@
 //   node scripts/scan-check/checkLeak.mjs <one of those> --looked <file:line> --by <who>
 //
 // A word of four letters or more, or a number of three digits or more, that a recording holds fails an added
-// line unless the repo already had it, a word list has it or it is a label's own word. It names the file, the
-// line and how many, never the word. Without a recordings folder, as in CI, there is nothing to compare.
+// line unless the repo already had it, a word list has it or it is a label's own word. A backlog id standing alone
+// is ours and is left out; the rest of its line is not. It names the file, the line and how many, never the word.
+// Without a recordings folder, as in CI, there is nothing to compare.
 //
 // A made-up line can say a common word that a label says too. The rule is not loosened for that (one medicine's
 // name alone is the leak): someone who did not write the line opens it, and `--looked` writes down that they
@@ -80,12 +81,24 @@ const small = (token) => [token.toLowerCase(), plainLetters(token).toLowerCase()
 export const tokens = (text) => new Set(written(text).flatMap(small));
 
 /**
+ * A backlog id standing alone, which every commit must cite: "B-" and one to five digits, with no letter, digit,
+ * hyphen or underscore against it, and no number carrying on past a dot, slash or apostrophe ("B-12/250").
+ */
+const BACKLOG_ID = /(?<![\p{L}\p{M}\p{N}_-])B-[0-9]{1,5}(?![\p{L}\p{M}\p{N}_-]|[.'’/]\p{N})/gu;
+
+/** What an added line holds but its backlog ids: only the id itself goes, never a longer thing it is part of. */
+const writtenBesideIds = (text) => [
+  ...written(text.replace(BACKLOG_ID, " ")),
+  ...written(text).filter((token) => token.replace(BACKLOG_ID, "") !== "" && token.search(BACKLOG_ID) >= 0),
+];
+
+/**
  * The same for an added line, where four letters count only as a label or a name writes them, capitalized or all
  * capitals: `perY` in code is a variable that some garbled reading happens to spell.
  */
 const addedTokens = (text) =>
   new Set(
-    written(text)
+    writtenBesideIds(text)
       .filter((token) => !/^[A-Za-z]{4}$/.test(token) || /^[A-Z][a-z]+$|^[A-Z]+$/.test(token))
       .flatMap(small),
   );
@@ -175,7 +188,8 @@ export function addedLines(diff, exempt = () => false) {
 
 /**
  * Whether the repo held a token at `base` already, as a word of its own: then it is ours, whatever a label says.
- * Inside a longer word it is another word ("rivers" is not in "drivers").
+ * Inside a longer word it is another word ("rivers" is not in "drivers"), and a backlog id's digits are no number
+ * the repo had: an id let by would else let the same label's number by after it.
  */
 export function inRepo(cwd, base, token) {
   let lines;
@@ -195,7 +209,8 @@ export function inRepo(cwd, base, token) {
     `(?<![\\p{L}\\p{N}])${token.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\p{L}\\p{N}])`,
     "iu",
   );
-  return lines.split("\n").some((line) => whole.test(line));
+  const number = /^\p{N}+$/u.test(token);
+  return lines.split("\n").some((line) => whole.test(number ? line.replace(BACKLOG_ID, " ") : line));
 }
 
 /**
