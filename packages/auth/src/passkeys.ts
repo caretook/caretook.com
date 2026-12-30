@@ -1,8 +1,10 @@
 import type { HookContext } from "./twoFactorGate";
 
+import { getDb, passkeySchema, sessionSchema } from "@caretook/data";
 import { passwordAloneSignsIn } from "@caretook/data/domain";
 import { getSupportEmail, inBackground, notify } from "@caretook/notifications";
-import { isAPIError } from "better-auth/api";
+import { APIError, isAPIError } from "better-auth/api";
+import { and, eq, gte } from "drizzle-orm";
 import { noSession, wrongPassword } from "./disabled";
 import { keyFor, logFailure } from "./emails";
 import { USER_HEADER } from "./namedUser";
@@ -64,11 +66,74 @@ export const passwordGate = async (ctx: HookContext) => {
   if (!created || (created.user as { twoFactorEnabled?: boolean | null }).twoFactorEnabled) return;
   const facts = await signInFacts({ id: created.user.id });
   if (facts && passwordAloneSignsIn(facts)) return;
+  await takeBack(ctx, created.session.token);
+  throw wrongPassword();
+};
+
+/** Undoes the session this request just made, with every header that would tell of it. */
+const takeBack = async (ctx: HookContext, token: string) => {
   ctx.context.responseHeaders?.delete("set-cookie");
   ctx.context.responseHeaders?.delete("location");
-  await ctx.context.internalAdapter.deleteSession(created.session.token);
+  await ctx.context.internalAdapter.deleteSession(token);
   ctx.context.setNewSession(null);
-  throw wrongPassword();
+};
+
+/**
+ * After a passkey sign-in: the session goes again when its passkey went
+ * meanwhile. The plugin reads the passkey first and makes the session last, so
+ * a removal in between (`removePasskeys` in @caretook/data, which ends the
+ * sessions too) would leave a new one behind. Looked at after the session is
+ * stored: that waits for a removal holding the account's row, and a later
+ * removal ends it. The answer is an unknown passkey's.
+ */
+export const passkeyGate = async (ctx: HookContext) => {
+  const created = ctx.path === PASSKEY_SIGN_IN_PATH ? ctx.context.newSession : null;
+  if (!created) return;
+  const { response } = ctx.body as { response: { id: string } };
+  const [passkey] = await getDb()
+    .select({ id: passkeySchema.id })
+    .from(passkeySchema)
+    .where(and(eq(passkeySchema.credentialID, response.id), eq(passkeySchema.userId, created.user.id)))
+    .limit(1);
+  if (passkey) return;
+  await takeBack(ctx, created.session.token);
+  throw APIError.from("UNAUTHORIZED", { code: "PASSKEY_NOT_FOUND", message: "Passkey not found" });
+};
+
+/**
+ * After a passkey is added: it goes again when the session that added it ended
+ * meanwhile (signed out everywhere, the account disabled), as the plugin looks
+ * at the session first and stores the passkey last. With it goes any session a
+ * passkey made since: this one's, used at once. The passkey first, so a
+ * sign-in still under way finds it gone (`passkeyGate`).
+ */
+export const registrationGate = async (ctx: HookContext) => {
+  const added = isAPIError(ctx.context.returned) ? null : changeOf(ctx);
+  const session = ctx.context.session?.session;
+  if (added?.change !== "added" || !session) return;
+  const db = getDb();
+  const [live] = await db
+    .select({ id: sessionSchema.id })
+    .from(sessionSchema)
+    .where(eq(sessionSchema.token, session.token))
+    .limit(1);
+  if (live) return;
+  const [gone] = await db
+    .delete(passkeySchema)
+    .where(and(eq(passkeySchema.id, added.passkeyId), eq(passkeySchema.userId, session.userId)))
+    .returning({ createdAt: passkeySchema.createdAt });
+  if (gone?.createdAt) {
+    await db
+      .delete(sessionSchema)
+      .where(
+        and(
+          eq(sessionSchema.userId, session.userId),
+          eq(sessionSchema.signedInWithPasskey, true),
+          gte(sessionSchema.createdAt, gone.createdAt),
+        ),
+      );
+  }
+  throw noSession();
 };
 
 /**

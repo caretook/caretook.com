@@ -18,9 +18,11 @@ export const removeStaffPasskeys = async (
   { email, reason }: { email: string; reason: string },
   env: NodeJS.ProcessEnv = process.env,
 ) => {
-  // The email's link is built from it; the default is a developer's localhost.
-  if (isDeployedEnv(env.APP_ENV) && !env.APP_URL?.trim())
-    return newError({ code: "passkeyRecovery:noAppUrl" });
+  // The email's link, and where it says to write: their defaults are a developer's.
+  if (isDeployedEnv(env.APP_ENV)) {
+    if (!env.APP_URL?.trim()) return newError({ code: "passkeyRecovery:noAppUrl" });
+    if (!env.SUPPORT_EMAIL?.trim()) return newError({ code: "passkeyRecovery:noSupportEmail" });
+  }
   return passkeyRecoveryService.removePasskeys(
     { email, reason, appEnv: env.APP_ENV },
     {
@@ -32,7 +34,7 @@ export const removeStaffPasskeys = async (
               data: {
                 name: user.name?.trim().slice(0, NAME_MAX),
                 change: "staffRemoved",
-                supportEmail: getSupportEmail(),
+                supportEmail: getSupportEmail(env),
               },
               // One removal, one notice: nothing here to key a repeat on.
               idempotencyKey: `passkeyChanged:${randomUUID()}`,

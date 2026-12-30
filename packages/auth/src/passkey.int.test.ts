@@ -526,7 +526,10 @@ describe("the password of an account with a passkey", () => {
       .at(-1);
     const otp = mail?.text.match(/\b(\d{6})\b/)?.[1];
     expect((await byCode.post("/sign-in/email-otp", { email: owner.email, otp })).status).toBe(200);
-    expect((await answer(owner.email, PASSWORD)).status).toBe(200);
+    expect((await byCode.session())?.user.id).toBe(owner.id);
+    const byPassword = new Device();
+    await byPassword.post("/sign-in/email", { email: owner.email, password: PASSWORD });
+    expect((await byPassword.session())?.user.id).toBe(owner.id);
   });
 
   it("is given back on the demo with no email promised, since the demo wouldn't send it", async () => {
@@ -535,7 +538,16 @@ describe("the password of an account with a passkey", () => {
     const marks = await getDb().select().from(databaseEnvironmentSchema);
     await getDb().delete(databaseEnvironmentSchema);
     try {
-      const env = { APP_ENV: "demo", APP_URL: "https://demo.caretook.com" };
+      const env = {
+        APP_ENV: "demo",
+        APP_URL: "https://demo.caretook.com",
+        SUPPORT_EMAIL: "help@caretook.example",
+      };
+      const noSupport = { ...env, SUPPORT_EMAIL: "" };
+      expect(
+        await removeStaffPasskeys({ email: owner.email, reason: "Lost phone" }, noSupport),
+      ).toMatchObject({ code: "passkeyRecovery:noSupportEmail" });
+      expect(await passkeysOf(owner.id)).toHaveLength(1);
       const res = await removeStaffPasskeys({ email: owner.email, reason: "Lost phone" }, env);
       expect(res).toMatchObject({ passkeys: 1, mailed: false });
     } finally {
@@ -578,6 +590,63 @@ describe("the password of an account with a passkey", () => {
       expect(await getDb().$count(sessionSchema, eq(sessionSchema.userId, id))).toBe(before);
     },
   );
+});
+
+describe("a staff account's passkeys taken off in the middle of a request", () => {
+  /** An admin with a passkey, and the recovery command for their account. */
+  const admin = async () => {
+    const { id, email, device } = await signedIn();
+    await getDb().update(userSchema).set({ role: "admin" }).where(eq(userSchema.id, id));
+    const authenticator = new Authenticator();
+    expect((await register(device, authenticator)).status).toBe(200);
+    const recover = async () =>
+      expect(await removeStaffPasskeys({ email, reason: "Lost phone" })).toMatchObject({ passkeys: 1 });
+    return { id, device, authenticator, recover };
+  };
+  const sessionsOf = (id: string) => getDb().$count(sessionSchema, eq(sessionSchema.userId, id));
+
+  it("leaves no session to a sign-in that had read the passkey", async () => {
+    const { id, authenticator, recover } = await admin();
+    const { internalAdapter } = await getAuth().$context;
+    const create = internalAdapter.createSession.bind(internalAdapter);
+    const spy = vi.spyOn(internalAdapter, "createSession").mockImplementationOnce(async (...args) => {
+      await recover();
+      return create(...args);
+    });
+    const thief = new Device();
+    const res = await passkeySignIn(thief, authenticator);
+    expect(spy).toHaveBeenCalled();
+    spy.mockRestore();
+    expect(res.status).toBe(401);
+    expect(res.headers.getSetCookie().join()).not.toContain(SESSION_COOKIE);
+    expect(res.headers.get("set-auth-token")).toBeNull();
+    expect(await sessionsOf(id)).toBe(0);
+    // An unknown passkey's answer, which the next try gets.
+    const next = await passkeySignIn(thief, authenticator);
+    expect([res.status, await res.json()]).toEqual([next.status, await next.json()]);
+  });
+
+  it("leaves no passkey to a session that was adding one, nor a session it made", async () => {
+    const { id, device, recover } = await admin();
+    const { adapter } = await getAuth().$context;
+    const create = adapter.create.bind(adapter) as (data: { model: string }) => Promise<unknown>;
+    const added = new Authenticator();
+    const thief = new Device();
+    const spy = vi.spyOn(adapter, "create").mockImplementation(async (data: { model: string }) => {
+      if (data.model !== "passkey") return create(data);
+      await recover();
+      const row = await create(data);
+      // Used at once, before the request that added it is answered.
+      expect((await passkeySignIn(thief, added)).status).toBe(200);
+      return row;
+    });
+    const res = await register(device, added);
+    spy.mockRestore();
+    expect(res.status).toBe(401);
+    expect(await passkeysOf(id)).toEqual([]);
+    expect(await thief.session()).toBeNull();
+    expect(await sessionsOf(id)).toBe(0);
+  });
 });
 
 describe("the session's auth facts", () => {

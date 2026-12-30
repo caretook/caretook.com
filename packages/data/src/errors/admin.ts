@@ -51,6 +51,9 @@ export const ADMIN_ERRORS = {
   "passkeyRecovery:noAppUrl": {
     message: "Set APP_URL: the email's link is built from it",
   },
+  "passkeyRecovery:noSupportEmail": {
+    message: "Set SUPPORT_EMAIL: the email says to write to it",
+  },
   "accountAdmin:invalid": {
     message: "Check the form and try again",
     statusCode: 400,

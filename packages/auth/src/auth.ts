@@ -53,11 +53,13 @@ import { readsLiveSession } from "./liveSession";
 import { nativeHandback } from "./nativeHandback";
 import { refuseOtherUser } from "./namedUser";
 import {
+  passkeyGate,
   passkeyNotice,
   passkeySessionFlag,
   passwordGate,
   refuseOthersPasskey,
   refuseRegistrationSession,
+  registrationGate,
 } from "./passkeys";
 import { disconnectAssistants, endAssistantsAfter } from "./sessionsEnded";
 import { signInFacts } from "./signInFacts";
@@ -285,16 +287,19 @@ const beforeHooks = (limits: AuthLimits, liveUser: LiveUser, breachCheck: Breach
  * After every endpoint: ending other or all sessions ends the account's
  * assistants too (sessionsEnded.ts), turning two-factor on or off and adding
  * or removing a passkey email the account (twoFactorNotice.ts, passkeys.ts), a password alone keeps no session on
- * an account with a passkey (passkeys.ts), and a session made by a way in the
+ * an account with a passkey, a passkey removed mid-request signs nobody in and
+ * a session ended mid-request adds none (all passkeys.ts), and a session made by a way in the
  * two-factor plugin doesn't gate becomes a two-factor challenge
  * (twoFactorGate.ts). Before the plugins' after hooks, so the bearer plugin
  * never sees a gated session's cookie.
  */
 const afterHooks = createAuthMiddleware(async (ctx) => {
   await endAssistantsAfter(ctx);
+  await registrationGate(ctx);
   twoFactorNotice(ctx);
   passkeyNotice(ctx);
   await passwordGate(ctx);
+  await passkeyGate(ctx);
   return twoFactorGate(ctx);
 });
 
