@@ -2,29 +2,14 @@ import type { TurnedPaper } from "./papersTurned.fixture";
 import type { ScanLine } from "./scanText";
 
 import { describe, expect, it } from "vitest";
-import { paperListsOf } from "./paperLists.fixture";
-import { dosesOf } from "./paperMedicines";
 import { mayTurn, onlyGiven, saysGiven, saysHome, stopsSome, withoutLater } from "./paperSure";
 import { paperOf } from "./paperTarget";
-import { h, p, paper, PAPER_DRUGS, t, title } from "./papers.fixture";
-import { NOT_TAKEN_HEADS, PAPERS_TURNED, TURNED_DRUGS } from "./papersTurned.fixture";
+import { sureIn, sureOf, TICKED_LISTS } from "./paperTicked.fixture";
+import { h, p, paper, t, title } from "./papers.fixture";
+import { NOT_TAKEN_HEADS, PAPERS_TURNED } from "./papersTurned.fixture";
 import { level } from "./scanText";
 
 // What may open ticked: a wrong row ticked is a wrong medicine or a dose nobody gave, saved unseen.
-
-const LISTS = paperListsOf([...PAPER_DRUGS, ...TURNED_DRUGS]);
-
-const sureOf = ({ pages, head, foot }: Pick<TurnedPaper, "pages" | "head" | "foot">) =>
-  sureIn(paper(pages, head, foot));
-const sureIn = (lines: ScanLine[]) =>
-  paperOf({ lines: level(lines), barcodes: [] }, LISTS)
-    .rows.filter(({ doubt }) => !doubt)
-    .map(({ reading }) => {
-      const { part, said, name, strength, amount, directions } = reading.values;
-      return [part, said, name, strength ?? amount, ...(part === "given" ? dosesOf(reading) : [directions])]
-        .filter(Boolean)
-        .join(" · ");
-    });
 
 describe("the rows that open ticked", () => {
   it.each(PAPERS_TURNED.map((one) => [one.id, one] as const))("ticks only what is sure on %s", (_, one) => {
@@ -106,7 +91,7 @@ describe("the same papers as photos", () => {
 
 describe("what is no medicine at all", () => {
   const rowsOf = (...pages: TurnedPaper["pages"][number][]) =>
-    paperOf({ lines: level(paper(pages)), barcodes: [] }, LISTS).rows.map(
+    paperOf({ lines: level(paper(pages)), barcodes: [] }, TICKED_LISTS).rows.map(
       ({ reading: { values } }) => `${values.part} ${values.name ?? values.nameRead}`,
     );
 
@@ -127,7 +112,7 @@ describe("what is no medicine at all", () => {
       ["0900", "furosemide", "40 mg", "IV", "Given"],
       ["1400", "heparin", "5,000 units", "subq", "Refused"],
     );
-    // The refused one prints its time, so it stays to look at (`paperGiven.test.ts`: never ticked).
+    // The refused one prints its time, so it stays to look at (`paperGiven.sweep.test.ts`: never ticked).
     expect(rowsOf([title("Medication Administration Record"), record])).toEqual([
       "given Furosemide",
       "given Heparin",

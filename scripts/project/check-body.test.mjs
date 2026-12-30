@@ -217,7 +217,7 @@ const ESLINT = "exec eslint .";
 const PRETTIER = "exec prettier --write --list-different --cache .";
 const UNIT =
   "exec vitest run --project data:unit --project web:unit --project notifications:unit --project ui:unit --project server:unit --project project:unit";
-const ALL = "exec vitest run --project !tooling:browser --project !project:tooling";
+const ALL = "exec vitest run --project !tooling:browser --project !project:tooling --project !scan:sweep";
 // A failed test's result, as Vitest's JSON report has it.
 const failedTest = (message) => ({ status: "failed", failureMessages: [message] });
 const REAL_GIT = spawnSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).stdout.trim();
@@ -304,7 +304,9 @@ describe("check-body.sh", () => {
     expect(pkg.scripts.check).toBe(
       "pnpm format:fix && pnpm lint && pnpm typecheck && pnpm test && pnpm docs:budget",
     );
-    expect(pkg.scripts.test).toBe("vitest run --project '!tooling:browser' --project '!project:tooling'");
+    expect(pkg.scripts.test).toBe(
+      "vitest run --project '!tooling:browser' --project '!project:tooling' --project '!scan:sweep'",
+    );
   });
 
   it("fails a full check at a failing test and names the step", () => {
