@@ -665,9 +665,9 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
     /// session of our own takes the photo with its picture shown in the scanner's place (`StillTaker`: the photo
     /// output every camera app uses), and a fresh scanner starts, made as the first was, whether or not a photo
     /// came. Each stage ends by itself, so this always answers. `failed`: `none` when no scan runs, `camera` when
-    /// our session would not start, `failed` when it gave no photo: a kind, never an error's words. `times`: the
-    /// milliseconds from the call to each stage's end (`scanner`: its own still or its moment over; then
-    /// `started`, `settled`, `taken`, `back`). `by`: `scanner` or `own`. `camera`: our session's lens, whether
+    /// our session would not start, or not show the live view's picture, `failed` when it gave no photo: a kind,
+    /// never an error's words. `times`: the milliseconds from the call to each stage's end (`scanner`: its own
+    /// still or its moment over; then `started`, `settled`, `taken`, `back`). `by`: `scanner` or `own`. `camera`: our session's lens, whether
     /// it was still focusing, its zoom and its focus place in hundredths; `before`: the same as the tap came.
     @objc func photo(_ call: CAPPluginCall) {
         // `own`: a device is in view, held close as its guide asks, where the scanner's own still hangs: our own
@@ -1366,7 +1366,7 @@ final class StillTaker: NSObject, AVCapturePhotoCaptureDelegate, @unchecked Send
                 if let link = self.output.connection(with: .video) { Self.turn(link, to: self.angle) }
                 if let link = self.preview.connection { Self.turn(link, to: self.angle) }
                 self.session.commitConfiguration()
-                self.zoomToWide(camera)
+                _ = self.zoomToWide(camera)
                 self.camera = camera
                 guard !self.over else { return said.resume(returning: false) }
                 self.session.startRunning()
@@ -1375,21 +1375,26 @@ final class StillTaker: NSObject, AVCapturePhotoCaptureDelegate, @unchecked Send
                     Thread.sleep(forTimeInterval: 0.3)
                     self.session.startRunning()
                 }
-                // Starting may choose the camera's format anew: the zoom is said again.
-                self.zoomToWide(camera)
-                said.resume(returning: self.session.isRunning)
+                // Starting may choose the camera's format anew: the zoom is said again. Without it the photo would
+                // hold more than the live view showed, and the page would cut out the wrong part: no photo then.
+                let framed = self.zoomToWide(camera)
+                said.resume(returning: framed && self.session.isRunning)
             }
         }
     }
 
     /// Cameras as one start at their widest lens: the wide lens's own view, which the live view showed, is the
-    /// first step up.
-    private func zoomToWide(_ camera: AVCaptureDevice) {
-        guard let wide = camera.virtualDeviceSwitchOverVideoZoomFactors.first,
-            (try? camera.lockForConfiguration()) != nil
-        else { return }
+    /// first step up. Whether the camera shows that view: a phone's one lens does, and one whose settings can't be
+    /// had just now, asked twice, doesn't.
+    private func zoomToWide(_ camera: AVCaptureDevice) -> Bool {
+        guard let wide = camera.virtualDeviceSwitchOverVideoZoomFactors.first else { return true }
+        if (try? camera.lockForConfiguration()) == nil {
+            Thread.sleep(forTimeInterval: 0.1)
+            guard (try? camera.lockForConfiguration()) != nil else { return false }
+        }
         camera.videoZoomFactor = CGFloat(truncating: wide)
         camera.unlockForConfiguration()
+        return true
     }
 
     private static func turn(_ link: AVCaptureConnection, to angle: CGFloat) {

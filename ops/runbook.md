@@ -478,7 +478,7 @@ A staff role, admin or support, is given only to an account that has a passkey, 
 
 ## Staff sign in with a passkey alone
 
-`ADMIN_PASSKEY_ONLY=1` (Vercel): admins and support who have a passkey can't sign in with a password or an emailed link or code. Nobody is signed out; it counts from the next sign-in after a redeploy. Before setting it in production: the app link files are live (`APPLE_TEAM_ID`, `ANDROID_CERT_SHA256`; without them no phone app can use a passkey), each staff member has a passkey on two devices, and the user has said yes. The demo's sign-in page has no passkey button, so the env check refuses it there. To undo, unset it and redeploy.
+`ADMIN_PASSKEY_ONLY=1` (Vercel): admins and support who have a passkey can't sign in with a password or an emailed link or code. Nobody is signed out; it counts from the next sign-in after a redeploy. Before setting it in production: the app link files are live (`APPLE_TEAM_ID`, `ANDROID_CERT_SHA256`; without them no phone app can use a passkey), each staff member has a passkey on two devices, and the user has said yes. The demo's sign-in page has no passkey button, so the env check refuses it there. Their two-factor backup codes help only once another admin has [removed their lost passkeys](#a-staff-member-lost-their-passkey); the card that shows the codes says so. To undo, unset it and redeploy.
 
 ## A staff member lost their passkey
 
