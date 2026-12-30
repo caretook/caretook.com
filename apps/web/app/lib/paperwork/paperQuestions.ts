@@ -9,12 +9,15 @@ import { LIST_ASKED, listQuestions } from "../medications/listQuestions";
 import { contactQuestions } from "../providers/contactQuestions";
 import { printedFor } from "../scan/rowAsks";
 import { MOMENTS } from "./paperCheck";
-import { isMedicine, partOf } from "./paperKinds";
+import { isFind, isMedicine, partOf } from "./paperKinds";
 
 // What a paper's row asks: its medicine's values as a scanned list asks them, which of the group's it means, and
 // when its doses were given; a contact's as a page of contacts asks them. Pure.
 
 type Moment = (typeof MOMENTS)[number];
+/** The values of a stay and a visit that are asked when in doubt. */
+const FIND_ASKED = ["from", "to", "when"] as const;
+export type FindAsked = (typeof FIND_ASKED)[number];
 
 export type PaperQuestionWords = ListQuestionWords & {
   which: { ask: string; label: string; answers: readonly { value: string; label: string }[] };
@@ -23,6 +26,8 @@ export type PaperQuestionWords = ListQuestionWords & {
   whenLabel: (key: Moment) => string;
   /** Moments as they are kept, in words. */
   moments: (value: string) => string;
+  /** A stay's first and last moment, and a visit's. */
+  find: (key: FindAsked) => { ask: string; label: string };
   /** A contact's own questions, as a page of contacts asks them. */
   contact: (values: CheckValues) => ContactQuestionWords;
 };
@@ -36,6 +41,18 @@ export function paperQuestions(
   nearestNames: (text: string) => readonly string[],
   words: PaperQuestionWords,
 ): RowAsk<CheckField>[] {
+  if (isFind(values))
+    return FIND_ASKED.flatMap((key) => {
+      const value = values[key];
+      if (!value || !unsure.includes(key)) return [];
+      return {
+        key,
+        ...words.find(key),
+        printed: printedFor(source, undefined),
+        opens: true as const,
+        answers: [{ value, label: words.moments(value) }],
+      };
+    });
   if (!isMedicine(values))
     return contactQuestions(
       { values, unsure: unsure as readonly ContactField[], source },
