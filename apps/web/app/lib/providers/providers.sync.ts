@@ -519,7 +519,8 @@ export const unusedProvider = (
   AND NOT EXISTS (SELECT 1 FROM recipient_document WHERE provider_id = provider.id)
   AND NOT EXISTS (SELECT 1 FROM provider_place WHERE provider_id = provider.id
     AND id NOT IN (SELECT value FROM json_each(${JSON.stringify(ownPlaces)})))
-  AND NOT EXISTS (SELECT 1 FROM timeline_entry_provider WHERE provider_id = provider.id)
+  AND NOT EXISTS (SELECT 1 FROM timeline_entry_provider l WHERE l.provider_id = provider.id
+    AND NOT EXISTS (SELECT 1 FROM timeline_entry e WHERE e.id = l.entry_id AND e.deleted_at IS NOT NULL))
   AND NOT EXISTS (SELECT 1 FROM timeline_entry_member WHERE contact_id = provider.id)
   AND NOT EXISTS (SELECT 1 FROM appointment_series_role WHERE contact_id = provider.id)
   AND NOT EXISTS (SELECT 1 FROM todo WHERE deleted_at IS NULL AND provider.id IN (contact_id, provider_id))

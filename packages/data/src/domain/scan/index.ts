@@ -73,6 +73,7 @@ export {
   type PaperSaid,
   weighPaper,
 } from "./paperParts";
+export type { PaperFindField, PaperFindPart, PaperStayKind } from "./paperEvents";
 export { paperOf, type PaperRead, paperTarget, type ScannedPaperRow } from "./paperTarget";
 export { PASTED_MAX, pastedText } from "./pastedText";
 export { directionsInDoubt, printedDay } from "./medicationRules";

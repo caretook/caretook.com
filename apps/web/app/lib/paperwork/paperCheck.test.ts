@@ -5,7 +5,7 @@ import type { PaperMedication } from "./paperRows";
 import { describe, expect, it } from "vitest";
 import { loadTranslations, scan } from "@caretook/data/i18n";
 import { LANGUAGES } from "@caretook/data/language";
-import { checkRows, HOSPITAL_TAGS } from "./paperCheck";
+import { checkRows, contactRowsOf, HOSPITAL_TAGS } from "./paperCheck";
 
 describe("the hospital's tag", () => {
   it.each(LANGUAGES)("is what the catalog calls it: %s", async (language) => {
@@ -39,5 +39,32 @@ describe("a medicine the paper changes that matches none of the group's", () => 
   ] as const)("waits for a look, and so do its hospital doses: %s", (_, medications) => {
     const doubts = checkRows([change, fresh, given], medications).map(({ doubt }) => doubt);
     expect(doubts).toEqual(["unsure", undefined, "unsure"]);
+  });
+});
+
+describe("a contact a paper names", () => {
+  const work = (placeName: string) =>
+    contactRowsOf({
+      named: [
+        {
+          reading: {
+            values: { name: "Dr. Ada Sample", kind: "clinician", placeName },
+            unsure: ["placeName"],
+          },
+          source: placeName,
+          doubt: "unsure",
+          byField: true,
+        },
+      ],
+      read: { title: "Discharge Instructions", stay: {}, rows: [], finds: [] },
+    })[0];
+
+  it("works at no place that is only the paper's title", () => {
+    expect(work("DISCHARGE INSTRUCTIONS")).toMatchObject({ reading: { unsure: [] } });
+    expect(work("DISCHARGE INSTRUCTIONS")).not.toHaveProperty("doubt");
+    expect(work("Example Heart Clinic")).toMatchObject({
+      doubt: "unsure",
+      reading: { unsure: ["placeName"] },
+    });
   });
 });
