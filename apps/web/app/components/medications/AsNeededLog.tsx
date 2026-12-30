@@ -9,7 +9,7 @@ import { doseUndoLabel } from "~/lib/medications/passUndo";
 import { useLogDose } from "./useLogDose";
 import { offerUndoToast, useUndoToast } from "./usePassLog";
 import type { DueDoses, TitledMedication } from "@caretook/data/schema";
-import { doseWarnings, doseWarningText, shortMedicationName, slotAmount } from "@caretook/data/schema";
+import { doseWarnings, doseWarningText, chosenMedicationName, slotAmount } from "@caretook/data/schema";
 
 type Medication = TitledMedication & { id: string; dose: string | null };
 
@@ -66,7 +66,7 @@ export function AsNeededLogButton({
   variant?: "outlined";
 }) {
   const t = useText(medicationPages);
-  const title = shortMedicationName(medication);
+  const title = chosenMedicationName(medication);
   return (
     <>
       <Button

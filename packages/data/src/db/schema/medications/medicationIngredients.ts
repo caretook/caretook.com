@@ -197,8 +197,12 @@ export const ingredientsSaid = (ingredients: Ingredients) =>
     : null;
 
 /** A strength with what it is in: "250 mg/5 mL". One that already ends so is left as it is ("20 mg/mL", per 1 mL). */
-export const withBasis = (strength: string, per: string | undefined) =>
+const withBasis = (strength: string, per: string | undefined) =>
   !per || strengthKey(strength).endsWith(strengthKey(`/${per}`)) ? strength : `${strength}/${per}`;
+
+/** A line's text with what its amount is for: "Acetaminophen 325 mg/15 mL". */
+export const ingredientTextPer = ({ name, strength }: IngredientLine, per: string | undefined) =>
+  ingredientText({ name, strength: strength && withBasis(strength, per) });
 
 /** Several strengths as one text: "5-325 mg/15 mL" where they share a unit, else "5 mg / 325 mcg". */
 const joinedStrengths = (strengths: readonly string[], per: string | undefined) => {
@@ -244,9 +248,8 @@ export const strengthAfterName = (
   }
   const shown = full ? lines : firstIngredients(lines);
   const rest = lines.length - shown.length;
-  const said = ({ name, strength }: IngredientLine) =>
-    ingredientText({ name, strength: strength && withBasis(strength, basis ? ingredients?.per : undefined) });
-  return { text: [...shown.map(said), ...(rest ? [`+${rest}`] : [])].join(", "), listed: true };
+  const said = shown.map((line) => ingredientTextPer(line, basis ? ingredients?.per : undefined));
+  return { text: [...said, ...(rest ? [`+${rest}`] : [])].join(", "), listed: true };
 };
 
 /** A medication's strength as one text ("10 mg", "5-325 mg", "Acetaminophen 325 mg, Guaifenesin 200 mg"). The only place one is made. */
@@ -258,7 +261,7 @@ export type TitledMedication = {
   name: string;
   strength?: string | null;
   ingredients?: MedicationIngredients | null;
-  /** What tells it from another of the same short name beside it (`toldApart`), which its short name then says. */
+  /** What tells it from another of the same short name beside it (`toldApart`), for where one is chosen or given (`chosenMedicationName`). */
   apart?: string | null;
 };
 

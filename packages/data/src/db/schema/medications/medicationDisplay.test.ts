@@ -31,6 +31,7 @@ import {
 import {
   ingredientsText,
   ingredientSummary,
+  chosenMedicationName,
   shortMedicationName,
   shownIngredients,
   toldApart,
@@ -254,7 +255,7 @@ describe("medication wording", () => {
           name,
           ingredients: { lines, ...(per && { per }) },
         })),
-      ).map((m) => shortMedicationName(m));
+      ).map((m) => chosenMedicationName(m));
     const cold = (strength: string): Lines => [
       { name: "guaifenesin", strength: "200 mg" },
       { name: "acetaminophen", strength },
@@ -280,6 +281,24 @@ describe("medication wording", () => {
       "Warfarin 5 mg",
     ]);
     expect(names(["Cold", cold("325 mg")], ["Cold", cold("325 mg")])).toEqual(["Cold", "Cold"]);
+    // A liquid's amount never goes without what it is for, whatever else differs.
+    const zinc = (strength: string): Lines => [{ name: "zinc", strength }];
+    expect(names(["Cold", zinc("100 mg"), "5 mL"], ["Cold", zinc("200 mg"), "5 mL"])).toEqual([
+      "Cold (Zinc 100 mg/5 mL)",
+      "Cold (Zinc 200 mg/5 mL)",
+    ]);
+    expect(
+      names(["Cold", zinc("5 mg"), "5 mL"], ["Cold", zinc("5 mg"), "15 mL"], ["Cold", [{ name: "iron" }]]),
+    ).toEqual(["Cold (Zinc 5 mg/5 mL)", "Cold (Zinc 5 mg/15 mL)", "Cold (Iron)"]);
+    // Where nobody chooses (the timeline, a round's title) the name stays short.
+    const [one] = toldApart(
+      ["325 mg", "650 mg"].map((strength) => ({
+        id: strength,
+        name: "Cold",
+        ingredients: { lines: cold(strength) },
+      })),
+    );
+    expect(passTitle({ name: null, slots: [{ medication: one! }] })).toBe("Cold");
   });
   it("summarises form, dose and schedule, leaving out what's missing", () => {
     expect(

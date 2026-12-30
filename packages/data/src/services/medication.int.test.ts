@@ -852,11 +852,12 @@ describe("medicationService: change entries", () => {
         (tx) => medicationService.update({ ...u.owner.ctx, tx }, med.id, { ingredients: of("18 mg") }),
         change,
       );
-      expect(ok(second)).toMatchObject(
-        what === "another field"
-          ? { dose: "2 tablets", ingredients: of("18 mg") }
-          : { ingredients: { ...of("18 mg"), per: "2 tablets" } },
-      );
+      const saved = ok(second);
+      expect(saved?.ingredients).toEqual({
+        ...of("18 mg"),
+        ...(what !== "another field" && { per: "2 tablets" }),
+      });
+      if (what === "another field") expect(saved?.dose).toBe("2 tablets");
     },
   );
 

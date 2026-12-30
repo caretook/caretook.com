@@ -24,7 +24,8 @@ import type {
   PassLike,
   PassTiming,
 } from "@caretook/data/schema";
-import { dueDoses, isAsNeededRound, passKeyOf, toldApart } from "@caretook/data/schema";
+import { dueDoses, isAsNeededRound, passKeyOf } from "@caretook/data/schema";
+import { toDoseChoices } from "../../../../lib/medications/medicationTimeline.sync";
 
 const M = "11111111-2222-4333-8444-555555555555";
 const form = (fields: Record<string, string>) => {
@@ -264,55 +265,33 @@ describe("doseSheetOptions", () => {
     ).toEqual([`${B}@08:00`, `${A}@09:00`, B, A, NEW_MEDICATION_OPTION]);
   });
 
-  it("says what is in two medications of one name, and only of those", () => {
-    const of = (id: string, name: string, ...lines: { name?: string; strength?: string }[]) => ({
-      id,
-      name,
-      ingredients: { lines },
-      dose: null,
-      type: null,
-    });
-    const labels = (...medicines: ReturnType<typeof of>[]) =>
-      doseSheetOptions(toldApart(medicines), { slots: [] }, { medicationId: null, slot: null })
-        .options.slice(0, medicines.length)
-        .map((o) => o.label);
-    const single = (id: string, strength: string) => of(id, "Example Thin", { name: "warfarin", strength });
-    const mixed = (id: string, strength: string) =>
-      of(
-        id,
-        "Example Cold",
-        { name: "acetaminophen", strength },
-        { name: "guaifenesin", strength: "200 mg" },
-      );
-    expect(
-      labels(single("a", "2 mg"), single("b", "5 mg"), mixed("c", "325 mg"), mixed("d", "650 mg")),
-    ).toEqual([
-      "Example Thin (Warfarin 2 mg)",
-      "Example Thin (Warfarin 5 mg)",
-      "Example Cold (Acetaminophen 325 mg)",
-      "Example Cold (Acetaminophen 650 mg)",
-    ]);
-    // A plain one's strength tells it apart already, and one alone of its name stays short.
-    expect(
-      labels(
-        of("a", "Warfarin", { strength: "2 mg" }),
-        of("b", "Warfarin", { strength: "5 mg" }),
-        mixed("c", "1 mg"),
-      ),
-    ).toEqual(["Warfarin 2 mg", "Warfarin 5 mg", "Example Cold"]);
-    // Due, it says so too: the choice someone is likeliest to tap.
-    const slot = { time: "08:00", state: "due" as const };
-    const due = [single("a", "2 mg"), single("b", "5 mg")].map((medication) => ({
-      ...slot,
-      medication: { ...medication, schedule: { type: "scheduled", slots: [] } },
+  it("tells two medications of one name apart, due and not", () => {
+    const choices = toDoseChoices(
+      ["2 mg", "5 mg"].map((strength, i) => ({
+        id: `thin-${i}`,
+        name: "Example Thin",
+        ingredients: JSON.stringify({ lines: [{ name: "warfarin", strength }] }),
+        dose: "1 tablet",
+        type: null,
+        last_given: null,
+      })),
+    );
+    const slots = choices.map((choice) => ({
+      time: "08:00",
+      state: "due",
+      medication: { ...choice, schedule: { type: "scheduled", slots: [] } },
     }));
     const { options } = doseSheetOptions(
-      toldApart(due.map((one) => one.medication)),
-      { slots: due as never },
+      choices,
+      { slots: slots as never },
       { medicationId: null, slot: null },
     );
-    expect(options[0]!.label).toContain("Example Thin (Warfarin 2 mg)");
-    expect(options[1]!.label).toContain("Example Thin (Warfarin 5 mg)");
+    expect(options.slice(0, 4).map((o) => /\d mg/.exec(o.label)?.[0])).toEqual([
+      "2 mg",
+      "5 mg",
+      "2 mg",
+      "5 mg",
+    ]);
   });
 
   it("with no current medications, + New medication is the only choice, and the one to start on", () => {

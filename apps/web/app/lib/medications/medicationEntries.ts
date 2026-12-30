@@ -15,7 +15,7 @@ import {
   changeText,
   doseText,
   passMovedText,
-  shortMedicationName,
+  chosenMedicationName,
 } from "@caretook/data/schema";
 import { activeWords } from "../i18n/useWords";
 
@@ -50,7 +50,7 @@ export type WithMedication = {
 
 /**
  * "Lisinopril 10 mg", or just the name without a strength or with its
- * ingredients listed elsewhere (`shortMedicationName`); "Removed medication" once it's deleted; "Medication" when it isn't on the device.
+ * ingredients listed elsewhere (`chosenMedicationName`); "Removed medication" once it's deleted; "Medication" when it isn't on the device.
  */
 export const medicationLabel = (
   medication:
@@ -68,7 +68,7 @@ export const medicationLabel = (
     ? words.of(medications)("entry.medication")
     : medication.deletedAt
       ? words.of(medications)("card.removed")
-      : shortMedicationName({
+      : chosenMedicationName({
           name: medication.name,
           ingredients: medication.ingredients,
           apart: medication.apart,
