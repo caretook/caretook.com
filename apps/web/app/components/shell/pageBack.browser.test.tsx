@@ -1,6 +1,6 @@
 import type { ContextType } from "react";
 import type { RouteObject } from "react-router";
-import type { DeviceRoute } from "../../../test/device";
+import type { Device, DeviceRoute } from "../../../test/device";
 
 import { providers, todoPages } from "@caretook/data/i18n";
 import { useContext, useLayoutEffect, useState } from "react";
@@ -22,7 +22,6 @@ import { applyLanguage } from "~/lib/i18n/language";
 import { textOf } from "~/lib/i18n/text";
 import { useTodoLinkState } from "~/lib/todos/todoOrigin";
 import * as todoRoute from "~/routes/app/groups/todo/route";
-import { setUploading } from "../../../test/database";
 import { renderWithDevice } from "../../../test/device";
 import { fx, TEST_GROUP, TEST_USER, todo } from "../../../test/fixtures";
 import { PROBE } from "../../../test/probe";
@@ -75,6 +74,20 @@ const otherGroup = [
   fx.recipient({ id: OTHER.recipient, groupId: OTHER.id, name: "Josephine Ellery" }),
   fx.member({ userId: TEST_USER.id, groupId: OTHER.id, role: "owner" }),
 ];
+
+/** Stand in for an upload under way (PowerSync's `uploading`): the header's "Syncing…". */
+const setUploading = ({ powersync }: Device["db"]) => {
+  type Snapshot = { core: unknown; jsState: object; constructor: unknown };
+  const sync = powersync as unknown as {
+    currentStatus: Snapshot;
+    iterateListeners: (cb: (listener: { statusChanged?: (status: unknown) => void }) => void) => void;
+  };
+  const now = sync.currentStatus;
+  const Next = now.constructor as new (core: unknown, jsState: unknown) => Snapshot;
+  const status = new Next(now.core, { ...now.jsState, uploading: true });
+  sync.currentStatus = status;
+  sync.iterateListeners((listener) => listener.statusChanged?.(status));
+};
 
 const backs = () => [...document.querySelectorAll<HTMLElement>("[data-page-back]")];
 const header = () => document.querySelector<HTMLElement>("[data-app-header]")!;
@@ -273,7 +286,7 @@ describe("the tightest bar", () => {
       });
       const label = () => backs()[0]?.querySelector("span");
       const free = label()?.clientWidth ?? 0;
-      setUploading(device.db, true);
+      setUploading(device.db);
       await expect
         .poll(() => header().querySelector("[data-region=status] [role=status] .badge"))
         .not.toBeNull();

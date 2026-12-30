@@ -13,6 +13,7 @@ import { page as medicationChangesPage } from "./pages/medicationChanges";
 import { page as routinePage } from "./pages/routine";
 import { page as timelinePage } from "./pages/timeline";
 import { page as visitNotesPage } from "./pages/visitNotes";
+import { BookletLink } from "~/components/print/controls";
 import { bookletPageState } from "~/lib/booklet/bookletLink";
 import { applyLanguage } from "~/lib/i18n/language";
 import { renderWithDevice } from "../../../../../test/device";
@@ -179,9 +180,12 @@ describe("the care booklet", () => {
     await expect.poll(device.location).toBe(`/app/groups/${TEST_GROUP.id}/timeline`);
   });
 
+  /** The opener's own history entry says so: a step back shows it, a new entry for the same page doesn't. */
+  const OPENER = { opener: true };
+
   test("opened from the filtered medication list's Print, Back names the list, after a tick too, and is a step back to it", async () => {
     const opener = `${LIST}?status=current`;
-    const device = await open({ route: [ROUTE, ...MEDICATION_ROUTES], url: opener });
+    const device = await open({ route: [ROUTE, ...MEDICATION_ROUTES], url: opener, state: OPENER });
     await userEvent.click(getByCss("main [data-page-print]"));
     await userEvent.click(page.getByRole("menuitem", { name: medicationPrint.text.controls.pageSheets }));
     const back = page.getByRole("link", { name: medications.text.back.list, exact: true });
@@ -192,27 +196,37 @@ describe("the care booklet", () => {
     expect(device.locationState()).toEqual(bookletPageState(opener));
     await userEvent.click(back);
     await expect.poll(device.location).toBe(opener);
+    expect(device.locationState()).toEqual(OPENER);
   });
 
-  test("opened first, ticked and reloaded: Back is still the timeline, not a step back out of the app", async () => {
-    // A reload's entry is as the tick left it: a key of its own, the state it carried.
-    const device = await open();
+  test("opened from a print page's booklet link, Back names that page and is a step back to it", async () => {
+    const opener = `/app/groups/${TEST_GROUP.id}/medications/print`;
+    const Opener = () => <BookletLink groupId={TEST_GROUP.id} />;
+    const device = await open({
+      route: [ROUTE, { path: "/app/groups/:groupId/medications/print", module: { default: Opener } }],
+      url: opener,
+      state: OPENER,
+    });
+    await userEvent.click(page.getByRole("link", { name: medicationPrint.text.controls.booklet }));
+    await userEvent.click(page.getByRole("link", { name: medicationPrint.text.list.title, exact: true }));
+    await expect.poll(device.location).toBe(opener);
+    expect(device.locationState()).toEqual(OPENER);
+  });
+
+  test("opened by no link of the app's, on an entry with a key (as a page load leaves it): Back is the timeline, before a tick and after", async () => {
+    // Behind it, a page Back must not step to: on a real load that would be outside the app.
+    const Before = () => <Link to={URL}>Open</Link>;
+    const device = await open({
+      route: [ROUTE, PROBE, { path: "/app/before", module: { default: Before } }],
+      url: "/app/before",
+    });
+    const timeline = page.getByRole("link", { name: frame.text.sections.timeline, exact: true });
+    await userEvent.click(page.getByRole("link", { name: "Open", exact: true }));
+    await expect.element(timeline).toBeVisible();
     await userEvent.click(await found(() => pick("front")));
     await expect.poll(() => ticked().front).toBe(false);
-    const state = device.locationState();
-    await device.screen.unmount();
-    const Reload = () => (
-      <Link to={URL} state={state}>
-        Reload
-      </Link>
-    );
-    const again = await open({
-      route: [ROUTE, PROBE, { path: "/app/reload", module: { default: Reload } }],
-      url: "/app/reload",
-    });
-    await userEvent.click(page.getByRole("link", { name: "Reload", exact: true }));
-    await userEvent.click(page.getByRole("link", { name: frame.text.sections.timeline, exact: true }));
-    await expect.poll(again.location).toBe(`/app/groups/${TEST_GROUP.id}/timeline`);
+    await userEvent.click(timeline);
+    await expect.poll(device.location).toBe(`/app/groups/${TEST_GROUP.id}/timeline`);
   });
 
   test("two unticks before the URL catches up both count; Unselect all unticks every page, then reads Select all and ticks them all, and one tick turns it back", async () => {

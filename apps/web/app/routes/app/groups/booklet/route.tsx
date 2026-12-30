@@ -12,7 +12,7 @@ import { getGroup, useGroup } from "~/lib/app-shell/group";
 import { sessionContext } from "~/lib/auth/session";
 import { pageTitle } from "~/lib/app-shell/pageTitle";
 import { BOOKLET_PAGES_PARAM, bookletSelection, pageText, pagesParam } from "~/lib/booklet/booklet";
-import { bookletOpenedFirst, bookletTickState } from "~/lib/booklet/bookletLink";
+import { bookletPageIn } from "~/lib/booklet/bookletLink";
 import { bookletOriginFromState } from "~/lib/booklet/bookletOrigin";
 import { textOf } from "~/lib/i18n/text";
 import { useText } from "~/lib/i18n/useText";
@@ -58,11 +58,11 @@ export default function Booklet({ loaderData, params }: Route.ComponentProps) {
   const t = useText(booklet);
   const words = useWords();
   const navigate = useNavigate();
-  // The router's first entry has the key "default": nothing of the app's is behind it.
   const location = useLocation();
   // Read from the entry shown, not kept from the first one: the group menu opens the booklet over itself.
   const state = location.state as unknown;
-  const openedFirst = location.key === "default" || bookletOpenedFirst(state);
+  // No link of the app's opened it. Not judged by the entry's key: a page load gives the first one a key too.
+  const openedFirst = bookletPageIn(state) === null;
   const origin = bookletOriginFromState(params.groupId, state, words);
   const frameText = useText(frame);
   const [search] = useSearchParams();
@@ -86,7 +86,7 @@ export default function Booklet({ loaderData, params }: Route.ComponentProps) {
     void navigate(appUrls.booklet(params.groupId, next), {
       replace: true,
       preventScrollReset: true,
-      state: bookletTickState(state, openedFirst),
+      state,
     });
   };
   const ids = selection.map((s) => s.page.id);
