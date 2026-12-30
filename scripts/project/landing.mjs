@@ -32,7 +32,7 @@ export function notes(/** @type {string[]} */ changed, reset = resetCommand()) {
     out.push(`seeds changed: run \`${reset}\` in the main checkout after landing (it clears the data)`);
   if (any(/^packages\/data\/src\/db\/migrations\//))
     out.push(
-      "migrations changed: run `pnpm datastore:migrate` in the main checkout after landing (it keeps the data); saves fail there until then",
+      "migrations changed: the web services migrate the main checkout's database before they restart; with none running, or on a notice that one was not restarted, run `pnpm datastore:migrate` there (it keeps the data)",
     );
   if (any(/^powersync\//))
     out.push(

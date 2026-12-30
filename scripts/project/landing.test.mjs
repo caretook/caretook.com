@@ -31,6 +31,12 @@ describe("the landing hook", () => {
     ]);
   });
 
+  it("has every web service migrate the main checkout's database before a landing restarts it", () => {
+    const { services } = JSON.parse(readFileSync(new URL("../../risa.json", import.meta.url), "utf8"));
+    for (const [name, { preflight }] of Object.entries(services))
+      expect(preflight, name).toMatch(/^pnpm datastore:migrate\b/);
+  });
+
   it("reads the changed files on stdin and prints a line per note", () => {
     const run = (...args) =>
       execFileSync("node", [SCRIPT, ...args], { encoding: "utf8", input: "powersync/x\n" });
