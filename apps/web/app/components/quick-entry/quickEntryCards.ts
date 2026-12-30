@@ -49,7 +49,12 @@ export type QuickEntryCard = {
   /** The reading shown, and its index among the part's readings. */
   reading: QuickEntryReading;
   index: number;
-  /** Other readings of the same kind (two medications), as named chips: their index and a label. */
+  /** While the card asks a dose's amount: the amounts to choose from, right under the question. */
+  answers: { index: number; label: string }[];
+  /**
+   * Other readings of the same kind (two medications; the other amount once one is chosen), as named chips: their
+   * index and a label.
+   */
   alternatives: { index: number; label: string }[];
   /** The other kinds the part reads as, one button each ("Make it a note"), on that kind's best reading. */
   kindChoices: { index: number; kind: string; label: string }[];
@@ -116,6 +121,8 @@ const medicationOf = (reading: QuickEntryReading) => {
   return action?.type === "logDose" ? action.medicationId : null;
 };
 
+const sameMedication = (a: QuickEntryReading, b: QuickEntryReading) => medicationOf(a) === medicationOf(b);
+
 export const buildCards = (
   parts: readonly QuickEntryPart[],
   { chosen, removed }: { chosen: ReadonlyMap<string, number>; removed: ReadonlySet<string> },
@@ -134,13 +141,20 @@ export const buildCards = (
         text: part.text,
         reading,
         index,
+        answers: reading.asksAmount
+          ? part.readings.flatMap((r, k) =>
+              r.amountChoice && sameMedication(r, reading) ? [{ index: k, label: r.amountChoice }] : [],
+            )
+          : [],
         alternatives: part.readings.flatMap((r, k) => {
           if (k === index || r.kind !== reading.kind) return [];
-          // A dose that asks its amount offers the amounts, by name, only on its own medication's card.
-          const sameMedication = medicationOf(r) === medicationOf(reading);
-          if (r.amountChoice) return sameMedication ? [{ index: k, label: r.amountChoice }] : [];
-          if (r.asksAmount && sameMedication) return [];
-          return [{ index: k, label: words.of(jot)("card.instead", { title: titleOf(r) }) }];
+          // A dose that asks its amount offers the amounts only on its own medication's card: as `answers`
+          // while it asks, then the other one as a switch ("2 tablets instead").
+          const same = sameMedication(r, reading);
+          if (r.amountChoice && (!same || reading.asksAmount)) return [];
+          if (r.asksAmount && same) return [];
+          const title = r.amountChoice ?? titleOf(r);
+          return [{ index: k, label: words.of(jot)("card.instead", { title }) }];
         }),
         kindChoices: part.readings.flatMap((r, k) =>
           r.kind !== reading.kind && part.readings.findIndex((o) => o.kind === r.kind) === k

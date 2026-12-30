@@ -319,9 +319,17 @@ describe("buildCards", () => {
     };
     const [asNote] = buildCards([part], none, titleOf);
     expect(asNote!.kindChoices.map((c) => [c.index, c.label])).toEqual([[1, "Make it a dose"]]);
-    expect(asNote!.alternatives).toEqual([]);
+    expect([asNote!.answers, asNote!.alternatives]).toEqual([[], []]);
     const [asDose] = buildCards([part], { ...none, chosen: new Map([[partKey(0, part), 1]]) }, titleOf);
-    expect(asDose!.alternatives.map((c) => c.label)).toEqual(["1 tablet", "2 tablets"]);
+    expect(asDose!.answers).toEqual([
+      { index: 2, label: "1 tablet" },
+      { index: 3, label: "2 tablets" },
+    ]);
+    expect(asDose!.alternatives).toEqual([]);
+    // Once one is chosen, the other's chip says it switches.
+    const [answered] = buildCards([part], { ...none, chosen: new Map([[partKey(0, part), 2]]) }, titleOf);
+    expect(answered!.answers).toEqual([]);
+    expect(answered!.alternatives).toEqual([{ index: 3, label: "2 tablets instead" }]);
   });
 
   test("a chosen reading, removed parts, and a choice past the readings", () => {
@@ -776,6 +784,7 @@ describe("withPassNotices", () => {
     text: "",
     reading: { kind: "dose", label: "Dose", actions: [action], confidence: 1, warnings: [] },
     index: 0,
+    answers: [],
     alternatives: [],
     kindChoices: [],
     blocking: [],
@@ -954,6 +963,7 @@ describe("withDoseWarnings", () => {
       warnings: [],
     },
     index: 0,
+    answers: [],
     alternatives: [],
     kindChoices: [],
     blocking: [],

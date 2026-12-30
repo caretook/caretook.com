@@ -97,8 +97,17 @@ describe("a bare number at the strength with a usual dose of several units (B-66
     expect(saveButton()?.disabled).toBe(true);
     expect(await doses(device)).toEqual([]);
 
+    // The answers stand right under the question, before the other ways to save it (B-4795).
+    const question = cards()[0]!.querySelector("[data-quick-blocking]")!;
+    const chips = (list: Element | null | undefined) =>
+      [...(list?.querySelectorAll("button") ?? [])].map((b) => plain(b));
+    expect(chips(question.nextElementSibling)).toEqual(["1 tablet", "2 tablets"]);
+    const others = () => cards()[0]?.querySelector('ul[aria-label^="Other ways to save"]');
+    expect(chips(others()).every((label) => label?.startsWith("Make it "))).toBe(true);
+
     await userEvent.click(page.getByRole("button", { name: "2 tablets", exact: true }));
     await waitUntil(() => !cards()[0]?.querySelector("[data-quick-blocking]"), "the choice");
+    expect(chips(others())[0]).toBe("1 tablet instead");
     await expect.poll(() => cards()[0]?.textContent).toContain("Given 2 tablets");
     await userEvent.click(await found(saveButton));
     await expect.poll(status).toBe("Saved 1 entry");
