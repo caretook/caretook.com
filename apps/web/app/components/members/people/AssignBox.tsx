@@ -2,11 +2,12 @@ import type { AssignMember, AssignPerson, AssignPick } from "~/lib/care-groups/a
 import type { HelpedBeforeRow } from "~/lib/providers/assignees.sync";
 import type { ReactNode } from "react";
 
-import { entryMembers as entryMembersText } from "@caretook/data/i18n";
+import { common, entryMembers as entryMembersText } from "@caretook/data/i18n";
 import { Plus } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 import { MemberAvatar } from "~/components/members/MemberAvatar";
 import { ProviderTypeIcon } from "~/components/providers/ProviderTypeIcon";
+import { Button } from "~/components/ui";
 import { ComboBox } from "~/components/ui/combobox";
 import { useGroup } from "~/lib/app-shell/group";
 import { assignSections, mayAdd } from "~/lib/care-groups/assignOptions";
@@ -58,6 +59,7 @@ export function AssignBox({
   keepsDraft?: boolean;
 }) {
   const t = useText(entryMembersText);
+  const kit = useText(common);
   const words = useWords();
   const { id: groupId, userId: meId } = useGroup();
   const [text, setText] = useState("");
@@ -82,9 +84,11 @@ export function AssignBox({
   // Whatever its length: one too long to add is still words someone typed.
   const drafting = !only && text.trim() !== "" && sections.every(({ options }) => !options.length);
   const mark = useRef<HTMLSpanElement>(null);
+  /** Kept open though focus left it: it shows a Cancel, its way out with no Escape key. */
+  const [held, setHeld] = useState(false);
   /** Focus leaving a name that finds nobody, in a sheet, keeps the box, or the name would go with it. */
   const close = (reason: "blur" | "escape") => {
-    if (reason === "blur" && drafting && mark.current?.closest("[data-sheet]")) return;
+    if (reason === "blur" && drafting && mark.current?.closest("[data-sheet]")) return setHeld(true);
     onClose?.(reason);
   };
   const pick = (picked: AssignPick, person?: AssignPerson) => {
@@ -117,6 +121,17 @@ export function AssignBox({
         onClose={onClose && close}
         focusOnMount={focusOnMount}
       />
+      {held && drafting && (
+        <Button
+          variant="ghost"
+          size="sm"
+          className="mt-1"
+          onClick={() => onClose?.("escape")}
+          data-assign-cancel=""
+        >
+          {kit("kit.cancel")}
+        </Button>
+      )}
     </>
   );
 }

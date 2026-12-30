@@ -170,6 +170,10 @@ test("a new name typed in Fill it stays when focus leaves it, and closing asks",
   await found(DIALOG);
   await userEvent.click(page.getByRole("button", { name: "Keep editing" }));
   await expect.element(box).toHaveValue("Ivo Marsh");
+  // Its way out with no Escape key.
+  await userEvent.click(await found(() => document.querySelector<HTMLElement>("[data-assign-cancel]")));
+  await expect.element(box).not.toBeInTheDocument();
+  await focusedOn(() => document.querySelector("[data-fill-need]"));
 });
 
 test("a new role added to someone's step but not saved yet asks too; with it unpicked, closing asks nothing", async () => {
