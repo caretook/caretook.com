@@ -15,13 +15,18 @@
 // room than 2% there is no breach. The full text goes to the verdict job's summary either way:
 // the booked total (which moves only when the table is refreshed), beside this run's
 // measured total at its shards' pace, and a hint to refresh the table when measured
-// runs 3% or more under booked.
+// runs 3% or more under booked. The unit tier has the same ceiling (`unit` in ceilings.json,
+// B-4688), over its shards' projects together: the tests' booked seconds decide, so a slow
+// runner excuses no growth and refuses none. A slow tooling test the run left out
+// (tooling-diff.mjs) counts at its table seconds, so its absence makes no room.
 //
-// The kinds, worst first: `brake` (static, build, or a test on the brake list
+// The kinds, worst first: `brake` (static, lint, build, or a test on the brake list
 // still failing after its rerun), `infra` (a job that died before any test, or
-// never ran), `file` (any other real failure), `time` (the component tier over its
-// ceiling with seconds added; never a flake, never blamed on a commit), `flake` (passed on the rerun), `green`. Infra
-// outranks file and flake: with a job missing, the rest is partial. `time` lists
+// never ran), `file` (any other real failure), `flake` (passed on the rerun), `time`
+// (the component or unit tier over its ceiling with seconds added; never blamed on a
+// commit), `green`. Infra outranks file and flake: with a job missing, the rest is partial.
+// A `time` lands with a warning, while a flake in a file the branch touched refuses, so
+// flake outranks it; the breach is listed under `time` either way. `time` lists
 // every timed step past its aim: test-job.mjs's <report>.time.json only warns.
 // A browser check is named by its spec's path, as a file with no test name: one
 // that failed its rerun is a failure, one that passed it a flake, and one that
@@ -38,19 +43,20 @@
 //
 //   node scripts/ci/verdict.mjs summarize <vitest.json>…   prints `failures=<json>`
 //     for $GITHUB_OUTPUT: each report with its .rerun.json, .quarantine.json and .time.json,
-//     capped to fit a job output; a component shard's (components-<n>.json) adds `tierTime`
+//     capped to fit a job output; a component or unit shard's (components-<n>.json) adds `tierTime`
 //   node scripts/ci/verdict.mjs write <out.json>   from CI_NEEDS (toJSON(needs)),
 //     CI_TIER, CI_COMMIT, CI_RUN_ID, the two lists, .ci-narrowed.json and ceilings.json;
 //     the ceiling's text goes to $GITHUB_STEP_SUMMARY
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { basename, dirname, relative } from "node:path";
+import { basename, dirname, posix, relative } from "node:path";
 
 import { isBrake, isQuarantined, readLists } from "./lists.mjs";
 import { shardPace } from "./pace.mjs";
 import { hungFiles, progressFileOf } from "./progress-reporter.mjs";
 import { BROWSER_RUNS, ZONE_JOBS, combineRepeats, summarizeZone } from "./release-jobs.mjs";
-import { CEILINGS_FILE, readDurations } from "./shards.mjs";
+import { CEILINGS_FILE, PROJECT_ROOTS, UNIT_CEILING, UNIT_PROJECTS, readDurations } from "./shards.mjs";
 import { FORCED_FLAKE_FILE, NARROWED_FILE, TIER_JOBS, jobsFor, narrowedJobs } from "./tiers.mjs";
+import { skippedTooling } from "./tooling-diff.mjs";
 import { SECOND_ZONE, SECOND_ZONE_MODE } from "./zones.mjs";
 
 export const VERDICT_VERSION = 1;
@@ -287,10 +293,57 @@ export function tierTime(reports, root, durations) {
   };
 }
 
-/** The tier's ceiling in seconds, or null when the file is missing or has none. */
-export function readCeiling(/** @type {URL | string} */ file = CEILINGS_FILE) {
+/** The unit projects' tables as one, each file by its path from the repo's root. */
+function unitTable(/** @type {import("./shards.mjs").Durations} */ durations) {
+  /** @type {Record<string, number>} */ const out = {};
+  for (const project of UNIT_PROJECTS)
+    for (const [file, seconds] of Object.entries(durations[project] ?? {}))
+      out[posix.join(PROJECT_ROOTS[project], file)] = seconds;
+  return out;
+}
+
+/**
+ * A unit shard's seconds for the unit ceiling, as `tierTime` gives a component shard's.
+ * `shared` holds the slow tooling tests the run left out: every shard names them, and the
+ * verdict counts each once, at its table seconds.
+ * @param {any[]} reports Vitest JSON reports
+ * @param {string} root the repo's root
+ * @param {import("./shards.mjs").Durations} durations
+ * @param {string[]} [skipped] from scripts/, as tooling-diff.mjs names them
+ * @returns {TierTime}
+ */
+export function unitTierTime(reports, root, durations, skipped = []) {
+  const table = unitTable(durations);
+  const files = reports
+    .flatMap((report) => report?.testResults ?? [])
+    .filter((r) => Number.isFinite(r.startTime) && Number.isFinite(r.endTime))
+    .map((r) => ({
+      name: relative(root, r.name).split("\\").join("/"),
+      seconds: (Number(r.endTime) - Number(r.startTime)) / 1000,
+      tests: r.assertionResults?.length ?? 0,
+    }));
+  const tabled = files.filter((f) => Number.isFinite(table[f.name]));
+  const added = files.filter((f) => !Number.isFinite(table[f.name]));
+  const out = skipped.map((f) => posix.join("scripts", f)).filter((f) => Number.isFinite(table[f]));
+  return {
+    tabled: {
+      files: tabled.length,
+      table: tenths(tabled.reduce((sum, f) => sum + table[f.name], 0)),
+      measured: tenths(tabled.reduce((sum, f) => sum + f.seconds, 0)),
+    },
+    shared: Object.fromEntries(out.map((f) => [f, table[f]])),
+    pace: Math.round(shardPace(files, table) * 1000) / 1000,
+    added: added
+      .map((f) => ({ file: f.name, seconds: tenths(f.seconds), tests: f.tests }))
+      .sort((a, b) => b.seconds - a.seconds)
+      .slice(0, MAX_TESTS),
+  };
+}
+
+/** A tier's ceiling in seconds, or null when the file is missing or has none. */
+export function readCeiling(/** @type {URL | string} */ file = CEILINGS_FILE, tier = CEILING_TIER) {
   try {
-    const seconds = JSON.parse(readFileSync(file, "utf8"))[CEILING_TIER];
+    const seconds = JSON.parse(readFileSync(file, "utf8"))[tier];
     return Number.isFinite(seconds) ? Number(seconds) : null;
   } catch {
     return null;
@@ -319,8 +372,9 @@ const TRIM =
  * forgives); over it with nothing added, or under it by WARN_ROOM or less, `warn`;
  * with more room, no breach (null). The text is always given.
  * @param {TierTime[]} summaries @param {number} ceiling
+ * @param {{ job: string, title: string }} [tier] the breach's job and the text's name for it
  */
-export function tierCeiling(summaries, ceiling) {
+export function tierCeiling(summaries, ceiling, tier = { job: "components", title: "Component tests" }) {
   /** @type {Map<string, number>} */ const shared = new Map();
   /** @type {Map<string, AddedFile & { atPace: number }>} */ const added = new Map();
   let table = 0;
@@ -343,13 +397,13 @@ export function tierCeiling(summaries, ceiling) {
   const addedSeconds = newSeconds > 0 || grew;
   const near = tenths(ceiling - total) <= tenths(ceiling * WARN_ROOM);
   const verdict = over && addedSeconds ? "fail" : near ? "warn" : null;
-  // This run's own total at its shards' pace: the second zone's files have no
-  // measured seconds of their own here, so they keep their table seconds.
+  // This run's own total at its shards' pace: the second zone's files, and the tooling
+  // tests left out of a unit run, have no measured seconds of their own here, so they keep their table seconds.
   const sharedSeconds = tabledSeconds - table;
   const measured = tenths(atPace + sharedSeconds + newSeconds);
   const diff = tenths(measured - total);
   const lines = [
-    `### Component tests: ${total} s booked from the durations table, of a ${ceiling} s ceiling${verdict ? ` (${verdict})` : ""}`,
+    `### ${tier.title}: ${total} s booked from the durations table, of a ${ceiling} s ceiling${verdict ? ` (${verdict})` : ""}`,
     "",
     `Booked: ${tenths(tabledSeconds)} s at table seconds for files in the durations table, plus ${newSeconds} s at their shard's pace for files new to it. The booked total moves only when the table is refreshed.`,
     "",
@@ -381,7 +435,7 @@ export function tierCeiling(summaries, ceiling) {
   if (verdict) lines.push("", TRIM);
   return {
     breach: verdict && {
-      job: "components",
+      job: tier.job,
       measure: `ceiling ${ceiling} s, booked`,
       seconds: total,
       verdict,
@@ -407,14 +461,14 @@ function progressFailures(first, progress) {
 /**
  * One job's output: its first reports, what still failed after each rerun (null
  * when nothing reran), the quarantine step's results, each timed step's gate, and
- * the files a stopped run hung on (`hung`, also in `files`). Given the durations
- * table (a component shard's), its files' seconds for the tier's ceiling (`tierTime`).
+ * the files a stopped run hung on (`hung`, also in `files`). Given `timeOf` (a component
+ * or unit shard's), its files' seconds for the tier's ceiling (`tierTime`).
  * @param {string[]} paths
  * @param {string} root
  * @param {(path: string) => any} readReport null for a missing file
- * @param {import("./shards.mjs").Durations | null} [durations]
+ * @param {((reports: any[]) => TierTime) | null} [timeOf]
  */
-export function summarizeJob(paths, root, readReport, durations = null) {
+export function summarizeJob(paths, root, readReport, timeOf = null) {
   const firsts = paths.map((p) => {
     const progress = readReport(progressFileOf(p));
     const first = summarizeVitest(readReport(p), root, progress);
@@ -439,7 +493,7 @@ export function summarizeJob(paths, root, readReport, durations = null) {
       quarantineResults(readReport(p.replace(/\.json$/, ".quarantine.json")), root),
     ),
     time: paths.flatMap((p) => timeResult(readReport(p.replace(/\.json$/, ".time.json"))) ?? []),
-    ...(durations ? { tierTime: tierTime(paths.map(readReport), root, durations) } : {}),
+    ...(timeOf ? { tierTime: timeOf(paths.map(readReport)) } : {}),
   };
 }
 
@@ -453,13 +507,13 @@ const parseFailures = (/** @type {string | undefined} */ text) => {
 };
 
 /** Jobs that aren't test jobs: any failure past their setup is a brake. */
-const CHECK_JOBS = new Set(["static", "build"]);
+const CHECK_JOBS = new Set(["static", "lint", "build"]);
 
 /**
  * @typedef {{ result?: string, outputs?: Record<string, string> }} NeededJob
  * @typedef {{ file: string, name: string, item?: string }} Listed
- * @param {{ commit: string, runId: string, tier: string, needs: Record<string, NeededJob>, brakes?: string[], quarantine?: Listed[], narrowed?: { target: string, files: string[] } | null, forcedFlake?: string | null, zoneMode?: string, ceiling?: number | null, summary?: (text: string) => void }} run
- *   ceiling: the component tier's (ceilings.json); summary: takes the ceiling's text for the run page
+ * @param {{ commit: string, runId: string, tier: string, needs: Record<string, NeededJob>, brakes?: string[], quarantine?: Listed[], narrowed?: { target: string, files: string[] } | null, forcedFlake?: string | null, zoneMode?: string, ceiling?: number | null, unitCeiling?: number | null, summary?: (text: string) => void }} run
+ *   ceiling, unitCeiling: the component and unit tiers' (ceilings.json); summary: takes each ceiling's text for the run page
  */
 export function buildVerdict({
   commit,
@@ -472,6 +526,7 @@ export function buildVerdict({
   forcedFlake = null,
   zoneMode = SECOND_ZONE_MODE,
   ceiling = readCeiling(),
+  unitCeiling = readCeiling(CEILINGS_FILE, UNIT_CEILING),
   summary: writeSummary = () => {},
 }) {
   const { ranTier, jobs: tierJobs } = jobsFor(tier);
@@ -510,7 +565,7 @@ export function buildVerdict({
   /** @type {string[]} */ const timeJobs = [];
   /** @type {{ job: string, measure: string, seconds: number, verdict: string, armed: boolean }[]} */
   const breaches = [];
-  /** @type {Map<string, TierTime>} each component shard's seconds, when its tests passed */
+  /** @type {Map<string, TierTime>} each component and unit shard's seconds, when its tests passed */
   const tierTimes = new Map();
 
   if (needs.plan?.result !== "success") {
@@ -612,19 +667,24 @@ export function buildVerdict({
     else infraJobs.push(job);
   }
 
-  // The tier's ceiling, judged only on a whole run whose every component shard passed.
-  const shards = TIER_JOBS.components ?? [];
-  const judged =
-    !narrowed &&
-    ceiling !== null &&
-    shards.length > 0 &&
-    shards.every(
-      (j) => jobs.includes(j) && tierTimes.has(j) && !infraJobs.includes(j) && !unnamedJobs.includes(j),
-    );
-  if (judged) {
+  // Each tier's ceiling, judged only on a whole run whose every shard of it passed.
+  for (const [tier, limit, title] of /** @type {const} */ ([
+    ["components", ceiling, "Component tests"],
+    ["unit", unitCeiling, "Unit tests"],
+  ])) {
+    const shards = TIER_JOBS[tier] ?? [];
+    const judged =
+      !narrowed &&
+      limit !== null &&
+      shards.length > 0 &&
+      shards.every(
+        (j) => jobs.includes(j) && tierTimes.has(j) && !infraJobs.includes(j) && !unnamedJobs.includes(j),
+      );
+    if (!judged) continue;
     const { breach, text } = tierCeiling(
       shards.map((j) => /** @type {TierTime} */ (tierTimes.get(j))),
-      ceiling,
+      limit,
+      { job: tier, title },
     );
     if (breach) breaches.push(breach);
     if (breach?.verdict === "fail") timeJobs.push(breach.job);
@@ -640,10 +700,10 @@ export function buildVerdict({
         ? "infra"
         : afterTests.length || afterFiles.length || unnamedJobs.length
           ? "file"
-          : timeJobs.length
-            ? "time"
-            : flaky.length
-              ? "flake"
+          : flaky.length
+            ? "flake"
+            : timeJobs.length
+              ? "time"
               : "green";
 
   return {
@@ -683,8 +743,15 @@ export function buildVerdict({
   };
 }
 
-/** A component shard's report: its summary carries the tier's seconds. */
-const COMPONENT_REPORT = /^components-\d+\.json$/;
+/** What a shard's report adds to its summary: its files' seconds for its tier's ceiling, or null. */
+function timeOfReport(/** @type {string} */ path) {
+  const root = process.cwd();
+  if (/^components-\d+\.json$/.test(basename(path)))
+    return (/** @type {any[]} */ reports) => tierTime(reports, root, readDurations());
+  if (/^unit-\d+\.json$/.test(basename(path)))
+    return (/** @type {any[]} */ reports) => unitTierTime(reports, root, readDurations(), skippedTooling());
+  return null;
+}
 
 async function cli(/** @type {string[]} */ [command, path, ...more]) {
   if (command === "summarize" && path) {
@@ -696,8 +763,7 @@ async function cli(/** @type {string[]} */ [command, path, ...more]) {
         return null;
       }
     };
-    const shard = COMPONENT_REPORT.test(basename(path));
-    const summary = summarizeJob([path, ...more], process.cwd(), readReport, shard ? readDurations() : null);
+    const summary = summarizeJob([path, ...more], process.cwd(), readReport, timeOfReport(path));
     console.log(`failures=${JSON.stringify(summary)}`);
     return;
   }

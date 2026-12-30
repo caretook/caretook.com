@@ -15,6 +15,7 @@ import {
 } from "./scripts/ci/lists.mjs";
 import { cliFilters, filteredRunFiles } from "./scripts/ci/quarantine-filters.mjs";
 import { DurationSequencer } from "./scripts/ci/shard-sequencer.mjs";
+import { skippedTooling } from "./scripts/ci/tooling-diff.mjs";
 import { PRIMARY_ZONE, SECOND_ZONE, testZone } from "./scripts/ci/zones.mjs";
 import { RERUN_CONFIGS, RERUN_PACKAGES } from "./scripts/project/rerun-triggers.mjs";
 
@@ -83,6 +84,7 @@ const PROJECT_UNIT = [
   "shards",
   "test-job",
   "tiers",
+  "tooling-diff",
   "verdict",
   "zones",
   "quick-guards",
@@ -431,8 +433,9 @@ export default defineConfig({
             "scan-check/**/*.test.mjs",
             "hooks.test.mjs",
           ],
-          // The runner's test is the browser harness's (tooling:browser).
-          exclude: [...PROJECT_UNIT, "project/browser-run.test.mjs"],
+          // The runner's test is the browser harness's (tooling:browser). In CI, the slow
+          // ones a diff can't change the result of (scripts/ci/tooling-diff.mjs) are left out.
+          exclude: [...PROJECT_UNIT, "project/browser-run.test.mjs", ...skippedTooling()],
           testTimeout: 20_000,
           env: { RISA_LOAD_GATE: "off" },
         },

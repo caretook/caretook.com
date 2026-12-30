@@ -46,7 +46,8 @@ let root, bin, calls, state;
 // $STUB_RELATED, comma-separated files, are what an integration `--changed` listing names;
 // with $STUB_PICKS, a JSON object of changed files to the test each picks, it names those of the
 // files changed (the run's own vcsProvider says which, else $STUB_DIFF) instead.
-// $STUB_RELATED_UNIT what a unit one names. $STUB_SCRIPT_UNITS: what a listing of
+// $STUB_RELATED_UNIT what a unit one names, $STUB_UNITS what a listing of every unit test
+// does (none unless set, so the check can't pick and runs them all). $STUB_SCRIPT_UNITS: what a listing of
 // project:unit alone names.
 // $STUB_ALL, comma-separated files, are what a listing of every Node and browser test names.
 // $STUB_INT_NOW what a listing of the integration project alone names, $STUB_INT_WAS the
@@ -77,6 +78,8 @@ if (picks && args.includes("list") && args.includes("--changed") && args.include
   for (const file of (process.env.STUB_RELATED || "").split(",").filter(Boolean)) console.log("[integration] " + file);
 if (args.includes("list") && args.includes("--changed") && args.includes("data:unit"))
   for (const file of (process.env.STUB_RELATED_UNIT || "").split(",").filter(Boolean)) console.log("[web:unit] " + file);
+if (args.includes("list") && !args.includes("--changed") && args.includes("data:unit"))
+  for (const file of (process.env.STUB_UNITS || "").split(",").filter(Boolean)) console.log("[web:unit] " + file);
 if (args.includes("list") && args.includes("project:unit") && !args.includes("data:unit"))
   for (const file of (process.env.STUB_SCRIPT_UNITS || "").split(",").filter(Boolean)) console.log("[project:unit] " + file);
 if (args.includes("list") && args.includes("integration") && !args.includes("--changed"))
@@ -149,6 +152,7 @@ beforeAll(() => {
     "same-code.mjs",
     "changed-files.mjs",
     "int-bound.mjs",
+    "unit-pick.mjs",
     "rerun-triggers.mjs",
     "package-diff.mjs",
   ])
@@ -181,6 +185,7 @@ const body = (args, fail = "", extra = {}, cwd = root) => {
       STUB_RELATED: "",
       STUB_PICKS: "",
       STUB_RELATED_UNIT: "",
+      STUB_UNITS: "",
       STUB_SCRIPT_UNITS: "",
       STUB_ALL: "",
       STUB_INT_NOW: "",
@@ -315,7 +320,7 @@ describe("check-body.sh", () => {
     expect(r.step).toBe("unit");
   });
 
-  it("a slice check runs every unit test and only the diff's own test files that still exist", () => {
+  it("a slice check that can't list the unit tests runs every one, and only the diff's own test files that still exist", () => {
     writeFileSync(join(root, "a.int.test.ts"), "");
     writeFileSync(join(root, "b.browser.test.tsx"), "");
     const r = body(["slice", "base", "a.int.test.ts", "b.browser.test.tsx", "gone.int.test.ts"]);
@@ -930,6 +935,66 @@ describe("check-body.sh runs the build budget when the diff can change the bundl
       for (const f of [".git", "apps", "scripts/moved.ts"])
         rmSync(join(root, f), { recursive: true, force: true });
     }
+  });
+});
+
+describe("check-body.sh runs the unit tests near the diff", () => {
+  const LIB = "near/lib";
+  const READER = "near/guard.test.ts";
+  const UNITS = [
+    `${LIB}/rules.test.ts`,
+    `${LIB}/x.test.ts`,
+    `${LIB}/far.test.ts`,
+    "near/other.test.ts",
+    READER,
+  ];
+  const env = {
+    STUB_DIFF: `${LIB}/rules.ts,${LIB}/x.test.ts`,
+    STUB_UNITS: UNITS.join(),
+    STUB_RELATED_UNIT: [`${LIB}/far.test.ts`, `${LIB}/rules.test.ts`].join(),
+  };
+  beforeAll(() => {
+    mkdirSync(join(root, LIB), { recursive: true });
+    for (const f of UNITS) writeFileSync(join(root, f), "");
+    writeFileSync(join(root, READER), 'import { readFileSync } from "node:fs";\n');
+  });
+  afterAll(() => rmSync(join(root, "near"), { recursive: true, force: true }));
+  const unit = (r) => afterStatic(r)[0];
+
+  it("runs the diff's own, the related and the reading ones, and counts them", () => {
+    const counts = join(root, "counts");
+    for (const mode of ["slice", "quick"]) {
+      const r = body([mode, "base"], "", { ...env, RISA_CHECK_COUNTS: counts });
+      expect(r.status).toBe(0);
+      expect(unit(r)).toBe(
+        `${UNIT} ${[READER, `${LIB}/far.test.ts`, `${LIB}/rules.test.ts`, `${LIB}/x.test.ts`].join(" ")}`,
+      );
+      expect(readFileSync(counts, "utf8").split(" ")[0]).toBe("4");
+      expect(r.out.split("\n")[0]).toContain("the 4 unit tests near the diff or that read files");
+    }
+    rmSync(counts, { force: true });
+  });
+
+  it("past the bound keeps the own and reading ones and the nearest, and counts the rest", () => {
+    const r = body(["slice", "base"], "", { ...env, CARETOOK_CHECK_UNIT_BOUND: "2" });
+    expect(unit(r)).toBe(`${UNIT} ${[READER, `${LIB}/rules.test.ts`, `${LIB}/x.test.ts`].join(" ")}`);
+    expect(r.out).toMatch(/\(1 more it relates, past the bound of 2, are left to the landing's CI tier\)/);
+  });
+
+  it("runs every unit test, and says so, when the diff or the related ones can't be listed", () => {
+    for (const [fail, extra] of [
+      ["", { STUB_DIFF: "!" }],
+      ["--changed", {}],
+    ]) {
+      const r = body(["slice", "base"], fail, { ...env, ...extra });
+      expect(r.status).toBe(0);
+      expect(unit(r)).toBe(UNIT);
+      expect(r.err).toMatch(/Every unit test: /);
+    }
+  });
+
+  it("a full check still runs every test", () => {
+    expect(afterStatic(body(["full", "base"], "", env))[0]).toBe(ALL);
   });
 });
 

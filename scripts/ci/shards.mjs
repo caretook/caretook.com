@@ -5,8 +5,8 @@
 // table, component-durations.json: { "<project>": { "<file, from the project's root>": seconds } }.
 // A file with no entry (a new one) goes by count. The table holds the unit shards'
 // files too (B-863: with none they went by count, and the shard that drew the slow
-// tooling files ran up to 28 s longer). It is refreshed from CI runs' unit and component
-// jobs, `node scripts/ci/shards.mjs refresh <run-id>…`: it reads each
+// tooling files ran up to 28 s longer). It is refreshed from CI runs' unit, integration
+// and component jobs, `node scripts/ci/shards.mjs refresh <run-id>…`: it reads each
 // shard's test step from the job log (the default reporter's file lines name the
 // project, which the JSON report doesn't), divides its files' seconds by the shard's
 // pace against the table being replaced (refreshPace, printed per shard) and writes each
@@ -37,6 +37,10 @@
 //
 // A run older than a file's deletion still names it, so the refresh leaves out each file
 // no longer in the tree (fileInTree) and logs which; it still counts towards its shard's pace.
+// A slow tooling test every run left out (tooling-diff.mjs) keeps the entry it had.
+//
+// `refresh --tiers unit,integration <run-id>…` reads only those tiers' shards and keeps the
+// other tiers' entries, and so their ceiling, as they are.
 //
 // The census, `node scripts/ci/shards.mjs census <run-id>…`, reads the same logs for
 // the suite's size: per project, its files, tests (the reporter's run-time counts, so
@@ -51,7 +55,8 @@
 // median raw pace and the runs used.
 //
 // The refresh also ratchets the component tier's ceiling (ceilings.json, which the
-// verdict judges the tier's total by): it lowers it to the new `web:components` total
+// verdict judges the tier's total by), and the unit tier's by the same rule, which files no
+// prune item: it lowers it to the new `web:components` total
 // plus 3%, rounded up to 10 s, when that is lower, and never raises it (raising it is
 // the user's word, by hand). Both totals are the table's, not a run's measured one: the
 // verdict books tabled files at table seconds too, so a refresh moves its booked total
@@ -70,12 +75,24 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { MAX_PACE, paceSeconds, shardPace } from "./pace.mjs";
 import { startupSeconds, suitePace } from "./suite-pace.mjs";
 import { TIER_JOBS } from "./tiers.mjs";
+import { SLOW_TOOLING } from "./tooling-diff.mjs";
 
 export const DURATIONS_FILE = new URL("./component-durations.json", import.meta.url);
 /** The tiers' ceilings in seconds, `{ "<project>": seconds }` (read by verdict.mjs too). */
 export const CEILINGS_FILE = new URL("./ceilings.json", import.meta.url);
 /** The ceiling's tier: its project in the table (the second zone's stays outside it). */
 const CEILING_TIER = "web:components";
+/** The unit tier's key in the ceilings file, and the projects its shards run (ci.yml). */
+export const UNIT_CEILING = "unit";
+export const UNIT_PROJECTS = [
+  "data:unit",
+  "web:unit",
+  "notifications:unit",
+  "ui:unit",
+  "server:unit",
+  "project:unit",
+  "project:tooling",
+];
 /** The prune item's topic and its title's start: an open item there with that title stops another. */
 const PRUNE_PRD = "fixes-tooling";
 const PRUNE_TITLE = "Prune the component tests";
@@ -83,8 +100,9 @@ const PRUNE_TITLE = "Prune the component tests";
 const PRUNE_BLOCKER = "test-budget";
 /** The backlog's open statuses. */
 const OPEN = new Set(["inbox", "triaged", "in-progress"]);
-/** The jobs whose logs refresh the table: the unit and components tiers' shards. */
-export const SHARD_JOB = /^(?:unit|components)-\d+$/;
+/** The jobs whose logs refresh the table: the unit, integration and components tiers' shards. */
+export const SHARD_JOB = /^(?:unit|integration|components)-\d+$/;
+const SHARD_TIERS = ["unit", "integration", "components"];
 const COMPONENT_JOB = /^components-\d+$/;
 
 /** Each test project's root from the repo's, as vitest.config.ts sets it (shards.test.mjs keeps them the same). */
@@ -103,6 +121,7 @@ export const PROJECT_ROOTS = /** @type {Record<string, string>} */ ({
   "ui:components": "packages/ui",
   integration: ".",
 });
+const TOOLING_PROJECT = "project:tooling";
 const REPO = fileURLToPath(new URL("../..", import.meta.url));
 
 /** Whether a table file is in the tree, from its project's root; true when the project's root isn't known. */
@@ -262,8 +281,10 @@ export function durationsTable(/** @type {{ project: string, file: string, secon
     shardKey(a.project, a.file).localeCompare(shardKey(b.project, b.file)),
   ))
     (table[r.project] ??= {})[r.file] = Math.round(r.seconds * 10) / 10;
-  return Object.fromEntries(Object.entries(table).sort(([a], [b]) => a.localeCompare(b)));
+  return sortedTable(table);
 }
+const sortedTable = (/** @type {Durations} */ table) =>
+  Object.fromEntries(Object.entries(table).sort(([a], [b]) => a.localeCompare(b)));
 
 /**
  * The shard job ids of a run, from `gh run view --json jobs`.
@@ -275,16 +296,16 @@ export function shardJobs(json) {
 }
 
 /**
- * What a run's jobs (`gh run view --json jobs`) lack of the whole component tier:
- * each component shard job (tiers.json's) that is missing or didn't succeed, as
+ * What a run's jobs (`gh run view --json jobs`) lack of a whole tier, the component one
+ * unless named: each of its shard jobs (tiers.json's) that is missing or didn't succeed, as
  * "<name> <conclusion>". Empty when every shard ran to a pass, so its logs hold the
  * whole tier; a unit-only, narrowed (one components job) or failed run lacks some.
- * @param {string} json @returns {string[]}
+ * @param {string} json @param {string} [tier] @returns {string[]}
  */
-export function tierShortfall(json) {
+export function tierShortfall(json, tier = "components") {
   const jobs =
     /** @type {{ jobs?: { name: string, conclusion?: string | null }[] }} */ (JSON.parse(json)).jobs ?? [];
-  return /** @type {string[]} */ (TIER_JOBS.components).flatMap((name) => {
+  return /** @type {string[]} */ (TIER_JOBS[tier]).flatMap((name) => {
     const job = jobs.find((j) => j.name === name);
     return job?.conclusion === "success"
       ? []
@@ -347,9 +368,11 @@ export function refreshPace(rows, table, suite = 1) {
   return Math.min(MAX_PACE, Math.max(1 / MAX_PACE, (medianPace(rows, table) ?? suite) / suite));
 }
 
-/** The tier's total in a table: the sum of its files' seconds, to a tenth. */
-export function tierTotal(/** @type {Durations} */ table) {
-  const seconds = Object.values(table[CEILING_TIER] ?? {}).reduce((sum, s) => sum + Number(s), 0);
+/** A tier's total in a table: the sum of its projects' files' seconds, to a tenth. */
+export function tierTotal(/** @type {Durations} */ table, projects = [CEILING_TIER]) {
+  const seconds = projects
+    .flatMap((p) => Object.values(table[p] ?? {}))
+    .reduce((sum, s) => sum + Number(s), 0);
   return Math.round(seconds * 10) / 10;
 }
 
@@ -421,19 +444,23 @@ const jobLog = (/** @type {string | number} */ id) => [
 ];
 
 /**
- * A run's shard jobs' logs, through gh, and what it lacks of the component tier.
- * @param {string} cmd @param {string} runId @param {GhIo} io
- * @returns {{ logs: { name: string, text: string }[], shortfall: string[] }}
+ * A run's shard jobs' logs (only the named tiers', given some), through gh, and what it
+ * lacks of the component and unit tiers.
+ * @param {string} cmd @param {string} runId @param {GhIo} io @param {string[] | null} [tiers]
+ * @returns {{ logs: { name: string, text: string }[], shortfall: string[], unitShortfall: string[] }}
  */
-function shardLogs(cmd, runId, io) {
+function shardLogs(cmd, runId, io, tiers = null) {
   const json = io.gh(["run", "view", runId, "--json", "jobs"]);
-  const jobs = shardJobs(json);
-  if (!jobs.length) throw new Error(`shards ${cmd}: run ${runId} has no unit-N or components-N jobs`);
+  const jobs = shardJobs(json).filter((j) => !tiers || tiers.includes(j.name.replace(/-\d+$/, "")));
+  if (!jobs.length)
+    throw new Error(
+      `shards ${cmd}: run ${runId} has no ${(tiers ?? SHARD_TIERS).map((t) => `${t}-N`).join(" or ")} jobs`,
+    );
   const logs = jobs.map((j) => ({
     name: j.name,
     text: io.gh(jobLog(j.id)),
   }));
-  return { logs, shortfall: tierShortfall(json) };
+  return { logs, shortfall: tierShortfall(json), unitShortfall: tierShortfall(json, "unit") };
 }
 
 /**
@@ -448,43 +475,52 @@ function shardLogs(cmd, runId, io) {
  */
 
 /**
- * The refresh's arguments: its run ids and `--no-pace` or `--changed-since <commit>`, or `--pace <n> --change <commit>`
+ * The refresh's arguments: its run ids, `--tiers <tier>,…`, and `--no-pace` or `--changed-since <commit>`, or `--pace <n> --change <commit>`
  * alone (`change`: it finds its runs itself). Any other flag is refused.
  * @param {string[]} args
- * @returns {{ runIds: string[], noPace: boolean, change: { pace: number, commit: string } | null, changedSince: string | null }}
+ * @returns {{ runIds: string[], noPace: boolean, change: { pace: number, commit: string } | null, changedSince: string | null, tiers: string[] | null }}
  */
 export function refreshArgs(args) {
   /** @type {string[]} */ const runIds = [];
   /** @type {Record<string, string>} */ const given = {};
   let noPace = false;
   /** @type {string | null} */ let changedSince = null;
+  /** @type {string[] | null} */ let tiers = null;
   for (let i = 0; i < args.length; i++) {
     if (args[i] === "--no-pace") noPace = true;
     else if (args[i] === "--pace" || args[i] === "--change") given[args[i]] = args[++i] ?? "";
     else if (args[i] === "--changed-since") changedSince = args[++i] ?? "";
+    else if (args[i] === "--tiers") tiers = (args[++i] ?? "").split(",");
     else if (args[i].startsWith("-"))
       throw new Error(
-        `shards refresh: unknown flag ${args[i]} (it takes --no-pace, --changed-since <commit>, or --pace <n> --change <commit>)`,
+        `shards refresh: unknown flag ${args[i]} (it takes --tiers <tier>,…, --no-pace, --changed-since <commit>, or --pace <n> --change <commit>)`,
       );
     else runIds.push(args[i]);
   }
+  const unknown = tiers?.filter((t) => !SHARD_TIERS.includes(t)) ?? [];
+  if (unknown.length)
+    throw new Error(
+      `shards refresh: --tiers takes ${SHARD_TIERS.join(", ")}, not ${JSON.stringify(unknown.join(","))}`,
+    );
   if (changedSince !== null) {
     if (noPace || Object.keys(given).length)
       throw new Error("shards refresh: --changed-since goes with run ids alone, not --no-pace or --pace");
     if (!/^[0-9a-f]{7,40}$/.test(changedSince))
       throw new Error(`shards refresh: --changed-since takes a commit, not ${JSON.stringify(changedSince)}`);
   }
-  if (!Object.keys(given).length) return { runIds, noPace, change: null, changedSince };
+  if (!Object.keys(given).length) return { runIds, noPace, change: null, changedSince, tiers };
   const { "--pace": pace, "--change": commit } = given;
   if (pace === undefined || commit === undefined)
     throw new Error("shards refresh: --pace <n> and --change <commit> go together");
-  if (runIds.length || noPace)
-    throw new Error("shards refresh: --pace finds its own runs: no run ids and no --no-pace with it");
+  if (runIds.length || noPace || tiers)
+    throw new Error(
+      "shards refresh: --pace finds its own runs: no run ids and no --no-pace or --tiers with it",
+    );
   if (!/^0?\.\d+$/.test(pace) || !(Number(pace) > 0))
     throw new Error(`shards refresh: --pace takes a number between 0 and 1, not ${JSON.stringify(pace)}`);
   if (!/^[0-9a-f]{7,40}$/.test(commit))
     throw new Error(`shards refresh: --change takes a commit, not ${JSON.stringify(commit)}`);
-  return { runIds, noPace, change: { pace: Number(pace), commit }, changedSince };
+  return { runIds, noPace, change: { pace: Number(pace), commit }, changedSince, tiers };
 }
 
 /**
@@ -505,15 +541,18 @@ export function refreshArgs(args) {
  * }} io
  * `paceSkip` names files left out of their shard's pace (`--changed-since`: those whose tests
  * changed since a commit, as a prune's): their own speed-up isn't the runner's, so it stays theirs.
- * @param {{ noPace?: boolean, suite?: number, paceSkip?: (project: string, file: string) => boolean }} [options]
+ * `tiers` reads those tiers' shards alone and keeps every other project's entries.
+ * @param {{ noPace?: boolean, suite?: number, paceSkip?: (project: string, file: string) => boolean, tiers?: string[] | null }} [options]
  */
-export function refresh(runIds, io, { noPace = false, suite = 1, paceSkip } = {}) {
+export function refresh(runIds, io, { noPace = false, suite = 1, paceSkip, tiers = null } = {}) {
   const ids = checkRunIds("refresh", runIds);
   const previous = io.ceiling?.previous() ?? {};
   if (noPace) io.log("--no-pace: every shard's pace is taken as 1, so a slow or fast runner is booked too");
   /** @type {string[]} */ const partial = [];
+  /** @type {string[]} */ const unitPartial = [];
   const runs = ids.map((runId) => {
-    const { logs, shortfall } = shardLogs("refresh", runId, io);
+    const { logs, shortfall, unitShortfall } = shardLogs("refresh", runId, io, tiers);
+    if (unitShortfall.length) unitPartial.push(runId);
     if (shortfall.length) partial.push(`${runId} (${shortfall.join(", ")})`);
     const rows = logs.flatMap((j) => {
       const found = parseShardLog(j.text);
@@ -534,11 +573,25 @@ export function refresh(runIds, io, { noPace = false, suite = 1, paceSkip } = {}
     io.log(
       `skipped ${gone.length} file(s) no longer in the tree: ${gone.map((r) => `${r.project} ${r.file}`).join(", ")}`,
     );
-  const table = durationsTable(rows);
+  // A slow tooling test left out of every run keeps its entry, or its return would read as new
+  // seconds. A refresh that reads no unit shard measures nothing of its project, which stays whole.
+  const ran = new Set(rows.map((r) => shardKey(r.project, r.file)));
+  const readsUnit = !tiers || tiers.includes("unit");
+  const kept = (readsUnit ? SLOW_TOOLING : []).flatMap(({ file }) => {
+    const seconds = durationOf(previous, TOOLING_PROJECT, file);
+    const project = TOOLING_PROJECT;
+    return seconds === undefined || ran.has(shardKey(project, file)) || io.inTree?.(project, file) === false
+      ? []
+      : [{ project, file, seconds }];
+  });
+  const measured = durationsTable([...rows, ...kept]);
+  const table = tiers ? sortedTable({ ...previous, ...measured }) : measured;
   io.write(`${JSON.stringify(table, null, 2)}\n`);
   io.log(
     `wrote ${rows.length} files' median seconds, ${noPace ? "as measured" : "over their shards' pace"}${suite === 1 ? "" : ` (component files times ${suite}, the change's pace)`}, from ${ids.length} run(s) to scripts/ci/component-durations.json`,
   );
+  if (io.ceiling && readsUnit && !unitPartial.length) ratchetUnit(table, io.ceiling, io.log);
+  if (tiers && !tiers.includes("components")) return;
   if (io.ceiling && partial.length)
     io.log(
       `the ${CEILING_TIER} ceiling is left alone: not every run ran the whole component tier: ${partial.join("; ")}`,
@@ -654,6 +707,23 @@ export function refreshChange({ pace, commit }, io) {
     after.map((r) => r.run),
     { ...io, gh },
     { suite: pace },
+  );
+}
+
+/** The refresh's step for the unit tier's ceiling: lower it by ratchetCeiling's rule, never raise it. */
+function ratchetUnit(
+  /** @type {Durations} */ table,
+  /** @type {CeilingIo} */ io,
+  /** @type {(line: string) => void} */ log,
+) {
+  const ceilings = io.read();
+  const ceiling = ceilings[UNIT_CEILING];
+  if (!Number.isFinite(ceiling)) return;
+  const total = tierTotal(table, UNIT_PROJECTS);
+  const next = ratchetCeiling({ total, ceiling });
+  if (next.lowered) io.write(`${JSON.stringify({ ...ceilings, [UNIT_CEILING]: next.ceiling }, null, 2)}\n`);
+  log(
+    `${next.lowered ? `lowered the unit ceiling from ${ceiling} s to` : "the unit ceiling stays"} ${next.ceiling} s (the table's total is ${total} s)`,
   );
 }
 
@@ -1003,7 +1073,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   const [cmd, ...args] = process.argv.slice(2);
   if ((cmd !== "refresh" && cmd !== "census" && cmd !== "pace") || !args.length) {
     console.error(
-      "usage: node scripts/ci/shards.mjs refresh [--no-pace] <run-id>… | refresh --pace <n> --change <commit> | census <run-id>… | pace <run-id>… | pace --days <n> [--branch <b>]",
+      "usage: node scripts/ci/shards.mjs refresh [--tiers <tier>,…] [--no-pace] <run-id>… | refresh --pace <n> --change <commit> | census <run-id>… | pace <run-id>… | pace --days <n> [--branch <b>]",
     );
     process.exit(2);
   }
@@ -1033,7 +1103,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   else if (cmd === "census")
     console.log(JSON.stringify(census(args, { gh, log: (line) => console.error(line) }), null, 2));
   else {
-    const { runIds, noPace, change, changedSince } = refreshArgs(args);
+    const { runIds, noPace, change, changedSince, tiers } = refreshArgs(args);
     const io = {
       gh,
       write: (/** @type {string} */ text) => writeFileSync(DURATIONS_FILE, text),
@@ -1058,8 +1128,8 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
       io.log(
         `--changed-since ${changedSince}: ${changed.size} changed file(s) left out of their shards' pace`,
       );
-      refresh(runIds, io, { paceSkip });
-    } else if (!change) refresh(runIds, io, { noPace });
+      refresh(runIds, io, { paceSkip, tiers });
+    } else if (!change) refresh(runIds, io, { noPace, tiers });
     else {
       git("rev-parse", "--verify", "--quiet", `${change.commit}^{commit}`); // an unknown commit stops it here
       refreshChange(change, {
