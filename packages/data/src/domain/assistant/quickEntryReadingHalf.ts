@@ -1,4 +1,5 @@
 import type { QuickEntryPart } from "../../db/schema/assistant/quickEntry";
+import type { UnitChoices, VitalType } from "../../db/schema/timeline/vitals";
 
 import { AFTER_AMOUNT } from "./quickEntryFractions";
 import { UNIT_WORDS, VITAL_WORDS } from "./quickEntryVitalWords";
@@ -31,16 +32,18 @@ const AFTER_READING = new Set([
   ...["is", "was", "but", "or", "up", "down", "right", "both", "her", "his", "their", "mom", "dad"],
 ]);
 
+/** The reading each kind of unit is for. */
+const MEASURED: Partial<Record<keyof UnitChoices, VitalType>> = {
+  temperature: "temperature",
+  weight: "weight",
+  glucose: "bloodGlucose",
+  volume: "urineOutput",
+};
 /** Whether the word after a half can be a reading's own unit: "172 and a half hour walk" is no weight's half. */
-const isUnitOf = (type: string, unit: string) => {
+const isUnitOf = (type: VitalType, unit: string) => {
   const spec = UNIT_WORDS[unit];
   if (!spec) return true;
-  if ("fixed" in spec) return spec.fixed.some((one) => one === type);
-  return (
-    { temperature: "temperature", weight: "weight", glucose: "bloodGlucose", volume: "urineOutput" }[
-      spec.measure
-    ] === type
-  );
+  return "fixed" in spec ? spec.fixed.includes(type) : MEASURED[spec.measure] === type;
 };
 
 /** The readings that can be saved and the dose amounts a line is read as, each as one string to compare. */
