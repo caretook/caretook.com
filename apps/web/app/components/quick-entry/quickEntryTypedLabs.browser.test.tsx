@@ -106,6 +106,6 @@ describe("lab results typed into Jot", () => {
     await open();
     await type("labs: sodium 131, pot");
     await userEvent.click(page.getByRole("button", { name: "Potassium", exact: true }));
-    expect((await field()).value).toBe("labs: sodium 131, Potassium ");
+    await expect.poll(async () => (await field()).value).toBe("labs: sodium 131, Potassium ");
   });
 });

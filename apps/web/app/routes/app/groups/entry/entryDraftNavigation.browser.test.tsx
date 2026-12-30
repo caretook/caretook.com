@@ -708,9 +708,12 @@ describe("a change made while the draft's first save is held", () => {
       expect(PLACE()?.value).toBe(HELD.place);
       await title(HELD.title);
       await at(device, ON_ENTRY);
+      // As in the next test, the page may save the entry on its own before the title is typed.
+      await expect.poll(() => rows(device)).toMatchObject([HELD]);
       await device.settle();
-      expect(await rows(device)).toMatchObject([HELD]);
-      expect(await written(device)).toEqual(["PUT"]);
+      const [first, ...later] = await written(device);
+      expect(first).toBe("PUT");
+      expect([[], [["title"]]]).toContainEqual(later);
     } finally {
       window.removeEventListener("unhandledrejection", refused);
     }
