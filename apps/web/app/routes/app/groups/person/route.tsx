@@ -10,7 +10,8 @@ import { MemberAvatar } from "~/components/members";
 import { EditorAvatars } from "~/components/notes";
 import { QuickTags } from "~/components/tags";
 import { AssignedTodos, LinkedTodos } from "~/components/todos";
-import { BackLink, DetailHeader, Message, Notice, Page, Section, useLostFocus } from "~/components/ui";
+import { PageBack } from "~/components/shell";
+import { DetailHeader, Message, Notice, Page, Section, useLostFocus } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { getGroup, useGroup } from "~/lib/app-shell/group";
 import { pageTitle } from "~/lib/app-shell/pageTitle";
@@ -142,7 +143,7 @@ function PersonPage({ loaderData, params }: Route.ComponentProps) {
     return (
       <Page bands width="frame">
         <Section>
-          <BackLink to={directoryUrl} label={t("title")} />
+          <PageBack to={directoryUrl} label={t("title")} />
           <Notice ref={goneNotice} tone="error" action={{ label: t("page.back"), to: directoryUrl }}>
             {t("member.gone")}
           </Notice>
@@ -165,7 +166,7 @@ function PersonPage({ loaderData, params }: Route.ComponentProps) {
   return (
     <Page bands width="frame">
       <Section>
-        <BackLink to={directoryUrl} label={t("title")} />
+        <PageBack to={directoryUrl} label={t("title")} />
         <DetailHeader
           media={<MemberAvatar userId={personId} name={row.name} image={person.image} size="lg" />}
           title={name}

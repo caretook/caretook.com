@@ -1,6 +1,7 @@
 import { Printer } from "lucide-react";
 import { medicationPrint } from "@caretook/data/i18n";
-import { BackLink, Button } from "~/components/ui";
+import { PageBack } from "~/components/shell";
+import { Button } from "~/components/ui";
 import { useText } from "~/lib/i18n/useText";
 import { canPrint } from "~/lib/native/platform";
 import { BookletLink } from "./BookletLink";
@@ -17,7 +18,7 @@ export function PrintControls({ groupId, back }: { groupId: string; back: { to: 
       className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 print:hidden"
       data-print-controls=""
     >
-      <BackLink to={back.to} label={back.label} />
+      <PageBack to={back.to} label={back.label} />
       <div className="ms-auto flex flex-wrap justify-end gap-2">
         <BookletLink groupId={groupId} />
         {canPrint() && (

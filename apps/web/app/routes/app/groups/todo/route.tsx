@@ -7,7 +7,8 @@ import { useLocation, useNavigate } from "react-router";
 import { EditorAvatars, LiveNotesEditor } from "~/components/notes";
 import { QuickTags, useRecordTags } from "~/components/tags";
 import { TodoMenu, useTodoTick } from "~/components/todos";
-import { BackLink, Message, Notice, Page, Section, useLostFocus } from "~/components/ui";
+import { PageBack } from "~/components/shell";
+import { Message, Notice, Page, Section, useLostFocus } from "~/components/ui";
 import { getGroup, useGroup } from "~/lib/app-shell/group";
 import { pageTitle } from "~/lib/app-shell/pageTitle";
 import { sessionContext } from "~/lib/auth/session";
@@ -114,7 +115,7 @@ function TodoPage({ loaderData, params }: Route.ComponentProps) {
   return (
     <Page bands width="frame" data-todo-page={todoId}>
       <Section>
-        <BackLink to={listUrl} label={listLabel} onClick={goBack} />
+        <PageBack to={listUrl} label={listLabel} onClick={goBack} />
 
         <TodoHeader
           title={todo.title}

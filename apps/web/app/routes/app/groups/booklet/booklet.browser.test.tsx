@@ -10,6 +10,8 @@ import { page as medicationChangesPage } from "./pages/medicationChanges";
 import { page as routinePage } from "./pages/routine";
 import { page as timelinePage } from "./pages/timeline";
 import { page as visitNotesPage } from "./pages/visitNotes";
+import { BookletLink } from "~/components/print/controls";
+import { bookletPageState } from "~/lib/booklet/bookletLink";
 import { applyLanguage } from "~/lib/i18n/language";
 import { renderWithDevice } from "../../../../../test/device";
 import { allergy, condition, fx, TEST_GROUP, TEST_USER } from "../../../../../test/fixtures";
@@ -127,7 +129,7 @@ describe("the care booklet", () => {
       ...document.querySelectorAll<HTMLAnchorElement>("main [data-booklet-controls] a:not([data-help-page])"),
     ];
     expect(links.map((a) => [a.textContent?.trim(), a.getAttribute("href")])).toEqual([
-      ["Back", `/app/groups/${TEST_GROUP.id}/timeline`],
+      ["Timeline", `/app/groups/${TEST_GROUP.id}/timeline`],
     ]);
     await expect.element(page.getByRole("checkbox", { name: /Profile/ })).toBeChecked();
     await expect.poll(lines).toEqual({
@@ -170,8 +172,26 @@ describe("the care booklet", () => {
     await expect.poll(() => picks().every((p) => p.endsWith("-"))).toBe(true);
     await expect.element(printButton()).toBeDisabled();
 
-    await userEvent.click(page.getByRole("link", { name: "Back", exact: true }));
+    await userEvent.click(page.getByRole("link", { name: "Timeline", exact: true }));
     await expect.poll(device.location).toBe(`/app/groups/${TEST_GROUP.id}/timeline`);
+  });
+
+  test("opened from a print page's booklet link, Back names that page, after a tick too, and returns there", async () => {
+    const opener = `/app/groups/${TEST_GROUP.id}/medications/print`;
+    const Opener = () => <BookletLink groupId={TEST_GROUP.id} />;
+    const device = await open({
+      route: [ROUTE, { path: "/app/groups/:groupId/medications/print", module: { default: Opener } }],
+      url: opener,
+    });
+    await userEvent.click(page.getByRole("link", { name: "Print care booklet" }));
+    const back = page.getByRole("link", { name: "Medication list", exact: true });
+    await expect.element(back).toHaveAttribute("href", opener);
+    await userEvent.click(page.getByRole("checkbox", { name: /Profile/ }));
+    await expect.poll(() => ticked().front).toBe(false);
+    // The replaced entry still carries it, for a reload.
+    expect(device.locationState()).toEqual(bookletPageState(opener));
+    await userEvent.click(back);
+    await expect.poll(device.location).toBe(opener);
   });
 
   test("two unticks before the URL catches up both count; Unselect all unticks every page, then reads Select all and ticks them all, and one tick turns it back", async () => {

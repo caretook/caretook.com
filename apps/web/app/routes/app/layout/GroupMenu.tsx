@@ -12,6 +12,7 @@ import { frame } from "@caretook/data/i18n";
 import { isEasyRole, isOwnerRole } from "@caretook/data/permissions";
 import { Menu, SEPARATOR } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
+import { bookletPageState } from "~/lib/booklet/bookletLink";
 import { useText } from "~/lib/i18n/useText";
 import { toMyGroup } from "~/lib/care-groups/myGroups.sync";
 import { NEW_GROUP_LINK_STATE } from "~/lib/care-groups/newGroupLink";
@@ -61,7 +62,7 @@ startChunk(loadPeriod);
 export function GroupMenu({ groupId, rows }: { groupId: string; rows: GroupRow[] }) {
   const t = useText(frame);
   const navigate = useNavigate();
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
   const pendingPath = useNavigation().location?.pathname;
   // The signed-in user from the /app layout's loader (not `getSync()`, which
   // throws while signing out, when the database closes under this header).
@@ -163,7 +164,15 @@ export function GroupMenu({ groupId, rows }: { groupId: string; rows: GroupRow[]
             href: appUrls.periods(groupId),
           },
           ...(booklet
-            ? [{ id: "booklet", label: t("group.booklet"), icon: Printer, href: appUrls.booklet(groupId) }]
+            ? [
+                {
+                  id: "booklet",
+                  label: t("group.booklet"),
+                  icon: Printer,
+                  href: appUrls.booklet(groupId),
+                  state: bookletPageState(`${pathname}${search}`),
+                },
+              ]
             : []),
           {
             id: "group-settings",

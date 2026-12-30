@@ -1,17 +1,18 @@
 import type { Route } from "./+types/route";
 import type { ShouldRevalidateFunctionArgs } from "react-router";
 
-import { booklet } from "@caretook/data/i18n";
+import { booklet, frame } from "@caretook/data/i18n";
 import { Printer } from "lucide-react";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router";
-import { HelpPageLink } from "~/components/shell";
-import { BackLink, Button, CheckField, EmptyState, TITLE_PAGE, TITLE_SECTION } from "~/components/ui";
+import { HelpPageLink, PageBack } from "~/components/shell";
+import { Button, CheckField, EmptyState, TITLE_PAGE, TITLE_SECTION } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { getGroup, useGroup } from "~/lib/app-shell/group";
 import { sessionContext } from "~/lib/auth/session";
 import { pageTitle } from "~/lib/app-shell/pageTitle";
 import { BOOKLET_PAGES_PARAM, bookletSelection, pageText, pagesParam } from "~/lib/booklet/booklet";
+import { bookletOriginFromState } from "~/lib/booklet/bookletOrigin";
 import { textOf } from "~/lib/i18n/text";
 import { useText } from "~/lib/i18n/useText";
 import { canPrint } from "~/lib/native/platform";
@@ -19,7 +20,7 @@ import { useWords } from "~/lib/i18n/useWords";
 import { BOOKLET_PAGES } from "./pages";
 
 // Shared by web + native. `…/booklet`: the group's printable care booklet, a
-// primary page (the group menu opens it; no Back link),
+// page of its own (the group menu and pages' Print open it),
 // every booklet page the member gets (`pages/`, in order), each on its own
 // sheet of paper. A checklist picks which print (`?pages=`; all with none
 // given), then Print (the browser's). Read from the device's copy and kept
@@ -57,8 +58,12 @@ export default function Booklet({ loaderData, params }: Route.ComponentProps) {
   const words = useWords();
   const navigate = useNavigate();
   // The router's first entry has the key "default": nothing of the app's is behind it.
-  const { key } = useLocation();
-  const openedFirst = useRef(key === "default");
+  const location = useLocation();
+  // Both as they were on arrival: a tick replaces the entry, which gives it a new key.
+  const [openedFirst] = useState(location.key === "default");
+  const [arrival] = useState(location.state as unknown);
+  const origin = bookletOriginFromState(params.groupId, arrival, words);
+  const frameText = useText(frame);
   const [search] = useSearchParams();
   // Only pages loaded as it opened (a role changed since adds none).
   const selection = bookletSelection(BOOKLET_PAGES, group.role, search.get(BOOKLET_PAGES_PARAM)).filter(
@@ -77,7 +82,12 @@ export default function Booklet({ loaderData, params }: Route.ComponentProps) {
   }, [param]);
   const ask = (next: string[]) => {
     asked.current = next;
-    void navigate(appUrls.booklet(params.groupId, next), { replace: true, preventScrollReset: true });
+    void navigate(appUrls.booklet(params.groupId, next), {
+      replace: true,
+      preventScrollReset: true,
+      // Where it was opened from, for a reload.
+      state: arrival,
+    });
   };
   const ids = selection.map((s) => s.page.id);
   const tick = (id: string, on: boolean) => {
@@ -92,14 +102,14 @@ export default function Booklet({ loaderData, params }: Route.ComponentProps) {
       data-print-page=""
     >
       <div className="space-y-4 print:hidden" data-booklet-controls="">
-        <BackLink
-          to={appUrls.timeline(params.groupId)}
-          label={t("setup.back")}
+        <PageBack
+          to={origin?.url ?? appUrls.timeline(params.groupId)}
+          label={origin?.label ?? (openedFirst ? frameText("sections.timeline") : t("setup.back"))}
           // Back to the page it was opened from (the group menu, a page's Print, a print page),
-          // a step back in history; opened first (a bookmark, a new tab), the timeline. Judged on
-          // arrival: a tick replaces the entry, which gives it a new key.
+          // a step back in history, named; opened first (a bookmark, a new tab), the timeline.
+          // From a page it has no name for (a record's, on a wide screen), it says only "Back".
           onClick={(event) => {
-            if (openedFirst.current) return;
+            if (openedFirst) return;
             if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0)
               return;
             event.preventDefault();
