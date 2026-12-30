@@ -38,5 +38,5 @@ export const inTurn = async <T>(run: () => T | Promise<T>, lock = DEVICE_TURN): 
  * As `inTurn`, but waits for the turn as long as it takes (`signal` gives up):
  * for a request that mustn't land inside a sign-out, rather than one that must run.
  */
-export const onlyInTurn = <T>(run: () => Promise<T>, signal: AbortSignal): Promise<T> =>
+export const onlyInTurn = async <T>(run: () => Promise<T>, signal: AbortSignal): Promise<T> =>
   navigator.locks ? navigator.locks.request(DEVICE_TURN, { signal }, run) : run();
