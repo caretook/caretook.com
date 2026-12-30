@@ -101,7 +101,11 @@ export const accountSettings = defineNamespace("accountSettings", {
     adding: "Adding…",
     remove: "Remove",
     removeLabel: "Remove {{name}}, added {{date}}",
+    // {{date}}'s time, for two that would read the same.
+    dateTime: "{{date}}, {{time}}",
     removeTitle: "Remove this passkey?",
+    // Then removeMessage: which one it is.
+    removeWhich: "{{name}}, added {{date}}.",
     removeMessage: "It won't sign in to your account any more.",
     // After it, when it's the last one and two-factor is off.
     removeLast: "This is your only passkey. Without it, your password, if you have one, signs you in again.",
@@ -111,7 +115,9 @@ export const accountSettings = defineNamespace("accountSettings", {
       "Your passkey signs you in. So does your password, or an emailed link or code, with your two-factor code.",
     removing: "Removing…",
     removed: "Passkey removed.",
-    addedNotice: "Passkey added. Next time, sign in with it from the email box.",
+    // {{button}}: the sign-in page's own (auth.ts's signIn.passkey).
+    addedNotice: "Passkey added. Next time, choose “{{button}}” on the sign-in page.",
+    addedNoticeDemo: "Passkey added. Next time, sign in with your email, then use it when we ask.",
     cancelled: "No passkey was added.",
     already: "This device already has a passkey for your account.",
     unsupported: "This browser can't make passkeys.",

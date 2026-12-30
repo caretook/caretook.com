@@ -516,9 +516,12 @@ export default function SignIn({ loaderData, actionData: answer }: Route.Compone
       )}
 
       {step === "password" && typed && (
-        <div className="space-y-3">
+        // Close together: after a wrong password the ways in its hint names stay in view on the smallest phone,
+        // in Spanish too, where their words take two lines.
+        <div className="space-y-2">
           <SigningInAs email={typed} startOver={accountUrls.signIn(method, redirectTo)} />
-          <Form method="post" onSubmit={submitOnce} className="space-y-1">
+          {/* No gap above: the link over it is a full tap target, with room of its own. */}
+          <Form method="post" onSubmit={submitOnce} className="-mt-2 space-y-1">
             <input type="hidden" name="intent" value="password" />
             {hidden("password")}
             {/* The address, for the form and for password managers. */}

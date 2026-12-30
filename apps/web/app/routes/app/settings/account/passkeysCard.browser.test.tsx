@@ -1,12 +1,13 @@
 import type { DeviceRoute } from "../../../../../test/device";
 
 import { accountSettings, auth } from "@caretook/data/i18n";
-import { afterEach, describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import * as settingsLayout from "../layout/route";
 import * as signIn from "../sign-in/route";
 import { renderWithDevice } from "../../../../../test/device";
 import { TEST_USER } from "../../../../../test/fixtures";
+import { fixClock } from "../../../../../test/found";
 
 // The Passkeys card: the account's passkeys by name and date added, Add a
 // passkey (the browser's WebAuthn call stubbed with an answer the stubbed
@@ -23,6 +24,8 @@ const ZERO_AAGUID = "00000000-0000-0000-0000-000000000000";
 
 const realCreate = navigator.credentials.create.bind(navigator.credentials);
 afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllEnvs();
   Object.defineProperty(navigator.credentials, "create", { value: realCreate, configurable: true });
 });
 
@@ -79,6 +82,9 @@ const open = (
     connected: true,
   });
 
+/** Text with its unbreakable spaces plain. */
+const plain = (text: string | null | undefined) => text?.replace(/[\u00a0\u202f]/g, " ");
+
 const card = () => page.getByRole("region", { name: "Passkeys" });
 const shownRows = () => document.querySelectorAll("[data-passkey]");
 
@@ -121,6 +127,44 @@ describe("the Passkeys card", () => {
       .toBeVisible();
   });
 
+  test("two that would read the same are told apart in the row, Remove's name and the dialog, in one minute too; one alone says its day (B-4753)", async () => {
+    fixClock(new Date("2026-05-02T19:00:00.000Z"));
+    const at = (time: string) => `2026-05-02T${time}.000Z`;
+    await open(
+      authServer([
+        { id: "pk-1", name: null, aaguid: ZERO_AAGUID, createdAt: at("18:14:05") },
+        { id: "pk-2", name: null, aaguid: ZERO_AAGUID, createdAt: at("18:14:45") },
+        { id: "pk-3", name: null, aaguid: ZERO_AAGUID, createdAt: at("18:31:00") },
+        { id: "pk-4", name: null, aaguid: APPLE_AAGUID, createdAt: at("18:14:05") },
+      ]),
+    );
+    await expect.poll(() => shownRows().length).toBe(4);
+    const rows = [...shownRows()].map((row) => ({
+      said: plain(row.querySelector("p + p")?.textContent) ?? "",
+      remove: row.querySelector("button")!,
+    }));
+    const lines = rows.map(({ said }) => said);
+    expect(lines[3]).toBe("Added today");
+    expect(new Set(lines).size).toBe(4);
+    for (const { said, remove } of rows.slice(0, 3)) {
+      const added = said.replace(/^Added/, "added");
+      expect(plain(remove.getAttribute("aria-label"))).toBe(`Remove Passkey, ${added}`);
+      await userEvent.click(remove);
+      const dialog = () => document.querySelector("dialog[open]");
+      await expect.poll(() => plain(dialog()?.textContent)).toContain(`Passkey, ${added}.`);
+      await userEvent.click(page.getByRole("dialog").getByRole("button", { name: "Cancel" }));
+      await expect.poll(dialog).toBeNull();
+    }
+  });
+
+  test("on the demo, whose sign-in page has no passkey button, the notice doesn't send anyone to it", async () => {
+    vi.stubEnv("APP_ENV", "demo");
+    device(true);
+    await open(authServer([]));
+    await userEvent.click(card().getByRole("button", { name: "Add a passkey" }));
+    await expect.element(card().getByText(accountSettings.text.passkeys.addedNoticeDemo)).toBeVisible();
+  });
+
   test("with none, says so", async () => {
     await open(authServer([]));
     await expect.element(card().getByText("No passkeys yet.")).toBeVisible();
@@ -134,6 +178,10 @@ describe("the Passkeys card", () => {
     await userEvent.click(card().getByRole("button", { name: "Add a passkey" }));
     await expect.poll(() => shownRows().length).toBe(1);
     expect(server.log).toEqual(["options", "verify"]);
+    // Where to use it, by the sign-in page's own button.
+    await expect
+      .poll(() => plain(card().element().textContent))
+      .toContain(`choose “${auth.text.signIn.passkey}” on the sign-in page.`);
   });
 
   test("a cancelled add says so and adds nothing", async () => {

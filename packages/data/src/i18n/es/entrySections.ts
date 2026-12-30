@@ -108,7 +108,8 @@ export default {
       chosen: "Archivos elegidos",
       removed: "Quitado: {{name}}",
     },
-    linkChoice: "{{kind}} · {{day}}, {{time}}",
+    linkWhen: "{{day}}, {{time}}",
+    linkContacts: "{{name}} y {{count}} más",
     labResults: {
       title: "Resultados",
       none: "No hay resultados de esta prueba.",

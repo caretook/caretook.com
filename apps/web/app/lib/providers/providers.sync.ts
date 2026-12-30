@@ -1016,6 +1016,13 @@ export const windowLinksQuery = (window: LocalQuery): LocalQuery => ({
   params: window.params,
 });
 
+/** The providers linked to the entries with these ids (a JSON array of them), in link order. */
+export const entriesLinksQuery = (entryIds: string): LocalQuery =>
+  windowLinksQuery({
+    sql: "FROM timeline_entry WHERE id IN (SELECT value FROM json_each(?))",
+    params: [entryIds],
+  });
+
 /**
  * The providers linked to the timeline's loaded entries: `historyQuery`'s
  * window (`historyWindow`: the same group, filters, limit and cutoff), so

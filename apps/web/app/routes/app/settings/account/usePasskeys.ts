@@ -1,10 +1,11 @@
-import { accountSettings } from "@caretook/data/i18n";
+import { accountSettings, auth } from "@caretook/data/i18n";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { authClient } from "~/lib/auth/auth-client";
 import { authMessages, requestFailure, unreached } from "~/lib/auth/authMessages";
 import { passkeysSupported } from "~/lib/auth/passkeyDevice";
 import { useOnce } from "~/lib/auth/useOnce";
 import { textOf } from "~/lib/i18n/text";
+import { onDemo } from "~/lib/marketing/noindex";
 
 /** A passkey as the list shows it. */
 export type PasskeyRow = { id: string; name: string | null; aaguid: string | null; createdAt: string };
@@ -83,7 +84,10 @@ export function usePasskeys() {
       const t = textOf(accountSettings);
       if (!passkeysSupported()) return { failed: t("passkeys.unsupported") };
       const { error: failed } = await authClient.passkey.addPasskey().catch(unreached);
-      return failed ? { failed: addFailure(failed) } : { done: t("passkeys.addedNotice") };
+      if (failed) return { failed: addFailure(failed) };
+      // The demo's sign-in page takes an email alone; its link then asks for the passkey.
+      if (onDemo()) return { done: t("passkeys.addedNoticeDemo") };
+      return { done: t("passkeys.addedNotice", { button: textOf(auth)("signIn.passkey") }) };
     });
 
   const remove = (row: PasskeyRow) =>
