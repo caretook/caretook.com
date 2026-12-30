@@ -183,7 +183,7 @@ export function isOtherForm(one: string, other: string, genericOf: (name: string
   return apart((word) => RELEASE_FORMS.has(word)) || apart((word) => !RELEASE_FORMS.has(word));
 }
 /** What joins a combination's parts: a hyphen or a slash, with or without spaces. */
-const JOINED = /\s*[-/]\s*/;
+export const JOINED = /\s*[-/]\s*/;
 /** One name's key: its list entry's first name, followed to the end of any chain of names, salts and releases cut. */
 function oneKey(name: string, genericOf: (name: string) => string | null): string {
   let now = name.trim();
