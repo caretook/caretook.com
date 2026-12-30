@@ -686,7 +686,9 @@ describe("Scan label", () => {
     // Only the name is a question: nobody can say a supplement's strength as one.
     expect(document.querySelectorAll("[data-scan-ask]").length).toBe(1);
     await userEvent.click(
-      page.getByRole("button", { name: `Iron, Zinc ${textOf(scanText)("check.byIngredients")}` }),
+      page.getByRole("button", {
+        name: `Iron, Zinc ${textOf(scanText)("check.byIngredients", { count: 2 })}`,
+      }),
     );
     // Answered, the name's own line says what is in it.
     await expect

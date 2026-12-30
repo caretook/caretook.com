@@ -491,6 +491,9 @@ export type TurnReading<Key extends string = string> = {
   nameless?: true;
 };
 
+/** What of a turn goes on to its draft beside the values (`ScanTarget.toDraft`). */
+export type TurnHandover<Key extends string = string> = Omit<TurnReading<Key>, "reading">;
+
 export function turnReading<Key extends string>(
   spec: TurnSpec<Key>,
   turned: TurnState<Key>,

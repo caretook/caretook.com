@@ -5,7 +5,7 @@ import type { ProviderRole } from "./medicationProviders";
 import type { SuggestedProvider } from "./scanFill";
 import type { ReviewRow } from "../scan/reviewRows";
 
-import { fitsContact, guessMedicationType } from "@caretook/data/domain";
+import { fitsContact, guessMedicationType, PANEL_TYPES } from "@caretook/data/domain";
 import {
   hasNamedLines,
   MEDICATION_FORMS,
@@ -64,7 +64,6 @@ export const acceptChecked = (key: CheckField, value: string): string => {
 };
 
 const ROLES = ["prescriber", "pharmacy"] as const;
-const PANEL_TYPES = { drug: "otc", supplement: "supplement" } as const;
 
 /**
  * The strength as the check shows it: a box's ingredients' own, together as the saved medicine says them, so it is

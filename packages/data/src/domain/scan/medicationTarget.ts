@@ -77,7 +77,8 @@ const FACTS_PANEL = /\b(drug|supplement)\s+facts\b/i;
 /** What only a package prints: its facts box. A supplement's, with a row for each ingredient, reads as a list else. */
 const PACKAGE =
   /\b(?:drug|supplement)\s+facts\b|\bactive\s+ingredients?\b|\bserving\s+size\b|\bamount\s+per\s+serving\b/i;
-const PANEL_TYPES = { drug: "otc", supplement: "supplement" } as const;
+/** What each panel's product is. */
+export const PANEL_TYPES = { drug: "otc", supplement: "supplement" } as const;
 /** The panel whose heading is in view. */
 const panelOf = (lines: ScanText["lines"]) =>
   lines.flatMap((line) => FACTS_PANEL.exec(line.text)?.[1] ?? [])[0]?.toLowerCase() as
@@ -463,8 +464,15 @@ function readsPanels(
       const read = target.read(text);
       const said = panelIn(text, read)?.reading;
       if (!said) return read;
-      const { directions, type } = read.values;
-      const values = { ...said.values, ...(directions && { directions }), ...(type && { type }) };
+      const { directions, type, rxNumber, prescriberName, pharmacyName } = read.values;
+      const values = {
+        ...said.values,
+        ...(directions && { directions }),
+        ...(type && { type }),
+        // A pharmacy's own label stuck on the box, by its number: who prescribed and filled it is printed there.
+        ...(rxNumber && prescriberName && { prescriberName }),
+        ...(rxNumber && pharmacyName && { pharmacyName }),
+      };
       // The panel says the name and strength: what the label's rules doubted of theirs is of no use.
       const others = (keys: readonly ScannedField[] = []) =>
         keys.filter((key) => !spec.vital.includes(key) && values[key] !== undefined);

@@ -1,5 +1,5 @@
 import type { KnowsWord, ScanText } from "./scanText";
-import type { TurnLook, TurnReading, TurnSpec } from "./turn";
+import type { TurnLook, TurnHandover, TurnSpec } from "./turn";
 
 /** One thing a target looks for. */
 export type ScanField<Key extends string = string> = {
@@ -105,11 +105,7 @@ export type ScanTarget<Key extends string = string, Draft = unknown> = {
    * `text`: what the reading was read from, where the draft says which printed row each value came from. `turned`:
    * what a turn has beside its reading.
    */
-  toDraft(
-    reading: Reading<Key>,
-    text?: ScanText,
-    turned?: Pick<TurnReading<Key>, "others" | "from" | "othersFrom" | "ingredients" | "panel" | "nameless">,
-  ): Draft;
+  toDraft(reading: Reading<Key>, text?: ScanText, turned?: TurnHandover<Key>): Draft;
 };
 
 /**
