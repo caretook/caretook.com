@@ -23,5 +23,5 @@ export function PeopleSearch({
     () => members.map((m) => ({ userId: m.user_id, name: m.name, role: m.role, image: m.image })),
     [members],
   );
-  return <AssignBox label={t("sheet.search.label")} members={choices} onPick={onPerson} />;
+  return <AssignBox label={t("sheet.search.label")} members={choices} onPick={onPerson} keepsDraft />;
 }

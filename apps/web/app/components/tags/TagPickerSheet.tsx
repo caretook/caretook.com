@@ -5,7 +5,16 @@ import { tags as tagText } from "@caretook/data/i18n";
 import { canCreateTag, canRenameTag } from "@caretook/data/schema";
 import { Pencil, Plus } from "lucide-react";
 import { useState } from "react";
-import { Button, CheckField, EmptyState, Field, IconButton, Message, Sheet } from "~/components/ui";
+import {
+  Button,
+  CheckField,
+  EmptyState,
+  Field,
+  holdSheets,
+  IconButton,
+  Message,
+  Sheet,
+} from "~/components/ui";
 import { useGroup } from "~/lib/app-shell/group";
 import { useText } from "~/lib/i18n/useText";
 import { exactTag, matchingTags, newTagName } from "~/lib/tags/tagPicker";
@@ -66,20 +75,30 @@ export function TagPickerSheet({
   ];
   const [typed, setTyped] = useState("");
   const [error, setError] = useState<string | null>(null);
+  /** The name whose adding was refused. */
+  const [refused, setRefused] = useState<string | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
   const shown = matchingTags(tags, typed);
   const canAdd = canCreateTag(group.role);
   const adding = canAdd ? newTagName(tags, typed) : null;
 
+  // Text that finds no tag (one too long to add too), or a name whose adding was refused, is a tag being
+  // written. Text that finds a tag ("Knee" and "Left knee", or "Knee" itself) is a search, though Add may
+  // offer it too: asking to discard it would stop whoever only looked.
+  const wasRefused = adding !== null && adding === refused;
+  const drafting = canAdd && typed.trim() !== "" && (shown.length === 0 || wasRefused);
+
   const run = async (write: Promise<ActionResult>) => {
     setError(null);
-    const res = await write;
+    const res = await holdSheets(write);
     if (!res.ok) setError(res.issues[0]?.message ?? res.error);
     return res.ok;
   };
   const toggle = (tagId: string, checked: boolean) => void run(picks.toggle(tagId, checked));
   const add = async (name: string) => {
-    if (await run(picks.add(name))) setTyped("");
+    const added = await run(picks.add(name));
+    setRefused(added ? null : name);
+    if (added) setTyped("");
   };
   // Enter: add the typed name, or put on the tag it names exactly.
   const submit = () => {
@@ -98,6 +117,7 @@ export function TagPickerSheet({
       <form
         className="space-y-3"
         data-tag-picker=""
+        data-sheet-unsaved={drafting ? "" : undefined}
         onSubmit={(e) => {
           e.preventDefault();
           submit();

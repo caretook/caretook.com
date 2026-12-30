@@ -4,6 +4,7 @@
 export { KitProvider, useErrorText } from "./kit";
 export { KIT_WORDS, useKitText } from "./kitWords";
 export type { ErrorText, KitSettings, KitWords } from "./kit";
+export { KEYBOARD_SHRINK, useKeyboardOpen } from "./keyboard";
 export { useViewportInsets } from "./viewport";
 export type { ViewportInsets } from "./viewport";
 export { isSamePage, samePageState } from "./samePage";
@@ -114,6 +115,8 @@ export { CHOICE_BUTTON, FIELD_ERROR, FIELD_HELP, FIELD_LABEL, FIELD_WARNING } fr
 export { TAB_UNDERLINE, useTabSlide } from "./tabLook";
 export { BLANK_PART, hasUnfinishedPart, UNFINISHED } from "./unfinishedDay";
 export { useFittingColumns } from "./useFittingColumns";
+export { holdSheets } from "./sheetHold";
+export { onSheetKept, useCloseLatch } from "./sheetKept";
 export { OWN_CHANGE_MS, useSheetChanges } from "./useSheetChanges";
 // The primitives with words (the kit's words: `KitProvider`).
 export { ChoiceGroup } from "./ChoiceGroup";

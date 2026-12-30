@@ -1,7 +1,8 @@
 import type { LocalProvider } from "~/lib/providers/providers.sync";
 
-import { useCallback, useRef } from "react";
+import { useCallback } from "react";
 import { useLocation, useNavigate, useOutletContext } from "react-router";
+import { useCloseLatch } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { useGroup } from "~/lib/app-shell/group";
 import { openedOverProviders } from "~/lib/providers/providerSheetLink";
@@ -32,11 +33,10 @@ export function useCloseProviderSheet() {
   const state: unknown = location.state;
   const { search } = location;
   const { id } = useGroup();
-  const closed = useRef(false);
+  const isFirstClose = useCloseLatch();
   return useCallback(() => {
-    if (closed.current) return;
-    closed.current = true;
+    if (!isFirstClose()) return;
     if (openedOverProviders(state)) void navigate(-1);
     else void navigate(appUrls.providers(id, search), { replace: true, preventScrollReset: true });
-  }, [navigate, state, search, id]);
+  }, [isFirstClose, navigate, state, search, id]);
 }

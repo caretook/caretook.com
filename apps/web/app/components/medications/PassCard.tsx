@@ -112,7 +112,7 @@ export function PassCard({
                   variant="primary"
                   size="sm"
                   icon={CheckCheck}
-                  disabled={busy}
+                  busy={busy}
                   aria-label={givenAllLabel(pass, words)}
                   data-given-all=""
                   onClick={() => void givenAll(pass)}
