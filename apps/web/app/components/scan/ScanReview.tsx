@@ -393,9 +393,10 @@ export type ReviewGroups<Key extends string> = {
    * In each section the rows stand under their headings, and what is said over the page stands over them all: for
    * a page whose headings are kinds of thing (a paper's medicines, what a
    * hospital gave), where a row is looked for under its kind. A heading stands even alone. `after`: the
-   * last line under a heading's rows (a choice about them), which keeps the heading there.
+   * last line under a heading's rows (a choice about them), which keeps the heading there. `away`: they stand
+   * under no heading ("Checked"), so it names their kind.
    */
-  whole?: { after?: (key: string) => ReactNode };
+  whole?: { after?: (key: string, away?: boolean) => ReactNode };
 };
 
 /**
@@ -3232,6 +3233,17 @@ export function ScanReview<Key extends string>({
     keys
       .filter((key) => firstAt(key) === part)
       .flatMap((key) => {
+        // Under the rows it is about it says the kind itself, in from their ticks: a heading would open a section.
+        if (part === "checked") {
+          const choice = whole.after!(key, true);
+          return choice
+            ? [
+                <div key={key} className="ps-9 pt-1" data-scan-choice={key}>
+                  {choice}
+                </div>,
+              ]
+            : [];
+        }
         const choice = whole.after!(key);
         return choice
           ? [
