@@ -11,7 +11,8 @@ import { isNumber, scanTokens } from "./scanText";
 const STRONG = new Set(["systolic", "diastolic", "sys", "dia", "mmhg", "kpa", "spo", "bpm", "prbpm"]);
 /**
  * Of those, the two a label's directions say too ("hold if heart rate is below 60 bpm"; Spanish "al día", read with
- * no accent): each counts as a device's only on a line of nothing but device words and numbers, as a screen has it.
+ * no accent): each says a device only with another device word, both on lines of nothing but such words and numbers,
+ * as a screen has them.
  */
 const SAID_TOO = new Set(["bpm", "dia"]);
 /** Words a device prints that a label or a page may print too ("check your pulse", "stop taking"). */
@@ -41,12 +42,15 @@ export const isDeviceWord = (word: string) => {
  */
 export function saysDevice({ lines }: Pick<ScanText, "lines">): boolean {
   const rows = lines.map((line) => scanTokens(line.text));
-  const found = new Set(rows.flat().filter(isDeviceWord));
-  if (found.size < 2) return false;
-  return rows.some((row) => {
-    const bare = row.every((word) => isDeviceWord(word) || isNumber(word));
-    return row.some((word) => STRONG.has(word) && (bare || !SAID_TOO.has(word)));
-  });
+  const said = (among: readonly string[][], only: (word: string) => boolean) => {
+    const found = new Set(among.flat().filter(isDeviceWord));
+    return found.size >= 2 && [...found].some(only);
+  };
+  // A direction may wrap ("hold if heart rate is below" over "60 bpm"), so the word beside it stands bare too.
+  const bare = rows.filter((row) => row.every((word) => isDeviceWord(word) || isNumber(word)));
+  return (
+    said(rows, (word) => STRONG.has(word) && !SAID_TOO.has(word)) || said(bare, (word) => SAID_TOO.has(word))
+  );
 }
 
 /** The words only one kind of device prints: a cuff's pressures, an oximeter's oxygen. */
