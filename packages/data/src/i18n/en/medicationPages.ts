@@ -72,8 +72,9 @@ export const medicationPages = defineNamespace("medicationPages", {
     current: "Current medications",
     stopped: "Completed and discontinued",
     stoppedList: "Completed and discontinued medications",
-    // A row's reason, with a word that says what it is (B-2497): "For Blood pressure".
-    reason: "For {{reason}}",
+    // A row's reason as typed, after a label that says what it is: "For: Blood pressure". The colon lets
+    // it keep its capital; lower-casing it would spoil names (Parkinson's).
+    reason: "For: {{reason}}",
   },
   edit: "Edit {{medication}}",
   new: "Add a medication",

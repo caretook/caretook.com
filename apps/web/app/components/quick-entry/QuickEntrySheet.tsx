@@ -119,6 +119,7 @@ function ReadySheet({ shown, field }: { shown: boolean; field: RefObject<HTMLTex
     changeLine((was) => ({
       text: [was.text.trim(), ...pages.map(({ text }) => text)].filter(Boolean).join("\n"),
       startedAt: was.startedAt ?? Date.now(),
+      counted: false,
     }));
   };
   const { part, failed, retry } = useQuickEntryPart(true, takeBack);
@@ -153,7 +154,7 @@ function ReadySheet({ shown, field }: { shown: boolean; field: RefObject<HTMLTex
   const take = useEffectEvent((opens: boolean) => {
     // As it opens, the sheet may still wear its last closing's mark.
     const fading = !opens && !!field.current?.closest("[data-closing]");
-    changeLine((was) => (fading ? { ...was, startedAt: null } : null));
+    changeLine((was) => (fading ? { ...was, counted: true } : null));
   });
   const wasShown = useRef(false);
   useLayoutEffect(() => {
@@ -163,8 +164,10 @@ function ReadySheet({ shown, field }: { shown: boolean; field: RefObject<HTMLTex
   // Closed, or gone with its page, before the box had the line: abandoned, as the box says of its own
   // (`useQuickEntry`). Counted once: the line stays, and is counted again only if more is typed.
   const leave = useEffectEvent(() => {
-    const { startedAt } = changeLine((was) => (was.startedAt === null ? was : { ...was, startedAt: null }));
-    if (startedAt === null) return;
+    const { startedAt, counted } = changeLine((was) =>
+      was.startedAt === null || was.counted ? was : { ...was, counted: true },
+    );
+    if (startedAt === null || counted) return;
     track("jot.abandoned", jotAbandoned({ plain: !tips, startedAt, now: Date.now() }), group.id);
   });
   useEffect(() => {
