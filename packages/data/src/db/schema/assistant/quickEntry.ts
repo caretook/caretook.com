@@ -305,6 +305,8 @@ const FILLER = new Set([
   "some",
   "is",
   "was",
+  "are",
+  "were",
   "has",
   "had",
   "it",
@@ -887,7 +889,7 @@ const numberAfterUnit = (unit: string | undefined, next: string | undefined) => 
   return n?.bare ? n : null;
 };
 
-const CONNECTORS = new Set([":", "=", "-", "is", "was", "of", "at", "about", "around", "~"]);
+const CONNECTORS = new Set([":", "=", "-", "is", "was", "are", "were", "of", "at", "about", "around", "~"]);
 
 const readVitalValue = (
   type: VitalType,
