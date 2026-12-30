@@ -921,5 +921,8 @@ test("a card's questions keep their count after one more photo", async () => {
   const kept = first.keep.mock.lastCall?.[0];
   await first.unmount();
   await open(rows, false, { top: ["128"] }, kept);
-  expect(ask(0, "beat")?.textContent).toContain("2 of 2");
+  expect(ask(0, "beat")?.querySelector("[data-scan-ask-step]")?.textContent.match(/\d+/g)).toEqual([
+    "2",
+    "2",
+  ]);
 });

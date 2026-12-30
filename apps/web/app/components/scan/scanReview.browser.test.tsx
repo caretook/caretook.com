@@ -1430,6 +1430,15 @@ describe("a page that is saved itself, its rows under the kinds of thing they ar
     expect(at()).toEqual(["over"]);
     await tap("data-scan-yes");
     await expect.poll(at).toEqual(["checked"]);
+    // Ticked off again, none is kept.
+    await userEvent.click(
+      await found(() =>
+        document.querySelector<HTMLElement>(
+          "[data-scan-part=checked] [data-scan-row=ticked] [type=checkbox]",
+        ),
+      ),
+    );
+    await expect.poll(at).toEqual([]);
   });
 
   test("a choice about rows that were all left out stands nowhere", async () => {

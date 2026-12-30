@@ -117,15 +117,18 @@ export function CheckPart({
 export function CheckedPart({
   head,
   foot,
+  hidden,
   children,
 }: {
   head: Ref<HTMLHeadingElement>;
   foot?: ReactNode;
+  /** All of it waits for the card. */
+  hidden?: boolean;
   children: ReactNode;
 }) {
   const t = useText(scan);
   return (
-    <section className="pt-4 pb-2" data-scan-part="checked">
+    <section className="pt-4 pb-2" hidden={hidden} data-scan-part="checked">
       <h3 ref={head} tabIndex={-1} className="pb-1 font-semibold outline-none">
         {t("review.checked")}
       </h3>

@@ -137,21 +137,44 @@ test("a label opened again has its answers as they stood, the newest first", asy
   await expect.poll(checked).toEqual(newest);
 });
 
-test("the same contact tapped twice stays picked, and a name typed after lets it go", async () => {
-  const shops = [`${PHARMACY} Northside`, `${PHARMACY} Lakeview`];
-  const { add } = await open(shops);
-  const tap = () => press(`[data-scan-ask="pharmacy"] [data-scan-answer="${shops[0]}"]`);
-  const again = () => press('[data-scan-answered="pharmacy"] button');
-  await tap();
-  await again();
-  await tap();
+const SHOPS = [`${PHARMACY} Northside`, `${PHARMACY} Lakeview`];
+const tapShop = () => press(`[data-scan-ask="pharmacy"] [data-scan-answer="${SHOPS[0]}"]`);
+const changeShop = () => press('[data-scan-answered="pharmacy"] button');
+
+test("the same contact tapped twice stays picked", async () => {
+  const { add } = await open(SHOPS);
+  await tapShop();
+  await changeShop();
+  await tapShop();
   await press("[data-scan-add-new]");
-  await expect.poll(() => add.mock.calls[0]?.[0].picked?.pharmacy).toBe(shops[0]);
-  await again();
+  await expect.poll(() => add.mock.calls[0]?.[0].picked?.pharmacy).toBe(SHOPS[0]);
+});
+
+test("a name typed in place of a picked contact lets it go", async () => {
+  const { add } = await open(SHOPS);
+  await tapShop();
+  await changeShop();
   await press('[data-scan-ask="pharmacy"] [data-scan-other]');
   await userEvent.fill(await found(() => at("[data-scan-other-box]")), "Cedar Example Pharmacy");
   await press("[data-scan-use]");
   await press("[data-scan-add-new]");
-  await expect.poll(() => add.mock.calls[1]?.[0].pharmacyName).toBe("Cedar Example Pharmacy");
-  expect(add.mock.calls[1]?.[0].picked?.pharmacy).toBeUndefined();
+  await expect.poll(() => add.mock.calls[0]?.[0].pharmacyName).toBe("Cedar Example Pharmacy");
+  expect(add.mock.calls[0]?.[0].picked?.pharmacy).toBeUndefined();
+});
+
+test("a contact the app had matched, typed over before the last answer, stands under it once opened again", async () => {
+  const DOCTOR = "Dr. Rowan Example";
+  const first = await open([], DOCTOR);
+  await press("[data-scan-add-new]");
+  await press('[data-scan-answered="prescriber"] button');
+  await press('[data-scan-ask="prescriber"] [data-scan-other]');
+  await userEvent.fill(await found(() => at('[data-scan-ask="prescriber"] input')), "Dr. Juniper Sample");
+  await press('[data-scan-ask="prescriber"] [data-scan-use]');
+  await press('[data-scan-ask="pharmacy"] [data-scan-answer]');
+  await expect.poll(checked).toEqual(["value-pharmacy"]);
+  await userEvent.keyboard("{Escape}");
+  await expect.poll(() => first.keep.mock.lastCall).toBeDefined();
+  await first.unmount();
+  await open([], DOCTOR, undefined, first.keep.mock.lastCall![0]);
+  await expect.poll(checked).toEqual(["value-pharmacy", "value-prescriber"]);
 });

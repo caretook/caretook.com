@@ -793,6 +793,11 @@ test("a name in doubt is offered by its listed name once it is said whose it is"
 
 const cardShows = () =>
   document.querySelector<HTMLElement>("[data-scan-part=to-check]")?.checkVisibility() ?? null;
+/** The questions in sight. */
+const shown = () =>
+  [...document.querySelectorAll<HTMLElement>("[data-scan-ask]")]
+    .filter((one) => one.checkVisibility())
+    .map((one) => one.dataset.scanAsk);
 const said = (key: string) => `[data-scan-answered-thing='${key}'] [data-scan-reopen]`;
 
 test("a day cleared in part is not taken by Use this day, nor by going on to the next thing", async () => {
@@ -839,6 +844,43 @@ test("the count brings the card back from an answer left as it stood, and from a
   await expect.poll(cardShows).toBe(false);
   await press("[data-scan-need-look]");
   await expect.poll(cardShows).toBe(true);
+  expect(shown()).toEqual(["2-size"]);
+  // Once more, it goes to the one that asks again.
+  await press("[data-scan-need-look]");
+  await expect.poll(shown).toEqual(["1-size"]);
+});
+
+test("of two left out and asked again, the one tapped last shows alone, then the other", async () => {
+  await open(["Hotel", "India", "Juliet"].map((name) => row(name, ["size"])));
+  await press("[data-scan-now] [data-scan-leave-out]");
+  await expect.poll(shown).toEqual(["1-size"]);
+  await press("[data-scan-now] [data-scan-leave-out]");
+  await expect.poll(shown).toEqual(["2-size"]);
+  await press(said("row-0"));
+  await expect.poll(shown).toEqual(["0-size"]);
+  await press(said("row-1"));
+  await expect.poll(shown).toEqual(["1-size"]);
+  await press("[data-scan-ask='1-size'] [data-scan-answer]");
+  await expect.poll(shown).toEqual(["0-size"]);
+});
+
+test("a day half cleared on its card is kept while another is changed, and says so once it is back", async () => {
+  const later = "2026-03-09";
+  await open([row("Alpha", ["day"]), row("Bravo", ["day"], { day: later })]);
+  await press(`[data-scan-answer='${DAY}']`);
+  await press("[data-scan-now] [data-scan-answer=other]");
+  await typeDay(`scan-day-${later}`, "2026-05-06");
+  await blankPart(`scan-day-${later}`, "year");
+  await press(said(`confirm-${DAY}`));
+  await expect.poll(cardShows).toBe(false);
+  await press("[data-scan-need-look]");
+  await expect.poll(cardShows).toBe(true);
+  await press(said(`confirm-${DAY}`));
+  await press(`[data-scan-answered-thing='confirm-${DAY}'] [data-scan-answer='${DAY}']`);
+  await expect.poll(cardShows).toBe(true);
+  await press("[data-scan-use-day]");
+  await expect.poll(() => dayError(`scan-day-${later}`)).not.toBeNull();
+  expect(checked()).toEqual([`confirm-${DAY}`]);
 });
 
 test("the page's day opened again holds the card back until it is said", async () => {

@@ -21,6 +21,7 @@ test("the last line asks by the catalog's own prompt for its kind, and a kind wi
   expect(root()?.textContent).toBe(alone);
   for (const as of PROMPTS) {
     await screen.rerender(line(as));
-    await expect.poll(() => root()?.textContent).toBe(`${textOf(scan)(`review.notThis.${as}`)}${alone}`);
+    await expect.poll(() => root()?.textContent).toContain(textOf(scan)(`review.notThis.${as}`));
+    expect(root()?.querySelector("button")?.textContent).toBe(alone);
   }
 });
