@@ -774,6 +774,38 @@ test("a checked card asked again stays up after its last answer while its line h
   await expect.poll(() => savedValues(save)).toEqual([{ kind: "pair", top: "135", low: "80" }]);
 });
 
+test.each([
+  ["asked for the first time", false],
+  ["checked and asked again", true],
+])("a card %s stays up until what was typed over an answer in it is taken", async (_which, again) => {
+  const pair = row({ kind: "pair", top: "90" }, ["low"]);
+  const screen = await open([again ? level("91", ["level"]) : pair]);
+  if (again) {
+    await tapAnswer(0, "level", "91");
+    await change(0);
+    await screen.again([pair]);
+    await expect.poll(() => ask(0, "low")).not.toBeNull();
+    await button("1 to check").click();
+  }
+  await page.elementLocator(card(0).querySelector<HTMLElement>('[data-scan-value="top"]')!).click();
+  await userEvent.keyboard("1");
+  await userEvent.fill(await wait(() => otherBox(0, "low")), "70");
+  await userEvent.keyboard("{Enter}");
+  await page.elementLocator((await wait(() => answered(0, "low"))).querySelector("button")!).click();
+  await tapOther(0, "low");
+  // Refused beside the old top, it fits the one put right after it.
+  await userEvent.fill(await wait(() => otherBox(0, "low")), "95");
+  await userEvent.fill(page.getByRole("textbox", { name: "Top" }), "120");
+  await userEvent.tab();
+  await expect.poll(() => box(0, "top")).toBeNull();
+  expect([line(0), otherBox(0, "low")?.value]).toEqual([null, "95"]);
+  await userEvent.click(await wait(() => otherBox(0, "low")));
+  await userEvent.keyboard("{Enter}");
+  await expect.poll(() => line(0)).not.toBeNull();
+  await button("Save").click();
+  await expect.poll(() => savedValues(screen.save)).toEqual([{ kind: "pair", top: "120", low: "95" }]);
+});
+
 test("while a checked card is changed the one that asks is out of sight, and is back once it is folded", async () => {
   await open([level("91", ["level"]), level("92", ["level"])]);
   const up = () => document.querySelector<HTMLElement>("[data-scan-part=to-check]")?.checkVisibility();

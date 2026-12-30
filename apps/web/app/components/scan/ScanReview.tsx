@@ -1306,12 +1306,21 @@ export function ScanReview<Key extends string>({
   const [cardUp, setCardUp] = useState<string>();
   /** The card with a line's box in use. */
   const [typedIn, setTypedIn] = useState<number | null>(null);
+  /** The cards where an answer opened again holds something typed and not taken. */
+  const [drafted, setDrafted] = useState<readonly number[]>([]);
+  const onDraft = useCallback(
+    (row: number, is: boolean) =>
+      setDrafted((now) =>
+        now.includes(row) === is ? now : is ? [...now, row] : now.filter((one) => one !== row),
+      ),
+    [],
+  );
   /**
-   * A card stays, its last question answered, while a line in it holds a number it refuses, and while one is being
-   * typed: on the way from 350 to 75 stands a 35 it would take.
+   * A card stays, its last question answered, while anything typed in it is not the row's yet: a number a line
+   * refuses, one being typed (on the way from 350 to 75 stands a 35 it would take), another try at an answer.
    */
   const boxHeld = (row: ReviewRow<Key>) =>
-    typedIn === row.id || blocked.some((mark) => mark.startsWith(`${row.id}:`));
+    typedIn === row.id || drafted.includes(row.id) || blocked.some((mark) => mark.startsWith(`${row.id}:`));
   const thingAsks = (thing: Thing) => {
     if (typing === thing.key) return true;
     if (thing.kind === "day") return dayAsks;
@@ -1847,8 +1856,9 @@ export function ScanReview<Key extends string>({
       unblock(row);
       // A box taken away says nothing of its leaving.
       setTypedIn((now) => (now === row ? null : now));
+      onDraft(row, false);
     },
-    [unblock],
+    [unblock, onDraft],
   );
   /** The checked card "Change" put back, photo and all. */
   const [cardBack, setCardBack] = useState<number | null>(null);
@@ -2551,6 +2561,7 @@ export function ScanReview<Key extends string>({
         onEdit={(key, value) => setRows((now) => editRow(now, row.id, key, value, rules, accept))}
         onGone={gone}
         onTyping={(is) => setTypedIn(is ? row.id : null)}
+        onDraft={onDraft}
         onBlocked={(key, is) =>
           setBlocked((now) => {
             const mark = `${row.id}:${key}`;

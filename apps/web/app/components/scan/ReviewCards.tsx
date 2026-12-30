@@ -118,6 +118,7 @@ export function CardItem<Key extends string>({
   onBlocked,
   onGone,
   onTyping,
+  onDraft,
   reopens,
   onFold,
   ref,
@@ -135,6 +136,8 @@ export function CardItem<Key extends string>({
   onGone: (row: number) => void;
   /** A line's box is in use, or left. */
   onTyping: (is: boolean) => void;
+  /** An answer opened again holds something typed and not taken, or no longer does. One function for good. */
+  onDraft: (row: number, is: boolean) => void;
   /** Checked already and put back by "Change": the one question asked again at once, where it had one alone. */
   reopens?: Key;
   /** The way back to its line, from there. */
@@ -260,6 +263,8 @@ export function CardItem<Key extends string>({
     if (reopened !== null && reopened !== key) drop(reopened);
     setReopened(key);
   };
+  const drafted = reopened !== null && !!drafts[reopened]?.trim();
+  useEffect(() => onDraft(id, drafted), [onDraft, id, drafted]);
   /** A question's answer, tapped or typed: judged as any typed number is. False for one the row refuses. */
   const answer = (key: Key, value: string) => {
     if (refusal(key, value)) {
