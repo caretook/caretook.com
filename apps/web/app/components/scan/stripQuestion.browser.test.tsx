@@ -89,12 +89,14 @@ const at = <E extends HTMLElement = HTMLElement>(css: string) => document.queryS
 const press = async (css: string) => userEvent.click(await found(() => at(css)));
 const ask = (key: Key) => at(`[data-scan-ask="${key}"]`);
 const toCheck = () => at("[data-scan-to-check]")?.getAttribute("data-scan-to-check") ?? "0";
+/** The one primary while a value Add needs is open: the way to its card. */
+const toCard = () => press("[data-scan-leads]");
 const savedRow = (save: Awaited<ReturnType<typeof open>>["save"]) => save.mock.calls[0]?.[0][0];
 
 describe("a value in doubt, asked", () => {
   test("only what is in doubt is asked, none chosen; a tap answers, the line opens it again, and Save takes it", async () => {
     const { save } = await open();
-    expect([ask("name"), toCheck()]).toEqual([null, "2"]);
+    expect([ask("name"), toCheck(), ask("maker")]).toEqual([null, "2", null]);
     expect(at('[data-scan-value="name"]')?.textContent).toBe("Alpha");
     // A value that is asked stands nowhere else.
     expect(at('[data-scan-value="size"]')).toBeNull();
@@ -111,7 +113,8 @@ describe("a value in doubt, asked", () => {
     expect(line.textContent).toContain("16");
     // It says that a tap takes the answer back.
     expect(line.querySelector("[data-scan-reopen]")).not.toBeNull();
-    expect(document.activeElement).toBe(line);
+    // The next takes its place, with the focus on its question.
+    await expect.poll(() => ask("maker")?.querySelector("h3") === document.activeElement).toBe(true);
     await userEvent.click(line);
     // Opened again it is no more to check, and its value stands until another is tapped.
     await expect.poll(() => [!!ask("size"), toCheck()]).toEqual([true, "1"]);
@@ -132,6 +135,9 @@ describe("a value in doubt, asked", () => {
 
   test("Other takes typed words under the row, or none where there may be none; Escape is only the box's", async () => {
     const { save } = await open();
+    await press('[data-scan-ask="size"] [data-scan-other]');
+    await press("[data-scan-use]");
+    await expect.poll(() => at('[data-scan-answered="size"]')?.textContent).toContain("None");
     await press('[data-scan-ask="maker"] [data-scan-other]');
     const box = await found(() => at<HTMLInputElement>("[data-scan-other-box]"));
     expect(document.activeElement).toBe(box);
@@ -146,27 +152,24 @@ describe("a value in doubt, asked", () => {
     await userEvent.fill(await found(() => at("[data-scan-other-box]")), "Copper");
     await userEvent.keyboard("{Enter}");
     await expect.poll(() => at('[data-scan-answered="maker"]')?.textContent).toContain("Copper");
-    await press('[data-scan-ask="size"] [data-scan-other]');
-    await press("[data-scan-use]");
-    await expect.poll(() => at('[data-scan-answered="size"]')?.textContent).toContain("None");
     await press("[data-scan-save]");
     await expect.poll(() => savedRow(save)?.values).toEqual({ name: "Alpha", maker: "Copper" });
   });
 
-  test("Save goes to a needed question first, and says so; one that isn't needed holds nothing", async () => {
+  test("while a needed one is open the primary goes to it; one that isn't needed holds nothing", async () => {
     const { save } = await open();
-    await press("[data-scan-save]");
-    await expect.poll(() => ask("size")?.textContent).toContain("Answer this first.");
-    expect(ask("size")?.contains(document.activeElement)).toBe(true);
+    expect(at("[data-scan-save]")?.textContent).toBe("2 to check");
+    await toCard();
+    await expect.poll(() => ask("size")?.contains(document.activeElement)).toBe(true);
     expect(save).not.toHaveBeenCalled();
     await press('[data-scan-answer="16"]');
     await press("[data-scan-save]");
     await expect.poll(() => savedRow(save)?.unsure).toEqual(["maker"]);
   });
 
-  test("a record with no name read is asked for it, and Save goes there too", async () => {
+  test("a record with no name read is asked for it, and the primary goes there too", async () => {
     const { save } = await open({ unsure: ["name"], name: "" });
-    await press("[data-scan-save]");
+    await toCard();
     await expect.poll(() => ask("name")?.contains(document.activeElement)).toBe(true);
     await press('[data-scan-answer="Alfa"]');
     await press("[data-scan-save]");
@@ -175,14 +178,15 @@ describe("a value in doubt, asked", () => {
 
   test("answers are kept with the row: opened again, they stand as answered", async () => {
     const { keep } = await open();
+    await press('[data-scan-answer="16"]');
     await press('[data-scan-answer="one"]');
-    await expect.poll(toCheck).toBe("1");
+    await expect.poll(toCheck).toBe("0");
     await userEvent.keyboard("{Escape}");
     await expect.poll(() => keep.mock.calls.length).toBe(1);
     const kept = JSON.parse(JSON.stringify(keep.mock.calls[0]![0])) as ReviewRow<Key>[];
     document.body.innerHTML = "";
     await open({ kept });
     expect(at('[data-scan-answered="maker"]')?.textContent).toContain("Example Lane");
-    expect([!!ask("size"), toCheck()]).toEqual([true, "1"]);
+    expect([!!ask("size"), toCheck()]).toEqual([false, "0"]);
   });
 });

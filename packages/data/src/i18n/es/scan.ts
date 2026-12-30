@@ -298,7 +298,6 @@ export default {
       leaveOut: "Omitir",
       back: "Volver",
       none: "Ninguno",
-      answerFirst: "Responde esto primero.",
       step: "{{at}} de {{of}}",
       skip: "Omitir",
       leaveTitle: "¿Salir sin guardar?",
@@ -309,9 +308,7 @@ export default {
       updateChanged: "Esto cambió. Revísalo otra vez.",
     },
     check: {
-      title: "Revisa este medicamento",
-      line: "Compáralo con la etiqueta y agrégalo.",
-      lineUpdate: "Compáralo con la etiqueta y actualízalo.",
+      title: "Etiqueta de medicamento encontrada",
       here: "{{name}} ya está en tus medicamentos. Si lo agregas, habrá dos.",
       hereOther: "{{name}} ya está en tus medicamentos con otra concentración. Si lo agregas, habrá dos.",
       add: "Agregar medicamento",
@@ -328,6 +325,10 @@ export default {
       },
       inContacts: "{{kind}} · en Contactos",
       newContact: "Contacto nuevo",
+      unlinked: {
+        prescriber: "Sin vincular a quien lo recetó",
+        pharmacy: "Sin vincular a la farmacia",
+      },
       none: "Déjalo vacío si no lo sabes.",
       also: "También se leyó: {{fields}}",
       doubt: "No se leyó con certeza. Compáralo con la etiqueta.",
@@ -658,6 +659,7 @@ export default {
         unit: "¿Libras o kilogramos?",
       },
       leaveOut: "Puedes omitirlo.",
+      lineHeartRate: "frecuencia cardíaca {{value}}",
     },
     // A paper from a visit or a hospital stay (Paperwork), in its check: the paper itself over the rows read of it.
     keepDocument: "Guardar este documento",

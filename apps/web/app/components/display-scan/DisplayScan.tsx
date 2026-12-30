@@ -21,7 +21,7 @@ import { formatNumber, formatTime } from "~/lib/core/format";
 import { messageText } from "~/lib/i18n/messageText";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
-import { displayAnswers } from "~/lib/scan/displayAnswers";
+import { displayAnswers, showsNoHeartRate } from "~/lib/scan/displayAnswers";
 import {
   ASK,
   CHECK_FIELDS,
@@ -30,6 +30,7 @@ import {
   checkRow,
   hasField,
   kindOf,
+  numbersOf,
   READING,
   rowUnits,
   shortOf,
@@ -155,7 +156,8 @@ export function DisplayScan({
   children,
 }: {
   /** Saves every reading or none. */
-  save: (readings: readonly ScannedReading[]) => Promise<ReviewSaved>;
+  /** `left`: how many photos in the check it goes without, for nobody finished them. */
+  save: (readings: readonly ScannedReading[], left: number) => Promise<ReviewSaved>;
   onSaved?: (count: number) => void;
   /**
    * For a place that may close for a while and come back (Jot, for a medicine's full form): whose photos these
@@ -382,6 +384,10 @@ export function DisplayScan({
       const photo = photoOf(row);
       return photo ? formatTime(new Date(photo.takenAt).toISOString(), words.language) : "";
     },
+    line: ({ values }) =>
+      [numbersOf(values), values.heartRate && t("display.lineHeartRate", { value: values.heartRate })]
+        .filter(Boolean)
+        .join(" · "),
     unit: (key, row) => {
       if (key === "spo2") return "%";
       const unit = unitOf(row.values);
@@ -403,6 +409,7 @@ export function DisplayScan({
         if (options || key === "unit")
           return { ...asked, answers: options ?? [], only: true as const, needed: true as const };
         const answers = displayAnswers(photoOf(row), key, { ...standing, [key]: row.values[key] });
+        if (key === "heartRate" && showsNoHeartRate(photoOf(row))) return [];
         return {
           ...asked,
           answers: answers.map((value) => ({ value })),
@@ -524,7 +531,8 @@ export function DisplayScan({
             : `${t("display.notRead")} · ${time}`,
       doubt:
         (one.state === "missed" && !toType) ||
-        (one.state === "read" && (!short || one.named.look.length > 0)),
+        (one.state === "read" &&
+          (!short || one.named.look.some((field) => field !== "heartRate" || !showsNoHeartRate(one)))),
       onRemove: () => strike(one.id),
       ...(struck.includes(one.id) && {
         gone: {
@@ -638,13 +646,14 @@ export function DisplayScan({
               walk.onSkip?.();
             })
           }
-          save={(rows) => {
+          save={(rows, left) => {
             saving.current = rows.flatMap((row) => photoOf(row)?.id ?? []);
             return save(
               rows.map((row) => ({
                 readings: checkReadings(row.values),
                 at: photoOf(row)?.takenAt ?? Date.now(),
               })),
+              left,
             );
           }}
           onSaved={(saved) => {

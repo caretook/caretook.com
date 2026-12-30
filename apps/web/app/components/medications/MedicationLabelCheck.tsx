@@ -71,8 +71,8 @@ const SCANNED = {
 
 /**
  * One scanned label's quick check, in place of the form: the shared review (`ScanReview`) with the label as
- * its one row. What isn't sure of its name and strength, and who prescribed it and which pharmacy, are asked, each
- * with the printed row it was read from and a few answers; the rest stand on lines to fix with a tap, a "?" on
+ * its one row. What isn't sure of its name and strength, and who prescribed it and which pharmacy, are asked, one at
+ * a time, each with the printed row it was read from and a few answers; the rest stand on lines to fix with a tap, a "?" on
  * what the reading doubts. Add saves it, with a contact picked as a new one, and Undo.
  * The directions are never here, and a line says so: "Directions and schedule" hands the label, as it stands, to the full form
  * (`onMore`), and Add leaves them out. A label of the one current medication of that name and strength is a refill's
@@ -92,7 +92,7 @@ export function MedicationLabelCheck({
   const allergyTo = useAllergyWarning();
   const writes: LabelWrites = {
     allergyTo,
-    add: async (checked) => {
+    add: async (checked, unanswered) => {
       const { input, added } = checkedInput(checked, check.providers);
       const saved = await createMedication(getSync(), groupId, input, added);
       if (!saved.ok) return { failed: saved.error };
@@ -100,9 +100,10 @@ export function MedicationLabelCheck({
       const action = recordAction({
         groupId,
         quiet: !!shown,
-        label: said("list.addedOne", {
-          name: medicationTitle({ name: input.name, strength: input.strength }),
-        }),
+        label: [
+          said("list.addedOne", { name: medicationTitle({ name: input.name, strength: input.strength }) }),
+          ...unanswered.map((role) => said(`check.unlinked.${role}`)),
+        ].join(" · "),
         toastData: { "data-medications-scanned": "1" },
         undo: () =>
           undoNewMedication(
@@ -168,7 +169,11 @@ type LabelCheckProps = {
 /** What the check does with the group: its allergies, and each way it writes. */
 type LabelWrites = {
   allergyTo: (name: string | undefined, ingredientNames?: readonly string[]) => string | null;
-  add: (checked: ScannedMedication) => Promise<ReviewSaved>;
+  /** `unanswered`: the contacts asked about that nobody answered, which it is saved without. */
+  add: (
+    checked: ScannedMedication,
+    unanswered: readonly ("prescriber" | "pharmacy")[],
+  ) => Promise<ReviewSaved>;
   /** `was`: the medication as the check showed it. */
   update: (refill: RefillUpdate, was: { name: string; strength: string | null }) => Promise<ReviewSaved>;
 };
@@ -296,7 +301,6 @@ export function LabelCheck({
       found={found}
       rules={rules}
       one={{
-        line: said("check.line"),
         also: (fields) => said("check.also", { fields }),
         here: ({ name = "", strength }, here) =>
           here === "other"
@@ -353,7 +357,7 @@ export function LabelCheck({
             by: ["strength"],
             // A label with no strength read, for a medicine that has one: looked at before it updates.
             needs: strength && offersStrength(scanned) ? ["strength"] : [],
-            line: refill.changes.length ? said("check.lineUpdate") : null,
+            ...(!refill.changes.length && { line: null }),
             label: said("check.update"),
             addNew: said("check.addNew"),
             save: () => writes.update(refill, { name, strength }),
@@ -411,7 +415,10 @@ export function LabelCheck({
       save={async (rows) => {
         const [row] = rows;
         if (!row) return { failed: said("review.refused") };
-        return writes.add(checked(row));
+        return writes.add(
+          checked(row),
+          (["prescriber", "pharmacy"] as const).filter((role) => row.unsure.includes(role)),
+        );
       }}
       onSaved={onSaved}
       onCancel={onCancel}

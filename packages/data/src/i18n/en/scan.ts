@@ -330,7 +330,6 @@ export const scan = defineNamespace("scan", {
     leaveOut: "Leave out",
     back: "Back",
     none: "None",
-    answerFirst: "Answer this first.",
     // One of several checks walked in a row: which one, in its title, and the way on without adding.
     step: "{{at}} of {{of}}",
     skip: "Skip",
@@ -343,9 +342,7 @@ export const scan = defineNamespace("scan", {
   },
   // One scanned label's quick check, in place of the form: compare, fix with a tap, add.
   check: {
-    title: "Check this medication",
-    line: "Compare with the label, then add.",
-    lineUpdate: "Compare with the label, then update.",
+    title: "Medication label found",
     here: "{{name}} is already in your medications. Adding it makes a second one.",
     hereOther: "{{name}} is already in your medications at another strength. Adding it makes a second one.",
     add: "Add medication",
@@ -363,6 +360,11 @@ export const scan = defineNamespace("scan", {
     },
     inContacts: "{{kind}} · in Contacts",
     newContact: "New contact",
+    // Said once it is added, of a contact that was asked about and nobody answered.
+    unlinked: {
+      prescriber: "Prescriber not linked",
+      pharmacy: "Pharmacy not linked",
+    },
     none: "Leave it empty if you don't know.",
     also: "Also read: {{fields}}",
     doubt: "Not read surely. Compare it with the label.",
@@ -703,6 +705,8 @@ export const scan = defineNamespace("scan", {
       unit: "Pounds or kilograms?",
     },
     leaveOut: "You can leave this out.",
+    // On a checked device's line, after its pressure or its oxygen.
+    lineHeartRate: "heart rate {{value}}",
   },
   // A paper from a visit or a hospital stay (Paperwork), in its check: the paper itself over the rows read of it.
   // The one switch on every check of a file put into Jot: on, the file is kept with what it makes.

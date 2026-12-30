@@ -3,7 +3,7 @@ import type { QueuedDisplay } from "./displayQueue";
 
 import { nameDisplay } from "@caretook/data/domain";
 import { describe, expect, test } from "vitest";
-import { displayAnswers } from "./displayAnswers";
+import { displayAnswers, showsNoHeartRate } from "./displayAnswers";
 
 // What the check offers to tap for a number it asks about, off made-up answers of the phone's model.
 
@@ -49,5 +49,11 @@ describe("the values offered for a device's number", () => {
       kind: "scale",
     };
     expect(displayAnswers(missed, "weight", { kind: "scale" })).toEqual([]);
+  });
+
+  test("a device read with no heart rate shows none; one read in doubt, or a photo nothing was read of, asks", () => {
+    expect(showsNoHeartRate(read("cuff", "128\n82", "128\n82"))).toBe(true);
+    expect(showsNoHeartRate(read("cuff", "128\n82\n70", "128\n82"))).toBe(false);
+    expect(showsNoHeartRate(read("cuff", ""))).toBe(false);
   });
 });
