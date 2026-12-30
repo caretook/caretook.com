@@ -294,6 +294,24 @@ describe("the ways to sign in", () => {
     await expect.element(page.getByRole("alert")).toHaveTextContent(authMessages.wrongPassword);
     await expect.element(page.getByRole("button", { name: "Sign in", exact: true })).toBeEnabled();
     expect(container.textContent).not.toContain("The app");
+    // The buttons it points at are in view, on the smallest phone too.
+    await page.viewport(320, 640);
+    for (const [language, ...names] of [
+      ["en", "Email me a sign-in link", "Sign in with a passkey"],
+      ["es", "Envíame un enlace para iniciar sesión", "Iniciar sesión con una llave de acceso"],
+    ] as const) {
+      await applyLanguage(language);
+      await expect.element(page.getByRole("alert")).toHaveTextContent(authMessages.wrongPassword);
+      await expect.element(page.getByText(authMessages.wrongPasswordHint)).toBeVisible();
+      for (const name of names) {
+        const button = page.getByRole("button", { name });
+        await expect.element(button).toBeVisible();
+        const { top, bottom } = button.element().getBoundingClientRect();
+        expect(top).toBeGreaterThanOrEqual(0);
+        expect(bottom).toBeLessThanOrEqual(window.innerHeight);
+      }
+      expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(window.innerWidth);
+    }
   });
 });
 
@@ -634,7 +652,7 @@ describe("passkey sign-in", () => {
     return paths;
   };
 
-  test("the button signs in with no address and lands on redirectTo, marking this device", async () => {
+  test("the button signs in with no address and lands on redirectTo", async () => {
     device({ picked: () => Promise.resolve(assertion()) });
     const paths = server();
     await open(accountUrls.signIn("password", TO));
@@ -642,7 +660,6 @@ describe("passkey sign-in", () => {
     await expect.element(getByCss("[data-landed]")).toHaveTextContent(TO);
     expect(paths).toContain("/api/auth/passkey/verify-authentication");
     expect(paths).not.toContain("/api/auth/sign-in/email");
-    expect(localStorage.getItem("caretook:passkeyHere:u-1")).toBe("1");
   });
 
   test("a passkey picked from the email box's autofill signs in too", async () => {
@@ -767,6 +784,28 @@ describe("passkey sign-in", () => {
     await expect.element(getByCss("[data-landed]")).toHaveTextContent("/landed/admin/users");
   });
 
+  test("the button on the password step signs in and goes on; a cancel stays there, the address kept", async () => {
+    let cancel = true;
+    device({
+      picked: () =>
+        cancel
+          ? Promise.reject(new DOMException("cancelled", "NotAllowedError"))
+          : Promise.resolve(assertion()),
+    });
+    const paths = server();
+    await open(accountUrls.signIn("password", TO));
+    await toPassword("robin@example.test");
+    const button = page.getByRole("button", { name: "Sign in with a passkey" });
+    await userEvent.click(button);
+    await expect.element(page.getByRole("alert")).toHaveTextContent(authMessages.passkeyCancelled);
+    await expect.element(page.getByLabelText(labelled("Password"))).toBeVisible();
+    await expect.element(page.getByText("robin@example.test", { exact: false })).toBeVisible();
+    cancel = false;
+    await userEvent.click(button);
+    await expect.element(getByCss("[data-landed]")).toHaveTextContent(TO);
+    expect(paths).not.toContain("/api/auth/sign-in/email");
+  });
+
   test("a cancelled passkey stays on the email step, saying so", async () => {
     device({});
     const paths = server();
@@ -802,7 +841,7 @@ describe("older links", () => {
 // After a sign-in without a passkey, on to the offer with where it was going
 // (B-3117); a passkey sign-in never is. The offer itself is
 // passkey-offer/passkeyOffer.browser.test.tsx: here the device can make a
-// passkey and holds none, so it shows.
+// passkey and the account has none, so it shows.
 describe("the passkey offer after sign-in", () => {
   const TO = "/landed/groups/g-1/planner";
   const realPlatform =
@@ -826,6 +865,7 @@ describe("the passkey offer after sign-in", () => {
       }
       if (pathname === "/api/auth/sign-in/magic-link")
         return Promise.resolve(Response.json({ status: true }));
+      if (pathname === "/api/auth/passkey/list-user-passkeys") return Promise.resolve(Response.json([]));
       return realFetch(input, init);
     };
   };
@@ -945,6 +985,19 @@ describe("passkey sign-in in the app", () => {
     sessionAnswers(() => Response.json(null));
     const screen = await open("/sign-in");
     await expect.element(page.getByRole("button", { name: "Continue" })).toBeVisible();
+    expect(page.getByRole("button", { name: "Sign in with a passkey" }).elements()).toHaveLength(0);
+    // Nor does a refused password name one.
+    const session = window.fetch.bind(window);
+    window.fetch = (input, init) =>
+      new URL(new Request(input, init).url).pathname === "/api/auth/sign-in/email"
+        ? Promise.resolve(Response.json({ code: "INVALID_EMAIL_OR_PASSWORD" }, { status: 401 }))
+        : session(input, init);
+    await toPassword();
+    await userEvent.fill(page.getByLabelText(labelled("Password")), "a fictional password");
+    await userEvent.click(page.getByRole("button", { name: "Sign in", exact: true }));
+    await expect.element(page.getByRole("alert")).toHaveTextContent(authMessages.wrongPassword);
+    await expect.element(page.getByText(authMessages.wrongPasswordHintEmailOnly)).toBeVisible();
+    expect(page.getByText(authMessages.wrongPasswordHint).elements()).toHaveLength(0);
     expect(page.getByRole("button", { name: "Sign in with a passkey" }).elements()).toHaveLength(0);
     await screen.unmount();
     await open("/sign-in?step=passkey");

@@ -1,3 +1,4 @@
+import { joining } from "@caretook/data/i18n";
 import { afterEach, describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
@@ -59,4 +60,24 @@ describe("offline", () => {
     await saysOffline();
     await expect.element(page.getByRole("button", { name: "Save new password" })).toBeEnabled();
   });
+});
+
+// For everyone, whether or not the account has a passkey: a new password alone
+// doesn't open one that does. Said before it's asked for and before it's used.
+test("the first and last steps say a new password alone doesn't sign in to an account with a passkey", async () => {
+  window.fetch = (input, init) => {
+    const { pathname } = new URL(new Request(input, init).url);
+    if (!pathname.startsWith("/api/auth/")) return realFetch(input, init);
+    return Promise.resolve(Response.json({ status: true }));
+  };
+  const line = () => page.getByText(joining.text.reset.passkey);
+  const screen = await open("/reset-password");
+  await expect.element(line()).toBeVisible();
+  await screen.unmount();
+  await open("/reset-password?token=fictional-token");
+  await userEvent.fill(page.getByLabelText(labelled("New password")), "a fictional new password");
+  await userEvent.fill(page.getByLabelText(labelled("Type it again")), "a fictional new password");
+  await userEvent.click(page.getByRole("button", { name: "Save new password" }));
+  await expect.element(page.getByRole("heading", { name: "Password changed" })).toBeVisible();
+  await expect.element(line()).toBeVisible();
 });

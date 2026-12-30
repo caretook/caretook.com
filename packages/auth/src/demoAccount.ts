@@ -45,6 +45,13 @@ export type StartDemoOptions = {
 const DEMO_HOME = "/app";
 
 /**
+ * Where a returning visitor's link does: the web app's passkey page
+ * (`accountUrls.passkeyOffer`), which asks for the account's passkey if it
+ * has one, then goes on to /app. `ask=1`: it never offers to set one up.
+ */
+const DEMO_BACK = "/passkey-offer?ask=1";
+
+/**
  * The headers the senders read the email's language from (emails.ts's
  * `requestLanguage`): a browser asking for the page's language. Not the
  * language cookie: a request with a cookie must name a trusted origin.
@@ -67,7 +74,7 @@ const nameOf = (address: string) => address.slice(0, address.lastIndexOf("@"));
 const sendLink = async (account: { email: string; emailVerified: boolean }, language?: Language) => {
   try {
     const api = getAuth().api;
-    const body = { email: account.email, callbackURL: DEMO_HOME };
+    const body = { email: account.email, callbackURL: account.emailVerified ? DEMO_BACK : DEMO_HOME };
     const headers = headersFor(language);
     if (account.emailVerified) {
       await api.signInMagicLink({ body, headers });
