@@ -6,6 +6,7 @@ import type { StillRefusal } from "./readStill";
 import type { ReviewRow } from "./reviewRows";
 import type { ScanFound, ScanMatch } from "./scanFound";
 
+import { specimensApart } from "@caretook/data/domain";
 import { useEffect, useMemo, useSyncExternalStore } from "react";
 import { addUnsaved } from "~/lib/app-shell/unsaved";
 import { onForget } from "~/lib/auth/onForget";
@@ -187,7 +188,7 @@ const joined = (was: ScanFound<ScanKind>, more: ScanFound<ScanKind>): ScanFound<
         const reading = own(one, was, 0);
         const other = later.find(({ kind }) => kind === reading.kind);
         return reading.rows === "many" && other?.rows === "many"
-          ? { ...reading, found: [...reading.found, ...other.found] }
+          ? { ...reading, found: [...reading.found, ...specimensApart(other.found, reading.found.length)] }
           : reading;
       }),
       // What only the later page reads as stays a way to read the line ("Read as").
