@@ -456,18 +456,21 @@ export const placesOf = (text: string, parts: readonly QuickEntryPart[]): (Place
   let from = 0;
   return parts.map((part) => {
     const whole = text.indexOf(part.text, from);
-    let place: Place | null = whole < 0 ? null : { start: whole, end: whole + part.text.length };
-    if (!place) {
-      let at = from;
-      for (const word of part.text.split(/[\s,;]+/).filter(Boolean)) {
-        const found = text.indexOf(word, at);
-        if (found < 0) return null;
-        at = found + word.length;
-        place = { start: place?.start ?? found, end: at };
-      }
+    if (whole >= 0) {
+      from = whole + part.text.length;
+      return { start: whole, end: from };
     }
-    if (place) from = place.end;
-    return place;
+    let start = -1;
+    let end = from;
+    for (const word of part.text.split(/[\s,;]+/).filter(Boolean)) {
+      const found = text.indexOf(word, end);
+      if (found < 0) return null;
+      if (start < 0) start = found;
+      end = found + word.length;
+    }
+    if (start < 0) return null;
+    from = end;
+    return { start, end };
   });
 };
 
