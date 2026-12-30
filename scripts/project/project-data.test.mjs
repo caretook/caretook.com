@@ -64,7 +64,7 @@ describe("this checkout's role docs", () => {
     );
   /** @type {[string, { additions?: string, replacement?: string }][]} */
   const allRoles = Object.entries(risa.roles);
-  /** The roles with a doc of their own (a settings-only entry, like the coordinator's context limits, has none). */
+  /** The roles with a doc of their own (a settings-only entry has none). */
   const roles = allRoles.filter(([, e]) => e.additions || e.replacement);
 
   it("every role is split: generic plus additions that exist, none a replacement", () => {
