@@ -159,8 +159,11 @@ describe("the emergency sheet", () => {
   });
 
   const controlsFit = async (width: number) => {
-    const controls = await found(() => document.querySelector<HTMLElement>("main [data-print-controls]"));
-    const ends = [...controls.querySelectorAll("a, button")].map((el) => el.getBoundingClientRect());
+    await found(() => document.querySelector("main [data-print-controls]"));
+    // Back is in the header at this width.
+    const ends = [
+      ...document.querySelectorAll("[data-print-controls] a, [data-print-controls] button, [data-page-back]"),
+    ].map((el) => el.getBoundingClientRect());
     expect(ends).toHaveLength(3);
     expect(ends.every((r) => r.width > 0 && r.left >= 0 && r.right <= width)).toBe(true);
     expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(width);
