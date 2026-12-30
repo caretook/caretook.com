@@ -337,7 +337,7 @@ export function liveReading<Key extends string>(
     text,
     turn: () => {
       if (!turnOf) return null;
-      const { reading, others, from, othersFrom, ingredients } = turnReading(turnOf, turned);
+      const { reading, others, from, othersFrom, ingredients, nameless } = turnReading(turnOf, turned);
       const { phase, why } = turned;
       return {
         phase,
@@ -346,6 +346,7 @@ export function liveReading<Key extends string>(
         from,
         othersFrom,
         ...(ingredients && { ingredients }),
+        ...(nameless && { nameless }),
         stands: turnOf.vital.filter((key) => turned.past?.stood[key] && !reading.doubt?.includes(key)),
       };
     },

@@ -340,8 +340,8 @@ export function panelParts(lines: readonly ScanLine[], names: Names): TurnPart[]
 }
 
 /** Views that must name an ingredient, and that must give it one amount. */
-const NAMED_IN = 2;
-const AMOUNT_IN = 2;
+export const NAMED_IN = 2;
+export const AMOUNT_IN = 2;
 /** The most a medicine's name, strength and serving hold: typed as the schema's, so a change there fails here. */
 const NAME_MAX: (typeof MEDICATION_LIMITS)["name"] = 200;
 const STRENGTH_MAX: (typeof MEDICATION_LIMITS)["strength"] = 60;

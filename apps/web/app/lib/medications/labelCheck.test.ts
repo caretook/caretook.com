@@ -219,6 +219,24 @@ describe("a box's ingredients", () => {
     expect(offersStrength(scanned)).toBe(true);
   });
 
+  test("are kept with their serving by an answer that only writes the same strength another way", () => {
+    const one = { per: "2 capsules", lines: [{ name: "Magnesium", strength: "100 mg" }] };
+    const photo: ScannedMedication = { ...box, name: "Magnesium", strength: "100 mg", ingredients: one };
+    const { values } = labelRow(photo, []).reading;
+    const answered = (strength: string) =>
+      checkedMedication(photo, { values: { ...values, strength }, unsure: [] }).ingredients;
+    expect(values.strength).toBeTruthy();
+    expect(answered(values.strength!.replace("100 mg", "100mg"))).toEqual(one);
+    expect(answered("250 mg")).toBeUndefined();
+  });
+
+  test("of a supplement are no strength together, in doubt or not", () => {
+    const many = { lines: ["A", "B", "C", "D"].map((name) => ({ name, strength: "10 mg" })) };
+    const read: ScannedMedication = { ...box, strength: null, ingredients: many, type: "supplement" };
+    expect(labelRow(read, []).reading.values.strength).toBeUndefined();
+    expect(offersStrength(read)).toBe(false);
+  });
+
   test("are told apart as the name's source from a name the box printed", () => {
     expect(isNamedByIngredients(box)).toBe(true);
     expect(isNamedByIngredients({ ...box, name: "Aspirin" })).toBe(true);

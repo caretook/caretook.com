@@ -232,11 +232,11 @@ export function LabelCheck({
         return {
           value,
           // Nothing on the box said this name: it is told apart from one that was read.
-          ...(key === "name" &&
-            value === scanned.name &&
-            isNamedByIngredients(scanned) && { under: said("check.byIngredients") }),
-          ...(from === "near" && { under: said("review.nearName") }),
-          ...(from === "look" && { under: said("check.otherLook") }),
+          ...(key === "name" && isNamedByIngredients({ ...scanned, name: value })
+            ? { under: said("check.byIngredients") }
+            : from === "near"
+              ? { under: said("review.nearName") }
+              : from === "look" && { under: said("check.otherLook") }),
         };
       });
     /** The rows the label's own reading came from, then each other answer's, whole. */
@@ -346,7 +346,7 @@ export function LabelCheck({
             }),
             by: ["strength"],
             // A label with no strength read, for a medicine that has one: looked at before it updates.
-            needs: strength ? ["strength"] : [],
+            needs: strength && offersStrength(scanned) ? ["strength"] : [],
             line: refill.changes.length ? said("check.lineUpdate") : null,
             label: said("check.update"),
             addNew: said("check.addNew"),

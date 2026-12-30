@@ -1,16 +1,26 @@
 import type { MedicationIngredients } from "../../db/schema/medications/medicationIngredients";
 import type { Reading } from "./target";
 
-import { firstIngredients } from "../../db/schema/medications/medicationIngredients";
+import { firstIngredients } from "../medications/firstIngredients";
 import {
+  AMOUNT_IN,
   type CountedPart,
   hasNew,
   joinedParts,
   longer,
+  NAMED_IN,
   panelIngredients,
   supplementMeant,
 } from "./factsPanel";
-import { type BigLines, type FrontLists, frontName, type FrontSeen, NO_FRONT, seenFront } from "./frontName";
+import {
+  type BigLines,
+  type FrontLists,
+  frontName,
+  type FrontSeen,
+  NO_FRONT,
+  SEEN_IN,
+  seenFront,
+} from "./frontName";
 import { lettersApart } from "./gatherLines";
 import { scanTokens } from "./scanText";
 
@@ -475,6 +485,8 @@ export type TurnReading<Key extends string = string> = {
   othersFrom: Partial<Record<Key, Readonly<Record<string, readonly string[]>>>>;
   /** What a facts panel says is in it, a line for each. */
   ingredients?: MedicationIngredients;
+  /** Its name is only those, too many to be one: shown as the scan reads on, never handed over. */
+  nameless?: true;
 };
 
 export function turnReading<Key extends string>(
@@ -516,15 +528,12 @@ export function turnReading<Key extends string>(
   const lines = ingredients?.lines ?? [];
   // More ingredients than a card shows are no name: the person gives it one (the user, 2026-12-29).
   const nameless = name && !called && firstIngredients(lines).length < lines.length;
-  if (nameless) {
-    delete values[name];
-    if (doubt.includes(name)) doubt.splice(doubt.indexOf(name), 1);
-  }
+  if (nameless && !doubt.includes(name)) doubt.unshift(name);
   const absent = state.panel ? spec.signs.filter((key) => values[key] === undefined) : [];
   return {
     reading: {
       values,
-      unsure: nameless ? [name] : [],
+      unsure: [],
       ...(doubt.length && { doubt }),
       ...(absent.length && { absent }),
     },
@@ -532,11 +541,12 @@ export function turnReading<Key extends string>(
     from,
     othersFrom,
     ...(ingredients && { ingredients }),
+    ...(nameless && { nameless: true as const }),
   };
 }
 
-/** How many looks a photo's one stands for: the most that any part of a panel's reading wants (`frontName`). */
-const STILL_LOOKS = 3;
+/** How many looks a photo's one stands for: as many as any part of a panel's reading wants. */
+const STILL_LOOKS = Math.max(SEEN_IN, NAMED_IN, AMOUNT_IN);
 
 /**
  * What one photo of a facts panel says, read as a turn that saw nothing else. No second look will come, so what the

@@ -73,13 +73,15 @@ describe("a box's name", () => {
     const few = scan();
     few.see(4, PANEL, parts);
     expect(few.read().reading.values.name).toBe("Biotin, Copper, Iodine, Iron, Zinc");
+    expect(few.read().nameless).toBeUndefined();
     const many = scan();
     many.see(4, PANEL, [...parts, part("Selenium", "2 mg")]);
-    expect(many.read().reading).toMatchObject({ unsure: ["name"] });
-    expect(many.read().reading.values.name).toBeUndefined();
+    expect(many.read().nameless).toBe(true);
+    expect(many.read().reading.doubt).toContain("name");
     expect(many.read().ingredients?.lines).toHaveLength(6);
     many.see(6, FRONT);
     expect(many.read().reading.values.name).toContain("Daily Glow");
+    expect(many.read().nameless).toBeUndefined();
   });
 
   it("is the big words of its front in place of its ingredients, which stay its lines", () => {

@@ -388,11 +388,14 @@ export function medicationTarget({
       };
     },
     toDraft({ values, found, doubt }, text, turned) {
-      const { name, nameRead, directions } = values;
+      // Of a box with no name of its own nothing is handed over as one, misread or not.
+      const { name, nameRead, directions } = turned?.nameless
+        ? { ...values, name: undefined, nameRead: undefined }
+        : values;
       const { nameRead: readFrom, ...rows } = text ? rowsOf(text, values) : {};
       const from: Partial<Record<ScannedField, readonly string[]>> = {
         ...rows,
-        ...(!name && readFrom && { name: readFrom }),
+        ...(!name && !turned?.nameless && readFrom && { name: readFrom }),
         ...turned?.from,
       };
       const others = Object.fromEntries(
@@ -462,7 +465,7 @@ function readsPanels(
         keys.filter((key) => !spec.vital.includes(key) && values[key] !== undefined);
       return {
         values,
-        unsure: [...said.unsure, ...read.unsure.filter((key) => !spec.vital.includes(key))],
+        unsure: read.unsure.filter((key) => !spec.vital.includes(key)),
         doubt: [...spec.vital.filter((key) => values[key] !== undefined), ...others(read.doubt)],
         cut: others(read.cut),
         guessed: others(read.guessed),

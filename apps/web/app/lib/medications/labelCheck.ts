@@ -15,6 +15,7 @@ import {
 } from "@caretook/data/schema";
 import { contactMatch } from "./contactMatch";
 import { fitsRole } from "./medicationProviders";
+import { strengthKey } from "./scannedMedications";
 import { isSamePerson, LONGEST, nameAsRead, scannedProvider } from "./scanFill";
 
 // One scanned label on its way through its quick check (`MedicationLabelCheck`): the label's reading as the
@@ -71,7 +72,8 @@ const ROLES = ["prescriber", "pharmacy"] as const;
  * box's few are one, asked where one photo alone says them.
  */
 const strengthOf = ({ name, strength, ingredients, doubt, type }: ScannedMedication) => {
-  if (ingredients && ingredients.lines.length > 1 && type !== "otc" && doubt?.includes("strength")) return "";
+  const several = !!ingredients && ingredients.lines.length > 1;
+  if (several && (type === "supplement" || (type !== "otc" && doubt?.includes("strength")))) return "";
   const said = ingredients?.lines.every((line) => line.strength)
     ? strengthsTogether({ name, ingredients })
     : strength;
@@ -93,10 +95,12 @@ const checkedIngredients = (scanned: ScannedMedication, strength = "") => {
   const { ingredients } = scanned;
   if (!ingredients) return undefined;
   const [only, ...more] = ingredients.lines;
+  // However it is written: "100mg" is no other strength than "100 mg".
+  const asRead = strengthKey(strength) === strengthKey(strengthOf(scanned));
   // Read off the box where its panel gave no amount: it is the one ingredient's.
-  if (strength && strength === strengthOf(scanned) && only && !only.strength && !more.length)
+  if (strength && asRead && only && !only.strength && !more.length)
     return { ...ingredients, lines: [{ ...only, strength }] };
-  if (strength === strengthOf(scanned)) return ingredients;
+  if (asRead) return ingredients;
   if (strength || !hasNamedLines(ingredients)) return undefined;
   return { ...ingredients, lines: ingredients.lines.map(({ name }) => ({ name })) };
 };

@@ -77,13 +77,11 @@ describe("one photo of a facts panel", () => {
 
   it("takes a long list of ingredients for no name, and keeps every line of it", () => {
     const rows = ["Biotin 30 mcg", "Copper 2 mg", "Iodine 150 mcg", "Selenium 55 mcg"];
-    expect(photo([...SUPPLEMENT.slice(0, 3), ...rows]).draft.name).toBe(
-      "Biotin, Copper, Iodine, Selenium, Zinc",
-    );
     const { reading, draft } = photo([...SUPPLEMENT, ...rows]);
     expect(draft).toMatchObject({ name: "", nameRead: null });
     expect(draft.ingredients?.lines).toHaveLength(6);
-    expect([reading.values.name, reading.unsure]).toEqual([undefined, ["name"]]);
+    // The scan shows what it read, with a "?".
+    expect(reading.doubt).toContain("name");
   });
 
   it("changes nothing of a photo with no panel, nor of words that were pasted", () => {
