@@ -7,6 +7,7 @@ import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import { getByCss } from "../../../test/locators";
 import { capture } from "../../../test/standInCapture";
+import { RECENT_UNDO_TOAST_MS } from "~/lib/app-shell/recentActions";
 import { dropDisplaysAside, leaveDisplaysFor } from "~/lib/scan/displayQueue";
 import { useDisplaysWaiting } from "~/lib/scan/displaysWaiting";
 import { DisplayScan } from "./DisplayScan";
@@ -315,6 +316,35 @@ test("the place still counts its last photo while the check's Undo for it stands
   await button("Remove this photo").click();
   await button("Cancel").click();
   await expect.poll(heard).toBe("0");
+});
+
+test("a place closed while a row's Undo stands counts only the photos left, and that Undo's timer goes with it", async () => {
+  const WHOSE = "a group, a person";
+  const Heard = () => <output data-heard="">{useDisplaysWaiting(WHOSE)}</output>;
+  const heard = () => document.querySelector("[data-heard]")?.textContent;
+  const place = await host(WHOSE);
+  await render(<Heard />);
+  await button("host photo").click();
+  await button("host photo").click();
+  await expect.poll(strip).toBe(2);
+  const set = vi.spyOn(globalThis, "setTimeout");
+  const cleared = vi.spyOn(globalThis, "clearTimeout");
+  try {
+    await button("host x").first().click();
+    await expect.poll(strip).toBe(1);
+    // Its Undo stands, so the open place counts it still.
+    expect(heard()).toBe("2");
+    const undo = set.mock.calls.findIndex(([, ms]) => ms === RECENT_UNDO_TOAST_MS);
+    const timer = set.mock.results[undo]?.value as ReturnType<typeof setTimeout> | undefined;
+    expect(timer).toBeDefined();
+    leaveDisplaysFor(WHOSE);
+    await place.close();
+    await expect.poll(heard).toBe("1");
+    expect(cleared.mock.calls.map(([id]) => id)).toContain(timer);
+  } finally {
+    set.mockRestore();
+    cleared.mockRestore();
+  }
 });
 
 test("in a place's check a photo still read holds up no Save: the read ones are saved, and it stays a row", async () => {
