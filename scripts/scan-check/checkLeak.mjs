@@ -175,10 +175,15 @@ export function addedLines(diff, exempt = () => false) {
   const lines = [];
   let file = "";
   let at = 0;
+  // A file's name stands before its first hunk: after it, "+++ " is an added line that itself starts "++ ".
+  let named = false;
   for (const line of diff.split("\n")) {
-    if (line.startsWith("+++ ")) file = line.slice(6);
-    else if (line.startsWith("@@")) at = Number(/\+(\d+)/.exec(line)?.[1] ?? 1) - 1;
-    else if (line.startsWith("+")) {
+    if (line.startsWith("diff --git ")) named = false;
+    else if (!named && line.startsWith("+++ ")) file = line.slice(6);
+    else if (line.startsWith("@@")) {
+      named = true;
+      at = Number(/\+(\d+)/.exec(line)?.[1] ?? 1) - 1;
+    } else if (line.startsWith("+")) {
       at += 1;
       if (!exempt(file)) lines.push({ file, line: at, text: line.slice(1) });
     }

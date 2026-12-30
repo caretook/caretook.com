@@ -396,6 +396,24 @@ describe("the guard in a repo", () => {
       expect(places(cwd)).toEqual(["list.md:1", "other.md:2"]);
     });
 
+    it("refuses a new line after one of the parent's that a diff shows as a file's name", () => {
+      const cwd = conflicted();
+      // In a diff this line reads "+++ b/elsewhere.md".
+      stage(cwd, "list.md", "the branch's own\n");
+      git(cwd, "commit", "-q", "--no-verify", "-m", "docs: merge the trunk");
+      git(cwd, "checkout", "-q", "trunk");
+      stage(cwd, "list.md", "the trunk's again\n");
+      stage(cwd, "plus.md", "++ b/elsewhere.md\n");
+      git(cwd, "commit", "-q", "--no-verify", "-m", "docs: a line of pluses");
+      git(cwd, "checkout", "-q", "prd/made-up");
+      stage(cwd, "list.md", "the branch's again\n");
+      git(cwd, "commit", "-q", "--no-verify", "-m", "docs: the branch again");
+      expect(() => git(cwd, "merge", "-q", "--no-ff", "trunk")).toThrow();
+      stage(cwd, "list.md", "both\n");
+      stage(cwd, "plus.md", "++ b/elsewhere.md\nZorvellin\n");
+      expect(places(cwd)).toEqual(["plus.md:2"]);
+    });
+
     it("refuses the same lines when no merge is under way", () => {
       const cwd = conflicted();
       git(cwd, "merge", "--abort");
