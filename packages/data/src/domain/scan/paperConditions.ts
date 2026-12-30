@@ -11,12 +11,10 @@ import { byBox } from "./paperTables";
 
 const NOT_THEIRS =
   /\b(?:no (?:sign|evidence|history|indication|acute|known)|without (?:any )?(?:evidence|signs?|indication)|negative for|denies|ruled?[- ]out|r\/o|vs|versus|possibl[ey]|probabl[ey]|suspect(?:ed|s)?|likely|presumed|maybe|may be|differential|family history|fam hx|fh|risk (?:of|for|factors?)|at risk|resolved|sin (?:signos?|evidencia|datos)|no se (?:encontr|observ)|descart\w*|posibles?|probables?|sospecha|presunt[oa]|antecedentes? (?:familiar(?:es)?|de famili)|riesgo|resuelt[oa]s?|aftercare|encounter for|screening|status post|s\/p)\b/iu;
-/**
- * "No diabetes", "Chest: no pneumonia", "Muñeca - sin fractura": the paper says it isn't there, at its start or after
- * a label. How a condition goes ("Type 2 diabetes - no complications") denies none.
- */
-const DENIED =
-  /^(?:no|not|sin)\s|(?::|\s[-–—])\s*(?:no|sin)\s(?!(?:new |further |other |recent |current |nuev[oa]s? )?(?:changes?|exacerbations?|flares?|insulin|insulina|complications?|symptoms?|treatment|medications?|medicines?|follow|longer|cambios?|complicaci|s[ií]ntomas?|tratamiento|medicament))/iu;
+/** "No diabetes", "Sin fractura": the paper says it isn't there. */
+const DENIED = /^(?:no|not|sin)\s/iu;
+/** "Left wrist - no fracture" says so too, but "Diabetes - no retinopathy" doesn't: which it is waits for a look. */
+const DENIES_AFTER = /(?::|\s[-–—])\s*(?:no|sin)\s/iu;
 /** What a condition is called by, though it looks like a code: a vitamin, a virus, a bone, a test, a gene, a stage. */
 const NAMED = "(?!A1C|B12|B19|B27|G3[AB]|T1[0-2])";
 const BARE = "[A-TV-Z]\\d[\\dAB]";
@@ -91,7 +89,7 @@ export function paperConditions(parts: readonly PaperPart[]): ScanRow<PaperFindF
       {
         reading: { values: { part: "condition", name }, unsure: [] },
         source: line,
-        ...((empty || unsure) && { doubt: "unsure" as const }),
+        ...((empty || unsure || DENIES_AFTER.test(own)) && { doubt: "unsure" as const }),
       },
     ];
   });

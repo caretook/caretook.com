@@ -101,7 +101,7 @@ const TO_BOOK =
 const CALLS = /^(?:please )?(?:call|llame)\b/iu;
 /** A call to make on a day, to book: that day is no visit's. */
 const CALL_TO_BOOK =
-  /^(?:please )?(?:call|phone|llame)\b.*\b(?:to (?:schedule|book|(?:make|set up) (?:an?|your|the) (?:[\p{L}-]+ ){0,2}(?:appointment|visit))|para (?:pedir|hacer|programar))\b/iu;
+  /^(?:please )?(?:call|phone|llame)\b.*\b(?:to (?:schedule|book|make(?! (?:an? |any |some )?changes?\b)|set up)|para (?:pedir|hacer|programar))\b/iu;
 /** More of what is to be booked, after it: how to, and who calls whom. */
 const GOES_WITH =
   /^(?:(?:please )?(?:call|phone|llame)\b|(?:they|the [\p{L} ]{2,30}) will\b|if you have not\b|le llamar[aá]n)/iu;
@@ -248,8 +248,8 @@ function nextRows(parts: readonly PaperPart[], stay: PaperStay, foreign: PaperDa
     /** Whether what the lines go on from stood behind an empty box: what goes with it is as little said. */
     let empty: Item["empty"] = false;
     for (const { text, place, box } of printedOf(part)) {
-      // A box of its own starts anew: it goes on from nothing.
-      if (box !== null) [last, over, empty] = [null, null, !box];
+      // An empty box starts anew, but for a name with none over its day, and so does a ticked one after it.
+      if (box === false || (box && empty)) [last, over, empty] = [null, empty ? null : over, !box];
       for (const sentence of sentencesOf(text)) {
         const { moments, rest } = momentsAndRest(sentence, how);
         const [moment] = moments.filter(({ day }) => day);

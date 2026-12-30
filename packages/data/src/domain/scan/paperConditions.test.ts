@@ -81,24 +81,23 @@ describe("a paper's conditions", () => {
     ]);
   });
 
-  it("are none the paper denies after a label, but one whose course it tells", () => {
-    expect(
-      read(
-        "Chest: no pneumonia",
-        "Chest X-ray (two views): no pneumonia",
-        "Computed tomography of the head and neck: no bleeding",
-        "Left wrist - no fracture",
-        "Tórax (dos vistas): sin neumonía",
-        "Type 2 diabetes - no complications",
-        "Hypertension, no change",
-        "High cholesterol; no diabetes",
-        "Asthma - no recent exacerbations",
-      ),
-    ).toEqual([
-      "Type 2 diabetes - no complications",
-      "Hypertension, no change",
+  it("wait for a look where something is denied after a label or a name, for either may be meant", () => {
+    const seen = rows(
+      "Chest: no pneumonia",
+      "Chest X-ray (two views): no pneumonia",
+      "Left wrist - no fracture",
+      "Diabetes - no retinopathy",
+      "Asthma - no exacerbations",
       "High cholesterol; no diabetes",
-      "Asthma - no recent exacerbations",
+      "Gout",
+    ).map(({ reading, doubt }) => [reading.values.name, doubt ?? "sure"]);
+    expect(seen).toEqual([
+      ["Chest X-ray (two views): no pneumonia", "unsure"],
+      ["Left wrist - no fracture", "unsure"],
+      ["Diabetes - no retinopathy", "unsure"],
+      ["Asthma - no exacerbations", "unsure"],
+      ["High cholesterol; no diabetes", "sure"],
+      ["Gout", "sure"],
     ]);
   });
 

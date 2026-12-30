@@ -134,6 +134,13 @@ describe("what a paper leaves unticked", () => {
       when: "2027-01-06T14:00",
       doubt: "unsure",
     });
+    // A name with no box over a ticked day is that visit's, as with no box at all.
+    expect(next("Dr. Ada Sample", "☑ 01/05/2027 at 10:30 AM")).toEqual([
+      expect.objectContaining({ name: "Dr. Ada Sample", who: "Dr. Ada Sample", when: "2027-01-05T10:30" }),
+    ]);
+    expect(next("☑ See Cardiology in 2 weeks.", "☑ Call 555-0100 to schedule.")).toEqual([
+      { part: "todo", name: "See Cardiology in 2 weeks. Call 555-0100 to schedule." },
+    ]);
     // Ticked itself, it is its own.
     expect(next("☐ See Cardiology in 2 weeks", "☑ Call Dr. Ada Sample to schedule")).toEqual([
       { part: "todo", name: "Call Dr. Ada Sample to schedule" },
@@ -170,7 +177,7 @@ describe("what a paper says to book", () => {
     expect(next("Call 555-0100 to make changes to your appointment on 01/05/2027")).toEqual([
       expect.objectContaining({ part: "visit", when: "2027-01-05" }),
     ]);
-    for (const what of ["make an appointment", "set up a follow-up visit", "make your next appointment"]) {
+    for (const what of ["make an appointment", "make appointments", "set up follow-up"]) {
       const call = `Call the clinic on 01/05/2027 to ${what}`;
       expect(next(call)).toEqual([{ part: "todo", name: call }]);
     }
