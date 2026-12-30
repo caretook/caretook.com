@@ -322,8 +322,20 @@ describe("read tools", { timeout: 60_000 }, () => {
       ingredients: { per: "2 gummies", lines: [{ name: "vitamin A" }, { name: "zinc" }] },
     });
     await addMedication(w.caretaker.ctx, w.group.id, { name: "Lisinopril" });
+    // Two amounts whose ingredients nobody named are still two lines.
+    await addMedication(w.caretaker.ctx, w.group.id, {
+      name: "Combo",
+      ingredients: { lines: [{ strength: "5 mg" }, { strength: "325 mg" }] },
+    });
     const out = await callTool(handlerAt(), await w.connect(w.viewer), "list_medications");
     expect(out.structuredContent.medications).toMatchObject([
+      {
+        name: "Combo",
+        ingredients: [
+          { name: null, strength: "5 mg" },
+          { name: null, strength: "325 mg" },
+        ],
+      },
       {
         name: "Daily Gummy",
         amountsPer: "2 gummies",

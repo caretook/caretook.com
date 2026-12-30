@@ -817,10 +817,14 @@ const changedUnsaid = (a: ChangeSource, b: ChangeSource) =>
   trackedValue(a, "strength") === trackedValue(b, "strength") &&
   !isSameIngredients(a.ingredients, b.ingredients);
 
+/** Whether a save left a field as it was: the strength by what is in it, whose text also turns with the lines' order and the name. */
+
 const sameField = (field: MedicationTrackedField, a: ChangeSource, b: ChangeSource) =>
   field === "schedule"
     ? sameSchedule(a.schedule, b.schedule)
-    : trackedValue(a, field) === trackedValue(b, field) && !(field === "strength" && changedUnsaid(a, b));
+    : field === "strength"
+      ? isSameIngredients(a.ingredients, b.ingredients)
+      : trackedValue(a, field) === trackedValue(b, field);
 
 const summaryOf = (source: ChangeSource, fields: readonly MedicationTrackedField[]): MedicationSummary =>
   Object.fromEntries(fields.map((field) => [field, trackedValue(source, field)]));

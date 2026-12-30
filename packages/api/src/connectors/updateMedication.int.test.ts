@@ -270,6 +270,10 @@ describe("update_medication", () => {
     const fixed = await update({ ingredients: [zinc, iron("18 mg")] });
     expect(fixed.ingredients).toEqual({ per: "2 tablets", lines: [zinc, iron("18 mg")] });
     expect(fixed.said).toMatch(/Iron 81 mg.*→.*Iron 18 mg/);
+    const { entries } = (await callTool(handler, token, "list_timeline", { kinds: ["medicationChange"] }))
+      .structuredContent as { entries: { details: Record<string, Record<string, string>> }[] };
+    const correction = entries.find(({ details }) => details.after?.strength?.includes("Iron 18 mg"));
+    expect(correction?.details.before?.strength).toContain("Iron 81 mg");
     const per = await update({ amountsPer: "1 tablet" });
     expect(per.ingredients).toEqual({ per: "1 tablet", lines: [zinc, iron("18 mg")] });
     expect(per.said).toContain("11 mg/1 tablet");

@@ -159,12 +159,13 @@ export function EventLinkPicker({
         day,
         time: entry.allDay ? kinds("row.allDay") : formatTime(entry.occurredAt, language),
       });
+      const { Icon } = KIND_META[entry.kind];
       return {
         id: entry.id,
         label: entryChoiceLabel(entry, units, words, firstSyncDone),
         description: inIt ? `${inIt} · ${when}` : when,
-        wraps: !!inIt,
-        icon: KIND_META[entry.kind].Icon,
+        // As a mark, the line that tells two of one name apart wraps rather than being cut.
+        ...(inIt ? { mark: <Icon className="text-muted size-4 shrink-0" /> } : { icon: Icon }),
       };
     });
   }, [rows, medicationOf, firstSyncDone, units, words, language, sections, kinds]);

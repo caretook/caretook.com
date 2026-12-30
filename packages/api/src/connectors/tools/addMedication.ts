@@ -19,6 +19,7 @@ import {
   stoppedText,
   strengthKey,
   strengthsTogether,
+  withStrength,
 } from "@caretook/data";
 import { z } from "zod";
 import { linkTo, medicationPath } from "../links";
@@ -108,7 +109,7 @@ const textKey = (value: string | null | undefined) =>
 export const addMedication = defineTool({
   name: "add_medication",
   title: "Add a medication",
-  description: `Add a medication to the care recipient's medication list: current by default, or a past one (status completed or discontinued, with stoppedOn when known and, for discontinued, stopReason; its schedule is the one it had). type and schedule are required, never guessed: ask the member when the type isn't clear. A schedule is ${UNKNOWN_SCHEDULE_TEXT} Otherwise it's as needed (with an optional most in 24 hours and least hours between doses); scheduled, each slot either one of the group's med times by name (as todays_doses and dose_schedule name them) or a time of its own (HH:MM), where a med time may be at a clock time, every few hours or as needed, and one every few hours or as needed must be the only slot; or every few hours (interval: every 1 to 24 hours, counted from the due time or from when given, with when the next dose is due, now by default). prescriberId and pharmacyId are ids from list_providers. A current one already on the list with the same name and strength, or the same ingredients, isn't added twice. One with several ingredients takes ingredients, every line of its label with its own strength, in place of strength; never guess a strength. Ask the member before calling.`,
+  description: `Add a medication to the care recipient's medication list: current by default, or a past one (status completed or discontinued, with stoppedOn when known and, for discontinued, stopReason; its schedule is the one it had). type and schedule are required, never guessed: ask the member when the type isn't clear. A schedule is ${UNKNOWN_SCHEDULE_TEXT} Otherwise it's as needed (with an optional most in 24 hours and least hours between doses); scheduled, each slot either one of the group's med times by name (as todays_doses and dose_schedule name them) or a time of its own (HH:MM), where a med time may be at a clock time, every few hours or as needed, and one every few hours or as needed must be the only slot; or every few hours (interval: every 1 to 24 hours, counted from the due time or from when given, with when the next dose is due, now by default). prescriberId and pharmacyId are ids from list_providers. A current one already on the list with the same name and strength, or the same ingredients, isn't added twice. One with several ingredients takes ingredients, every line of its label with its own strength, in place of strength; never guess a strength. Read list_medications first. Ask the member before calling.`,
   scope: "readWrite",
   input,
   annotations: WRITE_ANNOTATIONS,
@@ -123,7 +124,7 @@ export const addMedication = defineTool({
     const given = toStoredIngredients(args);
     if (isError(given)) return given;
     /** What is in it as it would be stored, whichever field said it. */
-    const ingredients = given ?? (args.strength ? { lines: [{ strength: args.strength }] } : null);
+    const ingredients = given ?? withStrength(null, args.strength);
     // One that names its ingredients is told by them all; else by its strength, as it always was.
     const said = strengthKey(strengthsTogether({ name: args.name, ingredients }, { basis: true }));
     const isSame = (m: { name: string; ingredients: MedicationIngredients | null }) =>

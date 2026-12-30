@@ -75,12 +75,13 @@ export const listMedications = defineTool({
         name: m.name,
         strength: medicationStrength(m, { full: true }),
         amountsPer: m.ingredients?.per ?? null,
-        ingredients: hasNamedLines(m.ingredients)
-          ? m.ingredients!.lines.map(({ name, strength }) => ({
-              name: name ?? null,
-              strength: strength ?? null,
-            }))
-          : [],
+        ingredients:
+          hasNamedLines(m.ingredients) || (m.ingredients?.lines.length ?? 0) > 1
+            ? m.ingredients!.lines.map(({ name, strength }) => ({
+                name: name ?? null,
+                strength: strength ?? null,
+              }))
+            : [],
         form: m.form,
         type: m.type ?? null,
         dose: m.dose,

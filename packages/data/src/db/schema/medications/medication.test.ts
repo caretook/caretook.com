@@ -1,4 +1,5 @@
 import type { MedicationContent, MedicationSchedule } from "./medication";
+import type { MedicationIngredients } from "./medicationIngredients";
 
 import { describe, expect, it } from "vitest";
 import {
@@ -605,6 +606,13 @@ describe("medicationChange", () => {
       after: { strength: "Vitamin A" },
     });
     expect(medicationChange(named("vitamin A", "zinc"), named("Zinc", "Vitamin A"))).toBeNull();
+    // Nor where the strength's text lists them, and so reads in another order.
+    const lines = [
+      { name: "zinc", strength: "11 mg" },
+      { name: "iron", strength: "18 mg" },
+    ];
+    const multi = (ingredients: MedicationIngredients) => parsed({ name: "Daily Multi", ingredients });
+    expect(medicationChange(multi({ lines }), multi({ lines: [...lines].reverse() }))).toBeNull();
   });
 
   it("records a field that was cleared or first set, and each tracked field", () => {

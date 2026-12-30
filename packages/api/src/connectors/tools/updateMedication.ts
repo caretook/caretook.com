@@ -187,19 +187,16 @@ export const updateMedication = defineTool({
     if (!existing || existing.groupId !== ctx.groupId)
       return newError({ code: "medicationService:notFound" });
 
-    // The whole value, so the save takes the lines as they are given.
-    const ingredients = toStoredIngredients(args, existing.ingredients);
-    if (isError(ingredients)) return ingredients;
-    if (ingredients !== undefined) {
-      patch.ingredients = ingredients;
-      delete patch.strength;
-    }
-
     const stored = medicationContentZSchema.safeParse(medicationContentOf(existing));
     const before = stored.success ? stored.data : medicationContentOf(existing);
 
     const updated = await medicationService.update(asMember(ctx), existing.id, patch, {
       via: ctx.clientName,
+      // Made from the ones there as it saves: the answer says what it changed, not what someone else did meanwhile.
+      ingredientsOf: (current) => {
+        before.ingredients = current;
+        return toStoredIngredients(args, current);
+      },
     });
     if (isError(updated)) return updated;
     if (!updated) return newError({ code: "medicationService:notFound" });
