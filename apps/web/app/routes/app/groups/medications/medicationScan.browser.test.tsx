@@ -1536,13 +1536,20 @@ describe("a whole list", () => {
     await expect.poll(() => changesOf(updateRows()[0])).toEqual(["strength"]);
     await userEvent.click(page.getByRole("button", { name: "Add as a new one" }));
     await expect.poll(() => lineOf("Lisinopril")?.getAttribute("data-scan-row")).toBe("ticked");
-    // Back: it stands as an update again, unticked, for its lines are only now in view. Then a second medicine.
+    // Its directions are still to be said right, so it stands on the card. Back: it is asked again as an update, unticked, for its lines are only now in view. Then a second medicine.
+    const change = async () =>
+      userEvent.click(
+        page.elementLocator(
+          await found(() => lineOf("Lisinopril")?.querySelector<HTMLElement>("[data-scan-reopen]")),
+        ),
+      );
     await userEvent.click(page.getByRole("button", { name: "Update the one you have" }));
     await expect
       .poll(() => document.querySelector("[data-scan-act=change]")?.textContent)
       .toContain("Lisinopril");
     await yesTo("Lisinopril");
     await expect.element(page.getByRole("button", { name: "Add 1, update 1" })).toBeVisible();
+    await change();
     await userEvent.click(page.getByRole("button", { name: "Add as a new one" }));
     await userEvent.click(page.getByRole("button", { name: /^Add 2 / }));
     await expect

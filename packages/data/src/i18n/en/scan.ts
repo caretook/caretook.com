@@ -313,6 +313,8 @@ export const scan = defineNamespace("scan", {
     addYes: "Yes, add it",
     unsureRow: "Not read clearly. Check it against the piece below.",
     leftOut: "Left out",
+    willUpdate: "Will update",
+    willAdd: "Will add as a new one",
     clearly_one: "{{count}} read clearly",
     clearly_other: "{{count}} read clearly",
     // The last section of a page's check, closed: lines seen that ask nothing, each added with a tap.

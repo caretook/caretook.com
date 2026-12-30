@@ -12,12 +12,12 @@
 
 1. **Read clearly:** open, a line each (`ReviewCompact.short`; at 320 px a long name puts its range under it), never folded; a paper's under their kinds' headings (`groups.whole`). Rows that only wait for a day stand here too and show their tick, but none is saved before the person says the day (`forDay`); one ticked off stays off. What one tap says of every sure row (a list's directions) stands right under them, outside the count.
 2. **To check:** one card (`CheckCard`), the thing it is at of how many over it. The order is fixed as the check opens (`things`): the page's day, days in doubt, dates that read two ways, the question over a list, what is asked over rows, then row by row, a paper's by kind. The lines over a list that ask nothing stand over the card. A row stays on the card to its last question. One with no question for it is asked as a whole: "Add this?", "Update this?", "Stop this?" (`ReviewWords.acting`), its yes the tick, first in one group of answers under the printed line: then "Add as a new one", "Leave out". "Fix it" is no answer: a word at the right under that line (`FixTap`). A day typed there waits for "Use this".
-3. **Checked:** what was answered or left out, the newest on top, one flat list. No "?" and no amber there, answered or left out (`Settled`): the words stay, muted. "Change", at the right of the row's last line or its badge's, asks again right there, with the marks back.
+3. **Checked:** what was answered or left out, the newest on top, one flat list. No "?" and no amber there, answered or left out (`Settled`): the words stay, muted. Every row is short: its name, the rest in a line, the answer in words (`CheckedItem`). "Change", at the right, is the one way back: it asks again right there, with the marks and every answer.
 4. **Other lines, left out:** closed and unticked: past results, a test the page says twice, and lines that may be no result (`doubt: "missed"`). They ask nothing and never hold Save; a tap adds one. Open only where the page has nothing else.
 
 A row whose tick stops or changes what the group has, one its page holds, and one the group has but the page says otherwise (`seen`; a list's at another strength, with nothing to say which of the group's it is) are to check, never other lines. An empty section isn't there.
 
-**The next card takes the last one's place:** the focus goes to its question, never to an answer, and for a moment it takes no tap, so a double tap answers one thing. It scrolls only to bring its first answer clear of the foot, the question still in view.
+**The next card takes the last one's place:** the focus goes to its question, never to an answer, and for a moment it takes no tap, so a double tap answers one thing. It scrolls only to bring its answers clear, the question still in view.
 
 **The top is short:** what was found, then its day and count, each said once. **"Read as" is the last line of the scroll** (`ReadAsLine`), a quiet "Not a lab report?".
 
@@ -29,7 +29,7 @@ A row whose tick stops or changes what the group has, one its page holds, and on
 
 `ScanReview`'s `rowQuestions`. A row in doubt asks one question at a time (`rowAsks`).
 
-- **"Change" stands on every answered line,** here, on a label's check and in a device's card: a tap opens the row at the value answered, and asks a row left out again. Directions said right one by one have it too. A row nobody asked about says nothing.
+- **"Change" stands on every answered line,** here, on a label's check and in a device's card: a tap opens the row at the value answered, and asks a row left out again. A row nobody asked about says nothing.
 - **As read settles it** (`settleRow`, which keeps what the reader understood of a number); anything else is an edit. A value `rules.holds` names is never settled as read: it is asked again.
 - **The last answer ticks the row.** Unanswered, it is left out on Save; the toast says how many.
 - **No way round a question:** "Add as a new one", and the tick of a row the group has or the page says twice, go to a value still in doubt first (`toDoubt`). Words left in "Other" are its answer on Save, which waits where the row still isn't ticked (`takeOthers`).

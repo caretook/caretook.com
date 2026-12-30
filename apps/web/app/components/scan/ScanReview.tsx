@@ -750,8 +750,6 @@ export function ScanReview<Key extends string>({
   const [waved, setWaved] = useState<Waved | null>(() => (kept ? wavedIn(found, kept) : null));
   /** The page's day as picked: the one it opened with, until another is finished. */
   const [picked, setPicked] = useState(day?.value ?? "");
-  /** The offered day once tapped: the field shows it from then on. */
-  const [offered, setOffered] = useState(false);
   /** The day in hand when the offer was tapped: taking the offer back gives it back. */
   const [before, setBefore] = useState("");
   /** How often the offer was tapped or taken back: the field is shown anew each time, never while typed in. */
@@ -1582,6 +1580,21 @@ export function ScanReview<Key extends string>({
       },
     };
   };
+  /**
+   * The same of a row in its short form under "Checked", which has no other way back: one that would change what the
+   * group has is asked again with every answer, any other opens.
+   */
+  const changeShort = (row: ReviewRow<Key>) => {
+    if (row.ticked && rowUpdate({ ...row, as: undefined }, rows)?.changes.length) {
+      flushSync(close);
+      return setRows((now) => leaveRow(standUpdate(now, row.id), row.id, false));
+    }
+    // Said right and asked nothing else, it opens at what was said.
+    const said = !!apart && !!row.said && !row.left && answers[row.id] === undefined;
+    const asked = said ? undefined : changeOf(row);
+    if (asked) return asked.onPress();
+    openRow(row.id, said ? rules.apart! : focusOf(row));
+  };
   const dayRoot = useRef<HTMLDivElement>(null);
   const looked = useRef<Element | null>(null);
   /** The day typed on its card is the one: the card goes on. */
@@ -2000,8 +2013,16 @@ export function ScanReview<Key extends string>({
     {
       card = false,
       apartNow = true,
-      answers: cardAnswers,
-    }: { card?: boolean; apartNow?: boolean; answers?: ItemProps<Key>["answers"] } = {},
+      yes,
+      inChecked = false,
+    }: {
+      card?: boolean;
+      apartNow?: boolean;
+      /** Its card's answers stand on it, this one the yes (null: a question of its own is asked in its place). */
+      yes?: string | null;
+      /** It stands under "Checked". */
+      inChecked?: boolean;
+    } = {},
   ) => {
     const error =
       refused?.row === row.id ? refused.message : nudged === row.id ? t("review.pickDay") : undefined;
@@ -2034,7 +2055,6 @@ export function ScanReview<Key extends string>({
         />
       );
     }
-    const Item = compact ? CompactItem : ReviewItem;
     const firsts =
       over && wanted === row.id ? [over.key, rules.name].filter((key) => row.unsure.includes(key)) : [];
     const asksFirst = firsts.length > 0;
@@ -2114,11 +2134,17 @@ export function ScanReview<Key extends string>({
         disabled={saving}
       />
     ) : null;
+    // Something asked on it shows it whole.
+    const asksHere = !!doubt || (asksApart(row) && apartNow && !(sharesApart && !apartMarked(row)));
+    const short = inChecked && !compact && !one && !card && !asksHere;
+    const Item = compact ? CompactItem : short ? CheckedItem : ReviewItem;
     return (
       <Item
         key={row.id}
         card={card}
-        answers={cardAnswers}
+        yes={yes}
+        onYes={() => yesTo(row)}
+        onLeaveOut={() => leaveOut(row.id)}
         row={ticksWithDay(row) ? { ...row, ticked: true } : row}
         line={!look && !tag && !rowAsk}
         fields={fields}
@@ -2146,7 +2172,11 @@ export function ScanReview<Key extends string>({
         tag={tag}
         toLook={looks(row) || looksApart(row)}
         rowAsk={rowAsk}
-        change={changeOf(row)}
+        change={
+          short
+            ? { says: words.summary(row.values), onPress: () => changeShort(row) }
+            : changeOf(row)
+        }
         saving={saving}
         tickSays={card ? null : words.tickSays?.(row, rows)}
         asking={!!doubt || (asksApart(row) && apartNow) || !!shown}
@@ -2228,10 +2258,10 @@ export function ScanReview<Key extends string>({
     setRows((all) => seeing(tickRow(all, row.id, rules), [row.id]));
   };
   /** A row that asks, with the question it is at; answered or left out, a line like any other. */
-  const checkItem = (row: ReviewRow<Key>, tag = tagOf(row)) => {
+  const checkItem = (row: ReviewRow<Key>, tag = tagOf(row), inChecked = false) => {
     const [asked] = open?.id === row.id ? [] : rowAsks(row);
     // What it says of itself is what was answered: "Checked" is for a look among rows nobody asked about.
-    if (!asked) return item({ ...row, checked: undefined }, tag);
+    if (!asked) return item({ ...row, checked: undefined }, tag, false, { inChecked });
     const name = `${row.id}-${asked.key}`;
     const about = [words.summary(row.values), tag].filter(Boolean).join(" · ");
     // Asked about whole, it says what would be added, as its line does.
@@ -2292,6 +2322,8 @@ export function ScanReview<Key extends string>({
       </li>
     );
   };
+  /** The yes to a row on its card. */
+  const yesTo = (row: ReviewRow<Key>) => (canTick(row, rules) ? tickOf(row) : openRow(row.id, rules.name));
   /**
    * A row that is said yes or no to: what it is or would change, with no tick, then the yes that ticks it. A
    * question of its own stands in place of that yes.
@@ -2302,28 +2334,9 @@ export function ScanReview<Key extends string>({
     const apartNow = asksApart(row) && (!sharesApart || apartMarked(row)) && (row.ticked || only);
     const inline = (!!row.here && rowAsks(row).length > 0) || apartNow;
     const act = update?.changes.length ? "change" : (words.acting?.(row, rows) ?? "add");
-    const yes = !inline && (
-      <Button
-        variant="outlined"
-        className={ANSWER}
-        disabled={saving}
-        data-scan-yes=""
-        onClick={() => (canTick(row, rules) ? tickOf(row) : openRow(row.id, rules.name))}
-      >
-        {t(act === "stop" ? "review.stopYes" : act === "change" ? "review.updateYes" : "review.addYes")}
-      </Button>
-    );
-    const leave = (
-      <Button
-        variant="ghost"
-        className="min-h-12 px-2"
-        disabled={saving}
-        data-scan-leave-out=""
-        onClick={() => leaveOut(row.id)}
-      >
-        {t("review.leaveOut")}
-      </Button>
-    );
+    const yes = inline
+      ? null
+      : t(act === "stop" ? "review.stopYes" : act === "change" ? "review.updateYes" : "review.addYes");
     return (
       <div className={inline ? "space-y-2" : "bg-base-200 rounded-box space-y-2 p-3"} data-scan-act={act}>
         {!inline && (
@@ -2337,14 +2350,16 @@ export function ScanReview<Key extends string>({
           {item(row, tagOf(row), true, {
             card: true,
             apartNow: apartNow || sharesApart,
-            answers: compact ? undefined : { yes, leave },
+            yes: compact ? undefined : yes,
           })}
         </ul>
         {compact && (
-          <div className="flex flex-wrap gap-2">
-            {yes}
-            {leave}
-          </div>
+          <CardAnswers
+            yes={yes}
+            disabled={saving}
+            onYes={() => yesTo(row)}
+            onLeaveOut={() => leaveOut(row.id)}
+          />
         )}
       </div>
     );
@@ -2395,7 +2410,6 @@ export function ScanReview<Key extends string>({
                 // Pressed again, it takes the day back, as a chip does: its rows are as they opened.
                 setTurns((now) => now + 1);
                 if (picked === day.offer!.value) {
-                  setOffered(false);
                   const key = day.settles;
                   // The day typed or kept before the offer is the page's again; with none, none is.
                   if (before) pickDay(before);
@@ -2406,7 +2420,6 @@ export function ScanReview<Key extends string>({
                   return;
                 }
                 setBefore(picked);
-                setOffered(true);
                 setTyping(null);
                 pickDay(day.offer!.value);
               }}
@@ -2549,7 +2562,7 @@ export function ScanReview<Key extends string>({
           />
         </div>
         {!onCard && under.length > 0 && (
-          <ul className="divide-base-300 divide-y">{under.map((row) => checkItem(row))}</ul>
+          <ul className="divide-base-300 divide-y">{under.map((row) => checkItem(row, tagOf(row), true))}</ul>
         )}
       </section>
     );
@@ -2687,7 +2700,7 @@ export function ScanReview<Key extends string>({
         )}
         <ul className="divide-base-300 divide-y">
           {/* A row with a doubt of its own shows its printed line, as any to look at. */}
-          {here.map((row) => item(row, null, alone.includes(row)))}
+          {here.map((row) => item(row, null, alone.includes(row), { inChecked: !alone.includes(row) }))}
           {!waiting && (
             <TickAll
               rows={own}
@@ -2748,7 +2761,9 @@ export function ScanReview<Key extends string>({
         <>
           {listQuestion}
           {!listAsks && under.length > 0 && (
-            <ul className="divide-base-300 divide-y">{under.map((row) => item(row, tagOf(row)))}</ul>
+            <ul className="divide-base-300 divide-y">
+              {under.map((row) => item(row, tagOf(row), false, { inChecked: true }))}
+            </ul>
           )}
         </>
       );
@@ -2765,7 +2780,9 @@ export function ScanReview<Key extends string>({
       );
     return (
       <ul>
-        {!row.here && rowAsks(row).length ? checkItem(row) : item({ ...row, checked: undefined }, tagOf(row))}
+        {!row.here && rowAsks(row).length
+          ? checkItem(row)
+          : item({ ...row, checked: undefined }, tagOf(row), false, { inChecked: true })}
       </ul>
     );
   };
@@ -3291,7 +3308,9 @@ type ItemProps<Key extends string> = {
   /** It is on the card that asks about it: no tick of its own. */
   card?: boolean;
   /** Its card's answers in the full form: they stand with "Add as a new one", the yes first, "Leave out" last. */
-  answers?: { yes: ReactNode; leave: ReactNode };
+  yes?: string | null;
+  onYes?: () => void;
+  onLeaveOut?: () => void;
   /** The heading a row stands away from (its date), said on the row. */
   tag: string | null;
   /** That heading is the row's own value in doubt (its day): the mark stands on it, and says what to check. */
@@ -3432,9 +3451,11 @@ function ReviewItem<Key extends string>({
   one,
   error,
   card,
-  answers,
+  yes,
+  onYes,
+  onLeaveOut,
   tag,
-  tagDoubt: tagUnsure,
+  tagDoubt,
   look,
   toLook,
   aside,
@@ -3453,10 +3474,8 @@ function ReviewItem<Key extends string>({
   saving,
 }: ItemProps<Key>) {
   const t = useText(scanText);
-  const settled = useContext(Settled) && !card;
   const name = words.summary(row.values);
   const tickable = canTick(row, rules);
-  const tagDoubt = tagUnsure && !settled;
   /** A list's row that stands as an update of the entry the group has, until it is taken as a new one. */
   const standing = !one && !!listed?.changes.length && row.as !== "new";
   /** One with nothing new: it only says so, until it is taken as a new one. */
@@ -3482,7 +3501,7 @@ function ReviewItem<Key extends string>({
   const labelOf = (field: ReviewField<Key>) =>
     typeof field.label === "string" ? field.label : field.label(row.values);
   // Where it asks, what it asks about is what is in doubt: the rest is counted once, over the way to the form.
-  const doubted = (field: ReviewField<Key>) => !settled && !question && row.unsure.includes(field.key);
+  const doubted = (field: ReviewField<Key>) => !question && row.unsure.includes(field.key);
   // One record's name on no list, or not read: the nearest names stand under it.
   const picks = one ? words.picks?.(row) : null;
   const update = one?.update?.(row) ?? null;
@@ -3590,18 +3609,10 @@ function ReviewItem<Key extends string>({
     !!aside,
     words,
     tickSays,
-    settled,
+    false,
     t,
   );
-  const changeTap = change && (
-    <span className="ms-auto">
-      <ChangeTap {...change} disabled={saving} />
-    </span>
-  );
   const hasActs = !one && !!listed && !!onAs && (row.as !== "new" || listed.changes.length > 0);
-  /** With no badge to stand beside, "Change" stands at the right of its other acts, else of the last value. */
-  const byActs = !!changeTap && !badges.length && hasActs;
-  const byLast = !!changeTap && !badges.length && !one && !standing && !same && !byActs;
   /** What the group already has of it: under the name that heads the record, or over its values. */
   const known = update ? (
     <div className="space-y-1 text-sm" data-scan-refill={String(update.changes.length)}>
@@ -3657,8 +3668,8 @@ function ReviewItem<Key extends string>({
                 listed.note
               )}
             </p>
-            {heldRow && !settled && <DoubtMark words={t("review.checkRow")} data-scan-badge="check" />}
-            <ChangeLines changes={listed.changes} unsure={settled ? [] : row.unsure} />
+            {heldRow && <DoubtMark words={t("review.checkRow")} data-scan-badge="check" />}
+            <ChangeLines changes={listed.changes} unsure={row.unsure} />
             {standing &&
               listed.after?.map((line) => (
                 <p key={line} className="text-muted" data-scan-update-stays="">
@@ -3705,22 +3716,18 @@ function ReviewItem<Key extends string>({
             // show once it is opened ("Fix it") or taken as a new one.
             // A line offered as a row is its name and what it says until it is ticked: then its values open.
             (isMissed(row) && !row.ticked ? shown.filter((field) => field.key === rules.name) : shown).map(
-              (field, at, all) =>
-                byLast && at === all.length - 1 ? (
-                  <div key={field.key} className="flex flex-wrap items-end gap-x-2">
-                    <div className="min-w-0 grow">{line(field)}</div>
-                    {changeTap}
-                  </div>
-                ) : (
-                  line(field)
-                ),
+              line,
             )
           )}
         </div>
-        {(badges.length > 0 || (changeTap && !byLast && !byActs)) && (
+        {(badges.length > 0 || change) && (
           <div className="flex flex-wrap items-center gap-2">
             <Badges badges={badges} />
-            {!byLast && !byActs && changeTap}
+            {change && (
+              <span className="ms-auto">
+                <ChangeTap {...change} disabled={saving} />
+              </span>
+            )}
           </div>
         )}
         {tag && (
@@ -3747,13 +3754,12 @@ function ReviewItem<Key extends string>({
         )}
         {/* A different strength may be a second medicine taken as well: the row can be added instead, and
             turned back. One with nothing new, once taken as new, is only unticked again. */}
-        {(hasActs || answers) && (
-          <div className="flex flex-wrap items-center gap-2">
-            {answers?.yes}
+        {yes !== undefined && onYes && onLeaveOut ? (
+          <CardAnswers yes={yes} disabled={saving} onYes={onYes} onLeaveOut={onLeaveOut}>
             {hasActs && (
               <Button
-                {...(answers ? { variant: "outlined" as const } : { size: "sm" as const })}
-                className={answers ? ANSWER : "min-h-11"}
+                variant="outlined"
+                className={ANSWER}
                 disabled={saving}
                 data-scan-as={row.as === "new" ? "update" : "new"}
                 onClick={onAs}
@@ -3761,13 +3767,175 @@ function ReviewItem<Key extends string>({
                 {t(row.as === "new" ? "review.updateIt" : "review.addNew")}
               </Button>
             )}
-            {answers?.leave}
-            {byActs && changeTap}
+          </CardAnswers>
+        ) : (
+          hasActs && (
+            <Button
+              size="sm"
+              className="min-h-11"
+              data-scan-as={row.as === "new" ? "update" : "new"}
+              onClick={onAs}
+            >
+              {t(row.as === "new" ? "review.updateIt" : "review.addNew")}
+            </Button>
+          )
+        )}
+        <Message tone="error">{error ?? ""}</Message>
+      </div>
+    </li>
+  );
+}
+
+/**
+ * A row of the full form under "Checked": its name, the rest of it in a line (what an update changes, else its
+ * values), then the answer given and "Change", which asks it again with all its card has.
+ */
+function CheckedItem<Key extends string>({
+  row,
+  fields,
+  rules,
+  words,
+  error,
+  tag,
+  toLook,
+  aside,
+  onOpen,
+  onTick,
+  update,
+  note,
+  tickSays,
+  change,
+  saving,
+}: ItemProps<Key>) {
+  const t = useText(scanText);
+  const tickable = canTick(row, rules);
+  const named = fields.find((field) => field.key === rules.name);
+  const updates = !!update?.changes.length && row.as !== "new";
+  const same = !!update && !update.changes.length && row.as !== "new";
+  const rest = fields.filter(
+    (field) => field.key !== rules.name && row.values[field.key] && (field.shows?.(row.values) ?? true),
+  );
+  const badges = badgesOf(row, tickable, true, updates || same, !!aside, words, tickSays, true, t);
+  if (row.ticked && update?.changes.length)
+    badges.push({ id: "will", tone: "neutral", text: t(updates ? "review.willUpdate" : "review.willAdd") });
+  const says = same
+    ? update.note
+    : updates
+      ? update.changes.flatMap(({ brief, text }) => (brief ?? text) || []).join(" · ")
+      : rest.map((field) => saidIn(field, row.values)).join(" · ");
+  return (
+    <li
+      className="flex items-start gap-1 py-1"
+      data-scan-row={row.ticked ? "ticked" : "unticked"}
+      data-scan-form="checked"
+      data-scan-line={String(row.id)}
+      data-scan-look={toLook ? "" : undefined}
+    >
+      {same ? (
+        <span className="-ms-2.5 size-11 shrink-0" />
+      ) : (
+        <label className="-ms-2.5 grid size-11 shrink-0 place-items-center">
+          <input
+            type="checkbox"
+            className="checkbox"
+            aria-label={t(updates ? "review.tickUpdate" : "review.tick", {
+              name: words.summary(row.values) || t("review.unnamed"),
+            })}
+            checked={row.ticked}
+            disabled={!tickable}
+            onChange={onTick}
+          />
+        </label>
+      )}
+      <div className="min-w-0 grow">
+        {named && (
+          <button
+            type="button"
+            className={`${WORD} -ms-1.5 max-w-full`}
+            aria-label={
+              row.values[named.key]
+                ? t("review.editValue", {
+                    label: typeof named.label === "string" ? named.label : named.label(row.values),
+                    value: saidIn(named, row.values),
+                  })
+                : undefined
+            }
+            data-scan-value={row.values[named.key] ? named.key : undefined}
+            data-scan-add={row.values[named.key] ? undefined : named.key}
+            onClick={() => onOpen(named.key)}
+          >
+            {row.values[named.key] ? (
+              <span className="min-w-0 font-medium wrap-break-word">{saidIn(named, row.values)}</span>
+            ) : (
+              <AddMark text={typeof named.label === "string" ? named.label : named.label(row.values)} />
+            )}
+          </button>
+        )}
+        <div className="-mt-2 flex flex-wrap items-center gap-x-2 gap-y-1">
+          {(tag || says) && (
+            <p
+              className="text-muted text-sm whitespace-pre-line wrap-anywhere"
+              data-scan-rest=""
+              data-scan-update={updates ? String(update.changes.length) : undefined}
+            >
+              {tag && <span data-scan-tag="">{says ? `${tag} · ` : tag}</span>}
+              {says}
+            </p>
+          )}
+          <Badges badges={badges} />
+          {change && (
+            <span className="ms-auto">
+              <ChangeTap {...change} disabled={saving} />
+            </span>
+          )}
+        </div>
+        <Message tone="warning" data-scan-warning="">
+          {words.warn?.(row.values)}
+        </Message>
+        {note && (
+          <div className="pb-1 text-sm" data-scan-note="">
+            {note}
           </div>
         )}
         <Message tone="error">{error ?? ""}</Message>
       </div>
     </li>
+  );
+}
+
+/** A card's answers about a whole row, in one group: the yes, what else it can be (`children`), "Leave out". */
+function CardAnswers({
+  yes,
+  disabled,
+  onYes,
+  onLeaveOut,
+  children,
+}: {
+  yes: string | null;
+  disabled?: boolean;
+  onYes: () => void;
+  onLeaveOut: () => void;
+  children?: ReactNode;
+}) {
+  const t = useText(scanText);
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      {yes !== null && (
+        <Button variant="outlined" className={ANSWER} disabled={disabled} data-scan-yes="" onClick={onYes}>
+          {yes}
+        </Button>
+      )}
+      {children}
+      <Button
+        variant="ghost"
+        className="min-h-12 px-2"
+        disabled={disabled}
+        data-scan-leave-out=""
+        onClick={onLeaveOut}
+      >
+        {t("review.leaveOut")}
+      </Button>
+    </div>
   );
 }
 

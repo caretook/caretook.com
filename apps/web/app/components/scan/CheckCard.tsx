@@ -8,16 +8,18 @@ const GUARD = 350;
 const EDGE = 8;
 
 /**
- * A card taller than the room it opens in: its first answer is brought clear of the foot, as far as its question
- * stays in view. Nothing scrolls where the answer is in view already.
+ * A card that opens partly under the foot: its answers are brought clear of it, as far as its question stays in view.
+ * Nothing scrolls where they are in view already.
  */
-const clearAnswer = (card: HTMLElement) => {
+const clearAnswers = (card: HTMLElement) => {
   const scroller = card.closest<HTMLElement>("[data-scan-scroll]");
-  const answer = card.querySelector<HTMLElement>("[data-scan-yes], [data-scan-answer]");
+  const answer = [
+    ...card.querySelectorAll("[data-scan-yes], [data-scan-answer], [data-scan-other], [data-scan-leave-out]"),
+  ].at(-1);
   if (!scroller || !answer) return;
   const room = scroller.getBoundingClientRect();
   const hidden = answer.getBoundingClientRect().bottom + EDGE - room.bottom;
-  const above = (card.querySelector("h3") ?? card).getBoundingClientRect().top - EDGE - room.top;
+  const above = card.getBoundingClientRect().top - room.top;
   if (hidden > 0 && above > 0) scroller.scrollTop += Math.min(hidden, above);
 };
 
@@ -42,7 +44,7 @@ export function CheckCard({ first, children }: { first: boolean; children: React
         asks.focus({ preventScroll: true });
       }
     }
-    if (own) clearAnswer(own);
+    if (own) clearAnswers(own);
     const over = setTimeout(() => setGuarded(false), GUARD);
     return () => clearTimeout(over);
   }, [moves]);

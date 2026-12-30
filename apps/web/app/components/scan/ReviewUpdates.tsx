@@ -17,6 +17,8 @@ export type ReviewChange<Key extends string> = {
   label: string;
   text: string;
   heard: string;
+  /** `text` in fewer words, for a row in a line; empty: another change says it. */
+  brief?: string;
 };
 
 /** The changes, a line each: what it is called, then old → new, with the mark of doubt where its value has one. */

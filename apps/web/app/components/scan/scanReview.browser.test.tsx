@@ -228,16 +228,15 @@ describe("the review of a scanned page", () => {
   test("a row left out with its doubt is unmarked under Checked, and has its mark back once it is added", async () => {
     await open(undefined, [
       row("Alpha", "small"),
-      row("Golf", "small", { doubt: "unsure", unsure: ["size"] }),
+      {
+        ...row("Golf", "small", { doubt: "unsure" }),
+        reading: { values: { name: "Golf", size: "small" }, unsure: ["size"] },
+      },
     ]);
     await tap("[data-scan-now] [data-scan-leave-out]");
     const left = () => document.querySelector("[data-scan-answered-thing]");
     await expect.poll(() => left()?.querySelector("[data-scan-badge=left]")).not.toBeNull();
     expect(left()?.querySelector("[data-doubt-mark]")).toBeNull();
-    // A screen reader is told of no doubt either.
-    expect(left()?.querySelector("[data-scan-value=size]")?.getAttribute("aria-label")).toBe(
-      "Edit Size, small",
-    );
     await tap("[data-scan-answered-thing] [data-scan-reopen]");
     await expect.poll(() => left()?.querySelector("[data-scan-badge=left]")).toBeNull();
     expect(left()?.querySelector("[data-doubt-mark]")).not.toBeNull();
@@ -948,7 +947,7 @@ describe("a row that would update an entry the group has", () => {
     await yes();
     await expect.element(tick()).toBeChecked();
     // Fixed after the tick, and Save pressed with the box still open.
-    await userEvent.click(page.getByRole("button", { name: "Fix it" }));
+    await userEvent.click(page.getByRole("button", { name: "Edit Name, Golf" }));
     await page.getByRole("textbox", { name: "Size" }).fill("huge");
     await userEvent.click(page.elementLocator(await found(saveButton)));
     await expect.poll(() => asks()?.textContent ?? "").toContain("small → huge");
@@ -963,10 +962,26 @@ describe("a row that would update an entry the group has", () => {
     ]);
   });
 
+  test("Change on a row said to update asks it again with every answer, and another answer stands", async () => {
+    const save = await openUpdates([row("Golf", "large"), row("Hotel", "small")]);
+    await yes();
+    await expect.element(tick()).toBeChecked();
+    await tap("[data-scan-answered-thing] [data-scan-reopen]");
+    await expect.poll(() => asks()?.textContent ?? "").toContain("small → large");
+    expect(toCheck()).toBe(1);
+    await tap("[data-scan-act=change] [data-scan-as=new]");
+    await expect.element(page.getByRole("checkbox", { name: "Add Golf, large" })).toBeChecked();
+    // And back: what was taken as a new one is asked again too.
+    await tap("[data-scan-answered-thing] [data-scan-reopen]");
+    await yes();
+    await userEvent.click(page.elementLocator(await found(saveButton)));
+    await expect.poll(() => save.mock.calls[0]?.[0].map((one) => one.as)).toEqual(["update", undefined]);
+  });
+
   test("a value fixed and closed with Done after the tick takes the tick off too", async () => {
     await openUpdates([row("Golf", "large"), row("Hotel", "small")]);
     await yes();
-    await userEvent.click(page.getByRole("button", { name: "Fix it" }));
+    await userEvent.click(page.getByRole("button", { name: "Edit Name, Golf" }));
     await page.getByRole("textbox", { name: "Size" }).fill("huge");
     await userEvent.click(
       page.elementLocator(await found(() => document.querySelector<HTMLElement>("[data-scan-done]"))),

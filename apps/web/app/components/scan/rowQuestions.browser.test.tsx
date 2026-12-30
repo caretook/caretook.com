@@ -280,7 +280,6 @@ test("an update's answered value, and directions said right, can be changed too"
   await userEvent.click(page.elementLocator(await found(() => change(1))));
   await expect.element(page.getByRole("textbox", { name: "Size" })).toHaveFocus();
   await press("[data-scan-done]");
-  const said = await found(() => document.querySelector<HTMLElement>("[data-scan-said-right] button"));
-  await userEvent.click(page.elementLocator(said));
+  await userEvent.click(page.elementLocator(await found(() => change(0))));
   await expect.element(page.getByRole("textbox", { name: "Color" })).toHaveFocus();
 });

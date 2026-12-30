@@ -283,6 +283,8 @@ export default {
       addYes: "Sí, agregar",
       unsureRow: "No se leyó con claridad. Compáralo con el recorte de abajo.",
       leftOut: "Omitido",
+      willUpdate: "Se actualizará",
+      willAdd: "Se agregará como uno nuevo",
       clearly_one: "{{count}} se leyó bien",
       clearly_many: "{{count}} se leyeron bien",
       clearly_other: "{{count}} se leyeron bien",
