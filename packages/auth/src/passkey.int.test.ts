@@ -4,6 +4,7 @@ import { and, eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
   accountSchema,
+  databaseEnvironmentSchema,
   getDb,
   notificationOutboxSchema,
   passkeySchema,
@@ -11,7 +12,7 @@ import {
   userSchema,
 } from "@caretook/data";
 import { emails } from "@caretook/data/i18n";
-import { setBackgroundRunner, sharedMemorySender } from "@caretook/notifications";
+import { removeStaffPasskeys, setBackgroundRunner, sharedMemorySender } from "@caretook/notifications";
 import { createUser } from "../../data/test/fixtures";
 import { getAuth, getAuthUser } from ".";
 
@@ -500,6 +501,46 @@ describe("the password of an account with a passkey", () => {
     expect((await answer(owner.email, PASSWORD)).status).toBe(401);
     expect((await owner.device.post("/passkey/delete-passkey", { id: second?.id })).status).toBe(200);
     expect((await answer(owner.email, PASSWORD)).status).toBe(200);
+  });
+
+  it("works again, as the emailed code does, once staff take a lost one off, and its owner is told", async () => {
+    const { owner, other } = await pair();
+    await getDb().update(userSchema).set({ role: "admin" }).where(eq(userSchema.id, owner.id));
+    const res = await removeStaffPasskeys({ email: owner.email, reason: "Lost phone" });
+    expect(res).toMatchObject({ passkeys: 1, mailed: true });
+    expect(await owner.device.session()).toBeNull();
+    expect(await other.device.session()).not.toBeNull();
+
+    const rows = await getDb()
+      .select({ subject: notificationOutboxSchema.subject })
+      .from(notificationOutboxSchema)
+      .where(eq(notificationOutboxSchema.recipient, owner.email));
+    const told = emails.text.passkeyChanged.staffRemoved.subject;
+    expect(rows.filter(({ subject }) => subject === told)).toHaveLength(1);
+
+    const byCode = new Device();
+    await byCode.post("/sign-in/magic-link", { email: owner.email });
+    await settle();
+    const mail = sharedMemorySender()
+      .sent.filter((m) => m.to === owner.email && m.name === "signInEmail")
+      .at(-1);
+    const otp = mail?.text.match(/\b(\d{6})\b/)?.[1];
+    expect((await byCode.post("/sign-in/email-otp", { email: owner.email, otp })).status).toBe(200);
+    expect((await answer(owner.email, PASSWORD)).status).toBe(200);
+  });
+
+  it("is given back on the demo with no email promised, since the demo wouldn't send it", async () => {
+    const { owner } = await pair();
+    await getDb().update(userSchema).set({ role: "support" }).where(eq(userSchema.id, owner.id));
+    const marks = await getDb().select().from(databaseEnvironmentSchema);
+    await getDb().delete(databaseEnvironmentSchema);
+    try {
+      const env = { APP_ENV: "demo", APP_URL: "https://demo.caretook.com" };
+      const res = await removeStaffPasskeys({ email: owner.email, reason: "Lost phone" }, env);
+      expect(res).toMatchObject({ passkeys: 1, mailed: false });
+    } finally {
+      if (marks.length) await getDb().insert(databaseEnvironmentSchema).values(marks);
+    }
   });
 
   it.each([

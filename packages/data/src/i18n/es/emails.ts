@@ -220,6 +220,12 @@ export default {
         footer:
           "Si no fuiste tú, o no lo esperabas, cambia tu contraseña y escribe a {{support}} para que lo revisemos.",
       },
+      staffRemoved: {
+        subject: "El equipo de Caretook quitó tus llaves de acceso",
+        sentence:
+          "El equipo de Caretook quitó las llaves de acceso de tu cuenta y cerró la sesión en todos los dispositivos. Inicia sesión con un enlace o código por correo y luego agrega una llave de acceso nueva en la configuración de la cuenta.",
+        footer: "Si no lo pediste, escribe a {{support}} para que lo revisemos.",
+      },
       button: "Abrir la configuración de la cuenta",
     },
     waitlistInvite: {

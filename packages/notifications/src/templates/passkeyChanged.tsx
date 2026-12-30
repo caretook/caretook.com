@@ -4,7 +4,8 @@ import { defineNotification } from "../define";
 import { greeting } from "./appPath";
 import { ButtonLink, EmailLayout, Muted, Paragraph } from "./layout";
 
-// A passkey was added to or removed from an account: to the account's own
+// A passkey was added to or removed from an account, or staff took a lost one
+// off (removePasskeys.ts): to the account's own
 // address, so its owner hears of a passkey they didn't add. No token (so it
 // isn't sensitive), no health details. The support address is text, so the
 // button is the one link. Prior art: twoFactorChanged.tsx.
@@ -13,7 +14,7 @@ export const passkeyChanged = defineNotification({
   name: "passkeyChanged",
   data: z.object({
     name: z.string().trim().max(100).optional(),
-    change: z.enum(["added", "removed"]),
+    change: z.enum(["added", "removed", "staffRemoved"]),
     /**
      * Removed, and the password signs in again by itself. Optional: mail queued
      * before the field existed lacks it, and then says nothing of the password.
@@ -31,8 +32,9 @@ export const passkeyChanged = defineNotification({
         <EmailLayout language={language} preview={sentence}>
           <Paragraph>{greeting(data.name, words)}</Paragraph>
           <Paragraph>{sentence}</Paragraph>
-          {(data.change === "added" || data.passwordBack) && (
-            <Paragraph>{t(`passkeyChanged.${data.change}.password`)}</Paragraph>
+          {data.change === "added" && <Paragraph>{t("passkeyChanged.added.password")}</Paragraph>}
+          {data.change === "removed" && data.passwordBack && (
+            <Paragraph>{t("passkeyChanged.removed.password")}</Paragraph>
           )}
           <ButtonLink href={link("/app/settings/sign-in")}>{t("passkeyChanged.button")}</ButtonLink>
           <Muted>{t(`passkeyChanged.${data.change}.footer`, { support: data.supportEmail })}</Muted>

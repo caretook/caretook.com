@@ -35,6 +35,22 @@ export const ADMIN_ERRORS = {
   "firstAccount:lock": {
     message: "Failed to lock the first account's code",
   },
+  // `pnpm admin:remove-passkeys`, run by the team only: no screen shows these.
+  "passkeyRecovery:noReason": {
+    message: "Say why: the audit log keeps it",
+  },
+  "passkeyRecovery:unknownAddress": {
+    message: "No account has that email address",
+  },
+  "passkeyRecovery:notStaff": {
+    message: "Refusing: only for staff accounts. Anyone else signs in with an emailed link",
+  },
+  "passkeyRecovery:noPasskey": {
+    message: "The account has no passkey: nothing changed",
+  },
+  "passkeyRecovery:noAppUrl": {
+    message: "Set APP_URL: the email's link is built from it",
+  },
   "accountAdmin:invalid": {
     message: "Check the form and try again",
     statusCode: 400,
