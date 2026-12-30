@@ -26,16 +26,16 @@ import Foundation
         check("what the person set decides", LightGauge.isDark([evening], below: 5) && !LightGauge.isDark([medium], below: 1))
         check("no exposure is no reading", LightGauge.brightness(seconds: 0, iso: 100, lens: 1.78, offset: 0) == nil)
 
-        // A label and a barcode in view as the light comes on.
+        // A label's reading, which stays the same as the camera moves; `anew` is the same words read by the light.
+        let (now, later) = (ContinuousClock.now, ContinuousClock.now + .seconds(2))
         var words = LitWords<String>()
-        check("with no light every word counts", words.counts("label"))
-        words.lightCame(over: ["label", "other"])
-        check("a word from before the light doesn't count, however long nothing is said", !words.counts("label"))
-        words.seen([])
-        check("nor once something else has gone from view", !words.counts("label"))
-        words.seen(["label"])
-        check("it counts once it is seen anew, and it alone", words.counts("label") && !words.counts("other"))
-        check("a word that came after the light counts", words.counts("new"))
+        check("with no light every reading counts", words.counts("dark", at: now))
+        words.lightCame(over: ["dark"], until: now + .seconds(1))
+        check("one from before the light doesn't count", !words.counts("dark", at: now))
+        check("the same words read anew count", words.counts("anew", at: now))
+        check("one never read anew counts when the time is up", words.counts("dark", at: later))
+        words.lightCame(over: ["dark", "anew"], until: later)
+        check("a light put on again keeps out what was out", !words.counts("dark", at: now))
 
         for what in failed { print("FAILED: \(what)") }
         print(failed.isEmpty ? "lightGauge: 14 checks passed" : "lightGauge: \(failed.count) failed")

@@ -16,7 +16,8 @@ it("asks for the light by the stop that is set, and its ends are true", () => {
   expect(asked.at(-1)).toBe(true);
   expect(asked[1]).toEqual({ below: 0 });
   // Every stretch has its stops, in this order, and the default is a dim room.
-  expect([...new Set(LIGHT_STEPS.map((_, step) => stretchOf(step)))]).toEqual([
+  const stretches = LIGHT_STEPS.map((_, step) => stretchOf(step));
+  expect(stretches.filter((stretch, step) => stretch !== stretches[step - 1])).toEqual([
     "never",
     "dark",
     "dim",

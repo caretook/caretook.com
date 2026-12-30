@@ -73,8 +73,8 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
     @MainActor private var onlyIfDark = false
     /// Darker than this is dark for this scan, in `LightGauge`'s brightness: the page says it (`scanLight.ts`).
     @MainActor private var darkBelow: Float = 0
-    /// The words the light came on over, which count for nothing until they are seen by it.
-    @MainActor private var litWords = LitWords<RecognizedItem.ID>()
+    /// The readings the light came on over, which count for nothing until a second is over.
+    @MainActor private var litWords = LitWords<UUID>()
     /// The last look at how dark it was, for `lastLook`.
     @MainActor private var looked: [String: Any] = [:]
     /// When the light last came on: the camera takes a moment to expose for it (`settle`).
@@ -123,7 +123,8 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
         let below = call.getFloat("darkBelow")
         let ifDark = below != nil
         Task { @MainActor in
-            if let below { self.darkBelow = below } else { self.looked = [:] }
+            if let below { self.darkBelow = below }
+            self.looked = [:]
             self.settles += 1
             let (mine, scan) = (self.settles, self.turn)
             if !light {
@@ -161,11 +162,16 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
                 if on >= .milliseconds(600) || (on >= .milliseconds(200) && !adjusting) { break }
                 try? await Task.sleep(for: .milliseconds(50))
             }
-            // The words in view until now are the dark picture's: each counts again once the scanner says it anew.
+            // The words in view until now are the dark picture's: each counts again once the scanner reads it anew.
             if self.newlyLit, self.lit != nil, scan == self.turn {
                 self.newlyLit = false
-                self.litWords.lightCame(over: self.current.compactMap(Self.word))
-                self.current = self.current.filter(self.counts)
+                let until = (self.litSince ?? .now) + .seconds(1)
+                self.litWords.lightCame(over: self.current.compactMap(Self.reading), until: until)
+                // A label held still may never be read anew: what is in view then is told once the time is up.
+                Task { @MainActor in
+                    try? await Task.sleep(until: until, clock: .continuous)
+                    if scan == self.turn, !self.holding { self.gate.changed() }
+                }
                 for _ in 0..<8 where !self.worded && self.lit != nil && scan == self.turn {
                     try? await Task.sleep(for: .milliseconds(50))
                 }
@@ -176,16 +182,17 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
         }
     }
 
-    /// The item's id where it is a word. A barcode is none.
-    private static func word(_ item: RecognizedItem) -> RecognizedItem.ID? {
-        if case .text = item { item.id } else { nil }
+    /// The reading a word in view comes from. The item itself keeps its id as the camera moves, with the same reading.
+    /// A barcode is no word.
+    private static func reading(_ item: RecognizedItem) -> UUID? {
+        if case .text(let text) = item { text.observation.uuid } else { nil }
     }
 
     /// A word is in view, seen by the light there is.
-    @MainActor private var worded: Bool { current.contains { Self.word($0) != nil } }
+    @MainActor private var worded: Bool { current.contains { Self.reading($0) != nil && counts($0) } }
 
     @MainActor private func counts(_ item: RecognizedItem) -> Bool {
-        Self.word(item).map(litWords.counts) ?? true
+        Self.reading(item).map { litWords.counts($0, at: .now) } ?? true
     }
 
     /// The light of the camera this scanner has, on. False when it has none, or it was put out meanwhile.
@@ -870,9 +877,8 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
     }
 
     /// Everything in view, at most ten times a second, the last change always sent.
-    @MainActor private func changed(_ items: [RecognizedItem], seen: [RecognizedItem] = []) {
-        litWords.seen(seen.map(\.id))
-        current = items.filter(counts)
+    @MainActor private func changed(_ items: [RecognizedItem]) {
+        current = items
         mind(for: items.isEmpty ? Self.firstSilence : Self.stillSilence, mayFresh: mayFresh || !items.isEmpty)
         if !holding { gate.changed() }
     }
@@ -881,7 +887,7 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
         guard !holding, let scanner = host?.scanner, let page = host?.web.webView else { return }
         var lines: [[String: Any]] = []
         var barcodes: [[String: Any]] = []
-        for item in current {
+        for item in current where counts(item) {
             switch item {
             case .text(let text):
                 let corners = [
@@ -1271,12 +1277,12 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
 }
 
 extension TextCapture: DataScannerViewControllerDelegate {
-    func dataScanner(_ scanner: DataScannerViewController, didAdd seen: [RecognizedItem], allItems: [RecognizedItem]) {
-        changed(allItems, seen: seen)
+    func dataScanner(_ scanner: DataScannerViewController, didAdd _: [RecognizedItem], allItems: [RecognizedItem]) {
+        changed(allItems)
     }
 
-    func dataScanner(_ scanner: DataScannerViewController, didUpdate seen: [RecognizedItem], allItems: [RecognizedItem]) {
-        changed(allItems, seen: seen)
+    func dataScanner(_ scanner: DataScannerViewController, didUpdate _: [RecognizedItem], allItems: [RecognizedItem]) {
+        changed(allItems)
     }
 
     func dataScanner(_ scanner: DataScannerViewController, didRemove _: [RecognizedItem], allItems: [RecognizedItem]) {

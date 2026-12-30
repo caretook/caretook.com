@@ -20,12 +20,15 @@ enum LightGauge {
     }
 }
 
-/// Which words in view were seen by the light. Those it came on over are the dark picture's, and count again only once
-/// the scanner says them anew: another thing gone from view says nothing of them.
-struct LitWords<ID: Hashable> {
-    private var old: Set<ID> = []
+/// Which readings were made by the light. Those it came on over are the dark picture's and don't count, wherever their
+/// words move and whatever else leaves the view; the same words read anew are another reading. A label held still may
+/// never be read anew, so from `until` on every one counts.
+struct LitWords<Reading: Hashable> {
+    private var old: Set<Reading> = []
+    private var until = ContinuousClock.now
 
-    mutating func lightCame(over words: [ID]) { old = Set(words) }
-    mutating func seen(_ words: [ID]) { old.subtract(words) }
-    func counts(_ word: ID) -> Bool { !old.contains(word) }
+    mutating func lightCame(over readings: [Reading], until: ContinuousClock.Instant) {
+        (old, self.until) = (Set(readings), until)
+    }
+    func counts(_ reading: Reading, at now: ContinuousClock.Instant) -> Bool { now >= until || !old.contains(reading) }
 }
