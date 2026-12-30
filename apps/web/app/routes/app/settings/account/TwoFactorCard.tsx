@@ -33,7 +33,7 @@ const PASSWORD_SUBMIT = {
  * the 10 backup codes once, as selectable text. On, new backup codes and
  * turning it off each ask for the password. With a passkey on the account it
  * says so in its own words, a passkey asking for no code, and what the code is
- * for where nothing but a passkey signs in; as without one while that isn't known. Needs a connection.
+ * for where nothing but a passkey signs in; what the code is for isn't said while that isn't known. Needs a connection.
  */
 export function TwoFactorCard({
   twoFactor,
@@ -47,13 +47,14 @@ export function TwoFactorCard({
   const t = useText(accountSettings);
   const { step, busy, error, notice, go } = twoFactor;
   const words = onlyPasskeySignsIn({ hasPasskey, passkeyOnly }) ? "OnlyPasskey" : hasPasskey ? "Passkey" : "";
+  const known = hasPasskey !== undefined;
   const status = <Message tone="error">{error}</Message>;
   return (
     <SettingsCard id="two-factor" title={t("twoFactor.title")}>
       <div data-two-factor={step.kind} className="space-y-4">
         {step.kind === "off" && (
           <>
-            <p>{t(`twoFactor.off${words}`)}</p>
+            {known && <p>{t(`twoFactor.off${words}`)}</p>}
             <Button icon={ShieldCheck} onClick={() => go({ kind: "password", action: "enable" })}>
               {t("twoFactor.turnOn")}
             </Button>
@@ -62,7 +63,7 @@ export function TwoFactorCard({
         )}
         {step.kind === "on" && (
           <>
-            <p>{t(`twoFactor.on${words}`)}</p>
+            {known && <p>{t(`twoFactor.on${words}`)}</p>}
             <div className="flex flex-wrap gap-2">
               <Button icon={KeyRound} onClick={() => go({ kind: "password", action: "codes" })}>
                 {t("twoFactor.newCodes")}

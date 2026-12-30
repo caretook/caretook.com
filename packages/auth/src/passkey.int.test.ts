@@ -798,6 +798,17 @@ describe("staff whom only a passkey signs in (ADMIN_PASSKEY_ONLY)", () => {
     const right = await byCode(account.email, code);
     const other = await byCode(account.email, code === "000000" ? "111111" : "000000");
     expect([right.status, right.body]).toEqual([other.status, other.body]);
+    // One that can't be read: refused as it is for an address nobody has.
+    for (const sent of [{}, { otp: 123456 }, { otp: null }]) {
+      const answers = await Promise.all(
+        [account.email, "nobody-here@example.com"].map(async (email) => {
+          const res = await new Device().post("/sign-in/email-otp", { email, ...sent });
+          return [res.status, (await res.json()) as unknown];
+        }),
+      );
+      expect(answers[0]).toEqual(answers[1]);
+      expect(answers[0]).toMatchObject([400, { code: "VALIDATION_ERROR" }]);
+    }
     const link = await byLink(linkOf(text));
     const expired = await byLink("no-such-token");
     expect([link.status, link.location]).toEqual([expired.status, expired.location]);
@@ -815,8 +826,8 @@ describe("staff whom only a passkey signs in (ADMIN_PASSKEY_ONLY)", () => {
     expect((await phone.session())?.user.id).toBe(account.id);
   });
 
-  it("a code step begun before makes no session after", async () => {
-    const account = await staff("admin");
+  it.each(["admin", "support"] as const)("%s: a code step begun before makes no session", async (role) => {
+    const account = await staff(role);
     const enabling = await account.device.post("/two-factor/enable", { password: PASSWORD });
     const { backupCodes } = (await enabling.json()) as { backupCodes: string[] };
     await getDb()
@@ -827,51 +838,56 @@ describe("staff whom only a passkey signs in (ADMIN_PASSKEY_ONLY)", () => {
     const { device, body } = await byPassword(account.email);
     expect(body).toMatchObject({ twoFactorRedirect: true });
     switchOn();
-    expect((await device.post("/two-factor/verify-backup-code", { code: backupCodes[0] })).status).toBe(401);
+    const res = await device.post("/two-factor/verify-backup-code", { code: backupCodes[0] });
+    const wrong = await byPassword(account.email, "not the password at all");
+    expect([res.status, await res.json()]).toEqual([wrong.status, wrong.body]);
     expect(await device.session()).toBeNull();
   });
 
-  it.each(["", "&callbackURL=/app"])(
-    "confirming an address confirms it and signs nobody in (%s)",
-    async (to) => {
-      const account = await staff("admin");
-      await getDb().update(userSchema).set({ emailVerified: false }).where(eq(userSchema.id, account.id));
-      await new Device().post("/send-verification-email", { email: account.email });
-      await settle();
-      const mail = sharedMemorySender()
-        .sent.filter((m) => m.to === account.email && m.name === "verifyEmail")
-        .at(-1);
+  it.each([
+    ["admin", ""],
+    ["support", "&callbackURL=/app"],
+  ] as const)("%s: confirming an address confirms it and signs nobody in (%s)", async (role, to) => {
+    const account = await staff(role);
+    await getDb().update(userSchema).set({ emailVerified: false }).where(eq(userSchema.id, account.id));
+    await new Device().post("/send-verification-email", { email: account.email });
+    await settle();
+    const mail = sharedMemorySender()
+      .sent.filter((m) => m.to === account.email && m.name === "verifyEmail")
+      .at(-1);
+    switchOn();
+    const device = new Device();
+    const res = await device.get(`/verify-email?token=${linkOf(mail?.text ?? "")}${to}`);
+    if (to) expect([res.status, res.headers.get("location")]).toEqual([302, "/app"]);
+    else expect([res.status, await res.json()]).toEqual([200, { status: true, user: null }]);
+    expect(await device.session()).toBeNull();
+    expect(device.cookies.has(SESSION_COOKIE)).toBe(false);
+    expect(res.headers.get("set-auth-token")).toBeNull();
+    const [user] = await getDb().select().from(userSchema).where(eq(userSchema.id, account.id));
+    expect(user?.emailVerified).toBe(true);
+  });
+
+  it.each(["admin", "support"] as const)(
+    "%s: a password change and two-factor going on and off keep them signed in",
+    async (role) => {
+      const { id, device } = await staff(role);
       switchOn();
-      const device = new Device();
-      const res = await device.get(`/verify-email?token=${linkOf(mail?.text ?? "")}${to}`);
-      if (to) expect([res.status, res.headers.get("location")]).toEqual([302, "/app"]);
-      else expect([res.status, await res.json()]).toEqual([200, { status: true, user: null }]);
-      expect(await device.session()).toBeNull();
-      expect(device.cookies.has(SESSION_COOKIE)).toBe(false);
-      expect(res.headers.get("set-auth-token")).toBeNull();
-      const [user] = await getDb().select().from(userSchema).where(eq(userSchema.id, account.id));
-      expect(user?.emailVerified).toBe(true);
+      const enabling = await device.post("/two-factor/enable", { password: PASSWORD });
+      const { totpURI } = (await enabling.json()) as { totpURI: string };
+      const secret = fromBase32(new URL(totpURI).searchParams.get("secret") ?? "");
+      const { code } = await getAuth().api.generateTOTP({ body: { secret } });
+      expect((await device.post("/two-factor/verify-totp", { code })).status).toBe(200);
+      const [user] = await getDb().select().from(userSchema).where(eq(userSchema.id, id));
+      expect(user?.twoFactorEnabled).toBe(true);
+      expect((await device.session())?.user.id).toBe(id);
+      const newPassword = "another correct horse staple";
+      const changed = await device.post("/change-password", { currentPassword: PASSWORD, newPassword });
+      expect(changed.status).toBe(200);
+      expect((await device.session())?.user.id).toBe(id);
+      expect((await device.post("/two-factor/disable", { password: newPassword })).status).toBe(200);
+      expect((await device.session())?.user.id).toBe(id);
     },
   );
-
-  it("keeps someone signed in through a password change and two-factor going on and off", async () => {
-    const { id, device } = await staff("support");
-    switchOn();
-    const enabling = await device.post("/two-factor/enable", { password: PASSWORD });
-    const { totpURI } = (await enabling.json()) as { totpURI: string };
-    const secret = fromBase32(new URL(totpURI).searchParams.get("secret") ?? "");
-    const { code } = await getAuth().api.generateTOTP({ body: { secret } });
-    expect((await device.post("/two-factor/verify-totp", { code })).status).toBe(200);
-    const [user] = await getDb().select().from(userSchema).where(eq(userSchema.id, id));
-    expect(user?.twoFactorEnabled).toBe(true);
-    expect((await device.session())?.user.id).toBe(id);
-    const newPassword = "another correct horse staple";
-    const changed = await device.post("/change-password", { currentPassword: PASSWORD, newPassword });
-    expect(changed.status).toBe(200);
-    expect((await device.session())?.user.id).toBe(id);
-    expect((await device.post("/two-factor/disable", { password: newPassword })).status).toBe(200);
-    expect((await device.session())?.user.id).toBe(id);
-  });
 
   it.each([
     { who: "a member with a passkey", role: "member", passkey: true, on: true, password: 401 },

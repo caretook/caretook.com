@@ -264,6 +264,7 @@ describe("what signs the account in", () => {
     const { onlyPasskey, removeLastOnly } = accountSettings.text.passkeys;
     const { on, off, onPasskey, offPasskey, onOnlyPasskey, offOnlyPasskey, turnOffPasskey } =
       accountSettings.text.twoFactor;
+    const codes = [on, off, onPasskey, offPasskey, onOnlyPasskey, offOnlyPasskey];
     const section = (name: string) => page.getByRole("region", { name });
     const says = (name: string, lines: string[]) => {
       const text = section(name).element().textContent;
@@ -291,7 +292,6 @@ describe("what signs the account in", () => {
       await open(staffServer(is.rows), { role: "admin", twoFactorEnabled: is.twoFactorEnabled });
       await expect.poll(() => says("Passkeys", [onlyPasskey, before, ...LINES])).toEqual(is.card);
       expect(says("Password", [onlyPasskey, withPasskey, withCode])).toEqual(is.password);
-      const codes = [on, off, onPasskey, offPasskey, onOnlyPasskey, offOnlyPasskey];
       expect(says("Two-factor sign-in", codes)).toEqual([is.code]);
     });
 
@@ -321,8 +321,10 @@ describe("what signs the account in", () => {
       await expect.poll(() => shownRows().length).toBe(1);
       expect(says("Passkeys", [onlyPasskey, before, ...LINES])).toEqual([]);
       expect(says("Password", [onlyPasskey, withPasskey, withCode])).toEqual([]);
+      expect(says("Two-factor sign-in", codes)).toEqual([]);
       answer();
       await expect.poll(() => says("Passkeys", [onlyPasskey])).toEqual([onlyPasskey]);
+      expect(says("Two-factor sign-in", codes)).toEqual([offOnlyPasskey]);
     });
 
     test("nor once it couldn't", async () => {
@@ -332,6 +334,7 @@ describe("what signs the account in", () => {
       await expect.poll(() => shownRows().length).toBe(1);
       expect(says("Passkeys", [onlyPasskey, before, ...LINES])).toEqual([]);
       expect(says("Password", [onlyPasskey, withPasskey, withCode])).toEqual([]);
+      expect(says("Two-factor sign-in", codes)).toEqual([]);
     });
   });
 

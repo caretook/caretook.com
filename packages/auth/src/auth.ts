@@ -98,6 +98,12 @@ type PasswordTools = {
   config: { maxPasswordLength: number };
 };
 
+/** `body` with a code that is never right, unless it has none Better Auth would read. */
+const withWrongCode = (body: unknown) =>
+  typeof (body as { otp?: unknown }).otp === "string"
+    ? { ...(body as object), otp: generateRandomString(32) }
+    : null;
+
 /**
  * Two refusals before Better Auth looks at the password or code, from one
  * read of the account (signInFacts.ts). Neither says more than a wrong
@@ -108,6 +114,10 @@ type PasswordTools = {
  * "not verified" (and a new link), which says the password was right. The
  * password is hashed anyway, as Better Auth does for an unknown address, so
  * the answer takes as long. The session hook below is the backstop for every path.
+ *
+ * A code is refused by sending on one that is never right: Better Auth then
+ * checks the request itself, so one it can't read fails as it does for every
+ * address.
  *
  * An account with a passkey and no two-factor doesn't sign in with its
  * password (passwordRule.ts). The returned body has a random password in
@@ -126,13 +136,12 @@ const refuseSignIn = async (path: string, body: unknown, password: PasswordTools
   if (!facts) return null;
   const sent = (body as { password?: unknown }).password;
   if (facts.disabled) {
-    if (path === "/sign-in/email-otp") throw wrongCode();
+    if (path === "/sign-in/email-otp") return withWrongCode(body);
     if (typeof sent === "string") await password.hash(sent);
     throw wrongPassword();
   }
   if (path === "/sign-in/email-otp") {
-    if (!waysIn(facts).emailed) throw wrongCode();
-    return null;
+    return waysIn(facts).emailed ? null : withWrongCode(body);
   }
   if (!passwordRefused(facts)) return null;
   if (typeof sent !== "string" || sent.length > password.config.maxPasswordLength) return null;

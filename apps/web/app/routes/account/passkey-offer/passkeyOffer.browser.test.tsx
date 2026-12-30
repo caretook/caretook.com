@@ -77,7 +77,7 @@ let sessionUser: User | null = null;
 /**
  * The device and the server: who is signed in and how, how many passkeys the
  * account has (`null`: the list fails), whether a passkey alone signs it in
- * once it has one (`null`: the server doesn't say), whether one can be made here,
+ * once it has one (`null`: the server doesn't say, `hangs`: nor ever answers), whether one can be made here,
  * and whether the person goes through with the browser's ceremony.
  */
 const world = ({
@@ -91,7 +91,7 @@ const world = ({
   user?: User | null;
   byPasskey?: boolean;
   passkeys?: number | null;
-  passkeyOnly?: boolean | null;
+  passkeyOnly?: boolean | null | "hangs";
   platform?: boolean;
   goesThrough?: boolean;
 } = {}) => {
@@ -143,9 +143,11 @@ const world = ({
             })),
           ),
     "/rpc/me/signInRule": () =>
-      passkeyOnly === null
-        ? Response.json({ message: "down" }, { status: 503 })
-        : Response.json({ json: { passkeyOnly }, meta: [] }),
+      passkeyOnly === "hangs"
+        ? new Promise<Response>(() => {})
+        : passkeyOnly === null
+          ? Response.json({ message: "down" }, { status: 503 })
+          : Response.json({ json: { passkeyOnly }, meta: [] }),
     "passkey/generate-register-options": () =>
       Response.json({
         challenge: "Y2hhbGxlbmdl",
@@ -395,6 +397,15 @@ describe("an account with no passkey", () => {
       expect(passwordStops().elements()).toHaveLength(0);
     },
   );
+
+  test("the server never saying what signs them in: the offer still shows, without its line", async () => {
+    world({ passkeyOnly: "hangs" });
+    await open(accountUrls.passkeyOffer(TO));
+    await expect.element(offered()).toBeVisible();
+    await expect.element(page.getByRole("link", { name: "Not now" })).toBeVisible();
+    expect(page.getByText(/only a passkey signs you in/).elements()).toHaveLength(0);
+    expect(passwordStops().elements()).toHaveLength(0);
+  });
 
   test("Set up passkey adds one and goes on", async () => {
     const sent = world();

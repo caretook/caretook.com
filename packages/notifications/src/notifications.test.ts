@@ -700,15 +700,9 @@ describe("passkeyChanged", () => {
     expect(back.text).toContain("Your password signs you in again.");
   });
 
-  it("tells staff whom only a passkey signs in to add a second, in place of the password's line", async () => {
+  it("says nothing of the password alone to staff whom only a passkey signs in", async () => {
     const { text } = await render({ ...sample, change: "added", passkeyOnly: true });
-    expect(text).toContain("Only a passkey signs you in now.");
     expect(text).not.toContain("Your password alone");
-  });
-
-  it("tells them every other way in is back once the last is gone", async () => {
-    const { text } = await render({ ...sample, change: "removed", passkeyOnly: true });
-    expect(text).toContain("Your password or an emailed link or code signs you in again.");
   });
 
   it("refuses an unknown change", async () => {

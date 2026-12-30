@@ -10,6 +10,7 @@ import { authClient } from "~/lib/auth/auth-client";
 import { type AuthError, passkeyFailureKey, requestFailureKey, unreached } from "~/lib/auth/authMessages";
 import { platformPasskeySupported } from "~/lib/auth/passkeyDevice";
 import { dropPasskeySignIn, passkeyUsable, signInWithPasskey } from "~/lib/auth/signInWithPasskey";
+import { NETWORK_ANSWER_MS, withTimeout } from "~/lib/auth/sessionRules";
 import { useSubmitOnce } from "~/lib/auth/useSubmitOnce";
 import { whoseSession } from "~/lib/auth/whoseSession";
 import { formString } from "~/lib/core/form";
@@ -66,16 +67,17 @@ export async function clientLoader({ request }: Route.ClientLoaderArgs) {
   // What a passkey changes, by the server's word for staff. With two-factor on, the password alone
   // doesn't sign in now either: nothing to say.
   const { twoFactorEnabled } = data.user as { twoFactorEnabled?: boolean | null };
-  const line = await rpc.me.signInRule(undefined, { context: { forUser: userId } }).then(
+  const rule = rpc.me.signInRule(undefined, { context: { forUser: userId } }).then(
     ({ passkeyOnly }) =>
       passkeyOnly
         ? ("passkeyOffer.onlyPasskey" as const)
         : passwordAloneSignsIn({ twoFactorEnabled })
           ? ("passkeyOffer.stopsPassword" as const)
           : null,
-    // Not known: the offer stands without its line.
     () => null,
   );
+  // Not known, or not in time: the offer stands without its line.
+  const line = await withTimeout(rule, NETWORK_ANSWER_MS, () => null);
   return { show: "setUp" as const, userId, next, notNow: next, line };
 }
 
