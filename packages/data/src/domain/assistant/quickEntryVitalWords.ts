@@ -119,14 +119,6 @@ export const UNIT_WORDS: Record<
   "/min": { fixed: ["respiratoryRate"] },
 };
 
-/** What a vital's units are a choice of; none for one with a unit of its own. */
-export const MEASURE_OF: Partial<Record<VitalType, keyof UnitChoices>> = {
-  temperature: "temperature",
-  weight: "weight",
-  bloodGlucose: "glucose",
-  urineOutput: "volume",
-};
-
 /** The sugar unit whose first half is a dose's, as written or said: "mg/dL", "milligrams per deciliter". */
 export const SUGAR_PER_VOLUME = /(?:mg|milligrams?)\s*(?:\/|\b(?:per|a)\b)\s*(?:dl|decilit(?:er|re)s?)\b/gi;
 

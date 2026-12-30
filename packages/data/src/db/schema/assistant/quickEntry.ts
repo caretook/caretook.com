@@ -29,12 +29,7 @@ import {
   IS_IN,
   doseWording,
 } from "../../../domain/assistant/quickEntryDoseWords";
-import {
-  IMPLYING_UNITS,
-  MEASURE_OF,
-  UNIT_WORDS,
-  VITAL_WORDS,
-} from "../../../domain/assistant/quickEntryVitalWords";
+import { IMPLYING_UNITS, UNIT_WORDS, VITAL_WORDS } from "../../../domain/assistant/quickEntryVitalWords";
 import {
   ROUGH_AMOUNT_WORDS,
   DRINK_VERBS,
@@ -54,7 +49,6 @@ import {
   mixedAt,
 } from "../../../domain/assistant/quickEntryFractions";
 import { spelledNumber } from "../../../domain/assistant/quickEntryNumberWords";
-import { askReadingHalves, readingHalfSpans } from "../../../domain/assistant/quickEntryReadingHalf";
 import { spokenAsDigits } from "../../../domain/assistant/quickEntrySpokenNumbers";
 import { settleCorrections } from "../../../domain/assistant/quickEntryCorrection";
 import { foldSearchText } from "../../../domain/search/search";
@@ -197,12 +191,9 @@ export type QuickEntryReading = {
   /** 0–1; readings are sorted by it, best first. */
   confidence: number;
   warnings: QuickEntryWarning[];
-  /**
-   * A dose whose amount, or a vital whose value ("172 1/2"), the line can't tell: blocked until one of its
-   * `amountChoice` readings is picked.
-   */
+  /** A dose whose amount the line can't tell: blocked until one of its `amountChoice` readings is picked. */
   asksAmount?: boolean;
-  /** One answer to `asksAmount`, as its chip says it ("2 tablets", "172.5 pounds"). */
+  /** One answer to `asksAmount`, as its chip says it ("2 tablets"). */
   amountChoice?: string;
   /** A medication or provider to add ("new med lisinopril 10 mg"): no actions; Save opens its Add sheet with this. */
   newItem?: NewItemDraft;
@@ -862,6 +853,13 @@ type FoundVital = {
   type: VitalType;
   units: UnitChoices;
   used: number[];
+};
+
+const MEASURE_OF: Partial<Record<VitalType, keyof UnitChoices>> = {
+  temperature: "temperature",
+  weight: "weight",
+  bloodGlucose: "glucose",
+  urineOutput: "volume",
 };
 
 /** A unit word for `type`: the units to read its number in, or null when the word isn't its unit. */
@@ -5320,8 +5318,7 @@ const parsePart = (
   else if (forced) {
     readings = DETECTORS[forced](s, true);
     if (!readings.length && forced === "event") readings = [eventFromText(s, 1)];
-    // Asked for another kind, what can't be read as it is surely a note, and never a vital.
-    const confidence = readings.length ? 0.4 : forced === "vital" ? 0.5 : 1;
+    const confidence = readings.length ? 0.4 : 0.5;
     const fallback =
       forced === "todo" || ahead ? noteReading(s, confidence, { now: true }) : noteReading(s, confidence);
     if (!readings.length)
@@ -5430,11 +5427,6 @@ const maskSpan = (span: string) =>
     /\b(a)(n)(d)\b/gi,
     (_, a: string, n: string, d: string) => `${a}${n === "n" ? "\uE004" : "\uE005"}${d}`,
   );
-/** Whether words anywhere in a text name one of the medications. */
-const namesAny = (medications: readonly QuickEntryMedication[]) => (text: string) => {
-  const words = (text.match(/[^\s,;]+/g) ?? []).map((raw) => ({ raw, w: readWord(raw) }));
-  return words.some((_, i) => medications.some((med) => matchMedication(med, words, [i])));
-};
 /**
  * A chunk with the "and" inside a dose's amount hidden ("gave one and a half tablets"), as an amount of
  * time's is: split there, its first part would be read as the whole of it.
@@ -5470,12 +5462,9 @@ const maskAmounts = (chunk: string, medications: readonly QuickEntryMedication[]
     )
       amounts.push({ from: i, to: i + 4 });
   }
-  const spans = amounts.map(({ from, to }) => {
+  return amounts.reduce((text, { from, to }) => {
     const until = Math.min(to, found.length) - 1;
-    return { start: found[from]!.index, end: found[until]!.index + found[until]![0].length };
-  });
-  // "weight 172 and a half": a reading's number, whose half is asked about (`askReadingHalves`).
-  return [...spans, ...readingHalfSpans(chunk, namesAny(medications))].reduce((text, { start, end }) => {
+    const [start, end] = [found[from]!.index, found[until]!.index + found[until]![0].length];
     const amount = LIST_MASKS.reduce((t, [was, mask]) => t.replaceAll(was, mask), text.slice(start, end));
     return text.slice(0, start) + maskSpan(amount) + text.slice(end);
   }, chunk);
@@ -5676,8 +5665,6 @@ const mergeVitals = (parts: QuickEntryPart[]): QuickEntryPart[] => {
     if (
       prev &&
       a &&
-      !a.asksAmount &&
-      !b.asksAmount &&
       av?.type === "logVital" &&
       bv?.type === "logVital" &&
       av.occurredAt === bv.occurredAt &&
@@ -8641,9 +8628,7 @@ export const parseQuickEntry = (typed: string, context: QuickEntryContext): Quic
     }
     parts.push(...groups.flatMap(settle));
   }
-  const readOne = (part: string) => parsePart(part, context, null).part;
-  const read = takenBackLater(parts, context);
-  return { parts: mergeVitals(askReadingHalves(read, text, readOne, namesAny(context.medications))) };
+  return { parts: mergeVitals(takenBackLater(parts, context)) };
 };
 
 /**
