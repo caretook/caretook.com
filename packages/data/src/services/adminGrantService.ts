@@ -31,15 +31,16 @@ export const grant = ({ email, role }: { email: string; role: string }) =>
   withTransaction(async (tx) => {
     if (!isGrantable(role)) return newError({ code: "adminGrant:invalidRole" });
     const system = { authUser: SYSTEM_USER, tx };
-    const address = userModel.normalizeEmail(email);
+    const isTheirs = eq(userSchema.email, userModel.normalizeEmail(email));
     // The account before its passkey (`accountHasPasskey`).
     const locked = await dbMayFail(
-      () =>
-        tx.select({ id: userSchema.id }).from(userSchema).where(eq(userSchema.email, address)).for("update"),
+      () => tx.select({ id: userSchema.id }).from(userSchema).where(isTheirs).for("update"),
       "accountAdmin:query",
     );
     if (isError(locked)) return locked;
-    const user = await userModel.getWhole({ ...system, filter: { email: { type: "eq", value: address } } });
+    // By the locked row's id: the address could go to another account meanwhile.
+    const [held] = locked;
+    const user = held ? await userModel.getWholeById(held.id, system) : null;
     if (isError(user)) return user;
     if (!user) return newError({ code: "adminGrant:unknownAddress" });
     if (user.role === role) return { userId: user.id, email: user.email, role, changed: false };
