@@ -5,7 +5,6 @@ import type {
   UnitChoices,
   DuePass,
 } from "@caretook/data/schema";
-import type { ReadingHalf } from "@caretook/data/domain";
 import type { QuickEntryCard, SymptomChoice } from "./quickEntryCards";
 import type { RefObject } from "react";
 import type { Location, NavigateOptions } from "react-router";
@@ -49,10 +48,7 @@ import {
   opensEntryPage,
   partsForRole,
   passOpenAt,
-  partKey,
-  placesOf,
   pruneCardState,
-  rewriteLine,
   savedText,
   staysPut,
   withDoseWarnings,
@@ -62,7 +58,7 @@ import {
 } from "./quickEntryCards";
 import { commandTarget } from "./quickEntryText";
 import { closeQuickEntry } from "~/lib/assistant/quickEntryOpen";
-import { pageContextFor, readCommand, readingHalves } from "@caretook/data/domain";
+import { pageContextFor, readCommand } from "@caretook/data/domain";
 import { actionPreview } from "@caretook/data/schema";
 import { track } from "~/lib/usage-analytics/usage";
 import { jotAbandoned, jotSaved } from "./jotUsage";
@@ -249,22 +245,6 @@ export function useQuickEntry({
     [isCommand, reader, parts, chosen, removed, titleOf, symptoms, symptomChoices, dueAt, words],
   );
 
-  // A half the line's reading leaves out is asked about while its card is here as Jot read it: Save waits, so the
-  // number is never saved without it unasked. A card taken away, or kept as a note with all its words, asks nothing.
-  const lost = useMemo(() => (read ? readingHalves(text, read) : []), [text, read]);
-  const places = useMemo(() => (lost.length ? placesOf(text, parts) : []), [lost, text, parts]);
-  const halves = lost.filter((half) => {
-    const placed = places.findIndex((place) => place && place.start <= half.start && half.start < place.end);
-    const own = placed < 0 ? parts.findIndex((part) => part.text.includes(half.number)) : placed;
-    const key = parts[own] && partKey(own, parts[own]);
-    return cards.some(
-      (card) =>
-        card.key === key &&
-        (!chosen.has(card.key) || card.reading.actions.some((action) => action.type === "logVital")),
-    );
-  });
-  const canSave = canSaveCards(cards) && !busy && !halves.length;
-
   /** Why a reader's line has no Save. */
   const refusal = reader && !isCommand && parts.length > 0 ? t("reader.refusal") : "";
 
@@ -278,13 +258,7 @@ export function useQuickEntry({
           ...(inNewTab(command) ? [t("command.inNewTab")] : []),
           ...(command.kind === "day" && command.ahead ? [t("command.ahead")] : []),
         ].join(". ")
-      : refusal ||
-        [
-          cardsAnnouncement(cards, (r, card) => preview(r, card.planned).title, words),
-          ...halves.map((half) => t("heard.isThat", { name: half.half })),
-        ]
-          .filter(Boolean)
-          .join(" ");
+      : refusal || cardsAnnouncement(cards, (r, card) => preview(r, card.planned).title, words);
   useEffect(() => {
     const timer = setTimeout(() => setAnnouncement(spoken), ANNOUNCE_DELAY_MS);
     return () => clearTimeout(timer);
@@ -321,17 +295,6 @@ export function useQuickEntry({
   const givePass = (pass: DuePass) => {
     setStatus("");
     void passLog.givenAll(pass, { place: QUICK_ENTRY_UNDO });
-  };
-
-  /** A half's answer takes its place in the line; every other card stays as the person left it. */
-  const answerHalf = (half: ReadingHalf, said: string) => {
-    if (!read) return;
-    const state = { chosen, removed, errors, symptoms: symptomChoices };
-    const next = rewriteLine({ text, parts, state }, { ...half, said }, read);
-    setText(next.text);
-    setChosen(next.chosen);
-    setRemoved(next.removed);
-    setSymptomChoices(next.symptoms);
   };
 
   const reset = () => {
@@ -443,7 +406,7 @@ export function useQuickEntry({
 
   const save = async () => {
     if (isCommand) return go();
-    if (!canSave) return;
+    if (busy || !canSaveCards(cards)) return;
     // Your first note in the group stays here, as a dose does. Read once: the write makes it no longer the first.
     const stays = stay || staysPut(cards, hasOwnNote);
     // In the tap, before the first await: a phone's keyboard stays up only then.
@@ -581,10 +544,7 @@ export function useQuickEntry({
     refusal,
     busy,
     announcement,
-    canSave,
-    /** The halves asked about, each answered by what takes its place in the line. */
-    halves,
-    answerHalf,
+    canSave: canSaveCards(cards) && !busy,
     choose,
     chooseSymptom,
     remove,

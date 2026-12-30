@@ -31,7 +31,6 @@ import { QuickEntrySuggestButton } from "./QuickEntrySuggestButton";
 import { QuickEntryTips, useQuickEntryTips } from "./QuickEntryTips";
 import { QUICK_ENTRY_UNDO, useQuickEntry } from "./useQuickEntry";
 import { useQuickEntryAsk } from "./useQuickEntryAsk";
-import { QuickEntryHalves } from "./QuickEntryHalves";
 import { useQuickEntryMic } from "./useQuickEntryMic";
 import { useQuickEntryReads } from "./useQuickEntryReads";
 import { useQuickEntrySuggestions } from "./useQuickEntrySuggestions";
@@ -392,7 +391,6 @@ function QuickEntryForm({
         </p>
         {!inSheet && <QuickEntryHelpRow line={dictationLine && canDictate ? dictation : undefined} />}
         {mic.able && <QuickEntryHeard mic={mic} size={size} />}
-        <QuickEntryHalves q={q} size={size} />
         {!toSave && flowTips}
         {q.command && <QuickEntryCommandCard command={q.command} />}
         {count > 0 && !plain && (

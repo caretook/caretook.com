@@ -1,10 +1,12 @@
 import type { QuickEntryContext, QuickEntryPart } from "../../db/schema/assistant/quickEntry";
 
-import { SUGAR_PER_VOLUME } from "./quickEntryVitalWords";
+import { AFTER_AMOUNT } from "./quickEntryFractions";
+import { SUGAR_PER_VOLUME, UNIT_WORDS } from "./quickEntryVitalWords";
 
 // What to doubt in a line the phone heard, before it is saved: words that may
-// be one of the group's medicines misheard, a dose with no medicine, and an
-// ending that looks cut off. Pure and English only. It reads the parser's parts and context and changes neither;
+// be one of the group's medicines misheard, a dose with no medicine, a
+// reading whose half was lost, and an ending that looks cut off. Pure and
+// English only. It reads the parser's parts and context and changes neither;
 // every doubt is a question to the person, never a change to the text.
 
 export type HeardDoubt =
@@ -22,6 +24,15 @@ export type HeardDoubt =
       /** Where in the text the dose's own line ends: a picked name goes in there. */
       at: number;
       names: string[];
+    }
+  | {
+      kind: "half";
+      /** The number and its half as they stand in the text ("172 and a half"), from `start` up to `end`. */
+      heard: string;
+      start: number;
+      end: number;
+      /** The one way to write it that is read whole: "172.5", its unit kept. */
+      names: [string];
     }
   | { kind: "cutOff" };
 
@@ -60,6 +71,29 @@ const CANT_END = new Set(["at", "of", "the", "and", "to", "a", "an", "with", "fo
 const SMALL_WORDS = new Set(
   "a an and at for from he her his i in is it of on she so that the this to was with".split(" "),
 );
+
+/** Words that go on after a reading, beside those after any amount (`AFTER_AMOUNT`) and its units. */
+const AFTER_READING = new Set([
+  ...Object.keys(UNIT_WORDS),
+  ...[
+    "fasting",
+    "resting",
+    "standing",
+    "sitting",
+    "lying",
+    "over",
+    "under",
+    "during",
+    "since",
+    "until",
+    "from",
+  ],
+  ...["is", "was", "but", "or", "up", "down", "right", "both", "her", "his", "their", "mom", "dad"],
+]);
+
+/** A whole number, perhaps its unit, then a half as dictation writes one: "172 and a half", "172 1/2", "172½". */
+const HALF =
+  /(?<![\d.,:/])(\d+)(\s+[a-z]+)??(?:\s*½|\s+(?:and\s+)?1[/⁄]2(?![\d/⁄])|,?\s+and\s+(?:(?:a|one)\s+)?half\b)/gi;
 
 type Word = { plain: string; start: number; end: number };
 
@@ -139,6 +173,42 @@ export const heardDoubts = (text: string, read: Read, context: QuickEntryContext
 };
 
 type Read = (line: string) => readonly QuickEntryPart[];
+
+/** The readings and the dose amounts a line is read as, each as one string to compare. */
+const valuesOf = (parts: readonly QuickEntryPart[]) => {
+  const actions = parts.flatMap((part) => part.readings[0]?.actions ?? []);
+  return {
+    vitals: actions.flatMap((action) =>
+      action.type === "logVital" ? action.readings.map((reading) => JSON.stringify(reading)) : [],
+    ),
+    doses: actions.flatMap((action) => (action.type === "logDose" ? [action.amount ?? ""] : [])).join("|"),
+  };
+};
+
+/**
+ * The halves said after a reading, which the parser drops: asked about where the line with ".5" written in
+ * gives a reading it doesn't give as heard. A half that is a dose's own ("172 and a half tablet of
+ * metformin") changes the dose too, and isn't the reading's.
+ */
+const halfDoubts = (text: string, parts: readonly QuickEntryPart[], read: Read): HeardDoubt[] => {
+  const before = valuesOf(parts);
+  return [...text.matchAll(HALF)].flatMap((match): HeardDoubt[] => {
+    const [heard, number = "", unit = ""] = match;
+    if (unit && !Object.hasOwn(UNIT_WORDS, unit.trim().toLowerCase())) return [];
+    const start = match.index;
+    const end = start + heard.length;
+    // "weight 172, and a half cup of water": a half of something named is no part of the reading.
+    const next = /^\s+(\p{L}+)/u.exec(text.slice(end))?.[1]?.toLowerCase();
+    if (next && (next === "of" || !(AFTER_AMOUNT.has(next) || AFTER_READING.has(next)))) return [];
+    const name = `${number}.5${unit}`;
+    const after = valuesOf(read(text.slice(0, start) + name + text.slice(end)));
+    // Counted, as two readings of one line may be the same.
+    const times = (vitals: readonly string[], vital: string) => vitals.filter((v) => v === vital).length;
+    const reads = after.vitals.some((vital) => times(after.vitals, vital) > times(before.vitals, vital));
+    if (after.doses !== before.doses || !reads) return [];
+    return [{ kind: "half", heard, start, end, names: [name] }];
+  });
+};
 
 const lineDoubts = (text: string, read: Read, context: QuickEntryContext): HeardDoubt[] => {
   const parts = read(text);
@@ -249,6 +319,7 @@ const lineDoubts = (text: string, read: Read, context: QuickEntryContext): Heard
     !kept.some((one) => one.names.length)
   )
     doubts.push({ kind: "noMedicine", at: text.trimEnd().length, names });
+  doubts.push(...halfDoubts(text, parts, read));
   if (CANT_END.has(words.at(-1)!.plain)) doubts.push({ kind: "cutOff" });
   return doubts;
 };

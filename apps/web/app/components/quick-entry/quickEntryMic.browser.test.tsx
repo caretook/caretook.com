@@ -184,9 +184,10 @@ describe("Jot's microphone", () => {
     await clear();
     expect(page.getByText(words.loud).query()).toBeNull();
 
-    // A half said after a reading: the answer writes it into the number (quickEntryHalves has the rest).
+    // A half said after a reading: the answer writes it into the number, and there is no keeping it unread.
     await say("She weighs 172 and a half");
     await expect.poll(doubts).toEqual(["half"]);
+    expect(button(words.keep.replace("{{heard}}", "172 and a half")).query()).toBeNull();
     await userEvent.click(button(words.yes.replace("{{name}}", "172.5")));
     await expect.poll(value).toBe("She weighs 172.5");
     await expect.poll(doubts).toEqual([]);
