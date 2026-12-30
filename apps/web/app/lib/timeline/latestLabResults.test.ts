@@ -84,7 +84,12 @@ describe("latestLabResults", () => {
 
   it("finds an all-day report on the first day behind a timed one of that day from before the span", () => {
     const allDay = { ...dated("Na", "2027-01-01T00:00:00Z", 1), allDay: true };
-    expect(found(allDay, dated("Sodium", "2027-01-01T07:00:00Z", 2))).toEqual([["Na", 1, null]]);
+    const between = { ...dated("Potassium", "2027-01-01T05:00:00Z", 3), allDay: true };
+    // The one left out gives its test no earlier place either.
+    expect(found(allDay, between, dated("Sodium", "2027-01-01T07:00:00Z", 2))).toEqual([
+      ["Potassium", 3, null],
+      ["Na", 1, null],
+    ]);
   });
 
   it("reads the span's first day in the recipient's zone when given (B-3102)", () => {

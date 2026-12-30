@@ -53,7 +53,7 @@ export const latestLabResults = (
     const key = labHistoryKey(one.result.name);
     byTest.set(key, [...(byTest.get(key) ?? []), one]);
   }
-  return [...byTest.values()].flatMap((all) => {
+  const found = [...byTest.values()].flatMap((all) => {
     // Not always the first: an all-day report on `from`'s day counts, a timed one earlier that day doesn't.
     const at = all.findIndex((one) => since(one, from, dayZone));
     const newest = all[at];
@@ -67,6 +67,7 @@ export const latestLabResults = (
         previous: before.find((one) => isSameName(one, latest)) ?? before[0] ?? null,
       }));
   });
+  return found.sort((a, b) => ms(b.latest.occurredAt) - ms(a.latest.occurredAt));
 };
 
 /**
