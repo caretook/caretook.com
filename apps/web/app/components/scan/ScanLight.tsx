@@ -36,7 +36,8 @@ export function ScanLight({
         size="lg"
         icon={on ? FlashlightOn : Flashlight}
         label={t("light")}
-        className="absolute top-[max(0.5rem,env(safe-area-inset-top))] left-2"
+        // Lit, the picture under it is bright too: a dark edge keeps the pale button's shape.
+        className={`absolute top-[max(0.5rem,env(safe-area-inset-top))] left-2 ${on ? "border-black/50" : ""}`}
         data-scan-light=""
         onClick={() => {
           onTap(!on);
