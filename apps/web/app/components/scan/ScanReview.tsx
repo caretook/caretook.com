@@ -1338,13 +1338,7 @@ export function ScanReview<Key extends string>({
    * whatever its card asks next.
    */
   const unsaid = (row: ReviewRow<Key>) =>
-    row.ticked &&
-    !row.own &&
-    !row.heard &&
-    !row.edited &&
-    queued(row.id) &&
-    !isAnswered(row.id) &&
-    rowNeeds(row);
+    row.ticked && !row.own && !row.edited && queued(row.id) && !isAnswered(row.id) && rowNeeds(row);
   /** The rows as Save takes them: what is said of a row by another's tick, and what is saved, go by these. */
   const asSaved = (now: readonly ReviewRow<Key>[]) =>
     now.some(unsaid) ? now.map((row) => (unsaid(row) ? { ...row, ticked: false } : row)) : now;
@@ -1572,8 +1566,7 @@ export function ScanReview<Key extends string>({
     setTries((now) => ({ ...now, [id]: (now[id] ?? 0) + 1 }));
     const asked = latest.current.find((each) => each.id === id);
     if (asked) answeredAt(id, key === WHOLE ? focusOf(asked) : (key as Key));
-    setRows((all) => {
-      const now = all.map((each) => (each.id === id ? { ...each, heard: true as const } : each));
+    setRows((now) => {
       if (key === WHOLE) return seeing(doneRow(now, id, rulesOf(id)), [id]);
       const own = key as Key;
       const row = now.find((each) => each.id === id);
