@@ -193,8 +193,10 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
         guard scanner.isScanning else { return lightOut() }
         // Said to be dark, it is looked at for half a second more: one look that says otherwise is enough (`isDark`).
         // Where it is bright nothing waits.
+        // Where it is dim it waits up to 2.5 seconds more for a word: one read, there is no need of the light.
         var looks = [Self.brightness(before: scanner)]
-        while onlyIfDark, LightGauge.isDark(looks), looks.count < 6 {
+        while onlyIfDark,
+            LightGauge.isDark(looks) ? looks.count < 6 : LightGauge.isDim(looks) && !worded && looks.count < 26 {
             try? await Task.sleep(for: .milliseconds(100))
             guard wantsLight || onlyIfDark, lit == nil, !shooting, self.scanner === scanner else { return }
             looks.append(Self.brightness(before: scanner))
@@ -209,23 +211,24 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
         }
     }
 
+    /// A word is in view. A barcode is none.
+    @MainActor private var worded: Bool {
+        current.contains { if case .text = $0 { true } else { false } }
+    }
+
     /// The scanner's first word, or 1.5 seconds, and where the light is to be weighed, half a second more at most for
     /// the camera to settle on how bright it is. With words in view already there is none to wait for.
     @MainActor private func underWay(_ scanner: DataScannerViewController) async {
-        // A barcode is no word.
-        let worded: @MainActor () -> Bool = {
-            self.current.contains { if case .text = $0 { true } else { false } }
-        }
-        if !worded() {
+        if !worded {
             try? await Task.sleep(for: .milliseconds(400))
-            for _ in 0..<11 where !worded() { try? await Task.sleep(for: .milliseconds(100)) }
+            for _ in 0..<11 where !worded { try? await Task.sleep(for: .milliseconds(100)) }
         }
         for _ in 0..<5 where onlyIfDark && Self.ownCamera(of: scanner)?.isAdjustingExposure == true {
             try? await Task.sleep(for: .milliseconds(100))
         }
     }
 
-    /// Settles a light nobody chose, by how dark the scanner's camera finds it: wanted where it is dark. Where the
+    /// Settles a light nobody chose, by how dark the scanner's camera finds it (`LightGauge.wantsLight`). Where the
     /// camera can't say it is wanted too, on purpose (B-4658): a dark scan with no light reads nothing, and that is
     /// how it was before it was weighed. Not wanted, the page is told it is off.
     @MainActor private func weigh(_ scanner: DataScannerViewController, _ looks: [Float?]) {
@@ -236,12 +239,31 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
             return
         }
         onlyIfDark = false
-        wantsLight = LightGauge.isDark(looks)
+        wantsLight = LightGauge.wantsLight(looks, worded: worded)
         #if LABEL_CHECK
         tellWeighed(looks.compactMap { $0 }.max())
+        #elseif DEBUG
+        Self.keepWeighed(looks.compactMap { $0 }.max(), worded: worded, on: wantsLight)
         #endif
         if !wantsLight { notifyListeners("light", data: ["on": false]) }
     }
+
+    #if DEBUG && !LABEL_CHECK
+    /// A try's own note of how dark it was found each time, so a remark on the light comes with its number: the last
+    /// 200, numbers only, on no screen and sent nowhere. Off the phone by `xcrun devicectl device copy from --device
+    /// <id> --domain-type appDataContainer --domain-identifier <app id> --source Library/Caches/light-weighed.txt
+    /// --destination <file>`.
+    private static func keepWeighed(_ seen: Float?, worded: Bool, on: Bool) {
+        guard let folder = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first else { return }
+        let file = folder.appendingPathComponent("light-weighed.txt")
+        let bright = seen.map { String(format: "%.1f", $0) } ?? "none"
+        let line = "\(Date().ISO8601Format()) brightness \(bright) word \(worded) light \(on)"
+            + " limits \(LightGauge.darkBelow) \(LightGauge.dimBelow)"
+        let before = (try? String(contentsOf: file, encoding: .utf8))?.split(separator: "\n").map(String.init) ?? []
+        try? (before.suffix(199) + [line]).joined(separator: "\n")
+            .write(to: file, atomically: true, encoding: .utf8)
+    }
+    #endif
 
     #if LABEL_CHECK
     /// The reading of a scan whose light was chosen, on or off, which it settles nothing for. None with the light on.
