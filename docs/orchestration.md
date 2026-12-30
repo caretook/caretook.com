@@ -23,7 +23,7 @@ risa ready <topic>   # is it ready to land? what's in it?
 
 Not everything needs a PRD. For a small change (a docs or tooling tweak, a config change, a contained fix), open an agent in the main checkout, ask for it, and have it commit straight onto `dev`. Use a PRD when the work needs its own database and dev server, runs in parallel with other work, or adds a migration. An agent that can't tell which a request is will ask you.
 
-To keep a small fix off `dev` until you've seen it, ask for a **hotfix**: `risa hotfix <name>` makes a stackless worktree on `hotfix/<name>`; the agent asks before each long test, commit and sync, and you land it with `risa land hotfix/<name> --pr` (reviewed) or `--local` ([hotfix](agents/hotfix.md)). Or start one with `risa hotfix <name> --open "<the fix>"`.
+To keep a small fix off `dev` until you've seen it, ask for a **hotfix**: `risa hotfix <name>` makes a stackless worktree on `hotfix/<name>`; `--open "<the fix>"` starts its agent. Yours (from your terminal, or `--interactive`, which agents pass only on your word) asks before each long test, commit and sync, and "PR or local?"; any other runs through ([hotfix](agents/hotfix.md)).
 
 ## Branches
 

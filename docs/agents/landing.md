@@ -1,7 +1,7 @@
 <!-- Caretook's steps for Risa's landing skill: `risa doc landing` prints both. -->
 
 - **A builder lands by one call** (Risa 0.30 and later), as a job: `risa job run --label land -- risa check-and-land <topic> -m "<subject>"`.
-  - **Before the first call:** the unit projects ([check](check.md)), then `risa browser --changed --base dev --timeout <s>`: no landing in `dev` runs browser checks in CI.
+  - **Before the first call:** `risa browser --changed --base dev --timeout <s>`: no landing in `dev` runs browser checks in CI.
   - **After a red run:** fix first; never call it again unchanged.
   - **For the lines to try,** run `risa ready` yourself: the command doesn't.
   - **If the command itself fails,** land by the skill's earlier steps (_A topic's wave_; `risa land` still takes a builder) and tell the coordinator at once.
