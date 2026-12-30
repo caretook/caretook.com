@@ -225,7 +225,8 @@ export function CardItem<Key extends string>({
     setRefused((before) => ({ ...before, [key]: now }));
     onBlocked(key, !!no);
     if (no) return;
-    take(key, value);
+    // Taken before the box is left, below: leaving it reads what it was last refused for.
+    flushSync(() => take(key, value));
     // A whole number that fits and can take no further digit is done (a phone's number pad has no Next): the
     // pad goes down. A temperature or a weight may still get its decimal, so it never ends by itself.
     if (!numbers || !grew || !value.trim() || mayFit(field, value.trim())) return;

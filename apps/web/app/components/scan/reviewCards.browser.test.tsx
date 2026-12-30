@@ -422,6 +422,19 @@ test("a number is judged on leaving its box, never at each key on the way; Save 
   await expect.element(button("Save")).toBeDisabled();
 });
 
+test("a number refused on leaving its box and then put right is refused no more", async () => {
+  const { save } = await open([row({ kind: "pair", top: "90", low: "70" })]);
+  await page.elementLocator(card(0).querySelector<HTMLElement>('[data-scan-value="top"]')!).click();
+  await userEvent.keyboard("1");
+  await userEvent.tab();
+  await expect.poll(() => card(0).querySelector('[data-scan-refused="top"]')).not.toBeNull();
+  // Whole, it leaves its box by itself.
+  await userEvent.fill(page.getByRole("textbox", { name: "Top" }), "120");
+  await expect.poll(() => box(0, "top")).toBeNull();
+  await button("Save").click();
+  await expect.poll(() => savedValues(save)).toEqual([{ kind: "pair", top: "120", low: "70" }]);
+});
+
 test("a number no further digit could mend is said at once", async () => {
   await open([row({ kind: "pair", top: "120", low: "80" })]);
   await page.elementLocator(card(0).querySelector<HTMLElement>('[data-scan-value="top"]')!).click();
