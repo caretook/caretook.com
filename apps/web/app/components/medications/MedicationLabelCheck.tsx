@@ -35,8 +35,10 @@ import {
   checkedInput,
   checkedMedication,
   contactAnswers,
+  isNamedByIngredients,
   labelRow,
   nameAnswers,
+  offersStrength,
   strengthAnswers,
   unlinked,
 } from "~/lib/medications/labelCheck";
@@ -229,8 +231,12 @@ export function LabelCheck({
         const from = answerFrom(scanned, key, value);
         return {
           value,
-          ...(from === "near" && { under: said("review.nearName") }),
-          ...(from === "look" && { under: said("check.otherLook") }),
+          // Nothing on the box said this name: it is told apart from one that was read.
+          ...(key === "name" && isNamedByIngredients(scanned, value)
+            ? { under: said("check.byIngredients") }
+            : from === "near"
+              ? { under: said("review.nearName") }
+              : from === "look" && { under: said("check.otherLook") }),
         };
       });
     /** The rows the label's own reading came from, then each other answer's, whole. */
@@ -252,7 +258,12 @@ export function LabelCheck({
             : contacts(key);
       // A pharmacy the group doesn't have is nothing an Update can write.
       if (refill && key === "pharmacy" && !answers.length) return [];
-      const [printed, ...printedToo] = rowsOf(key, answers);
+      const inIt = namedLines(scanned.ingredients).length;
+      // With no name read, an empty box alone would look as if nothing was.
+      const [printed, ...printedToo] =
+        key === "name" && !scanned.name && !scanned.nameRead && inIt
+          ? [said("check.noNameRead", { count: inIt })]
+          : rowsOf(key, answers);
       return [
         {
           key,
@@ -335,7 +346,7 @@ export function LabelCheck({
             }),
             by: ["strength"],
             // A label with no strength read, for a medicine that has one: looked at before it updates.
-            needs: strength ? ["strength"] : [],
+            needs: strength && offersStrength(scanned) ? ["strength"] : [],
             line: refill.changes.length ? said("check.lineUpdate") : null,
             label: said("check.update"),
             addNew: said("check.addNew"),
@@ -345,7 +356,9 @@ export function LabelCheck({
       }}
       fields={[
         { key: "name", label: t("form.name"), maxLength: MEDICATION_LIMITS.name },
-        { key: "strength", label: t("form.strength"), maxLength: MEDICATION_LIMITS.strength },
+        ...(offersStrength(scanned)
+          ? [{ key: "strength" as const, label: t("form.strength"), maxLength: MEDICATION_LIMITS.strength }]
+          : []),
         { key: "prescriber", label: t("providers.prescriber.title"), folded: true },
         { key: "pharmacy", label: t("providers.pharmacy.title"), folded: true },
         { key: "refillsLeft", label: t("form.refillsLeft"), input: "number", maxLength: 2 },

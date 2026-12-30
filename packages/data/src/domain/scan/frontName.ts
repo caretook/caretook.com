@@ -19,7 +19,7 @@ const PANEL_HEADS = /fact|ingredient|purpose|uses\b/i;
 const BIG_IN_VIEW = 0.5;
 const BIG_OF_ALL = 0.55;
 /** Views that must show a line, and the share of the most seen one's. */
-const SEEN_IN = 3;
+export const SEEN_IN = 3;
 const SEEN_SHARE = 0.4;
 /** Two readings of one line are at most this share of their letters apart. */
 const SLIPS = 0.28;

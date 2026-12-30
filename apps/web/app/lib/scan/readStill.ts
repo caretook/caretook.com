@@ -162,7 +162,9 @@ export const forOne = <Kind extends string>(
   reader: OneReader<Kind>,
   { text, photo }: { text: ScanText; photo: boolean },
 ): ScanText =>
-  photo ? { ...text, lines: (FILL_FIRST ? withEdges : cutParts)(text.lines, reader.target.knowsWord) } : text;
+  photo
+    ? { ...text, seen: true, lines: (FILL_FIRST ? withEdges : cutParts)(text.lines, reader.target.knowsWord) }
+    : text;
 
 /** A page's rows; of a text that lists none, what it only names, each a question (asked for by hand: "Read as"). */
 export const rowsOf = (target: ManyReader<string>["target"], text: ScanText) => {

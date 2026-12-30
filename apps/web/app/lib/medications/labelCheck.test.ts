@@ -6,9 +6,11 @@ import {
   checkedInput,
   checkedMedication,
   contactAnswers,
+  isNamedByIngredients,
   labelRow,
   answerFrom,
   nameAnswers,
+  offersStrength,
   strengthAnswers,
   unlinked,
 } from "./labelCheck";
@@ -189,6 +191,73 @@ describe("a box's ingredients", () => {
     expect(checkedMedication(mixed, row).ingredients).toEqual({ lines });
     const typed = { values: { ...row.values, strength: "1 tablet" }, unsure: [] };
     expect(checkedMedication(mixed, typed).ingredients).toBeUndefined();
+  });
+
+  test("of a Drug Facts box ask for their strength where it is in doubt, and the answer keeps the lines", () => {
+    const photo: ScannedMedication = { ...box, type: "otc", doubt: ["name", "strength"] };
+    const { reading } = labelRow(photo, []);
+    expect(reading.values.strength).toBe("500-65 mg");
+    expect(reading.unsure).toEqual(expect.arrayContaining(["name", "strength"]));
+    expect(checkedMedication(photo, { ...reading, unsure: [] }).ingredients).toEqual({ lines });
+  });
+
+  test("with no name of the box's own have it asked, and leave no room to type their amounts away", () => {
+    const list: ScannedMedication = {
+      ...box,
+      name: "",
+      strength: null,
+      type: "supplement",
+      doubt: ["strength"],
+    };
+    expect(labelRow(list, []).reading.unsure).toContain("name");
+    expect(nameAnswers(list)).toEqual([]);
+    expect(offersStrength(list)).toBe(false);
+    expect(offersStrength(box)).toBe(true);
+    expect(
+      offersStrength({ ...list, ingredients: { lines: [{ name: "aspirin" }, { name: "caffeine" }] } }),
+    ).toBe(true);
+    expect(offersStrength(scanned)).toBe(true);
+  });
+
+  test("are kept with their serving by an answer that only writes the same strength another way", () => {
+    const one = { per: "2 capsules", lines: [{ name: "Magnesium", strength: "100 mg" }] };
+    const photo: ScannedMedication = { ...box, name: "Magnesium", strength: "100 mg", ingredients: one };
+    const { values } = labelRow(photo, []).reading;
+    const answered = (strength: string) =>
+      checkedMedication(photo, { values: { ...values, strength }, unsure: [] }).ingredients;
+    expect(values.strength).toBeTruthy();
+    expect(answered(values.strength!.replace("100 mg", "100mg"))).toEqual(one);
+    expect(answered("250 mg")).toBeUndefined();
+  });
+
+  test("of a supplement are no strength together, in doubt or not", () => {
+    const many = { lines: ["A", "B", "C", "D"].map((name) => ({ name, strength: "10 mg" })) };
+    const read: ScannedMedication = { ...box, strength: null, ingredients: many, type: "supplement" };
+    expect(labelRow(read, []).reading.values.strength).toBeUndefined();
+    expect(offersStrength(read)).toBe(false);
+    // By the panel's rows, whatever the words around them made of its type.
+    for (const type of [null, "otc"] as const) {
+      const cropped: ScannedMedication = { ...read, type, panel: "supplement" };
+      expect(labelRow(cropped, []).reading.values.strength).toBeUndefined();
+      expect(offersStrength(cropped)).toBe(false);
+    }
+    expect(labelRow({ ...read, type: null, panel: "drug" }, []).reading.values.strength).toBeTruthy();
+  });
+
+  test("give a name of their own where the box has another, one alone too", () => {
+    const one = { lines: [{ name: "Magnesium", strength: "100 mg" }] };
+    const read: ScannedMedication = { ...box, name: "Example Calm", ingredients: one };
+    expect(isNamedByIngredients(read, "Magnesium")).toBe(true);
+    expect(isNamedByIngredients(read)).toBe(false);
+    expect(isNamedByIngredients({ ...read, name: "Magnesium" })).toBe(false);
+  });
+
+  test("are told apart as the name's source from a name the box printed", () => {
+    expect(isNamedByIngredients(box)).toBe(true);
+    expect(isNamedByIngredients({ ...box, name: "Aspirin" })).toBe(true);
+    expect(isNamedByIngredients({ ...box, name: "Example Relief" })).toBe(false);
+    expect(isNamedByIngredients({ ...box, name: "Aspirin-caffeine PM" })).toBe(false);
+    expect(isNamedByIngredients(scanned)).toBe(false);
   });
 });
 

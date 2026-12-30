@@ -1,6 +1,9 @@
 import { z } from "zod";
 import { shownIngredientName } from "../../../domain/medications/ingredientCase";
+import { firstIngredients } from "../../../domain/medications/firstIngredients";
 import { foldSearchText } from "../../../domain/search/search";
+
+export { firstIngredients };
 
 // What is in a medication and how strong: the one home of its strength, for
 // every medication alike. A plain one has a single line with no name ("10 mg",
@@ -191,13 +194,6 @@ export const strengthsTogether = (medication: Named, { basis = false }: { basis?
     ? joinedStrengths(strengths, basis ? medication.ingredients?.per : undefined)
     : null;
 };
-
-/** How many ingredients show before the rest are a number or wait behind Show all: one number, everywhere. */
-const INGREDIENTS_SHOWN = 4;
-
-/** The first lines to show: all of them when only one would be left out. */
-export const firstIngredients = <Line>(lines: readonly Line[]): readonly Line[] =>
-  lines.length <= INGREDIENTS_SHOWN + 1 ? lines : lines.slice(0, INGREDIENTS_SHOWN);
 
 /**
  * What says how strong a medication is, after its name: its strength, or the
