@@ -172,7 +172,7 @@ describe("a lab report in Jot", () => {
     await userEvent.click(await inReview("Cancel"));
     await waitUntil(() => !review(), "back in Jot");
     await check();
-    await expect.poll(() => postedDay("scan-day")).toBe("2026-03-04");
+    await expect.poll(() => review()?.textContent).toMatch(/Mar\w* 4, 2026/);
     expect(ticks()).toEqual(["ticked", "ticked"]);
     await userEvent.click(await inReview("Add 2 results"));
     await expect.poll(lines).toEqual(["added"]);
@@ -214,12 +214,12 @@ describe("Read as", () => {
     await expect.poll(lines).toEqual(["labResults"]);
     await check();
     // The menu opens over the check, which is a dialog of its own; Escape closes the menu alone.
-    await userEvent.click(await inReview(/^Read as/));
+    await userEvent.click(await inReview(/^Read it another way/));
     expect(await kindsOffered()).toContain("Contacts");
     await userEvent.keyboard("{Escape}");
     await waitUntil(() => !document.querySelector("[role=menuitemradio]"), "the menu closed");
     expect(review()).not.toBeNull();
-    await userEvent.click(await inReview(/^Read as/));
+    await userEvent.click(await inReview(/^Read it another way/));
     await pickKind("Note");
     await waitUntil(() => !review(), "the check closed");
     await expect.poll(lines).toEqual(["note"]);
@@ -301,7 +301,7 @@ describe("the document a line was read from", () => {
     await pick(madeUpLabPdf("L01TablePdf"));
     await expect.poll(lines).toEqual(["labResults"]);
     await check();
-    await userEvent.click(await inStep(/^Read as/));
+    await userEvent.click(await inReview(/^Read it another way/));
     await pickKind("Note");
     await expect.poll(lines).toEqual(["note"]);
     await check();

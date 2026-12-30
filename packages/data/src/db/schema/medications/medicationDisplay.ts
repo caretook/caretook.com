@@ -18,15 +18,19 @@ import type { PassLike } from "./medicationPass";
 import type { AsNeededToday, DoseSlot, DoseWarning, DueDoses } from "./dueDoses";
 
 import { addDays } from "../../../domain/core/entryTiming";
+import { foldSearchText } from "../../../domain/search/search";
 import { shownIngredientName } from "../../../domain/medications/ingredientCase";
 import { dayInZone, timeInZone } from "../../../domain/core/zonedDay";
 import { isIntervalTiming, isPassSlot, refillOf, slotKey } from "./medication";
 import {
   firstIngredients,
   ingredientText,
+  ingredientTextPer,
+  isSameIngredients,
   medicationTitle,
   namedLines,
   namesEveryIngredient,
+  strengthKey,
 } from "./medicationIngredients";
 import { passLabel, passTimingText, scheduleHasPass, scheduleWithPasses, sortPasses } from "./medicationPass";
 import { intervalText } from "./intervalText";
@@ -213,11 +217,112 @@ export const ingredientSummary = (medication: WithIngredients, words: Words = EN
     : say(words)("ingredients.count", { count: named.length });
 };
 
-/** What a card says of a medication: its name, with its strength unless the line under it (`within`) says what is in it. */
-export const medicationCardText = (medication: TitledMedication, words: Words = ENGLISH) => {
+/**
+ * A medication's short name, for the timeline and wherever a dose is logged:
+ * "Lisinopril 10 mg", "Hydrocodone-acetaminophen 5-325 mg", and the name alone
+ * where its ingredients would have to be listed ("Daytime Cold").
+ */
+export const shortMedicationName = (medication: TitledMedication) => {
   const { name, ingredients = null } = medication;
-  const within = ingredientSummary({ name, ingredients }, words);
-  return { name: medicationTitle(medication, { bare: !!within }), within };
+  return medicationTitle(medication, { bare: ingredientSummary({ name, ingredients }) !== null });
+};
+
+/**
+ * The short name where someone picks a medication or gives a dose of it (a
+ * choice, a button, the dialog it opens): one that shares it with another
+ * (`toldApart`) says how it differs, "Daytime Cold (Acetaminophen 325 mg)".
+ */
+export const chosenMedicationName = (medication: TitledMedication) => {
+  const short = shortMedicationName(medication);
+  return medication.apart ? `${short} (${medication.apart})` : short;
+};
+
+/**
+ * What a card says of a medication: its short name, and under it (`within`)
+ * what is in it where the name doesn't say; with every strength where another
+ * has the same name (`toldApart`).
+ */
+export const medicationCardText = (medication: TitledMedication, words: Words = ENGLISH) => {
+  const { name, ingredients = null, apart } = medication;
+  return {
+    name: shortMedicationName(medication),
+    within:
+      (apart && ingredientsText({ name, ingredients }, words)) ||
+      ingredientSummary({ name, ingredients }, words),
+  };
+};
+
+const foldedName = (name: string | undefined) => foldSearchText(name ?? "").trim();
+
+/**
+ * How `one` differs from each of `others`, all of one short name, in as few
+ * ingredients as it takes (one, for one other), never the whole list: this is
+ * said on a button. One that holds only what another holds too says how many.
+ */
+const apartFrom = (
+  one: MedicationIngredients | null,
+  others: readonly (MedicationIngredients | null)[],
+  words: Words,
+) => {
+  if (!one || !namedLines(one).length) return null;
+  // An amount always says what it is for: "100 mg" of a liquid is no dose.
+  const linesOf = (it: MedicationIngredients | null) =>
+    (it?.lines ?? []).map((line) => ({
+      text: ingredientTextPer(line, it?.per),
+      key: JSON.stringify([
+        foldedName(line.name),
+        strengthKey(ingredientTextPer({ strength: line.strength }, it?.per)),
+      ]),
+    }));
+  const own = linesOf(one);
+  let left = others
+    .filter((other) => !isSameIngredients(one, other))
+    .map((other) => ({ keys: new Set(linesOf(other).map(({ key }) => key)), per: other?.per }));
+  const said: string[] = [];
+  while (left.length) {
+    const lacking = own.map(({ text, key }) => ({
+      text,
+      key,
+      by: left.filter(({ keys }) => !keys.has(key)),
+    }));
+    const best = lacking.reduce((most, line) => (line.by.length > most.by.length ? line : most));
+    if (!best.by.length) break;
+    said.push(best.text);
+    left = left.filter(({ keys }) => keys.has(best.key));
+  }
+  if (left.length)
+    said.push(
+      one.per && left.every(({ per }) => strengthKey(per) !== strengthKey(one.per))
+        ? one.per
+        : say(words)("ingredients.count", { count: own.length }),
+    );
+  return said.join(", ") || null;
+};
+
+/**
+ * The medications of a list a dose is logged from, each whose short name is
+ * another's too marked with what tells it from that one (`apart`), so nobody
+ * gives the wrong one of two strengths. `counts`: the ones someone can choose
+ * between, all unless given.
+ */
+export const toldApart = <M extends TitledMedication & { id: string }>(
+  medications: readonly M[],
+  words: Words = ENGLISH,
+  counts: (medication: M) => boolean = () => true,
+): (M & { apart?: string | null })[] => {
+  const named = medications.map((m) => ({
+    m,
+    short: counts(m) ? foldedName(shortMedicationName(m)) : null,
+  }));
+  return named.map(({ m, short }) => {
+    const others = named.filter((other) => short !== null && other.short === short && other.m.id !== m.id);
+    const apart = apartFrom(
+      m.ingredients ?? null,
+      others.map((other) => other.m.ingredients ?? null),
+      words,
+    );
+    return apart ? { ...m, apart } : m;
+  });
 };
 
 /** Every ingredient and what the amounts are for, as one text, for paper; null where there is nothing to add. */
@@ -616,12 +721,12 @@ export const asNeededCountText = (
 
 /** Yesterday's missed slots on one line: "Missed yesterday: Metformin 500 mg at 20:00 and …", or null. */
 export const missedText = (
-  slots: readonly (Pick<DoseSlot, "time"> & { medication: { name: string; strength?: string | null } })[],
+  slots: readonly (Pick<DoseSlot, "time"> & { medication: TitledMedication })[],
   words: Words = ENGLISH,
 ): string | null => {
   const t = say(words);
   const doses = slots.map((s) =>
-    t("dose.missedAt", { medication: medicationTitle(s.medication), time: clockText(s.time, words) }),
+    t("dose.missedAt", { medication: shortMedicationName(s.medication), time: clockText(s.time, words) }),
   );
   return doses.length ? t("dose.missedYesterday", { doses: listWords(doses, words) }) : null;
 };
@@ -714,11 +819,11 @@ export const overMaxText = (
 
 /** A due slot as a Due now item or Dose sheet choice: "Metformin 500 mg · 20:00 dose, overdue". */
 export const dueSlotLabel = (
-  slot: Pick<DoseSlot, "time" | "state"> & { medication: { name: string; strength?: string | null } },
+  slot: Pick<DoseSlot, "time" | "state"> & { medication: TitledMedication },
   words: Words = ENGLISH,
 ): string =>
   say(words)(slot.state === "overdue" ? "dose.overdueSlot" : "dose.dueSlot", {
-    medication: medicationTitle(slot.medication),
+    medication: chosenMedicationName(slot.medication),
     time: clockText(slot.time, words),
   });
 
@@ -733,12 +838,15 @@ type PassWording = {
   state: "upcoming" | "due" | "overdue" | "done";
   partly: boolean;
   open: readonly unknown[];
-  slots: readonly { medication: { name: string; strength?: string | null } }[];
+  slots: readonly { medication: TitledMedication }[];
 };
 
 /** A pass's name, or, for a time of its own, its medication: "Morning", "Metformin 500 mg". */
-export const passTitle = (pass: Pick<PassWording, "name" | "slots">) =>
-  pass.name ?? (pass.slots[0] ? medicationTitle(pass.slots[0].medication) : "");
+export const passTitle = (pass: Pick<PassWording, "name" | "slots">, nameOf = shortMedicationName) =>
+  pass.name ?? (pass.slots[0] ? nameOf(pass.slots[0].medication) : "");
+
+/** A pass's title where it is given: of a time of its own, which of two medications of one name (`chosenMedicationName`). */
+const givenPassTitle = (pass: Pick<PassWording, "name" | "slots">) => passTitle(pass, chosenMedicationName);
 
 /** A pass's state as it reads: "Later", "Due", "Overdue", "Done"; while partly done, "Due · 1 left". */
 export const passStateText = (
@@ -784,7 +892,11 @@ export const givePassText = (
   words: Words = ENGLISH,
 ): string => {
   const named = pass.name?.trim();
-  const title = !named ? passTitle(pass) : words.language === "en" ? named.toLocaleLowerCase("en-US") : named;
+  const title = !named
+    ? givenPassTitle(pass)
+    : words.language === "en"
+      ? named.toLocaleLowerCase("en-US")
+      : named;
   const bare =
     !pass.name || /\b(meds|medications?|medicines?|pills|medicamentos?|medicinas?|pastillas)$/i.test(title);
   return say(words)(bare ? "pass.give" : "pass.giveMeds", { pass: title, open: pass.open.length });
@@ -794,7 +906,7 @@ export const givePassText = (
 export const givenAllLabel = (
   pass: Pick<PassWording, "name" | "slots" | "time">,
   words: Words = ENGLISH,
-): string => say(words)("pass.givenAll", { pass: passTitle(pass), time: clockText(pass.time, words) });
+): string => say(words)("pass.givenAll", { pass: givenPassTitle(pass), time: clockText(pass.time, words) });
 
 // ---------------------------------------------------------------------------
 // Pass logs on the timeline (`groupPassLogs`)

@@ -12,7 +12,7 @@ import type {
   SupplementList,
 } from "@caretook/data/domain";
 import type { SameMedicine } from "../paperwork/paperRows";
-import type { FieldWords, ManyReader, OneReader } from "../scan/scanFound";
+import type { FieldWords, ManyReader, OneReader, ScreenReader } from "../scan/scanFound";
 
 import {
   matchDrug,
@@ -20,6 +20,7 @@ import {
   medicationTarget,
   genericOfDrug,
   isOtherForm,
+  namesMedicine,
   nearDrug,
   nearestDrugs,
   medicineKey,
@@ -31,6 +32,8 @@ import {
   weighPaper,
 } from "@caretook/data/domain";
 import { isSameName } from "./scannedMedications";
+
+type NamesMedicine = Required<Pick<ScreenReader, "namesMedicine">>;
 
 /** `look` with its answers kept by text while a scan runs, up to a few thousand: then it starts over. */
 const remembered = <Answer>(look: (text: string) => Answer) => {
@@ -69,8 +72,8 @@ export function medicationReaders({
   /** The group's own, for a label's prescriber and pharmacy: with them a live label is read over one turn. */
   contacts?: readonly LabelContact[];
 }): {
-  label: OneReader<"medicationLabel">;
-  list: ManyReader<"medicationList">;
+  label: OneReader<"medicationLabel"> & NamesMedicine;
+  list: ManyReader<"medicationList"> & NamesMedicine;
   /** The list's own target, for the review: a row's draft, and the nearest names to one it couldn't place. */
   listTarget: ScanListTarget<ListedField, ScannedMedication>;
   nearestNames: (text: string) => string[];
@@ -118,6 +121,7 @@ export function medicationReaders({
   const same = (one: Name, other: Name) =>
     isSameName(one, other) || (oneKey(one, other) && !isOtherForm(one!, other!, genericOf));
   const akin = (one: Name, other: Name) => oneKey(one, other) && !same(one, other);
+  const holdsName = (rows: readonly string[]) => namesMedicine(rows, names);
   return {
     label: {
       kind: "medicationLabel",
@@ -125,11 +129,13 @@ export function medicationReaders({
       weigh: (text) =>
         weighLabel(labelTarget.read(text), weighList(listTarget.readRows(text), genericOf), text),
       words: labelWords,
+      namesMedicine: holdsName,
     },
     list: {
       kind: "medicationList",
       target: listTarget,
       weigh: (text) => weighList(listTarget.readRows(text), genericOf),
+      namesMedicine: holdsName,
     },
     listTarget,
     nearestNames: lists.nearestNames,

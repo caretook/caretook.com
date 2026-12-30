@@ -16,7 +16,7 @@ import { usePassLog } from "./usePassLog";
 import type { DoseSlot, DuePass, PassState } from "@caretook/data/schema";
 import {
   givenAllLabel,
-  medicationTitle,
+  shortMedicationName,
   passLoggedText,
   passStateText,
   passTitle,
@@ -94,7 +94,7 @@ export function PassCard({
           <p className="text-muted text-sm" data-pass-summary>
             {logged ??
               listWords(
-                pass.slots.map((s) => keepUnits(medicationTitle(s.medication))),
+                pass.slots.map((s) => keepUnits(shortMedicationName(s.medication))),
                 words,
               )}
           </p>

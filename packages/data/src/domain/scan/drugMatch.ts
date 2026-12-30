@@ -1,8 +1,10 @@
 import type { MedicationType } from "../../db/schema/medications/medication";
 
+import { FORM_WORDS } from "../medications/medicationWords";
 import { foldSearchText } from "../search/search";
 import { isDeviceWord } from "./deviceWords";
 import { lettersApart } from "./gatherLines";
+import { ALL_WORDS, any } from "./words";
 
 // Whether printed words are a known medicine's name. Exact or nothing: two salts
 // or releases of one drug aren't the same medicine, and a letter's difference can
@@ -302,6 +304,39 @@ export function nearDrug(text: string, names: DrugNames, type?: PanelType): stri
   const fitting = near.size > 1 ? [...near].filter((one) => names.mayBe!(one, type!)) : [...near];
   const name = fitting.length === 1 ? fitting[0] : undefined;
   return name ? matchDrug(said.map((one) => (one === word ? name : one)).join(" "), names) : null;
+}
+
+/** The fewest letters a listed name needs to be looked for inside other words ("iron" is in "environment"). */
+const NAME_WITHIN = 6;
+/** What a device runs on, printed on it, on one row or two: no medicine. */
+const BATTERY = /\blithium[\s-]*(?:ion|batter)/gi;
+const FILLED_CAPSULE = new RegExp(`^${any(ALL_WORDS.filledCapsule)}$`);
+/** Whether a word is a form as a label prints one ("tablets", "liquigels"), or a salt. */
+const isFormOrSalt = (word: string) =>
+  FILLED_CAPSULE.test(word) ||
+  Object.hasOwn(FORM_WORDS, word) ||
+  Object.hasOwn(ALL_WORDS.forms, word) ||
+  isSaltWord(word);
+/**
+ * Whether a photo's words hold a listed medicine's name, joined to its neighbors or not ("LISINOPRILTABLETS",
+ * "FOLIC ACIDTABS"): enough to say what the photo is of, never to fill a name in. A name of one word is looked for
+ * inside each printed word, one of more across its row; a shorter one ("senna") only where a printed word is that
+ * name and then a form or a salt, whole ("SENNATABLETS"). A word a device prints ("oxygen") is none.
+ */
+export function namesMedicine(rows: readonly string[], names: DrugNames): boolean {
+  // The rows stay apart where the battery's words ran over two of them.
+  const text = rows.join("\n").replace(BATTERY, (said) => (said.includes("\n") ? "\n" : " "));
+  const said = text.split("\n").map(words);
+  const each = said.flat();
+  const all = each.join(" ");
+  const joined = said.map((row) => row.join("")).join(" ");
+  return names.all.some(({ folded }) => {
+    const letters = folded.replaceAll(" ", "");
+    if (isDeviceWord(folded)) return false;
+    if (letters.length < NAME_WITHIN)
+      return each.some((word) => word.startsWith(folded) && isFormOrSalt(word.slice(folded.length)));
+    return (letters === folded ? all : joined).includes(letters);
+  });
 }
 
 /** Salt words sold as a product by themselves ("MAGNESIUM 250 MG"): whole, one may be the name. */

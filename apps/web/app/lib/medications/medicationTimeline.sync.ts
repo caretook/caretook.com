@@ -1,14 +1,15 @@
-import type { MedicationType } from "@caretook/data/schema";
+import type { MedicationIngredients, MedicationType } from "@caretook/data/schema";
 import type { EntryMedication } from "./medicationEntries";
 import type { Computed } from "../sync/deviceRow";
 import type { DeviceRow, medications } from "../sync/schema";
 import type { EntryFilters, LocalQuery } from "../timeline/timeline.sync";
 
+import { parseIngredients, toldApart } from "@caretook/data/schema";
+import { activeWords } from "../i18n/useWords";
 import { useCallback, useMemo } from "react";
 import { useLiveRows } from "../sync/useLiveRows";
 import { entryWindow, fromLocalTimestamp, historyWindow } from "../timeline/timeline.sync";
 import { isMedicationType } from "./medicationList";
-import { rowStrength } from "./rowStrength";
 
 // Medications as the timeline needs them: the names behind its doses and
 // changes, and the Dose sheet's choices. Local reads for `useLiveQuery` and
@@ -54,7 +55,7 @@ export const timelineMedicationsQuery = (
 export const toEntryMedication = (row: EntryMedicationRow): EntryMedication => ({
   id: row.id,
   name: row.name ?? "",
-  strength: rowStrength(row),
+  ingredients: parseIngredients(row.ingredients),
   type: isMedicationType(row.type) ? row.type : null,
   deletedAt: row.deleted_at ? fromLocalTimestamp(row.deleted_at) : null,
 });
@@ -125,9 +126,11 @@ export type DoseChoiceRow = DeviceRow<typeof medications, "id" | "name" | "ingre
 export type DoseChoice = {
   id: string;
   name: string;
-  strength: string | null;
+  ingredients: MedicationIngredients | null;
   dose: string | null;
   type: MedicationType | null;
+  /** What tells it from another choice of the same short name (`toldApart`). */
+  apart?: string | null;
 };
 
 /**
@@ -152,10 +155,13 @@ export const doseChoicesQuery = (groupId: string): LocalQuery => ({
 });
 
 export const toDoseChoices = (rows: DoseChoiceRow[]): DoseChoice[] =>
-  rows.map((row) => ({
-    id: row.id,
-    name: row.name ?? "",
-    strength: rowStrength(row),
-    dose: row.dose,
-    type: isMedicationType(row.type) ? row.type : null,
-  }));
+  toldApart(
+    rows.map((row) => ({
+      id: row.id,
+      name: row.name ?? "",
+      ingredients: parseIngredients(row.ingredients),
+      dose: row.dose,
+      type: isMedicationType(row.type) ? row.type : null,
+    })),
+    activeWords(),
+  );

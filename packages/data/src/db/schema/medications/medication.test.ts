@@ -1,4 +1,5 @@
 import type { MedicationContent, MedicationSchedule } from "./medication";
+import type { MedicationIngredients } from "./medicationIngredients";
 
 import { describe, expect, it } from "vitest";
 import {
@@ -587,6 +588,31 @@ describe("medicationChange", () => {
       before: { strength: "250 mg/5 mL" },
       after: { strength: "250 mg/1 mL" },
     });
+  });
+
+  it("records what amounts with no strengths are for, and a line its name says too; never another order", () => {
+    const gummies = (per: string) =>
+      parsed({ name: "Daily Gummy", ingredients: { per, lines: [{ name: "vitamin A" }, { name: "zinc" }] } });
+    expect(medicationChange(gummies("1 gummy"), gummies("2 gummies"))).toEqual({
+      change: "changed",
+      fields: ["strength"],
+      before: { strength: "Vitamin A, Zinc (1 gummy)" },
+      after: { strength: "Vitamin A, Zinc (2 gummies)" },
+    });
+    const named = (...names: string[]) =>
+      parsed({ name: "Vitamin A and zinc", ingredients: { lines: names.map((name) => ({ name })) } });
+    expect(medicationChange(named("vitamin A", "zinc"), named("vitamin A"))).toMatchObject({
+      before: { strength: "Vitamin A, Zinc" },
+      after: { strength: "Vitamin A" },
+    });
+    expect(medicationChange(named("vitamin A", "zinc"), named("Zinc", "Vitamin A"))).toBeNull();
+    // Nor where the strength's text lists them, and so reads in another order.
+    const lines = [
+      { name: "zinc", strength: "11 mg" },
+      { name: "iron", strength: "18 mg" },
+    ];
+    const multi = (ingredients: MedicationIngredients) => parsed({ name: "Daily Multi", ingredients });
+    expect(medicationChange(multi({ lines }), multi({ lines: [...lines].reverse() }))).toBeNull();
   });
 
   it("records a field that was cleared or first set, and each tracked field", () => {

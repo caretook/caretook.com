@@ -62,7 +62,8 @@ const post = (auth: Auth, path: string, body: unknown, headers = new Headers()) 
 
 const mint = (auth: Auth, headers: Headers, challenge: string) => post(auth, "mint", { challenge }, headers);
 
-const redeem = (auth: Auth, code: string, verifier: string) => post(auth, "redeem", { code, verifier });
+const redeem = (auth: Auth, code: string, verifier: string, app = new Headers()) =>
+  post(auth, "redeem", { code, verifier }, app);
 
 const codeOf = async (response: Response) => ((await response.json()) as { code: string }).code;
 
@@ -99,6 +100,32 @@ describe("the passkey handback", () => {
     const code = await codeOf(await mint(auth, headers, challenge));
     expect((await redeem(auth, code, verifier)).status).toBe(200);
     expect((await redeem(auth, code, verifier)).status).toBe(400);
+  });
+
+  it("asked for one account's passkey, hands over that account's session and refuses another's", async () => {
+    const auth = getAuth();
+    const [asked, other] = [await signedIn(auth), await signedIn(auth)];
+    /** The browser's session, redeemed by the app, asking for `asked`'s with the session it has now. */
+    const from = async (browser: typeof asked, app: Headers | null) => {
+      const { verifier, challenge } = pkce();
+      const headers = new Headers(app ?? undefined);
+      headers.set("x-caretook-user", asked.userId);
+      return redeem(auth, await codeOf(await mint(auth, browser.headers, challenge)), verifier, headers);
+    };
+    for (const [refused, status] of [
+      [await from(other, asked.headers), 400],
+      // The app's own session is someone else's by now, or nobody's: a late way back changes nothing.
+      [await from(asked, other.headers), 401],
+      [await from(asked, null), 401],
+    ] as const) {
+      expect(refused.status).toBe(status);
+      // Nothing for the app to keep in place of the session it has.
+      expect(refused.headers.get("set-auth-token")).toBeNull();
+      expect(refused.headers.getSetCookie()).toEqual([]);
+    }
+    const taken = await from(asked, asked.headers);
+    expect(taken.status).toBe(200);
+    expect(taken.headers.get("set-auth-token")).toBeTruthy();
   });
 
   it("mints nothing without a session or for a challenge not its shape", async () => {

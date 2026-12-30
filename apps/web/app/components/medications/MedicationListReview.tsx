@@ -198,6 +198,7 @@ export function MedicationListReview({
       }}
       words={{
         title: said("list.title"),
+        lead: (rows) => said("list.lead", { count: rows.filter(({ doubt }) => doubt !== "missed").length }),
         add: (count, updates = 0) =>
           !updates
             ? said("list.add", { count })
@@ -205,7 +206,6 @@ export function MedicationListReview({
               ? said("list.updateOnly", { count })
               : said("list.addUpdate", { added: count - updates, updated: updates }),
         hereMore: (count) => said("list.hereMore", { count }),
-        updates: said("list.updates"),
         update: (row, rows) => {
           const update = updateOf(row, rows);
           if (!update) return null;
@@ -259,7 +259,7 @@ export function MedicationListReview({
             : null,
         note: (row) => (row.doubt === "stopped" ? said("list.asStopped") : null),
       }}
-      save={async (rows, left, all) => {
+      save={async (rows, left, all, _day, unsaid) => {
         // Each ticked row by what its tick means: an update of the one the group has, else an addition.
         const adds: { at: number; input: ReturnType<typeof listedMedicationInput> }[] = [];
         const updates: (ScannedUpdate & { at: number })[] = [];
@@ -291,6 +291,7 @@ export function MedicationListReview({
           shown,
           updates,
           left,
+          unsaid,
         );
         if (saved.ok) return { ok: true };
         const at = saved.update !== undefined ? updates[saved.update]?.at : adds[saved.row ?? -1]?.at;

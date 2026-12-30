@@ -8,6 +8,8 @@ import type { Reading, ScanField, ScanListTarget, ScanRow } from "./target";
 
 import { medicineKey } from "./drugMatch";
 import { markTold } from "./plainOrder";
+import { paperConditions } from "./paperConditions";
+import { type PaperFindField, paperEvents } from "./paperEvents";
 import { gated } from "./paperGate";
 import { isLabResult } from "./paperSure";
 import { mayBeDayFirst } from "./labRules";
@@ -33,11 +35,15 @@ export type ScannedPaperRow = {
   doses: readonly string[];
 };
 
-/** What a paper holds beside its rows. `title`: its own heading. `stay`: the days it says the stay ran. */
+/**
+ * What a paper holds beside its rows. `title`: its own heading. `stay`: the days it says the stay ran. `finds`: what it
+ * says that is no medicine: the stay, its conditions, the visits it prints and what is to be booked.
+ */
 export type PaperRead = {
   title: string | null;
   stay: PaperStay;
   rows: readonly ScanRow<PaperField>[];
+  finds: readonly ScanRow<PaperFindField>[];
 };
 
 /** The days a stay ran where they are more than most run, else none. */
@@ -70,6 +76,11 @@ export function paperOf(text: ScanText, lists: PaperLists): PaperRead {
     (one, other) => keyOf(one) === keyOf(other),
   );
   // A lab's result is no medicine to take and no dose, though it names the medicine it measures.
+  // A label and what it says may stand in two cells of one row.
+  const mixed = mixesPapers([
+    ...text.lines.map((line) => line.text),
+    ...pageRows(text).flatMap(({ cells, text: row }) => (cells.length > 1 ? [row] : [])),
+  ]);
   const rows = gated(
     read
       .map((row) => (row.reading.values.part === "given" ? row : notTurned(row)))
@@ -77,11 +88,7 @@ export function paperOf(text: ScanText, lists: PaperLists): PaperRead {
     parts,
     lists,
     {
-      // A label and what it says may stand in two cells of one row.
-      mixed: mixesPapers([
-        ...text.lines.map((line) => line.text),
-        ...pageRows(text).flatMap(({ cells, text: row }) => (cells.length > 1 ? [row] : [])),
-      ]),
+      mixed,
       until: stay.to ?? stay.from,
       dropped: text.lines.map((line) => line.text.trim()).filter((line) => line && !held.has(line)),
     },
@@ -96,6 +103,10 @@ export function paperOf(text: ScanText, lists: PaperLists): PaperRead {
       text,
       (word) => !!lists.matchName(word)?.length,
       parts,
+    ),
+    // Of two people's pages, none is known to be this one's.
+    finds: [...paperEvents(parts, { stay, foreign }), ...paperConditions(parts)].map((row) =>
+      mixed ? { ...row, doubt: "unsure" as const } : row,
     ),
   };
 }

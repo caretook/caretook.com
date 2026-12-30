@@ -149,8 +149,6 @@ const NOT_YET = new Set<string>([
   // A label Jot doesn't know.
   "Pressure 142 over 90",
   "Top number 130 bottom number 85",
-  "Oxygen level 94",
-  "Sugars 180",
   // No label at all ("120/80" alone reads).
   "150 over 95",
   // Numbers written as words. The iPhone's dictation doesn't write them so: on 36 machine-spoken clips in the

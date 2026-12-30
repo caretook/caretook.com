@@ -16,6 +16,7 @@ const WORDS = {
   when: (key: string, alone: boolean) => (alone ? "when?" : `when ${key}?`),
   whenLabel: (key: string) => key,
   moments: (value: string) => `at ${value}`,
+  find: (key: string) => ({ ask: `${key}?`, label: key }),
   contact: () => ({
     ask: (key: string) => `${key}?`,
     job: { ask: (title: string) => title, yes: "yes" },
@@ -37,6 +38,14 @@ describe("a paper's questions", () => {
   it("ask a contact as a page of contacts does", () => {
     const [phone] = asks({ part: "contact", name: "Mira Lark", phone: "555-010-0000" }, ["phone"]);
     expect(phone).toMatchObject({ key: "phone", ask: "phone?" });
+  });
+
+  it("ask a stay's and a visit's moment in doubt, and nothing where none was read", () => {
+    const stay = { part: "stay", name: "hospital", from: "2026-12-18", to: "2026-12-21" };
+    expect(asks(stay, ["to"])).toMatchObject([
+      { key: "to", ask: "to?", opens: true, answers: [{ value: "2026-12-21", label: "at 2026-12-21" }] },
+    ]);
+    expect(asks({ part: "visit", name: "Dr. Sample" }, ["when"])).toEqual([]);
   });
 
   it("offer a day and time read whole but in doubt", () => {

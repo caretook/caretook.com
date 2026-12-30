@@ -155,6 +155,9 @@ export const joining = defineNamespace("joining", {
     saving: "Saving…",
     save: "Save new password",
     ask: "Enter your email and we'll send you a link to choose a new password.",
+    // For everyone: the page can't say whether an address has a passkey.
+    passkey:
+      "If your account has a passkey, a new password alone won't sign you in. Use your passkey, or an emailed link or code.",
     send: "Email me a link",
     sendAnother: "Send another link",
   },

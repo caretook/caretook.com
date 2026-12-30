@@ -30,7 +30,10 @@ export type OneReader<Kind extends string = ScanKind> = Omit<ScanReader<Kind>, "
 export type ManyReader<Kind extends string = ScanKind> = Omit<ScanReader<Kind>, "target"> & {
   target: ScanListTarget<string, unknown>;
 };
-export type ScreenReader<Kind extends string = ScanKind> = OneReader<Kind> | ManyReader<Kind>;
+export type ScreenReader<Kind extends string = ScanKind> = (OneReader<Kind> | ManyReader<Kind>) & {
+  /** A reader of medicines: whether these rows hold a listed one's name, joined to other words or not. */
+  namesMedicine?(rows: readonly string[]): boolean;
+};
 
 export const isOne = <Kind extends string>(reader: ScreenReader<Kind>): reader is OneReader<Kind> =>
   reader.target.rows === "one";

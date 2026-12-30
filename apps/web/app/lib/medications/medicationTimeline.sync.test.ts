@@ -45,7 +45,7 @@ describe("timelineMedicationsQuery", () => {
     ).toEqual({
       id: "m1",
       name: "Lisinopril",
-      strength: "10 mg",
+      ingredients: { lines: [{ strength: "10 mg" }] },
       type: "prescription",
       deletedAt: "2026-11-17T21:45:25.229Z",
     });
@@ -94,9 +94,21 @@ describe("doseChoicesQuery", () => {
         },
       ]),
     ).toEqual([
-      { id: "m1", name: "Metformin", strength: "500 mg", dose: "1 tablet", type: "otc" },
-      { id: "m2", name: "Iron", strength: null, dose: null, type: null },
-      { id: "m3", name: "Daytime Cold", strength: "Acetaminophen 325 mg", dose: "30 mL", type: "otc" },
+      {
+        id: "m1",
+        name: "Metformin",
+        ingredients: { lines: [{ strength: "500 mg" }] },
+        dose: "1 tablet",
+        type: "otc",
+      },
+      { id: "m2", name: "Iron", ingredients: null, dose: null, type: null },
+      {
+        id: "m3",
+        name: "Daytime Cold",
+        ingredients: { lines: [{ name: "acetaminophen", strength: "325 mg" }] },
+        dose: "30 mL",
+        type: "otc",
+      },
     ]);
   });
 });
