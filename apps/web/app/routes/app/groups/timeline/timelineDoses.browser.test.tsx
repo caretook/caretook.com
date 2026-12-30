@@ -203,6 +203,18 @@ describe("on the timeline", () => {
       );
   });
 
+  test("a dose of a medicine with many ingredients says its name and what happened, none of what is in it", async () => {
+    const names = ["Zinc", "Biotin", "Thiamine", "Niacin", "Folate", "Iodine", "Selenium"];
+    const multi = fx.medication({
+      name: "Fictional Daily Multi",
+      ingredients: { per: "2 gummies", lines: names.map((name) => ({ name, strength: "10 mg" })) },
+    });
+    await open({ fixtures: [multi, fx.dose({ medicationId: multi.id, amount: "2 gummies" })] });
+    const text = rowWith("Fictional Daily Multi")!.textContent;
+    expect(text).toContain("Given");
+    for (const name of names) expect(text).not.toContain(name);
+  });
+
   test("on a first sync, a dose that arrives before its medication holds the name's place, then takes the name", async () => {
     const device = await renderWithDevice({
       route: ROUTES,

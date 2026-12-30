@@ -44,6 +44,7 @@ import {
 } from "@caretook/data/domain";
 import { eq, getTableColumns, inArray, sql } from "drizzle-orm";
 import { invalid, refuse } from "../core/api";
+import { flaggedUpdate } from "../sync/flaggedUpdate";
 import { noteDocuments, noteUpdates, providers, recordTags, timelineEntryTodos, todos } from "../sync/schema";
 import { recordTagRow } from "../tags/tags.sync";
 import {
@@ -936,10 +937,7 @@ export const updateTodoRow = async (
   metadata: string | null,
 ) => {
   if (!metadata) return tx.update(todos).set(row).where(eq(todos.id, id));
-  const set = todoColumns(row).map(
-    ({ column, value }) => sql`${sql.identifier(column.name)} = ${sql.param(value, column)}`,
-  );
-  return tx.run(sql`UPDATE ${todos} SET ${sql.join(set, sql`, `)}, _metadata = ${metadata} WHERE id = ${id}`);
+  return flaggedUpdate(tx, todos, row, metadata, eq(todos.id, id));
 };
 
 /**
@@ -1333,9 +1331,13 @@ const keptTodos = async (tx: Tx, groupId: string, title: string, ids: readonly s
  * server's cascade has taken the rest before their own deletes upload
  * (replays); then its parent chain follows the children left (the rollup).
  * Returns what it took away, as it was, for `restoreTodo` (null when the
- * todo was gone already: deleting what's gone is fine).
+ * todo was gone already: deleting what's gone is fine). `metadata` flags the todo's own upload.
  */
-export const removeTodo = async (db: SyncDb, id: string): Promise<TodoRemoval> => {
+export const removeTodo = async (
+  db: SyncDb,
+  id: string,
+  { metadata = null }: { metadata?: string | null } = {},
+): Promise<TodoRemoval> => {
   const existing = await liveTodo(db, id);
   if (!existing) return { ok: true, removed: null };
   const group = await groupFor(db, existing.groupId);
@@ -1355,7 +1357,7 @@ export const removeTodo = async (db: SyncDb, id: string): Promise<TodoRemoval> =
     const below = await liveDescendantIds(tx, id);
     const removed = await keptTodos(tx, todo.groupId, todo.title, [id, ...below]);
     const scrubbed = { ...SCRUBBED_TODO, deletedAt: now, updatedAt: now, updatedBy: db.userId };
-    await tx.update(todos).set(scrubbed).where(eq(todos.id, id));
+    await updateTodoRow(tx, id, scrubbed, metadata);
     if (below.length) await tx.update(todos).set(scrubbed).where(inArray(todos.id, below));
     await rollup(tx);
     return { ok: true, removed };

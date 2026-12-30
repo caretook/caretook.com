@@ -1,0 +1,152 @@
+import type { Item } from "./papers.fixture";
+
+import { describe, expect, it } from "vitest";
+import { paperEvents } from "./paperEvents";
+import { paperDates, paperStay } from "./paperMoment";
+import { paperParts } from "./paperParts";
+import { h, p, paper, PAPERS, t, title } from "./papers.fixture";
+import { PAPERS_FRESH } from "./papersFresh.fixture";
+import { PAPERS_THIRD } from "./papersThird.fixture";
+
+// The stay a paper is about, its visits and what it says to book, over made-up papers. Nobody here is real.
+
+const readLines = (lines: Parameters<typeof paperDates>[0]) => {
+  const parts = paperParts({ lines: [...lines], barcodes: [] });
+  const foreign = paperDates(lines, false);
+  return paperEvents(parts, { stay: paperStay(parts, foreign), foreign }).map(
+    ({ reading, doubt, byField }) => ({
+      ...reading.values,
+      ...(doubt && { doubt }),
+      ...(byField && { asked: reading.unsure }),
+    }),
+  );
+};
+const fixture = (id: string) =>
+  readLines([...PAPERS, ...PAPERS_FRESH, ...PAPERS_THIRD].find((one) => one.id === id)!.lines);
+const read = (...items: Item[]) => readLines(paper([items]));
+const next = (...lines: string[]) =>
+  read(title("After Visit Summary"), p("Date of visit: 12/21/2026"), h("Follow-up"), p(...lines));
+
+describe("a paper's stay", () => {
+  it("runs between the moments its own labels print, in a hospital or an emergency room", () => {
+    expect(fixture("DischargeTable")[0]).toEqual({
+      part: "stay",
+      name: "hospital",
+      from: "2026-12-18T15:40",
+      to: "2026-12-21T11:15",
+    });
+    expect(fixture("EmergencyVisit")[0]).toMatchObject({
+      part: "stay",
+      name: "emergency",
+      from: "2026-10-03T21:47",
+      to: "2026-10-04T01:12",
+    });
+    expect(fixture("AltaHospital")[0]).toMatchObject({ name: "hospital", from: "2026-09-14T16:20" });
+  });
+
+  it("names its hospital where the paper does", () => {
+    expect(fixture("DischargeGrid")[0]).toMatchObject({ where: "Thornwood Example General Hospital" });
+  });
+
+  it("is none for a visit's one day, or a home where somebody lives", () => {
+    for (const id of ["AfterVisit", "Orders", "ResumenVisita", "FreshTransferOrders", "ThirdRehabDischarge"])
+      expect(fixture(id).filter(({ part }) => part === "stay")).toEqual([]);
+  });
+
+  it("with no last day, or going on to another place than home, waits for a look", () => {
+    const stay = (...lines: string[]) => read(title("Discharge Instructions"), p(...lines))[0];
+    expect(stay("Admitted: 12/18/2026 3:40 PM")).toMatchObject({ from: "2026-12-18T15:40", doubt: "unsure" });
+    expect(
+      stay("Admitted: 12/18/2026", "Discharged: 12/21/2026", "Discharged to: skilled nursing facility"),
+    ).toMatchObject({ to: "2026-12-21", doubt: "unsure" });
+  });
+});
+
+describe("a paper's visits", () => {
+  it("have the day, the time, whom and where as printed", () => {
+    expect(fixture("FreshStartStopDischarge").filter(({ part }) => part === "visit")).toEqual([
+      {
+        part: "visit",
+        name: "Ines Madeup, MD (Primary Care)",
+        when: "2026-09-24T10:20",
+        who: "Ines Madeup, MD",
+        where: "Example Primary Care, 218 Sample Street, Suite 3",
+      },
+      { part: "visit", name: "Heart Failure Clinic", when: "2026-09-30T13:00" },
+      {
+        part: "visit",
+        name: "Lab work (basic metabolic panel) at any Example lab, no appointment needed",
+        when: "2026-09-21",
+      },
+    ]);
+  });
+
+  it("read a table by its cells, and no row of its heads", () => {
+    expect(
+      read(
+        title("After Visit Summary"),
+        p("Date of visit: 12/21/2026"),
+        h("Follow-up appointments"),
+        t(["With", "When", "Where"], ["Dr. Ada Sample", "01/05/2027 10:30 AM", "Example Heart Clinic"]),
+      ),
+    ).toEqual([
+      {
+        part: "visit",
+        name: "Dr. Ada Sample",
+        when: "2027-01-05T10:30",
+        who: "Dr. Ada Sample",
+        where: "Example Heart Clinic",
+      },
+    ]);
+  });
+
+  it("whose day is printed with no year is asked, but where its weekday tells the year", () => {
+    expect(next("Dr. Sample on January 5 at 10:30 AM")).toEqual([
+      expect.objectContaining({ when: "2027-01-05T10:30", doubt: "unsure", asked: ["when"] }),
+    ]);
+    expect(next("Dr. Sample on Tuesday, January 5 at 10:30 AM")[0]).not.toHaveProperty("doubt");
+  });
+});
+
+describe("what a paper says to book", () => {
+  it("is a to-do in the paper's own words, with no day made up", () => {
+    expect(next("See Cardiology in 1 to 2 weeks. Call (555) 010-0142 to schedule.")).toEqual([
+      { part: "todo", name: "See Cardiology in 1 to 2 weeks. Call (555) 010-0142 to schedule." },
+    ]);
+    expect(fixture("ResumenVisita")).toEqual([
+      { part: "todo", name: "Regrese en 3 meses para revisar el colesterol." },
+    ]);
+  });
+
+  it("with a last day to do it by is no visit on that day", () => {
+    expect(next("Lab work in 2 weeks, no later than 01/04/2027")).toEqual([
+      { part: "todo", name: "Lab work in 2 weeks, no later than 01/04/2027" },
+    ]);
+  });
+
+  it("with a day to call and book on is no visit on that day", () => {
+    const call = "Call Dr. Ada Sample on 01/05/2027 to schedule an appointment";
+    expect(next(call)).toEqual([{ part: "todo", name: call }]);
+  });
+
+  it("is never what to do if something goes wrong, or with a medicine", () => {
+    expect(
+      next(
+        "Call 911 if you have chest pain.",
+        "Return to the emergency department if the fever lasts 2 days.",
+        "Take ibuprofen for 3 days.",
+        "Call us as needed.",
+      ),
+    ).toEqual([]);
+  });
+
+  it("puts a sentence that wraps together again", () => {
+    expect(next("Repeat the blood test for potassium at", "any lab in 2 weeks.")).toEqual([
+      { part: "todo", name: "Repeat the blood test for potassium at any lab in 2 weeks." },
+    ]);
+  });
+});
+
+it("reads nothing of a paper that is about nobody's care", () => {
+  expect(fixture("VisitorGuide")).toEqual([]);
+});

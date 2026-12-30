@@ -18,6 +18,7 @@ import { textOf } from "../i18n/text";
 import {
   liveMedication,
   liveMedicationIn,
+  medicationMissing,
   planMedications,
   planMedicationUpdate,
   removeMedications,
@@ -84,6 +85,7 @@ const asWritten = (now: LocalMedication, { patch, wrote }: WrittenUpdate) =>
  * Undo of the updates, in one local transaction: each medication that still holds what the save wrote gets
  * its values before back. One someone changed since, or that is gone, is left as it is: `left` says so. Each
  * is weighed again inside the transaction, so a change that lands after the check is never written over.
+ * One that already has its values before needs no write, and isn't `left`.
  * `refused`: the first write refused for a reason of its own (a viewer's), to be said as it is.
  */
 const takeBackUpdates = async (db: SyncDb, updates: readonly WrittenUpdate[]) => {
@@ -93,11 +95,17 @@ const takeBackUpdates = async (db: SyncDb, updates: readonly WrittenUpdate[]) =>
   let refused: Refusal | undefined;
   for (const update of updates) {
     const checked = await liveMedication(db, update.id);
-    const planned =
-      checked && asWritten(checked, update) ? await planMedicationUpdate(db, update.id, update.before) : null;
-    if (checked && planned?.ok && planned.write) writes.push({ checked, update, write: planned.write });
-    else if (planned && !planned.ok) refused ??= planned;
-    else left = true;
+    if (!checked || !asWritten(checked, update)) {
+      left = true;
+      continue;
+    }
+    const planned = await planMedicationUpdate(db, update.id, update.before);
+    if (planned.ok) {
+      if (planned.write) writes.push({ checked, update, write: planned.write });
+    }
+    // Deleted since the read above: changed since, as one found gone there.
+    else if (planned === medicationMissing) left = true;
+    else refused ??= planned;
   }
   if (writes.length)
     await db.drizzle.transaction(async (tx) => {
@@ -129,6 +137,8 @@ export async function addScannedMedications(
   updates: readonly ScannedUpdate[] = [],
   /** The rows nobody answered, which aren't among them: said with what was added. */
   left = 0,
+  /** In words, how many were added without the directions nobody said are right: said with it too. */
+  unsaid?: string,
 ): Promise<ScannedWriteResult> {
   const t = textOf(scan);
   const changedSince = (update: number) => ({ ...refuse(t("list.changedSince")), update });
@@ -196,7 +206,7 @@ export async function addScannedMedications(
   const action = recordAction({
     groupId,
     quiet: !!shown,
-    label: left ? `${label} · ${t("labs.notAdded", { count: left })}` : label,
+    label: [label, left && t("labs.notAdded", { count: left }), unsaid].filter(Boolean).join(" · "),
     toastData: {
       "data-medications-scanned": String(medications.length),
       ...(updates.length > 0 && { "data-medications-updated": String(updates.length) }),

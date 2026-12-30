@@ -103,10 +103,12 @@ const addNote = async (at = 0, name = "Add note") => {
   await check(at);
   await userEvent.click(page.getByRole("button", { name, exact: true }));
 };
-/** "Read as" is in the step's head, where every check has it. */
+/** "Read as" is in a note's step, and the last line of every check. */
 const readAs = async (kind: string, at = 0) => {
   await check(at);
-  await userEvent.click(page.elementLocator(await found(step)).getByRole("button", { name: /^Read as/ }));
+  await userEvent.click(
+    page.elementLocator(await found(step)).getByRole("button", { name: /^Read (as|it another way)/ }),
+  );
   const item = await found(() => page.getByRole("menuitemradio", { name: kind, exact: true }).query());
   await userEvent.click(item);
 };
@@ -216,8 +218,9 @@ describe("Jot's lines", () => {
     const offer = await found(() => document.querySelector<HTMLElement>("[data-quick-offer]"));
     await userEvent.click(page.elementLocator(offer));
     await found(review);
-    // Asked about one by one, or a line of what the group has.
-    await expect.poll(() => document.querySelectorAll("[data-scan-check], [data-scan-row]").length).toBe(3);
+    await expect.poll(() => document.querySelector("[data-scan-leads]")?.textContent).toBe("2 to check");
+    // The one the group has is no third question.
+    expect(document.querySelector("[data-scan-at]")?.textContent).toBe("1 of 2");
     expect(
       document.querySelectorAll<HTMLInputElement>('[data-scan-row] input[type="checkbox"]:checked'),
     ).toHaveLength(0);
@@ -226,7 +229,7 @@ describe("Jot's lines", () => {
     await expect.poll(lines).toEqual(["medicationList", "note"]);
     // Asked for as medicines, it offers no other way to read it.
     const listCheck = page.elementLocator(await found(review));
-    expect(listCheck.getByRole("button", { name: /^Read as/ }).elements()).toHaveLength(0);
+    expect(listCheck.getByRole("button", { name: /^Read (as|it another way)/ }).elements()).toHaveLength(0);
     await userEvent.click(inReview("Cancel"));
     await expect.poll(lines).toEqual(["note"]);
     await check();
@@ -392,6 +395,37 @@ describe("Jot's lines", () => {
     expect(all()[0]?.textContent).toContain("1 medication added");
     // Its Undo is there whatever the save made beside the medication (B-3769).
     expect(inLine("Undo").query()).not.toBeNull();
+  });
+
+  test("a tap on a scanned box's ingredients opens the form at the first of them", async () => {
+    const clock = scanClock();
+    await open();
+    await userEvent.click(scanButton());
+    await expect.poll(() => capture.running).toBe(true);
+    const front = {
+      lines: ["Example Head", "Relief", "made up"].map((text, i) => ({ text, height: i < 2 ? 15 : 6 })),
+    };
+    const panel = {
+      lines: [
+        "Drug Facts",
+        "Active ingredients (in each tablet)",
+        "Aspirin 500 mg",
+        "Caffeine 65 mg",
+        "Uses",
+      ].map((text) => ({ text })),
+    };
+    clock.eachRead((read) => void capture.turn(read < 10 ? front : panel, read));
+    await expect.poll(scanCue).toBe("enough");
+    await userEvent.click(inScan("Done"));
+    await check();
+    await userEvent.click(
+      page.elementLocator(await found(() => document.querySelector<HTMLElement>("[data-scan-at]"))),
+    );
+    const names = () => [
+      ...(FORM()?.querySelectorAll<HTMLInputElement>('[name="ingredientName"]:not([type="hidden"])') ?? []),
+    ];
+    await expect.poll(() => names().map((one) => one.value)).toEqual(["Aspirin", "Caffeine"]);
+    await expect.poll(() => document.activeElement).toBe(names()[0]);
   });
 
   test("More details saved with nothing beside the medication has its Undo on its line", async () => {

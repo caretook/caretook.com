@@ -193,13 +193,15 @@ export function LabReportReview({
     : several
       ? said("labs.leadDates", { count: dated, dates })
       : !days[0] && (pickDay || (!onEntry && asked.size > 0))
-        ? said("labs.leadPickDay", { count })
-        : !into
-          ? said("labs.leadNew", { count: dated, day: dayWord(days[0] ?? today) })
-          : days[0] && isNew && !results.length
-            ? said("labs.leadDay", { count: dated, day: dayWord(days[0]) })
-            : said(days[0] ? "labs.leadEntryDay" : "labs.leadNoDay", { count, day: dayWord(entryDay) });
-  const whose = apart ? `${where} ${said("labs.leadUndated", { count: undated })}` : where;
+        ? said("labs.leadNoDay", { count })
+        : !into || (days[0] && isNew && !results.length)
+          ? said("labs.leadDay", { count: dated, day: dayWord(days[0] ?? today) })
+          : days[0]
+            ? said("labs.leadDay", { count, day: dayWord(entryDay) })
+            : onEntry
+              ? said("labs.leadDay", { count, day: dayWord(entryDay) })
+              : said("labs.leadNoDay", { count });
+  const whose = apart ? `${where} · ${said("labs.leadUndated", { count: undated })}` : where;
   const lead = listed.unchecked ? `${said("labs.unchecked")} ${whose}` : whose;
   // Once every date asked about is answered, the line says where the results go, as a page that asked nothing.
   const answered = (all: readonly Row[]) => {
@@ -207,15 +209,13 @@ export function LabReportReview({
     const now = [...new Set(rows.flatMap(({ values }) => values.day ?? []))];
     const [day] = now;
     // So once the page's one day is picked for the rows that had none.
-    if (onEntry || (!asked.size && !pickDay) || !day || rows.some(({ values }) => !values.day)) return lead;
+    if (onEntry || !day || rows.some(({ values }) => !values.day)) return lead;
+    // As it was read: nobody has said a day.
+    if (!dayless.length && now.join() === days.join()) return lead;
     const line =
       now.length > 1
         ? said("labs.leadDates", { count, dates: now.length })
-        : !into
-          ? said("labs.leadNew", { count, day: dayWord(day) })
-          : fresh
-            ? said("labs.leadDay", { count, day: dayWord(day) })
-            : said("labs.leadEntryDay", { count, day: dayWord(entryDay) });
+        : said("labs.leadDay", { count, day: dayWord(!into || fresh ? day : entryDay) });
     return listed.unchecked ? `${said("labs.unchecked")} ${line}` : line;
   };
   // On a stored entry a page no day was proved for goes on the entry's day. A row of an undated page beside a
@@ -299,7 +299,7 @@ export function LabReportReview({
         pictures: listed.pictures,
       }}
       words={{
-        title: said("labs.found"),
+        title: said(isNew ? "labs.foundNew" : "labs.found"),
         lead: answered,
         // Earlier results a page lists are for a look, whatever their values: said once over them.
         reason: said("labs.leadPast"),
@@ -312,6 +312,7 @@ export function LabReportReview({
       day={
         pickDay
           ? {
+              ask: said("labs.askWhen"),
               label: said("labs.dayLabel"),
               value: keptDay ?? null,
               settles: "day",

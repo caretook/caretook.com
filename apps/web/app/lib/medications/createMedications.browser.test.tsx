@@ -7,7 +7,8 @@ import {
   recordTagId,
   TAG_UNDO_ADD_METADATA,
 } from "@caretook/data/schema";
-import { describe, expect, test } from "vitest";
+import { scan } from "@caretook/data/i18n";
+import { describe, expect, test, vi } from "vitest";
 import { openDevice } from "../../../test/device";
 import { GROUP, LISINOPRIL, world } from "../../routes/app/groups/medications/medicationWorld";
 import type { RecentAction } from "../app-shell/recentActions";
@@ -15,6 +16,7 @@ import { addScannedMedications } from "./addScannedMedications";
 import { entriesQuery, readRows } from "../timeline/timeline.sync";
 import { medicationList } from "./medicationList";
 import { tagNewRecords } from "../tags/tags.sync";
+import { textOf } from "../i18n/text";
 import { takeBackBeside } from "./takeBackBeside.sync";
 import {
   createMedication,
@@ -290,6 +292,43 @@ describe("addScannedMedications with updates", () => {
     ]);
     expect((await undoOf()).ok).toBe(false);
     expect((await stored(db, LISINOPRIL.id)).ingredients).toEqual(named);
+  });
+
+  test("the Undo of an update that changed nothing says nothing was changed since", async () => {
+    const { db } = await device();
+    const { before, ...lisinopril } = await update(db);
+    const { directions } = before;
+    const same = { ...lisinopril, patch: { directions }, before: { directions } };
+    expect((await addScannedMedications(db, GROUP, [], shown, [same])).ok).toBe(true);
+    expect(await undoOf()).toEqual({ ok: true });
+  });
+
+  test("the Undo by someone made a viewer since is refused in those words, and writes nothing", async () => {
+    const { db } = await device();
+    const lisinopril = await update(db);
+    expect((await addScannedMedications(db, GROUP, [], shown, [lisinopril])).ok).toBe(true);
+    await db.powersync.execute("UPDATE care_group_member SET role = 'viewer' WHERE user_id = ?", [db.userId]);
+    const refused = await createMedications(db, GROUP, LIST);
+    expect(refused.ok).toBe(false);
+    expect(await undoOf()).toEqual(refused);
+    expect(await stored(db, LISINOPRIL.id)).toMatchObject(lisinopril.patch);
+  });
+
+  test("a medication deleted between the Undo's two reads is one changed since", async () => {
+    const { db } = await device();
+    expect((await addScannedMedications(db, GROUP, [], shown, [await update(db)])).ok).toBe(true);
+    const getAll = db.powersync.getAll.bind(db.powersync);
+    let reads = 0;
+    const spy = vi.spyOn(db.powersync, "getAll").mockImplementation(async (...args) => {
+      if (++reads === 2)
+        await db.powersync.execute("UPDATE medication SET deleted_at = updated_at WHERE id = ?", [
+          LISINOPRIL.id,
+        ]);
+      return getAll(...args);
+    });
+    const undone = await undoOf();
+    spy.mockRestore();
+    expect(undone).toMatchObject({ ok: false, error: textOf(scan)("undoKept") });
   });
 
   test("updates alone save, and the Undo leaves one someone changed since, and says so", async () => {

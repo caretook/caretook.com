@@ -686,6 +686,19 @@ describe("passkeyChanged", () => {
     for (const body of [out.html, out.text]) expect(body).toContain(sample.supportEmail);
   });
 
+  // Mail queued before `passwordBack` existed lacks it: it says nothing it can't know.
+  it("says the password is back only when told so, and that it stops when one is added", async () => {
+    const [added, removed, back] = await Promise.all([
+      render({ ...sample, change: "added" }),
+      render({ ...sample, change: "removed" }),
+      render({ ...sample, change: "removed", passwordBack: true }),
+    ]);
+    expect(added.text).toContain("Your password alone doesn't sign you in");
+    expect(added.text).toContain("remove the passkey in Account settings");
+    expect(removed.text).not.toContain("signs you in again");
+    expect(back.text).toContain("Your password signs you in again.");
+  });
+
   it("refuses an unknown change", async () => {
     const out = await renderNotification("passkeyChanged", { ...sample, change: "renamed" as never }, ctx);
     expect(out).toMatchObject({ code: "notify:invalidData", meta: { issues: [{ path: "change" }] } });

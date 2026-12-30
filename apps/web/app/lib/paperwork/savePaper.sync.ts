@@ -12,6 +12,7 @@ import type { SyncDb } from "../sync/index";
 import type { DeviceRow } from "../sync/schema";
 import type { EntryRow } from "../timeline/timeline.sync";
 import type { GroupDoseRow } from "./groupDoses.sync";
+import type { SavedFinds } from "./paperFinds.sync";
 import type { PaperPlan } from "./paperPlan";
 
 import { canChangeEntry, canLogEntry, zonedInstant } from "@caretook/data/domain";
@@ -46,15 +47,19 @@ import {
   type providers,
   recordTags,
   tags,
+  type todos,
   timelineEntries,
   timelineEntryEvents,
   timelineEntryMedications,
   timelineEntryProviders,
+  timelineEntryTodos,
 } from "../sync/schema";
 import { newTagRow, recordTagRow } from "../tags/tags.sync";
 import { groupDosesQuery } from "./groupDoses.sync";
+import { prepareFinds, undoFinds } from "./paperFinds.sync";
 import { givenTimes, minuteOf } from "./paperPlan";
 import { storePaperFiles } from "./storePaperFiles";
+import { entryTodoRow } from "../todos/entryTodos.sync";
 import { entryMedicationRow } from "../timeline/entryMedications.sync";
 import {
   canWrite,
@@ -74,8 +79,8 @@ import {
 
 // A read paper's save on this device, and its Undo. One save is one local transaction, so the group never
 // has half a paper: the new contacts, the new medications (each before its "started" entry), the changes and
-// stops, the paper's entry, the doses, the tag and what it goes on, then the paper's links to its medications,
-// its contacts and its visit. They
+// stops, the stay and the conditions, the paper's entry, the doses, the tag and what it goes on, the visits and the
+// to-dos, then the paper's links to its medications, its contacts, its visits and its to-dos. They
 // upload in that order, each row after the ones it names. The paper's files are stored after, on the
 // written entry.
 
@@ -109,6 +114,10 @@ export type SavedPaper = {
   about: string[];
   /** The paper's links to events (`timeline_entry_event`). */
   events: string[];
+  /** The stay, visits, to-dos and conditions it made. */
+  finds: SavedFinds;
+  /** The paper's links to to-dos (`timeline_entry_todo`). */
+  todoLinks: string[];
   /** The files stored on the entry, uploaded or waiting to be. */
   files: string[];
 };
@@ -125,6 +134,7 @@ const changedTwice = refuse("Two rows change that medication. Untick one of them
 const paperGone = refuse("That paper was deleted meanwhile. Save again to add it as a new one.");
 const contactGone = refuse("That contact is gone. It may have been deleted.");
 const eventGone = refuse("That event is gone. It may have been deleted.");
+const todoGone = refuse("That todo is gone. It may have been deleted.");
 const tagGone = refuse("That tag is gone. It may have been deleted.");
 const noRecipient = refuse("This care group has no care recipient yet");
 
@@ -240,6 +250,8 @@ export const savePaper = async (
       plan.contacts.rows,
       plan.about,
       plan.events,
+      plan.todoLinks,
+      ...Object.values(plan.finds),
     ].some((some) => some.length > 0) || !!plan.tag;
   if (beyondEntry && !(await canWrite(db, groupId))) return forbidden as Refusal;
   // Signing out from here on keeps every one of the files off the device.
@@ -260,19 +272,31 @@ export const savePaper = async (
     if (!planned.ok) return planned;
     contacts = planned;
   }
-  const own = plan.about.filter((id) => !plan.contacts.rows.some((row) => row.id === id));
+  const adding = new Set(plan.contacts.rows.map((row) => row.id));
+  const named = [...plan.about, ...plan.finds.visits.flatMap(({ people }) => people)];
+  const own = [...new Set(named)].filter((id) => !adding.has(id));
   const live = await readRows<DeviceRow<typeof providers, "id">>(db, {
     sql: `SELECT id FROM provider WHERE deleted_at IS NULL AND group_id = ?
           AND id IN (SELECT value FROM json_each(?)) ORDER BY id`,
     params: [groupId, JSON.stringify(own)],
   });
   if (live.length < own.length) return contactGone;
+  const eventsHere = plan.events.filter((id) => !plan.finds.visits.some((one) => one.id === id));
   const liveEvents = await readRows<DeviceRow<typeof timelineEntries, "id">>(db, {
     sql: `SELECT id FROM timeline_entry WHERE deleted_at IS NULL AND kind = 'event' AND group_id = ?
           AND id IN (SELECT value FROM json_each(?)) ORDER BY id`,
-    params: [groupId, JSON.stringify(plan.events)],
+    params: [groupId, JSON.stringify(eventsHere)],
   });
-  if (liveEvents.length < plan.events.length) return eventGone;
+  if (liveEvents.length < eventsHere.length) return eventGone;
+  const todosHere = plan.todoLinks.filter((id) => !plan.finds.todos.some((one) => one.id === id));
+  const liveTodos = await readRows<DeviceRow<typeof todos, "id">>(db, {
+    sql: `SELECT id FROM todo WHERE deleted_at IS NULL AND group_id = ?
+          AND id IN (SELECT value FROM json_each(?)) ORDER BY id`,
+    params: [groupId, JSON.stringify(todosHere)],
+  });
+  if (liveTodos.length < todosHere.length) return todoGone;
+  const finds = await prepareFinds(db, groupId, group.recipient.id, plan.finds, adding);
+  if (!finds.ok) return finds;
 
   // New medications, by the row that adds each.
   const added = new Map<number, Exclude<Awaited<ReturnType<typeof newMedicationRows>>, Refusal>>();
@@ -394,6 +418,7 @@ export const savePaper = async (
     : [];
   let about = entry ? await entryProviderRows(db, groupId, entry.id, plan.about) : [];
   let events = entry ? plan.events.map((eventId) => entryEventRow(db, groupId, entry.id, eventId)) : [];
+  let todoLinks = entry ? plan.todoLinks.map((id) => entryTodoRow(db, groupId, entry.id, id)) : [];
   try {
     await db.drizzle.transaction(async (tx) => {
       await contacts?.write(tx);
@@ -410,6 +435,7 @@ export const savePaper = async (
         const after = (await liveMedicationIn(tx, change.id)) as Record<string, unknown> | null;
         change.wrote = Object.fromEntries(change.guarded.map((key) => [key, after?.[key] ?? null]));
       }
+      await finds.write(tx);
       if (entry && before) {
         const { title, occurredAt, timeZone, allDay, details, updatedAt, updatedBy } = entry;
         // What an Undo puts back is what this write goes over, an edit that came in meanwhile too.
@@ -438,6 +464,12 @@ export const savePaper = async (
           .where(eq(timelineEntryEvents.entryId, entry.id))
           .orderBy(timelineEntryEvents.id);
         events = events.filter((link) => !hasEvents.some(({ id }) => id === link.id));
+        const hasTodos = await tx
+          .select({ id: timelineEntryTodos.id })
+          .from(timelineEntryTodos)
+          .where(eq(timelineEntryTodos.entryId, entry.id))
+          .orderBy(timelineEntryTodos.id);
+        todoLinks = todoLinks.filter((link) => !hasTodos.some(({ id }) => id === link.id));
       } else if (entry) await tx.insert(timelineEntries).values(entry);
       // One logged since the plan was made, here or synced down from another phone, isn't logged again.
       const given = givenTimes(await readIn<GroupDoseRow>(tx, groupDosesQuery(groupId)));
@@ -459,9 +491,11 @@ export const savePaper = async (
         for (const row of [...onDoses, ...onMedications]) await tx.insert(recordTags).values(row);
         doseTags = onDoses.map((row) => row.id);
       }
+      await finds.writeNext(tx);
       for (const link of links) await tx.insert(timelineEntryMedications).values(link);
       for (const link of about) await tx.insert(timelineEntryProviders).values(link);
       for (const link of events) await tx.insert(timelineEntryEvents).values(link);
+      for (const link of todoLinks) await tx.insert(timelineEntryTodos).values(link);
     });
   } catch (error) {
     if (error instanceof ChangedMeanwhile) return { ...changedSince, row: error.row };
@@ -488,6 +522,8 @@ export const savePaper = async (
     contacts: contacts?.added ?? { ids: [], links: [] },
     about: about.map((link) => link.id),
     events: events.map((link) => link.id),
+    finds: finds.saved,
+    todoLinks: todoLinks.map((link) => link.id),
     files: stored,
   };
 };
@@ -527,7 +563,8 @@ const putBack = (
  * Undo `savePaper`, as one action, taking back exactly what it wrote (`saved`):
  * 1. its files still waiting to upload are dropped; its doses go, each with its tag link (a dose is always
  *    taken back, so its link is too, and the tag is then free to go); the paper's links to medications,
- *    contacts and events are deleted, for a link is a use that would keep a new one;
+ *    contacts, events and to-dos are deleted, for a link is a use that would keep a new one; then the to-dos, visits,
+ *    conditions and care periods it made go (`undoFinds`: one changed or used since stays, and is said);
  * 2. each change and stop is put back, the fields the save changed at the values they had before, unless
  *    somebody has changed one of them since: that medication is left as it is, and said;
  * 3. the new medications go with their "started" entries (`removeMedications`: one changed or used since
@@ -547,6 +584,11 @@ export const undoPaper = async (db: SyncDb, groupId: string, saved: SavedPaper):
       saved.contacts.ids,
       saved.about,
       saved.events,
+      saved.todoLinks,
+      saved.finds.periods,
+      saved.finds.conditions,
+      saved.finds.visits,
+      saved.finds.todos,
     ].some((some) => some.length > 0) || !!saved.tag;
   if (beyondEntry && !(await canWrite(db, groupId))) return forbidden as Refusal;
 
@@ -566,7 +608,7 @@ export const undoPaper = async (db: SyncDb, groupId: string, saved: SavedPaper):
   }
   const doses = await removeDoses(db, saved.doses);
   if (!doses.ok) return doses;
-  if (saved.doseTags.length || saved.links.length || saved.about.length || saved.events.length)
+  if ([saved.doseTags, saved.links, saved.about, saved.events, saved.todoLinks].some((some) => some.length))
     await db.drizzle.transaction(async (tx) => {
       if (saved.doseTags.length) await tx.delete(recordTags).where(inArray(recordTags.id, saved.doseTags));
       if (saved.links.length)
@@ -575,7 +617,11 @@ export const undoPaper = async (db: SyncDb, groupId: string, saved: SavedPaper):
         await tx.delete(timelineEntryProviders).where(inArray(timelineEntryProviders.id, saved.about));
       if (saved.events.length)
         await tx.delete(timelineEntryEvents).where(inArray(timelineEntryEvents.id, saved.events));
+      if (saved.todoLinks.length)
+        await tx.delete(timelineEntryTodos).where(inArray(timelineEntryTodos.id, saved.todoLinks));
     });
+  const finds = await undoFinds(db, groupId, saved.finds);
+  if (!finds.ok) return finds;
 
   const left: string[] = [];
   for (const { id, prior, wrote } of saved.changes) {
@@ -676,6 +722,12 @@ export const undoPaper = async (db: SyncDb, groupId: string, saved: SavedPaper):
     const beside = { contacts: [], medTimes: [], tags: [saved.tag.id] };
     leftTags = (await takeBackBeside(db, groupId, first, beside, { medications: rest })).tags;
   }
-  const stays: UndoStays = { medications: left, contacts: leftContacts, medTimes: [], tags: leftTags };
+  const stays: UndoStays = {
+    medications: left,
+    contacts: leftContacts,
+    medTimes: [],
+    tags: leftTags,
+    others: finds.left,
+  };
   return { ok: true, stays, text: undoStaysText(stays) };
 };

@@ -23,6 +23,10 @@ export { timelineEntryService };
 import * as noteDocumentService from "./noteDocumentService";
 export { noteDocumentService };
 
+import * as undoAddService from "./undoAddService";
+export { undoAddService };
+export type { UndoAddKind } from "./undoAddService";
+
 import * as providerService from "./providerService";
 export { providerService };
 

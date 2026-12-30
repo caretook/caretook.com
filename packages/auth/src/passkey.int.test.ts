@@ -1,7 +1,7 @@
 import { createHash, generateKeyPairSync, randomBytes, sign } from "node:crypto";
 import { hashPassword } from "better-auth/crypto";
 import { and, eq } from "drizzle-orm";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
   accountSchema,
   getDb,
@@ -10,7 +10,8 @@ import {
   sessionSchema,
   userSchema,
 } from "@caretook/data";
-import { setBackgroundRunner } from "@caretook/notifications";
+import { emails } from "@caretook/data/i18n";
+import { setBackgroundRunner, sharedMemorySender } from "@caretook/notifications";
 import { createUser } from "../../data/test/fixtures";
 import { getAuth, getAuthUser } from ".";
 
@@ -28,6 +29,9 @@ const SESSION_COOKIE = "better-auth.session_token";
 const pending: Promise<unknown>[] = [];
 beforeAll(() => setBackgroundRunner((work) => void pending.push(work)));
 afterAll(() => setBackgroundRunner(null));
+const settle = async () => {
+  while (pending.length) await Promise.allSettled(pending.splice(0));
+};
 
 // ---------------------------------------------------------------------------
 // A software authenticator
@@ -175,11 +179,11 @@ class Device {
     return new Headers({ origin: ORIGIN, ...(cookie ? { cookie } : {}), ...extra });
   }
 
-  async post(path: string, body: unknown) {
+  async post(path: string, body: unknown, extra: Record<string, string> = {}) {
     const res = await getAuth().handler(
       new Request(`${ORIGIN}/api/auth${path}`, {
         method: "POST",
-        headers: this.headers({ "content-type": "application/json" }),
+        headers: this.headers({ "content-type": "application/json", ...extra }),
         body: JSON.stringify(body),
       }),
     );
@@ -293,6 +297,34 @@ describe("adding a passkey", () => {
 });
 
 describe("signing in with a passkey", () => {
+  it("asked of someone signed in, takes their passkey and nobody else's", async () => {
+    const [asked, other] = [await signedIn(), await signedIn()];
+    const [theirs, others] = [new Authenticator(), new Authenticator()];
+    expect((await register(asked.device, theirs)).status).toBe(200);
+    expect((await register(other.device, others)).status).toBe(200);
+    const signInAs = async (authenticator: Authenticator) => {
+      const options = await asked.device.get("/passkey/generate-authenticate-options");
+      const response = authenticator.get((await options.json()) as { challenge: string });
+      return asked.device.post(
+        "/passkey/verify-authentication",
+        { response },
+        { "x-caretook-user": asked.id },
+      );
+    };
+    const before = await getDb().$count(sessionSchema, eq(sessionSchema.userId, other.id));
+    const refused = await signInAs(others);
+    expect(refused.status).toBe(401);
+    expect(refused.headers.getSetCookie().join()).not.toContain(SESSION_COOKIE);
+    expect(await getDb().$count(sessionSchema, eq(sessionSchema.userId, other.id))).toBe(before);
+    expect((await asked.device.session())?.user.id).toBe(asked.id);
+    expect((await signInAs(theirs)).status).toBe(200);
+    expect(await flagOf(asked.device)).toBe(true);
+    // Signed out meanwhile: theirs no more either.
+    expect((await asked.device.post("/sign-out", {})).status).toBe(200);
+    expect((await signInAs(theirs)).status).toBe(401);
+    expect(await asked.device.session()).toBeNull();
+  });
+
   it("signs in with no address, and says so on the session; a password session doesn't", async () => {
     const { id, device } = await signedIn();
     expect(await flagOf(device)).toBe(false);
@@ -372,6 +404,141 @@ describe("signing in with a passkey", () => {
   });
 });
 
+describe("the password of an account with a passkey", () => {
+  /** An account with a passkey, and the same without one, both with `PASSWORD`. */
+  const pair = async () => {
+    const owner = await signedIn();
+    const other = await signedIn();
+    expect((await register(owner.device, new Authenticator())).status).toBe(200);
+    await settle();
+    return { owner, other };
+  };
+
+  /** Everything a password sign-in answers. */
+  const answer = async (email: string, password: string, extra: object = {}) =>
+    read(await new Device().post("/sign-in/email", { email, password, ...extra }));
+  const read = async (res: Response) => {
+    const headers: [string, string][] = [];
+    res.headers.forEach((value, name) => headers.push([name, value]));
+    return { status: res.status, headers, body: (await res.json()) as unknown };
+  };
+
+  const stateOf = async (userId: string, email: string) => {
+    await settle();
+    const [user] = await getDb()
+      .select({ lastSignInAt: userSchema.lastSignInAt })
+      .from(userSchema)
+      .where(eq(userSchema.id, userId));
+    return {
+      lastSignInAt: user?.lastSignInAt,
+      sessions: await getDb().$count(sessionSchema, eq(sessionSchema.userId, userId)),
+      mails: sharedMemorySender().sent.filter((mail) => mail.to === email).length,
+    };
+  };
+
+  const setUser = (id: string, set: Partial<typeof userSchema.$inferInsert>) =>
+    getDb().update(userSchema).set(set).where(eq(userSchema.id, id));
+
+  it.each([true, false])(
+    "the right one is a wrong one's answer, and does nothing (confirmed: %s)",
+    async (emailVerified) => {
+      const { owner, other } = await pair();
+      await setUser(owner.id, { emailVerified });
+      const before = await stateOf(owner.id, owner.email);
+
+      const { password } = await getAuth().$context;
+      const verify = vi.spyOn(password, "verify");
+      const right = await answer(owner.email, PASSWORD);
+      // Compared once, as a wrong password is: the answer takes as long.
+      expect(verify).toHaveBeenCalledTimes(1);
+      verify.mockRestore();
+
+      expect(right.status).toBe(401);
+      expect(right).toEqual(await answer(other.email, "not the password at all"));
+      const names = right.headers.map(([name]) => name);
+      expect(names).not.toContain("set-cookie");
+      expect(names).not.toContain("set-auth-token");
+      expect(await stateOf(owner.id, owner.email)).toEqual(before);
+    },
+  );
+
+  it("a malformed address or too long a password is answered as on any account", async () => {
+    const { owner, other } = await pair();
+    const long = "x".repeat(200);
+    expect(await answer(owner.email, long)).toEqual(await answer(other.email, long));
+    // Our lookup trims the address; Better Auth refuses it as sent.
+    expect(await answer(` ${owner.email}`, PASSWORD)).toEqual(await answer(` ${other.email}`, PASSWORD));
+  });
+
+  it("the emailed code and link still sign in", async () => {
+    const { owner } = await pair();
+    const mailed = async () => {
+      await new Device().post("/sign-in/magic-link", { email: owner.email });
+      await settle();
+      const mail = sharedMemorySender()
+        .sent.filter((m) => m.to === owner.email && m.name === "signInEmail")
+        .at(-1);
+      if (!mail) throw new Error("no sign-in email");
+      return mail.text;
+    };
+    const byCode = new Device();
+    const otp = (await mailed()).match(/\b(\d{6})\b/)?.[1];
+    expect((await byCode.post("/sign-in/email-otp", { email: owner.email, otp })).status).toBe(200);
+    expect((await byCode.session())?.user.id).toBe(owner.id);
+
+    const byLink = new Device();
+    const token = (await mailed()).match(/[?&]token=([^&\s]+)/)?.[1];
+    await byLink.get(`/magic-link/verify?token=${token}&callbackURL=/app`);
+    expect((await byLink.session())?.user.id).toBe(owner.id);
+  });
+
+  it("works again once the last passkey is off, not while one is left", async () => {
+    const { owner } = await pair();
+    expect((await register(owner.device, new Authenticator())).status).toBe(200);
+    const [first, second] = await passkeysOf(owner.id);
+    expect((await owner.device.post("/passkey/delete-passkey", { id: first?.id })).status).toBe(200);
+    expect((await answer(owner.email, PASSWORD)).status).toBe(401);
+    expect((await owner.device.post("/passkey/delete-passkey", { id: second?.id })).status).toBe(200);
+    expect((await answer(owner.email, PASSWORD)).status).toBe(200);
+  });
+
+  it.each([
+    { then: "stays off", again: false, passkeyGone: false },
+    { then: "is on again before the answer", again: true, passkeyGone: false },
+    { then: "is on again, the last passkey gone", again: true, passkeyGone: true },
+  ])(
+    "is a wrong one's answer when two-factor goes off mid sign-in and $then",
+    async ({ again, passkeyGone }) => {
+      const { id, email, device } = await signedIn();
+      expect((await register(device, new Authenticator())).status).toBe(200);
+      const twoFactor = (on: boolean) =>
+        getDb().update(userSchema).set({ twoFactorEnabled: on }).where(eq(userSchema.id, id));
+      await twoFactor(true);
+      // Off between our look at the account and Better Auth's, which then asks for no code.
+      const { internalAdapter } = await getAuth().$context;
+      const find = internalAdapter.findUserByEmail.bind(internalAdapter);
+      const spy = vi.spyOn(internalAdapter, "findUserByEmail").mockImplementationOnce(async (...args) => {
+        await twoFactor(false);
+        const found = await find(...args);
+        if (again) await twoFactor(true);
+        if (passkeyGone) await getDb().delete(passkeySchema).where(eq(passkeySchema.userId, id));
+        return found;
+      });
+      const before = await getDb().$count(sessionSchema, eq(sessionSchema.userId, id));
+      const laptop = new Device();
+      // With somewhere to go, which a right password's answer names in a header.
+      const to = { callbackURL: "/app" };
+      const res = await laptop.post("/sign-in/email", { email, password: PASSWORD, ...to });
+      expect(spy).toHaveBeenCalled();
+      spy.mockRestore();
+      // The whole answer: no cookie set or expired, no token, nowhere to go.
+      expect(await read(res)).toEqual(await answer(email, "not the password at all", to));
+      expect(await laptop.session()).toBeNull();
+      expect(await getDb().$count(sessionSchema, eq(sessionSchema.userId, id))).toBe(before);
+    },
+  );
+});
+
 describe("the session's auth facts", () => {
   it("say whether the account has a passkey and whether this session was a passkey's", async () => {
     const { device } = await signedIn();
@@ -410,7 +577,7 @@ describe("removing a passkey", () => {
 
 describe("the email when a passkey is added or removed", () => {
   const notices = async (to: string) => {
-    while (pending.length) await Promise.allSettled(pending.splice(0));
+    await settle();
     const rows = await getDb()
       .select()
       .from(notificationOutboxSchema)
@@ -428,6 +595,33 @@ describe("the email when a passkey is added or removed", () => {
     const [row] = await passkeysOf(id);
     expect((await device.post("/passkey/delete-passkey", { id: row?.id })).status).toBe(200);
     expect(await notices(email)).toEqual(["added", "removed"]);
+  });
+
+  it("says the password signs in again only when it does", async () => {
+    /** What the last removal's email says of the password, having removed one of `passkeys`. */
+    const saysBack = async (
+      passkeys: number,
+      { twoFactorEnabled = false, password = true }: { twoFactorEnabled?: boolean; password?: boolean } = {},
+    ) => {
+      const { id, email, device } = await signedIn();
+      for (let i = 0; i < passkeys; i++) {
+        expect((await register(device, new Authenticator())).status).toBe(200);
+      }
+      await getDb().update(userSchema).set({ twoFactorEnabled }).where(eq(userSchema.id, id));
+      if (!password) await getDb().delete(accountSchema).where(eq(accountSchema.userId, id));
+      const [row] = await passkeysOf(id);
+      expect((await device.post("/passkey/delete-passkey", { id: row?.id })).status).toBe(200);
+      await settle();
+      const mail = sharedMemorySender()
+        .sent.filter((m) => m.to === email && m.name === "passkeyChanged")
+        .at(-1);
+      expect(mail?.subject).toContain("removed");
+      return mail?.text.includes(emails.text.passkeyChanged.removed.password);
+    };
+    expect(await saysBack(1)).toBe(true);
+    expect(await saysBack(2)).toBe(false);
+    expect(await saysBack(1, { twoFactorEnabled: true })).toBe(false);
+    expect(await saysBack(1, { password: false })).toBe(false);
   });
 
   it("isn't sent for a refused add or removal", async () => {

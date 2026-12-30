@@ -2422,6 +2422,7 @@ describe("the form a label's words say, each beside its neighbours", () => {
     ["NASAL SPRAY", "spray", "other"],
     ["NASAL SPRAY SUSPENSION", "spray", null],
     ["NASAL SOLN SPRAY", "spray", "other"],
+    ["CAPLETS", "tablet", null],
     ["SPRAY", "spray", "other"],
     ["TOPICAL SPRAY", "spray", "other"],
     ["POWDER", "powder", "other"],
@@ -2460,6 +2461,7 @@ describe("the form a label's words say, each beside its neighbours", () => {
     for (const [row, form] of [
       ["LISINOPRIL 10 MG SOFT GELS", "capsule"],
       ["LISINOPRIL 10 MG LIQUID GELS", "capsule"],
+      ["LISINOPRIL CAPLETS 10 MG", "tablet"],
       ["LISINOPRIL 100-10 MG/5 ML SOLN", "liquid"],
       ["LISINOPRIL 250 MG/5 ML SUSP", "liquid"],
     ] as const) {

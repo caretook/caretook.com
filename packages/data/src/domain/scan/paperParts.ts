@@ -39,6 +39,10 @@ export type PaperPart = {
   loose?: true;
   /** A stay's orders: an order is no dose, so only a row that says itself it was given is one. */
   orders?: true;
+  /** The lines that stood behind an empty box, which is gone from them. */
+  empty?: readonly string[];
+  /** The paper ticks boxes somewhere: an empty one is then a no. */
+  ticks?: true;
 };
 
 const MEDS = "(?:medications?|medicines?|meds|prescriptions?)";
@@ -510,11 +514,12 @@ function leftOpen(row: Row): Row {
  * what the boxes mean, and the row says so (`NO_CHOICE`). A box and its choice alone are said of the medicine
  * over them; with a colon, of what stands under them.
  */
-function boxesSettled(rows: readonly Row[], usual: number): (Row & { chosen?: true })[] {
+type Settled = Row & { chosen?: true; empty?: true };
+function boxesSettled(rows: readonly Row[], usual: number): Settled[] {
   const boxes = rows.map((row) => ledByBox(row.lines));
   if (!boxes.some(Boolean)) return [...rows];
   const ticks = rows.some((row) => isTicked(row.text));
-  const out: (Row & { chosen?: true })[] = [];
+  const out: Settled[] = [];
   const leftOf = (row: Row) => row.lines[0]?.box?.x;
   // What an unticked line leaves behind it: its wrapped words, or, where it leads, all to the next box.
   let under: { from: Row; leads: boolean } | null = null;
@@ -593,7 +598,7 @@ function boxesSettled(rows: readonly Row[], usual: number): (Row & { chosen?: tr
     if (!cells.length) return;
     // A box over words that name no dose and no choice is a list of things to do.
     if (!choice && !DOSE.test(words)) {
-      out.push(made(cells));
+      out.push({ ...made(cells), empty: true });
       return;
     }
     if (ticks) under = { from: row, leads: false };
@@ -630,8 +635,10 @@ export function paperParts(text: ScanText): PaperPart[] {
   const alone = rows.filter((row) => row.lines.length === 1);
   // A paper printed in capitals says nothing by them.
   const capitals = alone.filter((row) => isCapitals(row.text)).length * 3 < alone.length;
+  const ticks = read.some((row) => isTicked(row.text));
   type Open = Pick<PaperPart, "kind" | "heading" | "said" | "loose" | "orders"> & {
     lines: ScanLine[];
+    empty?: string[];
     label?: true;
   };
   const parts: Open[] = [];
@@ -710,13 +717,16 @@ export function paperParts(text: ScanText): PaperPart[] {
         });
       else if (open.label && (open.kind === "allergies" || DOSE.test(row.text)))
         parts.push({ kind: "other", heading: "", lines: [] });
-      parts.at(-1)!.lines.push(...row.lines);
+      const into = parts.at(-1)!;
+      into.lines.push(...row.lines);
+      if (row.empty) (into.empty ??= []).push(row.text);
     }
   }
   return parts
     .filter((part) => part.heading || part.lines.length)
     .map(({ lines, label: _, orders, ...part }) => ({
       ...part,
+      ...(ticks && { ticks: true as const }),
       ...(part.kind === "given" &&
         (orders || STAY_ORDERS.test(asHeading(part.heading))) && { orders: true as const }),
       text: { lines, barcodes: [], ...(text.seen && { seen: true as const }) },

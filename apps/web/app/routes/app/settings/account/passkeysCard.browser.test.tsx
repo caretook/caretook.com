@@ -1,5 +1,6 @@
 import type { DeviceRoute } from "../../../../../test/device";
 
+import { accountSettings, auth } from "@caretook/data/i18n";
 import { afterEach, describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import * as settingsLayout from "../layout/route";
@@ -17,14 +18,12 @@ const URL = "/app/settings/sign-in";
 const ROUTES: DeviceRoute[] = [
   { path: "/app/settings", module: settingsLayout, children: [{ path: URL, module: signIn }] },
 ];
-const MARK = `caretook:passkeyHere:${TEST_USER.id}`;
 const APPLE_AAGUID = "fbfc3007-154e-4ecc-8c0b-6e020557d7bd";
 const ZERO_AAGUID = "00000000-0000-0000-0000-000000000000";
 
 const realCreate = navigator.credentials.create.bind(navigator.credentials);
 afterEach(() => {
   Object.defineProperty(navigator.credentials, "create", { value: realCreate, configurable: true });
-  localStorage.removeItem(MARK);
 });
 
 type Row = { id: string; name: string | null; aaguid: string; createdAt: string };
@@ -68,11 +67,14 @@ const authServer = (rows: Row[]) => {
   return server;
 };
 
-const open = (server: ReturnType<typeof authServer>, role: string | null = null) =>
+const open = (
+  server: ReturnType<typeof authServer>,
+  { role = null, twoFactorEnabled = false }: { role?: string | null; twoFactorEnabled?: boolean } = {},
+) =>
   renderWithDevice({
     route: ROUTES,
     url: URL,
-    user: { ...TEST_USER, role },
+    user: { ...TEST_USER, role, twoFactorEnabled },
     api: server.api,
     connected: true,
   });
@@ -119,14 +121,12 @@ describe("the Passkeys card", () => {
       .toBeVisible();
   });
 
-  test("with none, says so and clears this device's mark", async () => {
-    localStorage.setItem(MARK, "1");
+  test("with none, says so", async () => {
     await open(authServer([]));
     await expect.element(card().getByText("No passkeys yet.")).toBeVisible();
-    expect(localStorage.getItem(MARK)).toBeNull();
   });
 
-  test("Add a passkey adds one, lists it and marks this device", async () => {
+  test("Add a passkey adds one and lists it", async () => {
     device(true);
     const server = authServer([]);
     await open(server);
@@ -134,7 +134,6 @@ describe("the Passkeys card", () => {
     await userEvent.click(card().getByRole("button", { name: "Add a passkey" }));
     await expect.poll(() => shownRows().length).toBe(1);
     expect(server.log).toEqual(["options", "verify"]);
-    expect(localStorage.getItem(MARK)).toBe("1");
   });
 
   test("a cancelled add says so and adds nothing", async () => {
@@ -144,11 +143,9 @@ describe("the Passkeys card", () => {
     await userEvent.click(card().getByRole("button", { name: "Add a passkey" }));
     await expect.element(card().getByRole("alert")).toHaveTextContent("No passkey was added.");
     expect(server.log).toEqual(["options"]);
-    expect(localStorage.getItem(MARK)).toBeNull();
   });
 
   test("Remove asks first; Cancel keeps it, Remove removes it", async () => {
-    localStorage.setItem(MARK, "1");
     const server = authServer([
       { id: "pk-1", name: null, aaguid: ZERO_AAGUID, createdAt: "2026-03-14T10:00:00.000Z" },
     ]);
@@ -163,14 +160,12 @@ describe("the Passkeys card", () => {
     await userEvent.click(dialog.getByRole("button", { name: "Remove", exact: true }));
     await expect.element(card().getByText("No passkeys yet.")).toBeVisible();
     expect(server.log).toEqual(["delete pk-1"]);
-    // The last one gone, this device holds none.
-    expect(localStorage.getItem(MARK)).toBeNull();
   });
 
   const staffNeeded = () => card().getByText(/you need a passkey to open the admin pages/);
 
   test("tells staff with none that /admin needs one", async () => {
-    await open(authServer([]), "support");
+    await open(authServer([]), { role: "support" });
     await expect.element(card().getByText("No passkeys yet.")).toBeVisible();
     await expect.element(staffNeeded()).toBeVisible();
   });
@@ -180,4 +175,119 @@ describe("the Passkeys card", () => {
     await expect.element(card().getByText("No passkeys yet.")).toBeVisible();
     expect(staffNeeded().elements()).toHaveLength(0);
   });
+});
+
+// What the card says of signing in is what the server does (the same rule):
+// each line in its own state, and none while the list isn't known.
+describe("what signs the account in", () => {
+  const { stopsPassword } = auth.text.passkeyOffer;
+  const { signsIn, signsInWithCode, removeLast } = accountSettings.text.passkeys;
+  const { withPasskey, withCode } = accountSettings.text.password;
+  const LINES = [stopsPassword, signsIn, signsInWithCode];
+  const row = (id: string): Row => ({
+    id,
+    name: null,
+    aaguid: ZERO_AAGUID,
+    createdAt: "2026-03-14T10:00:00.000Z",
+  });
+  const said = () => LINES.filter((line) => card().getByText(line).elements().length > 0);
+  const passwordSays = () =>
+    [withPasskey, withCode].filter((line) =>
+      page.getByRole("region", { name: "Password" }).element().textContent.includes(line),
+    );
+
+  test.each([
+    { rows: 0, twoFactorEnabled: false, lines: [stopsPassword], password: [] },
+    { rows: 0, twoFactorEnabled: true, lines: [], password: [] },
+    { rows: 1, twoFactorEnabled: false, lines: [signsIn], password: [withPasskey] },
+    { rows: 1, twoFactorEnabled: true, lines: [signsInWithCode], password: [withPasskey, withCode] },
+  ])("$rows passkeys, two-factor $twoFactorEnabled", async ({ rows, twoFactorEnabled, lines, password }) => {
+    await open(authServer(Array.from({ length: rows }, (_, i) => row(`pk-${i}`))), { twoFactorEnabled });
+    if (rows) await expect.poll(() => shownRows().length).toBe(rows);
+    else await expect.element(card().getByText("No passkeys yet.")).toBeVisible();
+    expect(said()).toEqual(lines);
+    expect(passwordSays()).toEqual(password);
+  });
+
+  test("adding the first one changes what the Password card says, with no reload", async () => {
+    device(true);
+    await open(authServer([]));
+    await expect.element(card().getByText(stopsPassword)).toBeVisible();
+    expect(passwordSays()).toEqual([]);
+    await userEvent.click(card().getByRole("button", { name: "Add a passkey" }));
+    await expect.poll(passwordSays).toEqual([withPasskey]);
+    expect(said()).toEqual([signsIn]);
+  });
+
+  test("a first read that answers after a passkey was added doesn't put the old list back", async () => {
+    device(true);
+    const server = authServer([]);
+    const list = server.api["/api/auth/passkey/list-user-passkeys"]!;
+    const old = Response.json([]);
+    let late = () => undefined as void;
+    server.api["/api/auth/passkey/list-user-passkeys"] = () => {
+      server.api["/api/auth/passkey/list-user-passkeys"] = list;
+      return new Promise((resolve) => (late = () => resolve(old)));
+    };
+    await open(server);
+    await userEvent.click(card().getByRole("button", { name: "Add a passkey" }));
+    await expect.poll(() => shownRows().length).toBe(1);
+    await expect.poll(passwordSays).toEqual([withPasskey]);
+    late();
+    // The old answer read, and two frames for it to be drawn, were it taken.
+    await expect.poll(() => old.bodyUsed).toBe(true);
+    for (let i = 0; i < 2; i++) await new Promise(requestAnimationFrame);
+    expect(shownRows()).toHaveLength(1);
+    expect(passwordSays()).toEqual([withPasskey]);
+  });
+
+  test("a failed read after a removal leaves no row to act on", async () => {
+    const server = authServer([row("pk-1"), row("pk-2")]);
+    await open(server);
+    await expect.poll(() => shownRows().length).toBe(2);
+    server.api["/api/auth/passkey/list-user-passkeys"] = () =>
+      Response.json({ message: "down" }, { status: 503 });
+    await userEvent.click(
+      card()
+        .getByRole("button", { name: /^Remove Passkey, added / })
+        .first(),
+    );
+    await userEvent.click(page.getByRole("dialog").getByRole("button", { name: "Remove" }));
+    await expect.element(card().getByRole("alert")).toBeVisible();
+    expect(shownRows()).toHaveLength(0);
+    expect([...said(), ...passwordSays()]).toEqual([]);
+  });
+
+  test("says nothing while the list loads, nor once it fails", async () => {
+    const server = authServer([row("pk-1")]);
+    let fail = () => undefined as void;
+    server.api["/api/auth/passkey/list-user-passkeys"] = () =>
+      new Promise((resolve) => (fail = () => resolve(Response.json({ message: "down" }, { status: 503 }))));
+    await open(server);
+    await expect.element(card().getByText("Loading your passkeys…")).toBeVisible();
+    expect([...said(), ...passwordSays()]).toEqual([]);
+    fail();
+    await expect.element(card().getByRole("alert")).toBeVisible();
+    expect([...said(), ...passwordSays()]).toEqual([]);
+  });
+
+  test.each([
+    { rows: 1, twoFactorEnabled: false, last: true },
+    { rows: 2, twoFactorEnabled: false, last: false },
+    { rows: 1, twoFactorEnabled: true, last: false },
+  ])(
+    "removing one of $rows, two-factor $twoFactorEnabled, says the password is back: $last",
+    async ({ rows, twoFactorEnabled, last }) => {
+      await open(authServer(Array.from({ length: rows }, (_, i) => row(`pk-${i}`))), { twoFactorEnabled });
+      await expect.poll(() => shownRows().length).toBe(rows);
+      await userEvent.click(
+        card()
+          .getByRole("button", { name: /^Remove Passkey, added / })
+          .first(),
+      );
+      const dialog = page.getByRole("dialog", { name: "Remove this passkey?" });
+      await expect.element(dialog).toBeVisible();
+      expect(dialog.element().textContent.includes(removeLast)).toBe(last);
+    },
+  );
 });
