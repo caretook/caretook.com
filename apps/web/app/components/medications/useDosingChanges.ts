@@ -70,6 +70,8 @@ export function useDosingChanges(passes: readonly LocalPass[]) {
           was === null
             ? said("check.changeNewHeard", { label: what, to: now })
             : said("check.changeHeard", { label: what, from: was, to: now }),
+        // In a line, new directions say their dose times too.
+        ...(change.field !== "strength" && { brief: change.field === "directions" ? now : "" }),
       };
     }),
     after: [

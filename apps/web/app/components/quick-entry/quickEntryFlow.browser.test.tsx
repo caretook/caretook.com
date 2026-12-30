@@ -247,7 +247,7 @@ describe("one sitting, from the scan to its Undo", () => {
     expect((await medicines()).length).toBe(before.medicines + 1);
     // Checked again, it is as it was added: its rows ticked, on the day that was picked (B-3685).
     await check();
-    await expect.poll(() => postedDay("scan-day")).toBe("2026-03-05");
+    await expect.poll(() => review()?.textContent).toMatch(/Mar\w* 5, 2026/);
     expect(ticks()).toEqual(["ticked", "ticked"]);
     await userEvent.click(await inReview("Add 2 results"));
     await expect.poll(lines).toEqual(["added", "added"]);

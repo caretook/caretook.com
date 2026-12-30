@@ -220,10 +220,8 @@ export const scan = defineNamespace("scan", {
   },
   // The list of what a scanned page held, checked before anything is saved.
   review: {
-    found_one: "{{count}} found. Compare it with the original, then tick it to add it.",
-    found_other: "{{count}} found. Compare each with the original, then tick what to add.",
-    foundAsks_one: "{{count}} found. Answer what is asked, then add.",
-    foundAsks_other: "{{count}} found. Answer what is asked, then add.",
+    found_one: "{{count}} found",
+    found_other: "{{count}} found",
     save: "Add",
     here: "Already here",
     // On a row the group has: its tick updates that one, and this adds a second instead (and back).
@@ -254,17 +252,16 @@ export const scan = defineNamespace("scan", {
       "These lines aren't part of a medication. Do any of them mean a medication was stopped or changed, or is for someone else?",
     askNo: "No, tick the medications",
     askOne: "I'll go one by one",
-    askHeld_one: "This line may mean a medication was stopped or changed. Tick the ones still taken.",
-    askHeld_other: "These lines may mean a medication was stopped or changed. Tick the ones still taken.",
+    askHeld_one: "This line may mean a medication was stopped or changed. Say which are still taken.",
+    askHeld_other: "These lines may mean a medication was stopped or changed. Say which are still taken.",
     askMark: "May mean a medication was stopped or changed",
     // Lines that hold the rows unticked and that no tap waves off, shown the same way: the person ticks what is right.
-    heldState_one: "This line may say a medication was stopped or changed. Tick the ones still taken:",
-    heldState_other: "These lines may say a medication was stopped or changed. Tick the ones still taken:",
-    heldUnread_one: "This line wasn't read, and may be about any of these. Tick the ones that are right:",
-    heldUnread_other:
-      "These lines weren't read, and may be about any of these. Tick the ones that are right:",
+    heldState_one: "This line may say a medication was stopped or changed. Say which are still taken:",
+    heldState_other: "These lines may say a medication was stopped or changed. Say which are still taken:",
+    heldUnread_one: "This line wasn't read, and may be about any of these. Say which are right:",
+    heldUnread_other: "These lines weren't read, and may be about any of these. Say which are right:",
     heldOrder:
-      "It isn't clear which directions go with which medication. Check each one's directions before you tick it.",
+      "It isn't clear which directions go with which medication. Check each one's directions before you say yes.",
     // A row's tick, and a value as a line to tap, for a screen reader: "Add Lisinopril 10 mg", "Edit strength, 10 mg".
     tick: "Add {{name}}",
     editValue: "Edit {{label}}, {{value}}",
@@ -284,9 +281,6 @@ export const scan = defineNamespace("scan", {
     inDoubt: "read, but not sure",
     fix: "Fix it",
     done: "Done",
-    // Under the last row: it ticks every row with nothing against it.
-    tickAll: "Tick all {{n}}",
-    untickAll: "Untick all",
     // The foot's count, once: rows not settled yet; of one record, values with a "?".
     needLook_one: "{{count}} needs a look",
     needLook_other: "{{count}} need a look",
@@ -294,18 +288,32 @@ export const scan = defineNamespace("scan", {
     // A value not read surely, asked with a tap: how many are open (beside the title), the caption of the row cut
     // out of the person's photo, the answer that opens a box, and what stands for a value answered with none.
     toCheck: "{{count}} to check",
+    // Over the one thing to check, and what a row is asked as a whole where the yes to it changes what the group has.
+    toCheckTitle: "To check",
+    updateThis: "Update this?",
+    updateYes: "Yes, update it",
+    stopThis: "Stop this?",
+    stopYes: "Stop it",
+    // The last line of a review: what it was taken for, and the way to read it as something else.
+    notThis: {
+      medicationLabel: "Not a medicine label?",
+      medicationList: "Not a medication list?",
+      contacts: "Not contacts?",
+      labResults: "Not a lab report?",
+      paperwork: "Not paperwork?",
+    },
+    readOther: "Read it another way",
     // A page's row asked about whole, and one the person says not to add; what Save leaves unsaid; and the rows
     // nothing is asked of, in one line that opens.
     addThis: "Add this?",
     addYes: "Yes, add it",
     unsureRow: "Not read clearly. Check it against the piece below.",
     leftOut: "Left out",
-    notChecked_one: "{{count}} not checked: left out",
-    notChecked_other: "{{count}} not checked: left out",
+    willUpdate: "Will update",
+    willAdd: "Will add as a new one",
     clearly_one: "{{count}} read clearly",
     clearly_other: "{{count}} read clearly",
     // The last section of a page's check, closed: lines seen that ask nothing, each added with a tap.
-    othersShort: "{{count}} other",
     others_one: "{{count}} other line, left out",
     others_other: "{{count}} other lines, left out",
     // Under a piece of the photo that opens the whole photo at its line.
@@ -390,6 +398,8 @@ export const scan = defineNamespace("scan", {
   },
   list: {
     title: "Medications found",
+    lead_one: "{{count}} medication",
+    lead_other: "{{count}} medications",
     add_one: "Add {{count}} medication",
     add_other: "Add {{count}} medications",
     otherStrength: "Another strength is here",
@@ -411,7 +421,6 @@ export const scan = defineNamespace("scan", {
     // Under directions that give no times: the medication is saved with its schedule unknown.
     noTimes: "No dose times read. Nothing will show as due.",
     // A row of a medicine the group has: what the list says anew of it, ticked to update it.
-    updates: "New for medicines you have",
     updateNote: "{{name}} is in your medications. This list would change:",
     nothingNew: "{{name}} is in your medications, and this list says nothing new about it.",
     hereMore_one: "{{count}} you already have, with nothing new",
@@ -439,8 +448,8 @@ export const scan = defineNamespace("scan", {
     directionsRightAll_one: "Directions said right for {{count}}",
     directionsRightAll_other: "Directions said right for {{count}}",
     // By Add: these are added without the directions the page prints, for nobody said they are right.
-    directionsLeft_one: "{{count}} will have no directions",
-    directionsLeft_other: "{{count}} will have no directions",
+    directionsLeft_one: "{{count}} without directions",
+    directionsLeft_other: "{{count}} without directions",
   },
   // A page of contacts, from Add contact.
   contact: {
@@ -465,6 +474,8 @@ export const scan = defineNamespace("scan", {
   },
   contacts: {
     title: "Contacts found",
+    lead_one: "{{count}} contact",
+    lead_other: "{{count}} contacts",
     phone2: "Second phone",
     // Asked of one value of a contact not read surely, over its printed line; under a box that may stay empty.
     asks: {
@@ -494,31 +505,27 @@ export const scan = defineNamespace("scan", {
     sheet: "Add from a lab report",
     how: "The PDF from your portal reads best.",
     nothing: "No lab results found in this.",
-    found: "Results found",
+    found: "Lab results found",
+    // Where they make a new entry.
+    foundNew: "New lab results found",
     // The line under the review's title: which day the results go under.
-    leadDay_one: "{{day}} · {{count}} result. Tap a value to fix it.",
-    leadDay_other: "{{day}} · {{count}} results. Tap a value to fix it.",
-    leadEntryDay_one: "{{count}} result: it goes on this entry's day, {{day}}.",
-    leadEntryDay_other: "{{count}} results: these go on this entry's day, {{day}}.",
-    leadNoDay_one: "No date found: this goes on this entry's day, {{day}}.",
-    leadNoDay_other: "No date found: these go on this entry's day, {{day}}.",
-    leadDates_one: "{{count}} result on {{dates}} dates: one entry per date.",
-    leadDates_other: "{{count}} results on {{dates}} dates: one entry per date.",
+    leadDay_one: "{{day}} · {{count}} result",
+    leadDay_other: "{{day}} · {{count}} results",
+    leadNoDay_one: "{{count}} result, no date",
+    leadNoDay_other: "{{count}} results, no date",
+    leadDates_one: "{{count}} result on {{dates}} dates",
+    leadDates_other: "{{count}} results on {{dates}} dates",
     // From Jot, where no entry is open: a new one is made.
-    leadNew_one: "New Lab results entry · {{day}} · {{count}} result",
-    leadNew_other: "New Lab results entry · {{day}} · {{count}} results",
     leadPast: "From a list of past results: look them over, then tick what you want to add.",
     leadHere_one: "This result is already here.",
     leadHere_other: "All {{count}} results are already here.",
     noDay: "No date",
     count_one: "{{count}} result",
     count_other: "{{count}} results",
-    leadPickDay_one: "It doesn't say clearly when the sample was taken. Pick the day this result is from.",
-    leadPickDay_other:
-      "It doesn't say clearly when the sample was taken. Pick the day these results are from.",
-    leadUndated_one: "{{count}} more has no date: pick its day.",
-    leadUndated_other: "{{count}} more have no date: pick their day.",
+    leadUndated_one: "{{count}} more with no date",
+    leadUndated_other: "{{count}} more with no date",
     dayLabel: "Day of these results",
+    askWhen: "When was the sample taken?",
     askSameDay: "Taken the same day as the dated results?",
     // The one date printed that doesn't say it is the day of taking ("Visit date: 04/11/2026"), quoted and
     // offered for the results.
@@ -743,6 +750,10 @@ export const scan = defineNamespace("scan", {
     saveAdd: "Save and add {{count}}",
     saveUpdate: "Save and update {{count}}",
     saveAddUpdate: "Save, add {{added}}, update {{updated}}",
+    saveDo: "Save, {{does}}",
+    countAdd: "add {{count}}",
+    countUpdate: "update {{count}}",
+    countStop: "stop {{count}}",
     // Over the rows: what the paper may be linked to, each taken by its tap.
     about: "About",
     visit: "Visit",
@@ -764,6 +775,8 @@ export const scan = defineNamespace("scan", {
     hereLine: "Linked to this paper when ticked.",
     hereStays: "Linked to this paper when ticked. Yours stays as it is: change it from Medications.",
     stopLine: "Stop it, as of {{day}}",
+    stopSays: "{{name}} is in your medications. This paper says to stop it, as of {{day}}.",
+    willStop: "Will stop, as of {{day}}",
     stopOther: "The paper says {{paper}}, yours is {{was}}",
     beside: "You also have {{name}}. Stop that one if this takes its place.",
     stoppedNew: "Saved as stopped.",
