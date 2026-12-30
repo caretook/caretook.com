@@ -12,7 +12,7 @@ export const WAIT_TIMEOUT = 5000;
 const POLL_INTERVAL = 10;
 
 /** The real clock, read as this file loads: a test that moves the page's own on ends no wait early. */
-const clock = performance.now.bind(performance);
+export const clock = performance.now.bind(performance);
 
 // eslint-disable-next-line caretook/no-fixed-sleep -- the harness's poll interval, between reads of the thing
 const tick = (ms = POLL_INTERVAL) => new Promise((resolve) => setTimeout(resolve, ms));
