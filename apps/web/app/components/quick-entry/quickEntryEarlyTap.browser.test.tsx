@@ -254,6 +254,8 @@ test("a line closed before its box is here is abandoned once, also when the box 
 });
 
 test("a line kept over a close, then saved as it is, took from its first typing to the save", async () => {
+  const typedAt = new Date("2026-01-05T15:00:00Z").getTime();
+  const clock = vi.spyOn(Date, "now").mockReturnValue(typedAt);
   await openPage();
   await tapJot();
   await userEvent.type(field(), "bp 120/80");
@@ -264,11 +266,11 @@ test("a line kept over a close, then saved as it is, took from its first typing 
   asks[0]!.come();
   await tapJot();
   await expect.poll(cardKinds).toEqual(["vital"]);
-  const later = Date.now() + 10 * 60_000;
-  vi.spyOn(Date, "now").mockReturnValue(later);
+  clock.mockReturnValue(typedAt + 10 * 60_000);
   await userEvent.keyboard("{Enter}");
-  await expect.poll(() => tracked("jot.saved").length).toBe(1);
-  expect(tracked("jot.saved")[0]!.fields).toMatchObject({ seconds: secondsBucket(10 * 60_000) });
+  await expect
+    .poll(() => tracked("jot.saved").map(({ fields }) => fields))
+    .toEqual([expect.objectContaining({ seconds: secondsBucket(10 * 60_000) })]);
   // Saved, it isn't left again.
   await expect.element(sheet()).not.toBeInTheDocument();
   expect(abandons()).toBe(1);
