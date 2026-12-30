@@ -158,6 +158,7 @@
     height: auto;
     min-height: var(--size);
     padding-block: 0.25rem;
+    line-height: 1.25;
   }
   .btn-xs:not(.btn-square, .btn-circle, input) {
     padding-block: 0.125rem;
