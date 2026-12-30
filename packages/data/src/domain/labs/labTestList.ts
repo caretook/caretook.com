@@ -15,6 +15,10 @@ export type LabTest = {
   unit: string | null;
   /** Other units US labs give it in. */
   units?: readonly string[];
+  /** On a urine test: each name a urine panel prints for it that is a blood test's too. Never one that says blood's. */
+  bare?: readonly string[];
+  /** The same, in Spanish. */
+  bareEs?: readonly string[];
 };
 
 export const LAB_TESTS: readonly LabTest[] = [
@@ -543,12 +547,16 @@ export const LAB_TESTS: readonly LabTest[] = [
     name: "Microalbumin, Urine",
     others: ["Urine Albumin", "Albumin, Urine", "Urine Microalbumin"],
     unit: "ug/mL",
+    bare: ["Albumin", "Alb"],
+    bareEs: ["Albúmina"],
   },
   {
     name: "Creatinine, Urine",
     es: "Creatinina en Orina",
     others: ["Urine Creatinine", "Creatinine, Random Urine"],
     unit: "mg/dL",
+    bare: ["Creatinine", "Creat", "Creatinine Level"],
+    bareEs: ["Creatinina"],
   },
   {
     name: "Protein/Creatinine Ratio, Urine",
@@ -559,16 +567,26 @@ export const LAB_TESTS: readonly LabTest[] = [
   { name: "Protein, 24 Hour Urine", others: ["Urine Protein, 24 Hour"], unit: "mg/24 hr", units: ["mg/d"] },
   { name: "Creatinine Clearance", others: [], unit: "mL/min" },
   { name: "Cystatin C", es: "Cistatina C", others: [], unit: "mg/L" },
-  { name: "Sodium, Urine", others: ["Urine Sodium"], unit: "mmol/L" },
+  {
+    name: "Sodium, Urine",
+    others: ["Urine Sodium"],
+    unit: "mmol/L",
+    bare: ["Sodium", "Na", "Sodium Level"],
+    bareEs: ["Sodio"],
+  },
   {
     name: "Potassium, Urine",
     others: ["Urine Potassium"],
     unit: "mmol/L",
+    bare: ["Potassium", "K", "Potassium Level"],
+    bareEs: ["Potasio"],
   },
   {
     name: "Osmolality, Urine",
     others: ["Urine Osmolality"],
     unit: "mOsm/kg",
+    bare: ["Osmolality"],
+    bareEs: ["Osmolalidad"],
   },
   // Clotting
   { name: "PT", es: "Tiempo de Protrombina", others: ["Prothrombin Time", "Protime"], unit: "sec" },
@@ -895,12 +913,16 @@ export const LAB_TESTS: readonly LabTest[] = [
     others: ["Urine Protein"],
     unit: "words",
     units: ["mg/dL"],
+    bare: ["Protein", "Protein, Total", "Total Protein"],
+    bareEs: ["Proteína", "Proteínas", "Proteína Total", "Proteínas Totales"],
   },
   {
     name: "Glucose, Urine",
     es: "Glucosa en Orina",
     others: ["Urine Glucose"],
     unit: "words",
+    bare: ["Glucose", "Glucose Level", "Glucose, Random", "Random Glucose"],
+    bareEs: ["Glucosa"],
   },
   { name: "Ketones", es: "Cetonas", others: ["Ketones, Urine", "Urine Ketones", "Ketone"], unit: "words" },
   {
@@ -927,16 +949,36 @@ export const LAB_TESTS: readonly LabTest[] = [
     es: "Bilirrubina en Orina",
     others: ["Urine Bilirubin"],
     unit: "words",
+    bare: ["Bilirubin"],
+    bareEs: ["Bilirrubina"],
   },
   {
     name: "WBC, Urine",
     others: ["Urine WBC", "WBC/HPF"],
     unit: "/hpf",
+    bare: [
+      "WBC",
+      "White Blood Cells",
+      "White Blood Cell Count",
+      "White Blood Count",
+      "White Cell Count",
+      "Leukocyte Count",
+    ],
+    bareEs: ["Glóbulos Blancos"],
   },
   {
     name: "RBC, Urine",
     others: ["Urine RBC", "RBC/HPF", "Red Blood Cells, Urine"],
     unit: "/hpf",
+    bare: [
+      "RBC",
+      "Red Blood Cells",
+      "Red Blood Cell Count",
+      "Red Blood Count",
+      "Red Cell Count",
+      "Erythrocytes",
+    ],
+    bareEs: ["Glóbulos Rojos", "Eritrocitos"],
   },
   {
     name: "Epithelial Cells",
