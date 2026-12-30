@@ -1,6 +1,6 @@
 {
   "name": "caretook",
-  "risaVersion": "0.59.0",
+  "risaVersion": "0.60.0",
   "pin": {
     "package": "risa"
   },
@@ -90,6 +90,7 @@
   "backlog": {
     "prdsHeading": "## PRDs",
     "idPrefix": "B",
+    "shared": true,
     "zoneOverflowItem": "B-750",
     "ciFailureTopic": "fixes-bug",
     "flakeTopic": "fixes-tooling-later"
