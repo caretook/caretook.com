@@ -208,14 +208,19 @@ export default {
         subject: "Se agregó una llave de acceso a tu cuenta de Caretook",
         sentence:
           "Se agregó una llave de acceso a tu cuenta de Caretook. Ahora puede iniciar sesión con Face ID, Touch ID o el bloqueo de pantalla del dispositivo.",
+        password:
+          "Tu contraseña sola no basta para iniciar sesión mientras la cuenta tenga una llave de acceso.",
+        footer:
+          "Si no fuiste tú, o no lo esperabas, quita la llave de acceso en la configuración de la cuenta, cambia tu contraseña y escribe a {{support}} para que lo revisemos.",
       },
       removed: {
         subject: "Se quitó una llave de acceso de tu cuenta de Caretook",
         sentence: "Se quitó una llave de acceso de tu cuenta de Caretook. Ya no puede iniciar sesión.",
+        password: "Tu contraseña vuelve a iniciar sesión.",
+        footer:
+          "Si no fuiste tú, o no lo esperabas, cambia tu contraseña y escribe a {{support}} para que lo revisemos.",
       },
       button: "Abrir la configuración de la cuenta",
-      footer:
-        "Si no fuiste tú, o no lo esperabas, cambia tu contraseña y escribe a {{support}} para que lo revisemos.",
     },
     waitlistInvite: {
       subject: "Tu invitación a Caretook",

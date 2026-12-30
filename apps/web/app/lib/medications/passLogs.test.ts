@@ -14,7 +14,7 @@ type E = {
   kind: TimelineEntryKind;
   details: TimelineEntryDetails | null;
   occurredAt: string;
-  medication?: { id: string; name: string; strength: string | null; deletedAt: string | null };
+  medication?: { id: string; name: string; ingredients: null; deletedAt: string | null };
 };
 
 const dose = (
@@ -31,7 +31,7 @@ const dose = (
     ...(opts.log && { passLogId: opts.log }),
     ...(opts.pass && { passId: opts.pass }),
   },
-  medication: { id: MED(1), name: opts.med ?? id, strength: null, deletedAt: null },
+  medication: { id: MED(1), name: opts.med ?? id, ingredients: null, deletedAt: null },
 });
 const note = (id: string, time: string): E => ({
   id,

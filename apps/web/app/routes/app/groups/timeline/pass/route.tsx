@@ -10,7 +10,7 @@ import type { RoundDose } from "./RoundGave";
 import { useEffect, useMemo } from "react";
 import { redirect, useLocation } from "react-router";
 import { timeline, timelineForms } from "@caretook/data/i18n";
-import { doseDetailsZSchema, passLabel } from "@caretook/data/schema";
+import { doseDetailsZSchema, parseIngredients, passLabel, toldApart } from "@caretook/data/schema";
 import { useEntryFileCounts } from "~/components/entry";
 import { namedMedication } from "~/components/medications";
 import { QuickTags } from "~/components/tags";
@@ -27,6 +27,7 @@ import { passLogLabel } from "~/lib/medications/passLogs";
 import { passQuery } from "~/lib/medications/medicationPasses.sync";
 import { doseChoicesQuery, toDoseChoices } from "~/lib/medications/medicationTimeline.sync";
 import { addToPassLog, passLogDosesQuery, updateDoses } from "~/lib/medications/passLogs.sync";
+import { activeWords } from "~/lib/i18n/useWords";
 import { fromLocalTimestamp, readRows } from "~/lib/timeline/timeline.sync";
 import { useCloseSheet } from "../sheet";
 import { PassLogForm } from "./PassLogForm";
@@ -50,8 +51,20 @@ const parseDetails = (value: string | null) => {
 };
 
 /** The rows as the form shows them: each dose with its medication ("Removed medication" once deleted). */
-const toPassLogDoses = (rows: PassLogDoseRow[]): (PassLogDose & RoundDose)[] =>
-  rows.flatMap((row) => {
+const toPassLogDoses = (rows: PassLogDoseRow[]): (PassLogDose & RoundDose)[] => {
+  const inRound = rows.flatMap((row) =>
+    row.medication_id && !row.medication_deleted_at
+      ? [
+          {
+            id: row.medication_id,
+            name: row.medication_name ?? "",
+            ingredients: parseIngredients(row.medication_ingredients),
+          },
+        ]
+      : [],
+  );
+  const apart = new Map(toldApart(inRound, activeWords()).map((m) => [m.id, m.apart]));
+  return rows.flatMap((row) => {
     const details = parseDetails(row.details);
     if (!details || !row.occurred_at) return [];
     const medication = namedMedication(
@@ -65,6 +78,7 @@ const toPassLogDoses = (rows: PassLogDoseRow[]): (PassLogDose & RoundDose)[] =>
             deleted_at: row.medication_deleted_at,
           }
         : undefined,
+      apart.get(row.medication_id ?? ""),
     );
     return [
       {
@@ -76,6 +90,7 @@ const toPassLogDoses = (rows: PassLogDoseRow[]): (PassLogDose & RoundDose)[] =>
       },
     ];
   });
+};
 
 /** The doses' pass's name. A deleted pass's name is cleared: it reads as the timeline's row does. */
 const passNameOf = async (db: SyncDb, rows: PassLogDoseRow[]) => {

@@ -30,6 +30,17 @@ const mailTo = async (to: string) => {
     .map((m) => m.name);
 };
 
+/** Where the last mail's link to `to` goes on to once signed in. */
+const nextOf = async (to: string) => {
+  await mailTo(to);
+  const text = sharedMemorySender()
+    .sent.filter((m) => m.to === to)
+    .at(-1)?.text;
+  const link = text?.match(/https?:\/\/\S+[?&]token=\S+/)?.[0];
+  if (!link) throw new Error(`no link in: ${text}`);
+  return new URL(link).searchParams.get("next");
+};
+
 const randomIp = () => `10.${[0, 0, 0].map(() => Math.floor(Math.random() * 250) + 1).join(".")}`;
 const fresh = () => crypto.randomUUID().slice(0, 8);
 const unknownEmail = () => `visitor-${fresh()}@example.com`;
@@ -58,6 +69,7 @@ describe("startDemo", () => {
     expect(user).toMatchObject({ email, emailVerified: false, name: email.split("@")[0] });
     expect(await rowsOf(user!.id)).toEqual({ credentials: [], acceptances: [] });
     expect(await mailTo(email)).toEqual(["demoFirstLink"]);
+    expect(await nextOf(email)).toBe("/app");
 
     // Asked again before confirming: nothing new, the first link again.
     expect(await startDemo({ email, clientIp: randomIp() }, DEMO)).toEqual({ email });
@@ -65,11 +77,12 @@ describe("startDemo", () => {
     expect(await mailTo(email)).toEqual(["demoFirstLink", "demoFirstLink"]);
   });
 
-  it("sends a confirmed account the demo's link back", async () => {
+  it("sends a confirmed account the demo's link back, through the passkey page, which only asks", async () => {
     const { user } = await createUser("demo-confirmed");
     await getDb().update(userSchema).set({ emailVerified: true }).where(eq(userSchema.id, user.id));
     expect(await startDemo({ email: user.email, clientIp: randomIp() }, DEMO)).toEqual({ email: user.email });
     expect(await mailTo(user.email)).toEqual(["demoBackLink"]);
+    expect(await nextOf(user.email)).toBe("/passkey-offer?ask=1");
     expect(await accountsFor(user.email)).toHaveLength(1);
   });
 

@@ -11,6 +11,7 @@ import {
 import { forUser } from "~/lib/auth/forUser";
 import { checkSessionNow, updateSessionUser } from "~/lib/auth/session";
 import { useOnce } from "~/lib/auth/useOnce";
+import { useTwoFactorOn } from "~/lib/auth/useTwoFactorOn";
 import { textOf } from "~/lib/i18n/text";
 
 // The English words of what the card says, which the tests read; the card says them in the language in use.
@@ -31,8 +32,10 @@ export const TURNED_OFF = accountSettings.text.twoFactor.turnedOff;
 export type PasswordAction = "enable" | "codes" | "disable";
 
 /** Where the card is: off or on, a password asked for, setup, or backup codes shown once. */
-export type TwoFactorStep =
-  | { kind: "off" | "on" }
+export type TwoFactorStep = { kind: "off" | "on" } | OpenStep;
+
+/** A step begun from there; none is where it rests, off or on. */
+type OpenStep =
   | { kind: "password"; action: PasswordAction }
   | { kind: "setup"; uri: string; key: string; backupCodes: string[] }
   | { kind: "codes"; backupCodes: string[] };
@@ -57,19 +60,23 @@ export const setupKey = (uri: string) => new URL(uri).searchParams.get("secret")
  * from the app verifies (only then is it on); new backup codes and turning it
  * off each ask for the password too. Verifying and turning off replace this
  * device's session, so the known user is updated and the session checked at
- * once. Verifying needs no password, so it names the user. One request at a time: a second submit while one is out is ignored.
+ * once. `on` is the one answer to whether it's on, for the page's other cards
+ * too. Verifying needs no password, so it names the user. One request at a time: a second submit while one is out is ignored.
  */
 export function useTwoFactor(userId: string, enabled: boolean) {
-  const [step, setStep] = useState<TwoFactorStep>({ kind: enabled ? "on" : "off" });
+  const on = useTwoFactorOn(userId, enabled);
+  const [open, setOpen] = useState<OpenStep | null>(null);
+  const step: TwoFactorStep = open ?? { kind: on ? "on" : "off" };
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
   const [notice, setNotice] = useState<string>();
   const oneAtATime = useOnce();
 
-  const go = (next: TwoFactorStep) => {
+  /** To a step, or back to rest (null). */
+  const go = (next: OpenStep | null) => {
     setError(undefined);
     setNotice(undefined);
-    setStep(next);
+    setOpen(next);
   };
 
   const once = (request: () => Promise<void>) =>
@@ -106,9 +113,9 @@ export function useTwoFactor(userId: string, enabled: boolean) {
     once(async () => {
       const { error } = await authClient.twoFactor.disable({ password }).catch(unreached);
       if (error) return setError(failure(error));
-      go({ kind: "off" });
-      setNotice(textOf(accountSettings)("twoFactor.turnedOff"));
       updateSessionUser({ twoFactorEnabled: false });
+      go(null);
+      setNotice(textOf(accountSettings)("twoFactor.turnedOff"));
       await checkSessionNow(userId);
     });
 
@@ -119,8 +126,8 @@ export function useTwoFactor(userId: string, enabled: boolean) {
         .verifyTotp({ code: normalizeCode(code), fetchOptions: forUser(userId) })
         .catch(unreached);
       if (error) return setError(failure(error));
-      go({ kind: "codes", backupCodes });
       updateSessionUser({ twoFactorEnabled: true });
+      go({ kind: "codes", backupCodes });
       await checkSessionNow(userId);
     });
   };
@@ -131,5 +138,5 @@ export function useTwoFactor(userId: string, enabled: boolean) {
     return request(password);
   };
 
-  return { step, busy, error, notice, go, submitPassword, verify };
+  return { on, step, busy, error, notice, go, submitPassword, verify };
 }

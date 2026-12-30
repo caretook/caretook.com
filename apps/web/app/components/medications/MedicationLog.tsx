@@ -2,7 +2,7 @@ import type { DueDoses, SchedulePass } from "@caretook/data/schema";
 import type { LocalMedication } from "~/lib/medications/medications.sync";
 
 import { medicationPages } from "@caretook/data/i18n";
-import { hasNoSlot, medicationTitle, scheduleWithPasses } from "@caretook/data/schema";
+import { hasNoSlot, shortMedicationName, scheduleWithPasses } from "@caretook/data/schema";
 import { Plus } from "lucide-react";
 import { Button } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
@@ -60,7 +60,7 @@ export function useMedicationLog({
         to={appUrls.medicationListDose(medication.groupId, medication.id, search)}
         state={SHEET_LINK_STATE}
         preventScrollReset
-        aria-label={t("log.doseOf", { medication: medicationTitle(medication) })}
+        aria-label={t("log.doseOf", { medication: shortMedicationName(medication) })}
         data-log-dose=""
       >
         {t("log.button")}

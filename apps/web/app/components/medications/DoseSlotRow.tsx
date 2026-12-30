@@ -11,7 +11,7 @@ import { useWords } from "~/lib/i18n/useWords";
 import { ExtraDoseWarning } from "./ExtraDoseWarning";
 import { MedicationCard } from "./MedicationCard";
 import { usePassLog } from "./usePassLog";
-import { isOpen, extraDoseText, medicationTitle, slotStateText } from "@caretook/data/schema";
+import { isOpen, extraDoseText, chosenMedicationName, slotStateText } from "@caretook/data/schema";
 
 const TONE: Record<SlotState, BadgeTone> = {
   upcoming: "neutral",
@@ -67,7 +67,7 @@ export function DoseSlotRow({
   const words = useWords();
   const { logSlot, busy, error } = usePassLog(groupId);
   const { medication } = slot;
-  const title = medicationTitle(medication);
+  const title = chosenMedicationName(medication);
   const open = canWrite && isOpen(slot);
   const twice = extraDoseText(slot, timeZone, words);
 

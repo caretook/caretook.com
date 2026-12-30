@@ -2,12 +2,12 @@ import type { ApiOutputs } from "~/lib/core/rpc";
 import type { SessionUser } from "~/lib/auth/session";
 
 import { accountSettings } from "@caretook/data/i18n";
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ShieldCheck } from "lucide-react";
 import { Notice } from "~/components/ui";
 import { ANNOUNCEMENT_REFETCH_MS } from "~/lib/admin/announcement";
 import { appUrls } from "~/lib/app-shell/appUrls";
-import { cachedSessionUser, onSessionUser } from "~/lib/auth/session";
+import { useTwoFactorOn } from "~/lib/auth/useTwoFactorOn";
 import { formatDate, localTimeZone } from "~/lib/core/format";
 import { rpc } from "~/lib/core/rpc";
 import { useLanguage, useText } from "~/lib/i18n/useText";
@@ -46,19 +46,6 @@ function useTwoFactorAsked(userId: string, key: string) {
   return asked;
 }
 
-/** Whether two-factor is on for the session's user, as this page last learned; live. */
-const useTwoFactorOn = (user: SessionUser) => {
-  const loaded = user.twoFactorEnabled === true;
-  return useSyncExternalStore(
-    onSessionUser,
-    () => {
-      const cached = cachedSessionUser();
-      return cached?.id === user.id ? cached.twoFactorEnabled === true : loaded;
-    },
-    () => loaded,
-  );
-};
-
 /**
  * Tells an owner, admin or staff member without two-factor sign-in what will
  * wait from the date staff set, or waits already, with a link to where it's
@@ -68,7 +55,7 @@ export function TwoFactorNoticeView({ user, pathname }: { user: SessionUser; pat
   const t = useText(accountSettings);
   const language = useLanguage();
   const asked = useTwoFactorAsked(user.id, pathname);
-  const on = useTwoFactorOn(user);
+  const on = useTwoFactorOn(user.id, user.twoFactorEnabled === true);
   const requirement = asked?.requirement;
   if (on || (requirement !== "grace" && requirement !== "required")) return null;
   const date = asked?.requiredFrom
