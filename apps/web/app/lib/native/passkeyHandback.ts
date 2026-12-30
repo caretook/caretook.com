@@ -84,7 +84,7 @@ export type Started = {
   verifier: string;
   redirectTo: string;
   at: number;
-  /** Asked of someone signed in: only this account's session is taken back. */
+  /** Asked of someone signed in: only their session is taken back, and only while the app's is theirs. */
   userId?: string;
 };
 

@@ -2,13 +2,14 @@ import type { Route } from "./+types/route";
 
 import { passwordAloneSignsIn } from "@caretook/data/domain";
 import { auth } from "@caretook/data/i18n";
+import { useEffect } from "react";
 import { Form, redirect, useNavigation } from "react-router";
 import { Button } from "~/components/ui/plain";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { authClient } from "~/lib/auth/auth-client";
 import { type AuthError, passkeyFailureKey, requestFailureKey, unreached } from "~/lib/auth/authMessages";
 import { platformPasskeySupported } from "~/lib/auth/passkeyDevice";
-import { passkeyUsable, signInWithPasskey } from "~/lib/auth/signInWithPasskey";
+import { dropPasskeySignIn, passkeyUsable, signInWithPasskey } from "~/lib/auth/signInWithPasskey";
 import { useSubmitOnce } from "~/lib/auth/useSubmitOnce";
 import { whoseSession } from "~/lib/auth/whoseSession";
 import { formString } from "~/lib/core/form";
@@ -37,7 +38,7 @@ export const meta = ({ loaderData }: Route.MetaArgs) => [
 ];
 
 /** `next` is /admin or under it, which asks for the passkey again at once. */
-const isAdmin = (next: string) => /^\/admin(?:[/?#]|$)/.test(next);
+const isAdmin = (next: string) => /^\/admin(?:[/?#]|$)/i.test(next);
 
 // No `import.meta.env` in clientLoader: React Router's route-chunk split then
 // emits an empty clientLoader chunk, and a client-side hop here never ends.
@@ -145,6 +146,8 @@ export default function PasskeyOffer({ loaderData, actionData }: Route.Component
   const t = useText(auth);
   const submitOnce = useSubmitOnce();
   const busy = useNavigation().state !== "idle";
+  // Gone on another way (Not now): a sign-in left open in the phone's browser is dropped.
+  useEffect(() => () => void dropPasskeySignIn(), []);
   return (
     <AuthCard title={t(words.heading)}>
       <Form method="post" onSubmit={submitOnce} className="space-y-3" data-passkey-offer={show}>

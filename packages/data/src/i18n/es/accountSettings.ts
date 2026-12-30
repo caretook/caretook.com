@@ -108,8 +108,6 @@ export default {
       removeMessage: "Ya no podrá iniciar sesión en tu cuenta.",
       removeLast:
         "Es tu única llave de acceso. Sin ella, tu contraseña, si tienes una, vuelve a iniciar sesión.",
-      stopsPassword:
-        "Cuando tengas una llave de acceso, tu contraseña sola dejará de iniciar sesión. Lo harán tu llave de acceso o un enlace o código por correo.",
       signsIn:
         "Inicias sesión con tu llave de acceso o con un enlace o código por correo. Tu contraseña sola no basta.",
       signsInWithCode:

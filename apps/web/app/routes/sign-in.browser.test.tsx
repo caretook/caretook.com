@@ -996,6 +996,8 @@ describe("passkey sign-in in the app", () => {
     await userEvent.fill(page.getByLabelText(labelled("Password")), "a fictional password");
     await userEvent.click(page.getByRole("button", { name: "Sign in", exact: true }));
     await expect.element(page.getByRole("alert")).toHaveTextContent(authMessages.wrongPassword);
+    await expect.element(page.getByText(authMessages.wrongPasswordHintEmailOnly)).toBeVisible();
+    expect(page.getByText(authMessages.wrongPasswordHint).elements()).toHaveLength(0);
     expect(page.getByRole("button", { name: "Sign in with a passkey" }).elements()).toHaveLength(0);
     await screen.unmount();
     await open("/sign-in?step=passkey");

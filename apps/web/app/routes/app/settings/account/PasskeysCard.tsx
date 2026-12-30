@@ -1,7 +1,7 @@
 import type { PasskeyRow, usePasskeys } from "./usePasskeys";
 
 import { passwordAloneSignsIn, passwordRefused } from "@caretook/data/domain";
-import { accountSettings } from "@caretook/data/i18n";
+import { accountSettings, auth } from "@caretook/data/i18n";
 import { Fingerprint, KeyRound } from "lucide-react";
 import { useState } from "react";
 import { SettingsCard } from "~/components/settings";
@@ -33,8 +33,7 @@ const signInLine = (facts: { hasPasskey: boolean | undefined; twoFactorEnabled: 
   if (facts.hasPasskey === undefined) return null;
   if (passwordRefused(facts)) return "passkeys.signsIn";
   if (facts.hasPasskey) return "passkeys.signsInWithCode";
-  // With two-factor on, the password alone doesn't sign in now either: nothing changes.
-  return passwordAloneSignsIn(facts) ? "passkeys.stopsPassword" : null;
+  return null;
 };
 
 /**
@@ -57,10 +56,13 @@ export function PasskeysCard({
   staff?: boolean;
 }) {
   const t = useText(accountSettings);
+  const authText = useText(auth);
   const format = useFormat();
   const { rows, hasPasskey, busy, error, notice, add, remove } = passkeys;
   const [removing, setRemoving] = useState<PasskeyRow | null>(null);
   const line = signInLine({ hasPasskey, twoFactorEnabled });
+  // Before the first: what adding it changes. With two-factor on, the password alone doesn't sign in now either.
+  const changes = hasPasskey === false && passwordAloneSignsIn({ hasPasskey, twoFactorEnabled });
   // What removing the last one brings back: the password, on its own only without two-factor.
   const lastOne =
     hasPasskey && rows?.length === 1 && passwordAloneSignsIn({ hasPasskey: false, twoFactorEnabled });
@@ -73,6 +75,7 @@ export function PasskeysCard({
       <div className="space-y-4" data-passkeys="">
         <p>{t("passkeys.intro")}</p>
         {line && <p>{t(line)}</p>}
+        {changes && <p>{authText("passkeyOffer.stopsPassword")}</p>}
         {rows === null && !error && <Message>{t("passkeys.loading")}</Message>}
         {rows && rows.length === 0 && <EmptyState>{t("passkeys.none")}</EmptyState>}
         {staff && rows?.length === 0 && <Message tone="warning">{t("passkeys.staffNeeded")}</Message>}

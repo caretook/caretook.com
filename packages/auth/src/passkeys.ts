@@ -3,7 +3,9 @@ import type { HookContext } from "./twoFactorGate";
 import { passwordAloneSignsIn } from "@caretook/data/domain";
 import { getSupportEmail, inBackground, notify } from "@caretook/notifications";
 import { isAPIError } from "better-auth/api";
+import { noSession } from "./disabled";
 import { keyFor, logFailure } from "./emails";
+import { USER_HEADER } from "./namedUser";
 import { signInFacts } from "./signInFacts";
 
 /** The passkey plugin's sign-in: the only path that sets a session's passkey flag. */
@@ -14,6 +16,7 @@ const NAME_MAX = 100;
 
 type SessionHookContext = {
   path?: string;
+  headers?: Headers;
   context?: { session?: { session: { userId: string; signedInWithPasskey?: unknown } } | null };
 } | null;
 
@@ -32,6 +35,17 @@ export const passkeySessionFlag = (session: { userId: string }, ctx: SessionHook
     return { data: { signedInWithPasskey: true } };
   }
   return undefined;
+};
+
+/**
+ * The session hook's part for a passkey asked of someone already signed in
+ * (the ask after another sign-in names them, namedUser.ts): another account's
+ * passkey makes no session. The options list the account's own passkeys, but
+ * once its last is gone they list none, and the browser offers any.
+ */
+export const refuseOthersPasskey = (session: { userId: string }, ctx: SessionHookContext) => {
+  const named = ctx?.path === PASSKEY_SIGN_IN_PATH && ctx.headers?.get(USER_HEADER);
+  if (named && named !== session.userId) throw noSession();
 };
 
 /**

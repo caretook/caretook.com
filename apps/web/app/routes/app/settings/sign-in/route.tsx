@@ -2,7 +2,6 @@ import type { Route } from "./+types/route";
 
 import { isStaff } from "@caretook/data/schema";
 import { settings } from "@caretook/data/i18n";
-import { useState } from "react";
 import { SettingsPage } from "~/components/settings";
 import { sessionContext } from "~/lib/auth/session";
 import { useText } from "~/lib/i18n/useText";
@@ -10,6 +9,7 @@ import { PasskeysCard } from "../account/PasskeysCard";
 import { PasswordCard } from "../account/PasswordCard";
 import { TwoFactorCard } from "../account/TwoFactorCard";
 import { usePasskeys } from "../account/usePasskeys";
+import { useTwoFactor } from "../account/useTwoFactor";
 import { settingsMeta } from "../settingsTitle";
 
 // `/app/settings/sign-in`, Account's Sign-in tab: your password, two-factor sign-in and your passkeys. The security
@@ -51,18 +51,13 @@ function SignInCards({
   staff: boolean;
 }) {
   const passkeys = usePasskeys();
-  const [twoFactorOn, setTwoFactorOn] = useState(twoFactorEnabled);
+  const twoFactor = useTwoFactor(userId, twoFactorEnabled);
   const { hasPasskey } = passkeys;
   return (
     <>
-      <PasswordCard userId={userId} hasPasskey={hasPasskey} twoFactorEnabled={twoFactorOn} />
-      <TwoFactorCard
-        userId={userId}
-        enabled={twoFactorEnabled}
-        hasPasskey={hasPasskey}
-        onChange={setTwoFactorOn}
-      />
-      <PasskeysCard passkeys={passkeys} twoFactorEnabled={twoFactorOn} staff={staff} />
+      <PasswordCard userId={userId} hasPasskey={hasPasskey} twoFactorEnabled={twoFactor.on} />
+      <TwoFactorCard twoFactor={twoFactor} hasPasskey={hasPasskey} />
+      <PasskeysCard passkeys={passkeys} twoFactorEnabled={twoFactor.on} staff={staff} />
     </>
   );
 }

@@ -1,5 +1,5 @@
 import { accountSettings } from "@caretook/data/i18n";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { authClient } from "~/lib/auth/auth-client";
 import { authMessages, requestFailure, unreached } from "~/lib/auth/authMessages";
 import { passkeysSupported } from "~/lib/auth/passkeyDevice";
@@ -31,30 +31,34 @@ const addFailure = (error: { status?: number; code?: string; message?: string })
 /**
  * The account's passkeys, for the Sign-in tab's cards: read once, added and
  * removed. `hasPasskey` is what the cards' words about signing in go by:
- * undefined until the list is in, and once a read of it fails, so no card says
- * what isn't known.
+ * undefined until the list is in, while it's read again after a change, and once
+ * a read of it fails, so no card says what isn't known.
  */
 export function usePasskeys() {
   const [rows, setRows] = useState<PasskeyRow[] | null>(null);
-  const [known, setKnown] = useState(false);
+  const [stale, setStale] = useState(false);
   const [busy, setBusy] = useState<"adding" | "removing" | null>(null);
   const [error, setError] = useState<string>();
   const [notice, setNotice] = useState<string>();
   const oneAtATime = useOnce();
 
-  const show = useCallback(
-    ({ data, error: failed }: { data: unknown; error: { status?: number; code?: string } | null }) => {
-      setKnown(!failed);
-      if (failed) setError(requestFailure(failed) ?? authMessages.failed);
-      else setRows(rowsOf(data));
-    },
-    [],
-  );
-  const load = () => authClient.passkey.listUserPasskeys().catch(unreached).then(show);
+  // The latest read alone counts: one from before a change would put the old list back.
+  const latest = useRef(0);
+  const read = useCallback(async () => {
+    const mine = ++latest.current;
+    const answer = await authClient.passkey.listUserPasskeys().catch(unreached);
+    return mine === latest.current ? answer : null;
+  }, []);
+  const show = useCallback((answer: Awaited<ReturnType<typeof read>>) => {
+    if (!answer) return;
+    // Rows that may be gone aren't left to act on.
+    setRows(answer.error ? null : rowsOf(answer.data));
+    if (answer.error) setError(requestFailure(answer.error) ?? authMessages.failed);
+  }, []);
 
   useEffect(() => {
-    void authClient.passkey.listUserPasskeys().catch(unreached).then(show);
-  }, [show]);
+    void read().then(show);
+  }, [read, show]);
 
   /** One change at a time: what it says when done, or what went wrong; then the list as it is now. */
   const change = (kind: "adding" | "removing", request: () => Promise<{ failed?: string; done?: string }>) =>
@@ -66,7 +70,9 @@ export function usePasskeys() {
         const { failed, done } = await request();
         if (failed) return setError(failed);
         setNotice(done);
-        await load();
+        setStale(true);
+        show(await read());
+        setStale(false);
       } finally {
         setBusy(null);
       }
@@ -88,5 +94,5 @@ export function usePasskeys() {
         : { done: textOf(accountSettings)("passkeys.removed") };
     });
 
-  return { rows, hasPasskey: known && rows ? rows.length > 0 : undefined, busy, error, notice, add, remove };
+  return { rows, hasPasskey: rows && !stale ? rows.length > 0 : undefined, busy, error, notice, add, remove };
 }

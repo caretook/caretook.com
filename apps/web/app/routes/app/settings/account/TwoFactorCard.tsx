@@ -1,5 +1,5 @@
 import type { FormEvent, ReactNode } from "react";
-import type { PasswordAction, TwoFactorStep } from "./useTwoFactor";
+import type { PasswordAction, TwoFactorStep, useTwoFactor } from "./useTwoFactor";
 
 import { accountSettings } from "@caretook/data/i18n";
 import { KeyRound, ShieldCheck, ShieldOff } from "lucide-react";
@@ -9,7 +9,6 @@ import { Button, Field, FormFooter, LINK, Message } from "~/components/ui";
 import { RichText } from "~/lib/i18n/RichText";
 import { useText } from "~/lib/i18n/useText";
 import { qrSrc, useQrSvg } from "~/lib/app-shell/useQrSvg";
-import { useTwoFactor } from "./useTwoFactor";
 
 // The English words of what the card says, which the tests read; the card says them in the language in use.
 
@@ -33,21 +32,16 @@ const PASSWORD_SUBMIT = {
  * the 10 backup codes once, as selectable text. On, new backup codes and
  * turning it off each ask for the password. With a passkey on the account it
  * says so in its own words, a passkey asking for no code; as without one while
- * that isn't known. `onChange`: it was turned on or off. Needs a connection.
+ * that isn't known. Needs a connection.
  */
 export function TwoFactorCard({
-  userId,
-  enabled,
+  twoFactor,
   hasPasskey,
-  onChange,
 }: {
-  userId: string;
-  enabled: boolean;
+  twoFactor: ReturnType<typeof useTwoFactor>;
   hasPasskey: boolean | undefined;
-  onChange: (on: boolean) => void;
 }) {
   const t = useText(accountSettings);
-  const twoFactor = useTwoFactor(userId, enabled, onChange);
   const { step, busy, error, notice, go } = twoFactor;
   const status = <Message tone="error">{error}</Message>;
   return (
@@ -81,7 +75,7 @@ export function TwoFactorCard({
             note={hasPasskey && step.action === "disable" ? t("twoFactor.turnOffPasskey") : undefined}
             busy={busy}
             status={status}
-            onCancel={() => go({ kind: step.action === "enable" ? "off" : "on" })}
+            onCancel={() => go(null)}
             onSubmit={(password) => void twoFactor.submitPassword(step.action, password)}
           />
         )}
@@ -90,7 +84,7 @@ export function TwoFactorCard({
             step={step}
             busy={busy}
             status={status}
-            onCancel={() => go({ kind: "off" })}
+            onCancel={() => go(null)}
             onSubmit={(code) => void twoFactor.verify(code, step.backupCodes)}
           />
         )}
@@ -102,7 +96,7 @@ export function TwoFactorCard({
                 <li key={code}>{code}</li>
               ))}
             </ol>
-            <Button variant="primary" onClick={() => go({ kind: "on" })}>
+            <Button variant="primary" onClick={() => go(null)}>
               {t("twoFactor.done")}
             </Button>
           </>

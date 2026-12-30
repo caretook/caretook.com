@@ -8,6 +8,7 @@ import type { PlainAuthMessage } from "./authMessages";
 
 import { authClient } from "./auth-client";
 import { passkeyFailureKey, passkeyUserId, unreached } from "./authMessages";
+import { forUser } from "./forUser";
 import { passkeysSupported } from "./passkeyDevice";
 import { sessionChanged } from "./sessionEpoch";
 
@@ -18,6 +19,9 @@ const inTheApp = async () => {
   const native = await import("../native/passkeySignIn");
   return native.onPhone() ? native : null;
 };
+
+/** The person went on another way: an app sign-in left open in the phone's browser signs nobody in later. */
+export const dropPasskeySignIn = async () => (await inTheApp())?.dropPasskeySignIn();
 
 /**
  * Whether sign-in shows its passkey button: always on the web, where a press
@@ -45,10 +49,9 @@ export type PasskeySignIn =
  * nothing to say (`ok: false` alone): the page stays as it is until the app is
  * opened by the return link.
  *
- * `userId`: someone signed in, whose own passkey it must be. On the web the
- * request's session already limits it to theirs; the app's browser has a
- * session of its own, so the server is told whose to take. `fetch` replaces
- * the web request's.
+ * `userId`: someone signed in, whose own passkey it must be. The server is told
+ * (`forUser`): it makes no session for another account's passkey, nor once
+ * this device's session is someone else's. `fetch` replaces the web request's.
  */
 export async function signInWithPasskey(
   redirectTo: string,
@@ -67,7 +70,9 @@ export async function signInWithPasskey(
   }
   if (!passkeysSupported()) return { ok: false, error: "passkeyUnsupported" };
   const { data, error } = await authClient.signIn
-    .passkey(customFetchImpl ? { fetchOptions: { customFetchImpl } } : undefined)
+    .passkey({
+      fetchOptions: { ...(userId && forUser(userId)), ...(customFetchImpl && { customFetchImpl }) },
+    })
     .catch(unreached);
   if (error || !passkeyUserId(data)) return { ok: false, error: passkeyFailureKey(error) ?? "passkeyFailed" };
   sessionChanged();

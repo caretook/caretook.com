@@ -145,7 +145,8 @@ test("a passkey added in Account settings signs in from the email box; then its 
     const answer = other.waitForResponse((r) => new URL(r.url()).pathname === "/api/auth/sign-in/email");
     await passwordSubmit(other).click();
     expect((await answer).status()).toBe(401);
-    await expect(other.getByRole("alert")).toContainText("passkey", { timeout: 15_000 });
+    await expect(other.getByRole("alert")).toBeVisible({ timeout: 15_000 });
+    await expect(other.getByRole("status").filter({ hasText: "passkey" })).toBeVisible();
   });
   await test.step("the emailed code signs in, and the page asks for the passkey", async () => {
     const before = await signInMails(EMAIL);

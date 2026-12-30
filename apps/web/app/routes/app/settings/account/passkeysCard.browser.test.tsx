@@ -1,6 +1,6 @@
 import type { DeviceRoute } from "../../../../../test/device";
 
-import { accountSettings } from "@caretook/data/i18n";
+import { accountSettings, auth } from "@caretook/data/i18n";
 import { afterEach, describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import * as settingsLayout from "../layout/route";
@@ -180,7 +180,8 @@ describe("the Passkeys card", () => {
 // What the card says of signing in is what the server does (the same rule):
 // each line in its own state, and none while the list isn't known.
 describe("what signs the account in", () => {
-  const { stopsPassword, signsIn, signsInWithCode, removeLast } = accountSettings.text.passkeys;
+  const { stopsPassword } = auth.text.passkeyOffer;
+  const { signsIn, signsInWithCode, removeLast } = accountSettings.text.passkeys;
   const { withPasskey, withCode } = accountSettings.text.password;
   const LINES = [stopsPassword, signsIn, signsInWithCode];
   const row = (id: string): Row => ({
@@ -216,6 +217,40 @@ describe("what signs the account in", () => {
     await userEvent.click(card().getByRole("button", { name: "Add a passkey" }));
     await expect.poll(passwordSays).toEqual([withPasskey]);
     expect(said()).toEqual([signsIn]);
+  });
+
+  test("a first read that answers after a passkey was added doesn't put the old list back", async () => {
+    device(true);
+    const server = authServer([]);
+    const list = server.api["/api/auth/passkey/list-user-passkeys"]!;
+    let late = () => undefined as void;
+    server.api["/api/auth/passkey/list-user-passkeys"] = () => {
+      server.api["/api/auth/passkey/list-user-passkeys"] = list;
+      return new Promise((resolve) => (late = () => resolve(Response.json([]))));
+    };
+    await open(server);
+    await userEvent.click(card().getByRole("button", { name: "Add a passkey" }));
+    await expect.poll(() => shownRows().length).toBe(1);
+    late();
+    await expect.poll(passwordSays).toEqual([withPasskey]);
+    expect(shownRows()).toHaveLength(1);
+  });
+
+  test("a failed read after a removal leaves no row to act on", async () => {
+    const server = authServer([row("pk-1"), row("pk-2")]);
+    await open(server);
+    await expect.poll(() => shownRows().length).toBe(2);
+    server.api["/api/auth/passkey/list-user-passkeys"] = () =>
+      Response.json({ message: "down" }, { status: 503 });
+    await userEvent.click(
+      card()
+        .getByRole("button", { name: /^Remove Passkey, added / })
+        .first(),
+    );
+    await userEvent.click(page.getByRole("dialog").getByRole("button", { name: "Remove" }));
+    await expect.element(card().getByRole("alert")).toBeVisible();
+    expect(shownRows()).toHaveLength(0);
+    expect([...said(), ...passwordSays()]).toEqual([]);
   });
 
   test("says nothing while the list loads, nor once it fails", async () => {

@@ -542,7 +542,7 @@ export default function SignIn({ loaderData, actionData: answer }: Route.Compone
             <Message className="-mt-1">
               {actionData?.intent === "password" &&
                 actionData.error === "wrongPassword" &&
-                t("messages.wrongPasswordHint")}
+                t(passkeyOffered ? "messages.wrongPasswordHint" : "messages.wrongPasswordHintEmailOnly")}
             </Message>
             <Button
               type="submit"

@@ -52,7 +52,12 @@ import { addressKey, AUTH_LIMITS, CONNECTOR_IP_LIMIT, createAuthLimits, sessionK
 import { readsLiveSession } from "./liveSession";
 import { nativeHandback } from "./nativeHandback";
 import { refuseOtherUser } from "./namedUser";
-import { passkeyNotice, passkeySessionFlag, refuseRegistrationSession } from "./passkeys";
+import {
+  passkeyNotice,
+  passkeySessionFlag,
+  refuseOthersPasskey,
+  refuseRegistrationSession,
+} from "./passkeys";
 import { disconnectAssistants, endAssistantsAfter } from "./sessionsEnded";
 import { signInFacts } from "./signInFacts";
 import { owesCaretookTerms } from "./terms";
@@ -376,12 +381,19 @@ export const createAuth = ({
     hooks: { before: beforeHooks(limits, (headers) => liveUser(headers), breachCheck), after: afterHooks },
     // A disabled account never gets a session, by any path (password, link,
     // code, verification's auto sign-in, a passkey): the answer is a wrong
-    // password's. A passkey sign-in's session says so (passkeys.ts).
+    // password's. So is a password's alone on an account with a passkey, and
+    // another account's passkey where one was named (passkeys.ts). A passkey
+    // sign-in's session says so.
     databaseHooks: {
       session: {
         create: {
           before: async (session, ctx) => {
-            if (await isDisabledUser(session.userId)) throw wrongPassword();
+            const facts = await signInFacts({ id: session.userId });
+            // The password's rule again, on the account as it is now: two-factor turned off, or a
+            // first passkey added, since `refuseSignIn` read it leaves no code step to follow.
+            if (facts?.disabled || (ctx?.path === "/sign-in/email" && facts && passwordRefused(facts)))
+              throw wrongPassword();
+            refuseOthersPasskey(session, ctx);
             return passkeySessionFlag(session, ctx);
           },
           // The account's lasting last sign-in (lastSignIn.ts); on the demo, the

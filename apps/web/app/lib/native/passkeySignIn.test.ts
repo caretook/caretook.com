@@ -2,8 +2,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // The auth server's redeem, Apple's sign-in window and the system browser, mocked.
 const mocks = vi.hoisted(() => ({
-  redeem: vi.fn((_path: string, _options: { body: { code: string; verifier: string; userId?: string } }) =>
-    Promise.resolve({ error: null as { status: number } | null }),
+  redeem: vi.fn(
+    (
+      _path: string,
+      _options: { body: { code: string; verifier: string }; headers?: Record<string, string> },
+    ) => Promise.resolve({ error: null as { status: number } | null }),
   ),
   start: vi.fn((_options: { url: string }): Promise<{ url: string } | { cancelled: true }> =>
     Promise.resolve({ cancelled: true }),
@@ -28,7 +31,12 @@ vi.mock("@capacitor/browser", () => ({
 }));
 
 import { sha256 } from "@caretook/auth/pkce";
-import { finishPasskeySignIn, passkeySignInAvailable, startPasskeySignIn } from "./passkeySignIn";
+import {
+  dropPasskeySignIn,
+  finishPasskeySignIn,
+  passkeySignInAvailable,
+  startPasskeySignIn,
+} from "./passkeySignIn";
 
 const API = "https://caretook.example";
 const RETURN = `${API}/native/return?code=fictional-code`;
@@ -70,14 +78,14 @@ describe("passkey sign-in on an iPhone", () => {
   });
 
   // The sign-in page names nobody; the ask after another sign-in names who is signed in.
-  it("sends whose passkey it asked for with the code, and nobody's when it asked no one's", async () => {
+  it("names whose passkey it asked for with the code, and nobody's when it asked no one's", async () => {
     asPhone("ios");
     mocks.start.mockResolvedValueOnce({ url: RETURN });
     await startPasskeySignIn("/app", API, { userId: "u-1" });
-    expect(mocks.redeem.mock.calls[0]![1].body.userId).toBe("u-1");
+    expect(mocks.redeem.mock.calls[0]![1].headers).toEqual({ "x-caretook-user": "u-1" });
     mocks.start.mockResolvedValueOnce({ url: RETURN });
     await startPasskeySignIn("/app", API);
-    expect(mocks.redeem.mock.calls[1]![1].body).not.toHaveProperty("userId");
+    expect(mocks.redeem.mock.calls[1]![1]).not.toHaveProperty("headers");
   });
 
   it("signs nobody in when the window is closed, and nothing waits for a way back after", async () => {
@@ -135,5 +143,14 @@ describe("passkey sign-in on an Android phone", () => {
     await expect(finishPasskeySignIn(back, API)).resolves.toEqual({ ok: true, redirectTo: "/app" });
     await expect(finishPasskeySignIn(back, API)).resolves.toEqual({ ok: false, refused: true });
     expect(mocks.redeem).toHaveBeenCalledOnce();
+  });
+
+  it("signs nobody in once the person went on another way", async () => {
+    asPhone("android");
+    await expect(startPasskeySignIn("/app", API, { userId: "u-1" })).resolves.toBe("left");
+    dropPasskeySignIn();
+    const back = new URL("com.caretook.app://native/return?code=fictional-code");
+    await expect(finishPasskeySignIn(back, API)).resolves.toEqual({ ok: false, refused: true });
+    expect(mocks.redeem).not.toHaveBeenCalled();
   });
 });

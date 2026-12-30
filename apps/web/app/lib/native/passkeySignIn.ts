@@ -6,6 +6,7 @@
 // the app is opened by the return link (./useAppLinks.ts).
 
 import { authClient } from "../auth/auth-client";
+import { forUser } from "../auth/forUser";
 import { sessionChanged } from "../auth/sessionEpoch";
 import {
   dropStarted,
@@ -34,6 +35,9 @@ const loadSession = () =>
 
 /** Is this the app on a phone, whose origin can't use passkeys itself? */
 export const onPhone = () => nativePlatform() !== "web";
+
+/** Forget a handback still out: its way back then signs nobody in. */
+export const dropPasskeySignIn = () => void takeStarted();
 
 /** Can this phone sign in with a passkey in the app? An iPhone only with Apple's window (iOS 17.4 or later). */
 export async function passkeySignInAvailable(): Promise<boolean> {
@@ -93,7 +97,9 @@ export async function finishPasskeySignIn(url: URL, apiOrigin: string): Promise<
   if (!started) return { ok: false, refused: true };
   const { error } = await authClient.$fetch("/native-handback/redeem", {
     method: "POST",
-    body: { code, verifier: started.verifier, ...(started.userId ? { userId: started.userId } : {}) },
+    body: { code, verifier: started.verifier },
+    // Refused unless both this app's session and the browser's are theirs: the app keeps the one it has.
+    ...(started.userId && forUser(started.userId)),
   });
   if (error) return { ok: false, refused: true };
   sessionChanged();

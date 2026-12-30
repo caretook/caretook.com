@@ -178,11 +178,11 @@ class Device {
     return new Headers({ origin: ORIGIN, ...(cookie ? { cookie } : {}), ...extra });
   }
 
-  async post(path: string, body: unknown) {
+  async post(path: string, body: unknown, extra: Record<string, string> = {}) {
     const res = await getAuth().handler(
       new Request(`${ORIGIN}/api/auth${path}`, {
         method: "POST",
-        headers: this.headers({ "content-type": "application/json" }),
+        headers: this.headers({ "content-type": "application/json", ...extra }),
         body: JSON.stringify(body),
       }),
     );
@@ -296,6 +296,30 @@ describe("adding a passkey", () => {
 });
 
 describe("signing in with a passkey", () => {
+  it("asked of someone signed in, takes their passkey and nobody else's", async () => {
+    const [asked, other] = [await signedIn(), await signedIn()];
+    const [theirs, others] = [new Authenticator(), new Authenticator()];
+    expect((await register(asked.device, theirs)).status).toBe(200);
+    expect((await register(other.device, others)).status).toBe(200);
+    const signInAs = async (authenticator: Authenticator) => {
+      const options = await asked.device.get("/passkey/generate-authenticate-options");
+      const response = authenticator.get((await options.json()) as { challenge: string });
+      return asked.device.post(
+        "/passkey/verify-authentication",
+        { response },
+        { "x-caretook-user": asked.id },
+      );
+    };
+    const before = await getDb().$count(sessionSchema, eq(sessionSchema.userId, other.id));
+    const refused = await signInAs(others);
+    expect(refused.status).toBe(401);
+    expect(refused.headers.getSetCookie().join()).not.toContain(SESSION_COOKIE);
+    expect(await getDb().$count(sessionSchema, eq(sessionSchema.userId, other.id))).toBe(before);
+    expect((await asked.device.session())?.user.id).toBe(asked.id);
+    expect((await signInAs(theirs)).status).toBe(200);
+    expect(await flagOf(asked.device)).toBe(true);
+  });
+
   it("signs in with no address, and says so on the session; a password session doesn't", async () => {
     const { id, device } = await signedIn();
     expect(await flagOf(device)).toBe(false);
@@ -470,6 +494,27 @@ describe("the password of an account with a passkey", () => {
     expect((await answer(owner.email, PASSWORD)).status).toBe(401);
     expect((await owner.device.post("/passkey/delete-passkey", { id: second?.id })).status).toBe(200);
     expect((await answer(owner.email, PASSWORD)).status).toBe(200);
+  });
+
+  it("makes no session when two-factor is turned off while the password is being checked", async () => {
+    const { id, email, device } = await signedIn();
+    expect((await register(device, new Authenticator())).status).toBe(200);
+    const twoFactor = (on: boolean) =>
+      getDb().update(userSchema).set({ twoFactorEnabled: on }).where(eq(userSchema.id, id));
+    await twoFactor(true);
+    // Off between our look at the account and Better Auth's: no code step would follow.
+    const { internalAdapter } = await getAuth().$context;
+    const find = internalAdapter.findUserByEmail.bind(internalAdapter);
+    const spy = vi.spyOn(internalAdapter, "findUserByEmail").mockImplementationOnce(async (...args) => {
+      await twoFactor(false);
+      return find(...args);
+    });
+    const laptop = new Device();
+    const res = await laptop.post("/sign-in/email", { email, password: PASSWORD });
+    expect(spy).toHaveBeenCalled();
+    spy.mockRestore();
+    expect(res.status).toBe(401);
+    expect(await laptop.session()).toBeNull();
   });
 });
 

@@ -23,6 +23,7 @@ import type { BetterAuthPlugin } from "better-auth";
 import { createAuthEndpoint, sessionMiddleware } from "better-auth/api";
 import { setSessionCookie } from "better-auth/cookies";
 import { generateRandomString } from "better-auth/crypto";
+import { USER_HEADER } from "./namedUser";
 import { isPkce, sha256 } from "./pkce";
 
 /** How long a handback code lives, in ms. */
@@ -63,9 +64,11 @@ export const nativeHandback = () =>
       ),
       /**
        * The app: its code and verifier for the session. The code goes on the
-       * first try either way, so a wrong verifier can't be tried again. With a
-       * `userId` (the app asked someone signed in for their passkey), another
-       * account's session is refused, so the app keeps the one it has.
+       * first try either way, so a wrong verifier can't be tried again. Naming
+       * its user (`USER_HEADER`: the app asked someone signed in for their
+       * passkey), it's refused under any session but theirs (namedUser.ts), and
+       * here when the browser signed in another account, so the app keeps the
+       * session it has.
        */
       redeemNativeHandback: createAuthEndpoint("/native-handback/redeem", { method: "POST" }, async (ctx) => {
         const code = field(ctx.body, "code");
@@ -90,8 +93,8 @@ export const nativeHandback = () =>
         const session = await ctx.context.internalAdapter.findSession(binding.session);
         if (!session || session.session.expiresAt < new Date())
           throw ctx.error("BAD_REQUEST", { message: "Session not found" });
-        const userId = field(ctx.body, "userId");
-        if (userId !== null && session.user.id !== userId)
+        const named = ctx.headers?.get(USER_HEADER);
+        if (named && session.user.id !== named)
           throw ctx.error("BAD_REQUEST", { message: "Another account" });
         await setSessionCookie(ctx, session);
         return ctx.json({ user: { id: session.user.id } });

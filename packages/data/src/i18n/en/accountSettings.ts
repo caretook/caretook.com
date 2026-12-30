@@ -105,9 +105,7 @@ export const accountSettings = defineNamespace("accountSettings", {
     removeMessage: "It won't sign in to your account any more.",
     // After it, when it's the last one and two-factor is off.
     removeLast: "This is your only passkey. Without it, your password, if you have one, signs you in again.",
-    // One line on what signs the account in: with no passkey yet, with one, and with one and two-factor on.
-    stopsPassword:
-      "Once you have a passkey, your password alone stops signing you in. Your passkey or an emailed link or code will.",
+    // One line on what signs the account in: with a passkey, and with one and two-factor on. With none yet: auth.ts's passkeyOffer.stopsPassword.
     signsIn: "Your passkey or an emailed link or code signs you in. Your password alone doesn't.",
     signsInWithCode:
       "Your passkey signs you in. So does your password, or an emailed link or code, with your two-factor code.",
