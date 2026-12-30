@@ -43,15 +43,13 @@ afterEach(() => {
 });
 
 describe("FLAGS", () => {
-  it.each([
-    "labScan",
-    "labelScan",
-    "listScan",
-    "cuffScan",
-    "oximeterScan",
-    "thermometerScan",
-    "scaleScan",
-  ] as const)("keeps %s off in production until the user has answered B-4742", (name) => {
+  const scans = (Object.keys(FLAGS) as (keyof typeof FLAGS)[]).filter((name) => name.endsWith("Scan"));
+
+  it("has its scan switches named so", () => {
+    expect(scans).toContain("labelScan");
+  });
+
+  it.each(scans)("keeps %s off in production until the user has answered B-4742", (name) => {
     expect(
       FLAGS[name].production,
       "Before a scan switch is on in production, ask the user whether it is time to retire the rule " +
