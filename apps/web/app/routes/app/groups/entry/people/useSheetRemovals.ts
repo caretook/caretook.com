@@ -5,7 +5,7 @@ import type { EntryMemberRow } from "~/lib/timeline/entryMembers.sync";
 import { entryMembers as entryMembersText } from "@caretook/data/i18n";
 import { useLayoutEffect, useRef, useState } from "react";
 import { isLost } from "~/components/members/people/isLost";
-import { toast } from "~/components/ui";
+import { toast, holdSheets } from "~/components/ui";
 import { useText } from "~/lib/i18n/useText";
 import { linkProvider, unlinkProvider } from "~/lib/providers/providers.sync";
 import { getSync } from "~/lib/sync";
@@ -78,7 +78,7 @@ export function useSheetRemovals({
   const run = async ({ key, name, write, undo, data }: Removal) => {
     const left = { key, after: keys.slice(keys.indexOf(key) + 1) };
     leaving.current = left;
-    const res = await write();
+    const res = await holdSheets(write());
     report(res);
     if (!res.ok) {
       if (leaving.current === left) leaving.current = null;

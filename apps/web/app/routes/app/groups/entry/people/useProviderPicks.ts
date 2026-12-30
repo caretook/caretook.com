@@ -7,6 +7,7 @@ import { useText } from "~/lib/i18n/useText";
 import { createAndLinkProvider, importAndLinkProvider, linkProvider } from "~/lib/providers/providers.sync";
 import { getSync } from "~/lib/sync";
 import { usePlaceFill } from "../usePlaceFill";
+import { holdSheets } from "~/components/ui";
 
 /**
  * Putting a provider on an entry, at once: one of the group's, a new one by
@@ -19,9 +20,9 @@ export function useProviderPicks(entryId: string, ensureStored: () => Promise<bo
   const [error, setError] = useState<string | null>(null);
   const filled = usePlaceFill();
   const run = async <R extends ActionResult>(write: () => Promise<R>) => {
-    const res = (await ensureStored())
-      ? await write()
-      : { ok: false as const, error: t("sheet.search.notSaved") };
+    const store = async () =>
+      (await ensureStored()) ? write() : { ok: false as const, error: t("sheet.search.notSaved") };
+    const res = await holdSheets(store());
     setError(res.ok ? null : res.error);
     return res;
   };

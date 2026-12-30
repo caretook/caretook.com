@@ -2,6 +2,7 @@ import type { RefObject } from "react";
 
 import { useEffect, useRef } from "react";
 import { isTextEntry, useKeyboardOpen } from "./keyboard";
+import { isSheetHeld } from "./sheetHold";
 
 // Swiping a full sheet down closes it, as its Close button does (B-4852).
 // Touch only, one finger, below `sm`, where the sheet fills the screen. It
@@ -30,7 +31,7 @@ const FIELDS =
   "textarea, select, [contenteditable='true'], [role='spinbutton'], [role='slider'], input[type='range']";
 
 /** Something here is being saved: closing now would hide a refusal. */
-const isSaving = (panel: HTMLElement) => panel.querySelector("[aria-busy='true']") !== null;
+const isSaving = (panel: HTMLElement) => isSheetHeld() || panel.querySelector("[aria-busy='true']") !== null;
 
 const selectingText = () => window.getSelection()?.isCollapsed === false;
 

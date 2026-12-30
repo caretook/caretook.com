@@ -49,7 +49,7 @@ export function PassUndoStatus({
           <Button
             variant="ghost"
             size="sm"
-            disabled={busy}
+            busy={busy}
             data-pass-undo-button=""
             onClick={() => {
               setBusy(true);

@@ -14,7 +14,7 @@ import { fillWithUndo } from "~/components/members/people/fillRole";
 import { isLost } from "~/components/members/people/isLost";
 import { useFillScope } from "~/components/members/people/useFillScope";
 import { useEntryPeople } from "~/components/members/people/useEntryPeople";
-import { toast } from "~/components/ui";
+import { toast, holdSheets } from "~/components/ui";
 import { useGroup } from "~/lib/app-shell/group";
 import {
   everyVisitRole,
@@ -161,7 +161,7 @@ export function useRolesNeeded(
   /** Ticks or unticks a role: on a series visit asks which visits first. */
   const mark = (role: EntryRole, on: boolean) => {
     if (asksEvery(role)) return setAsking({ role, on });
-    void markHere(role, on);
+    void holdSheets(markHere(role, on));
   };
   /**
    * Marks the role a typed name is: a built-in offered here, one of the
@@ -183,13 +183,13 @@ export function useRolesNeeded(
     if (found.type === "unfitting" || (found.type === "builtIn" && isNoRole(found.role))) return null;
     if (found.type !== "new") {
       const role = found.type === "builtIn" ? found.role : customRole(found.row.id);
-      void markHere(role, true);
+      void holdSheets(markHere(role, true));
       return role;
     }
     const id = common ? groupRoleId(groupId, found.name) : hereOnlyRoleId(groupId, entry.id, found.name);
     const named: Pending = { role: customRole(id), id, name: found.name, entry_id: common ? null : entry.id };
     setPending((was) => [...was, named]);
-    void (async () => {
+    const store = async () => {
       const stored = await ensureStored();
       const res = stored
         ? await addGroupRole(getSync(), {
@@ -203,7 +203,8 @@ export function useRolesNeeded(
       // row never blinks out before the group's rows are read again.
       setError(res ? res.error : t("need.notSaved"));
       setPending((was) => was.filter((one) => one !== named));
-    })();
+    };
+    void holdSheets(store());
     return named.role;
   };
   const scopes = useFillScope({
@@ -289,7 +290,7 @@ export function useRolesNeeded(
     choose: (scope: NeedScope) => {
       const current = asking;
       setAsking(null);
-      if (current) void (scope === "every" ? markEvery : markHere)(current.role, current.on);
+      if (current) void holdSheets((scope === "every" ? markEvery : markHere)(current.role, current.on));
     },
     stopAsking: () => setAsking(null),
     name,

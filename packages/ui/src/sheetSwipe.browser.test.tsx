@@ -6,7 +6,7 @@ import { cdp, page, userEvent } from "vitest/browser";
 
 import { found } from "../test/found";
 import { renderInRouter } from "../test/render";
-import { Button, Sheet } from "./index";
+import { Button, holdSheets, Sheet } from "./index";
 
 // Swiping a full sheet down on a phone closes it as Close does (B-4852). The
 // touches are the browser's own (DevTools), so its scrolling and its presses
@@ -206,6 +206,18 @@ describe("a full sheet on a phone", () => {
     await touch("touchStart", middle(button.element()));
     await touch("touchEnd");
     await expect.poll(() => pressed.mock.calls.length).toBe(1);
+  });
+
+  test("waits for a write made at once, and closes once it is answered, a refusal included", async () => {
+    await open();
+    let refuse = () => {};
+    const write = holdSheets(new Promise((_, reject) => (refuse = () => reject(new Error("refused")))));
+    await swipe(BODY, FAR);
+    await stays();
+    refuse();
+    await expect(write).rejects.toThrow("refused");
+    await swipe(BODY, FAR);
+    await expect.poll(panel).toBeNull();
   });
 
   test("a scrolled sheet scrolls, and a list inside it that has scrolled does", async () => {

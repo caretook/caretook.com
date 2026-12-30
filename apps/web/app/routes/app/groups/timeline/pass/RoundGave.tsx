@@ -10,7 +10,7 @@ import { isLost } from "~/components/members/people/isLost";
 import { newPersonToast } from "~/components/members/people/newPersonToast";
 import { SoleRole } from "~/components/members/people/SoleRole";
 import { useGroupPeople } from "~/components/members/people/useEntryPeople";
-import { ConfirmDialog, Message, toast } from "~/components/ui";
+import { ConfirmDialog, Message, toast, holdSheets } from "~/components/ui";
 import { useGroup } from "~/lib/app-shell/group";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
@@ -83,9 +83,11 @@ export function RoundGave({ passLogId, doses }: { passLogId: string; doses: read
     const put = (pick: EntryPick) => replaceMembers(getSync(), ids, GAVE, pick);
     const lostIds = people.filter(isLost).flatMap((one) => one.linkIds);
     const write = async () => {
-      if (!("newPerson" in person)) return report(await put(person));
+      if (!("newPerson" in person)) return report(await holdSheets(put(person)));
       const db = getSync();
-      const res = await addAndAssign(db, groupId, person.newPerson, (newPerson) => put({ newPerson }));
+      const res = await holdSheets(
+        addAndAssign(db, groupId, person.newPerson, (newPerson) => put({ newPerson })),
+      );
       report(res);
       if (!res.ok) return;
       const replaced = res.replaced.filter((row) => !lostIds.includes(row.id));
@@ -99,7 +101,7 @@ export function RoundGave({ passLogId, doses }: { passLogId: string; doses: read
     const db = getSync();
     const linkIds = stored.flatMap((person) => person.linkIds);
     const theirs = rows.filter((row) => linkIds.includes(row.id));
-    const res = await unlinkMember(db, linkIds);
+    const res = await holdSheets(unlinkMember(db, linkIds));
     report(res);
     if (!res.ok) return;
     const undo = async () => {
