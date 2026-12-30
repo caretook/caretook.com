@@ -1,7 +1,7 @@
 import type { HookContext } from "./twoFactorGate";
 
 import { passwordAloneSignsIn } from "@caretook/data/domain";
-import { getSupportEmail, inBackground, notify } from "@caretook/notifications";
+import { getSupportEmail, inBackground, NOTICE_NAME_MAX, notify } from "@caretook/notifications";
 import { isAPIError } from "better-auth/api";
 import { noSession, wrongPassword } from "./disabled";
 import { keyFor, logFailure } from "./emails";
@@ -10,9 +10,6 @@ import { signInFacts } from "./signInFacts";
 
 /** The passkey plugin's sign-in: the only path that sets a session's passkey flag. */
 export const PASSKEY_SIGN_IN_PATH = "/passkey/verify-authentication";
-
-/** The longest name the email takes: past it, notify refuses the data and the notice would be lost. */
-const NAME_MAX = 100;
 
 type SessionHookContext = {
   path?: string;
@@ -121,7 +118,7 @@ export const passkeyNotice = (ctx: HookContext) => {
       await notify("passkeyChanged", {
         to: email,
         data: {
-          name: name?.trim().slice(0, NAME_MAX),
+          name: name?.trim().slice(0, NOTICE_NAME_MAX),
           change,
           supportEmail: getSupportEmail(),
           ...(passwordBack ? { passwordBack } : {}),

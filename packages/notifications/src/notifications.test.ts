@@ -666,7 +666,7 @@ describe("twoFactorChanged", () => {
 
 describe("passkeyChanged", () => {
   const sample = SAMPLES.passkeyChanged;
-  const changes = ["added", "removed"] as const;
+  const changes = ["added", "removed", "staffRemoved"] as const;
   const render = async (data: typeof sample) => {
     const out = await renderNotification("passkeyChanged", data, ctx);
     if ("code" in out) throw new Error(String(out.code));

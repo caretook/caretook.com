@@ -61,6 +61,7 @@ describe("the deploy workflows", () => {
       ".github/workflows/deploy.yml",
       ".github/workflows/first-account.yml",
       ".github/workflows/label-check-build.yml",
+      ".github/workflows/remove-passkeys.yml",
       ".github/workflows/reset-staging.yml",
       ".github/workflows/rotate-jwks.yml",
       ".github/workflows/seed-staging.yml",
@@ -890,6 +891,7 @@ esac
 
   it.each([
     [".github/workflows/admin-grant.yml", ["email"]],
+    [".github/workflows/remove-passkeys.yml", ["email", "reason"]],
     [".github/workflows/db-access.yml", ["email", "reason", "case"]],
     [".github/workflows/rotate-jwks.yml", ["reason"]],
   ])("%s keeps what the operator typed out of the log and the summary", (path, typed) => {
@@ -924,7 +926,7 @@ esac
     const commands = rest.filter((line) => line.includes("pnpm"));
     expect(commands.length).toBeGreaterThan(0);
     for (const line of commands)
-      expect(line).toMatch(/\bpnpm --silent (admin:grant|db:access|auth:rotate-jwks) /);
+      expect(line).toMatch(/\bpnpm --silent (admin:grant|admin:remove-passkeys|db:access|auth:rotate-jwks) /);
     if (typed.includes("case")) {
       const at = rest.indexOf(caseCheck);
       expect(at).toBeGreaterThan(-1);
@@ -971,7 +973,11 @@ esac
     for (const step of [seedStep, reset.jobs.reset.steps.at(-1)]) {
       expect(step.env.INVITE_LINK_KEY).toBe("${{ secrets.INVITE_LINK_KEY }}");
     }
-    for (const path of [".github/workflows/admin-grant.yml", ".github/workflows/rotate-jwks.yml"]) {
+    for (const path of [
+      ".github/workflows/admin-grant.yml",
+      ".github/workflows/remove-passkeys.yml",
+      ".github/workflows/rotate-jwks.yml",
+    ]) {
       const doc = parseYaml(read(path));
       expect(doc.on.workflow_dispatch.inputs.environment.options).toEqual(["staging", "production", "demo"]);
     }
