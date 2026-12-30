@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { LAB_TESTS } from "./labTestList";
 import {
   isListedLabName,
+  labHistoryKey,
   labTestOf,
   labUnitsOf,
   nearLabName,
@@ -38,6 +39,23 @@ describe("the test a name is", () => {
       "Glucosa en Orina",
       undefined,
     ]);
+  });
+});
+
+describe("what is one test in a history", () => {
+  const keys = (...names: string[]) => new Set(names.map(labHistoryKey)).size;
+
+  it("joins a listed test's names, and leaves the urine test and an unlisted name their own", () => {
+    expect(keys("Sodium", "sodium, serum", "Na", "Sodio")).toBe(1);
+    expect(keys("Sodium", "Sodium, Urine")).toBe(2);
+    expect(keys("CD4 %", "CD4 Count")).toBe(2);
+    expect(labHistoryKey(" Zorbium ")).toBe("zorbium");
+  });
+
+  it("keeps fasting, random and plain apart, though all are one test to the list", () => {
+    expect(keys("Glucose", "FBS", "Random Glucose")).toBe(3);
+    expect(keys("FBS", "Fasting Glucose", "glucosa en ayunas")).toBe(1);
+    expect(nameOf("FBS")).toBe("Glucose");
   });
 });
 

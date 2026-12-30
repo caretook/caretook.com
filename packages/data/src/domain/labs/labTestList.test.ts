@@ -32,6 +32,19 @@ describe("the list of lab tests", () => {
     expect(own.map(({ test }) => test.name)).toEqual([]);
   });
 
+  it("keeps apart only a test's own names, each in one group, and never the name it goes by", () => {
+    const unfit = every.filter(({ test, names }) => {
+      const apart = (test.apart ?? []).flat();
+      const folded = apart.map(foldLabName);
+      return (
+        !apart.every((name) => names.includes(name)) ||
+        new Set(folded).size !== folded.length ||
+        folded.includes(foldLabName(test.name))
+      );
+    });
+    expect(unfit.map(({ test }) => test.name)).toEqual([]);
+  });
+
   it("holds only what a result can: names and units within the saved limits, none blank or given twice", () => {
     const unfit = every.filter(({ test, names, bare }) => {
       const units = [
