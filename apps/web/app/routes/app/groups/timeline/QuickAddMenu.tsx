@@ -125,7 +125,7 @@ export function QuickAddMenu({
   );
   if (!today) return menu();
   return (
-    <DisplayScan save={(readings) => addScannedVitals(getSync(), groupId, readings)}>
+    <DisplayScan save={(readings, left) => addScannedVitals(getSync(), groupId, readings, left)}>
       {(open) => menu(open)}
     </DisplayScan>
   );

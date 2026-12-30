@@ -74,6 +74,21 @@ export const settings = defineNamespace("settings", {
     easyAlways: "Always",
     easyNever: "Never",
   },
+  scanLight: {
+    title: "Scanner light",
+    says: {
+      never: "Never comes on by itself.",
+      dark: "Comes on by itself only in the dark.",
+      dim: "Comes on by itself in dim rooms.",
+      most: "Comes on by itself in most rooms.",
+      always: "Always comes on.",
+    },
+    never: "Never",
+    always: "Always",
+    reset: "Reset",
+    lookOn: "Last scan {{seen}}, light on · set to {{limit}}",
+    lookOff: "Last scan {{seen}}, light off · set to {{limit}}",
+  },
   contact: {
     offline: "Needs a connection to show and edit your contact details.",
     check: "Check the highlighted fields.",

@@ -74,7 +74,7 @@ const open = async (
 ) => {
   const keep = vi.fn<(rows: readonly ReviewRow<Key>[]) => void>();
   const save = vi
-    .fn<(rows: readonly ReviewRow<Key>[]) => Promise<ReviewSaved>>()
+    .fn<(rows: readonly ReviewRow<Key>[], left: number) => Promise<ReviewSaved>>()
     .mockResolvedValue({ ok: true });
   const onSaved = vi.fn();
   const onCancel = vi.fn();
@@ -87,6 +87,7 @@ const open = async (
     gone: (one) => removed.has(one.id),
     picture: () => (pictured ? { url: PICTURE, alt: "The made-up photo" } : null),
     when: (one) => `at ${one.id}`,
+    line: ({ values }) => FIELDS.flatMap(({ key }) => values[key] ?? []).join(" · "),
     unit: (key) => (key === "level" ? "%" : undefined),
     questions: ({ values }) =>
       FIELDS.filter((one) => one.shows(values)).map(({ key, label, options }) => {
@@ -178,9 +179,16 @@ const order = () =>
   [...document.querySelectorAll<HTMLElement>("[data-scan-card]")].map((one) =>
     Number(one.dataset.scanCardOf),
   );
-const ask = (at: number, key: Key) => card(at).querySelector<HTMLElement>(`[data-scan-ask="${at}-${key}"]`);
+const ask = (at: number, key: Key) => card(at)?.querySelector<HTMLElement>(`[data-scan-ask="${at}-${key}"]`);
 const answered = (at: number, key: Key) =>
-  card(at).querySelector<HTMLElement>(`[data-scan-answered="${at}-${key}"]`);
+  card(at)?.querySelector<HTMLElement>(`[data-scan-answered="${at}-${key}"]`);
+/** A checked card in its line, and what brings it back. */
+const line = (id: number) => document.querySelector<HTMLElement>(`[data-scan-card-line="${id}"]`);
+const change = async (id: number) =>
+  page.elementLocator((await wait(() => line(id))).querySelector("button")!).click();
+/** The one question that shows. */
+const now = () =>
+  [...document.querySelectorAll<HTMLElement>("[data-scan-ask]")].map(({ dataset }) => dataset.scanAsk);
 /** The box of a question's "Other". */
 const otherBox = (at: number, key: Key) =>
   ask(at, key)?.querySelector<HTMLInputElement>("[data-scan-other-box]") ?? null;
@@ -205,37 +213,37 @@ test("every card with its values is saved by the one Save, with no tick to make"
   expect(card(1).textContent).toContain("98%");
   await button("Save").click();
   await expect.poll(() => onSaved.mock.calls.length).toBe(1);
-  const [[rows]] = save.mock.calls as [[readonly ReviewRow<Key>[]]];
+  const [[rows]] = save.mock.calls as [[readonly ReviewRow<Key>[], number]];
   expect(rows.map((one) => one.values)).toEqual([
     { kind: "pair", top: "120", low: "80" },
     { kind: "one", level: "98" },
   ]);
 });
 
-test("a needed value not read is asked, its box open and unfocused; Save goes to it, and typed it is the row's", async () => {
+test("a needed value not read is asked, its box open and unfocused; the primary goes to it, and typed it is the row's", async () => {
   const { save, submitted } = await open([row({ kind: "pair", top: "120" }, ["low"])]);
   expect(otherBox(0, "low")).not.toBeNull();
   expect(card(0).contains(document.activeElement)).toBe(false);
-  await button("Save").click();
-  await expect.poll(() => document.activeElement === otherBox(0, "low")).toBe(true);
-  expect(ask(0, "low")?.textContent).toContain("Answer this first.");
-  expect(save).not.toHaveBeenCalled();
-  // A value the row refuses is said under its box, is never the row's, and holds Save and the way back.
+  // Nothing can be saved yet: the one primary is the way to the card.
+  expect(document.querySelector("[data-scan-save]")?.hasAttribute("data-scan-leads")).toBe(true);
+  await button("1 to check").click();
+  await expect.poll(() => ask(0, "low")?.contains(document.activeElement)).toBe(true);
+  // A value the row refuses is said under its box, is never the row's, and holds the primary and Take another.
   await userEvent.fill(await wait(() => otherBox(0, "low")), "130");
   await expect.poll(() => ask(0, "low")?.textContent).toContain("Low must be under Top.");
-  await button("Save").click();
+  await button("1 to check").click();
   await button("Take another").click();
   expect(save).not.toHaveBeenCalled();
   // Enter takes what the box holds and submits no form the check stands in (B-3972).
   await userEvent.fill(page.getByRole("textbox", { name: "Low" }), "80");
   await userEvent.keyboard("{Enter}");
   expect(submitted).not.toHaveBeenCalled();
-  await expect.poll(() => answered(0, "low")?.textContent).toContain("80");
+  await expect.poll(() => line(0)?.textContent).toContain("80");
   await button("Save").click();
   await expect.poll(() => savedValues(save)).toEqual([{ kind: "pair", top: "120", low: "80" }]);
 });
 
-test("a number in doubt is asked with the values read for it: a tap answers and folds it, and none is chosen before", async () => {
+test("one card asks at a time: a tap answers, the next takes its place, and none is chosen before", async () => {
   const { save } = await open(
     [
       row({ kind: "pair", low: "80" }, ["top"]),
@@ -244,17 +252,20 @@ test("a number in doubt is asked with the values read for it: a tap answers and 
     false,
     { top: ["128", "126"] },
   );
-  // What may be left out isn't counted: it holds no Save.
-  await expect.poll(toCheck).toBe("1");
-  // Each question names its own card's number, and the sure ones stand as lines.
-  expect([!!ask(0, "top"), !!ask(1, "beat"), !!ask(1, "top")]).toEqual([true, true, false]);
+  const step = () => document.querySelector("[data-scan-at]")?.textContent;
+  await expect.poll(toCheck).toBe("2");
+  expect([now(), step(), order()]).toEqual([["0-top"], "1 of 2", [0]]);
   expect(box(0, "top")).toBeNull();
   expect(card(0).querySelector('[data-scan-value="low"]')?.textContent).toBe("80");
+  // One that waits for the next card is still counted, and nothing can be saved before the first is whole.
   await tapAnswer(0, "top", "126");
-  await expect.poll(() => answered(0, "top")?.textContent).toContain("126");
+  await expect.poll(() => [now(), step(), toCheck()]).toEqual([["1-beat"], "2 of 2", "1"]);
+  expect(line(0)?.textContent).toContain("126");
+  await expect.poll(() => ask(1, "beat")?.contains(document.activeElement)).toBe(true);
   // One read with a mark offers itself: a tap says it is right.
   await tapAnswer(1, "beat", "64");
   await expect.poll(toCheck).toBe("0");
+  expect(document.querySelectorAll("[data-scan-card]")).toHaveLength(0);
   await button("Save").click();
   await expect
     .poll(() => savedValues(save))
@@ -264,22 +275,30 @@ test("a number in doubt is asked with the values read for it: a tap answers and 
     ]);
 });
 
-test("Save goes to the first card's open number; one that can go unsaid holds nothing and is left out", async () => {
+test("inside a card one question at a time: which of how many, a number that waits on no line, one answered on its own", async () => {
+  await open([row({ kind: "trio", low: "80", beat: "64" }, ["top", "beat"])], false, { top: ["128"] });
+  expect(now()).toEqual(["0-top"]);
+  expect(ask(0, "top")?.textContent).toContain("1 of 2");
+  expect(answered(0, "beat")).toBeNull();
+  expect(card(0).textContent).not.toContain("64");
+  await tapAnswer(0, "top", "128");
+  await expect.poll(now).toEqual(["0-beat"]);
+  expect(ask(0, "beat")?.textContent).toContain("2 of 2");
+  expect(answered(0, "top")?.textContent).toContain("128");
+  // The focus is on the question that took its place, never on an answer.
+  expect(document.activeElement?.textContent).toContain("What is Beat?");
+});
+
+test("a card nobody finished is left out and counted; a number that can go unsaid is left out of its own", async () => {
   const { save } = await open([
     row({ kind: "trio", top: "120", low: "80", beat: "64" }, ["beat"]),
     row({ kind: "pair", top: "121", low: "79" }, ["top"]),
   ]);
+  // The first is whole without it, so Save is there, with the way to what is to check beside it.
+  await expect.element(button("2 to check")).toBeVisible();
   await button("Save").click();
-  await expect.poll(() => ask(1, "top")?.contains(document.activeElement)).toBe(true);
-  expect(save).not.toHaveBeenCalled();
-  await tapAnswer(1, "top", "121");
-  await button("Save").click();
-  await expect
-    .poll(() => savedValues(save))
-    .toEqual([
-      { kind: "trio", top: "120", low: "80" },
-      { kind: "pair", top: "121", low: "79" },
-    ]);
+  await expect.poll(() => savedValues(save)).toEqual([{ kind: "trio", top: "120", low: "80" }]);
+  expect(save.mock.calls[0]?.[1]).toBe(1);
 });
 
 test("a number typed and not taken yet is saved with the rest, and one the row refuses holds Save, needed or not", async () => {
@@ -301,6 +320,7 @@ test("a low number refused beside one top is judged again once the top is anothe
   await page.elementLocator(card(0).querySelector<HTMLElement>('[data-scan-value="top"]')!).click();
   await userEvent.keyboard("140");
   await expect.poll(() => ask(0, "low")?.textContent).not.toContain("Low must be under Top.");
+  await button("1 to check").click();
   await button("Save").click();
   await expect.poll(() => savedValues(save)).toEqual([{ kind: "pair", top: "140", low: "130" }]);
 });
@@ -311,6 +331,7 @@ test("a reopened answer that folds for another keeps nothing typed: Save writes 
     page.elementLocator((await wait(() => answered(0, key))).querySelector("button")!).click();
   await tapAnswer(0, "top", "120");
   await tapAnswer(0, "beat", "64");
+  await change(0);
   // One the row refuses, folded by another line's tap: it holds Save no more.
   await reopen("top");
   await tapOther(0, "top");
@@ -327,21 +348,21 @@ test("a reopened answer that folds for another keeps nothing typed: Save writes 
   await expect.poll(() => savedValues(save)).toEqual([{ kind: "trio", top: "120", low: "80", beat: "64" }]);
 });
 
-test("Save that takes one typed number still goes to a reopened one the row refuses", async () => {
-  const { save } = await open([row({ kind: "pair", top: "120" }, ["top", "low"])]);
+test("a reopened number the row refuses holds Save, though the card's others were answered", async () => {
+  const { save } = await open([row({ kind: "pair", top: "120", low: "80" }, ["top", "low"])]);
   await tapAnswer(0, "top", "120");
+  await tapAnswer(0, "low", "80");
+  await change(0);
   await page.elementLocator((await wait(() => answered(0, "top"))).querySelector("button")!).click();
   await tapOther(0, "top");
   await userEvent.fill(await wait(() => otherBox(0, "top")), "13");
-  // Shortened, a number is not taken by itself: it waits for Save.
-  await userEvent.fill(await wait(() => otherBox(0, "low")), "806");
-  await userEvent.keyboard("{Backspace}");
-  await expect.poll(() => otherBox(0, "low")?.value).toBe("80");
   await button("Save").click();
   await expect.poll(() => ask(0, "top")?.textContent).toContain("Top is 50 to 250.");
   await expect.poll(() => ask(0, "top")?.contains(document.activeElement)).toBe(true);
-  await expect.poll(() => answered(0, "low")?.textContent).toContain("80");
   expect(save).not.toHaveBeenCalled();
+  // Nor does it fold: what it holds would go unseen.
+  await button("Done").click();
+  expect(line(0)).toBeNull();
 });
 
 test("a sure number typed over and refused beside another stands once the other lets it", async () => {
@@ -380,7 +401,7 @@ test("a tap on a value opens that one box, and what is typed there is the row's"
   await userEvent.fill(page.getByRole("textbox", { name: "Top" }), "125");
   await button("Save").click();
   await expect.poll(() => save.mock.calls.length).toBe(1);
-  const [[rows]] = save.mock.calls as [[readonly ReviewRow<Key>[]]];
+  const [[rows]] = save.mock.calls as [[readonly ReviewRow<Key>[], number]];
   expect(rows[0]?.values.top).toBe("125");
 });
 
@@ -399,6 +420,19 @@ test("a number is judged on leaving its box, never at each key on the way; Save 
     .toBe("Top is 50 to 250.");
   expect(box(0, "top")).not.toBeNull();
   await expect.element(button("Save")).toBeDisabled();
+});
+
+test("a number refused on leaving its box and then put right is refused no more", async () => {
+  const { save } = await open([row({ kind: "pair", top: "90", low: "70" })]);
+  await page.elementLocator(card(0).querySelector<HTMLElement>('[data-scan-value="top"]')!).click();
+  await userEvent.keyboard("1");
+  await userEvent.tab();
+  await expect.poll(() => card(0).querySelector('[data-scan-refused="top"]')).not.toBeNull();
+  // Whole, it leaves its box by itself.
+  await userEvent.fill(page.getByRole("textbox", { name: "Top" }), "120");
+  await expect.poll(() => box(0, "top")).toBeNull();
+  await button("Save").click();
+  await expect.poll(() => savedValues(save)).toEqual([{ kind: "pair", top: "120", low: "70" }]);
 });
 
 test("a number no further digit could mend is said at once", async () => {
@@ -434,10 +468,13 @@ test("an answer opened again offers what was given and Other; Back leaves it as 
     low: ["86"],
   });
   await tapAnswer(0, "low", "86");
-  await page.elementLocator(answered(0, "low")!.querySelector("button")!).click();
+  // Its one question is asked again at once, with the photo and the rest of the card.
+  await change(0);
   await tapOther(0, "low");
   await expect.poll(() => document.activeElement === otherBox(0, "low")).toBe(true);
   await button("Back").click();
+  await button("Done").click();
+  await expect.poll(() => line(0)?.textContent).toContain("86");
   expect(toCheck()).toBe("0");
   await button("Save").click();
   await expect.poll(() => savedValues(save)).toEqual([{ kind: "pair", top: "120", low: "86" }]);
@@ -457,7 +494,7 @@ test("a card still being read says so and holds Save off; its values come in whi
   await expect.element(button("Save")).toBeEnabled();
   await button("Save").click();
   await expect.poll(() => save.mock.calls.length).toBe(1);
-  const [[rows]] = save.mock.calls as [[readonly ReviewRow<Key>[]]];
+  const [[rows]] = save.mock.calls as [[readonly ReviewRow<Key>[], number]];
   expect(rows.map((one) => one.values)).toEqual([
     { kind: "pair", top: "122", low: "80" },
     { kind: "one", level: "97" },
@@ -468,7 +505,7 @@ test("a card with no kind asks which, a bin takes a card out, and Take another l
   const found = [row({ kind: "?" }), row({ kind: "one", level: "98" })];
   const { picked, removed, another, again, save } = await open(found);
   expect(card(0).dataset.scanCard).toBe("ask");
-  await expect.element(button("Save")).toBeDisabled();
+  expect(toCheck()).toBe("1");
   await button("A pair").click();
   expect(picked).toHaveBeenCalledWith(0, "pair");
   await button("Remove 0").click();
@@ -479,21 +516,20 @@ test("a card with no kind asks which, a bin takes a card out, and Take another l
   expect(another).toHaveBeenCalledOnce();
   await button("Save").click();
   await expect.poll(() => save.mock.calls.length).toBe(1);
-  const [[rows]] = save.mock.calls as [[readonly ReviewRow<Key>[]]];
+  const [[rows]] = save.mock.calls as [[readonly ReviewRow<Key>[], number]];
   expect(rows.map((one) => one.id)).toEqual([1]);
 });
 
-test("a choice among a few is asked with no Other, counted, and Save goes to it; read clearly it stands answered", async () => {
+test("a choice among a few is asked with no Other, counted, and read clearly it stands answered", async () => {
   const { save } = await open([
     row({ kind: "weighed" }, ["unit"]),
     row({ kind: "weighed", unit: "a" }),
     row({ kind: "trio", top: "120", low: "80" }),
   ]);
-  expect(toCheck()).toBe("1");
+  expect(toCheck()).toBe("2");
   expect(ask(0, "unit")?.querySelector("[data-scan-other]")).toBeNull();
-  await button("Save").click();
-  await expect.poll(() => ask(0, "unit")?.contains(document.activeElement)).toBe(true);
   await tapAnswer(0, "unit", "b");
+  await expect.poll(now).toEqual(["2-beat"]);
   // The one read clearly is changed the same way: its line opens the question.
   await page.elementLocator((await wait(() => answered(1, "unit"))).querySelector("button")!).click();
   await expect.poll(() => ask(1, "unit")).not.toBeNull();
@@ -513,7 +549,7 @@ test("a choice among a few is asked with no Other, counted, and Save goes to it;
   land({ ok: true });
 });
 
-test("an open question stands before the sure numbers, and answered it takes its own place among them", async () => {
+test("an open question stands before the sure numbers; answered, each number has its own place", async () => {
   await open([row({ kind: "trio", top: "120", low: "80", beat: "64" }, ["beat"])]);
   const placed = () =>
     [
@@ -525,8 +561,11 @@ test("an open question stands before the sure numbers, and answered it takes its
     );
   expect(placed()).toEqual(["beat", "top", "low"]);
   await tapAnswer(0, "beat", "64");
-  await expect.poll(placed).toEqual(["top", "low", "beat"]);
-  expect(answered(0, "beat")?.contains(document.activeElement)).toBe(true);
+  await expect.poll(() => line(0)?.textContent).toContain("120 · 80 · 64");
+  await change(0);
+  await expect.poll(placed).toEqual(["beat", "top", "low"]);
+  await button("Done").click();
+  await expect.poll(() => line(0)).not.toBeNull();
 });
 
 test("one tap on a value is the fix's start: its box has the focus, its digits selected, so typing replaces them (B-4052)", async () => {
@@ -540,11 +579,11 @@ test("one tap on a value is the fix's start: its box has the focus, its digits s
   expect(top.value).toBe("125");
   await button("Save").click();
   await expect.poll(() => save.mock.calls.length).toBe(1);
-  const [[rows]] = save.mock.calls as [[readonly ReviewRow<Key>[]]];
+  const [[rows]] = save.mock.calls as [[readonly ReviewRow<Key>[], number]];
   expect(rows[0]?.values.top).toBe("125");
 });
 
-test("every card's photo is as wide as the card, and nothing jumps as its last number is answered (B-4052)", async () => {
+test("every card's photo is as wide as the card, and Change brings it back as large (B-4052)", async () => {
   await open(
     [row({ kind: "pair", top: "120", low: "80" }), row({ kind: "one", level: "97" }, ["level"])],
     true,
@@ -564,7 +603,8 @@ test("every card's photo is as wide as the card, and nothing jumps as its last n
     picture(1).getBoundingClientRect().bottom,
   );
   await tapAnswer(1, "level", "97");
-  await expect.poll(() => answered(1, "level")).not.toBeNull();
+  await change(1);
+  await wait(() => ask(1, "level"));
   expect(size(1)).toEqual(before);
 });
 
@@ -578,9 +618,9 @@ test("on a small phone with its keys up the photo and the box typed in are both 
     await open([row({ kind: "trio" }, ["top", "low", "beat"])], true);
     real.mockReturnValue(OVER_KEYS);
     view.dispatchEvent(new Event("resize"));
-    for (const key of ["top", "beat"] as const) {
+    for (const key of ["top", "low"] as const) {
       otherBox(0, key)!.focus();
-      const list = document.querySelector("[data-scan-cards]")!.parentElement!;
+      const list = document.querySelector("[data-scan-scroll]")!;
       const inside = (one: Element) => {
         const [at, room] = [one.getBoundingClientRect(), list.getBoundingClientRect()];
         return at.top >= room.top - 1 && at.bottom <= OVER_KEYS;
@@ -593,6 +633,7 @@ test("on a small phone with its keys up the photo and the box typed in are both 
             otherBox(0, key)!.getBoundingClientRect().top,
         ])
         .toEqual([true, true, true]);
+      await userEvent.keyboard(key === "top" ? "128" : "80");
     }
   } finally {
     real.mockRestore();
@@ -645,25 +686,167 @@ test("a card's photo opens over the whole screen on a tap, enlarges, and closes 
 const level = (level?: string, unsure: Key[] = []) => row({ kind: "one", ...(level && { level }) }, unsure);
 const READING = row({});
 
-test("sure cards stand first, and no card moves once seen: answered, read at last, or with another after it", async () => {
+test("a number typed for one question is still there after an earlier answer was changed, judged beside the new one", async () => {
+  const { save } = await open([row({ kind: "pair", top: "120" }, ["top", "low"])]);
+  await tapAnswer(0, "top", "120");
+  await userEvent.fill(await wait(() => otherBox(0, "low")), "130");
+  await expect.poll(() => ask(0, "low")?.textContent).toContain("Low must be under Top.");
+  await page.elementLocator((await wait(() => answered(0, "top"))).querySelector("button")!).click();
+  expect(now()).toEqual(["0-top"]);
+  await tapOther(0, "top");
+  await userEvent.fill(await wait(() => otherBox(0, "top")), "140");
+  await expect.poll(() => otherBox(0, "low")?.value).toBe("130");
+  expect(ask(0, "low")?.textContent).not.toContain("Low must be under Top.");
+  await button("1 to check").click();
+  await button("Save").click();
+  await expect.poll(() => savedValues(save)).toEqual([{ kind: "pair", top: "140", low: "130" }]);
+});
+
+test("a card whose line holds a refused number stays up after its last answer, and nothing is saved in its place", async () => {
+  const { save } = await open([row({ kind: "pair", top: "120" }, ["low"])]);
+  await page.elementLocator(card(0).querySelector<HTMLElement>('[data-scan-value="top"]')!).click();
+  await userEvent.keyboard("350");
+  await expect.poll(() => card(0).querySelector('[data-scan-refused="top"]')).not.toBeNull();
+  await userEvent.fill(await wait(() => otherBox(0, "low")), "80");
+  await userEvent.keyboard("{Enter}");
+  await expect.poll(() => answered(0, "low")).not.toBeNull();
+  expect([line(0), box(0, "top")?.value]).toEqual([null, "350"]);
+  await expect.element(button("Save")).toBeDisabled();
+  // On the way to another number stands one it would take: it is not done until the box is left.
+  await userEvent.fill(page.getByRole("textbox", { name: "Top" }), "13");
+  await userEvent.fill(page.getByRole("textbox", { name: "Top" }), "95");
+  expect([line(0), box(0, "top")?.value]).toEqual([null, "95"]);
+  await userEvent.keyboard("{Backspace}{Backspace}135");
+  await userEvent.tab();
+  await expect.poll(() => line(0)).not.toBeNull();
+  await button("Save").click();
+  await expect.poll(() => savedValues(save)).toEqual([{ kind: "pair", top: "135", low: "80" }]);
+});
+
+test("a refused number that waits behind an answer being changed is what the count goes back to", async () => {
+  await open([row({ kind: "pair", top: "120" }, ["top", "low"])]);
+  await tapAnswer(0, "top", "120");
+  await userEvent.fill(await wait(() => otherBox(0, "low")), "130");
+  await page.elementLocator((await wait(() => answered(0, "top"))).querySelector("button")!).click();
+  expect(now()).toEqual(["0-top"]);
+  await button("1 to check").click();
+  await expect.poll(now).toEqual(["0-low"]);
+  expect(ask(0, "low")?.textContent).toContain("Low must be under Top.");
+});
+
+test("a checked card that turned into another kind is asked to its end before the one that waited", async () => {
+  const waits = level("92", ["level"]);
+  const { again } = await open([level("91", ["level"]), waits]);
+  const up = () => document.querySelector<HTMLElement>("[data-scan-part=to-check]")?.checkVisibility();
+  await tapAnswer(0, "level", "91");
+  await change(0);
+  await again([row({ kind: "pair" }, ["top", "low"]), waits]);
+  await expect.poll(() => ask(0, "top")).not.toBeNull();
+  await button("2 to check").click();
+  expect([up(), !!ask(0, "top")]).toEqual([false, true]);
+  await userEvent.fill(await wait(() => otherBox(0, "top")), "120");
+  await userEvent.keyboard("{Enter}");
+  await userEvent.fill(await wait(() => otherBox(0, "low")), "80");
+  await userEvent.keyboard("{Enter}");
+  await expect.poll(up).toBe(true);
+});
+
+test("a checked card asked again stays up after its last answer while its line holds a refused number", async () => {
+  const { again, save } = await open([level("91", ["level"])]);
+  await tapAnswer(0, "level", "91");
+  await change(0);
+  await again([row({ kind: "pair", top: "120" }, ["low"])]);
+  await expect.poll(() => ask(0, "low")).not.toBeNull();
+  // The count takes back what "Change" opened: only what the card asks keeps it up.
+  await button("1 to check").click();
+  await page.elementLocator(card(0).querySelector<HTMLElement>('[data-scan-value="top"]')!).click();
+  await userEvent.keyboard("350");
+  await expect.poll(() => card(0).querySelector('[data-scan-refused="top"]')).not.toBeNull();
+  await userEvent.fill(await wait(() => otherBox(0, "low")), "80");
+  await userEvent.keyboard("{Enter}");
+  await expect.poll(() => answered(0, "low")).not.toBeNull();
+  expect([line(0), box(0, "top")?.value]).toEqual([null, "350"]);
+  await expect.element(button("Save")).toBeDisabled();
+  await userEvent.fill(page.getByRole("textbox", { name: "Top" }), "135");
+  await userEvent.tab();
+  await expect.poll(() => line(0)).not.toBeNull();
+  await button("Save").click();
+  await expect.poll(() => savedValues(save)).toEqual([{ kind: "pair", top: "135", low: "80" }]);
+});
+
+test.each([
+  ["asked for the first time", false],
+  ["checked and asked again", true],
+])("a card %s stays up until what was typed over an answer in it is taken", async (_which, again) => {
+  const pair = row({ kind: "pair", top: "90" }, ["low"]);
+  const screen = await open([again ? level("91", ["level"]) : pair]);
+  if (again) {
+    await tapAnswer(0, "level", "91");
+    await change(0);
+    await screen.again([pair]);
+    await expect.poll(() => ask(0, "low")).not.toBeNull();
+    await button("1 to check").click();
+  }
+  await page.elementLocator(card(0).querySelector<HTMLElement>('[data-scan-value="top"]')!).click();
+  await userEvent.keyboard("1");
+  await userEvent.fill(await wait(() => otherBox(0, "low")), "70");
+  await userEvent.keyboard("{Enter}");
+  await page.elementLocator((await wait(() => answered(0, "low"))).querySelector("button")!).click();
+  await tapOther(0, "low");
+  // Refused beside the old top, it fits the one put right after it.
+  await userEvent.fill(await wait(() => otherBox(0, "low")), "95");
+  await userEvent.fill(page.getByRole("textbox", { name: "Top" }), "120");
+  await userEvent.tab();
+  await expect.poll(() => box(0, "top")).toBeNull();
+  expect([line(0), otherBox(0, "low")?.value]).toEqual([null, "95"]);
+  await userEvent.click(await wait(() => otherBox(0, "low")));
+  await userEvent.keyboard("{Enter}");
+  await expect.poll(() => line(0)).not.toBeNull();
+  await button("Save").click();
+  await expect.poll(() => savedValues(screen.save)).toEqual([{ kind: "pair", top: "120", low: "95" }]);
+});
+
+test("while a checked card is changed the one that asks is out of sight, and is back once it is folded", async () => {
+  await open([level("91", ["level"]), level("92", ["level"])]);
+  const up = () => document.querySelector<HTMLElement>("[data-scan-part=to-check]")?.checkVisibility();
+  await tapAnswer(0, "level", "91");
+  await expect.poll(now).toEqual(["1-level"]);
+  await change(0);
+  await expect.poll(up).toBe(false);
+  await tapAnswer(0, "level", "91");
+  await expect.poll(up).toBe(true);
+  expect(line(0)).not.toBeNull();
+});
+
+test("a photo read at last with something to ask waits its turn: the card being answered stays", async () => {
+  const asks = level("98", ["level"]);
+  const { again } = await open([READING, asks]);
+  expect(now()).toEqual(["1-level"]);
+  await again([level("91", ["level"]), asks]);
+  await expect.poll(toCheck).toBe("2");
+  expect(now()).toEqual(["1-level"]);
+  await tapAnswer(1, "level", "98");
+  await expect.poll(now).toEqual(["0-level"]);
+});
+
+test("sure cards stand first; one read at last stands under the card, and what was checked is kept", async () => {
   const first = [level("91", ["level"]), READING, level("98")];
   const { again, keep, another, unmount } = await open(first);
   expect(order()).toEqual([2, 0, 1]);
   await tapAnswer(0, "level", "91");
-  await expect.poll(() => answered(0, "level")).not.toBeNull();
+  await expect.poll(() => line(0)).not.toBeNull();
   const read = [first[0]!, level("97"), first[2]!];
   await again(read);
   await expect.poll(() => card(1).dataset.scanCard).toBe("read");
-  expect(order()).toEqual([2, 0, 1]);
-  // Back for one more photo, and opened again: as they stood, the new one last though it is sure.
+  expect(order()).toEqual([2, 1]);
   await button("Take another").click();
   expect(another).toHaveBeenCalledOnce();
   const kept = keep.mock.lastCall![0];
   await unmount();
   const { save } = await open([...read, level("96")], false, {}, kept);
-  expect(order()).toEqual([2, 0, 1, 3]);
+  expect(order()).toEqual([2, 1, 3]);
   // Its answer is kept with it.
-  expect(answered(0, "level")?.textContent).toContain("91");
+  expect(line(0)?.textContent).toContain("91");
   await button("Save").click();
   // What is saved has the photos' order.
   await expect.poll(() => savedValues(save)?.map((one) => one.level)).toEqual(["91", "97", "98", "96"]);
@@ -672,37 +855,38 @@ test("sure cards stand first, and no card moves once seen: answered, read at las
 test("a card's answer says it can be changed, and a tap asks it again; a number nobody asked about says nothing", async () => {
   await open([row({ kind: "pair", top: "120", low: "80" }, ["top"])]);
   await tapAnswer(0, "top", "120");
-  const change = await wait(() => answered(0, "top")?.querySelector<HTMLElement>("[data-scan-reopen]"));
+  await wait(() => line(0));
   expect(document.querySelectorAll("[data-scan-reopen]")).toHaveLength(1);
-  await userEvent.click(page.elementLocator(change));
+  await change(0);
   await expect.poll(() => ask(0, "top")).not.toBeNull();
 });
 
 test("a card with its kind can be asked again which it is: its numbers make way for the kinds, and what was typed goes with the old one", async () => {
   const pair = row({ kind: "pair", top: "120" }, ["low"]);
   const { picked, again, save } = await open([pair], false, {}, undefined, true);
-  const change = () => button("Change: A pair");
-  await change().click();
+  const kinds = () => button("Change: A pair");
+  await kinds().click();
   expect(ask(0, "low")).toBeNull();
   // Pressed again, the numbers are back.
-  await change().click();
+  await kinds().click();
   await expect.poll(() => ask(0, "low")).not.toBeNull();
   // A value the card refuses holds Save, until the card is another kind of thing.
   await userEvent.fill(await wait(() => otherBox(0, "low")), "130");
-  await change().click();
+  await kinds().click();
   await button("One thing").click();
   expect(picked).toHaveBeenCalledExactlyOnceWith(0, "one");
   await again([row({ kind: "one", level: "98" })]);
-  await expect.element(button("Change: One")).toBeVisible();
+  // The kind was what it asked: with its number read, it is checked.
+  await expect.poll(() => line(0)?.textContent).toContain("98");
   await button("Save").click();
   await expect.poll(() => savedValues(save)).toEqual([{ kind: "one", level: "98" }]);
 });
 
-test("Save with the kinds showing goes to the number still asked", async () => {
+test("the primary with the kinds showing goes to the number still asked", async () => {
   const { save } = await open([row({ kind: "pair", top: "120" }, ["low"])], false, {}, undefined, true);
   await button("Change: A pair").click();
-  await button("Save").click();
-  await expect.poll(() => document.activeElement === otherBox(0, "low")).toBe(true);
+  await button("1 to check").click();
+  await expect.poll(() => ask(0, "low")?.contains(document.activeElement)).toBe(true);
   expect(save).not.toHaveBeenCalled();
 });
 
@@ -710,4 +894,35 @@ test("a check whose kind can't be changed offers no way to", async () => {
   await open([row({ kind: "one", level: "98" })]);
   await expect.element(button("Save")).toBeVisible();
   expect(button(/^Change/).elements()).toHaveLength(0);
+});
+
+test("one checked card stands open at a time: one with numbers left waits while another is changed", async () => {
+  const [other, waits] = [level("92", ["level"]), level("93", ["level"])];
+  const { again } = await open([level("91", ["level"]), other, waits]);
+  await tapAnswer(0, "level", "91");
+  await tapAnswer(1, "level", "92");
+  await change(0);
+  await again([row({ kind: "pair" }, ["top", "low"]), other, waits]);
+  await expect.poll(() => ask(0, "top")).not.toBeNull();
+  const shown = () => [0, 1, 2].filter((id) => card(id)?.checkVisibility());
+  expect(shown()).toEqual([0]);
+  await change(1);
+  await expect.poll(shown).toEqual([1]);
+  await tapAnswer(1, "level", "92");
+  await expect.poll(shown).toEqual([0]);
+});
+
+test("a card's questions keep their count after one more photo", async () => {
+  const rows = [row({ kind: "trio", low: "80", beat: "64" }, ["top", "beat"])];
+  const first = await open(rows, false, { top: ["128"] });
+  await tapAnswer(0, "top", "128");
+  await expect.poll(now).toEqual(["0-beat"]);
+  await button("Take another").click();
+  const kept = first.keep.mock.lastCall?.[0];
+  await first.unmount();
+  await open(rows, false, { top: ["128"] }, kept);
+  expect(ask(0, "beat")?.querySelector("[data-scan-ask-step]")?.textContent.match(/\d+/g)).toEqual([
+    "2",
+    "2",
+  ]);
 });

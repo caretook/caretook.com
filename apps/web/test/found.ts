@@ -1,7 +1,7 @@
 import { vi } from "vitest";
 
 // The kit's waits, and the app's test clock.
-export { WAIT_TIMEOUT, found, stopsMoving, waitUntil } from "@caretook/ui/test/found";
+export { clock, WAIT_TIMEOUT, found, stopsMoving, waitUntil } from "@caretook/ui/test/found";
 
 /**
  * The test clock's start: 2027-06-09 (a Wednesday, away from daylight-saving changes and month ends) at

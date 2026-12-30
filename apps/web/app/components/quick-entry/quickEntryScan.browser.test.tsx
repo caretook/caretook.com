@@ -219,7 +219,8 @@ describe("Jot's lines", () => {
     await userEvent.click(page.elementLocator(offer));
     await found(review);
     await expect.poll(() => document.querySelector("[data-scan-leads]")?.textContent).toBe("2 to check");
-    // The one the group has is no third question.
+    // The one the group has is no third question: it stands folded.
+    expect(document.querySelector("[data-scan-here]")?.textContent).toContain("Lisinopril");
     expect(document.querySelector("[data-scan-at]")?.textContent).toBe("1 of 2");
     expect(
       document.querySelectorAll<HTMLInputElement>('[data-scan-row] input[type="checkbox"]:checked'),
@@ -241,6 +242,30 @@ describe("Jot's lines", () => {
     await expect.poll(lines).toEqual(["note", "note"]);
     await check();
     expect(document.querySelector("[data-quick-offer]")).toBeNull();
+  });
+
+  test("the medicines a note names are asked one after the other, all but the one the group has", async () => {
+    await open();
+    await paste(OTHER_PAGES.find((one) => one.id === "VisitNote")!.lines);
+    await expect.poll(lines).toEqual(["note"]);
+    await check();
+    const offer = await found(() => document.querySelector<HTMLElement>("[data-quick-offer]"));
+    await userEvent.click(page.elementLocator(offer));
+    await found(review);
+    const at = () => document.querySelector("[data-scan-at]")?.textContent;
+    const leaveOut = async () =>
+      userEvent.click(
+        page.elementLocator(
+          await found(() => document.querySelector<HTMLElement>("[data-scan-now] [data-scan-leave-out]")),
+        ),
+      );
+    expect(at()).toBe("1 of 2");
+    expect(document.querySelector("[data-scan-now]")?.textContent).toContain("Warfarin");
+    await leaveOut();
+    await expect.poll(at).toBe("2 of 2");
+    expect(document.querySelector("[data-scan-now]")?.textContent).toContain("Tylenol");
+    await leaveOut();
+    await expect.poll(() => document.querySelector("[data-scan-now]")).toBeNull();
   });
 
   test("a note still being written stays at work, and takes no second press", async () => {

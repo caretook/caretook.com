@@ -210,6 +210,8 @@ export default {
           "Se agregó una llave de acceso a tu cuenta de Caretook. Ahora puede iniciar sesión con Face ID, Touch ID o el bloqueo de pantalla del dispositivo.",
         password:
           "Tu contraseña sola no basta para iniciar sesión mientras la cuenta tenga una llave de acceso.",
+        passkeyOnly:
+          "Ahora solo una llave de acceso te permite iniciar sesión. Agrega otra en un segundo dispositivo, por si pierdes la primera.",
         footer:
           "Si no fuiste tú, o no lo esperabas, quita la llave de acceso en la configuración de la cuenta, cambia tu contraseña y escribe a {{support}} para que lo revisemos.",
       },
@@ -217,10 +219,23 @@ export default {
         subject: "Se quitó una llave de acceso de tu cuenta de Caretook",
         sentence: "Se quitó una llave de acceso de tu cuenta de Caretook. Ya no puede iniciar sesión.",
         password: "Tu contraseña vuelve a iniciar sesión.",
+        passkeyOnly: "Tu contraseña o un enlace o código por correo vuelven a servir para iniciar sesión.",
         footer:
           "Si no fuiste tú, o no lo esperabas, cambia tu contraseña y escribe a {{support}} para que lo revisemos.",
       },
+      staffRemoved: {
+        subject: "El equipo de Caretook quitó tus llaves de acceso",
+        sentence:
+          "El equipo de Caretook quitó las llaves de acceso de tu cuenta y cerró la sesión en todos los dispositivos. Inicia sesión con un enlace o código por correo y luego agrega una llave de acceso nueva en la configuración de la cuenta.",
+        footer: "Si no lo pediste, escribe a {{support}} para que lo revisemos.",
+      },
       button: "Abrir la configuración de la cuenta",
+    },
+    passkeyOnlySignIn: {
+      subject: "Inicia sesión en Caretook con tu llave de acceso",
+      only: "En esta cuenta solo se inicia sesión con una llave de acceso.",
+      lost: "Si la perdiste, pide a otro administrador de Caretook que la quite de tu cuenta.",
+      footer: "Si no pediste iniciar sesión, puedes ignorar este correo.",
     },
     waitlistInvite: {
       subject: "Tu invitación a Caretook",

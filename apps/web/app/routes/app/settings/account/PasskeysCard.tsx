@@ -1,6 +1,11 @@
 import type { PasskeyRow, usePasskeys } from "./usePasskeys";
 
-import { dateTimeFormat, passwordAloneSignsIn, passwordRefused } from "@caretook/data/domain";
+import {
+  dateTimeFormat,
+  onlyPasskeySignsIn,
+  passwordAloneSignsIn,
+  passwordRefused,
+} from "@caretook/data/domain";
 import { accountSettings, auth, common } from "@caretook/data/i18n";
 import { Fingerprint, KeyRound } from "lucide-react";
 import { useState } from "react";
@@ -29,8 +34,13 @@ const AUTHENTICATORS: Readonly<Record<string, string>> = {
 };
 
 /** What signs this account in, or null while its passkeys aren't known. */
-const signInLine = (facts: { hasPasskey: boolean | undefined; twoFactorEnabled: boolean }) => {
+const signInLine = (facts: {
+  hasPasskey: boolean | undefined;
+  twoFactorEnabled: boolean;
+  passkeyOnly: boolean;
+}) => {
   if (facts.hasPasskey === undefined) return null;
+  if (onlyPasskeySignsIn(facts)) return "passkeys.onlyPasskey";
   if (passwordRefused(facts)) return "passkeys.signsIn";
   if (facts.hasPasskey) return "passkeys.signsInWithCode";
   return null;
@@ -60,14 +70,18 @@ export function PasskeysCard({
   const authText = useText(auth);
   const c = useText(common);
   const format = useFormat();
-  const { rows, hasPasskey, busy, error, notice, add, remove } = passkeys;
+  const { rows, hasPasskey, passkeyOnly, busy, error, notice, add, remove } = passkeys;
   const [removing, setRemoving] = useState<PasskeyRow | null>(null);
-  const line = signInLine({ hasPasskey, twoFactorEnabled });
+  const line = signInLine({ hasPasskey, twoFactorEnabled, passkeyOnly });
   // Before the first: what adding it changes. With two-factor on, the password alone doesn't sign in now either.
-  const changes = hasPasskey === false && passwordAloneSignsIn({ hasPasskey, twoFactorEnabled });
-  // What removing the last one brings back: the password, on its own only without two-factor.
+  const changes =
+    hasPasskey === false && (passkeyOnly || passwordAloneSignsIn({ hasPasskey, twoFactorEnabled }));
+  // What removing the last one brings back: every other way in, or the password, on its own only without two-factor.
   const lastOne =
-    hasPasskey && rows?.length === 1 && passwordAloneSignsIn({ hasPasskey: false, twoFactorEnabled });
+    hasPasskey &&
+    rows?.length === 1 &&
+    (passkeyOnly || passwordAloneSignsIn({ hasPasskey: false, twoFactorEnabled }));
+  const removeLast = passkeyOnly ? "passkeys.removeLastOnly" : "passkeys.removeLast";
 
   const nameOf = (row: PasskeyRow) =>
     row.name?.trim() || AUTHENTICATORS[row.aaguid?.trim().toLowerCase() ?? ""] || t("passkeys.fallbackName");
@@ -93,7 +107,7 @@ export function PasskeysCard({
     [
       t("passkeys.removeWhich", { name: nameOf(row), date: addedOn(row) }),
       t("passkeys.removeMessage"),
-      ...(lastOne ? [t("passkeys.removeLast")] : []),
+      ...(lastOne ? [t(removeLast)] : []),
     ].join(" ");
 
   return (
@@ -101,7 +115,9 @@ export function PasskeysCard({
       <div className="space-y-4" data-passkeys="">
         <p>{t("passkeys.intro")}</p>
         {line && <p>{t(line)}</p>}
-        {changes && <p>{authText("passkeyOffer.stopsPassword")}</p>}
+        {changes && (
+          <p>{authText(passkeyOnly ? "passkeyOffer.onlyPasskey" : "passkeyOffer.stopsPassword")}</p>
+        )}
         {rows === null && !error && <Message>{t("passkeys.loading")}</Message>}
         {rows && rows.length === 0 && <EmptyState>{t("passkeys.none")}</EmptyState>}
         {staff && rows?.length === 0 && <Message tone="warning">{t("passkeys.staffNeeded")}</Message>}

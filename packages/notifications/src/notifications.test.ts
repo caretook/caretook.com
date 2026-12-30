@@ -90,10 +90,11 @@ const SAMPLES: { [N in keyof typeof NOTIFICATIONS]: Parameters<typeof renderNoti
   firstAccountCode: { code: "CARE-7K3M-Q9TD" },
   waitlistInvite: { code: "CARE-7K3M-Q9TD", firstName: "Robin" },
   passkeyChanged: { name: "Avery", change: "added", supportEmail: "support@example.com" },
+  passkeyOnlySignIn: {},
 };
 
 // Notifications whose email carries no link.
-const LINKLESS = new Set<keyof typeof NOTIFICATIONS>(["contactMessage"]);
+const LINKLESS = new Set<keyof typeof NOTIFICATIONS>(["passkeyOnlySignIn", "contactMessage"]);
 
 // The one help page an email may also link to, off APP_URL. Written out: an
 // email already sent keeps the address.
@@ -666,7 +667,7 @@ describe("twoFactorChanged", () => {
 
 describe("passkeyChanged", () => {
   const sample = SAMPLES.passkeyChanged;
-  const changes = ["added", "removed"] as const;
+  const changes = ["added", "removed", "staffRemoved"] as const;
   const render = async (data: typeof sample) => {
     const out = await renderNotification("passkeyChanged", data, ctx);
     if ("code" in out) throw new Error(String(out.code));
@@ -697,6 +698,11 @@ describe("passkeyChanged", () => {
     expect(added.text).toContain("remove the passkey in Account settings");
     expect(removed.text).not.toContain("signs you in again");
     expect(back.text).toContain("Your password signs you in again.");
+  });
+
+  it("says nothing of the password alone to staff whom only a passkey signs in", async () => {
+    const { text } = await render({ ...sample, change: "added", passkeyOnly: true });
+    expect(text).not.toContain("Your password alone");
   });
 
   it("refuses an unknown change", async () => {
@@ -777,5 +783,15 @@ describe("contact messages", () => {
     expect(getSupportEmail({ SUPPORT_EMAIL: " help@caretook.test " })).toBe("help@caretook.test");
     expect(getSupportEmail({ NODE_ENV: "development" })).toBe(DEV_SUPPORT_EMAIL);
     expect(() => getSupportEmail({ NODE_ENV: "production" })).toThrow(/SUPPORT_EMAIL/);
+  });
+});
+
+describe("passkeyOnlySignIn", () => {
+  it("carries no link and no code, and reaches a suppressed address", async () => {
+    const out = await renderNotification("passkeyOnlySignIn", {}, ctx);
+    if ("code" in out) throw new Error(String(out.code));
+    expect(extractLinks(out.html)).toEqual([]);
+    expect(out.text).not.toMatch(/\d{6}/);
+    expect(SUPPRESSION_EXEMPT).toContain("passkeyOnlySignIn");
   });
 });

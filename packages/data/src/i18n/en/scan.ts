@@ -17,9 +17,9 @@ export const scan = defineNamespace("scan", {
   // The same with nothing new for a few seconds: many labels lack them, so Done is fine too.
   lackingOrDone: "Turn it to read: {{fields}}. Or tap Done.",
   // Its time is up, or it was turned round: what is empty or has a "?" may never come, so nothing is wrong.
-  ready: "We read all we can. Tap Done.",
+  ready: "Scanning paused. Keep scanning, or tap Done to fill in the rest.",
   // The same with nothing read: there is nothing to be done with, and Keep scanning stands over it.
-  readNothing: "We read all we can.",
+  readNothing: "Scanning paused. Nothing read yet. Tap Keep scanning.",
   // The picture shows no words: held too close, a phone's camera can't focus.
   farther: "Back a little",
   // Every needed value is read and one still has a "?": turning more has not helped.
@@ -51,7 +51,6 @@ export const scan = defineNamespace("scan", {
     },
   },
   light: "Light",
-  lightHint: "Shiny label or screen? Turn the light off.",
   startOver: "Start over",
   cancel: "Cancel",
   // What opens the camera or a file is named by what it opens, both words with a capital (docs/domain/i18n.md).
@@ -252,6 +251,9 @@ export const scan = defineNamespace("scan", {
       "These lines aren't part of a medication. Do any of them mean a medication was stopped or changed, or is for someone else?",
     askNo: "No, tick the medications",
     askOne: "I'll go one by one",
+    // The answer given, on its line under "Checked", with no question over it.
+    askedNo: "The other lines change nothing",
+    askedOne: "Going one by one",
     askHeld_one: "This line may mean a medication was stopped or changed. Say which are still taken.",
     askHeld_other: "These lines may mean a medication was stopped or changed. Say which are still taken.",
     askMark: "May mean a medication was stopped or changed",
@@ -327,7 +329,6 @@ export const scan = defineNamespace("scan", {
     leaveOut: "Leave out",
     back: "Back",
     none: "None",
-    answerFirst: "Answer this first.",
     // One of several checks walked in a row: which one, in its title, and the way on without adding.
     step: "{{at}} of {{of}}",
     skip: "Skip",
@@ -340,9 +341,7 @@ export const scan = defineNamespace("scan", {
   },
   // One scanned label's quick check, in place of the form: compare, fix with a tap, add.
   check: {
-    title: "Check this medication",
-    line: "Compare with the label, then add.",
-    lineUpdate: "Compare with the label, then update.",
+    title: "Medication label found",
     here: "{{name}} is already in your medications. Adding it makes a second one.",
     hereOther: "{{name}} is already in your medications at another strength. Adding it makes a second one.",
     add: "Add medication",
@@ -360,6 +359,11 @@ export const scan = defineNamespace("scan", {
     },
     inContacts: "{{kind}} · in Contacts",
     newContact: "New contact",
+    // Said once it is added, of a contact that was asked about and nobody answered.
+    unlinked: {
+      prescriber: "Prescriber not linked",
+      pharmacy: "Pharmacy not linked",
+    },
     none: "Leave it empty if you don't know.",
     also: "Also read: {{fields}}",
     doubt: "Not read surely. Compare it with the label.",
@@ -700,6 +704,8 @@ export const scan = defineNamespace("scan", {
       unit: "Pounds or kilograms?",
     },
     leaveOut: "You can leave this out.",
+    // On a checked device's line, after its pressure or its oxygen.
+    lineHeartRate: "heart rate {{value}}",
   },
   // A paper from a visit or a hospital stay (Paperwork), in its check: the paper itself over the rows read of it.
   // The one switch on every check of a file put into Jot: on, the file is kept with what it makes.
@@ -754,10 +760,13 @@ export const scan = defineNamespace("scan", {
     countAdd: "add {{count}}",
     countUpdate: "update {{count}}",
     countStop: "stop {{count}}",
-    // Over the rows: what the paper may be linked to, each taken by its tap.
+    // Over the rows: what the paper may be linked to. One offered is a question; its Yes links it.
     about: "About",
-    visit: "Visit",
-    visitAdd: "Add a visit",
+    aboutAsk: "About {{name}}?",
+    event: "Event",
+    eventAsk: "From {{name}}?",
+    eventPick: "Choose an event",
+    take: "Yes",
     change: "Change",
     linkChange: "Change: {{what}}",
     aboutFind: "Find a contact",
@@ -838,7 +847,8 @@ export const scan = defineNamespace("scan", {
     lastDose: "Last dose before home",
     ontoHere: "Its doses go on {{name}}, which you have.",
     tag: "In hospital",
-    tagOn: "Tag “{{tag}}”",
+    tagOn: "Tag these “{{tag}}”",
+    tagOnKind: "{{kind}}: tag these “{{tag}}”",
     amount: "Amount",
     route: "How given",
     every: "How often",

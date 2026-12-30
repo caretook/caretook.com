@@ -27,6 +27,9 @@ const SIZES: Record<OutlineSize, string> = {
   page: "h-[95cqh] max-h-[95cqh] w-[66cqw] rounded-lg",
 };
 
+/** The middle of what is seen: the room under the notch. */
+const MIDDLE = "top-[calc(50%+env(safe-area-inset-top)/2)]";
+
 /**
  * Where to hold what is scanned in the camera's picture: one outline for everything. `small`, a square, to fill
  * with a bottle's label or a device's screen, not the whole thing: bottles are tall, wide and short, and a label
@@ -62,12 +65,12 @@ export function ScanOutline({
   return (
     <div
       aria-hidden="true"
-      className="pointer-events-none relative min-h-0 w-full grow overflow-hidden [container-type:size]"
+      className="pointer-events-none relative min-h-0 w-full grow overflow-hidden pt-[env(safe-area-inset-top)] [container-type:size]"
     >
       <div
         data-scan-outline={size}
         // The list's own drawing in the turn is the one above (it keeps its turn: only unseen).
-        className={`[&_[data-scan-turn]:has([data-scan-example=list])]:invisible @container-[size] absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 motion-safe:transition-all motion-safe:duration-300 ${SIZES[size]}`}
+        className={`[&_[data-scan-turn]:has([data-scan-example=list])]:invisible @container-[size] absolute left-1/2 -translate-x-1/2 -translate-y-1/2 ${MIDDLE} motion-safe:transition-all motion-safe:duration-300 ${SIZES[size]}`}
       >
         <span
           key={ahead}
@@ -89,7 +92,7 @@ export function ScanOutline({
         <div
           key={ahead}
           data-scan-ahead=""
-          className={`absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 text-white ${DIMMED} ${SIZES.page}`}
+          className={`absolute left-1/2 -translate-x-1/2 -translate-y-1/2 ${MIDDLE} text-white ${DIMMED} ${SIZES.page}`}
           style={lasts}
         >
           {DOTTED.map((corner) => (

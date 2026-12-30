@@ -350,26 +350,37 @@ test("a phone that reads no device: three devices' photos are rows with their ti
   expect(phone.reads).toHaveLength(0);
   await userEvent.click(inScan("Done"));
   await expect.poll(() => document.querySelector("[data-scan-step]")?.textContent).toBe("1 of 2");
-  await expect.poll(() => document.querySelectorAll("[data-scan-card]").length).toBe(3);
+  // One card at a time, all three counted.
+  await expect
+    .poll(() => document.querySelector("[data-scan-review] [data-scan-to-check]")?.textContent)
+    .toContain("3 to check");
+  expect(document.querySelectorAll("[data-scan-card]")).toHaveLength(1);
   await page.getByRole("button", { name: "Cancel" }).last().click();
   await expect.poll(review).toBeNull();
   // One list, each where it was taken.
   await expect.poll(lines).toEqual(["device", "device", "medicationList", "device"]);
   await page.getByRole("button", { name: "Check all", exact: true }).click();
   // The words round their screens named two of them; the third says nothing, and is no device after all.
-  await expect.poll(() => document.querySelectorAll('[data-scan-card="ask"]').length).toBe(1);
+  for (const [ask, value] of [
+    ["0-systolic", "121"],
+    ["0-diastolic", "79"],
+    ["0-heartRate", ""],
+    ["1-systolic", "118"],
+    ["1-diastolic", "76"],
+    ["1-heartRate", ""],
+  ] as const) {
+    const box = getByCss(`[data-scan-ask="${ask}"] [data-scan-other-box]`);
+    if (value) await userEvent.fill(box, value);
+    else {
+      await expect.element(box).toBeVisible();
+      await page.getByRole("button", { name: "Leave out" }).click();
+    }
+  }
   await userEvent.click(
     page
       .elementLocator(await found(() => document.querySelector<HTMLElement>('[data-scan-card="ask"]')))
       .getByRole("button", { name: "Remove this photo" }),
   );
-  for (const [ask, value] of [
-    ["0-systolic", "121"],
-    ["0-diastolic", "79"],
-    ["1-systolic", "118"],
-    ["1-diastolic", "76"],
-  ] as const)
-    await userEvent.fill(getByCss(`[data-scan-ask="${ask}"] [data-scan-other-box]`), value);
   await page.getByRole("button", { name: /^Save/ }).click();
   await expect.poll(async () => (await vitals(device)).length).toBe(2);
   expect(phone.reads).toHaveLength(0);
@@ -387,7 +398,7 @@ test("a cuff's photo, its printed words and the things behind it in view, is a d
   await expect.element(inScan("Done, scan another")).toBeEnabled();
 });
 
-test("a cuff's words in view say a device at once, and 20 taps of the shutter are 20 photos with the camera live (B-4036, B-4037)", async () => {
+test("a cuff's words in view say a device at once, and tap after tap of the shutter is a photo each with the camera live (B-4036, B-4037)", async () => {
   await open(BOTH);
   await expect.poll(() => capture.running).toBe(true);
   // From the first moment the opening screen says what a device takes (B-4045).
@@ -404,7 +415,8 @@ test("a cuff's words in view say a device at once, and 20 taps of the shutter ar
   canvas.width = canvas.height = 40;
   canvas.getContext("2d")!.fillRect(0, 0, 40, 40);
   capture.photo = canvas.toDataURL("image/jpeg").replace(/^[^,]*,/, "");
-  for (let tap = 1; tap <= 20; tap += 1) {
+  // More than the five after which a scanner once jammed.
+  for (let tap = 1; tap <= 7; tap += 1) {
     await userEvent.click(inScan("Take Photo"));
     await expect.poll(() => taken(SCANNER)).toBe(tap);
     expect([capture.running, capture.held]).toEqual([true, false]);
@@ -412,12 +424,12 @@ test("a cuff's words in view say a device at once, and 20 taps of the shutter ar
   }
   // Not one was read for words: each went to the device's reader as it came.
   expect(capture.read).toEqual([]);
-  expect(phone.reads).toHaveLength(20);
+  expect(phone.reads).toHaveLength(7);
   // The words in view named a cuff: the reader is told, and need not ask the model which device it is.
   expect(new Set(phone.seen)).toEqual(new Set(["cuff"]));
   // A photo chosen while those words are in view is not what the camera sees: it is given no kind of theirs.
   await wordless();
-  await expect.poll(() => phone.reads.length).toBe(21);
+  await expect.poll(() => phone.reads.length).toBe(8);
   expect(phone.seen.at(-1) ?? null).toBeNull();
 });
 

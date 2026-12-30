@@ -1375,7 +1375,7 @@ describe("a page that is saved itself, its rows under the kinds of thing they ar
           of: ({ name }) => (name && name < "C" ? "2early" : "1late"),
           title: (key) => key,
           count: (count) => `${count} ticked`,
-          whole: { beside: (key) => key === "1late" && <span data-beside="">A choice</span> },
+          whole: { after: (key) => key === "1late" && <span data-after="">A choice</span> },
         }}
         about={<p data-page-itself="">The page itself</p>}
         saveNone="Save the page"
@@ -1394,7 +1394,7 @@ describe("a page that is saved itself, its rows under the kinds of thing they ar
     row("Echo", NOON),
   ];
 
-  test("in each section the rows stand under their kinds, what stands beside one is there once, and it counts the ticked", async () => {
+  test("in each section the rows stand under their kinds, what is said of them is their last line once, and it counts the ticked", async () => {
     await openPage(PAGE);
     const groups = [...document.querySelectorAll<HTMLElement>("[data-scan-group]")];
     expect(
@@ -1407,9 +1407,47 @@ describe("a page that is saved itself, its rows under the kinds of thing they ar
       ["1late", "ticked"],
       ["1late", "unticked"],
     ]);
-    expect(groups.map((one) => !!one.querySelector("[data-beside]"))).toEqual([false, true, false]);
+    expect(groups.map((one) => !!one.lastElementChild?.querySelector("[data-after]"))).toEqual([
+      false,
+      true,
+      false,
+    ]);
     await inRow(0).getByRole("checkbox").click();
     await expect.poll(() => groups[0]?.querySelector("h4")?.textContent).toContain("0 ticked");
+  });
+
+  test("a choice about a kind's rows stands over their cards, then under Checked while one of them is kept", async () => {
+    const at = () => {
+      const all = [...document.querySelectorAll("[data-after]")];
+      return all.map((one) => (one.closest("[data-scan-part=checked]") ? "checked" : "over"));
+    };
+    const tap = async (what: string) =>
+      userEvent.click(await found(() => document.querySelector<HTMLElement>(`[data-scan-now] [${what}]`)));
+    await openPage(["Echo", "Foxtrot"].map((name) => row(name, NOON, { doubt: "unsure" })));
+    expect(at()).toEqual(["over"]);
+    await tap("data-scan-leave-out");
+    await expect.poll(() => document.querySelector("[data-scan-now]")?.textContent).toContain("Foxtrot");
+    expect(at()).toEqual(["over"]);
+    await tap("data-scan-yes");
+    await expect.poll(at).toEqual(["checked"]);
+    // Ticked off again, none is kept.
+    await userEvent.click(
+      await found(() =>
+        document.querySelector<HTMLElement>(
+          "[data-scan-part=checked] [data-scan-row=ticked] [type=checkbox]",
+        ),
+      ),
+    );
+    await expect.poll(at).toEqual([]);
+  });
+
+  test("a choice about rows that were all left out stands nowhere", async () => {
+    await openPage([row("Echo", NOON, { doubt: "unsure" })]);
+    await userEvent.click(
+      await found(() => document.querySelector<HTMLElement>("[data-scan-now] [data-scan-leave-out]")),
+    );
+    await expect.poll(() => document.querySelector("[data-scan-part=checked]")).not.toBeNull();
+    expect(document.querySelector("[data-after]")).toBeNull();
   });
 
   test("with no row ticked Save hands over none, the page being what is saved", async () => {

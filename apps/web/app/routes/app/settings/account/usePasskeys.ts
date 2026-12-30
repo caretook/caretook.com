@@ -4,6 +4,7 @@ import { authClient } from "~/lib/auth/auth-client";
 import { authMessages, requestFailure, unreached } from "~/lib/auth/authMessages";
 import { passkeysSupported } from "~/lib/auth/passkeyDevice";
 import { useOnce } from "~/lib/auth/useOnce";
+import { rpc } from "~/lib/core/rpc";
 import { textOf } from "~/lib/i18n/text";
 import { onDemo } from "~/lib/marketing/noindex";
 
@@ -31,16 +32,21 @@ const addFailure = (error: { status?: number; code?: string; message?: string })
 
 /**
  * The account's passkeys, for the Sign-in tab's cards: read once, added and
- * removed. `hasPasskey` is what the cards' words about signing in go by:
- * undefined until the list is in, while it's read again after a change, and once
- * a read of it fails, so no card says what isn't known.
+ * removed. `hasPasskey` and `passkeyOnly` (the server's word that nothing but a
+ * passkey signs this account in once it has one: Caretook staff) are what the
+ * cards' words about signing in go by: `hasPasskey` is undefined until both are
+ * in, while the list is read again after a change, and once a read of either
+ * fails, so no card says what isn't known.
  */
-export function usePasskeys() {
+export function usePasskeys(userId: string) {
   const [rows, setRows] = useState<PasskeyRow[] | null>(null);
   const [stale, setStale] = useState(false);
   const [busy, setBusy] = useState<"adding" | "removing" | null>(null);
-  const [error, setError] = useState<string>();
+  // Apart: a list that comes in says nothing of a change that failed meanwhile.
+  const [listError, setListError] = useState<string>();
+  const [changeError, setChangeError] = useState<string>();
   const [notice, setNotice] = useState<string>();
+  const [passkeyOnly, setPasskeyOnly] = useState<boolean>();
   const oneAtATime = useOnce();
 
   // The latest read alone counts: one from before a change would put the old list back.
@@ -54,22 +60,29 @@ export function usePasskeys() {
     if (!answer) return;
     // Rows that may be gone aren't left to act on.
     setRows(answer.error ? null : rowsOf(answer.data));
-    setError(answer.error ? (requestFailure(answer.error) ?? authMessages.failed) : undefined);
+    setListError(answer.error ? (requestFailure(answer.error) ?? authMessages.failed) : undefined);
   }, []);
 
   useEffect(() => {
     void read().then(show);
   }, [read, show]);
 
+  useEffect(() => {
+    rpc.me.signInRule(undefined, { context: { forUser: userId } }).then(
+      (rule) => setPasskeyOnly(rule.passkeyOnly),
+      () => setPasskeyOnly(undefined),
+    );
+  }, [userId]);
+
   /** One change at a time: what it says when done, or what went wrong; then the list as it is now. */
   const change = (kind: "adding" | "removing", request: () => Promise<{ failed?: string; done?: string }>) =>
     oneAtATime(async () => {
-      setError(undefined);
+      setChangeError(undefined);
       setNotice(undefined);
       setBusy(kind);
       try {
         const { failed, done } = await request();
-        if (failed) return setError(failed);
+        if (failed) return setChangeError(failed);
         setNotice(done);
         setStale(true);
         show(await read());
@@ -98,5 +111,15 @@ export function usePasskeys() {
         : { done: textOf(accountSettings)("passkeys.removed") };
     });
 
-  return { rows, hasPasskey: rows && !stale ? rows.length > 0 : undefined, busy, error, notice, add, remove };
+  const known = rows && !stale && passkeyOnly !== undefined;
+  return {
+    rows,
+    hasPasskey: known ? rows.length > 0 : undefined,
+    passkeyOnly: passkeyOnly === true,
+    busy,
+    error: changeError ?? listError,
+    notice,
+    add,
+    remove,
+  };
 }

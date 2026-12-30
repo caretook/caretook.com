@@ -157,6 +157,9 @@ export const auth = defineNamespace("auth", {
     // Before setting one up, with two-factor off (Account settings says it too).
     stopsPassword:
       "Once you have a passkey, your password alone stops signing you in. Your passkey or an emailed link or code will.",
+    // Instead of it, for Caretook staff whom nothing but a passkey will sign in.
+    onlyPasskey:
+      "Once you have a passkey, only a passkey signs you in. Add one on a second device too, in case you lose the first.",
     // An account that has a passkey is asked to use it instead.
     askTitle: "Use your passkey · Caretook",
     askHeading: "Use your passkey",

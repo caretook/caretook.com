@@ -99,6 +99,8 @@ import * as adminGrantService from "./adminGrantService";
 export { adminGrantService };
 import * as firstAccountService from "./firstAccountService";
 export { firstAccountService };
+import * as passkeyRecoveryService from "./passkeyRecoveryService";
+export { passkeyRecoveryService };
 // Not in `services` below: it reads several tables and has no model of its own.
 import * as accountAdminService from "./accountAdminService";
 export { accountAdminService };

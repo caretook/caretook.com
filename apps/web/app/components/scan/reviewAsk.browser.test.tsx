@@ -2,10 +2,12 @@ import type { ScanRow } from "@caretook/data/domain";
 import type { ReviewRow, ReviewRules } from "~/lib/scan/reviewRows";
 import type { ReviewSaved } from "./ScanReview";
 
+import { scan } from "@caretook/data/i18n";
 import { expect, onTestFinished, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import { applyLanguage } from "~/lib/i18n/language";
+import { textOf } from "~/lib/i18n/text";
 import { found } from "../../../test/found";
 import { ScanReview } from "./ScanReview";
 
@@ -116,6 +118,21 @@ test("the question is the first to check, and what it held stands under its answ
   await tap('data-scan-list-answer="no"');
   await expect.poll(() => stand("checked")).toEqual(["asks", "0", "2"]);
   expect(stand("to-check")).toEqual(["1"]);
+});
+
+test("answered, the question goes: its answer says it alone, and Change has the question for a screen reader", async () => {
+  await open([row("Alpha", ASK), row("Bravo", ASK)]);
+  const question = textOf(scan)("review.ask", { count: LINES.length });
+  expect(document.querySelector("[data-scan-list-ask]")?.textContent).toContain(question);
+  await tap('data-scan-list-answer="no"');
+  const line = await found(() => document.querySelector<HTMLElement>("[data-scan-list-said]"));
+  const no = line.textContent;
+  expect(no).not.toContain(question);
+  expect(line.querySelector("[data-scan-reopen]")?.getAttribute("aria-label")).toContain(question);
+  await change();
+  await tap('data-scan-list-answer="one"');
+  await expect.poll(said).toBe("one");
+  expect(document.querySelector("[data-scan-list-said]")?.textContent).not.toBe(no);
 });
 
 test("one by one ticks nothing, and a tick given by hand stays through a change of mind", async () => {

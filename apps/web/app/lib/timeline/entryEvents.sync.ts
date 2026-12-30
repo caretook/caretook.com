@@ -67,12 +67,15 @@ export type LinkableRow = EntryRow & DeviceRow<typeof noteDocuments, "text">;
 const standsAt = (row: string) =>
   `(julianday(${row}.occurred_at) + CASE WHEN ${row}.all_day = 1 THEN 0.5 ELSE 0 END)`;
 
+/** What a picker's time is measured from, and whether entries with a contact stand before the others. */
+type Near = { at: string; allDay?: boolean; contactsFirst?: boolean };
+
 /** Live entries of `kinds` with no link to `otherId`, the closest to it in time first. */
 const nearQuery = (
   ends: { offered: "entry_id" | "event_id"; other: "entry_id" | "event_id"; otherId: string },
   kinds: readonly string[],
   groupId: string,
-  { at, allDay }: { at: string; allDay?: boolean },
+  { at, allDay, contactsFirst }: Near,
   match?: EntryCondition | null,
 ): LocalQuery => ({
   sql: `SELECT e.*, d.text FROM timeline_entry e
@@ -80,7 +83,7 @@ const nearQuery = (
         WHERE e.group_id = ? AND e.kind IN (SELECT value FROM json_each(?)) AND e.deleted_at IS NULL
           AND NOT EXISTS (SELECT 1 FROM timeline_entry_event l WHERE l.${ends.offered} = e.id AND l.${ends.other} = ?)
           ${match ? `AND ${match.sql}` : ""}
-        ORDER BY abs(${standsAt("e")} - (julianday(?) + ?)), e.id
+        ORDER BY ${contactsFirst ? "EXISTS (SELECT 1 FROM timeline_entry_provider p WHERE p.entry_id = e.id) DESC, " : ""}abs(${standsAt("e")} - (julianday(?) + ?)), e.id
         LIMIT ${LINKABLE_NEAR_LIMIT}`,
   params: [
     groupId,
@@ -115,7 +118,7 @@ export const linkableEntriesNearQuery = (
 export const linkableEventsNearQuery = (
   groupId: string,
   entryId: string,
-  near: { at: string; allDay?: boolean },
+  near: Near,
   match?: EntryCondition | null,
 ) => nearQuery({ offered: "event_id", other: "entry_id", otherId: entryId }, ["event"], groupId, near, match);
 

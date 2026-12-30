@@ -63,7 +63,8 @@ export const acceptChecked = (key: CheckField, value: string): string => {
   return value.slice(0, longest(key) ?? Infinity);
 };
 
-const ROLES = ["prescriber", "pharmacy"] as const;
+/** The contacts a label may link. */
+export const ROLES = ["prescriber", "pharmacy"] as const;
 
 /**
  * The strength as the check shows it: a box's ingredients' own, together as the saved medicine says them, so it is

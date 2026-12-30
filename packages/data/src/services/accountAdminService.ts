@@ -37,9 +37,10 @@ import {
   verificationSchema,
 } from "../db/schema";
 import { isError, newError } from "../errors";
+import { accountHasPasskey } from "./accountHasPasskey";
 import * as adminAuditService from "./adminAuditService";
-import { revokeAllForUser } from "./connectorGrantService";
 import { invalid } from "./invalid";
+import { signOutEverywhere } from "./signOutEverywhere";
 import { auditActorId, staffRefusal } from "./staffAccess";
 
 // Staff account help: find an account, see how it signs
@@ -359,27 +360,17 @@ export const revokeAllSessions = (ctx: ServiceContext, input: AccountHelpInput) 
   withTransaction(async (tx) => {
     const target = await helpTarget(ctx, accountHelpZSchema, input, tx);
     if (isError(target)) return target;
-    const removed = await dbMayFail(
-      () =>
-        tx
-          .delete(sessionSchema)
-          .where(eq(sessionSchema.userId, target.account.id))
-          .returning({ id: sessionSchema.id }),
-      "accountAdmin:query",
-    );
-    if (isError(removed)) return removed;
-    // A raw delete skips Better Auth's hooks, so the assistants go here (B-329).
-    const disconnected = await revokeAllForUser(target.account.id, tx);
-    if (isError(disconnected)) return disconnected;
+    const ended = await signOutEverywhere(tx, target.account.id);
+    if (isError(ended)) return ended;
     const recorded = await adminAuditService.record(tx, {
       actorId: auditActorId(ctx),
       action: "user.revokeAllSessions",
       targetUserId: target.account.id,
       reason: target.input.reason,
-      changes: { sessions: [removed.length, 0] },
+      changes: { sessions: [ended.sessions, 0] },
     });
     if (isError(recorded)) return recorded;
-    return { revoked: removed.length };
+    return { revoked: ended.sessions };
   }, ctx);
 
 // ---------------------------------------------------------------------------
@@ -391,6 +382,7 @@ const REFUSAL_CODES = {
   lastAdmin: "accountAdmin:lastAdmin",
   unknownRole: "accountAdmin:unknownRole",
   unchanged: "accountAdmin:unchanged",
+  noPasskey: "accountAdmin:noPasskey",
 } as const satisfies Record<StaffRefusal, string>;
 
 /** A guard's refusal as an error (an unknown role is an issue on its field). */
@@ -517,17 +509,8 @@ export const disable = (ctx: ServiceContext, input: AccountHelpInput) =>
       "accountAdmin:query",
     );
     if (isError(updated)) return updated;
-    const removed = await dbMayFail(
-      () =>
-        tx
-          .delete(sessionSchema)
-          .where(eq(sessionSchema.userId, account.id))
-          .returning({ id: sessionSchema.id }),
-      "accountAdmin:query",
-    );
-    if (isError(removed)) return removed;
-    const disconnected = await revokeAllForUser(account.id, tx);
-    if (isError(disconnected)) return disconnected;
+    const ended = await signOutEverywhere(tx, account.id);
+    if (isError(ended)) return ended;
     const voided = await voidPendingLinks(tx, account);
     if (isError(voided)) return voided;
 
@@ -536,10 +519,10 @@ export const disable = (ctx: ServiceContext, input: AccountHelpInput) =>
       action: "user.disable",
       targetUserId: account.id,
       reason: target.input.reason,
-      changes: { disabled: [false, true], sessions: [removed.length, 0] },
+      changes: { disabled: [false, true], sessions: [ended.sessions, 0] },
     });
     if (isError(recorded)) return recorded;
-    return { revoked: removed.length };
+    return { revoked: ended.sessions };
   }, ctx);
 
 /**
@@ -579,7 +562,8 @@ export const enable = (ctx: ServiceContext, input: AccountHelpInput) =>
 
 /**
  * Admins (`users.setRole`): make an account support or admin, or a member
- * again, with a reason. Never your own role, never the last admin.
+ * again, with a reason. Never your own role, never the last admin, and a staff
+ * role only for an account with a passkey.
  */
 export const setRole = (ctx: ServiceContext, input: SetRoleInput) =>
   withTransaction(async (tx) => {
@@ -589,12 +573,15 @@ export const setRole = (ctx: ServiceContext, input: SetRoleInput) =>
     // A disabled admin isn't one of the enabled admins, so demoting them
     // leaves every enabled admin in place.
     const adminCount = enabled + (account.role === "admin" && account.disabledAt ? 1 : 0);
+    const hasPasskey = await accountHasPasskey(tx, account.id);
+    if (isError(hasPasskey)) return hasPasskey;
     const refusal = roleChangeRefusal({
       actorId: auditActorId(ctx),
       targetId: account.id,
       from: account.role,
       to: target.input.role,
       adminCount,
+      hasPasskey,
     });
     if (refusal) return refused(refusal);
     const role = target.input.role as (typeof account)["role"];
@@ -652,18 +639,8 @@ export const resetTwoFactor = (ctx: ServiceContext, input: AccountHelpInput, opt
       "accountAdmin:query",
     );
     if (isError(updated)) return updated;
-    const removed = await dbMayFail(
-      () =>
-        tx
-          .delete(sessionSchema)
-          .where(eq(sessionSchema.userId, account.id))
-          .returning({ id: sessionSchema.id }),
-      "accountAdmin:query",
-    );
-    if (isError(removed)) return removed;
-    // A raw delete skips Better Auth's hooks, so the assistants go here.
-    const disconnected = await revokeAllForUser(account.id, tx);
-    if (isError(disconnected)) return disconnected;
+    const ended = await signOutEverywhere(tx, account.id);
+    if (isError(ended)) return ended;
 
     const queued = account.disabledAt ? null : await opts.mail.twoFactorReset(mailUser(account), tx);
     if (isError(queued)) return queued;
@@ -672,8 +649,8 @@ export const resetTwoFactor = (ctx: ServiceContext, input: AccountHelpInput, opt
       action: "user.twoFactorReset",
       targetUserId: account.id,
       reason: target.input.reason,
-      changes: { twoFactor: [true, false], sessions: [removed.length, 0] },
+      changes: { twoFactor: [true, false], sessions: [ended.sessions, 0] },
     });
     if (isError(recorded)) return recorded;
-    return { revoked: removed.length, queued: queued?.id ?? null };
+    return { revoked: ended.sessions, queued: queued?.id ?? null };
   }, ctx);

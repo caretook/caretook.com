@@ -60,6 +60,47 @@ describe("a paper's conditions", () => {
     ]);
   });
 
+  it("wait for a look where a line in small letters may go on from the one over it, or not", () => {
+    const seen = (...lines: string[]) =>
+      rows(...lines).map(({ reading, doubt }) => [reading.values.name, doubt ?? "sure"]);
+    expect(seen("chronic kidney disease", "stage 3", "gout.", "anemia")).toEqual([
+      ["chronic kidney disease", "sure"],
+      ["stage 3", "unsure"],
+      ["gout", "unsure"],
+      ["anemia", "sure"],
+    ]);
+    expect(seen("Hypertension", "diabetes", "Gout")).toEqual([
+      ["Hypertension diabetes", "unsure"],
+      ["Gout", "sure"],
+    ]);
+    // Its own mark, or a line that can't end there, says which it is.
+    expect(seen("- hypertension", "- diabetes", "Fracture of the", "left hip")).toEqual([
+      ["hypertension", "sure"],
+      ["diabetes", "sure"],
+      ["Fracture of the left hip", "sure"],
+    ]);
+  });
+
+  it("wait for a look where something is denied after a label or a name, for either may be meant", () => {
+    const seen = rows(
+      "Chest: no pneumonia",
+      "Chest X-ray (two views): no pneumonia",
+      "Left wrist - no fracture",
+      "Diabetes - no retinopathy",
+      "Asthma - no exacerbations",
+      "High cholesterol; no diabetes",
+      "Gout",
+    ).map(({ reading, doubt }) => [reading.values.name, doubt ?? "sure"]);
+    expect(seen).toEqual([
+      ["Chest X-ray (two views): no pneumonia", "unsure"],
+      ["Left wrist - no fracture", "unsure"],
+      ["Diabetes - no retinopathy", "unsure"],
+      ["Asthma - no exacerbations", "unsure"],
+      ["High cholesterol; no diabetes", "sure"],
+      ["Gout", "sure"],
+    ]);
+  });
+
   it("are none that is ruled out, only possible, over, or somebody else's", () => {
     expect(
       read(

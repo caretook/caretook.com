@@ -10,10 +10,12 @@ import { authClient } from "~/lib/auth/auth-client";
 import { type AuthError, passkeyFailureKey, requestFailureKey, unreached } from "~/lib/auth/authMessages";
 import { platformPasskeySupported } from "~/lib/auth/passkeyDevice";
 import { dropPasskeySignIn, passkeyUsable, signInWithPasskey } from "~/lib/auth/signInWithPasskey";
+import { NETWORK_ANSWER_MS, withTimeout } from "~/lib/auth/sessionRules";
 import { useSubmitOnce } from "~/lib/auth/useSubmitOnce";
 import { whoseSession } from "~/lib/auth/whoseSession";
 import { formString } from "~/lib/core/form";
 import { safeRedirect } from "~/lib/core/redirect";
+import { rpc } from "~/lib/core/rpc";
 import { textOf } from "~/lib/i18n/text";
 import { useText } from "~/lib/i18n/useText";
 import { AuthCard, ErrorMessage } from "../AuthCard";
@@ -59,12 +61,29 @@ export async function clientLoader({ request }: Route.ClientLoaderArgs) {
   }
   if (passkeys.data.length > 0) {
     if (!(await passkeyUsable())) throw redirect(next);
-    return { show: "ask" as const, userId, next, notNow: isAdmin(next) ? appUrls.home() : next, line: false };
+    return { show: "ask" as const, userId, next, notNow: isAdmin(next) ? appUrls.home() : next, line: null };
   }
   if (params.get("ask") === "1" || !(await platformPasskeySupported())) throw redirect(next);
-  // With two-factor on, the password alone doesn't sign in now either: nothing to say.
+  // What a passkey changes, by the server's word for staff. With two-factor on, the password alone
+  // doesn't sign in now either: nothing to say.
   const { twoFactorEnabled } = data.user as { twoFactorEnabled?: boolean | null };
-  const line = passwordAloneSignsIn({ twoFactorEnabled });
+  const rule = rpc.me.signInRule(undefined, { context: { forUser: userId } }).then(
+    ({ passkeyOnly }) =>
+      passkeyOnly
+        ? ("passkeyOffer.onlyPasskey" as const)
+        : passwordAloneSignsIn({ twoFactorEnabled })
+          ? ("passkeyOffer.stopsPassword" as const)
+          : null,
+    (error: unknown) => {
+      console.warn("Couldn't ask what signs the account in, so the offer says nothing of it", error);
+      return null;
+    },
+  );
+  // Not known, or not in time: the offer stands without its line.
+  const line = await withTimeout(rule, NETWORK_ANSWER_MS, () => {
+    console.warn("No answer in time on what signs the account in, so the offer says nothing of it");
+    return null;
+  });
   return { show: "setUp" as const, userId, next, notNow: next, line };
 }
 
@@ -157,7 +176,7 @@ export default function PasskeyOffer({ loaderData, actionData }: Route.Component
         <input type="hidden" name="userId" value={userId} />
         <input type="hidden" name="next" value={next} />
         <p>{t(words.intro)}</p>
-        {line && <p>{t("passkeyOffer.stopsPassword")}</p>}
+        {line && <p>{t(line)}</p>}
         {actionData?.error && <ErrorMessage>{t(actionData.error)}</ErrorMessage>}
         <Button type="submit" variant="primary" block busy={busy} busyLabel={t(words.busy)}>
           {t(words.button)}

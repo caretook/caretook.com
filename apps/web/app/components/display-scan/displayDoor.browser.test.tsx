@@ -119,6 +119,9 @@ test("a place's own camera fills the same strip and check: no second camera, the
   // The strip's own tap opens the check as the place's Done does: over the place's camera (B-3966).
   await tapStrip();
   await expect.poll(() => document.querySelectorAll("[data-scan-card]").length).toBe(2);
+  // Neither showed a heart rate: nothing is asked of that, and one can be added.
+  expect(document.querySelector("[data-scan-to-check], [data-scan-ask]")).toBeNull();
+  expect(button("Add Heart rate").elements()).toHaveLength(2);
   // Take another goes back to the place's camera, not to a second one, and nothing is dropped; the place is
   // told, to open its camera where it is down (B-3991).
   await button("Take another").click();
@@ -152,28 +155,30 @@ test("a cuff's numbers read from a screen that showed more than one reading are 
     },
   });
   await tapStrip();
-  await expect.poll(() => document.querySelectorAll("[data-scan-ask]").length).toBe(3);
-  // The two answers differ on the third: both are there to tap.
-  const offered = [...document.querySelectorAll<HTMLElement>("[data-scan-answer]")];
-  expect(offered.map((one) => one.dataset.scanAnswer)).toEqual(["121", "79", "66", "68"]);
-  await button(/^Save/).click();
-  expect(saved).toHaveLength(0);
+  // One at a time, and nothing to save before the pressure is whole.
+  await expect.poll(() => document.querySelectorAll("[data-scan-ask]").length).toBe(1);
+  await expect.element(button("1 to check")).toBeVisible();
   await button("121").click();
   await button("79").click();
+  // The two answers differ on the third: both are there to tap, and leaving it out is a tap too.
+  const offered = () =>
+    [...document.querySelectorAll<HTMLElement>("[data-scan-answer]")].map((one) => one.dataset.scanAnswer);
+  await expect.poll(offered).toEqual(["66", "68"]);
+  await expect.element(button("Leave out")).toBeVisible();
   await button(/^Save/).click();
   await expect.poll(() => saved.length).toBe(1);
   // The heart rate nobody answered is left out.
   expect(saved[0]?.[0]?.readings).toEqual([{ type: "bloodPressure", systolic: 121, diastolic: 79 }]);
 });
 
-test("a cuff's numbers typed one after the other: each full number moves on to the next box, and none is red on the way", async () => {
+test("a cuff's numbers typed one after the other: each full number brings the next box, and none is red on the way", async () => {
   const saved = await host();
   await button("host photo").click();
   await expect.poll(strip).toBe(1);
   // Read as a cuff, and no number came: all three are typed.
   phone.reads[0]?.({ kind: "cuff", answers: ["a", "a"], named: { values: {}, look: [] } });
   await tapStrip();
-  await expect.poll(() => document.querySelectorAll("[data-scan-other-box]").length).toBe(3);
+  await expect.poll(() => document.querySelectorAll("[data-scan-other-box]").length).toBe(1);
   const box = (key: string) =>
     document.querySelector<HTMLInputElement>(`[data-scan-ask="0-${key}"] [data-scan-other-box]`);
   box("systolic")!.focus();
@@ -232,9 +237,9 @@ test("photos set aside are saved once the place is back, and a plain close keeps
   // In the check that number is typed and the other photo taken out; then "Take another", and away.
   await button("host done").click();
   await userEvent.fill(page.getByRole("textbox").first(), "77");
-  await button(/^Remove/)
-    .nth(1)
-    .click();
+  // Typed whole, its card is a line under Checked: the other is the one card left.
+  await expect.poll(() => document.querySelectorAll("[data-scan-card-line]").length).toBe(1);
+  await button(/^Remove/).click();
   await button("Take another").click();
   await expect.poll(strip).toBe(1);
   // One more photo, still being read when the place closes for a while; its read ends while it is away.
@@ -410,7 +415,7 @@ const boxes = (id: number) => card(id).querySelectorAll<HTMLInputElement>("[data
 const type = (id: number, key: string, value: string) =>
   userEvent.fill(getByCss(`[data-scan-ask="${id}-${key}"] [data-scan-other-box]`), value);
 
-test("a phone that reads no device: three photos are three cards beside empty fields, typed and saved each at its own time", async () => {
+test("a phone that reads no device: three photos are three cards in turn, each beside its empty field, typed and saved each at its own time", async () => {
   phone.kinds = [];
   phone.missing = "unsupported";
   const saved: (readonly ScannedReading[])[] = [];
@@ -434,24 +439,28 @@ test("a phone that reads no device: three photos are three cards beside empty fi
   // Nobody reads them: none waits for it.
   await expect.poll(() => door!.rows.some(({ reading }) => reading)).toBe(false);
   door!.onCheck();
-  await expect.poll(() => document.querySelectorAll("[data-scan-card]").length).toBe(3);
+  await expect.poll(() => document.querySelectorAll("[data-scan-card]").length).toBe(1);
+  expect(document.querySelector("[data-scan-to-check]")?.getAttribute("data-scan-to-check")).toBe("3");
   expect(
     [...document.querySelectorAll("[data-not-on-phone]")].map((one) => one.getAttribute("data-not-on-phone")),
   ).toEqual(["unsupported"]);
-  expect([boxes(0).length, boxes(2).length]).toEqual([3, 3]);
-  expect([...boxes(0)].map(({ value }) => value)).toEqual(["", "", ""]);
+  expect([...boxes(0)].map(({ value }) => value)).toEqual([""]);
   // The photo opens over the whole screen, to read the numbers from.
   await page.elementLocator(card(0).querySelector<HTMLElement>("[data-scan-card-enlarge]")!).click();
   await expect.poll(() => document.querySelector("[data-scan-photo-full]")).not.toBeNull();
   await page.elementLocator(document.querySelector<HTMLElement>("[data-scan-photo-close]")!).click();
 
+  await type(0, "systolic", "121");
+  await type(0, "diastolic", "79");
+  // A tap leaves the heart rate out, and the next photo's card takes the place.
+  await button("Leave out").click();
+  await expect.poll(() => card(1)).not.toBeNull();
   const which = [...card(1).querySelectorAll("fieldset button")].map((one) => one.textContent);
   expect(which).toEqual(["Blood pressure", "Oxygen (SpO₂)", "Temperature", "Weight"]);
   await button("Temperature").click();
   await expect.poll(() => boxes(1).length).toBe(1);
-  await type(0, "systolic", "121");
-  await type(0, "diastolic", "79");
   await type(1, "temperature", "98.4");
+  await button("Use this").click();
   await type(2, "systolic", "118");
   await type(2, "diastolic", "76");
   await button(/^Save/).click();
@@ -480,6 +489,7 @@ test("a card's kind changed: the old kind's numbers go, and a kind the phone doe
   expect(card(0).textContent).not.toMatch(/121|79|66/);
   expect(boxes(0)).toHaveLength(1);
   await type(0, "weight", "151.5");
+  await button("Use this").click();
   await button("lb").click();
   await button(/^Save/).click();
   await expect.poll(() => saved.length).toBe(1);

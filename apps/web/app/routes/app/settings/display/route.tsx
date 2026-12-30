@@ -7,6 +7,7 @@ import { sessionContext } from "~/lib/auth/session";
 import { useText } from "~/lib/i18n/useText";
 import { LanguageChoice } from "../language/LanguageChoice";
 import { settingsMeta } from "../settingsTitle";
+import { ScanLightCard } from "./ScanLightCard";
 import { EasyModeCard, TimelineLayoutCard } from "./TimelineCards";
 import { UnitsCard } from "./UnitsCard";
 
@@ -31,6 +32,7 @@ export default function DisplaySettings({ loaderData }: Route.ComponentProps) {
       <UnitsCard {...loaderData} />
       <TimelineLayoutCard {...loaderData} />
       <EasyModeCard {...loaderData} />
+      <ScanLightCard />
     </SettingsPage>
   );
 }

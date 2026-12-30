@@ -12,7 +12,7 @@ import type { PaperGone, PickedPaper } from "./PaperFiles";
 
 import { clockText, isContactKind, isWholeMoment, momentsTyped, timeInZone } from "@caretook/data/domain";
 import { labelWords, medications as medicationWords, scan } from "@caretook/data/i18n";
-import { ListTodo, Tag } from "lucide-react";
+import { ListTodo } from "lucide-react";
 import { medicationForm } from "@caretook/data/labels/medications";
 import {
   CARE_PERIOD_LIMITS,
@@ -31,7 +31,7 @@ import { PROVIDER_TYPE_ICONS } from "~/components/providers";
 import { type ReviewField, ScanReview, useCanScan } from "~/components/scan";
 import { KeepDocument } from "~/components/scan/KeepDocument";
 import { ChangeLines, changesInLine } from "~/components/scan/ReviewUpdates";
-import { Badge, Button, Field, toast, unfinishedDay } from "~/components/ui";
+import { Badge, CheckField as Check, Field, toast, unfinishedDay } from "~/components/ui";
 import { DayField, InlineCalendars } from "~/components/ui/date";
 import { useGroup } from "~/lib/app-shell/group";
 import { periodName, periodTypeMeta, periodTypeText } from "~/lib/care-periods/periodDisplay";
@@ -1098,17 +1098,20 @@ export function PaperReview({
         title: (key) => t(`paper.${HEADINGS[key] ?? "home"}`),
         count: (count) => t("paper.count", { count }),
         whole: {
-          beside: (key) =>
+          after: (key, away) =>
             key === GIVEN.heading && (
-              <Button
-                size="xs"
-                icon={Tag}
-                pressed={head.tagged}
+              <Check
+                size="sm"
+                className="text-muted"
+                label={
+                  away
+                    ? t("paper.tagOnKind", { kind: t("paper.given"), tag: t("paper.tag") })
+                    : t("paper.tagOn", { tag: t("paper.tag") })
+                }
+                checked={head.tagged}
                 data-paper-tag=""
-                onClick={() => say({ tagged: !head.tagged })}
-              >
-                {t("paper.tagOn", { tag: t("paper.tag") })}
-              </Button>
+                onChange={(event) => say({ tagged: event.target.checked })}
+              />
             ),
         },
       }}

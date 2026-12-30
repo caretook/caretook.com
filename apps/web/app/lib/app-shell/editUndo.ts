@@ -93,6 +93,8 @@ export type RecordEditInput<P extends Fields> = {
   write: (prior: Partial<P>) => Promise<{ ok: boolean }>;
   /** The screen shows the Undo itself (a line in Jot): no toast, and this save joins no other's action. */
   quiet?: boolean;
+  /** What the save left undone, said after it. */
+  note?: string;
 };
 
 /**
@@ -109,10 +111,11 @@ export function recordEdit<P extends Fields>({
   after,
   write,
   quiet,
+  note,
 }: RecordEditInput<P>): RecentAction<EditUndoData> | null {
   const prior = changedPrior(before, after);
   if (!Object.keys(prior).length) return null;
-  const label = textOf(frame)("saved", { name });
+  const label = [textOf(frame)("saved", { name }), note].filter(Boolean).join(" · ");
   const undoTo = (fields: Fields) => async (): Promise<UndoResult> => {
     const result = await write(fields as Partial<P>);
     return result.ok ? { ok: true } : { ok: false, error: textOf(frame)("undoFailed") };

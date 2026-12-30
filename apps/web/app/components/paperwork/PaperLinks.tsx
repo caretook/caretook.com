@@ -4,7 +4,7 @@ import type { LinkedContactRow } from "~/lib/paperwork/paperEvents.sync";
 
 import { entrySections, scan } from "@caretook/data/i18n";
 import { DEFAULT_UNITS } from "@caretook/data/schema";
-import { CalendarPlus, Check, Plus } from "lucide-react";
+import { CalendarPlus, Check } from "lucide-react";
 import { useMemo, useState } from "react";
 import { entryChoiceLabel, EventLinkPicker } from "~/components/entry";
 import { Button, ChipGroup } from "~/components/ui";
@@ -24,21 +24,24 @@ const NO_EVENTS: EntryRow[] = [];
 const NO_CONTACTS: LinkedContactRow[] = [];
 
 /**
- * One link: what it is, a chip that takes the suggestion or leaves it (a plus until it is taken, a check from then
- * on: a guess never looks chosen), and Change, which opens `picker` in its place. With no suggestion, `add` alone
- * opens it.
+ * One link. A suggestion is a question with its name in it, a Yes that takes it, and Change, which opens `picker` in
+ * its place: a guess never looks chosen. Taken, it is what it is and a filled chip with its name, whose tap leaves it
+ * again. With no suggestion, `add` alone opens the picker.
  */
 function LinkLine({
   kind,
   label,
+  ask,
   choice,
   add,
   taken,
   onTake,
   picker,
 }: {
-  kind: "about" | "visit";
+  kind: "about" | "event";
   label: string;
+  /** The suggestion as a question. */
+  ask: string;
   choice: { id: string; label: string } | null;
   add?: string;
   taken: boolean;
@@ -50,19 +53,20 @@ function LinkLine({
   return (
     <div className="space-y-1.5" data-paper-link={kind} data-taken={taken ? "" : undefined}>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-        <span className="text-muted text-sm">{label}</span>
+        {choice && !taken ? (
+          <span className="text-sm wrap-anywhere">{ask}</span>
+        ) : (
+          <span className="text-muted text-sm">{label}</span>
+        )}
         {choice && (
           <ChipGroup
-            label={label}
+            label={taken ? label : ask}
             actions={[
               {
-                ...choice,
+                id: choice.id,
+                label: taken ? choice.label : t("paper.take"),
                 pressed: taken,
-                leading: taken ? (
-                  <Check aria-hidden="true" className="size-4 shrink-0" />
-                ) : (
-                  <Plus aria-hidden="true" className="size-4 shrink-0" />
-                ),
+                leading: taken && <Check aria-hidden="true" className="size-4 shrink-0" />,
                 onPress: () => onTake(taken ? null : choice.id),
               },
             ]}
@@ -86,9 +90,9 @@ function LinkLine({
 }
 
 /**
- * What a paper may be linked to, suggested over its rows: the contact it is about, and the visit it came from. A
- * suggestion is only that: nothing is linked before its tap, and a second tap leaves it. With no contact to suggest
- * there is no line for one; with no visit, its line says "Add a visit" where the group has any event to pick.
+ * What a paper may be linked to, suggested over its rows: the contact it is about, and the event it came from. A
+ * suggestion is only that: nothing is linked before its Yes, and a second tap leaves it. With no contact to suggest
+ * there is no line for one; with no event, its line says "Choose an event" where the group has any to pick.
  */
 export function PaperLinks({
   entryId,
@@ -101,7 +105,7 @@ export function PaperLinks({
 }: {
   /** The stored paper the check is on: what is linked to it already isn't offered. */
   entryId: string | undefined;
-  /** The paper's day; null where none was read, and then no visit is suggested. */
+  /** The paper's day; null where none was read, and then no event is suggested. */
   day: string | null;
   suggested: LocalProvider | null;
   contacts: readonly LocalProvider[];
@@ -135,10 +139,13 @@ export function PaperLinks({
   );
   const visitRow = chosenRows[0] ?? nearRows.find(({ id }) => id === visit?.id);
   const visitShown = visitRow && toTimelineEntry(visitRow);
+  const eventName = visitShown
+    ? `${entryChoiceLabel(visitShown, DEFAULT_UNITS, words, true)}, ${rowDayLabel(visitShown.occurredAt, visitShown.timeZone, new Date(), language)}`
+    : "";
 
-  /** What the picker lists first: the events near the paper's day, else near today. */
+  /** What the picker lists first: the events with a contact, each part nearest the paper's day, else today. */
   const [today] = useState(() => new Date().toISOString());
-  const pickNear = { at: day ? at : today };
+  const pickNear = { at: day ? at : today, contactsFirst: true };
 
   if (!aboutShown && !visitShown && !nearRows.length) return null;
   return (
@@ -147,6 +154,7 @@ export function PaperLinks({
         <LinkLine
           kind="about"
           label={t("paper.about")}
+          ask={t("paper.aboutAsk", { name: aboutShown.name })}
           choice={{ id: aboutShown.id, label: aboutShown.name }}
           taken={about === aboutShown.id}
           onTake={(id) => onChange({ about: id })}
@@ -174,17 +182,11 @@ export function PaperLinks({
       )}
       {(visitShown || nearRows.length > 0) && (
         <LinkLine
-          kind="visit"
-          label={t("paper.visit")}
-          choice={
-            visitShown
-              ? {
-                  id: visitShown.id,
-                  label: `${entryChoiceLabel(visitShown, DEFAULT_UNITS, words, true)}, ${rowDayLabel(visitShown.occurredAt, visitShown.timeZone, new Date(), language)}`,
-                }
-              : null
-          }
-          add={t("paper.visitAdd")}
+          kind="event"
+          label={t("paper.event")}
+          ask={t("paper.eventAsk", { name: eventName })}
+          choice={visitShown ? { id: visitShown.id, label: eventName } : null}
+          add={t("paper.eventPick")}
           taken={!!visitShown && event === visitShown.id}
           onTake={(id) => onChange({ event: id })}
           picker={(close) => (

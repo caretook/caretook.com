@@ -3,11 +3,17 @@ import type { AuthUser } from "../src/permissions";
 import type { AppClientIssuer } from "../src/services";
 
 import { randomUUID } from "node:crypto";
-import { eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import * as Y from "yjs";
 import { SYSTEM_USER } from "../src/constants";
 import { getDb } from "../src/db";
-import { oauthClientSchema, registeredAppAcceptanceSchema } from "../src/db/schema";
+import {
+  CONNECTOR_CONSENT_VERSION,
+  connectorGrantSchema,
+  oauthClientSchema,
+  passkeySchema,
+  registeredAppAcceptanceSchema,
+} from "../src/db/schema";
 import { isError } from "../src/errors";
 import { careGroupMemberService, careGroupService, userService } from "../src/services";
 import { NOTE_FRAGMENT, toBase64 } from "../src/domain/live-notes/noteYjs";
@@ -56,6 +62,56 @@ export const createGroup = async (
     ok(await careGroupMemberService.create(system, { groupId: group.id, userId: m.user.id, role: m.role }));
   }
   return { group, recipient };
+};
+
+/** A live assistant connection of `userId` to their own group. */
+export const connectAssistant = async (account: { user: { id: string }; ctx: { authUser: AuthUser } }) => {
+  const { group } = await createGroup(account);
+  const clientId = `client-${randomUUID()}`;
+  await getDb()
+    .insert(oauthClientSchema)
+    .values({
+      clientId,
+      name: "Test Claude",
+      redirectUris: ["https://assistant.example.com/oauth/callback"],
+      tokenEndpointAuthMethod: "none",
+      scopes: ["group:read"],
+    });
+  await getDb().insert(connectorGrantSchema).values({
+    userId: account.user.id,
+    groupId: group.id,
+    oauthClientId: clientId,
+    clientName: "Test Claude",
+    redirectHost: "assistant.example.com",
+    scope: "read",
+    consentVersion: CONNECTOR_CONSENT_VERSION,
+    consentedAt: new Date().toISOString(),
+    createdBy: account.user.id,
+    updatedBy: account.user.id,
+  });
+};
+
+/** The account's assistant connections that still work. */
+export const liveGrants = (userId: string) =>
+  getDb()
+    .select({ id: connectorGrantSchema.id })
+    .from(connectorGrantSchema)
+    .where(and(eq(connectorGrantSchema.userId, userId), isNull(connectorGrantSchema.revokedAt)));
+
+/** `count` passkeys on the account, as the plugin leaves them (nothing signs in with them). */
+export const givePasskeys = async (userId: string, count = 1) => {
+  await getDb()
+    .insert(passkeySchema)
+    .values(
+      Array.from({ length: count }, () => ({
+        userId,
+        publicKey: "public-key",
+        credentialID: randomUUID(),
+        counter: 0,
+        deviceType: "multiDevice",
+        backedUp: true,
+      })),
+    );
 };
 
 /** A member's role in a world, besides its owner (a second owner is the test's own). */

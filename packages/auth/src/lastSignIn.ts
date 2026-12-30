@@ -3,7 +3,7 @@ import { eq, sql } from "drizzle-orm";
 
 /**
  * Records `at` as the account's last sign-in (B-3124), as each session is
- * made (auth.ts's session hook), so the date outlasts signing out and the
+ * made (auth.ts's session hook; a password's in `passwordGate`), so the date outlasts signing out and the
  * session sweep. Only the column: the row's `updated_at` stays, as nothing
  * about the profile changed. A two-factor sign-in counts at its first step:
  * the gate swaps that session for a challenge (twoFactorGate.ts). Never

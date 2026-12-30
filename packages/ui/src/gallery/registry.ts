@@ -28,6 +28,7 @@ import { BadgeSection } from "./sections/BadgeSection";
 import { CardSection } from "./sections/CardSection";
 import { ListSection } from "./sections/ListSection";
 import { CheckFieldSection } from "./sections/CheckFieldSection";
+import { SliderFieldSection } from "./sections/SliderFieldSection";
 import { ToggleFieldSection } from "./sections/ToggleFieldSection";
 import { SectionBandsSection } from "./sections/SectionBandsSection";
 import { TypeSection } from "./sections/TypeSection";
@@ -75,6 +76,7 @@ export const KIT_GALLERY: readonly GallerySection[] = [
   { id: "list", title: "List and ListRow", Section: ListSection },
   { id: "check-field", title: "CheckField", Section: CheckFieldSection },
   { id: "toggle-field", title: "ToggleField", Section: ToggleFieldSection },
+  { id: "slider-field", title: "SliderField", Section: SliderFieldSection },
   { id: "section", title: "Section (a banded Page)", Section: SectionBandsSection },
   { id: "type", title: "Type", Section: TypeSection },
   { id: "choice-dialog", title: "ChoiceDialog", Section: ChoiceDialogSection },

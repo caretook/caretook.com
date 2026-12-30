@@ -171,18 +171,20 @@ export const strengthKey = (strength: string | null | undefined) =>
 /**
  * Whether two medications have the same in them: the same ingredients at the
  * same strengths, in any order and however they are written, and the same said
- * of what the amounts are for.
+ * of what the amounts are for. Lines with no name are told apart by their order
+ * alone: "5-325 mg" is not "325-5 mg".
  */
 export const isSameIngredients = (a: Ingredients, b: Ingredients) => {
-  const key = (ingredients: Ingredients) =>
-    JSON.stringify([
+  const key = (ingredients: Ingredients) => {
+    const lines = ingredients?.lines ?? [];
+    return JSON.stringify([
       strengthKey(ingredients?.per),
-      (ingredients?.lines ?? [])
-        .map(({ name, strength }) =>
-          JSON.stringify([foldedWords(name ?? "").join(" "), strengthKey(strength)]),
-        )
+      namedLines(ingredients)
+        .map(({ name, strength }) => JSON.stringify([foldedWords(name).join(" "), strengthKey(strength)]))
         .sort(),
+      lines.filter(({ name }) => !name).map(({ strength }) => strengthKey(strength)),
     ]);
+  };
   return key(a) === key(b);
 };
 
