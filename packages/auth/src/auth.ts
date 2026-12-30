@@ -55,6 +55,7 @@ import { refuseOtherUser } from "./namedUser";
 import {
   passkeyNotice,
   passkeySessionFlag,
+  passwordGate,
   refuseOthersPasskey,
   refuseRegistrationSession,
 } from "./passkeys";
@@ -283,7 +284,8 @@ const beforeHooks = (limits: AuthLimits, liveUser: LiveUser, breachCheck: Breach
 /**
  * After every endpoint: ending other or all sessions ends the account's
  * assistants too (sessionsEnded.ts), turning two-factor on or off and adding
- * or removing a passkey email the account (twoFactorNotice.ts, passkeys.ts), and a session made by a way in the
+ * or removing a passkey email the account (twoFactorNotice.ts, passkeys.ts), a password alone keeps no session on
+ * an account with a passkey (passkeys.ts), and a session made by a way in the
  * two-factor plugin doesn't gate becomes a two-factor challenge
  * (twoFactorGate.ts). Before the plugins' after hooks, so the bearer plugin
  * never sees a gated session's cookie.
@@ -292,6 +294,7 @@ const afterHooks = createAuthMiddleware(async (ctx) => {
   await endAssistantsAfter(ctx);
   twoFactorNotice(ctx);
   passkeyNotice(ctx);
+  await passwordGate(ctx);
   return twoFactorGate(ctx);
 });
 
@@ -381,18 +384,13 @@ export const createAuth = ({
     hooks: { before: beforeHooks(limits, (headers) => liveUser(headers), breachCheck), after: afterHooks },
     // A disabled account never gets a session, by any path (password, link,
     // code, verification's auto sign-in, a passkey): the answer is a wrong
-    // password's. So is a password's alone on an account with a passkey, and
-    // another account's passkey where one was named (passkeys.ts). A passkey
-    // sign-in's session says so.
+    // password's. Nor does another account's passkey where one was named; a
+    // passkey sign-in's session says so (both passkeys.ts).
     databaseHooks: {
       session: {
         create: {
           before: async (session, ctx) => {
-            const facts = await signInFacts({ id: session.userId });
-            // The password's rule again, on the account as it is now: two-factor turned off, or a
-            // first passkey added, since `refuseSignIn` read it leaves no code step to follow.
-            if (facts?.disabled || (ctx?.path === "/sign-in/email" && facts && passwordRefused(facts)))
-              throw wrongPassword();
+            if (await isDisabledUser(session.userId)) throw wrongPassword();
             refuseOthersPasskey(session, ctx);
             return passkeySessionFlag(session, ctx);
           },

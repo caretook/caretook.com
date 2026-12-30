@@ -11,6 +11,7 @@ import {
 import { forUser } from "~/lib/auth/forUser";
 import { checkSessionNow, updateSessionUser } from "~/lib/auth/session";
 import { useOnce } from "~/lib/auth/useOnce";
+import { useTwoFactorOn } from "~/lib/auth/useTwoFactorOn";
 import { textOf } from "~/lib/i18n/text";
 
 // The English words of what the card says, which the tests read; the card says them in the language in use.
@@ -63,13 +64,7 @@ export const setupKey = (uri: string) => new URL(uri).searchParams.get("secret")
  * too. Verifying needs no password, so it names the user. One request at a time: a second submit while one is out is ignored.
  */
 export function useTwoFactor(userId: string, enabled: boolean) {
-  const [on, setOn] = useState(enabled);
-  // The session's own answer, when it changes, wins (another tab or device).
-  const [told, setTold] = useState(enabled);
-  if (told !== enabled) {
-    setTold(enabled);
-    setOn(enabled);
-  }
+  const on = useTwoFactorOn(userId, enabled);
   const [open, setOpen] = useState<OpenStep | null>(null);
   const step: TwoFactorStep = open ?? { kind: on ? "on" : "off" };
   const [busy, setBusy] = useState(false);
@@ -118,10 +113,9 @@ export function useTwoFactor(userId: string, enabled: boolean) {
     once(async () => {
       const { error } = await authClient.twoFactor.disable({ password }).catch(unreached);
       if (error) return setError(failure(error));
-      setOn(false);
+      updateSessionUser({ twoFactorEnabled: false });
       go(null);
       setNotice(textOf(accountSettings)("twoFactor.turnedOff"));
-      updateSessionUser({ twoFactorEnabled: false });
       await checkSessionNow(userId);
     });
 
@@ -132,9 +126,8 @@ export function useTwoFactor(userId: string, enabled: boolean) {
         .verifyTotp({ code: normalizeCode(code), fetchOptions: forUser(userId) })
         .catch(unreached);
       if (error) return setError(failure(error));
-      setOn(true);
-      go({ kind: "codes", backupCodes });
       updateSessionUser({ twoFactorEnabled: true });
+      go({ kind: "codes", backupCodes });
       await checkSessionNow(userId);
     });
   };

@@ -51,11 +51,17 @@ export type PasskeySignIn =
  *
  * `userId`: someone signed in, whose own passkey it must be. The server is told
  * (`forUser`): it makes no session for another account's passkey, nor once
- * this device's session is someone else's. `fetch` replaces the web request's.
+ * this device's session is someone else's. `signal` ends the web request
+ * when the person goes on without it, or its late answer would sign them in
+ * again (the app's: `dropPasskeySignIn`). `fetch` replaces the web request's.
  */
 export async function signInWithPasskey(
   redirectTo: string,
-  { userId, fetch: customFetchImpl }: { userId?: string; fetch?: typeof fetch } = {},
+  {
+    userId,
+    signal,
+    fetch: customFetchImpl,
+  }: { userId?: string; signal?: AbortSignal; fetch?: typeof fetch } = {},
 ): Promise<PasskeySignIn> {
   const native = await inTheApp();
   if (native) {
@@ -71,7 +77,11 @@ export async function signInWithPasskey(
   if (!passkeysSupported()) return { ok: false, error: "passkeyUnsupported" };
   const { data, error } = await authClient.signIn
     .passkey({
-      fetchOptions: { ...(userId && forUser(userId)), ...(customFetchImpl && { customFetchImpl }) },
+      fetchOptions: {
+        ...(userId && forUser(userId)),
+        ...(signal && { signal }),
+        ...(customFetchImpl && { customFetchImpl }),
+      },
     })
     .catch(unreached);
   if (error || !passkeyUserId(data)) return { ok: false, error: passkeyFailureKey(error) ?? "passkeyFailed" };

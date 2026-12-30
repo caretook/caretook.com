@@ -223,17 +223,22 @@ describe("what signs the account in", () => {
     device(true);
     const server = authServer([]);
     const list = server.api["/api/auth/passkey/list-user-passkeys"]!;
+    const old = Response.json([]);
     let late = () => undefined as void;
     server.api["/api/auth/passkey/list-user-passkeys"] = () => {
       server.api["/api/auth/passkey/list-user-passkeys"] = list;
-      return new Promise((resolve) => (late = () => resolve(Response.json([]))));
+      return new Promise((resolve) => (late = () => resolve(old)));
     };
     await open(server);
     await userEvent.click(card().getByRole("button", { name: "Add a passkey" }));
     await expect.poll(() => shownRows().length).toBe(1);
-    late();
     await expect.poll(passwordSays).toEqual([withPasskey]);
+    late();
+    // The old answer read, and two frames for it to be drawn, were it taken.
+    await expect.poll(() => old.bodyUsed).toBe(true);
+    for (let i = 0; i < 2; i++) await new Promise(requestAnimationFrame);
     expect(shownRows()).toHaveLength(1);
+    expect(passwordSays()).toEqual([withPasskey]);
   });
 
   test("a failed read after a removal leaves no row to act on", async () => {

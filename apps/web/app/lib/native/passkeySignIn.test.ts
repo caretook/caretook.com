@@ -5,7 +5,11 @@ const mocks = vi.hoisted(() => ({
   redeem: vi.fn(
     (
       _path: string,
-      _options: { body: { code: string; verifier: string }; headers?: Record<string, string> },
+      _options: {
+        body: { code: string; verifier: string };
+        headers?: Record<string, string>;
+        signal?: AbortSignal;
+      },
     ) => Promise.resolve({ error: null as { status: number } | null }),
   ),
   start: vi.fn((_options: { url: string }): Promise<{ url: string } | { cancelled: true }> =>
@@ -143,6 +147,21 @@ describe("passkey sign-in on an Android phone", () => {
     await expect(finishPasskeySignIn(back, API)).resolves.toEqual({ ok: true, redirectTo: "/app" });
     await expect(finishPasskeySignIn(back, API)).resolves.toEqual({ ok: false, refused: true });
     expect(mocks.redeem).toHaveBeenCalledOnce();
+  });
+
+  it("ends a redeem on its way once the person went on, and says nothing of it", async () => {
+    asPhone("android");
+    await startPasskeySignIn("/app", API, { userId: "u-1" });
+    mocks.redeem.mockImplementationOnce(
+      (_path, { signal }) =>
+        new Promise((_resolve, reject) =>
+          signal?.addEventListener("abort", () => reject(new DOMException("Aborted", "AbortError"))),
+        ),
+    );
+    const back = finishPasskeySignIn(new URL("com.caretook.app://native/return?code=fictional-code"), API);
+    await vi.waitFor(() => expect(mocks.redeem).toHaveBeenCalledOnce());
+    dropPasskeySignIn();
+    await expect(back).resolves.toEqual({ ok: false, refused: false });
   });
 
   it("signs nobody in once the person went on another way", async () => {

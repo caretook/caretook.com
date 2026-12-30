@@ -10,6 +10,7 @@ import {
   sessionSchema,
   userSchema,
 } from "@caretook/data";
+import { emails } from "@caretook/data/i18n";
 import { setBackgroundRunner, sharedMemorySender } from "@caretook/notifications";
 import { createUser } from "../../data/test/fixtures";
 import { getAuth, getAuthUser } from ".";
@@ -496,25 +497,33 @@ describe("the password of an account with a passkey", () => {
     expect((await answer(owner.email, PASSWORD)).status).toBe(200);
   });
 
-  it("makes no session when two-factor is turned off while the password is being checked", async () => {
+  it.each([
+    { then: "stays off", again: false },
+    { then: "is on again before the answer", again: true },
+  ])("keeps no session when two-factor goes off mid sign-in and $then", async ({ again }) => {
     const { id, email, device } = await signedIn();
     expect((await register(device, new Authenticator())).status).toBe(200);
     const twoFactor = (on: boolean) =>
       getDb().update(userSchema).set({ twoFactorEnabled: on }).where(eq(userSchema.id, id));
     await twoFactor(true);
-    // Off between our look at the account and Better Auth's: no code step would follow.
+    // Off between our look at the account and Better Auth's, which then asks for no code.
     const { internalAdapter } = await getAuth().$context;
     const find = internalAdapter.findUserByEmail.bind(internalAdapter);
     const spy = vi.spyOn(internalAdapter, "findUserByEmail").mockImplementationOnce(async (...args) => {
       await twoFactor(false);
-      return find(...args);
+      const found = await find(...args);
+      if (again) await twoFactor(true);
+      return found;
     });
+    const before = await getDb().$count(sessionSchema, eq(sessionSchema.userId, id));
     const laptop = new Device();
     const res = await laptop.post("/sign-in/email", { email, password: PASSWORD });
     expect(spy).toHaveBeenCalled();
     spy.mockRestore();
     expect(res.status).toBe(401);
+    expect(res.headers.get("set-auth-token")).toBeNull();
     expect(await laptop.session()).toBeNull();
+    expect(await getDb().$count(sessionSchema, eq(sessionSchema.userId, id))).toBe(before);
   });
 });
 
@@ -595,7 +604,7 @@ describe("the email when a passkey is added or removed", () => {
         .sent.filter((m) => m.to === email && m.name === "passkeyChanged")
         .at(-1);
       expect(mail?.subject).toContain("removed");
-      return mail?.text.includes("Your password signs you in again.");
+      return mail?.text.includes(emails.text.passkeyChanged.removed.password);
     };
     expect(await saysBack(1)).toBe(true);
     expect(await saysBack(2)).toBe(false);

@@ -3,7 +3,8 @@ import type { HookContext } from "./twoFactorGate";
 import { passwordAloneSignsIn } from "@caretook/data/domain";
 import { getSupportEmail, inBackground, notify } from "@caretook/notifications";
 import { isAPIError } from "better-auth/api";
-import { noSession } from "./disabled";
+import { deleteSessionCookie } from "better-auth/cookies";
+import { noSession, wrongPassword } from "./disabled";
 import { keyFor, logFailure } from "./emails";
 import { USER_HEADER } from "./namedUser";
 import { signInFacts } from "./signInFacts";
@@ -46,6 +47,24 @@ export const passkeySessionFlag = (session: { userId: string }, ctx: SessionHook
 export const refuseOthersPasskey = (session: { userId: string }, ctx: SessionHookContext) => {
   const named = ctx?.path === PASSKEY_SIGN_IN_PATH && ctx.headers?.get(USER_HEADER);
   if (named && named !== session.userId) throw noSession();
+};
+
+/**
+ * After a password sign-in: the session goes again when no code step follows
+ * and the account has a passkey. `refuseSignIn` (auth.ts) refuses such an
+ * account first; this is for one that changed since. It judges the user the
+ * two-factor plugin goes by (`newSession`'s, read with the password), not the
+ * account's flag now: two-factor turned off and on again meanwhile would look
+ * fine, though the plugin asks for no code.
+ */
+export const passwordGate = async (ctx: HookContext) => {
+  const created = ctx.path === "/sign-in/email" ? ctx.context.newSession : null;
+  if (!created || (created.user as { twoFactorEnabled?: boolean | null }).twoFactorEnabled) return;
+  if (!(await signInFacts({ id: created.user.id }))?.hasPasskey) return;
+  deleteSessionCookie(ctx, true);
+  await ctx.context.internalAdapter.deleteSession(created.session.token);
+  ctx.context.setNewSession(null);
+  throw wrongPassword();
 };
 
 /**

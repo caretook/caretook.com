@@ -192,6 +192,26 @@ describe("an account with a passkey", () => {
     expect(sent).toEqual([]);
   });
 
+  // A late answer would sign them in again, after a sign-out too.
+  test("Not now ends a passkey sign-in on its way", async () => {
+    world({ passkeys: 1 });
+    const answered = window.fetch.bind(window);
+    let verify: Request | undefined;
+    window.fetch = (input, init) => {
+      const request = new Request(input, init);
+      if (!request.url.endsWith("/passkey/verify-authentication")) return answered(input, init);
+      verify = request;
+      return new Promise((_resolve, reject) =>
+        request.signal.addEventListener("abort", () => reject(new DOMException("Aborted", "AbortError"))),
+      );
+    };
+    await open(accountUrls.passkeyOffer(TO));
+    await userEvent.click(page.getByRole("button", { name: "Sign in with a passkey" }));
+    await expect.poll(() => verify?.signal.aborted).toBe(false);
+    await userEvent.click(notNow());
+    await expect.poll(() => verify?.signal.aborted).toBe(true);
+  });
+
   test("Not now goes to the app's home when that was the admin pages, which would ask again", async () => {
     world({ passkeys: 1 });
     for (const admin of ["/admin", "/admin/users?q=a"]) {

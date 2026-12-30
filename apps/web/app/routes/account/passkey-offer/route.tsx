@@ -82,9 +82,9 @@ type ActionData = { error?: Failure };
 const requestFailed = (key: string | null | undefined): Failure =>
   key === "offline" || key === "tooManyTries" ? `messages.${key}` : "messages.failed";
 
-/** Uses the account's passkey: on to `next`, or why not. */
-async function signInWithTheirs(next: string, userId: string): Promise<ActionData> {
-  const signedIn = await signInWithPasskey(next, { userId });
+/** Uses the account's passkey: on to `next`, or why not. `signal`: the action's, which Not now aborts. */
+async function signInWithTheirs(next: string, userId: string, signal: AbortSignal): Promise<ActionData> {
+  const signedIn = await signInWithPasskey(next, { userId, signal });
   if (signedIn.ok) throw redirect(signedIn.redirectTo);
   if (signedIn.cancelled || signedIn.error === "passkeyCancelled")
     return { error: "passkeyOffer.askCancelled" };
@@ -119,7 +119,9 @@ export async function clientAction({ request }: Route.ClientActionArgs): Promise
   if (session === "another") throw redirect(request.url);
   if (session === "nobody") throw redirect(next);
   if (session === "unknown") return { error: "messages.offline" };
-  return formString(form, "intent") === "use" ? signInWithTheirs(next, userId) : setUpPasskey(next);
+  return formString(form, "intent") === "use"
+    ? signInWithTheirs(next, userId, request.signal)
+    : setUpPasskey(next);
 }
 
 /** Each state's words and what its button does. */

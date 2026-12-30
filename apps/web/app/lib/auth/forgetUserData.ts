@@ -79,9 +79,9 @@ export const forgetUserData = ({
   if (import.meta.env.BUILD_TARGET === "native")
     files = Promise.all([
       files,
-      // A passkey sign-in still out in the phone's browser: its way back signs nobody in.
-      import("../native/passkeyHandback")
-        .then(({ takeStarted }) => void takeStarted())
+      // A passkey sign-in still out in the phone's browser, or on its way back: it signs nobody in.
+      import("../native/passkeySignIn")
+        .then(({ dropPasskeySignIn }) => dropPasskeySignIn())
         .catch((e: unknown) => console.error("Forgetting a passkey sign-in failed", e)),
       import("../native/platform")
         .then(({ forgetSharedFiles }) => forgetSharedFiles())

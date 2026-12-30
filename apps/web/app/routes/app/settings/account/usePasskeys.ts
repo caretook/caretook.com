@@ -53,7 +53,7 @@ export function usePasskeys() {
     if (!answer) return;
     // Rows that may be gone aren't left to act on.
     setRows(answer.error ? null : rowsOf(answer.data));
-    if (answer.error) setError(requestFailure(answer.error) ?? authMessages.failed);
+    setError(answer.error ? (requestFailure(answer.error) ?? authMessages.failed) : undefined);
   }, []);
 
   useEffect(() => {

@@ -6,6 +6,7 @@
 // the app is opened by the return link (./useAppLinks.ts).
 
 import { authClient } from "../auth/auth-client";
+import { unreached } from "../auth/authMessages";
 import { forUser } from "../auth/forUser";
 import { sessionChanged } from "../auth/sessionEpoch";
 import {
@@ -36,8 +37,14 @@ const loadSession = () =>
 /** Is this the app on a phone, whose origin can't use passkeys itself? */
 export const onPhone = () => nativePlatform() !== "web";
 
-/** Forget a handback still out: its way back then signs nobody in. */
-export const dropPasskeySignIn = () => void takeStarted();
+/** The redeem on its way, if one is. */
+let redeeming: AbortController | undefined;
+
+/** Forget a handback still out, and end one being redeemed: neither signs anybody in after this. */
+export const dropPasskeySignIn = () => {
+  redeeming?.abort();
+  takeStarted();
+};
 
 /** Can this phone sign in with a passkey in the app? An iPhone only with Apple's window (iOS 17.4 or later). */
 export async function passkeySignInAvailable(): Promise<boolean> {
@@ -95,12 +102,19 @@ export async function finishPasskeySignIn(url: URL, apiOrigin: string): Promise<
   if (!code) return { ok: false, refused: false };
   const started = takeStarted();
   if (!started) return { ok: false, refused: true };
-  const { error } = await authClient.$fetch("/native-handback/redeem", {
-    method: "POST",
-    body: { code, verifier: started.verifier },
-    // Refused unless both this app's session and the browser's are theirs: the app keeps the one it has.
-    ...(started.userId && forUser(started.userId)),
-  });
+  const mine = (redeeming = new AbortController());
+  const { error } = await authClient
+    .$fetch("/native-handback/redeem", {
+      method: "POST",
+      // Ended before its answer is read, it leaves the app's token as it is.
+      signal: mine.signal,
+      body: { code, verifier: started.verifier },
+      // Refused unless both this app's session and the browser's are theirs: the app keeps the one it has.
+      ...(started.userId && forUser(started.userId)),
+    })
+    .catch((thrown: unknown) => (mine.signal.aborted ? { error: null } : unreached(thrown)));
+  // Dropped: the person went on, so there's nothing to say either.
+  if (mine.signal.aborted) return { ok: false, refused: false };
   if (error) return { ok: false, refused: true };
   sessionChanged();
   return { ok: true, redirectTo: started.redirectTo };
