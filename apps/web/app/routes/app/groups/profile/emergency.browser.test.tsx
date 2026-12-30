@@ -294,16 +294,15 @@ describe("the owner's sheet", () => {
     await expect.element(getByCss("[role=dialog]")).not.toBeInTheDocument();
   });
 
-  test("a new name typed in the add box stays when focus leaves it, and closing asks", async () => {
+  test("closing over a new name typed in the add box asks, and Keep editing keeps it", async () => {
     await openProfile({ url: sheetUrl("emergency") });
     await expect.poll(draft).toEqual(NAMES);
     await userEvent.click(addButton());
     await userEvent.fill(box(), "Ivo Marsh");
-    // As a swipe's first pull does, to put the keyboard away.
-    (getByCss("[role=dialog]").element() as HTMLElement).focus();
-    await userEvent.click(page.getByRole("button", { name: "Close", exact: true }));
+    await userEvent.click(getByCss("[data-sheet-title] button"));
     await userEvent.click(page.getByRole("button", { name: "Keep editing" }));
     await expect.element(box()).toHaveValue("Ivo Marsh");
+    await expect.element(box()).toHaveFocus();
   });
 
   test("a primary contact off the list shows as the checked choice, and None clears it", async () => {

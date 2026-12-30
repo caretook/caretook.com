@@ -78,6 +78,8 @@ const SHEET = () => document.querySelector<HTMLElement>('[data-sheet="panel"]');
 const PLACE = () => document.querySelector<HTMLElement>("[data-people-search]");
 const SEARCH = () => document.querySelector<HTMLInputElement>("[data-people-search] input");
 const LIST = () => document.querySelector<HTMLElement>('[role="listbox"]');
+/** By its place: while a list is open, all outside it is hidden from roles. */
+const CLOSE = () => document.querySelector<HTMLElement>("[data-sheet-title] button");
 const DIALOG = () => SHEET()?.querySelector<HTMLDialogElement>("dialog[open]") ?? null;
 const TOAST = () => document.querySelector<HTMLElement>("[data-person-removed]");
 /** The rows, each as its name and what's under it. */
@@ -158,22 +160,19 @@ test("closing it over a new role's half typed name asks, and Keep editing keeps 
   await expect.element(name).toHaveValue("Brings lun");
 });
 
-test("a new name typed in Fill it stays when focus leaves it, and closing asks", async () => {
+test("closing over a new name typed in Fill it asks, and Keep editing puts the cursor back in it; a tap elsewhere closes the box", async () => {
   await openOn(needsModule, [entryNeed(VISIT.id, "driver")]);
   await userEvent.click(page.getByRole("tab", { name: sheet.needs.title }));
   await userEvent.click(await found(() => document.querySelector<HTMLElement>("[data-fill-need]")));
   const box = page.getByRole("combobox");
   await userEvent.fill(box, "Ivo Marsh");
-  // As a swipe's first pull does, to put the keyboard away.
-  SHEET()?.querySelector<HTMLElement>("[role=dialog]")?.focus();
-  await userEvent.click(page.getByRole("button", { name: "Close", exact: true }));
+  await userEvent.click(await found(CLOSE));
   await found(DIALOG);
   await userEvent.click(page.getByRole("button", { name: "Keep editing" }));
   await expect.element(box).toHaveValue("Ivo Marsh");
-  // Its way out with no Escape key.
-  await userEvent.click(await found(() => document.querySelector<HTMLElement>("[data-assign-cancel]")));
+  await expect.element(box).toHaveFocus();
+  SHEET()?.querySelector<HTMLElement>("[role=tab]")?.focus();
   await expect.element(box).not.toBeInTheDocument();
-  await focusedOn(() => document.querySelector("[data-fill-need]"));
 });
 
 test("a new role added to someone's step but not saved yet asks too; with it unpicked, closing asks nothing", async () => {

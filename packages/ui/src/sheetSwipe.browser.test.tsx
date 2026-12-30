@@ -334,9 +334,10 @@ describe("a full sheet on a phone", () => {
   });
 
   test.each([
-    ["over the page", false],
-    ["in a web view it shrinks", true],
-  ])("with the keyboard up %s, the first pull only puts it away", async (_, shrinks) => {
+    ["over the page, the first pull only puts it away", false, false],
+    ["in a web view it shrinks, the first pull only puts it away", true, false],
+    ["on a box that would drop its words, the first pull asks", false, true],
+  ])("with the keyboard up %s", async (_, shrinks, drops) => {
     const media = window.matchMedia.bind(window);
     const coarse = vi
       .spyOn(window, "matchMedia")
@@ -351,10 +352,11 @@ describe("a full sheet on a phone", () => {
       viewport.dispatchEvent(new Event("resize"));
     };
     try {
-      await open();
+      await open({ children: drops && <span hidden data-sheet-unsaved="" data-blur-drops="" /> });
       await userEvent.click(field());
       resize(500);
       await swipe(BODY, FAR);
+      if (drops) return void (await expect.poll(asked).toBe(true));
       await stays();
       await expect.element(field()).not.toHaveFocus();
       resize(HEIGHT);

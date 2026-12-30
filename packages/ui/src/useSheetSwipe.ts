@@ -137,7 +137,8 @@ export function useSheetSwipe({
         x: touch.clientX,
         y: touch.clientY,
         pulling: false,
-        keyboard: latest.current.keyboard,
+        // Not where that would drop words (an open add box): the pull goes on to the question.
+        keyboard: latest.current.keyboard && !panel.querySelector("[data-blur-drops]"),
         down: 0,
         trail: [{ at: e.timeStamp, y: touch.clientY }],
       };

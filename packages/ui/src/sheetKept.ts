@@ -5,6 +5,12 @@ import { useCallback, useEffect, useRef } from "react";
 // be able to close again.
 const listeners = new Set<() => void>();
 
+/** Hear of the next "Keep editing"s; returns the way to stop. */
+export function onSheetKept(listener: () => void) {
+  listeners.add(listener);
+  return () => void listeners.delete(listener);
+}
+
 /** The person chose "Keep editing". */
 export const sheetKept = () => {
   for (const listener of listeners) listener();
@@ -21,8 +27,7 @@ export function useCloseLatch(): () => boolean {
     const reopen = () => {
       closed.current = false;
     };
-    listeners.add(reopen);
-    return () => void listeners.delete(reopen);
+    return onSheetKept(reopen);
   }, []);
   return useCallback(() => {
     if (closed.current) return false;
