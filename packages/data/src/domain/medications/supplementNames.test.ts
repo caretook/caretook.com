@@ -33,6 +33,6 @@ describe("ingredientName", () => {
 it("shows a name with a capital first, the rest and a chemist's prefix as stored", () => {
   expect(shownIngredientName("north American coral snake")).toBe("North American coral snake");
   expect(shownIngredientName("ácido fólico")).toBe("Ácido fólico");
-  for (const own of ["DHA", "dl-alpha tocopherol", "n-acetyl cysteine", "pH", ""])
+  for (const own of ["DHA", "dl-alpha tocopherol", "n-acetyl cysteine", "pH", "", "ßeta", "\ufb02uoxetine"])
     expect(shownIngredientName(own), own).toBe(own);
 });

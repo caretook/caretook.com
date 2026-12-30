@@ -9,8 +9,10 @@ import { createGroup, createWorld, newYDoc, ok, typeParagraph } from "../../test
 import { PHRASE_CASES, PHRASE_TITLES } from "../../test/searchPhrases";
 import { getDb } from "../db";
 import { entrySearchDocument, noteDocumentSchema, timelineEntrySchema } from "../db/schema";
+import { shownIngredientName } from "../domain/medications/ingredientCase";
 import { TS_STOP_WORDS } from "../domain/search/searchStopWords";
 import { isError } from "../errors";
+import { shownNameSql } from "./searchService";
 import {
   entryProviderService,
   medicationService,
@@ -151,6 +153,15 @@ describe("searchService: what matches", () => {
       "Magnesium oxide l-theanine pH blend magnesium at bedtime",
     );
     expect((await search(caretaker.ctx, "zanthoxyl")).medications[0]?.title).toBe("Zanthoxyl 325 mg");
+  });
+
+  it("shows an ingredient's name in SQL exactly as shownIngredientName does", async () => {
+    const names = ["zinc", "Zinc", "magnesium  oxide", "ñame", "ácido fólico", "dl-alpha tocopherol"];
+    names.push("l-theanine", "pH blend", "DHA", "5-HTP", "ßeta", "\ufb02uoxetine", "\u01c6em", "");
+    const { rows } = await getDb().execute<{ shown: string }>(sql`
+      SELECT ${shownNameSql(sql`n.name`)} AS shown
+      FROM jsonb_array_elements_text(${JSON.stringify(names)}::jsonb) WITH ORDINALITY AS n(name, i) ORDER BY n.i`);
+    expect(rows.map((row) => row.shown)).toEqual(names.map(shownIngredientName));
   });
 
   it("finds entries by every searchable field", async () => {
