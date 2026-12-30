@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { LAB_TESTS } from "./labTestList";
 import {
   isListedLabName,
   labTestOf,
@@ -102,4 +103,14 @@ describe("the tests a typed text finds", () => {
     expect(searchLabTests("olesterol")).toEqual([]);
     expect(searchLabTests("  ")).toEqual([]);
   });
+});
+
+it("holds every name of a blood test that urine's shares, but those that say blood's", () => {
+  const shared = LAB_TESTS.filter((test) => urineLabName(test.name) && !test.bare);
+  const left = shared.flatMap(({ name, es, others }) =>
+    [name, ...(es ? [es] : []), ...others].filter((one) => !urineLabName(one)),
+  );
+  expect(
+    left.filter((one) => !/serum|plasma|s[eé]ric|suero|fasting|ayunas|blood|sangre|fbs/i.test(one)),
+  ).toEqual([]);
 });

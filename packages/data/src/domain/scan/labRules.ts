@@ -5121,13 +5121,10 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
   const whose = specimensOf(
     rows,
     every.map(({ at, last, reading: { values } }) => ({ at, last: last ?? at, values })),
-    {
-      explains,
-      isDates: (text) => {
-        const line = foldLine(text);
-        const rest = line.replace(DATES, "");
-        return rest !== line && !/[\p{L}\p{N}]/u.test(rest);
-      },
+    (text) => {
+      const line = foldLine(text);
+      const rest = line.replace(DATES, "");
+      return rest !== line && !/[\p{L}\p{N}]/u.test(rest);
     },
   );
   return every.map(({ at: _, last: __, table: ___, shown: ____, dated: _____, ...row }, i) => ({

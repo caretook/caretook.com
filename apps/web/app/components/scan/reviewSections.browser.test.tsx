@@ -706,3 +706,18 @@ test("one left out with its name in doubt asks that too before it is ticked", as
   await expect.poll(() => document.querySelector("[data-scan-ask='0-name']")).not.toBeNull();
   expect(ticks()).not.toContain("ticked");
 });
+
+test("Done on a name in doubt before it is said whose it is leaves the listed name to be offered", async () => {
+  const doubted = either("Creatnine");
+  await openLabs(
+    [{ ...doubted, reading: { ...doubted.reading, unsure: ["name"] }, doubt: "unsure", byField: true }],
+    [],
+  );
+  await press("[data-scan-line='0'] button");
+  await press("[data-scan-done]");
+  await press(`${over} [data-scan-answer=urine]`);
+  await expect
+    .poll(() => document.querySelector("[data-scan-ask='0-name']")?.textContent)
+    .toContain("Creatinine, Urine");
+  expect(ticks()).not.toContain("ticked");
+});

@@ -159,7 +159,7 @@ export const isLabUnit = (text: string): boolean => {
 };
 
 /** A result in a dipstick's words, where blood's test gives a number. */
-const DIPSTICK = /^(?:neg|trace|traza|small|moderate|large|\d ?\+|\++$)/i;
+export const DIPSTICK = /^(?:neg|trace|traza|small|moderate|large|\d ?\+|\++$)/i;
 
 /**
  * Whose a row is that prints a name both blood's and urine's have, by what the row itself prints. Urine's: a count a
@@ -173,8 +173,7 @@ export const plainSpecimen = (
   { unit = "", low, result = "" }: { unit?: string; low?: string; result?: string },
 ): "urine" | "blood" | undefined => {
   const urine = index().urine.get(foldLabName(printed))?.test;
-  // A name blood has no test of ("Blood") may be a stool's.
-  if (!urine || !labTestOf(printed)) return undefined;
+  if (!urine) return undefined;
   const words = urine.unit === "words";
   const urines = /^\/[hl]pf$/.test(foldUnit(unit)) || (words && DIPSTICK.test(result.trim()));
   const bloods =

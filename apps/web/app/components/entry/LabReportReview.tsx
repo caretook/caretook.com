@@ -7,7 +7,7 @@ import type { PagesRead, ScanPicture } from "~/lib/scan/scanFound";
 import type { LabQuestionWords } from "~/lib/timeline/labQuestions";
 import type { LabSavePlan } from "~/lib/timeline/labScan";
 
-import { askedSpecimen, labDaySaid } from "@caretook/data/domain";
+import { nearLabName, askedSpecimen, labDaySaid } from "@caretook/data/domain";
 import { common, entrySections, scan, vitalText } from "@caretook/data/i18n";
 import { LAB_FLAGS } from "@caretook/data/schema";
 import { useState } from "react";
@@ -139,6 +139,8 @@ export function LabReportReview({
     holds: (key, values) =>
       isTwoWays(key, values, marks) ||
       (key === "specimen" && asksSpecimen(values)) ||
+      // The listed name it can only be is offered once it is known whose: a look before leaves the name in doubt.
+      (key === "name" && asksSpecimen(values) && !!nearLabName(values.name ?? "")) ||
       (key === "day" && (!!dayReadings(values.dayAsked) || (!values.day && isNew && !results.length))),
     edited: (values, key) => labEdited(values, key, marks),
     follows: (values, key) => (key === "specimen" ? specimenNamed(values) : values),

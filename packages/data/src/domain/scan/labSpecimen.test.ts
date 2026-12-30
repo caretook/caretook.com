@@ -39,7 +39,7 @@ describe("whose a page's results are", () => {
     ]);
   });
 
-  it("asks nothing of a page that is plainly all one kind", () => {
+  it("asks nothing of a page of blood's, and a urinalysis once a group for what its rows don't tell", () => {
     expect(read(["Metabolic Panel", HEAD, "Glucose | 92 | mg/dL | 70 - 99", ...EITHERS])).toEqual([
       ...["Glucose", "Creatinine", "Sodium"],
     ]);
@@ -48,7 +48,7 @@ describe("whose a page's results are", () => {
       ...["Color | Yellow", "Specific Gravity | 1.015", "Protein | 12 | mg/dL", "Glucose | Negative"],
       ...["Microscopic Examination", "WBC | 2 | /hpf | 0 - 5"],
     ];
-    expect(read(urine)).toEqual(["Color", "Specific Gravity", "Protein*", "Glucose*", "WBC*"]);
+    expect(read(urine)).toEqual(["Color", "Specific Gravity", "Protein?U", "Glucose*", "WBC*"]);
   });
 
   it("takes no heading for proof that a page is all urine's, nor another row's printed word", () => {
@@ -82,6 +82,10 @@ describe("whose a page's results are", () => {
     ["CREATININE | Final 12/13/2026", "a status with a date"],
     ["CREATININE | 12/13/2026", "a date beside it"],
     ["*** 12/13/2026 ***", "a starred date"],
+    ["CREATININE | Approved", "a status nobody listed"],
+    ["12/13/2026 Final", "a date with a status"],
+    ["---------", "a divider"],
+    ["Note: serum below", "a remark"],
     ["*** Basic Renal Function Panel ***", "a starred heading of four words"],
     ["*** Zorb Quarterly Renal Function Panel ***", "a longer starred one"],
     ["Metabolic Panel", "a plain one"],
@@ -192,12 +196,22 @@ describe("whose a page's results are", () => {
     );
   });
 
-  it("knows an earlier result's date in Spanish under its row", () => {
-    const page = [
-      ...["Urine Chemistry", "Test | Result | Units | Previous Result", "Creatinine | 88 | mg/dL | 80"],
-      ...["14 de octubre de 2026", "Sodium | 100 | mmol/L | 90"],
-    ];
-    expect(groups(page)).toBe(1);
+  it("knows an earlier result's date in Spanish under its value", () => {
+    const row = (y: number, ...cells: [number, string][]) => cells.map(([x, text]) => at(x, y, text));
+    const rows = readLabReport({
+      lines: level([
+        ...row(1, [40, "Urine Chemistry"]),
+        ...row(2, [40, "Test"], [300, "Result"], [420, "Units"], [540, "Previous Result"]),
+        ...row(3, [40, "Creatinine"], [300, "88"], [420, "mg/dL"], [540, "80"]),
+        ...row(4, [540, "14 de octubre de 2026"]),
+        ...row(5, [40, "Sodium"], [300, "100"], [420, "mmol/L"], [540, "90"]),
+      ]),
+      barcodes: [],
+    }).map(({ reading: { values } }) => values);
+    expect(rows).toContainEqual(
+      expect.objectContaining({ name: "Creatinine", result: "80", day: "2026-10-14" }),
+    );
+    expect(new Set(rows.map(({ specimenAsked }) => askedSpecimen(specimenAsked)?.group)).size).toBe(1);
   });
 
   it("leaves a name that says blood as it is, beside a urinalysis's rows", () => {
@@ -206,15 +220,36 @@ describe("whose a page's results are", () => {
     ).toEqual([...["Specific Gravity", "Azúcar en la Sangre", "FBS"]]);
   });
 
-  it("asks nothing of a urinalysis with a row for blood in it", () => {
+  it("asks nothing of a dipstick's words, nor of a row named blood, which no blood test is", () => {
     expect(
-      read(["Urinalysis", HEAD, "Specific Gravity | 1.015", "Blood | Negative", "Ketones | Negative"]),
-    ).toEqual([...["Specific Gravity", "Blood*", "Ketones"]]);
+      read([
+        "Urinalysis",
+        HEAD,
+        "Specific Gravity | 1.015",
+        "Blood | Negative",
+        "Glucose | Negative",
+        "Ketones | Negative",
+      ]),
+    ).toEqual([...["Specific Gravity", "Blood", "Glucose*", "Ketones"]]);
+  });
+
+  it("asks of a name with a word more than the test's", () => {
+    const page = [
+      ...["Urinalysis", HEAD, "Glucose Level | 12 | mg/dL"],
+      ...["CMP", HEAD, "Glucose Level | 92 | mg/dL | 70 - 99"],
+    ];
+    expect(read(page)).toEqual([expect.stringMatching(/^Glucose Level\?/), "Glucose Level"]);
+  });
+
+  it("parts two tables with no line between them, by a test again or a row of the other kind", () => {
+    const urine = ["Urinalysis", HEAD, "Specific Gravity | 1.015", "Glucose | 12 | mg/dL"];
+    expect(groups([...urine, "Glucose | 92 | mg/dL", "Sodium | 139 | mmol/L"])).toBe(2);
+    expect(groups([...urine, "ALT | 22 | U/L", "Sodium | 139 | mmol/L"])).toBe(2);
   });
 
   it("weighs each page by itself", () => {
     expect(read(URINALYSIS, ["Metabolic Panel", HEAD, ...EITHERS])).toEqual([
-      ...["Specific Gravity", "Glucose*", "Creatinine", "Sodium"],
+      ...["Specific Gravity", "Glucose?U", "Creatinine", "Sodium"],
     ]);
   });
 });

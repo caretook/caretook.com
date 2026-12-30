@@ -15,7 +15,7 @@ export type LabTest = {
   unit: string | null;
   /** Other units US labs give it in. */
   units?: readonly string[];
-  /** On a urine test: each name a urine panel prints for it that is blood's too or says too little. Never one that says blood's. */
+  /** On a urine test: each name a urine panel prints for it that is a blood test's too. Never one that says blood's. */
   bare?: readonly string[];
   /** The same, in Spanish. */
   bareEs?: readonly string[];
@@ -547,7 +547,7 @@ export const LAB_TESTS: readonly LabTest[] = [
     name: "Microalbumin, Urine",
     others: ["Urine Albumin", "Albumin, Urine", "Urine Microalbumin"],
     unit: "ug/mL",
-    bare: ["Albumin", "Alb", "Microalbumin"],
+    bare: ["Albumin", "Alb"],
     bareEs: ["Albúmina"],
   },
   {
@@ -913,15 +913,15 @@ export const LAB_TESTS: readonly LabTest[] = [
     others: ["Urine Protein"],
     unit: "words",
     units: ["mg/dL"],
-    bare: ["Protein"],
-    bareEs: ["Proteína", "Proteínas"],
+    bare: ["Protein", "Protein, Total", "Total Protein"],
+    bareEs: ["Proteína", "Proteínas", "Proteína Total", "Proteínas Totales"],
   },
   {
     name: "Glucose, Urine",
     es: "Glucosa en Orina",
     others: ["Urine Glucose"],
     unit: "words",
-    bare: ["Glucose"],
+    bare: ["Glucose", "Glucose Level", "Glucose, Random", "Random Glucose"],
     bareEs: ["Glucosa"],
   },
   { name: "Ketones", es: "Cetonas", others: ["Ketones, Urine", "Urine Ketones", "Ketone"], unit: "words" },
@@ -930,8 +930,6 @@ export const LAB_TESTS: readonly LabTest[] = [
     es: "Sangre en Orina",
     others: ["Urine Blood", "Blood, UA"],
     unit: "words",
-    bare: ["Occult Blood", "Blood"],
-    bareEs: ["Sangre"],
   },
   {
     name: "Leukocyte Esterase",
