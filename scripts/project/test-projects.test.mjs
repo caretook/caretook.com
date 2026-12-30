@@ -10,6 +10,7 @@ import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { configDefaults } from "vitest/config";
 import { ciEnv } from "../ci/env.mjs";
+import { SLOW_TOOLING } from "../ci/tooling-diff.mjs";
 import { TOOLING_PROJECTS, misplaced } from "./test-projects.mjs";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
@@ -19,6 +20,8 @@ const listed = () => {
   const projects = TOOLING_PROJECTS.flatMap((p) => ["--project", p]);
   const out = execFileSync("pnpm", ["exec", "vitest", "list", "--filesOnly", "--json", ...projects], {
     cwd: ROOT,
+    // Which project holds a test, whatever this CI run leaves out (scripts/ci/tooling-diff.mjs).
+    env: { ...process.env, CARETOOK_CI_SKIP_TOOLING: "" },
     encoding: "utf8",
     maxBuffer: 16 * 1024 * 1024,
   });
@@ -60,7 +63,8 @@ describe("misplaced", () => {
 });
 
 describe("the real tooling projects", () => {
-  it("hold every test under scripts/ once", () => {
+  it("hold every test under scripts/ once, in a run that leaves slow ones out too", () => {
+    vi.stubEnv("CARETOOK_CI_SKIP_TOOLING", SLOW_TOOLING.map((t) => t.file).join(","));
     const tracked = execFileSync("git", ["ls-files", "scripts/*.test.mjs"], { cwd: ROOT, encoding: "utf8" })
       .split("\n")
       .filter((f) => f && !f.startsWith("scripts/browser-checks/"));
