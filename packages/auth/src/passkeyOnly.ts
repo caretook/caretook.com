@@ -3,6 +3,7 @@ import type { HookContext } from "./twoFactorGate";
 
 import { waysIn } from "@caretook/data/domain";
 import { wrongPassword } from "./disabled";
+import { recordSignIn } from "./lastSignIn";
 import { signInFacts } from "./signInFacts";
 import { endNewSession } from "./twoFactorGate";
 
@@ -14,6 +15,9 @@ import { endNewSession } from "./twoFactorGate";
 // Each way in is refused where it starts, with the answer anyone else gets
 // (B-67): the password and the code in auth.ts's `refuseSignIn`, the emailed
 // link in emails.ts. What had begun before the rule applied is refused here.
+
+/** A confirmed address's way in, which `passkeyOnlyGate` weighs and records. */
+export const VERIFY_EMAIL_PATH = "/verify-email";
 
 type SessionHookContext = {
   path?: string;
@@ -45,18 +49,20 @@ export const refuseWithoutPasskey = (
 ) => {
   if (!facts || waysIn(facts).emailed || passkey) return;
   if (ctx?.context?.session?.session.userId === session.userId) return;
-  if (ctx?.path === "/verify-email") return;
+  if (ctx?.path === VERIFY_EMAIL_PATH) return;
   throw ctx?.path === "/magic-link/verify" ? expiredLink(ctx) : wrongPassword();
 };
 
 /**
  * After `/verify-email` confirmed an address and signed its account in: where
  * only a passkey signs in, the session goes again and the answer stays, so the
- * page says the address is confirmed and to sign in.
+ * page says the address is confirmed and to sign in. A session that stays is
+ * the account's last sign-in.
  */
 export const passkeyOnlyGate = async (ctx: HookContext) => {
-  const created = ctx.path === "/verify-email" ? ctx.context.newSession : null;
+  const created = ctx.path === VERIFY_EMAIL_PATH ? ctx.context.newSession : null;
   if (!created || created.session.id === ctx.context.session?.session.id) return;
   const facts = await signInFacts({ id: created.user.id });
-  if (facts && !waysIn(facts).emailed) await endNewSession(ctx, created.session.token);
+  if (facts && !waysIn(facts).emailed) return endNewSession(ctx, created.session.token);
+  await recordSignIn(created.user.id, created.session.createdAt);
 };
