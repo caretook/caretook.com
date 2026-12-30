@@ -40,6 +40,12 @@ test.each([
   ["Weight 172 and three quarters", "172 and three quarters", "172.75", "172"],
   ["Weight 172 & 1/2", "172 & 1/2", "172.5", "172"],
   ["Weight 172 1/2 no shoes", "172 1/2", "172.5", "172"],
+  ["Weight 172 1/2 before meds", "172 1/2", "172.5", "172"],
+  ["Weight 172 1/2 after morning pills", "172 1/2", "172.5", "172"],
+  ["Weight 172 and a half after 8 hours of fasting", "172 and a half", "172.5", "172"],
+  // An eighth may be a day, so No keeps it.
+  ["Weight 172 3/8 pounds", "172 3/8", "172.375", "172, 3/8"],
+  ["Weight 172 1/2 her lunch", "172 1/2", "172.5", "172, 1/2"],
   // What the half is of may come next: No keeps it there.
   ["Weight 172 and a half scone", "172 and a half", "172.5", "172, a half"],
   ["Slept 7 and a half hours", "7 and a half", "7.5", "7"],
@@ -83,6 +89,9 @@ test.each([
   "Weight 72 and a half blood pressure pill",
   "Weight 72 and 1/2 her tablet",
   "Weight 72, a half scone",
+  "Weight 72 and half her 500 mg tablet",
+  "Weight 72 and 1/2 her 500 mg tablet",
+  "Weight 172 and half a banana",
   "Weight 72 and a quarter past 8",
   "Pulse 72 1/2 hour after her walk",
   // Whole, or not typed to its end.

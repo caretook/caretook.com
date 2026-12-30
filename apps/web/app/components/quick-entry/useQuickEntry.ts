@@ -35,7 +35,6 @@ import { plainParts } from "~/lib/assistant/plainNote";
 import {
   buildCards,
   canSaveCards,
-  carryCardState,
   cardActions,
   cardsAnnouncement,
   draftCardOf,
@@ -53,6 +52,7 @@ import {
   partKey,
   placesOf,
   pruneCardState,
+  rewriteLine,
   savedText,
   staysPut,
   withDoseWarnings,
@@ -254,10 +254,12 @@ export function useQuickEntry({
   const lost = useMemo(() => (read ? readingHalves(text, read) : []), [text, read]);
   const places = useMemo(() => (lost.length ? placesOf(text, parts) : []), [lost, text, parts]);
   const halves = lost.filter((half) => {
-    const own = places.findIndex((place) => place && place.start <= half.start && half.start < place.end);
+    const placed = places.findIndex((place) => place && place.start <= half.start && half.start < place.end);
+    const own = placed < 0 ? parts.findIndex((part) => part.text.includes(half.number)) : placed;
+    const key = parts[own] && partKey(own, parts[own]);
     return cards.some(
       (card) =>
-        (own < 0 ? card.text.includes(half.number) : card.key === partKey(own, parts[own]!)) &&
+        card.key === key &&
         (!chosen.has(card.key) || card.reading.actions.some((action) => action.type === "logVital")),
     );
   });
@@ -323,17 +325,13 @@ export function useQuickEntry({
 
   /** A half's answer takes its place in the line; every other card stays as the person left it. */
   const answerHalf = (half: ReadingHalf, said: string) => {
-    const next = text.slice(0, half.start) + said + text.slice(half.end);
-    const state = carryCardState(
-      { chosen, removed, errors, symptoms: symptomChoices },
-      { text, parts },
-      { text: next, parts: read ? read(next) : [] },
-      { ...half, said },
-    );
-    setText(next);
-    setChosen(state.chosen);
-    setRemoved(state.removed);
-    setSymptomChoices(state.symptoms!);
+    if (!read) return;
+    const state = { chosen, removed, errors, symptoms: symptomChoices };
+    const next = rewriteLine({ text, parts, state }, { ...half, said }, read);
+    setText(next.text);
+    setChosen(next.chosen);
+    setRemoved(next.removed);
+    setSymptomChoices(next.symptoms);
   };
 
   const reset = () => {

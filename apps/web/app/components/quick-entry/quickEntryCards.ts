@@ -446,62 +446,116 @@ export const pruneCardState = (
   };
 };
 
-/** Where each part stands in the line, or null for one put together from words that stood apart. */
-export const placesOf = (text: string, parts: readonly QuickEntryPart[]) => {
+type Place = { start: number; end: number };
+
+/**
+ * Where each part stands in the line, from its first word to its last: one put together from words that stood
+ * apart holds what is between them. Null where its words aren't the line's.
+ */
+export const placesOf = (text: string, parts: readonly QuickEntryPart[]): (Place | null)[] => {
   let from = 0;
   return parts.map((part) => {
-    const start = text.indexOf(part.text, from);
-    if (start < 0) return null;
-    from = start + part.text.length;
-    return { start, end: from };
+    const whole = text.indexOf(part.text, from);
+    let place: Place | null = whole < 0 ? null : { start: whole, end: whole + part.text.length };
+    if (!place) {
+      let at = from;
+      for (const word of part.text.split(/[\s,;]+/).filter(Boolean)) {
+        const found = text.indexOf(word, at);
+        if (found < 0) return null;
+        at = found + word.length;
+        place = { start: place?.start ?? found, end: at };
+      }
+    }
+    if (place) from = place.end;
+    return place;
   });
 };
 
+const shared = (a: Place, b: Place) => Math.min(a.end, b.end) - Math.max(a.start, b.start);
+
 /**
- * Card state carried over a rewrite of the line from `start` up to `end` into `said`, which can join parts and so
- * move the ones after: a part is the one that stood where it stands. One taken away stays away; a choice, an answer
- * or an error stays with a part whose words are the same.
+ * The line with the words from `start` up to `end` rewritten as `said`, and its cards as the person left them. The
+ * line read again may join parts that stood apart, so the words of a card taken away go from the line with it. A
+ * card made another kind stays that kind, found by its place.
  */
-export const carryCardState = (
-  state: QuickEntryCardState,
-  before: { text: string; parts: readonly QuickEntryPart[] },
-  after: { text: string; parts: readonly QuickEntryPart[] },
-  { start, end, said }: { start: number; end: number; said: string },
-): QuickEntryCardState => {
-  const shift = said.length - (end - start);
-  const back = (at: number) => (at <= start ? at : at >= start + said.length ? at - shift : end);
-  const old = placesOf(before.text, before.parts);
-  /** Each new part's key, with the key of the old one that shares the most of its place. */
-  const pairs = placesOf(after.text, after.parts).flatMap((place, i) => {
-    let from = -1;
-    if (place) {
-      const [a, b] = [back(place.start), back(place.end)];
-      let most = 0;
-      old.forEach((was, k) => {
-        const shared = was ? Math.min(b, was.end) - Math.max(a, was.start) : 0;
-        if (shared > most) [most, from] = [shared, k];
-      });
-    } else from = before.parts.findIndex((part) => part.text === after.parts[i]!.text);
-    const part = before.parts[from];
-    if (!part) return [];
-    return [
-      {
-        now: partKey(i, after.parts[i]!),
-        was: partKey(from, part),
-        same: part.text === after.parts[i]!.text,
-      },
-    ];
+export const rewriteLine = (
+  { text, parts, state }: { text: string; parts: readonly QuickEntryPart[]; state: QuickEntryCardState },
+  { start, end, said }: Place & { said: string },
+  read: (line: string) => readonly QuickEntryPart[],
+) => {
+  const places = placesOf(text, parts);
+  const isRemoved = parts.map((part, i) => state.removed.has(partKey(i, part)));
+  const edits = [{ start, end, said }];
+  places.forEach((place, i) => {
+    if (!place || !isRemoved[i]) return;
+    if (place.start < end && place.end > start) {
+      // "a half, metformin at 8": what stands after the half's own comma was taken away with it.
+      if (place.end > end && /^\s*[,;]/.test(text.slice(end)))
+        edits.push({ start: end, end: place.end, said: "" });
+      return;
+    }
+    if (places.some((other, k) => other && !isRemoved[k] && shared(place, other) > 0)) return;
+    // With what joined it to the rest: the word or mark before it, or after the line's first.
+    const before = text.slice(0, place.start);
+    const joined = /(?:\s*(?:[;,.\n&+]|\b(?:and|then|plus)\b))*\s*$/i.exec(before)![0].length;
+    const isFirst = joined === before.length;
+    const after = isFirst
+      ? /^(?:\s*(?:[;,.\n&+]|\b(?:and|then|plus)\b))*\s*/i.exec(text.slice(place.end))![0].length
+      : 0;
+    edits.push({ start: place.start - joined, end: place.end + after, said: "" });
   });
-  const carry = <V>(map: ReadonlyMap<string, V>) =>
-    new Map(
-      pairs.flatMap(({ now, was, same }) => (same && map.has(was) ? [[now, map.get(was)!] as const] : [])),
-    );
-  return {
-    chosen: carry(state.chosen),
-    removed: new Set(pairs.flatMap(({ now, was }) => (state.removed.has(was) ? [now] : []))),
-    errors: carry(state.errors),
-    ...(state.symptoms && { symptoms: carry(state.symptoms) }),
-  };
+  edits.sort((a, b) => a.start - b.start || a.end - b.end);
+  let next = "";
+  let at = 0;
+  let own = { start: 0, end: 0 };
+  /** Where a place in the old line stands in the new one. */
+  const moves: { from: number; by: number }[] = [];
+  for (const edit of edits) {
+    // Two cards taken away side by side share the mark between them.
+    const cut = Math.max(edit.start, at);
+    next += text.slice(at, cut);
+    if (edit.start === start && edit.said) own = { start: next.length, end: next.length + said.length };
+    next += edit.said;
+    at = Math.max(edit.end, cut);
+    moves.push({ from: at, by: next.length - at });
+  }
+  next += text.slice(at);
+  const to = (place: number) => place + (moves.filter(({ from }) => from <= place).at(-1)?.by ?? 0);
+
+  const nextParts = read(next);
+  const nextPlaces = placesOf(next, nextParts);
+  const chosen = new Map<string, number>();
+  const removed = new Set<string>();
+  const symptoms = new Map<string, SymptomChoice>();
+  nextParts.forEach((part, i) => {
+    const place = nextPlaces[i];
+    let from = -1;
+    let most = 0;
+    places.forEach((was, k) => {
+      if (!place || !was) return;
+      // The number is its own part's; the half's words said after it are no part's any more.
+      const isOwn = was.start <= start && start < was.end;
+      const now = isOwn
+        ? { start: to(was.start), end: Math.max(own.end, to(was.end)) }
+        : { start: was.start < end && was.end > start ? own.end : to(was.start), end: to(was.end) };
+      const length = shared(place, now);
+      if (length > most) [most, from] = [length, k];
+    });
+    const old = parts[from];
+    if (!old) return;
+    const [was, now] = [partKey(from, old), partKey(i, part)];
+    const isSame = old.text === part.text;
+    if (isSame && isRemoved[from]) removed.add(now);
+    const picked = state.chosen.get(was);
+    if (picked !== undefined) {
+      const kind = old.readings[picked]?.kind;
+      const index = isSame ? picked : part.readings.findIndex((reading) => reading.kind === kind);
+      if (index >= 0) chosen.set(now, index);
+    }
+    const answer = isSame && state.symptoms?.get(was);
+    if (answer) symptoms.set(now, answer);
+  });
+  return { text: next, chosen, removed, symptoms };
 };
 
 /**

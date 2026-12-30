@@ -14,7 +14,8 @@ export type JoinedAmount = { from: number; to: number; w: string };
 
 type Run = { value: number; length: number };
 
-const GLYPHS: Partial<Record<string, number>> = {
+/** A fraction written as one sign, with what it is. */
+export const GLYPHS: Partial<Record<string, number>> = {
   "½": 1 / 2,
   "¼": 1 / 4,
   "¾": 3 / 4,

@@ -74,6 +74,6 @@ test("a card taken away takes its question with it, and stays away over another'
   await remove("gave metformin");
   await expect.poll(kinds).not.toContain("dose");
   await userEvent.click(chip(words.yes, "72.5"));
-  await expect.poll(value).toBe("Weight 72.5; gave metformin");
+  await expect.poll(value).toBe("Weight 72.5");
   await expect.poll(kinds).toEqual(["vital"]);
 });
