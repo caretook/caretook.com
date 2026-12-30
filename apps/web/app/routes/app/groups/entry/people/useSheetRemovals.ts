@@ -89,7 +89,7 @@ export function useSheetRemovals({
       ...(undo && {
         undo: () => {
           if (leaving.current === left) leaving.current = null;
-          void undo().then((res) => {
+          void holdSheets(undo()).then((res) => {
             report(res);
             if (!res.ok && !region.current) onUndoRefused?.(res.error);
           });

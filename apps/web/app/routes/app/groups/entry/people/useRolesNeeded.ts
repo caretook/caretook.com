@@ -149,7 +149,7 @@ export function useRolesNeeded(
           ? sayRole(t, on ? "need.everyMarked" : "need.everyUnmarked", roleName)
           : sayRole(t, "need.everyUnmarkedHolder", roleName, { name: ended }),
       undo: () =>
-        void undoEveryVisit(db, res.change).then((undone) => {
+        void holdSheets(undoEveryVisit(db, res.change)).then((undone) => {
           if (undone.ok) return;
           if (region.current) report(undone);
           else onUndoRefused?.(undone.error);

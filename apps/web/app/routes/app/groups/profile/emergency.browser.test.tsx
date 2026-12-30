@@ -285,6 +285,10 @@ describe("the owner's sheet", () => {
     await userEvent.click(close);
     await userEvent.click(page.getByRole("button", { name: "Keep editing" }));
     await expect.element(number).toHaveValue("(555) 010-7003");
+    // The form's own Cancel leaves the route: kept, the sheet can still be closed.
+    await userEvent.click(page.getByRole("button", { name: "Cancel", exact: true }).last());
+    await userEvent.click(page.getByRole("button", { name: "Keep editing" }));
+    await expect.element(number).toHaveValue("(555) 010-7003");
     await userEvent.click(fields.getByRole("button", { name: "Remove phone 1" }));
     await userEvent.click(close);
     await expect.element(getByCss("[role=dialog]")).not.toBeInTheDocument();

@@ -74,40 +74,40 @@ export function MemberPhoneAdd({
   });
 
   return (
-    // Around the aside, whose own drafts the sheet doesn't count.
-    <div role="presentation" data-sheet-unsaved={typed ? "" : undefined} onInput={look} onClick={look}>
-      <div
-        ref={fields}
-        role="group"
-        aria-label={t("emergency.addPhoneFor", { name: member.name })}
-        className="mt-3 space-y-2"
-        data-without-phone={member.userId}
-        data-sheet-aside=""
-      >
-        <p className="font-medium">{t("emergency.addPhoneFor", { name: member.name })}</p>
-        {/* Enter is this editor's own (below): the label box mustn't submit the sheet's form. */}
+    <div
+      ref={fields}
+      role="group"
+      aria-label={t("emergency.addPhoneFor", { name: member.name })}
+      className="mt-3 space-y-2"
+      data-without-phone={member.userId}
+      data-sheet-aside=""
+      data-sheet-unsaved={typed ? "" : undefined}
+    >
+      <p className="font-medium">{t("emergency.addPhoneFor", { name: member.name })}</p>
+      {/* Enter is this editor's own (below): the label box mustn't submit the sheet's form. */}
+      <div role="presentation" onInput={look} onClick={look}>
         <PhoneFields
           initial={undefined}
           issues={result && !result.ok ? result.issues : []}
           enterSubmits={false}
         />
-        <p className="text-muted text-sm">{t("emergency.phoneHelp", { name: member.name })}</p>
-        {result && !result.ok && <Message tone="error">{result.error}</Message>}
-        <div className="flex gap-2">
-          <Button
-            size="sm"
-            busy={busy}
-            busyLabel={actions("actions.saving")}
-            disabled={!online}
-            onClick={save}
-            data-save-phone=""
-          >
-            {t("emergency.savePhone")}
-          </Button>
-          <Button size="sm" variant="ghost" disabled={busy} onClick={onCancel}>
-            {actions("kit.cancel")}
-          </Button>
-        </div>
+      </div>
+      <p className="text-muted text-sm">{t("emergency.phoneHelp", { name: member.name })}</p>
+      {result && !result.ok && <Message tone="error">{result.error}</Message>}
+      <div className="flex gap-2">
+        <Button
+          size="sm"
+          busy={busy}
+          busyLabel={actions("actions.saving")}
+          disabled={!online}
+          onClick={save}
+          data-save-phone=""
+        >
+          {t("emergency.savePhone")}
+        </Button>
+        <Button size="sm" variant="ghost" disabled={busy} onClick={onCancel}>
+          {actions("kit.cancel")}
+        </Button>
       </div>
     </div>
   );

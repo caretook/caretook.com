@@ -118,7 +118,7 @@ export function EntryPeople({ entry }: { entry: EntryOfPeople }) {
     if (!res.ok) return;
     toast({
       message: t("remove.removed", { name: namesOf(people) }),
-      ...(undoable && { undo: () => void restoreMember(db, entry.id, theirs).then(report) }),
+      ...(undoable && { undo: () => void holdSheets(restoreMember(db, entry.id, theirs)).then(report) }),
       data: { "data-person-removed": "" },
     });
   };

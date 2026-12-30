@@ -76,6 +76,9 @@ export function ProviderSearch({
     },
   ];
 
+  // A name that finds nobody is a contact being written; any other text is a search.
+  const drafting = canAdd && !ours.length && fromGroups.every(({ options }) => !options.length);
+
   const select = (choice: string) => {
     setText("");
     if (choice === NEW) return picks.create(typed);
@@ -87,6 +90,7 @@ export function ProviderSearch({
 
   return (
     <>
+      {drafting && <span hidden data-sheet-unsaved="" />}
       <ComboBox
         label={t("sheet.providers.search")}
         placeholder={t("sheet.providers.search")}

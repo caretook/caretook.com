@@ -41,6 +41,7 @@ export function AssignBox({
   onPick,
   onClose,
   focusOnMount,
+  keepsDraft = false,
 }: {
   /** The field's accessible name. */
   label: string;
@@ -53,6 +54,8 @@ export function AssignBox({
   onPick: (pick: AssignPick, person?: AssignPerson) => void;
   onClose?: (reason: "blur" | "escape") => void;
   focusOnMount?: boolean;
+  /** In a sheet with no form to guard: closing it asks about a typed name that finds nobody (`data-sheet-unsaved`). */
+  keepsDraft?: boolean;
 }) {
   const t = useText(entryMembersText);
   const words = useWords();
@@ -76,33 +79,37 @@ export function AssignBox({
       options: section.options.map((option) => ({ ...option, mark: marks.get(option.id) })),
     }));
   }, [members, people, meId, without, only, text, words]);
+  const drafting = keepsDraft && !only && mayAdd(text) && sections.every(({ options }) => !options.length);
   const pick = (picked: AssignPick, person?: AssignPerson) => {
     setText("");
     onPick(picked, person);
   };
   return (
-    <ComboBox
-      label={label}
-      placeholder={t("assign.placeholder")}
-      options={[]}
-      sections={sections}
-      inputValue={text}
-      onInputChange={setText}
-      onSelect={(id) => {
-        const person = people.find((p) => p.id === id);
-        if (person) pick({ contactId: person.id, name: person.name }, person);
-        else pick({ userId: id });
-      }}
-      {...(!only &&
-        mayAdd(text) && {
-          onCreate: (name: string) => pick({ newPerson: name }),
-          createLabel: (name: string) => t("assign.add", { name }),
-          createMark: ADD_MARK,
-        })}
-      emptyText={t("assign.none")}
-      listMaxHeight={LIST_MAX_HEIGHT}
-      onClose={onClose}
-      focusOnMount={focusOnMount}
-    />
+    <>
+      {drafting && <span hidden data-sheet-unsaved="" />}
+      <ComboBox
+        label={label}
+        placeholder={t("assign.placeholder")}
+        options={[]}
+        sections={sections}
+        inputValue={text}
+        onInputChange={setText}
+        onSelect={(id) => {
+          const person = people.find((p) => p.id === id);
+          if (person) pick({ contactId: person.id, name: person.name }, person);
+          else pick({ userId: id });
+        }}
+        {...(!only &&
+          mayAdd(text) && {
+            onCreate: (name: string) => pick({ newPerson: name }),
+            createLabel: (name: string) => t("assign.add", { name }),
+            createMark: ADD_MARK,
+          })}
+        emptyText={t("assign.none")}
+        listMaxHeight={LIST_MAX_HEIGHT}
+        onClose={onClose}
+        focusOnMount={focusOnMount}
+      />
+    </>
   );
 }

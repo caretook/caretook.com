@@ -4,9 +4,9 @@ import type { PassRow } from "~/lib/medications/medicationPasses.sync";
 
 import { medicationPages } from "@caretook/data/i18n";
 import { canAddPass } from "@caretook/data/schema";
-import { useCallback, useRef } from "react";
+import { useCallback } from "react";
 import { redirect, useLocation, useNavigate } from "react-router";
-import { Sheet } from "~/components/ui";
+import { Sheet, useCloseLatch } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { getGroup } from "~/lib/app-shell/group";
 import { sessionContext } from "~/lib/auth/session";
@@ -53,13 +53,12 @@ export { shouldRevalidate } from "~/lib/core/revalidate";
 function useClosePassSheet(groupId: string) {
   const navigate = useNavigate();
   const state: unknown = useLocation().state;
-  const closed = useRef(false);
+  const isFirstClose = useCloseLatch();
   return useCallback(() => {
-    if (closed.current) return;
-    closed.current = true;
+    if (!isFirstClose()) return;
     if (openedFromPasses(state)) void navigate(-1);
     else void navigate(appUrls.medicationPasses(groupId), { replace: true, preventScrollReset: true });
-  }, [navigate, state, groupId]);
+  }, [isFirstClose, navigate, state, groupId]);
 }
 
 export default function NewPassSheet({ params }: Route.ComponentProps) {

@@ -114,7 +114,7 @@ export function RoundGave({ passLogId, doses }: { passLogId: string; doses: read
     };
     toast({
       message: t("remove.removed", { name: namesOf(stored) }),
-      ...(undoable && { undo: () => void undo() }),
+      ...(undoable && { undo: () => void holdSheets(undo()) }),
       data: { "data-person-removed": "" },
     });
   };

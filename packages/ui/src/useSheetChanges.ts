@@ -13,6 +13,7 @@ import { useCallback, useEffect, useRef } from "react";
 // `data-sheet-unsaved` marks a draft its owner holds that no field shows, or a
 // small form inside a sheet that otherwise saves at once: while it is there the
 // sheet asks, guarded or not (its owner takes it off once saved or called off).
+// `data-sheet-done` is around what is over (a removed file's view): a draft in it no longer counts.
 // `data-sheet-aside` marks what isn't the sheet's edit: its fields aren't read,
 // and a form with it acts at once and leaves the sheet open, so the guard stays on.
 
@@ -218,7 +219,7 @@ export function useSheetChanges(
 
   return useCallback(() => {
     const drafts = panelRef.current?.querySelectorAll("[data-sheet-unsaved]") ?? [];
-    if ([...drafts].some((draft) => !draft.closest("[data-sheet-aside]"))) return true;
+    if ([...drafts].some((draft) => !draft.closest("[data-sheet-done]"))) return true;
     if (leaving.current && submitted.current && wasRefused(panelRef.current, submitted.current)) {
       leaving.current = false;
     }

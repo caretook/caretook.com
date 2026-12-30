@@ -138,7 +138,12 @@ export function DocumentView({
   const reason = document.disturbingReason;
 
   return (
-    <div className="space-y-4" data-document-view={document.id} data-sheet-aside={removed ? "" : undefined}>
+    <div
+      className="space-y-4"
+      data-document-view={document.id}
+      data-sheet-aside={removed ? "" : undefined}
+      data-sheet-done={removed ? "" : undefined}
+    >
       {canRemove ? (
         <Rename document={document} online={online} rename={rename} />
       ) : (

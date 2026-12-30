@@ -1,6 +1,6 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { common } from "@caretook/data/i18n";
-import { Button } from "~/components/ui";
+import { Button, holdSheets } from "~/components/ui";
 import { useMessageText } from "~/lib/i18n/errorText";
 import { useText } from "~/lib/i18n/useText";
 import { endUndo, subscribeUndo, undoFor } from "~/lib/medications/passUndo";
@@ -54,7 +54,7 @@ export function PassUndoStatus({
             onClick={() => {
               setBusy(true);
               setError(null);
-              void undoPassLog(shown.key, shown.doseIds, shown.entryIds)
+              void holdSheets(undoPassLog(shown.key, shown.doseIds, shown.entryIds))
                 .then((result) => !result.ok && setError(result.error))
                 .finally(() => setBusy(false));
             }}

@@ -75,6 +75,8 @@ export function TagPickerSheet({
   ];
   const [typed, setTyped] = useState("");
   const [error, setError] = useState<string | null>(null);
+  /** The name whose adding was refused. */
+  const [refused, setRefused] = useState<string | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
   const shown = matchingTags(tags, typed);
   const canAdd = canCreateTag(group.role);
@@ -82,7 +84,7 @@ export function TagPickerSheet({
 
   // A name no tag has, or one that was refused, is a tag being written. Text that finds a tag ("Knee" and
   // "Left knee") is a search, though Add offers it too: asking to discard it would stop whoever only looked.
-  const drafting = adding !== null && (shown.length === 0 || error !== null);
+  const drafting = adding !== null && (shown.length === 0 || adding === refused);
 
   const run = async (write: Promise<ActionResult>) => {
     setError(null);
@@ -92,7 +94,9 @@ export function TagPickerSheet({
   };
   const toggle = (tagId: string, checked: boolean) => void run(picks.toggle(tagId, checked));
   const add = async (name: string) => {
-    if (await run(picks.add(name))) setTyped("");
+    const added = await run(picks.add(name));
+    setRefused(added ? null : name);
+    if (added) setTyped("");
   };
   // Enter: add the typed name, or put on the tag it names exactly.
   const submit = () => {
