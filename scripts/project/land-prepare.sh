@@ -5,12 +5,12 @@
 #   land-prepare.sh WORKTREE TRUNK
 set -euo pipefail
 worktree=$1 trunk=$2
+# shellcheck source=bundle-path.sh
+source "$(dirname "${BASH_SOURCE[0]}")/bundle-path.sh"
 cd "$worktree"
 changed=$(git diff --name-only --no-renames "$trunk...HEAD")
-# As check-body.sh's bundle_path, less the tests, which no bundle holds.
-if ! grep -vE '\.(test\.tsx?|md)$|/test/' <<< "$changed" |
-  grep -qE '^(apps/web/|packages/|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|(.*/)?package\.json$)'; then
-  echo "bundle budget: nothing here changes the web bundle"
-  exit 0
-fi
-exec risa lease run --expect 120 -- node scripts/build/check.mjs
+while IFS= read -r file; do
+  # The tests and docs beside the code are in no bundle.
+  [[ $file =~ \.(test\.tsx?|md)$|/test/ ]] || ! bundle_path "$file" || exec risa lease run --expect 120 -- node scripts/build/check.mjs
+done <<< "$changed"
+echo "bundle budget: nothing here changes the web bundle"
