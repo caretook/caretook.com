@@ -620,6 +620,43 @@ describe("a label read over one turn", () => {
     expect(live.final().doubt).not.toContain("name");
   });
 
+  it.each([12, -12, 90, -90, 180])("reads a facts panel held %d degrees off level", (degrees) => {
+    const live = liveReading<ScannedField>(turning.knowsWord);
+    const [cos, sin] = [Math.cos((degrees * Math.PI) / 180), Math.sin((degrees * Math.PI) / 180)];
+    // Each amount far to the right of its name: one row's is level with another's name until it is turned.
+    const cells: [text: string, x: number, y: number][] = [
+      ["Supplement Facts", 0, 0],
+      ["Biotin", 0, 60],
+      ["30 mcg", 300, 60],
+      ["Zinc", 0, 90],
+      ["11 mg", 300, 90],
+      ["Copper", 0, 120],
+      ["2 mg", 300, 120],
+    ];
+    // A view that says the same again is no new look.
+    for (const [i, last] of ["Keep dry", "Keep cool", "Keep closed"].entries()) {
+      const at = i * 2 * READ_EVERY_MS;
+      const lines = [...cells, [last, 0, 180] as const].map(([text, left, top]) => {
+        const [width, height] = [10 * text.length, 20];
+        const [x, y] = [left + width / 2, top + height / 2];
+        const box = {
+          x: 500 + 40 * i + x * cos - y * sin - width / 2,
+          y: 500 + x * sin + y * cos - height / 2,
+          width,
+          height,
+        };
+        return { text, box, tilt: (degrees * Math.PI) / 180 };
+      });
+      live.see({ lines, barcodes: [] }, at);
+      live.read(turning, at + READ_EVERY_MS);
+    }
+    expect(live.turn()?.ingredients?.lines).toEqual([
+      { name: "Biotin", strength: "30 mcg" },
+      { name: "Copper", strength: "2 mg" },
+      { name: "Zinc", strength: "11 mg" },
+    ]);
+  });
+
   it("decides once what matters is read and holds still, and nothing after that changes it", () => {
     const { live, show } = scan();
     show(FRONT, 2);
