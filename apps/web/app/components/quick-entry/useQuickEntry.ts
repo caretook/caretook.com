@@ -5,6 +5,7 @@ import type {
   UnitChoices,
   DuePass,
 } from "@caretook/data/schema";
+import type { ReadingHalf } from "@caretook/data/domain";
 import type { QuickEntryCard, SymptomChoice } from "./quickEntryCards";
 import type { RefObject } from "react";
 import type { Location, NavigateOptions } from "react-router";
@@ -58,7 +59,7 @@ import {
 } from "./quickEntryCards";
 import { commandTarget } from "./quickEntryText";
 import { closeQuickEntry } from "~/lib/assistant/quickEntryOpen";
-import { pageContextFor, readCommand } from "@caretook/data/domain";
+import { pageContextFor, readCommand, readingHalves } from "@caretook/data/domain";
 import { actionPreview } from "@caretook/data/schema";
 import { track } from "~/lib/usage-analytics/usage";
 import { jotAbandoned, jotSaved } from "./jotUsage";
@@ -245,6 +246,18 @@ export function useQuickEntry({
     [isCommand, reader, parts, chosen, removed, titleOf, symptoms, symptomChoices, dueAt, words],
   );
 
+  // A half the line's reading leaves out is asked about while its card is here as Jot read it: Save waits, so the
+  // number is never saved without it unasked. A card taken away, or kept as a note with all its words, asks nothing.
+  const lost = useMemo(() => (read ? readingHalves(text, read) : []), [text, read]);
+  const halves = lost.filter((half) =>
+    cards.some(
+      (card) =>
+        card.text.includes(half.number) &&
+        (!chosen.has(card.key) || card.reading.actions.some((action) => action.type === "logVital")),
+    ),
+  );
+  const canSave = canSaveCards(cards) && !busy && !halves.length;
+
   /** Why a reader's line has no Save. */
   const refusal = reader && !isCommand && parts.length > 0 ? t("reader.refusal") : "";
 
@@ -258,7 +271,13 @@ export function useQuickEntry({
           ...(inNewTab(command) ? [t("command.inNewTab")] : []),
           ...(command.kind === "day" && command.ahead ? [t("command.ahead")] : []),
         ].join(". ")
-      : refusal || cardsAnnouncement(cards, (r, card) => preview(r, card.planned).title, words);
+      : refusal ||
+        [
+          cardsAnnouncement(cards, (r, card) => preview(r, card.planned).title, words),
+          ...halves.map((half) => t("heard.isThat", { name: half.half })),
+        ]
+          .filter(Boolean)
+          .join(" ");
   useEffect(() => {
     const timer = setTimeout(() => setAnnouncement(spoken), ANNOUNCE_DELAY_MS);
     return () => clearTimeout(timer);
@@ -406,7 +425,7 @@ export function useQuickEntry({
 
   const save = async () => {
     if (isCommand) return go();
-    if (busy || !canSaveCards(cards)) return;
+    if (!canSave) return;
     // Your first note in the group stays here, as a dose does. Read once: the write makes it no longer the first.
     const stays = stay || staysPut(cards, hasOwnNote);
     // In the tap, before the first await: a phone's keyboard stays up only then.
@@ -544,7 +563,11 @@ export function useQuickEntry({
     refusal,
     busy,
     announcement,
-    canSave: canSaveCards(cards) && !busy,
+    canSave,
+    /** The halves asked about, each answered by what takes its place in the line. */
+    halves,
+    answerHalf: (half: ReadingHalf, said: string) =>
+      setText(text.slice(0, half.start) + said + text.slice(half.end)),
     choose,
     chooseSymptom,
     remove,

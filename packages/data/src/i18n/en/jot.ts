@@ -41,6 +41,8 @@ export const jot = defineNamespace("jot", {
     didYouSayOneOf: "Heard “{{heard}}”. Did you say one of these?",
     yes: "Yes, {{name}}",
     keep: "Keep “{{heard}}”",
+    isThat: "Is that {{name}}?",
+    no: "No, {{name}}",
     notOurs: "Heard “{{heard}}”, which isn't one of this group's medicines.",
     whichMedicine: "Which medicine?",
     cutOff: "The end may have been cut off.",

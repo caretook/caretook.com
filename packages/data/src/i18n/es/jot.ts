@@ -39,6 +39,8 @@ export default {
       didYouSayOneOf: "Se oyó «{{heard}}». ¿Dijiste uno de estos?",
       yes: "Sí, {{name}}",
       keep: "Dejar «{{heard}}»",
+      isThat: "¿Es {{name}}?",
+      no: "No, {{name}}",
       notOurs: "Se oyó «{{heard}}», que no es uno de los medicamentos de este grupo.",
       whichMedicine: "¿Qué medicamento?",
       cutOff: "Puede que el final se haya cortado.",
