@@ -160,8 +160,8 @@ type LabelCheckProps = {
   current: readonly RefillCurrent[];
   providers: readonly PickableProvider[];
   onSaved: () => void;
-  /** On to the full form, with the label as the check leaves it. */
-  onMore: (checked: ScannedMedication) => void;
+  /** On to the full form, with the label as the check leaves it: at its ingredients where their line was tapped. */
+  onMore: (checked: ScannedMedication, part?: "ingredients") => void;
   onCancel: () => void;
 } & Pick<Review, "step" | "kept" | "held" | "keep" | "onSkip" | "readAs">;
 
@@ -319,7 +319,13 @@ export function LabelCheck({
           label: said("check.more"),
           line: (count) => said("check.onForm", { count }),
           ...(scanned.directions && { also: said("check.noDirections") }),
-          onPress: (row) => onMore(checked(row)),
+          // As they would be saved, to be seen first. Lines of a name and a strength each: the form's to change.
+          at: (values) => {
+            const { name, ingredients = null } = checked({ values, unsure: [] });
+            const text = ingredientsText({ name, ingredients }, words);
+            return text ? { label: t("ingredients.title"), text } : null;
+          },
+          onPress: (row, part) => onMore(checked(row), part),
         },
         // Worked out from the values as they stand in the check, so a value fixed here counts.
         update: (row) => {
@@ -386,14 +392,9 @@ export function LabelCheck({
         summary: ({ name, strength }) => (name ? medicationTitle({ name, strength }) : (strength ?? "")),
         under: (key, values) => {
           // The type it would be saved with, a guess from what was read: said under the name, to be seen first.
-          // A box's ingredients too, as they would be saved.
           if (key !== "name") return null;
-          const { name, type, ingredients = null } = checked({ values, unsure: [] });
-          const said = [
-            ingredientsText({ name, ingredients }, words),
-            type && t("form.typeRead", { type: labelWords({ medicationType }, type, words) }),
-          ];
-          return said.filter(Boolean).join(" · ") || null;
+          const { type } = checked({ values, unsure: [] });
+          return type ? t("form.typeRead", { type: labelWords({ medicationType }, type, words) }) : null;
         },
         warn: (values) =>
           writes.allergyTo(

@@ -5,6 +5,8 @@ import {
   INGREDIENT_LIMITS,
   ingredientsAfter,
   ingredientSearchText,
+  ingredientsSaid,
+  isSameIngredients,
   keepNamed,
   markPlain,
   medicationIngredientsZSchema,
@@ -29,6 +31,38 @@ const COLD = of(
 const MULTI = of(
   ...Array.from({ length: 20 }, (_, i) => ({ name: `mineral ${i + 1}`, strength: `${i + 1} mg` })),
 );
+
+describe("two medications' ingredients", () => {
+  it("are the same in any order, case and spacing, and not with a line, a strength or a basis changed", () => {
+    const said = { per: "15 mL", ...COLD };
+    const typed = {
+      per: "15ml",
+      lines: [...COLD.lines]
+        .reverse()
+        .map(({ name, strength }) => ({ name: name!.toUpperCase(), strength: strength!.replace(" ", "") })),
+    };
+    expect(isSameIngredients(said, typed)).toBe(true);
+    expect(isSameIngredients(null, undefined)).toBe(true);
+    expect(isSameIngredients(said, COLD)).toBe(false);
+    expect(isSameIngredients(COLD, of(...COLD.lines.slice(1)))).toBe(false);
+    // The same names and the same strengths, on each other's lines.
+    expect(
+      isSameIngredients(
+        of({ name: "a", strength: "1 mg" }, { name: "b", strength: "2 mg" }),
+        of({ name: "a", strength: "2 mg" }, { name: "b", strength: "1 mg" }),
+      ),
+    ).toBe(false);
+    expect(isSameIngredients(of({ name: "zinc" }, { name: "zinc" }), of({ name: "zinc" }))).toBe(false);
+  });
+
+  it("are said whole, with what the amounts are for", () => {
+    expect(ingredientsSaid({ per: "2 gummies", lines: [{ name: "vitamin A" }, { name: "zinc" }] })).toBe(
+      "Vitamin A, Zinc (2 gummies)",
+    );
+    expect(ingredientsSaid(PLAIN)).toBe("10 mg");
+    expect(ingredientsSaid(null)).toBeNull();
+  });
+});
 
 describe("the stored value", () => {
   it("trims, drops empty lines and halves, and is null with no line", () => {

@@ -315,6 +315,42 @@ describe("read tools", { timeout: 60_000 }, () => {
     expect(JSON.stringify([current, all, rest])).not.toContain("Elsewhere");
   });
 
+  it("list_medications: ingredients as separate lines, and what they are for even with no strength", async () => {
+    const w = await world();
+    await addMedication(w.caretaker.ctx, w.group.id, {
+      name: "Daily Gummy",
+      ingredients: { per: "2 gummies", lines: [{ name: "vitamin A" }, { name: "zinc" }] },
+    });
+    await addMedication(w.caretaker.ctx, w.group.id, { name: "Lisinopril" });
+    // Two amounts whose ingredients nobody named are still two lines.
+    await addMedication(w.caretaker.ctx, w.group.id, {
+      name: "Combo",
+      ingredients: { lines: [{ strength: "5 mg" }, { strength: "325 mg" }] },
+    });
+    const out = await callTool(handlerAt(), await w.connect(w.viewer), "list_medications");
+    expect(out.structuredContent.medications).toMatchObject([
+      {
+        name: "Combo",
+        ingredients: [
+          { name: null, strength: "5 mg" },
+          { name: null, strength: "325 mg" },
+        ],
+      },
+      {
+        name: "Daily Gummy",
+        amountsPer: "2 gummies",
+        ingredients: [
+          { name: "vitamin A", strength: null },
+          { name: "zinc", strength: null },
+        ],
+      },
+      { name: "Lisinopril", strength: "10 mg", ingredients: [] },
+    ]);
+    const lines = out.content[0]!.text.split("\n");
+    expect(lines.find((l: string) => l.includes("Daily Gummy"))).toContain("per 2 gummies");
+    expect(lines.find((l: string) => l.includes("Lisinopril"))).not.toContain("per ");
+  });
+
   it("list_medications: a deleted pass, its name scrubbed, reads as Removed med time in an old schedule (B-1049)", async () => {
     const handler = handlerAt();
     const w = await world();
@@ -628,11 +664,30 @@ describe("read tools", { timeout: 60_000 }, () => {
       { name: "Aspirin", strength: null, schedule: { type: "scheduled", slots: [{ time: "13:00" }] } },
       daysAgo,
     );
+    await addMedication(
+      w.caretaker.ctx,
+      w.group.id,
+      {
+        name: "Fictional Cold",
+        ingredients: {
+          lines: [
+            { name: "acetaminophen", strength: "325 mg" },
+            { name: "guaifenesin", strength: "200 mg" },
+          ],
+        },
+        schedule: { type: "scheduled", slots: [{ time: "14:00" }] },
+      },
+      daysAgo,
+    );
     const token = await w.connect(w.caretaker, "readWrite");
     const result = await callTool(handler, token, "todays_doses");
     const out = result.structuredContent as {
       passes: { passId: string | null; name: string; time: string }[];
     };
+    // An assistant hears what is in it, though the app's own dose screens say the name alone.
+    expect(out.passes.find((p) => p.time === "14:00")?.name).toBe(
+      "Fictional Cold (Acetaminophen 325 mg, Guaifenesin 200 mg)",
+    );
     const byName = new Map(out.passes.map((p) => [p.name, p]));
     expect(byName.get("Morning")?.passId).toBe(morning!.id);
     expect(byName.get("Evening")?.passId).toBe(evening!.id);
