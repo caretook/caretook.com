@@ -162,6 +162,7 @@ export default function OwnerFileSheet({ loaderData, params }: Route.ComponentPr
 
   return (
     <Sheet
+      guardChanges="[data-document-rename]"
       isOpen
       onOpenChange={(open) => !open && close()}
       title={document?.name ?? t("documents.view.title")}

@@ -107,6 +107,26 @@ describe("renaming a tag", () => {
     expect(chipsOf("Sore knee")).toBe("Urgent");
   });
 
+  test("closing the picker over a half typed name asks; Keep editing keeps it, and a tick or the search asks nothing", async () => {
+    await open("caretaker");
+    await ready();
+    await openPicker("Walked to the mailbox");
+    await startRename("Knee");
+    await userEvent.fill(await found(RENAME), "Left kn");
+    await userEvent.click(page.getByRole("button", { name: "Close", exact: true }));
+    await found(DIALOG);
+    await userEvent.click(page.getByRole("button", { name: "Keep editing" }));
+    await expect.poll(DIALOG).toBeNull();
+    expect(RENAME()?.value).toBe("Left kn");
+
+    await userEvent.click(page.getByRole("button", { name: "Cancel", exact: true }));
+    await userEvent.click(page.getByRole("checkbox", { name: "Care home move" }));
+    await userEvent.fill(page.getByRole("searchbox", { name: "Find or add a tag" }), "Urg");
+    await userEvent.click(page.getByRole("button", { name: "Close", exact: true }));
+    await expect.poll(PICKER).toBeNull();
+    expect(DIALOG()).toBeNull();
+  });
+
   test("an Easy helper renames a tag they created, and gets no Rename on another's", async () => {
     const device = await open("easy_helper");
     await waitUntil(() => !!document.querySelector("[data-easy-list]"), "the easy view");

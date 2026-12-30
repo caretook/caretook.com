@@ -137,6 +137,19 @@ describe("the list", () => {
   });
 });
 
+test("closing it over a new role's half typed name asks, and Keep editing keeps it", async () => {
+  await openOn(needsModule);
+  await userEvent.click(page.getByRole("tab", { name: sheet.needs.title }));
+  await userEvent.click(page.getByRole("button", { name: sheet.newRole.button }));
+  const name = page.getByRole("textbox", { name: sheet.newRole.name });
+  await userEvent.fill(name, "Brings lun");
+  await userEvent.click(page.getByRole("button", { name: "Close", exact: true }));
+  await found(DIALOG);
+  await userEvent.click(page.getByRole("button", { name: "Keep editing" }));
+  await expect.poll(DIALOG).toBeNull();
+  await expect.element(name).toHaveValue("Brings lun");
+});
+
 describe("taking someone off", () => {
   test("a member in two roles goes from both, and one Undo puts both rows back as they were", async () => {
     const claimed = { ...DRIVING, row: { ...DRIVING.row, claimed: 1 } };

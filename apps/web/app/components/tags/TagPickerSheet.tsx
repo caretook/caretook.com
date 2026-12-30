@@ -91,6 +91,8 @@ export function TagPickerSheet({
 
   return (
     <Sheet
+      // A rename half typed; ticks save at once, and the search is no edit.
+      guardChanges="[data-tag-editor]"
       isOpen
       onOpenChange={(open) => !open && onClose()}
       title={label === undefined ? t("chips.label") : t("picker.title", { record: label })}

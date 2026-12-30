@@ -121,6 +121,25 @@ describe("renaming a file from its sheet", () => {
     await expect.poll(sheetTitle).toBe(DOC.name);
   });
 
+  test.each([
+    ["the entry's file sheet", FILE.id, () => openEntry("owner")],
+    [
+      "the profile's document sheet",
+      DOC.id,
+      () => openProfile({ url: appUrls.document(TEST_GROUP.id, DOC.id), documents: [DOC] }),
+    ],
+  ])("closing %s over a half typed name asks, and Keep editing keeps it", async (_, id, open) => {
+    await open();
+    await found(sheet);
+    await userEvent.click(await found(() => pencil(id)));
+    const input = await found(() => document.querySelector<HTMLInputElement>("[data-document-rename-input]"));
+    await userEvent.fill(input, "Blood w");
+    await userEvent.click(page.getByRole("button", { name: "Close", exact: true }));
+    await userEvent.click(page.getByRole("button", { name: "Keep editing" }));
+    await expect.poll(() => document.querySelector("dialog[open]")).toBeNull();
+    expect(input.isConnected && input.value).toBe("Blood w");
+  });
+
   test("an unexpected error from the rename shows the went-wrong message and frees Save", async () => {
     const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
     try {

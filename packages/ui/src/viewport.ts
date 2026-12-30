@@ -7,6 +7,17 @@ import { useEffect, useState } from "react";
 /** How far the visible area sits inside the layout viewport, from its top and from its bottom. */
 export type ViewportInsets = { top: number; bottom: number };
 
+/** The insets as they stand (`useViewportInsets` says what they are). */
+export function viewportInsets(): ViewportInsets {
+  const viewport = window.visualViewport;
+  if (!viewport || viewport.scale > 1.01) return { top: 0, bottom: 0 };
+  const top = Math.max(0, Math.round(viewport.offsetTop));
+  const layoutHeight =
+    top > 0 ? Math.max(window.innerHeight, document.documentElement.clientHeight) : window.innerHeight;
+  const covered = layoutHeight - viewport.height - viewport.offsetTop;
+  return { top, bottom: Math.max(0, Math.round(covered)) };
+}
+
 /**
  * Where the visual viewport (what is on screen) sits inside the layout
  * viewport that `position: fixed` places against: `top` is how far it is
@@ -38,12 +49,7 @@ export function useViewportInsets(): ViewportInsets {
     const viewport = window.visualViewport;
     if (!viewport) return;
     const update = () => {
-      const zoomed = viewport.scale > 1.01;
-      const top = zoomed ? 0 : Math.max(0, Math.round(viewport.offsetTop));
-      const layoutHeight =
-        top > 0 ? Math.max(window.innerHeight, document.documentElement.clientHeight) : window.innerHeight;
-      const covered = layoutHeight - viewport.height - viewport.offsetTop;
-      const bottom = zoomed ? 0 : Math.max(0, Math.round(covered));
+      const { top, bottom } = viewportInsets();
       setInsets((was) => (was.top === top && was.bottom === bottom ? was : { top, bottom }));
     };
     update();

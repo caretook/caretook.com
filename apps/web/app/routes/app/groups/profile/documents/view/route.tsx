@@ -75,6 +75,7 @@ export default function DocumentSheet({ loaderData, params }: Route.ComponentPro
 
   return (
     <Sheet
+      guardChanges="[data-document-rename]"
       isOpen
       onOpenChange={(open) => !open && close()}
       title={document?.name ?? t("documents.view.title")}
