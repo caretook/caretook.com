@@ -595,6 +595,7 @@ describe("pageSessionUser: a change storage didn't take", () => {
   it("is told with storage full, until storage says otherwise", async () => {
     auth.getSession.mockResolvedValue(signedIn(USER, "s1"));
     await requireSession(request());
+    const stored = localStorage.getItem("caretook:session-user")!;
     const storage = refuseWrites();
     await turnOn();
     updateSessionUser({ name: "Fictional Renamed" });
@@ -602,6 +603,20 @@ describe("pageSessionUser: a change storage didn't take", () => {
     // Another tab signed someone else in.
     storage.setItem("caretook:session-user", JSON.stringify(OTHER));
     expect(pageSessionUser()?.id).toBe("u2");
+    // Dropped for good: the same words as before bring back the stored user alone.
+    storage.setItem("caretook:session-user", stored);
+    expect(pageSessionUser()).toEqual(JSON.parse(stored));
+  });
+
+  it("outlasts a session check that gets no answer, with storage full", async () => {
+    auth.getSession.mockResolvedValue(signedIn(USER, "s1"));
+    await requireSession(request());
+    refuseWrites();
+    await turnOn();
+    auth.getSession.mockRejectedValue(new TypeError("Failed to fetch"));
+    sessionChanged();
+    expect((await requireSession(request())).user).toMatchObject({ id: "u1", twoFactorEnabled: true });
+    expect(pageSessionUser()).toMatchObject({ id: "u1", twoFactorEnabled: true });
   });
 
   it("is told with storage blocked, and nothing is written", async () => {
