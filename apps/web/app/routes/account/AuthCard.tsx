@@ -30,7 +30,7 @@ function SiteHeader({ waitlist }: { waitlist: boolean }) {
       data-site-header
     >
       <SkipLink />
-      <MarketingHeader waitlist={waitlist} />
+      <MarketingHeader waitlist={waitlist} quiet />
     </div>
   );
 }

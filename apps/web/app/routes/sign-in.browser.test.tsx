@@ -315,6 +315,24 @@ describe("the ways to sign in", () => {
   });
 });
 
+// One solid button on a screen: the form's own.
+test("the header's Ask to join is outlined over the form, in either language (B-4806)", async () => {
+  sessionAnswers(() => Response.json(null));
+  await open("/sign-in");
+  const fill = (el: Element) => getComputedStyle(el).backgroundColor;
+  for (const [language, go] of [
+    ["en", "Continue"],
+    ["es", "Continuar"],
+  ] as const) {
+    await applyLanguage(language);
+    const button = page.getByRole("button", { name: go, exact: true });
+    await expect.element(button).toBeVisible();
+    const join = getByCss('[data-site-header] a[href$="#waitlist"]');
+    await expect.element(join).toBeVisible();
+    expect(fill(join.element())).not.toBe(fill(button.element()));
+  }
+});
+
 describe("someone sent by their assistant", () => {
   const line = () => document.querySelector("[data-invite-only] a");
 
