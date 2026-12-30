@@ -41,7 +41,7 @@
 - **The stuck orchestrator** (`dispatch-stuck.mjs`; `RISA_STUCK_WATCH=off`): a managed orchestrator quiet `RISA_STUCK_MIN` (30) (no heartbeat, call, non-wait command or question) or with a watch action unmarked that long: one waiting question, "rotate it now" (mid-wave) or "leave it".
 - **The keep-alive** (`keep-alive.mjs`; `RISA_KEEP_SESSIONS=off`, or pause): keeps one managed `backlog` and one `inbox` session open (live: a record, `rotating`, or a `--remote-control` process), outside PRD slots. The inbox needs a trusted folder. Three quick deaths ask.
 - **The pickup:** `dev-sync` every `RISA_PICKUP_EVERY` s (300; `off`), unless paused.
-- **Session requests** (`session-requests.mjs`, `.loops/.requests/`): one per tick, after the keep-alive, opens `backlog-<name>` (Remote Control `backlog - <name>`), managed, not kept alive, or refuses a live name or past `RISA_MAX_BACKLOG_SESSIONS` (4).
+- **Session requests** (`session-requests.mjs`, `.loops/.requests/`): one per tick opens `researcher-<name>` (Remote Control `researcher - <name>`) or an extra `backlog-<name>`, not kept alive, or refuses a live name or past `RISA_MAX_BACKLOG_SESSIONS` (4). Only one the user called interactive talks to them.
 - **New code:** it re-execs between ticks when the tool's own code changed (`code` in `.dispatch.json`; status: current, stale or unknown).
 - **Files:** `.loops/.dispatch.lock` (pid; dead: taken over), `.dispatch.json`, `.dispatch.log`. An idle tick every six hours runs `prd tidy --yes`.
 
