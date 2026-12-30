@@ -25,6 +25,8 @@ import { INTERVAL_LIMITS, intervalRuleZSchema } from "./intervalRule";
 import type { MedicationIngredients } from "./medicationIngredients";
 import {
   ingredientsAfter,
+  ingredientsSaid,
+  isSameIngredients,
   medicationIngredientsZSchema,
   medicationStrength,
   writtenIngredientsZSchema,
@@ -807,10 +809,18 @@ export const sameSchedule = (a: MedicationSchedule, b: MedicationSchedule) => {
 const trackedValue = (source: ChangeSource, field: MedicationTrackedField) =>
   field === "strength" ? medicationStrength(source, { full: true }) : (source[field] ?? null);
 
+/**
+ * Whether a save changed what is in it with no word of that in the strength's
+ * text: what amounts with no strengths are for, or a line its name says too.
+ */
+const changedUnsaid = (a: ChangeSource, b: ChangeSource) =>
+  trackedValue(a, "strength") === trackedValue(b, "strength") &&
+  !isSameIngredients(a.ingredients, b.ingredients);
+
 const sameField = (field: MedicationTrackedField, a: ChangeSource, b: ChangeSource) =>
   field === "schedule"
     ? sameSchedule(a.schedule, b.schedule)
-    : trackedValue(a, field) === trackedValue(b, field);
+    : trackedValue(a, field) === trackedValue(b, field) && !(field === "strength" && changedUnsaid(a, b));
 
 const summaryOf = (source: ChangeSource, fields: readonly MedicationTrackedField[]): MedicationSummary =>
   Object.fromEntries(fields.map((field) => [field, trackedValue(source, field)]));
@@ -901,12 +911,16 @@ export const medicationChange = (
 
   const fields = MEDICATION_TRACKED_FIELDS.filter((field) => !sameField(field, before, after));
   const refill = !takesBack && isRefill(fillOf(before), fillOf(after));
+  // Then every line is said, or the entry would read the same before and after.
+  const unsaid = changedUnsaid(before, after);
+  const strengthOf = ({ ingredients }: ChangeSource) =>
+    unsaid ? { strength: ingredientsSaid(ingredients) } : {};
   const edits = {
     ...(fields.length ? { fields } : {}),
     ...(fields.length || refill
       ? {
-          before: { ...summaryOf(before, fields), ...(refill ? fillOf(before) : {}) },
-          after: { ...summaryOf(after, fields), ...(refill ? fillOf(after) : {}) },
+          before: { ...summaryOf(before, fields), ...strengthOf(before), ...(refill ? fillOf(before) : {}) },
+          after: { ...summaryOf(after, fields), ...strengthOf(after), ...(refill ? fillOf(after) : {}) },
         }
       : {}),
   };

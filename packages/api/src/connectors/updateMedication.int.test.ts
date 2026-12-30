@@ -252,6 +252,41 @@ describe("update_medication", () => {
     expect(textOf(list)).toContain(said);
   });
 
+  it("changes ingredients and what they are for, each change said in the answer and the history; null clears them", async () => {
+    const w = await world();
+    const med = await w.medication(w.group.id);
+    const token = await w.connect();
+    const update = async (args: Record<string, unknown>) => {
+      const answer = await callTool(handler, token, "update_medication", { medicationId: med.id, ...args });
+      expect(answer.isError).toBeFalsy();
+      const { ingredients } = await w.stored(med.id);
+      return { ingredients, said: (answer.structuredContent.changed as string[]).join() };
+    };
+    const zinc = { name: "zinc", strength: "11 mg" };
+    const iron = (strength: string) => ({ name: "iron", strength });
+
+    await update({ name: "Daily Multi", ingredients: [zinc, iron("81 mg")], amountsPer: "2 tablets" });
+    // One strength put right: what the amounts are for stays.
+    const fixed = await update({ ingredients: [zinc, iron("18 mg")] });
+    expect(fixed.ingredients).toEqual({ per: "2 tablets", lines: [zinc, iron("18 mg")] });
+    expect(fixed.said).toMatch(/Iron 81 mg.*→.*Iron 18 mg/);
+    const per = await update({ amountsPer: "1 tablet" });
+    expect(per.ingredients).toEqual({ per: "1 tablet", lines: [zinc, iron("18 mg")] });
+    expect(per.said).toContain("11 mg/1 tablet");
+
+    // With no strengths, and under a name that says them all, the strength's own text never changes.
+    await update({ name: "Zinc and iron", ingredients: [{ name: "zinc" }], amountsPer: null });
+    expect((await update({ ingredients: [{ name: "zinc" }, { name: "iron" }] })).said).toContain(
+      "Zinc, Iron",
+    );
+    expect((await update({ amountsPer: "2 gummies" })).said).toContain("(2 gummies)");
+    expect((await update({ ingredients: [{ name: "zinc" }] })).said).toMatch(/Zinc, Iron.*→ Zinc \(/);
+
+    expect((await update({ ingredients: null })).ingredients).toBeNull();
+    // The start (the person's own), then one entry for each of the eight saves.
+    expect((await changesOf(token, med.id)).filter(([change]) => change === "changed")).toHaveLength(8);
+  });
+
   it("refuses an unknown Med time and a timed Med time beside a clock time at schedule.slots, changing nothing", async () => {
     const w = await world();
     ok(

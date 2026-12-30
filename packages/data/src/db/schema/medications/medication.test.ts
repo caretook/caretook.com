@@ -589,6 +589,24 @@ describe("medicationChange", () => {
     });
   });
 
+  it("records what amounts with no strengths are for, and a line its name says too; never another order", () => {
+    const gummies = (per: string) =>
+      parsed({ name: "Daily Gummy", ingredients: { per, lines: [{ name: "vitamin A" }, { name: "zinc" }] } });
+    expect(medicationChange(gummies("1 gummy"), gummies("2 gummies"))).toEqual({
+      change: "changed",
+      fields: ["strength"],
+      before: { strength: "Vitamin A, Zinc (1 gummy)" },
+      after: { strength: "Vitamin A, Zinc (2 gummies)" },
+    });
+    const named = (...names: string[]) =>
+      parsed({ name: "Vitamin A and zinc", ingredients: { lines: names.map((name) => ({ name })) } });
+    expect(medicationChange(named("vitamin A", "zinc"), named("vitamin A"))).toMatchObject({
+      before: { strength: "Vitamin A, Zinc" },
+      after: { strength: "Vitamin A" },
+    });
+    expect(medicationChange(named("vitamin A", "zinc"), named("Zinc", "Vitamin A"))).toBeNull();
+  });
+
   it("records a field that was cleared or first set, and each tracked field", () => {
     expect(medicationChange(parsed(), parsed({ form: null }))).toEqual({
       change: "changed",

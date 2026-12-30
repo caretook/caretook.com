@@ -168,6 +168,34 @@ export const strengthKey = (strength: string | null | undefined) =>
     // "20 mg/1 mL" is "20 mg/mL".
     .replace(/\/1(?=[a-z]+$)/, "/");
 
+/**
+ * Whether two medications have the same in them: the same ingredients at the
+ * same strengths, in any order and however they are written, and the same said
+ * of what the amounts are for.
+ */
+export const isSameIngredients = (a: Ingredients, b: Ingredients) => {
+  const key = (ingredients: Ingredients) =>
+    JSON.stringify([
+      strengthKey(ingredients?.per),
+      (ingredients?.lines ?? [])
+        .map(({ name, strength }) =>
+          JSON.stringify([foldedWords(name ?? "").join(" "), strengthKey(strength)]),
+        )
+        .sort(),
+    ]);
+  return key(a) === key(b);
+};
+
+/**
+ * Every line, then what the amounts are for: "Vitamin A, Zinc (2 gummies)".
+ * For history, where a change leaves the strength's own text as it was. Null
+ * with no line.
+ */
+export const ingredientsSaid = (ingredients: Ingredients) =>
+  ingredients?.lines.length
+    ? `${ingredients.lines.map(ingredientText).join(", ")}${ingredients.per ? ` (${ingredients.per})` : ""}`
+    : null;
+
 /** A strength with what it is in: "250 mg/5 mL". One that already ends so is left as it is ("20 mg/mL", per 1 mL). */
 const withBasis = (strength: string, per: string | undefined) =>
   !per || strengthKey(strength).endsWith(strengthKey(`/${per}`)) ? strength : `${strength}/${per}`;
