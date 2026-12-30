@@ -1,5 +1,7 @@
 import {
+  conditionChangeId,
   entryMedicationId,
+  entryProviderId,
   getDb,
   medicationChangeId,
   medicationService,
@@ -11,6 +13,7 @@ import {
   tagService,
   timelineEntryService,
 } from "@caretook/data";
+import { recordUndoAddMetadata } from "@caretook/data/domain";
 import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { createGroup, createUser, ok } from "../../data/test/fixtures";
@@ -224,5 +227,102 @@ describe("sync.upload: a read paper", () => {
       links: 0,
       lisinopril: "current",
     });
+  });
+});
+
+describe("sync.upload: an Undo of what a paper's save made", () => {
+  const AT = "2026-12-22T18:00:00.000000Z";
+  const setUp = async () => {
+    const owner = await createUser("owner");
+    const other = await createUser("other");
+    const { group, recipient } = await createGroup(owner, [{ user: other.user, role: "caretaker" }]);
+    const own = { group_id: group.id, recipient_id: recipient.id };
+    const id = {
+      stay: randomUUID(),
+      after: randomUUID(),
+      condition: randomUUID(),
+      visit: randomUUID(),
+      todo: randomUUID(),
+      person: randomUUID(),
+    };
+    const link = entryProviderId(id.visit, id.person);
+    const added = conditionChangeId(id.condition, AT);
+    const period = (type: string, started_at: string) => ({ ...own, type, started_at, date_only: 0 });
+    const save = [
+      putOp("provider", id.person, { group_id: group.id, type: "clinician", name: "Ola Fenn, NP" }),
+      putOp("care_period", id.stay, period("hospital", "2026-12-18T15:00:00.000000Z")),
+      putOp("care_period", id.after, period("home", "2026-12-21T15:00:00.000000Z")),
+      putOp("recipient_condition", id.condition, {
+        ...own,
+        name: "Kidney infection",
+        status: "active",
+        created_at: AT,
+        updated_at: AT,
+      }),
+      putOp("timeline_entry", id.visit, {
+        ...own,
+        kind: "event",
+        title: "Heart check",
+        occurred_at: "2027-01-05T18:00:00.000000Z",
+        time_zone: ZONE,
+      }),
+      putOp("timeline_entry_provider", link, {
+        group_id: group.id,
+        entry_id: id.visit,
+        provider_id: id.person,
+      }),
+      putOp("todo", id.todo, { ...own, title: "Call the clinic" }),
+    ];
+    const gone = { deleted_at: "2026-12-22T18:01:00.000000Z" };
+    const flagged = (table: string, row: string, beside?: string) => ({
+      ...patchOp(table, row, gone),
+      metadata: recordUndoAddMetadata(beside),
+    });
+    const undo = [
+      flagged("todo", id.todo),
+      flagged("timeline_entry", id.visit, link),
+      flagged("recipient_condition", id.condition),
+      flagged("timeline_entry", added),
+      flagged("care_period", id.after, id.stay),
+      flagged("care_period", id.stay, id.after),
+    ];
+    /** The records still live. */
+    const left = async () => {
+      const rows = await getDb().$client.query<{ name: string }>(
+        `SELECT 'todo' AS name FROM todo WHERE id = $1 AND deleted_at IS NULL
+         UNION ALL SELECT 'visit' FROM timeline_entry WHERE id = $2 AND deleted_at IS NULL
+         UNION ALL SELECT 'link' FROM timeline_entry_provider l JOIN timeline_entry e ON e.id = l.entry_id
+           WHERE l.id = $7 AND e.deleted_at IS NULL
+         UNION ALL SELECT 'condition' FROM recipient_condition WHERE id = $3 AND deleted_at IS NULL
+         UNION ALL SELECT 'added' FROM timeline_entry WHERE id = $6 AND deleted_at IS NULL
+         UNION ALL SELECT 'stay' FROM care_period WHERE id = $4 AND deleted_at IS NULL
+         UNION ALL SELECT 'after' FROM care_period WHERE id = $5 AND deleted_at IS NULL`,
+        [id.todo, id.visit, id.condition, id.stay, id.after, added, link],
+      );
+      return rows.rows.map(({ name }) => name).sort();
+    };
+    const api = clientFor(owner.ctx.authUser);
+    expect(await outcomes(api, save)).toEqual(applied(save));
+    expect(await left()).toEqual(["added", "after", "condition", "link", "stay", "todo", "visit"]);
+    return { api, others: clientFor(other.ctx.authUser), own, id, undo, left };
+  };
+
+  it("takes all of it back where nobody has touched it", async () => {
+    const { api, undo, left } = await setUp();
+    expect(await outcomes(api, undo)).toEqual(applied(undo));
+    expect(await left()).toEqual([]);
+  });
+
+  it("leaves what another member changed or used since, whole: a visit with its contact, a stay with what came after", async () => {
+    const { api, others, own, id, undo, left } = await setUp();
+    const since = [
+      patchOp("care_period", id.after, { place_detail: "At Ana's" }),
+      patchOp("recipient_condition", id.condition, { note: "On antibiotics" }),
+      patchOp("timeline_entry", id.visit, { place: "Suite 4" }),
+      putOp("todo", randomUUID(), { ...own, title: "Find the number", parent_id: id.todo }),
+    ];
+    expect(await outcomes(others, since)).toEqual(applied(since));
+    expect(await outcomes(api, undo)).toEqual(applied(undo));
+    expect(await left()).toEqual(["added", "after", "condition", "link", "stay", "todo", "visit"]);
   });
 });

@@ -30,6 +30,7 @@ import { changedColumns } from "../core/changedColumns";
 import { blankNames, restoreNames, typedNames } from "./entryMemberNames.sync";
 import { addSymptomTypeIn } from "./symptomTypes.sync";
 import { isTimelineKind, TIMELINE_KINDS } from "./timelineFilters";
+import { flaggedUpdate } from "../sync/flaggedUpdate";
 import { noteUpdates, timelineEntries } from "../sync/schema";
 import { fromLocalTimestamp, toLocalTimestamp } from "./timestamps.sync";
 import {
@@ -830,7 +831,7 @@ const SCRUBBED_ENTRY = Object.fromEntries(
 ) as Partial<typeof timelineEntries.$inferInsert>;
 
 /** A transaction's writes (`db.drizzle.transaction`'s `tx`). */
-export type DeviceTx = Pick<SyncDb["drizzle"], "update" | "insert">;
+export type DeviceTx = Pick<SyncDb["drizzle"], "update" | "insert" | "run">;
 
 /** An entry about to be deleted: what it keeps, and the details its scrub leaves. */
 export type EntryRemoval = { kept: KeptEntry; details: string | null };
@@ -893,11 +894,12 @@ export const scrubEntry = async (
   userId: string,
   { kept, details }: EntryRemoval,
   now: string,
+  metadata?: string,
 ) => {
-  await tx
-    .update(timelineEntries)
-    .set({ ...SCRUBBED_ENTRY, details, deletedAt: now, updatedAt: now, updatedBy: userId })
-    .where(eq(timelineEntries.id, kept.id));
+  const gone = { ...SCRUBBED_ENTRY, details, deletedAt: now, updatedAt: now, updatedBy: userId };
+  const own = eq(timelineEntries.id, kept.id);
+  if (metadata) await flaggedUpdate(tx, timelineEntries, gone, metadata, own);
+  else await tx.update(timelineEntries).set(gone).where(own);
   await blankNames(tx, [kept.id]);
   if (kept.kind === "event") {
     await tx
@@ -921,15 +923,19 @@ export const scrubEntry = async (
  * is returned (`kept`) for `restoreEntry`. Deleting an event that others
  * were rescheduled to leaves them cancelled, with no link (in the same local
  * transaction). Its todos keep their link rows, which readers skip while the
- * entry is deleted.
+ * entry is deleted. `metadata` flags the upload.
  */
-export const removeEntry = async (db: SyncDb, id: string): Promise<RemoveEntryResult> => {
+export const removeEntry = async (
+  db: SyncDb,
+  id: string,
+  { metadata }: { metadata?: string } = {},
+): Promise<RemoveEntryResult> => {
   const prepared = await prepareRemoval(db, id);
   if (!prepared.ok) return prepared;
   const { removal } = prepared;
   if (!removal) return { ok: true, kept: null };
   const now = nowTimestamp();
-  await db.drizzle.transaction((tx) => scrubEntry(tx, db.userId, removal, now));
+  await db.drizzle.transaction((tx) => scrubEntry(tx, db.userId, removal, now, metadata));
   return { ok: true, kept: removal.kept };
 };
 

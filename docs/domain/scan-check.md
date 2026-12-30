@@ -1,6 +1,6 @@
 # What a scan's check asks
 
-✅ One way to ask, for every kind of scan: only a value the scan isn't sure of, over the line it was read from, with a few answers and "Other". No reader is made to read better for it: what is wrong yet sure is asked by the review's own rules, one a kind. Devices: [scan-displays](scan-displays.md). The rest of the review: [scan-pages](scan-pages.md).
+✅ One way to ask, for every kind of scan: only a value the scan isn't sure of, over the line it was read from, with a few answers and "Other". What is wrong yet sure is asked by the review's own rules, one a kind. Devices: [scan-displays](scan-displays.md). The rest of the review: [scan-pages](scan-pages.md).
 
 ## The question
 
@@ -10,7 +10,7 @@
 
 ✅ The shape of every page of rows: lists, contacts, lab reports, papers (the user, 2026-12-27: "it feels better to see the good before the questions"; 2026-12-30: "just show one check at a time", then to a "checked" section).
 
-1. **Read clearly:** open, a line each (`ReviewCompact.short`; at 320 px a long name puts its range under it), never folded; a paper's under their kinds' headings (`groups.whole`). Rows that only wait for a day stand here too and show their tick, but none is saved before the person says the day (`forDay`); one ticked off stays off. What one tap says of every sure row (a list's directions) stands right under them, outside the count.
+1. **Read clearly:** open, a line each (`ReviewCompact.short`; at 320 px a long name puts its range under it), never folded; a paper's under their kinds' headings (`groups.whole`), a kind of one row with an icon under none. Rows that only wait for a day stand here too and show their tick, but none is saved before the person says the day (`forDay`); one ticked off stays off. What one tap says of every sure row (a list's directions) stands right under them, outside the count.
 2. **To check:** one card (`CheckCard`), the thing it is at of how many over it. The order is fixed as the check opens (`things`): the page's day, days in doubt, dates that read two ways, the question over a list, what is asked over rows, then row by row, a paper's by kind. The lines over a list that ask nothing stand over the card. A row stays on the card to its last question. One with no question for it is asked as a whole: "Add this?", "Update this?", "Stop this?" (`ReviewWords.acting`), its yes the tick, first in one group of answers under the printed line: then "Add as a new one", "Leave out". "Fix it" is no answer: a word at the right under that line (`FixTap`). A day typed there waits for "Use this".
 3. **Checked:** what was answered or left out, the newest on top, one flat list. No "?" and no amber there, answered or left out (`Settled`): the words stay, muted. Every row is short: its name, the rest in a line, the answer in words (`CheckedItem`). "Change", at the right, is the one way back: it asks again right there, with every answer.
 4. **Other lines, left out:** closed and unticked: past results, a test the page says twice, and lines that may be no result (`doubt: "missed"`). They ask nothing and never hold Save; a tap adds one. Open only where the page has nothing else.
@@ -55,7 +55,7 @@ A kind's questions are pure and beside its rules: `labQuestions`, `contactQuesti
 
 `paperQuestions`: a medicine for home as a list's, its directions too (`directionsIn` says which rows would write them); which of the group's several it means, or a new one; when a dose was given; a contact as a page of contacts asks it (`contactQuestions`, its words from `useContactFields`).
 
-- **When:** a day and time read whole but in doubt is asked; "Other" opens the row's own boxes (`RowAsk.opens`). One the paper doesn't print whole is no question (nobody at home knows it): the row says its doses aren't logged, over its printed words, with "Fix it" (`rowQuestions.shows`).
+- **When:** a day and time (a dose's, a stay's, a visit's) read whole but in doubt is asked; "Other" opens the row's own boxes (`RowAsk.opens`). One the paper doesn't print whole is no question (nobody at home knows it): the row says its doses aren't logged, over its printed words, with "Fix it" (`rowQuestions.shows`).
 - **A stop or a change is never asked "Add this?"** (`rowQuestions.whole`) and never ticked by an answer: its card says what it would do (a stop in one sentence) over the words that say so, and asks "Stop this?" or "Update this?". Only a change of nothing but directions is ticked by the yes to them.
 - **Several photos** (`inPhotos`): a row's piece is cut from the one photo its lines stand in; in none, or in two, its words show.
 
