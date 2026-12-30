@@ -44,8 +44,8 @@ export type EatenCalories = {
 
 export type CaloriesEvent =
   | { type: "portion"; portion: Portion }
-  /** A number typed over the box's; null when it was emptied. */
-  | { type: "typed"; kcal: number | null }
+  /** A number typed over the box's; null when it was emptied. A `drink`'s 0 is a number like any other. */
+  | { type: "typed"; kcal: number | null; drink?: boolean }
   /** A past entry's number and the portion it was eaten at, or null once it no longer applies. */
   | { type: "suggestion"; suggestion: { kcal: number; portion: Exclude<Portion, "none"> } | null };
 
@@ -71,12 +71,16 @@ const portionPicked = ({ portion: from, figure }: EatenCalories, portion: Portio
   return show(portion, { ...figure, portion: held });
 };
 
-const numberTyped = ({ portion, figure }: EatenCalories, kcal: number | null): EatenCalories => {
+const numberTyped = (
+  { portion, figure }: EatenCalories,
+  { kcal, drink }: Extract<CaloriesEvent, { type: "typed" }>,
+): EatenCalories => {
   if (kcal === null) return show(portion, null);
   // 0 is what None means, so an earlier figure is kept for the next portion.
-  if (kcal === 0 && portion === "none" && figure && figure.portion !== "none")
+  if (!drink && kcal === 0 && portion === "none" && figure && figure.portion !== "none")
     return show(portion, { ...figure, suggested: false });
-  return show(portion, { kcal, portion, suggested: false });
+  // Nor is a drink's number given at the None picked while it was a food.
+  return show(portion, { kcal, portion: drink && portion === "none" ? null : portion, suggested: false });
 };
 
 /** The state after something happened in the form. */
@@ -85,13 +89,16 @@ export const nextCalories = (state: EatenCalories, event: CaloriesEvent): EatenC
     case "portion":
       return portionPicked(state, event.portion);
     case "typed":
-      return numberTyped(state, event.kcal);
+      return numberTyped(state, event);
     case "suggestion":
       // A number a person gave is theirs.
       if (state.figure && !state.figure.suggested) return state;
       return show(state.portion, event.suggestion && { ...event.suggestion, suggested: true });
   }
 };
+
+/** A drink's calories: the last number given, for a drink has no portion to scale it by. */
+export const drinkCalories = ({ figure }: EatenCalories): number | null => figure?.kcal ?? null;
 
 /** The totals beside the calories, and the serving they came from. */
 export type OtherTotals = Omit<NutritionTotals, "energy">;
@@ -107,6 +114,12 @@ export const startNutrients = (
   portion: Portion | null,
   { nutrients, serving, servings }: OtherTotals,
 ): EatenNutrients => ({ held: { nutrients, serving, servings, portion }, portion });
+
+/** The same totals as a drink's: as they were given, whatever portion was picked while it was a food. */
+export const drinkNutrients = (state: EatenNutrients): EatenNutrients => ({
+  ...state,
+  portion: state.held.portion,
+});
 
 /** The state after a portion is picked. */
 export const nutrientsPortion = ({ held }: EatenNutrients, picked: Portion): EatenNutrients => {

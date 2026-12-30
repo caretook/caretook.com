@@ -39,7 +39,7 @@ Reads a medicine's label with the phone, in the apps only, for the quick check o
 
 ## The quick check, and the form
 
-A label scanned into a form nobody has touched opens `MedicationLabelCheck`: the shared `ScanReview` with one record (`one`), [its questions](scan-bottle.md) first. The one current match by name and strength gets Update: its fill (`refillUpdate`). A touched form is filled as below.
+A label scanned into a form nobody has touched opens `MedicationLabelCheck`: the shared `ScanReview` with one record (`one`), [its questions](scan-bottle.md) first. The one current match by name, strength and box amounts gets Update: its fill (`refillUpdate`). A touched form: below.
 
 `MedicationForm` has **Scan** when adding (where nothing scans, it pastes). `fillFromScan` (`lib/medications/scanFill.ts`) fills only what's empty; a second scan replaces untouched values, so two labels never mix. A field it fills starts afresh by its key. A value too long is left out. The prescriber and pharmacy are the group's contact of that name, else a new one, written on Save.
 
