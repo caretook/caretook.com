@@ -50,7 +50,7 @@
 // instance's URL, which the repo doesn't hold). Steps: ops/native-apps.md.
 
 import { spawnSync } from "node:child_process";
-import { existsSync } from "node:fs";
+import { cpSync, existsSync, mkdtempSync, rmSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { startFirst } from "./startFirst.mjs";
 
@@ -245,15 +245,22 @@ export const forSimulator = ([command, args, cwd]) => {
 
 /**
  * Builds a phone build's step for the simulator, from what `cap sync` last laid in, and starts it there
- * (`startFirst`). The answer is the app that started; throws when it didn't.
+ * (`startFirst`). Throws when it doesn't start. `use` is handed the app that did: a copy of this run's own, as
+ * another build in this checkout may replace the first, gone once `use` is done.
  */
-export async function startInSimulator({ phone, id, web, env, run }) {
+export async function startInSimulator({ phone, id, web, env, run, use = () => {} }) {
   const [command, args, cwd] = forSimulator(phone);
   run(command, args, { cwd, env });
   const built = `${web}${args[args.indexOf("-derivedDataPath") + 1]}`;
-  const app = `${built}/Build/Products/Debug-iphonesimulator/App.app`;
-  await startFirst({ app, id, picture: `${built}/first-screen.png` });
-  return app;
+  const own = mkdtempSync(`${built}/started-`);
+  try {
+    const app = `${own}/App.app`;
+    cpSync(`${built}/Build/Products/Debug-iphonesimulator/App.app`, app, { recursive: true, verbatimSymlinks: true });
+    await startFirst({ app, id, picture: `${built}/first-screen.png` });
+    use(app);
+  } finally {
+    rmSync(own, { recursive: true, force: true });
+  }
 }
 
 /**

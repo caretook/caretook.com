@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSyn
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { layIn, mismatch } from "./tryShell.mjs";
+import { holdsBuild, layIn, mismatch } from "./tryShell.mjs";
 
 describe("the try's shell takes the web part that started", () => {
   const made = [];
@@ -29,6 +29,16 @@ describe("the try's shell takes the web part that started", () => {
     expect(readFileSync(join(shell, "public/index.html"), "utf8")).toBe("real");
     const held = app({ "config.json": "https://placeholder.invalid", "public/index.html": "" });
     expect(() => layIn({ started, shell: held })).toThrow(/left in config\.json/);
+  });
+
+  it("only when it is this web build, whole, beside Capacitor's own files", () => {
+    const client = app({ "index.html": "new", "assets/new.js": "new" });
+    const holds = (files) => holdsBuild({ app: app(files), client });
+    const whole = { "public/index.html": "new", "public/assets/new.js": "new", "public/cordova.js": "" };
+    expect(holds(whole)).toBe(true);
+    expect(holds({ ...whole, "public/index.html": "old" })).toBe(false);
+    expect(holds({ ...whole, "public/assets/old.js": "old" })).toBe(false);
+    expect(holds({ "public/index.html": "new" })).toBe(false);
   });
 
   it("only from a clean checkout of the shell's own commit", () => {

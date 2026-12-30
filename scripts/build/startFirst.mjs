@@ -75,13 +75,17 @@ export const startedIn = (log) => ({
 });
 
 const NAME = "Caretook start check";
+const OWN = new RegExp(`^${NAME} (\\d+)$`);
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** The simulators a killed run left (`simctl list devices -j`): each is named for its run's process, now gone. */
 export const abandoned = (devices, isAlive) =>
   Object.values(devices)
     .flat()
-    .filter(({ name }) => name.startsWith(`${NAME} `) && !isAlive(Number(name.slice(NAME.length + 1))))
+    .filter(({ name }) => {
+      const pid = OWN.exec(name)?.[1];
+      return pid && !isAlive(Number(pid));
+    })
     .map(({ udid }) => udid);
 
 const isAlive = (pid) => {
@@ -89,7 +93,9 @@ const isAlive = (pid) => {
     process.kill(pid, 0);
     return true;
   } catch (error) {
-    return error.code === "EPERM";
+    if (error.code === "ESRCH") return false;
+    if (error.code === "EPERM") return true;
+    throw error;
   }
 };
 

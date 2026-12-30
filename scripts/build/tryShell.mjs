@@ -10,13 +10,11 @@
 // <artifact folder> holds `try-app.zip` and `try-commit.txt` (`gh run download`). It never prints the sync address.
 
 import { spawnSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildWebPart, nativeEnv, startInSimulator, TRY_ID, tryStep } from "./native.mjs";
-
-/** The sync address GitHub's shells hold, as the real one isn't public. */
-const PLACEHOLDER = "placeholder.invalid";
+import { files, holding, PLACEHOLDER } from "./testflight.mjs";
 
 /** Why this checkout can't make the web part of the shell's commit, or null when it can. */
 export const mismatch = ({ commit, head, changes }) => {
@@ -26,20 +24,28 @@ export const mismatch = ({ commit, head, changes }) => {
   return null;
 };
 
-const files = (dir) =>
-  readdirSync(dir, { recursive: true, withFileTypes: true })
-    .filter((entry) => entry.isFile())
-    .map((entry) => join(entry.parentPath, entry.name));
+/** What `cap sync` adds to the web build. */
+const CAPACITORS = /^cordova(_plugins)?\.js$/;
+
+/** Whether `app` holds the web build in `client` and nothing older: `cap sync` can fail to copy it and go on. */
+export function holdsBuild({ app, client }) {
+  const names = (dir) => files(dir).map((path) => path.slice(dir.length + 1)).sort();
+  const own = names(join(app, "public")).filter((name) => !CAPACITORS.test(name));
+  const built = names(client).filter((name) => !CAPACITORS.test(name));
+  return (
+    JSON.stringify(own) === JSON.stringify(built) &&
+    built.every((name) => readFileSync(join(app, "public", name)).equals(readFileSync(join(client, name))))
+  );
+}
 
 /** Puts the web part of `started`, the app the simulator ran, into `shell` in place of its own. */
 export function layIn({ started, shell }) {
-  const from = join(started, "public");
   const to = join(shell, "public");
   if (!existsSync(to)) throw new Error("the shell holds no web part");
   rmSync(to, { recursive: true });
-  cpSync(from, to, { recursive: true });
-  const left = files(shell).filter((path) => readFileSync(path).includes(PLACEHOLDER));
-  if (left.length) throw new Error(`a placeholder is left in ${left.map((path) => path.slice(shell.length + 1)).join(", ")}`);
+  cpSync(join(started, "public"), to, { recursive: true });
+  const left = holding(shell, PLACEHOLDER);
+  if (left.length) throw new Error(`a placeholder is left in ${left.join(", ")}`);
 }
 
 const run = (command, args, options = {}) => {
@@ -68,16 +74,25 @@ async function main() {
   });
   if (wrong) throw new Error(wrong);
 
-  buildWebPart({ web, env, run });
+  const client = buildWebPart({ web, env, run });
   run("pnpm", ["exec", "cap", "sync", "ios"], { cwd: web, env });
-  const started = await startInSimulator({ phone: tryStep(web), id: TRY_ID, web, env, run });
 
   const out = join(web, "build/try-shell");
   rmSync(out, { recursive: true, force: true });
   mkdirSync(out, { recursive: true });
   run("ditto", ["-x", "-k", join(from, "try-app.zip"), out]);
   const shell = join(out, "App.app");
-  layIn({ started, shell });
+  await startInSimulator({
+    phone: tryStep(web),
+    id: TRY_ID,
+    web,
+    env,
+    run,
+    use: (started) => {
+      if (!holdsBuild({ app: started, client })) throw new Error("the app that started doesn't hold this web build");
+      layIn({ started, shell });
+    },
+  });
   console.log(`tryShell: its web part started in the simulator and is in the shell; ready to sign:\n${shell}`);
 }
 

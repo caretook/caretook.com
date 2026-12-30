@@ -82,7 +82,7 @@ describe("a build is started before it goes on a phone", () => {
   it("clears only the simulators whose run is gone", () => {
     const device = (name) => ({ name, udid: `id ${name}` });
     const devices = {
-      "iOS-26-3": [device("iPhone 17"), device("Caretook start check 11"), device("Caretook start check 22")],
+      "iOS-26-3": [device("iPhone 17"), device("Caretook start check 11"), device("Caretook start check 22"), device("Caretook start check mine")],
       "iOS-26-1": [device("Caretook start check 33")],
     };
     expect(abandoned(devices, (pid) => pid === 22)).toEqual([
