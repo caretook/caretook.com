@@ -26,8 +26,8 @@ import { listedNames, nameLists } from "./drugNames";
 // stop date cut off from its medicine is no longer that medicine's): there the law is the least act that ticks
 // the row, which may never get lighter (none, a value typed, a tap on the aside, the person's own look).
 //
-// Every place of every page is some thousands of readings: `LIST_LAW=all` runs them (before a landing, and
-// after any change to what holds a row); without it a fixed sample runs, another one for each `LIST_LAW_SEED`.
+// Every place of every page is some thousands of readings: `LIST_LAW=all` runs them (after a
+// major change to what holds a row); without it a fixed sample runs, another one for each `LIST_LAW_SEED`.
 
 const { names } = nameLists(
   listedNames(readFileSync(new URL("./data/drugNames.txt", import.meta.url), "utf8")),

@@ -12,7 +12,8 @@
 //
 // The data: `tiers` (names, lowest first); `jobs` (the jobs each tier adds); `fileGroups`
 // (which step runs a test file: the first whose `pattern` matches, `*` matching
-// anything, `/` too, and the lowest tier that runs it); `narrowedTiers` (the tiers
+// anything, `/` too, and the lowest tier that runs it; `scan-sweep`'s names one only
+// because it must: no step runs that group, by hand alone, docs/domain/scan.md); `narrowedTiers` (the tiers
 // whose first job a narrowed run starts); `browserCheck` (a browser check's spec,
 // `*` its name); the two marker files `narrowedFile` and `forcedFlakeFile`; `refPrefix`.
 //
@@ -94,6 +95,9 @@ const groupOf = (/** @type {string} */ file) => GROUPS.find((g) => g.re.test(fil
  */
 export const fileGroup = (file) => groupOf(file)?.group;
 
+/** The group no step runs: the scanner's full set, by hand alone (docs/domain/scan.md). */
+const BY_HAND_GROUP = "scan-sweep";
+
 /**
  * The lowest tier that runs a test file.
  * @param {string} file
@@ -150,6 +154,9 @@ export function planOutputs(ref, narrowed = null) {
   const parsed = parseCiRef(ref);
   if (!parsed) throw new Error(`not a ${PREFIX}<tier>/<name> ref: ${ref}`);
   if (narrowed) {
+    // No job runs these: a run that skipped them would be green with nothing tested.
+    const byHand = narrowed.filter((f) => fileGroup(f) === BY_HAND_GROUP);
+    if (byHand.length) throw new Error(`no CI job runs ${byHand.join(", ")}: use pnpm scan:sweep`);
     const jobs = narrowedJobs(narrowed);
     return [
       `tier=${parsed.tier}`,

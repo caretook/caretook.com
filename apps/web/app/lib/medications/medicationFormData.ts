@@ -42,6 +42,8 @@ export const FIELD = {
   ingredientStrength: "ingredientStrength",
   /** What the lines' amounts are for. Posted whenever the form speaks for the ingredients: with lines, or with all of a saved medication's removed. */
   ingredientsPer: "ingredientsPer",
+  /** Posted while a saved medication's lines stand as the form opened with them: the save leaves them alone. */
+  ingredientsUntouched: "ingredientsUntouched",
   form: "form",
   dose: "dose",
   directions: "directions",
@@ -86,7 +88,7 @@ export type MedicationFormInput = {
   name: string;
   /** None chosen (an old medication) is null: the save refuses it. */
   type: MedicationType | null;
-  /** A plain medication's Strength box. With ingredient lines, `ingredients` in its place. */
+  /** A plain medication's Strength box. With ingredient lines, `ingredients` in its place; neither where a saved one's lines weren't touched. */
   strength?: string;
   ingredients?: MedicationIngredients | null;
   form: MedicationForm | null;
@@ -132,9 +134,11 @@ const isType = (value: string): value is MedicationType =>
  * The form's ingredients: its lines, or, with all of a saved medication's
  * lines removed, the Strength box's text as the one line. From a form that
  * never had a line, only the Strength text, which the save sets by its own
- * rule: it never takes away lines someone else has added since.
+ * rule: it never takes away lines someone else has added since. Lines nobody
+ * touched aren't said at all, so what another device made of them stays.
  */
 const strengthFields = (form: FormData): Pick<MedicationFormInput, "strength" | "ingredients"> => {
+  if (form.has(FIELD.ingredientsUntouched)) return {};
   const strength = formString(form, FIELD.strength);
   if (!form.has(FIELD.ingredientsPer)) return { strength };
   const text = (value: FormDataEntryValue | undefined) => (typeof value === "string" ? value : "");

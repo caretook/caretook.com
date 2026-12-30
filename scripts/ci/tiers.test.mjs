@@ -86,6 +86,12 @@ describe("tiers.mjs", () => {
 describe("the plan job's outputs", () => {
   const { planOutputs } = tiers;
 
+  it("refuse a narrowed run of a file only run by hand, alone or beside another", () => {
+    const sweep = "apps/web/app/lib/x.sweep.test.ts";
+    for (const files of [[sweep], ["a.test.ts", sweep]])
+      expect(() => planOutputs("ci/unit/x", files)).toThrow(`no CI job runs ${sweep}`);
+  });
+
   it("give the plan job no integration on a unit run", () => {
     expect(planOutputs("ci/unit/x")).toEqual([
       "tier=unit",

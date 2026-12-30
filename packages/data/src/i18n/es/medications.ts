@@ -120,7 +120,7 @@ export default {
       title: "Ingredientes",
       add: "Agregar ingrediente",
       name: "Ingrediente",
-      nameHint: "p. ej., acetaminofén",
+      nameHint: "p. ej., Acetaminofén",
       nameLabel: "Ingrediente {{number}}",
       strengthLabel: "Concentración del ingrediente {{number}}",
       per: "Cantidades por",

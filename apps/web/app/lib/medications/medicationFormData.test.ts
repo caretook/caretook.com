@@ -69,6 +69,17 @@ describe("medicationFromForm", () => {
         ["ingredientsPer", ""],
       ]),
     ).toBeNull();
+    // Lines nobody touched aren't said at all.
+    const untouched = medicationFromForm(
+      form([
+        ["ingredientName", "zinc"],
+        ["ingredientStrength", "11 mg"],
+        ["ingredientsPer", ""],
+        ["ingredientsUntouched", "1"],
+      ]),
+    ).input;
+    expect(untouched).not.toHaveProperty("ingredients");
+    expect(untouched).not.toHaveProperty("strength");
     // A form that never had lines says only the strength.
     expect(medicationFromForm(form([["strength", "10 mg"]])).input).not.toHaveProperty("ingredients");
   });

@@ -150,6 +150,48 @@ describe("an added line", () => {
   });
 });
 
+describe("a backlog id in an added line", () => {
+  // Made-up numbers a recording holds: "77120" is also an id's digits here.
+  const said = tokens("RX 77120 QTY 250 LOT 771204 ZORVELLIN 77120/ZORV B-77120/ZORV");
+  const count = (text) => leaks([{ file: "a", line: 1, text }], said, () => false)[0]?.count ?? 0;
+
+  it("passes when it stands alone, whatever its digits", () => {
+    for (const text of [
+      "fix(scan): a made-up subject (B-77120)",
+      "// B-77120: a comment",
+      "- **A rule** (B-77120, B-77120/B-77120), as B-77120's note says. See B-77120.",
+    ])
+      expect(count(text), text).toBe(0);
+  });
+
+  it("is compared when it is anything but an id alone", () => {
+    for (const text of [
+      "77120",
+      "b-77120",
+      "B 77120",
+      "B-77120-01",
+      "01-B-77120",
+      "B-771204",
+      "AB-77120",
+      "B-77120mg",
+      "B-77120é",
+      "lot_B-77120",
+      "B-77120_a",
+      "B-77120/31",
+      "B-77120.5",
+    ])
+      expect(count(text), text).toBeGreaterThan(0);
+  });
+
+  it("covers nothing else on its line", () => {
+    expect(count("fix: 250 of them (B-77120)")).toBe(1);
+    expect(count("B-77120 is about 77120")).toBe(1);
+    expect(count("Zorvellin/B-77120")).toBe(1);
+    // A longer thing a recording holds is that thing, id inside or not.
+    expect(count("B-77120/zorv")).toBe(1);
+  });
+});
+
 describe("the guard in a repo", () => {
   const git = (cwd, ...args) =>
     execFileSync("git", ["-c", "user.name=Test", "-c", "user.email=test@example.com", ...args], {
@@ -177,6 +219,11 @@ describe("the guard in a repo", () => {
     expect(inRepo(cwd, "HEAD", "rivers")).toBe(false);
     expect(inRepo(cwd, "HEAD", "quillfeather")).toBe(false);
     expect(inRepo(cwd, "HEAD", "77120045")).toBe(false);
+    // A backlog id's digits are the id's, not a number the repo had.
+    stage(cwd, "ids.md", "A rule (B-77121), and B-77122-01.\n");
+    git(cwd, "commit", "-q", "--no-verify", "-m", "docs: a rule");
+    expect(inRepo(cwd, "HEAD", "77121")).toBe(false);
+    expect(inRepo(cwd, "HEAD", "77122")).toBe(true);
     // An accented letter is a letter: a piece of "Zorén" is no word the repo had.
     expect(inRepo(cwd, "HEAD", "zorén")).toBe(true);
     expect(inRepo(cwd, "HEAD", "zor")).toBe(false);
@@ -269,6 +316,43 @@ describe("the guard in a repo", () => {
       refused: [],
       noted: [{ by: "coordinator" }],
     });
+  });
+
+  it("leaves a backlog id out in a message, the staged lines and a range with a merge, and only the id", () => {
+    const cwd = repo();
+    const dir = folder();
+    writeFileSync(
+      join(dir, NAME),
+      JSON.stringify({ ...recording, still: { text: { lines: [{ text: "RX 77120" }], barcodes: [] } } }),
+    );
+    const message = join(dir, "message.txt");
+    const places = (...argv) => check(cwd, argv, dir).map(({ line, count }) => [line, count]);
+    writeFileSync(message, "fix: a list (B-77120)\n\nIt closes B-77120.\n");
+    expect(places("--message", message)).toEqual([]);
+    writeFileSync(message, "fix: a list (B-77120)\n\nB-77120 reads 77120.\n");
+    expect(places("--message", message)).toEqual([[3, 1]]);
+
+    const start = git(cwd, "rev-parse", "HEAD").trim();
+    const trunk = git(cwd, "rev-parse", "--abbrev-ref", "HEAD").trim();
+    const commit = (subject) => git(cwd, "commit", "-q", "--no-verify", "-m", subject);
+    git(cwd, "checkout", "-q", "-b", "side");
+    stage(cwd, "side.mjs", "// B-77120: why\n");
+    expect(places("--staged")).toEqual([]);
+    commit("fix: the side (B-77120)");
+    git(cwd, "checkout", "-q", trunk);
+    stage(cwd, "trunk.md", "A rule (B-77120).\n");
+    commit("docs: the trunk (B-77120)");
+    // The merge's own hand adds a line too.
+    git(cwd, "merge", "-q", "--no-ff", "--no-commit", "side");
+    stage(cwd, "side.mjs", "// B-77120: why, and how\n");
+    expect(places("--staged")).toEqual([]);
+    commit("fix: merge the side (B-77120)");
+    expect(places("--range", `${start}..HEAD`)).toEqual([]);
+
+    stage(cwd, "side.mjs", "// B-77120: why, at 77120\n");
+    expect(places("--staged")).toEqual([[1, 1]]);
+    git(cwd, "commit", "-q", "--no-verify", "--amend", "-m", "fix: merge the side (B-77120)");
+    expect(places("--range", `${start}..HEAD`)).toEqual([[1, 1]]);
   });
 
   it("guards a note or a cut-off file in the committed recordings' folder; only a recording that passed is let by", () => {

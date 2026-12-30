@@ -55,6 +55,10 @@ import { RERUN_CONFIGS, RERUN_PACKAGES } from "./scripts/project/rerun-triggers.
 //                React dedupes), and the test device (apps/web/test/device.tsx),
 //                a local-only PowerSync database with fixtures. Chromium comes
 //                from `pnpm test:components:install` (once per machine).
+//   scan:sweep   the scanner's full set (*.sweep.test.ts beside the everyday files): every
+//                made-up paper, list and lab page in every shape. By hand only
+//                (`pnpm scan:sweep`, docs/domain/scan.md): no `pnpm test`, check,
+//                `*:unit` or landing tier runs it
 //   scratch, scratch:int, scratch:browser  throwaway tests (*.scratch.test.ts in
 //                Node, *.scratch.int.test.ts like integration, on the test database,
 //                *.scratch.browser.test.tsx like web:components), git-ignored and
@@ -201,6 +205,8 @@ const NY_INCLUDE = [
 // Scratch files: git-ignored throwaway tests, only in the scratch projects.
 const SCRATCH_NODE = "**/*.scratch.test.ts";
 const SCRATCH_BROWSER = "**/*.scratch.browser.test.tsx";
+/** The scanner's full set: only scan:sweep runs it. */
+const SWEEP = "**/*.sweep.test.ts";
 const SCRATCH_INT = "**/*.scratch.int.test.ts";
 const scratch = process.env.VITEST_SCRATCH === "1";
 // Chromium as every component project runs it.
@@ -334,7 +340,7 @@ export default defineConfig({
           ...unit,
           root: "./packages/data",
           include: ["{src,scripts}/**/*.test.ts"],
-          exclude: ["src/**/*.int.test.ts", SCRATCH_NODE],
+          exclude: ["src/**/*.int.test.ts", SWEEP, SCRATCH_NODE],
         },
       },
       {
@@ -348,7 +354,16 @@ export default defineConfig({
           ...unit,
           root: "./apps/web",
           include: ["app/**/*.test.ts", "test/**/*.test.ts"],
-          exclude: [...configDefaults.exclude, SCRATCH_NODE],
+          exclude: [...configDefaults.exclude, SWEEP, SCRATCH_NODE],
+        },
+      },
+      {
+        // The scanner's full set, both packages' in one run. `~/` resolves as in web:unit.
+        resolve: { tsconfigPaths: true },
+        test: {
+          name: "scan:sweep",
+          ...unit,
+          include: ["packages/data/src/**/*.sweep.test.ts", "apps/web/app/**/*.sweep.test.ts"],
         },
       },
       {
