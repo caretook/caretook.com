@@ -1,0 +1,84 @@
+import { describe, expect, it } from "vitest";
+import { drugNames, matchDrug, nearDrug } from "./drugMatch";
+import { medicationTarget } from "./medicationTarget";
+
+// One photo of a made-up box's facts panel, read as the photo scan reads it.
+
+const LISTED = drugNames(["Aspirin", "Caffeine", "Examplol", "Lisinopril"]);
+const target = medicationTarget({
+  matchName: (text) => matchDrug(text, LISTED),
+  nearestNames: () => [],
+  nearName: (text) => nearDrug(text, LISTED),
+  passes: [],
+  now: () => new Date("2026-12-29T12:00:00Z"),
+  turn: { contacts: [] },
+});
+/** Rows from the top down, as a photo's reader gives them; `seen: false` is pasted text. */
+const photo = (rows: readonly (string | [text: string, height: number])[], seen = true) => {
+  const lines = rows.map((row, i) => {
+    const [text, height] = typeof row === "string" ? [row, 4] : row;
+    return { text, box: { x: 10, y: 10 + i * 10, width: text.length * 2, height } };
+  });
+  const text = { lines, barcodes: [], ...(seen && { seen: true as const }) };
+  const reading = target.read(text);
+  return { reading, draft: target.toDraft(reading, text) };
+};
+
+const SUPPLEMENT = ["Supplement Facts", "Serving Size 2 capsules", "Zinc 11 mg", "Iron 18 mg"];
+const DRUG = [
+  "Drug Facts",
+  "Active ingredients (in each tablet)",
+  "Aspirin 500 mg",
+  "Caffeine 65 mg",
+  "Uses",
+];
+
+describe("one photo of a facts panel", () => {
+  it("gives a supplement's ingredients a line each, and what the amounts are for", () => {
+    const { reading, draft } = photo(SUPPLEMENT);
+    expect(draft.ingredients).toEqual({
+      per: "2 capsules",
+      lines: [
+        { name: "Iron", strength: "18 mg" },
+        { name: "Zinc", strength: "11 mg" },
+      ],
+    });
+    expect(draft).toMatchObject({ name: "Iron, Zinc", nameRead: null, type: "supplement" });
+    expect(reading.doubt).toContain("name");
+  });
+
+  it("gives a drug's, and asks about what one look alone says", () => {
+    const { draft } = photo(DRUG);
+    expect(draft.ingredients).toEqual({
+      lines: [
+        { name: "Aspirin", strength: "500 mg" },
+        { name: "Caffeine", strength: "65 mg" },
+      ],
+    });
+    expect(draft).toMatchObject({ name: "Aspirin-caffeine", type: "otc", doubt: ["name", "strength"] });
+  });
+
+  it("has one ingredient alone as the medicine itself, its strength in doubt", () => {
+    const { draft } = photo(["Drug Facts", "Active ingredient (in each tablet)", "Examplol 20 mg", "Uses"]);
+    expect(draft).toMatchObject({ name: "Examplol", strength: "20 mg", doubt: ["name", "strength"] });
+    expect(draft.ingredients).toBeUndefined();
+  });
+
+  it("keeps an ingredient whose amount can't be told, with none", () => {
+    const { draft } = photo([...SUPPLEMENT.slice(0, 3), "Iron ,018 mg"]);
+    expect(draft.ingredients?.lines).toEqual([{ name: "Iron" }, { name: "Zinc", strength: "11 mg" }]);
+  });
+
+  it("has the name printed large beside the panel over its ingredients", () => {
+    const { draft } = photo([["Examplol", 12], ...DRUG]);
+    expect(draft.name).toBe("Examplol");
+    expect(draft.ingredients?.lines.map(({ name }) => name)).toEqual(["Aspirin", "Caffeine"]);
+  });
+
+  it("changes nothing of a photo with no panel, nor of words that were pasted", () => {
+    const label = ["MAPLE EXAMPLE PHARMACY", "LISINOPRIL 10 MG TABLET", "TAKE 1 TABLET DAILY", "Refills: 2"];
+    expect(photo(label)).toEqual(photo(label, false));
+    expect(photo(label).draft).toMatchObject({ name: "Lisinopril", strength: "10 mg" });
+    expect(photo(DRUG, false).draft.ingredients).toBeUndefined();
+  });
+});

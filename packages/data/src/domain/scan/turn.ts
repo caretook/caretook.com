@@ -521,3 +521,20 @@ export function turnReading<Key extends string>(
     ...(ingredients && { ingredients }),
   };
 }
+
+/** How many looks a photo's one stands for: the most that any part of a panel's reading wants (`frontName`). */
+const STILL_LOOKS = 3;
+
+/**
+ * What one photo of a facts panel says, read as a turn that saw nothing else. No second look will come, so what the
+ * one gives is filled in, and whoever asks must doubt it all. Null: no ingredient in it.
+ */
+export function stillReading<Key extends string>(
+  spec: TurnSpec<Key>,
+  look: TurnLook<Key>,
+): TurnReading<Key> | null {
+  if (!look.parts?.some(({ name }) => name)) return null;
+  let state: TurnState<Key> = NOT_TURNED;
+  for (let i = 0; i < STILL_LOOKS; i++) state = turnStep(spec, state, { at: 0, words: 1, look });
+  return turnReading(spec, state);
+}

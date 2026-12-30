@@ -20,6 +20,7 @@ import { guessMedicationType } from "./guessMedicationType";
 import { findPharmacy, findPrescriber, fitsContact } from "./labelContacts";
 import { labelRules } from "./medicationRules";
 import { FILL_FIRST } from "./scanText";
+import { stillReading } from "./turn";
 
 export type ScannedField = LabelField | "type";
 
@@ -283,7 +284,7 @@ export function medicationTarget({
     if (!near.has(key)) near.set(key, nearListed(word, nearName, panel && PANEL_TYPES[panel]));
     return near.get(key)!;
   };
-  return {
+  const target: ScanTarget<ScannedField, ScannedMedication> = {
     fields: turn
       ? fields.map((field) => (field.key === "directions" ? { ...field, quiet: true as const } : field))
       : fields,
@@ -434,5 +435,43 @@ export function medicationTarget({
         ...(text && maybeLabel(values, text) && { maybe: true as const }),
       };
     },
+  };
+  const spec = target.turn;
+  return spec ? { ...target, ...readsPanels(target, spec) } : target;
+}
+
+/**
+ * How a photo is read: a facts panel in it says what is in the box by a live scan's own rules (`stillReading`), over
+ * what the label's rules read there. Any other text is read as it was.
+ */
+function readsPanels(
+  target: ScanTarget<ScannedField, ScannedMedication>,
+  spec: NonNullable<ScanTarget<ScannedField>["turn"]>,
+): Pick<ScanTarget<ScannedField, ScannedMedication>, "read" | "toDraft"> {
+  const panelIn = (text: ScanText, read: Reading<ScannedField>) =>
+    text.seen ? stillReading(spec, spec.look(text, read)) : null;
+  return {
+    read(text) {
+      const read = target.read(text);
+      const said = panelIn(text, read)?.reading;
+      if (!said) return read;
+      const { directions, type } = read.values;
+      const values = { ...said.values, ...(directions && { directions }), ...(type && { type }) };
+      // The panel says the name and strength: what the label's rules doubted of theirs is of no use.
+      const others = (keys: readonly ScannedField[] = []) =>
+        keys.filter((key) => !spec.vital.includes(key) && values[key] !== undefined);
+      return {
+        values,
+        unsure: read.unsure.filter((key) => !spec.vital.includes(key)),
+        doubt: [...spec.vital.filter((key) => values[key] !== undefined), ...others(read.doubt)],
+        cut: others(read.cut),
+        guessed: others(read.guessed),
+        asks: others(read.asks),
+        edge: others(read.edge),
+        absent: [...new Set([...(read.absent ?? []), ...(said.absent ?? [])])],
+      };
+    },
+    toDraft: (reading, text, turned) =>
+      target.toDraft(reading, text, turned ?? (text && panelIn(text, target.read(text))) ?? undefined),
   };
 }
