@@ -1,0 +1,133 @@
+import { describe, expect, it } from "vitest";
+import { readLabReport } from "./labRules";
+import { askedSpecimen } from "./labSpecimen";
+import { at } from "./pages.fixture";
+import { level } from "./scanText";
+
+/** Each row's name: a star after a sure urine test's, "?U" or "?B" after one asked about, by its likelier answer. */
+const rowsOf = (...pages: string[][]) =>
+  readLabReport({
+    lines: level(
+      pages.flatMap((lines, page) =>
+        lines.flatMap((line, i) =>
+          line.split(" | ").map((text, k) => ({ ...at([40, 300, 420, 540][k]!, i + 1, text), page })),
+        ),
+      ),
+    ),
+    barcodes: [],
+  }).map(({ reading: { values } }) => ({ ...values, asked: askedSpecimen(values.specimenAsked) }));
+const read = (...pages: string[][]) =>
+  rowsOf(...pages).map(
+    ({ name, specimen, asked }) =>
+      `${name}${specimen === "urine" ? "*" : asked ? `?${asked.likely === "urine" ? "U" : "B"}` : ""}`,
+  );
+const groups = (...pages: string[][]) =>
+  new Set(rowsOf(...pages).flatMap(({ asked }) => (asked ? [asked.group] : []))).size;
+
+const HEAD = "Test | Result | Units | Range";
+const URINALYSIS = ["Urinalysis, Complete", HEAD, "Specific Gravity | 1.015", "Glucose | 12 | mg/dL"];
+/** Tests both have, whose rows tell nothing by themselves. */
+const EITHERS = ["Creatinine | 88 | mg/dL", "Sodium | 100 | mmol/L"];
+
+describe("whose a page's results are", () => {
+  it("asks once a group on a page with both, the likelier answer by its heading", () => {
+    const page = [...URINALYSIS, "Metabolic Panel", HEAD, "BUN | 14 | mg/dL | 7 - 20", ...EITHERS];
+    expect(read(page)).toEqual(["Specific Gravity", "Glucose?U", "BUN", "Creatinine?B", "Sodium?B"]);
+    expect(groups(page)).toBe(2);
+    expect(rowsOf(page).flatMap(({ asked }) => asked?.head ?? [])).toEqual([
+      ...["Urinalysis, Complete", "Metabolic Panel", "Metabolic Panel"],
+    ]);
+  });
+
+  it("asks nothing of a page that is plainly all one kind", () => {
+    expect(read(["Metabolic Panel", HEAD, "Glucose | 92 | mg/dL | 70 - 99", ...EITHERS])).toEqual([
+      ...["Glucose", "Creatinine", "Sodium"],
+    ]);
+    const urine = [
+      ...["Urinalysis, Complete", "Collected: 11/18/2026 8:00 AM", "Specimen: Urine, Clean Catch", HEAD],
+      ...["Color | Yellow", "Specific Gravity | 1.015", "Protein | 12 | mg/dL", "Glucose | Negative"],
+      ...["Microscopic Examination", "WBC | 2 | /hpf | 0 - 5"],
+    ];
+    expect(read(urine)).toEqual(["Color", "Specific Gravity", "Protein*", "Glucose*", "WBC*"]);
+  });
+
+  it("takes no heading for proof that a page is all urine's, nor another row's printed word", () => {
+    for (const over of ["Urine, Random", "No urine received", "Urine Culture | Pending"])
+      for (const got of [read([over, HEAD, ...EITHERS]), read([HEAD, ...EITHERS, over])])
+        expect(got.filter((name) => /^(?:Creatinine|Sodium)/.test(name))).toEqual([
+          expect.stringMatching(/^Creatinine\?/),
+          expect.stringMatching(/^Sodium\?/),
+        ]);
+    expect(read([HEAD, "Protein, Urine | 12 | mg/dL", EITHERS[0]!]).at(-1)).toMatch(/\?/);
+  });
+
+  it("shows the heading a date stands under, not the date", () => {
+    const [row] = rowsOf([
+      "Kidney Tests",
+      "Collected: 11/18/2026",
+      HEAD,
+      EITHERS[0]!,
+      "Urine Culture | Pending",
+    ]);
+    expect(row?.asked?.head).toBe("Kidney Tests");
+  });
+
+  // What the last review of the earlier rule found: each settled a row by its heading.
+  it.each([
+    ["CREATININE", "a test's own name"],
+    ["*** Basic Renal Function Panel ***", "a starred heading of four words"],
+    ["*** Zorb Quarterly Renal Function Panel ***", "a longer starred one"],
+    ["Metabolic Panel", "a plain one"],
+    ["zorbium", "one nobody knows"],
+    ["No urine received", "one that only speaks of urine"],
+    ["Order: Kidney Tests", "one after a label"],
+  ])("asks under %s after a urinalysis (%s)", (heading) => {
+    for (const over of [[heading, HEAD], [HEAD, heading], [`${heading} | Result | Units | Range`]]) {
+      const got = read([...URINALYSIS, ...over, EITHERS[0]!]);
+      expect(got.at(-1)).toMatch(/^Creatinine\?[UB]$/);
+      expect(groups([...URINALYSIS, ...over, EITHERS[0]!])).toBeGreaterThan(0);
+    }
+  });
+
+  it.each(["CREATININE", "*** Random Urine Chemistry Panel ***"])(
+    "asks under %s after a blood panel, on a page that says urine",
+    (heading) => {
+      const got = read([
+        ...["Lipid Panel", HEAD, "Triglycerides | 120 | mg/dL | 0 - 150", heading, HEAD, EITHERS[0]!],
+        "Urine Culture | Pending",
+      ]);
+      expect(got.find((name) => name.startsWith("Creatinine"))).toMatch(/\?[UB]$/);
+    },
+  );
+
+  it("goes by what a row itself prints, whatever stands over it", () => {
+    for (const over of ["Metabolic Panel", "Urinalysis"])
+      expect(
+        read([
+          ...[
+            "Urine Culture | Pending",
+            over,
+            HEAD,
+            "WBC | 5 | /hpf | 0 - 5",
+            "WBC | 7.1 | x10E3/uL | 3.4 - 10.8",
+          ],
+          "Glucose | 92 | mg/dL | 70 - 99",
+        ]).filter((name) => !name.startsWith("Urine")),
+      ).toEqual(["WBC*", "WBC", "Glucose"]);
+  });
+
+  it("asks on a page titled urinalysis that holds a row of blood's", () => {
+    expect(read(["Urinalysis", HEAD, "Glucose | 12 | mg/dL", "TSH | 2.1 | uIU/mL", EITHERS[0]!])).toEqual([
+      ...["Glucose?U", "TSH", "Creatinine?U"],
+    ]);
+    // A row with signs of both is no proof of either.
+    const both = "Glucose | Negative | mg/dL | 70 - 99";
+    expect(read(["Metabolic Panel", HEAD, both, "Urine Culture | Pending"])[0]).toBe("Glucose?B");
+  });
+
+  it("weighs each page by itself", () => {
+    expect(read(URINALYSIS, ["Metabolic Panel", HEAD, ...EITHERS])).toEqual([
+      ...["Specific Gravity", "Glucose*", "Creatinine", "Sodium"],
+    ]);
+  });
+});

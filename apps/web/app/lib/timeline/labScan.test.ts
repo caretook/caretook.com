@@ -22,6 +22,7 @@ import {
   numberReadings,
   offeredDay,
   planLabSave,
+  specimenNamed,
 } from "./labScan";
 
 // A scanned report planned into an entry's values. Every value is made up.
@@ -434,6 +435,56 @@ describe("planLabSave, a page with several dates", () => {
 });
 
 describe("checkLabRows", () => {
+  const read = (name: string, specimen: Record<string, string> = {}, doubt?: "past") => ({
+    reading: { values: { name, result: "7", ...specimen }, unsure: [] },
+    source: `${name} 7`,
+    ...(doubt && { doubt }),
+  });
+  const asked = (name: string, group = "0.1") => ({ specimenAsked: `blood\n${group}\n${name}\nLabs` });
+
+  it("names a test that is surely urine's as that, and leaves every other name as printed", () => {
+    const urine = { specimen: "urine" };
+    const rows = checkLabRows(
+      [read("Glucose"), read("Glucose", urine), read("Glucosa", urine), read("Color", urine)],
+      marks,
+    );
+    expect(rows.map(({ reading }) => reading.values.name)).toEqual([
+      ...["Glucose", "Glucose, Urine", "Glucosa en Orina", "Color"],
+    ]);
+    expect(rows[1]?.source).toBe("Glucose 7");
+  });
+
+  it("leaves one that may be either's as printed, in doubt by that alone; past results by themselves ask nothing", () => {
+    const rows = checkLabRows(
+      [
+        read("Sodium", asked("Sodium")),
+        read("Sodium", asked("Sodium"), "past"),
+        read("Sodium", asked("Sodium", "0.9"), "past"),
+      ],
+      marks,
+    );
+    expect(
+      rows.map(({ reading, doubt, byField }) => [reading.values.name, reading.unsure, doubt, byField]),
+    ).toEqual([
+      ["Sodium", ["specimen"], "unsure", true],
+      ["Sodium", ["specimen"], "past", undefined],
+      ["Sodium", [], "past", undefined],
+    ]);
+  });
+
+  it("follows the answer with the name, back and forth, and never over a name somebody typed", () => {
+    const values = { name: "Sodium", result: "7", ...asked("Sodium") };
+    const urine = specimenNamed({ ...values, specimen: "urine" });
+    expect(urine.name).toBe("Sodium, Urine");
+    expect(specimenNamed({ ...urine, specimen: "blood" }).name).toBe("Sodium");
+    expect(specimenNamed({ ...values, name: "Salt", specimen: "urine" }).name).toBe("Salt");
+    expect(labEdited({ ...values, specimen: "urine" }, "specimen", marks).values.name).toBe("Sodium, Urine");
+    // "Other" holds a name; so does the name's own box. Either is the answer.
+    const typed = labEdited({ ...values, specimen: "Salt" }, "specimen", marks);
+    expect(typed).toMatchObject({ values: { name: "Salt" }, settles: ["name", "specimen"] });
+    expect(typed.values.specimenAsked).toBeUndefined();
+  });
+
   it("makes a row whose number can't be told unsure, and leaves it as printed", () => {
     const row = (values: Record<string, string>) => ({ reading: { values, unsure: [] }, source: "" });
     const checked = checkLabRows([row(SODIUM), row({ ...SODIUM, result: "1,200" }), row(CRP)], marks);

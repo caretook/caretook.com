@@ -127,6 +127,7 @@ export {
 export { joinStrips, type ScanStrip } from "./joinStrips";
 export { fitsContact, isContactOf, isOneContact, type LabelContact } from "./labelContacts";
 export { type DateWay, daysOf, labDaySaid, type LabKey, readLabReport } from "./labRules";
+export { type AskedSpecimen, askedSpecimen } from "./labSpecimen";
 export { labTarget, type ScannedLabValue, weighLabs } from "./labTarget";
 export { columnAt, columnsOf, type Heads, type PageColumn } from "./pageColumns";
 export {

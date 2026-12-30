@@ -7,7 +7,7 @@ import type { PagesRead, ScanPicture } from "~/lib/scan/scanFound";
 import type { LabQuestionWords } from "~/lib/timeline/labQuestions";
 import type { LabSavePlan } from "~/lib/timeline/labScan";
 
-import { labDaySaid } from "@caretook/data/domain";
+import { askedSpecimen, labDaySaid } from "@caretook/data/domain";
 import { common, entrySections, scan, vitalText } from "@caretook/data/i18n";
 import { LAB_FLAGS } from "@caretook/data/schema";
 import { useState } from "react";
@@ -15,10 +15,11 @@ import { ScanReview } from "~/components/scan";
 import { formatDate } from "~/lib/core/format";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
-import { labQuestions } from "~/lib/timeline/labQuestions";
+import { labQuestions, specimenOver } from "~/lib/timeline/labQuestions";
 import { numberMarks } from "~/lib/timeline/labResultsForm";
 import {
   asksDay,
+  asksSpecimen,
   checkLabRows,
   dayPicks,
   dayReadings,
@@ -31,6 +32,7 @@ import {
   labScanKey,
   offeredDay,
   planLabSave,
+  specimenNamed,
 } from "~/lib/timeline/labScan";
 
 /** A scanned report's rows, with what the group has already: each test on each day (`labsHere`). */
@@ -98,9 +100,10 @@ export function LabReportReview({
   const { onDays } = listed;
   const askWords: LabQuestionWords = {
     ask: (key) => said(`labs.asks.${key}`),
-    label: (key) => t(`labResults.${key === "name" ? "test" : key}`),
+    label: (key) => t(`labResults.${key === "name" || key === "specimen" ? "test" : key}`),
     flag: flagWord,
     noFlag: t("labResults.noFlag"),
+    specimen: { urine: said("labs.urine"), blood: said("labs.blood") },
     leaveOut: said("labs.leaveOut"),
   };
 
@@ -120,6 +123,8 @@ export function LabReportReview({
   // Nor of one whose own day isn't known: it is asked first, and once said is a date of the page's, ticked or not.
   const isHere = (values: Row["values"], rows: readonly Row[]) => {
     if (values.dayApart && !values.day) return false;
+    // Nor one that may be the urine test or the blood test of its name: which it is, is asked first.
+    if (asksSpecimen(values)) return false;
     const page = daysOf(rows);
     if (values.dayApart && values.day) page.days.push(values.day);
     return isLabHere(values, results, onDays, isLabApart(values, page, into?.day));
@@ -133,11 +138,16 @@ export function LabReportReview({
     // Nor is a date that reads two ways: its question is answered over its rows.
     holds: (key, values) =>
       isTwoWays(key, values, marks) ||
+      (key === "specimen" && asksSpecimen(values)) ||
       (key === "day" && (!!dayReadings(values.dayAsked) || (!values.day && isNew && !results.length))),
     edited: (values, key) => labEdited(values, key, marks),
+    follows: (values, key) => (key === "specimen" ? specimenNamed(values) : values),
     // Rows under two dates still asked about are no twins: each has its own date, whatever day it is.
-    same: ({ name, day, dayAsked, dayApart }) =>
-      name?.trim() ? `${labScanKey(name)}\n${day ?? dayAsked ?? dayApart ?? ""}` : "",
+    // Nor are a name in two groups that may be urine's or blood's.
+    same: ({ name, day, dayAsked, dayApart, specimen, specimenAsked }) =>
+      name?.trim()
+        ? `${labScanKey(name)}\n${day ?? dayAsked ?? dayApart ?? ""}\n${asksSpecimen({ specimen, specimenAsked }) ? askedSpecimen(specimenAsked)?.group : ""}`
+        : "",
   };
   // A line that is only offered (`missed`) is no result of the page's: nothing said of the page counts it.
   const read = found.filter(({ doubt }) => doubt !== "missed");
@@ -283,6 +293,7 @@ export function LabReportReview({
       // thousands) is never taken on a plain yes, nor one the entry's own form would refuse (`labQuestions`).
       rowQuestions={{
         of: (row) => labQuestions(row, marks, askWords),
+        over: { key: "specimen", of: (row) => specimenOver(row, askWords) },
         pictures: listed.pictures,
       }}
       words={{
