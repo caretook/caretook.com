@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Builds the label check and puts it on the plugged-in iPhone (ops/native-apps.md).
+// Builds the label check, starts it in the simulator and puts it on the plugged-in iPhone (ops/native-apps.md).
 //
 //   pnpm scan:install
 
@@ -26,11 +26,15 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     // Before the build, which takes minutes: is there a phone to put it on?
     const phone = connectedPhone(runQuiet);
     const env = { ...process.env, VITE_SCAN_BUILD: process.env.VITE_SCAN_BUILD || buildName() };
-    const built = spawnSync("node", [`${ROOT}scripts/build/native.mjs`, "ios", "--label-check"], {
-      cwd: ROOT,
-      env,
-      stdio: "inherit",
-    });
+    const built = spawnSync(
+      "node",
+      [`${ROOT}scripts/build/native.mjs`, "ios", "--label-check", "--start-first"],
+      {
+        cwd: ROOT,
+        env,
+        stdio: "inherit",
+      },
+    );
     if (built.status !== 0) process.exit(built.status ?? 1);
     // First whatever was recorded since the last pull, unread: an install must never be what loses one.
     // A file that didn't copy throws and stops this. One that copied and can't be read is kept here as it is and
