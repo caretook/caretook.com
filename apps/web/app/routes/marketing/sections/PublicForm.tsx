@@ -4,7 +4,7 @@ import type { FieldControl, FieldKind } from "~/components/ui/plain";
 import type { FieldCopy, FormThanksContent } from "./types";
 import type { FormFailure } from "./forms";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { I18nContext } from "react-i18next";
 import { publicForms } from "@caretook/data/i18n";
 import { pageText } from "~/lib/i18n/language";
@@ -25,6 +25,15 @@ export type SubmitGuard = { website: string; elapsedMs: number };
 
 type FormState = { status: "idle" | "sending" | "sent"; failure: FormFailure | null };
 
+const never = () => () => {};
+/** Whether this render takes over the server's HTML. */
+const useHydrating = () =>
+  useSyncExternalStore(
+    never,
+    () => false,
+    () => true,
+  );
+
 /**
  * A public form's submit: one request at a time, the time since the form
  * appeared and the honeypot's value passed to `send`, then the thanks or
@@ -40,10 +49,11 @@ export function usePublicForm(
   const submitted = useRef<HTMLFormElement | null>(null);
   const [state, setState] = useState<FormState>({ status: "idle", failure: null });
 
-  // From hydration: a prerendered form can't be submitted through us before then.
+  // A prerendered form was there, and maybe typed in, before the page's code came: its time is the page's own.
+  const [prerendered] = useState(useHydrating());
   useEffect(() => {
-    shownAt.current = Date.now();
-  }, []);
+    shownAt.current = Date.now() - (prerendered ? performance.now() : 0);
+  }, [prerendered]);
 
   // Fetched now, not at a failure, so a send that fails offline still has its words.
   usePageText(language);
