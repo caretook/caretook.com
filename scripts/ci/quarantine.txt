@@ -27,3 +27,5 @@ apps/web/app/routes/app/groups/timeline/timelineTags.browser.test.tsx	the chips 
 apps/web/app/components/ui/sheetExit.browser.test.tsx	closed by navigating a search-only change isn't held, and the sheet stays open; a link that leaves is held for the exit, then lands; the caller isn't called; Back is held for the exit, then lands; Escape, then Back during the exit: Back wins, the sheet is gone, the caller isn't called	B-4511
 packages/data/src/services/connectorImportUndoService.int.test.ts	connectorImportUndoService.undo runs once more after a deadlock undid it	B-4675
 apps/web/app/components/quick-entry/quickEntryUsage.browser.test.tsx	Jot's usage events Jot closed while its save's write runs tracks only jot.saved once the write finishes	B-4796
+apps/web/app/components/entry/eventLinkPicker.browser.test.tsx	two medicines of one name with the same ingredients say their strengths apart	B-4866
+apps/web/app/components/paperwork/paperReview.browser.test.tsx	a paper's check new medicines and whole doses open ticked; a stop and a change are asked about; with nothing ticked the paper alone is saved, as titled	B-4867
