@@ -18,7 +18,7 @@ describe("saysDevice", () => {
   it.each([
     ["a cuff's words spelled out", ["SYSTOLIC", "DIASTOLIC", "PULSE"]],
     ["a cuff's short words with their unit", ["SYS mmHg", "DIA mmHg"]],
-    ["one word with its unit", ["PULSE", "bpm"]],
+    ["one word with its unit", ["PULSE", "mmHg"]],
     ["an oximeter's", ["%SpO2", "PRbpm"]],
     ["a cuff's buttons beside one of its words", ["START", "STOP", "MEMORY", "SYS"]],
   ])("%s say a device", (_, lines) => expect(saysDevice(text(...lines))).toBe(true));
@@ -28,6 +28,8 @@ describe("saysDevice", () => {
     ["one said twice", ["mmHg", "mmHg"]],
     ["words a label prints too", ["CHECK YOUR PULSE BEFORE TAKING", "STOP IF DIZZY", "START WITH 1 TABLET"]],
     ["a label", ["LISINOPRIL 10 MG TABLET", "TAKE 1 TABLET BY MOUTH DAILY", "QTY 30"]],
+    ["a label's directions on the heart rate", ["HOLD IF", "HEART RATE < 60 BPM"]],
+    ["a Spanish label's directions", ["TOME 1 TABLETA AL DIA", "30 MIN ANTES DE COMER"]],
     ["nothing", []],
   ])("%s say none", (_, lines) => expect(saysDevice(text(...lines))).toBe(false));
 });
