@@ -55,8 +55,8 @@ export const refuseOthersPasskey = (session: { userId: string }, ctx: SessionHoo
  * changed since. Whether a step follows is the two-factor plugin's own test
  * (`newSession`'s user, read with the password); the rest is one read of the
  * account, never a mix of the two, which could allow what no state of it did.
- * The answer is a wrong password's to the last header: the session's cookies are
- * taken back unsent, since expiring them would say the password was right, and
+ * The answer is a wrong password's to the last header: the session's cookies, and
+ * the `Location` a right one gets with a `callbackURL`, are taken back unsent, since expiring them would say the password was right, and
  * end a session another tab has made meanwhile.
  */
 export const passwordGate = async (ctx: HookContext) => {
@@ -65,6 +65,7 @@ export const passwordGate = async (ctx: HookContext) => {
   const facts = await signInFacts({ id: created.user.id });
   if (facts && passwordAloneSignsIn(facts)) return;
   ctx.context.responseHeaders?.delete("set-cookie");
+  ctx.context.responseHeaders?.delete("location");
   await ctx.context.internalAdapter.deleteSession(created.session.token);
   ctx.context.setNewSession(null);
   throw wrongPassword();

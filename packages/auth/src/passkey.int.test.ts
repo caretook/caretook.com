@@ -319,6 +319,10 @@ describe("signing in with a passkey", () => {
     expect((await asked.device.session())?.user.id).toBe(asked.id);
     expect((await signInAs(theirs)).status).toBe(200);
     expect(await flagOf(asked.device)).toBe(true);
+    // Signed out meanwhile: theirs no more either.
+    expect((await asked.device.post("/sign-out", {})).status).toBe(200);
+    expect((await signInAs(theirs)).status).toBe(401);
+    expect(await asked.device.session()).toBeNull();
   });
 
   it("signs in with no address, and says so on the session; a password session doesn't", async () => {
@@ -411,8 +415,9 @@ describe("the password of an account with a passkey", () => {
   };
 
   /** Everything a password sign-in answers. */
-  const answer = async (email: string, password: string) => {
-    const res = await new Device().post("/sign-in/email", { email, password });
+  const answer = async (email: string, password: string, extra: object = {}) =>
+    read(await new Device().post("/sign-in/email", { email, password, ...extra }));
+  const read = async (res: Response) => {
     const headers: [string, string][] = [];
     res.headers.forEach((value, name) => headers.push([name, value]));
     return { status: res.status, headers, body: (await res.json()) as unknown };
@@ -521,14 +526,13 @@ describe("the password of an account with a passkey", () => {
       });
       const before = await getDb().$count(sessionSchema, eq(sessionSchema.userId, id));
       const laptop = new Device();
-      const res = await laptop.post("/sign-in/email", { email, password: PASSWORD });
+      // With somewhere to go, which a right password's answer names in a header.
+      const to = { callbackURL: "/app" };
+      const res = await laptop.post("/sign-in/email", { email, password: PASSWORD, ...to });
       expect(spy).toHaveBeenCalled();
       spy.mockRestore();
-      // The whole answer: no cookie set or expired, no token.
-      const wrong = await answer(email, "not the password at all");
-      const headers: [string, string][] = [];
-      res.headers.forEach((value, name) => headers.push([name, value]));
-      expect({ status: res.status, headers, body: (await res.json()) as unknown }).toEqual(wrong);
+      // The whole answer: no cookie set or expired, no token, nowhere to go.
+      expect(await read(res)).toEqual(await answer(email, "not the password at all", to));
       expect(await laptop.session()).toBeNull();
       expect(await getDb().$count(sessionSchema, eq(sessionSchema.userId, id))).toBe(before);
     },
