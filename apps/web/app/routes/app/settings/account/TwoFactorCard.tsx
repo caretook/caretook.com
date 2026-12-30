@@ -48,6 +48,12 @@ export function TwoFactorCard({
   const { step, busy, error, notice, go } = twoFactor;
   const words = onlyPasskeySignsIn({ hasPasskey, passkeyOnly }) ? "OnlyPasskey" : hasPasskey ? "Passkey" : "";
   const known = hasPasskey !== undefined;
+  // Unknown, they say nothing of what a code does: it could be wrong.
+  const codesHelp = !known
+    ? "backupCodesKeep"
+    : words === "OnlyPasskey"
+      ? "backupCodesOnlyPasskey"
+      : "backupCodes";
   const status = <Message tone="error">{error}</Message>;
   return (
     <SettingsCard id="two-factor" title={t("twoFactor.title")}>
@@ -97,7 +103,7 @@ export function TwoFactorCard({
         )}
         {step.kind === "codes" && (
           <>
-            <p>{t(words === "OnlyPasskey" ? "twoFactor.backupCodesOnlyPasskey" : "twoFactor.backupCodes")}</p>
+            <p>{t(`twoFactor.${codesHelp}`)}</p>
             <ol data-backup-codes="" className="grid grid-cols-2 gap-x-4 gap-y-1 font-mono select-text">
               {step.backupCodes.map((code) => (
                 <li key={code}>{code}</li>

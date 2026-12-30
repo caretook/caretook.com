@@ -151,6 +151,7 @@ export default {
       turnedOff: "La verificación en dos pasos está desactivada.",
       backupCodes:
         "Guarda estos códigos de respaldo en un lugar seguro. Cada uno te permite iniciar sesión una vez si pierdes el teléfono. No se volverán a mostrar.",
+      backupCodesKeep: "Guarda estos códigos de respaldo en un lugar seguro: no se volverán a mostrar.",
       backupCodesOnlyPasskey:
         "Guarda estos códigos de respaldo en un lugar seguro: no se volverán a mostrar. Si pierdes tus llaves de acceso, otra persona administradora las quita primero; después, cada código te sirve una vez para iniciar sesión.",
       password: "Tu contraseña",
