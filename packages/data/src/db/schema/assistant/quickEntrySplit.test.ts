@@ -495,12 +495,13 @@ describe("wave 129 review", () => {
     const empty = { medications: [], providers: [], members: [] };
     const story = (sentences: number) => {
       const line = "She ate well. ".repeat(sentences);
-      const started = performance.now();
+      const started = process.threadCpuUsage();
       const parts = parse(line, empty);
-      const took = performance.now() - started;
+      const { user, system } = process.threadCpuUsage(started);
       expect(parts.map((p) => p.readings[0]!.kind)).toEqual(["note"]);
-      return took;
+      return user + system;
     };
+    // By this thread's own CPU time: a machine busy with other work makes a parse wait, never cost more of it.
     // Its growth, not its seconds, which are the machine's: four times the sentences take about 4 times as long,
     // and would take 16 if each sentence read the story again. The best run of each, so a busy moment doesn't count.
     const short = Math.min(...Array.from({ length: 10 }, () => story(75)));
