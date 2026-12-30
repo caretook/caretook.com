@@ -340,8 +340,8 @@ export function panelParts(lines: readonly ScanLine[], names: Names): TurnPart[]
 }
 
 /** Views that must name an ingredient, and that must give it one amount. */
-const NAMED_IN = 2;
-const AMOUNT_IN = 2;
+export const NAMED_IN = 2;
+export const AMOUNT_IN = 2;
 /** The most a medicine's name, strength and serving hold: typed as the schema's, so a change there fails here. */
 const NAME_MAX: (typeof MEDICATION_LIMITS)["name"] = 200;
 const STRENGTH_MAX: (typeof MEDICATION_LIMITS)["strength"] = 60;
@@ -461,6 +461,7 @@ export function joinedParts(counted: Readonly<Record<string, CountedPart>>): {
   strength: string | null;
   told: boolean;
   looks: number;
+  kind: TurnPart["kind"];
   doubt: { name: boolean; strength: boolean };
 } | null {
   const { parts, drug } = namedParts(counted);
@@ -479,6 +480,7 @@ export function joinedParts(counted: Readonly<Record<string, CountedPart>>): {
     strength: strength && strength.length <= STRENGTH_MAX ? strength : null,
     told: parts.length > 1 || parts.some(({ told }) => told),
     looks: Math.min(...parts.map(({ looks }) => looks)),
+    kind: drug ? "drug" : "supplement",
     doubt: {
       name: !drug && parts.length === 1 && more,
       strength: !drug && (parts.length > 1 || more),

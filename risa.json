@@ -90,6 +90,7 @@
   "backlog": {
     "prdsHeading": "## PRDs",
     "idPrefix": "B",
+    "shared": true,
     "zoneOverflowItem": "B-750",
     "ciFailureTopic": "fixes-bug",
     "flakeTopic": "fixes-tooling-later"
@@ -122,6 +123,7 @@
     "checkAreas": "node scripts/project/check-areas.mjs",
     "docBudget": "node scripts/project/doc-budget.mjs",
     "landing": "node scripts/project/landing.mjs",
+    "landPrepare": "! test -f scripts/project/land-prepare.sh || scripts/project/land-prepare.sh",
     "quarantineCheck": "node scripts/ci/quarantine-check.mjs",
     "stackUp": "scripts/project/stack.sh up",
     "stackDown": "scripts/project/stack.sh down",
@@ -147,6 +149,7 @@
   "services": {
     "web-phone": {
       "command": "pnpm --filter @caretook/web exec react-router dev --port \"$PORT\" --strictPort",
+      "preflight": "pnpm datastore:migrate",
       "health": "curl -fsS -m 4 -o /dev/null \"http://127.0.0.1:$PORT/sign-in\"",
       "env": [
         "APP_URL={origin}",
@@ -158,7 +161,7 @@
     },
     "web-built": {
       "command": "bash scripts/project/web-built.sh serve",
-      "preflight": "bash scripts/project/web-built.sh build",
+      "preflight": "pnpm datastore:migrate && bash scripts/project/web-built.sh build",
       "health": "curl -fsS -m 4 -o /dev/null \"http://127.0.0.1:$PORT/sign-in\"",
       "env": [
         "APP_URL={origin}",
@@ -169,6 +172,7 @@
     },
     "web-local": {
       "command": "pnpm --filter @caretook/web exec react-router dev --port \"$PORT\" --strictPort",
+      "preflight": "pnpm datastore:migrate",
       "health": "curl -fsS -m 4 -o /dev/null \"http://127.0.0.1:$PORT/sign-in\"",
       "env": ["VITE_CACHE_DIR=node_modules/.vite-web-local"]
     }

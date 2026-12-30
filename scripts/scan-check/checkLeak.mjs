@@ -160,7 +160,8 @@ export function recordedTokens(dir) {
 }
 
 const git = (cwd, args) =>
-  execFileSync("git", args, {
+  // Names as they are, not quoted for a letter outside ASCII.
+  execFileSync("git", ["-c", "core.quotePath=false", ...args], {
     cwd,
     encoding: "utf8",
     stdio: ["ignore", "pipe", "ignore"],
@@ -175,15 +176,65 @@ export function addedLines(diff, exempt = () => false) {
   const lines = [];
   let file = "";
   let at = 0;
+  // A file's name stands before its first hunk: after it, "+++ " is an added line that itself starts "++ ".
+  let named = false;
   for (const line of diff.split("\n")) {
-    if (line.startsWith("+++ ")) file = line.slice(6);
-    else if (line.startsWith("@@")) at = Number(/\+(\d+)/.exec(line)?.[1] ?? 1) - 1;
-    else if (line.startsWith("+")) {
+    if (line.startsWith("diff --git ")) named = false;
+    else if (!named && line.startsWith("+++ ")) file = line.slice(6);
+    else if (line.startsWith("@@")) {
+      named = true;
+      at = Number(/\+(\d+)/.exec(line)?.[1] ?? 1) - 1;
+    } else if (line.startsWith("+")) {
       at += 1;
       if (!exempt(file)) lines.push({ file, line: at, text: line.slice(1) });
-    }
+    } else if (named && line.startsWith(" ")) at += 1;
   }
   return lines;
+}
+
+/** How each diff here is asked for: plain lines, only the changed ones, whatever this machine's git is set to. */
+const PLAIN = [
+  "--no-ext-diff",
+  "--no-textconv",
+  "--no-color",
+  "-U0",
+  "--inter-hunk-context=0",
+  "--src-prefix=a/",
+  "--dst-prefix=b/",
+];
+
+/**
+ * The staged lines this commit adds. In a merge being finished, a line of the merged-in parent's own, guarded where
+ * it was written, is not among them; one in neither parent, or changed by the hand that solved a conflict, is. Two
+ * things must both say it is the parent's: the diff against that parent doesn't add it at its place, and that
+ * parent's file of the same name has the very line. A diff alone is no proof: it says nothing of a binary file.
+ * Only the line goes by: its words are still asked of HEAD alone, for every line that stays.
+ */
+function stagedLines(cwd) {
+  const exempt = passedRecording(cwd, "");
+  const lines = addedLines(git(cwd, ["diff", "--cached", ...PLAIN]), exempt);
+  let merged;
+  try {
+    merged = git(cwd, ["rev-parse", "--verify", "-q", "MERGE_HEAD"]).trim();
+  } catch (error) {
+    // No merge is under way; anything else is a failure, and no answer.
+    if (error.status === 1) return lines;
+    throw error;
+  }
+  const place = ({ file, line }) => `${file}\0${line}`;
+  const alsoNew = new Set(
+    addedLines(git(cwd, ["diff", "--cached", ...PLAIN, "--no-renames", merged]), exempt).map(place),
+  );
+  const parents = new Map();
+  const inParent = ({ file, text }) => {
+    if (!parents.has(file)) {
+      // With no such file there, none of its lines are the parent's. One that is there and can't be read is an error.
+      const there = / blob /.test(git(cwd, ["ls-tree", "--full-tree", merged, "--", file]));
+      parents.set(file, new Set(there ? git(cwd, ["show", `${merged}:${file}`]).split("\n") : []));
+    }
+    return parents.get(file).has(text);
+  };
+  return lines.filter((one) => alsoNew.has(place(one)) || !inParent(one));
 }
 
 /**
@@ -274,11 +325,7 @@ export function check(cwd, argv, dir = recordingsPlace()) {
   const [mode, arg] = argv;
   let lines;
   let base = "HEAD";
-  if (mode === "--staged")
-    lines = addedLines(
-      git(cwd, ["diff", "--cached", "--no-ext-diff", "--no-color", "-U0"]),
-      passedRecording(cwd, ""),
-    );
+  if (mode === "--staged") lines = stagedLines(cwd);
   else if (mode === "--message")
     lines = readFileSync(arg, "utf8")
       .split("\n")
@@ -288,7 +335,7 @@ export function check(cwd, argv, dir = recordingsPlace()) {
   else if (mode === "--range") {
     base = arg.split("..")[0];
     const now = addedLines(
-      git(cwd, ["diff", "--no-ext-diff", "--no-color", "-U0", arg]),
+      git(cwd, ["diff", ...PLAIN, arg]),
       passedRecording(cwd, arg.split("..").pop() || "HEAD"),
     );
     lines = [
@@ -325,16 +372,7 @@ const COMMIT_MARK = "\x01commit ";
  */
 function passedLines(cwd, range, now) {
   const seen = new Set(now.map(({ file, text }) => `${file}\0${text}`));
-  const log = git(cwd, [
-    "log",
-    "--no-ext-diff",
-    "--no-color",
-    "-U0",
-    "-p",
-    "--remerge-diff",
-    `--format=${COMMIT_MARK}%H`,
-    range,
-  ]);
+  const log = git(cwd, ["log", ...PLAIN, "-p", "--remerge-diff", `--format=${COMMIT_MARK}%H`, range]);
   const lines = [];
   for (const part of log.split(COMMIT_MARK).slice(1)) {
     const commit = part.slice(0, part.indexOf("\n"));

@@ -620,6 +620,34 @@ describe("a label read over one turn", () => {
     expect(live.final().doubt).not.toContain("name");
   });
 
+  it("shows a long panel's names as it reads on, one amount unreadable, and hands over no name", () => {
+    const live = liveReading<ScannedField>(turning.knowsWord);
+    const minerals = [
+      "Calcium 2 mg",
+      "Copper 2 mg",
+      "Iodine 2 mg",
+      "Selenium 2 mg",
+      "Zinc 2 mg",
+      "Iron ,018 mg",
+    ];
+    // A view that says the same again is no new look.
+    for (const [i, last] of ["Keep dry", "Keep cool", "Keep closed"].entries()) {
+      const at = i * 2 * READ_EVERY_MS;
+      const lines = ["Supplement Facts", ...minerals, last].map((text, row) => ({
+        text,
+        box: { x: 0, y: row * 30, width: 10 * text.length, height: 20 },
+      }));
+      live.see({ lines, barcodes: [] }, at);
+      live.read(turning, at + READ_EVERY_MS);
+    }
+    const reading = live.final();
+    expect(reading.values.name).toContain("Calcium");
+    expect(reading.doubt).toContain("name");
+    const draft = turning.toDraft(reading, live.text(), live.turn() ?? undefined);
+    expect(draft).toMatchObject({ name: "", nameRead: null, panel: "supplement" });
+    expect(draft.ingredients?.lines).toHaveLength(6);
+  });
+
   it.each([12, -12, 90, -90, 180])("reads a facts panel held %d degrees off level", (degrees) => {
     const live = liveReading<ScannedField>(turning.knowsWord);
     const [cos, sin] = [Math.cos((degrees * Math.PI) / 180), Math.sin((degrees * Math.PI) / 180)];

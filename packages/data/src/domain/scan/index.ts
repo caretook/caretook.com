@@ -47,7 +47,13 @@ export {
 export { guessMedicationType, type TypeEvidence } from "./guessMedicationType";
 export { type ListedField } from "./medicationListRules";
 export { medicationListTarget, weighList } from "./medicationListTarget";
-export { medicationTarget, type ScannedField, type ScannedMedication, weighLabel } from "./medicationTarget";
+export {
+  medicationTarget,
+  PANEL_TYPES,
+  type ScannedField,
+  type ScannedMedication,
+  weighLabel,
+} from "./medicationTarget";
 export { type PageRow, pageRows } from "./pageRows";
 export { dosesOf, momentsTyped, type PaperField, type PaperLists, saysStop } from "./paperMedicines";
 export {
@@ -102,6 +108,7 @@ export type { Reading, ScanField, ScanListTarget, ScanRow, ScanTarget } from "./
 export {
   NOT_TURNED,
   type TurnLook,
+  type TurnHandover,
   type TurnReading,
   turnAgain,
   turnReading,

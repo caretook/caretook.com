@@ -165,13 +165,6 @@ describe("TabNav", () => {
   const pillIn = (bar: Element) => bar.querySelector<HTMLElement>("[data-tab-pill]")!;
   const currentIn = (bar: Element) =>
     bar.querySelector<HTMLElement>('[aria-current="page"], [aria-selected="true"]')!;
-  /** Wait out a slide, if one runs. */
-  const settled = (bar: Element) =>
-    Promise.all(
-      pillIn(bar)
-        .getAnimations()
-        .map((a) => a.finished),
-    );
   const devtools = () => cdp() as unknown as { send: (method: string, params: object) => Promise<unknown> };
 
   afterEach(async () => {
@@ -265,15 +258,16 @@ describe("TabNav", () => {
       expect(long).toBeGreaterThan(short + 10);
     });
 
-    const expectUnderline = async () => {
-      await settled(bar());
+    /** How far the underline's sides are from the current tab's, and its height from 3 px, to a tenth. */
+    const offTab = () => {
       const p = pillIn(bar()).getBoundingClientRect();
       const t = currentIn(bar()).getBoundingClientRect();
-      expect(p.left).toBeCloseTo(t.left, 1);
-      expect(p.right).toBeCloseTo(t.right, 1);
-      expect(p.bottom).toBeCloseTo(t.bottom, 1);
-      expect(p.height).toBeCloseTo(3, 1);
+      return [p.left - t.left, p.right - t.right, p.bottom - t.bottom, p.height - 3].map(
+        (by) => Math.abs(Math.round(by * 10)) / 10,
+      );
     };
+    // Polled: a slide still to start has no end to wait for, and a bar mounted just after another carries its slide on.
+    const expectUnderline = () => expect.poll(offTab).toEqual([0, 0, 0, 0]);
     const tabAt = (index: number) =>
       page
         .elementLocator(bar())
@@ -344,7 +338,7 @@ describe("TabNav", () => {
     test("scrolls with its tab, which is kept in view", async () => {
       await renderInRouter(<Tabs names={EIGHT} />, { url: "/s/1", width: 420 });
       await tap(7);
-      await settled(bar());
+      await expectUnderline();
       const b = bar().getBoundingClientRect();
       expect(currentIn(bar()).getBoundingClientRect().right).toBeLessThanOrEqual(b.right + 1);
       expect(bar().scrollLeft).toBeGreaterThan(0);

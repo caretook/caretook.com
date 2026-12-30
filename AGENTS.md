@@ -25,9 +25,9 @@ Codex, on PRs into `dev`: review code, not docs prose. Codex and slices check th
 
 ## Product and stack
 
-**The goal:** securely and privately make a caregiver's life easier than it was before Caretook. Tracking always takes some work, so keep any toil we add as small as possible, and make sure what they get back is worth it.
+**The goal:** securely and privately make a caregiver's life easier than it was before Caretook. Tracking takes work, so keep added toil small, and what they get back worth it.
 
-Mobile-first tools for caretakers: a timeline (real-time **and** offline sync is a hard requirement), medications, providers, calendars; later AI.
+Mobile-first: a timeline (real-time **and** offline sync is a hard requirement), medications, providers, calendars, later AI.
 
 - TypeScript 5, types inferred end to end (no codegen). pnpm 12 workspaces on Node 24. pnpm settings only in `pnpm-workspace.yaml` (no `.npmrc`; unknown keys fail); keep `minimumReleaseAge` (wait a day for a new package); build scripts need `allowBuilds` (only `esbuild`).
 - ESLint 10 (type-aware; `jsx-a11y` as is, not the `-x` fork without the user), Prettier 3 (width 110), Vitest 5 projects ([loop](docs/agents/loop.md#tests)).
@@ -53,6 +53,6 @@ From the repo root, after `nvm use`: `pnpm dev`, `build`, `build:native`; `pnpm 
 A slice's `Reads` names its docs. A new area adds a doc and an entry.
 
 - **Roles** (`risa doc <role>`; a `Reads` naming a role's file means this): loop, orchestrator (and the rules across PRDs), planner, backlog, inbox, hotfix, recovery, machinery (worktrees, leases, sessions, asks), project-config (`risa.json`), orchestration (human guide). [layout](docs/layout.md): where code lives.
-- **UI:** [components](docs/domain/components.md) (any UI, component tests), [ui-kit](docs/domain/ui-kit.md) (`ui/`), [app-shell](docs/domain/app-shell.md) (`/app` frame, theme, group route, `appUrls`, settings, flags), [marketing](docs/domain/marketing.md), [docs-site](docs/domain/docs-site.md).
+- **UI:** [components](docs/domain/components.md) (any UI, component tests), [ui-kit](docs/domain/ui-kit.md) ([parts](docs/domain/ui-kit-parts.md)), [app-shell](docs/domain/app-shell.md) (`/app` frame, theme, group route, `appUrls`, settings, flags), [marketing](docs/domain/marketing.md) ([waitlist](docs/domain/waitlist.md)), [docs-site](docs/domain/docs-site.md).
 - **Features:** [timeline](docs/domain/timeline.md), [live-notes](docs/domain/live-notes.md), [care-groups](docs/domain/care-groups.md) (roles, invites), [calendars](docs/domain/calendars.md) (feed, Google), [providers](docs/domain/providers.md), [medications](docs/domain/medications.md), [ingredients](docs/domain/ingredients.md), [scan](docs/domain/scan.md), [lab-results](docs/domain/lab-results.md), [paperwork](docs/domain/paperwork.md), [appointments](docs/domain/appointments.md), [care-periods](docs/domain/care-periods.md), [todos](docs/domain/todos.md), [tags](docs/domain/tags.md), [profiles](docs/domain/profiles.md), [search](docs/domain/search.md), [assistant](docs/domain/assistant.md) (Jot), [connectors](docs/domain/connectors.md) (MCP), [booklet](docs/domain/booklet.md), [documents](docs/domain/documents.md).
 - **Platform:** [platform](docs/domain/platform.md) (imports), [api](docs/domain/api.md), [data-layer](docs/domain/data-layer.md), [sync](docs/domain/sync.md), [auth](docs/domain/auth.md), [native](docs/domain/native.md), [notifications](docs/domain/notifications.md) (email), [admin](docs/domain/admin.md) (`/admin`, audit), [apps](docs/domain/apps.md) (OIDC), [security-headers](docs/domain/security-headers.md), [usage-analytics](docs/domain/usage-analytics.md), [i18n](docs/domain/i18n.md) (catalogs), [ops](ops/runbook.md).

@@ -18,7 +18,7 @@ import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, write
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { APP_BUNDLE_ID } from "../../packages/data/src/constants/push.ts";
-import { buildWebPart, IMAGE_MODEL_XCODE, nativeEnv, SERVER_ORIGINS } from "./native.mjs";
+import { buildWebPart, holdingBuild, IMAGE_MODEL_XCODE, nativeEnv, onlyBuild, SERVER_ORIGINS } from "./native.mjs";
 
 /** The sync address GitHub's archive holds, as the real one isn't public. */
 export const PLACEHOLDER = "placeholder.invalid";
@@ -35,7 +35,7 @@ export function parseArgs(argv) {
 
 /** What GitHub makes the archive with: its workflow and the setup it uses. */
 const ARCHIVED_BY = /^\.github\/(workflows\/testflight-archive\.yml$|actions\/)/;
-const NOT_THE_APP = /^(docs|ops|\.github)\/|\.md$|\.test\.\w+$|^scripts\/build\/testflight\.mjs$/;
+const NOT_THE_APP = /^(docs|ops|\.github)\/|\.md$|\.test\.\w+$|^scripts\/build\/(testflight|tryShell|startFirst)\.mjs$/;
 /** Of the files changed since the archive's commit, those that could change the app: not docs, tests or this script. */
 export const appFiles = (changed) =>
   changed.filter((file) => file && (ARCHIVED_BY.test(file) || !NOT_THE_APP.test(file)));
@@ -102,11 +102,13 @@ const read = (command, args) => {
   return stdout;
 };
 const plist = (path) => JSON.parse(read("plutil", ["-convert", "json", "-o", "-", path]));
-const files = (dir) =>
+/** Every file under `dir`. */
+export const files = (dir) =>
   readdirSync(dir, { recursive: true, withFileTypes: true })
     .filter((entry) => entry.isFile())
     .map((entry) => join(entry.parentPath, entry.name));
-const holding = (dir, text) => files(dir).filter((path) => readFileSync(path).includes(text)).map((path) => path.slice(dir.length + 1));
+/** The files under `dir` that hold `text`, named from it. */
+export const holding = (dir, text) => files(dir).filter((path) => readFileSync(path).includes(text)).map((path) => path.slice(dir.length + 1));
 
 /** Read `app` (a signed App.app) for `faults`; `work` takes the files read on the way. */
 function factsOf({ app, work, method, wanted, address }) {
@@ -149,12 +151,13 @@ function main() {
   const changed = appFiles(git("diff", "--name-only", commit, "HEAD").split("\n"));
   if (changed.length) throw new Error(`the archive is ${commit.slice(0, 9)}, and the app differs here: ${changed.slice(0, 5).join(", ")}`);
 
+  onlyBuild(`${web}/`);
   const out = join(web, "build/testflight");
   rmSync(out, { recursive: true, force: true });
   mkdirSync(out, { recursive: true });
   const log = join(out, "xcodebuild.log");
   const run = (what, command, args, options = {}) => {
-    const result = spawnSync(command, args, { encoding: "utf8", maxBuffer: 1 << 28, ...options });
+    const result = spawnSync(command, args, { encoding: "utf8", maxBuffer: 1 << 28, stdio: holdingBuild("pipe"), ...options });
     writeFileSync(log, `== ${what}\n${result.stdout ?? ""}${result.stderr ?? ""}\n`, { flag: "a" });
     if (result.status !== 0) throw new Error(`${what} failed: read ${log} (it may name who signs: don't share it)`);
   };

@@ -109,5 +109,6 @@ test("each way shows as it comes, one still unread holds no one, and only counts
     real: true,
     outcomes: { still: "allRight", raw: "nothing" },
   });
-  expect(JSON.stringify(phone.photos)).not.toMatch(/128|74/);
+  // Its random id may hold those digits by chance.
+  expect(JSON.stringify(phone.photos.map((photo) => ({ ...photo, id: "" })))).not.toMatch(/128|74/);
 });

@@ -427,8 +427,7 @@ describe("the room a toast takes at the page's end", () => {
       await mount({ width, bar });
       const before = height();
       const id = await show();
-      scrollToEnd();
-      expect(clearance()).toBeGreaterThanOrEqual(0);
+      await expectClear();
       dismissToast(id);
       await gone();
       expect(height()).toBe(before);
@@ -469,8 +468,7 @@ describe("the room a toast takes at the page's end", () => {
     await mount({ tall });
     const before = height();
     const id = await show();
-    scrollToEnd();
-    expect(clearance()).toBeGreaterThanOrEqual(0);
+    await expectClear();
     dismissToast(id);
     await gone();
     expect(height()).toBe(before);
@@ -529,6 +527,8 @@ describe("the room a toast takes at the page's end", () => {
   test("tabbing to the last control, out of view, under the toast or above it, leaves it above the toast", async () => {
     await mount({ width: 420, bar: true });
     await show(LONG);
+    // The page follows the toast's height a frame after it shows; no one tabs within that frame.
+    await expectClear();
     const before = page.getByRole("button", { name: "Before it" }).element();
     const at = () => rect(last().element());
     for (const from of ["out of view", "under the toast", "above the toast"] as const) {

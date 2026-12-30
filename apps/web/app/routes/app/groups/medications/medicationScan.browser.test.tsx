@@ -12,10 +12,11 @@ import { textOf } from "~/lib/i18n/text";
 import { clearFlagOverrides, setFlagOverride } from "~/lib/app-shell/flags";
 import { renderWithDevice } from "../../../../../test/device";
 import { allergy, fx, medicationPass } from "../../../../../test/fixtures";
+import { encoded } from "../../../../../test/encoded";
 import { found, waitUntil } from "../../../../../test/found";
 import { pasteText } from "../../../../../test/pasteText";
 import { scanClock } from "../../../../../test/scanClock";
-import { capture, onPhone } from "../../../../../test/standInCapture";
+import { capture, onPhone, textOf as inPlace } from "../../../../../test/standInCapture";
 import { fieldsRead, scanCue, turnLabel } from "../../../../../test/turnLabel";
 import { closeQuickEntry, offerQuickEntry, quickEntryIsOpen } from "~/lib/assistant/quickEntryOpen";
 import { updateMedication } from "~/lib/medications/medications.sync";
@@ -41,12 +42,7 @@ vi.mock("@capacitor/core", () => import("../../../../../test/standInCapture"));
 vi.mock("@capacitor/app", () => ({
   App: { addListener: () => Promise.resolve({ remove: () => Promise.resolve() }) },
 }));
-vi.mock("capacitor-secure-storage-plugin", () => ({
-  SecureStoragePlugin: {
-    get: () => Promise.reject(new Error("Item with given key does not exist")),
-    keys: () => Promise.resolve({ value: [] }),
-  },
-}));
+vi.mock("capacitor-secure-storage-plugin", () => import("../../../../../test/emptyKeychain"));
 /** The reader of corrected directions, which can be made to fail as a chunk that can't be fetched does. */
 const reader = vi.hoisted(() => ({ gone: false }));
 vi.mock("~/lib/medications/directionsSay", async (original) => {
@@ -118,6 +114,19 @@ const saved = (device: Awaited<ReturnType<typeof open>>, name: string) =>
     [name],
   );
 
+/** A photo of these rows chosen on the scan's screen. */
+const choosePhoto = async (...rows: string[]) => {
+  capture.still = { ...inPlace({ lines: rows.map((text) => ({ text })) }), pages: 1, pagesRead: 1 };
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = 40;
+  canvas.getContext("2d")!.fillRect(0, 0, 40, 40);
+  const files = new DataTransfer();
+  files.items.add(new File([encoded(canvas)], "photo.png", { type: "image/png" }));
+  const input = await found(() => document.querySelector<HTMLInputElement>("[data-scan-photo]"));
+  input.files = files.files;
+  input.dispatchEvent(new Event("change", { bubbles: true }));
+};
+
 let clock: ReturnType<typeof scanClock>;
 beforeEach(() => {
   capture.reset();
@@ -180,9 +189,8 @@ describe("one scan after another, where the frame offers Jot", () => {
     const canvas = document.createElement("canvas");
     canvas.width = canvas.height = 40;
     canvas.getContext("2d")!.fillRect(0, 0, 40, 40);
-    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
     const files = new DataTransfer();
-    files.items.add(new File([blob!], "photo.png", { type: "image/png" }));
+    files.items.add(new File([encoded(canvas)], "photo.png", { type: "image/png" }));
     const input = await found(() => document.querySelector<HTMLInputElement>("[data-scan-photo]"));
     input.files = files.files;
     let go = () => {};
@@ -660,6 +668,67 @@ describe("Scan label", () => {
         { name: "Caffeine", strength: "65 mg" },
       ],
     });
+  });
+
+  test("one photo of a facts panel fills a line for each ingredient and the serving, and asks for the name", async () => {
+    const device = await open();
+    await userEvent.click(scanButton());
+    await expect.poll(() => capture.running).toBe(true);
+    await choosePhoto("Supplement Facts", "Serving Size 2 capsules", "Zinc 11 mg", "Iron 18 mg");
+    await userEvent.click(await found(() => page.getByRole("button", { name: "Done" }).query()));
+    await found(() => document.querySelector('[data-scan-ask="name"]'));
+    // Only the name is a question: nobody can say a supplement's strength as one.
+    expect(document.querySelectorAll("[data-scan-ask]").length).toBe(1);
+    await userEvent.click(
+      page.getByRole("button", { name: `Iron, Zinc ${textOf(scanText)("check.byIngredients")}` }),
+    );
+    // Answered, the name's own line says what is in it.
+    await expect
+      .poll(() => document.querySelector('[data-scan-answered="name"]')?.textContent)
+      .toContain("Iron 18 mg, Zinc 11 mg");
+    // A strength typed there would take the lines' own away.
+    expect(document.querySelector('[data-scan-row-field="strength"]')).toBeNull();
+    await userEvent.click(inCheck("Add medication"));
+    await expect.poll(async () => (await saved(device, "Iron, Zinc")).length).toBe(1);
+    const [row] = await saved(device, "Iron, Zinc");
+    expect(row).toMatchObject({ type: "supplement" });
+    expect(JSON.parse(String(row?.ingredients))).toEqual({
+      per: "2 capsules",
+      lines: [
+        { name: "Iron", strength: "18 mg" },
+        { name: "Zinc", strength: "11 mg" },
+      ],
+    });
+  });
+
+  test("a photo of a long panel says how many ingredients it read, and is saved only with the name it is given", async () => {
+    const device = await open();
+    await userEvent.click(scanButton());
+    await expect.poll(() => capture.running).toBe(true);
+    const rows = [
+      "Zinc 11 mg",
+      "Iron 18 mg",
+      "Biotin 30 mcg",
+      "Copper 2 mg",
+      "Iodine 150 mcg",
+      "Selenium 55 mcg",
+    ];
+    await choosePhoto("Supplement Facts", ...rows);
+    await userEvent.click(await found(() => page.getByRole("button", { name: "Done" }).query()));
+    const ask = await found(() => document.querySelector<HTMLElement>('[data-scan-ask="name"]'));
+    expect(ask.querySelector("[data-scan-strip]")?.textContent).toContain(
+      textOf(scanText)("check.noNameRead", { count: 6 }),
+    );
+    const save = () => document.querySelector<HTMLElement>("[data-scan-save]");
+    await userEvent.click(await found(save));
+    expect(document.querySelector('[data-scan-ask="name"]')).not.toBeNull();
+    await userEvent.fill(await found(() => ask.querySelector("input")), "Example Daily");
+    await userEvent.keyboard("{Enter}");
+    await waitUntil(() => !document.querySelector('[data-scan-ask="name"]'), "the name to be answered");
+    await userEvent.click(await found(save));
+    await expect.poll(async () => (await saved(device, "Example Daily")).length).toBe(1);
+    const [row] = await saved(device, "Example Daily");
+    expect((JSON.parse(String(row?.ingredients)) as { lines: unknown[] }).lines).toHaveLength(6);
   });
 
   test("a supplement's lines and serving go on to the full form, and the next scan's take their place", async () => {
@@ -1248,9 +1317,8 @@ const pickPhoto = async () => {
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = 40;
   canvas.getContext("2d")!.fillRect(0, 0, 40, 40);
-  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
   const files = new DataTransfer();
-  files.items.add(new File([blob!], "photo.png", { type: "image/png" }));
+  files.items.add(new File([encoded(canvas)], "photo.png", { type: "image/png" }));
   const input = await found(() => document.querySelector<HTMLInputElement>("[data-scan-photo]"));
   input.files = files.files;
   input.dispatchEvent(new Event("change", { bubbles: true }));

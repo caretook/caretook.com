@@ -88,12 +88,8 @@ lap() {
 trap 'lap; rm -rf "$work"' EXIT
 
 # bundle_path PATH: whether a change to PATH can change the web client's bundle.
-bundle_path() {
-  case $1 in
-    apps/web/* | packages/* | package.json | */package.json | pnpm-lock.yaml | pnpm-workspace.yaml) return 0 ;;
-  esac
-  return 1
-}
+# shellcheck source=bundle-path.sh
+source "$here/bundle-path.sh"
 # bundle_diff: whether the diff against BASE touches a bundle_path; a diff git
 # can't list counts as touching one. --no-renames lists both sides of a move, so a
 # file moved out of the app counts.
