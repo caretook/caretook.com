@@ -207,6 +207,24 @@ describe("the review of a scanned page", () => {
       .toBe("checked");
   });
 
+  test("the next card's first answer is brought into view where the card opens under the foot", async () => {
+    await page.viewport(320, 600);
+    await open(undefined, [
+      row("Alpha", "small"),
+      row("Golf", "small", { doubt: "unsure" }),
+      row("Hotel", "small\n".repeat(4), { doubt: "unsure" }),
+    ]);
+    const scroller = await found(() => document.querySelector<HTMLElement>("[data-scan-scroll]"));
+    const yes = () => document.querySelector<HTMLElement>("[data-scan-now] [data-scan-yes]")!;
+    // The first card's yes just in view: the longer card's would open below.
+    scroller.scrollTop += yes().getBoundingClientRect().bottom + 4 - scroller.getBoundingClientRect().bottom;
+    yes().click();
+    await expect.poll(() => document.querySelector("[data-scan-now]")?.textContent).toContain("Hotel");
+    await expect
+      .poll(() => yes().getBoundingClientRect().bottom <= scroller.getBoundingClientRect().bottom)
+      .toBe(true);
+  });
+
   test("a row left out with its doubt is unmarked under Checked, and has its mark back once it is added", async () => {
     await open(undefined, [
       row("Alpha", "small"),
