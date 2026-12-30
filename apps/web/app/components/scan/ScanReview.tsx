@@ -8,7 +8,17 @@ import type { PagesRead, ScanPicture } from "~/lib/scan/scanFound";
 
 import { common, scan as scanText } from "@caretook/data/i18n";
 import { Check, CheckCheck, Plus } from "lucide-react";
-import { useCallback, useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useEffectEvent,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { flushSync } from "react-dom";
 import { Badge, Button, Chevron, ConfirmDialog, Field, Message, unfinishedDay } from "~/components/ui";
 import { DayField, InlineCalendars } from "~/components/ui/date";
@@ -2933,18 +2943,20 @@ export function ScanReview<Key extends string>({
                   <h3 ref={checkedHead} tabIndex={-1} className="pb-1 font-semibold outline-none">
                     {t("review.checked")}
                   </h3>
-                  <ul className="divide-base-300 divide-y">
-                    {answered.map((key) => {
-                      const thing = things.find((one) => one.key === key);
-                      return (
-                        thing && (
-                          <li key={key} data-scan-answered-thing={key}>
-                            {thingAnswered(thing)}
-                          </li>
-                        )
-                      );
-                    })}
-                  </ul>
+                  <Settled value>
+                    <ul className="divide-base-300 divide-y">
+                      {answered.map((key) => {
+                        const thing = things.find((one) => one.key === key);
+                        return (
+                          thing && (
+                            <li key={key} data-scan-answered-thing={key}>
+                              {thingAnswered(thing)}
+                            </li>
+                          )
+                        );
+                      })}
+                    </ul>
+                  </Settled>
                 </section>
               )}
               {!sayAllFirst && sayAllRow}
@@ -3319,6 +3331,12 @@ function AddMark({ text }: { text: string }) {
   );
 }
 
+/**
+ * Under "Checked": what a row there leaves in doubt was answered or left out, so nothing on it is marked. Asked
+ * again by "Change", it has its marks back.
+ */
+const Settled = createContext(false);
+
 /** What a row says of itself under its values: why it isn't ticked, or that it was checked. */
 function badgesOf<Key extends string>(
   row: ReviewRow<Key>,
@@ -3331,6 +3349,8 @@ function badgesOf<Key extends string>(
   words: ReviewWords<Key>,
   /** What its tick does to what the group has (`ReviewWords.tickSays`). */
   tick: string | null | undefined,
+  /** Nothing on it is marked (`Settled`): what its tick does is said without the mark. */
+  settled: boolean,
   t: (
     key:
       | "review.here"
@@ -3350,12 +3370,15 @@ function badgesOf<Key extends string>(
   if (row.doubt === "stopped" && !says)
     badges.push({ id: "stopped", tone: "neutral", text: t("review.stopped") });
   // A line offered as a row asks for nothing: its name's own "+ Add" is the way to give it one.
-  if (!tickable && !isMissed(row)) badges.push({ id: "noName", tone: "warning", text: t("review.noName") });
+  if (!tickable && !isMissed(row))
+    badges.push({ id: "noName", tone: settled ? "neutral" : "warning", text: t("review.noName") });
   // Where a "?" stands on a value, it says what to check: the badge is for a doubt with no value to point at,
   // and it goes once the person ticks the row.
   // Nor on a row the group has already: there is nothing of it to add, and the count at the foot leaves it out.
   // A tick that does more than add the row says what, whatever its doubt.
-  if (says || (tickable && row.doubt === "unsure" && !pointed && !row.ticked && !aside && !row.here))
+  if (settled) {
+    if (says) badges.push({ id: "does", tone: "neutral", text: says });
+  } else if (says || (tickable && row.doubt === "unsure" && !pointed && !row.ticked && !aside && !row.here))
     badges.push({ id: "check", tone: "warning", text: says ?? t("review.checkRow") });
   if (row.left) badges.push({ id: "left", tone: "neutral", text: t("review.leftOut") });
   if (row.checked) badges.push({ id: "checked", tone: "neutral", text: t("review.checked") });
@@ -3389,7 +3412,7 @@ function ReviewItem<Key extends string>({
   error,
   card,
   tag,
-  tagDoubt,
+  tagDoubt: tagUnsure,
   look,
   toLook,
   aside,
@@ -3408,8 +3431,10 @@ function ReviewItem<Key extends string>({
   saving,
 }: ItemProps<Key>) {
   const t = useText(scanText);
+  const settled = useContext(Settled) && !card;
   const name = words.summary(row.values);
   const tickable = canTick(row, rules);
+  const tagDoubt = tagUnsure && !settled;
   /** A list's row that stands as an update of the entry the group has, until it is taken as a new one. */
   const standing = !one && !!listed?.changes.length && row.as !== "new";
   /** One with nothing new: it only says so, until it is taken as a new one. */
@@ -3435,7 +3460,7 @@ function ReviewItem<Key extends string>({
   const labelOf = (field: ReviewField<Key>) =>
     typeof field.label === "string" ? field.label : field.label(row.values);
   // Where it asks, what it asks about is what is in doubt: the rest is counted once, over the way to the form.
-  const doubted = (field: ReviewField<Key>) => !question && row.unsure.includes(field.key);
+  const doubted = (field: ReviewField<Key>) => !settled && !question && row.unsure.includes(field.key);
   // One record's name on no list, or not read: the nearest names stand under it.
   const picks = one ? words.picks?.(row) : null;
   const update = one?.update?.(row) ?? null;
@@ -3534,6 +3559,27 @@ function ReviewItem<Key extends string>({
       </div>
     );
   };
+  const badges = badgesOf(
+    row,
+    tickable,
+    shown.some(doubted) || !!tagDoubt,
+    // That the group has it is said over a row that stands as its update, or says nothing new.
+    !!one || standing || same,
+    !!aside,
+    words,
+    tickSays,
+    settled,
+    t,
+  );
+  const changeTap = change && (
+    <span className="ms-auto">
+      <ChangeTap {...change} disabled={saving} />
+    </span>
+  );
+  const hasActs = !one && !!listed && !!onAs && (row.as !== "new" || listed.changes.length > 0);
+  /** With no badge to stand beside, "Change" stands at the right of its other acts, else of the last value. */
+  const byActs = !!changeTap && !badges.length && hasActs;
+  const byLast = !!changeTap && !badges.length && !one && !standing && !same && !byActs;
   /** What the group already has of it: under the name that heads the record, or over its values. */
   const known = update ? (
     <div className="space-y-1 text-sm" data-scan-refill={String(update.changes.length)}>
@@ -3589,8 +3635,8 @@ function ReviewItem<Key extends string>({
                 listed.note
               )}
             </p>
-            {heldRow && <DoubtMark words={t("review.checkRow")} data-scan-badge="check" />}
-            <ChangeLines changes={listed.changes} unsure={row.unsure} />
+            {heldRow && !settled && <DoubtMark words={t("review.checkRow")} data-scan-badge="check" />}
+            <ChangeLines changes={listed.changes} unsure={settled ? [] : row.unsure} />
             {standing &&
               listed.after?.map((line) => (
                 <p key={line} className="text-muted" data-scan-update-stays="">
@@ -3637,23 +3683,24 @@ function ReviewItem<Key extends string>({
             // show once it is opened ("Fix it") or taken as a new one.
             // A line offered as a row is its name and what it says until it is ticked: then its values open.
             (isMissed(row) && !row.ticked ? shown.filter((field) => field.key === rules.name) : shown).map(
-              line,
+              (field, at, all) =>
+                byLast && at === all.length - 1 ? (
+                  <div key={field.key} className="flex flex-wrap items-end gap-x-2">
+                    <div className="min-w-0 grow">{line(field)}</div>
+                    {changeTap}
+                  </div>
+                ) : (
+                  line(field)
+                ),
             )
           )}
         </div>
-        <Badges
-          // That the group has it is said over a row that stands as its update, or says nothing new.
-          badges={badgesOf(
-            row,
-            tickable,
-            shown.some(doubted) || !!tagDoubt,
-            !!one || standing || same,
-            !!aside,
-            words,
-            tickSays,
-            t,
-          )}
-        />
+        {(badges.length > 0 || (changeTap && !byLast && !byActs)) && (
+          <div className="flex flex-wrap items-center gap-2">
+            <Badges badges={badges} />
+            {!byLast && !byActs && changeTap}
+          </div>
+        )}
         {tag && (
           <p className="text-muted flex items-center gap-1 text-sm" data-scan-tag="">
             {tagDoubt && <Doubt />}
@@ -3668,8 +3715,8 @@ function ReviewItem<Key extends string>({
         )}
         {/* A different strength may be a second medicine taken as well: the row can be added instead, and
             turned back. One with nothing new, once taken as new, is only unticked again. */}
-        {!one && listed && onAs && (row.as !== "new" || listed.changes.length > 0) && (
-          <p className="flex flex-wrap gap-2">
+        {hasActs && (
+          <p className="flex flex-wrap items-center gap-2">
             {standing && (
               <Button
                 size="sm"
@@ -3689,6 +3736,7 @@ function ReviewItem<Key extends string>({
             >
               {t(row.as === "new" ? "review.updateIt" : "review.addNew")}
             </Button>
+            {byActs && changeTap}
           </p>
         )}
         {/* What was printed shows only where there is something to check: a ticked row keeps it for the tap
@@ -3700,7 +3748,6 @@ function ReviewItem<Key extends string>({
         )}
         <Message tone="error">{error ?? ""}</Message>
       </div>
-      {change && <ChangeTap {...change} disabled={saving} />}
     </li>
   );
 }
@@ -3753,7 +3800,7 @@ function CompactItem<Key extends string>({
   error,
   card,
   tag,
-  tagDoubt,
+  tagDoubt: tagUnsure,
   look,
   line,
   aside,
@@ -3768,6 +3815,7 @@ function CompactItem<Key extends string>({
   saving,
 }: ItemProps<Key>) {
   const t = useText(scanText);
+  const settled = useContext(Settled) && !card;
   const tickable = canTick(row, rules);
   const shown = fields.filter((field) => field.shows?.(row.values) ?? true);
   const labelOf = (field: ReviewField<Key>) =>
@@ -3775,15 +3823,30 @@ function CompactItem<Key extends string>({
   const named = shown.find((field) => field.key === rules.name);
   const valued = shown.find((field) => field.key === compact.value);
   const rest = shown.filter((field) => field.key !== rules.name && field.key !== compact.value);
-  const doubted = (field: ReviewField<Key>) => row.unsure.includes(field.key);
+  const doubted = (field: ReviewField<Key>) => !settled && row.unsure.includes(field.key);
   const beside = compact.beside(row.values);
   const mark = compact.mark?.(row.values) ?? "";
   const under = compact.under(row.values);
   const short = line ? compact.short?.(row.values) : undefined;
-  const inLine = !!line && !!compact.short;
   const warning = words.warn?.(row.values);
+  const tagDoubt = tagUnsure && !settled;
+  const badges = badgesOf(
+    row,
+    tickable,
+    shown.some(doubted) || !!tagDoubt,
+    false,
+    !!aside,
+    words,
+    tickSays,
+    settled,
+    t,
+  );
+  // "Change" stands at the right of what the row says last: its badges, else the rest in a line of its own.
+  const changeByRest = !!change && !badges.length && !warning;
+  const inLine = !!line && !!compact.short && !(changeByRest && short);
+  const lesser = line && compact.short ? short : under;
   /** The rest opens on its first value in doubt, else its first. */
-  const restKey = (rest.find(doubted) ?? rest[0] ?? valued ?? named)?.key;
+  const restKey = (rest.find((field) => row.unsure.includes(field.key)) ?? rest[0] ?? valued ?? named)?.key;
   /** A value's words for a screen reader: what a tap does, and that it is in doubt. */
   const called = (field: ReviewField<Key>) =>
     row.values[field.key]
@@ -3880,25 +3943,41 @@ function CompactItem<Key extends string>({
         </div>
         {/* The rest in a line, a row's day first where it stands away from its heading: a tap opens the row. With
             nothing to say the line isn't there. */}
-        {(tag || under) && restKey && !inLine && (
-          <button
-            type="button"
-            className="text-muted hover:text-base-content motion-colors -mt-3 flex min-h-7 w-full items-center gap-1 text-start text-sm"
-            data-scan-rest=""
-            onClick={() => onOpen(restKey)}
-          >
-            {/* The "?" stands right before what is in doubt: the row's day when that is, else what follows it. */}
-            {tagDoubt && <Doubt />}
-            {tag && (
-              <span className="shrink-0" data-scan-tag="">
-                {tag}
-                {tagDoubt && <span className="sr-only"> {t("review.inDoubt")}</span>}
-                {under ? " ·" : ""}
+        {(tag || lesser) && restKey && !inLine ? (
+          <div className={`-mt-3 ${changeByRest ? "flex flex-wrap items-center gap-x-2" : ""}`}>
+            <button
+              type="button"
+              className={`text-muted hover:text-base-content motion-colors flex items-center gap-1 text-start text-sm ${
+                changeByRest ? "min-h-9 grow" : "min-h-7 w-full"
+              }`}
+              aria-label={lesser === under ? undefined : (under ?? undefined)}
+              data-scan-rest=""
+              onClick={() => onOpen(restKey)}
+            >
+              {/* The "?" stands right before what is in doubt: the row's day when that is, else what follows it. */}
+              {tagDoubt && <Doubt />}
+              {tag && (
+                <span className="shrink-0" data-scan-tag="">
+                  {tag}
+                  {tagDoubt && <span className="sr-only"> {t("review.inDoubt")}</span>}
+                  {lesser ? " ·" : ""}
+                </span>
+              )}
+              {rest.some(doubted) && <Doubt />}
+              {lesser && <span className="min-w-0 whitespace-pre-line wrap-anywhere">{lesser}</span>}
+            </button>
+            {changeByRest && (
+              <span className="ms-auto">
+                <ChangeTap {...change} disabled={saving} />
               </span>
             )}
-            {rest.some(doubted) && <Doubt />}
-            {under && <span className="min-w-0 whitespace-pre-line wrap-anywhere">{under}</span>}
-          </button>
+          </div>
+        ) : (
+          changeByRest && (
+            <p className="flex justify-end">
+              <ChangeTap {...change} disabled={saving} />
+            </p>
+          )
         )}
         {warning && (
           <Message tone="warning" data-scan-warning="">
@@ -3906,19 +3985,8 @@ function CompactItem<Key extends string>({
           </Message>
         )}
         <div className="flex items-center justify-between gap-2 empty:hidden pb-2">
-          <Badges
-            badges={badgesOf(
-              row,
-              tickable,
-              shown.some(doubted) || !!tagDoubt,
-              false,
-              !!aside,
-              words,
-              tickSays,
-              t,
-            )}
-          />
-          {change && (
+          <Badges badges={badges} />
+          {change && !changeByRest && (
             <span className="ms-auto">
               <ChangeTap {...change} disabled={saving} />
             </span>

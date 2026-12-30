@@ -207,6 +207,24 @@ describe("the review of a scanned page", () => {
       .toBe("checked");
   });
 
+  test("a row left out with its doubt is unmarked under Checked, and has its mark back once it is added", async () => {
+    await open(undefined, [
+      row("Alpha", "small"),
+      row("Golf", "small", { doubt: "unsure", unsure: ["size"] }),
+    ]);
+    await tap("[data-scan-now] [data-scan-leave-out]");
+    const left = () => document.querySelector("[data-scan-answered-thing]");
+    await expect.poll(() => left()?.querySelector("[data-scan-badge=left]")).not.toBeNull();
+    expect(left()?.querySelector("[data-doubt-mark]")).toBeNull();
+    // A screen reader is told of no doubt either.
+    expect(left()?.querySelector("[data-scan-value=size]")?.getAttribute("aria-label")).toBe(
+      "Edit Size, small",
+    );
+    await tap("[data-scan-answered-thing] [data-scan-reopen]");
+    await expect.poll(() => left()?.querySelector("[data-scan-badge=left]")).toBeNull();
+    expect(left()?.querySelector("[data-doubt-mark]")).not.toBeNull();
+  });
+
   test("the next card takes the focus on its question, and a second tap in the same place answers nothing", async () => {
     await open(
       undefined,
