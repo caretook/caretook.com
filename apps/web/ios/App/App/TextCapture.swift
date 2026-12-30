@@ -155,8 +155,12 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
                 try? await Task.sleep(for: .milliseconds(50))
             }
             call.resolve(["on": self.lit != nil])
-            // The page dropped what it was told before this: what is in view now is said again, after the answer.
-            if light, mine == self.settles, scan == self.turn { self.send() }
+            guard light, mine == self.settles, scan == self.turn else { return }
+            // The page dropped what it was told before this: what is in view now is said again, after the answer. With
+            // no word from the scanner since the light came on that is still the dark picture's: it goes, and the next
+            // word is the first one read.
+            if fresh, self.lit != nil, self.said == heard { return self.forget() }
+            self.send()
         }
     }
 

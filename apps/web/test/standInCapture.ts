@@ -44,6 +44,8 @@ export const capture = {
   dark: true,
   /** What settling the light waits for (a first word, on a phone), or null. */
   settleWait: null as Promise<void> | null,
+  /** The lit camera says nothing of its own of what stood in view before: only what a test shows from then on. */
+  silent: false,
   /** The still the running camera gives (a JPEG, base64), or null: it can take none. */
   photo: null as string | null,
   /** The still's size as the phone says it: a whole photo's unless a test says smaller. */
@@ -73,6 +75,7 @@ export const capture = {
       lights: true,
       dark: true,
       settleWait: null,
+      silent: false,
       photo: null,
       photoSize: { width: 4032, height: 3024 },
       photos: 0,
@@ -186,7 +189,7 @@ const PLUGIN = {
     if (light && !capture.light && capture.running && capture.lights)
       tell("light", { on: (capture.light = !ifDark || capture.dark) });
     // What is in view is said again once it has answered.
-    if (light) setTimeout(() => capture.running && !capture.held && inView && tell("text", inView));
+    if (light && !capture.silent) setTimeout(() => capture.running && !capture.held && inView && tell("text", inView));
     return { on: capture.light };
   },
   hold: () => {

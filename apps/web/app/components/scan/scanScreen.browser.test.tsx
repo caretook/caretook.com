@@ -710,10 +710,10 @@ describe("the cue to turn it on", () => {
 
   test("what was seen before the light is dropped: only what the lit camera says is read", async () => {
     const settle = holdLight();
+    capture.silent = true;
     await open("ios", NEEDS);
     await expect.poll(() => capture.running).toBe(true);
     capture.show(LABEL);
-    capture.show();
     settle();
     await expect.poll(lightOn).toBe(true);
     await expect(vi.waitUntil(() => ticked().length, { timeout: 800 })).rejects.toThrow();
@@ -723,13 +723,15 @@ describe("the cue to turn it on", () => {
 
   // The user, 2026-12-29: "picture stays big until "done" or "read all i can read" and then shrinks smoothly".
   test.each([
-    { on: "Keep scanning", high: 812 },
-    { on: "Start over", high: 667 },
+    { on: "Keep scanning", high: 812, sorts: false },
+    { on: "Start over", high: 667, sorts: false },
+    { on: "Keep scanning", high: 667, sorts: true },
+    { on: "Start over", high: 812, sorts: true },
   ])(
-    "the picture is big for the whole scan, small once it is over and big again on $on, the camera never moved ($high)",
-    async ({ on, high }) => {
+    "the picture is big for the whole scan, small once it is over and big again on $on, the camera never moved ($high, sorts: $sorts)",
+    async ({ on, high, sorts }) => {
       await page.viewport(375, high);
-      await open("ios", NEEDS, [labelReader(NEEDS), rowsReader]);
+      await open("ios", NEEDS, [labelReader(NEEDS), ...(sorts ? [rowsReader] : [])]);
       const tall = () =>
         Math.round(document.querySelector("[data-scan-size]")?.getBoundingClientRect().height ?? 0);
       await expect.poll(() => capture.running).toBe(true);
