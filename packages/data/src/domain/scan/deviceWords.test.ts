@@ -98,14 +98,6 @@ describe("showsName", () => {
   it("fails for a name nothing in the photo gives: a near one's", () => {
     expect(showsName(side, "Lisinopril")).toBe(false);
   });
-
-  it("finds a name printed run together with its neighbor, never a short one inside another word", () => {
-    expect(showsName(text("LISINOPRILTABLETS USP", "10 MG"), "Lisinopril")).toBe(true);
-    expect(showsName(text("RxLISINOPRIL", "10 MG"), "Lisinopril")).toBe(true);
-    expect(showsName(text("KEEP OUT OF THE ENVIRONMENT"), "Iron")).toBe(false);
-    // A cuff's SYSTOLIC is no Bystolic.
-    expect(showsName(text("SYSTOLIC mmHg", "PULSE"), "Bystolic")).toBe(false);
-  });
 });
 
 describe("a device's words and the medicine names", () => {

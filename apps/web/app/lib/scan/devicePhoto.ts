@@ -40,5 +40,7 @@ export function ofDevice<Kind extends string>(
       : draft.maybe
         ? "maybeLabel"
         : "label";
-  return isDevicePhoto(still.text, taken, showsName(still.text, draft?.name));
+  const rows = still.text.lines.map((line) => line.text);
+  const medicine = readers.some((reader) => reader.namesMedicine?.(rows));
+  return isDevicePhoto(still.text, taken, showsName(still.text, draft?.name), medicine);
 }

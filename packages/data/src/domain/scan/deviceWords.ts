@@ -81,9 +81,6 @@ const WRITTEN_LINE = 2.5;
 export const scanWords = (text: Pick<ScanText, "lines">): string[] =>
   text.lines.flatMap((line) => scanTokens(line.text)).filter((word) => word.length >= 3);
 
-/** The fewest letters a name needs to be looked for inside a longer word. */
-export const NAME_WITHIN = 6;
-
 /**
  * Whether a photo prints a medicine's name read in it (a listed name is written out as listed, "succinate" for a
  * label's SUCC, so its first word is what shows). One it doesn't was a near one's, corrected from some other word.
@@ -92,25 +89,28 @@ export function showsName(text: Pick<ScanText, "lines">, name: string | undefine
   // Cut as the words are, so a listed "Sulfamethoxazole-trimethoprim" is found in a label that prints a space.
   const first = scanTokens(name ?? "")[0];
   if (!first) return true;
-  // Printed run together with its neighbor ("LISINOPRILTABLETS") it shows too, once it is long enough to be no
-  // part of another word ("iron" in "environment").
-  return text.lines.some((line) =>
-    scanTokens(line.text).some(
-      (word) => word === first || (first.length >= NAME_WITHIN && word.includes(first)),
-    ),
-  );
+  return text.lines.some((line) => scanTokens(line.text).includes(first));
 }
 
 /**
  * Whether a photo is a device's, to be read by the device reader and not for its words. A page's rows and a
  * label that is surely one are never a device. Device words say one. What only may be a label is none on a
  * name alone that the photo doesn't even print (`named`: whether it does): the name was a near one's. And a
+ * photo that holds a listed medicine's name in any way (`medicine`, by `namesMedicine`) and no word only a device
+ * prints is a medicine's, however its label joins its words (B-4080). A
  * photo no reader takes is a device's when it holds next to no words; and, where no reader read anything in
  * it, with the things behind it too, unless it is a page of words (a letter, a note): many, or lines of them.
  */
-export function isDevicePhoto(text: Pick<ScanText, "lines">, taken: PhotoTaken, named = true): boolean {
+export function isDevicePhoto(
+  text: Pick<ScanText, "lines">,
+  taken: PhotoTaken,
+  named = true,
+  medicine = false,
+): boolean {
   if (taken === "page" || taken === "label") return false;
   if (saysDevice(text)) return true;
+  if (medicine && !text.lines.some((line) => scanTokens(line.text).some((word) => STRONG.has(word))))
+    return false;
   if (taken === "maybeLabel") return !named;
   const words = scanWords(text);
   if (words.length < FEW_WORDS) return true;

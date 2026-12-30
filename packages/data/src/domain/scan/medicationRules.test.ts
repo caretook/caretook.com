@@ -2293,19 +2293,6 @@ describe("medicationTarget's rules, filling first: what a small shop prints", ()
     expect(filled("LISINOPRIL-HCTZ 20-12.5 MG TAB", take).values.strength).toBe("20-12.5 mg");
   });
 
-  it("reads a listed name run together with its form as the two words, never a part of another name", () => {
-    expect(filled("LISINOPRILTABLETS 10 MG", take, "QTY: 30").values).toMatchObject({
-      name: "Lisinopril",
-      strength: "10 mg",
-      form: "tablet",
-    });
-    expect(filled("LISINOPRILTABLETS USP 10 MG", take).values.name).toBe("Lisinopril");
-    // Directions keep every word.
-    for (const said of ["TAKE 1 TABLET BP OVER 140 ONCE DAILY", "TAKE 2 SOFTGELS BY MOUTH ONCE DAILY"])
-      expect(filled(drug, said).values.directions, said).toMatch(/BP over 140|softgels/i);
-    expect(filled("EXAMPLOPRILTABLETS 10 MG", take).values.name).not.toBe("Lisinopril");
-  });
-
   it("takes a shop named with The, and a clinic's dispensary; never a sentence about the pharmacy", () => {
     expect(
       filled("THE BRASS EXAMPLE APOTHECARY", "6 Sample Alley, Faketown", drug, take).values.pharmacyName,

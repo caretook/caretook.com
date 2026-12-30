@@ -26,6 +26,7 @@ export {
   JOINED,
   matchDrug,
   medicineKey,
+  namesMedicine,
   nearDrug,
   nearestDrugs,
   readsNoName,
