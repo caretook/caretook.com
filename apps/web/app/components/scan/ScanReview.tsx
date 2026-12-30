@@ -72,9 +72,10 @@ import {
 } from "~/lib/scan/reviewRows";
 import { printedFor } from "~/lib/scan/rowAsks";
 import { pagesSaid } from "~/lib/scan/scanFound";
+import { tapGuard } from "~/lib/scan/tapGuard";
 import type { CardHandle, ReviewCards } from "./ReviewCards";
 
-import { CheckCard, CheckedPart, CheckPart, GUARD, questionOf, Settled } from "./CheckCard";
+import { CheckCard, CheckedPart, CheckPart, questionOf, Settled } from "./CheckCard";
 import { NamePicks } from "./NamePicks";
 import { ReviewAside, ReviewAsk, ReviewHeld, ReviewSeen } from "./ReviewAside";
 import { CardItem } from "./ReviewCards";
@@ -3217,7 +3218,7 @@ export function ScanReview<Key extends string>({
   }
   useEffect(() => {
     if (!guarded) return;
-    const over = setTimeout(() => setGuarded(false), GUARD);
+    const over = setTimeout(() => setGuarded(false), tapGuard.ms);
     return () => clearTimeout(over);
   }, [guarded, asksNow]);
   /** The same thing answered: a line with "Change", which opens it where it stands. */

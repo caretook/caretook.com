@@ -12,7 +12,8 @@
 // look again each frame, and then the target must also have stood still for a frame, as it must on a centred
 // sheet's card, whose resize to what it holds starts only a frame later. Then the real mouse is pressed at the
 // centre just checked (`commands.pressAt`): one trip to the browser, where Playwright's click makes several. As in Playwright's, a press that lands on
-// something else, as the target moved meanwhile, is kept from the page and made again. A target not ready within a second, one that matches more than one element and a
+// something else, as the target moved meanwhile, or that this page never heard is made again (kept from the page in the
+// first case), within the same second. One whose target moved away under the mouse, so its click went elsewhere, throws. A target not ready within a second, one that matches more than one element and a
 // call that passes options are left to Playwright's own click, with its own waits and its own errors.
 
 import { commands, page, userEvent, type Locator } from "vitest/browser";
@@ -145,8 +146,7 @@ const readyBoxOf = async (target: ClickTarget, until: number): Promise<DOMRect |
     const box = typeof found === "string" ? null : found;
     if (box && el !== "none") {
       if (first && !onCentredSheet(el) && !moving(el)) return box;
-      if (last && (["top", "left", "width", "height"] as const).every((side) => last![side] === box[side]))
-        return box;
+      if (last && sameBox(last, box)) return box;
     }
     last = box;
     if (clock() > until) return null;
@@ -157,23 +157,43 @@ const readyBoxOf = async (target: ClickTarget, until: number): Promise<DOMRect |
 /** What one press sends. */
 const PRESS = ["pointerdown", "mousedown", "pointerup", "mouseup", "click"] as const;
 
-/** Whether `at` is the target or inside it, as the page stands now. */
-const lands = (target: ClickTarget, at: EventTarget | null) =>
-  at instanceof Node && (isLocator(target) ? target.elements() : [target]).some((el) => el.contains(at));
+/** The target's elements, as the page stands now. */
+const elementsOf = (target: ClickTarget) => (isLocator(target) ? target.elements() : [target]);
+/** Whether `at` is `el` or inside it. */
+const holds = (el: Element, at: EventTarget | null) => at instanceof Node && el.contains(at);
+
+const SIDES = ["top", "left", "width", "height"] as const;
+const sameBox = (a: DOMRect, b: DOMRect) => SIDES.every((side) => a[side] === b[side]);
+/** Whether the middle of `box` is still on `now`: a button that only gives a little as it is pressed hasn't moved. */
+const stillUnder = (box: DOMRect, now: DOMRect) => {
+  const x = box.left + box.width / 2;
+  const y = box.top + box.height / 2;
+  return x >= now.left && x <= now.right && y >= now.top && y <= now.bottom;
+};
 
 /**
  * The mouse pressed at the middle of `box`, a box of this frame, as the page around it counts. False when the
- * press came down on something other than the target, which then heard nothing of it.
+ * press came down on something other than the target, which then heard nothing of it, or never reached this page.
+ * It throws when the target took the press but moved away before the release, so no click reached it: pressed again it
+ * could act twice, and passed over in silence a test that expects nothing to happen would pass.
  */
 const press = async (target: ClickTarget, box: DOMRect): Promise<boolean> => {
   // The keys go to the element clicked only while its frame has the focus.
   if (!document.hasFocus()) window.focus();
   const frameBox = window.frameElement?.getBoundingClientRect();
   const scale = frameBox ? frameBox.width / innerWidth : 1;
-  let missed = false;
+  let heard = false;
+  let clicked = false;
+  /** The target's element the press came down on. */
+  let pressed: Element | undefined;
   const hear = (e: Event) => {
-    if (e.type === "pointerdown") missed = !lands(target, e.target);
-    if (!missed) return;
+    if (e.type === "pointerdown") {
+      pressed = elementsOf(target).find((el) => holds(el, e.target));
+      heard = true;
+    }
+    // Whatever it is now called: a press can rename its target.
+    if (e.type === "click" && pressed && holds(pressed, e.target)) clicked = true;
+    if (!heard || pressed) return;
     e.preventDefault();
     e.stopImmediatePropagation();
   };
@@ -186,8 +206,11 @@ const press = async (target: ClickTarget, box: DOMRect): Promise<boolean> => {
   } finally {
     for (const type of PRESS) window.removeEventListener(type, hear, true);
   }
+  // Gone, or still under the mouse: the press itself did something (a menu opened over it), and its click had nowhere to go.
+  if (pressed?.isConnected && !clicked && !stillUnder(box, pressed.getBoundingClientRect()))
+    throw new Error("The click's target moved between its press and its release, so it was never clicked.");
   await caughtUp();
-  return !missed;
+  return !!pressed;
 };
 
 type ClickOptions = Parameters<typeof userEvent.click>[1];
@@ -200,6 +223,8 @@ const clickHere = async (target: ClickTarget, options: ClickOptions): Promise<bo
     const box = await readyBoxOf(target, until);
     if (!box) return false;
     if (await press(target, box)) return true;
+    // A target ready at once is never waited for, so its misses are counted against the time here.
+    if (clock() > until) return false;
   }
 };
 

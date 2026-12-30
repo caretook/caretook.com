@@ -17,7 +17,7 @@
 
 A row whose tick stops or changes what the group has, one its page holds, and one the group has but the page says otherwise (`seen`; a list's at another strength, with nothing to say which of the group's it is) are to check, never other lines.
 
-**The next card takes the last one's place:** the focus goes to its question, never to an answer, and for a moment the review takes no tap (`GUARD`).
+**The next card takes the last one's place:** the focus goes to its question, not an answer, and for a moment the review takes no tap (`tapGuard`).
 
 **The top is short:** what was found, then its day and count, each said once. **"Read as" is the last line of the scroll** (`ReadAsLine`), a quiet "Not a lab report?".
 
