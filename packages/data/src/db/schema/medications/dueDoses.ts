@@ -27,6 +27,8 @@ export type DueMedication = {
   /** The strength as a text; a server row has none, only the ingredients it is made from (`medicationTitle` reads either). */
   strength?: string | null;
   ingredients?: MedicationIngredients | null;
+  /** What tells it from another of the same short name, where the screens need it (`toldApart`). */
+  apart?: string | null;
   dose: string | null;
   schedule: MedicationSchedule;
   status: MedicationStatus;

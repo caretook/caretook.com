@@ -1,4 +1,4 @@
-import type { MedicationUpdateInput } from "@caretook/data";
+import type { MedicationContent, MedicationUpdateInput } from "@caretook/data";
 
 import {
   changeText,
@@ -9,7 +9,6 @@ import {
   MEDICATION_STOP_REASONS,
   medicationChange,
   medicationContentOf,
-  medicationContentZSchema,
   medicationPassService,
   medicationService,
   hasNamedLines,
@@ -25,6 +24,7 @@ import { MEDICATION_TYPES } from "@caretook/data/domain";
 import { z } from "zod";
 import { linkTo, medicationPath } from "../links";
 import { defineTool, OVERWRITE_ANNOTATIONS } from "../registry";
+import { amountsPerInput, ingredientsInput, toStoredIngredients } from "./ingredientsInput";
 import { scheduleInput, toStoredSchedule, UNKNOWN_SCHEDULE_TEXT } from "./scheduleInput";
 import { asMember } from "./shared";
 
@@ -36,7 +36,8 @@ import { asMember } from "./shared";
 // needs a reason, and back to current clears the stop fields. A new schedule comes in
 // add_medication's shape (`toStoredSchedule`) and goes to the service beside
 // the other fields, which checks the Med times and logs the change. No
-// refills, quantity or Rx number: those stay the sheet's.
+// refills, quantity or Rx number: those stay the sheet's. Its ingredients are
+// one value, replaced whole (`toStoredIngredients`).
 
 const text = (max: number, what: string) =>
   z.string().trim().max(max).nullable().optional().describe(`${what} null clears it.`);
@@ -54,6 +55,18 @@ const input = z.object({
     .optional()
     .describe("A new name, as on the label."),
   strength: text(MEDICATION_LIMITS.strength, 'The strength: "10 mg".'),
+  ingredients: ingredientsInput
+    .nullable()
+    .optional()
+    .describe(
+      "What is in it, every line, each with its name and strength: the list replaces the one there, so read list_medications first and send all of it, changed where it should be. Never guess a strength. null clears it. Give either this or strength, never both.",
+    ),
+  amountsPer: amountsPerInput
+    .nullable()
+    .optional()
+    .describe(
+      'What the amounts are for: "15 mL", "2 gummies". Alone it keeps the ingredients or strength as they are. null clears it.',
+    ),
   form: z.enum(MEDICATION_FORMS).nullable().optional().describe("Its form; null clears it."),
   dose: text(MEDICATION_LIMITS.dose, 'The usual dose each time: "2 tablets".'),
   directions: text(MEDICATION_LIMITS.directions, 'How to take it: "With food".'),
@@ -138,12 +151,12 @@ const OTHER_FIELDS = FIELDS.filter(
 ) as (keyof typeof OTHER_FIELD_WORDS)[];
 
 const STRENGTH_KEPT =
-  "The strength was not changed: this medication lists its ingredients, each with its own strength. They change only in the app.";
+  "The strength was not changed: this medication lists its ingredients, each with its own strength. To change them, send ingredients with every line.";
 
 export const updateMedication = defineTool({
   name: "update_medication",
   title: "Change or stop a medication",
-  description: `Change a medication's details (name, strength, form, dose, directions, what it's for, type, start day, prescriber, pharmacy) or its status: stop it (completed or discontinued, with the day it stopped when known and, for discontinued, why) or restart it (current). Use a medication's id from list_medications (includePast for stopped ones). What you leave out stays; null clears an optional one; give at least one change. prescriberId and pharmacyId are ids from list_providers. A new schedule (schedule: as needed, scheduled by med time or clock time, every few hours or unknown, as add_medication takes it) may change here, from now on. A schedule is ${UNKNOWN_SCHEDULE_TEXT} Refills and Rx number change only in the app. Ask the member before calling.`,
+  description: `Change a medication's details (name, strength, ingredients, what their amounts are for, form, dose, directions, what it's for, type, start day, prescriber, pharmacy) or its status: stop it (completed or discontinued, with the day it stopped when known and, for discontinued, why) or restart it (current). Use a medication's id from list_medications (includePast for stopped ones). What you leave out stays; null clears an optional one; give at least one change. ingredients replaces the whole list: read list_medications first and send every line. prescriberId and pharmacyId are ids from list_providers. A new schedule (schedule: as needed, scheduled by med time or clock time, every few hours or unknown, as add_medication takes it) may change here, from now on. A schedule is ${UNKNOWN_SCHEDULE_TEXT} Refills and Rx number change only in the app. Ask the member before calling.`,
   scope: "readWrite",
   input,
   annotations: OVERWRITE_ANNOTATIONS,
@@ -161,7 +174,7 @@ export const updateMedication = defineTool({
       if (isError(schedule)) return schedule;
       patch.schedule = schedule;
     }
-    if (Object.keys(patch).length === 0)
+    if (Object.keys(patch).length === 0 && args.ingredients === undefined && args.amountsPer === undefined)
       return newError({
         code: "connectorTool:invalid",
         meta: { issues: [{ path: "medicationId", message: "Give at least one change" }] },
@@ -173,11 +186,14 @@ export const updateMedication = defineTool({
     if (!existing || existing.groupId !== ctx.groupId)
       return newError({ code: "medicationService:notFound" });
 
-    const stored = medicationContentZSchema.safeParse(medicationContentOf(existing));
-    const before = stored.success ? stored.data : medicationContentOf(existing);
-
+    let before: MedicationContent = medicationContentOf(existing);
     const updated = await medicationService.update(asMember(ctx), existing.id, patch, {
       via: ctx.clientName,
+      // Made from the ones there as it saves: the answer says what it changed, not what someone else did meanwhile.
+      ingredientsOf: (locked) => {
+        before = locked;
+        return toStoredIngredients(args, locked.ingredients);
+      },
     });
     if (isError(updated)) return updated;
     if (!updated) return newError({ code: "medicationService:notFound" });
@@ -196,6 +212,7 @@ export const updateMedication = defineTool({
     // One strength can't say which ingredient it is for, so the save left them as they are.
     const strengthKept =
       args.strength !== undefined &&
+      args.ingredients === undefined &&
       hasNamedLines(updated.ingredients) &&
       strengthKey(args.strength) !== strengthKey(medicationStrength(updated, { full: true }));
     const changed = [

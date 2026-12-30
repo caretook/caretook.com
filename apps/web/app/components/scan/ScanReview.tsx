@@ -121,13 +121,16 @@ export type ReviewOne<Key extends string> = {
   from?: string;
   /**
    * `line`: over its button, what waits there, by how many values are in doubt and not asked about. `also`: what
-   * was read that the check doesn't have, and leaves out of what it adds.
+   * was read that the check doesn't have, and leaves out of what it adds. `at`: a value of the record only the full
+   * form can change, as a line of its own under the name, null for none: a tap on it goes to the form too, at that
+   * value (`onPress`'s second argument).
    */
   more?: {
     label: string;
     line?: (count: number) => string;
     also?: string;
-    onPress: (row: ReviewRow<Key>) => void;
+    at?: (values: Partial<Record<Key, string>>) => { label: string; text: string } | null;
+    onPress: (row: ReviewRow<Key>, part?: "ingredients") => void;
   };
   /**
    * What is asked of its values in doubt, in order, each over the values with the row it was read from and a few
@@ -689,6 +692,14 @@ export function ScanReview<Key extends string>({
       .concat(now.filter(({ id }) => !cardOrder.includes(id)));
   /** The rows as they are handed to the caller, to open with again. */
   const handOver = () => keep?.(cards ? inCardOrder(latest.current) : latest.current, picked || undefined);
+  /** One record's way on to its full form, with the row as it stands. */
+  const toFullForm = (part?: "ingredients") => {
+    flushSync(close);
+    const [row] = latest.current;
+    if (!row || out.current) return;
+    handOver();
+    one?.more?.onPress(row, part);
+  };
   const settled = settle(rows);
   if (settled !== rows) setRows(settled);
   /** As the review opened: the rows that stand as updates (`true`), and those with nothing new (`false`). */
@@ -1981,6 +1992,7 @@ export function ScanReview<Key extends string>({
         words={words}
         compact={compact!}
         one={one}
+        onAt={() => toFullForm("ingredients")}
         onPick={(near) => setRows((now) => editRow(now, row.id, rules.name, near, rules, accept))}
         update={rowUpdate(row, rows)}
         note={words.note?.(row, rows)}
@@ -2743,17 +2755,7 @@ export function ScanReview<Key extends string>({
                 </Button>
               )}
               {one?.more && (
-                <Button
-                  disabled={saving}
-                  data-scan-more=""
-                  onClick={() => {
-                    flushSync(close);
-                    const [row] = latest.current;
-                    if (!row || out.current) return;
-                    handOver();
-                    one.more?.onPress(row);
-                  }}
-                >
+                <Button disabled={saving} data-scan-more="" onClick={() => toFullForm()}>
                   {one.more.label}
                 </Button>
               )}
@@ -3019,6 +3021,8 @@ type ItemProps<Key extends string> = {
   question?: (key: Key) => ReactNode;
   /** Its questions that stand under its lines (`question`). */
   asksLast?: readonly Key[];
+  /** One record's: a tap on the line only its full form can change (`ReviewOne.more.at`). */
+  onAt: () => void;
   /** One record's: a name picked under its own, which is on no list. */
   onPick: (name: string) => void;
   /** A list's row: what it would change in the entry the group has, where its kind says. */
@@ -3131,6 +3135,7 @@ function ReviewItem<Key extends string>({
   toLook,
   aside,
   onOpen,
+  onAt,
   onPick,
   onTick,
   question,
@@ -3288,6 +3293,7 @@ function ReviewItem<Key extends string>({
   /** Where it asks about its values, its name heads it, with what the group has right under. */
   const heading = question ? first.filter((field) => field.key === rules.name) : [];
   const lines = first.filter((field) => !heading.includes(field));
+  const at = one?.more?.at?.(row.values) ?? null;
   return (
     <li
       className="flex items-start gap-2 py-3"
@@ -3349,6 +3355,21 @@ function ReviewItem<Key extends string>({
               )}
               {heading.map(line)}
               {question && known && <div className="pb-2">{known}</div>}
+              {at && (
+                <button
+                  type="button"
+                  className={TAP}
+                  aria-label={t("review.editValue", { label: at.label, value: at.text })}
+                  disabled={saving}
+                  data-scan-at=""
+                  onClick={onAt}
+                >
+                  <span className={`${LINE} min-w-0 grow items-start`}>
+                    <span className="text-muted text-sm wrap-anywhere">{at.label}</span>
+                    <span className="min-w-0 wrap-anywhere">{at.text}</span>
+                  </span>
+                </button>
+              )}
               {lines.filter((field) => !asksLast.includes(field.key)).map(line)}
               {read.length > 0 && (
                 <details data-scan-also="" onToggle={(e) => setUnfolded(e.currentTarget.open)}>

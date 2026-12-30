@@ -7,7 +7,6 @@ import {
   duePasses,
   isError,
   medicationTitle,
-  passTitle,
   slotStateText,
 } from "@caretook/data";
 import { z } from "zod";
@@ -69,7 +68,8 @@ export const todaysDoses = defineTool({
     const rounds = duePasses(due, input.passes).map((pass) => ({
       // The med time's id, what give_pass takes; null for a medication's own time.
       passId: pass.passId,
-      name: passTitle(pass),
+      // A time of its own is named by its medication, every ingredient said.
+      name: pass.name ?? (pass.slots[0] ? medicationTitle(pass.slots[0].medication, { full: true }) : ""),
       time: pass.time,
       at: zonedIso(pass.at, timeZone),
       state: pass.state,

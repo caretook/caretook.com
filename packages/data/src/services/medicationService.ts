@@ -9,7 +9,8 @@ import type {
 } from "../db";
 import type { KeptSummary } from "../domain";
 import type { IncludeDeleted } from "../models/medication";
-import type { ChangeTimes, MedicationAddLinks } from "../db/schema";
+import type { ChangeTimes, MedicationAddLinks, MedicationIngredients } from "../db/schema";
+import type { AppError } from "../errors";
 import type { ServiceContext } from "./types";
 
 import { SYSTEM_USER } from "../constants";
@@ -95,6 +96,16 @@ export type MedicationCreateOptions = MedicationWriteOptions & {
    * `ADDED_AT_MAX_AGE_DAYS` back.
    */
   fromDevice?: boolean;
+};
+
+/**
+ * An edit's options: `ingredientsOf` makes the ingredients from the medication
+ * as it is before the save (a change to a part of them), its row locked. What
+ * it gives stands over the input's own; undefined leaves those, and an error
+ * refuses the edit.
+ */
+export type MedicationUpdateOptions = MedicationCreateOptions & {
+  ingredientsOf?: (before: MedicationContent) => MedicationIngredients | null | undefined | AppError;
 };
 
 /** The save's change times: the device's for the entry's id, never later than now for its date. */
@@ -377,14 +388,17 @@ export const update = (
   ctx: ServiceContext,
   id: string,
   input: MedicationUpdateInput,
-  opts: MedicationCreateOptions = {},
+  opts: MedicationUpdateOptions = {},
 ) =>
   withTransaction(async (tx) => {
     const parsed = medicationUpdateZSchema.safeParse(input);
     if (!parsed.success) return invalid("medicationService:invalid", parsed.error);
-    const { strength, ingredients, ...fields } = parsed.data;
+    const { strength, ingredients: given, ...fields } = parsed.data;
     const patch = Object.fromEntries(Object.entries(fields).filter(([, v]) => v !== undefined));
 
+    // The whole row is written back, so nothing may be saved between this read and that.
+    const locked = await medicationModel.lockForEdit(id, tx);
+    if (isError(locked)) return locked;
     const existing = await medicationModel.getById(id, { ...ctx, tx });
     if (isError(existing)) return existing;
     if (!existing) return notFound();
@@ -392,6 +406,9 @@ export const update = (
     // Read through the schema, so an old-shape stored schedule compares as slots.
     const stored = medicationContentZSchema.safeParse(medicationContentOf(existing));
     const before = stored.success ? stored.data : medicationContentOf(existing);
+    const made = opts.ingredientsOf?.(before);
+    if (isError(made)) return made;
+    const ingredients = made === undefined ? given : made;
     const merged = medicationContentZSchema.safeParse({
       ...before,
       ...patch,
