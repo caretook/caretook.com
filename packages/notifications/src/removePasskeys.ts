@@ -5,10 +5,11 @@ import { getSupportEmail } from "./config";
 import { notify } from "./outbox";
 import { NOTICE_NAME_MAX } from "./templates/passkeyChanged";
 
-/** Longer than any request under way takes: what it wrote is there by the second look. */
-const SECOND_LOOK_MS = 30_000;
+/** Far longer than a sign-in's request takes: what one under way wrote is there by the next look. */
+const NEXT_LOOK_MS = 30_000;
+const LATER_LOOKS = 5;
 
-const untilSecondLook = () => new Promise<void>((resolve) => setTimeout(resolve, SECOND_LOOK_MS));
+const untilNextLook = () => new Promise<void>((resolve) => setTimeout(resolve, NEXT_LOOK_MS));
 
 /**
  * Take a lost passkey off a staff account
@@ -17,48 +18,55 @@ const untilSecondLook = () => new Promise<void>((resolve) => setTimeout(resolve,
  * this holds no mail key. The notice names neither who ran it nor the reason.
  * None on the demo, whose sender drops all but its sign-in mail (`DEMO_MAIL_KINDS`).
  *
- * Half a minute later it looks once more (`removeLatePasskeys`), for what a
- * request under way at the time wrote after it; the counts are both looks'. A
- * failed second look is an error that says to run it again.
+ * Half a minute later it looks once more (`removeLatePasskeys`, which says
+ * what stays open), and again until a look finds nothing. `late` counts what
+ * those looks found. One that fails, or five that all find something, is an
+ * error that says to run it again.
  */
 export const removeStaffPasskeys = async (
   { email, reason }: { email: string; reason: string },
   env: NodeJS.ProcessEnv = process.env,
-  wait: () => Promise<void> = untilSecondLook,
+  wait: () => Promise<void> = untilNextLook,
 ) => {
   // The email's link, and where it says to write: their defaults are a developer's.
   if (isDeployedEnv(env.APP_ENV)) {
     if (!env.APP_URL?.trim()) return newError({ code: "passkeyRecovery:noAppUrl" });
     if (!env.SUPPORT_EMAIL?.trim()) return newError({ code: "passkeyRecovery:noSupportEmail" });
   }
-  const input = { email, reason, appEnv: env.APP_ENV };
-  const first = await passkeyRecoveryService.removePasskeys(input, {
-    mail: isDemoEnv(env.APP_ENV)
-      ? null
-      : (user, tx) =>
-          notify("passkeyChanged", {
-            to: user.email,
-            data: {
-              name: user.name?.trim().slice(0, NOTICE_NAME_MAX),
-              change: "staffRemoved",
-              supportEmail: getSupportEmail(env),
-            },
-            // One removal, one notice: nothing here to key a repeat on.
-            idempotencyKey: `passkeyChanged:${randomUUID()}`,
-            tx,
-          }),
-  });
+  const input = { reason, appEnv: env.APP_ENV };
+  const first = await passkeyRecoveryService.removePasskeys(
+    { ...input, email },
+    {
+      mail: isDemoEnv(env.APP_ENV)
+        ? null
+        : (user, tx) =>
+            notify("passkeyChanged", {
+              to: user.email,
+              data: {
+                name: user.name?.trim().slice(0, NOTICE_NAME_MAX),
+                change: "staffRemoved",
+                supportEmail: getSupportEmail(env),
+              },
+              // One removal, one notice: nothing here to key a repeat on.
+              idempotencyKey: `passkeyChanged:${randomUUID()}`,
+              tx,
+            }),
+    },
+  );
   if (isError(first)) return first;
-  await wait();
-  const late = await passkeyRecoveryService.removeLatePasskeys(input);
-  if (isError(late)) {
-    logError("removePasskeys: second look failed", late);
-    return newError({ code: "passkeyRecovery:secondLook" });
+  const { userId, ...removed } = first;
+  const late = { passkeys: 0, sessions: 0, assistants: 0 };
+  for (let look = 0; look < LATER_LOOKS; look += 1) {
+    await wait();
+    const found = await passkeyRecoveryService.removeLatePasskeys({ ...input, userId });
+    if (isError(found)) {
+      logError("removePasskeys: a later look failed", found);
+      break;
+    }
+    if (!found.passkeys && !found.sessions && !found.assistants) return { ...removed, late };
+    late.passkeys += found.passkeys;
+    late.sessions += found.sessions;
+    late.assistants += found.assistants;
   }
-  return {
-    passkeys: first.passkeys + late.passkeys,
-    sessions: first.sessions + late.sessions,
-    late: late.passkeys + late.sessions,
-    mailed: first.mailed,
-  };
+  return newError({ code: "passkeyRecovery:notClean" });
 };

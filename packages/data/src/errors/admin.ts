@@ -48,8 +48,9 @@ export const ADMIN_ERRORS = {
   "passkeyRecovery:noPasskey": {
     message: "The account has no passkey, nor a session signed in with one: nothing changed",
   },
-  "passkeyRecovery:secondLook": {
-    message: "The passkeys are off, but the second look failed: run it again",
+  "passkeyRecovery:notClean": {
+    message:
+      "The passkeys are off, but a later look failed or kept finding more: run it again. If it then finds no passkey, sign the account out everywhere in /admin",
   },
   "passkeyRecovery:noAppUrl": {
     message: "Set APP_URL: the email's link is built from it",

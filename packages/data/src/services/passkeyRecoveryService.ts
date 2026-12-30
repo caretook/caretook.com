@@ -1,3 +1,4 @@
+import type { SQL } from "drizzle-orm";
 import type { Tx } from "../db";
 import type { AppError } from "../errors";
 import type { AccountMailUser } from "./accountAdminService";
@@ -23,14 +24,14 @@ export const schemaName = userModel.schemaName;
 /** Queues the notice to the account, in the same transaction. */
 export type PasskeysRemovedMailer = (user: AccountMailUser, tx: Tx) => Promise<{ id: string } | AppError>;
 
-type Recovery = { email: string; reason: string; appEnv: string | undefined };
+type Recovery = { reason: string; appEnv: string | undefined };
 
 /**
- * The account at `email`, its row locked fully: a session or a passkey being
+ * The account `which` picks, its row locked fully: a session or a passkey being
  * added to it is waited for, so the deletes see it. Refused on a database
  * marked as another environment than `appEnv`.
  */
-const lockAccount = async (tx: Tx, { email, appEnv }: Recovery) => {
+const lockAccount = async (tx: Tx, which: SQL, appEnv: string | undefined) => {
   const marker = await readMarker(tx);
   if (isError(marker)) return marker;
   const mismatch = markerMismatch(marker, appEnv);
@@ -46,7 +47,7 @@ const lockAccount = async (tx: Tx, { email, appEnv }: Recovery) => {
           disabledAt: userSchema.disabledAt,
         })
         .from(userSchema)
-        .where(eq(userSchema.email, userModel.normalizeEmail(email)))
+        .where(which)
         .for("update")
         .limit(1),
     "accountAdmin:query",
@@ -69,13 +70,13 @@ const takeOff = (tx: Tx, userId: string) =>
     return { passkeys: passkeys.length, sessions: sessions.length };
   }, "accountAdmin:query");
 
-const record = (tx: Tx, userId: string, reason: string, off: { passkeys: number; sessions: number }) =>
+const record = (tx: Tx, userId: string, reason: string, off: Record<string, number>) =>
   adminAuditService.record(tx, {
     actorId: null,
     action: "user.passkeysRemoved",
     targetUserId: userId,
     reason: reason.trim(),
-    changes: { passkeys: [off.passkeys, 0], sessions: [off.sessions, 0] },
+    changes: Object.fromEntries(Object.entries(off).map(([what, count]) => [what, [count, 0]])),
   });
 
 /**
@@ -85,12 +86,17 @@ const record = (tx: Tx, userId: string, reason: string, off: { passkeys: number;
  * two-factor stay. Staff accounts only: anyone else signs in with an emailed
  * link and removes the passkey themselves. With no passkey left it still goes
  * ahead for a session signed in with one, so a run cut short can be run again.
- * The answer holds counts alone, since the output can land in a public Action log.
+ * Answers with counts, since the output can land in a public Action log, and
+ * the account's id for the later looks, never to be printed.
  */
-export const removePasskeys = (input: Recovery, { mail }: { mail: PasskeysRemovedMailer | null }) =>
+export const removePasskeys = (
+  input: Recovery & { email: string },
+  { mail }: { mail: PasskeysRemovedMailer | null },
+) =>
   withTransaction(async (tx) => {
     if (!input.reason.trim()) return newError({ code: "passkeyRecovery:noReason" });
-    const account = await lockAccount(tx, input);
+    const byEmail = eq(userSchema.email, userModel.normalizeEmail(input.email));
+    const account = await lockAccount(tx, byEmail, input.appEnv);
     if (isError(account)) return account;
     if (!isStaff([account.role])) return newError({ code: "passkeyRecovery:notStaff" });
 
@@ -108,31 +114,37 @@ export const removePasskeys = (input: Recovery, { mail }: { mail: PasskeysRemove
     }
     const recorded = await record(tx, account.id, input.reason, removed);
     if (isError(recorded)) return recorded;
-    return { ...removed, mailed };
+    return { ...removed, mailed, userId: account.id };
   });
 
 /**
- * The second look, once any request under way at the first has ended. Better
- * Auth looks at a passkey or a session first and writes last, so one that
+ * A later look, once the requests under way at the one before have ended.
+ * Better Auth reads a passkey or a session first and writes last, so one that
  * began before `removePasskeys` can add a passkey, or a session signed in with
- * one, after it. Those go too, with whatever assistants the account has
- * connected since, and that is recorded; a session made meanwhile by an emailed
- * link stays. Nothing found, nothing recorded.
+ * one, after it, and that session can add more. This takes those off, and every
+ * assistant connected since (its session may be gone by now), and records what
+ * it found; a session made meanwhile by an emailed link stays. By the account's
+ * id, never its email: the address can have changed hands since. The caller
+ * looks again until a look finds nothing.
  *
- * Between the looks such a session can act, for those seconds, as it could the
- * minute before: left so on purpose. Closing that would put a check on every
- * member's sign-in for a command run by hand, rarely.
+ * What stays open, on purpose: until a look finds it, such a session can act,
+ * as it could the minute before; and a passkey still being written while a look
+ * finds nothing would stay, which takes a session that began adding it and
+ * ended within that wait, its request still running at the look. Closing
+ * either would put a check on every member's sign-in or passkey for a command
+ * run by hand, rarely.
  */
-export const removeLatePasskeys = (input: Recovery) =>
+export const removeLatePasskeys = ({ userId, reason, appEnv }: Recovery & { userId: string }) =>
   withTransaction(async (tx) => {
-    const account = await lockAccount(tx, input);
+    const account = await lockAccount(tx, eq(userSchema.id, userId), appEnv);
     if (isError(account)) return account;
-    const off = await takeOff(tx, account.id);
+    const off = await takeOff(tx, userId);
     if (isError(off)) return off;
-    if (!off.passkeys && !off.sessions) return off;
-    const disconnected = await revokeAllForUser(account.id, tx);
+    const disconnected = await revokeAllForUser(userId, tx);
     if (isError(disconnected)) return disconnected;
-    const recorded = await record(tx, account.id, input.reason, off);
+    const found = { ...off, assistants: disconnected.count };
+    if (!found.passkeys && !found.sessions && !found.assistants) return found;
+    const recorded = await record(tx, userId, reason, found);
     if (isError(recorded)) return recorded;
-    return off;
+    return found;
   });

@@ -14,11 +14,17 @@ if ("error" in args) {
 
 // The output can land in a public Action log: never the address or the reason.
 await run("Remove passkeys", async () => {
-  console.log("Takes about half a minute: it looks again once any request under way has ended");
+  console.log(
+    "Takes half a minute, up to three if it keeps finding more: it looks again until nothing is left",
+  );
   const res = await removeStaffPasskeys(args);
   if (isError(res)) return res;
   console.log(`Removed: ${res.passkeys}. Sessions signed out: ${res.sessions}`);
-  if (res.late) console.log(`Of those, found on the second look: ${res.late}`);
+  const { passkeys, sessions, assistants } = res.late;
+  if (passkeys || sessions || assistants)
+    console.log(
+      `Added meanwhile, and taken off too: passkeys ${passkeys}, sessions ${sessions}, assistants ${assistants}`,
+    );
   console.log(
     res.mailed
       ? "The app emails the account within a few minutes"

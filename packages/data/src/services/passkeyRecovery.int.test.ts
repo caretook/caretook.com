@@ -61,7 +61,7 @@ describe("passkeyRecoveryService.removePasskeys", () => {
       const account = await furnish(await createUser("recover", role));
       const other = await furnish(await createUser("recover-other", role));
       const res = ok(await remove(` ${account.user.email.toUpperCase()} `, { reason: " Lost phone " }));
-      expect(res).toEqual({ passkeys: 2, sessions: 1, mailed: true });
+      expect(res).toEqual({ passkeys: 2, sessions: 1, mailed: true, userId: account.user.id });
 
       const after = await left(account);
       expect(after).toMatchObject({ passkeys: 0, sessions: 0, assistants: 0 });
@@ -128,47 +128,43 @@ describe("passkeyRecoveryService.removePasskeys", () => {
     await addSession(admin.user.id);
     expect(codeOf(await remove(admin.user.email))).toBe("passkeyRecovery:noPasskey");
     await addSession(admin.user.id, true);
-    expect(ok(await remove(admin.user.email))).toEqual({ passkeys: 0, sessions: 2, mailed: true });
+    expect(ok(await remove(admin.user.email))).toMatchObject({ passkeys: 0, sessions: 2, mailed: true });
     expect(await left(admin)).toMatchObject({ passkeys: 0, sessions: 0 });
   });
 });
 
 describe("passkeyRecoveryService.removeLatePasskeys", () => {
-  const second = (email: string) =>
-    passkeyRecoveryService.removeLatePasskeys({ email, reason: "Lost phone", appEnv: undefined });
+  const again = (userId: string) =>
+    passkeyRecoveryService.removeLatePasskeys({ userId, reason: "Lost phone", appEnv: undefined });
 
   it.each([
-    { late: "a passkey", passkeys: 1, sessions: 0 },
-    { late: "a session signed in with one", passkeys: 0, sessions: 1 },
-  ])("takes off $late added since, records it, and keeps an emailed link's session", async (added) => {
+    { late: "a passkey", passkeys: 1, sessions: 0, assistants: 0 },
+    { late: "a session signed in with one", passkeys: 0, sessions: 1, assistants: 0 },
+    { late: "an assistant whose session is gone", passkeys: 0, sessions: 0, assistants: 1 },
+  ])("takes off $late, records it, and keeps an emailed link's session", async ({ late: _, ...added }) => {
     const admin = await furnish(await createUser("recover-late", "admin"));
     const other = await furnish(await createUser("recover-late-other", "admin"));
     ok(await remove(admin.user.email));
     const { id } = admin.user;
     if (added.passkeys) await givePasskeys(id);
     if (added.sessions) await addSession(id, true);
+    if (added.assistants) await connectAssistant(admin);
     await addSession(id);
-    await connectAssistant(admin);
 
-    const counts = { passkeys: added.passkeys, sessions: added.sessions };
-    expect(ok(await second(admin.user.email))).toEqual(counts);
+    expect(ok(await again(id))).toEqual(added);
     const after = await left(admin);
     expect(after).toMatchObject({ passkeys: 0, sessions: 1, assistants: 0 });
-    const changes = { passkeys: [added.passkeys, 0], sessions: [added.sessions, 0] };
+    const { passkeys, sessions, assistants } = added;
+    const changes = { passkeys: [passkeys, 0], sessions: [sessions, 0], assistants: [assistants, 0] };
     const entry = { actorId: null, action: "user.passkeysRemoved", reason: "Lost phone", changes };
     expect(after.entries).toHaveLength(2);
     expect(after.entries).toContainEqual(expect.objectContaining(entry));
     expect(await left(other)).toEqual(ALL);
-  });
 
-  it("finds nothing, and changes and records nothing", async () => {
-    const admin = await furnish(await createUser("recover-late-none", "admin"));
-    ok(await remove(admin.user.email));
-    await addSession(admin.user.id);
-    await connectAssistant(admin);
-    expect(ok(await second(admin.user.email))).toEqual({ passkeys: 0, sessions: 0 });
-    const after = await left(admin);
-    expect(after).toMatchObject({ sessions: 1, assistants: 1 });
-    expect(after.entries).toHaveLength(1);
+    // The next look finds nothing, and records nothing.
+    expect(ok(await again(id))).toEqual({ passkeys: 0, sessions: 0, assistants: 0 });
+    const last = await left(admin);
+    expect(last.sessions).toBe(1);
+    expect(last.entries).toHaveLength(2);
   });
 });
