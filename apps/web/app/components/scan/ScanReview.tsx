@@ -1640,6 +1640,8 @@ export function ScanReview<Key extends string>({
     if (!queued(id) || isAnswered(id)) answeredRow.current = id;
   };
   const answeredAt = (id: number, key: Key) => setAnswers((now) => ({ ...now, [id]: key }));
+  /** What the "Other" boxes of the rows' questions hold: another question may take one's place before it is answered. */
+  const [rowTyped, setRowTyped] = useState<Readonly<Record<string, string>>>({});
   /** How often each row was answered: a question still open after its answer is asked afresh, its box closed. */
   const [tries, setTries] = useState<Readonly<Record<number, number>>>({});
   /**
@@ -1656,6 +1658,7 @@ export function ScanReview<Key extends string>({
     flushSync(close);
     refocus(id);
     setTries((now) => ({ ...now, [id]: (now[id] ?? 0) + 1 }));
+    setRowTyped((now) => ({ ...now, [`${id}-${key}`]: "" }));
     const asked = latest.current.find((each) => each.id === id);
     if (asked) answeredAt(id, key === WHOLE ? focusOf(asked) : (key as Key));
     setRows((now) => {
@@ -1733,6 +1736,7 @@ export function ScanReview<Key extends string>({
     return {
       says,
       onPress: () => {
+        if (!goAgain(null)) return;
         flushSync(close);
         if (row.left && askAgain(row.id)) return;
         const back = leaveRow(latest.current, row.id, false);
@@ -1747,6 +1751,7 @@ export function ScanReview<Key extends string>({
    * group has is asked again with every answer, any other opens.
    */
   const changeShort = (row: ReviewRow<Key>) => {
+    if (!goAgain(null)) return;
     if (
       row.ticked &&
       (rowUpdate({ ...row, as: undefined }, rows)?.changes.length || words.acting?.(row, rows))
@@ -1799,7 +1804,8 @@ export function ScanReview<Key extends string>({
     (cardShown !== undefined && `photo-${cardShown}`) ||
     (open && sectioned && checkedAt(open.id)) ||
     (again && answered.includes(again) && again) ||
-    anew.find((key) => !current || !putBy.includes(key)) ||
+    anew.find((key) => !putBy.includes(key)) ||
+    (!current && anew[0]) ||
     null;
   /** What asks again and is not the one that shows: it waits out of sight, as the card does. */
   const waitsAnew = (key: string) => anew.includes(key) && key !== changed;
@@ -2564,6 +2570,8 @@ export function ScanReview<Key extends string>({
           }
           value={row.values[asked.key as Key] ?? ""}
           open
+          held={rowTyped[name]}
+          onTyped={(text) => setRowTyped((now) => ({ ...now, [name]: text }))}
           disabled={saving}
           onAnswer={(answer) => answerRow(row.id, asked.key, answer)}
           onOpen={() => undefined}
@@ -2987,6 +2995,7 @@ export function ScanReview<Key extends string>({
         says={t("review.ask", { count: ask.lines.length })}
         disabled={saving}
         onPress={() => {
+          if (!goAgain(null)) return;
           flushSync(close);
           setOneByOne(false);
           setRows(answerAsk(latest.current, rules, ask, null));
