@@ -12,6 +12,9 @@ import { signInFacts } from "./signInFacts";
 /** The passkey plugin's sign-in: the only path that sets a session's passkey flag. */
 export const PASSKEY_SIGN_IN_PATH = "/passkey/verify-authentication";
 
+/** The password's sign-in, which `passwordGate` weighs and records. */
+export const PASSWORD_SIGN_IN_PATH = "/sign-in/email";
+
 type SessionHookContext = {
   path?: string;
   headers?: Headers;
@@ -59,7 +62,7 @@ export const refuseOthersPasskey = (session: { userId: string }, ctx: SessionHoo
  * end a session another tab has made meanwhile.
  */
 export const passwordGate = async (ctx: HookContext) => {
-  const created = ctx.path === "/sign-in/email" ? ctx.context.newSession : null;
+  const created = ctx.path === PASSWORD_SIGN_IN_PATH ? ctx.context.newSession : null;
   if (!created) return;
   const codeFollows = (created.user as { twoFactorEnabled?: boolean | null }).twoFactorEnabled;
   const facts = codeFollows ? null : await signInFacts({ id: created.user.id });

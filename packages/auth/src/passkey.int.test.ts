@@ -471,7 +471,7 @@ describe("the password of an account with a passkey", () => {
   );
 
   it("one refused because a passkey came while it was checked is no last sign-in (B-4788)", async () => {
-    const { other: owner } = await pair();
+    const owner = await signedIn();
     const { password } = await getAuth().$context;
     const check = password.verify.bind(password);
     const before = await stateOf(owner.id, owner.email);
