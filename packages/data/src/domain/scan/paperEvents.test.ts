@@ -134,6 +134,14 @@ describe("what a paper leaves unticked", () => {
       when: "2027-01-06T14:00",
       doubt: "unsure",
     });
+    // So does something to book there, but not the next one, which has nothing over it.
+    expect(
+      next("☑ Eye exam in 3 months", "☐ Dr. Ola Fenn", "Lab work in 2 weeks", "Repeat the scan in 6 months"),
+    ).toEqual([
+      { part: "todo", name: "Eye exam in 3 months" },
+      { part: "todo", name: "Lab work in 2 weeks", doubt: "unsure" },
+      { part: "todo", name: "Repeat the scan in 6 months" },
+    ]);
     // A name with no box over a ticked day is that visit's, as with no box at all.
     expect(next("Dr. Ada Sample", "☑ 01/05/2027 at 10:30 AM")).toEqual([
       expect.objectContaining({ name: "Dr. Ada Sample", who: "Dr. Ada Sample", when: "2027-01-05T10:30" }),
