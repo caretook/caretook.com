@@ -32,6 +32,7 @@ describe.each(Object.entries(LISTS))("a photo's few words, with the app's %s lis
 
   it.each([
     ["LISINOPRIL TABLETS", "10 MG"],
+    ["SENNA TABLETS", "8.6 MG"],
     ["LISINOPRILTABLETS", "10 MG"],
     ["DRUG: LISINOPRILTABLETS USP", "10 MG"],
     ["METOPROLOLTARTRATE", "25 MG"],
@@ -57,8 +58,9 @@ describe.each(Object.entries(LISTS))("a photo's few words, with the app's %s lis
     ["SYSTOLIC mmHg", "DIASTOLIC mmHg", "PULSE"],
     // A bottle beside the cuff.
     ["SYSTOLIC", "118", "LISINOPRILTABLETS"],
-    // "iron" stands in many a word.
+    // "iron" stands in many a word, so a name under six letters isn't looked for inside one (B-4762).
     ["ENVIRONMENT", "72"],
+    ["SENNATABLETS", "8.6 MG"],
   ])("are a device's where they hold none, or a word only a device prints: %s", (...rows) => {
     expect(isDevice(...rows)).toBe(true);
   });
