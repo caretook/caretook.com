@@ -11,6 +11,7 @@ import { passkeyFailureKey, passkeyUserId, unreached } from "./authMessages";
 import { forUser } from "./forUser";
 import { passkeysSupported } from "./passkeyDevice";
 import { sessionChanged } from "./sessionEpoch";
+import { onSignedOut } from "./signedOutTabs";
 
 /** The app's half, on a phone; null in a browser (a native build opened in one, too). */
 const inTheApp = async () => {
@@ -53,7 +54,7 @@ export type PasskeySignIn =
  * (`forUser`): it makes no session for another account's passkey, nor once
  * this device's session is someone else's. `signal` ends the web request
  * when the person goes on without it, or its late answer would sign them in
- * again (the app's: `dropPasskeySignIn`). `fetch` replaces the web request's.
+ * again (the app's: `dropPasskeySignIn`), and so does a sign-out in another tab. `fetch` replaces the web request's.
  */
 export async function signInWithPasskey(
   redirectTo: string,
@@ -75,15 +76,25 @@ export async function signInWithPasskey(
     return { ok: true, redirectTo: finished.redirectTo };
   }
   if (!passkeysSupported()) return { ok: false, error: "passkeyUnsupported" };
+  const ended = new AbortController();
+  const end = () => ended.abort();
+  if (signal?.aborted) end();
+  signal?.addEventListener("abort", end);
+  const stopListening = onSignedOut(userId, end);
   const { data, error } = await authClient.signIn
     .passkey({
       fetchOptions: {
         ...(userId && forUser(userId)),
-        ...(signal && { signal }),
+        signal: ended.signal,
         ...(customFetchImpl && { customFetchImpl }),
       },
     })
-    .catch(unreached);
+    .catch(unreached)
+    .finally(() => {
+      stopListening();
+      signal?.removeEventListener("abort", end);
+    });
+  if (ended.signal.aborted) return { ok: false, error: "passkeyCancelled" };
   if (error || !passkeyUserId(data)) return { ok: false, error: passkeyFailureKey(error) ?? "passkeyFailed" };
   sessionChanged();
   return { ok: true, redirectTo };

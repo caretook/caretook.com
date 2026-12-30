@@ -3,7 +3,6 @@ import type { HookContext } from "./twoFactorGate";
 import { passwordAloneSignsIn } from "@caretook/data/domain";
 import { getSupportEmail, inBackground, notify } from "@caretook/notifications";
 import { isAPIError } from "better-auth/api";
-import { deleteSessionCookie } from "better-auth/cookies";
 import { noSession, wrongPassword } from "./disabled";
 import { keyFor, logFailure } from "./emails";
 import { USER_HEADER } from "./namedUser";
@@ -50,18 +49,22 @@ export const refuseOthersPasskey = (session: { userId: string }, ctx: SessionHoo
 };
 
 /**
- * After a password sign-in: the session goes again when no code step follows
- * and the account has a passkey. `refuseSignIn` (auth.ts) refuses such an
- * account first; this is for one that changed since. It judges the user the
- * two-factor plugin goes by (`newSession`'s, read with the password), not the
- * account's flag now: two-factor turned off and on again meanwhile would look
- * fine, though the plugin asks for no code.
+ * After a password sign-in: when no code step follows, the session goes again
+ * unless the account, as it is now, lets the password sign in alone.
+ * `refuseSignIn` (auth.ts) refuses such an account first; this is for one that
+ * changed since. Whether a step follows is the two-factor plugin's own test
+ * (`newSession`'s user, read with the password); the rest is one read of the
+ * account, never a mix of the two, which could allow what no state of it did.
+ * The answer is a wrong password's to the last header: the session's cookies are
+ * taken back unsent, since expiring them would say the password was right, and
+ * end a session another tab has made meanwhile.
  */
 export const passwordGate = async (ctx: HookContext) => {
   const created = ctx.path === "/sign-in/email" ? ctx.context.newSession : null;
   if (!created || (created.user as { twoFactorEnabled?: boolean | null }).twoFactorEnabled) return;
-  if (!(await signInFacts({ id: created.user.id }))?.hasPasskey) return;
-  deleteSessionCookie(ctx, true);
+  const facts = await signInFacts({ id: created.user.id });
+  if (facts && passwordAloneSignsIn(facts)) return;
+  ctx.context.responseHeaders?.delete("set-cookie");
   await ctx.context.internalAdapter.deleteSession(created.session.token);
   ctx.context.setNewSession(null);
   throw wrongPassword();

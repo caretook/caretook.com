@@ -498,33 +498,41 @@ describe("the password of an account with a passkey", () => {
   });
 
   it.each([
-    { then: "stays off", again: false },
-    { then: "is on again before the answer", again: true },
-  ])("keeps no session when two-factor goes off mid sign-in and $then", async ({ again }) => {
-    const { id, email, device } = await signedIn();
-    expect((await register(device, new Authenticator())).status).toBe(200);
-    const twoFactor = (on: boolean) =>
-      getDb().update(userSchema).set({ twoFactorEnabled: on }).where(eq(userSchema.id, id));
-    await twoFactor(true);
-    // Off between our look at the account and Better Auth's, which then asks for no code.
-    const { internalAdapter } = await getAuth().$context;
-    const find = internalAdapter.findUserByEmail.bind(internalAdapter);
-    const spy = vi.spyOn(internalAdapter, "findUserByEmail").mockImplementationOnce(async (...args) => {
-      await twoFactor(false);
-      const found = await find(...args);
-      if (again) await twoFactor(true);
-      return found;
-    });
-    const before = await getDb().$count(sessionSchema, eq(sessionSchema.userId, id));
-    const laptop = new Device();
-    const res = await laptop.post("/sign-in/email", { email, password: PASSWORD });
-    expect(spy).toHaveBeenCalled();
-    spy.mockRestore();
-    expect(res.status).toBe(401);
-    expect(res.headers.get("set-auth-token")).toBeNull();
-    expect(await laptop.session()).toBeNull();
-    expect(await getDb().$count(sessionSchema, eq(sessionSchema.userId, id))).toBe(before);
-  });
+    { then: "stays off", again: false, passkeyGone: false },
+    { then: "is on again before the answer", again: true, passkeyGone: false },
+    { then: "is on again, the last passkey gone", again: true, passkeyGone: true },
+  ])(
+    "is a wrong one's answer when two-factor goes off mid sign-in and $then",
+    async ({ again, passkeyGone }) => {
+      const { id, email, device } = await signedIn();
+      expect((await register(device, new Authenticator())).status).toBe(200);
+      const twoFactor = (on: boolean) =>
+        getDb().update(userSchema).set({ twoFactorEnabled: on }).where(eq(userSchema.id, id));
+      await twoFactor(true);
+      // Off between our look at the account and Better Auth's, which then asks for no code.
+      const { internalAdapter } = await getAuth().$context;
+      const find = internalAdapter.findUserByEmail.bind(internalAdapter);
+      const spy = vi.spyOn(internalAdapter, "findUserByEmail").mockImplementationOnce(async (...args) => {
+        await twoFactor(false);
+        const found = await find(...args);
+        if (again) await twoFactor(true);
+        if (passkeyGone) await getDb().delete(passkeySchema).where(eq(passkeySchema.userId, id));
+        return found;
+      });
+      const before = await getDb().$count(sessionSchema, eq(sessionSchema.userId, id));
+      const laptop = new Device();
+      const res = await laptop.post("/sign-in/email", { email, password: PASSWORD });
+      expect(spy).toHaveBeenCalled();
+      spy.mockRestore();
+      // The whole answer: no cookie set or expired, no token.
+      const wrong = await answer(email, "not the password at all");
+      const headers: [string, string][] = [];
+      res.headers.forEach((value, name) => headers.push([name, value]));
+      expect({ status: res.status, headers, body: await res.json() }).toEqual(wrong);
+      expect(await laptop.session()).toBeNull();
+      expect(await getDb().$count(sessionSchema, eq(sessionSchema.userId, id))).toBe(before);
+    },
+  );
 });
 
 describe("the session's auth facts", () => {

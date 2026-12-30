@@ -3,6 +3,7 @@ import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import { createRoutesStub, useLocation } from "react-router";
 import { accountUrls } from "~/lib/auth/accountUrls";
+import { tellSignedOut } from "~/lib/auth/signedOutTabs";
 import * as offer from "./route";
 import { getByCss } from "../../../../test/locators";
 
@@ -210,6 +211,33 @@ describe("an account with a passkey", () => {
     await expect.poll(() => verify?.signal.aborted).toBe(false);
     await userEvent.click(notNow());
     await expect.poll(() => verify?.signal.aborted).toBe(true);
+  });
+
+  test("a sign-out in another tab ends one on its way, and somebody else's doesn't", async () => {
+    world({ passkeys: 1 });
+    const answered = window.fetch.bind(window);
+    let verify: Request | undefined;
+    window.fetch = (input, init) => {
+      const request = new Request(input, init);
+      if (!request.url.endsWith("/passkey/verify-authentication")) return answered(input, init);
+      verify = request;
+      return new Promise((_resolve, reject) =>
+        request.signal.addEventListener("abort", () => reject(new DOMException("Aborted", "AbortError"))),
+      );
+    };
+    await open(accountUrls.passkeyOffer(TO));
+    await useIt();
+    await expect.poll(() => verify?.signal.aborted).toBe(false);
+    const heard: unknown[] = [];
+    const listener = new BroadcastChannel("caretook:signed-out");
+    listener.onmessage = ({ data }) => void heard.push(data);
+    tellSignedOut("u-other");
+    await expect.poll(() => heard.length).toBe(1);
+    expect(verify?.signal.aborted).toBe(false);
+    tellSignedOut(USER.id);
+    await expect.poll(() => verify?.signal.aborted).toBe(true);
+    listener.close();
+    await expect.element(page.getByRole("alert")).toMatchTextContent(/No passkey was used/);
   });
 
   test("Not now goes to the app's home when that was the admin pages, which would ask again", async () => {

@@ -164,6 +164,24 @@ describe("passkey sign-in on an Android phone", () => {
     await expect(back).resolves.toEqual({ ok: false, refused: false });
   });
 
+  it("a second way back ends the first, still being redeemed", async () => {
+    asPhone("android");
+    const signals: (AbortSignal | undefined)[] = [];
+    mocks.redeem.mockImplementationOnce((_path, { signal }) => {
+      signals.push(signal);
+      return new Promise((_resolve, reject) =>
+        signal?.addEventListener("abort", () => reject(new DOMException("Aborted", "AbortError"))),
+      );
+    });
+    await startPasskeySignIn("/app", API, { userId: "u-1" });
+    const first = finishPasskeySignIn(new URL("com.caretook.app://native/return?code=fictional-1"), API);
+    await vi.waitFor(() => expect(signals).toHaveLength(1));
+    await startPasskeySignIn("/app", API, { userId: "u-1" });
+    const second = finishPasskeySignIn(new URL("com.caretook.app://native/return?code=fictional-2"), API);
+    await expect(first).resolves.toEqual({ ok: false, refused: false });
+    await expect(second).resolves.toEqual({ ok: true, redirectTo: "/app" });
+  });
+
   it("signs nobody in once the person went on another way", async () => {
     asPhone("android");
     await expect(startPasskeySignIn("/app", API, { userId: "u-1" })).resolves.toBe("left");

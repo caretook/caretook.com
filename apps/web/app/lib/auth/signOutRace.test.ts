@@ -276,6 +276,19 @@ describe("a sign-out naming nobody, on a device with nobody cached", () => {
     expect(items.has("caretook:sign-out-pending")).toBe(false);
   });
 
+  it("tells the other tabs before the wipe and once the server has heard", async () => {
+    const tab = await page(USER.id);
+    leave(USER);
+    const heard: unknown[] = [];
+    const other = new BroadcastChannel("caretook:signed-out");
+    onTestFinished(() => other.close());
+    other.onmessage = ({ data }) => void heard.push(data);
+    whileClosing = () => until(() => expect(heard).toEqual([{ userId: USER.id }]));
+    await tab.signOut({ userId: USER.id });
+    expect(auth.signOut).toHaveBeenCalled();
+    await until(() => expect(heard).toHaveLength(2));
+  });
+
   it("nobody does: everything goes, and the server is told", async () => {
     leaveCopy();
     await (await page(null)).signOut();

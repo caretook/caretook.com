@@ -102,6 +102,8 @@ export async function finishPasskeySignIn(url: URL, apiOrigin: string): Promise<
   if (!code) return { ok: false, refused: false };
   const started = takeStarted();
   if (!started) return { ok: false, refused: true };
+  // One at a time: a second try's way back ends the first's, or Not now and a sign-out would miss that one.
+  redeeming?.abort();
   const mine = (redeeming = new AbortController());
   const { error } = await authClient
     .$fetch("/native-handback/redeem", {
