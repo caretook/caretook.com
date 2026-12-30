@@ -110,8 +110,19 @@ export function CheckPart({
   );
 }
 
-/** The section "Checked": what was answered, a list item each with what parts it from the next, the newest first. */
-export function CheckedPart({ head, children }: { head: Ref<HTMLHeadingElement>; children: ReactNode }) {
+/**
+ * The section "Checked": what was answered, a list item each with what parts it from the next, the newest first.
+ * `foot`: under them, what is said of them all.
+ */
+export function CheckedPart({
+  head,
+  foot,
+  children,
+}: {
+  head: Ref<HTMLHeadingElement>;
+  foot?: ReactNode;
+  children: ReactNode;
+}) {
   const t = useText(scan);
   return (
     <section className="pt-4 pb-2" data-scan-part="checked">
@@ -121,6 +132,7 @@ export function CheckedPart({ head, children }: { head: Ref<HTMLHeadingElement>;
       <Settled value>
         <ul>{children}</ul>
       </Settled>
+      {foot}
     </section>
   );
 }

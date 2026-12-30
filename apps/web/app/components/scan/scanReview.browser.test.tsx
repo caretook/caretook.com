@@ -1416,6 +1416,31 @@ describe("a page that is saved itself, its rows under the kinds of thing they ar
     await expect.poll(() => groups[0]?.querySelector("h4")?.textContent).toContain("0 ticked");
   });
 
+  test("a choice about a kind's rows stands over their cards, then under Checked while one of them is kept", async () => {
+    const at = () => {
+      const all = [...document.querySelectorAll("[data-after]")];
+      return all.map((one) => (one.closest("[data-scan-part=checked]") ? "checked" : "over"));
+    };
+    const tap = async (what: string) =>
+      userEvent.click(await found(() => document.querySelector<HTMLElement>(`[data-scan-now] [${what}]`)));
+    await openPage(["Echo", "Foxtrot"].map((name) => row(name, NOON, { doubt: "unsure" })));
+    expect(at()).toEqual(["over"]);
+    await tap("data-scan-leave-out");
+    await expect.poll(() => document.querySelector("[data-scan-now]")?.textContent).toContain("Foxtrot");
+    expect(at()).toEqual(["over"]);
+    await tap("data-scan-yes");
+    await expect.poll(at).toEqual(["checked"]);
+  });
+
+  test("a choice about rows that were all left out stands nowhere", async () => {
+    await openPage([row("Echo", NOON, { doubt: "unsure" })]);
+    await userEvent.click(
+      await found(() => document.querySelector<HTMLElement>("[data-scan-now] [data-scan-leave-out]")),
+    );
+    await expect.poll(() => document.querySelector("[data-scan-part=checked]")).not.toBeNull();
+    expect(document.querySelector("[data-after]")).toBeNull();
+  });
+
   test("with no row ticked Save hands over none, the page being what is saved", async () => {
     const save = await openPage([row("Bravo", NOON, { doubt: "unsure" })]);
     expect(saveButton()?.textContent).toBe("Save the page");

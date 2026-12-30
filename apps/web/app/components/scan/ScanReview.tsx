@@ -3158,7 +3158,11 @@ export function ScanReview<Key extends string>({
           {thingCard(current)}
         </CheckPart>
       )}
-      {checkedThings.length > 0 && <CheckedPart head={checkedHead}>{answeredList()}</CheckedPart>}
+      {checkedThings.length > 0 && (
+        <CheckedPart head={checkedHead} foot={choicesAt("checked")}>
+          {answeredList()}
+        </CheckedPart>
+      )}
     </>
   );
   /** Cards nothing is asked of: over the card those read as the check opened, under it one that was still read then. */
@@ -3198,13 +3202,6 @@ export function ScanReview<Key extends string>({
     rows.filter((row) => groups?.of(row.values) === key).length === 1;
   /** With no heading to part it from the kind before it, a line does, as between two rows. */
   const parted = (key: string, at: number) => (at > 0 && bare(key) ? "border-base-300 border-t" : undefined);
-  /** Where a heading stands first: what stands beside it is there, once, over the card where only that has its rows. */
-  const firstAt = (key: string) =>
-    sections.some((section) => section.key === key && section.rows.length > 0)
-      ? "ticked"
-      : rows.some((row) => queued(row.id) && groups?.of(row.values) === key)
-        ? "to-check"
-        : "others";
   /** The choice about a kind's rows, its last line and in from their ticks: over them it would read as "tick all". */
   const afterRows = (key: string, part: "ticked" | "others") => {
     const choice = firstAt(key) === part && whole?.after?.(key);
@@ -3216,6 +3213,36 @@ export function ScanReview<Key extends string>({
       <section
         key={kind.key}
         className={parted(kind.key, at)}
+  /**
+   * Where a kind's rows stand first: what stands beside its heading is there, once. Over the card while that has
+   * rows of it to come, and under "Checked" once each was answered and one is kept.
+   */
+  const firstAt = (key: string) => {
+    if (sections.some((section) => section.key === key && section.rows.length > 0)) return "ticked";
+    const own = rows.filter((row) => queued(row.id) && groups?.of(row.values) === key);
+    if (own.some(({ id }) => !isAnswered(id))) return "to-check";
+    return own.some(({ left }) => !left) ? "checked" : "others";
+  };
+  /** A choice about rows of a kind of which none was read clearly, in a line with the kind's name. */
+  const choicesAt = (part: "to-check" | "checked") =>
+    whole?.after &&
+    keys
+      .filter((key) => firstAt(key) === part)
+      .flatMap((key) => {
+        const choice = whole.after!(key);
+        return choice
+          ? [
+              <div
+                key={key}
+                className="flex flex-wrap items-center gap-x-4 gap-y-1 pt-4"
+                data-scan-choice={key}
+              >
+                <span className="font-semibold">{groups!.title(key)}</span>
+                {choice}
+              </div>,
+            ]
+          : [];
+      });
         data-scan-group={kind.key}
         aria-label={groups!.title(kind.key)}
       >
@@ -3266,22 +3293,6 @@ export function ScanReview<Key extends string>({
       : undefined;
   /** With nothing read clearly, the rows it takes stand among what was checked. */
   const sayAllFirst = !!whole || sure.length > 0 || !things.length;
-  /** A choice about rows of a kind of which none was read clearly: over the card, for its rows come one by one. */
-  const besideCard =
-    whole?.after &&
-    keys
-      .filter((key) => firstAt(key) === "to-check")
-      .flatMap((key) => {
-        const choice = whole.after!(key);
-        return choice
-          ? [
-              <div key={key} className="flex flex-wrap items-center gap-x-4 gap-y-1 pt-4">
-                <span className="font-semibold">{groups!.title(key)}</span>
-                {choice}
-              </div>,
-            ]
-          : [];
-      });
   const sureRows = (
     <>
       {sure.length > 0 && (
@@ -3381,7 +3392,7 @@ export function ScanReview<Key extends string>({
             <>
               {sureRows}
               {sayAllUnder === undefined && sayAllFirst && sayAllRow}
-              {besideCard}
+              {choicesAt("to-check")}
               {!whole && overList}
               {dayStands && <div className="pt-4">{dayPick}</div>}
               {thingsToCheck}
