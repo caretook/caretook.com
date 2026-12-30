@@ -1,18 +1,21 @@
 import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
+import type { MedicineKind } from "~/components/display-scan/exampleDrawings";
 import type { Help, NotOnPhoneWhy } from "~/components/ui";
 
 import type { DisplayKind } from "@caretook/data/domain";
 
 import { common, scan as scanText } from "@caretook/data/i18n";
-import { Camera, ChevronRight, CircleQuestionMark, FileText, RotateCw } from "lucide-react";
+import { Camera, ChevronRight, CircleQuestionMark, Files, FileText, Maximize2, RotateCw } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { DRAWN, stillLayers } from "~/components/display-scan/exampleDrawings";
+import { DRAWN, FACES, MEDICINES, stillLayers } from "~/components/display-scan/exampleDrawings";
+import { MedicineTurn } from "~/components/display-scan/MedicineTurn";
 import { Button, HelpPanel, InSheet } from "~/components/ui";
 import { formatOrList } from "~/lib/core/format";
 import { useText } from "~/lib/i18n/useText";
 import { useDisplaySwitched } from "~/lib/scan/displayRead";
+import { FullFrame } from "./FullFrame";
 
 /**
  * What a scanner that sorts what it sees can be shown, in the order it is offered. A list that takes one more:
@@ -22,8 +25,8 @@ import { useDisplaySwitched } from "~/lib/scan/displayRead";
 export const GUIDE_KINDS = ["label", "device", "list", "labs", "paper"] as const;
 export type GuideKind = (typeof GUIDE_KINDS)[number];
 
-const MEDICINES = ["bottle", "box", "jar"] as const;
-type HowToKind = Exclude<GuideKind, "label"> | (typeof MEDICINES)[number];
+type HowToKind = Exclude<GuideKind, "label"> | MedicineKind;
+const isMedicine = (kind: HowToKind): kind is MedicineKind => (MEDICINES as readonly string[]).includes(kind);
 
 /** The way that reads each best. A paper's or a report's own PDF reads better than any picture of it. */
 type Way = "turn" | "photo" | "pdf";
@@ -137,11 +140,11 @@ const Picture = ({ of, className }: { of: GuideKind | HowToKind; className: stri
 export function ScanStartGuide({
   kinds,
   help,
-  ...phone
+  ...given
 }: {
   kinds: readonly GuideKind[];
   help: Help;
-} & PhoneReads) {
+} & HowToGiven) {
   const t = useText(scanText);
   const [at, setAt] = useState<GuideKind | null>(null);
   const open = (kind: GuideKind | null) => {
@@ -200,18 +203,75 @@ export function ScanStartGuide({
           className="flex max-h-[calc(100dvh-2rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))]! flex-col overflow-hidden! p-5! [&>:last-child]:mt-4!"
           data-scan-how-to=""
         >
-          {help.open && <HowTo kinds={kinds} at={at} {...phone} />}
+          {help.open && <HowTo kinds={kinds} at={at} {...given} />}
         </HelpPanel>
       </InSheet>
     </div>
   );
 }
 
-type PhoneReads = {
+/**
+ * A medicine's picture in the how-to, small and still; a tap opens it large, turning from its facts to its front
+ * (the user, 2026-12-29: "small, but clickable to enlarge"), with its words under it. Only these: the others show
+ * nothing more when large. Where less motion is asked for both sides stand beside each other, in the order they
+ * are scanned.
+ */
+function MedicinePicture({ kind }: { kind: MedicineKind }) {
+  const t = useText(scanText);
+  const [large, setLarge] = useState(false);
+  const name = t(`kind.guide.${kind}.name`);
+  // Two beside each other on the smallest phones: a row's words would be specks.
+  const narrow = large && window.matchMedia("(max-width: 359px)").matches;
+  return (
+    <>
+      <button
+        type="button"
+        aria-label={t("kind.guide.enlarge", { name })}
+        aria-haspopup="dialog"
+        className="relative shrink-0"
+        data-scan-how-to-enlarge={kind}
+        onClick={() => setLarge(true)}
+      >
+        <Picture of={kind} className="size-14" />
+        <span className="rounded-selector absolute end-0 bottom-0 bg-black/70 p-0.5 text-white">
+          <Maximize2 aria-hidden="true" className="size-3" />
+        </span>
+      </button>
+      {large && (
+        <FullFrame
+          label={name}
+          close={t("kind.guide.closeLarge")}
+          tapCloses
+          onClose={() => setLarge(false)}
+          data-scan-how-to-large={kind}
+        >
+          <div className="flex size-full flex-col items-center overflow-y-auto px-4 pt-[max(env(safe-area-inset-top),3.75rem)] pb-[max(env(safe-area-inset-bottom),1rem)] text-white">
+            <div className="my-auto flex w-full max-w-sm flex-col items-center gap-4">
+              <MedicineTurn kind={kind} className="w-60 motion-reduce:hidden" />
+              <div className="grid w-full grid-cols-2 gap-2 motion-safe:hidden">
+                {FACES[kind].map((side) => (
+                  <MedicineTurn key={side} kind={kind} face={side} plain={narrow} className="w-full" />
+                ))}
+              </div>
+              <div className="w-full leading-snug">
+                <h3 className="text-lg font-semibold">{name}</h3>
+                <p>{t(`kind.guide.${kind}.how`)}</p>
+              </div>
+            </div>
+          </div>
+        </FullFrame>
+      )}
+    </>
+  );
+}
+
+type HowToGiven = {
   /** Which devices' screens this phone reads: named on the device's line. */
   devices?: readonly DisplayKind[];
   /** Why this phone reads none, where that can be mended. */
   lacks?: { why: NotOnPhoneWhy };
+  /** Goes on to choosing a paper's files, where papers are kept. */
+  onPaper?: () => void;
 };
 
 /**
@@ -227,7 +287,8 @@ function HowTo({
   at,
   devices = [],
   lacks,
-}: { kinds: readonly GuideKind[]; at: GuideKind | null } & PhoneReads) {
+  onPaper,
+}: { kinds: readonly GuideKind[]; at: GuideKind | null } & HowToGiven) {
   const t = useText(scanText);
   const phone = useText(common);
   const switched = useDisplaySwitched();
@@ -266,7 +327,7 @@ function HowTo({
       data-scan-how-to-kind={kind}
       data-not-on-phone={kind === "device" ? lacks?.why : undefined}
     >
-      <Picture of={kind} className="size-14" />
+      {isMedicine(kind) ? <MedicinePicture kind={kind} /> : <Picture of={kind} className="size-14" />}
       <div className="min-w-0 leading-snug">
         <h3 tabIndex={-1} className="font-semibold">
           {t(`kind.guide.${kind}.name`)}
@@ -281,6 +342,20 @@ function HowTo({
             {switched && t(`kind.guide.recent.${devices.length ? "reads" : "typed"}`)}
             {mend && ` ${t("display.reads")}: ${mend}${mend.endsWith(".") ? "" : "."}`}
           </p>
+        )}
+        {/* The how-to's one button of its own: the scanner's Choose File takes one file and reads it for a list or a
+            report, and this keeps many, photos or PDFs, as ONE paper (app-ux-review, 2026-12-29). */}
+        {kind === "paper" && onPaper && (
+          <Button
+            variant="outlined"
+            size="sm"
+            icon={Files}
+            className="mt-1.5 min-h-11"
+            data-scan-how-to-choose=""
+            onClick={onPaper}
+          >
+            {t("kind.guide.paper.choose")}
+          </Button>
         )}
       </div>
     </div>

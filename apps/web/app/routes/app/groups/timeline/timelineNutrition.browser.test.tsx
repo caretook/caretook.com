@@ -196,6 +196,19 @@ describe("the other totals an entry holds", () => {
     expect(await storedDetails(device, WATER.id)).toEqual({ item: "drink", volume: 240, energy: 150 });
   });
 
+  test("a drink taken for a food and back keeps its own numbers", async () => {
+    const MILK = holding(DRINK);
+    const device = await openEdit(MILK, [MILK]);
+    await pick("Food");
+    await pick("Ate half");
+    await pick("Ate all");
+    await expect.poll(() => value("energy")).toBe("300");
+    await pick("Drink");
+    await expect.poll(() => value("energy")).toBe("150");
+    await save();
+    expect(await storedDetails(device, MILK.id)).toEqual(DRINK);
+  });
+
   test("a serving alone shows its line", async () => {
     const ALONE = holding({ item: "drink", volume: 240, serving: "2 scoops" });
     await openEdit(ALONE, [ALONE]);

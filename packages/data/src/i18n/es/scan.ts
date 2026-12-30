@@ -83,6 +83,8 @@ export default {
         ways: { turn: "Gíralo", photo: "Foto", pdf: "PDF" },
         open: "Cómo escanear cada uno",
         title: "Cómo escanear",
+        enlarge: "Ampliar: {{name}}",
+        closeLarge: "Cerrar",
         bottle: {
           name: "Etiqueta de farmacia",
           how: "No hace falta que puedas leerla: la cámara sí puede. Empieza por el nombre y la dosis, y gira despacio.",
@@ -117,7 +119,8 @@ export default {
         },
         paper: {
           name: "Papeles médicos",
-          how: "Papeles del alta, órdenes médicas o una carta. Un PDF se lee mejor: toca Elegir archivo. O elige una foto donde se vea todo.",
+          how: "Papeles del alta, órdenes médicas o una carta. Un PDF se lee mejor. O elige todas sus fotos: se guardan juntas.",
+          choose: "Elegir archivos",
         },
       },
       // Beside the kind's name: shows the kinds to pick from.
@@ -157,7 +160,7 @@ export default {
       starts: "La lectura empieza sola.",
       choose: "Elegir archivo",
       choosePdf: "Elegir PDF",
-      devicePhoto: "Foto de un aparato",
+      devicePhoto: "Elegir foto del aparato",
       here: "Pega aquí",
       read: "Leerlo",
       privacyBrowser: "Se lee en tu navegador: no se envía ni se guarda nada hasta que guardes.",

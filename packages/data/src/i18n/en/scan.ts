@@ -95,6 +95,9 @@ export const scan = defineNamespace("scan", {
       // Under the rows, and what it opens: how to scan each kind, only what must be known.
       open: "How to scan each one",
       title: "How to scan",
+      // A medicine's small picture, for a screen reader, and the way back from the large one.
+      enlarge: "Enlarge: {{name}}",
+      closeLarge: "Close",
       bottle: {
         name: "Pharmacy label",
         how: "You don't have to be able to read it: the camera can. Start at the name and dose, then turn it slowly.",
@@ -135,7 +138,8 @@ export const scan = defineNamespace("scan", {
       // Picked, never taken here: a photo the scanner takes is read and not kept as paperwork.
       paper: {
         name: "Paperwork",
-        how: "Discharge papers, a doctor's orders or a letter. A PDF reads best: tap Choose File. Or choose a photo of all of it.",
+        how: "Discharge papers, a doctor's orders or a letter. A PDF reads best. Or choose all its photos: they are kept together.",
+        choose: "Choose Files",
       },
     },
     // Beside the kind's name: shows the kinds to pick from.
@@ -182,7 +186,7 @@ export const scan = defineNamespace("scan", {
     choose: "Choose File",
     choosePdf: "Choose PDF",
     // Where no camera runs (the website): a device is added by its photo, and typed from it.
-    devicePhoto: "Photo of a device",
+    devicePhoto: "Choose Device Photo",
     here: "Paste here",
     read: "Read it",
     // Where the words go: the privacy page's promise in short, word for word.

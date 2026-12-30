@@ -2,7 +2,13 @@ import type { ListedField, ScannedMedication, ScanRow } from "@caretook/data/dom
 import type { MedicationContentInput, MedicationIngredients } from "@caretook/data/schema";
 import type { Here } from "../scan/reviewRows";
 
-import { MEDICATION_FORMS, MEDICATION_LIMITS, strengthKey, strengthsTogether } from "@caretook/data/schema";
+import {
+  MEDICATION_FORMS,
+  MEDICATION_LIMITS,
+  namedLines,
+  strengthKey,
+  strengthsTogether,
+} from "@caretook/data/schema";
 import { fold } from "../providers/providerDirectory";
 
 // A scanned list's rows on their way to the group's medications: which are here
@@ -88,14 +94,43 @@ export const isOtherStrength = (
 };
 
 /**
- * Whether the group has this medicine among its current ones: `here` by the same name (`isSameName`) and
- * strength (or where one of the two says no strength, so nothing tells them apart), `other` by the same name at
- * another strength.
+ * Whether a scan is as strong as a medication of the same name: no ingredient both name is at another amount
+ * ("Zinc 11 mg" for its "Zinc 8 mg"), nor is the strength another. An ingredient that either side lacks, or gives
+ * no amount, tells nothing: a panel is often read in part. So a strength made of the scan's lines alone is weighed
+ * only where they may be the whole panel under other names: none is one of the medication's, and no fewer were read.
  */
-export function isMedicationHere(values: Listed, current: readonly Strong[]): Here {
+export const isSameStrength = (
+  { name = "", strength, ingredients }: Partial<Strong>,
+  one: Pick<Strong, "name" | "strength" | "ingredients">,
+) => {
+  const [read, kept] = [namedLines(ingredients), namedLines(one.ingredients)];
+  const shared = read.flatMap((line) => {
+    const its = kept.filter((other) => isSameName(other.name, line.name));
+    return its.length ? [{ line, its }] : [];
+  });
+  const differs = shared.some(({ line, its }) => {
+    const amounts = its.flatMap(({ strength }) => (strength ? [strengthKey(strength)] : []));
+    return !!line.strength && amounts.length > 0 && !amounts.includes(strengthKey(line.strength));
+  });
+  if (differs) return false;
+  const inPart = shared.length > 0 || (read.length > 0 && read.length < kept.length);
+  const together = ingredients && strengthsTogether({ name, ingredients });
+  return (inPart && strengthKey(strength) === strengthKey(together)) || !isOtherStrength(strength, one);
+};
+
+/**
+ * Whether the group has this medicine among its current ones: `here` by the same name (`isSameName`) and
+ * strength (`isSameStrength`, with a box's `ingredients`; or where one of the two says no strength, so nothing tells
+ * them apart), `other` by the same name at another strength.
+ */
+export function isMedicationHere(
+  values: Listed,
+  current: readonly Strong[],
+  ingredients?: MedicationIngredients | null,
+): Here {
   const named = current.filter((one) => isSameName(one.name, values.name));
   if (!named.length) return false;
-  return named.some((one) => !isOtherStrength(values.strength, one)) ? "here" : "other";
+  return named.some((one) => isSameStrength({ ...values, ingredients }, one)) ? "here" : "other";
 }
 
 /** What two rows of one medicine share: its name and strength. */
