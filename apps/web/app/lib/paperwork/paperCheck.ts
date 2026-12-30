@@ -20,6 +20,7 @@ import { medicationsQuery, toMedications } from "../medications/medications.sync
 import { checkListed } from "../medications/listQuestions";
 import { contactReader } from "../providers/contactReader";
 import { providersQuery, toProviders } from "../providers/providers.sync";
+import { foldName } from "../providers/providerImport";
 import { fitContacts, sameContact } from "../providers/scannedContacts";
 import { pagesOf } from "../scan/readStill";
 import { findPieces } from "../scan/rowStrip";
@@ -385,11 +386,23 @@ export function checkRows(
  * The contacts a paper names, as rows of its check. Each opens ticked or not as a page of contacts opens it; one the
  * group has is "Already here", and its tick links it to the paper.
  */
-export const contactRowsOf = ({ named }: Pick<PaperChecked, "named">): ScanRow<CheckField>[] =>
-  named.map((row) => ({
-    ...row,
-    reading: { ...row.reading, values: { ...row.reading.values, part: "contact" } },
-  }));
+export const contactRowsOf = ({ named, read }: Pick<PaperChecked, "named" | "read">): ScanRow<CheckField>[] =>
+  named.map((row) => {
+    const { placeName, ...values } = row.reading.values;
+    // The paper's own title stands where a letterhead would: nobody works there.
+    const titled = !!placeName && !!read?.title && foldName(placeName) === foldName(read.title);
+    if (!titled)
+      return { ...row, reading: { ...row.reading, values: { ...row.reading.values, part: "contact" } } };
+    const unsure = row.reading.unsure.filter((key) => key !== "placeName");
+    const { doubt, byField, ...rest } = row;
+    const asks = !byField || unsure.length > 0;
+    return {
+      ...rest,
+      reading: { values: { ...values, part: "contact" }, unsure },
+      ...(doubt && asks && { doubt }),
+      ...(byField && asks && { byField }),
+    };
+  });
 
 /** Its stay, visits, things to book and conditions, as rows of its check (`findRows`). */
 export const findRowsOf = ({ read, group }: Pick<PaperChecked, "read" | "group">, clock: FindClock) =>
