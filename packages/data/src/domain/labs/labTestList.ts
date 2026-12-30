@@ -469,7 +469,9 @@ export const LAB_TESTS: readonly LabTest[] = [
     others: ["Triiodothyronine (T3)", "T3", "Total T3"],
     unit: "ng/dL",
   },
-  { name: "T3 Uptake", others: ["T3 Resin Uptake", "T Uptake"], apart: [["T Uptake"]], unit: "%" },
+  { name: "T3 Uptake", others: ["T3 Resin Uptake"], unit: "%" },
+  // Not T3 Uptake: a binding index, about 0.8 to 1.3, which some labs still give as a percent.
+  { name: "T Uptake", others: [], unit: "TBI", units: ["%"] },
   { name: "Free Thyroxine Index", others: ["FTI", "Free T4 Index"], unit: null },
   { name: "Reverse T3", others: ["T3, Reverse", "rT3"], unit: "ng/dL" },
   {

@@ -309,7 +309,8 @@ function nextRows(parts: readonly PaperPart[], stay: PaperStay, foreign: PaperDa
           sentence.length <= LONGEST &&
           [SPAN, TO_BOOK, CALLS, CALL_TO_BOOK].some((words) => words.test(sentence))
         ) {
-          if (box === null) empty = false;
+          // Under an empty box's name it may be that one's, or one of its own.
+          if (box === null) empty = empty && over ? "maybe" : false;
           last = {
             kind: "todo",
             at: items.length,

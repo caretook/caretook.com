@@ -215,6 +215,13 @@ export const emails = defineNamespace("emails", {
       footer:
         "If this wasn't you, or you didn't expect it, change your password and write to {{support}} so we can look into it.",
     },
+    // Staff took them all off for someone who lost theirs; no word of the password, which may need a code or not exist.
+    staffRemoved: {
+      subject: "Caretook staff removed your passkeys",
+      sentence:
+        "Caretook staff removed the passkeys from your account and signed it out on every device. Sign in with an emailed link or code, then add a new passkey in Account settings.",
+      footer: "If you didn't ask for this, write to {{support}} so we can look into it.",
+    },
     button: "Open account settings",
   },
   waitlistInvite: {

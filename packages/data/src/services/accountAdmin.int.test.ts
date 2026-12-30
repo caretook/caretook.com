@@ -3,14 +3,11 @@ import type { Tx } from "../db";
 import { and, eq, isNull, ne } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { createGroup, createUser, ok, system } from "../../test/fixtures";
+import { connectAssistant, createGroup, createUser, liveGrants, ok, system } from "../../test/fixtures";
 import { getDb } from "../db";
 import {
   adminAuditLogSchema,
   careGroupMemberSchema,
-  CONNECTOR_CONSENT_VERSION,
-  connectorGrantSchema,
-  oauthClientSchema,
   sessionSchema,
   STAFF_REFUSAL_MESSAGES,
   twoFactorSchema,
@@ -281,39 +278,6 @@ const enrolTwoFactor = async (userId: string) => {
 
 const twoFactorRows = (userId: string) =>
   getDb().select({ id: twoFactorSchema.id }).from(twoFactorSchema).where(eq(twoFactorSchema.userId, userId));
-
-/** A live assistant connection of `userId` to their own group. */
-const connectAssistant = async (account: Awaited<ReturnType<typeof createUser>>) => {
-  const { group } = await createGroup(account);
-  const clientId = `client-${randomUUID()}`;
-  await getDb()
-    .insert(oauthClientSchema)
-    .values({
-      clientId,
-      name: "Test Claude",
-      redirectUris: ["https://assistant.example.com/oauth/callback"],
-      tokenEndpointAuthMethod: "none",
-      scopes: ["group:read"],
-    });
-  await getDb().insert(connectorGrantSchema).values({
-    userId: account.user.id,
-    groupId: group.id,
-    oauthClientId: clientId,
-    clientName: "Test Claude",
-    redirectHost: "assistant.example.com",
-    scope: "read",
-    consentVersion: CONNECTOR_CONSENT_VERSION,
-    consentedAt: new Date().toISOString(),
-    createdBy: account.user.id,
-    updatedBy: account.user.id,
-  });
-};
-
-const liveGrants = (userId: string) =>
-  getDb()
-    .select({ id: connectorGrantSchema.id })
-    .from(connectorGrantSchema)
-    .where(and(eq(connectorGrantSchema.userId, userId), isNull(connectorGrantSchema.revokedAt)));
 
 describe("resetTwoFactor", () => {
   const queued = randomUUID();
