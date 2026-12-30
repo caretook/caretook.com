@@ -1,4 +1,4 @@
-import type { AppError, AuthUser, ErrorCode, Tx, Upserted } from "@caretook/data";
+import type { AppError, AuthUser, ErrorCode, Tx, UndoAddKind, Upserted } from "@caretook/data";
 import type { EntryRole } from "@caretook/data/domain";
 import type { HideableBuiltInRole, TagColor } from "@caretook/data/schema";
 import type { CrudOp } from "./sync";
@@ -24,6 +24,7 @@ import {
   PASS_REWRITE_METADATA,
   PASS_UNDO_ADD_METADATA,
   recordTagService,
+  undoAddService,
   providerPlaceService,
   providerService,
   recipientAllergyService,
@@ -57,6 +58,7 @@ import {
   parseKeptSchedules,
   parseKeptSummaries,
   undoNextOf,
+  recordUndoAddOf,
 } from "@caretook/data/domain";
 
 // The upload registry: which device tables `sync.upload` writes, and how each
@@ -369,6 +371,26 @@ const timelineEntryRow = softDelete({
   },
 });
 
+const isUndoAdd = (op: CrudOp) =>
+  op.op === "PATCH" && !!op.data?.deleted_at && !!recordUndoAddOf(op.metadata);
+/**
+ * A write to a record a save may have made: a delete flagged as that save's Undo leaves one changed or used since,
+ * which the device may not have synced (nothing is written, and sync brings the row back there).
+ */
+const undoAdd = (kind: UndoAddKind, row: UploadEntry, ctx: Ctx, op: CrudOp): Promise<Outcome> => {
+  if (!isUndoAdd(op)) return row.handle(ctx, op);
+  return withTransaction(async (tx): Promise<Outcome> => {
+    const own = recordUndoAddOf(op.metadata)?.own;
+    const used = await undoAddService.isUsedSinceAdded({ ...ctx, tx }, kind, op.id, own);
+    if (isError(used)) return used;
+    return used ? applied : row.handle({ ...ctx, tx }, op);
+  }, ctx);
+};
+const withUndoAdd = (kind: UndoAddKind, row: UploadEntry): UploadEntry => ({
+  columns: row.columns,
+  handle: (ctx, op) => undoAdd(kind, row, ctx, op),
+});
+
 // A flagged place fill comes before the column checks: whatever else the
 // PATCH carries, it only fills an event's place that is still empty.
 const timelineEntry: UploadEntry = {
@@ -376,7 +398,18 @@ const timelineEntry: UploadEntry = {
   handle: async (ctx, op) => {
     if (op.op === "PATCH" && op.metadata === ENTRY_PLACE_FILL_METADATA)
       return outcome(await timelineEntryService.fillPlace(ctx, op.id, text(op.data?.place)));
-    return timelineEntryRow.handle(ctx, op);
+    if (isUndoAdd(op)) {
+      // A condition's "added" line goes with its condition, whose own delete came first, and stays with one kept.
+      const entry = await timelineEntryService.getById(ctx, op.id);
+      if (isError(entry)) return entry;
+      if (entry?.kind === "conditionChange") {
+        const of = (entry.details as { conditionId?: string } | null)?.conditionId;
+        const condition = of ? await recipientConditionService.getById(ctx, of) : null;
+        if (isError(condition)) return condition;
+        return condition ? applied : timelineEntryRow.handle(ctx, op);
+      }
+    }
+    return undoAdd("event", timelineEntryRow, ctx, op);
   },
 };
 
@@ -524,7 +557,7 @@ const recipientAllergy = softDelete({
   restore: recipientAllergyService.restoreOwn,
 });
 
-const carePeriod = softDelete({
+const carePeriodRow = softDelete({
   service: carePeriodService,
   errors: "carePeriodService",
   inline: true,
@@ -536,6 +569,7 @@ const carePeriod = softDelete({
   },
   restore: carePeriodService.restoreOwn,
 });
+const carePeriod = withUndoAdd("carePeriod", carePeriodRow);
 
 // A status PATCH (resolve, reactivate) is an update. Each write records its
 // `conditionChange` entry (id from the condition and the device's
@@ -548,7 +582,7 @@ const CONDITION_CONTENT: ColumnMap = {
   ...each("since_year since_month end_year end_month", int),
 };
 
-const recipientCondition = softDelete({
+const recipientConditionRow = softDelete({
   service: recipientConditionService,
   errors: "recipientConditionService",
   inline: true,
@@ -568,6 +602,7 @@ const recipientCondition = softDelete({
     return Object.keys(content).length === 0 ? applied : update(ctx, op, content);
   },
 });
+const recipientCondition = withUndoAdd("condition", recipientConditionRow);
 
 // A series PUT comes before its visits' entry PUTs, which carry `series_id`.
 // `topped_up_through` is set on create only: after that, the server tops up.
@@ -697,7 +732,7 @@ const todo: UploadEntry = {
     if (op.op === "PATCH" && op.metadata === TODO_CLAIM_METADATA)
       return outcome(await todoService.claim(ctx, op.id));
     if (op.op === "PATCH" && op.metadata === TODO_RELEASE_METADATA) return releaseTodo(ctx, op.id);
-    return todoRow.handle(ctx, op);
+    return undoAdd("todo", todoRow, ctx, op);
   },
 };
 

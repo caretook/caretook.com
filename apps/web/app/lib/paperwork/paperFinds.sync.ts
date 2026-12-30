@@ -9,8 +9,8 @@ import type { EntryRow } from "../timeline/timeline.sync";
 import type { SyncTx } from "../medications/medications.sync";
 import type { PaperFindsPlan, PaperGroup } from "./paperFinds";
 
+import { recordUndoAddMetadata } from "@caretook/data/domain";
 import { timelineEntryContentZSchema } from "@caretook/data/schema";
-import { inArray } from "drizzle-orm";
 import { sameValue } from "../app-shell/editUndo";
 import {
   carePeriodsQuery,
@@ -144,15 +144,19 @@ type Table = keyof typeof TABLES;
 
 /** What else names a record: with any of these it has been used since, and stays. */
 const USES: Record<Table, readonly string[]> = {
-  care_period: [],
+  care_period: ["recipient_document.care_period_id"],
   recipient_condition: ["medication_condition.condition_id", "condition_manager.condition_id"],
   timeline_entry: [
     "timeline_entry_event.event_id",
     "timeline_entry_todo.entry_id",
     "timeline_entry_medication.entry_id",
+    "timeline_entry_member.entry_id",
+    "timeline_entry_need.entry_id",
+    "recipient_document.entry_id",
     "record_tag.entry_id",
   ],
-  todo: ["timeline_entry_todo.todo_id", "record_tag.todo_id"],
+  // Deleting a to-do deletes its steps.
+  todo: ["todo.parent_id", "timeline_entry_todo.todo_id", "recipient_document.todo_id", "record_tag.todo_id"],
 };
 
 /** A record a save made: its table, and its fields as written. */
@@ -289,7 +293,7 @@ const untouched = async (db: SyncDb, { table, id, wrote }: Written) => {
   const used = await Promise.all(
     uses.map(([where, column]) =>
       db.powersync.getOptional<Computed<{ used: number }>>(
-        `SELECT 1 AS used FROM ${where} WHERE ${column} = ? LIMIT 1`,
+        `SELECT 1 AS used FROM ${where} WHERE ${column} = ? ${where === "todo" ? "AND deleted_at IS NULL" : ""} LIMIT 1`,
         [id],
       ),
     ),
@@ -300,8 +304,9 @@ const isLive = async (db: SyncDb, { table, id }: Written) => !!(await fieldsIn(d
 
 /**
  * Undo a save's part for these rows, after the paper's own links are gone: each goes by the delete its kind has, but
- * one somebody changed or used since stays, and its name is returned. A stay and where they went after it are one: with
- * either changed, both stay. Each leaves `saved` as it goes, so an Undo tried again goes on from there.
+ * one somebody changed or used since stays, and its name is returned. The server judges each again at the upload, by what
+ * this device hasn't synced (`recordUndoAddMetadata`). A stay and where they went after it are one: with either changed,
+ * both stay. Each leaves `saved` as it goes, so an Undo tried again goes on from there.
  */
 export async function undoFinds(
   db: SyncDb,
@@ -313,7 +318,7 @@ export async function undoFinds(
     typeof title === "string" ? title : typeof name === "string" ? name : "";
   for (let one = saved.todos[0]; one; one = saved.todos[0]) {
     if (await untouched(db, one)) {
-      const gone = await removeTodo(db, one.id);
+      const gone = await removeTodo(db, one.id, { metadata: recordUndoAddMetadata() });
       if (!gone.ok) return gone;
     } else if (await isLive(db, one)) left.push(nameOf(one));
     saved.todos.shift();
@@ -328,19 +333,18 @@ export async function undoFinds(
     );
     const kept = !!others || !(await untouched(db, one));
     if (!kept) {
-      if (own.length)
-        await db.drizzle.delete(timelineEntryProviders).where(inArray(timelineEntryProviders.id, own));
-      const gone = await removeEntry(db, one.id);
+      // Its link to its contact stays, named on the flag: deleted here, it would be lost from a visit the server keeps.
+      const gone = await removeEntry(db, one.id, { metadata: recordUndoAddMetadata(own[0]) });
       if (!gone.ok) return gone;
     } else if (await isLive(db, one)) left.push(nameOf(one));
     saved.visits.shift();
   }
   for (let one = saved.conditions[0]; one; one = saved.conditions[0]) {
     if (await untouched(db, one)) {
-      const gone = await removeCondition(db, one.id);
+      const gone = await removeCondition(db, one.id, { metadata: recordUndoAddMetadata() });
       if (!gone.ok) return gone;
       // Its "added" line would tell of a removed condition.
-      const said = one.entry ? await removeEntry(db, one.entry) : gone;
+      const said = one.entry ? await removeEntry(db, one.entry, { metadata: recordUndoAddMetadata() }) : gone;
       if (!said.ok) return said;
     } else if (await isLive(db, one)) left.push(nameOf(one));
     saved.conditions.shift();
@@ -356,7 +360,8 @@ export async function undoFinds(
     const same = (await Promise.all(pair.map((one) => untouched(db, one)))).every(Boolean);
     if (same)
       for (const one of [...pair].reverse()) {
-        const gone = await removeCarePeriod(db, one.id);
+        const other = pair.find(({ id }) => id !== one.id);
+        const gone = await removeCarePeriod(db, one.id, { metadata: recordUndoAddMetadata(other?.id) });
         if (!gone.ok) return gone;
       }
     else if (stay && (await isLive(db, stay)))

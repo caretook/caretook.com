@@ -17,6 +17,7 @@ import { eq } from "drizzle-orm";
 import { invalid, refuse } from "../core/api";
 import { readNoteStart } from "../live-notes/noteStart.sync";
 import { newProviderRow, providerQuery, providersQuery } from "../providers/providers.sync";
+import { flaggedUpdate } from "../sync/flaggedUpdate";
 import { carePeriods, noteDocuments, noteUpdates, providers } from "../sync/schema";
 import {
   forbidden,
@@ -351,8 +352,13 @@ const SCRUBBED_PERIOD = Object.fromEntries(
  * Soft delete (a period recorded by mistake): the period before it runs on.
  * This device's copy is scrubbed as the server's trigger scrubs it, and what
  * that clears is returned (`kept`). Deleting what's gone is fine (no `kept`).
+ * `metadata` flags the upload.
  */
-export const removeCarePeriod = async (db: SyncDb, id: string): Promise<RemoveCarePeriodResult> => {
+export const removeCarePeriod = async (
+  db: SyncDb,
+  id: string,
+  { metadata }: { metadata?: string } = {},
+): Promise<RemoveCarePeriodResult> => {
   const [row] = await readRows<CarePeriodRow>(db, carePeriodQuery(id));
   const period = row ? toCarePeriod(row) : null;
   if (!row || !period || period.deletedAt) return { ok: true, kept: null };
@@ -366,10 +372,9 @@ export const removeCarePeriod = async (db: SyncDb, id: string): Promise<RemoveCa
     document: await (await import("../live-notes/notes.sync")).documentState(db, id),
   };
   const now = nowTimestamp();
-  await db.drizzle
-    .update(carePeriods)
-    .set({ ...SCRUBBED_PERIOD, deletedAt: now, updatedAt: now, updatedBy: db.userId })
-    .where(eq(carePeriods.id, id));
+  const gone = { ...SCRUBBED_PERIOD, deletedAt: now, updatedAt: now, updatedBy: db.userId };
+  if (metadata) await flaggedUpdate(db.drizzle, carePeriods, gone, metadata, eq(carePeriods.id, id));
+  else await db.drizzle.update(carePeriods).set(gone).where(eq(carePeriods.id, id));
   return { ok: true, kept };
 };
 

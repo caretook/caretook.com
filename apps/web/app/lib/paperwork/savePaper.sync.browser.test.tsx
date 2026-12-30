@@ -310,7 +310,9 @@ describe("a paper's stay, visits, to-dos and conditions", () => {
       periods: await all("SELECT type FROM care_period WHERE deleted_at IS NULL ORDER BY started_at"),
       conditions: await all("SELECT name FROM recipient_condition WHERE deleted_at IS NULL ORDER BY id"),
       todos: await all("SELECT title FROM todo WHERE deleted_at IS NULL ORDER BY id"),
-      people: await all("SELECT id FROM timeline_entry_provider ORDER BY id"),
+      // A deleted visit's link to its contact stays in the table and shows nowhere.
+      people: await all(`SELECT l.id FROM timeline_entry_provider l JOIN timeline_entry e ON e.id = l.entry_id
+                         WHERE e.deleted_at IS NULL ORDER BY l.id`),
       visits: await all("SELECT id FROM timeline_entry_event ORDER BY id"),
       booked: await all("SELECT id FROM timeline_entry_todo ORDER BY id"),
       none: await all("SELECT no_known_conditions_at IS NULL AS known FROM care_recipient"),
@@ -349,6 +351,19 @@ describe("a paper's stay, visits, to-dos and conditions", () => {
     expect((await now(db)).none).toEqual([{ known: 1 }]);
     expect(await undoPaper(db, GROUP, result)).toMatchObject({ ok: true, text: null });
     expect(await now(db)).toEqual(before);
+  });
+
+  test("Undo leaves a to-do somebody gave a step since, with the step", async () => {
+    const { db } = await device();
+    const result = await saved(db, finds());
+    await db.powersync.execute("INSERT INTO todo (id, group_id, title, parent_id) VALUES (?, ?, ?, ?)", [
+      crypto.randomUUID(),
+      GROUP,
+      "Find the number",
+      CALL,
+    ]);
+    expect(await undoPaper(db, GROUP, result)).toMatchObject({ stays: { others: ["Lab check in 2 weeks"] } });
+    expect((await now(db)).todos).toContainEqual({ title: "Find the number" });
   });
 
   test("Undo leaves what somebody changed or used since, and names it", async () => {

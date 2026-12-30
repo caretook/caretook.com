@@ -76,6 +76,11 @@ export function paperOf(text: ScanText, lists: PaperLists): PaperRead {
     (one, other) => keyOf(one) === keyOf(other),
   );
   // A lab's result is no medicine to take and no dose, though it names the medicine it measures.
+  // A label and what it says may stand in two cells of one row.
+  const mixed = mixesPapers([
+    ...text.lines.map((line) => line.text),
+    ...pageRows(text).flatMap(({ cells, text: row }) => (cells.length > 1 ? [row] : [])),
+  ]);
   const rows = gated(
     read
       .map((row) => (row.reading.values.part === "given" ? row : notTurned(row)))
@@ -83,11 +88,7 @@ export function paperOf(text: ScanText, lists: PaperLists): PaperRead {
     parts,
     lists,
     {
-      // A label and what it says may stand in two cells of one row.
-      mixed: mixesPapers([
-        ...text.lines.map((line) => line.text),
-        ...pageRows(text).flatMap(({ cells, text: row }) => (cells.length > 1 ? [row] : [])),
-      ]),
+      mixed,
       until: stay.to ?? stay.from,
       dropped: text.lines.map((line) => line.text.trim()).filter((line) => line && !held.has(line)),
     },
@@ -103,7 +104,10 @@ export function paperOf(text: ScanText, lists: PaperLists): PaperRead {
       (word) => !!lists.matchName(word)?.length,
       parts,
     ),
-    finds: [...paperEvents(parts, { stay, foreign }), ...paperConditions(parts)],
+    // Of two people's pages, none is known to be this one's.
+    finds: [...paperEvents(parts, { stay, foreign }), ...paperConditions(parts)].map((row) =>
+      mixed ? { ...row, doubt: "unsure" as const } : row,
+    ),
   };
 }
 

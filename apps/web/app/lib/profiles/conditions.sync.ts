@@ -35,6 +35,7 @@ import { localTimeZone } from "../core/format";
 import { conditionState } from "./conditions";
 import { newProviderRow } from "../providers/providers.sync";
 import { useLiveQuery } from "../sync/index";
+import { flaggedUpdate } from "../sync/flaggedUpdate";
 import {
   careRecipients,
   conditionManagers,
@@ -674,9 +675,13 @@ const changeEntriesOf = async (db: SyncDb, conditionId: string): Promise<KeptSum
  * the server's trigger scrubs it, and what that clears is returned (`kept`)
  * for `restoreCondition`, with the wording of its change entries (the
  * server strips them; this device's copies change when that syncs). A
- * condition already gone is fine (`kept` null).
+ * condition already gone is fine (`kept` null). `metadata` flags the upload.
  */
-export const removeCondition = async (db: SyncDb, id: string): Promise<ConditionRemoval> => {
+export const removeCondition = async (
+  db: SyncDb,
+  id: string,
+  { metadata }: { metadata?: string } = {},
+): Promise<ConditionRemoval> => {
   const [row] = await readRows<ConditionRow>(db, {
     sql: "SELECT * FROM recipient_condition WHERE id = ?",
     params: [id],
@@ -689,10 +694,10 @@ export const removeCondition = async (db: SyncDb, id: string): Promise<Condition
   );
   const entries = await changeEntriesOf(db, id);
   const now = nowTimestamp();
-  await db.drizzle
-    .update(recipientConditions)
-    .set({ ...SCRUBBED_CONDITION, deletedAt: now, updatedAt: now, updatedBy: db.userId })
-    .where(and(eq(recipientConditions.id, id), isNull(recipientConditions.deletedAt)));
+  const gone = { ...SCRUBBED_CONDITION, deletedAt: now, updatedAt: now, updatedBy: db.userId };
+  const live = and(eq(recipientConditions.id, id), isNull(recipientConditions.deletedAt));
+  if (metadata) await flaggedUpdate(db.drizzle, recipientConditions, gone, metadata, live);
+  else await db.drizzle.update(recipientConditions).set(gone).where(live);
   return { ok: true, kept: { id, groupId: existing.groupId, name: existing.name, content, entries } };
 };
 

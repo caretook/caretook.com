@@ -5,7 +5,7 @@ import { h, p, paper, title } from "./papers.fixture";
 
 // The conditions a made-up paper lists. Nobody here is real.
 
-const read = (...lines: string[]) =>
+const rows = (...lines: string[]) =>
   paperConditions(
     paperParts({
       lines: paper([
@@ -13,7 +13,8 @@ const read = (...lines: string[]) =>
       ]),
       barcodes: [],
     }),
-  ).map(({ reading }) => reading.values.name);
+  );
+const read = (...lines: string[]) => rows(...lines).map(({ reading }) => reading.values.name);
 
 describe("a paper's conditions", () => {
   it("are in its own words, without the number or the code beside them", () => {
@@ -38,6 +39,17 @@ describe("a paper's conditions", () => {
     expect(
       read("I10 Essential hypertension", "Gout (M10.9)", "Eczema ICD-10: L30.9", "Heart failure (I50)"),
     ).toEqual(["Essential hypertension", "Gout", "Eczema", "Heart failure"]);
+  });
+
+  it("are only those ticked in a list of boxes", () => {
+    expect(
+      read("☑ Essential hypertension", "☐ Diabetes mellitus", "[x] Gout [ ] Asthma", "[ ] Anemia"),
+    ).toEqual(["Essential hypertension", "Gout"]);
+    // With none ticked the boxes may be its bullets: each waits for a look.
+    expect(rows("☐ Essential hypertension", "☐ Gout").map(({ doubt }) => doubt)).toEqual([
+      "unsure",
+      "unsure",
+    ]);
   });
 
   it("are one a line in a list with no capitals", () => {
