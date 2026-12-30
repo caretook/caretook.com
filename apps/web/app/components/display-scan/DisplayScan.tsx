@@ -238,6 +238,9 @@ export function DisplayScan({
   // Leaving the place lets every photo go, unless it leaves only for a while: then they are set aside.
   const live = items.filter((one) => !gone.includes(one.id));
   const leaving = useEffectEvent(() => {
+    // An Undo standing in the list goes with the list: what was taken out stays out, as a line's does.
+    for (const timer of timers.current.values()) clearTimeout(timer);
+    timers.current.clear();
     const drop = dropped.current && !dropped.current.undone ? dropped.current : null;
     // Photos this camera's own Cancel dropped are on their way out already: they are not kept.
     const away = !!aside && displaysAway(aside);
@@ -249,6 +252,8 @@ export function DisplayScan({
     // With them goes what the person did so far: the photos taken out, and the numbers typed in the check
     // before "Take another" (a row is its photo's place in the queue, so no photo leaves it here).
     setDisplaysAside(aside, { queue, urls: drawn(), left: { gone, kept } satisfies Left });
+    // Said again here: the last count had the rows whose Undo went with the list.
+    setDisplaysWaiting(aside, live.length);
   });
   const here = useRef(false);
   useEffect(() => {

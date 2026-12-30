@@ -337,7 +337,8 @@ export const recipientQuery = (groupId: string): LocalQuery => ({
 export type MedicationWriteResult =
   { ok: true; id: string; entry?: string; made?: MadeBeside; tookRefillBack?: true } | Refusal;
 
-const medicationMissing = refuse("That medication is gone. It may have been deleted.");
+/** Said of a medication that is deleted, or not on this device: this very object, so a caller can tell it apart. */
+export const medicationMissing = refuse("That medication is gone. It may have been deleted.");
 const doseMissing = refuse("That entry is gone. It may have been deleted.");
 const badPrescriber = refuse("The prescriber must be a clinician or practice in this care group", [
   { ...BAD_PRESCRIBER_ISSUE },
