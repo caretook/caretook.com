@@ -48,6 +48,39 @@ describe("Button", () => {
     await expect.element(screen.getByRole("button", { name: "Decline" })).toBeDisabled();
   });
 
+  test("grows with its words: one line keeps its size's height, two lines keep room above and below; icon-only stays square (B-4750)", async () => {
+    const SIZES = { lg: 48, md: 40, sm: 32, xs: 24 } as const;
+    const sizes = Object.keys(SIZES) as (keyof typeof SIZES)[];
+    await renderInRouter(
+      <div style={{ width: "9rem" }}>
+        {sizes.map((size) => (
+          <div key={size} data-of={size}>
+            <Button size={size}>Guardar</Button>
+            <Button size={size} block>
+              Iniciar sesión con una llave de acceso
+            </Button>
+            <Button size={size} icon={Plus} label="Agregar" />
+          </div>
+        ))}
+      </div>,
+    );
+    for (const size of sizes) {
+      const [one, two, icon] = [...document.querySelectorAll(`[data-of="${size}"] > button`)];
+      const [oneLine, iconOnly] = [one, icon].map((button) => button!.getBoundingClientRect().height);
+      expect(oneLine, `${size}, one line`).toBeCloseTo(SIZES[size], 1);
+      expect(iconOnly, `${size}, an icon`).toBeCloseTo(SIZES[size], 1);
+      const box = two!.getBoundingClientRect();
+      const words = document.createRange();
+      words.selectNodeContents(two!);
+      const text = words.getBoundingClientRect();
+      expect(text.height, `${size}, wrapped`).toBeGreaterThan(SIZES[size] / 2 + 8);
+      const above = text.top - box.top;
+      expect(above, `${size}, above`).toBeGreaterThanOrEqual(size === "xs" ? 2 : 4);
+      // Centred, but for the pixel a line box rounds to.
+      expect(Math.abs(box.bottom - text.bottom - above), `${size}, below`).toBeLessThanOrEqual(1.5);
+    }
+  });
+
   test("is a plain button by default, so it never submits a form by itself", async () => {
     let submits = 0;
     const { screen } = await renderInRouter(
