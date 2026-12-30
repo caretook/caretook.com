@@ -12,9 +12,11 @@ const linesOf = (pages: readonly string[][]) =>
       ),
     ),
   );
-/** What each row of a page is in doubt by, but for whose it is. */
+/** What each row of a page is in doubt by, but for whose it is; "line" where no answer to those would tick it. */
 const doubtsOf = (page: string[]) =>
-  readLabReport({ lines: linesOf([page]), barcodes: [] }).map(({ reading }) => reading.unsure.join());
+  readLabReport({ lines: linesOf([page]), barcodes: [] }).map(({ reading, byField }) =>
+    [...reading.unsure, ...(byField ? [] : ["line"])].join(),
+  );
 /** Each row's name: a star after a sure urine test's, "?U" or "?B" after one asked about, by its likelier answer. */
 const rowsOf = (...pages: string[][]) =>
   readLabReport({
@@ -116,6 +118,7 @@ describe("whose a page's results are", () => {
     "12/13/2026 Final",
     "Final",
     "Glucose, Fasting | 12/13/2026",
+    "(CREATININE) | 12/13/2026",
   ])("takes %s over a row for no result and no part of a name", (heading) => {
     for (const over of [
       [heading, HEAD],
@@ -138,8 +141,10 @@ describe("whose a page's results are", () => {
 
   it("keeps a status that no real result follows as a row, and a name's end over a date", () => {
     expect(read([HEAD, "Urine Culture | Final", EITHERS[0]!])[0]).toBe("Urine Culture");
-    const page = [HEAD, "Hemoglobin | 5.7 | %", "A1c | 12/13/2026", EITHERS[1]!];
-    expect(rowsOf(page).map(({ name }) => name)).toEqual(["Hemoglobin A1c", "Sodium"]);
+    for (const end of ["A1c", "A2"]) {
+      const page = [HEAD, "Hemoglobin | 5.7 | %", `${end} | 12/13/2026`, EITHERS[1]!];
+      expect(rowsOf(page).map(({ name }) => name)).toEqual([`Hemoglobin ${end}`, "Sodium"]);
+    }
   });
 
   it("parts two tables at a urinalysis's word with a status, never at one with a result", () => {

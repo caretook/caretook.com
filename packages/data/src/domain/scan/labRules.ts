@@ -1640,12 +1640,13 @@ const isDates = (text: string) => {
 const isStatus = (text: string) => isReportStatus(foldLine(text).replace(DATES, " "));
 /**
  * Whether words over a date, under a row's name, are a heading and not the name's end: a status, or a listed test's
- * whole name ("CREATININE" under "Glucose"), but one in a bracket ("(TSH)" under "Thyroid Stimulating Hormone") or
- * one that makes a listed test with the name ("A1c" under "Hemoglobin").
+ * whole name ("CREATININE" under "Glucose"), but one that makes a listed test with the name ("A1c" under
+ * "Hemoglobin") or is the name's own test in a bracket ("(TSH)" under "Thyroid Stimulating Hormone").
  */
 const isHeadingUnder = (words: string, name: string) => {
   if (isStatus(words)) return true;
-  return !/^[([]/.test(words) && isListedLabName(words) && !isListedLabName(`${name} ${words}`);
+  if (!isListedLabName(words) || isListedLabName(`${name} ${words}`)) return false;
+  return !/^[([]/.test(words) || labTestOf(words) !== labTestOf(name);
 };
 
 /** A line that explains the page, and so is no part of a name: a footnote, a legend, the order of its dates. */
@@ -3651,7 +3652,7 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
   {
     let over: Table | null = null;
     rows.forEach((row, at) => {
-      if (tables[at] && over && pageOn(row) === pageOn(rows[at - 1]) && daysUnder(row, over))
+      if (tables[at] && over && pageOn(row) === pageOn(rows[at - 1]) && daysUnder(row, over, rows[at - 1]))
         tables[at] = null;
       else if (tables[at])
         over = tables[at].columns.some(({ kind }) => kind === "result") ? tables[at] : null;
@@ -4374,7 +4375,7 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
     const away = !!table?.days.size && pageOf(at) !== tablePage;
     if (away && dates.some((date) => date.rank === 0 && pageOf(date.row) === pageOf(at)))
       [table, last] = [null, null];
-    if (table && pageOf(at) === tablePage && daysUnder(row, table)) {
+    if (table && pageOf(at) === tablePage && daysUnder(row, table, rows[at - 1])) {
       // The days of the row over it: no row. Words before the dates are the end of that row's name, but a heading's.
       const words = row.cells.find((_, i) => !DATE_CELL.test(foldLine(row.cells[i]!.text)));
       if (words && last?.count && last.at === at - 1)
@@ -5391,15 +5392,17 @@ function withDayUnder(row: PageRow, next: PageRow | undefined, { columns }: Tabl
  * Whether a line under a table's row says only when the values over it were taken: a date under the results'
  * column or the earlier results', one for each at most, and nothing else but words in the names' column.
  */
-function daysUnder(row: PageRow, { columns }: Table) {
+function daysUnder(row: PageRow, { columns }: Table, above?: PageRow) {
+  // A number is no name's end, but in a listed test's own name ("A1c") or one it ends ("A2" under "Hemoglobin").
+  const isNamed = (text: string) =>
+    !/\d/.test(text) || [text, `${above?.cells[0]?.text ?? ""} ${text}`].some(isListedLabName);
   let dates = 0;
   const kinds = row.cells.map((cell, i) => {
     const kind = columnAt(columns, row.places[i]!)?.column.kind;
     const date = DATE_CELL.test(foldLine(cell.text));
     if (date) dates++;
     if (date) return kind === "result" || kind === "previous";
-    // A number is no name's end, but in a listed test's own name ("A1c").
-    return kind === "name" && (!/\d/.test(cell.text) || isListedLabName(cell.text));
+    return kind === "name" && isNamed(cell.text);
   });
   // Words that head a names' column ("Test" before the dates) open a table of dates of their own.
   const heads = row.cells.some(
