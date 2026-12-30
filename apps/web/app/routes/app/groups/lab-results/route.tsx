@@ -2,7 +2,8 @@ import type { Route } from "./+types/route";
 import type { DatedLabResult } from "~/lib/timeline/labHistory.sync";
 
 import { entryPage, entrySections } from "@caretook/data/i18n";
-import { labFlagWord, labRange, labValue } from "@caretook/data/schema";
+import { labFlagWord, labTestKey, labValue } from "@caretook/data/schema";
+import { LabResultNote } from "~/components/entry";
 import { BackLink, EmptyState, List, ListRow, Page, PageHeader } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { getGroup } from "~/lib/app-shell/group";
@@ -18,9 +19,9 @@ import { labHistoryOf, loadLabHistoryRows, useLabHistory } from "~/lib/timeline/
 import { LAB_TEST_PARAM } from "~/lib/timeline/urls";
 import { LabGraph } from "./LabGraph";
 
-// Shared by web + native. One lab test's values (`?test=`, its name in any
-// case): its numbers on a graph per unit, then every value, newest first, each as
-// its report gave it and linking to it. Read from the device and live, so it works offline.
+// Shared by web + native. One lab test's values (`?test=`, any of its names in
+// any case): its numbers on a graph per unit, then every value, newest first, each
+// as its report gave it, with its name where that isn't the title, and linking to it. Read from the device and live, so it works offline.
 
 /** The test's name as its newest report writes it, else as it was asked for. */
 const nameOf = (history: DatedLabResult[], test: string) => history[0]?.result.name ?? test.trim();
@@ -67,7 +68,12 @@ export default function LabHistory({ loaderData, params }: Route.ComponentProps)
       ) : (
         <List>
           {history.map((dated) => (
-            <LabHistoryRow key={dated.entryId} groupId={groupId} dated={dated} />
+            <LabHistoryRow
+              key={`${dated.entryId}:${dated.result.name}`}
+              groupId={groupId}
+              dated={dated}
+              title={name}
+            />
           ))}
         </List>
       )}
@@ -75,13 +81,12 @@ export default function LabHistory({ loaderData, params }: Route.ComponentProps)
   );
 }
 
-/** A value with its flag word and range, and when it was taken; the row opens its report. */
-function LabHistoryRow({ groupId, dated }: { groupId: string; dated: DatedLabResult }) {
+/** A value with its flag word, range and its own name where the page's title is another, and when it was taken; the row opens its report. */
+function LabHistoryRow({ groupId, dated, title }: { groupId: string; dated: DatedLabResult; title: string }) {
   const words = useWords();
   const language = useLanguage();
   const { entryId, occurredAt, timeZone, allDay, result } = dated;
   const flag = labFlagWord(result, words);
-  const range = labRange(result, words);
   // An all-day report's day is its own zone's date, not the device's.
   const day = rowDayLabel(occurredAt, allDay ? timeZone : localTimeZone(), new Date(), language);
   return (
@@ -104,11 +109,7 @@ function LabHistoryRow({ groupId, dated }: { groupId: string; dated: DatedLabRes
           {!allDay && <span data-time="">{formatTime(occurredAt, language)}</span>}
         </time>
       </span>
-      {range && (
-        <span className="text-muted block text-sm" data-range="">
-          {range}
-        </span>
-      )}
+      <LabResultNote result={result} savedAs={labTestKey(result.name) !== labTestKey(title)} />
     </ListRow>
   );
 }

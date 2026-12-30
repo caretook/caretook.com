@@ -98,6 +98,28 @@ export const LAB_WORDS: Readonly<Record<LabWordKind, readonly string[]>> = {
   flag: ["flag", "flags", "abnormal", "abn", "indicator", "alert", "out of range"],
 };
 
+/** What a report's status column says of a result that is in, folded: set apart there, and no value. */
+export const STATUS_CELLS: readonly string[] = [
+  "final",
+  "final result",
+  "final results",
+  "complete",
+  "completed",
+  "verified",
+  "completado",
+  "completo",
+  "definitivo",
+  "validado",
+  "verificado",
+];
+const STATUSES = new Set([...STATUS_CELLS, "approved", "preliminary", "preliminar", "corrected"]);
+
+/**
+ * Whether a text is a report's status and nothing else, which only a heading says: the caller takes a date beside
+ * it off first. A result's words never are, nor "Pending", which says there is no result yet.
+ */
+export const isReportStatus = (text: string) => STATUSES.has(foldHead(text));
+
 const KIND_OF = new Map<string, LabWordKind>(
   (Object.entries(LAB_WORDS) as [LabWordKind, readonly string[]][]).flatMap(([kind, words]) =>
     words.map((word) => [word, kind] as const),

@@ -1,6 +1,6 @@
 import type { LabResult } from "@caretook/data/schema";
 
-import { labFlagWord, labRange, labValue } from "@caretook/data/schema";
+import { labFlagWord, labRange, labSavedAs, labValue } from "@caretook/data/schema";
 import { Link } from "react-router";
 import { LINK } from "~/components/ui";
 import { useWords } from "~/lib/i18n/useWords";
@@ -23,7 +23,6 @@ export function LabResultItem({
 }) {
   const words = useWords();
   const flag = labFlagWord(result, words);
-  const range = labRange(result, words);
   return (
     <li {...data} className="break-inside-avoid">
       <p className="flex flex-wrap gap-x-2">
@@ -50,11 +49,25 @@ export function LabResultItem({
           </span>
         )}
       </p>
-      {range && (
-        <p className="text-muted text-sm" data-lab-part="range">
-          {range}
-        </p>
-      )}
+      <LabResultNote result={result} />
     </li>
+  );
+}
+
+/** The small line under a result: its range, then with `savedAs` the name it was saved under. None with neither. */
+export function LabResultNote({ result, savedAs = false }: { result: LabResult; savedAs?: boolean }) {
+  const words = useWords();
+  const range = labRange(result, words);
+  if (!range && !savedAs) return null;
+  return (
+    <span className="text-muted block text-sm">
+      {range && (
+        <span data-range="" data-lab-part="range">
+          {range}
+        </span>
+      )}
+      {range && savedAs && " · "}
+      {savedAs && <span data-saved-as="">{labSavedAs(result, words)}</span>}
+    </span>
   );
 }

@@ -5,7 +5,8 @@ import type { DatedLabResult } from "./labHistory.sync";
 // and nothing is said about a trend.
 
 export type LabGraphPoint = {
-  entryId: string;
+  /** Its own among a graph's points: its report and saved name, for a report may have the test under two. */
+  key: string;
   /** When it was taken (ms). */
   at: number;
   value: number;
@@ -42,14 +43,14 @@ export const labGraphs = (history: readonly DatedLabResult[]): LabGraph[] => {
         ? []
         : [
             {
-              entryId: dated.entryId,
+              key: `${dated.entryId}:${dated.result.name}`,
               at: new Date(dated.occurredAt).getTime(),
               value: dated.result.value,
               dated,
             },
           ],
     )
-    .sort((a, b) => b.at - a.at || (a.entryId < b.entryId ? 1 : -1));
+    .sort((a, b) => b.at - a.at || (a.key < b.key ? 1 : -1));
   const byUnit = new Map<string | null, LabGraphPoint[]>();
   for (const point of newestFirst) {
     const unit = point.dated.result.unit ?? null;

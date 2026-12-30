@@ -31,7 +31,7 @@ const PRINT = () => document.querySelector<HTMLElement>('[data-print-entry] [dat
 /** Each result's parts, in the order shown. */
 const lines = (within: HTMLElement | null) =>
   [...(within?.querySelectorAll("li") ?? [])].map((li) =>
-    [...li.querySelectorAll("span, p:not(:first-child)")].map((el) => el.textContent),
+    [...li.querySelectorAll("[data-lab-part]")].map((el) => el.textContent),
   );
 
 describe("a report's values", () => {
