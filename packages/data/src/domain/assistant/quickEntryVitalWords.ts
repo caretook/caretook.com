@@ -22,6 +22,10 @@ export const VITAL_WORDS: [string[], VitalType][] = [
   [["oxygen", "sats"], "spo2"],
   [["o2", "sat"], "spo2"],
   [["o2", "sats"], "spo2"],
+  [["oxygen", "level"], "spo2"],
+  [["oxygen", "levels"], "spo2"],
+  [["o2", "level"], "spo2"],
+  [["o2", "levels"], "spo2"],
   [["oxygen"], "spo2"],
   [["spo2"], "spo2"],
   [["sp02"], "spo2"],
@@ -39,9 +43,16 @@ export const VITAL_WORDS: [string[], VitalType][] = [
   [["weighs"], "weight"],
   [["weighed"], "weight"],
   [["wt"], "weight"],
+  [["blood", "sugar", "level"], "bloodGlucose"],
   [["blood", "sugar"], "bloodGlucose"],
+  [["blood", "glucose", "level"], "bloodGlucose"],
   [["blood", "glucose"], "bloodGlucose"],
+  [["blood", "sugars"], "bloodGlucose"],
+  [["sugar", "level"], "bloodGlucose"],
+  [["sugar", "levels"], "bloodGlucose"],
   [["sugar"], "bloodGlucose"],
+  [["sugars"], "bloodGlucose"],
+  [["glucose", "level"], "bloodGlucose"],
   [["glucose"], "bloodGlucose"],
   [["bg"], "bloodGlucose"],
   [["bs"], "bloodGlucose"],
@@ -104,6 +115,26 @@ export const UNIT_WORDS: Record<
   hours: { fixed: ["sleep"] },
   "/min": { fixed: ["respiratoryRate"] },
 };
+
+/** The unit each vital is measured in, where a person picks one. */
+export const MEASURE_OF: Partial<Record<VitalType, keyof UnitChoices>> = {
+  temperature: "temperature",
+  weight: "weight",
+  bloodGlucose: "glucose",
+  urineOutput: "volume",
+};
+/** Whether a word is a unit of this vital's. */
+export const isUnitOf = (type: VitalType, word: string) => {
+  const spec = Object.hasOwn(UNIT_WORDS, word) ? UNIT_WORDS[word] : undefined;
+  if (!spec) return false;
+  return "fixed" in spec ? spec.fixed.includes(type) : MEASURE_OF[type] === spec.measure;
+};
+
+/** Words and marks between a vital's label and its value: "sugars were about 180". */
+export const VALUE_LINKS: ReadonlySet<string> = new Set([
+  ...[":", "=", "-", "~"],
+  ...["is", "was", "are", "were", "of", "about", "around"],
+]);
 
 /** The sugar unit whose first half is a dose's, as written or said: "mg/dL", "milligrams per deciliter". */
 export const SUGAR_PER_VOLUME = /(?:mg|milligrams?)\s*(?:\/|\b(?:per|a)\b)\s*(?:dl|decilit(?:er|re)s?)\b/gi;

@@ -75,16 +75,11 @@ export function QuickEntryHeard({ mic, size }: { mic: QuickEntryMic; size: Quick
                     label: doubt.names.length === 1 ? t("heard.yes", { name }) : name,
                     onPress: () => mic.useName(doubt, name),
                   })),
-                  // A half kept as heard would be saved without it, so there is no Keep for one.
-                  ...(doubt.kind === "half"
-                    ? []
-                    : [
-                        {
-                          id: "keep",
-                          label: t("heard.keep", { heard: doubt.heard }),
-                          onPress: () => mic.keep(doubt),
-                        },
-                      ]),
+                  {
+                    id: "keep",
+                    label: t("heard.keep", { heard: doubt.heard }),
+                    onPress: () => mic.keep(doubt),
+                  },
                 ]}
               />
             )}
