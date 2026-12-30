@@ -1,26 +1,51 @@
 import type { HookContext } from "./twoFactorGate";
 
-import { getDb, passkeySchema, sessionSchema } from "@caretook/data";
 import { passwordAloneSignsIn } from "@caretook/data/domain";
-import { getSupportEmail, inBackground, notify } from "@caretook/notifications";
-import { APIError, isAPIError } from "better-auth/api";
-import { and, eq, gte } from "drizzle-orm";
+import { getSupportEmail, inBackground, NOTICE_NAME_MAX, notify } from "@caretook/notifications";
+import { isAPIError } from "better-auth/api";
 import { noSession, wrongPassword } from "./disabled";
 import { keyFor, logFailure } from "./emails";
+import { restsOn } from "./guardedWrites";
 import { USER_HEADER } from "./namedUser";
 import { signInFacts } from "./signInFacts";
 
 /** The passkey plugin's sign-in: the only path that sets a session's passkey flag. */
 export const PASSKEY_SIGN_IN_PATH = "/passkey/verify-authentication";
 
-/** The longest name the email takes: past it, notify refuses the data and the notice would be lost. */
-const NAME_MAX = 100;
-
 type SessionHookContext = {
   path?: string;
   headers?: Headers;
-  context?: { session?: { session: { userId: string; signedInWithPasskey?: unknown } } | null };
+  body?: unknown;
+  context?: {
+    session?: { session: { userId: string; token: string; signedInWithPasskey?: unknown } } | null;
+  };
 } | null;
+
+/** The live session this request replaces with a new one of the same account: a password change, two-factor on or off. */
+const replacedSession = (session: { userId: string }, ctx: SessionHookContext) => {
+  const replaces = ctx?.path === "/change-password" || ctx?.path?.startsWith("/two-factor/");
+  const current = replaces ? ctx?.context?.session?.session : undefined;
+  return current?.userId === session.userId ? current : undefined;
+};
+
+/**
+ * The session hook's part, last: a passkey's session is made only while the
+ * account has that passkey, and one that replaces another only while that one
+ * is live (guardedWrites.ts), whatever was taken off since the request began.
+ */
+export const sessionRestsOn = (session: { userId: string }, ctx: SessionHookContext) => {
+  const { userId } = session;
+  if (ctx?.path === PASSKEY_SIGN_IN_PATH) {
+    const { response } = ctx.body as { response: { id: string } };
+    return restsOn({ userId, passkey: response.id });
+  }
+  const replaced = replacedSession(session, ctx);
+  restsOn(replaced ? { userId, session: replaced.token } : null);
+};
+
+/** Before a new passkey is stored (the plugin's own hook): only while the session that adds it is live. */
+export const passkeyRestsOn = (session: { userId: string; token: string } | undefined) =>
+  restsOn(session ? { userId: session.userId, session: session.token } : null);
 
 /**
  * The session hook's part (auth.ts, `session.create.before`): a session made
@@ -32,8 +57,7 @@ type SessionHookContext = {
  */
 export const passkeySessionFlag = (session: { userId: string }, ctx: SessionHookContext) => {
   if (ctx?.path === PASSKEY_SIGN_IN_PATH) return { data: { signedInWithPasskey: true } };
-  const current = ctx?.context?.session?.session;
-  if (current?.userId === session.userId && current.signedInWithPasskey === true) {
+  if (replacedSession(session, ctx)?.signedInWithPasskey === true) {
     return { data: { signedInWithPasskey: true } };
   }
   return undefined;
@@ -66,74 +90,11 @@ export const passwordGate = async (ctx: HookContext) => {
   if (!created || (created.user as { twoFactorEnabled?: boolean | null }).twoFactorEnabled) return;
   const facts = await signInFacts({ id: created.user.id });
   if (facts && passwordAloneSignsIn(facts)) return;
-  await takeBack(ctx, created.session.token);
-  throw wrongPassword();
-};
-
-/** Undoes the session this request just made, with every header that would tell of it. */
-const takeBack = async (ctx: HookContext, token: string) => {
   ctx.context.responseHeaders?.delete("set-cookie");
   ctx.context.responseHeaders?.delete("location");
-  await ctx.context.internalAdapter.deleteSession(token);
+  await ctx.context.internalAdapter.deleteSession(created.session.token);
   ctx.context.setNewSession(null);
-};
-
-/**
- * After a passkey sign-in: the session goes again when its passkey went
- * meanwhile. The plugin reads the passkey first and makes the session last, so
- * a removal in between (`removePasskeys` in @caretook/data, which ends the
- * sessions too) would leave a new one behind. Looked at after the session is
- * stored: that waits for a removal holding the account's row, and a later
- * removal ends it. The answer is an unknown passkey's.
- */
-export const passkeyGate = async (ctx: HookContext) => {
-  const created = ctx.path === PASSKEY_SIGN_IN_PATH ? ctx.context.newSession : null;
-  if (!created) return;
-  const { response } = ctx.body as { response: { id: string } };
-  const [passkey] = await getDb()
-    .select({ id: passkeySchema.id })
-    .from(passkeySchema)
-    .where(and(eq(passkeySchema.credentialID, response.id), eq(passkeySchema.userId, created.user.id)))
-    .limit(1);
-  if (passkey) return;
-  await takeBack(ctx, created.session.token);
-  throw APIError.from("UNAUTHORIZED", { code: "PASSKEY_NOT_FOUND", message: "Passkey not found" });
-};
-
-/**
- * After a passkey is added: it goes again when the session that added it ended
- * meanwhile (signed out everywhere, the account disabled), as the plugin looks
- * at the session first and stores the passkey last. With it goes any session a
- * passkey made since: this one's, used at once. The passkey first, so a
- * sign-in still under way finds it gone (`passkeyGate`).
- */
-export const registrationGate = async (ctx: HookContext) => {
-  const added = isAPIError(ctx.context.returned) ? null : changeOf(ctx);
-  const session = ctx.context.session?.session;
-  if (added?.change !== "added" || !session) return;
-  const db = getDb();
-  const [live] = await db
-    .select({ id: sessionSchema.id })
-    .from(sessionSchema)
-    .where(eq(sessionSchema.token, session.token))
-    .limit(1);
-  if (live) return;
-  const [gone] = await db
-    .delete(passkeySchema)
-    .where(and(eq(passkeySchema.id, added.passkeyId), eq(passkeySchema.userId, session.userId)))
-    .returning({ createdAt: passkeySchema.createdAt });
-  if (gone?.createdAt) {
-    await db
-      .delete(sessionSchema)
-      .where(
-        and(
-          eq(sessionSchema.userId, session.userId),
-          eq(sessionSchema.signedInWithPasskey, true),
-          gte(sessionSchema.createdAt, gone.createdAt),
-        ),
-      );
-  }
-  throw noSession();
+  throw wrongPassword();
 };
 
 /**
@@ -186,7 +147,7 @@ export const passkeyNotice = (ctx: HookContext) => {
       await notify("passkeyChanged", {
         to: email,
         data: {
-          name: name?.trim().slice(0, NAME_MAX),
+          name: name?.trim().slice(0, NOTICE_NAME_MAX),
           change,
           supportEmail: getSupportEmail(),
           ...(passwordBack ? { passwordBack } : {}),

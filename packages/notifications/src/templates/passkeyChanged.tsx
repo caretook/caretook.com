@@ -10,10 +10,13 @@ import { ButtonLink, EmailLayout, Muted, Paragraph } from "./layout";
 // isn't sensitive), no health details. The support address is text, so the
 // button is the one link. Prior art: twoFactorChanged.tsx.
 
+/** The longest name it takes. A sender cuts a longer one, or notify refuses the data and the notice is lost. */
+export const NOTICE_NAME_MAX = 100;
+
 export const passkeyChanged = defineNotification({
   name: "passkeyChanged",
   data: z.object({
-    name: z.string().trim().max(100).optional(),
+    name: z.string().trim().max(NOTICE_NAME_MAX).optional(),
     change: z.enum(["added", "removed", "staffRemoved"]),
     /**
      * Removed, and the password signs in again by itself. Optional: mail queued

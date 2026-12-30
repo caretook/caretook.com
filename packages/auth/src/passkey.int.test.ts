@@ -601,7 +601,7 @@ describe("a staff account's passkeys taken off in the middle of a request", () =
     expect((await register(device, authenticator)).status).toBe(200);
     const recover = async () =>
       expect(await removeStaffPasskeys({ email, reason: "Lost phone" })).toMatchObject({ passkeys: 1 });
-    return { id, device, authenticator, recover };
+    return { id, email, device, authenticator, recover };
   };
   const sessionsOf = (id: string) => getDb().$count(sessionSchema, eq(sessionSchema.userId, id));
 
@@ -626,26 +626,80 @@ describe("a staff account's passkeys taken off in the middle of a request", () =
     expect([res.status, await res.json()]).toEqual([next.status, await next.json()]);
   });
 
-  it("leaves no passkey to a session that was adding one, nor a session it made", async () => {
+  it("stores no passkey for a session it ended", async () => {
     const { id, device, recover } = await admin();
     const { adapter } = await getAuth().$context;
-    const create = adapter.create.bind(adapter) as (data: { model: string }) => Promise<unknown>;
-    const added = new Authenticator();
-    const thief = new Device();
-    const spy = vi.spyOn(adapter, "create").mockImplementation(async (data: { model: string }) => {
-      if (data.model !== "passkey") return create(data);
-      await recover();
-      const row = await create(data);
-      // Used at once, before the request that added it is answered.
-      expect((await passkeySignIn(thief, added)).status).toBe(200);
-      return row;
-    });
-    const res = await register(device, added);
+    const create = adapter.create;
+    const spy = vi.spyOn(adapter, "create").mockImplementation((async (data: { model: string }) => {
+      if (data.model === "passkey") await recover();
+      return create(data as never);
+    }) as never);
+    const res = await register(device, new Authenticator());
     spy.mockRestore();
     expect(res.status).toBe(401);
     expect(await passkeysOf(id)).toEqual([]);
-    expect(await thief.session()).toBeNull();
     expect(await sessionsOf(id)).toBe(0);
+  });
+
+  it("gives a password change no new session, and leaves the password as it was", async () => {
+    const { id, email, authenticator, recover } = await admin();
+    const thief = new Device();
+    expect((await passkeySignIn(thief, authenticator)).status).toBe(200);
+    const { password } = await getAuth().$context;
+    const verify = password.verify;
+    const spy = vi.spyOn(password, "verify").mockImplementationOnce(async (...args) => {
+      const right = await verify(...args);
+      await recover();
+      return right;
+    });
+    const newPassword = "another correct horse staple";
+    const res = await thief.post("/change-password", { currentPassword: PASSWORD, newPassword });
+    expect(spy).toHaveBeenCalled();
+    spy.mockRestore();
+    expect(res.status).toBe(401);
+    expect(await sessionsOf(id)).toBe(0);
+    expect((await new Device().post("/sign-in/email", { email, password: PASSWORD })).status).toBe(200);
+  });
+
+  it("gives turning two-factor off no new session", async () => {
+    const { id, authenticator, recover } = await admin();
+    const thief = new Device();
+    expect((await passkeySignIn(thief, authenticator)).status).toBe(200);
+    await getDb().update(userSchema).set({ twoFactorEnabled: true }).where(eq(userSchema.id, id));
+    const { internalAdapter } = await getAuth().$context;
+    const create = internalAdapter.createSession.bind(internalAdapter);
+    const spy = vi.spyOn(internalAdapter, "createSession").mockImplementationOnce(async (...args) => {
+      await recover();
+      return create(...args);
+    });
+    const res = await thief.post("/two-factor/disable", { password: PASSWORD });
+    expect(spy).toHaveBeenCalled();
+    spy.mockRestore();
+    expect(res.status).toBe(401);
+    expect(await sessionsOf(id)).toBe(0);
+  });
+
+  it("waits for one that has the account, rather than going by what it saw before", async () => {
+    const { id, device } = await admin();
+    let registering: Promise<Response> | undefined;
+    await getDb().transaction(async (tx) => {
+      await tx.select({ id: userSchema.id }).from(userSchema).where(eq(userSchema.id, id)).for("update");
+      const { adapter } = await getAuth().$context;
+      const create = adapter.create;
+      const reached = new Promise<void>((resolve) => {
+        vi.spyOn(adapter, "create").mockImplementation(((data: { model: string }) => {
+          if (data.model === "passkey") resolve();
+          return create(data as never);
+        }) as never);
+      });
+      registering = register(device, new Authenticator());
+      await reached;
+      await tx.delete(passkeySchema).where(eq(passkeySchema.userId, id));
+      await tx.delete(sessionSchema).where(eq(sessionSchema.userId, id));
+    });
+    vi.restoreAllMocks();
+    expect((await registering)?.status).toBe(401);
+    expect(await passkeysOf(id)).toEqual([]);
   });
 });
 

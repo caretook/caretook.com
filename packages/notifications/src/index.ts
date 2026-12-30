@@ -13,6 +13,7 @@ export * from "./define";
 export * from "./dosePush";
 export * from "./firstAccount";
 export * from "./removePasskeys";
+export { NOTICE_NAME_MAX } from "./templates/passkeyChanged";
 export * from "./health";
 export * from "./devMail";
 export * from "./links";

@@ -3,9 +3,7 @@ import { isDemoEnv, isDeployedEnv } from "@caretook/data/deployedEnvs";
 import { randomUUID } from "node:crypto";
 import { getSupportEmail } from "./config";
 import { notify } from "./outbox";
-
-/** The longest name the notice takes: a longer one is cut, so it can't block the removal. */
-const NAME_MAX = 100;
+import { NOTICE_NAME_MAX } from "./templates/passkeyChanged";
 
 /**
  * Take a lost passkey off a staff account
@@ -32,7 +30,7 @@ export const removeStaffPasskeys = async (
             notify("passkeyChanged", {
               to: user.email,
               data: {
-                name: user.name?.trim().slice(0, NAME_MAX),
+                name: user.name?.trim().slice(0, NOTICE_NAME_MAX),
                 change: "staffRemoved",
                 supportEmail: getSupportEmail(env),
               },
