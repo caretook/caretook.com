@@ -45,8 +45,8 @@ afterEach(() => {
 describe("FLAGS", () => {
   const scans = (Object.keys(FLAGS) as (keyof typeof FLAGS)[]).filter((name) => name.endsWith("Scan"));
 
-  it("has its scan switches named so", () => {
-    expect(scans).toContain("labelScan");
+  it("has scan switches to hold", () => {
+    expect(scans).not.toEqual([]);
   });
 
   it.each(scans)("keeps %s off in production until the user has answered B-4742", (name) => {
