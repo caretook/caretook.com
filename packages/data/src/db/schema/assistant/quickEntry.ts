@@ -49,6 +49,7 @@ import {
   mixedAt,
 } from "../../../domain/assistant/quickEntryFractions";
 import { spelledNumber } from "../../../domain/assistant/quickEntryNumberWords";
+import { withReadingHalves } from "../../../domain/assistant/quickEntryReadingHalf";
 import { spokenAsDigits } from "../../../domain/assistant/quickEntrySpokenNumbers";
 import { settleCorrections } from "../../../domain/assistant/quickEntryCorrection";
 import { foldSearchText } from "../../../domain/search/search";
@@ -305,6 +306,8 @@ const FILLER = new Set([
   "some",
   "is",
   "was",
+  "are",
+  "were",
   "has",
   "had",
   "it",
@@ -887,7 +890,7 @@ const numberAfterUnit = (unit: string | undefined, next: string | undefined) => 
   return n?.bare ? n : null;
 };
 
-const CONNECTORS = new Set([":", "=", "-", "is", "was", "of", "at", "about", "around", "~"]);
+const CONNECTORS = new Set([":", "=", "-", "is", "was", "are", "were", "of", "at", "about", "around", "~"]);
 
 const readVitalValue = (
   type: VitalType,
@@ -8528,7 +8531,7 @@ const notePart = (text: string, context: QuickEntryContext): QuickEntryPart => {
  * at its end, so a long one stays near linear (the line is read as typed).
  * Every part has at least one reading (a note); nothing is saved.
  */
-export const parseQuickEntry = (typed: string, context: QuickEntryContext): QuickEntryResult => {
+const parseWhole = (typed: string, context: QuickEntryContext): QuickEntryResult => {
   const text = settledLine(typed, context);
   if (text === null) return { parts: [notePart(typed.trim(), context)] };
   const parts: QuickEntryPart[] = [];
@@ -8626,6 +8629,13 @@ export const parseQuickEntry = (typed: string, context: QuickEntryContext): Quic
   }
   return { parts: mergeVitals(takenBackLater(parts, context)) };
 };
+
+/** Read a quick-entry line (`parseWhole`), a half said after a reading first written into its number. */
+export const parseQuickEntry = (typed: string, context: QuickEntryContext): QuickEntryResult =>
+  parseWhole(
+    withReadingHalves(typed, (line) => parseWhole(line, context).parts),
+    context,
+  );
 
 /**
  * Parts with a dose refused or skipped after the same medication's given dose ("Gave metformin and

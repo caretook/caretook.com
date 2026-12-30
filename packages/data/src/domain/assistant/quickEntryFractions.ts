@@ -5,7 +5,7 @@ import { VITAL_WORDS } from "./quickEntryVitalWords";
 // A dose's amount with a fraction in it, said in several words: "1 1/2", "1½", "one and a half", "a quarter
 // of a", "a tablet and a half", and in Spanish "una y media", "una tableta y media". Read as one number, so no
 // part of it is ever taken for the whole amount. Only a dose's: a unit it is counted in stands with it, or a
-// known medication does. Any other number with a half ("172 and a half") is left as it was. Pure.
+// known medication does. A reading's half ("172 and a half") is `quickEntryReadingHalf`'s. Pure.
 
 /** A word as the parser reads it: as typed, and lowercase with its punctuation trimmed. */
 export type AmountWord = { raw: string; w: string };
