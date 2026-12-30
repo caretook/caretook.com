@@ -26,7 +26,7 @@ const LINK = /^\s*(?:[:=→]|[-–]+>|[-–—](?=\s)|(?:is|was|of)(?=\s))\s*/i;
 const SORT_WORD = /^\s+(?:level|count|titer|test)(?=[\s:=]|$)/i;
 /** What opens a piece that isn't its test's name: a small word, whose it is, or when ("my sodium", "yesterday sodium", "11/18 sodium"). */
 const NOT_A_NAME =
-  /^(?:an?\s+(?=\p{L})|(?:and|then|also|plus|next|but|as well as|with|or|up|down|now|was|is|than|about|before|after|prior|previous(?:ly)?|my|his|her|their|our|mom|dad|mom's|dad's|the|from|on|at|in|this|last|today'?s?|yesterday'?s?|tonight|drawn|taken|collected|results?|(?:mon|tues|wednes|thurs|fri|satur|sun)day|(?:jan|feb|mar|apr|may|jun|jul|aug|sept?|oct|nov|dec)[a-z]*\.? \d+)(?![\p{L}\p{N}])|\d{1,4}[/-]\d)/iu;
+  /^(?:an?(?=\s)|(?:and|then|also|plus|next|but|as\s+well\s+as|with|or|up|down|now|was|is|than|about|before|after|prior|previous(?:ly)?|my|his|her|their|our|mom|dad|mom's|dad's|the|from|on|at|in|this|last|today'?s?|yesterday'?s?|tonight|drawn|taken|collected|results?|(?:mon|tues|wednes|thurs|fri|satur|sun)day|(?:jan|feb|mar|apr|may|jun|jul|aug|sept?|oct|nov|dec)[a-z]*\.? \d+)(?![\p{L}\p{N}])|\d{1,4}[/-]\d)/iu;
 /** A word that joins two results. */
 const JOIN = String.raw`(?:and|&|then|also|plus|next|but|as\s+well\s+as)`;
 /** What ends an unlisted name that is none: "up from 6.8". */
