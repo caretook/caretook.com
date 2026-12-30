@@ -158,6 +158,12 @@ describe("searchService: what matches", () => {
   it("shows an ingredient's name in SQL exactly as shownIngredientName does", async () => {
     const names = ["zinc", "Zinc", "magnesium  oxide", "ñame", "ácido fólico", "dl-alpha tocopherol"];
     names.push("l-theanine", "pH blend", "DHA", "5-HTP", "ßeta", "\ufb02uoxetine", "\u01c6em", "");
+    // Every letter the pattern lets in, so none hangs on how the database writes its capital.
+    for (let code = 0x61; code < 0x1f00; code += 1) {
+      const letter = String.fromCharCode(code);
+      if (shownIngredientName(letter) !== letter) names.push(`${letter}x`);
+    }
+    expect(names.length).toBeGreaterThan(500);
     const { rows } = await getDb().execute<{ shown: string }>(sql`
       SELECT ${shownNameSql(sql`n.name`)} AS shown
       FROM jsonb_array_elements_text(${JSON.stringify(names)}::jsonb) WITH ORDINALITY AS n(name, i) ORDER BY n.i`);
