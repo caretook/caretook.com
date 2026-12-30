@@ -685,7 +685,9 @@ describe("Scan label", () => {
     await found(() => document.querySelector('[data-scan-ask="name"]'));
     // Only the name is a question: nobody can say a supplement's strength as one.
     expect(document.querySelectorAll("[data-scan-ask]").length).toBe(1);
-    await userEvent.click(inCheck("Iron, Zinc"));
+    await userEvent.click(
+      page.getByRole("button", { name: `Iron, Zinc ${textOf(scanText)("check.byIngredients")}` }),
+    );
     // Answered, the name's own line says what is in it.
     await expect
       .poll(() => document.querySelector('[data-scan-answered="name"]')?.textContent)

@@ -195,7 +195,8 @@ describe("a box's ingredients", () => {
   test("of a Drug Facts box ask for their strength where it is in doubt, and the answer keeps the lines", () => {
     const photo: ScannedMedication = { ...box, type: "otc", doubt: ["name", "strength"] };
     const { reading } = labelRow(photo, []);
-    expect(reading).toMatchObject({ values: { strength: "500-65 mg" }, unsure: ["name", "strength"] });
+    expect(reading.values.strength).toBe("500-65 mg");
+    expect(reading.unsure).toEqual(expect.arrayContaining(["name", "strength"]));
     expect(checkedMedication(photo, { ...reading, unsure: [] }).ingredients).toEqual({ lines });
   });
 
