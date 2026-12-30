@@ -14,7 +14,7 @@ import { getGroup } from "~/lib/app-shell/group";
 import { medicationPageState } from "~/lib/medications/medicationOrigin";
 import { newMedicationGuard, sheetTab } from "~/lib/medications/medicationSheets";
 import { sessionContext } from "~/lib/auth/session";
-import { dropScan, heldLine, heldScan } from "~/lib/scan/scanHandover";
+import { dropScan, heldLine, heldPart, heldScan } from "~/lib/scan/scanHandover";
 import { markAdded } from "~/lib/scan/waitingScans";
 import { resumeQuickEntry } from "~/lib/assistant/quickEntryOpen";
 import { textOf } from "~/lib/i18n/text";
@@ -107,6 +107,7 @@ function NewMedicationSheet({ loaderData, params }: Route.ComponentProps) {
   const [handed] = useState(heldScan);
   const back = useRef<ReturnType<typeof setTimeout>>(undefined);
   const [jotLine] = useState(heldLine);
+  const [startAt] = useState(heldPart);
   useEffect(dropScan, []);
   // Jot left for this form ("More details"): it comes back however the form closes, once the page under is there.
   useEffect(() => {
@@ -162,6 +163,7 @@ function NewMedicationSheet({ loaderData, params }: Route.ComponentProps) {
         zoneNote={zoneNote}
         draft={draft}
         handed={handed}
+        startAt={startAt}
         today={today}
         onDone={opened}
         // A scanned list is in the tab underneath: the sheet goes.
