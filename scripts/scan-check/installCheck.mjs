@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Builds the label check, starts it in the simulator and puts it on the plugged-in iPhone (ops/native-apps.md).
+// Builds the label check and puts it on the plugged-in iPhone (ops/native-apps.md).
 //
 //   pnpm scan:install
 

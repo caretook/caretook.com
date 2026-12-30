@@ -9,9 +9,6 @@
 //   node scripts/build/native.mjs ios --try --server staging
 //   (pnpm native:ios, pnpm native:android)
 //
-// An iOS --label-check or --try is started in the simulator before the phone's build is made, which
-// it isn't if that fails (startFirst.mjs), on GitHub too.
-//
 // --label-check makes the scan's own check (routes/dev/scan-check) as an app of
 // its own beside Caretook, to install by cable: iOS a signed Debug build,
 // Android a debug APK. Never a release. With LABEL_CHECK_UNSIGNED=1 the iOS one
@@ -52,7 +49,6 @@
 import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { startFirst } from "./startFirst.mjs";
 
 export const PLATFORMS = ["ios", "android"];
 export const SERVERS = ["dev", "staging", "production"];
@@ -125,9 +121,6 @@ export function parseArgs(argv) {
     throw new Error("--release needs --server staging or --server production");
   return options;
 }
-
-/** Whether the build is started in the simulator before the phone's is made: every iPhone app to install by cable, GitHub's too. */
-export const startsFirst = ({ platform, labelCheck, try: tried }) => platform === "ios" && Boolean(labelCheck || tried);
 
 /** Where build numbers start: one a minute since, so each release's is higher than the last. */
 const BUILD_EPOCH = Date.UTC(2026, 0, 1);
@@ -234,15 +227,6 @@ export const tryStep = (web, { unsigned = false, xcode = 0 } = {}) => [
   web,
 ];
 
-/** A phone build's step (`labelCheckStep`, `tryStep`) for the simulator instead, in a folder of its own. */
-export const forSimulator = ([command, args, cwd]) => {
-  const own = args.filter((arg) => arg !== "-allowProvisioningUpdates" && !UNSIGNED.includes(arg));
-  own[own.indexOf("-destination") + 1] = "generic/platform=iOS Simulator";
-  own[own.indexOf("-derivedDataPath") + 1] += "-simulator";
-  // Signed on this Mac alone, as Xcode does for a simulator: with no signature the app is refused its keychain.
-  return [command, [...own, "CODE_SIGN_STYLE=Manual", "CODE_SIGN_IDENTITY=-", "DEVELOPMENT_TEAM="], cwd];
-};
-
 /**
  * The build's environment for `server` on `platform`, over `env` (the
  * caller's). Throws when staging or production has no `VITE_POWERSYNC_URL`.
@@ -312,28 +296,18 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   run("pnpm", ["exec", "cap", "sync", options.platform], { cwd: web, env });
   const studioJava = "/Applications/Android Studio.app/Contents/jbr/Contents/Home";
   const toolEnv = { ...env, JAVA_HOME: env.JAVA_HOME || studioJava };
-  if (options.labelCheck || options.try) {
-    const how = {
+  if (options.labelCheck) {
+    const [command, args, cwd] = labelCheckStep(options.platform, web, {
       unsigned: env.LABEL_CHECK_UNSIGNED === "1",
       xcode: options.platform === "ios" ? xcodeMajor() : 0,
-    };
-    const phone = options.try ? tryStep(web, how) : labelCheckStep(options.platform, web, how);
-    if (startsFirst(options)) {
-      const [command, args, cwd] = forSimulator(phone);
-      run(command, args, { cwd, env: toolEnv });
-      const built = `${web}${args[args.indexOf("-derivedDataPath") + 1]}`;
-      try {
-        await startFirst({
-          app: `${built}/Build/Products/Debug-iphonesimulator/App.app`,
-          id: options.try ? TRY_ID : LABEL_CHECK_ID,
-          picture: `${built}/first-screen.png`,
-        });
-      } catch (error) {
-        console.error(error.message);
-        process.exit(1);
-      }
-    }
-    const [command, args, cwd] = phone;
+    });
+    run(command, args, { cwd, env: toolEnv });
+  }
+  if (options.try) {
+    const [command, args, cwd] = tryStep(web, {
+      unsigned: env.LABEL_CHECK_UNSIGNED === "1",
+      xcode: xcodeMajor(),
+    });
     run(command, args, { cwd, env: toolEnv });
   }
   if (options.release) {

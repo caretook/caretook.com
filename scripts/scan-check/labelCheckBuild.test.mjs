@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
-import { labelCheckStep, parseArgs, startsFirst, tryStep } from "../build/native.mjs";
+import { labelCheckStep, parseArgs, tryStep } from "../build/native.mjs";
 
 const read = (path) => readFileSync(new URL(`../../${path}`, import.meta.url), "utf8");
 // What it does, without what its comments say.
@@ -53,14 +53,6 @@ test("the try is the whole app under its own id, unsigned on GitHub, with a plac
     "VITE_POWERSYNC_URL: https://placeholder.invalid",
   ]);
   expect(workflow).toMatch(/try-commit\.txt/);
-});
-
-test("every iPhone build made to install by cable is started in the simulator first, unasked", () => {
-  const starts = (...args) => startsFirst(parseArgs(args));
-  expect(starts("ios", "--try", "--server", "staging")).toBe(true);
-  expect(starts("ios", "--label-check")).toBe(true);
-  expect(starts("android", "--label-check")).toBe(false);
-  expect(starts("ios")).toBe(false);
 });
 
 test("a try names a deployed server, on iOS, and is never a release nor the label check", () => {
