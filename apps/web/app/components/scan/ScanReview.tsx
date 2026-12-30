@@ -153,6 +153,19 @@ export type ReviewRowQuestions<Key extends string> = {
   of: (row: ReviewRow<Key>) => readonly RowAsk<Key>[];
   pictures?: readonly ScanPicture[];
   /**
+   * A value asked once over the rows that stand together on the page, before anything else is asked of them: `of` gives
+   * a row's group and its question, null for one that isn't asked. Its answer is said for all of them; "Other" has each
+   * row ask its own (`ReviewRowQuestions.of`), and a tap on the answer asks again.
+   *
+   * Not a heading's question (`ReviewGroups.ask`): that one is of the value the page is saved and headed by (`by`, its
+   * day), one a page's kind has, and a row may wait for its day and for this at once. Nor can that one be handed to
+   * its rows one by one.
+   */
+  over?: {
+    key: Key;
+    of: (row: Pick<ReviewRow<Key>, "values" | "source">) => { group: string; asked: StripAsk } | null;
+  };
+  /**
    * Whether a row in doubt as a whole is asked "Add this?". Not where its tick is no adding: one that would stop or
    * change what the group has says so on its row, and its tick is the answer to that.
    */
@@ -430,7 +443,8 @@ export function takeBackAll<Key extends string>(
   const back = rows.map((row): ReviewRow<Key> => {
     if (!ids.has(row.id)) return row;
     const { [key]: _gone, ...values } = row.values;
-    const kept = { ...values, ...(read && { [key]: read }) } as Partial<Record<Key, string>>;
+    const as = { ...values, ...(read && { [key]: read }) } as Partial<Record<Key, string>>;
+    const kept = rules.follows?.(as, key) ?? as;
     return {
       ...row,
       values: kept,
@@ -796,6 +810,56 @@ export function ScanReview<Key extends string>({
     !!row.byField &&
     row.unsure.length === 1 &&
     (row.unsure[0] === day?.settles || (row.unsure[0] === by && !!groupOf(row.id)));
+  /** The rows a value is asked over once (`ReviewRowQuestions.over`), by the page as it was read. */
+  const over = one || cards ? undefined : rowQuestions?.over;
+  const [overs] = useState(() => {
+    const all = new Map<string, { key: string; asked: StripAsk; ids: number[] }>();
+    // By the rows as found: those kept from an earlier look have the answer given then.
+    found.forEach(({ reading, source }, id) => {
+      const said =
+        over && reading.unsure.includes(over.key) ? over.of({ values: reading.values, source }) : null;
+      if (!said) return;
+      const group = all.get(said.group) ?? { key: said.group, asked: said.asked, ids: [] };
+      group.ids.push(id);
+      all.set(said.group, group);
+    });
+    return [...all.values()];
+  });
+  /** The group a row is asked with: not once a name was typed in it, nor where only earlier results are left. */
+  const inOver = (row: ReviewRow<Key>) =>
+    !!over?.of(row) &&
+    row.doubt !== "past" &&
+    !isMissed(row) &&
+    overs.some(({ ids }) => ids.includes(row.id));
+  const overOf = (row: ReviewRow<Key>) =>
+    over?.of(row)
+      ? overs.find(
+          ({ ids }) => ids.includes(row.id) && rows.some((one) => ids.includes(one.id) && inOver(one)),
+        )
+      : undefined;
+  /** Those whose rows ask one by one ("Other"), and the one answered that a tap asks again. */
+  const [apiece, setApiece] = useState<ReadonlySet<string>>(
+    () =>
+      new Set(
+        // Kept from an earlier look with more than one answer, or one for some alone, they were asked one by one.
+        overs
+          .filter(({ ids }) => {
+            const own = rows.filter((row) => ids.includes(row.id) && !!over?.of(row));
+            return new Set(own.map((row) => row.values[over!.key] ?? "")).size > 1;
+          })
+          .map(({ key }) => key),
+      ),
+  );
+  /** A row that asks nothing by itself (an earlier result) whose tick was tapped: it says first whose it is. */
+  const [wanted, setWanted] = useState<number | null>(null);
+  const [againOver, setAgainOver] = useState<string | null>(null);
+  /** A row that waits for the answer given over it: it asks nothing itself before. */
+  const waitsOver = (row: ReviewRow<Key>) => {
+    const group = overOf(row);
+    return !!over && !!group && !apiece.has(group.key) && row.unsure.includes(over.key);
+  };
+  const overAsks = (group: { ids: readonly number[] }) =>
+    rows.some((row) => group.ids.includes(row.id) && waitsOver(row) && !row.left);
   const [saving, setSaving] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const out = useRef(false);
@@ -876,7 +940,10 @@ export function ScanReview<Key extends string>({
   const askAnswer = !ask ? null : oneByOne ? "one" : askedNo(rows, ask) ? "no" : null;
   /** A row that asks nothing of itself: its heading asks for it, once. */
   const headed = (row: ReviewRow<Key>) =>
-    !!by && !!groupOf(row.id) && row.unsure.length > 0 && row.unsure.every((key) => key === by);
+    !!by &&
+    !!groupOf(row.id) &&
+    row.unsure.includes(by) &&
+    row.unsure.every((key) => key === by || (key === over?.key && waitsOver(row)));
   /** A row its page holds unticked (a list that speaks of state): a look each, till ticked or unticked by hand. */
   const heldByPage = (row: ReviewRow<Key>) =>
     row.doubt === "page" && !row.ticked && !row.unticked && !row.here && !row.twice;
@@ -887,7 +954,7 @@ export function ScanReview<Key extends string>({
   const looksUpdate = (row: ReviewRow<Key>) => !!stood.get(row.id) && !row.ticked && !row.unticked;
   /** A row that needs a look of its own; one whose only doubt is its day waits for the day. */
   const looks = (row: ReviewRow<Key>) =>
-    (asksLook(row, rules) && !headed(row) && !dayOnly(row) && !isMissed(row)) ||
+    (asksLook(row, rules) && !headed(row) && !dayOnly(row) && !waitsOver(row) && !isMissed(row)) ||
     // The person said they'd go one by one: each row its page holds is a look then.
     (askAnswer === "one" && heldByPage(row)) ||
     looksUpdate(row);
@@ -927,8 +994,13 @@ export function ScanReview<Key extends string>({
   const missed = one || cards ? [] : rows.filter((row) => isMissed(row) && !folds(row));
   const allHere = rows.length > 0 && folded.length === rows.length;
   /** What a row still asks, in order: its values in doubt, then the row as a whole. */
-  const rowAsks = (row: ReviewRow<Key>): readonly (StripAsk & { key: string; opens?: true })[] => {
+  const rowAsks = (
+    row: ReviewRow<Key>,
+    ever = false,
+  ): readonly (StripAsk & { key: string; opens?: true })[] => {
     if (!rowQuestions || one || cards || row.ticked || row.left || isMissed(row)) return [];
+    // What is asked over it comes first. `ever`: what it may ask in the end.
+    if (waitsOver(row) && !ever) return [];
     // One that stands as an update asks its values in doubt under its lines; its tick is still the person's.
     if (row.here && stood.get(row.id) && row.as !== "new")
       return rowQuestions.of({ ...row, unsure: doubtsOf(row, rules) });
@@ -962,15 +1034,25 @@ export function ScanReview<Key extends string>({
   const [checks] = useState(() =>
     opened
       // One left out at an earlier look stands there too: its tick asks again.
-      .filter((row) => !folds(row) && !stood.get(row.id) && rowAsks({ ...row, left: undefined }).length > 0)
+      .filter(
+        (row) =>
+          !folds(row) &&
+          !stood.get(row.id) &&
+          (inOver(row)
+            ? !isMissed(row) && row.doubt !== "past"
+            : rowAsks({ ...row, left: undefined }).length > 0),
+      )
       .map((row) => row.id),
   );
-  const strips = useRowStrips(rowQuestions?.pictures, () =>
-    opened
+  const strips = useRowStrips(rowQuestions?.pictures, () => [
+    ...overs.flatMap(({ key, asked: { printed }, ids }) =>
+      printed ? [{ name: `over-${key}`, printed, photo: opened[ids[0]!]?.photo }] : [],
+    ),
+    ...opened
       .filter((row) => !folds(row))
       .flatMap((row) =>
         [
-          ...(checks.includes(row.id) || stood.get(row.id) ? rowAsks({ ...row, left: undefined }) : []),
+          ...(checks.includes(row.id) || stood.get(row.id) ? rowAsks({ ...row, left: undefined }, true) : []),
           ...(apart && apartOpen(row, rules) && !isMissed(row)
             ? [{ key: rules.apart!, printed: apart.printed(row) }]
             : []),
@@ -979,7 +1061,7 @@ export function ScanReview<Key extends string>({
           printed ? [{ name: `${row.id}-${key}`, printed, photo: row.photo }] : [],
         ),
       ),
-  );
+  ]);
   /** A row whose value its tick doesn't stand for is asked about, now that the row shows as a line. */
   const asksApart = (row: ReviewRow<Key>) => {
     if (!apart || !apartOpen(row, rules) || row.left || folds(row)) return false;
@@ -1014,6 +1096,7 @@ export function ScanReview<Key extends string>({
     ? valuesToLook(rows[0], fields)
     : rows.filter((row) => looks(row) || looksApart(row)).length +
       dated.filter(headAsks).length +
+      overs.filter(overAsks).length +
       (listAsks ? 1 : 0) +
       (dayAsks ? 1 : 0);
   // Which section a row stands in is fixed as the review opens. An answered row stays where it is.
@@ -1155,6 +1238,28 @@ export function ScanReview<Key extends string>({
     flushSync(close);
     setRows((now) => takeBackAll(now, new Set(under(group)), by, rules, group.key));
   };
+  /** What is asked over rows, answered for them all; or each is to ask its own, which takes an answer back. */
+  const answerOver = (group: { key: string; ids: readonly number[] }, value: string) => {
+    if (!over || out.current) return;
+    flushSync(close);
+    setAgainOver(null);
+    const each = value === OPENS;
+    setApiece(
+      (now) => new Set([...[...now].filter((key) => key !== group.key), ...(each ? [group.key] : [])]),
+    );
+    // A row whose own words settled it since is no part of it any more.
+    const ids = new Set(
+      latest.current.filter((row) => group.ids.includes(row.id) && !!over.of(row)).map(({ id }) => id),
+    );
+    setRows((now) =>
+      each
+        ? // None stays ticked under a name taken back, one the person ticked neither.
+          takeBackAll(now, ids, over.key, rules).map((row) =>
+            ids.has(row.id) ? { ...row, ticked: false } : row,
+          )
+        : settleAll(now, ids, over.key, value, rules),
+    );
+  };
   /** Whether a row's tick only adds: "Tick all" takes no other. */
   const adds = (row: ReviewRow<Key>) => actOf(row, rows) === null;
   /** A row away from its heading says which it is under. */
@@ -1239,20 +1344,17 @@ export function ScanReview<Key extends string>({
     );
   };
   const scroller = useRef<HTMLDivElement>(null);
-  const checkList = useRef<HTMLUListElement>(null);
   /** The row last answered: the button tapped is gone, so the focus goes on to what took its place. */
   const answeredRow = useRef<number | null>(null);
   useEffect(() => {
     if (answeredRow.current === null) return;
     const id = answeredRow.current;
-    const at =
-      checkList.current?.children[checks.indexOf(id)] ??
-      scroller.current?.querySelector(`[data-scan-check="${id}"], [data-scan-line="${id}"]`);
+    const at = scroller.current?.querySelector(`[data-scan-check="${id}"], [data-scan-line="${id}"]`);
     answeredRow.current = null;
     (
       at?.querySelector<HTMLElement>(`[data-scan-ask] ${ANSWERS}`) ?? at?.querySelector<HTMLElement>(ANSWERS)
     )?.focus({ preventScroll: true });
-  }, [rows, checks]);
+  }, [rows]);
   /** The value of each row last answered: "Change" opens the row there. */
   const [answers, setAnswers] = useState<Readonly<Record<number, Key>>>({});
   const answeredAt = (id: number, key: Key) => setAnswers((now) => ({ ...now, [id]: key }));
@@ -1327,7 +1429,12 @@ export function ScanReview<Key extends string>({
    */
   const changeOf = (row: ReviewRow<Key>) => {
     const own = checks.includes(row.id);
-    const key = answers[row.id] ?? (own ? focusOf(row) : undefined);
+    const group = overOf(row);
+    const last = answers[row.id] ?? (own ? focusOf(row) : undefined);
+    // What was asked over it has no box of its own: the row opens at its name.
+    const key = last === over?.key ? rules.name : last;
+    // Answered over the rows, it is changed there.
+    if (group && !answers[row.id] && !row.left) return undefined;
     if (!sectioned || (!own && !stood.get(row.id)) || !key || rowAsks(row).length) return undefined;
     const field = fields.find((one) => one.key === key);
     const says = row.left
@@ -1377,6 +1484,12 @@ export function ScanReview<Key extends string>({
     at?.scrollIntoView({ block: "nearest" });
     at?.querySelector<HTMLElement>(`${ANSWERS}, input`)?.focus({ preventScroll: true });
     return !!at;
+  };
+  /** The question over a row takes the focus. */
+  const toOver = (key: string) => {
+    const at = scroller.current?.querySelector<HTMLElement>(`[data-scan-ask="over-${key}"]`);
+    at?.scrollIntoView({ block: "nearest" });
+    at?.querySelector<HTMLElement>(ANSWERS)?.focus({ preventScroll: true });
   };
   /** A value still in doubt is answered before the row is ticked: its question takes the focus, else its box. */
   const toDoubt = (row: ReviewRow<Key>) => {
@@ -1769,7 +1882,14 @@ export function ScanReview<Key extends string>({
       );
     }
     const Item = compact ? CompactItem : ReviewItem;
-    const [doubt] = !one && row.here && !checks.includes(row.id) ? rowAsks(row) : [];
+    const firsts =
+      over && wanted === row.id ? [over.key, rules.name].filter((key) => row.unsure.includes(key)) : [];
+    const asksFirst = firsts.length > 0;
+    const [doubt] = asksFirst
+      ? rowQuestions!.of({ ...row, unsure: firsts })
+      : !one && row.here && !checks.includes(row.id)
+        ? rowAsks(row)
+        : [];
     const shown = !one && !isMissed(row) ? rowQuestions?.shows?.(row, rows) : null;
     const rowAsk = doubt ? (
       <StripQuestion
@@ -1779,7 +1899,13 @@ export function ScanReview<Key extends string>({
         value={row.values[doubt.key as Key] ?? ""}
         open
         disabled={saving}
-        onAnswer={(answer) => answerRow(row.id, doubt.key, answer)}
+        onAnswer={(answer) => {
+          answerRow(row.id, doubt.key, answer);
+          // Its tick was what the person asked for.
+          if (!asksFirst || firsts.length > 1) return;
+          setWanted(null);
+          setRows((now) => (now.find(({ id }) => id === row.id)?.ticked ? now : tickRow(now, row.id, rules)));
+        }}
         onOpen={() => undefined}
       />
     ) : apart && asksApart(row) && sharesApart && !apartMarked(row) ? (
@@ -1871,7 +1997,7 @@ export function ScanReview<Key extends string>({
         asking={!!doubt || asksApart(row) || !!shown}
         tagDoubt={!!tag && !!groups?.by && row.unsure.includes(groups.by)}
         look={look}
-        aside={dayOnly(row)}
+        aside={dayOnly(row) || waitsOver(row)}
         error={error}
         onOpen={(key) => openRow(row.id, key)}
         onTick={() => {
@@ -1880,8 +2006,12 @@ export function ScanReview<Key extends string>({
           setRefused((was) => (was?.row === row.id ? null : was));
           // Under a question nobody answered yet the row has no day: the tick says to answer first.
           if (waits(row)) return setNudged(row.id);
+          // Nor is it known what it is saved as before what is asked over it is answered: the tick goes there.
+          if (waitsOver(row)) return toOver(overOf(row)!.key);
           // One left out with something still in doubt is asked about again: no tick takes a doubt unsaid.
           if (row.left && askAgain(row.id)) return;
+          // An earlier result asks nothing until its tick is tapped.
+          if (over && !row.ticked && row.unsure.includes(over.key)) return setWanted(row.id);
           const now = latest.current.find((each) => each.id === row.id) ?? row;
           // The day's answer ticks it, or no longer does.
           if (
@@ -2162,7 +2292,32 @@ export function ScanReview<Key extends string>({
   );
   const checkRows = checking.length > 0 && (
     <section data-scan-part="check">
-      <ul ref={checkList}>{checking.map((row) => checkItem(row))}</ul>
+      {overs.map((group) => {
+        const own = checking.filter((row) => group.ids.includes(row.id) && inOver(row));
+        if (!over || !own.length) return null;
+        const said = new Set(own.flatMap((row) => row.values[over.key] ?? []));
+        const each = apiece.has(group.key);
+        const answer = group.asked.answers.find(({ value }) => !each && said.has(value));
+        const waiting = overAsks(group);
+        const name = `over-${group.key}`;
+        return (
+          <section key={group.key} className="py-1.5" data-scan-over={group.key}>
+            <div data-scan-look={waiting ? "" : undefined}>
+              <StripQuestion
+                name={name}
+                asked={rowAsked({ ...group.asked, opens: true }, name)}
+                value={each ? t("review.other") : (answer?.label ?? "")}
+                open={waiting || againOver === group.key}
+                disabled={saving}
+                onAnswer={({ value }) => answerOver(group, value)}
+                onOpen={() => setAgainOver(group.key)}
+              />
+            </div>
+            <ul className="divide-base-300 divide-y">{own.map((row) => checkItem(row))}</ul>
+          </section>
+        );
+      })}
+      <ul>{checking.filter((row) => !inOver(row)).map((row) => checkItem(row))}</ul>
     </section>
   );
   /** The lines over a list, or the one question asked over them: they hold its rows. */
