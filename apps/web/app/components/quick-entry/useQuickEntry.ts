@@ -66,8 +66,11 @@ import { jotAbandoned, jotSaved } from "./jotUsage";
 /** Where quick entry's Undo is shown (`PassUndoStatus`'s `place`): in the box, under what was saved. */
 export const QUICK_ENTRY_UNDO = "quickEntry";
 
-/** A line begun before the box was there, and when it went from empty to typed (null: nothing typed). */
-export type QuickEntryStart = { text: string; startedAt: number | null };
+/**
+ * A line begun before the box was there, when it went from empty to typed (null: nothing typed), and whether a
+ * close has counted it as abandoned with nothing typed since.
+ */
+export type QuickEntryStart = { text: string; startedAt: number | null; counted: boolean };
 
 /** How long the cards wait after typing stops before they're announced. */
 const ANNOUNCE_DELAY_MS = 800;
@@ -123,10 +126,12 @@ export function useQuickEntry({
   const [status, setStatus] = useState("");
   const [busy, setBusy] = useState(false);
   const [announcement, setAnnouncement] = useState("");
-  // The line's usage: when it last went from empty to typed (null while empty), and whether it was
-  // handed on (an editor opened) rather than left. One object for the box's life, so its unmount reads the last.
-  const typing = useRef<{ startedAt: number | null; handedOn: boolean; plain: boolean }>({
+  // The line's usage: when it last went from empty to typed (null while empty), whether its leaving is already
+  // counted, and whether it was handed on (an editor opened) rather than left. One object for the box's life, so
+  // its unmount reads the last.
+  const typing = useRef<{ startedAt: number | null; counted: boolean; handedOn: boolean; plain: boolean }>({
     startedAt: start?.startedAt ?? null,
+    counted: start?.counted ?? false,
     handedOn: false,
     plain: start ? plain : false,
   });
@@ -265,6 +270,7 @@ export function useQuickEntry({
       if (!value.trim()) {
         line.startedAt = null;
       } else line.startedAt ??= Date.now();
+      line.counted = false;
       line.handedOn = false;
       line.plain = plain;
       setTextState(value);
@@ -279,9 +285,9 @@ export function useQuickEntry({
   useEffect(() => {
     const line = typing.current;
     return () => {
-      if (line.startedAt === null || line.handedOn) return;
+      if (line.startedAt === null || line.counted || line.handedOn) return;
       track("jot.abandoned", jotAbandoned({ ...line, startedAt: line.startedAt, now: Date.now() }), groupId);
-      line.startedAt = null;
+      line.counted = true;
     };
   }, [groupId]);
 
