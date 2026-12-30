@@ -10,7 +10,7 @@
 //   (pnpm native:ios, pnpm native:android)
 //
 // An iOS --label-check or --try is started in the simulator before the phone's build is made, which
-// it isn't if that fails (startFirst.mjs); --start-only stops there, for a shell built on GitHub.
+// it isn't if that fails (startFirst.mjs), on GitHub too.
 //
 // --label-check makes the scan's own check (routes/dev/scan-check) as an app of
 // its own beside Caretook, to install by cable: iOS a signed Debug build,
@@ -50,7 +50,7 @@
 // instance's URL, which the repo doesn't hold). Steps: ops/native-apps.md.
 
 import { spawnSync } from "node:child_process";
-import { existsSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { startFirst } from "./startFirst.mjs";
 
@@ -107,10 +107,6 @@ export function parseArgs(argv) {
       options.try = true;
       continue;
     }
-    if (flag === "--start-only") {
-      options.startOnly = true;
-      continue;
-    }
     const value = rest[++i];
     if (flag === "--server" && SERVERS.includes(value)) {
       options.server = value;
@@ -125,19 +121,13 @@ export function parseArgs(argv) {
     throw new Error("--try is never a release nor the label check");
   if (options.try && (platform !== "ios" || !named || options.server === "dev"))
     throw new Error("--try is ios only and needs --server staging or --server production");
-  if (options.startOnly && (platform !== "ios" || !(options.labelCheck || options.try)))
-    throw new Error("--start-only goes with an iOS --label-check or --try");
   if (options.release && (!named || options.server === "dev"))
     throw new Error("--release needs --server staging or --server production");
   return options;
 }
 
-/**
- * Whether the build is started in the simulator before the phone's is made: every iPhone app made here to install by
- * cable. GitHub's unsigned one is started on the Mac that signs it (`--start-only`).
- */
-export const startsFirst = ({ platform, labelCheck, try: tried, startOnly }, { unsigned = false } = {}) =>
-  platform === "ios" && Boolean(labelCheck || tried) && (Boolean(startOnly) || !unsigned);
+/** Whether the build is started in the simulator before the phone's is made: every iPhone app to install by cable, GitHub's too. */
+export const startsFirst = ({ platform, labelCheck, try: tried }) => platform === "ios" && Boolean(labelCheck || tried);
 
 /** Where build numbers start: one a minute since, so each release's is higher than the last. */
 const BUILD_EPOCH = Date.UTC(2026, 0, 1);
@@ -293,12 +283,6 @@ export function buildWebPart({ web, env, run }) {
   return client;
 }
 
-/** The commit checked out, and whether files here differ from it. */
-const codeName = () => {
-  const git = (...args) => spawnSync("git", args, { encoding: "utf8" }).stdout?.trim() ?? "";
-  return `${git("rev-parse", "HEAD")}${git("status", "--porcelain") ? " with uncommitted changes" : ""}`;
-};
-
 const run = (command, args, options) => {
   const result = spawnSync(command, args, { stdio: "inherit", ...options });
   if (result.status !== 0) process.exit(result.status ?? 1);
@@ -334,12 +318,8 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       xcode: options.platform === "ios" ? xcodeMajor() : 0,
     };
     const phone = options.try ? tryStep(web, how) : labelCheckStep(options.platform, web, how);
-    if (startsFirst(options, how)) {
+    if (startsFirst(options)) {
       const [command, args, cwd] = forSimulator(phone);
-      const started = `${web}${args[args.indexOf("-derivedDataPath") + 1]}/started-commit.txt`;
-      rmSync(started, { force: true });
-      // Read before the build: what the simulator starts is this commit, or one with changes no commit names.
-      const code = codeName();
       run(command, args, { cwd, env: toolEnv });
       const built = `${web}${args[args.indexOf("-derivedDataPath") + 1]}`;
       try {
@@ -352,13 +332,9 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
         console.error(error.message);
         process.exit(1);
       }
-      writeFileSync(started, `${code}\n`);
-      console.log(`started: ${code} (${started})`);
     }
-    if (!options.startOnly) {
-      const [command, args, cwd] = phone;
-      run(command, args, { cwd, env: toolEnv });
-    }
+    const [command, args, cwd] = phone;
+    run(command, args, { cwd, env: toolEnv });
   }
   if (options.release) {
     const number = buildNumber();

@@ -1,5 +1,5 @@
 // Caretook's part of the landing reports (landing.mjs, the config's landing hook).
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { notes, resetCommand, tryLines } from "./landing.mjs";
@@ -31,10 +31,16 @@ describe("the landing hook", () => {
     ]);
   });
 
-  it("has every web service migrate the main checkout's database before a landing restarts it", () => {
+  it("has every web service migrate the main checkout's database before a landing restarts it, and stop there if that fails", () => {
     const { services } = JSON.parse(readFileSync(new URL("../../risa.json", import.meta.url), "utf8"));
-    for (const [name, { preflight }] of Object.entries(services))
-      expect(preflight, name).toMatch(/^pnpm datastore:migrate\b/);
+    for (const [name, { preflight }] of Object.entries(services)) {
+      const stubs = 'pnpm() { echo "$*"; return 7; }; bash() { echo "bash $*"; };';
+      const run = spawnSync("bash", ["-c", `${stubs} ${preflight}`], { encoding: "utf8" });
+      expect({ status: run.status, ran: run.stdout }, name).toEqual({
+        status: 7,
+        ran: "datastore:migrate\n",
+      });
+    }
   });
 
   it("reads the changed files on stdin and prints a line per note", () => {

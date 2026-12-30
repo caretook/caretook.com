@@ -9,26 +9,24 @@ import { join } from "node:path";
 /** How long the app gets to show its first screen, past the launch picture. */
 const FIRST_SCREEN_MS = 60_000;
 const LOOK_EVERY_MS = 3_000;
-/** The longest one command may take: a simulator's first start is the slow one. */
-const COMMAND_MS = 180_000;
+/** The longest making a simulator, its first start or an install may take, each. */
+const SETUP_MS = 300_000;
 
-const answer = (command, args) => {
-  const { status, stdout, stderr, error } = spawnSync(command, args, { encoding: "utf8", timeout: COMMAND_MS });
+const answer = (command, args, timeout = SETUP_MS) => {
+  const { status, stdout, stderr, error } = spawnSync(command, args, { encoding: "utf8", timeout });
   if (error) throw new Error(`${command} ${args.slice(0, 2).join(" ")} failed: ${error.message}`);
   if (status !== 0) throw new Error(`${command} ${args.slice(0, 2).join(" ")} failed: ${(stderr ?? "").trim()}`);
   return stdout;
 };
 
-/** The iPhone simulator to use: one that is running, else the newest system's first. */
-export function pickSimulator(devices) {
-  const phones = Object.entries(devices)
-    .filter(([runtime]) => /\.iOS-/.test(runtime))
-    .sort(([a], [b]) => b.localeCompare(a, "en", { numeric: true }))
-    .flatMap(([, list]) => list)
-    .filter((one) => one.isAvailable && /^iPhone/.test(one.name));
-  const one = phones.find(({ state }) => state === "Booted") ?? phones[0];
-  if (!one) throw new Error("no iPhone simulator on this Mac: add one in Xcode (Settings → Components)");
-  return { id: one.udid, name: one.name, running: one.state === "Booted" };
+/** The newest iOS here, and an iPhone it runs on, to make a simulator of (`simctl list runtimes -j`). */
+export function newestPhone(runtimes) {
+  const [runtime] = runtimes
+    .filter((one) => one.isAvailable && /\.iOS-/.test(one.identifier))
+    .sort((a, b) => b.version.localeCompare(a.version, "en", { numeric: true }));
+  const phone = runtime?.supportedDeviceTypes.find(({ name }) => /^iPhone/.test(name));
+  if (!phone) throw new Error("no iPhone simulator on this Mac: add an iOS in Xcode (Settings → Components)");
+  return { name: phone.name, type: phone.identifier, runtime: runtime.identifier };
 }
 
 /**
@@ -65,26 +63,28 @@ export const startedIn = (log) => ({
   error: /^.*(?:\[error\](?! - \{.*"errorMessage":)|JS Eval error).*$/m.exec(log)?.[0].trim() ?? null,
 });
 
-/** Installs `app` (id `id`) in a simulator, starts it and waits for its first screen, whose picture goes to `picture`. */
+/**
+ * Starts `app` (id `id`) in a simulator made for it and waits for its first screen, whose picture goes to `picture`.
+ * A new simulator holds no account: the first screen is sign-in (or the label check), with no first sync to wait
+ * on, and there is no sign-in token for the app's log to print. Deleted after, whatever happened.
+ */
 export async function startFirst({ app, id, picture }) {
-  const simulator = pickSimulator(JSON.parse(answer("xcrun", ["simctl", "list", "devices", "-j"])).devices);
-  const simctl = (...args) => answer("xcrun", ["simctl", ...args]);
+  const phone = newestPhone(JSON.parse(answer("xcrun", ["simctl", "list", "runtimes", "-j"])).runtimes);
+  console.log(`starting it in a new simulator first (${phone.name})`);
+  const device = answer("xcrun", ["simctl", "create", "Caretook start check", phone.type, phone.runtime]).trim();
   const work = mkdtempSync(join(tmpdir(), "start-first-"));
-  console.log(`starting it in the simulator first (${simulator.name})`);
   let running;
   try {
-    simctl("bootstatus", simulator.id, "-b");
-    // The app's log is off in every build (capacitor.config.ts); here it is on, in the simulator's copy alone.
+    // The app's log is off in every build (capacitor.config.ts); here it is on, in this copy alone.
     const config = join(app, "capacitor.config.json");
     writeFileSync(
       config,
       JSON.stringify({ ...JSON.parse(readFileSync(config, "utf8")), loggingBehavior: "debug" }),
     );
-    simctl("install", simulator.id, app);
+    answer("xcrun", ["simctl", "bootstatus", device, "-b"]);
+    answer("xcrun", ["simctl", "install", device, app]);
     // Runs as long as the app does, printing its log.
-    running = spawn("xcrun", ["simctl", "launch", "--console-pty", "--terminate-running-process", simulator.id, id], {
-      stdio: ["ignore", "pipe", "pipe"],
-    });
+    running = spawn("xcrun", ["simctl", "launch", "--console-pty", device, id], { stdio: ["ignore", "pipe", "pipe"] });
     let log = "";
     let ended = false;
     for (const from of [running.stdout, running.stderr])
@@ -92,32 +92,30 @@ export async function startFirst({ app, id, picture }) {
     running.on("error", (error) => ((ended = true), (log += error.message))).on("exit", () => (ended = true));
     const last = () => log.trim().split("\n").slice(-10).join("\n");
     const small = join(work, "small.bmp");
-    // Its first screen is up when the app says so and the page shows something, two looks in a row.
     const end = Date.now() + FIRST_SCREEN_MS;
+    const left = () => Math.max(1, end - Date.now());
+    // Its first screen is up when the app says so and the page shows something, two looks in a row.
     for (let seen = 0; seen < 2; ) {
       await new Promise((resolve) => setTimeout(resolve, LOOK_EVERY_MS));
       if (ended) throw new Error(`the app ended by itself in the simulator, so it goes on no phone:\n${last()}`);
       const { ready, error } = startedIn(log);
       if (error) throw new Error(`the app failed as it started in the simulator, so it goes on no phone: ${error}`);
-      simctl("io", simulator.id, "screenshot", picture);
-      answer("sips", ["-z", "160", "80", "-s", "format", "bmp", picture, "--out", small]);
-      seen = ready && !isBlank(readFileSync(small)) ? seen + 1 : 0;
-      if (seen < 2 && Date.now() > end)
+      if (Date.now() > end)
         throw new Error(
           `the app never got to its first screen in the simulator, so it goes on no phone: ${picture}\n${last()}`,
         );
+      answer("xcrun", ["simctl", "io", device, "screenshot", picture], left());
+      answer("sips", ["-z", "160", "80", "-s", "format", "bmp", picture, "--out", small], left());
+      seen = ready && !isBlank(readFileSync(small)) ? seen + 1 : 0;
     }
     console.log(`it starts: look at its first screen before it goes on a phone: ${picture}`);
   } finally {
     running?.kill();
     rmSync(work, { recursive: true, force: true });
-    // One that was running already is someone's: left as it was.
-    if (!simulator.running) {
-      try {
-        simctl("shutdown", simulator.id);
-      } catch (error) {
-        console.error(`the simulator (${simulator.name}) still runs: ${error.message}`);
-      }
+    try {
+      answer("xcrun", ["simctl", "delete", device]);
+    } catch (error) {
+      console.error(`its simulator is still there (xcrun simctl delete ${device}): ${error.message}`);
     }
   }
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isBlank, pickSimulator, startedIn } from "./startFirst.mjs";
+import { isBlank, newestPhone, startedIn } from "./startFirst.mjs";
 
 /** A 24-bit BMP, 8 by 16, whose pixels `at(x, y)` gives as grey. */
 const bmp = (at) => {
@@ -30,16 +30,23 @@ describe("a build is started before it goes on a phone", () => {
     });
   });
 
-  it("takes the iPhone simulator that is running, else one of the newest system", () => {
-    const one = (name, state = "Shutdown") => ({ udid: `${name}-id`, name, state, isAvailable: true });
-    const devices = {
-      "com.apple.CoreSimulator.SimRuntime.iOS-9-0": [one("iPhone old")],
-      "com.apple.CoreSimulator.SimRuntime.iOS-26-1": [one("iPad"), one("iPhone new")],
-      "com.apple.CoreSimulator.SimRuntime.watchOS-30-0": [one("iPhone watch")],
-    };
-    expect(pickSimulator(devices).name).toBe("iPhone new");
-    devices["com.apple.CoreSimulator.SimRuntime.iOS-9-0"].push(one("iPhone running", "Booted"));
-    expect(pickSimulator(devices)).toMatchObject({ name: "iPhone running", running: true });
-    expect(() => pickSimulator({})).toThrow(/no iPhone simulator/);
+  it("makes its simulator an iPhone on the newest iOS that is there", () => {
+    const runtime = (identifier, version, names, isAvailable = true) => ({
+      identifier: `com.apple.CoreSimulator.SimRuntime.${identifier}`,
+      version,
+      isAvailable,
+      supportedDeviceTypes: names.map((name) => ({ name, identifier: `type ${name}` })),
+    });
+    const old = runtime("iOS-9-0", "9.0", ["iPhone old"]);
+    expect(
+      newestPhone([
+        old,
+        runtime("iOS-26-1", "26.1", ["iPad", "iPhone new"]),
+        runtime("iOS-27-0", "27.0", ["iPhone gone"], false),
+        runtime("watchOS-30-0", "30.0", ["iPhone watch"]),
+      ]),
+    ).toEqual({ name: "iPhone new", type: "type iPhone new", runtime: "com.apple.CoreSimulator.SimRuntime.iOS-26-1" });
+    expect(newestPhone([old]).name).toBe("iPhone old");
+    expect(() => newestPhone([])).toThrow(/no iPhone simulator/);
   });
 });
