@@ -83,8 +83,12 @@ describe("check-plan-rules.json", () => {
         expect(propose(file), name).toBe("components");
       }
     const words = "packages/data/src/i18n";
-    const serverOnly = readFileSync(`${ROOT}/${words}/es/serverOnly.ts`, "utf8");
-    const names = [...serverOnly.matchAll(/^import \w+ from "\.\/(\w+)";$/gm)].map((m) => m[1]);
+    const text = (/** @type {string} */ path) => readFileSync(`${ROOT}/${words}/${path}.ts`, "utf8");
+    const spanish = [...text("es/serverOnly").matchAll(/^import \w+ from "\.\/(\w+)";$/gm)].map((m) => m[1]);
+    // What the server's own module hands out by name, English first.
+    const english = (/^export \{ ([\w, ]+) \};$/m.exec(text("server"))?.[1] ?? "").split(", ");
+    const names = [...new Set([...spanish, ...english])];
+    expect(english.toSorted()).toEqual(spanish.toSorted());
     expect(names.length).toBeGreaterThan(0);
     for (const file of ["es/serverOnly", ...names.flatMap((n) => [`en/${n}`, `es/${n}`])])
       expect(propose(`${words}/${file}.ts`), file).toBe("integration");
