@@ -160,7 +160,8 @@ export function recordedTokens(dir) {
 }
 
 const git = (cwd, args) =>
-  execFileSync("git", args, {
+  // Names as they are, not quoted for a letter outside ASCII.
+  execFileSync("git", ["-c", "core.quotePath=false", ...args], {
     cwd,
     encoding: "utf8",
     stdio: ["ignore", "pipe", "ignore"],
@@ -192,7 +193,15 @@ export function addedLines(diff, exempt = () => false) {
 }
 
 /** How each diff here is asked for: plain lines, only the changed ones, whatever this machine's git is set to. */
-const PLAIN = ["--no-ext-diff", "--no-textconv", "--no-color", "-U0", "--inter-hunk-context=0"];
+const PLAIN = [
+  "--no-ext-diff",
+  "--no-textconv",
+  "--no-color",
+  "-U0",
+  "--inter-hunk-context=0",
+  "--src-prefix=a/",
+  "--dst-prefix=b/",
+];
 
 /**
  * The staged lines this commit adds. In a merge being finished, a line of the merged-in parent's own, guarded where
@@ -219,13 +228,9 @@ function stagedLines(cwd) {
   const parents = new Map();
   const inParent = ({ file, text }) => {
     if (!parents.has(file)) {
-      let held = [];
-      try {
-        held = git(cwd, ["show", `${merged}:${file}`]).split("\n");
-      } catch {
-        // The parent has no such file: none of its lines are the parent's.
-      }
-      parents.set(file, new Set(held));
+      // With no such file there, none of its lines are the parent's. One that is there and can't be read is an error.
+      const there = / blob /.test(git(cwd, ["ls-tree", "--full-tree", merged, "--", file]));
+      parents.set(file, new Set(there ? git(cwd, ["show", `${merged}:${file}`]).split("\n") : []));
     }
     return parents.get(file).has(text);
   };

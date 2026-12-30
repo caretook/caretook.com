@@ -414,24 +414,42 @@ describe("the guard in a repo", () => {
       expect(places(cwd)).toEqual(["plus.md:2"]);
     });
 
-    it("refuses a new line beside the parent's own, however this machine's git joins its hunks", () => {
+    /** As `conflicted`, `long.md` in both and `trunk` with one line more in it, `Brindamox` after "kept 4". */
+    const longList = () => {
       const cwd = conflicted();
-      git(cwd, "config", "diff.interHunkContext", "1");
       git(cwd, "merge", "--abort");
       const kept = Array.from({ length: 30 }, (_, i) => `kept ${i}`);
-      stage(cwd, "long.md", `${kept.join("\n")}\n`);
+      const long = (...more) => `${[...kept.slice(0, 5), ...more, ...kept.slice(6)].join("\n")}\n`;
+      stage(cwd, "long.md", long("kept 5"));
       git(cwd, "commit", "-q", "--no-verify", "-m", "docs: a long list");
       git(cwd, "checkout", "-q", "trunk");
-      stage(cwd, "long.md", `${kept.join("\n")}\n`);
-      git(cwd, "commit", "-q", "--no-verify", "-m", "docs: the same list");
+      stage(cwd, "long.md", long("Brindamox", "kept 5"));
+      stage(cwd, "liste-é.md", "Brindamox\n");
+      git(cwd, "commit", "-q", "--no-verify", "-m", "docs: the list and one more");
       git(cwd, "checkout", "-q", "prd/made-up");
       expect(() => git(cwd, "merge", "-q", "--no-ff", "trunk")).toThrow();
       stage(cwd, "list.md", "both\n");
-      stage(cwd, "long.md", `${["first", ...kept.slice(0, 5), "Zorvellin", ...kept.slice(5)].join("\n")}\n`);
-      expect(places(cwd)).toEqual(["long.md:7"]);
+      return { cwd, long };
+    };
+
+    it("refuses a new line one line below the parent's own, where this machine's git joins their hunks", () => {
+      const { cwd, long } = longList();
+      git(cwd, "config", "diff.interHunkContext", "1");
+      stage(cwd, "long.md", long("Brindamox", "kept 5", "Zorvellin"));
+      expect(places(cwd)).toEqual(["long.md:8"]);
       // A context line counts, should a diff hold one.
       const joined = "diff --git a/x b/x\n+++ b/x\n@@ -1,3 +1,4 @@\n+one\n kept\n+two";
       expect(addedLines(joined).map(({ line }) => line)).toEqual([1, 3]);
+    });
+
+    it("passes the parent's own lines whatever this machine's git calls a file in a diff", () => {
+      const { cwd, long } = longList();
+      stage(cwd, "long.md", long("Brindamox", "kept 5"));
+      for (const setting of ["diff.noprefix", "diff.mnemonicPrefix"]) {
+        git(cwd, "config", setting, "true");
+        expect(places(cwd), setting).toEqual([]);
+        git(cwd, "config", "--unset", setting);
+      }
     });
 
     it("refuses a text that takes the place of the parent's binary file", () => {
