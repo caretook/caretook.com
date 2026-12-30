@@ -4,8 +4,9 @@
 - Your stack is your own: `pnpm datastore:reset`, `pnpm test`, `docker compose …` and `pnpm dev` use your ports. Never touch the main checkout, other worktrees or other Compose projects.
 - Serve with `risa serve` (`WEB_PORT` pins the port; `--restart` after merges); after a `sync-config.yaml` edit, `docker compose restart powersync`.
 - Keep shared-file edits small; never edit AGENTS.md or `docs/` (the orchestrator folds them); the backlog only via `risa backlog note`.
+- **App UI:** design from the UX review's answer in your brief; none: ask `researcher-app-ux-review` first.
 - Comments say what code does, never a slice, PRD, plan or topic (guard: `planRefs.test.mjs`; its `SWEPT` folders fail any, bar `LEFT`).
-- **Commit on your branch**, then check (`risa check` refuses a dirty tree; fix in more commits): Conventional Commits scoped to the topic, attributed. Merge, rebase or push no other branch (but a fix's merge, above); never set `CARETOOK_ALLOW_PROTECTED`. Delete scratch scripts first.
+- **Commit on your branch**, then check (`risa check` refuses a dirty tree; fix in more commits): Conventional Commits scoped to the topic, attributed. Merge, rebase or push no other branch (but a fix's merge, above); never set `CARETOOK_ALLOW_PROTECTED`. Delete scratch first.
 
 ## Your worktree and stack
 
@@ -30,7 +31,7 @@
 - `sign-in` (one sign-in on a double click); `first-sync` (a sheet URL as a full page, a slow first sync, a new group syncing in); `session-end` (another device signing this one out; recent searches and the search index gone); `layout-offline` (an offline layout change reaching the server, another browser's layout winning, sheets offline, and a real reload offline served by the service worker).
 - `roundtrip` (sheet entries converging across two devices, offline then reconnect, the viewer, reschedule, a series and its split, the sync matrix, removal, refused uploads, a connector write via `/mcp` with its tag); `phase2` (the timeline by sync, a server-linked provider, offline filtering); `live-notes` (documents across devices: typing, concurrent edits, offline, shared links).
 - `app-shell` (theme before first paint, sign-out, rename and members across devices, the details stream, `/admin`'s 404s and an audited banner); `invites` (account emails, email and link invites, join requests, access codes, through `/dev/mail.json`); `ui` (production CSS and the CSP: menu and sheet surfaces on a check build); `marketing` (the public site and headers).
-- `tap-speed` (common taps, by `tap-limits.json`, raised only by the user): not in the suite (CI can't time it); needs `playwright install webkit`; `TAP_ENGINE=webkit`, `TAP_ONLY=<name>`: part of it. iPhone, by hand: `tap-speed-app.mjs` (`NATIVE_APP_ORIGINS=1`).
+- `tap-speed` (common taps, by `tap-limits.json`, raised only by the user): not in the suite (CI can't time it); needs `playwright install webkit`. iPhone, by hand: `tap-speed-app.mjs` (`NATIVE_APP_ORIGINS=1`).
 
 - **Run them only through `risa browser <check> [args…]`** (`browser.sh`). It holds the machine's `browser` lease.
 - **`--changed`** runs what the diff needs (`--base REF`, `--head REF`, `--list`). **`--suite`** is the lean set. `--timeout <s>`; `--smoke` (`@smoke` tests only); `--verbose`; `--dev` (the dev server).
@@ -62,14 +63,13 @@
 - **Offline:** `device(label, { offlineable: true })` and `d.offline(on)`, through the device's own proxy (`context.setOffline` alone leaves PowerSync connected; add it when the page reads `navigator.onLine`); `d.proxy.hold(port)` and `release()` hold one port's requests. On a check build, `await assetsSettled(page)` before going offline: prefetching route chunks cut mid-fetch reloads into chrome-error.
 - **Order-independent:** tag what the run makes, assert on your own entries (never global state or seed order), soft-delete what you made, restore seeds in `beforeAll`/`afterAll`. **member@ has two groups:** `signIn` goes on to Edie's group (`{ home: true }` stays put); use caretaker@ or viewer@ for one group.
 - **Waits:** wait on the thing, never a fixed sleep; locators are strict (`.first()` when several match). `locator.click()` waits for the navigation it starts: for a click meant to land offline, `evaluate((el) => el.click())`. A tap on a closing menu can be swallowed: retry once (`live-notes`). Auth queues mail after responding, so "no mail" or "one email" needs a quiet window (`invites`' `mailSettled`), never "the outbox is empty now".
-- The fixtures ignore PowerSync's `Sync aborted` warning (a closed page's teardown).
 
 ## Gotchas
 
 - Failed only on time (exit 125): report it, don't trim others' tests.
 - The first check after a PowerSync restart can fail on a slow first sync: rerun once.
-- On the dev server (`--dev`), a first visit can re-optimize deps and reload mid-check, and a long-running server can serve stale deps ("Invalid hook call"): rerun once on a fresh server.
-- After a merge or sync that changes seeds or migrations, `pnpm datastore:reset`. Two branches' migrations conflict in drizzle's `meta/`: keep the target's, regenerate yours (`pnpm datastore:generate`), recheck its SQL order.
+- On the dev server (`--dev`), a first visit can re-optimize deps and reload mid-check, and a long-running server can serve stale deps ("Invalid hook call"): rerun, freshly served.
+- After a merge that changes seeds or migrations, `pnpm datastore:reset`. Two branches' migrations conflict in drizzle's `meta/`: keep the target's, regenerate yours (`pnpm datastore:generate`), recheck its SQL order.
 - Docker runs out of networks at about 21 ("address pools … fully subnetted"), and several `new.sh` at once can fail at migrate: rerun `pnpm datastore:start` there later. Never prune other projects' networks.
 - **The dev server on another port:** Better Auth trusts only `BETTER_AUTH_URL` and `AUTH_TRUSTED_ORIGINS`, so set both to its URL (`… pnpm --filter @caretook/web dev --port 5176 --strictPort`), and `PS_JWKS_URL` to match.
 - `pnpm lint` runs `pnpm typegen` first (type-aware lint needs the route types; `pnpm build:native` overwrites the web ones); a bare `pnpm exec eslint` reporting `no-unsafe-*` in route files needs it too.
