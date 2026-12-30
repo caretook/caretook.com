@@ -186,31 +186,50 @@ export function addedLines(diff, exempt = () => false) {
     } else if (line.startsWith("+")) {
       at += 1;
       if (!exempt(file)) lines.push({ file, line: at, text: line.slice(1) });
-    }
+    } else if (named && line.startsWith(" ")) at += 1;
   }
   return lines;
 }
 
+/** How each diff here is asked for: plain lines, only the changed ones, whatever this machine's git is set to. */
+const PLAIN = ["--no-ext-diff", "--no-textconv", "--no-color", "-U0", "--inter-hunk-context=0"];
+
 /**
- * The staged lines this commit adds. In a merge being finished, a line the merged-in parent has at that place is
- * that parent's own, guarded where it was written; one in neither parent, or changed by the hand that solved a
- * conflict, is this commit's. The two diffs name the same staged file, so a place in both is new to both. Only the
- * line goes by: its words are still asked of HEAD alone, for every line that stays.
+ * The staged lines this commit adds. In a merge being finished, a line of the merged-in parent's own, guarded where
+ * it was written, is not among them; one in neither parent, or changed by the hand that solved a conflict, is. Two
+ * things must both say it is the parent's: the diff against that parent doesn't add it at its place, and that
+ * parent's file of the same name has the very line. A diff alone is no proof: it says nothing of a binary file.
+ * Only the line goes by: its words are still asked of HEAD alone, for every line that stays.
  */
 function stagedLines(cwd) {
   const exempt = passedRecording(cwd, "");
-  const against = (parent) =>
-    addedLines(git(cwd, ["diff", "--cached", "--no-ext-diff", "--no-color", "-U0", ...parent]), exempt);
-  const lines = against([]);
+  const lines = addedLines(git(cwd, ["diff", "--cached", ...PLAIN]), exempt);
   let merged;
   try {
     merged = git(cwd, ["rev-parse", "--verify", "-q", "MERGE_HEAD"]).trim();
-  } catch {
-    return lines;
+  } catch (error) {
+    // No merge is under way; anything else is a failure, and no answer.
+    if (error.status === 1) return lines;
+    throw error;
   }
   const place = ({ file, line }) => `${file}\0${line}`;
-  const alsoNew = new Set(against([merged]).map(place));
-  return lines.filter((one) => alsoNew.has(place(one)));
+  const alsoNew = new Set(
+    addedLines(git(cwd, ["diff", "--cached", ...PLAIN, "--no-renames", merged]), exempt).map(place),
+  );
+  const parents = new Map();
+  const inParent = ({ file, text }) => {
+    if (!parents.has(file)) {
+      let held = [];
+      try {
+        held = git(cwd, ["show", `${merged}:${file}`]).split("\n");
+      } catch {
+        // The parent has no such file: none of its lines are the parent's.
+      }
+      parents.set(file, new Set(held));
+    }
+    return parents.get(file).has(text);
+  };
+  return lines.filter((one) => alsoNew.has(place(one)) || !inParent(one));
 }
 
 /**
@@ -311,7 +330,7 @@ export function check(cwd, argv, dir = recordingsPlace()) {
   else if (mode === "--range") {
     base = arg.split("..")[0];
     const now = addedLines(
-      git(cwd, ["diff", "--no-ext-diff", "--no-color", "-U0", arg]),
+      git(cwd, ["diff", ...PLAIN, arg]),
       passedRecording(cwd, arg.split("..").pop() || "HEAD"),
     );
     lines = [
@@ -348,16 +367,7 @@ const COMMIT_MARK = "\x01commit ";
  */
 function passedLines(cwd, range, now) {
   const seen = new Set(now.map(({ file, text }) => `${file}\0${text}`));
-  const log = git(cwd, [
-    "log",
-    "--no-ext-diff",
-    "--no-color",
-    "-U0",
-    "-p",
-    "--remerge-diff",
-    `--format=${COMMIT_MARK}%H`,
-    range,
-  ]);
+  const log = git(cwd, ["log", ...PLAIN, "-p", "--remerge-diff", `--format=${COMMIT_MARK}%H`, range]);
   const lines = [];
   for (const part of log.split(COMMIT_MARK).slice(1)) {
     const commit = part.slice(0, part.indexOf("\n"));
