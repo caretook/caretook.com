@@ -197,7 +197,7 @@ export const ingredientsSaid = (ingredients: Ingredients) =>
     : null;
 
 /** A strength with what it is in: "250 mg/5 mL". One that already ends so is left as it is ("20 mg/mL", per 1 mL). */
-const withBasis = (strength: string, per: string | undefined) =>
+export const withBasis = (strength: string, per: string | undefined) =>
   !per || strengthKey(strength).endsWith(strengthKey(`/${per}`)) ? strength : `${strength}/${per}`;
 
 /** Several strengths as one text: "5-325 mg/15 mL" where they share a unit, else "5 mg / 325 mcg". */
@@ -258,6 +258,8 @@ export type TitledMedication = {
   name: string;
   strength?: string | null;
   ingredients?: MedicationIngredients | null;
+  /** What tells it from another of the same short name beside it (`toldApart`), which its short name then says. */
+  apart?: string | null;
 };
 
 /**

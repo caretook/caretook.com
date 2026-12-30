@@ -24,7 +24,7 @@ import type {
   PassLike,
   PassTiming,
 } from "@caretook/data/schema";
-import { dueDoses, isAsNeededRound, passKeyOf } from "@caretook/data/schema";
+import { dueDoses, isAsNeededRound, passKeyOf, toldApart } from "@caretook/data/schema";
 
 const M = "11111111-2222-4333-8444-555555555555";
 const form = (fields: Record<string, string>) => {
@@ -273,7 +273,7 @@ describe("doseSheetOptions", () => {
       type: null,
     });
     const labels = (...medicines: ReturnType<typeof of>[]) =>
-      doseSheetOptions(medicines, { slots: [] }, { medicationId: null, slot: null })
+      doseSheetOptions(toldApart(medicines), { slots: [] }, { medicationId: null, slot: null })
         .options.slice(0, medicines.length)
         .map((o) => o.label);
     const single = (id: string, strength: string) => of(id, "Example Thin", { name: "warfarin", strength });
@@ -289,8 +289,8 @@ describe("doseSheetOptions", () => {
     ).toEqual([
       "Example Thin (Warfarin 2 mg)",
       "Example Thin (Warfarin 5 mg)",
-      "Example Cold (Acetaminophen 325 mg, Guaifenesin 200 mg)",
-      "Example Cold (Acetaminophen 650 mg, Guaifenesin 200 mg)",
+      "Example Cold (Acetaminophen 325 mg)",
+      "Example Cold (Acetaminophen 650 mg)",
     ]);
     // A plain one's strength tells it apart already, and one alone of its name stays short.
     expect(
@@ -307,7 +307,7 @@ describe("doseSheetOptions", () => {
       medication: { ...medication, schedule: { type: "scheduled", slots: [] } },
     }));
     const { options } = doseSheetOptions(
-      due.map((one) => one.medication),
+      toldApart(due.map((one) => one.medication)),
       { slots: due as never },
       { medicationId: null, slot: null },
     );

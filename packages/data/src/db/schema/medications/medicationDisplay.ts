@@ -18,6 +18,7 @@ import type { PassLike } from "./medicationPass";
 import type { AsNeededToday, DoseSlot, DoseWarning, DueDoses } from "./dueDoses";
 
 import { addDays } from "../../../domain/core/entryTiming";
+import { foldSearchText } from "../../../domain/search/search";
 import { shownIngredientName } from "../../../domain/medications/ingredientCase";
 import { dayInZone, timeInZone } from "../../../domain/core/zonedDay";
 import { isIntervalTiming, isPassSlot, refillOf, slotKey } from "./medication";
@@ -27,6 +28,8 @@ import {
   medicationTitle,
   namedLines,
   namesEveryIngredient,
+  strengthKey,
+  withBasis,
 } from "./medicationIngredients";
 import { passLabel, passTimingText, scheduleHasPass, scheduleWithPasses, sortPasses } from "./medicationPass";
 import { intervalText } from "./intervalText";
@@ -216,20 +219,84 @@ export const ingredientSummary = (medication: WithIngredients, words: Words = EN
 /**
  * A medication's short name, for the timeline and wherever a dose is logged:
  * "Lisinopril 10 mg", "Hydrocodone-acetaminophen 5-325 mg", and the name alone
- * where its ingredients would have to be listed ("Daytime Cold").
+ * where its ingredients would have to be listed ("Daytime Cold"). One marked
+ * by `toldApart` says how it differs too: "Daytime Cold (Acetaminophen 325 mg)".
  */
-export const shortMedicationName = (medication: TitledMedication) => {
+export const shortMedicationName = ({ apart, ...medication }: TitledMedication) => {
   const { name, ingredients = null } = medication;
-  return medicationTitle(medication, { bare: ingredientSummary({ name, ingredients }) !== null });
+  const short = medicationTitle(medication, { bare: ingredientSummary({ name, ingredients }) !== null });
+  return apart ? `${short} (${apart})` : short;
 };
 
-/** What a card says of a medication: its short name, and under it (`within`) what is in it where the name doesn't say. */
+/**
+ * What a card says of a medication: its short name, and under it (`within`)
+ * what is in it where the name doesn't say; with every strength where another
+ * has the same name (`toldApart`).
+ */
 export const medicationCardText = (medication: TitledMedication, words: Words = ENGLISH) => {
-  const { name, ingredients = null } = medication;
+  const { name, ingredients = null, apart } = medication;
   return {
-    name: shortMedicationName(medication),
-    within: ingredientSummary({ name, ingredients }, words),
+    name: shortMedicationName({ ...medication, apart: null }),
+    within:
+      (apart && ingredientsText({ name, ingredients }, words)) ||
+      ingredientSummary({ name, ingredients }, words),
   };
+};
+
+const foldedName = (name: string | undefined) => foldSearchText(name ?? "").trim();
+
+/** How `one` differs from `others`, all of one short name: the lines whose strength differs where they hold the same ingredients, else every line. */
+const apartFrom = (one: MedicationIngredients | null, others: readonly (MedicationIngredients | null)[]) => {
+  if (!one || !namedLines(one).length) return null;
+  const namesOf = (it: MedicationIngredients | null) =>
+    JSON.stringify((it?.lines ?? []).map((line) => foldedName(line.name)).sort());
+  const strengthsOf = (it: MedicationIngredients | null, name: string) =>
+    JSON.stringify(
+      (it?.lines ?? [])
+        .filter((line) => foldedName(line.name) === name)
+        .map((line) => strengthKey(line.strength))
+        .sort(),
+    );
+  const said = (lines: readonly IngredientLine[], per?: string) =>
+    lines
+      .map(({ name, strength }) => ingredientText({ name, strength: strength && withBasis(strength, per) }))
+      .join(", ");
+  if (others.some((other) => namesOf(other) !== namesOf(one))) return said(one.lines);
+  if (others.some((other) => strengthKey(other?.per) !== strengthKey(one.per)))
+    return one.lines.some((line) => line.strength) ? said(one.lines, one.per) : (one.per ?? null);
+  return (
+    said(
+      one.lines.filter(({ name }) =>
+        others.some((other) => strengthsOf(other, foldedName(name)) !== strengthsOf(one, foldedName(name))),
+      ),
+    ) || null
+  );
+};
+
+/**
+ * The medications of a list a dose is logged from, each whose short name is
+ * another's too marked with what tells it from that one (`apart`), so nobody
+ * gives the wrong one of two strengths. `counts`: the ones someone can choose
+ * between, all unless given.
+ */
+export const toldApart = <M extends TitledMedication & { id: string }>(
+  medications: readonly M[],
+  counts: (medication: M) => boolean = () => true,
+): (M & { apart?: string | null })[] => {
+  const named = medications.map((m) => ({
+    m,
+    short: counts(m) ? foldedName(shortMedicationName({ ...m, apart: null })) : null,
+  }));
+  return named.map(({ m, short }) => {
+    const others = named.filter((other) => short !== null && other.short === short && other.m.id !== m.id);
+    const apart = others.length
+      ? apartFrom(
+          m.ingredients ?? null,
+          others.map((other) => other.m.ingredients ?? null),
+        )
+      : null;
+    return apart ? { ...m, apart } : m;
+  });
 };
 
 /** Every ingredient and what the amounts are for, as one text, for paper; null where there is nothing to add. */

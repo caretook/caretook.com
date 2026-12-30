@@ -13,7 +13,7 @@ import { passesQuery, toPasses } from "./medicationPasses.sync";
 import { isDoseEntry, recipientQuery, toMedicationEntries, toMedications } from "./medications.sync";
 import { readRows, toLocalTimestamp, toTimelineEntries } from "../timeline/timeline.sync";
 import type { DueDoses, DueDosesInput } from "@caretook/data/schema";
-import { dueDoses, scheduleHasPass } from "@caretook/data/schema";
+import { dueDoses, scheduleHasPass, toldApart } from "@caretook/data/schema";
 import { dayInZone, dueFeedWindow } from "@caretook/data/domain";
 
 // What's due today on this device: the group's medications (not deleted), its
@@ -95,7 +95,7 @@ export async function loadDueDoses(db: SyncDb, groupId: string, now = new Date()
 /** The rows as the engine reads them (`dueDoses`, `givenByName`). */
 export const toDueDosesInput = (rows: DueDosesRows, now: Date) =>
   ({
-    medications: toMedications(rows.medications),
+    medications: toldApart(toMedications(rows.medications), (m) => m.status === "current"),
     passes: toPasses(rows.passes),
     doses: toMedicationEntries(rows.doses).filter(isDoseEntry),
     lastAnswers: toMedicationEntries(rows.lastAnswers).filter(isDoseEntry),

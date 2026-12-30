@@ -453,6 +453,23 @@ describe("an as-needed Med time", () => {
   );
 });
 
+test("two medications of one name at other strengths say which is which on their cards and their Give buttons", async () => {
+  const twins = ["2 mg", "5 mg"].map((strength) =>
+    fx.medication({
+      name: "Example Thin",
+      ingredients: { lines: [{ name: "warfarin", strength }] },
+      schedule: { type: "scheduled", slots: [{ time: R1 }] },
+    }),
+  );
+  await open(twins);
+  for (const [i, strength] of ["2 mg", "5 mg"].entries()) {
+    const row = await found(() => slot(twins[i]!.id, R1));
+    const said = (text: string | null | undefined) => text?.replace(/\u00a0/g, " ");
+    expect(said(row.querySelector("[data-medication-ingredients]")?.textContent)).toContain(strength);
+    expect(said(row.querySelector("[data-give]")?.getAttribute("aria-label"))).toContain(strength);
+  }
+});
+
 describe("passes", () => {
   const passWorld = [ROUNDS, ROUND_2, XA, YB, ZC, WD];
 

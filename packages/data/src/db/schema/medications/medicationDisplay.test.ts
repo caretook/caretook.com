@@ -33,6 +33,7 @@ import {
   ingredientSummary,
   shortMedicationName,
   shownIngredients,
+  toldApart,
 } from "./medicationDisplay";
 import { medicationTitle } from "./medicationIngredients";
 import { REMOVED_PASS } from "./medicationPass";
@@ -243,6 +244,42 @@ describe("medication wording", () => {
       "Daytime Cold",
     );
     expect(shortMedicationName({ name: "Iron", ingredients: null })).toBe("Iron");
+  });
+  it("tells two of one short name apart by what differs, and leaves every other as it is", () => {
+    type Lines = { name?: string; strength?: string }[];
+    const names = (...medicines: [name: string, lines: Lines, per?: string][]) =>
+      toldApart(
+        medicines.map(([name, lines, per], i) => ({
+          id: String(i),
+          name,
+          ingredients: { lines, ...(per && { per }) },
+        })),
+      ).map((m) => shortMedicationName(m));
+    const cold = (strength: string): Lines => [
+      { name: "guaifenesin", strength: "200 mg" },
+      { name: "acetaminophen", strength },
+    ];
+    expect(names(["Cold", cold("325 mg")], ["cold", cold("650 mg")], ["Thin", cold("1 mg")])).toEqual([
+      "Cold (Acetaminophen 325 mg)",
+      "cold (Acetaminophen 650 mg)",
+      "Thin",
+    ]);
+    expect(names(["Cold", cold("325 mg")], ["Cold", [{ name: "zinc" }]])).toEqual([
+      "Cold (Guaifenesin 200 mg, Acetaminophen 325 mg)",
+      "Cold (Zinc)",
+    ]);
+    // Only what the amounts are for differs.
+    expect(
+      names(
+        ["Cold", [{ name: "zinc", strength: "5 mg" }], "5 mL"],
+        ["Cold", [{ name: "zinc", strength: "5 mg" }], "15 mL"],
+      ),
+    ).toEqual(["Cold (Zinc 5 mg/5 mL)", "Cold (Zinc 5 mg/15 mL)"]);
+    expect(names(["Warfarin", [{ strength: "2 mg" }]], ["Warfarin", [{ strength: "5 mg" }]])).toEqual([
+      "Warfarin 2 mg",
+      "Warfarin 5 mg",
+    ]);
+    expect(names(["Cold", cold("325 mg")], ["Cold", cold("325 mg")])).toEqual(["Cold", "Cold"]);
   });
   it("summarises form, dose and schedule, leaving out what's missing", () => {
     expect(

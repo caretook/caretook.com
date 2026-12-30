@@ -8,6 +8,7 @@ import type { EntryCondition, LocalQuery } from "~/lib/timeline/timeline.sync";
 import { parseSearch } from "@caretook/data/domain";
 import { entries, entrySections, labelWords, timelineFilters } from "@caretook/data/i18n";
 import { entryKind } from "@caretook/data/labels/timeline";
+import { ingredientsText, medicationCardText } from "@caretook/data/schema";
 import { useMemo, useState, useSyncExternalStore } from "react";
 import { ComboBox } from "~/components/ui/combobox";
 import { useGroup } from "~/lib/app-shell/group";
@@ -20,7 +21,6 @@ import {
   entryMedication,
   medicationEntryText,
   medicationLabel,
-  medicationsWithin,
   nameAwaited,
   withMedication,
 } from "~/lib/medications/medicationEntries";
@@ -62,6 +62,29 @@ export const entryChoiceLabel = (
     [heading, ...readings].filter(Boolean).join(" · ") ||
     firstLine(body) ||
     labelWords({ entryKind }, entry.kind, words)
+  );
+};
+
+/**
+ * What tells apart the medications the choices name, by id: what is in one
+ * (`within`, as its card says), or each ingredient with its strength where two
+ * would read the same. None for one whose name says it all.
+ */
+export const medicationsWithin = (
+  medications: readonly (EntryMedication | null | undefined)[],
+  words: Words,
+): ReadonlyMap<string, string> => {
+  const byId = new Map(medications.flatMap((m) => (m && !m.deletedAt ? [[m.id, m] as const] : [])));
+  const said = [...byId.values()].map((m) => {
+    const { name, within } = medicationCardText(m, words);
+    return { m, within, key: JSON.stringify([name, within]) };
+  });
+  return new Map(
+    said.flatMap(({ m, within, key }) => {
+      const alike = said.some((other) => other.m !== m && other.key === key);
+      const text = alike ? (ingredientsText(m, words) ?? within) : within;
+      return text ? [[m.id, text] as const] : [];
+    }),
   );
 };
 

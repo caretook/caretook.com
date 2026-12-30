@@ -4,7 +4,7 @@ import type { Computed } from "../sync/deviceRow";
 import type { DeviceRow, medications } from "../sync/schema";
 import type { EntryFilters, LocalQuery } from "../timeline/timeline.sync";
 
-import { parseIngredients } from "@caretook/data/schema";
+import { parseIngredients, toldApart } from "@caretook/data/schema";
 import { useCallback, useMemo } from "react";
 import { useLiveRows } from "../sync/useLiveRows";
 import { entryWindow, fromLocalTimestamp, historyWindow } from "../timeline/timeline.sync";
@@ -128,6 +128,8 @@ export type DoseChoice = {
   ingredients: MedicationIngredients | null;
   dose: string | null;
   type: MedicationType | null;
+  /** What tells it from another choice of the same short name (`toldApart`). */
+  apart?: string | null;
 };
 
 /**
@@ -152,10 +154,12 @@ export const doseChoicesQuery = (groupId: string): LocalQuery => ({
 });
 
 export const toDoseChoices = (rows: DoseChoiceRow[]): DoseChoice[] =>
-  rows.map((row) => ({
-    id: row.id,
-    name: row.name ?? "",
-    ingredients: parseIngredients(row.ingredients),
-    dose: row.dose,
-    type: isMedicationType(row.type) ? row.type : null,
-  }));
+  toldApart(
+    rows.map((row) => ({
+      id: row.id,
+      name: row.name ?? "",
+      ingredients: parseIngredients(row.ingredients),
+      dose: row.dose,
+      type: isMedicationType(row.type) ? row.type : null,
+    })),
+  );
