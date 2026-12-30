@@ -757,6 +757,7 @@ const SCHEMA_EXPORTS = [
   "sheetDoseMarkZSchema",
   "sheetDoseOutcomes",
   "sheetDosePlan",
+  "shortMedicationName",
   "showAuthorAvatars",
   "shownIngredients",
   "similarSymptoms",

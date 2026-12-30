@@ -213,11 +213,23 @@ export const ingredientSummary = (medication: WithIngredients, words: Words = EN
     : say(words)("ingredients.count", { count: named.length });
 };
 
-/** What a card says of a medication: its name, with its strength unless the line under it (`within`) says what is in it. */
+/**
+ * A medication's short name, for the timeline and wherever a dose is logged:
+ * "Lisinopril 10 mg", "Hydrocodone-acetaminophen 5-325 mg", and the name alone
+ * where its ingredients would have to be listed ("Daytime Cold").
+ */
+export const shortMedicationName = (medication: TitledMedication) => {
+  const { name, ingredients = null } = medication;
+  return medicationTitle(medication, { bare: ingredientSummary({ name, ingredients }) !== null });
+};
+
+/** What a card says of a medication: its short name, and under it (`within`) what is in it where the name doesn't say. */
 export const medicationCardText = (medication: TitledMedication, words: Words = ENGLISH) => {
   const { name, ingredients = null } = medication;
-  const within = ingredientSummary({ name, ingredients }, words);
-  return { name: medicationTitle(medication, { bare: !!within }), within };
+  return {
+    name: shortMedicationName(medication),
+    within: ingredientSummary({ name, ingredients }, words),
+  };
 };
 
 /** Every ingredient and what the amounts are for, as one text, for paper; null where there is nothing to add. */
@@ -616,12 +628,12 @@ export const asNeededCountText = (
 
 /** Yesterday's missed slots on one line: "Missed yesterday: Metformin 500 mg at 20:00 and …", or null. */
 export const missedText = (
-  slots: readonly (Pick<DoseSlot, "time"> & { medication: { name: string; strength?: string | null } })[],
+  slots: readonly (Pick<DoseSlot, "time"> & { medication: TitledMedication })[],
   words: Words = ENGLISH,
 ): string | null => {
   const t = say(words);
   const doses = slots.map((s) =>
-    t("dose.missedAt", { medication: medicationTitle(s.medication), time: clockText(s.time, words) }),
+    t("dose.missedAt", { medication: shortMedicationName(s.medication), time: clockText(s.time, words) }),
   );
   return doses.length ? t("dose.missedYesterday", { doses: listWords(doses, words) }) : null;
 };
@@ -714,11 +726,11 @@ export const overMaxText = (
 
 /** A due slot as a Due now item or Dose sheet choice: "Metformin 500 mg · 20:00 dose, overdue". */
 export const dueSlotLabel = (
-  slot: Pick<DoseSlot, "time" | "state"> & { medication: { name: string; strength?: string | null } },
+  slot: Pick<DoseSlot, "time" | "state"> & { medication: TitledMedication },
   words: Words = ENGLISH,
 ): string =>
   say(words)(slot.state === "overdue" ? "dose.overdueSlot" : "dose.dueSlot", {
-    medication: medicationTitle(slot.medication),
+    medication: shortMedicationName(slot.medication),
     time: clockText(slot.time, words),
   });
 
@@ -733,12 +745,12 @@ type PassWording = {
   state: "upcoming" | "due" | "overdue" | "done";
   partly: boolean;
   open: readonly unknown[];
-  slots: readonly { medication: { name: string; strength?: string | null } }[];
+  slots: readonly { medication: TitledMedication }[];
 };
 
 /** A pass's name, or, for a time of its own, its medication: "Morning", "Metformin 500 mg". */
 export const passTitle = (pass: Pick<PassWording, "name" | "slots">) =>
-  pass.name ?? (pass.slots[0] ? medicationTitle(pass.slots[0].medication) : "");
+  pass.name ?? (pass.slots[0] ? shortMedicationName(pass.slots[0].medication) : "");
 
 /** A pass's state as it reads: "Later", "Due", "Overdue", "Done"; while partly done, "Due · 1 left". */
 export const passStateText = (

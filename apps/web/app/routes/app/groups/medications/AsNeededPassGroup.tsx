@@ -13,7 +13,7 @@ import { AsNeededRow } from "./AsNeededRow";
 import {
   asNeededCountText,
   doseWarningText,
-  medicationTitle,
+  shortMedicationName,
   nextAllowedText,
   passTimingText,
 } from "@caretook/data/schema";
@@ -47,7 +47,7 @@ export function AsNeededPassGroup({
   const count = asNeededCountText({ count: round.count, max: round.timing.maxPerDay ?? null }, words);
   const titleOf = (medicationId: string) => {
     const item = round.medications.find((a) => a.medication.id === medicationId);
-    return item ? keepUnits(medicationTitle(item.medication)) : "";
+    return item ? keepUnits(shortMedicationName(item.medication)) : "";
   };
 
   const tap = () => {

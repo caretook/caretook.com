@@ -628,11 +628,30 @@ describe("read tools", { timeout: 60_000 }, () => {
       { name: "Aspirin", strength: null, schedule: { type: "scheduled", slots: [{ time: "13:00" }] } },
       daysAgo,
     );
+    await addMedication(
+      w.caretaker.ctx,
+      w.group.id,
+      {
+        name: "Fictional Cold",
+        ingredients: {
+          lines: [
+            { name: "acetaminophen", strength: "325 mg" },
+            { name: "guaifenesin", strength: "200 mg" },
+          ],
+        },
+        schedule: { type: "scheduled", slots: [{ time: "14:00" }] },
+      },
+      daysAgo,
+    );
     const token = await w.connect(w.caretaker, "readWrite");
     const result = await callTool(handler, token, "todays_doses");
     const out = result.structuredContent as {
       passes: { passId: string | null; name: string; time: string }[];
     };
+    // An assistant hears what is in it, though the app's own dose screens say the name alone.
+    expect(out.passes.find((p) => p.time === "14:00")?.name).toBe(
+      "Fictional Cold (Acetaminophen 325 mg, Guaifenesin 200 mg)",
+    );
     const byName = new Map(out.passes.map((p) => [p.name, p]));
     expect(byName.get("Morning")?.passId).toBe(morning!.id);
     expect(byName.get("Evening")?.passId).toBe(evening!.id);

@@ -1,9 +1,9 @@
 import type { NamedMedication } from "./MedicationNameLine";
 import type { MedicationRow } from "~/lib/medications/medications.sync";
 
+import { parseIngredients } from "@caretook/data/schema";
 import { medicationLabel } from "~/lib/medications/medicationEntries";
 import { typeAndStatus } from "~/lib/medications/medications.sync";
-import { rowStrength } from "~/lib/medications/rowStrength";
 
 /** A medication's row as a sheet names it; `row` is missing when it isn't on the device. */
 export function namedMedication(
@@ -15,7 +15,11 @@ export function namedMedication(
     id: row?.id ?? null,
     name: medicationLabel(
       row?.name || removed
-        ? { name: row?.name ?? "", strength: row ? rowStrength(row) : null, deletedAt: row?.deleted_at }
+        ? {
+            name: row?.name ?? "",
+            ingredients: parseIngredients(row?.ingredients),
+            deletedAt: row?.deleted_at,
+          }
         : null,
     ),
     type,

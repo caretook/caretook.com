@@ -28,7 +28,12 @@ import {
   passTitle,
   clockAt,
 } from "./medicationDisplay";
-import { ingredientsText, ingredientSummary, shownIngredients } from "./medicationDisplay";
+import {
+  ingredientsText,
+  ingredientSummary,
+  shortMedicationName,
+  shownIngredients,
+} from "./medicationDisplay";
 import { medicationTitle } from "./medicationIngredients";
 import { REMOVED_PASS } from "./medicationPass";
 import {
@@ -221,6 +226,23 @@ describe("medication wording", () => {
     expect(medicationTitle({ name: "Lisinopril", strength: "10 mg" })).toBe("Lisinopril 10 mg");
     expect(medicationTitle({ name: "Lisinopril", strength: " " })).toBe("Lisinopril");
     expect(medicationTitle({ name: "Lisinopril", strength: null })).toBe("Lisinopril");
+  });
+  it("shortens a name to what the timeline and the dose screens say", () => {
+    const short = (name: string, lines: { name?: string; strength?: string }[], per?: string) =>
+      shortMedicationName({ name, ingredients: { lines, ...(per && { per }) } });
+    expect(short("Lisinopril", [{ strength: "10 mg" }])).toBe("Lisinopril 10 mg");
+    // What a plain one's amount is for stays: 250 mg alone would be another strength.
+    expect(short("Amoxicillin", [{ strength: "250 mg" }], "5 mL")).toBe("Amoxicillin 250 mg/5 mL");
+    expect(
+      short("Hydrocodone-acetaminophen", [
+        { name: "acetaminophen", strength: "325 mg" },
+        { name: "hydrocodone", strength: "5 mg" },
+      ]),
+    ).toBe("Hydrocodone-acetaminophen 5-325 mg");
+    expect(short("Daytime Cold", [{ name: "acetaminophen", strength: "325 mg" }], "15 mL")).toBe(
+      "Daytime Cold",
+    );
+    expect(shortMedicationName({ name: "Iron", ingredients: null })).toBe("Iron");
   });
   it("summarises form, dose and schedule, leaving out what's missing", () => {
     expect(

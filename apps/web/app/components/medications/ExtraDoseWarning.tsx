@@ -5,7 +5,7 @@ import { keepUnits } from "~/lib/core/keepUnits";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
 import type { DuePass } from "@caretook/data/schema";
-import { extraDoseText, medicationTitle } from "@caretook/data/schema";
+import { extraDoseText, shortMedicationName } from "@caretook/data/schema";
 
 /**
  * A double dose called out: a warning badge ("Double dose") and the plain
@@ -49,7 +49,7 @@ export function PassExtraDoseWarnings({
     return text ? (
       <ExtraDoseWarning
         key={slot.medication.id}
-        text={t("dose.doubleOf", { medication: keepUnits(medicationTitle(slot.medication)), text })}
+        text={t("dose.doubleOf", { medication: keepUnits(shortMedicationName(slot.medication)), text })}
         className={className}
       />
     ) : null;

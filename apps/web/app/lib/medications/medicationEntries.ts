@@ -1,5 +1,6 @@
 import type { Words } from "@caretook/data/i18n";
 import type {
+  MedicationIngredients,
   MedicationType,
   TimelineEntryDetails,
   TimelineEntryKind,
@@ -14,6 +15,7 @@ import {
   changeText,
   doseText,
   passMovedText,
+  shortMedicationName,
 } from "@caretook/data/schema";
 import { activeWords } from "../i18n/useWords";
 
@@ -29,7 +31,8 @@ export { changeText, doseText, passMovedText, scheduleText } from "@caretook/dat
 export type EntryMedication = {
   id: string;
   name: string;
-  strength: string | null;
+  /** What is in it: decides whether its strength is said beside the name. */
+  ingredients: MedicationIngredients | null;
   /** Colors a dose's icon (`KindIcon`). */
   type?: MedicationType | null;
   /** ISO 8601, or null. A deleted medication is still named, but its page is gone. */
@@ -46,18 +49,19 @@ export type WithMedication = {
 };
 
 /**
- * "Lisinopril 10 mg", or just the name without a strength; "Removed
- * medication" once it's deleted; "Medication" when it isn't on the device.
+ * "Lisinopril 10 mg", or just the name without a strength or with its
+ * ingredients listed elsewhere (`shortMedicationName`); "Removed medication" once it's deleted; "Medication" when it isn't on the device.
  */
 export const medicationLabel = (
-  medication: { name: string; strength?: string | null; deletedAt?: string | null } | null | undefined,
+  medication:
+    { name: string; ingredients: MedicationIngredients | null; deletedAt?: string | null } | null | undefined,
   words: Words = activeWords(),
 ) =>
   !medication
     ? words.of(medications)("entry.medication")
     : medication.deletedAt
       ? words.of(medications)("card.removed")
-      : [medication.name, medication.strength?.trim()].filter(Boolean).join(" ");
+      : shortMedicationName({ name: medication.name, ingredients: medication.ingredients });
 
 /** The medication a dose's or change's details name, or null for any other entry. */
 export const medicationIdOf = (entry: {
