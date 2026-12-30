@@ -126,9 +126,6 @@ class CaptureHostController: UIViewController {
     func removeScanner(keepingFrame: Bool = false) {
         removeStand()
         if !keepingFrame { dropFrame() }
-        #if DEBUG && !LABEL_CHECK
-        if !keepingFrame { weighed.removeFromSuperview() }
-        #endif
         guard let scanner else { return }
         self.scanner = nil
         scanner.stopScanning()
@@ -139,30 +136,6 @@ class CaptureHostController: UIViewController {
         seeThrough(false)
         UIApplication.shared.isIdleTimerDisabled = false
     }
-
-    #if DEBUG && !LABEL_CHECK
-    private lazy var weighed: UILabel = {
-        let line = UILabel()
-        line.font = .monospacedSystemFont(ofSize: 12, weight: .regular)
-        line.textColor = .white
-        line.backgroundColor = .black
-        line.textAlignment = .center
-        line.numberOfLines = 2
-        return line
-    }()
-
-    /// How bright the scan's camera found it, over the page until the scan ends: to settle `darkBelow` on a phone
-    /// (B-4658), whether the light was chosen or not. In a debug build alone, never in a release; on the screen only,
-    /// kept and logged nowhere. Not in the label check: its picture is the app's, and it is told the reading
-    /// (`TextCapture.tellWeighed`).
-    func showWeighed(_ seen: Float?, darkBelow: Float, on: Bool) {
-        let bright = seen.map { String(format: "%.1f", $0) } ?? "can't say"
-        weighed.text = "brightness \(bright), dark below \(darkBelow)\nlight: \(on ? "on" : "off")"
-        weighed.frame = CGRect(x: 0, y: 0, width: min(view.bounds.width - 16, 320), height: 44)
-        weighed.center = CGPoint(x: view.bounds.midX, y: view.safeAreaInsets.top + 90)
-        view.addSubview(weighed)
-    }
-    #endif
 
     private func seeThrough(_ on: Bool) {
         guard let page = web.webView else { return }

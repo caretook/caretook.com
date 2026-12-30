@@ -81,7 +81,7 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
     /// Rises with each `settle`: the last one asked is the one that waits.
     @MainActor private var settles = 0
     /// Darker than this is dark, in `brightness`: a lit room is about 5 to 8, one lamp 3 to 4. A guess until it is
-    /// tried on a phone (B-4658); a debug build shows what it was compared with (`CaptureHostController.showWeighed`).
+    /// tried on a phone (B-4658); the label check's recorder keeps what it was compared with (`tellWeighed`).
     static let darkBelow: Float = 4
     private static let lightQueue = DispatchQueue(label: "com.caretook.light")
 
@@ -116,11 +116,11 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
             let (mine, scan) = (self.settles, self.turn)
             if !light {
                 self.lightOut()
-                #if DEBUG
+                #if LABEL_CHECK
                 if let scanner = self.scanner {
                     Task { @MainActor in
                         await self.underWay(scanner)
-                        self.showChosen(scanner)
+                        self.tellChosen(scanner)
                     }
                 }
                 #endif
@@ -225,38 +225,34 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
     /// how it was before it was weighed. Not wanted, the page is told it is off.
     @MainActor private func weigh(_ scanner: DataScannerViewController) {
         guard onlyIfDark else {
-            #if DEBUG
-            showChosen(scanner)
+            #if LABEL_CHECK
+            tellChosen(scanner)
             #endif
             return
         }
         onlyIfDark = false
         let seen = Self.ownCamera(of: scanner).flatMap(Self.brightness)
         wantsLight = seen.map { $0 < Self.darkBelow } ?? true
-        #if DEBUG
+        #if LABEL_CHECK
         tellWeighed(seen)
         #endif
         if !wantsLight { notifyListeners("light", data: ["on": false]) }
     }
 
-    #if DEBUG
+    #if LABEL_CHECK
     /// The reading of a scan whose light was chosen, on or off, which it settles nothing for. None with the light on.
-    @MainActor private func showChosen(_ scanner: DataScannerViewController) {
+    @MainActor private func tellChosen(_ scanner: DataScannerViewController) {
         guard lit == nil, host?.scanner === scanner else { return }
         let seen = Self.ownCamera(of: scanner).flatMap(Self.brightness)
         tellWeighed(seen)
     }
 
-    /// How dark it was found, drawn over the page; in the label check told to its recorder instead, by an event of
-    /// its own that no screen of the app hears.
+    /// How dark it was found, told to the label check's recorder by an event of its own that no screen of the app
+    /// hears. No build draws it.
     @MainActor private func tellWeighed(_ seen: Float?) {
-        #if LABEL_CHECK
         var said: [String: Any] = ["darkBelow": Double(Self.darkBelow), "on": wantsLight]
         if let seen, seen.isFinite { said["seen"] = Double(seen) }
         notifyListeners("weighed", data: said)
-        #else
-        host?.showWeighed(seen, darkBelow: Self.darkBelow, on: wantsLight)
-        #endif
     }
     #endif
 
