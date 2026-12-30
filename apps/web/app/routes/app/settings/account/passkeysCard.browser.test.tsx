@@ -1,12 +1,13 @@
 import type { DeviceRoute } from "../../../../../test/device";
 
 import { accountSettings, auth } from "@caretook/data/i18n";
-import { afterEach, describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import * as settingsLayout from "../layout/route";
 import * as signIn from "../sign-in/route";
 import { renderWithDevice } from "../../../../../test/device";
 import { TEST_USER } from "../../../../../test/fixtures";
+import { fixClock } from "../../../../../test/found";
 
 // The Passkeys card: the account's passkeys by name and date added, Add a
 // passkey (the browser's WebAuthn call stubbed with an answer the stubbed
@@ -23,6 +24,7 @@ const ZERO_AAGUID = "00000000-0000-0000-0000-000000000000";
 
 const realCreate = navigator.credentials.create.bind(navigator.credentials);
 afterEach(() => {
+  vi.useRealTimers();
   Object.defineProperty(navigator.credentials, "create", { value: realCreate, configurable: true });
 });
 
@@ -79,6 +81,9 @@ const open = (
     connected: true,
   });
 
+/** Text with its unbreakable spaces plain. */
+const plain = (text: string | null | undefined) => text?.replace(/[\u00a0\u202f]/g, " ");
+
 const card = () => page.getByRole("region", { name: "Passkeys" });
 const shownRows = () => document.querySelectorAll("[data-passkey]");
 
@@ -121,6 +126,38 @@ describe("the Passkeys card", () => {
       .toBeVisible();
   });
 
+  test("two that would read the same say their times, in the row, Remove's name and the dialog; another day's says none (B-4753)", async () => {
+    const at = (day: number, hour: number, minute: number) =>
+      new Date(2026, 4, day, hour, minute).toISOString();
+    await open(
+      authServer([
+        { id: "pk-1", name: null, aaguid: ZERO_AAGUID, createdAt: at(2, 14, 14) },
+        { id: "pk-2", name: null, aaguid: ZERO_AAGUID, createdAt: at(2, 14, 31) },
+        { id: "pk-3", name: null, aaguid: ZERO_AAGUID, createdAt: at(3, 9, 5) },
+        { id: "pk-4", name: null, aaguid: APPLE_AAGUID, createdAt: at(2, 9, 5) },
+      ]),
+    );
+    await expect.poll(() => shownRows().length).toBe(4);
+    const said = [...shownRows()].map((row) => plain(row.querySelector("p + p")?.textContent));
+    expect(said).toEqual([
+      "Added Saturday, May 2, 2:14 PM",
+      "Added Saturday, May 2, 2:31 PM",
+      "Added Sunday, May 3",
+      "Added Saturday, May 2",
+    ]);
+    await userEvent.click(card().getByRole("button", { name: /^Remove Passkey, added .* 2:31\sPM$/ }));
+    await expect
+      .poll(() => plain(document.querySelector("dialog[open]")?.textContent))
+      .toContain("Passkey, added Saturday, May 2, 2:31 PM. It won't sign in to your account any more.");
+  });
+
+  test("one added today says so in small letters", async () => {
+    const now = new Date("2026-05-02T19:00:00.000Z");
+    fixClock(now);
+    await open(authServer([{ id: "pk-1", name: null, aaguid: ZERO_AAGUID, createdAt: now.toISOString() }]));
+    await expect.element(card().getByText("Added today", { exact: true })).toBeVisible();
+  });
+
   test("with none, says so", async () => {
     await open(authServer([]));
     await expect.element(card().getByText("No passkeys yet.")).toBeVisible();
@@ -134,6 +171,10 @@ describe("the Passkeys card", () => {
     await userEvent.click(card().getByRole("button", { name: "Add a passkey" }));
     await expect.poll(() => shownRows().length).toBe(1);
     expect(server.log).toEqual(["options", "verify"]);
+    // Where to use it, by the sign-in page's own button.
+    await expect
+      .poll(() => plain(card().element().textContent))
+      .toContain(`choose “${auth.text.signIn.passkey}” on the sign-in page.`);
   });
 
   test("a cancelled add says so and adds nothing", async () => {

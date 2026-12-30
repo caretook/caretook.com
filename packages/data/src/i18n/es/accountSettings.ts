@@ -104,7 +104,9 @@ export default {
       adding: "Agregando…",
       remove: "Quitar",
       removeLabel: "Quitar {{name}}, agregada: {{date}}",
+      dateTime: "{{date}}, {{time}}",
       removeTitle: "¿Quitar esta llave de acceso?",
+      removeWhich: "{{name}}, agregada: {{date}}.",
       removeMessage: "Ya no podrá iniciar sesión en tu cuenta.",
       removeLast:
         "Es tu única llave de acceso. Sin ella, tu contraseña, si tienes una, vuelve a iniciar sesión.",
@@ -115,7 +117,7 @@ export default {
       removing: "Quitando…",
       removed: "Se quitó la llave de acceso.",
       addedNotice:
-        "Se agregó la llave de acceso. La próxima vez, inicia sesión con ella desde el cuadro del correo.",
+        "Se agregó la llave de acceso. La próxima vez, elige “{{button}}” en la página de inicio de sesión.",
       cancelled: "No se agregó ninguna llave de acceso.",
       already: "Este dispositivo ya tiene una llave de acceso para tu cuenta.",
       unsupported: "Este navegador no puede crear llaves de acceso.",
