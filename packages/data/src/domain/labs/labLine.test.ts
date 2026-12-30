@@ -29,7 +29,9 @@ describe("a typed line of lab results", () => {
 
   it.each(
     [", ", "; ", "\n", " ", ","].flatMap((mark) =>
-      ["and", "&", "then", "also", "plus", "And", "and also"].map((word) => `${mark}${word} `),
+      ["and", "&", "then", "also", "plus", "And", "and also", "next", "but", "as well as"].map(
+        (word) => `${mark}${word} `,
+      ),
     ),
   )("parts two results at %j", (join) => {
     const names = (line: string) => readLabLine(line)?.map(({ name, value }) => [name, value]);
@@ -40,7 +42,7 @@ describe("a typed line of lab results", () => {
     expect(names(`sodium 131${join}zorbium 7`)?.[1]).toEqual(["zorbium", 7]);
   });
 
-  it.each(["and", "then", "also", "plus", "with", "or"])(
+  it.each(["and", "then", "also", "plus", "with", "or", "next", "but", "as well as", "a", "an"])(
     "reads nothing where a name would open with %s",
     (word) => {
       expect(readLabLine(`${word} zorbium 7`)).toBeNull();
@@ -93,6 +95,7 @@ describe("a typed line of lab results", () => {
     ["a date before the name", "11/18 sodium 131"],
     ["whose it is before the name", "my sodium was 131"],
     ["an earlier value told beside it", "a1c 7.1, up from 6.8"],
+    ["an article before the name", "sodium 131, a calcium of 9"],
     ["a vital in it", "sodium 131, weight 150"],
     ["nothing", "  "],
   ])("reads nothing of a line with %s", (_, line) => {
