@@ -11,8 +11,9 @@
 # once (scripts/ci/test-job.mjs), and a failed browser check likewise
 # (scripts/ci/browser-job.mjs); a quarantine step runs the quarantined tests and
 # can't fail the run. The unit and component test steps are timed (--time-gate):
-# each shows its seconds and verdict in its job summary, and an armed breach fails
-# it. A commit carrying .ci-narrowed.json runs only its files' jobs.
+# each shows its seconds and verdict in its job summary; a breach only warns. What
+# refuses growth is the verdict's ceiling on each tier's booked seconds (ceilings.json). A commit carrying
+# .ci-narrowed.json runs only its files' jobs.
 #
 # Secrets: none. The test env is fictional and generated per job
 # (scripts/ci/env.mjs). The repo is public, so run logs are public.
@@ -54,6 +55,7 @@ jobs:
       components2: ${{ steps.tier.outputs.components2 }}
       unit2: ${{ steps.tier.outputs.unit2 }}
       integration2: ${{ steps.tier.outputs.integration2 }}
+      skip_tooling: ${{ steps.tooling.outputs.skip_tooling }}
       pg_password: ${{ steps.password.outputs.pg_password }}
       chromium_image: ${{ steps.chromium-image.outputs.image }}
     steps:
@@ -71,6 +73,13 @@ jobs:
         env:
           CI_REF: ${{ github.ref_name }}
         run: node scripts/ci/tiers.mjs "$CI_REF" | tee -a "$GITHUB_OUTPUT"
+      # The slow tests of our own tooling run only when the diff can change their result.
+      - id: tooling
+        name: Find the tooling tests to leave out
+        env:
+          CI_REF: ${{ github.ref_name }}
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/ci/tooling-diff.mjs "$CI_REF" | tee -a "$GITHUB_OUTPUT"
       # The throwaway Postgres's password, generated per run and fictional. Real
       # password auth: the integration tests assert that Postgres refuses a login.
       - id: password
@@ -160,6 +169,8 @@ jobs:
       - plan
     if: ${{ needs.plan.outputs.unit == 'true' }}
     runs-on: ubuntu-latest
+    env:
+      CARETOOK_CI_SKIP_TOOLING: ${{ needs.plan.outputs.skip_tooling }}
     timeout-minutes: 15
     outputs:
       failures: ${{ steps.report.outputs.failures }}
@@ -217,6 +228,8 @@ jobs:
       - plan
     if: ${{ needs.plan.outputs.unit2 == 'true' }}
     runs-on: ubuntu-latest
+    env:
+      CARETOOK_CI_SKIP_TOOLING: ${{ needs.plan.outputs.skip_tooling }}
     timeout-minutes: 15
     outputs:
       failures: ${{ steps.report.outputs.failures }}

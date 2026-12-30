@@ -15,6 +15,8 @@ import {
   readCeiling,
   summarizeJob,
   summarizeVitest,
+  tierTime,
+  unitTierTime,
 } from "./verdict.mjs";
 
 // Risa's CI folder: its package exports tier-data.mjs, and its reader and fixtures sit beside it.
@@ -766,7 +768,7 @@ describe("the component tier's ceiling", () => {
       ["r/components-1.json"],
       "/w",
       (p) => (p === "r/components-1.json" ? report(files) : null),
-      durations,
+      (reports) => tierTime(reports, "/w", durations),
     );
   const passed = (/** @type {object} */ summary) => ({
     result: "success",
@@ -1032,6 +1034,107 @@ describe("a shard's pace", () => {
         { a: 10, b: 10 },
       ),
     ).toBe(1.2);
+  });
+});
+
+describe("the unit tier's ceiling", () => {
+  // Fictional files. The slow tooling test is one tooling-diff.mjs names.
+  const SLOW = "project/check-body.test.mjs";
+  const durations = {
+    "data:unit": { "src/a.test.ts": 60 },
+    "web:unit": { "app/b.test.ts": 30 },
+    "project:tooling": { [SLOW]: 50 },
+  };
+  /** A unit shard's job, from [path from the root, seconds] files and what the run left out. */
+  const shard = (/** @type {[string, number][]} */ files, /** @type {string[]} */ skipped = []) => ({
+    result: "success",
+    outputs: {
+      failures: JSON.stringify(
+        summarizeJob(
+          ["r/unit-1.json"],
+          "/w",
+          (p) =>
+            p === "r/unit-1.json"
+              ? {
+                  testResults: files.map(([file, seconds]) => ({
+                    name: `/w/${file}`,
+                    status: "passed",
+                    startTime: 1000,
+                    endTime: 1000 + seconds * 1000,
+                    assertionResults: [{ fullName: "t", status: "passed" }],
+                  })),
+                }
+              : null,
+          (reports) => unitTierTime(reports, "/w", durations, skipped),
+        ),
+      ),
+    },
+  });
+  const run = (/** @type {object} */ first, /** @type {object} */ second, unitCeiling = 145) => {
+    /** @type {string[]} */ const texts = [];
+    const needs = { ...unitNeeds(first), "unit-2": second };
+    const summary = (/** @type {string} */ t) => texts.push(t);
+    return {
+      v: buildVerdict({ ...base, tier: "unit", needs, unitCeiling, summary }),
+      text: texts.join("\n"),
+    };
+  };
+  const A = "packages/data/src/a.test.ts";
+  const B = "apps/web/app/b.test.ts";
+  const TOOL = `scripts/${SLOW}`;
+
+  it("books table seconds, whatever the runner's speed, and refuses nothing under it", () => {
+    for (const pace of [0.7, 1, 1.9]) {
+      const { v, text } = run(
+        shard([
+          [A, 60 * pace],
+          [TOOL, 50 * pace],
+        ]),
+        shard([[B, 30 * pace]]),
+      );
+      expect(v.kind).toBe("green");
+      expect(text).toContain("Unit tests: 140 s booked");
+    }
+  });
+
+  it("is a time verdict once a new file takes it over, naming the file", () => {
+    const { v, text } = run(
+      shard([[A, 60]]),
+      shard([
+        [B, 30],
+        [TOOL, 50],
+        ["apps/web/app/new.test.ts", 9],
+      ]),
+    );
+    expect(v.kind).toBe("time");
+    expect(v.time).toEqual({
+      jobs: ["unit"],
+      breaches: [
+        { job: "unit", measure: "ceiling 145 s, booked", seconds: 149, verdict: "fail", armed: true },
+      ],
+    });
+    expect(text).toContain("apps/web/app/new.test.ts");
+  });
+
+  it("counts a tooling test the run left out once, so its absence makes no room", () => {
+    const { v, text } = run(
+      shard([[A, 60]], [SLOW]),
+      shard(
+        [
+          [B, 30],
+          ["apps/web/app/new.test.ts", 9],
+        ],
+        [SLOW],
+      ),
+    );
+    expect(text).toContain("149 s booked");
+    expect(v.kind).toBe("time");
+  });
+
+  it("judges nothing with a shard failed or no ceiling", () => {
+    const over = shard([["apps/web/app/new.test.ts", 999]]);
+    expect(run(over, { result: "failure" }).v.time.breaches).toEqual([]);
+    expect(run(over, shard([]), /** @type {any} */ (null)).v.time.breaches).toEqual([]);
   });
 });
 

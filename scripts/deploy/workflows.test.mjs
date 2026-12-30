@@ -469,6 +469,16 @@ describe("the deploy workflows", () => {
       expect(jobs[name].steps.some((s) => s["continue-on-error"])).toBe(false);
   });
 
+  it("hands both unit shards the plan's list of tooling tests to leave out", () => {
+    const { jobs } = parseYaml(read(".github/workflows/ci.yml"));
+    expect(jobs.plan.outputs.skip_tooling).toBe("${{ steps.tooling.outputs.skip_tooling }}");
+    expect(jobs.plan.steps.find((s) => s.id === "tooling").run).toContain("scripts/ci/tooling-diff.mjs");
+    for (const name of ["unit-1", "unit-2"])
+      expect(jobs[name].env).toEqual({
+        CARETOOK_CI_SKIP_TOOLING: "${{ needs.plan.outputs.skip_tooling }}",
+      });
+  });
+
   it("builds both targets in CI's build job, with no debug handle in either client", () => {
     const { build } = parseYaml(read(".github/workflows/ci.yml")).jobs;
     const run = (id) => build.steps.find((s) => s.id === id).run;
