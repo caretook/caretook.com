@@ -27,6 +27,7 @@
     { "group": "scan-sweep", "pattern": "*.sweep.test.ts", "tier": "unit" },
     { "group": "unit", "pattern": "*", "tier": "unit" }
   ],
+  "staticTier": "static",
   "narrowedTiers": ["unit", "integration", "components"],
   "browserCheck": "scripts/browser-checks/*.spec.mjs",
   "narrowedFile": ".ci-narrowed.json",

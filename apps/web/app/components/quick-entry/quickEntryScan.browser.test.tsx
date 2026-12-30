@@ -12,6 +12,7 @@ import { dropDisplaysAside } from "~/lib/scan/displayQueue";
 import { heldScan } from "~/lib/scan/scanHandover";
 import { dropWaitingScans } from "~/lib/scan/waitingScans";
 import { FORM, field, LIST, MEDICATION_ROUTES, world } from "~/routes/app/groups/medications/medicationWorld";
+import { encoded } from "../../../test/encoded";
 import { renderWithDevice } from "../../../test/device";
 import { TEST_GROUP, TEST_USER } from "../../../test/fixtures";
 import { found, waitUntil } from "../../../test/found";
@@ -23,12 +24,7 @@ import { fieldsRead, scanCue, turnLabel } from "../../../test/turnLabel";
 
 vi.mock("@capacitor/core", () => import("../../../test/standInCapture"));
 vi.mock("@capacitor/app", () => import("../../../test/standInCapture"));
-vi.mock("capacitor-secure-storage-plugin", () => ({
-  SecureStoragePlugin: {
-    get: () => Promise.reject(new Error("Item with given key does not exist")),
-    keys: () => Promise.resolve({ value: [] }),
-  },
-}));
+vi.mock("capacitor-secure-storage-plugin", () => import("../../../test/emptyKeychain"));
 // The phone's SQLite: the browser's, which has the same class.
 vi.mock("@powersync/capacitor", async () => ({
   PowerSyncDatabase: (await import("@powersync/web")).PowerSyncDatabase,
@@ -133,19 +129,18 @@ const scanLabel = async (label: Parameters<typeof turnLabel>[1] = LABEL, fields 
   );
 };
 /** A picture file: what it says is `capture.still`. */
-const photo = async () => {
+const photo = () => {
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = 40;
   canvas.getContext("2d")!.fillRect(0, 0, 40, 40);
-  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
-  return new File([blob!], "photo.png", { type: "image/png" });
+  return new File([encoded(canvas)], "photo.png", { type: "image/png" });
 };
 /** A photo of these lines, picked on the scan's screen. */
 const scanPhoto = async (lines: readonly { text: string }[]) => {
   await userEvent.click(scanButton());
   capture.still = { lines: [...lines], barcodes: [], pages: 1, pagesRead: 1 };
   const files = new DataTransfer();
-  files.items.add(await photo());
+  files.items.add(photo());
   const input = await found(() => document.querySelector<HTMLInputElement>("[data-scan-photo]"));
   input.files = files.files;
   input.dispatchEvent(new Event("change", { bubbles: true }));
@@ -725,7 +720,7 @@ describe("Jot's lines", () => {
     // One icon where the phone scans: the scan's own screen is where a file is picked.
     expect(document.querySelector("[data-quick-file]")).toBeNull();
     const files = new DataTransfer();
-    files.items.add(await photo());
+    files.items.add(photo());
     (await found(() => box().query())).dispatchEvent(
       new ClipboardEvent("paste", { clipboardData: files, bubbles: true, cancelable: true }),
     );
@@ -898,7 +893,7 @@ describe("one scan after another", () => {
     };
     const pick = async (from = "[data-scan-photo]") => {
       const files = new DataTransfer();
-      files.items.add(await photo());
+      files.items.add(photo());
       const input = await found(() => document.querySelector<HTMLInputElement>(from));
       input.files = files.files;
       input.dispatchEvent(new Event("change", { bubbles: true }));

@@ -60,6 +60,12 @@ const save = async () => {
   await expect.poll(() => document.querySelector('[role="dialog"]')).toBeNull();
 };
 
+/** The last save's Undo: an earlier toast still fading out has one too, until it's gone. */
+const undo = async () => {
+  await expect.poll(() => document.querySelectorAll("[data-toast][data-exiting]").length).toBe(0);
+  await userEvent.click(page.getByRole("button", { name: "Undo" }));
+};
+
 const assigneeOf = async (device: Device) =>
   (
     await device.query<{ assignee_id: string | null; assignee_name: string | null }>(
@@ -148,7 +154,7 @@ describe("the assignee changed in the sheet", () => {
         )
       ).map((r) => r.name);
     expect(await held()).toEqual(["Dee"]);
-    await userEvent.click(page.getByRole("button", { name: "Undo" }));
+    await undo();
     await expect.poll(held).toEqual(["Bob Kowalski"]);
     await expect
       .poll(() => device.query("SELECT id FROM provider WHERE deleted_at IS NULL"))
@@ -187,7 +193,7 @@ describe("the assignee changed in the sheet", () => {
     await reopen();
     await retitle();
     await save();
-    await userEvent.click(page.getByRole("button", { name: "Undo" }));
+    await undo();
     await expect
       .poll(() => state(device))
       .toEqual({ title: "Call the pharmacy", contact_id: null, people: ["Bob Kowalski"] });
@@ -199,7 +205,7 @@ describe("the assignee changed in the sheet", () => {
     await reopen();
     await retitle();
     await save();
-    await userEvent.click(page.getByRole("button", { name: "Undo" }));
+    await undo();
     await expect
       .poll(() => state(device))
       .toEqual({ title: "Call the pharmacy", contact_id: BOB.id, people: ["Bob Kowalski"] });
@@ -218,7 +224,7 @@ describe("the assignee changed in the sheet", () => {
     await clear();
     await save();
     expect(await assigneeOf(device)).toEqual({ assignee_id: null, assignee_name: null });
-    await userEvent.click(page.getByRole("button", { name: "Undo" }));
+    await undo();
     await expect.poll(() => assigneeOf(device)).toEqual({ assignee_id: SAM.id, assignee_name: null });
     await expect.poll(() => device.query("SELECT id FROM provider WHERE deleted_at IS NULL")).toEqual([]);
   });

@@ -123,7 +123,8 @@ const prepareHere = async () => {
 /** Whether the entry page's ⋯ offers Prepare; the menu is closed again. */
 const offersPrepare = async () => {
   await userEvent.click(PAGE_MENU());
-  await expect.element(page.getByRole("menu")).toBeInTheDocument();
+  // The menu shows before its items do.
+  await expect.element(page.getByRole("menuitem").first()).toBeInTheDocument();
   const offered = menuItem("Prepare for this visit").query() !== null;
   await userEvent.keyboard("{Escape}");
   await expect.element(page.getByRole("menu")).not.toBeInTheDocument();

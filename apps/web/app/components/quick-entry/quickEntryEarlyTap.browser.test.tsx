@@ -2,6 +2,7 @@ import type { UsageEvent } from "@caretook/data/domain";
 
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
+import { secondsBucket } from "@caretook/data/domain";
 import { jot } from "@caretook/data/i18n";
 import { anyUnsaved } from "~/lib/app-shell/unsaved";
 import { forgetAdded } from "~/lib/auth/onForget";
@@ -56,10 +57,11 @@ const cardKinds = () =>
     (c) => c.dataset.quickCard,
   );
 
-const abandons = () =>
+const tracked = (name: UsageEvent["name"]) =>
   (JSON.parse(localStorage.getItem(usageQueueKey(TEST_USER.id)) ?? "[]") as UsageEvent[]).filter(
-    (event) => event.name === "jot.abandoned",
-  ).length;
+    (event) => event.name === name,
+  );
+const abandons = () => tracked("jot.abandoned").length;
 
 const openPage = async () => {
   const device = await renderWithDevice({
@@ -247,6 +249,29 @@ test("a line closed before its box is here is abandoned once, also when the box 
   await expect.poll(boxIsHere).toBe(true);
   await expect.element(field()).toHaveValue("bp 120/80");
   await userEvent.keyboard("{Escape}");
+  await expect.element(sheet()).not.toBeInTheDocument();
+  expect(abandons()).toBe(1);
+});
+
+test("a line kept over a close, then saved as it is, took from its first typing to the save", async () => {
+  const typedAt = new Date("2026-01-05T15:00:00Z").getTime();
+  const clock = vi.spyOn(Date, "now").mockReturnValue(typedAt);
+  await openPage();
+  await tapJot();
+  await userEvent.type(field(), "bp 120/80");
+  await userEvent.keyboard("{Escape}");
+  await expect.element(sheet()).not.toBeInTheDocument();
+  await expect.poll(abandons).toBe(1);
+
+  asks[0]!.come();
+  await tapJot();
+  await expect.poll(cardKinds).toEqual(["vital"]);
+  clock.mockReturnValue(typedAt + 10 * 60_000);
+  await userEvent.keyboard("{Enter}");
+  await expect
+    .poll(() => tracked("jot.saved").map(({ fields }) => fields))
+    .toEqual([expect.objectContaining({ seconds: secondsBucket(10 * 60_000) })]);
+  // Saved, it isn't left again.
   await expect.element(sheet()).not.toBeInTheDocument();
   expect(abandons()).toBe(1);
 });

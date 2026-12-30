@@ -20,6 +20,7 @@ import {
   TEST_TIME_ZONE,
 } from "../../../../../test/fixtures";
 import {
+  ACETAMINOPHEN,
   CHANGES_SQL,
   CLOCK,
   daysAgo,
@@ -647,6 +648,48 @@ describe("ingredients", () => {
     await userEvent.fill(await line("ingredientStrength", 0), "5-325 mg");
     await userEvent.click(await found(() => field("dose")));
     await expect.poll(lines).toEqual(each);
+  });
+
+  test("what another current medicine shares with it stands as text under the strength, then under the lines; never itself", async () => {
+    const note = () =>
+      [...(FORM()?.querySelectorAll<HTMLElement>("[data-also-in-medication]") ?? [])].map(
+        (li) => li.dataset.alsoInMedication,
+      );
+    await open(LIST);
+    await openAddSheet();
+    await userEvent.fill(await found(() => field("name")), "Tylenol");
+    await expect.poll(note).toEqual([ACETAMINOPHEN.id]);
+    expect(FORM()?.querySelector("[data-also-in] a")).toBeNull();
+    expect(FORM()?.querySelector("[data-also-in]")?.textContent).toMatch(/: Acetaminophen$/);
+    await userEvent.fill(await found(() => field("name")), "Nighttime Cold");
+    await expect.poll(() => FORM()?.querySelector("[data-also-in]")).toBeNull();
+    await userEvent.click(await addButton());
+    await userEvent.fill(await line("ingredientName", 0), "lisinopril");
+    await expect.poll(note).toEqual([LISINOPRIL.id]);
+  });
+
+  test("a picked combination fills its lines; a name with a hyphen the lists don't have yet fills none", async () => {
+    await open(LIST, {
+      fixtures: [world(), fx.medication({ name: "Povidone-iodine", status: "completed" })],
+    });
+    await openAddSheet();
+    await userEvent.fill(await found(() => field("name")), "povid");
+    await userEvent.click(await found(() => suggestion("Povidone-iodine")));
+    await expect.poll(() => field("name")?.value).toBe("Povidone-iodine");
+    expect(lines()).toEqual([]);
+    await userEvent.fill(await found(() => field("name")), "hydrocodone");
+    await userEvent.click(await found(() => suggestion("Hydrocodone-acetaminophen (Norco, Vicodin)")));
+    await expect.poll(lines).toEqual([
+      ["Hydrocodone", ""],
+      ["Acetaminophen", ""],
+    ]);
+  });
+
+  test("editing, a medicine is no match for itself", async () => {
+    const device = await open(`${LIST}/${LISINOPRIL.id}/edit`);
+    await waitUntil(() => field("name")?.value === "Lisinopril", "the edit sheet");
+    await device.settle();
+    expect(FORM()?.querySelector("[data-also-in]")).toBeNull();
   });
 
   test("an ingredient's name suggests single substances as you type; a pick fills that line alone, and any name may be typed", async () => {

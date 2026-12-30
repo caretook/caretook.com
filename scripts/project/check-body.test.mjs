@@ -144,6 +144,7 @@ beforeAll(() => {
   writeFileSync(join(root, "scripts/project/check-areas.mjs"), "");
   for (const f of [
     "check-body.sh",
+    "bundle-path.sh",
     "check-failed.mjs",
     "check-companions.mjs",
     "catalog-reach.mjs",
@@ -896,9 +897,14 @@ describe("check-body.sh runs the build budget when the diff can change the bundl
     },
   );
   // The other path kinds: one slice run each, as the modes share the rule.
-  it.each(["packages/data/src/schema.ts", "package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml"])(
-    "a slice check whose diff touches %s runs it",
-    (path) => runsBudget(body(["slice", "base"], "", { STUB_DIFF: `docs/x.md,${path}` })),
+  it.each([
+    "packages/data/src/schema.ts",
+    "package.json",
+    "pnpm-lock.yaml",
+    "pnpm-workspace.yaml",
+    "scripts/build/chunks.mjs",
+  ])("a slice check whose diff touches %s runs it", (path) =>
+    runsBudget(body(["slice", "base"], "", { STUB_DIFF: `docs/x.md,${path}` })),
   );
 
   it("a Markdown, scripts or tooling diff skips it and says so", () => {

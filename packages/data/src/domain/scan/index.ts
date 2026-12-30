@@ -23,6 +23,7 @@ export {
   drugNames,
   genericOfDrug,
   isOtherForm,
+  JOINED,
   matchDrug,
   medicineKey,
   nearDrug,
@@ -46,7 +47,13 @@ export {
 export { guessMedicationType, type TypeEvidence } from "./guessMedicationType";
 export { type ListedField } from "./medicationListRules";
 export { medicationListTarget, weighList } from "./medicationListTarget";
-export { medicationTarget, type ScannedField, type ScannedMedication, weighLabel } from "./medicationTarget";
+export {
+  medicationTarget,
+  PANEL_TYPES,
+  type ScannedField,
+  type ScannedMedication,
+  weighLabel,
+} from "./medicationTarget";
 export { type PageRow, pageRows } from "./pageRows";
 export { dosesOf, momentsTyped, type PaperField, type PaperLists, saysStop } from "./paperMedicines";
 export {
@@ -101,6 +108,7 @@ export type { Reading, ScanField, ScanListTarget, ScanRow, ScanTarget } from "./
 export {
   NOT_TURNED,
   type TurnLook,
+  type TurnHandover,
   type TurnReading,
   turnAgain,
   turnReading,
@@ -127,6 +135,7 @@ export {
 export { joinStrips, type ScanStrip } from "./joinStrips";
 export { fitsContact, isContactOf, isOneContact, type LabelContact } from "./labelContacts";
 export { type DateWay, daysOf, labDaySaid, type LabKey, readLabReport } from "./labRules";
+export { type AskedSpecimen, askedSpecimen, specimensApart } from "./specimenAsked";
 export { labTarget, type ScannedLabValue, weighLabs } from "./labTarget";
 export { columnAt, columnsOf, type Heads, type PageColumn } from "./pageColumns";
 export {

@@ -33,14 +33,12 @@
 // slow run is a new device (a new context: its own PowerSync database and shared worker).
 import { readFileSync } from "node:fs";
 import {
-  BASE,
   DEV_FAMILY,
   PASSWORD,
   continueToPassword,
   expect,
   passwordSubmit,
   psql,
-  randomIp,
   signIn,
   test,
   waitFor,
@@ -307,26 +305,12 @@ for (const deepLink of [null, "timeline", "settings/members"]) {
 
 const IPHONE = { userAgent: IPHONE_UA, isMobile: true, hasTouch: true };
 
-/**
- * Without a shared worker, the sync stream would carry the fixture's x-forwarded-for,
- * which PowerSync's CORS preflight refuses. So only the app's origin gets it: the
- * server refuses a rate-limited call with no client IP.
- */
-async function syncsInPage(context) {
-  await context.setExtraHTTPHeaders({});
-  const ip = randomIp();
-  await context.route(`${BASE}/**`, (route) =>
-    route.continue({ headers: { ...route.request().headers(), "x-forwarded-for": ip } }),
-  );
-}
-
 test("a first launch already signed in", async ({ device }) => {
   const safari = await device("safari");
   await signIn(safari.page, "caretaker@example.com");
 
   const app = await device("home-screen", IPHONE);
   const { context, page, errors } = app;
-  await syncsInPage(context);
   await context.addCookies(await safari.context.cookies());
   expect((await context.storageState()).origins, "no localStorage").toEqual([]);
   expect(context.serviceWorkers(), "no service worker").toEqual([]);
@@ -451,7 +435,6 @@ test("the page in front takes the sync over from a sleeping one", async ({ devic
   await signIn(laptop.page, "member@example.com");
   const phone = await device("phone", IPHONE);
   const { context, page: first } = phone;
-  await syncsInPage(context);
   await signIn(first, "member@example.com");
   await waitFor(first, isSynced, { timeout: 30_000 });
   const front = await context.newPage();
@@ -537,8 +520,7 @@ test("a stream that went silent while the app was away is replaced on coming bac
   const laptop = await device("laptop");
   await signIn(laptop.page, "member@example.com");
   const phone = await device("phone", { ...IPHONE, offlineable: true });
-  const { context, page, proxy } = phone;
-  await syncsInPage(context);
+  const { page, proxy } = phone;
   await signIn(page, "member@example.com");
   await waitFor(page, isSynced, { timeout: 30_000 });
   await page.evaluate(() => (window.__sameLoad = true));
@@ -591,8 +573,7 @@ test("a page in the background leaves the notes free, and catches up once shown"
   const laptop = await device("laptop");
   await signIn(laptop.page, "member@example.com");
   const phone = await device("phone", IPHONE);
-  const { context, page } = phone;
-  await syncsInPage(context);
+  const { page } = phone;
   await signIn(page, "member@example.com");
   await waitFor(page, isSynced, { timeout: 30_000 });
   expect(await page.evaluate(holdsStream), "the page has the sync").toBe(true);
@@ -642,7 +623,6 @@ test("a page that finds the notes locked by another says so, and opens once they
   device,
 }) => {
   const { context, page: first } = await device("phone", IPHONE);
-  await syncsInPage(context);
   await signIn(first, "member@example.com");
   await waitFor(first, isSynced, { timeout: 30_000 });
   // A transaction that stays open until the test ends it, as in a page put to sleep there.

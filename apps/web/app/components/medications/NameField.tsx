@@ -2,7 +2,7 @@ import type { ScannedMedication } from "@caretook/data/domain";
 import type { MedicationType } from "@caretook/data/schema";
 import type { MedicationNameRow } from "~/lib/medications/medications.sync";
 
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { medications, scan } from "@caretook/data/i18n";
 import { MEDICATION_LIMITS } from "@caretook/data/schema";
 import { NamePicks } from "~/components/scan";
@@ -33,6 +33,7 @@ export function NameField({
   error,
   ingredientNames,
   onPick,
+  onName,
 }: {
   defaultValue: string;
   names: readonly MedicationNameRow[];
@@ -45,10 +46,13 @@ export function NameField({
   ingredientNames?: readonly string[];
   /** Hears of a suggestion picked, not of typing. */
   onPick?: (label: string) => void;
+  /** Hears the name as it stands: at first, typed, picked or filled by a scan. */
+  onName?: (name: string) => void;
 }) {
   const t = useText(medications);
   const said = useText(scan);
   const [name, setName] = useState(defaultValue);
+  useEffect(() => onName?.(name), [onName, name]);
   const { suggestedFor } = useDrugNames();
   const suggest = useCallback(
     (typed: string) => medicationNameSuggestions(typed, names, { ...suggestedFor(type), type }),

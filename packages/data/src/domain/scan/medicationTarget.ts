@@ -20,6 +20,7 @@ import { guessMedicationType } from "./guessMedicationType";
 import { findPharmacy, findPrescriber, fitsContact } from "./labelContacts";
 import { labelRules } from "./medicationRules";
 import { FILL_FIRST } from "./scanText";
+import { stillReading } from "./turn";
 
 export type ScannedField = LabelField | "type";
 
@@ -31,6 +32,8 @@ export type ScannedMedication = {
   strength: string | null;
   /** A box's ingredients from its facts panel, a line each: they are saved in place of `strength`, which says them as one. */
   ingredients?: MedicationIngredients;
+  /** The kind of facts panel those stand in, as its rows say: `type` is a guess from words that may be out of view. */
+  panel?: TurnPart["kind"];
   form: MedicationForm | null;
   directions: string | null;
   /** What it is taken for: only a list says it. */
@@ -74,7 +77,8 @@ const FACTS_PANEL = /\b(drug|supplement)\s+facts\b/i;
 /** What only a package prints: its facts box. A supplement's, with a row for each ingredient, reads as a list else. */
 const PACKAGE =
   /\b(?:drug|supplement)\s+facts\b|\bactive\s+ingredients?\b|\bserving\s+size\b|\bamount\s+per\s+serving\b/i;
-const PANEL_TYPES = { drug: "otc", supplement: "supplement" } as const;
+/** What each panel's product is. */
+export const PANEL_TYPES = { drug: "otc", supplement: "supplement" } as const;
 /** The panel whose heading is in view. */
 const panelOf = (lines: ScanText["lines"]) =>
   lines.flatMap((line) => FACTS_PANEL.exec(line.text)?.[1] ?? [])[0]?.toLowerCase() as
@@ -283,7 +287,7 @@ export function medicationTarget({
     if (!near.has(key)) near.set(key, nearListed(word, nearName, panel && PANEL_TYPES[panel]));
     return near.get(key)!;
   };
-  return {
+  const target: ScanTarget<ScannedField, ScannedMedication> = {
     fields: turn
       ? fields.map((field) => (field.key === "directions" ? { ...field, quiet: true as const } : field))
       : fields,
@@ -387,11 +391,14 @@ export function medicationTarget({
       };
     },
     toDraft({ values, found, doubt }, text, turned) {
-      const { name, nameRead, directions } = values;
+      // Of a box with no name of its own nothing is handed over as one, misread or not.
+      const { name, nameRead, directions } = turned?.nameless
+        ? { ...values, name: undefined, nameRead: undefined }
+        : values;
       const { nameRead: readFrom, ...rows } = text ? rowsOf(text, values) : {};
       const from: Partial<Record<ScannedField, readonly string[]>> = {
         ...rows,
-        ...(!name && readFrom && { name: readFrom }),
+        ...(!name && !turned?.nameless && readFrom && { name: readFrom }),
         ...turned?.from,
       };
       const others = Object.fromEntries(
@@ -405,7 +412,9 @@ export function medicationTarget({
       // Not from what a model found: a part left out ("for 5 days") would change it.
       const proposed =
         directions && !found?.includes("directions") ? proposedSchedule(directions, passes, now()) : null;
-      const doubts = (doubt ?? []).filter((key) => values[key] !== undefined);
+      const doubts = (doubt ?? []).filter(
+        (key) => values[key] !== undefined && !(key === "name" && turned?.nameless),
+      );
       const typeSaid =
         !!values.type &&
         !!text &&
@@ -415,6 +424,7 @@ export function medicationTarget({
         nameRead: !name && nameRead ? { text: nameRead, nearest: nearestNames(nameRead) } : null,
         strength: values.strength ?? null,
         ...(turned?.ingredients && { ingredients: turned.ingredients }),
+        ...(turned?.panel && { panel: turned.panel }),
         form: (values.form as MedicationForm | undefined) ?? null,
         directions: directions ?? null,
         quantity: values.quantity ?? null,
@@ -434,5 +444,45 @@ export function medicationTarget({
         ...(text && maybeLabel(values, text) && { maybe: true as const }),
       };
     },
+  };
+  const spec = target.turn;
+  return spec ? { ...target, ...readsPanels(target, spec) } : target;
+}
+
+/**
+ * How a photo is read: a facts panel in it says what is in the box by a live scan's own rules (`stillReading`), over
+ * what the label's rules read there. Any other text is read as it was.
+ */
+function readsPanels(
+  target: ScanTarget<ScannedField, ScannedMedication>,
+  spec: NonNullable<ScanTarget<ScannedField>["turn"]>,
+): Pick<ScanTarget<ScannedField, ScannedMedication>, "read" | "toDraft"> {
+  // No prescriber or pharmacy, its heading in view or not: a box may name its distributor's.
+  const boxes = { ...spec, links: [] };
+  const panelIn = (text: ScanText, read: Reading<ScannedField>) =>
+    text.seen ? stillReading(boxes, spec.look(text, read)) : null;
+  return {
+    read(text) {
+      const read = target.read(text);
+      const said = panelIn(text, read)?.reading;
+      if (!said) return read;
+      const { directions, type } = read.values;
+      const values = { ...said.values, ...(directions && { directions }), ...(type && { type }) };
+      // The panel says the name and strength: what the label's rules doubted of theirs is of no use.
+      const others = (keys: readonly ScannedField[] = []) =>
+        keys.filter((key) => !spec.vital.includes(key) && values[key] !== undefined);
+      return {
+        values,
+        unsure: read.unsure.filter((key) => !spec.vital.includes(key) && !spec.links.includes(key)),
+        doubt: [...spec.vital.filter((key) => values[key] !== undefined), ...others(read.doubt)],
+        cut: others(read.cut),
+        guessed: others(read.guessed),
+        asks: others(read.asks),
+        edge: others(read.edge),
+        absent: [...new Set([...(read.absent ?? []), ...(said.absent ?? [])])],
+      };
+    },
+    toDraft: (reading, text, turned) =>
+      target.toDraft(reading, text, turned ?? (text && panelIn(text, target.read(text))) ?? undefined),
   };
 }

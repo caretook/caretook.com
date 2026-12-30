@@ -36,6 +36,7 @@ export function IngredientFields({
   untouched,
   medicationName,
   type: chosen,
+  note,
 }: {
   draft: IngredientDraft;
   onChange: (change: (draft: IngredientDraft) => IngredientDraft) => void;
@@ -49,6 +50,8 @@ export function IngredientFields({
   medicationName: () => string;
   /** The type chosen in the form, null for none. */
   type: MedicationType | null;
+  /** What stands under the lines, or under the Strength box: the other medicines that hold some of it. */
+  note?: ReactNode;
 }) {
   const t = useText(medications);
   const boxRef = useRef<HTMLDivElement>(null);
@@ -128,6 +131,7 @@ export function IngredientFields({
     return (
       <div ref={boxRef} data-ingredients="none">
         {box}
+        {note}
         {hadLines && <input type="hidden" name={FIELD.ingredientsPer} value="" />}
         {add}
       </div>
@@ -185,6 +189,7 @@ export function IngredientFields({
           );
         })}
       </ul>
+      {note}
       {add}
       {untouched && <input type="hidden" name={FIELD.ingredientsUntouched} value="1" />}
       <Field label={t("ingredients.per")} kind="input">

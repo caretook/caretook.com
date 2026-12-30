@@ -1,6 +1,6 @@
 // Caretook's copy of the parts of the core's status-trim.mjs that Caretook uses:
 // a plan's _Status_ size and the size past which `pnpm docs:budget` warns (the
-// doc budget, doc-budget.mjs), and the next slice number (fixes-plans.test.mjs).
+// doc budget, doc-budget.mjs), and the next slice or part number (fixes-plans.test.mjs).
 // A small pure module used on both sides is copied, not shared; the trim itself
 // stays the core's (`risa status-trim`).
 
@@ -15,7 +15,8 @@ export function statusBytes(/** @type {string} */ text) {
   return m ? Buffer.byteLength(/** @type {string} */ (m[1])) : 0;
 }
 
-const SLICE_HEADING = /^#{2,4}\s+Slice\s+(\d+)\b/i;
+/** A slice's heading, or a builder's part's. */
+const SLICE_HEADING = /^#{2,4}\s+(?:Slice|Part)\s+(\d+)\b/i;
 
 /** "| a | b |" → ["a", "b"]. */
 const cells = (/** @type {string} */ line) =>
@@ -25,7 +26,7 @@ const cells = (/** @type {string} */ line) =>
     .split("|")
     .map((c) => c.trim());
 
-/** Every slice number the text names: slice headings and rows of slice tables. */
+/** Every slice or part number the text names: their headings and the rows of their tables. */
 function sliceNumbers(/** @type {string} */ text) {
   const out = [];
   let inTable = false;
@@ -37,13 +38,13 @@ function sliceNumbers(/** @type {string} */ text) {
       continue;
     }
     const c = cells(line);
-    if (!inTable) inTable = /^slice$/i.test(c[0] ?? "");
+    if (!inTable) inTable = /^(slice|part)$/i.test(c[0] ?? "");
     else if (/^\d+$/.test(c[0] ?? "")) out.push(Number(c[0]));
   }
   return out;
 }
 
-/** The next slice number: one past the highest in the plan and its history. */
+/** The next slice or part number: one past the highest in the plan and its history. */
 export function nextSlice(/** @type {string} */ planText, historyText = "") {
   return Math.max(0, ...sliceNumbers(planText), ...sliceNumbers(historyText)) + 1;
 }

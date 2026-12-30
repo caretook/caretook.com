@@ -161,6 +161,36 @@ describe("the plan job's outputs", () => {
     for (const files of narrowed) expect(tiers.narrowedJobs(files), `${files}`).not.toContain("build");
   });
 
+  // A landing leaves risa.json's staticCheck to the run of staticTier (B-4713), so
+  // that tier's jobs must run every part of it, whichever job a part is moved to.
+  it("run all of the landing's static check at the static tier", () => {
+    const { jobs } = parseYaml(readFileSync(join(ROOT, ".github/workflows/ci.yml"), "utf8"));
+    const { staticCheck } = JSON.parse(readFileSync(join(ROOT, "risa.json"), "utf8")).commands;
+    const { STATIC_TIER } = tierData();
+    expect(STATIC_TIER).toBe("static");
+    // Only what a passing run of that tier really runs: the plan turns the job on, and every part of the
+    // step's condition holds there.
+    const on = planOutputs(`ci/${STATIC_TIER}/x`);
+    const holds = (/** @type {string | undefined} */ condition) =>
+      (condition ?? "success()")
+        .replace(/^\$\{\{|\}\}$/g, "")
+        .split("&&")
+        .map((part) => part.trim())
+        .every((part) => {
+          const output = /^needs\.plan\.outputs\.(\w+) == 'true'$/.exec(part)?.[1];
+          return output
+            ? on.includes(`${output}=true`)
+            : /^(success\(\)|always\(\)|!cancelled\(\))$/.test(part);
+        });
+    const runs = tiers
+      .jobsFor(STATIC_TIER)
+      .jobs.filter((name) => holds(jobs[name].if))
+      .flatMap((name) => jobs[name].steps)
+      .filter((/** @type {{ if?: string }} */ s) => holds(s.if))
+      .map((/** @type {{ run?: string }} */ s) => s.run);
+    expect(runs).toEqual(expect.arrayContaining(staticCheck.split(" && ")));
+  });
+
   // The plan, the workflow's jobs and the verdict's needs name the same shards, each
   // with its place in the same count, so a shard left out anywhere fails here.
   it.each([

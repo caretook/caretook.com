@@ -519,6 +519,7 @@ describe("the outbox", () => {
       const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
       const warnings = () => warn.mock.calls.filter(([said]) => String(said).startsWith("Outbox:"));
       let signedInAgain: Device["db"] | undefined;
+      const reads: (() => void)[] = [];
       try {
         const { device, server, begins } = await start();
         const { powersync } = device.db;
@@ -529,8 +530,10 @@ describe("the outbox", () => {
         online = true;
         const listening = new Set<object>();
         const registerListener = powersync.registerListener.bind(powersync);
+        // The drain's own: it alone listens for the close. The screen's queries listen for other things, when they like.
         vi.spyOn(powersync, "registerListener").mockImplementation((listener) => {
           const unlisten = registerListener(listener);
+          if (!("closing" in listener)) return unlisten;
           listening.add(listener);
           return () => {
             listening.delete(listener);
@@ -539,7 +542,6 @@ describe("the outbox", () => {
         });
         // The read under test waits here, then fails as a closed database's does (or, past the server's
         // "not found", still answers: the note isn't on its way); those before it answer.
-        const reads: (() => void)[] = [];
         const closedError = () => new Error("Client has already been closed");
         const held = () =>
           powersync.closed
@@ -547,12 +549,17 @@ describe("the outbox", () => {
             : new Promise<never>((resolve, reject) => {
                 reads.push(() => (server.noEntry ? resolve({ waits: 0 } as never) : reject(closedError())));
               });
+        // Only the drain's reads: the screen's own go through, however late they come.
         const get = powersync.get.bind(powersync);
+        const getAll = powersync.getAll.bind(powersync);
         let asked = 0;
-        if (confirmed) vi.spyOn(powersync, "getAll").mockImplementation(held);
+        if (confirmed)
+          vi.spyOn(powersync, "getAll").mockImplementation((sql, params) =>
+            sql === "SELECT id FROM recipient_document WHERE id = ?" ? held() : getAll(sql, params),
+          );
         else
           vi.spyOn(powersync, "get").mockImplementation((sql, params) =>
-            asked++ < begun ? get(sql, params) : held(),
+            !sql.includes("ps_crud") || asked++ < begun ? get(sql, params) : held(),
           );
 
         const drained = drainOutbox(device.db, TEST_USER.id);
@@ -578,6 +585,8 @@ describe("the outbox", () => {
           [second, undefined, true],
         ]);
       } finally {
+        // A failure above leaves no drain waiting: it holds the lock the next test's drain takes.
+        for (const answer of reads) answer();
         warn.mockRestore();
         await signedInAgain?.powersync.close();
       }

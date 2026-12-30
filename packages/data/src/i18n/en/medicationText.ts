@@ -17,6 +17,8 @@ export const medicationText = defineNamespace("medicationText", {
   },
   ingredients: {
     per: "Amounts per {{per}}",
+    // Another medicine, then what both hold: "Also in Tylenol: Acetaminophen". A fact, never a warning.
+    alsoIn: "Also in <medicine>{{medicine}}</medicine>: {{ingredients}}",
     count_one: "{{count}} ingredient",
     count_other: "{{count}} ingredients",
   },
