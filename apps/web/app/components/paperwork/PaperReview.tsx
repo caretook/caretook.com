@@ -219,7 +219,7 @@ export function PaperReview({
   const allergyTo = useAllergyWarning();
   const canScan = useCanScan();
   const timeZone = recipient?.timeZone ?? localTimeZone();
-  const [clock] = useState<FindClock>(() => ({ timeZone, now: new Date() }));
+  const [clock, setClock] = useState<FindClock>(() => ({ timeZone, now: new Date() }));
   const [today] = useState(() => dayKeyIn(clock.now.toISOString(), timeZone));
 
   /** The paper as last read: `version` grows with each reading, and the review opens anew with it. */
@@ -526,12 +526,17 @@ export function PaperReview({
     return act.act === "addStopped" ? t("paper.stoppedNew") : null;
   };
   /** What a stay, a visit, a to-do or a condition does by its tick beyond adding it. */
-  const findNote = (values: CheckValues, has = group, people: readonly ContactHere[] = contacts) => {
+  const findNote = (
+    values: CheckValues,
+    has = group,
+    people: readonly ContactHere[] = contacts,
+    at = clock,
+  ) => {
     const part = partOf(values);
     if (findHere(values, has, timeZone))
       return t(head.keep && (part === "visit" || part === "todo") ? "paper.hereLine" : "paper.hereNothing");
     // Where they went after it is written with a stay: said before the tick is.
-    const [, after] = part === "stay" ? stayPeriods(values, has, people, clock) : [];
+    const [, after] = part === "stay" ? stayPeriods(values, has, people, at) : [];
     return after
       ? t("paper.stayThen", {
           place: periodName({ type: after.type, label: after.label ?? null }),
@@ -728,7 +733,14 @@ export function PaperReview({
     // What is being read may add rows nobody has seen yet.
     if (reading) return { failed: t("paper.stillReading") };
     if (unfinishedDay(aboutRef.current) || noDay.current) return { failed: t("review.pickDay") };
+    // A stay or a visit with its day taken out would write nothing.
+    const dayless = rows.findIndex(({ values }) => {
+      const part = partOf(values);
+      return (part === "stay" && !values.from) || (part === "visit" && !values.when);
+    });
+    if (dayless >= 0) return { failed: t("review.pickDay"), row: dayless };
     const db = getSync();
+    const at: FindClock = { timeZone, now: new Date() };
     // Written only as it was shown: where the group's medications have changed since the paper was read and
     // a ticked row would now do something else, or to another one, nothing is saved and the row says it anew.
     const fresh = await paperMedications(db, groupId);
@@ -738,7 +750,8 @@ export function PaperReview({
     const groupNow = await paperGroup(
       db,
       groupId,
-      rows.filter(({ values }) => isFind(values)).map(({ values }) => ({ reading: { values, unsure: [] } })),
+      // The rows left out too: they say what the group has as well.
+      all.filter(({ values }) => isFind(values)).map(({ values }) => ({ reading: { values, unsure: [] } })),
     );
     const idIn = (all: readonly ContactHere[], { values }: ReviewRow<CheckField>) =>
       contactHere(values, all)?.id;
@@ -749,15 +762,16 @@ export function PaperReview({
       if (isFind(row.values))
         return (
           findHere(row.values, group, timeZone) !== findHere(row.values, groupNow, timeZone) ||
-          findNote(row.values) !== findNote(row.values, groupNow, contactsNow)
+          findNote(row.values) !== findNote(row.values, groupNow, contactsNow, at)
         );
       if (!isMedicine(row.values)) return idIn(contacts, row) !== idIn(contactsNow, row);
-      const at = all.findIndex(({ id }) => id === row.id);
+      const place = all.findIndex(({ id }) => id === row.id);
       // One of several of the group's, and nobody has said which: never left out unsaid.
-      return does[at]?.act === "pick" || JSON.stringify(showed[at]) !== JSON.stringify(does[at]);
+      return does[place]?.act === "pick" || JSON.stringify(showed[place]) !== JSON.stringify(does[place]);
     });
     if (other >= 0) {
       setSaidBy(() => same);
+      setClock(at);
       setNow((was) => ({
         ...was,
         checked: {
@@ -812,7 +826,7 @@ export function PaperReview({
         .filter(({ values }) => isFind(values))
         .map(({ id, values }) => ({ key: all.findIndex((one) => one.id === id), values })),
       group: groupNow,
-      now: new Date(),
+      now: at.now,
       taken: { about: head.about, event: head.event },
       keep: head.keep,
     });

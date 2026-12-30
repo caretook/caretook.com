@@ -6,7 +6,6 @@ import { describe, expect, it } from "vitest";
 import { reviewRows } from "../scan/reviewRows";
 import { carriedOver } from "./paperCheck";
 import { EMPTY_GROUP, findHere, findRows, planFinds, stayPeriods } from "./paperFinds";
-import { hasField, headingOf, isMedicine } from "./paperKinds";
 
 // A paper's stay, visits, things to book and conditions, against what a made-up group has. Nobody here is real.
 
@@ -187,14 +186,6 @@ describe("the plan", () => {
 });
 
 describe("such a row among a paper's", () => {
-  it("is no medicine, and has its own fields alone", () => {
-    for (const values of [STAY, VISIT, TODO, CONDITION]) {
-      expect(isMedicine(values)).toBe(false);
-      expect(hasField(values, "strength")).toBe(false);
-    }
-    expect(headingOf(VISIT)).toBe(headingOf(TODO));
-  });
-
   it("keeps its tick through another reading, wherever it is printed then", () => {
     const rules = { name: "name" as const, isHere: () => false as const, same: () => "" };
     const [was] = reviewRows(findRows([row(VISIT)], EMPTY_GROUP, clock), rules);

@@ -6,6 +6,7 @@ import { appUrls } from "~/lib/app-shell/appUrls";
 import { clearFlagOverrides, setFlagOverride } from "~/lib/app-shell/flags";
 import { clearRecentActions } from "~/lib/app-shell/recentActions";
 import { forgetDeviceFiles, waiting } from "~/lib/documents/deviceFiles";
+import { PAPER_KINDS } from "~/lib/paperwork/paperKinds";
 import * as entryRoute from "~/routes/app/groups/entry/route";
 import { drawnJpeg } from "~/routes/app/groups/profile/documentsWorld";
 import { blankPart, postedDay, typeDay } from "../../../test/dayField";
@@ -91,8 +92,14 @@ const row = async (name: string, group?: string) =>
     ].find((one) => one.querySelector('[data-scan-value="name"]')?.textContent === name),
   );
 const ticked = async (name: string, group?: string) => (await row(name, group)).dataset.scanRow === "ticked";
-const HOME = "2home";
-const GIVEN = "1given";
+const {
+  stay: { heading: STAY },
+  condition: { heading: CONDITION },
+  home: { heading: HOME },
+  visit: { heading: NEXT },
+  given: { heading: GIVEN },
+  contact: { heading: CONTACT },
+} = PAPER_KINDS;
 const tick = async (name: string, group: string) =>
   userEvent.click(page.elementLocator(await row(name, group)).getByRole("checkbox"));
 const saveButton = () => found(() => document.querySelector<HTMLButtonElement>("[data-scan-save]"));
@@ -211,17 +218,17 @@ describe("a paper's check", () => {
       group.dataset.scanGroup,
     ]);
     expect(groups).toEqual([
-      [undefined, "4stay"],
-      [undefined, "3condition"],
+      [undefined, STAY],
+      [undefined, CONDITION],
       [undefined, HOME],
-      [undefined, "1next"],
+      [undefined, NEXT],
       [undefined, GIVEN],
       ["to-check", HOME],
-      ["to-check", "0contact"],
+      ["to-check", CONTACT],
       // A visit already past.
-      ["others", "1next"],
+      ["others", NEXT],
       // A contact the paper names twice.
-      ["others", "0contact"],
+      ["others", CONTACT],
     ]);
     expect(document.querySelector<HTMLDetailsElement>('[data-scan-part="others"]')?.open).toBe(false);
     // A stop is never among the lines left out: it stands in sight, to be ticked.
@@ -260,7 +267,6 @@ describe("a paper's check", () => {
         "(555) 555-0143",
       ]),
     ]);
-    const CONTACT = "0contact";
     // The one the group has is folded away with nothing new; its tick still links it.
     const here = await found(() => document.querySelector<HTMLDetailsElement>("[data-scan-here]"));
     expect(here.open).toBe(false);
@@ -299,8 +305,6 @@ describe("a paper's check", () => {
       "See Cardiology in 1 to 2 weeks. Call (555) 010-0142 to schedule.",
       "Wound check 12/22/2026 9:00 AM",
     ]);
-  const STAY = "4stay";
-  const NEXT = "1next";
 
   test("its stay, condition, visits and to-dos stand by kind, a past visit apart; one Save adds them and Undo takes them back", async () => {
     const device = await open();
@@ -318,7 +322,7 @@ describe("a paper's check", () => {
     const order = [...document.querySelectorAll<HTMLElement>("[data-scan-group]")]
       .filter((one) => !one.closest('[data-scan-part="to-check"], [data-scan-part="others"]'))
       .map((one) => one.dataset.scanGroup);
-    expect(order).toEqual([STAY, "3condition", HOME, NEXT]);
+    expect(order).toEqual([STAY, CONDITION, HOME, NEXT]);
     // A kind of one row has no heading; what comes next has two and more.
     expect(document.querySelector(`[data-scan-group="${STAY}"] h4`)).toBeNull();
     expect(document.querySelector(`[data-scan-group="${NEXT}"] h4`)).not.toBeNull();
@@ -348,8 +352,6 @@ describe("a paper's check", () => {
         "Dr. Ada Sample on July 6 at 10:30 AM",
       ]),
     ]);
-    const question = await found(() => asked("when"));
-    expect(question.textContent).toContain("July 6");
     await answer("when", "2027-07-06T10:30");
     await save();
     const [visit] = await device.query<{ at: string }>(

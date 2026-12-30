@@ -21,6 +21,7 @@ import {
 import { periodName } from "../care-periods/periodDisplay";
 import {
   conditionsQuery,
+  HAS_CONDITIONS_MESSAGE,
   plannedCondition,
   removeCondition,
   setNoKnownConditions,
@@ -241,11 +242,12 @@ export async function prepareFinds(
     if (!planned.ok) return { ...planned, row };
     made.push({ ...planned.row, id });
   }
-  const written = async (tx: SyncTx, table: Table, id: string): Promise<Written> => ({
-    table,
-    id,
-    wrote: (await fieldsIn(tx, table, id)) ?? {},
-  });
+  const written = async (tx: SyncTx, table: Table, id: string): Promise<Written> => {
+    const wrote = await fieldsIn(tx, table, id);
+    // Without what was written, an Undo couldn't tell a record somebody changed since.
+    if (!wrote) throw new Error(`The ${table} just written can't be read`);
+    return { table, id, wrote };
+  };
   return {
     ok: true,
     saved,
@@ -345,7 +347,8 @@ export async function undoFinds(
   }
   if (saved.noKnown) {
     // Refused where a condition is on record by now: then it is right that it isn't said.
-    await setNoKnownConditions(db, groupId, true);
+    const back = await setNoKnownConditions(db, groupId, true);
+    if (!back.ok && back.error !== HAS_CONDITIONS_MESSAGE) return back;
     saved.noKnown = false;
   }
   for (let pair = saved.periods[0]; pair; pair = saved.periods[0]) {

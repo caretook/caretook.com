@@ -26,10 +26,33 @@ describe("a paper's conditions", () => {
     ).toEqual(["Kidney infection (pyelonephritis)", "Essential hypertension", "Type 2 diabetes, stable"]);
   });
 
+  it("keep a name that only looks like a code, and what they come without", () => {
+    const names = [
+      "Vitamin B12 deficiency",
+      "Low vitamin B12",
+      "T12 compression fracture",
+      "Elevated hemoglobin A1C",
+      "Type 2 diabetes mellitus without complications",
+    ];
+    expect(read(...names)).toEqual(names);
+    expect(
+      read("I10 Essential hypertension", "Gout (M10.9)", "Eczema ICD-10: L30.9", "Heart failure (I50)"),
+    ).toEqual(["Essential hypertension", "Gout", "Eczema", "Heart failure"]);
+  });
+
+  it("are one a line in a list with no capitals", () => {
+    expect(read("hypertension", "diabetes", "fracture of the", "left hip")).toEqual([
+      "hypertension",
+      "diabetes",
+      "fracture of the left hip",
+    ]);
+  });
+
   it("are none that is ruled out, only possible, over, or somebody else's", () => {
     expect(
       read(
         "No evidence of pneumonia",
+        "Without signs of infection",
         "Possible gout",
         "Pulmonary embolism, ruled out",
         "Suspected sepsis",
