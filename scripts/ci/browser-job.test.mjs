@@ -69,9 +69,12 @@ const verdictOf = (/** @type {object} */ summary, result = "success") =>
     needs: {
       plan: ok,
       static: ok,
+      lint: ok,
       "unit-1": ok,
       "unit-2": ok,
-      integration: ok,
+      "integration-1": ok,
+      "integration-2": ok,
+      "integration-3": ok,
       "components-1": ok,
       "components-2": ok,
       "components-3": ok,
