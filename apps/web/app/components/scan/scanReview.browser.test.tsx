@@ -8,6 +8,7 @@ import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import { reviewRows, settleAll } from "~/lib/scan/reviewRows";
 import { postedDay, typeDay } from "../../../test/dayField";
+import { realGuard } from "../../../test/holdTimers";
 import { found } from "../../../test/found";
 import { ScanReview } from "./ScanReview";
 
@@ -243,6 +244,7 @@ describe("the review of a scanned page", () => {
   });
 
   test("the next card takes the focus on its question, and a second tap in the same place answers nothing", async () => {
+    realGuard();
     await open(
       undefined,
       ["Golf", "Hotel", "India"].map((name) => row(name, "small", { doubt: "unsure" })),

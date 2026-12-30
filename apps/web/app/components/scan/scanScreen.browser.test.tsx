@@ -448,10 +448,16 @@ describe("the cue to turn it on", () => {
     await open("ios", TARGET, [labelReader(), rowsReader]);
     await expect.poll(() => capture.running).toBe(true);
     const kinds = () => document.querySelector("[data-scan-kinds]");
+    // A second of reads, then none until the page was looked at: a slow frame can't run on to the kinds.
+    let made = 0;
+    let holding = true;
+    clock.eachRead(() => (holding && made >= 5 ? false : void made++));
     // Words, and nothing of a label or a page among them.
     capture.show({ lines: [{ text: "Some other words standing here" }] });
-    for (let frame = 0; frame < 5; frame++) await new Promise(requestAnimationFrame);
+    await expect.poll(() => made).toBe(5);
+    await new Promise(requestAnimationFrame);
     expect(kinds()).toBeNull();
+    holding = false;
     await expect.poll(() => ((ahead += 1000), kinds())).not.toBeNull();
     // Neither is ticked: nobody knows.
     expect(document.querySelector('input[name="scan-kind"]:checked')).toBeNull();
@@ -501,6 +507,7 @@ describe("the cue to turn it on", () => {
     capture.end("failed");
     await button("Start over").click();
     await expect.poll(ticked).toEqual([]);
+    await expect.poll(() => capture.running).toBe(true);
     capture.show(NUMBER_ONLY);
     await expect.poll(later).toBe("missing");
     await button("Done").click();

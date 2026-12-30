@@ -801,7 +801,7 @@ describe("a long report", () => {
     await expect.poll(left).toBe("3");
     expect(document.querySelectorAll("[data-scan-ask]")).toHaveLength(1);
     // Those read clearly stand open, none under a fold.
-    expect(rows().filter((row) => row.checkVisibility())).toHaveLength(27);
+    await expect.poll(() => rows().filter((row) => row.checkVisibility()).length).toBe(27);
     await userEvent.click(page.getByRole("button", { name: "4,200", exact: true }));
     await expect.poll(left).toBe("2");
     await userEvent.click(save(28));
