@@ -110,6 +110,7 @@ Staging only:
 | `APNS_KEY_ID`            | the APNs key's Key ID, plain                                                                                                                                                                             |
 | `APNS_TEAM_ID`           | the Apple Developer team id, plain                                                                                                                                                                       |
 | `FCM_SERVICE_ACCOUNT`    | optional: event reminders on Android phones; the Firebase service account's JSON key file, base64; sensitive                                                                                             |
+| `ADMIN_PASSKEY_ONLY`     | **leave unset**, never on the demo; `1`: staff with a passkey sign in with nothing else ([when](#staff-sign-in-with-a-passkey-alone))                                                                    |
 | `OPENAI_APPS_CHALLENGE`  | the code from OpenAI's plugin dashboard, not a secret: production only and only in Vercel, redeploy after setting it; unset, `/.well-known/openai-apps-challenge` answers 404                            |
 | `APPLE_TEAM_ID`          | optional, with `ANDROID_CERT_SHA256` (both or neither): the Apple Developer team id, not a secret; serves `/.well-known/apple-app-site-association` ([native apps](native-apps.md))                      |
 | `ANDROID_CERT_SHA256`    | the Android signing keys' SHA-256 fingerprints, comma-separated, not secret; serves `/.well-known/assetlinks.json`                                                                                       |
@@ -255,7 +256,7 @@ Members connect their own Google account per care group; Caretook makes a "Caret
    - Open the link, make the account and its care group, and confirm the address from the next email. Then delete the secret: `gh secret delete FIRST_ACCOUNT_EMAIL --env production`.
    - It refuses once any staff account exists (use `/admin`'s access codes) and isn't offered for the demo.
 
-   **Staff:** then run **Grant staff** (`admin-grant.yml`): environment, the account's email, role `admin`. It's recorded in the audit log with the system as actor. `/admin` then opens for that account.
+   **Staff:** first add a passkey to the account (Account settings, **Sign-in**, **Add a passkey**): a staff role is refused without one. Then run **Grant staff** (`admin-grant.yml`): environment, the account's email, role `admin`. It's recorded in the audit log with the system as actor. `/admin` then opens for that account.
 
 3. **Staging only: Seed staging** (`seed-staging.yml`). The fictional seed, idempotent; seeded accounts use `SEED_USER_PASSWORD`, the seeded invite link is sealed with `INVITE_LINK_KEY` (the staging environment's secret, Vercel's value; without it the seed and reset refuse). The seed refuses production, and any database whose environment marker names another environment than `APP_ENV` (or, on a hosted database, has no marker: migrate it first).
    - **To start staging over: Reset staging** (`reset-staging.yml`; type `staging` to confirm). It deletes every row except real sign-ins (accounts that aren't `@example.com` keep their user, staff role, password and sessions; staff settings, bounced addresses, the signing keys and the admin audit log stay too), then seeds again. Once the wipe commits it deletes the stored files the wiped rows named (each document file and preview, and any queued for removal) from the file store, so it needs `BLOB_READ_WRITE_TOKEN` and refuses (`db:reset:noFileStore`, nothing deleted) with files stored but no store. Groups people made by hand, connector and Google links all go, so reconnect those afterwards. Nothing is dropped, so devices empty and refill through sync on their own.
@@ -263,7 +264,7 @@ Members connect their own Google account per care group; Caretook makes a "Caret
 4. **Hand checks on staging:** sign in on two devices as seeded users and see an edit sync; send an invite to an allowlisted address and check it arrives in the inbox with SPF, DKIM and DMARC passing and no tracking; `robots.txt` disallows everything.
    - **Connectors** ([connectors](../docs/domain/connectors.md)): as All the bells and whistles's owner (its switch is seeded on), add `https://<staging host>/mcp` as a custom connector in Claude (Settings → Connectors) and in ChatGPT (Plugins, Add custom MCP server). Each should register, send you to `/connect`, and come back connected. Ask it to read today's timeline, then to log a vital: the client asks before the write, and the entry shows "via <client>". Then disconnect in Settings → Devices, and the next call fails.
 5. **Staging only, your step: try Database access** ([`break-glass.md`](break-glass.md)): with a staff account, run **Database access** (`db-access.yml`) with action `grant` for 1 hour, connect with the decrypted string, run `SELECT current_user`, then run it with action `revoke`. The grant sends its random password as plain text over TLS, the only form Neon takes.
-6. Production: the same, by a PR from `staging` into `main`, then First account and Grant staff (step 2) for the dev keeper's account. No seed.
+6. Production: the same, by a PR from `staging` into `main`, then First account, a passkey and Grant staff (step 2) for the dev keeper's account. No seed.
 
 ## The demo
 
@@ -286,7 +287,7 @@ The demo (`demo.caretook.com`, `APP_ENV=demo`) runs `main`'s code with its own d
 5. **The PowerSync instance.** One of its own (step 3), with the direct Neon host, database `caretook_demo`, role `caretook_demo_replication` and its password, SSL mode verify-full, and the demo's JWKS URL (`https://demo.caretook.com/api/auth/jwks`).
 6. **Deploying.** By itself, after each green production deploy. By hand, to try a failed one again: GitHub → Actions → **Deploy** → Run workflow → _Use workflow from_: `main` (the form starts on `staging`, the default branch, which the guard refuses) → environment `demo` → Run workflow. The other manual Actions on `demo` (steps 7, 8 and 10) run from `main` too: the branch rule refuses the rest.
 7. **First reset.** The demo database starts empty: run **Reset staging or demo** (`reset-staging.yml`) with environment `demo` and `demo` typed to confirm. It seeds the demo part (the fake users and the two groups), so the first seed of a new demo database is its first reset.
-8. **Staff.** Sign in on the demo with your address, then run **Grant staff** (`admin-grant.yml`) with environment `demo`, your email and role `admin`. Staff accounts survive every reset and aren't made owners of the template groups.
+8. **Staff.** Sign in on the demo with your address, add a passkey in Account settings, **Sign-in**, then run **Grant staff** (`admin-grant.yml`) with environment `demo`, your email and role `admin`. Staff accounts survive every reset and aren't made owners of the template groups.
 9. **The waitlist secret (optional).** Make `DEMO_WAITLIST_SECRET` (`openssl rand -base64 32`) and set the same value where `HEALTH_SECRET`'s rows say runtime secrets go (Vercel's Production environment and the demo's project) and in GitHub's `production` and `demo` environments, then redeploy both. Unset, the demo's "Ask to join" box sends nothing.
 10. **Resetting later.** Run **Reset staging or demo** with `demo` whenever you like. It deletes every account except staff, every group and the stored files, then seeds again. Problem reports stay (`/admin/reports`), from "Removed demo visitor"; each visitor's demo and account goes, and they get a new one by entering their address again. **Rotate JWT keys** (`rotate-jwks.yml`) offers `demo` too; **Database access** doesn't.
 
@@ -470,6 +471,14 @@ Better Auth (1.7.25) encrypts the JWT signing key's private half (`jwks.private_
 - **In a hurry** (a leaked secret): leave the leaked value nowhere. Set `BETTER_AUTH_SECRETS` to `<n+1>:<new>` alone and `BETTER_AUTH_SECRET` to `<new>`, redeploy, and run **Rotate JWT keys** as soon as the deploy is live. Nothing can read the old key, so tokens fail between the two and sync pauses for those minutes.
 - **A Vercel rollback** past a rotation brings back the older secret, which can't read the new key: run **Rotate JWT keys** again after the rollback (and again after the next deploy).
 - Without Actions: `pnpm auth:rotate-jwks --reason "…"` from a laptop with that environment's `DATABASE_URL` (the app role: it's an ordinary write, and needs no auth secret).
+
+## Staff roles need a passkey
+
+A staff role, admin or support, is given only to an account that has a passkey, by the Grant staff Action and in `/admin` alike. A change between the two is a grant too: an admin with no passkey can't be made support, only a member. Staff who have a role and no passkey keep it.
+
+## Staff sign in with a passkey alone
+
+`ADMIN_PASSKEY_ONLY=1` (Vercel): admins and support who have a passkey can't sign in with a password or an emailed link or code. Nobody is signed out; it counts from the next sign-in after a redeploy. Before setting it in production: the app link files are live (`APPLE_TEAM_ID`, `ANDROID_CERT_SHA256`; without them no phone app can use a passkey), each staff member has a passkey on two devices, and the user has said yes. The demo's sign-in page has no passkey button, so the env check refuses it there. To undo, unset it and redeploy.
 
 ## A staff member lost their passkey
 

@@ -157,6 +157,8 @@ export default {
       cancelled: "No se configuró ninguna llave de acceso. Vuelve a intentarlo o elige Ahora no.",
       stopsPassword:
         "Cuando tengas una llave de acceso, tu contraseña sola dejará de iniciar sesión. Lo harán tu llave de acceso o un enlace o código por correo.",
+      onlyPasskey:
+        "Cuando tengas una llave de acceso, solo podrás iniciar sesión con una. Agrega otra en un segundo dispositivo, por si pierdes la primera.",
       askTitle: "Usa tu llave de acceso · Caretook",
       askHeading: "Usa tu llave de acceso",
       ask: "Esta cuenta tiene una llave de acceso. Inicia sesión con ella ahora, con Face ID, Touch ID o el bloqueo de pantalla.",

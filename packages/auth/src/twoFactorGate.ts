@@ -87,11 +87,20 @@ export const challenge = async (ctx: HookContext, userId: string) => {
 };
 
 /**
+ * Takes back the session this request just made: its row, its cookie and the
+ * cookie cache's copy. With no session cookie left, the bearer plugin, whose
+ * hook runs after ours, sets no `set-auth-token`.
+ */
+export const endNewSession = async (ctx: HookContext, token: string) => {
+  deleteSessionCookie(ctx, true);
+  await ctx.context.internalAdapter.deleteSession(token);
+  ctx.context.setNewSession(null);
+};
+
+/**
  * After every endpoint (auth.ts's after hook): when a gated path has just
- * made a session for a user with two-factor on, that session goes (its row,
- * its cookie and the cookie cache's copy; with no session cookie left, the
- * bearer plugin, whose hook runs after ours, sets no `set-auth-token`) and a
- * challenge takes its place. The code answers as a password sign-in does;
+ * made a session for a user with two-factor on, that session goes
+ * (`endNewSession`) and a challenge takes its place. The code answers as a password sign-in does;
  * the link and verification redirect to sign-in's code step, which goes on
  * to the link's `callbackURL`. A session the request already had (verifying
  * while signed in) stays.
@@ -106,9 +115,7 @@ export const twoFactorGate = async (ctx: HookContext) => {
   } | null;
   if (!user?.twoFactorEnabled) return;
 
-  deleteSessionCookie(ctx, true);
-  await ctx.context.internalAdapter.deleteSession(created.session.token);
-  ctx.context.setNewSession(null);
+  await endNewSession(ctx, created.session.token);
   await challenge(ctx, created.user.id);
 
   const callbackURL: unknown = (ctx.query as { callbackURL?: unknown } | undefined)?.callbackURL;

@@ -1,7 +1,7 @@
 import { createHash, generateKeyPairSync, randomBytes, sign } from "node:crypto";
 import { hashPassword } from "better-auth/crypto";
 import { and, eq } from "drizzle-orm";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import {
   accountSchema,
   databaseEnvironmentSchema,
@@ -9,10 +9,13 @@ import {
   notificationOutboxSchema,
   passkeySchema,
   sessionSchema,
+  twoFactorSchema,
   userSchema,
 } from "@caretook/data";
+import { staffPasskeyNeed } from "@caretook/data/domain";
 import { emails } from "@caretook/data/i18n";
 import { removeStaffPasskeys, setBackgroundRunner, sharedMemorySender } from "@caretook/notifications";
+import { fromBase32 } from "../../data/test/base32";
 import { createUser } from "../../data/test/fixtures";
 import { getAuth, getAuthUser } from ".";
 
@@ -723,6 +726,219 @@ describe("the recovery command's later looks", () => {
     await addSession(id);
     const gone = () => getDb().delete(userSchema).where(eq(userSchema.id, id));
     expect(await recover(gone)).toMatchObject({ code: "passkeyRecovery:notClean" });
+  });
+});
+
+describe("staff whom only a passkey signs in (ADMIN_PASSKEY_ONLY)", () => {
+  const switchOn = () => vi.stubEnv("ADMIN_PASSKEY_ONLY", "1");
+  afterEach(() => vi.unstubAllEnvs());
+
+  /** A `role` account with a password, signed in on `device`, with a passkey unless `passkey: false`. */
+  const staff = async (role: "admin" | "support" | "member", { passkey = true } = {}) => {
+    const login = await signedIn();
+    await getDb().update(userSchema).set({ role }).where(eq(userSchema.id, login.id));
+    const authenticator = new Authenticator();
+    if (passkey) expect((await register(login.device, authenticator)).status).toBe(200);
+    // The passkey's own email, so it isn't taken for a later one.
+    await settle();
+    return { ...login, authenticator };
+  };
+
+  /** "Email me a sign-in link": the page's answer, and the emails it sent. */
+  const ask = async (email: string) => {
+    const before = sharedMemorySender().sent.length;
+    const res = await new Device().post("/sign-in/magic-link", { email });
+    await settle();
+    const mails = sharedMemorySender()
+      .sent.slice(before)
+      .filter((m) => m.to === email);
+    return { status: res.status, body: (await res.json()) as unknown, mails };
+  };
+  const linkOf = (text: string) => text.match(/[?&]token=([^&\s]+)/)?.[1];
+  const codeOf = (text: string) => text.match(/\b(\d{6})\b/)?.[1];
+
+  const byPassword = async (email: string, password = PASSWORD) => {
+    const device = new Device();
+    const res = await device.post("/sign-in/email", { email, password });
+    return { device, status: res.status, body: (await res.json()) as unknown };
+  };
+  const byCode = async (email: string, otp: string | undefined) => {
+    const device = new Device();
+    const res = await device.post("/sign-in/email-otp", { email, otp });
+    return { device, status: res.status, body: (await res.json()) as unknown };
+  };
+  const byLink = async (token: string | undefined) => {
+    const device = new Device();
+    const to = new URLSearchParams({ callbackURL: "/app", errorCallbackURL: "/sign-in?error=link" });
+    const res = await device.get(`/magic-link/verify?token=${token}&${to.toString()}`);
+    return { device, status: res.status, location: res.headers.get("location") };
+  };
+
+  it.each(["admin", "support"] as const)("%s: every other way in is a stranger's answer", async (role) => {
+    const account = await staff(role);
+    const { mails } = await ask(account.email);
+    const text = mails[0]?.text ?? "";
+    expect(codeOf(text)).toBeTruthy();
+    switchOn();
+    const sessions = () => getDb().$count(sessionSchema, eq(sessionSchema.userId, account.id));
+    const before = await sessions();
+
+    // The password, right, with two-factor off and on: a wrong one's.
+    const wrong = await byPassword(account.email, "not the password at all");
+    for (const twoFactorEnabled of [false, true]) {
+      await getDb().update(userSchema).set({ twoFactorEnabled }).where(eq(userSchema.id, account.id));
+      const right = await byPassword(account.email);
+      expect([right.status, right.body]).toEqual([wrong.status, wrong.body]);
+      expect(await right.device.session()).toBeNull();
+    }
+    await getDb().update(userSchema).set({ twoFactorEnabled: false }).where(eq(userSchema.id, account.id));
+
+    // The code and the link of an email sent before: a wrong code's, and an expired link's.
+    const code = codeOf(text);
+    const right = await byCode(account.email, code);
+    const other = await byCode(account.email, code === "000000" ? "111111" : "000000");
+    expect([right.status, right.body]).toEqual([other.status, other.body]);
+    const link = await byLink(linkOf(text));
+    const expired = await byLink("no-such-token");
+    expect([link.status, link.location]).toEqual([expired.status, expired.location]);
+    expect(await link.device.session()).toBeNull();
+    expect(await sessions()).toBe(before);
+
+    // Asking for a new one: anyone's answer on the page, and an email with neither.
+    const asked = await ask(account.email);
+    const nobody = await ask("nobody-here@example.com");
+    expect([asked.status, asked.body]).toEqual([nobody.status, nobody.body]);
+    expect(asked.mails.map((m) => m.name)).toEqual(["passkeyOnlySignIn"]);
+
+    const phone = new Device();
+    expect((await passkeySignIn(phone, account.authenticator)).status).toBe(200);
+    expect((await phone.session())?.user.id).toBe(account.id);
+  });
+
+  it("a code step begun before makes no session after", async () => {
+    const account = await staff("admin");
+    const enabling = await account.device.post("/two-factor/enable", { password: PASSWORD });
+    const { backupCodes } = (await enabling.json()) as { backupCodes: string[] };
+    await getDb()
+      .update(twoFactorSchema)
+      .set({ verified: true })
+      .where(eq(twoFactorSchema.userId, account.id));
+    await getDb().update(userSchema).set({ twoFactorEnabled: true }).where(eq(userSchema.id, account.id));
+    const { device, body } = await byPassword(account.email);
+    expect(body).toMatchObject({ twoFactorRedirect: true });
+    switchOn();
+    expect((await device.post("/two-factor/verify-backup-code", { code: backupCodes[0] })).status).toBe(401);
+    expect(await device.session()).toBeNull();
+  });
+
+  it.each(["", "&callbackURL=/app"])(
+    "confirming an address confirms it and signs nobody in (%s)",
+    async (to) => {
+      const account = await staff("admin");
+      await getDb().update(userSchema).set({ emailVerified: false }).where(eq(userSchema.id, account.id));
+      await new Device().post("/send-verification-email", { email: account.email });
+      await settle();
+      const mail = sharedMemorySender()
+        .sent.filter((m) => m.to === account.email && m.name === "verifyEmail")
+        .at(-1);
+      switchOn();
+      const device = new Device();
+      const res = await device.get(`/verify-email?token=${linkOf(mail?.text ?? "")}${to}`);
+      if (to) expect([res.status, res.headers.get("location")]).toEqual([302, "/app"]);
+      else expect([res.status, await res.json()]).toEqual([200, { status: true, user: null }]);
+      expect(await device.session()).toBeNull();
+      expect(device.cookies.has(SESSION_COOKIE)).toBe(false);
+      expect(res.headers.get("set-auth-token")).toBeNull();
+      const [user] = await getDb().select().from(userSchema).where(eq(userSchema.id, account.id));
+      expect(user?.emailVerified).toBe(true);
+    },
+  );
+
+  it("keeps someone signed in through a password change and two-factor going on and off", async () => {
+    const { id, device } = await staff("support");
+    switchOn();
+    const enabling = await device.post("/two-factor/enable", { password: PASSWORD });
+    const { totpURI } = (await enabling.json()) as { totpURI: string };
+    const secret = fromBase32(new URL(totpURI).searchParams.get("secret") ?? "");
+    const { code } = await getAuth().api.generateTOTP({ body: { secret } });
+    expect((await device.post("/two-factor/verify-totp", { code })).status).toBe(200);
+    const [user] = await getDb().select().from(userSchema).where(eq(userSchema.id, id));
+    expect(user?.twoFactorEnabled).toBe(true);
+    expect((await device.session())?.user.id).toBe(id);
+    const newPassword = "another correct horse staple";
+    const changed = await device.post("/change-password", { currentPassword: PASSWORD, newPassword });
+    expect(changed.status).toBe(200);
+    expect((await device.session())?.user.id).toBe(id);
+    expect((await device.post("/two-factor/disable", { password: newPassword })).status).toBe(200);
+    expect((await device.session())?.user.id).toBe(id);
+  });
+
+  it.each([
+    { who: "a member with a passkey", role: "member", passkey: true, on: true, password: 401 },
+    { who: "staff with no passkey", role: "admin", passkey: false, on: true, password: 200 },
+    { who: "staff with one, the switch off", role: "admin", passkey: true, on: false, password: 401 },
+  ] as const)("changes nothing for $who", async ({ role, passkey, on, password }) => {
+    const { id, email } = await staff(role, { passkey });
+    if (on) switchOn();
+    expect((await byPassword(email)).status).toBe(password);
+    const { mails } = await ask(email);
+    const text = mails[0]?.text ?? "";
+    expect((await (await byCode(email, codeOf(text))).device.session())?.user.id).toBe(id);
+    expect((await (await byLink(linkOf(text))).device.session())?.user.id).toBe(id);
+  });
+
+  it("lets every way in again once staff took the lost passkey off", async () => {
+    const { id, email } = await staff("admin");
+    switchOn();
+    expect((await byPassword(email)).status).toBe(401);
+    expect(await removeStaffPasskeys({ email, reason: "Lost phone" }, process.env, noWait)).toMatchObject({
+      passkeys: 1,
+    });
+    expect((await byPassword(email)).status).toBe(200);
+    const { mails } = await ask(email);
+    const text = mails.find((m) => m.name === "signInEmail")?.text ?? "";
+    expect((await (await byLink(linkOf(text))).device.session())?.user.id).toBe(id);
+    expect((await (await byCode(email, codeOf(text))).device.session())?.user.id).toBe(id);
+  });
+
+  it.each([false, true])(
+    "removing their last says every way in is back, and /admin stays shut to those (two-factor: %s)",
+    async (twoFactorEnabled) => {
+      switchOn();
+      const { id, email, device } = await staff("admin");
+      const { mails } = await ask(email);
+      expect(mails.map((m) => m.name)).toEqual(["passkeyOnlySignIn"]);
+      await getDb().update(userSchema).set({ twoFactorEnabled }).where(eq(userSchema.id, id));
+      const [passkey] = await passkeysOf(id);
+      expect((await device.post("/passkey/delete-passkey", { id: passkey?.id })).status).toBe(200);
+      await settle();
+      const mail = sharedMemorySender()
+        .sent.filter((m) => m.to === email && m.name === "passkeyChanged")
+        .at(-1);
+      expect(mail?.text).toContain(emails.text.passkeyChanged.removed.passkeyOnly);
+
+      const needOf = async (on: Device) => {
+        const user = await getAuthUser(on.headers(), { live: true });
+        if (!user || "code" in user) throw new Error("no auth user");
+        expect(user.id).toBe(id);
+        return staffPasskeyNeed(user);
+      };
+      // The session that removed it (a password's), and a new one by an emailed link.
+      expect(await needOf(device)).toBe("add");
+      if (twoFactorEnabled) return;
+      const text = (await ask(email)).mails.find((m) => m.name === "signInEmail")?.text ?? "";
+      expect(await needOf((await byLink(linkOf(text))).device)).toBe("add");
+    },
+  );
+
+  it("tells them in the email when a passkey is added", async () => {
+    switchOn();
+    const { email } = await staff("admin");
+    await settle();
+    const mail = sharedMemorySender()
+      .sent.filter((m) => m.to === email && m.name === "passkeyChanged")
+      .at(-1);
+    expect(mail?.text).toContain(emails.text.passkeyChanged.added.passkeyOnly);
   });
 });
 

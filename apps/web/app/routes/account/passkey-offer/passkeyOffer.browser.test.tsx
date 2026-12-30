@@ -76,19 +76,22 @@ let sessionUser: User | null = null;
 
 /**
  * The device and the server: who is signed in and how, how many passkeys the
- * account has (`null`: the list fails), whether a passkey can be made here,
+ * account has (`null`: the list fails), whether a passkey alone signs it in
+ * once it has one (`null`: the server doesn't say), whether one can be made here,
  * and whether the person goes through with the browser's ceremony.
  */
 const world = ({
   user = USER,
   byPasskey = false,
   passkeys = 0,
+  passkeyOnly = false,
   platform = true,
   goesThrough = true,
 }: {
   user?: User | null;
   byPasskey?: boolean;
   passkeys?: number | null;
+  passkeyOnly?: boolean | null;
   platform?: boolean;
   goesThrough?: boolean;
 } = {}) => {
@@ -139,6 +142,10 @@ const world = ({
               createdAt: "2026-03-14T10:00:00.000Z",
             })),
           ),
+    "/rpc/me/signInRule": () =>
+      passkeyOnly === null
+        ? Response.json({ message: "down" }, { status: 503 })
+        : Response.json({ json: { passkeyOnly }, meta: [] }),
     "passkey/generate-register-options": () =>
       Response.json({
         challenge: "Y2hhbGxlbmdl",
@@ -372,6 +379,22 @@ describe("an account with no passkey", () => {
     await expect.element(offered()).toBeVisible();
     expect(passwordStops().elements()).toHaveLength(0);
   });
+
+  // Caretook staff: the server says whether it applies, two-factor or not.
+  test.each([
+    { passkeyOnly: true, twoFactorEnabled: false, said: true },
+    { passkeyOnly: true, twoFactorEnabled: true, said: true },
+    { passkeyOnly: null, twoFactorEnabled: false, said: false },
+  ])(
+    "passkey alone $passkeyOnly, two-factor $twoFactorEnabled: told only a passkey will do: $said",
+    async ({ passkeyOnly, twoFactorEnabled, said }) => {
+      world({ user: { ...USER, twoFactorEnabled }, passkeyOnly });
+      await open(accountUrls.passkeyOffer(TO));
+      await expect.element(offered()).toBeVisible();
+      expect(page.getByText(/only a passkey signs you in/).elements()).toHaveLength(said ? 1 : 0);
+      expect(passwordStops().elements()).toHaveLength(0);
+    },
+  );
 
   test("Set up passkey adds one and goes on", async () => {
     const sent = world();

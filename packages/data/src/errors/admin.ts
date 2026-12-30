@@ -15,6 +15,10 @@ export const ADMIN_ERRORS = {
     message: "No account has that email address",
     statusCode: 404,
   },
+  "adminGrant:noPasskey": {
+    message: "The account needs a passkey first: add one in Account settings, Sign-in, then run this again",
+    statusCode: 409,
+  },
   "adminGrant:invalidRole": {
     message: "The role must be admin or support",
     statusCode: 400,
@@ -77,7 +81,7 @@ export const ADMIN_ERRORS = {
   "accountAdmin:query": {
     message: "Failed to read the account",
   },
-  // The four below are staffRules' STAFF_REFUSAL_MESSAGES (a test keeps
+  // The five below are staffRules' STAFF_REFUSAL_MESSAGES (a test keeps
   // them equal). 409, not 403: the page shows the message as it is.
   "accountAdmin:self": {
     message: "You can't do that to your own account.",
@@ -93,6 +97,10 @@ export const ADMIN_ERRORS = {
   },
   "accountAdmin:unchanged": {
     message: "They already have that role.",
+    statusCode: 409,
+  },
+  "accountAdmin:noPasskey": {
+    message: "They need a passkey first: ask them to add one in Account settings, Sign-in.",
     statusCode: 409,
   },
   "accountAdmin:alreadyDisabled": {

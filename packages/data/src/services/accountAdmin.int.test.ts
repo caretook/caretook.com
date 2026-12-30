@@ -3,7 +3,15 @@ import type { Tx } from "../db";
 import { and, eq, isNull, ne } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { connectAssistant, createGroup, createUser, liveGrants, ok, system } from "../../test/fixtures";
+import {
+  connectAssistant,
+  createGroup,
+  createUser,
+  givePasskeys,
+  liveGrants,
+  ok,
+  system,
+} from "../../test/fixtures";
 import { getDb } from "../db";
 import {
   adminAuditLogSchema,
@@ -198,6 +206,7 @@ describe("accountAdminService.setRole", () => {
   it("makes an account support, admin and a member again, each with an audit entry", async () => {
     const admin = await createUser("role-admin", "admin");
     const target = await createUser("role-target");
+    await givePasskeys(target.user.id);
     // Each call's entry is the one it added. Not sorted by `createdAt`: it
     // keeps milliseconds, and back-to-back calls can share one (B-778).
     const seen = new Set<string>();
@@ -246,6 +255,25 @@ describe("accountAdminService.setRole", () => {
     });
     expect(await entriesFor(admin.user.id)).toHaveLength(0);
     expect(await entriesFor(target.user.id)).toHaveLength(0);
+  });
+
+  it("gives a staff role only to an account with a passkey, and takes one from any", async () => {
+    const admin = await createUser("role-passkey-admin", "admin");
+    const member = await createUser("role-passkey-member");
+    const support = await createUser("role-passkey-support", "support");
+    const bare = await createUser("role-passkey-bare", "admin");
+    const set = (userId: string, role: string) =>
+      accountAdminService.setRole(admin.ctx, { userId, role, reason: "Hired" });
+    expect(codeOf(await set(member.user.id, "support"))).toBe("accountAdmin:noPasskey");
+    expect(codeOf(await set(member.user.id, "admin"))).toBe("accountAdmin:noPasskey");
+    expect(codeOf(await set(support.user.id, "admin"))).toBe("accountAdmin:noPasskey");
+    // From one staff role to another is a grant too, a step down included: only member is left.
+    expect(codeOf(await set(bare.user.id, "support"))).toBe("accountAdmin:noPasskey");
+    expect(await entriesFor(member.user.id)).toEqual([]);
+    expect((await userRow(support.user.id)).role).toBe("support");
+    expect((await userRow(bare.user.id)).role).toBe("admin");
+    expect(ok(await set(bare.user.id, "member"))).toEqual({ role: "member" });
+    expect(ok(await set(support.user.id, "member"))).toEqual({ role: "member" });
   });
 
   it("lets the last enabled admin demote a disabled admin", async () => {
@@ -363,7 +391,7 @@ describe("resetTwoFactor", () => {
 
 describe("the refusal messages", () => {
   it("are the staff rules' messages", () => {
-    for (const refusal of ["self", "lastAdmin", "unknownRole", "unchanged"] as const) {
+    for (const refusal of ["self", "lastAdmin", "unknownRole", "unchanged", "noPasskey"] as const) {
       expect(ERRORS[`accountAdmin:${refusal}`].message).toBe(STAFF_REFUSAL_MESSAGES[refusal]);
     }
   });

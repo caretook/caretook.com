@@ -12,7 +12,7 @@ const TEXT = {
   subject: "Make the first Caretook account",
   body: "This Caretook site has no staff yet. Use this access code to make its first account and care group:",
   button: "Make the account",
-  next: "Then confirm your email address and run the Grant staff Action for it.",
+  next: "Then confirm your email address, add a passkey in Account settings, Sign-in, and run the Grant staff Action for the account.",
   footer:
     "The code works once, for one day, and a newer one replaces it. If you didn't ask for this, tell whoever runs the site.",
 };

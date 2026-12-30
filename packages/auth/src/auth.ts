@@ -24,7 +24,7 @@ import {
   userSchema,
   verificationSchema,
 } from "@caretook/data";
-import { passwordRefused } from "@caretook/data/domain";
+import { passwordRefused, waysIn } from "@caretook/data/domain";
 import { authLogger, withLoggedFailures } from "./authLogger";
 import { defaultBreachCheck, refuseBreachedPassword } from "./breachedPassword";
 import { getAuthConfig } from "./config";
@@ -38,6 +38,7 @@ import {
 } from "./connectors";
 import { firstDemoSignIn } from "./demoFirstSignIn";
 import { recordSignIn } from "./lastSignIn";
+import { passkeyOnlyGate, refuseWithoutPasskey } from "./passkeyOnly";
 import { isDisabledUser, noSession, wrongCode, wrongPassword } from "./disabled";
 import { blankOldAddress, refuseTakenAddress } from "./emailChange";
 import {
@@ -53,6 +54,7 @@ import { readsLiveSession } from "./liveSession";
 import { nativeHandback } from "./nativeHandback";
 import { refuseOtherUser } from "./namedUser";
 import {
+  PASSKEY_SIGN_IN_PATH,
   passkeyNotice,
   passkeySessionFlag,
   passwordGate,
@@ -113,7 +115,9 @@ type PasswordTools = {
  * comparison and answers as it does any wrong password, in the same time:
  * neither "not verified" nor the two-factor step can say the sent one was
  * right. A password Better Auth refuses unread (not a string, too long) goes
- * through as sent, to fail as it does for every address.
+ * through as sent, to fail as it does for every address. Staff whom only a
+ * passkey signs in (passkeyOnly.ts) are refused the same way, two-factor on or
+ * not, and an emailed code as a wrong one.
  */
 const refuseSignIn = async (path: string, body: unknown, password: PasswordTools) => {
   if (path !== "/sign-in/email" && path !== "/sign-in/email-otp") return null;
@@ -126,7 +130,11 @@ const refuseSignIn = async (path: string, body: unknown, password: PasswordTools
     if (typeof sent === "string") await password.hash(sent);
     throw wrongPassword();
   }
-  if (path !== "/sign-in/email" || !passwordRefused(facts)) return null;
+  if (path === "/sign-in/email-otp") {
+    if (!waysIn(facts).emailed) throw wrongCode();
+    return null;
+  }
+  if (!passwordRefused(facts)) return null;
   if (typeof sent !== "string" || sent.length > password.config.maxPasswordLength) return null;
   return { ...(body as object), password: generateRandomString(32) };
 };
@@ -285,7 +293,8 @@ const beforeHooks = (limits: AuthLimits, liveUser: LiveUser, breachCheck: Breach
  * After every endpoint: ending other or all sessions ends the account's
  * assistants too (sessionsEnded.ts), turning two-factor on or off and adding
  * or removing a passkey email the account (twoFactorNotice.ts, passkeys.ts), a password alone keeps no session on
- * an account with a passkey (passkeys.ts), and a session made by a way in the
+ * an account with a passkey (passkeys.ts), nor a confirmed address where only a passkey signs in
+ * (passkeyOnly.ts), and a session made by a way in the
  * two-factor plugin doesn't gate becomes a two-factor challenge
  * (twoFactorGate.ts). Before the plugins' after hooks, so the bearer plugin
  * never sees a gated session's cookie.
@@ -295,6 +304,7 @@ const afterHooks = createAuthMiddleware(async (ctx) => {
   twoFactorNotice(ctx);
   passkeyNotice(ctx);
   await passwordGate(ctx);
+  await passkeyOnlyGate(ctx);
   return twoFactorGate(ctx);
 });
 
@@ -385,13 +395,16 @@ export const createAuth = ({
     // A disabled account never gets a session, by any path (password, link,
     // code, verification's auto sign-in, a passkey): the answer is a wrong
     // password's. Nor does another account's passkey where one was named; a
-    // passkey sign-in's session says so (both passkeys.ts).
+    // passkey sign-in's session says so (both passkeys.ts). Staff whom only a
+    // passkey signs in get one no other way (passkeyOnly.ts).
     databaseHooks: {
       session: {
         create: {
           before: async (session, ctx) => {
-            if (await isDisabledUser(session.userId)) throw wrongPassword();
+            const facts = await signInFacts({ id: session.userId });
+            if (facts?.disabled) throw wrongPassword();
             refuseOthersPasskey(session, ctx);
+            refuseWithoutPasskey(session, ctx, facts, ctx?.path === PASSKEY_SIGN_IN_PATH);
             return passkeySessionFlag(session, ctx);
           },
           // The account's lasting last sign-in (lastSignIn.ts); on the demo, the

@@ -62,6 +62,7 @@ export const PLATFORM = [
   "packages/notifications/src/templates/emailChange.tsx",
   "packages/notifications/src/templates/firstAccountCode.tsx",
   "packages/notifications/src/templates/passkeyChanged.tsx",
+  "packages/notifications/src/templates/passkeyOnlySignIn.tsx",
   "packages/notifications/src/templates/resetPassword.tsx",
   "packages/notifications/src/templates/signInEmail.tsx",
   "packages/notifications/src/templates/twoFactorChanged.tsx",
