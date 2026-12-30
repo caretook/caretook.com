@@ -67,10 +67,14 @@ export default function ResetPassword({ loaderData, actionData }: Route.Componen
   const submitOnce = useSubmitOnce();
   const result = actionData?.intent === (token ? "set" : "request") ? actionData : undefined;
 
+  // The same for everyone: nothing here says whether an account has a passkey (B-67).
+  const passkeyLine = <p className="text-sm">{t("reset.passkey")}</p>;
+
   if (token && result && "done" in result && result.done) {
     return (
       <AuthCard title={t("reset.changedHeading")}>
         <StatusMessage>{authMessages.passwordChanged}</StatusMessage>
+        {passkeyLine}
         <Button to={accountUrls.signIn()} variant="primary" block>
           {t("form.signIn")}
         </Button>
@@ -81,6 +85,7 @@ export default function ResetPassword({ loaderData, actionData }: Route.Componen
   if (token && !(result && "expired" in result && result.expired)) {
     return (
       <AuthCard title={t("reset.chooseHeading")}>
+        {passkeyLine}
         <Form method="post" onSubmit={submitOnce} className="space-y-1">
           <input type="hidden" name="intent" value="set" />
           <input type="hidden" name="token" value={token} />
@@ -133,6 +138,7 @@ export default function ResetPassword({ loaderData, actionData }: Route.Componen
       ) : (
         <p className="text-sm">{t("reset.ask")}</p>
       )}
+      {passkeyLine}
       <Form method="post" onSubmit={submitOnce} action={accountUrls.resetPassword()} className="space-y-1">
         <input type="hidden" name="intent" value="request" />
         <EmailField defaultValue={sentTo} />

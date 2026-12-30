@@ -58,6 +58,9 @@ export const accountSettings = defineNamespace("accountSettings", {
     required: "Enter your new email address.",
   },
   password: {
+    // With a passkey on the account; the second sentence with two-factor on too.
+    withPasskey: "You have a passkey, so your password alone doesn't sign you in.",
+    withCode: "It works with your two-factor code.",
     title: "Password",
     current: "Current password",
     new: "New password",
@@ -99,8 +102,15 @@ export const accountSettings = defineNamespace("accountSettings", {
     remove: "Remove",
     removeLabel: "Remove {{name}}, added {{date}}",
     removeTitle: "Remove this passkey?",
-    removeMessage:
-      "It won't sign in to your account any more. On that device, sign in with your password or an emailed link instead.",
+    removeMessage: "It won't sign in to your account any more.",
+    // After it, when it's the last one and two-factor is off.
+    removeLast: "This is your only passkey. Without it, your password, if you have one, signs you in again.",
+    // One line on what signs the account in: with no passkey yet, with one, and with one and two-factor on.
+    stopsPassword:
+      "Once you have a passkey, your password alone stops signing you in. Your passkey or an emailed link or code will.",
+    signsIn: "Your passkey or an emailed link or code signs you in. Your password alone doesn't.",
+    signsInWithCode:
+      "Your passkey signs you in. So does your password, or an emailed link or code, with your two-factor code.",
     removing: "Removing…",
     removed: "Passkey removed.",
     addedNotice: "Passkey added. Next time, sign in with it from the email box.",
@@ -112,6 +122,12 @@ export const accountSettings = defineNamespace("accountSettings", {
     title: "Two-factor sign-in",
     off: "Turn it on to ask for a code from an authenticator app each time you sign in, so your password alone can't open your account.",
     on: "On. Signing in asks for the 6-digit code from your authenticator app.",
+    // The same two, and turning it off, on an account with a passkey.
+    offPasskey:
+      "Turn it on to ask for a code from an authenticator app when you sign in without your passkey. Your password then signs you in again, with the code.",
+    onPasskey: "On. Signing in without your passkey asks for the 6-digit code from your authenticator app.",
+    turnOffPasskey:
+      "With a passkey and no two-factor code, your password alone stops signing you in. Your passkey or an emailed link or code still will.",
     turnOn: "Turn on",
     turnOff: "Turn off",
     newCodes: "New backup codes",

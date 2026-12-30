@@ -60,6 +60,9 @@ export default {
       required: "Escribe tu nuevo correo electrónico.",
     },
     password: {
+      // With a passkey on the account; the second sentence with two-factor on too.
+      withPasskey: "Tienes una llave de acceso, así que tu contraseña sola no basta para iniciar sesión.",
+      withCode: "Sirve con tu código de verificación en dos pasos.",
       title: "Contraseña",
       current: "Contraseña actual",
       new: "Contraseña nueva",
@@ -102,8 +105,15 @@ export default {
       remove: "Quitar",
       removeLabel: "Quitar {{name}}, agregada: {{date}}",
       removeTitle: "¿Quitar esta llave de acceso?",
-      removeMessage:
-        "Ya no podrá iniciar sesión en tu cuenta. En ese dispositivo, inicia sesión con tu contraseña o con un enlace por correo.",
+      removeMessage: "Ya no podrá iniciar sesión en tu cuenta.",
+      removeLast:
+        "Es tu única llave de acceso. Sin ella, tu contraseña, si tienes una, vuelve a iniciar sesión.",
+      stopsPassword:
+        "Cuando tengas una llave de acceso, tu contraseña sola dejará de iniciar sesión. Lo harán tu llave de acceso o un enlace o código por correo.",
+      signsIn:
+        "Inicias sesión con tu llave de acceso o con un enlace o código por correo. Tu contraseña sola no basta.",
+      signsInWithCode:
+        "Inicias sesión con tu llave de acceso. También con tu contraseña, o con un enlace o código por correo, más tu código de verificación en dos pasos.",
       removing: "Quitando…",
       removed: "Se quitó la llave de acceso.",
       addedNotice:
@@ -116,6 +126,12 @@ export default {
       title: "Verificación en dos pasos",
       off: "Actívala para que se pida un código de una aplicación de autenticación cada vez que inicies sesión, de modo que tu contraseña sola no pueda abrir tu cuenta.",
       on: "Activada. Al iniciar sesión se pide el código de 6 dígitos de tu aplicación de autenticación.",
+      offPasskey:
+        "Actívala para que se pida un código de una aplicación de autenticación cuando inicies sesión sin tu llave de acceso. Tu contraseña volverá a iniciar sesión, con el código.",
+      onPasskey:
+        "Activada. Al iniciar sesión sin tu llave de acceso se pide el código de 6 dígitos de tu aplicación de autenticación.",
+      turnOffPasskey:
+        "Con una llave de acceso y sin código de verificación en dos pasos, tu contraseña sola deja de iniciar sesión. Tu llave de acceso o un enlace o código por correo seguirán sirviendo.",
       turnOn: "Activar",
       turnOff: "Desactivar",
       newCodes: "Códigos de respaldo nuevos",

@@ -31,11 +31,23 @@ const PASSWORD_SUBMIT = {
  * email. Off, "Turn on" asks for the password, then shows a QR code,
  * a link that opens the app, the setup key and a code box; a right code turns it on and shows
  * the 10 backup codes once, as selectable text. On, new backup codes and
- * turning it off each ask for the password. Needs a connection.
+ * turning it off each ask for the password. With a passkey on the account it
+ * says so in its own words, a passkey asking for no code; as without one while
+ * that isn't known. `onChange`: it was turned on or off. Needs a connection.
  */
-export function TwoFactorCard({ userId, enabled }: { userId: string; enabled: boolean }) {
+export function TwoFactorCard({
+  userId,
+  enabled,
+  hasPasskey,
+  onChange,
+}: {
+  userId: string;
+  enabled: boolean;
+  hasPasskey: boolean | undefined;
+  onChange: (on: boolean) => void;
+}) {
   const t = useText(accountSettings);
-  const twoFactor = useTwoFactor(userId, enabled);
+  const twoFactor = useTwoFactor(userId, enabled, onChange);
   const { step, busy, error, notice, go } = twoFactor;
   const status = <Message tone="error">{error}</Message>;
   return (
@@ -43,7 +55,7 @@ export function TwoFactorCard({ userId, enabled }: { userId: string; enabled: bo
       <div data-two-factor={step.kind} className="space-y-4">
         {step.kind === "off" && (
           <>
-            <p>{t("twoFactor.off")}</p>
+            <p>{t(hasPasskey ? "twoFactor.offPasskey" : "twoFactor.off")}</p>
             <Button icon={ShieldCheck} onClick={() => go({ kind: "password", action: "enable" })}>
               {t("twoFactor.turnOn")}
             </Button>
@@ -52,7 +64,7 @@ export function TwoFactorCard({ userId, enabled }: { userId: string; enabled: bo
         )}
         {step.kind === "on" && (
           <>
-            <p>{t("twoFactor.on")}</p>
+            <p>{t(hasPasskey ? "twoFactor.onPasskey" : "twoFactor.on")}</p>
             <div className="flex flex-wrap gap-2">
               <Button icon={KeyRound} onClick={() => go({ kind: "password", action: "codes" })}>
                 {t("twoFactor.newCodes")}
@@ -66,6 +78,7 @@ export function TwoFactorCard({ userId, enabled }: { userId: string; enabled: bo
         {step.kind === "password" && (
           <PasswordStep
             action={step.action}
+            note={hasPasskey && step.action === "disable" ? t("twoFactor.turnOffPasskey") : undefined}
             busy={busy}
             status={status}
             onCancel={() => go({ kind: step.action === "enable" ? "off" : "on" })}
@@ -99,15 +112,17 @@ export function TwoFactorCard({ userId, enabled }: { userId: string; enabled: bo
   );
 }
 
-/** One password box, its submit, Cancel and what went wrong. */
+/** What the step does first, if it needs saying; one password box, its submit, Cancel and what went wrong. */
 function PasswordStep({
   action,
+  note,
   busy,
   status,
   onCancel,
   onSubmit,
 }: {
   action: PasswordAction;
+  note?: string;
   busy: boolean;
   status: ReactNode;
   onCancel: () => void;
@@ -120,7 +135,8 @@ function PasswordStep({
     onSubmit(password);
   };
   return (
-    <form onSubmit={submit} noValidate>
+    <form onSubmit={submit} noValidate className="space-y-4">
+      {note && <p>{note}</p>}
       <Field kind="input" label={t("twoFactor.password")} required>
         {(control) => (
           <input

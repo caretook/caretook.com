@@ -14,6 +14,11 @@ export const passkeyChanged = defineNotification({
   data: z.object({
     name: z.string().trim().max(100).optional(),
     change: z.enum(["added", "removed"]),
+    /**
+     * Removed, and the password signs in again by itself. Optional: mail queued
+     * before the field existed lacks it, and then says nothing of the password.
+     */
+    passwordBack: z.boolean().optional(),
     /** Where to write if it wasn't them (the team's support address). */
     supportEmail: z.email().max(254),
   }),
@@ -26,8 +31,11 @@ export const passkeyChanged = defineNotification({
         <EmailLayout language={language} preview={sentence}>
           <Paragraph>{greeting(data.name, words)}</Paragraph>
           <Paragraph>{sentence}</Paragraph>
+          {(data.change === "added" || data.passwordBack) && (
+            <Paragraph>{t(`passkeyChanged.${data.change}.password`)}</Paragraph>
+          )}
           <ButtonLink href={link("/app/settings/sign-in")}>{t("passkeyChanged.button")}</ButtonLink>
-          <Muted>{t("passkeyChanged.footer", { support: data.supportEmail })}</Muted>
+          <Muted>{t(`passkeyChanged.${data.change}.footer`, { support: data.supportEmail })}</Muted>
         </EmailLayout>
       ),
     };

@@ -57,9 +57,9 @@ export const setupKey = (uri: string) => new URL(uri).searchParams.get("secret")
  * from the app verifies (only then is it on); new backup codes and turning it
  * off each ask for the password too. Verifying and turning off replace this
  * device's session, so the known user is updated and the session checked at
- * once. Verifying needs no password, so it names the user. One request at a time: a second submit while one is out is ignored.
+ * once, and `onChange` told. Verifying needs no password, so it names the user. One request at a time: a second submit while one is out is ignored.
  */
-export function useTwoFactor(userId: string, enabled: boolean) {
+export function useTwoFactor(userId: string, enabled: boolean, onChange: (on: boolean) => void) {
   const [step, setStep] = useState<TwoFactorStep>({ kind: enabled ? "on" : "off" });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
@@ -108,6 +108,7 @@ export function useTwoFactor(userId: string, enabled: boolean) {
       if (error) return setError(failure(error));
       go({ kind: "off" });
       setNotice(textOf(accountSettings)("twoFactor.turnedOff"));
+      onChange(false);
       updateSessionUser({ twoFactorEnabled: false });
       await checkSessionNow(userId);
     });
@@ -120,6 +121,7 @@ export function useTwoFactor(userId: string, enabled: boolean) {
         .catch(unreached);
       if (error) return setError(failure(error));
       go({ kind: "codes", backupCodes });
+      onChange(true);
       updateSessionUser({ twoFactorEnabled: true });
       await checkSessionNow(userId);
     });
