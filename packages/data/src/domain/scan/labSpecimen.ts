@@ -18,7 +18,7 @@ const URINALYSIS =
 /** A table's own column names. */
 const COLUMNS =
   /^(?:(?:tests?|names?|components?|analytes?|results?|values?|units?|flags?|status|range|reference|normal|interval|your|in|previous|current|date|and|lab|pruebas?|nombre|resultados?|valor|unidad(?:es)?|rango|referencia|de|estado|fecha|final)(?: |$))+$/;
-/** What a urinalysis prints beside those, in words ("Mucus Threads | Present"): a result, never a heading. */
+/** What a urinalysis prints beside those, in words ("Mucus Threads | Present"): a result, no heading but by a status. */
 const COMPANION =
   /\b(?:color|clarity|appearance|bacterias?|yeast|levaduras?|mucus|casts?|cilindros|crystals?|cristales)\b/;
 
@@ -38,7 +38,7 @@ const nameOf = ({ values: { name = "" } }: Read) => nearLabName(name) ?? name;
 export function specimensOf(
   lines: readonly PageRow[],
   found: readonly Read[],
-  { isDates, isNumber }: { isDates: (text: string) => boolean; isNumber: (text: string) => boolean },
+  { isDates, isStatus, isNumber }: Record<"isDates" | "isStatus" | "isNumber", (text: string) => boolean>,
 ): Partial<Record<"specimen" | "specimenAsked", string>>[] {
   const pageOf = (line: PageRow) => line.cells[0]?.page ?? 0;
   const ownOf = (row: Read) => plainSpecimen(nameOf(row), row.values);
@@ -73,6 +73,7 @@ export function specimensOf(
       const first = own.filter((row) => row.at === at);
       const mayHead = (row: Read) => {
         const { result = "" } = row.values;
+        if (isStatus(result)) return true;
         return !isNumber(result) && !DIPSTICK.test(result) && !COMPANION.test(foldHead(nameOf(row)));
       };
       if (first.some(mayHead)) begin(text);

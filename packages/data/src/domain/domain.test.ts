@@ -325,6 +325,7 @@ const DOMAIN_EXPORTS = [
   "keptSummariesZSchema",
   "kindAnswersAgree",
   "labDaySaid",
+  "labHistoryKey",
   "labNameRank",
   "labNameStarts",
   "labTarget",

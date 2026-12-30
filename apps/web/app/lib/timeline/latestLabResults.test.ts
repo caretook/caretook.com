@@ -22,16 +22,32 @@ const found = (...results: DatedLabResult[]) =>
   ]);
 
 describe("latestLabResults", () => {
-  it("gives each test's newest result in the span, its names told apart by key alone", () => {
+  it("gives each test's newest result in the span, whatever name each was saved under", () => {
     expect(
       found(
-        dated("sodium", "2027-01-10T08:00:00Z", 1),
-        dated(" SODIUM ", "2027-02-10T08:00:00Z", 2),
+        dated("Na", "2027-01-10T08:00:00Z", 1),
+        dated("Sodium, Serum", "2027-02-10T08:00:00Z", 2),
         dated("Sodium, urine", "2027-01-20T08:00:00Z", 3),
       ),
     ).toEqual([
-      [" SODIUM ", 2, 1],
+      ["Sodium, Serum", 2, 1],
       ["Sodium, urine", 3, null],
+    ]);
+  });
+
+  it("gives both values of a newest report with two names, each with the older report's, never each other's", () => {
+    const report = (entryId: string, day: string, ...values: [string, number][]) =>
+      values.map(([name, value]) => ({ ...dated(name, `2027-${day}T08:00:00Z`, value), entryId }));
+    const newest = report("new", "02-10", ["Sodium", 3], ["Sodium, Serum", 4]);
+    expect(found(...newest)).toEqual([
+      ["Sodium", 3, null],
+      ["Sodium, Serum", 4, null],
+    ]);
+    // The same name's where the older report has it, else that report's first.
+    const older = report("old", "01-10", ["Na", 1], ["sodium, serum", 2]);
+    expect(found(...report("oldest", "01-05", ["Sodium", 0]), ...older, ...newest)).toEqual([
+      ["Sodium", 3, 1],
+      ["Sodium, Serum", 4, 2],
     ]);
   });
 
@@ -64,6 +80,16 @@ describe("latestLabResults", () => {
         dated("Timed, before", "2027-01-01T07:59:59Z", 1),
       ).map(([name]) => name),
     ).toEqual(["Same day", "Auckland"]);
+  });
+
+  it("finds an all-day report on the first day behind a timed one of that day from before the span", () => {
+    const allDay = { ...dated("Na", "2027-01-01T00:00:00Z", 1), allDay: true };
+    const between = { ...dated("Potassium", "2027-01-01T05:00:00Z", 3), allDay: true };
+    // The one left out gives its test no earlier place either.
+    expect(found(allDay, between, dated("Sodium", "2027-01-01T07:00:00Z", 2))).toEqual([
+      ["Potassium", 3, null],
+      ["Na", 1, null],
+    ]);
   });
 
   it("reads the span's first day in the recipient's zone when given (B-3102)", () => {

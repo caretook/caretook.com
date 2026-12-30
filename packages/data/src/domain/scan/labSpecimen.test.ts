@@ -4,16 +4,23 @@ import { at } from "./pages.fixture";
 import { level } from "./scanText";
 import { askedSpecimen } from "./specimenAsked";
 
+const linesOf = (pages: readonly string[][]) =>
+  level(
+    pages.flatMap((lines, page) =>
+      lines.flatMap((line, i) =>
+        line.split(" | ").map((text, k) => ({ ...at([40, 300, 420, 540][k]!, i + 1, text), page })),
+      ),
+    ),
+  );
+/** What each row of a page is in doubt by, but for whose it is; "line" where no answer to those would tick it. */
+const doubtsOf = (page: string[]) =>
+  readLabReport({ lines: linesOf([page]), barcodes: [] }).map(({ reading, byField }) =>
+    [...reading.unsure, ...(byField ? [] : ["line"])].join(),
+  );
 /** Each row's name: a star after a sure urine test's, "?U" or "?B" after one asked about, by its likelier answer. */
 const rowsOf = (...pages: string[][]) =>
   readLabReport({
-    lines: level(
-      pages.flatMap((lines, page) =>
-        lines.flatMap((line, i) =>
-          line.split(" | ").map((text, k) => ({ ...at([40, 300, 420, 540][k]!, i + 1, text), page })),
-        ),
-      ),
-    ),
+    lines: linesOf(pages),
     barcodes: [],
   }).map(({ reading: { values } }) => ({ ...values, asked: askedSpecimen(values.specimenAsked) }));
 const read = (...pages: string[][]) =>
@@ -100,6 +107,50 @@ describe("whose a page's results are", () => {
       // Its own group, never the urinalysis's.
       expect(rows.slice(0, 2).map(({ asked }) => asked?.group)).not.toContain(last?.asked?.group);
     }
+  });
+
+  it.each([
+    "CREATININE | Final",
+    "CREATININE | Final 12/13/2026",
+    "CREATININE | Approved",
+    "CREATININE | 12/13/2026",
+    "Final | 12/13/2026",
+    "12/13/2026 Final",
+    "Final",
+    "Glucose, Fasting | 12/13/2026",
+    "(CREATININE) | 12/13/2026",
+  ])("takes %s over a row for no result and no part of a name", (heading) => {
+    for (const over of [
+      [heading, HEAD],
+      [HEAD, heading],
+    ]) {
+      const page = [...URINALYSIS, ...over, "Creatinine | 1.1 | mg/dL"];
+      // Only the page's day holds a row from its tick, as under any heading.
+      expect(doubtsOf(page)).toEqual(["day", "day", "day"]);
+      const rows = rowsOf(page);
+      expect(rows.map(({ name, result }) => [name, result])).toEqual([
+        ["Specific Gravity", "1.015"],
+        ["Glucose", "12"],
+        ["Creatinine", "1.1"],
+      ]);
+      const [, glucose, creatinine] = rows.map(({ asked }) => asked?.group);
+      expect([glucose, creatinine]).not.toContain(undefined);
+      expect(creatinine).not.toBe(glucose);
+    }
+  });
+
+  it("keeps a status that no real result follows as a row, and a name's end over a date", () => {
+    expect(read([HEAD, "Urine Culture | Final", EITHERS[0]!])[0]).toBe("Urine Culture");
+    for (const end of ["A1c", "A2"]) {
+      const page = [HEAD, "Hemoglobin | 5.7 | %", `${end} | 12/13/2026`, EITHERS[1]!];
+      expect(rowsOf(page).map(({ name }) => name)).toEqual([`Hemoglobin ${end}`, "Sodium"]);
+    }
+  });
+
+  it("parts two tables at a urinalysis's word with a status, never at one with a result", () => {
+    const page = (row: string) => [...URINALYSIS, row, EITHERS[1]!];
+    expect(groups(page("Yeast Culture | Final"))).toBe(2);
+    expect(groups(page("Yeast | Present"))).toBe(1);
   });
 
   it.each(["CREATININE", "*** Random Urine Chemistry Panel ***"])(
@@ -211,7 +262,12 @@ describe("whose a page's results are", () => {
     expect(rows).toContainEqual(
       expect.objectContaining({ name: "Creatinine", result: "80", day: "2026-10-14" }),
     );
-    expect(new Set(rows.map(({ specimenAsked }) => askedSpecimen(specimenAsked)?.group)).size).toBe(1);
+    // Both current rows and the earlier result are asked about, in one group.
+    const asked = (name: string, result: string) =>
+      askedSpecimen(rows.find((one) => one.name === name && one.result === result)?.specimenAsked)?.group;
+    const group = asked("Creatinine", "88");
+    expect(group).toBeDefined();
+    expect([asked("Sodium", "100"), asked("Creatinine", "80")]).toEqual([group, group]);
   });
 
   it("leaves a name that says blood as it is, beside a urinalysis's rows", () => {

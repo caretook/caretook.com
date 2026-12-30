@@ -15,6 +15,7 @@ export const vitalText = defineNamespace("vitalText", {
     rangeFrom: "Normal range {{low}} or more",
     rangeUpTo: "Normal range up to {{high}}",
     rangeWords: "Normal range {{range}}",
+    savedAs: "As {{name}}",
     more: "+{{count}} more",
   },
   when: {
