@@ -117,6 +117,13 @@ export const doubtsOf = <Key extends string>(
   { apart }: ReviewRules<Key>,
 ) => (apart ? unsure.filter((key) => key !== apart) : unsure);
 
+/** The values a row asks for, of those in doubt: a name not there is asked for too, first, with nothing in doubt. */
+export const askedOf = <Key extends string>(
+  row: Pick<ReviewRow<Key>, "values" | "unsure">,
+  rules: ReviewRules<Key>,
+  unsure = row.unsure,
+): readonly Key[] => (named(row, rules) ? unsure : [...new Set([rules.name, ...unsure])]);
+
 /** Whether a row has a value its tick doesn't stand for that nobody said is right yet. */
 export const apartOpen = <Key extends string>(row: ReviewRow<Key>, { apart }: ReviewRules<Key>) =>
   !!apart && !row.said && !!row.values[apart]?.trim();
