@@ -1,6 +1,6 @@
 {
   "name": "caretook",
-  "risaVersion": "0.60.0",
+  "risaVersion": "0.61.0",
   "pin": {
     "package": "risa"
   },
@@ -35,13 +35,6 @@
     },
     "check": {
       "additions": "docs/agents/check.md"
-    },
-    "coordinator": {
-      "context": {
-        "soft": 90000,
-        "urgent": 110000,
-        "hard": 130000
-      }
     },
     "hotfix": {
       "additions": "docs/agents/hotfix.md"
