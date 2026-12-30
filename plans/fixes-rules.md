@@ -24,9 +24,9 @@ fixes-bug tried them as a required step in December 2026 (slices 250 to 260, B-1
 
 ## Checks
 
-- **Before hand-off:** `pnpm prd check --quick "slice hand-off"`, then `pnpm prd browser --changed` once; its ■ lines and table go in the hand-off. Never the suite.
+- **Before hand-off:** a slice runs `risa check --quick "slice hand-off"` and no browser check; a builder runs only its parts' own test files (`risa doc check`). Never the suite.
 - **The bundle budget:** the slice and quick checks run it (step `build`) when the diff touches `apps/web/`, `packages/`, a `package.json` or the lockfile, a move counting on both its sides (`bundle_path` in `check-body.sh`). Run by hand, it's `pnpm build:budget` alone, which builds first.
-- **At landing:** run only what `pnpm prd browser --changed --base dev` names, never `--suite` unless the user asks. No checks between merges; never rerun a check that passed.
+- **At landing:** run only what `risa browser --changed --base dev` names, never `--suite` unless the user asks. No checks between merges; never rerun a check that passed.
 
 ## The category rule (for triage only)
 

@@ -15,6 +15,7 @@ import {
 } from "./scripts/ci/lists.mjs";
 import { cliFilters, filteredRunFiles } from "./scripts/ci/quarantine-filters.mjs";
 import { DurationSequencer } from "./scripts/ci/shard-sequencer.mjs";
+import { skippedTooling } from "./scripts/ci/tooling-diff.mjs";
 import { PRIMARY_ZONE, SECOND_ZONE, testZone } from "./scripts/ci/zones.mjs";
 import { RERUN_CONFIGS, RERUN_PACKAGES } from "./scripts/project/rerun-triggers.mjs";
 
@@ -55,6 +56,10 @@ import { RERUN_CONFIGS, RERUN_PACKAGES } from "./scripts/project/rerun-triggers.
 //                React dedupes), and the test device (apps/web/test/device.tsx),
 //                a local-only PowerSync database with fixtures. Chromium comes
 //                from `pnpm test:components:install` (once per machine).
+//   scan:sweep   the scanner's full set (*.sweep.test.ts beside the everyday files): every
+//                made-up paper, list and lab page in every shape. By hand only
+//                (`pnpm scan:sweep`, docs/domain/scan.md): no `pnpm test`, check,
+//                `*:unit` or landing tier runs it
 //   scratch, scratch:int, scratch:browser  throwaway tests (*.scratch.test.ts in
 //                Node, *.scratch.int.test.ts like integration, on the test database,
 //                *.scratch.browser.test.tsx like web:components), git-ignored and
@@ -79,6 +84,7 @@ const PROJECT_UNIT = [
   "shards",
   "test-job",
   "tiers",
+  "tooling-diff",
   "verdict",
   "zones",
   "quick-guards",
@@ -129,9 +135,11 @@ export const unitWorkers = (
 };
 const unitWorkerCount = unitWorkers(process.env.CARETOOK_UNIT_WORKERS);
 if (unitWorkerCount === undefined) throw new Error("CARETOOK_UNIT_WORKERS must be a number from 1 to 64");
+/** One test's limit, ms, in Node's unit and tooling projects: on a loaded machine Vitest's 5 s failed sound tests (B-3326). */
+const TEST_LIMIT = 20_000;
 // The unit projects: one group (Vitest runs the projects that share a
 // sequence.groupOrder on one pool, so they must share maxWorkers too).
-const unit = { maxWorkers: unitWorkerCount };
+const unit = { maxWorkers: unitWorkerCount, testTimeout: TEST_LIMIT };
 // The tooling projects: Vitest's default workers, in a group of their own (3, after
 // integration) so a run with every project doesn't put two caps in one group.
 // `pnpm test:tooling` and the check's tooling step run them alone.
@@ -201,6 +209,8 @@ const NY_INCLUDE = [
 // Scratch files: git-ignored throwaway tests, only in the scratch projects.
 const SCRATCH_NODE = "**/*.scratch.test.ts";
 const SCRATCH_BROWSER = "**/*.scratch.browser.test.tsx";
+/** The scanner's full set: only scan:sweep runs it. */
+const SWEEP = "**/*.sweep.test.ts";
 const SCRATCH_INT = "**/*.scratch.int.test.ts";
 const scratch = process.env.VITEST_SCRATCH === "1";
 // Chromium as every component project runs it.
@@ -319,6 +329,10 @@ const integrationProject = (name: string, file: string, exclude = [...configDefa
     // the databases' load doesn't overlap Chromium's.
     maxWorkers: integrationWorkers,
     sequence: { groupOrder: 2 },
+    // A test's many round trips to Postgres pass Vitest's 5 s on a busy runner, and one stopped halfway
+    // goes on writing under the next. A test that needs longer still gives its own.
+    testTimeout: 20_000,
+    hookTimeout: 30_000,
   },
 });
 
@@ -334,7 +348,7 @@ export default defineConfig({
           ...unit,
           root: "./packages/data",
           include: ["{src,scripts}/**/*.test.ts"],
-          exclude: ["src/**/*.int.test.ts", SCRATCH_NODE],
+          exclude: ["src/**/*.int.test.ts", SWEEP, SCRATCH_NODE],
         },
       },
       {
@@ -348,7 +362,16 @@ export default defineConfig({
           ...unit,
           root: "./apps/web",
           include: ["app/**/*.test.ts", "test/**/*.test.ts"],
-          exclude: [...configDefaults.exclude, SCRATCH_NODE],
+          exclude: [...configDefaults.exclude, SWEEP, SCRATCH_NODE],
+        },
+      },
+      {
+        // The scanner's full set, both packages' in one run. `~/` resolves as in web:unit.
+        resolve: { tsconfigPaths: true },
+        test: {
+          name: "scan:sweep",
+          ...unit,
+          include: ["packages/data/src/**/*.sweep.test.ts", "apps/web/app/**/*.sweep.test.ts"],
         },
       },
       {
@@ -399,7 +422,7 @@ export default defineConfig({
             "data/**/*.test.mjs",
             "eslint/**/*.test.mjs",
           ],
-          testTimeout: 20_000,
+          testTimeout: TEST_LIMIT,
         },
       },
       {
@@ -416,9 +439,10 @@ export default defineConfig({
             "scan-check/**/*.test.mjs",
             "hooks.test.mjs",
           ],
-          // The runner's test is the browser harness's (tooling:browser).
-          exclude: [...PROJECT_UNIT, "project/browser-run.test.mjs"],
-          testTimeout: 20_000,
+          // The runner's test is the browser harness's (tooling:browser). In CI, the slow
+          // ones a diff can't change the result of (scripts/ci/tooling-diff.mjs) are left out.
+          exclude: [...PROJECT_UNIT, "project/browser-run.test.mjs", ...skippedTooling()],
+          testTimeout: TEST_LIMIT,
           env: { RISA_LOAD_GATE: "off" },
         },
       },
@@ -428,7 +452,7 @@ export default defineConfig({
           ...tooling,
           root: "./scripts",
           include: ["project/browser-run.test.mjs"],
-          testTimeout: 20_000,
+          testTimeout: TEST_LIMIT,
           env: { RISA_LOAD_GATE: "off" },
         },
       },

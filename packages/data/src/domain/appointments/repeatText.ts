@@ -6,6 +6,7 @@ import type { RepeatRule, Weekday } from "./repeatRule";
 import { planText } from "../../i18n/en/planText";
 import { ENGLISH, type Words } from "../../i18n/words";
 import { clockText } from "../core/clockText";
+import { dateTimeFormatOf } from "../core/dateFormat";
 import { addDays } from "../core/entryTiming";
 import { parseRule, WEEKDAYS } from "./repeatRule";
 
@@ -28,15 +29,13 @@ export const ordinal = (n: number) => {
   return `${n}${{ 1: "st", 2: "nd", 3: "rd" }[n % 10] ?? "th"}`;
 };
 
-const dayFormats = new Map<string, Intl.DateTimeFormat>();
 /** A UTC date's parts in another language's locale; English keeps its own words below. */
-const utcFormat = (locale: string, name: string, options: Intl.DateTimeFormatOptions) => {
-  const key = `${locale}|${name}`;
-  let format = dayFormats.get(key);
-  if (!format)
-    dayFormats.set(key, (format = new Intl.DateTimeFormat(locale, { ...options, timeZone: "UTC" })));
-  return format;
+const WEEKDAY_FORMATS = {
+  short: dateTimeFormatOf({ weekday: "short" }),
+  long: dateTimeFormatOf({ weekday: "long" }),
 };
+const dayFormat = dateTimeFormatOf({ day: "numeric", month: "short" });
+const yearFormat = dateTimeFormatOf({ day: "numeric", month: "short", year: "numeric" });
 
 export const weekdayName = (
   day: Weekday,
@@ -46,7 +45,7 @@ export const weekdayName = (
   words.language === "en"
     ? DAY_NAMES[day][style]
     : // 2024-01-01 is a Monday.
-      utcFormat(words.locale ?? words.language, style, { weekday: style }).format(
+      WEEKDAY_FORMATS[style](words.locale ?? words.language, "UTC").format(
         Date.UTC(2024, 0, 1 + WEEKDAYS.indexOf(day)),
       );
 
@@ -55,11 +54,9 @@ const shortDate = (day: string, startsOn: string | undefined, words: Words) => {
   const [y, m, d] = day.split("-").map(Number);
   const withYear = !startsOn || day > addDays(startsOn, 365);
   if (words.language !== "en")
-    return utcFormat(words.locale ?? words.language, withYear ? "year" : "day", {
-      day: "numeric",
-      month: "short",
-      year: withYear ? "numeric" : undefined,
-    }).format(Date.UTC(y!, m! - 1, d));
+    return (withYear ? yearFormat : dayFormat)(words.locale ?? words.language, "UTC").format(
+      Date.UTC(y!, m! - 1, d),
+    );
   const year = withYear ? ` ${y}` : "";
   return `${d} ${MONTHS[m! - 1]}${year}`;
 };

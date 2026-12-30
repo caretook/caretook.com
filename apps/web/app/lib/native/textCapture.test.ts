@@ -8,10 +8,10 @@ const plugin = vi.hoisted(() => ({
   available: vi.fn(() => Promise.resolve({ camera: true, model: false })),
   start: vi.fn((): Promise<{ ok: true } | { failed: string }> => Promise.resolve({ ok: true })),
   stop: vi.fn(() => Promise.resolve()),
+  settle: vi.fn((): Promise<{ on: boolean }> => Promise.resolve({ on: false })),
   sortText: vi.fn(() => new Promise<never>(() => undefined)),
-  photo: vi.fn((): Promise<{ data: string; width: number; height: number } | { failed: string }> =>
-    Promise.resolve({ failed: "none" }),
-  ),
+  photo: vi.fn((): Promise<Record<string, unknown>> => Promise.resolve({ failed: "none" })),
+  readPdf: vi.fn((_asked: object): Promise<object> => Promise.resolve({ failed: "unreadable" })),
   listeners: new Map<string, Set<(data: unknown) => void>>(),
 }));
 // As Capacitor's proxy does, the plugin answers any property, `then` too, so resolving a promise to it hangs.
@@ -22,8 +22,10 @@ vi.mock("@capacitor/core", () => ({
       available: plugin.available,
       start: plugin.start,
       stop: plugin.stop,
+      settle: plugin.settle,
       sortText: plugin.sortText,
       photo: plugin.photo,
+      readPdf: plugin.readPdf,
       addListener: (event: string, fn: (data: unknown) => void) => {
         const set = plugin.listeners.get(event) ?? new Set();
         plugin.listeners.set(event, set.add(fn));
@@ -77,9 +79,29 @@ describe("text capture", () => {
     ] as const) {
       vi.stubGlobal("document", { documentElement: { lang: setting } });
       await begin().started;
-      expect(plugin.start).toHaveBeenLastCalledWith({ window: WINDOW, fast: false, languages });
+      expect(plugin.start).toHaveBeenLastCalledWith({
+        window: WINDOW,
+        fast: false,
+        languages,
+      });
       await capture.stopCapture();
     }
+  });
+
+  it("settles a light chosen or not before a scan, and never keeps one waiting where the phone can't", async () => {
+    for (const [light, told] of [
+      [false, { light: false }],
+      [true, { light: true }],
+      [{ below: 3 }, { light: true, darkBelow: 3 }],
+    ] as const) {
+      plugin.settle.mockResolvedValueOnce({ on: light !== false });
+      expect(await capture.settleLight(light)).toBe(light !== false);
+      expect(plugin.settle).toHaveBeenLastCalledWith(told);
+    }
+    const said = vi.spyOn(console, "warn").mockImplementation(() => {});
+    plugin.settle.mockRejectedValueOnce(new Error("not implemented"));
+    expect(await capture.settleLight({ below: 3 })).toBeNull();
+    said.mockRestore();
   });
 
   it("loads nothing on the web, and says it can't", async () => {
@@ -134,13 +156,50 @@ describe("text capture", () => {
     const warned = vi.spyOn(console, "warn").mockImplementation(() => undefined);
     expect(await capture.takeStill()).toBeNull();
     expect(warned).not.toHaveBeenCalled();
-    plugin.photo.mockResolvedValueOnce({ failed: "the lens said MADE-UP WORDS" });
+    // No still on this phone at all: silent, and the phone's own camera is the way.
+    plugin.photo.mockResolvedValueOnce({ failed: "none" });
     expect(await capture.takeStill()).toBeNull();
+    expect(warned).not.toHaveBeenCalled();
+    // One that failed: the next may come, so the page is told to try again, by the kind alone.
+    plugin.photo.mockResolvedValueOnce({ failed: "the lens said MADE-UP WORDS", times: { scanner: 700 } });
+    expect(await capture.takeStill()).toBe("again");
     expect(warned.mock.calls).toEqual([["The camera gave no still", "failed"]]);
-    plugin.photo.mockResolvedValueOnce({ data: btoa("abc"), width: 4000, height: 3000 });
-    const still = await capture.takeStill();
-    expect([still?.picture.size, still?.picture.type, still?.pixels]).toEqual([3, "image/jpeg", 12_000_000]);
+    plugin.photo.mockResolvedValueOnce({ data: btoa("abc"), width: 4000, height: 3000, by: "own" });
+    const still = await capture.takeStill(true);
+    expect(plugin.photo).toHaveBeenLastCalledWith({ own: true });
+    if (!still || still === "again") throw new Error("no still");
+    expect([still.picture.size, still.picture.type, still.pixels]).toEqual([3, "image/jpeg", 12_000_000]);
     warned.mockRestore();
+  });
+
+  it("the shutter 20 times each way: a still that comes, one refused, one never answered (B-4037)", async () => {
+    const warned = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    vi.useFakeTimers();
+    try {
+      for (let tap = 0; tap < 20; tap += 1) {
+        plugin.photo.mockResolvedValueOnce({ data: btoa("abc"), width: 4000, height: 3000 });
+        const came = await capture.takeStill();
+        expect(came && came !== "again" && came.pixels).toBe(12_000_000);
+        plugin.photo.mockRejectedValueOnce(new Error("made up"));
+        expect(await capture.takeStill()).toBeNull();
+        // A camera that says nothing: the page has its answer at the limit, and not a moment before.
+        let late: (still: { data: string; width: number; height: number }) => void = () => undefined;
+        plugin.photo.mockReturnValueOnce(new Promise((resolve) => (late = resolve)));
+        let answered: unknown = "waiting";
+        const asked = capture.takeStill().then((still) => (answered = still));
+        await vi.advanceTimersByTimeAsync(capture.STILL_LIMIT_MS - 1);
+        expect(answered).toBe("waiting");
+        await vi.advanceTimersByTimeAsync(1);
+        expect(await asked).toBe("again");
+        // The still that comes after all is nobody's: nothing throws, and the next tap is its own.
+        late({ data: btoa("late"), width: 4000, height: 3000 });
+      }
+      expect(vi.getTimerCount()).toBe(0);
+      expect(warned.mock.calls.filter(([, kind]) => kind === "timeout")).toHaveLength(20);
+    } finally {
+      vi.useRealTimers();
+      warned.mockRestore();
+    }
   });
 
   it("leaves nothing running when stopped before the start has finished", async () => {
@@ -157,6 +216,22 @@ describe("text capture", () => {
     expect(onText).not.toHaveBeenCalled();
     expect(onEnded).not.toHaveBeenCalled();
     expect(listening()).toBe(0);
+  });
+
+  it("tells the phone which of a PDF's pages are pictures, and says that pages were drawn", async () => {
+    // Node has no reader of a file's bytes.
+    vi.stubGlobal(
+      "FileReader",
+      class {
+        result = "data:,eA==";
+        onload = () => undefined;
+        readAsDataURL = () => this.onload();
+      },
+    );
+    const seen = { lines: [], barcodes: [], pages: 2, pagesRead: 2, drawn: true };
+    plugin.readPdf.mockResolvedValueOnce(seen);
+    expect(await capture.readPdf(new Blob(["x"]), false, [1])).toEqual({ text: seen });
+    expect(plugin.readPdf).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ pictures: [1] }));
   });
 
   it("gives up on a model that never answers", async () => {

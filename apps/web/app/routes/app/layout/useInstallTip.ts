@@ -40,8 +40,8 @@ const onTipPage = (path: string, groupId: string | undefined) =>
  * The install tip: a toast, with no time limit, one line that offers to put the app
  * on this device's home screen (the browser's prompt behind Install, or Show me how, which
  * opens the browser's steps in a sheet and counts as seen), until it's dismissed for this sign-in or never wanted again. Only
- * its x and Show me how dismiss it, and opening the setup install page or the welcome while this device can install, which
- * says the same, or refusing the prompt its Install opened; closing because it no longer applies, or over a setup page,
+ * its x and Show me how dismiss it, and opening one of setup's pages that offer the app in a store, which
+ * offers more, or refusing the prompt its Install opened; closing because it no longer applies, or over a setup page,
  * doesn't. It shows only on `/app` and the group's timeline (not a sheet over it). It stays away while the browser's prompt is up, unanswered. Never is the account's (`installTip`).
  * Returns whether the steps' sheet is open (opening another page closes it), and how to close it.
  */
@@ -59,8 +59,7 @@ export function useInstallTip(userId: string) {
 
   const path = pathname.replace(/\/+$/, "");
   const onInstallPage =
-    !!groupId &&
-    (path === appUrls.setupInstall(groupId) || (path === appUrls.welcome(groupId) && way !== null));
+    !!groupId && (path === appUrls.setupApp(groupId) || path === appUrls.setupAppReady(groupId));
   useEffect(() => {
     if (onInstallPage) keepDismissed(userId);
   }, [onInstallPage, userId]);

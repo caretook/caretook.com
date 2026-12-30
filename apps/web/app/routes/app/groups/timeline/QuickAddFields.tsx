@@ -16,8 +16,8 @@ import { useWords } from "~/lib/i18n/useWords";
 
 /**
  * The Dose sheet's "+ New medication": the name (suggested as you type,
- * and a warning on an allergy match), the dose each time and the type
- * (Prescription to start with, required), under the Medication choice. The
+ * by the type once one is chosen, and a warning on an allergy match), the dose each time and the type
+ * (none to start with, required), under the Medication choice. The
  * rest (strength, directions, a schedule) is the medication's edit sheet's,
  * through the notice after logging.
  */
@@ -37,10 +37,10 @@ export function QuickAddFields({
     value: type,
     label: labelWords({ medicationType }, type, words),
   }));
-  const [type, setType] = useState<MedicationType>("prescription");
+  const [type, setType] = useState<MedicationType | null>(null);
   return (
     <div className="space-y-1" data-quick-add>
-      <NameField defaultValue="" names={names} error={issueForIn(words, issues, "name")} />
+      <NameField defaultValue="" names={names} type={type} error={issueForIn(words, issues, "name")} />
       <Field label={t("fields.doseEach")} kind="input" error={issueForIn(words, issues, "dose")}>
         {(control) => (
           <input
@@ -55,7 +55,6 @@ export function QuickAddFields({
       <ChoiceGroup
         name={QUICK_ADD_FIELD.type}
         label={t("fields.type")}
-        required
         options={typeOptions}
         value={type}
         onChange={setType}

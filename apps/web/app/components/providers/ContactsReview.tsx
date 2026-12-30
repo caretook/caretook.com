@@ -1,34 +1,37 @@
 import type { ComponentProps } from "react";
 import type { RecentAction } from "~/lib/app-shell/recentActions";
-import type { ContactField, ContactKind, ScanRow } from "@caretook/data/domain";
+import type { ContactField, ScanRow } from "@caretook/data/domain";
 import type { ContactHere } from "~/lib/providers/scannedContacts";
 import type { ReviewRules } from "~/lib/scan/reviewRows";
+import type { PagesRead, ScanPicture } from "~/lib/scan/scanFound";
 
-import { isContactKind, isPlaceContact } from "@caretook/data/domain";
-import { labelWords, providerParts, scan } from "@caretook/data/i18n";
-import { providerType } from "@caretook/data/labels/providers";
-import { PROVIDER_LIMITS } from "@caretook/data/schema";
+import { scan } from "@caretook/data/i18n";
 import { ScanReview } from "~/components/scan";
 import { useGroup } from "~/lib/app-shell/group";
 import { useText } from "~/lib/i18n/useText";
-import { useWords } from "~/lib/i18n/useWords";
+import { useContactFields } from "~/lib/providers/contactFields";
+import { contactQuestions } from "~/lib/providers/contactQuestions";
 import { addScannedContacts } from "~/lib/providers/addScannedContacts";
 import { contactDraft } from "~/lib/providers/contactReader";
 import { acceptContact, fitContacts, isContactHere, sameContact } from "~/lib/providers/scannedContacts";
 import { getSync } from "~/lib/sync";
 
-const KINDS: readonly ContactKind[] = ["clinician", "person", "practice", "pharmacy", "lab", "place"];
-
 /** A scanned page's contacts as the review takes them. */
-export type ListedContacts = { found: ScanRow<ContactField>[]; pages?: { read: number; pages: number } };
+export type ListedContacts = {
+  found: ScanRow<ContactField>[];
+  pages?: PagesRead;
+  /** The photos its rows were read from, for the check's questions. In memory only. */
+  pictures?: readonly ScanPicture[];
+};
 
 /** A scanned page's rows, fitted to their fields. */
 export const listedContacts = (
   found: readonly ScanRow[],
-  pages?: ListedContacts["pages"],
+  { pages, pictures }: Pick<ListedContacts, "pages" | "pictures"> = {},
 ): ListedContacts => ({
   found: fitContacts(found as ScanRow<ContactField>[]),
   pages,
+  pictures,
 });
 
 /**
@@ -52,12 +55,9 @@ export function ContactsReview({
   onSaved: (count: number) => void;
   onCancel: () => void;
 } & Pick<ComponentProps<typeof ScanReview<ContactField>>, "step" | "kept" | "keep" | "onSkip" | "readAs">) {
-  const t = useText(providerParts);
   const said = useText(scan);
-  const words = useWords();
   const { id: groupId } = useGroup();
-  const kindWords = (kind: string) => labelWords({ providerType }, kind as ContactKind, words);
-  const isPerson = (values: { kind?: string }) => !isContactKind(values.kind) || !isPlaceContact(values.kind);
+  const { fields, questionWords } = useContactFields();
   const rules: ReviewRules<ContactField> = {
     name: "name",
     isHere: (values) => isContactHere(values, providers),
@@ -69,36 +69,27 @@ export function ContactsReview({
       found={listed.found}
       pages={listed.pages}
       rules={rules}
-      fields={[
-        { key: "name", label: t("form.name"), maxLength: PROVIDER_LIMITS.name },
-        {
-          key: "kind",
-          label: t("form.kind"),
-          options: KINDS.map((value) => ({ value, label: kindWords(value) })),
-        },
-        {
-          key: "specialty",
-          label: (values) => t(`form.specialty.${isContactKind(values.kind) ? values.kind : "person"}`),
-          maxLength: PROVIDER_LIMITS.specialty,
-        },
-        { key: "phone", label: t("form.phone"), maxLength: PROVIDER_LIMITS.phoneNumber },
-        { key: "address", label: t("form.address"), long: true, maxLength: PROVIDER_LIMITS.address },
-        // Only a person works somewhere.
-        { key: "placeName", label: t("form.worksAt"), maxLength: PROVIDER_LIMITS.name, shows: isPerson },
-      ]}
+      fields={fields}
       accept={acceptContact}
+      rowQuestions={{
+        of: (row) => contactQuestions(row, questionWords(row.values)),
+        pictures: listed.pictures,
+      }}
       words={{
         title: said("contacts.title"),
+        lead: (rows) =>
+          said("contacts.lead", { count: rows.filter(({ doubt }) => doubt !== "missed").length }),
         add: (count) => said("contacts.add", { count }),
         summary: ({ name }) => name ?? "",
       }}
-      save={async (rows) => {
+      save={async (rows, left) => {
         const saved = await addScannedContacts(
           getSync(),
           groupId,
           rows.map((row) => contactDraft({ values: row.values, unsure: [] })),
           providers,
           shown,
+          left,
         );
         return saved.ok ? { ok: true } : { failed: saved.error, row: saved.row };
       }}

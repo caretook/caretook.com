@@ -160,13 +160,17 @@ export async function saveFile(name: string, blob: Blob): Promise<void> {
   }
 }
 
-/** Listen to the app's own plugin, `resume` or `pause`. */
-function appListener(event: "resume" | "pause", fn: () => void): Unlisten {
+/** Listen to the app's own plugin: `resume`, `pause`, or `active` (in front and in use again). */
+function appListener(event: "resume" | "pause" | "active", fn: () => void): Unlisten {
   let removed = false;
   let remove: (() => Promise<void>) | undefined;
   void import("@capacitor/app").then(async ({ App }) => {
     const handle =
-      event === "resume" ? await App.addListener("resume", fn) : await App.addListener("pause", fn);
+      event === "active"
+        ? await App.addListener("appStateChange", ({ isActive }) => isActive && fn())
+        : event === "resume"
+          ? await App.addListener("resume", fn)
+          : await App.addListener("pause", fn);
     if (removed) void handle.remove();
     else remove = () => handle.remove();
   });
@@ -192,6 +196,24 @@ export const onResume = (fn: () => void): Unlisten =>
 /** `fn` each time the app goes to the background (the page hidden, on the web). */
 export const onPause = (fn: () => void): Unlisten =>
   isNativeApp() ? appListener("pause", fn) : visibilityListener("hidden", fn);
+
+/**
+ * The app left for the background, and in use again after it: for what the phone takes away meanwhile (the
+ * camera). An iPhone tells a page of its leaving as it is put to sleep, so that word can be lost: coming to the
+ * front says it too, before `onBack`, and `onLeft` may be told twice. There `onBack` waits until the app is
+ * active, and also comes after a mere pause (the app switcher opened and shut). Android's own questions pause the
+ * app as leaving does, so there `onLeft` is never called: whoever holds the thing hears it from the phone.
+ * Nothing on the web.
+ */
+export function watchAway({ onLeft, onBack }: { onLeft: () => void; onBack: () => void }): Unlisten {
+  const platform = nativePlatform();
+  if (platform === "web") return () => {};
+  const stops =
+    platform === "ios"
+      ? [appListener("pause", onLeft), appListener("resume", onLeft), appListener("active", onBack)]
+      : [appListener("resume", onBack)];
+  return () => stops.forEach((stop) => stop());
+}
 
 /**
  * `fn` with each link the app is opened by (a universal link or App Link,

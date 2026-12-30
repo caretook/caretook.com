@@ -312,6 +312,7 @@ describe("quick entry cards spanish", () => {
     text: "fell",
     reading: { kind: "note", label: "Note", actions: [], confidence: 1, warnings: [] },
     index: 0,
+    answers: [],
     alternatives: [],
     kindChoices: [],
     blocking: [WARNING],

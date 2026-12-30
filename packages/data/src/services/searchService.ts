@@ -1,4 +1,5 @@
-import type { ServerSearchItemType, TimelineEntryKind } from "../db";
+import type { SQL } from "drizzle-orm";
+import type { MedicationIngredients, ServerSearchItemType, TimelineEntryKind } from "../db";
 import type { Filter } from "../models";
 import type { ServiceContext } from "./types";
 
@@ -7,16 +8,20 @@ import { z } from "zod";
 import { dbMayFail, txOrDb } from "../db";
 import {
   medicationSchema,
+  medicationTitle,
   providerSchema,
+  recipientDocumentSchema,
+  recipientDocumentTextSchema,
   SERVER_SEARCH_ITEM_TYPES,
   timelineEntrySchema,
   VITALS,
 } from "../db/schema";
 import { isError, newError } from "../errors";
 import { entryKind } from "../i18n/en/labels/timeline";
-import { careGroupModel } from "../models";
+import { careGroupModel, recipientDocumentTextModel } from "../models";
 import { generateQueryWhere } from "../models/base/queryHelpers";
 import { compactPending } from "./noteDocumentService";
+import { SMALL_FIRST } from "../domain/medications/ingredientCase";
 import { parseSearch, toTsQuery } from "../domain/search/search";
 
 // Server search over one care group's entries, providers and medications,
@@ -27,13 +32,13 @@ import { parseSearch, toTsQuery } from "../domain/search/search";
 // - The searchable text has the same fields as `searchDocument.ts` (keep the
 //   two in step): a title-like part weighted A and a body-like part weighted
 //   B, folded by `immutable_unaccent` and stemmed by Postgres's `english`.
-//   An entry's own columns and every document's compacted `text` are parsed
-//   on write, into the generated `search_vector` columns (migration
-//   "search"; drizzle's schema leaves them out, so no model returns them).
+//   An entry's own columns, every document's compacted `text` and the text
+//   read from each file (`fileText`) are parsed on write, into the generated
+//   `search_vector` columns (migrations 0016 and 0135; drizzle's schema
+//   leaves them out, so no model returns them).
 //   Names from other tables (medications, linked providers, authors) and
 //   vital labels are parsed at query time, once per name; so are the test
-//   names on a lab report. Note text is the
-//   stored, compacted text: recent typing arrives at the next compaction.
+//   names on a lab report. Note text is the stored, compacted text: recent typing arrives at the next compaction.
 // - Every read is ANDed with the actor's list scope, like the models; a
 //   group the actor can't see is `searchService:notFound`.
 // - Soft-deleted rows never match. Past providers and stopped medications
@@ -64,6 +69,8 @@ export type SearchOptions = {
   cursor?: string | null;
   /** Entries only: whether an entry's snippet may show its place (default true); what matches stays the same. */
   placeInSnippet?: boolean;
+  /** Entries only: match the texts read from their files too, those the actor sees (default false: a connected assistant is never given them). */
+  fileText?: boolean;
 };
 
 export type SearchHit = {
@@ -93,6 +100,9 @@ const EMPTY: SearchResult = { entries: [], nextCursor: null, providers: [], medi
 
 /** A vital reading type → its label ("bloodPressure" → "Blood pressure"), as the device indexes it. */
 const VITAL_LABELS = JSON.stringify(Object.fromEntries(Object.entries(VITALS).map(([k, v]) => [k, v.label])));
+
+/** How much of the texts of one entry's files its snippet is looked for in, in characters. */
+const FILE_TEXT_SHOWN = 400_000;
 
 /** One passage of about 20 words around the best match, with no highlight markup. */
 const HEADLINE_OPTIONS = 'MaxWords=24, MinWords=10, ShortWord=2, MaxFragments=1, StartSel="", StopSel=""';
@@ -137,13 +147,42 @@ type HitRow = {
   status: string | null;
   rank: number;
   rankText: string;
+  /** A medication hit's, or the one a dose or change names. */
+  medicationName?: string | null;
+  ingredients?: MedicationIngredients | null;
 };
+
+/**
+ * `shownIngredientName` in SQL, by the same pattern. It has this twin because Postgres cuts a snippet's passage, so
+ * the names must have their capital before. One test runs both over the same names and holds them together
+ * (`search.int.test.ts`).
+ */
+export const shownNameSql = (name: SQL) =>
+  sql`CASE WHEN ${name} ~ ${SMALL_FIRST} THEN upper(left(${name}, 1)) || substr(${name}, 2) ELSE ${name} END`;
+
+/** A medication's ingredient lines as text in SQL, one per line: their names and strengths, or one of them. */
+const lineTexts = (
+  ingredients: SQL,
+  {
+    value = sql`concat_ws(' ', ${shownNameSql(sql`l.line->>'name'`)}, l.line->>'strength')`,
+    named = false,
+  } = {},
+) => sql`(SELECT string_agg(${value}, E'\n' ORDER BY l.n)
+  FROM jsonb_array_elements(CASE WHEN jsonb_typeof(${ingredients}->'lines') = 'array'
+    THEN ${ingredients}->'lines' END) WITH ORDINALITY AS l(line, n)
+  ${named ? sql`WHERE l.line->>'name' IS NOT NULL` : sql``})`;
+
+const medicationTitleOf = ({ medicationName, ingredients }: HitRow) =>
+  medicationName ? medicationTitle({ name: medicationName, ingredients: ingredients ?? null }) : null;
 
 const toHit = (type: ServerSearchItemType, row: HitRow): SearchHit => ({
   id: row.id,
   type,
   kind: row.kind,
-  title: row.title?.trim() || (row.kind ? ((entryKind as Record<string, string>)[row.kind] ?? row.kind) : ""),
+  title:
+    row.title?.trim() ||
+    medicationTitleOf(row) ||
+    (row.kind ? ((entryKind as Record<string, string>)[row.kind] ?? row.kind) : ""),
   snippet: row.snippet?.replace(/\s+/g, " ").trim() ?? "",
   occurredAt: row.occurredAt,
   status: row.status,
@@ -153,7 +192,7 @@ const toHit = (type: ServerSearchItemType, row: HitRow): SearchHit => ({
 const searchEntries = async (
   ctx: ServiceContext,
   query: string,
-  { groupId, kinds, from, to, authorId, placeInSnippet = true }: SearchOptions,
+  { groupId, kinds, from, to, authorId, placeInSnippet = true, fileText = false }: SearchOptions,
   limit: number,
   cursor: SearchCursor | null,
 ) => {
@@ -183,16 +222,33 @@ const searchEntries = async (
     ? sql`WHERE (h.rank, h.occurred_at, h.id) < (${cursor.rank}::real, ${cursor.occurredAt}::timestamptz, ${cursor.id}::uuid)`
     : sql``;
 
-  // The entry's own text and its document's are parsed on write (the
-  // `search_vector` columns, migration "search"); the rest is parsed here, once
-  // per medication, linked entry, author, vital and lab results entry, never per text row.
+  // The entries' live files with a text, by the text model's own read rule. Their words are ready (`search_vector`),
+  // several files' as one (`search_vector_agg`); the texts themselves are read for a page's snippets alone.
+  const [x, file] = [recipientDocumentTextSchema, recipientDocumentSchema];
+  const readable = sql`${x} JOIN ${file} ON ${file.id} = ${x.id}
+    WHERE ${x.groupId} = ${groupId} AND ${recipientDocumentTextModel.readWhere(ctx.authUser) ?? sql`true`}`;
+  const files = fileText
+    ? sql`SELECT ${file.entryId} AS entry_id,
+            search_vector_agg("recipient_document_text"."search_vector" ORDER BY ${file.createdAt}, ${file.id}) AS v
+          FROM ${readable} AND ${file.entryId} IS NOT NULL
+          GROUP BY ${file.entryId}`
+    : sql`SELECT NULL::uuid AS entry_id, NULL::tsvector AS v WHERE false`;
+  const shownFileText = fileText
+    ? sql`(SELECT left(string_agg(${x.text}, E'\n' ORDER BY ${file.createdAt}, ${file.id}), ${FILE_TEXT_SHOWN})
+            FROM ${readable} AND ${file.entryId} = page.id)`
+    : sql`NULL`;
+
+  // The entry's own text, its document's and its files' are parsed on write (the
+  // `search_vector` columns); the rest is parsed here, once
+  // per medication, linked entry, author, vital, lab results and paperwork entry, never per text row.
   const res = await dbMayFail(
     () =>
       txOrDb(ctx.tx).execute<HitRow>(sql`
         WITH q AS (SELECT to_tsquery('english', ${query}) AS query),
         med AS (
-          SELECT m.id::text AS id, nullif(concat_ws(' ', m.name, m.strength), '') AS name,
-            setweight(to_tsvector('english', immutable_unaccent(concat_ws(' ', m.name, m.strength))), 'A') AS v
+          SELECT m.id::text AS id, m.name, m.ingredients,
+            nullif(concat_ws(' ', m.name, ${lineTexts(sql`m.ingredients`)}), '') AS text,
+            setweight(to_tsvector('english', immutable_unaccent(concat_ws(' ', m.name, ${lineTexts(sql`m.ingredients`)}))), 'A') AS v
           FROM medication m WHERE m.group_id = ${groupId}
         ),
         linked AS (
@@ -206,15 +262,17 @@ const searchEntries = async (
           FROM "user" u
           WHERE u.id IN (SELECT DISTINCT created_by FROM timeline_entry WHERE group_id = ${groupId})
         ),
+        files AS (${files}),
         h AS (
           SELECT ${t.id} AS id, ${t.kind} AS kind, ${t.occurredAt} AS occurred_at, ${t.title} AS title,
             ${details} AS details, ${t.body} AS body, ${t.place} AS place, d.text AS doc_text,
-            med.name AS medication, ts_rank(v.doc, q.query) AS rank
+            med.text AS medication, med.name AS med_name, med.ingredients AS med_ingredients, ts_rank(v.doc, q.query) AS rank
           FROM ${t}
           LEFT JOIN note_document d ON d.id = ${t.id}
           LEFT JOIN med ON ${t.kind} IN ('dose', 'medicationChange') AND med.id = ${details}->>'medicationId'
           LEFT JOIN linked ON linked.entry_id = ${t.id}
           LEFT JOIN author ON author.id = ${t.createdBy}
+          LEFT JOIN files ON files.entry_id = ${t.id}
           CROSS JOIN q
           CROSS JOIN LATERAL (SELECT
             "timeline_entry"."search_vector"
@@ -222,11 +280,15 @@ const searchEntries = async (
             || coalesce(med.v, ''::tsvector)
             || coalesce(linked.v, ''::tsvector)
             || coalesce(author.v, ''::tsvector)
+            || coalesce(files.v, ''::tsvector)
             || CASE WHEN ${t.kind} = 'vital'
                  THEN setweight(to_tsvector('english', coalesce(${vitalNames}, '')), 'A')
                  ELSE ''::tsvector END
             || CASE WHEN ${t.kind} = 'labResults'
                  THEN setweight(to_tsvector('english', immutable_unaccent(coalesce(${labNames}, ''))), 'A')
+                 ELSE ''::tsvector END
+            || CASE WHEN ${t.kind} = 'paperwork'
+                 THEN setweight(to_tsvector('english', immutable_unaccent(coalesce(${details}->>'summary', ''))), 'B')
                  ELSE ''::tsvector END
             || CASE WHEN ${t.kind} = 'conditionChange'
                  THEN setweight(to_tsvector('english', immutable_unaccent(concat_ws(E'\n',
@@ -249,13 +311,16 @@ const searchEntries = async (
             CASE WHEN page.kind = 'labResults' THEN (SELECT string_agg(r.value->>'name', ', ')
               FROM jsonb_array_elements(CASE WHEN jsonb_typeof(page.details->'results') = 'array'
                 THEN page.details->'results' END) AS r(value)) END AS labs,
-            concat_ws(E'\n', page.body, page.doc_text, page.details->>'note', page.details->>'stopNote', ${placeInSnippet ? sql`page.place` : sql`NULL`})
+            concat_ws(E'\n', page.body, page.doc_text, page.details->>'note', page.details->>'stopNote',
+              CASE WHEN page.kind = 'paperwork' THEN page.details->>'summary' END, ${placeInSnippet ? sql`page.place` : sql`NULL`},
+              ${shownFileText})
               AS text
           FROM page
         )
         SELECT shown.id, shown.kind,
-          coalesce(nullif(btrim(shown.title), ''), shown.symptom, shown.vitals, shown.labs, shown.medication,
+          coalesce(nullif(btrim(shown.title), ''), shown.symptom, shown.vitals, shown.labs,
             shown.condition) AS title,
+          shown.med_name AS "medicationName", shown.med_ingredients AS "ingredients",
           shown.occurred_at::text AS "occurredAt", NULL::text AS status,
           shown.rank::float8 AS rank, shown.rank::text AS "rankText",
           ts_headline('english',
@@ -331,17 +396,19 @@ const searchMedications = async (ctx: ServiceContext, query: string, groupId: st
   if (isError(where)) return where;
 
   const m = medicationSchema;
-  const title = sql`concat_ws(E'\n', ${m.name}, ${m.strength})`;
-  const body = sql`concat_ws(E'\n', ${m.reason}, ${m.directions}, d.text)`;
+  // The strengths rank with the name; the ingredients' own names with the text about it.
+  const title = sql`concat_ws(E'\n', ${m.name}, ${lineTexts(sql`${m.ingredients}`, { value: sql`l.line->>'strength'` })})`;
+  const about = sql`concat_ws(E'\n', ${lineTexts(sql`${m.ingredients}`, { named: true })}, ${m.reason}, ${m.directions})`;
+  const body = sql`concat_ws(E'\n', ${about}, d.text)`;
   const vector = sql`setweight(to_tsvector('english', immutable_unaccent(${title})), 'A')
-    || setweight(to_tsvector('english', immutable_unaccent(concat_ws(E'\n', ${m.reason}, ${m.directions}))), 'B')
+    || setweight(to_tsvector('english', immutable_unaccent(${about})), 'B')
     || coalesce(d.search_vector, ''::tsvector)`;
   const res = await dbMayFail(
     () =>
       txOrDb(ctx.tx).execute<HitRow>(sql`
         WITH q AS (SELECT to_tsquery('english', ${query}) AS query),
         h AS (
-          SELECT ${m.id} AS id, concat_ws(' ', ${m.name}, ${m.strength}) AS name, ${m.status} AS status,
+          SELECT ${m.id} AS id, ${m.name} AS name, ${m.ingredients} AS ingredients, ${m.status} AS status,
             ${title} AS title_text, ${body} AS body_text, ts_rank(v.doc, q.query) AS rank
           FROM ${m}
           LEFT JOIN note_document d ON d.id = ${m.id}
@@ -351,7 +418,8 @@ const searchMedications = async (ctx: ServiceContext, query: string, groupId: st
           ORDER BY rank DESC, ${m.name}, ${m.id}
           LIMIT ${limit}
         )
-        SELECT h.id, NULL::text AS kind, h.name AS title, NULL::text AS "occurredAt", h.status,
+        SELECT h.id, NULL::text AS kind, NULL::text AS title, h.name AS "medicationName", h.ingredients,
+          NULL::text AS "occurredAt", h.status,
           h.rank::float8 AS rank, h.rank::text AS "rankText",
           ts_headline('english', CASE WHEN btrim(h.body_text) <> '' THEN h.body_text ELSE h.title_text END,
             q.query, ${HEADLINE_OPTIONS}) AS snippet

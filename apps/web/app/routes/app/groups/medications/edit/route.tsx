@@ -108,9 +108,7 @@ export async function clientAction({
   if (badConditions) return badConditions;
   // What it was for before the save, for Undo (by id, sorted: the order chosen doesn't matter).
   const priorConditionIds = (await loadMedicationConditions(db, params.medicationId)).map((c) => c.id).sort();
-  const result = await updateMedication(db, params.medicationId, input, added, {
-    requireType: true,
-  });
+  const result = await updateMedication(db, params.medicationId, input, added);
   if (!result.ok) return { ...result, issues: issuesForSlotRows(result.issues, slotRows) };
   const linked = await setMedicationConditions(db, params.medicationId, conditionIds);
   const before = row && toMedication(row);
@@ -128,13 +126,16 @@ export async function clientAction({
         ...(Object.fromEntries(
           Object.keys(input).map((key) => [key, saved[key as keyof typeof input]]),
         ) as typeof input),
+        // Its strength is its ingredients', whichever the form posted: two saves under one Undo go back to the first's.
+        strength: undefined,
+        ingredients: saved.ingredients,
         conditionIds: [...new Set(conditionIds.filter(Boolean))].sort(),
       },
       // An ordinary edit, with its change entry (an old medication's missing type may come back),
       // then the condition links, each only when the save changed it.
       write: async ({ conditionIds: priorIds, ...prior }) => {
         if (Object.keys(prior).length) {
-          const reverted = await updateMedication(db, params.medicationId, prior);
+          const reverted = await updateMedication(db, params.medicationId, prior, {}, !result.tookRefillBack);
           if (!reverted.ok) return reverted;
         }
         return priorIds ? setMedicationConditions(db, params.medicationId, priorIds) : { ok: true };
@@ -177,7 +178,7 @@ export default function EditMedicationSheet({ loaderData, params }: Route.Compon
       guardChanges={!gone}
       isOpen
       onOpenChange={(open) => !open && close()}
-      title={t("edit", { medication: keepUnits(medicationTitle(loaderData.medication)) })}
+      title={t("edit", { medication: keepUnits(medicationTitle(loaderData.medication, { bare: true })) })}
     >
       <MedicationForm
         key={loaderData.medication.id}

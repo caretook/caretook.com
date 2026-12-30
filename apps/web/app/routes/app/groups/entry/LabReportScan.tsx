@@ -4,25 +4,40 @@ import type { LiveEntry } from "./useLiveEntry";
 import { dayStart } from "@caretook/data/domain";
 import { scan } from "@caretook/data/i18n";
 import { isLabResultsDetails } from "@caretook/data/schema";
-import { useId, useState } from "react";
+import { useEffect, useEffectEvent, useId, useRef, useState } from "react";
 import { LabReportReview } from "~/components/entry/LabReportReview";
 import { useScanDoor } from "~/components/quick-entry/useScanDoor";
 import { ScanDialog, ScanScreen } from "~/components/scan";
+import { toast } from "~/components/ui";
 import { recordAction } from "~/lib/app-shell/recentActions";
 import { removeEntries } from "~/lib/assistant/quickEntry.sync";
 import { useText } from "~/lib/i18n/useText";
+import { canCapture } from "~/lib/native/textCapture";
+import { stillOnce } from "~/lib/paperwork/readPaper";
+import { pagesOf, readingsOf } from "~/lib/scan/readStill";
 import { getSync } from "~/lib/sync";
 import { addLabReports, labsAddedText, labsHere } from "~/lib/timeline/labReports.sync";
-import { labReader, labReportGrows } from "~/lib/timeline/labScan";
-import { updateEntry } from "~/lib/timeline/timeline.sync";
+import { labReader, labReportGrows, withoutScanned } from "~/lib/timeline/labScan";
+import { existingEntry, updateEntry } from "~/lib/timeline/timeline.sync";
 import { dayKeyIn } from "~/lib/timeline/timelineDays";
+
+/** The entry's values, time and day as stored now; none for a draft not saved yet. */
+const storedNow = async (id: string) => {
+  const stored = await existingEntry(getSync(), id);
+  return {
+    occurredAt: stored?.occurredAt,
+    allDay: !!stored?.allDay,
+    results: isLabResultsDetails(stored?.details) ? stored.details.results : [],
+  };
+};
 
 /**
  * The scan of a lab report into this entry's values: a PDF or pasted text on the website, a photo too in the
  * apps. What was found is checked row by row, each with its printed line; Save adds the ticked rows after the
  * values the entry has, and a new entry takes the report's day. A page with several dates is a report a date:
- * the entry in hand takes one, and each other date becomes a Lab results entry of its own. One Undo puts the
- * values back as they were and removes the entries made; the entry in hand stays. Nothing is saved before Save.
+ * the entry in hand takes one, and each other date becomes a Lab results entry of its own. Save adds to the
+ * values the entry has by then, and one Undo takes out those it added, where nobody changed them since, and
+ * removes the entries made; the entry in hand stays. Nothing is saved before Save.
  * One page can follow another ("Done, scan another", `useScanDoor`): a page with no other day than the report's
  * grows the one report, which still goes into this entry; a report of another day is a second one, and then
  * they wait in Jot, which opens over the entry and makes each its own. Loaded only when it opens.
@@ -30,10 +45,13 @@ import { dayKeyIn } from "~/lib/timeline/timelineDays";
 export default function LabReportScan({
   live,
   groupId,
+  given,
   onDone,
 }: {
   live: Pick<LiveEntry, "entry" | "isNew" | "commitResults" | "changeSchedule">;
   groupId: string;
+  /** A file of this entry's to read, in place of the scan's screen: what it says is checked at once. */
+  given?: File;
   /** Saved or called off: the scan is over. */
   onDone: () => void;
 }) {
@@ -45,32 +63,56 @@ export default function LabReportScan({
     results: isLabResultsDetails(entry.details) ? entry.details.results : [],
     day: dayKeyIn(entry.occurredAt, entry.timeZone),
   }));
-  const { results } = into;
   const [listed, setListed] = useState<ListedLabs | null>(null);
   // The page is read, what the group has not yet: the review's rows are ticked once, as it opens, so it waits.
   const [waiting, setWaiting] = useState(false);
   const waitId = useId();
+  const weigh = (read: Pick<ListedLabs, "found" | "pages" | "pictures">) => {
+    setWaiting(true);
+    void labsHere(getSync(), groupId, entry.id).then(
+      (onDays) => setListed({ ...read, onDays }),
+      (error: unknown) => {
+        // The review opens all the same, and says nothing was checked against what is here.
+        console.error("Couldn't read the group's lab results for a scan", error);
+        setListed({ ...read, onDays: new Set(), unchecked: true });
+      },
+    );
+  };
+  const readGiven = useEffectEvent(async (file: File) => {
+    try {
+      const still = await stillOnce(file, await canCapture());
+      const [report] = "text" in still ? await readingsOf(still, [labReader]) : [];
+      if (report?.rows === "many" && report.found.length && "text" in still)
+        return weigh({
+          found: report.found,
+          pages: pagesOf(still.text),
+          pictures: still.picture && [still.picture],
+        });
+    } catch (error) {
+      console.error("Couldn't read a lab report's file again", error);
+    }
+    toast({ message: said("labs.nothing") });
+    onDone();
+  });
+  const started = useRef(false);
+  useEffect(() => {
+    if (!given || started.current) return;
+    started.current = true;
+    void readGiven(given);
+  }, [given]);
   const door = useScanDoor<"labResults">({
     // More of the same report: no day on the page that the report so far doesn't have (a second page has none).
     grows: labReportGrows,
-    onOne: ({ readings, pages }) => {
+    onOne: ({ readings, pages, pictures }) => {
       const first = readings[0];
       if (first?.rows !== "many") return onDone();
-      setWaiting(true);
-      void labsHere(getSync(), groupId, entry.id).then(
-        (onDays) => setListed({ found: first.found, pages, onDays }),
-        (error: unknown) => {
-          // The review opens all the same, and says nothing was checked against what is here.
-          console.error("Couldn't read the group's lab results for a scan", error);
-          setListed({ found: first.found, pages, onDays: new Set(), unchecked: true });
-        },
-      );
+      weigh({ found: first.found, pages, pictures });
     },
     onMany: onDone,
     onCancel: onDone,
   });
 
-  if (waiting && !listed)
+  if ((waiting || given) && !listed)
     return (
       <ScanDialog titleId={waitId} modal data-lab-history-wait="" onCancel={onDone}>
         <p id={waitId} className="p-6" role="status">
@@ -84,6 +126,7 @@ export default function LabReportScan({
     return (
       <ScanScreen
         readers={[labReader]}
+        pdfFirst
         words={{
           title: said("labs.title"),
           sheet: said("labs.sheet"),
@@ -101,6 +144,7 @@ export default function LabReportScan({
       listed={listed}
       into={into}
       today={into.day}
+      resultsNow={async () => (await storedNow(entry.id)).results}
       save={async (plan, left) => {
         // When the entry was, before the report's day moved it: an Undo and a refused save put it back.
         const before = { occurredAt: entry.occurredAt, endsAt: entry.endsAt ?? null, allDay: !!entry.allDay };
@@ -117,22 +161,32 @@ export default function LabReportScan({
         }
         // Each other date on the page is a report of its own.
         const reports = plan.others.map((report) => ({ ...report, id: crypto.randomUUID() }));
-        const putBack = () =>
-          updateEntry(
+        const added = plan.mineAdded ? plan.mine.slice(-plan.mineAdded) : [];
+        // Read again: the values and the day may have been changed since the save.
+        const putBack = async () => {
+          const now = await storedNow(entry.id);
+          const results = withoutScanned(now.results, added);
+          const dayStands =
+            !!plan.day &&
+            now.allDay &&
+            now.occurredAt !== undefined &&
+            dayKeyIn(now.occurredAt, entry.timeZone) === plan.day;
+          return updateEntry(
             getSync(),
             entry.id,
             {
-              details: results.length ? { results: [...results] } : null,
-              ...(plan.day && { occurredAt: before.occurredAt, allDay: before.allDay }),
+              details: results.length ? { results } : null,
+              ...(dayStands && { occurredAt: before.occurredAt, allDay: before.allDay }),
             },
             { detach: true },
           );
+        };
         if (reports.length) {
-          const added = await addLabReports(getSync(), { groupId, timeZone: entry.timeZone, reports });
-          if (!added.ok) {
+          const saved = await addLabReports(getSync(), { groupId, timeZone: entry.timeZone, reports });
+          if (!saved.ok) {
             // Nobody is told that nothing was added while something stays.
             const back = plan.mineAdded ? await putBack() : { ok: true };
-            return { failed: said("kept" in added || !back.ok ? "labs.keptSome" : "review.refused") };
+            return { failed: said("kept" in saved || !back.ok ? "labs.keptSome" : "review.refused") };
           }
         }
         const entries = reports.length + (plan.mineAdded ? 1 : 0);
@@ -141,10 +195,30 @@ export default function LabReportScan({
           label: labsAddedText({ added: plan.added, reports: reports.length ? entries : undefined, left }),
           toastData: { "data-labs-scanned": String(plan.added), "data-lab-reports": String(entries) },
           undo: async () => {
-            const removed = reports.length
+            // An entry made for another date goes whole, unless somebody changed its values since: then the
+            // scan's own go, and theirs stay on it.
+            const made = await Promise.all(
+              reports.map(async (report) => {
+                const now = (await storedNow(report.id)).results;
+                const theirs = withoutScanned(now, report.results);
+                return { id: report.id, theirs };
+              }),
+            );
+            for (const { id, theirs } of made)
+              if (theirs.length) {
+                const kept = await updateEntry(
+                  getSync(),
+                  id,
+                  { details: { results: theirs } },
+                  { detach: true },
+                );
+                if (!kept.ok) return kept;
+              }
+            const gone = made.filter(({ theirs }) => !theirs.length);
+            const removed = gone.length
               ? await removeEntries(
                   getSync(),
-                  reports.map(({ id }) => id),
+                  gone.map(({ id }) => id),
                 )
               : null;
             if (removed && !removed.ok) return removed;

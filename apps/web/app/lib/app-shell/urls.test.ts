@@ -19,13 +19,8 @@ describe("appUrls.setup", () => {
     expect(appUrls.setup(groupId, "bogus")).toBe(`/app/groups/${groupId}/setup/contacts`);
   });
 
-  it("has the install page after the steps", () => {
-    expect(appUrls.setupInstall(groupId)).toBe(`/app/groups/${groupId}/setup/install`);
-  });
-});
-
-describe("appUrls.welcome", () => {
-  it("is the welcome", () => {
-    expect(appUrls.welcome("g1")).toBe("/app/groups/g1/welcome");
+  it("has the pages that offer the app, before the steps and after", () => {
+    expect(appUrls.setupApp(groupId)).toBe(`/app/groups/${groupId}/setup/app`);
+    expect(appUrls.setupAppReady(groupId)).toBe(`/app/groups/${groupId}/setup/app-ready`);
   });
 });

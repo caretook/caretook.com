@@ -4,9 +4,10 @@ import { skipOwnerStacks } from "./reactDebug";
 import "./wasmModules";
 import "~/app.css";
 
-import { afterEach, beforeEach, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, vi } from "vitest";
 import { cleanup } from "vitest-browser-react";
 import { clearToasts } from "~/components/ui/toastQueue";
+import { DEVICE_FILES_DB } from "~/lib/documents/deviceFiles";
 import { applyLanguage, LANGUAGE_KEY } from "~/lib/i18n/language";
 import { deviceText } from "~/lib/i18n/text";
 import { clearTodoUndo } from "~/lib/todos/todoUndo";
@@ -24,6 +25,18 @@ if (!skipOwnerStacks()) throw new Error("React's owner stack count has moved: se
 // The page as root.tsx renders it: the body's classes and the document's language.
 document.documentElement.lang = "en";
 document.body.className = "min-h-dvh bg-base-200 text-base-content";
+
+// The files of one worker share a browser context, so what one leaves in IndexedDB the next one finds, and
+// only localStorage is cleared after each test (`closeDevices`): five files left waiting to upload made another
+// file's Sign out ask about them first (B-4683). So each file starts with none.
+beforeAll(
+  () =>
+    new Promise<void>((resolve, reject) => {
+      const request = indexedDB.deleteDatabase(DEVICE_FILES_DB);
+      request.onsuccess = () => resolve();
+      request.onerror = () => reject(request.error ?? new Error("Couldn't clear the device's files"));
+    }),
+);
 
 // Every component test (Vitest's `web:components` project) runs with the
 // app's stylesheet (Tailwind and daisyUI), and starts from a clean page:

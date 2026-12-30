@@ -3,6 +3,7 @@ import { page, userEvent } from "vitest/browser";
 import { closeQuickEntry, offerQuickEntry, quickEntryIsOpen } from "~/lib/assistant/quickEntryOpen";
 import { dropWaitingScans, keepScan, scansNow, startScan } from "~/lib/scan/waitingScans";
 import { renderWithDevice } from "../../../../../test/device";
+import { encoded } from "../../../../../test/encoded";
 import { fx, TEST_GROUP, TEST_USER } from "../../../../../test/fixtures";
 import { found, waitUntil } from "../../../../../test/found";
 import { capture, onPhone } from "../../../../../test/standInCapture";
@@ -14,12 +15,7 @@ vi.mock("@capacitor/core", () => import("../../../../../test/standInCapture"));
 vi.mock("@capacitor/app", () => ({
   App: { addListener: () => Promise.resolve({ remove: () => Promise.resolve() }) },
 }));
-vi.mock("capacitor-secure-storage-plugin", () => ({
-  SecureStoragePlugin: {
-    get: () => Promise.reject(new Error("Item with given key does not exist")),
-    keys: () => Promise.resolve({ value: [] }),
-  },
-}));
+vi.mock("capacitor-secure-storage-plugin", () => import("../../../../../test/emptyKeychain"));
 // The phone's SQLite: the browser's, which has the same class.
 vi.mock("@powersync/capacitor", async () => ({
   PowerSyncDatabase: (await import("@powersync/web")).PowerSyncDatabase,
@@ -52,18 +48,23 @@ const PAGE = [
 ].map((text) => ({ text }));
 
 const scanButton = () => page.getByRole("button", { name: "Scan", exact: true });
-const pickPhoto = async () => {
-  capture.still = { lines: PAGE, barcodes: [], pages: 1, pagesRead: 1 };
+const pickPhoto = async (lines = PAGE) => {
+  capture.still = { lines, barcodes: [], pages: 1, pagesRead: 1 };
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = 40;
   canvas.getContext("2d")!.fillRect(0, 0, 40, 40);
-  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
   const files = new DataTransfer();
-  files.items.add(new File([blob!], "photo.png", { type: "image/png" }));
+  files.items.add(new File([encoded(canvas)], "photo.png", { type: "image/png" }));
   const input = await found(() => document.querySelector<HTMLInputElement>("[data-scan-photo]"));
   input.files = files.files;
   input.dispatchEvent(new Event("change", { bubbles: true }));
 };
+/** The check's sections, each with its count, in their order. */
+const sections = () =>
+  [...document.querySelectorAll<HTMLElement>("[data-scan-part]")].map((one) => [
+    one.dataset.scanPart,
+    parseInt(one.querySelector("[data-scan-at]")?.textContent.split(" ").at(-1) ?? one.textContent),
+  ]);
 const reviewRows = () =>
   [...document.querySelectorAll("[data-scan-review] [data-scan-row]")].map((row) => [
     row.getAttribute("data-scan-row"),
@@ -219,6 +220,11 @@ describe("Scan on Add contact", () => {
     expect(capture.starts).toBe(0);
     await pickPhoto();
     await expect.poll(reviewRows).toEqual([["ticked"], ["ticked"], ["ticked"], ["unticked", "here"]]);
+    // Those read clearly first; the one the group has, closed at the end.
+    expect(sections()).toEqual([
+      ["ticked", 3],
+      ["others", 1],
+    ]);
     expect(await added(device)).toEqual([]);
 
     await userEvent.click(page.getByRole("button", { name: /^Add 3 / }));
@@ -244,6 +250,49 @@ describe("Scan on Add contact", () => {
     ).toHaveLength(1);
   });
 
+  test("a business card comes ticked and is saved with both its phones, labelled, and its email", async () => {
+    const device = await openAdd();
+    await userEvent.click(scanButton());
+    await pickPhoto(
+      [
+        "Maple Heart Associates",
+        "Dev Okafor, NP",
+        "Cardiology",
+        "12 Placeholder Rd, Suite 300",
+        "Faketown, EX 00001",
+        "Office (555) 555-0142",
+        "Cell (555) 555-0143",
+        "Fax (555) 555-0197",
+        "dev@maple.example",
+        "Caring for every beat",
+      ].map((text) => ({ text })),
+    );
+    await expect.poll(reviewRows).toEqual([["ticked"]]);
+    const shown = (key: string) =>
+      document.querySelector(`[data-scan-review] [data-scan-value="${key}"]`)?.textContent;
+    expect(shown("phone")).toMatch(/Office.*\(555\) 555-0142/);
+    expect(shown("phone2")).toMatch(/Mobile.*\(555\) 555-0143/);
+    expect(shown("email")).toContain("dev@maple.example");
+    await userEvent.click(page.getByRole("button", { name: /^Edit Second phone/ }));
+    const review = page.elementLocator(document.querySelector<HTMLElement>("[data-scan-review]")!);
+    await expect.element(review.getByRole("textbox", { name: /^Second phone/ })).toBeVisible();
+    await expect.element(review.getByRole("textbox", { name: "Email" })).toBeVisible();
+
+    await userEvent.click(page.getByRole("button", { name: /^Add 1 / }));
+    await expect
+      .poll(() => device.query("SELECT phones, email FROM provider WHERE name = 'Dev Okafor, NP'", []))
+      .toEqual([
+        {
+          phones: JSON.stringify([
+            { label: "Office", number: "(555) 555-0142" },
+            { label: "Mobile", number: "(555) 555-0143" },
+          ]),
+          email: "dev@maple.example",
+        },
+      ]);
+    expect(await worksAt(device)).toEqual(["Dev Okafor, NP at Maple Heart Associates"]);
+  });
+
   test("a row fixed in place is saved as fixed, and a form with something typed stays open", async () => {
     const device = await openAdd();
     await fill("name", "Someone typed");
@@ -264,6 +313,82 @@ describe("Scan on Add contact", () => {
       .toEqual([{ phones: JSON.stringify([{ label: "", number: "555-555-0199" }]) }]);
     await waitUntil(() => !document.querySelector("[data-scan-review]"), "the review closed");
     expect(FORM()?.querySelector<HTMLInputElement>('[name="name"]')?.value).toBe("Someone typed");
+  });
+
+  test("two emails ask which, over both lines, and the one tapped is saved", async () => {
+    const device = await openAdd();
+    await userEvent.click(scanButton());
+    await pickPhoto(
+      [
+        "Ines Sample, DO",
+        "Neurology",
+        "555-555-0102",
+        "ines@cedar.example.com",
+        "front.desk@cedar.example.com",
+        "",
+        "Robin Placeholder, PA-C",
+        "Cardiology",
+        "555-555-0103",
+      ].map((text) => ({ text })),
+    );
+    const ask = await found(() =>
+      document.querySelector<HTMLElement>('[data-scan-part="to-check"] [data-scan-ask$="-email"]'),
+    );
+    // The one read clearly stands first, though the page has it last.
+    expect(sections()).toEqual([
+      ["ticked", 1],
+      ["to-check", 1],
+    ]);
+    const sure = await found(() => document.querySelector("[data-scan-row]"));
+    expect(sure.textContent).toContain("Robin Placeholder");
+    expect(sure.compareDocumentPosition(ask) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const line = ask.querySelector("[data-scan-strip]")?.textContent;
+    expect(line).toContain("ines@cedar.example.com");
+    expect(line).toContain("front.desk@cedar.example.com");
+    const answer = (value: string) =>
+      page.elementLocator(ask.querySelector<HTMLElement>(`[data-scan-answer="${value}"]`)!);
+    await expect.element(answer("ines@cedar.example.com")).toBeVisible();
+    await userEvent.click(answer("front.desk@cedar.example.com"));
+    await expect.poll(() => reviewRows().map(([tick]) => tick)).toEqual(["ticked", "ticked"]);
+    await userEvent.click(page.getByRole("button", { name: /^Add 2 / }));
+    await expect
+      .poll(() => device.query("SELECT email FROM provider WHERE name = 'Ines Sample, DO'", []))
+      .toEqual([{ email: "front.desk@cedar.example.com" }]);
+  });
+
+  test("the photo's piece is over its question, and is gone once the check is left", async () => {
+    const [made, freed] = [new Set<string>(), new Set<string>()];
+    const [make, free] = [URL.createObjectURL.bind(URL), URL.revokeObjectURL.bind(URL)];
+    vi.spyOn(URL, "createObjectURL").mockImplementation((from) => {
+      const url = make(from);
+      made.add(url);
+      return url;
+    });
+    vi.spyOn(URL, "revokeObjectURL").mockImplementation((url) => {
+      freed.add(url);
+      free(url);
+    });
+    onTestFinished(() => void vi.restoreAllMocks());
+    await openAdd();
+    await userEvent.click(scanButton());
+    const card = ["Ines Sample, DO", "ines@cedar.example.com", "front.desk@cedar.example.com"];
+    await pickPhoto(card.map((text, i) => ({ text, box: { x: 2, y: 2 + i * 12, width: 36, height: 8 } })));
+    const image = await found(() =>
+      document.querySelector<HTMLImageElement>('[data-scan-ask$="-email"] [data-scan-strip] img'),
+    );
+    expect(made).toContain(image.src);
+    await userEvent.click(
+      page
+        .elementLocator(await found(() => document.querySelector<HTMLElement>("[data-scan-review]")))
+        .getByRole("button", { name: "Cancel", exact: true }),
+    );
+    await waitUntil(() => !document.querySelector("[data-scan-review]"), "the check to close");
+    // Every picture drawn is let go, nothing waits in Jot, and Scan starts afresh.
+    await expect.poll(() => [...made].filter((url) => !freed.has(url))).toEqual([]);
+    expect(scansNow()).toEqual([]);
+    await userEvent.click(scanButton());
+    await found(() => document.querySelector("[data-scan-screen]"));
+    expect(document.querySelector("[data-scan-strip]")).toBeNull();
   });
 
   test("isn't there when editing", async () => {
@@ -301,7 +426,12 @@ test("a scanned page is added above setup's contact form", async () => {
   });
   const listed = () =>
     [...document.querySelectorAll("[data-setup-added] li")].map((one) => one.textContent ?? "").join(" | ");
-  await userEvent.click(await found(() => scanButton().query()));
+  // On the step the button names what to scan, over a rule; the phone scans, so nothing offers the app.
+  await userEvent.click(
+    await found(() => page.getByRole("button", { name: "Scan a care team list", exact: true }).query()),
+  );
+  expect(document.querySelector("[data-or-type]")).not.toBeNull();
+  expect(document.querySelector("[data-get-app]")).toBeNull();
   await pickPhoto();
   // A new group has none of them: all four are ticked.
   await userEvent.click(await found(() => page.getByRole("button", { name: /^Add 4 / }).query()));

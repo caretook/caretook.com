@@ -6,8 +6,9 @@
 //   node scripts/scan-check/checkLeak.mjs <one of those> --looked <file:line> --by <who>
 //
 // A word of four letters or more, or a number of three digits or more, that a recording holds fails an added
-// line unless the repo already had it, a word list has it or it is a label's own word. It names the file, the
-// line and how many, never the word. Without a recordings folder, as in CI, there is nothing to compare.
+// line unless the repo already had it, a word list has it or it is a label's own word. A backlog id standing alone
+// is ours and is left out; the rest of its line is not. It names the file, the line and how many, never the word.
+// Without a recordings folder, as in CI, there is nothing to compare.
 //
 // A made-up line can say a common word that a label says too. The rule is not loosened for that (one medicine's
 // name alone is the leak): someone who did not write the line opens it, and `--looked` writes down that they
@@ -80,12 +81,24 @@ const small = (token) => [token.toLowerCase(), plainLetters(token).toLowerCase()
 export const tokens = (text) => new Set(written(text).flatMap(small));
 
 /**
+ * A backlog id standing alone, which every commit must cite: "B-" and one to five digits, with no letter, digit,
+ * hyphen or underscore against it, and no number carrying on past a dot, slash or apostrophe ("B-12/250").
+ */
+const BACKLOG_ID = /(?<![\p{L}\p{M}\p{N}_-])B-[0-9]{1,5}(?![\p{L}\p{M}\p{N}_-]|[.'’/]\p{N})/gu;
+
+/** What an added line holds but its backlog ids: only the id itself goes, never a longer thing it is part of. */
+const writtenBesideIds = (text) => [
+  ...written(text.replace(BACKLOG_ID, " ")),
+  ...written(text).filter((token) => token.replace(BACKLOG_ID, "") !== "" && token.search(BACKLOG_ID) >= 0),
+];
+
+/**
  * The same for an added line, where four letters count only as a label or a name writes them, capitalized or all
  * capitals: `perY` in code is a variable that some garbled reading happens to spell.
  */
 const addedTokens = (text) =>
   new Set(
-    written(text)
+    writtenBesideIds(text)
       .filter((token) => !/^[A-Za-z]{4}$/.test(token) || /^[A-Z][a-z]+$|^[A-Z]+$/.test(token))
       .flatMap(small),
   );
@@ -101,8 +114,8 @@ const plain = (word) => [
   ),
 ];
 
-/** A row's id and a barcode's kind are the phone's and ours; what a label says is a text or a value. */
-const SAID = ["text", "value"];
+/** A row's id and a barcode's kind are the phone's and ours; what a label says is a text, a value, or a correction. */
+const SAID = ["text", "value", "before", "after", "on"];
 const texts = (value, into, said = false) => {
   if (typeof value === "string") {
     if (said) into.push(value);
@@ -135,7 +148,9 @@ export function recordedTokens(dir) {
         `caretook hooks: refused: ${name} in the recordings folder can't be read, so its words can't be guarded (pnpm scan:pull --forget ${name} deletes it)`,
       );
     // Not its header or its states: a build id and a field's name are ours.
-    for (const text of texts({ frames: recording.frames, reading: recording.reading }, []))
+    // `on`: a tap's words, which may be an answer read off the label.
+    const { frames, still, before, events, reading } = recording;
+    for (const text of texts({ frames, still, before, events, reading }, []))
       for (const token of tokens(text)) all.add(token);
   }
   // A file the pull kept because it couldn't be read: every word in it is guarded, as written.
@@ -145,7 +160,8 @@ export function recordedTokens(dir) {
 }
 
 const git = (cwd, args) =>
-  execFileSync("git", args, {
+  // Names as they are, not quoted for a letter outside ASCII.
+  execFileSync("git", ["-c", "core.quotePath=false", ...args], {
     cwd,
     encoding: "utf8",
     stdio: ["ignore", "pipe", "ignore"],
@@ -160,20 +176,71 @@ export function addedLines(diff, exempt = () => false) {
   const lines = [];
   let file = "";
   let at = 0;
+  // A file's name stands before its first hunk: after it, "+++ " is an added line that itself starts "++ ".
+  let named = false;
   for (const line of diff.split("\n")) {
-    if (line.startsWith("+++ ")) file = line.slice(6);
-    else if (line.startsWith("@@")) at = Number(/\+(\d+)/.exec(line)?.[1] ?? 1) - 1;
-    else if (line.startsWith("+")) {
+    if (line.startsWith("diff --git ")) named = false;
+    else if (!named && line.startsWith("+++ ")) file = line.slice(6);
+    else if (line.startsWith("@@")) {
+      named = true;
+      at = Number(/\+(\d+)/.exec(line)?.[1] ?? 1) - 1;
+    } else if (line.startsWith("+")) {
       at += 1;
       if (!exempt(file)) lines.push({ file, line: at, text: line.slice(1) });
-    }
+    } else if (named && line.startsWith(" ")) at += 1;
   }
   return lines;
 }
 
+/** How each diff here is asked for: plain lines, only the changed ones, whatever this machine's git is set to. */
+const PLAIN = [
+  "--no-ext-diff",
+  "--no-textconv",
+  "--no-color",
+  "-U0",
+  "--inter-hunk-context=0",
+  "--src-prefix=a/",
+  "--dst-prefix=b/",
+];
+
+/**
+ * The staged lines this commit adds. In a merge being finished, a line of the merged-in parent's own, guarded where
+ * it was written, is not among them; one in neither parent, or changed by the hand that solved a conflict, is. Two
+ * things must both say it is the parent's: the diff against that parent doesn't add it at its place, and that
+ * parent's file of the same name has the very line. A diff alone is no proof: it says nothing of a binary file.
+ * Only the line goes by: its words are still asked of HEAD alone, for every line that stays.
+ */
+function stagedLines(cwd) {
+  const exempt = passedRecording(cwd, "");
+  const lines = addedLines(git(cwd, ["diff", "--cached", ...PLAIN]), exempt);
+  let merged;
+  try {
+    merged = git(cwd, ["rev-parse", "--verify", "-q", "MERGE_HEAD"]).trim();
+  } catch (error) {
+    // No merge is under way; anything else is a failure, and no answer.
+    if (error.status === 1) return lines;
+    throw error;
+  }
+  const place = ({ file, line }) => `${file}\0${line}`;
+  const alsoNew = new Set(
+    addedLines(git(cwd, ["diff", "--cached", ...PLAIN, "--no-renames", merged]), exempt).map(place),
+  );
+  const parents = new Map();
+  const inParent = ({ file, text }) => {
+    if (!parents.has(file)) {
+      // With no such file there, none of its lines are the parent's. One that is there and can't be read is an error.
+      const there = / blob /.test(git(cwd, ["ls-tree", "--full-tree", merged, "--", file]));
+      parents.set(file, new Set(there ? git(cwd, ["show", `${merged}:${file}`]).split("\n") : []));
+    }
+    return parents.get(file).has(text);
+  };
+  return lines.filter((one) => alsoNew.has(place(one)) || !inParent(one));
+}
+
 /**
  * Whether the repo held a token at `base` already, as a word of its own: then it is ours, whatever a label says.
- * Inside a longer word it is another word ("rivers" is not in "drivers").
+ * Inside a longer word it is another word ("rivers" is not in "drivers"), and a backlog id's digits are no number
+ * the repo had: an id let by would else let the same label's number by after it.
  */
 export function inRepo(cwd, base, token) {
   let lines;
@@ -193,7 +260,8 @@ export function inRepo(cwd, base, token) {
     `(?<![\\p{L}\\p{N}])${token.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\p{L}\\p{N}])`,
     "iu",
   );
-  return lines.split("\n").some((line) => whole.test(line));
+  const number = /^\p{N}+$/u.test(token);
+  return lines.split("\n").some((line) => whole.test(number ? line.replace(BACKLOG_ID, " ") : line));
 }
 
 /**
@@ -257,11 +325,7 @@ export function check(cwd, argv, dir = recordingsPlace()) {
   const [mode, arg] = argv;
   let lines;
   let base = "HEAD";
-  if (mode === "--staged")
-    lines = addedLines(
-      git(cwd, ["diff", "--cached", "--no-ext-diff", "--no-color", "-U0"]),
-      passedRecording(cwd, ""),
-    );
+  if (mode === "--staged") lines = stagedLines(cwd);
   else if (mode === "--message")
     lines = readFileSync(arg, "utf8")
       .split("\n")
@@ -271,7 +335,7 @@ export function check(cwd, argv, dir = recordingsPlace()) {
   else if (mode === "--range") {
     base = arg.split("..")[0];
     const now = addedLines(
-      git(cwd, ["diff", "--no-ext-diff", "--no-color", "-U0", arg]),
+      git(cwd, ["diff", ...PLAIN, arg]),
       passedRecording(cwd, arg.split("..").pop() || "HEAD"),
     );
     lines = [
@@ -308,16 +372,7 @@ const COMMIT_MARK = "\x01commit ";
  */
 function passedLines(cwd, range, now) {
   const seen = new Set(now.map(({ file, text }) => `${file}\0${text}`));
-  const log = git(cwd, [
-    "log",
-    "--no-ext-diff",
-    "--no-color",
-    "-U0",
-    "-p",
-    "--remerge-diff",
-    `--format=${COMMIT_MARK}%H`,
-    range,
-  ]);
+  const log = git(cwd, ["log", ...PLAIN, "-p", "--remerge-diff", `--format=${COMMIT_MARK}%H`, range]);
   const lines = [];
   for (const part of log.split(COMMIT_MARK).slice(1)) {
     const commit = part.slice(0, part.indexOf("\n"));

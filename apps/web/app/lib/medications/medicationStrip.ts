@@ -1,7 +1,7 @@
-import type { DuePass } from "@caretook/data/schema";
+import type { DueDoses, DuePass, PassLike } from "@caretook/data/schema";
 import { ENGLISH, findText, type Words } from "@caretook/data/i18n";
-import { clockText } from "@caretook/data/domain";
-import { isPassDueNow, passTitle } from "@caretook/data/schema";
+import { addDays, clockText } from "@caretook/data/domain";
+import { duePasses, isIntervalPassSlot, isPassDueNow, passTitle } from "@caretook/data/schema";
 
 // The timeline's medication strip: one line, always there while the group has
 // scheduled medications. Which pass it shows (`medicationStrip`) and what it
@@ -15,23 +15,37 @@ export type MedicationStrip = {
   pass: DuePass;
   /**
    * The next pass is tomorrow's (today's are all done): the earliest of the
-   * day's first clock pass, by today's schedule, and each interval
-   * medication's next dose (its own next instance, never a repeat of today's).
+   * day's own clock passes and each interval medication's next dose.
    */
   tomorrow: boolean;
   /** Other passes also due or overdue now. */
   more: number;
 };
 
-const isInterval = (pass: DuePass) => pass.slots.some((s) => s.medication.schedule.type === "interval");
+/**
+ * Tomorrow's passes: the interval doses due then (`DueDoses.tomorrow`) and
+ * its clock slots, read from its own schedule, so a medicine added today
+ * after its morning time is there. One given already only when all are.
+ */
+export const tomorrowPasses = (
+  due: Pick<DueDoses, "day" | "matched" | "tomorrow">,
+  passes: readonly Pick<PassLike, "id" | "name">[],
+): DuePass[] => {
+  const tomorrow = addDays(due.day, 1);
+  const clock = due.matched.filter(
+    (s) =>
+      s.day === tomorrow && !isIntervalPassSlot(s) && (s.passId || s.medication.schedule.type !== "interval"),
+  );
+  const slots = [...clock, ...due.tomorrow];
+  const open = slots.filter((s) => !s.dose);
+  return duePasses({ slots: open.length ? open : slots }, passes);
+};
 
 /**
  * The pass the strip shows, from today's passes in time order (`duePasses`):
  * the earliest overdue one (it takes the line's place), else the earliest due
- * one, else the next upcoming one, else tomorrow's first: a clock pass as
- * today's repeats, or an interval dose of `tomorrow` (`duePasses` over
- * `DueDoses.tomorrow`), whichever is earlier. Null with neither (no scheduled
- * medications).
+ * one, else the next upcoming one, else the first of tomorrow's
+ * (`tomorrowPasses`). Null with neither (no scheduled medications).
  */
 export function medicationStrip(
   passes: readonly DuePass[],
@@ -48,11 +62,7 @@ export function medicationStrip(
     };
   const upcoming = passes.find((p) => p.state === "upcoming");
   if (upcoming) return { state: "next", pass: upcoming, tomorrow: false, more: 0 };
-  // Tomorrow's: an interval dose falls at its own next time, so only clock passes repeat.
-  const first = [...passes.filter((p) => !isInterval(p)), ...tomorrow].reduce<DuePass | null>(
-    (best, p) => (!best || p.time < best.time ? p : best),
-    null,
-  );
+  const first = tomorrow.reduce<DuePass | null>((best, p) => (!best || p.time < best.time ? p : best), null);
   return first && { state: "next", pass: first, tomorrow: true, more: 0 };
 }
 

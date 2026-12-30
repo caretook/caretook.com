@@ -1,3 +1,4 @@
+import type { MedicationIngredients } from "./medicationIngredients";
 import type { DoseDetails, MedicationSchedule, MedicationStatus } from "./medication";
 import type { TimedSlot } from "./medicationPass";
 import type { DoseSlotName, HistoryPass, IntervalSpan, ScheduleChange } from "./scheduleHistory";
@@ -5,10 +6,12 @@ import type { IntervalRule } from "./intervalRule";
 
 import { addDays } from "../../../domain/core/entryTiming";
 import { dayInZone, startOfDay, timeInZone, zonedInstant } from "../../../domain/core/zonedDay";
+import { DAY_MS } from "../../../domain/core/time";
 import { DOSE_OVERDUE_AFTER_MINUTES } from "../../../domain/medications/dosePush";
+import { isForNightBefore } from "../../../domain/medications/slotDay";
 import { intervalWindowMinutes } from "./intervalRule";
-import { intervalRounds, intervalSlots } from "./intervalSlots";
-import { hasNoSlot, slotAmount } from "./medication";
+import { intervalRounds, intervalSlots, isReplacedBy } from "./intervalSlots";
+import { hasNoSlot, MEDICATION_LIMITS, slotAmount } from "./medication";
 import { scheduleWithPasses } from "./medicationPass";
 import { scheduleHistory, unreadSchedule } from "./scheduleHistory";
 
@@ -21,7 +24,11 @@ import { scheduleHistory, unreadSchedule } from "./scheduleHistory";
 export type DueMedication = {
   id: string;
   name: string;
-  strength: string | null;
+  /** The strength as a text; a server row has none, only the ingredients it is made from (`medicationTitle` reads either). */
+  strength?: string | null;
+  ingredients?: MedicationIngredients | null;
+  /** What tells it from another of the same short name, where the screens need it (`toldApart`). */
+  apart?: string | null;
   dose: string | null;
   schedule: MedicationSchedule;
   status: MedicationStatus;
@@ -43,6 +50,7 @@ export type DueDose = {
     passId?: DoseDetails["passId"];
     /** The round it was logged in (`duePasses`, Given all). */
     passLogId?: DoseDetails["passLogId"];
+    amount?: DoseDetails["amount"];
   };
   /** Who logged it (the user id), when known. */
   createdBy?: string | null;
@@ -97,29 +105,37 @@ export type AsNeededToday = {
   medication: DueMedication;
   /** The as-needed Med time it's taken in, or null for as needed of its own. */
   passId: string | null;
-  /** Doses given today (skipped and refused ones don't count). */
+  /**
+   * Doses given in the last 24 hours (skipped and refused ones don't count):
+   * hours, not a calendar day, so midnight frees none and a clock change moves
+   * none. One exactly 24 hours old no longer counts; one dated a little ahead
+   * (another phone's clock) does.
+   */
   count: number;
   max: number | null;
-  /** How many more today, or null without a maximum. */
+  /** How many more now, or null without a maximum. */
   left: number | null;
-  /** Today's given doses past the maximum (the extra ones), in time order; none without a maximum. */
+  /** The counted doses past the maximum (the extra ones), in time order; none without a maximum. */
   extra: DueDose[];
-  /** When today's given doses were given (ISO 8601), in time order. */
+  /** When the counted doses were given (ISO 8601), in time order. */
   givenAt: string[];
   /** The least gap between doses, in minutes, or null without one. */
   minMinutes: number | null;
   /**
-   * When the gap since the latest given dose ends (ISO 8601), while that is
-   * still ahead; else null (no gap, no dose, or the gap has passed). A dose up
-   * to a minute after `now` counts as given: a screen's `now` lags a dose just
-   * logged.
+   * When the next dose is allowed (ISO 8601), while that is still ahead; else
+   * null (one is allowed now). The later of two moments: the end of the gap
+   * since the latest given dose, and, with none left, when enough counted doses
+   * are 24 hours old to be under the maximum again (at the maximum the oldest;
+   * past it, a later one). A dose dated a little ahead counts for both.
    */
   nextAt: string | null;
-  /** Every given dose fed (from yesterday's start on), when it was given, in time order. */
+  /** Every given dose fed (`doses` and `lastAnswers`: the feed's, 8 days back), when it was given, in time order. */
   recentGivenAt: string[];
 };
 
 export type DueDoses = {
+  /** The moment it was read for (ISO 8601). */
+  now: string;
   /** Today, in the recipient's zone. */
   day: string;
   /**
@@ -141,7 +157,7 @@ export type DueDoses = {
   missed: DoseSlot[];
   /** The slots matching ran over: the days either side too, so `doseWarnings` reads the same ones. */
   matched: DoseSlot[];
-  /** Current as-needed medications, by name, with today's count. */
+  /** Current as-needed medications, by name, with their count over the last 24 hours. */
   asNeeded: AsNeededToday[];
   /**
    * The medications whose own schedule now has no slot (`hasNoSlot`), by id:
@@ -151,6 +167,11 @@ export type DueDoses = {
    * its clock slot.
    */
   slotless: ReadonlySet<string>;
+  /**
+   * The given doses naming a time that answer no slot and are no slot's extra,
+   * in time order: their time has left the schedule since.
+   */
+  unslotted: DueDose[];
   windowMinutes: number;
   /** The recipient's zone the day and times are in. */
   timeZone: string;
@@ -167,7 +188,10 @@ export type DueDosesInput = {
    * yesterday's start, from the latest one that surely answered its chain on
    * (`intervalAnswerGapMinutes`): a from-given chain goes on from the dose that
    * really answered it, never an extra one after it. Required, so no caller
-   * quietly leaves it out; ones from yesterday on are left to `doses`.
+   * quietly leaves it out; ones from yesterday on are left to `doses`. The feed
+   * adds every medication's doses of the 7 days before (`dueFeedWindow`): an
+   * as-needed one's are counted, as 24 hours can reach past yesterday's start
+   * (a day the clocks go forward has 23, and a dose may be backdated).
    */
   lastAnswers: readonly DueDose[];
   now: Date;
@@ -193,8 +217,18 @@ export type DueDosesInput = {
 
 const MINUTE = 60_000;
 
-/** How far after `now` a given dose still counts toward the next allowed one. */
-const NEXT_DOSE_GRACE_MS = MINUTE;
+/**
+ * The given doses (`givenMs`, in time order) of the fullest 24 hours a dose at
+ * `ms` would share: those before it, after it or on both sides, as a backdated
+ * one can fill up a stretch that ends later. Of two as full, the later.
+ */
+const fullestDayWith = (givenMs: readonly number[], ms: number) => {
+  const starts = [...givenMs.filter((g) => g > ms - DAY_MS && g <= ms), ms];
+  return starts.reduce<number[]>((best, start) => {
+    const within = givenMs.filter((g) => g >= start && g < start + DAY_MS);
+    return within.length >= best.length ? within : best;
+  }, []);
+};
 
 const byTime = (a: DueDose, b: DueDose) =>
   a.occurredAt.localeCompare(b.occurredAt) || a.id.localeCompare(b.id);
@@ -239,15 +273,33 @@ type Working = {
   slot: Omit<DoseSlot, "state" | "dose" | "extra">;
   ms: number;
   dose: DueDose | null;
+  /** Its amount is several joined (`slotAtTime`). */
+  isJoined?: boolean;
   extra?: DueDose[];
+  /** Skipped or refused answers a given dose replaced: still this slot's, never another's. */
+  replaced?: DueDose[];
 };
 
-/** One slot per time: a pass's, the first, ahead of a time of its own. */
-const onePerTime = (all: readonly TimedSlot[]) =>
-  all.filter((slot) => {
-    const first = all.find((s) => s.time === slot.time && s.passId) ?? all.find((s) => s.time === slot.time);
-    return first === slot;
-  });
+/**
+ * A medication's one slot at a time: a pass's, the first, ahead of a time of
+ * its own. When the others there have another amount, it has them all
+ * ("1 tablet + 2 tablets"), given as one dose; null when they are together
+ * longer than a dose holds, never a part. One amount alone is always whole: a
+ * dose too long to hold it is refused, not logged without it.
+ */
+const slotAtTime = (all: readonly TimedSlot[], time: string, dose: string | null) => {
+  const here = all.filter((s) => s.time === time);
+  const first = here.find((s) => s.passId) ?? here[0];
+  const amounts = [...(first ? [first] : []), ...here].flatMap((s) => slotAmount({ dose }, s) ?? []);
+  const byText = new Map([...amounts].reverse().map((a) => [a.toLowerCase(), a]));
+  const each = [...new Set(amounts.map((a) => byText.get(a.toLowerCase())!))];
+  const amount = each.join(" + ");
+  return {
+    passId: first?.passId ?? null,
+    isJoined: each.length > 1,
+    amount: amount && (each.length < 2 || amount.length <= MEDICATION_LIMITS.doseAmount) ? amount : null,
+  };
+};
 
 /** Every medication's slots on `days`, as `slotsOn` gives them. */
 const expandSlots = (
@@ -261,19 +313,22 @@ const expandSlots = (
   for (const medication of medications) {
     for (const d of days) {
       if (!scheduledOn(medication, d, timeZone)) continue;
-      for (const { time, passId, amount } of onePerTime(slotsOn(medication, d))) {
+      const slots = slotsOn(medication, d);
+      for (const time of new Set(slots.map((s) => s.time))) {
         const at = zonedInstant(d, time, timeZone);
+        const { passId, amount, isJoined } = slotAtTime(slots, time, doseAt(medication, at.getTime()));
         working.push({
           slot: {
             medication,
             day: d,
             time,
             passId,
-            amount: slotAmount({ dose: doseAt(medication, at.getTime()) }, { amount }),
+            amount,
             at: at.toISOString(),
           },
           ms: at.getTime(),
           dose: null,
+          ...(isJoined && { isJoined }),
         });
       }
     }
@@ -298,55 +353,138 @@ const namedSlots = (own: readonly Working[], { passId, scheduledFor }: DoseSlotN
   return atTime.length ? atTime : null;
 };
 
-/** Of one name's slots, the one at `ms`: the nearest within the window, else the one on its day. */
-const slotAt = (named: readonly Working[], ms: number, windowMinutes: number, timeZone: string) => {
+/**
+ * Of one name's slots, the one at `ms`: the nearest within the window, else the
+ * one on its day, or the night before's when that is far ahead
+ * (`isForNightBefore`, as `doseSlotDay` gives its id), by the time the dose
+ * names, so a Med time moved since keeps its answered doses.
+ */
+const slotAt = (
+  named: readonly Working[],
+  { scheduledFor }: DoseSlotName,
+  ms: number,
+  windowMinutes: number,
+  timeZone: string,
+) => {
   const day = dayInZone(new Date(ms), timeZone);
-  return nearest(inWindow(named, ms, windowMinutes), ms) ?? named.find((w) => w.slot.day === day) ?? null;
+  const isLastNight = (w: Working) => isForNightBefore(ms, scheduledFor ?? w.slot.time, timeZone);
+  return (
+    nearest(inWindow(named, ms, windowMinutes), ms) ??
+    named.find((w) => w.slot.day === day && !isLastNight(w)) ??
+    named.find((w) => w.slot.day === addDays(day, -1) && isLastNight(w)) ??
+    null
+  );
+};
+
+/** What a dose says about its slot, and whether its medication wasn't on clock times when it was given. */
+type AnswerName = DoseSlotName & { isOffClock?: boolean };
+
+/**
+ * The slot a dose naming none is for with no slot in the window: last night's
+ * latest, while its time is far ahead again tonight (`isForNightBefore`), until
+ * the same hour as a dose naming it, though this morning's is nearer. So a
+ * 20:00 medicine logged at 00:45 from a plain choice is last night's; by day,
+ * none, nor once its schedule is another kind (`isOffClock`): on an interval,
+ * that one's round. None either when one of today's came due since (00:00, for
+ * a dose at 02:30): the dose may be for that one.
+ */
+const lastNightSlot = (
+  own: readonly Working[],
+  { isOffClock }: AnswerName,
+  ms: number,
+  windowMinutes: number,
+  timeZone: string,
+) => {
+  if (isOffClock || inWindow(own, ms, windowMinutes).length) return null;
+  const yesterday = addDays(dayInZone(new Date(ms), timeZone), -1);
+  const lastNights = own.filter(
+    (w) => w.slot.day === yesterday && isForNightBefore(ms, w.slot.time, timeZone),
+  );
+  const slot = nearest(lastNights, ms);
+  return slot && own.some((w) => w.ms > slot.ms && w.ms <= ms) ? null : slot;
+};
+
+/**
+ * The slot of last night's a dose of `medicationId` at `at` is written against
+ * when none is in the window (`lastNightSlot`), for every writer that names the
+ * slot of a plain dose (Jot's, the connector's). Null when a dose far from this
+ * one answered it already: this one is a dose of its own, never a repeat of
+ * that one, and stays unnamed (the engine still counts it as last night's extra).
+ */
+export const lastNightSlotFor = (due: DueDoses, medicationId: string, at: Date): DoseSlot | null => {
+  const ms = at.getTime();
+  const slots = due.matched.filter(
+    (s) =>
+      s.medication.id === medicationId && s.medication.schedule.type !== "interval" && !isIntervalPassSlot(s),
+  );
+  const own = slots.map((slot): Working => ({ slot, ms: msOf(slot.at), dose: slot.dose }));
+  const isOffClock =
+    due.slotless.has(medicationId) || due.asNeeded.some((a) => a.medication.id === medicationId);
+  const hit = lastNightSlot(own, { isOffClock }, ms, due.windowMinutes, due.timeZone);
+  const slot = hit && slots[own.indexOf(hit)];
+  if (!slot) return null;
+  return slot.dose && Math.abs(msOf(slot.dose.occurredAt) - ms) > due.windowMinutes * MINUTE ? null : slot;
 };
 
 /**
  * The given slot a surplus dose would have answered (an extra dose), or null:
- * the slot its name points to, else the nearest given one in the window, as
- * `doseWarnings` finds it.
+ * the slot its name points to, else the nearest given one in the window, else
+ * last night's (`lastNightSlot`), as `doseWarnings` finds it.
  */
 const slotGivenTwice = (
   own: readonly Working[],
-  name: DoseSlotName,
+  name: AnswerName,
   ms: number,
   windowMinutes: number,
   timeZone: string,
 ) => {
   const named = namedSlots(own, name);
   const slot = named
-    ? slotAt(named, ms, windowMinutes, timeZone)
-    : nearest(
+    ? slotAt(named, name, ms, windowMinutes, timeZone)
+    : (nearest(
         inWindow(own, ms, windowMinutes).filter((w) => w.dose?.details.status === "given"),
         ms,
-      );
+      ) ?? lastNightSlot(own, name, ms, windowMinutes, timeZone));
   return slot?.dose?.details.status === "given" ? slot : null;
 };
 
 /** The open slot a dose would answer, or null (a surplus dose). */
 const slotToAnswer = (
   own: readonly Working[],
-  name: DoseSlotName,
+  name: AnswerName,
   ms: number,
   windowMinutes: number,
   timeZone: string,
 ) => {
   const named = namedSlots(own, name);
-  if (!named)
-    return nearest(
-      inWindow(
-        own.filter((w) => !w.dose),
-        ms,
-        windowMinutes,
-      ),
-      ms,
-    );
+  if (!named) {
+    const open = own.filter((w) => !w.dose);
+    const lastNight = lastNightSlot(own, name, ms, windowMinutes, timeZone);
+    return nearest(inWindow(open, ms, windowMinutes), ms) ?? (lastNight?.dose ? null : lastNight);
+  }
   // The slot it's for, answered or not: one already answered makes this dose surplus.
-  const slot = slotAt(named, ms, windowMinutes, timeZone);
+  const slot = slotAt(named, name, ms, windowMinutes, timeZone);
   return slot && !slot.dose ? slot : null;
+};
+
+/**
+ * The slot whose skipped or refused answer a given dose replaces, or null: the
+ * one its name points to, else the nearest in the window, answered no later
+ * than the dose. For a dose with no open slot to answer (`slotToAnswer`).
+ */
+const slotToReplace = (
+  own: readonly Working[],
+  name: AnswerName,
+  ms: number,
+  windowMinutes: number,
+  timeZone: string,
+) => {
+  const named = namedSlots(own, name);
+  const slot = named
+    ? slotAt(named, name, ms, windowMinutes, timeZone)
+    : (nearest(inWindow(own, ms, windowMinutes), ms) ??
+      lastNightSlot(own, name, ms, windowMinutes, timeZone));
+  return slot?.dose && isReplacedBy(slot.dose, ms) ? slot : null;
 };
 
 /** Each medication's schedule history, and what a dose names when read through it. */
@@ -365,9 +503,13 @@ const historiesOf = (
     intervalsOf: (m: DueMedication, from: Date, to: Date) =>
       histories.get(m.id)?.intervalsBetween(from.getTime(), to.getTime()) ?? [],
     doseAt: (m: DueMedication, ms: number) => histories.get(m.id)?.doseAt(ms) ?? m.dose,
-    nameOf: (dose: DueDose) => {
+    /** Whether a slot nothing answered is left out: its stop was set back over it (`isStoppedAsOf`). */
+    isDropped: (m: DueMedication, ms: number) => histories.get(m.id)?.isStoppedAsOf(ms) ?? false,
+    nameOf: (dose: DueDose): AnswerName | null => {
       const history = histories.get(dose.details.medicationId);
-      return history ? history.doseName(dose, windowMinutes) : dose.details;
+      if (!history) return dose.details;
+      const name = history.doseName(dose, windowMinutes);
+      return name && { ...name, isOffClock: !history.isOnClock(msOf(dose.occurredAt)) };
     },
   };
 };
@@ -379,13 +521,13 @@ type HistoryInput = {
   windowMinutes: number;
 };
 
-/** Each dose answers at most one slot (the rules are `dueDoses`'s). */
+/** Each dose answers at most one slot (the rules are `dueDoses`'s); one replaced answers none. */
 const answerSlots = (
   working: Working[],
   doses: readonly DueDose[],
   windowMinutes: number,
   timeZone: string,
-  nameOf: (dose: DueDose) => DoseSlotName | null = (dose) => dose.details,
+  nameOf: (dose: DueDose) => AnswerName | null,
 ) => {
   // Doses that name a pass or a slot first, then the rest; each in time order,
   // so the earliest keeps the slot.
@@ -412,6 +554,12 @@ const answerSlots = (
       continue;
     }
     if (dose.details.status !== "given") continue;
+    const refused = slotToReplace(own, nameFor(dose), ms, windowMinutes, timeZone);
+    if (refused?.dose) {
+      refused.replaced = [...(refused.replaced ?? []), refused.dose];
+      refused.dose = dose;
+      continue;
+    }
     const twice = slotGivenTwice(own, nameFor(dose), ms, windowMinutes, timeZone);
     if (twice) twice.extra = [...(twice.extra ?? []), dose];
   }
@@ -432,6 +580,8 @@ const settle = (
   return working
     .map((w): DoseSlot => ({
       ...w.slot,
+      // Given of two amounts at one time, maybe one alone: what the dose says.
+      ...(w.isJoined && w.dose?.details.amount && { amount: w.dose.details.amount }),
       state: stateOf(w),
       dose: w.dose,
       extra: [...(w.extra ?? [])].sort(byTime),
@@ -443,6 +593,10 @@ const bySlotTime = (a: DoseSlot, b: DoseSlot) =>
   a.at.localeCompare(b.at) || byName(a.medication, b.medication);
 
 const msOf = (iso: string) => new Date(iso).getTime();
+
+/** A missed slot a stop was set back over; one still open stays, as its dose may still be owed. */
+const isLeftOut = (slot: DoseSlot, isDropped: (m: DueMedication, ms: number) => boolean) =>
+  slot.state === "missed" && isDropped(slot.medication, msOf(slot.at));
 
 /**
  * Of an interval medication's slots (one rule's instances), the one a dose at
@@ -748,9 +902,23 @@ const intervalDoseSlots = (medications: readonly DueMedication[], input: Interva
   ...sharedRoundSlots(medications, input),
 ];
 
-/** The doses answering a clock slot. */
+/** The doses answering a clock slot, or that did until a given one replaced them. */
 const clockAnswers = (working: readonly Working[]) =>
-  new Set(working.flatMap((w) => (w.dose ? [w.dose.id] : [])));
+  new Set(working.flatMap((w) => [...(w.dose ? [w.dose] : []), ...(w.replaced ?? [])].map((d) => d.id)));
+
+/** The given doses naming a time with no slot of theirs (`DueDoses.unslotted`). */
+const unslottedDoses = (
+  doses: readonly DueDose[],
+  working: readonly Working[],
+  interval: readonly DoseSlot[],
+) => {
+  const slotted = clockAnswers(working);
+  for (const { dose, extra = [] } of [...working, ...interval])
+    for (const d of dose ? [dose, ...extra] : extra) slotted.add(d.id);
+  return doses
+    .filter(({ id, details }) => details.status === "given" && !!details.scheduledFor && !slotted.has(id))
+    .sort(byTime);
+};
 
 /**
  * Today's slots and yesterday's, each with its state; the as-needed counts.
@@ -764,11 +932,14 @@ const clockAnswers = (working: readonly Working[]) =>
  * `windowMinutes`, answered or not, is its slot: open, the dose answers it
  * (so 23:30's dose given at 00:10 answers last night); already answered, the
  * dose answers nothing. With none in the window, it answers the open one on
- * the recipient's day it was given, else nothing. So a second dose stays on
+ * the recipient's day it was given (last night's when that day's is over 16
+ * hours ahead, so 20:00's given at 00:45), else nothing. So a second dose stays on
  * the timeline and never marks another day's slot. A retimed pass keeps its
  * answered doses. Any other dose answers the nearest open slot within the
  * window. Named doses go first,
- * each kind in time order, so the earliest keeps the slot. Slots on the days
+ * each kind in time order, so the earliest keeps the slot; but a given dose
+ * with no open slot takes the one it's for from a skipped or refused answer
+ * before it, which then answers nothing. Slots on the days
  * either side take part in the matching but aren't returned, so a dose
  * answering one of them can't land on a day shown. Unanswered, a slot is
  * `upcoming` before its time, `due` from it, `overdue` `overdueAfterMinutes`
@@ -814,7 +985,9 @@ export function dueDoses({
     answeredClock: clockAnswers(working),
     inRounds: live,
   });
-  const slots = [...settle(working, { now, today: day, overdueAfterMinutes }), ...interval].sort(bySlotTime);
+  const slots = [...settle(working, { now, today: day, overdueAfterMinutes }), ...interval]
+    .filter((s) => !isLeftOut(s, history.isDropped))
+    .sort(bySlotTime);
 
   // As they read: a medication in an as-needed Med time is stored as a slot in it.
   const asNeeded = active
@@ -824,36 +997,38 @@ export function dueDoses({
     })
     .filter((m) => m.schedule.type === "asNeeded")
     .map((medication): AsNeededToday => {
-      const given = doses
-        .filter(
-          (d) =>
-            d.details.medicationId === medication.id &&
-            d.details.status === "given" &&
-            dayInZone(new Date(d.occurredAt), timeZone) === day,
-        )
-        .sort(byTime);
+      // By id: the two feeds never share a dose, but a screen's reads may turn over apart at midnight.
+      const own = new Map(
+        [...lastAnswers, ...doses]
+          .filter((d) => d.details.medicationId === medication.id && d.details.status === "given")
+          .map((d) => [d.id, d]),
+      );
+      // Moments compare as numbers: the server may feed Postgres text.
+      const recent = [...own.values()]
+        .map((dose) => ({ dose, iso: dose.occurredAt, ms: msOf(dose.occurredAt) }))
+        .filter((d) => !Number.isNaN(d.ms))
+        .sort((a, b) => a.ms - b.ms || byTime(a.dose, b.dose));
+      const given = recent.filter((d) => d.ms > now.getTime() - DAY_MS);
       const count = given.length;
       const schedule = medication.schedule.type === "asNeeded" ? medication.schedule : null;
       const max = schedule?.maxPerDay ?? null;
       const minMinutes = schedule?.minMinutes ?? null;
-      // Moments compare as numbers: the server may feed Postgres text.
-      const recent = doses
-        .filter((d) => d.details.medicationId === medication.id && d.details.status === "given")
-        .map((d) => ({ iso: d.occurredAt, ms: msOf(d.occurredAt) }))
-        .filter((d) => !Number.isNaN(d.ms))
-        .sort((a, b) => a.ms - b.ms);
-      const latest = recent.filter((d) => d.ms <= now.getTime() + NEXT_DOSE_GRACE_MS).at(-1);
-      const nextMs = minMinutes && latest ? latest.ms + minMinutes * MINUTE : null;
+      const latest = recent.at(-1);
+      const left = max === null ? null : Math.max(0, max - count);
+      const gapEndMs = minMinutes && latest ? latest.ms + minMinutes * MINUTE : 0;
+      // Under the maximum again once all but `max - 1` of the counted doses are 24 hours old.
+      const lastHeld = max === null ? undefined : given[count - max];
+      const nextMs = Math.max(gapEndMs, lastHeld ? lastHeld.ms + DAY_MS : 0);
       return {
         medication,
         passId: schedule?.passId ?? null,
         count,
         max,
-        left: max === null ? null : Math.max(0, max - count),
-        extra: max === null ? [] : given.slice(max),
-        givenAt: given.map((d) => d.occurredAt),
+        left,
+        extra: max === null ? [] : given.slice(max).map((d) => d.dose),
+        givenAt: given.map((d) => d.iso),
         minMinutes,
-        nextAt: nextMs !== null && nextMs > now.getTime() ? new Date(nextMs).toISOString() : null,
+        nextAt: nextMs > now.getTime() ? new Date(nextMs).toISOString() : null,
         recentGivenAt: recent.map((d) => d.iso),
       };
     });
@@ -866,6 +1041,7 @@ export function dueDoses({
     isInterval(s) ? (s.day === day && s.state !== "missed") || (s.day < day && isOpen(s)) : s.day === day;
   const yesterday = slots.filter((s) => s.day === yesterdayDay && !isToday(s));
   return {
+    now: now.toISOString(),
     day,
     slots: slots.filter(isToday),
     tomorrow: interval.filter((s) => s.day > day && s.state === "upcoming").sort(bySlotTime),
@@ -874,6 +1050,7 @@ export function dueDoses({
     matched: slots,
     asNeeded,
     slotless: new Set(live.filter(isSlotless).map((m) => m.id)),
+    unslotted: unslottedDoses(doses, working, interval),
     windowMinutes,
     timeZone,
   };
@@ -962,10 +1139,9 @@ export function doseSlotsBetween({
     answeredClock: clockAnswers(working),
     inRounds: taken,
   }).filter((s) => msOf(s.at) >= start.getTime());
-  return [
-    ...settle(inRange, { now: at, today: dayInZone(at, timeZone), overdueAfterMinutes }),
-    ...interval,
-  ].sort(bySlotTime);
+  return [...settle(inRange, { now: at, today: dayInZone(at, timeZone), overdueAfterMinutes }), ...interval]
+    .filter((s) => !isLeftOut(s, history.isDropped))
+    .sort(bySlotTime);
 }
 
 /** Per medication, the slots in `slots` that were missed, skipped or refused, most first; none when all were given. */
@@ -1010,7 +1186,8 @@ export const dueNow = (due: DueDoses) => due.slots.filter(isDueNow);
 
 export type DoseWarning =
   | { type: "alreadyGiven"; time: string; givenAt: string }
-  | { type: "overMax"; count: number; max: number }
+  /** `count`: the given doses of the fullest 24 hours the dose falls in; `around`: not all in the last 24. */
+  | { type: "overMax"; count: number; max: number; around?: true }
   | { type: "tooSoon"; givenAt: string; minMinutes: number };
 
 /** A dose about to be logged. */
@@ -1025,12 +1202,39 @@ export type PlannedDose = {
 };
 
 /**
+ * `doseWarnings` on an as-needed medication's limits alone: for a dose from
+ * before yesterday, whose slots `due` doesn't have. Its given doses it has, 8
+ * days back (`recentGivenAt`).
+ */
+export const asNeededWarnings = (due: DueDoses, planned: PlannedDose, now: Date) =>
+  doseWarnings(due, planned, now).filter((w) => w.type !== "alreadyGiven");
+
+/**
+ * The dose given on an open slot's day for a time the medication has since
+ * moved from (the latest), when that slot is its only one that day; else null.
+ */
+const givenBeforeMove = (due: DueDoses, own: readonly Working[], { slot }: Working) => {
+  if (own.filter((w) => w.slot.day === slot.day).length !== 1) return null;
+  const dose = due.unslotted
+    .filter(
+      (d) =>
+        d.details.medicationId === slot.medication.id &&
+        dayInZone(new Date(d.occurredAt), due.timeZone) === slot.day,
+    )
+    .at(-1);
+  return dose?.details.scheduledFor ? { time: dose.details.scheduledFor, givenAt: dose.occurredAt } : null;
+};
+
+/**
  * Why logging this dose might be a mistake, before it's saved: it would
  * answer nothing because its slot was already given (a double dose; the same
- * lookup as the matching), an as-needed medication is at its maximum for
- * today, or a given dose of one with a least gap is closer to it than the gap,
- * before or after (`tooSoon`, the nearest, the earlier on a tie; only doses
- * fed are checked, so from yesterday's start on). Only a dose that's given can
+ * lookup as the matching), or its one slot that day is open but a dose was
+ * given that day for a time it has since moved from (the slot stays open: only
+ * the warning says so), an as-needed medication is at its maximum in some
+ * 24 hours the dose falls in, before it, after it or across it (`overMax`),
+ * or a given dose of one with a least gap is closer to it than the gap,
+ * before or after (`tooSoon`, the nearest, the earlier on a tie). Both check
+ * only the doses fed (`recentGivenAt`). Only a dose that's given can
  * be any of them. A medication whose schedule now has no slot (`slotless`) is
  * never already given, on a day before that change too: its dose is written
  * to no slot.
@@ -1050,33 +1254,34 @@ export function doseWarnings(due: DueDoses, planned: PlannedDose, now: Date): Do
   const inIntervalPass = !asNeeded && !!last && isIntervalPassSlot(last);
   const mine = ours.filter((s) => isIntervalPassSlot(s) === inIntervalPass);
   const own = mine.map((slot): Working => ({ slot, ms: new Date(slot.at).getTime(), dose: slot.dose }));
-  const isGiven = (w: Working | null) => w?.dose?.details.status === "given";
-  const named = namedSlots(own, planned);
   const rule = mine[0]?.medication.schedule;
   let given: Working | null = null;
   if (rule?.type === "interval") {
     // An interval dose is for the instance its time reaches, whatever it names.
     const slot = intervalSlotAt(mine, rule, ms);
     if (slot?.dose?.details.status === "given") given = { slot, ms: msOf(slot.at), dose: slot.dose };
-  } else if (named) {
-    if (!slotToAnswer(own, planned, ms, due.windowMinutes, due.timeZone)) {
-      const slot = slotAt(named, ms, due.windowMinutes, due.timeZone);
-      if (isGiven(slot)) given = slot;
-    }
   } else {
-    const near = inWindow(own, ms, due.windowMinutes);
-    if (!near.some((w) => !w.dose)) given = nearest(near.filter(isGiven), ms);
+    const args = [own, { ...planned, isOffClock: !!asNeeded }, ms, due.windowMinutes, due.timeZone] as const;
+    const answers = slotToAnswer(...args);
+    if (!answers && !slotToReplace(...args)) given = slotGivenTwice(...args);
+    const moved = answers && givenBeforeMove(due, own, answers);
+    if (moved) warnings.push({ type: "alreadyGiven", ...moved });
   }
   if (given?.dose)
     warnings.push({ type: "alreadyGiven", time: given.slot.time, givenAt: given.dose.occurredAt });
 
-  // Only a dose on the recipient's today counts toward today's maximum.
-  if (
-    asNeeded?.max != null &&
-    asNeeded.count >= asNeeded.max &&
-    dayInZone(new Date(ms), due.timeZone) === due.day
-  )
-    warnings.push({ type: "overMax", count: asNeeded.count, max: asNeeded.max });
+  // Any 24 hours: a backdated dose may fill up ones that end after it.
+  if (asNeeded?.max != null) {
+    const counted = fullestDayWith(asNeeded.recentGivenAt.map(msOf), ms);
+    const isInLastDay = (moment: number) => moment > msOf(due.now) - DAY_MS;
+    if (counted.length >= asNeeded.max)
+      warnings.push({
+        type: "overMax",
+        count: counted.length,
+        max: asNeeded.max,
+        ...(![ms, ...counted].every(isInLastDay) && { around: true }),
+      });
+  }
 
   // Any day: a backdated dose is checked against the doses on either side.
   const gap = asNeeded?.minMinutes;

@@ -1140,13 +1140,8 @@ Fecha\tGlucosa\tColesterol total\tTrigliceridos
         v("Colesterol total", "212", "mg/dL"),
         v("Trigliceridos", "180", "mg/dL"),
       ),
-      // Under "Fecha", and beside 14/10, 03/04 may be April 3 or March 4: its rows are for a look.
-      ...unproved("03/04/2026", v("Glucosa", "98", "mg/dL"), v("Trigliceridos", "165", "mg/dL")).map(
-        (row) => ({
-          ...row,
-          doubt: "unsure" as const,
-        }),
-      ),
+      // Under "Fecha", and beside 14/10, 03/04 may be April 3 or March 4: its rows ask their day, and that alone.
+      ...unproved("03/04/2026", v("Glucosa", "98", "mg/dL"), v("Trigliceridos", "165", "mg/dL")),
     ],
   },
 ];

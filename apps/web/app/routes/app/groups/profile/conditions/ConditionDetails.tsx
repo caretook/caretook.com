@@ -9,7 +9,7 @@ import { appUrls } from "~/lib/app-shell/appUrls";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
 import { sinceDate } from "~/lib/profiles/conditions";
-import { useProfileSheetState } from "~/lib/app-shell/setupFlow";
+import { PROFILE_SHEET_STATE } from "~/lib/profiles/profileSheetLink";
 
 export type ConditionIntent = "resolve" | "reactivate" | "remove";
 
@@ -45,7 +45,6 @@ export function ConditionDetails({
 }) {
   const t = useText(setup);
   const kit = useText(common);
-  const profileSheetState = useProfileSheetState();
   const words = useWords();
   const [confirming, setConfirming] = useState(false);
   const since = sinceDate(condition, words);
@@ -104,7 +103,7 @@ export function ConditionDetails({
             <Button
               to={appUrls.editCondition(groupId, condition.id)}
               // Saving or cancelling comes back to this sheet.
-              state={profileSheetState}
+              state={PROFILE_SHEET_STATE}
               preventScrollReset
               data-edit-condition=""
             >

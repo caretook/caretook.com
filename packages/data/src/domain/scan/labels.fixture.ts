@@ -197,6 +197,7 @@ export const SCAN_LABELS: readonly FixtureLabel[] = [
       quantity: "30",
       refillsLeft: "4",
       lastFilledOn: "12/01/2026",
+      type: "prescription",
     },
     empty: ["rxNumber"],
   },
@@ -284,7 +285,7 @@ export const SCAN_LABELS: readonly FixtureLabel[] = [
       pharmacyName: "Elm Fabricated Drugs",
       type: "prescription",
     },
-    empty: ["rxNumber", "quantity", "refillsLeft", "type"],
+    empty: ["rxNumber", "quantity", "refillsLeft"],
   },
   {
     id: "Apart",

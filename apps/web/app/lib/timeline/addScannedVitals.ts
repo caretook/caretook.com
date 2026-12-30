@@ -6,7 +6,7 @@ import { recordAction } from "../app-shell/recentActions";
 import { removeEntries } from "../assistant/quickEntry.sync";
 import { localTimeZone } from "../core/format";
 import { textOf } from "../i18n/text";
-import { errorKind } from "../scan/barcode";
+import { errorKind } from "../scan/errorKind";
 import { createEntries } from "./timeline.sync";
 
 /**
@@ -18,6 +18,8 @@ export async function addScannedVitals(
   db: SyncDb,
   groupId: string,
   photos: readonly { readings: VitalReading[]; at: number }[],
+  /** How many photos the check left out, for nobody finished them: said with what was saved. */
+  left = 0,
 ): Promise<{ ok: true } | { failed: string; row?: number }> {
   const said = textOf(scan);
   const entries = photos.map(({ readings, at }) => ({
@@ -41,7 +43,9 @@ export async function addScannedVitals(
   const ids = entries.map((entry) => entry.id);
   recordAction({
     groupId,
-    label: said("display.saved", { count: ids.length }),
+    label: [said("display.saved", { count: ids.length }), left && said("labs.notAdded", { count: left })]
+      .filter(Boolean)
+      .join(" · "),
     undo: () => removeEntries(db, ids),
   });
   return { ok: true };

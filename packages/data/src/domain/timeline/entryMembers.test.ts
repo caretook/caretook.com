@@ -60,6 +60,7 @@ describe("rolesFor", () => {
       conditionChange: [],
       nutrition: ["assisted", "with"],
       labResults: ["with"],
+      paperwork: ["with"],
     });
     expect(rolesFor("unknown")).toEqual([]);
   });
@@ -99,6 +100,7 @@ describe("offeredRoles", () => {
       conditionChange: [],
       nutrition: ["assisted", "with"],
       labResults: ["with"],
+      paperwork: ["with"],
     });
   });
 

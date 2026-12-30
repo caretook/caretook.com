@@ -15,7 +15,7 @@ apps/web/app/components/shell/DemoNotice.tsx -
 # Sign out's "changes haven't reached the server" dialog is component tests (layout/signOut.browser.test.tsx).
 apps/web/app/components/shell/SignOutDialog.tsx session-end
 apps/web/app/components/shell/useSignOut.tsx session-end
-# How to install the app: component tests (setup's and welcome's browser tests).
+# How to put the app on the home screen (the install tip's sheet): component tests (layout/installTip.browser.test.tsx).
 apps/web/app/components/install/         -
 # The problem report sheet: component tests beside it.
 apps/web/app/components/problem-report/  -
@@ -50,7 +50,7 @@ apps/web/app/routes/app/settings/routes.ts first-sync layout-offline
 apps/web/app/routes/dev/routes.ts        first-sync layout-offline
 apps/web/app/routes/marketing/routes.ts  first-sync layout-offline
 apps/web/app/routes/app/groups/layout/   app-shell first-sync
-# A member's first-open redirect to the setup pages or the welcome: new groups, invites and /join.
+# The setter's first-open redirect to the setup pages, and an invited member's open on the timeline: new groups, invites and /join.
 apps/web/app/routes/app/groups/layout/setupRedirect.ts first-sync invites
 apps/web/app/routes/app/groups/index/    -
 apps/web/app/lib/app-shell/group.tsx     first-sync
@@ -75,12 +75,12 @@ apps/web/app/lib/app-shell/serviceWorker* @suite
 apps/web/public/offline.html             layout-offline
 # Directory defaults: a new file here needs no rule.
 apps/web/app/lib/app-shell/              -
-# The setup pages (onboarding-2): component tests (setup/setup.browser.test.tsx).
+# The setup pages, with the two that offer the app on the web: component tests (setup/setup.browser.test.tsx).
 apps/web/app/routes/app/groups/setup/routes.ts first-sync layout-offline
 apps/web/app/routes/app/groups/setup/    -
-# An invited member's pages: component tests (welcome/welcome.browser.test.tsx); invites joins through the welcome.
+# The old welcome address, which opens the timeline: component tests (layout/setupRedirect.browser.test.tsx).
 apps/web/app/routes/app/groups/welcome/routes.ts first-sync invites
-apps/web/app/routes/app/groups/welcome/  invites
+apps/web/app/routes/app/groups/welcome/  -
 # The device's settings through the server (me.updatePreferences): layout-offline's
 # layout change reaching the server.
 packages/api/src/app-shell/me.ts         layout-offline

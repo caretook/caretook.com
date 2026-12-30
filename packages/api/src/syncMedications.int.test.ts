@@ -13,15 +13,18 @@ import {
   medicationUndoAddMetadata,
   noteDocumentService,
   OWN_DOSE_COPY_METADATA,
+  PASS_UNDO_ADD_METADATA,
   providerService,
   recipientConditionService,
   recordTagService,
   scheduleHistory,
   scheduleWithPasses,
   STARTED_MOVE_METADATA,
+  TAG_UNDO_ADD_METADATA,
   tagService,
   timelineEntryService,
   toChangeTime,
+  todoService,
 } from "@caretook/data";
 import { randomUUID } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
@@ -70,7 +73,7 @@ const medicationRow = (groupId: string, recipientId: string, overrides: Record<s
   group_id: groupId,
   recipient_id: recipientId,
   name: "Lisinopril",
-  strength: "10 mg",
+  ingredients: JSON.stringify({ lines: [{ strength: "10 mg" }] }),
   form: "tablet",
   dose: "1 tablet",
   directions: null,
@@ -164,6 +167,72 @@ describe("sync.upload: medication", () => {
     expect(await upload(owner.api, [{ op: "DELETE", table: "medication", id }])).toEqual([
       { id, status: "applied" },
     ]);
+  });
+
+  it("saves ingredients, and keeps named ones over a device that hasn't synced them", async () => {
+    const { owner, group, recipient } = await setup();
+    const id = randomUUID();
+    const patch = (ingredients: unknown, at: string) => ({
+      op: "PATCH" as const,
+      table: "medication",
+      id,
+      data: { ingredients: JSON.stringify(ingredients), updated_at: at },
+    });
+    const stored = async () => ok(await medicationService.getById(owner.ctx, id))!.ingredients;
+    await upload(owner.api, [
+      { op: "PUT", table: "medication", id, data: medicationRow(group.id, recipient.id) },
+    ]);
+    expect(await stored()).toEqual({ lines: [{ strength: "10 mg" }] });
+
+    const named = { per: "1 tablet", lines: [{ name: "zinc", strength: "11 mg" }, { name: "iron" }] };
+    expect((await upload(owner.api, [patch(named, EDITED_AT)]))[0]).toMatchObject({ status: "applied" });
+    expect(await stored()).toEqual(named);
+    // A scan on a device that still has the one nameless line.
+    const scanned = { lines: [{ strength: "20 mg" }], plain: true };
+    const late = patch(scanned, "2026-11-18T09:05:00.000000Z");
+    expect((await upload(owner.api, [late]))[0]).toMatchObject({ status: "applied" });
+    expect(await stored()).toEqual(named);
+  });
+
+  it("saves the rest of an offline edit whose strength gives way to someone's named ingredients", async () => {
+    const { owner, group, recipient, changesOf } = await setup();
+    const id = randomUUID();
+    const ingredients = { lines: [{ name: "zinc", strength: "11 mg" }] };
+    const row = medicationRow(group.id, recipient.id, { ingredients: JSON.stringify(ingredients) });
+    await upload(owner.api, [{ op: "PUT", table: "medication", id, data: row }]);
+    const before = await changesOf(id);
+
+    const plain = JSON.stringify({ lines: [{ strength: "20 mg" }], plain: true });
+    const data = { ingredients: plain, reason: "Cold", updated_at: EDITED_AT };
+    const entry = changeRow(group.id, recipient.id, id, EDITED_AT, {
+      change: "changed",
+      fields: ["strength"],
+      before: { strength: "10 mg" },
+      after: { strength: "20 mg" },
+    });
+    const save = [{ op: "PATCH" as const, table: "medication", id, data }, entry];
+    const results = await upload(
+      owner.api,
+      save.map((op) => ({ ...op, write: 7 })),
+    );
+    expect(results.map((r) => r.status)).toEqual(["applied", "applied"]);
+    expect(ok(await medicationService.getById(owner.ctx, id))).toMatchObject({ ingredients, reason: "Cold" });
+    expect(await changesOf(id)).toEqual(before);
+  });
+
+  it("keeps a strength queued by a build from before ingredients, a new medication's and an edit's", async () => {
+    const { owner, group, recipient } = await setup();
+    const id = randomUUID();
+    const stored = async () => ok(await medicationService.getById(owner.ctx, id))!.ingredients;
+    const { ingredients: _none, ...old } = medicationRow(group.id, recipient.id);
+    const put = { op: "PUT" as const, table: "medication", id, data: { ...old, strength: "10 mg" } };
+    expect((await upload(owner.api, [put]))[0]).toMatchObject({ status: "applied" });
+    expect(await stored()).toEqual({ lines: [{ strength: "10 mg" }] });
+
+    const edit = (data: Record<string, unknown>) => ({ op: "PATCH" as const, table: "medication", id, data });
+    const later = edit({ strength: "20 mg", updated_at: EDITED_AT });
+    expect((await upload(owner.api, [later]))[0]).toMatchObject({ status: "applied" });
+    expect(await stored()).toEqual({ lines: [{ strength: "20 mg" }] });
   });
 
   it("a medication added offline with a past start date: started on that day, due from when the device added it", async () => {
@@ -457,7 +526,7 @@ describe("sync.upload: medication change entries", () => {
     expect(changes[0]?.id).toBe(entry.id);
   });
 
-  it("writes no entry for a refill edit, and drops a change entry whose medication was refused", async () => {
+  it("writes a refill's entry for an edit that lowers the refills left, and drops a change entry whose medication was refused", async () => {
     const { owner, viewer, group, recipient, changesOf } = await setup();
     const id = randomUUID();
     await owner.api.sync.upload({
@@ -471,7 +540,9 @@ describe("sync.upload: medication change entries", () => {
         },
       ],
     });
-    expect(await changesOf(id)).toHaveLength(1);
+    expect((await changesOf(id)).map((entry) => (entry.details as { change: string }).change).sort()).toEqual(
+      ["refilled", "started"],
+    );
 
     const refused = randomUUID();
     const res = await viewer.api.sync.upload({
@@ -623,7 +694,7 @@ describe("sync.upload: medication change entries", () => {
         id,
         data: medicationRow(group.id, recipient.id, {
           name: "Ibuprofen",
-          strength: null,
+          ingredients: null,
           form: null,
           dose: "2 tablets",
           reason: null,
@@ -840,6 +911,39 @@ describe("sync.upload: an Undo of adding medications", () => {
   });
 });
 
+// The med time a medication's save made goes with its Undo, unless the group has used it since.
+describe("sync.upload: an Undo of adding a med time with a medication", () => {
+  it.each(["nothing", "a new time", "another medication in it"])("after %s", async (since) => {
+    const owner = await createUser("owner");
+    const other = await createUser("other");
+    const { group, recipient } = await createGroup(owner, [{ user: other.user, role: "caretaker" }]);
+    const own = clientFor(owner.ctx.authUser);
+    const id = randomUUID();
+    const pass = { group_id: group.id, recipient_id: recipient.id, name: "Teatime", time: "16:00" };
+    expect(
+      await outcomes(own, [{ op: "PUT", table: "medication_pass", id, data: { ...pass, sort_order: 9 } }]),
+    ).toEqual(["applied"]);
+    if (since === "a new time") ok(await medicationPassService.update(other.ctx, id, { time: "16:30" }));
+    if (since === "another medication in it")
+      ok(
+        await medicationService.create(other.ctx, {
+          groupId: group.id,
+          name: "Metformin",
+          schedule: { type: "scheduled", slots: [{ passId: id }] },
+        }),
+      );
+    const undo = {
+      op: "PATCH" as const,
+      table: "medication_pass",
+      id,
+      data: { name: "", deleted_at: EDITED_AT, updated_at: EDITED_AT },
+      metadata: PASS_UNDO_ADD_METADATA,
+    };
+    expect(await outcomes(own, [undo])).toEqual(["applied"]);
+    expect(!!ok(await medicationPassService.getById(owner.ctx, id))).toBe(since !== "nothing");
+  });
+});
+
 // "More details" saves one medication with its tags and conditions, which upload after it: the Undo names them.
 describe("sync.upload: an Undo of adding a medication with its own tags and conditions", () => {
   const added = async () => {
@@ -892,7 +996,10 @@ describe("sync.upload: an Undo of adding a medication with its own tags and cond
       entry: !!ok(await timelineEntryService.getById(owner.ctx, started.id)),
     });
     const named = medicationUndoAddMetadata({ tagIds: [tagId], conditionIds: [condition.id] });
-    return { owner, other, own, id, tag, undo, links, lives, named };
+    return {
+      ...{ owner, other, own, id, tag, undo, links, lives, named },
+      ...{ groupId: group.id, tagId, conditionId: condition.id },
+    };
   };
 
   it("takes them back with the medication and its entry, and a second Undo changes nothing", async () => {
@@ -937,6 +1044,96 @@ describe("sync.upload: an Undo of adding a medication with its own tags and cond
     expect(await outcomes(own, undo(named))).toEqual(["applied", "applied"]);
     expect(await lives()).toEqual({ medication: true, entry: true });
     expect(await links()).toEqual({ tags: 1, conditions: 1 });
+  });
+
+  // Another member takes a named link off and puts it back while the Undo runs: it waits for them (B-3796).
+  it.each(["record_tag", "medication_condition"])(
+    "keeps all of it when a %s link of its own is being put back by another member",
+    async (table) => {
+      const { owner, other, id, links, lives, tagId, conditionId } = await added();
+      const db = await getDb().$client.connect();
+      try {
+        await db.query("BEGIN");
+        const { rows } = await db.query<Record<string, unknown>>(
+          `DELETE FROM ${table} WHERE medication_id = $1 RETURNING *`,
+          [id],
+        );
+        const back = { ...rows[0], created_by: other.user.id, updated_by: other.user.id };
+        await db.query(`INSERT INTO ${table} SELECT * FROM json_populate_record(NULL::${table}, $1)`, [
+          JSON.stringify(back),
+        ]);
+        const undone = medicationService.undoAdd(owner.ctx, id, {
+          tagIds: [tagId],
+          conditionIds: [conditionId],
+        });
+        // On another connection: one transaction sees the first answer again.
+        const waiting = async () =>
+          (
+            await getDb().$client.query(
+              `SELECT 1 FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`,
+            )
+          ).rows.length;
+        await expect.poll(waiting, { timeout: 10_000 }).toBeGreaterThan(0);
+        await db.query("COMMIT");
+        expect(ok(await undone)).toBe("kept");
+      } finally {
+        await db.query("ROLLBACK");
+        db.release();
+      }
+      expect(await lives()).toEqual({ medication: true, entry: true });
+      expect(await links()).toEqual({ tags: 1, conditions: 1 });
+    },
+  );
+
+  it("refuses an Undo that names links with nobody signed in", async () => {
+    const { id, lives, tagId } = await added();
+    const res = await medicationService.undoAdd({ authUser: null }, id, {
+      tagIds: [tagId],
+      conditionIds: [],
+    });
+    expect(res).toMatchObject({ code: "permissions:unauthenticated" });
+    expect(await lives()).toEqual({ medication: true, entry: true });
+  });
+
+  // A tag name typed in the form is a new tag of the group's: its flagged delete, after the medication's.
+  it.each(["nothing", "another record's use", "a new color", "an edit of the medication"])(
+    "takes back the tag the save made, after %s",
+    async (since) => {
+      const { owner, other, own, id, undo, lives, named, groupId, tagId } = await added();
+      if (since === "another record's use") {
+        const todo = ok(await todoService.create(other.ctx, { groupId, title: "Refill" }))!;
+        ok(await recordTagService.link(other.ctx, { groupId, tagId, todoId: todo.id }));
+      }
+      if (since === "a new color") ok(await tagService.recolor(other.ctx, tagId, null));
+      if (since === "an edit of the medication")
+        ok(await medicationService.update(other.ctx, id, { directions: "With food" }));
+      const takeBack = {
+        op: "DELETE" as const,
+        table: "tag",
+        id: tagId,
+        metadata: TAG_UNDO_ADD_METADATA,
+      };
+      expect(await outcomes(own, [...undo(named), takeBack])).toEqual(["applied", "applied", "applied"]);
+      expect((await lives()).medication).toBe(since === "an edit of the medication");
+      expect(!!ok(await tagService.getById(owner.ctx, tagId))).toBe(since !== "nothing");
+    },
+  );
+
+  it("a caretaker's flagged delete takes their own unused tag, never another member's", async () => {
+    const { owner, other, groupId } = await added();
+    const unused = async (by: typeof owner, name: string) =>
+      ok(await tagService.create(by.ctx, { groupId, name, color: null }))!.id;
+    const [mine, theirs] = [await unused(other, "Mine"), await unused(owner, "Theirs")];
+    const del = (id: string) => ({
+      op: "DELETE" as const,
+      table: "tag",
+      id,
+      metadata: TAG_UNDO_ADD_METADATA,
+    });
+    const api = clientFor(other.ctx.authUser);
+    expect(await outcomes(api, [del(mine), del(theirs)])).toEqual(["applied", "applied"]);
+    expect(ok(await tagService.getById(owner.ctx, mine))).toBeNull();
+    expect(ok(await tagService.getById(owner.ctx, theirs))).not.toBeNull();
   });
 
   it("keeps it, and logs it, when the flag's links can't be read", async () => {

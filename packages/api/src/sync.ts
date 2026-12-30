@@ -7,8 +7,10 @@ import {
   isClash,
   isError,
   logError,
+  medicationChangeId,
   newError,
   noteDocumentService,
+  toChangeTime,
   uploadReceiptService,
   withTransaction,
 } from "@caretook/data";
@@ -214,6 +216,20 @@ const takeReceipts = (userId: string, ops: CrudOp[], tx: Tx) =>
   );
 
 /**
+ * Whether a refused change entry is the device's copy of a medication save
+ * this write already applied: the service wrote no entry for it, because the
+ * server kept what the save would have changed (someone else's named
+ * ingredients). The copy is dropped, so the rest of the save stands.
+ */
+const isUnneededCopy = (op: CrudOp, error: AppError, applied: CrudOp[]) =>
+  error.code === "timelineEntryService:systemWrittenKind" &&
+  op.op === "PUT" &&
+  applied.some(({ op: kind, table, id, data }) => {
+    const at = kind === "PATCH" && table === "medication" ? toChangeTime(text(data?.updated_at) ?? "") : null;
+    return !!at && medicationChangeId(id, at) === op.id;
+  });
+
+/**
  * One write in one transaction: its receipts first, then every op that isn't
  * a repeat through its handler with the write's `tx`, rolled back at the first op that isn't applied (that op's
  * index and error). A NUL refuses before the transaction opens.
@@ -233,7 +249,7 @@ const applyWrite = async (
     for (const [at, op] of ops.entries()) {
       if (op.key && repeats.has(op.key)) continue;
       const outcome = await runOp({ ...context, tx }, op);
-      if (isError(outcome)) {
+      if (isError(outcome) && !isUnneededCopy(op, outcome, ops.slice(0, at))) {
         stopped = { at, error: outcome };
         return outcome;
       }

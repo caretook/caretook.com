@@ -22,14 +22,18 @@ export async function addScannedContacts(
   here: readonly ContactHere[],
   /** The screen shows the Undo itself (a line in Jot), so there is no toast. */
   shown?: (action: RecentAction) => void,
+  /** The rows nobody answered, which aren't among them: said with what was added. */
+  left = 0,
 ): Promise<ProvidersWriteResult> {
   const result = await addScannedProviders(db, groupId, planScannedContacts(chosen, here));
   if (!result.ok) return result;
   const { ids, links } = result;
+  const t = textOf(scan);
+  const added = t("contacts.added", { count: chosen.length });
   const action = recordAction({
     groupId,
     quiet: !!shown,
-    label: textOf(scan)("contacts.added", { count: chosen.length }),
+    label: left ? `${added} · ${t("labs.notAdded", { count: left })}` : added,
     toastData: { "data-contacts-scanned": String(chosen.length) },
     undo: () => removeProviders(db, { ids, links }),
   });

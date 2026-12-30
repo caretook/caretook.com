@@ -15,7 +15,7 @@ const NO_TAGS: readonly { id: string; name: string }[] = [];
 
 /**
  * A medication in the list, as its `MedicationCard` (the whole card opens
- * its page): its name and strength, a badge with its type at the name's
+ * its page): its name and strength, what is in it where its name doesn't say, a badge with its type at the name's
  * right edge (none when it isn't set), its form, dose and schedule, and why
  * it's taken; a stopped one also says how and when. Writers get Log on a
  * current one (`useMedicationLog`), its Dose sheet over the list. Its tags

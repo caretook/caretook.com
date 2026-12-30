@@ -7,6 +7,7 @@ import {
   type DisplayField,
   displayKind,
   kindAnswersAgree,
+  thirdListOwed,
   displayReadings,
   nameAnswer,
   nameDisplay,
@@ -132,6 +133,9 @@ describe("one answer's numbers", () => {
     expect(nameAnswer("scale", "?\n172.4 lb").values).toEqual({ weight: 172.4 });
     // Beside one number read whole, an unread line is another number: the one read stands.
     expect(nameAnswer("thermometer", "98.6\n?").values).toEqual({ temperature: 98.6 });
+    // Under one lone digit it may be the rest of a number a digit a line: nothing is named (B-3845).
+    expect(nameAnswer("scale", "9\n?").values).toEqual({});
+    expect(nameAnswer("scale", "72\n?").values).toEqual({ weight: 72 });
     // Above it, the unread line may be the number's own head: nothing is named.
     expect(nameAnswer("scale", "?\n72.4").values).toEqual({});
     // A unit beside an unread number is not the neighbour's.
@@ -142,7 +146,8 @@ describe("one answer's numbers", () => {
     const one = "120\n?\n72";
     expect(nameDisplay("cuff", [one, one, one])).toEqual({
       values: { systolic: 120 },
-      look: ["diastolic", "heartRate"],
+      // The 72 is listed and named nothing, so the top is to look at too.
+      look: ["systolic", "diastolic", "heartRate"],
     });
   });
 });
@@ -166,16 +171,20 @@ describe("the three answers together", () => {
     });
   });
 
-  it("marks an oximeter's two numbers to look at when each could be the other and no word tells them apart", () => {
+  it("names neither of an oximeter's two numbers when each could be the other, no word tells them apart and the oxygen is the lower", () => {
     const both = ["spo2", "heartRate"];
-    expect(nameAnswer("oximeter", "97\n64").unsure).toEqual(both);
-    expect(nameDisplay("oximeter", ["97\n64", "97\n64", "97\n64"])).toEqual({
-      values: { spo2: 97, heartRate: 64 },
+    expect(nameDisplay("oximeter", ["88\n97", "88\n97", "88\n97"])).toEqual({
+      values: {},
       look: both,
     });
+    // The oxygen the higher, as nearly every screen has it: no reason to doubt the order (B-3913).
+    expect(nameDisplay("oximeter", ["97\n64", "97\n64", "97\n64"])).toEqual({
+      values: { spo2: 97, heartRate: 64 },
+      look: [],
+    });
     // A pulse over 100 or under 50 is no oxygen level; a printed word or a heart sign says which is which.
-    expect(nameAnswer("oximeter", "97\n104").unsure).toBeUndefined();
-    expect(nameAnswer("oximeter", "64 bpm\n97 %").unsure).toBeUndefined();
+    expect(nameAnswer("oximeter", "97\n104").values).toEqual({ spo2: 97, heartRate: 104 });
+    expect(nameAnswer("oximeter", "88 %\n97 bpm").values).toEqual({ spo2: 88, heartRate: 97 });
     expect(nameAnswer("oximeter", "97\n64 ♥")).toEqual({ values: { spo2: 97, heartRate: 64 }, several: [] });
   });
 
@@ -191,6 +200,146 @@ describe("the three answers together", () => {
   });
 });
 
+describe("a cuff's screen that shows more than one reading", () => {
+  it("marks every number named when an answer lists more than three numbers, or more than nine digits", () => {
+    // A fourth number: an older reading's row beside this one.
+    const beside = "120\n80\n72\n118";
+    expect(nameDisplay("cuff", [beside, beside])).toEqual({
+      values: { systolic: 120, diastolic: 80, heartRate: 72 },
+      look: ["systolic", "diastolic", "heartRate"],
+    });
+    // Two readings side by side, a digit a line: more digits than a cuff holds.
+    const two = "1\n2\n0\n8\n0\n7\n2\n1\n1\n8\n7\n9";
+    const named = nameDisplay("cuff", [two, two]);
+    for (const field of Object.keys(named.values)) expect(named.look).toContain(field);
+    // One answer of three that lists too much is enough.
+    expect(nameDisplay("cuff", ["120\n80\n72", "120\n80\n72", beside]).look).toEqual([
+      "systolic",
+      "diastolic",
+      "heartRate",
+    ]);
+  });
+
+  it("marks them too beside an older reading written on one line with a slash, which no date can be (B-4180)", () => {
+    const pair = "135/85\n128\n82\n67";
+    expect(nameDisplay("cuff", [pair, pair])).toEqual({
+      values: { systolic: 128, diastolic: 82, heartRate: 67 },
+      look: ["systolic", "diastolic", "heartRate"],
+    });
+    // A day and a month, with a year or none, are no pair of pressures.
+    for (const date of ["11/24", "24/11", "12/26/2026", "2026/12/26", "12-26", "7:05"]) {
+      const dated = `128\n82\n67\n${date}`;
+      expect(nameDisplay("cuff", [dated, dated]).look).toEqual([]);
+    }
+  });
+
+  it("is sure of a cuff's numbers only where every digit listed is one of them", () => {
+    const all = ["systolic", "diastolic", "heartRate"];
+    const whole = { systolic: 120, diastolic: 80, heartRate: 72 };
+    // One digit over, though one reading alone fits; a number after the three that is no name's.
+    for (const text of ["1\n2\n0\n8\n0\n7\n2\n1", "120\n80\n72\n5"])
+      expect(nameDisplay("cuff", [text, text])).toEqual({ values: whole, look: all });
+    // Digits in a line no rule reads count too, unless it is positively a clock, a date or a memory's.
+    for (const text of [
+      "135/8?\n72",
+      "135-85\n72",
+      "120 cut off\n80\n72",
+      "128/82/67\n72",
+      "12/26 135/85\n72",
+    ])
+      expect(nameDisplay("cuff", [text, text]).look).toEqual(all);
+    // One number alone is no top: it may as well be the pulse (B-4224). By its own word it is.
+    for (const text of [
+      "72",
+      "72\n5",
+      "72\n36.5",
+      "72\nNo. 12",
+      "136/8?\n74",
+      "118-74\n81",
+      "cut off: 32/86\n71",
+      "141/9 cut off\n85",
+    ])
+      expect(nameDisplay("cuff", [text, text])).toEqual({ values: {}, look: all });
+    expect(nameDisplay("cuff", ["SYS 120", "SYS 120"])).toEqual({ values: { systolic: 120 }, look: all });
+    // A row cut off may be this reading's own top.
+    expect(nameDisplay("cuff", ["cut off\n80\n72", "cut off\n80\n72"]).look).toEqual(all);
+    // A pulse left unread leaves nothing over: the two pressures stay sure.
+    expect(nameDisplay("cuff", ["120\n80\n?", "120\n80\n?"])).toEqual({
+      values: { systolic: 120, diastolic: 80 },
+      look: ["heartRate"],
+    });
+  });
+
+  it("names a reading written as one pair, the number beside it the pulse, each to look at (B-4186)", () => {
+    const all = ["systolic", "diastolic", "heartRate"];
+    for (const text of ["135/85\n67", "67\n135/85", "135/85 67", "135 / 85\n♥ 67"])
+      expect(nameDisplay("cuff", [text, text])).toEqual({
+        values: { systolic: 135, diastolic: 85, heartRate: 67 },
+        look: all,
+      });
+    // The pulse unread, or not there: its box stands empty.
+    expect(nameDisplay("cuff", ["135/85\n72\n?", "135/85\n72\n?"]).values).toEqual({
+      systolic: 135,
+      diastolic: 85,
+      heartRate: 72,
+    });
+    for (const text of ["135/85", "135/85\n?"])
+      expect(nameDisplay("cuff", [text, text])).toEqual({
+        values: { systolic: 135, diastolic: 85 },
+        look: all,
+      });
+    // Two pairs: which is this reading's, nobody can say. A memory's pair is an older reading, not this one.
+    for (const text of [
+      "135/85\n120/80",
+      "135/85 120/80",
+      "135/85 120/80\n88",
+      "135/85\n120/80\n88",
+      "M 135/85\n72",
+    ])
+      expect(nameDisplay("cuff", [text, text])).toEqual({ values: {}, look: all });
+    // A "?" in the pulse's place: a number after it is the pulse only where a word or a heart says so (B-4235).
+    const late = ["135/85\n?\n72", "135/85\n?\n72"];
+    expect(nameDisplay("cuff", late)).toEqual({ values: { systolic: 135, diastolic: 85 }, look: all });
+    expect(nameAnswer("cuff", "135/85\n?\n♥ 72").values.heartRate).toBe(72);
+    // Its own line says it wasn't read whole: no value comes from it, nor from the number beside it.
+    for (const text of ["135/85 ?\n88", "135/85 cut off\n88", "cut off 135/85"])
+      expect(nameDisplay("cuff", [text, text])).toEqual({ values: {}, look: all });
+    // Another device has no such pair.
+    expect(nameDisplay("oximeter", ["135/85\n97\n64", "135/85\n97\n64"]).values).toEqual({
+      spo2: 97,
+      heartRate: 64,
+    });
+  });
+
+  it("never drops a pair out of the ranges as a date: nothing is named by it, and a reading beside it is to look at (B-4187)", () => {
+    const all = ["systolic", "diastolic", "heartRate"];
+    // The number beside it is its pulse, never the top.
+    for (const text of ["65/38\n85", "65/38", "85/135\n72"])
+      expect(nameDisplay("cuff", [text, text])).toEqual({ values: {}, look: all });
+    const beside = "65/38\n128\n82\n67";
+    expect(nameDisplay("cuff", [beside, beside])).toEqual({
+      values: { systolic: 128, diastolic: 82, heartRate: 67 },
+      look: all,
+    });
+  });
+
+  it("leaves a cuff's own three numbers sure, a digit a line too, and never marks another device for it", () => {
+    expect(nameDisplay("cuff", ["120\n80\n72", "120\n80\n72"]).look).toEqual([]);
+    const digits = "1\n2\n0\n8\n0\n7\n2";
+    expect(nameDisplay("cuff", [digits, digits])).toEqual({
+      values: { systolic: 120, diastolic: 80, heartRate: 72 },
+      look: [],
+    });
+    expect(nameDisplay("oximeter", ["97\n64\n12\n30", "97\n64\n12\n30"]).look).not.toContain("spo2");
+    // A clock, a date and a memory's row beside one reading are no second reading.
+    const clock = "120\n80\n72\n12:30\n11/24\nM 14";
+    expect(nameDisplay("cuff", [clock, clock])).toEqual({
+      values: { systolic: 120, diastolic: 80, heartRate: 72 },
+      look: [],
+    });
+  });
+});
+
 describe("the kind", () => {
   it("takes two answers that agree", () => {
     expect(displayKind(["cuff", "cuff"])).toBe("cuff");
@@ -199,10 +348,26 @@ describe("the kind", () => {
     expect(displayKind(["cuff", null, "cuff"])).toBe("cuff");
   });
 
+  it("takes the one answer where only one was asked", () => {
+    expect(displayKind(["cuff"])).toBe("cuff");
+    expect(displayKind([" Scale\n"])).toBe("scale");
+    expect(displayKind(["other"])).toBeNull();
+    expect(displayKind([null])).toBeNull();
+  });
+
+  it("owes a third list only when the first two name different things, and always for a scale", () => {
+    expect(thirdListOwed("cuff", ["120\n80\n72", "120\n80\n72"])).toBe(false);
+    expect(thirdListOwed("cuff", ["120\n80\n72", "120\n80\n77"])).toBe(true);
+    expect(thirdListOwed("cuff", ["120\n80\n72", null])).toBe(true);
+    expect(thirdListOwed("thermometer", ["98.6 F", "98.6 F"])).toBe(false);
+    expect(thirdListOwed("thermometer", ["98.6", "36.6"])).toBe(true);
+    expect(thirdListOwed("oximeter", ["97\n64", "97\n64"])).toBe(false);
+    expect(thirdListOwed("scale", ["70.5 kg", "70.5 kg"])).toBe(true);
+  });
+
   it("takes none when they differ, or name another thing", () => {
     expect(displayKind(["cuff", "oximeter"])).toBeNull();
     expect(displayKind(["cuff", "oximeter", "cuff"])).toBeNull();
-    expect(displayKind(["cuff"])).toBeNull();
     expect(displayKind(["cuff", null])).toBeNull();
     expect(displayKind(["glucose meter", "glucose meter"])).toBeNull();
     expect(displayKind(["other", "other"])).toBeNull();
@@ -244,19 +409,23 @@ describe("the readings to save", () => {
 });
 
 describe("a thermometer", () => {
-  it("names a temperature with its point, and its unit by the range it lies in, never as sure", () => {
+  it("names a temperature with its point, and its unit by the range it lies in, as sure where the answer wrote the point", () => {
     expect(nameAnswer("thermometer", "98.6")).toEqual({
       values: { temperature: 98.6 },
       several: [],
       unit: "F",
-      unsure: ["temperature"],
     });
     expect(nameAnswer("thermometer", "36.8")).toEqual({
       values: { temperature: 36.8 },
       several: [],
       unit: "C",
-      unsure: ["temperature"],
     });
+    // A digit a line with the point on its own line is the point written too.
+    expect(nameAnswer("thermometer", "9\n8\n.\n6").unsure).toBeUndefined();
+    // A point the answer wrote elsewhere, a point placed, a digit dropped: each is a reason to look.
+    expect(nameAnswer("thermometer", "9.86").unsure).toEqual(["temperature"]);
+    expect(nameAnswer("thermometer", "986").unsure).toEqual(["temperature"]);
+    expect(nameAnswer("thermometer", "98.11").unsure).toEqual(["temperature"]);
     expect(nameAnswer("thermometer", "36,8 °C").unit).toBe("C");
     expect(nameAnswer("thermometer", "08:15\n101.4 °F\nM 12").values).toEqual({ temperature: 101.4 });
   });
@@ -281,7 +450,7 @@ describe("a thermometer", () => {
       look: ["temperature"],
       unit: "C",
     });
-    // A point placed in the one place that fits is marked as every temperature is.
+    // A point placed in the one place that fits is marked: the answer wrote none.
     expect(nameDisplay("thermometer", ["973", "973", "973"])).toEqual({
       values: { temperature: 97.3 },
       look: ["temperature"],
@@ -313,10 +482,15 @@ describe("a thermometer", () => {
     expect(nameAnswer("thermometer", "1004").values).toEqual({ temperature: 100.4 });
   });
 
-  it("offers it, marked, only when the three answers agree", () => {
+  it("offers it only when the three answers agree, marked when any of them had no point written", () => {
     expect(nameDisplay("thermometer", ["98.6", "98.6 °F", "986"])).toEqual({
       values: { temperature: 98.6 },
       look: ["temperature"],
+      unit: "F",
+    });
+    expect(nameDisplay("thermometer", ["98.6", "98.6 °F", "9\n8\n.\n6"])).toEqual({
+      values: { temperature: 98.6 },
+      look: [],
       unit: "F",
     });
     expect(nameDisplay("thermometer", ["98.6", "98.8", "98.6"])).toEqual({

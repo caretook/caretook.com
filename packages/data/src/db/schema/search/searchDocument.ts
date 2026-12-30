@@ -1,4 +1,6 @@
 import type { MedicationType } from "../medications/medication";
+import type { MedicationIngredients } from "../medications/medicationIngredients";
+import { ingredientSearchText, medicationTitle } from "../medications/medicationIngredients";
 import { medicationTypeLabel } from "../../../domain/medications/medicationTypeDisplay";
 import { VITALS } from "../timeline/vitals";
 
@@ -37,13 +39,15 @@ export type EntrySearchSource = {
   kind: string;
   title?: Text;
   body?: Text;
-  /** The kind's details, parsed (a symptom's name, a vital's readings, a lab report's results, a dose's medication and note). */
+  /** The kind's details, parsed (a symptom's name, a vital's readings, a lab report's results, a paper's summary, a dose's medication and note). */
   details?: Record<string, unknown> | null;
   place?: Text;
   deletedAt?: Text;
   /** A note's or event's live document text, including edits not compacted yet. */
   documentText?: Text;
   authorName?: Text;
+  /** The texts read from its live files, those this member sees. */
+  fileTexts?: Text[];
   /** Every linked provider's name. */
   providerNames?: Text[];
   /** The dose's or change's medication. */
@@ -66,7 +70,8 @@ export type MedicationSearchSource = {
   id: string;
   groupId: string;
   name?: Text;
-  strength?: Text;
+  /** What is in it and how strong (`medicationIngredients.ts`). */
+  ingredients?: MedicationIngredients | null;
   /** The stored type; its label is searchable. Anything unknown or unset adds nothing. */
   type?: Text;
   reason?: Text;
@@ -165,8 +170,11 @@ export const entrySearchDocument = (entry: EntrySearchSource): SearchDocument | 
       // A dose's note, or a medication change's stop note.
       str(details?.note),
       str(details?.stopNote),
+      // A paper's summary.
+      entry.kind === "paperwork" ? str(details?.summary) : null,
       entry.place,
       entry.authorName,
+      ...(entry.fileTexts ?? []),
     ]),
   };
 };
@@ -188,10 +196,14 @@ export const medicationSearchDocument = (medication: MedicationSearchSource): Se
     id: medication.id,
     type: "medication",
     groupId: medication.groupId,
-    title: join([medication.name, medication.strength]),
+    title: medicationTitle({
+      name: medication.name ?? "",
+      ingredients: medication.ingredients ?? null,
+    }).trim(),
     body: join([
       // The type reads as its label ("Over the counter"); a medication with no type says nothing.
       medication.type ? medicationTypeLabel(medication.type as MedicationType) : null,
+      ingredientSearchText(medication.ingredients),
       medication.reason,
       medication.directions,
       ...(medication.conditionNames ?? []),

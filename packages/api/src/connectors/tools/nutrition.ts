@@ -2,7 +2,13 @@ import type { ActionPreview, AppError, AssistantAction } from "@caretook/data";
 import type { ToolContext, ToolOutput } from "../registry";
 
 import { actionPreview, assistantActionService, isError, newError } from "@caretook/data";
-import { drinkDetailsZSchema, foodDetailsZSchema, TIMELINE_LIMITS } from "@caretook/data/schema";
+import {
+  drinkDetailsZSchema,
+  foodDetailsZSchema,
+  nutrientsText,
+  nutritionTotalsShape,
+  TIMELINE_LIMITS,
+} from "@caretook/data/schema";
 import { z } from "zod";
 import { issuesOf } from "../protocol";
 import { entryPath, linkTo } from "../links";
@@ -25,8 +31,22 @@ const name = z
   .max(TIMELINE_LIMITS.title)
   .describe('What it was, in a few words: "Toast", "Water".');
 const portion = foodDetailsZSchema.shape.portion.describe("How much of the food was eaten.");
-const calories = foodDetailsZSchema.shape.energy.describe("The food's calories (kcal), if known.");
+const calories = nutritionTotalsShape.energy.describe(
+  "The calories (kcal) in what was eaten or drunk, not in the whole plate or one serving. Only when known.",
+);
 const volume = drinkDetailsZSchema.shape.volume.describe("The drink's volume in mL.");
+/** A Nutrition Facts label's other totals: the entry's own shape, with what each means. */
+const labelTotals = {
+  nutrients: nutritionTotalsShape.nutrients.describe(
+    "The other totals of a Nutrition Facts label, each in the label's unit: the amounts in what was eaten or drunk, not in the whole plate or one serving. Give only the ones that are known.",
+  ),
+  serving: nutritionTotalsShape.serving.describe(
+    'The serving the label\'s numbers are for, as it is printed: "1 bottle (237 mL)".',
+  ),
+  servings: nutritionTotalsShape.servings.describe(
+    "How many of those servings were had. The totals must already be multiplied by it.",
+  ),
+};
 const note = z.string().trim().max(TIMELINE_LIMITS.body).optional().describe("A short note on it.");
 
 /**
@@ -43,22 +63,40 @@ const onlyFor = (kind: "food" | "drink", field: string) => {
 };
 
 const itemInput = z.discriminatedUnion("item", [
-  z.object({ item: z.literal("food"), name, portion, calories, volume: onlyFor("drink", "volume"), note }),
+  z.object({
+    item: z.literal("food"),
+    name,
+    portion,
+    calories,
+    ...labelTotals,
+    volume: onlyFor("drink", "volume"),
+    note,
+  }),
   z.object({
     item: z.literal("drink"),
     name,
     volume,
     portion: onlyFor("food", "portion"),
-    calories: onlyFor("food", "calories"),
+    calories,
+    ...labelTotals,
     note,
   }),
 ]);
 type Item = z.output<typeof itemInput>;
 
-const actionOf = (item: Item, occurredAt: string): AssistantAction => {
-  const shared = { type: "logNutrition" as const, title: item.name, note: item.note, occurredAt };
+const actionOf = (item: Item, occurredAt: string): Extract<AssistantAction, { type: "logNutrition" }> => {
+  const shared = {
+    type: "logNutrition" as const,
+    title: item.name,
+    note: item.note,
+    occurredAt,
+    energy: item.calories,
+    nutrients: item.nutrients,
+    serving: item.serving,
+    servings: item.servings,
+  };
   return item.item === "food"
-    ? { ...shared, item: item.item, portion: item.portion, energy: item.calories }
+    ? { ...shared, item: item.item, portion: item.portion }
     : { ...shared, item: item.item, volume: item.volume };
 };
 
@@ -106,8 +144,9 @@ const log = async (
 
   const units = await unitsOf(ctx);
   if (isError(units)) return units;
-  const previews: ActionPreview[] = actions.map((action) =>
-    actionPreview(action, {
+  const previews: (ActionPreview & { others: string })[] = actions.map((action) => ({
+    others: nutrientsText(action),
+    ...actionPreview(action, {
       units,
       now: ctx.now,
       medications: new Map(),
@@ -116,12 +155,12 @@ const log = async (
       recipientTimeZone: loaded.timeZone,
       locale: "en-US",
     }),
-  );
+  }));
   const first = res.ids[0];
   const url = first ? linkTo(ctx.origin, entryPath(ctx.groupId, { id: first, kind: "nutrition" })) : null;
   return {
     text: [
-      ...previews.map((p) => `Logged: ${[p.title, p.detail, p.when].filter(Boolean).join(" · ")}`),
+      ...previews.map((p) => `Logged: ${[p.title, p.detail, p.others, p.when].filter(Boolean).join(" · ")}`),
       ...(url ? [url] : []),
       `Shown as "via ${ctx.clientName}".`,
     ].join("\n"),
@@ -133,7 +172,7 @@ export const logNutrition = defineTool({
   name: "log_nutrition",
   title: "Log food and drink",
   description:
-    "Record what the care recipient ate and drank, one timeline entry for each food or drink. A food has its name, how much of it was eaten (none, quarter, half, threeQuarters or all) and, if known, its calories. A drink has its name and volume in mL. From photos of a plate before and after a meal, estimate how much of each food was eaten, call any calories an estimate, and show the member the list to correct before you log it. The photos stay in your chat: this tool takes no pictures. Ask the member before calling.",
+    "Record what the care recipient ate and drank, one timeline entry for each food or drink. A food has its name and how much of it was eaten (none, quarter, half, threeQuarters or all), and a drink its name and volume in mL. Either can have its calories and the other totals of a Nutrition Facts label, only when known. Every total is for what was eaten or drunk, never the whole plate or one serving: for two servings, or half a plate, work it out before you log it. From photos of a plate before and after a meal, estimate how much of each food was eaten, call any calories an estimate, and show the member the list to correct before you log it. The photos stay in your chat: this tool takes no pictures. Ask the member before calling.",
   scope: "readWrite",
   input: z.object({
     items: z.array(itemInput).min(1).max(ITEMS_MAX).describe("The foods and drinks, one item each."),
@@ -154,7 +193,8 @@ export const nutritionRecord = defineTool({
       item: z.enum(["food", "drink"]),
       name,
       portion: portion.optional().describe("How much of a food was eaten. Only a food takes it."),
-      calories: calories.describe("A food's calories (kcal), if known. Only a food takes them."),
+      calories,
+      ...labelTotals,
       volume: volume.optional().describe("A drink's volume in mL. Only a drink takes it."),
       note,
       occurredAt: when,

@@ -1,40 +1,50 @@
 import type { ScannedField } from "@caretook/data/domain";
 import type { MedicationForm } from "@caretook/data/schema";
 import type { LocalPass } from "~/lib/medications/medicationPasses.sync";
+import type { PickableProvider } from "~/lib/medications/medicationProviders";
 
 import { printedDay, scanLanguagesFor } from "@caretook/data/domain";
 import { labelWords, medications } from "@caretook/data/i18n";
 import { medicationForm } from "@caretook/data/labels/medications";
 import { useEffect, useMemo } from "react";
+import { useFlag } from "~/lib/app-shell/flags";
 import { formatDate } from "~/lib/core/format";
 import { useLanguage, useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
 import { loadDrugNames, useDrugNames } from "~/lib/medications/drugNames";
+import { fitsRole } from "~/lib/medications/medicationProviders";
 import { medicationReaders } from "~/lib/medications/medicationReaders";
-import { canCapture } from "~/lib/native/textCapture";
-import { loadBarcodes } from "~/lib/scan/barcode";
 
 /** The readers of a medicine's label and of a medication list, as every scan of medicines has them. */
 export type MedicationReaders = ReturnType<typeof medicationReaders>;
 
 /**
  * The two readers of medicines with their words, for a scan's screen and the list's review: the long list of
- * medicine names and the barcodes load as it mounts, and the readers follow them. `passes`: the group's med
- * times, for a proposed schedule.
+ * medicine names loads as it mounts, and the readers follow them. `passes`: the group's med
+ * times, for a proposed schedule. `providers`: its contacts, which a label's prescriber or pharmacy may be.
  */
-export function useMedicationReaders(passes: readonly LocalPass[]): MedicationReaders {
+export function useMedicationReaders(
+  passes: readonly LocalPass[],
+  providers: readonly PickableProvider[],
+): MedicationReaders {
   const t = useText(medications);
   const words = useWords();
-  const { names } = useDrugNames();
+  const { names, supplements } = useDrugNames();
   // The label is read by the setting's words: English alone under English, both under Spanish.
   const language = useLanguage();
   useEffect(() => {
     void loadDrugNames();
-    // Only the apps carry the barcodes' table, and only a camera reads one.
-    void canCapture().then((yes) => {
-      if (yes) void loadBarcodes();
-    });
   }, []);
+  const ask = useFlag("listAsk");
+  const contacts = useMemo(
+    () =>
+      providers.flatMap(({ name, type, deletedAt }) =>
+        deletedAt || !(fitsRole("prescriber", type) || fitsRole("pharmacy", type))
+          ? []
+          : [{ name, pharmacy: fitsRole("pharmacy", type) }],
+      ),
+    [providers],
+  );
   return useMemo(() => {
     const labels: Record<Exclude<ScannedField, "nameRead">, string> = {
       name: t("form.name"),
@@ -51,7 +61,10 @@ export function useMedicationReaders(passes: readonly LocalPass[]): MedicationRe
     };
     return medicationReaders({
       names,
+      supplements,
       passes,
+      ask,
+      contacts,
       languages: scanLanguagesFor(language),
       labelWords: {
         label: (key) => (key === "nameRead" ? labels.name : labels[key as keyof typeof labels]),
@@ -63,5 +76,5 @@ export function useMedicationReaders(passes: readonly LocalPass[]): MedicationRe
         },
       },
     });
-  }, [language, names, passes, t, words]);
+  }, [language, names, supplements, passes, t, words, ask, contacts]);
 }

@@ -1,12 +1,20 @@
 import type { ListedField, ScannedMedication, ScanRow } from "@caretook/data/domain";
-import type { MedicationContentInput } from "@caretook/data/schema";
+import type { MedicationContentInput, MedicationIngredients } from "@caretook/data/schema";
 import type { Here } from "../scan/reviewRows";
 
-import { MEDICATION_FORMS, MEDICATION_LIMITS } from "@caretook/data/schema";
+import {
+  MEDICATION_FORMS,
+  MEDICATION_LIMITS,
+  namedLines,
+  strengthKey,
+  strengthsTogether,
+} from "@caretook/data/schema";
 import { fold } from "../providers/providerDirectory";
 
 // A scanned list's rows on their way to the group's medications: which are here
 // already, what a typed value may be, and what one is saved as. Pure.
+
+export { strengthKey };
 
 type Listed = Partial<Record<ListedField, string>>;
 
@@ -14,25 +22,28 @@ const nameKey = (name: string | null | undefined) =>
   fold(name ?? "")
     .replace(/\s+/g, " ")
     .trim();
-/**
- * A strength by what it says, however it is spaced: "10mg" is "10 MG", "1,000 mcg" is "1000 mcg". A comma before
- * one or two digits is a decimal's, as Spanish writes it: "2,5 mg" is "2.5 mg", never "25 mg".
- */
-export const strengthKey = (strength: string | null | undefined) =>
-  fold(strength ?? "")
-    // "1,000" is a thousand; "0,125" is a decimal, for no number of thousands starts with a nought.
-    .replace(/(?<![\d.,])([1-9]\d{0,2}),(?=\d{3}(?!\d))/g, "$1")
-    .replace(/(\d),(?=\d)/g, "$1.")
-    .replace(/[\s,]+/g, "");
+
+/** Whether two texts say the same, however they are spaced or cased; none is the empty one. */
+export const sameText = (one: string | null | undefined, other: string | null | undefined) => {
+  const said = (text: string | null | undefined) => (text ?? "").replace(/\s+/g, " ").trim().toLowerCase();
+  return said(one) === said(other);
+};
 
 /** Words in brackets that say how a medicine comes out, not a brand: with them it is another medicine. */
 const RELEASE =
   /\b(?:cd|cr|dr|ec|er|ir|la|odt|sa|sr|xl|xr|xt|(?:extended|delayed|immediate|sustained|controlled|modified|slow|prolonged)[ -]release|(?:long|short|rapid|fast)[ -]acting|enteric)\b/;
 
-/** What may stand beside a release that is said by itself ("extended release tablets", "24 hour ER"). */
-const BESIDE_RELEASE = /\b(?:tablets?|capsules?|caplets?|coated|hours?|hr|form|formula)\b|[^\p{L}]/gu;
-const isReleaseAlone = (part: string) =>
-  RELEASE.test(part) && !part.replace(new RegExp(RELEASE, "g"), "").replace(BESIDE_RELEASE, "");
+/** What may stand beside a release that is said by itself ("extended release oral tablets", "ER once daily"). */
+const BESIDE_RELEASE =
+  /\b(?:tablets?|capsules?|caplets?|film|coated|oral|once|daily|hours?|hr|form|formula)\b|[^\p{L}]/gu;
+const isReleaseAlone = (part: string) => {
+  // Without its digits: "24hr" is one word to `\b`.
+  const words = part.replace(/\d+/g, " ");
+  return RELEASE.test(words) && !words.replace(new RegExp(RELEASE, "g"), "").replace(BESIDE_RELEASE, "");
+};
+
+/** Brackets that open by adding something to the medicine, in the app's two languages. */
+const WITH_MORE = /^(?:w\/|(?:with|plus|and|con|más|mas|y)\b|[+&])/;
 
 /**
  * A name as "Generic (Brand, Brand)" holds it: the generic, and each brand in the brackets. A release said there
@@ -43,6 +54,8 @@ const nameParts = (name: string) => {
   const whole = nameKey(name);
   const [, generic, inside] = /^([^()]+?) ?\(([^()]+)\)$/.exec(whole) ?? [];
   if (!generic || !inside) return { generic: whole, brands: [] };
+  // Something more in it ("with vitamin D", "plus…") is no brand: only the whole name is that medicine.
+  if (WITH_MORE.test(inside)) return { generic: whole, brands: [] };
   const brands = inside.split(/[,;/]/).map((brand) => brand.trim());
   if (brands.some(isReleaseAlone)) return { generic: whole, brands: [] };
   return { generic: RELEASE.test(inside) ? whole : generic, brands: brands.filter(Boolean) };
@@ -61,21 +74,63 @@ export const isSameName = (one: string | null | undefined, other: string | null 
   return a.generic === b.generic || a.brands.includes(b.generic) || b.brands.includes(a.generic);
 };
 
+type Strong = { name: string; strength: string | null; ingredients?: MedicationIngredients | null };
+
+/**
+ * Whether a page's strength is another than the medication's: both say one, and the page's is none of the ways the
+ * medication's is said. Those are its ingredients' together as a label prints them ("325 mg", "5-325 mg"), with or
+ * without what the amounts are for ("250 mg/5 mL", "250 mg"), or the text it shows. The one rule wherever a page's
+ * strength is weighed against the group's.
+ */
+export const isOtherStrength = (
+  page: string | null | undefined,
+  { name = "", strength, ingredients }: Partial<Strong>,
+) => {
+  const together = ingredients
+    ? [false, true].map((basis) => strengthsTogether({ name, ingredients }, { basis }))
+    : [strength];
+  const ways = together.some(strengthKey) ? [...together, strength].map(strengthKey) : [];
+  return !!strengthKey(page) && ways.length > 0 && !ways.includes(strengthKey(page));
+};
+
+/**
+ * Whether a scan is as strong as a medication of the same name: no ingredient both name is at another amount
+ * ("Zinc 11 mg" for its "Zinc 8 mg"), nor is the strength another. An ingredient that either side lacks, or gives
+ * no amount, tells nothing: a panel is often read in part. So a strength made of the scan's lines alone is weighed
+ * only where they may be the whole panel under other names: none is one of the medication's, and no fewer were read.
+ */
+export const isSameStrength = (
+  { name = "", strength, ingredients }: Partial<Strong>,
+  one: Pick<Strong, "name" | "strength" | "ingredients">,
+) => {
+  const [read, kept] = [namedLines(ingredients), namedLines(one.ingredients)];
+  const shared = read.flatMap((line) => {
+    const its = kept.filter((other) => isSameName(other.name, line.name));
+    return its.length ? [{ line, its }] : [];
+  });
+  const differs = shared.some(({ line, its }) => {
+    const amounts = its.flatMap(({ strength }) => (strength ? [strengthKey(strength)] : []));
+    return !!line.strength && amounts.length > 0 && !amounts.includes(strengthKey(line.strength));
+  });
+  if (differs) return false;
+  const inPart = shared.length > 0 || (read.length > 0 && read.length < kept.length);
+  const together = ingredients && strengthsTogether({ name, ingredients });
+  return (inPart && strengthKey(strength) === strengthKey(together)) || !isOtherStrength(strength, one);
+};
+
 /**
  * Whether the group has this medicine among its current ones: `here` by the same name (`isSameName`) and
- * strength (or where one of the two says no strength, so nothing tells them apart), `other` by the same name at
- * another strength.
+ * strength (`isSameStrength`, with a box's `ingredients`; or where one of the two says no strength, so nothing tells
+ * them apart), `other` by the same name at another strength.
  */
 export function isMedicationHere(
   values: Listed,
-  current: readonly { name: string; strength: string | null }[],
+  current: readonly Strong[],
+  ingredients?: MedicationIngredients | null,
 ): Here {
   const named = current.filter((one) => isSameName(one.name, values.name));
   if (!named.length) return false;
-  const strength = strengthKey(values.strength);
-  return !strength || named.some((one) => !one.strength || strengthKey(one.strength) === strength)
-    ? "here"
-    : "other";
+  return named.some((one) => isSameStrength({ ...values, ingredients }, one)) ? "here" : "other";
 }
 
 /** What two rows of one medicine share: its name and strength. */
@@ -113,8 +168,8 @@ export const acceptListed = (key: ListedField, value: string) =>
     : value.slice(0, LONGEST[key] ?? Infinity);
 
 /**
- * What a list's row is saved as. It has no type: a list says none, and none is claimed (its form asks for one
- * the first time it is edited). Its schedule is the one its directions plainly say,
+ * What a list's row is saved as. Its type is the draft's best guess (`guessMedicationType`), none where its
+ * name tells nothing. Its schedule is the one its directions plainly say,
  * else unknown. `stopped`: the page says it isn't taken now, so it is saved as stopped, for a reason and since
  * a day nobody read, and with no schedule to follow.
  */
@@ -124,7 +179,7 @@ export const listedMedicationInput = (scan: ScannedMedication, stopped: boolean)
   form: scan.form,
   directions: scan.directions,
   ...(scan.reason && { reason: scan.reason }),
-  type: null,
+  type: scan.type,
   schedule: (!stopped && scan.schedule) || { type: "unknown" },
   ...(stopped && { status: "discontinued" as const, stopReason: "other" as const }),
 });

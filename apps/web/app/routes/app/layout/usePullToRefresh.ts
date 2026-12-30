@@ -36,6 +36,8 @@ function insideScrolled(target: EventTarget | null) {
  * any overlay and any scrolled inner list, follows the finger; let go past
  * the threshold and the page reloads. Scrolling up mid-pull, a sideways drag
  * or a second finger drops it. Listeners are passive: the page's own scrolling is never held up.
+ * While they listen `<html>` has `data-pulls`, which turns the browser's own bounce off (app.css), so the two
+ * never run along together, however the installed app was told of.
  */
 export function usePullToRefresh(): PullState {
   const [state, setState] = useState<PullState>(IDLE);
@@ -77,11 +79,13 @@ export function usePullToRefresh(): PullState {
     window.addEventListener("touchmove", onMove, opts);
     window.addEventListener("touchend", onEnd, opts);
     window.addEventListener("touchcancel", drop, opts);
+    document.documentElement.dataset.pulls = "";
     return () => {
       window.removeEventListener("touchstart", onStart);
       window.removeEventListener("touchmove", onMove);
       window.removeEventListener("touchend", onEnd);
       window.removeEventListener("touchcancel", drop);
+      delete document.documentElement.dataset.pulls;
     };
   }, []);
   return state;

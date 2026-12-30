@@ -1,58 +1,65 @@
 import type { GroupContext } from "~/lib/app-shell/group";
 import type { SyncDb } from "~/lib/sync";
 
-import { isGroupRoleName, isOwnerRole } from "@caretook/data/permissions";
+import { isOwnerRole } from "@caretook/data/permissions";
 
+import { currentAppOffer } from "~/lib/app-shell/appOffer";
 import { appUrls } from "~/lib/app-shell/appUrls";
-import { welcomeRedirect } from "~/lib/app-shell/gettingStarted";
 import { readSetupFacts } from "~/lib/app-shell/gettingStarted.sync";
 import {
   firstUnfinishedStep,
-  inInstalledApp,
   setsUpGroup,
   setupOpened,
   setupOpenedHere,
   setupRedirectStep,
 } from "~/lib/app-shell/groupSetup";
+import { inInstalledApp } from "~/lib/app-shell/installWatch";
 import { cachedSettings, loadSettings, settingsKnown } from "~/lib/app-shell/me";
 import { onSetupPage } from "~/lib/app-shell/setupNudges";
 import { inSetupWindow } from "~/lib/app-shell/setupWindow";
 import { onDemo } from "~/lib/marketing/noindex";
 
-// A member's first open of a group: its setup pages for the person who sets
-// it up (B-670), the welcome page for anyone else who joined within the
-// window (B-1292). The group layout's middleware asks this on every page load
-// under the group. The rules are `setupRedirectStep`'s and `welcomeRedirect`'s
-// (pure); this reads what they need from the device: the group's synced
-// facts, and the account's cached settings. Both destinations store `opened`
-// on open, so the redirect happens once per group, on whichever device; the
-// installed app sends the setter once more when only the web has opened it
-// (`openedInApp`, B-3985).
+// The first open of a group by the person who sets it up: its setup pages
+// (B-670). Everyone else opens the page they asked for; an invited member's
+// first open is the timeline. The group layout's middleware asks this on every
+// page load under the group. The rule is `setupRedirectStep`'s (pure); this
+// reads what it needs from the device: the group's synced facts, and the
+// account's cached settings. The setup pages store `opened` on open, so the
+// redirect happens once per group, on whichever device; the installed app
+// sends the setter once more when only the web has opened it (`openedInApp`,
+// B-3985). On the web the first open is the page that offers the app
+// (`setup/app`), which leads on to the first step; in the app it is the first
+// unfinished step.
 //
-// Cheap for everyone else: nothing is read once the account has opened or
-// dismissed the group's, and a member past the window is asked about once per
-// page (an owner each time: they may come to set the group up). Only the
-// person who sets it up, with the flow unfinished, and a member within the
-// window wait for settings this device doesn't know yet (`loadSettings`: a
-// new device's first answer, at most `NETWORK_ANSWER_MS`; offline it gives up
-// at once and opens the page as asked). Unknown settings never redirect
-// (`settingsKnown`: the server's copy is in the cache).
+// Cheap for everyone else: nothing is read for anyone but an owner, nor once
+// the account has opened or dismissed the group's (in the app, a group opened
+// only on the web and past asking is read once per page load: `pastAsking`).
+// Only the person who sets it up, with the flow unfinished, waits for settings
+// this device doesn't know yet (`loadSettings`: a new device's first answer, at
+// most `NETWORK_ANSWER_MS`; offline it gives up at once and opens the page as
+// asked). Unknown settings never redirect (`settingsKnown`: the server's copy
+// is in the cache).
 //
 // Never on the demo: a visitor chooses a group and sees its timeline (B-3038).
 
 /**
  * The groups this page has already redirected for, per user: when storage
- * refuses writes, `opened` never reaches the cache, and Later or Next would
+ * refuses writes, `opened` never reaches the cache, and leaving setup would
  * bring the redirect back on every navigation.
  */
 const redirected = new Set<string>();
-/** The groups whose welcome this page knows is past its window, per user. */
-const notDue = new Set<string>();
 
-/** Forget this page's redirects (tests, which start each one afresh). */
+/**
+ * The groups opened only on the web that the app has nothing more to ask of
+ * (setup finished, or its window over), per user: no later navigation reads
+ * their facts again.
+ */
+const pastAsking = new Set<string>();
+
+/** Forget what this page knows of each group (tests, which start each one afresh). */
 export const forgetSetupRedirects = () => {
   redirected.clear();
-  notDue.clear();
+  pastAsking.clear();
 };
 
 /** Where this page load should go instead, or null to open it as asked. */
@@ -68,24 +75,24 @@ export const setupRedirect = async ({
   if (onDemo()) return null;
   const { id: groupId, userId, role } = group;
   const key = `${userId}:${groupId}`;
-  if (request.method !== "GET" || !isGroupRoleName(role) || redirected.has(key)) return null;
-  if (notDue.has(key) && !isOwnerRole(role)) return null;
+  // Only an owner can be the one who sets the group up.
+  if (request.method !== "GET" || !isOwnerRole(role)) return null;
+  if (redirected.has(key) || pastAsking.has(key)) return null;
   if (onSetupPage(new URL(request.url).pathname, groupId)) return null;
   const cached = cachedSettings(userId);
   const inApp = inInstalledApp();
   if (setupOpenedHere(cached.groupSetup, groupId, inApp) || cached.setupDismissed.includes(groupId))
     return null;
-  // Opened on the web alone, only an owner may still be due it, in the app.
-  const openedOnWeb = setupOpened(cached.groupSetup, groupId);
-  if (openedOnWeb && !isOwnerRole(role)) return null;
 
   const { setup: facts, joinedAt } = await readSetupFacts(db, groupId, userId);
-  const setsUp = setsUpGroup({ userId, role, facts });
-  if (setsUp && firstUnfinishedStep(facts) === null) return null;
-  if ((!setsUp || openedOnWeb) && !inSetupWindow(joinedAt, Date.now())) {
-    if (joinedAt) notDue.add(key);
+  const finished = firstUnfinishedStep(facts) === null;
+  // Opened on the web alone: the app asks once more, only within the setup window.
+  if (setupOpened(cached.groupSetup, groupId) && (finished || !inSetupWindow(joinedAt, Date.now()))) {
+    // Without the join date the window isn't known to be over.
+    if (finished || joinedAt) pastAsking.add(key);
     return null;
   }
+  if (finished || !setsUpGroup({ userId, role, facts })) return null;
   // Known settings are the cached copy (pending changes on top), read again:
   // the /app middleware's early fetch may have landed during the read above
   // (B-1010). Otherwise the loaders' path, which sends what's pending first: a
@@ -94,8 +101,7 @@ export const setupRedirect = async ({
   const settings = settingsKnown(userId) ? cachedSettings(userId) : await loadSettings(request, userId);
   const account = { settingsKnown: settingsKnown(userId), settings, joinedAt, now: Date.now() };
   const step = setupRedirectStep({ groupId, userId, role, facts, inApp, ...account });
-  const welcome = welcomeRedirect({ groupId, role, setsUp, ...account });
-  if (!step && !welcome) return null;
+  if (!step) return null;
   redirected.add(key);
-  return step ? appUrls.setup(groupId, step) : appUrls.welcome(groupId);
+  return !inApp && currentAppOffer() ? appUrls.setupApp(groupId) : appUrls.setup(groupId, step);
 };

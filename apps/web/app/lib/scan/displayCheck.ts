@@ -91,7 +91,7 @@ export function checkRow(one: QueuedDisplay): ScanRow<CheckKey> {
   });
   if (one.state === "reading") return row({ kind: READING });
   if (one.state === "missed")
-    // Read as a device and no number came: every one of its numbers is typed, beside the photo.
+    // A device with no number read, tried or not: every one of its numbers is typed, beside the photo.
     return one.kind ? row({ kind: one.kind }, [...DISPLAY_FIELDS[one.kind]]) : row({ kind: ASK });
   const { values, look, unit } = one.named;
   const said: CheckValues = { kind: one.kind, ...(unit && { unit }) };
@@ -158,14 +158,17 @@ export function checkRefusal(key: CheckKey, value: string, values: CheckValues):
   return null;
 }
 
-/** A photo's reading in a few characters, under its small picture ("128/82", "98%"); null where it needs a look. */
-export function shortOf(one: QueuedDisplay): string | null {
-  if (one.state !== "read") return null;
-  const { values, unit } = one.named;
+/** A row's numbers in a few characters ("128/82", "98%"), its heart rate apart; null while one it needs isn't there. */
+export function numbersOf(values: CheckValues): string | null {
   const { systolic, diastolic, spo2, temperature, weight } = values;
-  if (one.kind === "cuff")
-    return systolic === undefined || diastolic === undefined ? null : `${systolic}/${diastolic}`;
-  if (one.kind === "oximeter") return spo2 === undefined ? null : `${spo2}%`;
-  if (one.kind === "thermometer") return temperature === undefined ? null : `${temperature}°`;
-  return weight === undefined || !unit ? null : `${weight} ${unit}`;
+  const kind = kindOf(values);
+  if (kind === "cuff") return systolic && diastolic ? `${systolic}/${diastolic}` : null;
+  if (kind === "oximeter") return spo2 ? `${spo2}%` : null;
+  if (kind === "thermometer") return temperature ? `${temperature}°` : null;
+  const unit = unitOf(values);
+  return weight && unit ? `${weight} ${unit}` : null;
 }
+
+/** A photo's reading in a few characters, under its small picture; null where it needs a look. */
+export const shortOf = (one: QueuedDisplay): string | null =>
+  one.state === "read" ? numbersOf(checkRow(one).reading.values) : null;

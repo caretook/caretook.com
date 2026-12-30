@@ -52,6 +52,20 @@ describe("actionPreview", () => {
     expect(actionPreview(reading!.actions[0]!, context)).toEqual({ title, detail: null, when: "Now" });
   });
 
+  test("lab results say each result, and the day alone when they're all day", () => {
+    const [reading] = parseQuickEntry("labs: sodium 131 mmol/L low, nitrite negative yesterday", {
+      now: NOW,
+      timeZone: "America/Los_Angeles",
+      units: context.units,
+      medications: [],
+      providers: [],
+    }).parts[0]!.readings;
+    const preview = actionPreview(reading!.actions[0]!, context);
+    expect(preview.title).toContain("sodium 131 mmol/L");
+    expect(preview.title).toContain("nitrite negative");
+    expect(preview.when).toBe("Yesterday · All day");
+  });
+
   test("a symptom with its severity and note", () => {
     expect(
       actionPreview(
@@ -202,6 +216,20 @@ describe("actionPreview", () => {
     // No repeat: the due alone.
     expect(actionPreview({ ...todo, repeatRule: null }, context).when).toBe("Due Mon");
   });
+});
+
+test("a dose's card says what is in a brand-named medicine", () => {
+  const lines = [
+    { name: "acetaminophen", strength: "325 mg" },
+    { name: "guaifenesin", strength: "200 mg" },
+  ];
+  const medications = new Map([[MED, { name: "Example Cold", ingredients: { lines } }]]);
+  expect(
+    actionPreview(
+      { type: "logDose", medicationId: MED, status: "given", occurredAt: at },
+      { ...context, medications },
+    ).title,
+  ).toBe("Example Cold (Acetaminophen 325 mg, Guaifenesin 200 mg)");
 });
 
 describe("whenText", () => {

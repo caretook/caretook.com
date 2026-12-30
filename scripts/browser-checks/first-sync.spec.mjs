@@ -33,14 +33,12 @@
 // slow run is a new device (a new context: its own PowerSync database and shared worker).
 import { readFileSync } from "node:fs";
 import {
-  BASE,
   DEV_FAMILY,
   PASSWORD,
   continueToPassword,
   expect,
   passwordSubmit,
   psql,
-  randomIp,
   signIn,
   test,
   waitFor,
@@ -205,21 +203,23 @@ test("a normal sign-in, a reload, a sheet's URL and a new group", { tag: "@smoke
   });
 
   // A new care group: careGroup.create on the server, then the group syncs
-  // into this device and opens on its setup pages (the creator's first open);
-  // Later reaches its timeline. Deleted at once, so caretaker@ keeps one group
+  // into this device and opens on setup's page that offers the app (the
+  // creator's first open on the web); Not now, both steps skipped and Not now
+  // again reach its timeline. Deleted at once, so caretaker@ keeps one group
   // for the steps below.
   try {
-    await test.step("a new care group syncs in and opens on its setup pages; Later reaches its timeline", async () => {
+    await test.step("a new care group syncs in and opens on its setup; skipping it all reaches its timeline", async () => {
       await page.goto("/app/groups/new");
       await page.locator('[data-new-group-form] [name="recipientName"]').fill(`${newGroupTag} Lou Example`);
       await page.locator('[data-new-group-form] button[type="submit"]').click();
-      await page.waitForURL(
-        (url) => /\/setup\/contacts$/.test(url.pathname) && !url.pathname.includes(groupId),
-        {
-          timeout: 20_000,
-        },
-      );
-      await page.locator("[data-setup-later]").click();
+      await page.waitForURL((url) => /\/setup\/app$/.test(url.pathname) && !url.pathname.includes(groupId), {
+        timeout: 20_000,
+      });
+      await page.locator("[data-app-push=before] [data-app-not-now]").click();
+      await page.waitForURL((url) => /\/setup\/contacts$/.test(url.pathname), { timeout: 20_000 });
+      await page.locator("[data-setup-page=providers] [data-setup-next=skip]").click();
+      await page.locator("[data-setup-page=medications] [data-setup-next=skip]").click();
+      await page.locator("[data-app-push=after] [data-app-not-now]").click();
       await page.waitForURL((url) => /\/timeline$/.test(url.pathname) && !url.pathname.includes(groupId), {
         timeout: 20_000,
       });
@@ -305,26 +305,12 @@ for (const deepLink of [null, "timeline", "settings/members"]) {
 
 const IPHONE = { userAgent: IPHONE_UA, isMobile: true, hasTouch: true };
 
-/**
- * Without a shared worker, the sync stream would carry the fixture's x-forwarded-for,
- * which PowerSync's CORS preflight refuses. So only the app's origin gets it: the
- * server refuses a rate-limited call with no client IP.
- */
-async function syncsInPage(context) {
-  await context.setExtraHTTPHeaders({});
-  const ip = randomIp();
-  await context.route(`${BASE}/**`, (route) =>
-    route.continue({ headers: { ...route.request().headers(), "x-forwarded-for": ip } }),
-  );
-}
-
 test("a first launch already signed in", async ({ device }) => {
   const safari = await device("safari");
   await signIn(safari.page, "caretaker@example.com");
 
   const app = await device("home-screen", IPHONE);
   const { context, page, errors } = app;
-  await syncsInPage(context);
   await context.addCookies(await safari.context.cookies());
   expect((await context.storageState()).origins, "no localStorage").toEqual([]);
   expect(context.serviceWorkers(), "no service worker").toEqual([]);
@@ -371,7 +357,8 @@ async function fillGroup(page, tag) {
 
 async function sendGroup(page) {
   await page.locator('[data-new-group-form] button[type="submit"]').click();
-  await page.waitForURL((url) => /\/setup\/contacts$/.test(url.pathname), { timeout: 20_000 });
+  // On the web a new group's setup opens on the page that offers the app.
+  await page.waitForURL((url) => /\/setup\/app$/.test(url.pathname), { timeout: 20_000 });
 }
 
 const deleteGroups = (tag) =>
@@ -448,7 +435,6 @@ test("the page in front takes the sync over from a sleeping one", async ({ devic
   await signIn(laptop.page, "member@example.com");
   const phone = await device("phone", IPHONE);
   const { context, page: first } = phone;
-  await syncsInPage(context);
   await signIn(first, "member@example.com");
   await waitFor(first, isSynced, { timeout: 30_000 });
   const front = await context.newPage();
@@ -534,8 +520,7 @@ test("a stream that went silent while the app was away is replaced on coming bac
   const laptop = await device("laptop");
   await signIn(laptop.page, "member@example.com");
   const phone = await device("phone", { ...IPHONE, offlineable: true });
-  const { context, page, proxy } = phone;
-  await syncsInPage(context);
+  const { page, proxy } = phone;
   await signIn(page, "member@example.com");
   await waitFor(page, isSynced, { timeout: 30_000 });
   await page.evaluate(() => (window.__sameLoad = true));
@@ -588,8 +573,7 @@ test("a page in the background leaves the notes free, and catches up once shown"
   const laptop = await device("laptop");
   await signIn(laptop.page, "member@example.com");
   const phone = await device("phone", IPHONE);
-  const { context, page } = phone;
-  await syncsInPage(context);
+  const { page } = phone;
   await signIn(page, "member@example.com");
   await waitFor(page, isSynced, { timeout: 30_000 });
   expect(await page.evaluate(holdsStream), "the page has the sync").toBe(true);
@@ -639,7 +623,6 @@ test("a page that finds the notes locked by another says so, and opens once they
   device,
 }) => {
   const { context, page: first } = await device("phone", IPHONE);
-  await syncsInPage(context);
   await signIn(first, "member@example.com");
   await waitFor(first, isSynced, { timeout: 30_000 });
   // A transaction that stays open until the test ends it, as in a page put to sleep there.

@@ -28,8 +28,20 @@ const dose = (id: string, medicationId: string, medicationName: string): PassLog
   details: { medicationId, status: "given", amount: "1 tablet" },
 });
 const CHOICES = [
-  { id: "med-a", name: "Fictional A", strength: "5 mg", dose: "1 tablet", type: null },
-  { id: "med-b", name: "Fictional B", strength: "5 mg", dose: "1 tablet", type: null },
+  {
+    id: "med-a",
+    name: "Fictional A",
+    ingredients: { lines: [{ strength: "5 mg" }] },
+    dose: "1 tablet",
+    type: null,
+  },
+  {
+    id: "med-b",
+    name: "Fictional B",
+    ingredients: { lines: [{ strength: "5 mg" }] },
+    dose: "1 tablet",
+    type: null,
+  },
 ];
 
 let doses: PassLogDose[] = [];

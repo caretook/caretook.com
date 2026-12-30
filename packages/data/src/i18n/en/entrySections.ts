@@ -37,11 +37,13 @@ export const entrySections = defineNamespace("entrySections", {
       note: "No todos linked to this note.",
       event: "No todos linked to this event.",
       labResults: "No todos linked to these lab results.",
+      paperwork: "No todos linked to this paperwork.",
     },
     remove: {
       note: "Remove “{{title}}” from this note",
       event: "Remove “{{title}}” from this event",
       labResults: "Remove “{{title}}” from these lab results",
+      paperwork: "Remove “{{title}}” from this paperwork",
     },
     picker: {
       label: "Find a todo to link",
@@ -77,8 +79,41 @@ export const entrySections = defineNamespace("entrySections", {
       none: "No events to link",
     },
   },
-  // Either picker's choice: what it is and when ("Vital · Yesterday, 2:00 PM").
-  linkChoice: "{{kind}} · {{day}}, {{time}}",
+  // A paper's summary, a field of its own apart from its notes.
+  summary: {
+    title: "Summary",
+    add: "Add",
+    addSummary: "Add a summary",
+    editSummary: "Edit summary",
+    label: "Summary",
+  },
+  // The medications a paper names.
+  entryMedications: {
+    title: "Medications",
+    link: "Link a medication",
+    remove: "Remove “{{name}}” from this paperwork",
+    removed: "Removed from {{name}}: {{medication}}",
+    picker: {
+      label: "Find a medication to link",
+      placeholder: "Search medications",
+      noMatch: "No medications match",
+      none: "No medications to link",
+    },
+  },
+  // Choosing a new paper's files, before it is saved.
+  paperFiles: {
+    pdf: "Choose PDF",
+    camera: "Take Photo",
+    photos: "Choose Photos",
+    pdfBetter: "A PDF reads better.",
+    // Over the three ways to choose, once a file is there.
+    another: "Add a file",
+    chosen: "Chosen files",
+    removed: "Removed: {{name}}",
+  },
+  // Either picker's choice: when, after what it is ("Vital · Yesterday, 2:00 PM") or an event's contacts.
+  linkWhen: "{{day}}, {{time}}",
+  linkContacts: "{{name}} and {{count}} more",
   labResults: {
     title: "Results",
     none: "No results for this test.",
@@ -104,6 +139,7 @@ export const entrySections = defineNamespace("entrySections", {
     flag: "Flag",
     noFlag: "None",
     newTest: "New test",
+    noSuggestions: "No suggestions: keep typing to use your own words",
     remove: "Remove",
     addTest: "Add a test",
     addAnother: "Add another test",

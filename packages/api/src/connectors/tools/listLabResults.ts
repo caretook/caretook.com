@@ -10,6 +10,7 @@ import {
   labTestKey,
   timelineEntryService,
 } from "@caretook/data";
+import { labHistoryKey } from "@caretook/data/domain";
 import { z } from "zod";
 import { defineTool, READ_ANNOTATIONS } from "../registry";
 import { zonedIso } from "../time";
@@ -32,7 +33,9 @@ const input = z.object({
     .min(1)
     .max(LAB_VALUE_LIMITS.name)
     .optional()
-    .describe("A test's name, in any case. Default: every test."),
+    .describe(
+      "A test's name, in any case. Its other common names count too ('Na' for 'Sodium'), and each value keeps the name it was saved under. Default: every test.",
+    ),
   from: instant.optional().describe("Earliest time to include (ISO 8601 with an offset). Default: no limit."),
   to: instant
     .optional()
@@ -57,7 +60,7 @@ export const listLabResults = defineTool({
   name: "list_lab_results",
   title: "List lab results",
   description:
-    "Lab values over time, newest first: each with its unit, the report's normal range and flag, and its date. Give a test's name for how it has changed. Values are as each report gave them: compare only the same unit.",
+    "Lab values over time, newest first: each with its unit, the report's normal range and flag, and its date. Give a test's name for how it has changed. Values are as each report gave them: compare only the same unit. One test's values may be saved under several names: when they differ, say which name each has.",
   scope: "read",
   input,
   annotations: READ_ANNOTATIONS,
@@ -65,7 +68,7 @@ export const listLabResults = defineTool({
     const loaded = await loadGroup(ctx);
     if (isError(loaded)) return loaded;
     const { timeZone } = loaded;
-    const wanted = args.test ? labTestKey(args.test) : null;
+    const wanted = args.test ? labHistoryKey(args.test) : null;
 
     const found: Found[] = [];
     // Each test's name as its newest report writes it, for when the one asked for isn't there.
@@ -87,7 +90,7 @@ export const listLabResults = defineTool({
         for (const result of entry.details.results) {
           const key = labTestKey(result.name);
           if (!names.has(key)) names.set(key, result.name);
-          if (wanted !== null && key !== wanted) continue;
+          if (wanted !== null && labHistoryKey(result.name) !== wanted) continue;
           found.push({
             ...result,
             flag: labFlag(result),

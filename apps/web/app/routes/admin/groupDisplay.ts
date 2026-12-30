@@ -1,5 +1,5 @@
 import type { StaffSettableGroupRole } from "@caretook/data/domain";
-import { STAFF_SETTABLE_GROUP_ROLES } from "@caretook/data/domain";
+import { dateTimeFormat, STAFF_SETTABLE_GROUP_ROLES } from "@caretook/data/domain";
 
 // How care groups read in /admin: the Groups list and a
 // group's page. Pure, tested.
@@ -50,7 +50,7 @@ export const countText = (n: number, one: string, many: string) =>
 
 /** A day in UTC (staff work across zones), or "Never". */
 export const dayText = (iso: string | null) =>
-  iso ? new Date(iso).toLocaleDateString("en-US", { dateStyle: "medium", timeZone: "UTC" }) : "Never";
+  iso ? dateTimeFormat("en-US", { dateStyle: "medium", timeZone: "UTC" }).format(new Date(iso)) : "Never";
 
 export type MemberAction = "promoteOwner" | "changeRole" | "removeMember";
 

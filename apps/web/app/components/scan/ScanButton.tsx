@@ -37,27 +37,37 @@ export function ScanButton({
   className,
   scans = true,
   pastes = true,
+  photos = false,
   onClick,
 }: {
   children: string;
-  /** What it says where there is only pasting (a phone too old to scan). */
-  paste: string;
-  /** What it says where a PDF can be read as well as pasted text (the website). */
-  pdf: string;
   compact?: boolean;
   /** The compact button's size. */
   size?: "sm" | "md";
   className?: string;
   /** Whether a scan is offered here, and pasted text: a way that is switched off (a feature flag) shows no button. */
   scans?: boolean;
-  pastes?: boolean;
   onClick: () => void;
-}) {
+} & (
+  | {
+      pastes?: boolean;
+      /** What it says where there is only pasting (a phone too old to scan). */
+      paste: string;
+      /** What it says where a PDF can be read as well as pasted text (the website). */
+      pdf: string;
+    }
+  // A caller that offers no pasting has no words for it: where a scan can't be had, nothing shows.
+  | { pastes: false; paste?: undefined; pdf?: undefined }
+) & {
+    /** What it opens takes a photo wherever it is, the website too: the same button everywhere. */
+    photos?: boolean;
+  }) {
   const can = useCanScan();
-  if (can === null || !(can ? scans : pastes)) return null;
-  const icon = can ? ScanText : ClipboardPaste;
-  const label = can ? children : isNativeApp() ? paste : pdf;
-  const way = can ? "scan" : "paste";
+  if (!photos && (can === null || !(can ? scans : pastes))) return null;
+  const scan = photos || can;
+  const icon = scan ? ScanText : ClipboardPaste;
+  const label = scan ? children : ((isNativeApp() ? paste : pdf) ?? children);
+  const way = scan ? "scan" : "paste";
   return compact ? (
     <IconButton
       label={label}

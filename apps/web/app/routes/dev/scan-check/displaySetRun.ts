@@ -1,4 +1,6 @@
-import { DISPLAY_ASKS, kindAnswersAgree } from "@caretook/data/domain";
+import type { ANSWER_FILES } from "./displaySetNames";
+
+import { DISPLAY_ASKS_KEPT, kindAnswersAgree } from "@caretook/data/domain";
 import {
   DISPLAY_ANSWERS_ASKS,
   DISPLAY_ANSWERS_KIND,
@@ -74,14 +76,12 @@ export type SetDone =
       stopped: boolean;
     };
 
-/** A set's list asks: one more than the app makes, so the scorer can still say what a further ask would buy. */
-const SET_LIST_ASKS = 3;
 /** How often a picture is asked each question with more told. */
 export const SET_HINT_ASKS = 2;
 
 /**
  * Reads every picture of `folder` still to ask, the screen kept on from the start to whatever end: the kind
- * twice (a third time when those two differ, as the app asks) and the list `SET_LIST_ASKS` times, so both are
+ * twice (a third time when those two differ, as the app asks) and the list `DISPLAY_ASKS_KEPT.list` times (the most the app asks), so both are
  * scored on every picture.
  */
 export async function readSet(
@@ -123,11 +123,11 @@ export async function readSet(
           done.unread += 1;
           continue;
         }
-        for (let ask = 0; ask < DISPLAY_ASKS.kind; ask += 1) kindRuns.push(await run("kind"));
-        // As the app does: once more when those differ, so the scorer has the answer the app would have had.
+        for (let ask = 0; ask < DISPLAY_ASKS_KEPT.kind; ask += 1) kindRuns.push(await run("kind"));
+        // Once more when those differ: kept, so a change to the app's asks can be scored without a new read.
         if (!kindAnswersAgree(kindRuns.map((one) => ("text" in one ? one.text : null))))
           kindRuns.push(await run("kind"));
-        for (let ask = 0; ask < SET_LIST_ASKS; ask += 1) listRuns.push(await run("list"));
+        for (let ask = 0; ask < DISPLAY_ASKS_KEPT.list; ask += 1) listRuns.push(await run("list"));
         for (let ask = 0; asker.hint && ask < SET_HINT_ASKS; ask += 1)
           kindHintRuns.push(await run("kind", true));
         for (let ask = 0; asker.hint && ask < SET_HINT_ASKS; ask += 1)
@@ -172,7 +172,7 @@ export async function readSet(
  * Which read of a page: cut to the app's size as the app does (`text`), the picture as it is (`full.text`), or
  * the picture as it is by Apple's reader of documents, which answers tables as cells (`doc`).
  */
-export type TextWay = "text" | "full.text" | "doc";
+export type TextWay = Exclude<(typeof ANSWER_FILES)[number], "sheet">;
 const WAY_SAID = { text: "", "full.text": ", full size", doc: ", as a document" } as const;
 export type TextReader = { read(base64: string): Promise<Record<string, unknown> | null>; now(): number };
 export type TextAnswers = {

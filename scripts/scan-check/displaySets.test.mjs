@@ -80,7 +80,12 @@ test("sending copies what the phone lacks, a picture only with its note, and nev
   writeFileSync(join(folder, "0b0e1f0a-1111-4222-8333-444455556666.jpg"), Buffer.from([9]));
   writeFileSync(join(folder, `${A}.model.json`), JSON.stringify(answers(["cuff"], ["120"])));
   const phone = phoneWith({ [`${ON_PHONE}/tuning/${A}.jpg`]: Buffer.from([1, 2, 3]) });
-  expect(sendSet(phone.run, { id: "p" }, dir, "tuning")).toEqual({ pictures: 2, sent: 3, onPhone: 4 });
+  expect(sendSet(phone.run, { id: "p" }, dir, "tuning")).toEqual({
+    pictures: 2,
+    files: 4,
+    sent: 3,
+    onPhone: 4,
+  });
   expect(Object.keys(phone.held).sort()).toEqual(
     [`${A}.jpg`, `${A}.json`, `${B}.jpg`, `${B}.json`].map((name) => `${ON_PHONE}/tuning/${name}`),
   );
@@ -113,8 +118,20 @@ test("the sheets go over with their notes, never the truth, and the model's and 
   writeFileSync(join(folder, "hand-one.sheet.json"), "{}");
   const ON = "Library/Application Support/display-try/sheet-sets/sheets";
   const phone = phoneWith({ [`${ON}/keep`]: Buffer.from([0]) });
-  expect(sendSet(phone.run, { id: "p" }, dir, "sheets")).toEqual({ pictures: 1, sent: 2, onPhone: 2 });
-  expect(Object.keys(phone.held).sort()).toEqual([`${ON}/hand-one.jpg`, `${ON}/hand-one.json`, `${ON}/keep`]);
+  // A sheet with no note beside it is one file to send, and never reads as one missing on the phone.
+  writeFileSync(join(folder, "hand-two.jpg"), Buffer.from([2]));
+  expect(sendSet(phone.run, { id: "p" }, dir, "sheets")).toEqual({
+    pictures: 2,
+    files: 3,
+    sent: 3,
+    onPhone: 3,
+  });
+  expect(Object.keys(phone.held).sort()).toEqual([
+    `${ON}/hand-one.jpg`,
+    `${ON}/hand-one.json`,
+    `${ON}/hand-two.jpg`,
+    `${ON}/keep`,
+  ]);
   phone.held[`${ON}/hand-one.sheet.json`] = Buffer.from('{"kind":"caretook-sheet-model"}');
   phone.held[`${ON}/hand-one.text.json`] = Buffer.from("{}");
   rmSync(join(folder, "hand-one.sheet.json"));
@@ -131,7 +148,12 @@ test("the cuts of a sheet go to their own folder with their notes, and their ans
   writeFileSync(join(folder, "timeline-r3-c1.json"), JSON.stringify({ sheet: "cut", whole: true, ask: "?" }));
   const ON = "Library/Application Support/display-try/sheet-sets/cuts";
   const phone = phoneWith({ [`${ON}/keep`]: Buffer.from([0]) });
-  expect(sendSet(phone.run, { id: "p" }, dir, "cuts")).toEqual({ pictures: 1, sent: 2, onPhone: 2 });
+  expect(sendSet(phone.run, { id: "p" }, dir, "cuts")).toEqual({
+    pictures: 1,
+    files: 2,
+    sent: 2,
+    onPhone: 2,
+  });
   phone.held[`${ON}/timeline-r3-c1.sheet.json`] = Buffer.from("{}");
   expect(fetchSet(phone.run, { id: "p" }, dir, "cuts", temp())).toEqual({ answers: 1 });
 });
@@ -219,6 +241,7 @@ test("a set of made-up pages is sent as its pictures alone, and the text reader'
   const phone = phoneWith({ [`${on}/L01Table.png`]: Buffer.from([1]) });
   expect(sendSet(phone.run, { id: "p" }, dir, "typical-labs")).toEqual({
     pictures: 2,
+    files: 2,
     sent: 1,
     onPhone: 2,
   });
@@ -268,18 +291,19 @@ test("the counts tell a whole reading from a wrong one, a marked one and an empt
       photo("d", "cuff", answers(["cuff", "cuff"], [good, null, good])),
       // The screen shows no pulse: a number given there is wrong.
       photo("e", "cuff", answers(["cuff", "cuff"], [good, good, good])),
-      // The model took it for an oximeter; the two asks differ and a third settles nothing.
+      // The model took it for an oximeter; or its one answer, the first kept, names no device.
       photo("f", "cuff", answers(["oximeter", "oximeter"], [good, good, good])),
-      photo("g", "cuff", answers(["cuff", "other", "oximeter"], [good, good, good])),
+      photo("g", "cuff", answers(["other", "cuff", "cuff"], [good, good, good])),
       photo("h", "cuff", undefined),
       photo("i", "oximeter", answers(["oximeter", "oximeter"], ["97\n45", "97\n45", "97\n45"]), false),
-      // Two numbers that could each be the other, and a temperature: right, with a mark to look at.
-      photo("n", "oximeter", answers(["oximeter", "oximeter"], ["97\n64", "97\n64", "97\n64"]), false),
+      // Two numbers that could each be the other, the first the lower: neither is named, though it was right.
+      photo("n", "oximeter", answers(["oximeter", "oximeter"], ["88\n97", "88\n97", "88\n97"]), false),
       // A temperature with no decimal is given with a mark; a weight's unit is scored where the truth has one.
       photo("j", "thermometer", answers(["thermometer", "thermometer"], ["98", "98", "98"])),
-      // A screen that lies sideways in the picture is scored apart.
+      // A screen that lies sideways in the picture is scored apart; its temperature, no point written, is right
+      // with a mark to look at.
       {
-        ...photo("m", "thermometer", answers(["thermometer", "thermometer"], ["36.8", "36.8", "36.8"])),
+        ...photo("m", "thermometer", answers(["thermometer", "thermometer"], ["368", "368", "368"])),
         sideways: true,
       },
       photo("k", "scale", answers(["scale", "scale"], ["70.5 kg", "70.5 kg", "70.5 kg"])),
@@ -292,7 +316,7 @@ test("the counts tell a whole reading from a wrong one, a marked one and an empt
       ),
       e: { numbers: ["120", "80"] },
       i: { numbers: ["97", "45"] },
-      n: { numbers: ["97", "64"] },
+      n: { numbers: ["88", "97"] },
       j: { numbers: ["98.6"], unit: "F" },
       k: { numbers: ["70.5"], unit: "kg" },
       l: { numbers: ["104"] },
@@ -307,7 +331,7 @@ test("the counts tell a whole reading from a wrong one, a marked one and an empt
     numbers: { right: 15, wrong: 2, markedRight: 0, markedWrong: 0, empty: 4 },
     kind: { right: 5, wrong: 1, none: 1 },
   });
-  expect(groups["oximeter, a picture of one"].photo).toMatchObject({ whole: 1, marked: 1 });
+  expect(groups["oximeter, a picture of one"].photo).toMatchObject({ whole: 1, marked: 0, nothing: 1 });
   expect(groups.thermometer.numbers).toMatchObject({ right: 0, wrong: 0, markedWrong: 1 });
   expect(groups.thermometer.unit).toEqual({ right: 1, wrong: 0 });
   expect(groups["thermometer, sideways"].photo).toMatchObject({ whole: 0, marked: 1 });
@@ -320,14 +344,16 @@ test("a picture whose asks, as the app makes them, take over ten seconds is coun
   const groups = scoreSet(
     [
       photo("a", "cuff", answers(["cuff", "cuff"], [good, good, good], 1.9)),
-      photo("b", "cuff", answers(["cuff", "cuff"], [good, good, good], 2.6)),
-      // A third kind ask the app would not make (the first two agree) is not counted in.
-      photo("c", "cuff", answers(["cuff", "cuff", "cuff"], [good, good, good], 1.9)),
+      photo("b", "cuff", answers(["cuff", "cuff"], [good, good, good], 3.5)),
+      // The asks the app would not make (a second kind, a third list after two that agree) are not counted in.
+      photo("c", "cuff", answers(["cuff", "cuff", "cuff"], [good, good, good], 2.6)),
+      // Two lists that differ: the app asks a third, and it counts.
+      photo("d", "cuff", answers(["cuff"], [good, "120\n80\n73", good], 2.6)),
     ],
     {},
   );
-  expect(groups.cuff.slow).toBe(1);
-  expect(groups.cuff.seconds).toHaveLength(3);
+  expect(groups.cuff.slow).toBe(2);
+  expect(groups.cuff.seconds).toHaveLength(4);
 });
 
 test("the report prints counts and never a number read", () => {

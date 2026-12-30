@@ -1,5 +1,13 @@
+import type { TFunction } from "i18next";
 import type { Still } from "./readStill";
-import type { ScanKind, ScanListTarget, ScanReader, ScanRow, ScanTarget } from "@caretook/data/domain";
+import type {
+  ScanKind,
+  ScanLine,
+  ScanListTarget,
+  ScanReader,
+  ScanRow,
+  ScanTarget,
+} from "@caretook/data/domain";
 
 // What a scan's screen is given to read with, and what it hands back. Every
 // reader has its own fields and draft, so both are loose here: whoever made a
@@ -22,10 +30,29 @@ export type OneReader<Kind extends string = ScanKind> = Omit<ScanReader<Kind>, "
 export type ManyReader<Kind extends string = ScanKind> = Omit<ScanReader<Kind>, "target"> & {
   target: ScanListTarget<string, unknown>;
 };
-export type ScreenReader<Kind extends string = ScanKind> = OneReader<Kind> | ManyReader<Kind>;
+export type ScreenReader<Kind extends string = ScanKind> = (OneReader<Kind> | ManyReader<Kind>) & {
+  /** A reader of medicines: whether these rows hold a listed one's name, joined to other words or not. */
+  namesMedicine?(rows: readonly string[]): boolean;
+};
 
 export const isOne = <Kind extends string>(reader: ScreenReader<Kind>): reader is OneReader<Kind> =>
   reader.target.rows === "one";
+
+/** How much of a PDF was read, where it wasn't all. `unread`: pages read that are pictures, their words not. */
+export type PagesRead = { read: number; pages: number; unread?: number };
+/** What of a PDF wasn't read, in words. */
+export const pagesSaid = ({ read, pages, unread }: PagesRead, t: TFunction<"scan">) =>
+  [read < pages && t("firstPages", { read, pages }), unread && t("picturePages", { count: unread })]
+    .filter(Boolean)
+    .join(" ");
+
+/**
+ * A photo as it was read, for the check to cut its rows out of (`cutPrinted`): at most 2,000 px, upright, with the
+ * lines it gave, placed in its own pixels and not turned level. In memory only, and dropped when the check is done:
+ * never stored, sent, logged or attached. `original`: the same photo as it was taken, larger: what is cut and shown
+ * for a person to read.
+ */
+export type ScanPicture = { photo: Blob; original?: Blob; lines: readonly ScanLine[] };
 
 /** One reading of what was scanned: a record's draft, or a page's rows. */
 export type ScanMatch<Kind extends string = ScanKind> =
@@ -40,8 +67,13 @@ export type ScanFound<Kind extends string = ScanKind> = {
   readings: ScanMatch<Kind>[];
   /** What was read (a photo, a PDF, pasted words), to read it again another way. The live camera leaves none. */
   still?: Still;
-  /** A PDF longer than was read. */
-  pages?: { read: number; pages: number };
-  /** The PDF it was read from, when one was picked on the scan's screen: in memory only, to keep with what is saved if the person ticks it. Never a picture. */
+  /** The photos it was read from, in order. None of a live scan, a PDF or pasted words. */
+  pictures?: readonly ScanPicture[];
+  /** A PDF that wasn't read whole. */
+  pages?: PagesRead;
+  /**
+   * The file it was read from, when one was picked on the scan's screen: a PDF, or a photo chosen from the phone,
+   * never one just taken. In memory only, for Jot to keep with what is saved of it.
+   */
   file?: File;
 };

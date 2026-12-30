@@ -1,3 +1,4 @@
+import { scan as scanText } from "@caretook/data/i18n";
 import { SCAN_LABELS } from "@caretook/data/scan-labels";
 import { MEDICATION_PAGES } from "@caretook/data/scan-pages";
 import { afterEach, describe, expect, onTestFinished, test, vi } from "vitest";
@@ -36,7 +37,17 @@ const TEAM = [
   "555-555-0103",
 ].join("\n");
 
-const pasteButton = () => page.getByRole("button", { name: "Paste a list or use a PDF", exact: true });
+const sayDirections = async () =>
+  userEvent.click(
+    page.elementLocator(
+      await found(() =>
+        document.querySelector<HTMLElement>(
+          "[data-scan-now] [data-scan-ask$=-directions] [data-scan-answer=yes]",
+        ),
+      ),
+    ),
+  );
+const pasteButton = () => page.getByRole("button", { name: "Paste or use a PDF", exact: true });
 /** A paste on the sheet: it is read at once, with no button after it. */
 const paste = pasteText;
 const sheet = () => document.querySelector<HTMLElement>("[data-scan-sheet]");
@@ -70,10 +81,10 @@ describe("Paste a list, on the website", () => {
     expect(document.querySelector("[data-scan-photo]")).toBeNull();
     expect(document.querySelector<HTMLInputElement>("[data-scan-file]")?.accept).toBe("application/pdf");
     await expect.element(page.getByRole("heading", { name: "Add from a list or a label" })).toBeVisible();
-    await expect.element(page.getByRole("button", { name: "Choose a PDF" })).toBeVisible();
+    await expect.element(page.getByRole("button", { name: "Choose PDF" })).toBeVisible();
     // The promise of where the words go is there, and nothing to press after a paste.
     expect(document.querySelector("[data-scan-privacy]")).not.toBeNull();
-    expect(document.querySelector("[data-scan-read]")).toBeNull();
+    expect(document.querySelector('[data-scan-way="read"]')).toBeNull();
     expect(document.querySelector("[data-scan-said] [role=alert]")).toBeNull();
     // A modal the size of what it holds, never the whole screen.
     const step = await found(() => document.querySelector<HTMLElement>("dialog[data-scan-modal]"));
@@ -83,11 +94,8 @@ describe("Paste a list, on the website", () => {
     await expect.poll(() => document.activeElement?.tagName).toBe("H2");
     await paste(TABLE);
     // Lisinopril 10 mg is in the group; the page says Warfarin was stopped.
-    // Aspirin has no directions where the others have them, so it opens unticked: the person ticks it.
-    await expect.poll(reviewRows).toEqual(["unticked", "unticked", "unticked"]);
-    await userEvent.click(
-      await found(() => page.getByRole("checkbox", { name: /^Add Aspirin 81 mg/ }).query()),
-    );
+    // Aspirin's directions weren't read, and its tick doesn't stand for them.
+    await expect.poll(reviewRows).toEqual(["ticked", "unticked", "unticked"]);
     expect(await aspirin()).toHaveLength(0);
     expect(kept()).not.toMatch(/aspirin|warfarin/i);
 
@@ -129,9 +137,36 @@ describe("Paste a list, on the website", () => {
     await pasteText("Aspirin 81 mg tablet", box);
     expect(document.querySelector("[data-scan-review]")).toBeNull();
     expect(document.querySelector("[data-scan-fields]")).toBeNull();
+    // Words with no medication in them: said in one sentence, with the hint that fits a paste, never a photo's.
+    await userEvent.fill(page.elementLocator(box), "Call the plumber on Tuesday\nBuy bread");
+    await userEvent.click(page.getByRole("button", { name: "Read it" }));
+    const saidNow = () => document.querySelector("[data-scan-said] [role=alert]")?.textContent ?? "";
+    await expect.poll(saidNow).toContain(scanText.text.medication.nothing);
+    expect(saidNow()).toContain(scanText.text.paste.hint);
+    expect(saidNow()).not.toContain(scanText.text.photoHint);
     await userEvent.fill(page.elementLocator(box), TABLE);
     await userEvent.click(page.getByRole("button", { name: "Read it" }));
-    await expect.poll(reviewRows).toEqual(["unticked", "unticked", "unticked"]);
+    await expect.poll(reviewRows).toEqual(["ticked", "unticked", "unticked"]);
+  });
+
+  test("Add medication: a paste too long to read whole is read in no part, and the sheet says so", async () => {
+    const { LIST, MEDICATION_ROUTES, world } = medicationWorld;
+    await renderWithDevice({
+      route: MEDICATION_ROUTES,
+      url: `${LIST}/new`,
+      role: "caretaker",
+      fixtures: [world()],
+    });
+    await userEvent.click(pasteButton());
+    // Its last line, past what is read at once, is the one that says the rest was stopped.
+    const long = [
+      ...Array.from({ length: 1000 }, () => "Aspirin 81 mg tablet"),
+      "STOP taking both medicines",
+    ];
+    await paste(long.join("\n"));
+    await found(() => document.querySelector("[data-scan-screen] [role=alert]"));
+    expect(document.querySelector("[data-scan-review]")).toBeNull();
+    expect(document.querySelector("[data-scan-paste]")).not.toBeNull();
   });
 
   test("Add medication: on a touch screen, which takes no drop, the sheet asks for none", async () => {
@@ -181,7 +216,12 @@ describe("Paste a list, on the website", () => {
     area.dispatchEvent(new DragEvent("dragover", { dataTransfer: files, bubbles: true, cancelable: true }));
     await expect.poll(() => area.dataset.scanDrop).toBe("over");
     area.dispatchEvent(new DragEvent("drop", { dataTransfer: files, bubbles: true, cancelable: true }));
-    await expect.poll(reviewRows).toEqual(["ticked", "unticked"]);
+    // Aspirin's directions are asked first; Lisinopril, which the group has, waits behind that card.
+    await expect.poll(reviewRows).toEqual(["ticked"]);
+    expect(document.querySelector("[data-scan-at]")?.textContent).toBe("1 of 2");
+    await sayDirections();
+    await expect.poll(reviewRows).toEqual(["unticked", "ticked"]);
+    expect(document.querySelector("[data-scan-now]")?.textContent).toContain("Lisinopril");
   });
 
   test("Add medication: a PDF with text of its own gives the same review, and a picture is refused in words", async () => {
@@ -205,6 +245,11 @@ describe("Paste a list, on the website", () => {
     await expect
       .poll(() => document.querySelector("[data-scan-said] [role=alert]")?.textContent)
       .toContain("This PDF is a picture");
+    // Named a PDF, and none by its bytes: the website takes nothing else, so no photo is offered.
+    await pick(new Blob(["made-up words"]));
+    await expect
+      .poll(() => document.querySelector("[data-scan-said] [role=alert]")?.textContent)
+      .toBe(scanText.text.paste.notPdf);
     await pick(
       madeUpPdf([
         [
@@ -215,8 +260,12 @@ describe("Paste a list, on the website", () => {
         ],
       ]),
     );
-    // Lisinopril 10 mg is in the group.
-    await expect.poll(reviewRows).toEqual(["ticked", "unticked"]);
+    // Aspirin's directions are asked first; Lisinopril, which the group has, waits behind that card.
+    await expect.poll(reviewRows).toEqual(["ticked"]);
+    expect(document.querySelector("[data-scan-at]")?.textContent).toBe("1 of 2");
+    await sayDirections();
+    await expect.poll(reviewRows).toEqual(["unticked", "ticked"]);
+    expect(document.querySelector("[data-scan-now]")?.textContent).toContain("Lisinopril");
   });
 
   test("Add contact: a pasted care team is checked and saved together", async () => {
@@ -295,7 +344,7 @@ describe("Paste a list, on the website", () => {
       fixtures: [world()],
     });
     await userEvent.click(page.getByRole("button", { name: "Jot", exact: true }));
-    await expect.element(page.getByRole("button", { name: "PDF", exact: true })).toBeVisible();
+    await expect.element(page.getByRole("button", { name: "PDF or photo", exact: true })).toBeVisible();
     setFlagOverride("listScan", false);
     await expect.poll(() => document.querySelectorAll("[data-quick-file]").length).toBe(0);
     // And a list pasted is typing again.
@@ -316,6 +365,9 @@ describe("Paste a list, on the website", () => {
   });
 
   test("Jot: a list pasted into its box, and a PDF picked, are lines, with no second box to paste in", async () => {
+    onTestFinished(clearFlagOverrides);
+    // As it is where files are no documents: with those on, files picked together are one paper.
+    setFlagOverride("paperwork", false);
     const { LIST, MEDICATION_ROUTES, world } = medicationWorld;
     await renderWithDevice({
       route: MEDICATION_ROUTES,

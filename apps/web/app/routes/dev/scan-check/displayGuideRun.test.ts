@@ -1,7 +1,7 @@
 import type { GuideAsker } from "./displayGuideRun";
 
 import { expect, test } from "vitest";
-import { readGuide, sharpness } from "./displayGuideRun";
+import { inTurn, readGuide, sharpness } from "./displayGuideRun";
 
 // The camera guide's read of two cuts, with a stand-in reader whose answers depend on the cut it holds. Every
 // number is made up.
@@ -69,4 +69,27 @@ test("a picture with hard edges scores sharper than the same picture smoothed", 
   const soft = Uint8Array.from({ length: width * height }, (_, at) => 96 + ((at % width) % 4) * 20);
   expect(sharpness(hard, width, height)).toBeGreaterThan(sharpness(soft, width, height) * 10);
   expect(sharpness(new Uint8Array(4), 2, 2)).toBe(0);
+});
+
+test("reads asked from two openings of the guide never overlap, and a failed one holds up none (B-3967)", async () => {
+  const steps: string[] = [];
+  let free = () => {};
+  const held = new Promise<void>((done) => (free = done));
+  // The first opening's read is still on its way when the guide is left and opened again.
+  const first = inTurn(async () => {
+    steps.push("first holds");
+    await held;
+    steps.push("first drops");
+    throw new Error("the phone gave up");
+  });
+  const second = inTurn(() => {
+    steps.push("second holds");
+    return Promise.resolve("read");
+  });
+  await Promise.resolve();
+  expect(steps).toEqual(["first holds"]);
+  free();
+  await expect(first).rejects.toThrow("gave up");
+  expect(await second).toBe("read");
+  expect(steps).toEqual(["first holds", "first drops", "second holds"]);
 });

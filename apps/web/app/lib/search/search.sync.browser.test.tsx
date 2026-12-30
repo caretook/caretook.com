@@ -4,7 +4,18 @@ import { describe, expect, test } from "vitest";
 import { userEvent } from "vitest/browser";
 import { found } from "../../../test/found";
 import { renderWithDevice } from "../../../test/device";
-import { at, fx, hoursAgo, newId, recordTag, tag, TEST_GROUP, TEST_USER } from "../../../test/fixtures";
+import {
+  at,
+  fx,
+  hoursAgo,
+  newId,
+  recipientDocument,
+  recipientDocumentText,
+  recordTag,
+  tag,
+  TEST_GROUP,
+  TEST_USER,
+} from "../../../test/fixtures";
 import * as entryRoute from "../../routes/app/groups/entry/route";
 import {
   rebuildSearchIndex,
@@ -148,6 +159,21 @@ describe("the index follows the device", () => {
     await device.sync({ ...walk, row: { ...walk.row, deleted_at: at() } });
     await device.settle();
     expect(await ids("mailbox")).toEqual([]);
+  });
+
+  test("a word only in the text read from an entry's file finds the entry, until the file is removed", async () => {
+    const device = await open();
+    const ids = idsOn(device);
+    const file = recipientDocument({ kind: "entry", entryId: visit.id, name: "Visit report" });
+    await device.sync(file);
+    await device.sync(recipientDocumentText({ id: file.row.id, text: "Rest and marigold tea" }));
+    await device.settle();
+    expect(await ids("marigold")).toEqual([visit.id]);
+
+    await device.sync({ ...file, row: { ...file.row, deleted_at: at() } });
+    await device.settle();
+    expect(await ids("marigold")).toEqual([]);
+    expect(await ids("checkup")).toEqual([visit.id]);
   });
 
   test("text typed in a note is found within a second, before it's saved anywhere else", async () => {

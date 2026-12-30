@@ -161,6 +161,27 @@ describe("what a picker offers", () => {
       FOLLOW_UP.id,
     ]);
   });
+
+  test("an entry's, asked for so: events with a contact before the others, the closest first in each", async () => {
+    const event = (n: number, day: number) =>
+      fx.event({ id: id(n), title: `Event ${n}`, occurredAt: laTime(day, 9) });
+    const [near, far, seen] = [event(5, -1), event(6, -9), event(7, -5)];
+    const ada = fx.provider({ name: "Ada Sample, MD" });
+    const { db } = await device([
+      near,
+      far,
+      seen,
+      PULSE,
+      ada,
+      fx.link(far.id, ada.id),
+      fx.link(seen.id, ada.id),
+    ]);
+    const at = laTime(0, 9);
+    const order = (contactsFirst: boolean) =>
+      ids(db, linkableEventsNearQuery(TEST_GROUP.id, PULSE.id, { at, contactsFirst }));
+    expect(await order(true)).toEqual([seen.id, far.id, near.id]);
+    expect(await order(false)).toEqual([near.id, seen.id, far.id]);
+  });
 });
 
 test("a reschedule that keeps the old event copies its live links, in its own transaction", async () => {

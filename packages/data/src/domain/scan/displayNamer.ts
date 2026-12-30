@@ -12,10 +12,12 @@
 // from its size.
 //
 // The asks together: a number is given as sure only when every answer names it the same. Some are given with
-// a mark to look at them: every temperature (the model repeats a mistake in each ask, a digit said twice among
-// them, which is dropped), a weight every answer names the same with no decimal, and an oximeter's two numbers
-// where each could be the other and no printed word tells them apart. Anything else is left
-// empty for the person, never guessed. Nothing named here is saved unseen: each number is shown beside its
+// a mark to look at them, each for a reason of its own (B-3913: a mark on every number teaches people to pass
+// over it): a temperature whose point the answer did not write where it is placed (placed here, a digit
+// dropped, or no digit after it), a weight with no decimal, and a cuff's numbers where the answer holds a digit
+// that is none of them. Anything else is left empty for the person, never guessed: an oximeter's two numbers too,
+// where each could be the other, no printed word tells them apart, and the first is the lower (on the kept photos
+// every such pair showed the pulse first, and no pair with the higher first did). Nothing named here is saved unseen: each number is shown beside its
 // photo first.
 //
 // A display is not a page: it has no text read, so it is no scan target and no reader (whatIsIt.ts).
@@ -76,9 +78,11 @@ type Row = { digits: string; text: string; label: Label | null; fraction: boolea
 type Named = { values: Values; several: DisplayField[]; unit?: DisplayUnit; unsure?: DisplayField[] };
 
 const TIME = /\d\s*:\s*\d|\d\s*[-/]\s*\d/;
+const CUT_OFF = /cut\s*off/i;
+const MEMORY = /(^|[^a-z])m(em(ory)?)?([^a-z]|$)/i;
 const LABELS: readonly (readonly [Label, RegExp])[] = [
-  ["cutoff", /cut\s*off/i],
-  ["memory", /(^|[^a-z])m(em(ory)?)?([^a-z]|$)/i],
+  ["cutoff", CUT_OFF],
+  ["memory", MEMORY],
   ["systolic", /sys/i],
   ["diastolic", /dia/i],
   ["spo2", /sp\s*[o0]\s*2|%|[o0]2/i],
@@ -151,24 +155,126 @@ function fits(kind: DisplayKind, names: readonly Whole[], digits: string, held: 
   return found;
 }
 
+/** A row that may be a reading: not a clock, a date, a memory's row or a cuff's cut-off. */
+const reads = (row: Row) => row.label !== "memory" && row.label !== "time" && row.label !== "cutoff";
+
 /**
  * What one answer comes to: `values` by name (only what stands) and `several` (names with more than one fit:
  * the person's to fill, never chosen here).
  */
 export function nameAnswer(kind: DisplayKind, text: string): Named {
-  const kept = rowsOf(text).filter(
-    (row) => row.label !== "memory" && row.label !== "time" && row.label !== "cutoff",
-  );
+  const pair = kind === "cuff" ? namePair(text) : null;
+  if (pair) return pair;
+  const kept = rowsOf(text).filter(reads);
   if (kind === "thermometer" || kind === "scale") return nameOne(kind, kept);
   const named = nameWhole(kind, kept);
   // An oximeter's two numbers with no printed word or heart sign beside either, where each could be the other:
-  // which is which rests on their order alone, so both are for the person to look at.
+  // which is which rests on their order alone. With the one named oxygen the lower, that order is likely the
+  // other way round (a screen that shows the pulse first): neither is named. On the kept photos (2026-12-27)
+  // it was so every time (2 of 2); turned round instead, a truly low oxygen level would show as a good one.
   const { spo2, heartRate } = named.values;
   const told = kept.some((row) => row.label === "spo2" || row.label === "heartRate");
-  if (kind === "oximeter" && !told && [spo2, heartRate].every((value) => either(value)))
-    return { ...named, unsure: ["spo2", "heartRate"] };
+  const lower = spo2 !== undefined && heartRate !== undefined && spo2 < heartRate;
+  if (kind === "oximeter" && !told && lower && [spo2, heartRate].every((value) => either(value)))
+    return { values: {}, several: [] };
+  if (kind === "cuff" && isAlone(kept, named.values)) return { values: {}, several: [] };
+  if (kind === "cuff" && Object.keys(named.values).length && !isAccounted(text, named.values))
+    return { ...named, unsure: [...DISPLAY_FIELDS.cuff] };
   return named;
 }
+
+/**
+ * The pairs in an answer, wherever they stand, several on one line too: two numbers with a slash between that are a
+ * top and a bottom pressure ("135/85") and no day and month, a whole reading written in one. `fits` is false for one
+ * outside the ranges a cuff's numbers must lie in ("65/38"), or the wrong way up ("85/135"): no date either, so it
+ * is never dropped as one (B-4187).
+ */
+const pairsIn = (answer: string) =>
+  answer.split(/\n+/).flatMap((line) =>
+    [...line.matchAll(/(?<![\d/])(\d{2,3})\s*\/\s*(\d{2,3})(?!\d|\s*\/)/g)].flatMap(([found, ...parts]) => {
+      const [top, bottom] = [whole(parts[0]), whole(parts[1])];
+      // Every month is 12 or under.
+      if (!(top > 12 && bottom > 12)) return [];
+      const fits = top > bottom && inside(top, "systolic") && inside(bottom, "diastolic");
+      return [{ line, found, top, bottom, fits }];
+    }),
+  );
+
+/**
+ * A cuff's answer whose reading is one pair, with at most the pulse beside it (B-4186): the pair is the top and the
+ * bottom, the other number the pulse, all for the person to look at (no kept photo shows this form). Nothing is
+ * named, the number beside it least of all, by a pair outside the ranges, by one whose own line says it wasn't
+ * read whole ("?", "cut off") or that it is a memory's, or where there are several: which is this reading's, nobody
+ * can say. Null for any other answer.
+ */
+function namePair(text: string): Named | null {
+  const [pair, second] = pairsIn(text);
+  if (!pair) return null;
+  const nothing: Named = { values: {}, several: [] };
+  if (second) return nothing;
+  const { line, found, top, bottom, fits: inRange } = pair;
+  const unfit = !inRange || line.includes("?") || CUT_OFF.test(line) || MEMORY.test(line);
+  const others = rowsOf(text.replace(unfit ? line : found, " ")).filter(reads);
+  const beside = others.filter((row) => !row.unread);
+  if (beside.length > 1 || beside.some(({ label }) => label && label !== "heartRate")) return null;
+  if (unfit) return nothing;
+  // A "?" before it holds the pulse's place: the number after it is the pulse only by its own word (B-4235).
+  const [other] = beside;
+  const its = other && !other.fraction && (other === others[0] || other.label === "heartRate");
+  const pulse = whole(its ? other.digits : undefined);
+  return {
+    values: {
+      systolic: top,
+      diastolic: bottom,
+      ...(inside(pulse, "heartRate") ? { heartRate: pulse } : {}),
+    },
+    several: [],
+    unsure: [...DISPLAY_FIELDS.cuff],
+  };
+}
+
+/**
+ * The last word on a cuff's numbers, whichever rule named them: sure only where every digit the answer holds is one
+ * of them, or in a line positively known for something else: a clock, a day and month, a memory's row. Any other
+ * digit left over (a second reading's row, a pair, a number half read or cut off, one that fits no name) means the
+ * screen held something nobody understood, so which numbers are this reading's is for the person to look at. On the
+ * kept cuffs (2026-12-26, 37) it marks both that were sure and wrong, and three whole ones that were right.
+ */
+const isAccounted = (answer: string, values: Values) => {
+  // A top with no bottom may be another number. A row the photo cut off over a number may be this
+  // reading's own.
+  if (pairsIn(answer).length || values.diastolic === undefined || /cut\s*off[^]*\d/i.test(answer))
+    return false;
+  const left = answer
+    .split(/\n+/)
+    .filter((line) => !MEMORY.test(line))
+    .join("\n")
+    .replace(/(?<!\d)\d{1,2} ?: ?\d{2}(?: ?: ?\d{2})?(?!\d)/g, " ")
+    .replace(/(?<!\d)\d{1,4}(?: ?[-/] ?\d{1,4}){1,2}(?!\d)/g, (said) => (isDate(said) ? " " : said));
+  return left.replace(/\D/g, "").length === Object.values(values).join("").length;
+};
+/** A month and a day in either order, and a year (two digits, or four) beside them or not. */
+const isDate = (said: string) => {
+  const parts = said.split(/[-/]/).map(Number);
+  const month = parts.findIndex((part) => part >= 1 && part <= 12);
+  const rest = parts.filter((_, at) => at !== month);
+  const day = rest.findIndex((part) => part >= 1 && part <= 31);
+  const year = rest.filter((_, at) => at !== day);
+  return month >= 0 && day >= 0 && year.every((part) => part < 100 || (part >= 2000 && part < 2100));
+};
+
+/**
+ * Whether a cuff's top is a number that stands alone, with no word beside it and no row under it that holds the
+ * bottom one's place: the pulse, as likely as the top, so it is named neither (B-4224).
+ */
+const isAlone = (kept: readonly Row[], values: Values) => {
+  if (values.systolic === undefined || values.diastolic !== undefined) return false;
+  // A row that can be none of a cuff's numbers (a stray digit, a decimal) is no company.
+  const numbers = kept.filter(
+    (row) => !row.fraction && DISPLAY_FIELDS.cuff.some((name) => inside(whole(row.digits), name as Whole)),
+  );
+  return numbers.length === 1 && !numbers[0]?.label && !kept.some((row) => row.unread);
+};
 
 /** Whether a number could be an oximeter's oxygen or its pulse alike. */
 const either = (value: number | undefined) =>
@@ -273,8 +379,9 @@ function temperatures(
 type One = { value: number; unit?: DisplayUnit; unsure?: boolean };
 
 /**
- * A temperature from a row's number as written, never as sure (`unsure`): the model repeats a mistake in every
- * ask, so the asks agreeing proves nothing here, and the person looks at each one. The point is placed one digit
+ * A temperature from a row's number as written: as sure only where the answer wrote the point itself, one digit
+ * from the end (on the kept photos every such temperature the asks agreed on was right). Any other is `unsure`,
+ * for the person to look at: the point is placed one digit
  * from the end, where the number then lies in a range, which says the unit too; a number that only fits with no
  * digit after its point may have dropped one. A number with one digit too many, where one digit stands twice
  * in a row (the model saying a digit twice), loses that double when only one number comes of it; any other such
@@ -285,7 +392,7 @@ function temperatureOf(text: string, label: DisplayUnit | undefined): One | null
   const agrees = (cut: { unit: DisplayUnit }) => !label || cut.unit === label;
   const pointed = (from: string) => temperatures(from, [1]).filter(agrees);
   const [one, ...others] = pointed(digits);
-  if (one) return others.length ? null : { value: one.value, unit: one.unit, unsure: true };
+  if (one) return others.length ? null : { value: one.value, unit: one.unit, unsure: text !== one.text };
   // No digit after the point, but only as the answer wrote it: "982" is never 982.
   const [bare, ...more] = temperatures(digits, [0]).filter(agrees);
   if (bare && !more.length) return { value: bare.value, unit: bare.unit, unsure: true };
@@ -333,10 +440,14 @@ function nameOne(kind: keyof typeof ONE, rows: Row[]): Named {
   const all = named ? said : rows.filter((row) => !whole.includes(row.label));
   const picked = all.filter((row) => !row.unread);
   // An unread line among the digits of one number, or above the one number read (its head may be what was
-  // not read): nothing is named. Under one number read whole it is another number on the screen.
+  // not read): nothing is named. Under one number read whole it is another number on the screen; under one
+  // lone digit it may be the rest of a number given a digit a line, so nothing is named there either.
   const unread = all.findIndex((row) => row.unread);
   const last = picked.at(-1);
-  if (unread >= 0 && (picked.length > 1 || (last && unread < all.indexOf(last))))
+  if (
+    unread >= 0 &&
+    (picked.length > 1 || (last && (unread < all.indexOf(last) || last.digits.length === 1)))
+  )
     return { values: {}, several: [] };
   // Rows are joined only when they are one number a digit a line; several whole numbers with no unit to
   // pick one (a scale's weight beside another measure) name nothing.
@@ -393,25 +504,47 @@ const KG_PER_LB = 0.45359237;
 const KINDS = Object.keys(DISPLAY_FIELDS) as DisplayKind[];
 
 /**
- * How often a photo is asked each question: the kind twice (once more when those differ), the list three times
- * (the card's promise: a number is offered only when all three lists name it the same).
+ * How often a photo is asked each question: the kind once, the list twice, and a third time (`most`) only
+ * where `thirdListOwed` says so. On the kept sets (2026-12-26, 77 photos) the second kind answer never differed
+ * from the first, and a third list that followed two naming the same changed no cuff's, oximeter's or
+ * thermometer's reading for the worse; a scale's did, so a scale keeps three.
  * In one place for the app's reader and for the scorer of its sets, so the counts describe the app.
  */
-export const DISPLAY_ASKS = { kind: 2, list: 3 } as const;
+export const DISPLAY_ASKS = { kind: 1, list: 2, most: 3 } as const;
+/**
+ * What a set's read keeps of each photo: the kind once more than the app asks, and every list the app could ask
+ * (`most`, never a count of its own), so a change to the asks is scored on kept answers and the scorer, which
+ * takes up to `most`, is never short of one.
+ */
+export const DISPLAY_ASKS_KEPT = { kind: 2, list: DISPLAY_ASKS.most } as const;
+
+/**
+ * Whether the numbers are listed a third time, after two: always for a scale; else only when the two, each by
+ * itself, name different values or units (one that failed names nothing, so it differs from one that named).
+ */
+export function thirdListOwed(kind: DisplayKind, answers: readonly (string | null)[]): boolean {
+  if (kind === "scale") return true;
+  const [first, second] = answers.slice(0, 2).map((answer) => nameDisplay(kind, [answer]));
+  if (!first || !second) return true;
+  const fields = DISPLAY_FIELDS[kind];
+  return first.unit !== second.unit || fields.some((name) => first.values[name] !== second.values[name]);
+}
 
 /** Whether the kind's answers all say the same, so no further ask is made. */
 export const kindAnswersAgree = (answers: readonly (string | null)[]): boolean =>
   new Set(answers.map((answer) => answer?.trim().toLowerCase())).size <= 1;
 
 /**
- * Which kind the model's kind answers say: a kind at least two answers name, as long as no answer names another
- * of the kinds; else `null`. An ask that failed is `null` and names nothing.
+ * Which kind the model's kind answers say: a kind at least two answers name (the one answer, where only one was
+ * asked), as long as no answer names another of the kinds; else `null`. An ask that failed is `null` and names
+ * nothing.
  */
 export function displayKind(answers: readonly (string | null)[]): DisplayKind | null {
   const said = answers.map((answer) => answer?.trim().toLowerCase());
   const named = KINDS.filter((kind) => said.includes(kind));
   const [kind] = named;
-  return named.length === 1 && kind && said.filter((one) => one === kind).length >= 2 ? kind : null;
+  const needed = Math.min(2, said.length);
+  return named.length === 1 && kind && said.filter((one) => one === kind).length >= needed ? kind : null;
 }
 
 /**

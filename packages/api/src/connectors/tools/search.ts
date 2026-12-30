@@ -62,6 +62,7 @@ export const search = defineTool({
       limit: args.limit ?? SEARCH_DEFAULT_LIMIT,
       // A snippet can cut a place's address anywhere; the timeline gives the place.
       placeInSnippet: false,
+      // Never `fileText`: a connected assistant isn't given what was read from a file.
     });
     if (isError(result)) return result;
     const byRecord = await tagsByRecord(ctx);

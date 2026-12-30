@@ -124,7 +124,12 @@ const logEach = async (who: WorldUser, groupId: string, medicationId: string) =>
   });
   const symptom = await add(who, groupId, { kind: "symptom", details: { name: "Knee pain", severity: 3 } });
   const labResults = await add(who, groupId, { kind: "labResults", title: "Yearly blood test" });
-  return { note, event, dose, vital, symptom, labResults };
+  const paperwork = await add(who, groupId, {
+    kind: "paperwork",
+    title: "Discharge papers",
+    details: { summary: "Home after two nights." },
+  });
+  return { note, event, dose, vital, symptom, labResults, paperwork };
 };
 
 const addSeries = async (who: WorldUser, groupId: string) =>
@@ -168,10 +173,10 @@ describe("deleteEntriesOf", () => {
     }
     await leave(me, second.id);
 
-    expect(await deleteEntriesOf(me)).toBe(12);
+    expect(await deleteEntriesOf(me)).toBe(14);
 
-    for (const { note, event, dose, vital, symptom, labResults, medicationId } of made) {
-      for (const entry of [note, event, dose, vital, symptom, labResults])
+    for (const { note, event, dose, vital, symptom, labResults, paperwork, medicationId } of made) {
+      for (const entry of [note, event, dose, vital, symptom, labResults, paperwork])
         expect(await rowOf(entry.id)).toMatchObject({ ...GONE, updatedBy: SYSTEM_USER.id });
       // Compared whole: a pattern could match a random id. A dose keeps what a schedule's history needs.
       expect((await rowOf(vital.id)).details).toBeNull();

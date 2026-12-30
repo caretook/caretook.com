@@ -1,3 +1,4 @@
+import AVFoundation
 import Capacitor
 import UIKit
 import VisionKit
@@ -10,6 +11,9 @@ class CaptureHostController: UIViewController {
     /// Where the page shows the camera, in its own points.
     private var window = CGRect.zero
     private let cover = UIView()
+    private var stand: UIView?
+    /// The scanner's last picture, held still over every camera while they change hands (`holdFrame`).
+    private var frame: UIView?
 
     /// Told when the app's leaving has ended a scan.
     var onLeft: (() -> Void)?
@@ -39,14 +43,17 @@ class CaptureHostController: UIViewController {
         self.window = window
         guard let scanner, let page = web.webView else { return }
         scanner.view.frame = view.convert(window, from: page)
+        stand?.frame = scanner.view.frame
+        frame?.frame = scanner.view.frame
+        stand?.layer.sublayers?.forEach { $0.frame = stand?.bounds ?? .zero }
     }
 
     /// Shows the camera where `place` last said.
     func show(_ scanner: DataScannerViewController) {
-        removeScanner()
+        removeScanner(keepingFrame: true)
         self.scanner = scanner
         addChild(scanner)
-        view.insertSubview(scanner.view, belowSubview: web.view)
+        view.insertSubview(scanner.view, belowSubview: frame ?? web.view)
         place(in: window)
         scanner.didMove(toParent: self)
         seeThrough(true)
@@ -54,7 +61,71 @@ class CaptureHostController: UIViewController {
         UIApplication.shared.isIdleTimerDisabled = true
     }
 
-    func removeScanner() {
+    /// A still's own camera shows its picture where the scanner's was, under the page, while the scanner rests.
+    /// It goes with the scanner it stands over: the next scanner shown takes its place with no gap between.
+    func showStand(_ picture: CALayer) {
+        removeStand()
+        guard let scanner else { return }
+        let stand = UIView(frame: scanner.view.frame)
+        stand.backgroundColor = .black
+        picture.frame = stand.bounds
+        stand.layer.addSublayer(picture)
+        view.insertSubview(stand, aboveSubview: scanner.view)
+        self.stand = stand
+    }
+
+    func removeStand() {
+        stand?.removeFromSuperview()
+        stand = nil
+    }
+
+    /// The picture on show stands still from here on, whatever camera runs under it: a photo by our own camera
+    /// changes cameras twice, each with its own view of the thing, dark as it starts (the user, 2026-12-27: "it
+    /// jumps around and is confusing"). iOS hands over the scanner's picture only as a view, which can't be looked
+    /// into; where it is empty or none comes, the dark behind it covers the changes all the same. In memory only.
+    /// It always goes by itself (`PictureHold`).
+    func holdFrame() {
+        dropFrame()
+        guard let scanner else { return }
+        let held = UIView(frame: scanner.view.frame)
+        held.backgroundColor = .black
+        held.clipsToBounds = true
+        held.isUserInteractionEnabled = false
+        if let picture = scanner.view.snapshotView(afterScreenUpdates: false) { held.addSubview(picture) }
+        view.insertSubview(held, belowSubview: web.view)
+        frame = held
+        hold.begin()
+    }
+
+    /// The scanner is back: the held picture fades once a live one moves under it, and `ready` says so too.
+    func letFrameGo(when ready: @escaping @MainActor () -> Bool = { true }) {
+        hold.letGo(when: ready)
+    }
+
+    /// The scan is over: gone at once.
+    func dropFrame() {
+        hold.drop()
+    }
+
+    private lazy var hold = PictureHold(
+        live: { [weak self] in (self?.scanner).map { Self.previews(in: $0.view.layer) } ?? false },
+        lift: { [weak self] slowly in
+            guard let held = self?.frame else { return }
+            self?.frame = nil
+            guard slowly else { return held.removeFromSuperview() }
+            UIView.animate(withDuration: 0.2) { held.alpha = 0 } completion: { _ in held.removeFromSuperview() }
+        }
+    )
+
+    /// Whether a camera's picture under this layer is moving.
+    private static func previews(in layer: CALayer) -> Bool {
+        if let picture = layer as? AVCaptureVideoPreviewLayer { return picture.isPreviewing }
+        return (layer.sublayers ?? []).contains { previews(in: $0) }
+    }
+
+    func removeScanner(keepingFrame: Bool = false) {
+        removeStand()
+        if !keepingFrame { dropFrame() }
         guard let scanner else { return }
         self.scanner = nil
         scanner.stopScanning()

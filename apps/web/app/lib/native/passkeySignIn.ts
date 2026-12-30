@@ -6,6 +6,8 @@
 // the app is opened by the return link (./useAppLinks.ts).
 
 import { authClient } from "../auth/auth-client";
+import { unreached } from "../auth/authMessages";
+import { forUser } from "../auth/forUser";
 import { sessionChanged } from "../auth/sessionEpoch";
 import {
   dropStarted,
@@ -32,6 +34,18 @@ const loadSession = () =>
     PasskeySession: registerPlugin<PasskeySessionPlugin>("PasskeySession"),
   })));
 
+/** Is this the app on a phone, whose origin can't use passkeys itself? */
+export const onPhone = () => nativePlatform() !== "web";
+
+/** The redeem on its way, if one is. */
+let redeeming: AbortController | undefined;
+
+/** Forget a handback still out, and end one being redeemed: neither signs anybody in after this. */
+export const dropPasskeySignIn = () => {
+  redeeming?.abort();
+  takeStarted();
+};
+
 /** Can this phone sign in with a passkey in the app? An iPhone only with Apple's window (iOS 17.4 or later). */
 export async function passkeySignInAvailable(): Promise<boolean> {
   if (nativePlatform() !== "ios") return true;
@@ -49,14 +63,17 @@ export type Finished = { ok: true; redirectTo: string } | { ok: false; refused: 
 /**
  * Open the handback page, keeping the verifier for the way back. On an iPhone
  * resolves with how it ended, `cancelled` when the person closed the window;
- * on Android with `left`: the return link finishes it.
+ * on Android with `left`: the return link finishes it. `userId`: someone signed
+ * in already, asked for their own passkey: the browser's session may be another
+ * account's, which the server then refuses, and the app keeps the session it has.
  */
 export async function startPasskeySignIn(
   redirectTo: string,
   apiOrigin: string,
+  { userId }: { userId?: string } = {},
 ): Promise<Finished | "cancelled" | "left"> {
   const { verifier, challenge } = await makeVerifier();
-  keepStarted({ verifier, redirectTo, at: Date.now() });
+  keepStarted({ verifier, redirectTo, at: Date.now(), ...(userId ? { userId } : {}) });
   const page = handbackPageUrl(apiOrigin, challenge);
   if (nativePlatform() !== "ios") {
     await openExternal(page);
@@ -85,10 +102,21 @@ export async function finishPasskeySignIn(url: URL, apiOrigin: string): Promise<
   if (!code) return { ok: false, refused: false };
   const started = takeStarted();
   if (!started) return { ok: false, refused: true };
-  const { error } = await authClient.$fetch("/native-handback/redeem", {
-    method: "POST",
-    body: { code, verifier: started.verifier },
-  });
+  // One at a time: a second try's way back ends the first's, or Not now and a sign-out would miss that one.
+  redeeming?.abort();
+  const mine = (redeeming = new AbortController());
+  const { error } = await authClient
+    .$fetch("/native-handback/redeem", {
+      method: "POST",
+      // Ended before its answer is read, it leaves the app's token as it is.
+      signal: mine.signal,
+      body: { code, verifier: started.verifier },
+      // Refused unless both this app's session and the browser's are theirs: the app keeps the one it has.
+      ...(started.userId && forUser(started.userId)),
+    })
+    .catch((thrown: unknown) => (mine.signal.aborted ? { error: null } : unreached(thrown)));
+  // Dropped: the person went on, so there's nothing to say either.
+  if (mine.signal.aborted) return { ok: false, refused: false };
   if (error) return { ok: false, refused: true };
   sessionChanged();
   return { ok: true, redirectTo: started.redirectTo };

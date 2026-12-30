@@ -31,6 +31,7 @@ export const JOT_KINDS = allOf<QuickEntryKind>()([
   "note",
   "event",
   "todo",
+  "labResults",
   "medication",
   "provider",
 ]);

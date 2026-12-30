@@ -5,7 +5,7 @@ import { appUrls } from "../app-shell/appUrls";
 // notes' and events' pages (`entries/…`, new ones too), the Planner's list
 // (read-only: not its Todos or Tags tabs), a todo's page and its files' (not the list or its
 // sheets), search, a lab test's values (they read the same ones on the
-// entries), Jot's two help pages, their reminders and the welcome's three. Every other group route (settings, providers,
+// entries), Jot's two help pages and their reminders. Every other group route (settings, providers,
 // medications, the profile, care periods) sends them to the timeline, but for two with a page of their own to
 // go to (`easyRoleRedirect`).
 // Account settings and `/app`'s list of groups are outside the group, so they
@@ -34,7 +34,6 @@ export const easyRoleAllows = (groupId: string, pathname: string) =>
   exactly(pathname, appUrls.jotHelp(groupId)) ||
   exactly(pathname, appUrls.jotWords(groupId)) ||
   exactly(pathname, appUrls.reminders(groupId)) ||
-  exactly(pathname, appUrls.welcome(groupId)) ||
   isTodoPage(pathname, groupId);
 
 /**

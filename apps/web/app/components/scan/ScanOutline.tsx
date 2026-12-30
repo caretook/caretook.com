@@ -1,4 +1,7 @@
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
+
+import { DRAWN } from "~/components/display-scan/exampleDrawings";
+import { PhotoCaught } from "~/components/display-scan/PhotoHint";
 
 /** The outline's corners: white, as a camera's guide draws them. */
 const CORNERS = [
@@ -7,6 +10,9 @@ const CORNERS = [
   "bottom-0 left-0 rounded-bl-[inherit] border-b-[3px] border-l-[3px]",
   "right-0 bottom-0 rounded-br-[inherit] border-r-[3px] border-b-[3px]",
 ];
+
+/** The picture outside is dimmed, the inside clear. */
+const DIMMED = "shadow-[0_0_0_100vmax_rgb(0_0_0/0.33)]";
 
 export type OutlineSize = "small" | "page";
 
@@ -21,12 +27,13 @@ const SIZES: Record<OutlineSize, string> = {
   page: "h-[95cqh] max-h-[95cqh] w-[66cqw] rounded-lg",
 };
 
+/** The middle of what is seen: the room under the notch. */
+const MIDDLE = "top-[calc(50%+env(safe-area-inset-top)/2)]";
+
 /**
- * Where to hold what is scanned in the camera's picture: one outline for everything. `small`, a square, so a
- * tall thing and a wide thing both fit: filling it means holding the thing back, where the phone's camera can
- * focus and all of it shows (the user: "our outline should make that clear. The bottle should be pretty
- * small"). On the user's own scans a label's words stood about a third of the picture's width where its fields
- * came out right, and over half of it where none did. `page`: nearly the whole picture, for a list or a report,
+ * Where to hold what is scanned in the camera's picture: one outline for everything. `small`, a square, to fill
+ * with a bottle's label or a device's screen, not the whole thing: bottles are tall, wide and short, and a label
+ * in it is as large on each (the user, 2026-12-28), still far enough back for the phone's camera to focus. `page`: nearly the whole picture, for a list or a report,
  * which a photo reads; the corners glide out to it, the only thing that moves them. It teaches a distance and
  * cuts nothing: what stands outside it is read all the same. White corners, the outside dimmed. It takes the
  * room a column leaves it (the picture above the band at its foot), so the band never covers its corners.
@@ -41,58 +48,72 @@ const DOTTED = [
 
 export function ScanOutline({
   size = "small",
-  ahead = false,
+  ahead = 0,
   children,
 }: {
   size?: OutlineSize;
   /**
-   * The example of a list shows: dotted corners stand where the outline will go once a list is seen, a sheet
-   * just inside them, drawn here since only the outline knows its sizes. The real corners never move for it.
+   * The example of a list shows (`useExampleNow`: a number, another each time, 0 for none): dotted corners stand
+   * where the outline will go once a list is seen, a sheet that fills them, drawn here since only the outline
+   * knows its sizes. For as long, the clear part of the picture is the page's: over white paper the small one stood
+   * on the sheet as a bright square, like a flash. The real outline comes back as the sheet goes, and never moves.
    */
-  ahead?: boolean;
+  ahead?: number;
   children?: ReactNode;
 }) {
+  const lasts = { "--for": `${DRAWN.list.shows}s` } as CSSProperties;
   return (
     <div
       aria-hidden="true"
-      className="pointer-events-none relative min-h-0 w-full grow overflow-hidden [container-type:size]"
+      className="pointer-events-none relative min-h-0 w-full grow overflow-hidden pt-[env(safe-area-inset-top)] [container-type:size]"
     >
       <div
         data-scan-outline={size}
         // The list's own drawing in the turn is the one above (it keeps its turn: only unseen).
-        className={`[&_[data-scan-example=list]]:invisible @container-[size] absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 shadow-[0_0_0_100vmax_rgb(0_0_0/0.33)] motion-safe:transition-all motion-safe:duration-300 ${SIZES[size]}`}
+        className={`[&_[data-scan-turn]:has([data-scan-example=list])]:invisible @container-[size] absolute left-1/2 -translate-x-1/2 -translate-y-1/2 ${MIDDLE} motion-safe:transition-all motion-safe:duration-300 ${SIZES[size]}`}
       >
-        {CORNERS.map((corner) => (
-          <span
-            key={corner}
-            className={`absolute size-8 border-white drop-shadow-[0_0_2px_rgb(0_0_0/0.6)] ${corner}`}
-          />
-        ))}
+        <span
+          key={ahead}
+          data-scan-away={ahead ? "" : undefined}
+          className={`absolute inset-0 rounded-[inherit] ${DIMMED}`}
+          style={lasts}
+        >
+          {CORNERS.map((corner) => (
+            <span
+              key={corner}
+              className={`absolute size-8 border-white drop-shadow-[0_0_2px_rgb(0_0_0/0.6)] ${corner}`}
+            />
+          ))}
+        </span>
         {/* What is drawn inside it (the example drawings), in the outline's own size. */}
         {children}
       </div>
-      {/* Over the dimmed outside, so its rows show there at their own strength. */}
-      <div
-        data-scan-ahead={ahead ? "" : undefined}
-        className={`absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 text-white transition-opacity duration-500 ${SIZES.page} ${ahead ? "opacity-100" : "opacity-0"}`}
-      >
-        {DOTTED.map((corner) => (
-          <span
-            key={corner}
-            className={`absolute size-7 border-dashed border-white opacity-80 drop-shadow-[0_0_2px_rgb(0_0_0/0.6)] ${corner}`}
-          />
-        ))}
-        {/* The sheet: a page with its rows, every line the same (no word, no value). */}
-        <div className="absolute inset-3 flex flex-col justify-evenly rounded-sm border-2 border-current/70 px-[9%] py-[8%]">
-          {[70, 100, 100, 100, 100, 100, 60].map((width, at) => (
+      {ahead > 0 && (
+        <div
+          key={ahead}
+          data-scan-ahead=""
+          className={`absolute left-1/2 -translate-x-1/2 -translate-y-1/2 ${MIDDLE} text-white ${DIMMED} ${SIZES.page}`}
+          style={lasts}
+        >
+          {DOTTED.map((corner) => (
             <span
-              key={at}
-              className="h-0 border-t-[1.6px] border-current/70"
-              style={{ width: `${width}%` }}
+              key={corner}
+              className={`absolute size-7 border-dashed border-white opacity-80 drop-shadow-[0_0_2px_rgb(0_0_0/0.6)] ${corner}`}
             />
           ))}
+          {/* The sheet: its rows, every line the same (no word, no value), on a ground that shows them on white paper. */}
+          <div className="absolute inset-0 flex flex-col justify-evenly rounded-[inherit] bg-black/25 px-[13%] py-[11%]">
+            {[70, 100, 100, 100, 100, 100, 60].map((width, at) => (
+              <span
+                key={at}
+                className="h-0 border-t-2 border-current/90 shadow-[0_0_2px_rgb(0_0_0/0.6)]"
+                style={{ width: `${width}%` }}
+              />
+            ))}
+          </div>
+          <PhotoCaught />
         </div>
-      </div>
+      )}
     </div>
   );
 }

@@ -1,7 +1,14 @@
 import type { MedicationRow, RecipientRow } from "./medications.sync";
 
-import { doseSlotId, medicationChangeId, PASS_REWRITE_METADATA, toChangeTime } from "@caretook/data/schema";
+import {
+  doseSlotId,
+  FILL_UNDO_METADATA,
+  medicationChangeId,
+  PASS_REWRITE_METADATA,
+  toChangeTime,
+} from "@caretook/data/schema";
 import { describe, expect, test } from "vitest";
+import { queuedWrites } from "../../../test/database";
 import { openDevice } from "../../../test/device";
 import { medicationPass, newId } from "../../../test/fixtures";
 import {
@@ -30,6 +37,7 @@ import {
   removeDoses,
   removeMedication,
   removeMedicationEntry,
+  restoreMedication,
   toMedicationEntries,
   toMedications,
   updateDose,
@@ -94,6 +102,51 @@ const today = () =>
     month: "2-digit",
     day: "2-digit",
   }).format(new Date());
+
+describe("ingredients", () => {
+  const stored = async (db: Db, id: string) =>
+    JSON.parse((await row(db, id)).ingredients ?? "null") as Record<string, unknown> | null;
+  const LINES = [
+    { name: "acetaminophen", strength: "325 mg" },
+    { name: "guaifenesin", strength: "200 mg" },
+  ];
+
+  test("a strength text sets a plain medication's one line, marked for the server; named lines it leaves alone", async () => {
+    const { db } = await device();
+    const id = LISINOPRIL.id;
+    expect((await updateMedication(db, id, { strength: "40 mg" })).ok).toBe(true);
+    expect(await stored(db, id)).toEqual({ lines: [{ strength: "40 mg" }], plain: true });
+    expect(toMedications([await row(db, id)])[0]).toMatchObject({
+      strength: "40 mg",
+      ingredients: { lines: [{ strength: "40 mg" }] },
+    });
+
+    await db.powersync.execute("DELETE FROM ps_crud");
+    // The same again changes nothing, so nothing goes up.
+    expect((await updateMedication(db, id, { strength: "40 mg" })).ok).toBe(true);
+    expect(await queued(db)).toEqual([]);
+
+    expect((await updateMedication(db, id, { ingredients: { lines: LINES } })).ok).toBe(true);
+    const [edit] = await queued(db);
+    expect(Object.keys(edit?.data ?? {}).sort()).toEqual(["ingredients", "updated_at"]);
+    expect(await stored(db, id)).toEqual({ lines: LINES });
+    expect((await updateMedication(db, id, { strength: "10 mg" })).ok).toBe(true);
+    expect(await stored(db, id)).toEqual({ lines: LINES });
+    // Taking the named lines off is meant: no mark.
+    expect((await updateMedication(db, id, { ingredients: null })).ok).toBe(true);
+    expect(await stored(db, id)).toBeNull();
+  });
+
+  test("a delete's Undo brings them back", async () => {
+    const { db } = await device();
+    await updateMedication(db, LISINOPRIL.id, { ingredients: { per: "1 tablet", lines: LINES } });
+    const removed = await removeMedication(db, LISINOPRIL.id);
+    expect((await row(db, LISINOPRIL.id)).ingredients).toBeNull();
+    if (!removed.ok || !removed.kept) throw new Error("not removed");
+    expect((await restoreMedication(db, removed.kept)).ok).toBe(true);
+    expect(await stored(db, LISINOPRIL.id)).toEqual({ per: "1 tablet", lines: LINES });
+  });
+});
 
 describe("reading", () => {
   test("the list: current first, then the rest, each by name, with parsed schedules; search by reason among current ones", async () => {
@@ -169,7 +222,7 @@ describe("a writer's medication", () => {
     ]);
   });
 
-  test("a refill edit writes no entry; a dose change, a discontinue (with a reason, dated today in the recipient's zone) and a restart write one each", async () => {
+  test("a quantity and a first count of refills write no entry; a dose change, a discontinue (with a reason, dated today in the recipient's zone) and a restart write one each", async () => {
     const { db } = await device();
     const id = LISINOPRIL.id;
     expect((await updateMedication(db, id, { refillsLeft: 2, quantity: "30 tablets" })).ok).toBe(true);
@@ -209,6 +262,113 @@ describe("a writer's medication", () => {
       "stopped",
       "resumed",
     ]);
+  });
+
+  test("an Undo's write of a fill writes no refill line, whatever its values say, and goes up flagged", async () => {
+    const { db } = await device();
+    const id = LISINOPRIL.id;
+    const kinds = async () => (await changes(db, id)).map((e) => e.change);
+    expect((await updateMedication(db, id, { lastFilledOn: "2026-11-20", refillsLeft: 0 })).ok).toBe(true);
+    // An older bottle's day, and more refills than before: no refill, so no line.
+    const base = await kinds();
+    expect((await updateMedication(db, id, { lastFilledOn: "2026-10-20", refillsLeft: 5 })).ok).toBe(true);
+    expect(await kinds()).toEqual(base);
+    // Its Undo sets a later day and fewer refills: a refill by its values, but nothing happened.
+    const undone = await updateMedication(
+      db,
+      id,
+      { lastFilledOn: "2026-11-20", refillsLeft: 0, directions: "Once a day, in the evening." },
+      {},
+      true,
+    );
+    expect(undone.ok).toBe(true);
+    expect(await row(db, id)).toMatchObject({ last_filled_on: "2026-11-20", refills_left: 0 });
+    // The directions it also put back are a change like any other, with no fill in it.
+    const after = await changes(db, id);
+    expect(after.map((e) => e.change)).toEqual([...base, "changed"]);
+    expect(after.at(-1)?.details.after).toEqual({ directions: "Once a day, in the evening." });
+    // The fill's own write says it is an Undo's, for the server; the rest goes as any edit.
+    const sent = (await queuedWrites(db)).filter((op) => op.type === "medication" && op.id === id);
+    const flagged = sent.filter((op) => op.metadata === FILL_UNDO_METADATA);
+    expect(flagged).toHaveLength(1);
+    expect(flagged[0]?.data).toMatchObject({ last_filled_on: "2026-11-20", refills_left: 0 });
+    expect(flagged[0]?.data).not.toHaveProperty("directions");
+    expect(sent.at(-2)?.data).toMatchObject({ directions: "Once a day, in the evening." });
+    expect(sent.at(-2)?.metadata ?? null).toBeNull();
+  });
+
+  test("a refill writes its line, and a save that puts the fill back exactly takes the line with it; any other keeps it", async () => {
+    const { db } = await device();
+    const id = LISINOPRIL.id;
+    const FILL = {
+      lastFilledOn: "2026-11-20",
+      quantity: "30 tablets",
+      refillsLeft: 3,
+      rxNumber: "RX 1234567",
+    };
+    const NEXT = { ...FILL, lastFilledOn: "2026-12-20", refillsLeft: 2 };
+    const kinds = async () => (await changes(db, id)).map((e) => e.change);
+    const save = async (patch: Parameters<typeof updateMedication>[2]) =>
+      expect((await updateMedication(db, id, patch)).ok).toBe(true);
+    await save(FILL);
+    const base = await kinds();
+    expect(base.at(-1)).toBe("refilled");
+
+    // A refill and its Undo: no line left of it, and none for the Undo.
+    await save(NEXT);
+    expect((await changes(db, id)).at(-1)?.details).toMatchObject({
+      change: "refilled",
+      before: FILL,
+      after: NEXT,
+    });
+    await save(FILL);
+    expect(await kinds()).toEqual(base);
+    expect(await row(db, id)).toMatchObject({ last_filled_on: "2026-11-20", refills_left: 3 });
+
+    // Someone changed the quantity since: the fill isn't as the refill left it, so its line stays.
+    await save(NEXT);
+    await save({ quantity: "90 tablets" });
+    await save(FILL);
+    expect(await kinds()).toEqual([...base, "refilled"]);
+
+    // A day corrected backwards is no Undo.
+    await save(NEXT);
+    await save({ lastFilledOn: "2026-12-19" });
+    expect(await kinds()).toEqual([...base, "refilled", "refilled"]);
+
+    // Saved with new directions, the line holds both: the Undo keeps it and adds its own, with no fill.
+    await save(FILL);
+    const before = await kinds();
+    await save({ ...NEXT, directions: "Twice a day." });
+    await save({ ...FILL, directions: "Once a day." });
+    const after = await changes(db, id);
+    expect(after.map((e) => e.change)).toEqual([...before, "changed", "changed"]);
+    expect(after.at(-1)?.details.after).toEqual({ directions: "Once a day." });
+
+    // No day read, a new Rx number: taken back, no line (it would else read as one more refill).
+    const rx = await kinds();
+    await save({ rxNumber: "RX 7654321" });
+    expect(await kinds()).toEqual([...rx, "refilled"]);
+    await save({ rxNumber: FILL.rxNumber });
+    expect(await kinds()).toEqual(rx);
+  });
+
+  test("the Undo of an edit that took a refill back gives the refill its line again", async () => {
+    const { db } = await device();
+    const id = LISINOPRIL.id;
+    const fill = { lastFilledOn: "2026-11-20", refillsLeft: 3 };
+    const next = { lastFilledOn: "2026-12-20", refillsLeft: 2 };
+    const kinds = async () => (await changes(db, id)).map((e) => e.change);
+    expect((await updateMedication(db, id, fill)).ok).toBe(true);
+    const base = await kinds();
+    expect((await updateMedication(db, id, next)).ok).toBe(true);
+    // The edit puts the fill back, so the refill's line goes; then that edit is undone.
+    const edit = await updateMedication(db, id, fill);
+    expect(edit).toMatchObject({ ok: true, tookRefillBack: true });
+    expect(await kinds()).toEqual(base);
+    expect((await updateMedication(db, id, next, {}, !(edit.ok && edit.tookRefillBack))).ok).toBe(true);
+    expect(await kinds()).toEqual([...base, "refilled"]);
+    expect((await changes(db, id)).at(-1)?.details.after).toMatchObject(next);
   });
 
   test("deleting is soft: it leaves the list and keeps its change entries", async () => {
@@ -304,6 +464,21 @@ describe("new med times added with a medication", () => {
 });
 
 describe("deleting a pass", () => {
+  test("a save whose form still names the deleted pass keeps both amounts at its time, as one dose", async () => {
+    const { db } = await device();
+    expect((await updateMedication(db, LISINOPRIL.id, { dose: "1 tablet" })).ok).toBe(true);
+    expect((await removePass(db, MORNING.id)).ok).toBe(true);
+    const stale = {
+      type: "scheduled" as const,
+      slots: [{ passId: MORNING.id }, { time: "08:00", amount: "2 tablets" }],
+    };
+    expect((await updateMedication(db, LISINOPRIL.id, { schedule: stale })).ok).toBe(true);
+    expect(JSON.parse((await row(db, LISINOPRIL.id)).schedule ?? "null")).toEqual({
+      type: "scheduled",
+      slots: [{ time: "08:00", amount: "1 tablet + 2 tablets" }],
+    });
+  });
+
   test("queues the pass delete and flagged schedule rewrites (B-1006); the local medications drop the pass", async () => {
     const { db } = await device();
     expect((await removePass(db, MORNING.id)).ok).toBe(true);

@@ -392,28 +392,38 @@ export const revokeForGroup = async (tx: Tx, groupId: string) => {
   return ended ?? { count: revoked.length };
 };
 
+/** Every live grant of the account ends, in every group and client, with their tokens and consent; how many. */
+export const revokeAssistantsForUser = async (tx: Tx, userId: string) => {
+  const revoked = await connectorGrantModel.revokeForUser(userId, SYSTEM_USER.id, tx);
+  if (isError(revoked)) return revoked;
+  const ended = await endGrants(revoked, tx);
+  return ended ?? { count: revoked.length };
+};
+
+/** The account's tokens for every registered app end: the app asks them to sign in again. */
+export const endAppSignIns = async (tx: Tx, userId: string) => {
+  const apps = await registeredAppService.clientIds(tx);
+  if (isError(apps)) return apps;
+  for (const clientId of apps) {
+    const failed = await connectorGrantModel.revokeTokens(userId, clientId, tx);
+    if (failed) return failed;
+  }
+  return null;
+};
+
 /**
  * The account's sessions ended everywhere (a password reset, "sign out
- * everywhere", staff's sign-out-all or disable): every live grant of the
- * account ends, in every group and client, with their tokens and consent,
- * and so do the account's tokens for every registered app (the app asks
- * them to sign in again). Runs as the system, inside `tx` when given
+ * everywhere", staff's sign-out-all or disable): its assistants go
+ * (`revokeAssistantsForUser`), and its sign-ins to registered apps
+ * (`endAppSignIns`). Runs as the system, inside `tx` when given
  * (staff's transactions), else its own. Returns how many grants ended.
  */
 export const revokeAllForUser = (userId: string, tx?: Tx) =>
   withTransaction(
     async (inner) => {
-      const revoked = await connectorGrantModel.revokeForUser(userId, SYSTEM_USER.id, inner);
-      if (isError(revoked)) return revoked;
-      const ended = await endGrants(revoked, inner);
-      if (ended) return ended;
-      const apps = await registeredAppService.clientIds(inner);
-      if (isError(apps)) return apps;
-      for (const clientId of apps) {
-        const appTokens = await connectorGrantModel.revokeTokens(userId, clientId, inner);
-        if (appTokens) return appTokens;
-      }
-      return { count: revoked.length };
+      const assistants = await revokeAssistantsForUser(inner, userId);
+      if (isError(assistants)) return assistants;
+      return (await endAppSignIns(inner, userId)) ?? assistants;
     },
     tx ? { tx } : {},
   );

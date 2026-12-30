@@ -1,6 +1,7 @@
 import type { AsNeededRound, DoseStatus, DoseSlot, DuePass } from "@caretook/data/schema";
 
 import { createContext, useCallback, useContext, useRef, useState } from "react";
+import { dayInZone, doseSlotDay } from "@caretook/data/domain";
 import { dismissToast, toast } from "~/components/ui";
 import { activeWords } from "~/lib/i18n/useWords";
 import { messageText } from "~/lib/i18n/errorText";
@@ -10,8 +11,10 @@ import {
   endUndo,
   isOffered,
   offerUndo,
+  otherDayUndoLabel,
   removeOffered,
   subscribeUndo,
+  tapRefusedText,
   UNDO_MS,
   UNDO_TOAST_PLACE,
 } from "~/lib/medications/passUndo";
@@ -28,7 +31,7 @@ import {
   nothingAtThatTime,
   passLoggedLabel,
   passTitle,
-  slotDose,
+  slotTap,
 } from "@caretook/data/schema";
 
 // The Schedule tab's Undo (B-697): every dose logged there (one-tap Given,
@@ -118,7 +121,11 @@ const REPEATED = { ok: false, error: null } as const;
  *   caller asks first (`round.warnings`).
  * - `logSlot(slot, status, { note, passLogId })`: one medication of a pass
  *   (or a time of its own), now (`slotDose`); in a pass it joins the pass's
- *   round, so the round stays one log.
+ *   round, so the round stays one log. When the moment is for another day's
+ *   slot (`slotTap`: tonight's 20:00 card at 00:45 is for last night's), it
+ *   logs that one in its own round and the Undo names it, wherever it's
+ *   tapped, as the card stays open; that one answered already, or none, it
+ *   writes nothing and says why, so a second tap is never a second dose.
  * Each control has its own, so `busy` and `error` are its own. One press, one
  * log: a press while another is out is dropped, and so is one repeated after
  * the write is through but before the screen shows it (the same slots as the
@@ -177,7 +184,17 @@ export function usePassLog(groupId: string) {
         }
         const result = await logDoses(db, groupId, writes);
         if (!result.ok) return result;
-        const label = passLoggedLabel(named, activeWords());
+        // Another day's round than the card's (last night's, after midnight) says so: the card stays open.
+        const today = dayInZone(now, input.timeZone);
+        const first = writes[0]!;
+        const day =
+          isAsNeededRound(pass) || !first.scheduledFor || first.slotAt
+            ? today
+            : doseSlotDay({ occurredAt: now, time: first.scheduledFor, timeZone: input.timeZone });
+        const label =
+          pass.passId && !isAsNeededRound(pass) && day < today && pass.slots[0]?.day === today
+            ? otherDayUndoLabel(passTitle(named), "given", { day, time: first.scheduledFor! }, today)
+            : passLoggedLabel(named, activeWords());
         if (asToast) offerUndoToast(groupId, label, result.ids);
         else offerUndo({ groupId, label, doseIds: result.ids, place });
         return result;
@@ -194,14 +211,21 @@ export function usePassLog(groupId: string) {
     ) =>
       run([slot], async () => {
         const db = getSync();
-        if (written.current === pressedKey([slot])) {
-          const now = new Date();
-          const input = toDueDosesInput(await loadDueDoses(db, groupId, now), now);
-          if (!stillWanted([slot], input)) return REPEATED;
-        }
-        const result = await logDose(db, groupId, slotDose(slot, status, { note, passLogId }));
-        if (result.ok && asToast)
-          offerUndoToast(groupId, doseUndoLabel(slot.medication.name, status, activeWords()), [result.id]);
+        const now = new Date();
+        const input = toDueDosesInput(await loadDueDoses(db, groupId, now), now);
+        if (written.current === pressedKey([slot]) && !stillWanted([slot], input)) return REPEATED;
+        const { name } = slot.medication;
+        const today = dayInZone(now, input.timeZone);
+        const tap = slotTap(input, input.passes, slot, status, { note, passLogId });
+        if (tap.type !== "log") return { ok: false, error: tapRefusedText(tap, slot, today) };
+        const result = await logDose(db, groupId, { ...tap.dose, occurredAt: now.toISOString() });
+        if (!result.ok) return result;
+        const label = tap.other
+          ? otherDayUndoLabel(name, status, tap.other, today)
+          : doseUndoLabel(name, status, activeWords());
+        if (asToast) offerUndoToast(groupId, label, [result.id]);
+        // The card doesn't change, so the line says it was logged.
+        else if (tap.other) offerUndo({ groupId, label, doseIds: [result.id], place: null });
         return result;
       }),
     [groupId, run, asToast],

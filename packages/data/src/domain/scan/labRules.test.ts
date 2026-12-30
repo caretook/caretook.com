@@ -4,7 +4,7 @@ import type { ScanLine } from "./scanText";
 import { describe, expect, it } from "vitest";
 import { contactsTarget, weighContacts } from "./contactsTarget";
 import { CORPUS } from "./corpus.fixture";
-import { drugNames, matchDrug, nearDrug, nearestDrugs } from "./drugMatch";
+import { drugNames, matchDrug, nearDrug, genericOfDrug, nearestDrugs } from "./drugMatch";
 import { FRESH } from "./fresh.fixture";
 import { LAB_PAGES } from "./labPages.fixture";
 import { labDay, readLabReport as readAsIs } from "./labRules";
@@ -37,6 +37,7 @@ const asRead = (lines: readonly ScanLine[]) =>
       lowIs: __,
       highIs: ___,
       dayAsked: ____,
+      dayApart: ______,
       dayOffer: _____,
       ...values
     } = reading.values;
@@ -679,7 +680,7 @@ describe("a table with a date a column", () => {
     expect(read("Item\t2026-12-01\tUnits", "Glucose\t142\tmg/dL")).toEqual([]);
   });
 
-  it("reads a column's date month first, and gives no day, for a look, beside a column that can't be U.S. or under a Spanish header", () => {
+  it("reads a column's date month first, and gives no day, in doubt by it alone, beside a column that can't be U.S. or under a Spanish header", () => {
     expect(read("Test\t03/04/2026\t01/15/2026\tUnits", "Glucose\t101\t96\tmg/dL")).toEqual([
       ["Glucose", "101", "2026-03-04", null],
       ["Glucose", "96", "2026-01-15", null],
@@ -689,12 +690,12 @@ describe("a table with a date a column", () => {
       ["Prueba", "Glucosa", "Unidades", "01/15/2026"],
     ])
       expect(read(`${test}\t03/04/2026\t${second}\t${units}`, `${name}\t101\t96\tmg/dL`)).toEqual([
-        [name, "101", undefined, "unsure"],
+        [name, "101", undefined, null],
         [name, "96", "2026-01-15", null],
       ]);
     expect(read("Test\t31/12/2026\t13/13/2026\tUnits", "Glucose\t101\t96\tmg/dL")).toEqual([
       ["Glucose", "101", "2026-12-31", null],
-      ["Glucose", "96", undefined, "unsure"],
+      ["Glucose", "96", undefined, null],
     ]);
   });
 
@@ -844,6 +845,7 @@ describe("what a page is", () => {
   const list = medicationListTarget({
     matchName: (text) => matchDrug(text, names),
     nearestNames: (text) => nearestDrugs(text, names),
+    genericOf: (name) => genericOfDrug(name, names),
     nearName: (text) => nearDrug(text, names),
     passes: [],
     now: () => new Date("2026-12-23T18:00:00Z"),
@@ -882,10 +884,45 @@ describe("what a page is", () => {
     "lab page %s is a lab report before all else",
     (_, one) => {
       const text = { lines: level(one.lines), barcodes: [] };
-      expect(weighList(list.readRows(text))).toBe(0);
+      expect(weighList(list.readRows(text), (name) => genericOfDrug(name, names))).toBe(0);
       expect(weighLabs(rowsOf(one.lines))).toBeGreaterThan(weighContacts(contacts.readRows(text)));
     },
   );
+});
+
+describe("a date column headed with a result's word too (B-3537)", () => {
+  const right = (...days: string[]) =>
+    days.map((day, i) => ["Sodium", ["139", "141"][i], "mmol/L", "135", "145", day, null]);
+  const read = (...lines: string[]) =>
+    asRead(typed(...lines)).map(({ values: v, doubt }) => [
+      v.name,
+      v.result,
+      v.unit,
+      v.low,
+      v.high,
+      v.day,
+      doubt,
+    ]);
+
+  it.each([
+    ["Test\tResult 12/01/2026\tResult 09/02/2026\tUnits\tRange", "139\t141\tmmol/L\t135-145", 2],
+    ["Test\tUnits\tRange\tResult 12/01/2026\tResult 09/02/2026", "mmol/L\t135-145\t139\t141", 2],
+    ["Test\t12/01/2026 Result\tUnits\tRange", "139\tmmol/L\t135-145", 1],
+    ["Test\tResult 12/01/2026\tUnits\tRange", "139\tmmol/L\t135-145", 1],
+  ])("reads %s", (head, cells, count) => {
+    const days = ["2026-12-01", "2026-09-02"].slice(0, count);
+    expect(read(head, `Sodium\t${cells}`)).toEqual(right(...days));
+    // With a second row as with one.
+    expect(read(head, `Sodium\t${cells}`, `Chloride\t${cells}`).slice(0, count)).toEqual(right(...days));
+  });
+
+  it("under a Spanish heading it asks which day it is", () => {
+    const [row] = readAsIs({
+      lines: typed("Prueba\tResultado 12/01/2026\tUnidades\tRango", "Sodio\t139\tmmol/L\t135-145"),
+      barcodes: [],
+    });
+    expect([row?.reading.values.result, row?.reading.values.dayAsked]).toEqual(["139", "12/01/2026\n0"]);
+  });
 });
 
 describe("a table with its dates down the side", () => {
@@ -918,18 +955,19 @@ describe("a table with its dates down the side", () => {
   });
 
   it("takes a row of units and a row of ranges under the header, and leaves a row for a look when its date under a Spanish word reads two ways", () => {
-    const rows = rowsOf(
-      typed(
+    const rows = readAsIs({
+      lines: typed(
         "Fecha\tGlucosa\tCreatinina",
         "\tmg/dL\tmg/dL",
         "Rango\t70 - 99\t0.6 - 1.2",
         "03/04/2026\t101\t1.0",
         "2026-02-05\t96\t0.9",
       ),
-    ).map(({ reading, doubt }) => [...Object.values(reading.values), doubt ?? null].join(" | "));
+      barcodes: [],
+    }).map(({ reading, doubt }) => [...Object.values(reading.values), doubt ?? null].join(" | "));
     expect(rows).toEqual([
-      "Glucosa | 101 | mg/dL | 70 | 99 | unsure",
-      "Creatinina | 1.0 | mg/dL | 0.6 | 1.2 | unsure",
+      "Glucosa | 101 | mg/dL | 70 | 99 | 03/04/2026\n0 | unsure",
+      "Creatinina | 1.0 | mg/dL | 0.6 | 1.2 | 03/04/2026\n0 | unsure",
       "Glucosa | 96 | mg/dL | 70 | 99 | 2026-02-05 | ",
       "Creatinina | 0.9 | mg/dL | 0.6 | 1.2 | 2026-02-05 | ",
     ]);
@@ -938,9 +976,14 @@ describe("a table with its dates down the side", () => {
   it("reads nothing where no unit or range shows a lab's table, and leaves a row for a look when its date's order can't be told", () => {
     expect(read("Date\tSodium\tPotassium", "2026-12-01\t140\t4.1")).toEqual([]);
     expect(read("Date\tSodium (mmol/L)\tPotassium (mmol/L)", "13/13/2026\t140\t4.1")).toEqual([
-      "Sodium | 140 | mmol/L |  | unsure",
-      "Potassium | 4.1 | mmol/L |  | unsure",
+      "Sodium | 140 | mmol/L |  | ",
+      "Potassium | 4.1 | mmol/L |  | ",
     ]);
+    const [sodium] = readAsIs({
+      lines: typed("Date\tSodium (mmol/L)\tPotassium (mmol/L)", "13/13/2026\t140\t4.1"),
+      barcodes: [],
+    });
+    expect([sodium?.doubt, sodium?.reading.unsure]).toEqual(["unsure", ["day"]]);
   });
 
   it("reads nothing off a diary by the time of day, a pressure log or a medicine's log", () => {
@@ -1362,6 +1405,71 @@ describe("a test's history under its name", () => {
   it("leaves a stacked test with its date under its value as it was", () => {
     expect(read("Sodium", "140 mmol/L", "Normal range: 135 - 145 mmol/L", "Collected: 2026-12-01")).toEqual([
       "Sodium | 140 | mmol/L | 135-145 |  | 2026-12-01 | ",
+    ]);
+  });
+});
+
+describe("a name against the listed tests", () => {
+  const HEADER = [at(40, 1, "Test"), at(400, 1, "Result"), at(520, 1, "Units"), at(640, 1, "Range")];
+  /** The first row under a lab's header, its name in these cells, and whether that name is in doubt. */
+  const named = (...cells: [number, string][]) => {
+    const [row] = readAsIs({
+      lines: level([
+        ...HEADER,
+        ...cells.map(([left, text]) => at(left, 3, text)),
+        ...[at(400, 3, "4.1"), at(520, 3, "mg/dL"), at(640, 3, "3.5 - 5.1")],
+      ]),
+      barcodes: [],
+    });
+    return [row?.reading.values.name, !!row?.reading.unsure.includes("name")];
+  };
+
+  it("takes a listed name in two cells whole, and one of its parts for no second test", () => {
+    expect(named([40, "Alkaline"], [150, "Phosphatase"])).toEqual(["Alkaline Phosphatase", false]);
+    expect(named([40, "Hemo"], [150, "globin"])).toEqual(["Hemoglobin", false]);
+  });
+
+  it("asks about two tests side by side, a ratio's two with no slash printed among them", () => {
+    expect(named([40, "Sodium Glucose"])).toEqual(["Sodium Glucose", true]);
+    expect(named([40, "BUN"], [150, "Creatinine"])).toEqual(["BUN Creatinine", true]);
+    expect(named([40, "PT"], [150, "INR"])).toEqual(["PT INR", true]);
+  });
+
+  it("asks about a name that is a listed one misread", () => {
+    for (const name of ["Hemo globin A1c", "Hemoglobln A1c", "LDL Cholesteral"])
+      expect(named([40, name])).toEqual([name, true]);
+    expect(named([40, "Hemoglobin A1c"])).toEqual(["Hemoglobin A1c", false]);
+  });
+});
+
+describe("a report's own table of what a value means", () => {
+  const doubts = (...lines: string[]) =>
+    readLabReport({
+      lines: typed("Collected: 12/01/2026", "Test\tResult\tUnits\tRange", ...lines),
+      barcodes: [],
+    }).map((row) => [row.reading.values.name, row.doubt === "missed"]);
+  const LDL = "LDL Cholesterol\t180\tmg/dL\t<200";
+
+  it("is no result where its lines are level words alone, one by another", () => {
+    expect(doubts(LDL, "Desirable\t<200", "Borderline high\t200-239", "High\t>240")).toEqual([
+      ["LDL Cholesterol", false],
+      ["Desirable", true],
+      ["Borderline high", true],
+      ["High", true],
+    ]);
+  });
+
+  it("leaves an allergy's or a rare test's bare bounds results, and a level word with none beside it", () => {
+    expect(
+      doubts("Cat Dander\t<0.10\tkU/L", "Timothy Grass\t>100\tkU/L", "High Risk HPV\t<1\tIU/mL"),
+    ).toEqual([
+      ["Cat Dander", false],
+      ["Timothy Grass", false],
+      ["High Risk HPV", false],
+    ]);
+    expect(doubts(LDL, "Target\t<5\tng/mL")).toEqual([
+      ["LDL Cholesterol", false],
+      ["Target", false],
     ]);
   });
 });

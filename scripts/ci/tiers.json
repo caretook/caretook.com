@@ -1,9 +1,9 @@
 {
   "tiers": ["static", "unit", "integration", "components", "full", "candidate", "release"],
   "jobs": {
-    "static": ["static", "build"],
+    "static": ["static", "lint", "build"],
     "unit": ["unit-1", "unit-2"],
-    "integration": ["integration"],
+    "integration": ["integration-1", "integration-2", "integration-3"],
     "components": [
       "components-1",
       "components-2",
@@ -24,8 +24,10 @@
     { "group": "browser-tooling", "pattern": "scripts/project/browser-run.test.mjs", "tier": "integration" },
     { "group": "integration", "pattern": "*.int.test.ts", "tier": "integration" },
     { "group": "components", "pattern": "*.browser.test.tsx", "tier": "components" },
+    { "group": "scan-sweep", "pattern": "*.sweep.test.ts", "tier": "unit" },
     { "group": "unit", "pattern": "*", "tier": "unit" }
   ],
+  "staticTier": "static",
   "narrowedTiers": ["unit", "integration", "components"],
   "browserCheck": "scripts/browser-checks/*.spec.mjs",
   "narrowedFile": ".ci-narrowed.json",

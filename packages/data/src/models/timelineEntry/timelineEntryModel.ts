@@ -388,6 +388,33 @@ export const medicationStarted = (medicationId: string, tx: Tx) => {
 };
 
 /**
+ * The details of a medication's newest live change entry that holds a fill
+ * (a refill, alone or saved with another change), or null. As the system; the
+ * caller has checked the actor may write the medication.
+ */
+export const lastMedicationRefill = async (medicationId: string, tx: Tx) => {
+  const t = timelineEntrySchema;
+  const rows = await dbMayFail(
+    () =>
+      tx
+        .select({ details: t.details })
+        .from(t)
+        .where(
+          and(
+            sql`${t.kind} = 'medicationChange'`,
+            sql`${t.details}->>'medicationId' = ${medicationId}`,
+            sql`${t.details}->'after' ? 'lastFilledOn'`,
+            isNull(t.deletedAt),
+          ),
+        )
+        .orderBy(desc(t.occurredAt), desc(t.id))
+        .limit(1),
+    "timelineEntryModel:list",
+  );
+  return isError(rows) ? rows : (rows[0]?.details ?? null);
+};
+
+/**
  * Bring a soft-deleted entry back as the actor's own, with `content`: a dose
  * another member deleted whose shared id this member then uploaded. Checked
  * against the table's **create** permission, since it adds the actor's entry

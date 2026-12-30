@@ -1,7 +1,6 @@
 import { describe, expect, test, afterEach } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { heldLook } from "@caretook/ui/test";
-import { timelineWelcome } from "~/lib/app-shell/gettingStarted";
 import { unsavedSentence } from "~/lib/app-shell/unsavedChanges";
 import { applyLanguage } from "~/lib/i18n/language";
 import { renderWithDevice } from "../../../../test/device";
@@ -74,7 +73,6 @@ describe("frame spanish", () => {
     await applyLanguage("es");
     expect(signOutWarning(1).title).toBe("1 cambio no llegó al servidor");
     expect(signOutWarning(2).message).toBe("¿Cerrar sesión y perderlos?");
-    expect(timelineWelcome({ role: "easy_viewer", setsUp: false })).toContain("marcar las tareas");
     expect(
       unsavedSentence({
         table: "tag",

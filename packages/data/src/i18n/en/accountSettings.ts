@@ -58,6 +58,9 @@ export const accountSettings = defineNamespace("accountSettings", {
     required: "Enter your new email address.",
   },
   password: {
+    // With a passkey on the account; the second sentence with two-factor on too.
+    withPasskey: "You have a passkey, so your password alone doesn't sign you in.",
+    withCode: "It works with your two-factor code.",
     title: "Password",
     current: "Current password",
     new: "New password",
@@ -98,12 +101,27 @@ export const accountSettings = defineNamespace("accountSettings", {
     adding: "Adding…",
     remove: "Remove",
     removeLabel: "Remove {{name}}, added {{date}}",
+    // {{date}}'s time, for two that would read the same.
+    dateTime: "{{date}}, {{time}}",
     removeTitle: "Remove this passkey?",
-    removeMessage:
-      "It won't sign in to your account any more. On that device, sign in with your password or an emailed link instead.",
+    // Then removeMessage: which one it is.
+    removeWhich: "{{name}}, added {{date}}.",
+    removeMessage: "It won't sign in to your account any more.",
+    // After it, when it's the last one and two-factor is off.
+    removeLast: "This is your only passkey. Without it, your password, if you have one, signs you in again.",
+    // The same, for Caretook staff whom nothing but a passkey signs in; and what the Passkeys and Password cards say then.
+    removeLastOnly:
+      "This is your only passkey. Without it, your password or an emailed link or code signs you in again.",
+    onlyPasskey: "Only a passkey signs you in.",
+    // One line on what signs the account in: with a passkey, and with one and two-factor on. With none yet: auth.ts's passkeyOffer.stopsPassword.
+    signsIn: "Your passkey or an emailed link or code signs you in. Your password alone doesn't.",
+    signsInWithCode:
+      "Your passkey signs you in. So does your password, or an emailed link or code, with your two-factor code.",
     removing: "Removing…",
     removed: "Passkey removed.",
-    addedNotice: "Passkey added. Next time, sign in with it from the email box.",
+    // {{button}}: the sign-in page's own (auth.ts's signIn.passkey).
+    addedNotice: "Passkey added. Next time, choose “{{button}}” on the sign-in page.",
+    addedNoticeDemo: "Passkey added. Next time, sign in with your email, then use it when we ask.",
     cancelled: "No passkey was added.",
     already: "This device already has a passkey for your account.",
     unsupported: "This browser can't make passkeys.",
@@ -112,6 +130,17 @@ export const accountSettings = defineNamespace("accountSettings", {
     title: "Two-factor sign-in",
     off: "Turn it on to ask for a code from an authenticator app each time you sign in, so your password alone can't open your account.",
     on: "On. Signing in asks for the 6-digit code from your authenticator app.",
+    // The same two, and turning it off, on an account with a passkey.
+    offPasskey:
+      "Turn it on to ask for a code from an authenticator app when you sign in without your passkey. Your password then signs you in again, with the code.",
+    onPasskey: "On. Signing in without your passkey asks for the 6-digit code from your authenticator app.",
+    // Where nothing but a passkey signs in (Caretook staff).
+    offOnlyPasskey:
+      "Only a passkey signs you in, so no code is asked for. Turn it on, and signing in asks for a code if you ever have no passkey.",
+    onOnlyPasskey:
+      "On. Only a passkey signs you in, so no code is asked for. If you ever have no passkey, signing in asks for the code.",
+    turnOffPasskey:
+      "With a passkey and no two-factor code, your password alone stops signing you in. Your passkey or an emailed link or code still will.",
     turnOn: "Turn on",
     turnOff: "Turn off",
     newCodes: "New backup codes",

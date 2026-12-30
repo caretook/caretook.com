@@ -9,7 +9,7 @@ import type { ScanBarcode, ScanBox, ScanLine, ScanText } from "@caretook/data/do
 
 import { level } from "@caretook/data/domain";
 
-import { errorKind } from "../scan/barcode";
+import { errorKind } from "../scan/errorKind";
 import { isNativeApp } from "./platform";
 
 /** Why a capture didn't start, or ended by itself. */
@@ -23,8 +23,12 @@ export type CaptureFailure =
   | "stopped"
   | "failed";
 
-/** A photo's or a PDF's text. `pages`: how many a PDF has, `pagesRead` how many were read. */
-export type StillText = ScanText & { pages: number; pagesRead: number };
+/**
+ * A photo's or a PDF's text. `pages`: how many a PDF has, `pagesRead` how many were read. `unread`: how many of
+ * those are pictures of a page, which weren't read here. `drawn`: a PDF's pages were drawn and read as a photo
+ * is, some or all.
+ */
+export type StillText = ScanText & { pages: number; pagesRead: number; unread?: number; drawn?: boolean };
 
 /**
  * Which reader read, for a recording's header: the phone's system and model, the reading's level, and the camera's
@@ -39,6 +43,12 @@ export type CaptureReader = {
   /** The languages the reader was asked to read, as the phone names them ("en-US"). */
   languages?: string[];
 };
+
+/** Whether a scan wants the phone's light: on, off, or, chosen by nobody, on only where it is darker than `below`. */
+export type CaptureLight = boolean | { below: number };
+
+/** How bright the scan's camera found it (none: it can't say), what it was compared with, and whether that asks for the light. */
+export type LightWeighed = { seen?: number; darkBelow: number; on: boolean };
 
 /** A language the phone's reader can be asked for. */
 export type ReadLanguage = "en" | "es";
@@ -69,19 +79,28 @@ type TextCapturePlugin = {
   place(options: { window: ScanBox }): Promise<void>;
   stop(): Promise<void>;
   hold(): Promise<void>;
-  resume(): Promise<void>;
-  photo(): Promise<{ data: string; width: number; height: number } | Failed>;
+  resume(options: { light: boolean }): Promise<void>;
+  /** It also says how it took the still (its stages' times, its lens): for a try's own log, unread here. */
+  photo(options: { own: boolean }): Promise<{ data: string; width: number; height: number } | Failed>;
   readPicture(options: { data: string; fast: boolean; languages: ReadLanguage[] }): Promise<Seen | Failed>;
   readPdf(options: {
     data: string;
     fast: boolean;
     languages: ReadLanguage[];
-  }): Promise<(Seen & { pages: number; pagesRead: number }) | Failed>;
+    pictures: number[];
+  }): Promise<(Seen & { pages: number; pagesRead: number; drawn?: boolean }) | Failed>;
   openSettings(): Promise<void>;
   buzz(): Promise<void>;
+  light(options: { on: boolean }): Promise<{ on: boolean }>;
+  /** `darkBelow`: `light` only where it is darker than that. */
+  settle(options: { light: boolean; darkBelow?: number }): Promise<{ on: boolean }>;
+  /** How dark the last scan was found: in a try alone, nothing in any other build. */
+  lastLook(): Promise<Partial<LightLook>>;
   sortText(options: { fields: SortField[]; text: string }): Promise<Sorted>;
   addListener(event: "text", fn: (seen: Seen) => void): Promise<Handle>;
   addListener(event: "ended", fn: (end: { why: string }) => void): Promise<Handle>;
+  addListener(event: "light", fn: (light: { on: boolean }) => void): Promise<Handle>;
+  addListener(event: "weighed", fn: (weighed: LightWeighed) => void): Promise<Handle>;
 };
 
 /** Once, and in an object, never bare: the plugin is a proxy whose `then` never answers. */
@@ -90,6 +109,77 @@ const loadCapture = () =>
   (plugin ??= import("@capacitor/core").then(({ registerPlugin }) => ({
     TextCapture: registerPlugin<TextCapturePlugin>("TextCapture"),
   })));
+
+/** The phone's own light beside the running scan, on or off. Answers whether it is on. */
+export async function setLight(on: boolean): Promise<boolean> {
+  if (!isNativeApp()) return false;
+  try {
+    return (await (await loadCapture()).TextCapture.light({ on })).on;
+  } catch (error) {
+    // An app with no such call.
+    console.warn("The phone's light didn't answer", errorKind(error));
+    return false;
+  }
+}
+
+/**
+ * Settles the phone's light before a scan begins, and answers once it is, with whether it is on: a first word is
+ * waited for, 1.5 seconds at most, and `below` turns it on only where the phone finds it darker than that. One that is on
+ * stays on. It always answers: with no light to be had the scan begins without it. After the answer to one that
+ * was wanted the phone says again what is in view (`onText`). `null`: this app has no such call, and says nothing.
+ */
+export async function settleLight(light: CaptureLight): Promise<boolean | null> {
+  if (!isNativeApp()) return null;
+  try {
+    const { TextCapture } = await loadCapture();
+    const asked = typeof light === "boolean" ? { light } : { light: true, darkBelow: light.below };
+    return (await TextCapture.settle(asked)).on;
+  } catch (error) {
+    console.warn("The phone's light wasn't settled", errorKind(error));
+    return null;
+  }
+}
+
+/** How bright the last scan's camera found it (none: it couldn't say), and whether the light came on for it. */
+export type LightLook = { seen?: number; on: boolean };
+
+/** The last scan's, for the setting to say in a try; null in any other build, and before a scan. */
+export async function lastLightLook(): Promise<LightLook | null> {
+  if (!isNativeApp()) return null;
+  try {
+    const { on, seen } = await (await loadCapture()).TextCapture.lastLook();
+    return on === undefined ? null : { on, seen };
+  } catch (error) {
+    console.warn("The last scan's brightness wasn't told", errorKind(error));
+    return null;
+  }
+}
+
+type Adds = (capture: TextCapturePlugin, live: () => boolean) => Promise<Handle>;
+/** Listens until its end, which it gives back. */
+function watch(add: Adds): () => void {
+  let over = false;
+  let handle: Handle | undefined;
+  if (isNativeApp())
+    loadCapture()
+      .then(({ TextCapture }) => add(TextCapture, () => !over))
+      .then(
+        (added) => (over ? void added.remove() : void (handle = added)),
+        (error: unknown) => console.warn("The phone's light isn't heard", errorKind(error)),
+      );
+  return () => {
+    over = true;
+    void handle?.remove();
+  };
+}
+
+/** Told when the light goes on by itself (`settleLight`, or the same light back), or out. Gives back its end. */
+export const watchLight = (told: (on: boolean) => void) =>
+  watch((capture, live) => capture.addListener("light", ({ on }) => live() && told(on)));
+
+/** Told how dark a scan was found, as the light is settled. Only the label check's build says it. */
+export const watchWeighed = (told: (weighed: LightWeighed) => void) =>
+  watch((capture, live) => capture.addListener("weighed", (weighed) => live() && told(weighed)));
 
 const FAILURES: readonly string[] = [
   "cameraDenied",
@@ -193,40 +283,69 @@ export async function buzz(): Promise<void> {
 }
 
 /**
- * Hold the camera's picture still, reading nothing, or let it run again. An app from before it could does
- * neither: the page stops listening all the same.
+ * Hold the scan, hearing nothing more of what is seen, or go on: what is in view then is said at once. The
+ * iPhone's picture moves on meanwhile, so the page dims it, and its light goes out: `light` brings it back as the
+ * same scan goes on, if it was on. An app from before it could does neither: the page stops listening all the same.
  */
-export async function holdCapture(held: boolean): Promise<void> {
+export async function holdCapture(held: boolean, light = false): Promise<void> {
   if (!isNativeApp()) return;
   try {
     const { TextCapture } = await loadCapture();
-    await (held ? TextCapture.hold() : TextCapture.resume());
+    await (held ? TextCapture.hold() : TextCapture.resume({ light }));
   } catch (error) {
     console.warn("The camera's picture wasn't held", errorKind(error));
   }
 }
 
 /**
+ * How long a still may take. The phone's own stages end sooner, all of them together (TextCapture.swift, about 13
+ * seconds at the very worst), so this is the last guard: said earlier, the next tap would be refused.
+ */
+export const STILL_LIMIT_MS = 15_000;
+
+const jpegOf = (data: string) =>
+  new Blob([Uint8Array.from(atob(data), (char) => char.charCodeAt(0))], { type: "image/jpeg" });
+
+/** A still: the photo and how many pixels it holds. */
+export type Still = { picture: Blob; pixels: number };
+
+/**
  * One still from the running camera, as a JPEG, with how many pixels it holds (a page's small print needs a whole
  * photo's worth): what the page draws over the live view aims it. In memory only. Nothing on a phone, or in an
  * app, that can't take one (an iPhone before iOS 17, Android, an older app): the phone's own camera is the way.
+ * `own`: what is in view is or may be a device, held close as its guide asks, where the scanner's own still does not come:
+ * the phone takes it with a camera session of its own at once.
+ * It always answers. `null`: no still on this phone at all. `"again"`: this one failed or never came (one that
+ * comes later is dropped), and the next may come: the live view stays and says so (B-4037).
  */
-export async function takeStill(): Promise<{ picture: Blob; pixels: number } | null> {
+export async function takeStill(own = false): Promise<Still | "again" | null> {
   if (!isNativeApp()) return null;
+  let timer: ReturnType<typeof setTimeout> | undefined;
   try {
-    const taken = await (await loadCapture()).TextCapture.photo();
+    const taken = await Promise.race([
+      loadCapture().then(({ TextCapture }) => TextCapture.photo({ own })),
+      new Promise<Failed>((late) => (timer = setTimeout(() => late({ failed: "timeout" }), STILL_LIMIT_MS))),
+    ]);
     if ("failed" in taken) {
-      // A capture the camera refused is told apart from "no still here" (`none`), by its kind alone.
-      if (taken.failed !== "none") console.warn("The camera gave no still", failureOf(taken.failed));
-      return null;
+      // A capture the camera refused, or never answered, is told apart from "no still here" (`none`), by its kind.
+      if (taken.failed === "none") return null;
+      console.warn(
+        "The camera gave no still",
+        taken.failed === "timeout" ? "timeout" : failureOf(taken.failed),
+      );
+      return "again";
     }
-    if (!taken.data) return null;
-    const bytes = Uint8Array.from(atob(taken.data), (char) => char.charCodeAt(0));
-    return { picture: new Blob([bytes], { type: "image/jpeg" }), pixels: taken.width * taken.height };
+    if (!taken.data) return "again";
+    return {
+      picture: jpegOf(taken.data),
+      pixels: taken.width * taken.height,
+    };
   } catch (error) {
-    // No still is no fault to the person (the phone's own camera opens), but it is told apart from "none" here.
+    // A phone that has no such call (an older app) answers by throwing: no still here, as `none`.
     console.warn("The camera gave no still", errorKind(error));
     return null;
+  } finally {
+    clearTimeout(timer);
   }
 }
 
@@ -283,12 +402,24 @@ export async function readPicture(
   return { text: { ...read, lines: level(lines), pages: 1, pagesRead: 1 } };
 }
 
-/** A PDF's text, its first pages only, read on the phone; nothing is kept. */
-export async function readPdf(file: Blob, fast = false): Promise<ReadStill> {
+/**
+ * A PDF's text, its first pages only, read on the phone; nothing is kept. `pictures`: the pages (their indexes)
+ * known to be pictures, which are drawn and read whatever line is typed over them.
+ */
+export async function readPdf(
+  file: Blob,
+  fast = false,
+  pictures: readonly number[] = [],
+): Promise<ReadStill> {
   if (!isNativeApp()) return { failed: true };
   try {
     const { TextCapture } = await loadCapture();
-    const read = await TextCapture.readPdf({ data: await base64Of(file), fast, languages: asked() });
+    const read = await TextCapture.readPdf({
+      data: await base64Of(file),
+      fast,
+      languages: asked(),
+      pictures: [...pictures],
+    });
     return "failed" in read ? { failed: true } : { text: { ...read, lines: level(read.lines) } };
   } catch {
     return { failed: true };

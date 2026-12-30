@@ -72,7 +72,7 @@ export const taggedItems = defineTool({
         includeDeleted: true,
       });
       if (isError(meds)) return meds;
-      for (const m of meds.data) medicationNames.set(m.id, medicationTitle(m));
+      for (const m of meds.data) medicationNames.set(m.id, medicationTitle(m, { full: true }));
     }
     const todos = recordsOf("todo", live.records.todo);
     const openTodos = todoOrder(
@@ -87,7 +87,7 @@ export const taggedItems = defineTool({
         name(a).localeCompare(name(b), undefined, { sensitivity: "base" }) || a.id.localeCompare(b.id);
     const providers = recordsOf("provider", live.records.provider).sort(byName((p) => p.name));
     const medications = recordsOf("medication", live.records.medication).sort(
-      byName((m) => medicationTitle(m)),
+      byName((m) => medicationTitle(m, { full: true })),
     );
 
     const entryTitle = (e: (typeof entries)[number]) =>
@@ -127,7 +127,7 @@ export const taggedItems = defineTool({
       ...medications.map((m) => ({
         kind: "medication" as const,
         id: m.id,
-        title: medicationTitle(m),
+        title: medicationTitle(m, { full: true }),
         status: m.status,
         tags: tagsOf(byRecord, m.id),
         url: url(medicationPath(ctx.groupId, m.id)),

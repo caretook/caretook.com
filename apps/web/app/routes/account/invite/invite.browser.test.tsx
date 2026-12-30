@@ -171,7 +171,7 @@ test("a usable invite, signed out, links to the help page in a new tab; an expir
 });
 
 describe("an email invite, signed out", () => {
-  test("names the group, the inviter and the role, with the invite's address locked; refused on the form, keeping what was typed: the box unticked, passwords that differ, the server's no; then Create account makes the account through invite.signUp, signs in, and comes back to the invite; joining right after goes on through the passkey offer", async () => {
+  test("names the group, the inviter and the role, with the invite's address locked; refused on the form, keeping what was typed: the box unticked, passwords that differ, the server's no; then Create account makes the account through invite.signUp, signs in, and comes back to the invite; joining right after goes straight to the app, with no passkey offer", async () => {
     const calls = apiCalls();
     let refuse = true;
     let session: { user: { email: string; name: string }; session: object } | null = null;
@@ -258,11 +258,11 @@ describe("an email invite, signed out", () => {
     await expect.poll(() => form("accept")).not.toBeNull();
     expect(form("signUp")).toBeNull();
 
-    // B-3117: a sign-up here is a sign-in without a passkey, so joining goes on through the passkey offer
-    // (the signed-in tests below land on /app directly).
+    // Joining right after a sign-up here goes straight on, as it does for someone who signed in: the passkey
+    // offer waits for a later sign-in.
     await userEvent.click(page.getByLabelText(labelled(CONSENT_TEXT)));
     await userEvent.click(page.getByRole("button", { name: "Join the care group" }));
-    await expect.poll(device.location).toBe("/passkey-offer");
+    await expect.poll(device.location).toMatch(/^\/app(\/|$)/);
   });
 });
 

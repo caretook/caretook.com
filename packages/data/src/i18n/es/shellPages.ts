@@ -5,19 +5,6 @@ export default {
   ns: "shellPages",
   reviewed: false,
   text: {
-    welcome: {
-      owner:
-        "Puedes agregar y cambiar toda la información de cuidado de este grupo, y administrar sus miembros y su configuración.",
-      admin:
-        "Puedes agregar y cambiar la información de cuidado de este grupo, e invitar y administrar a sus miembros.",
-      caretaker:
-        "Puedes registrar en la cronología, y agregar y cambiar los medicamentos, los contactos, el Planificador y el perfil.",
-      viewer:
-        "Puedes ver la cronología, los medicamentos, los contactos y el Planificador de este grupo de cuidado, y marcar las tareas que tienes asignadas.",
-      easy_helper:
-        "Puedes registrar notas, eventos, síntomas, signos vitales y dosis, cambiar lo que registraste y marcar las tareas que tienes asignadas.",
-      easy_viewer: "Puedes ver lo que se registró y lo que viene, y marcar las tareas que tienes asignadas.",
-    },
     unsaved: {
       because: "{{what}}: {{reason}}",
       unknown: "Un cambio no se guardó",
@@ -42,6 +29,7 @@ export default {
         entryMember: "La persona que agregaste al registro no se guardó",
         entryNeed: "Tu nuevo papel necesario en un evento no se guardó",
         entryEvent: "Tu nuevo vínculo con un evento no se guardó",
+        entryMedication: "Tu nuevo vínculo con un medicamento no se guardó",
         providerPlace: "Tu nuevo vínculo con un lugar no se guardó",
         groupRole: "Tu nuevo papel para el grupo no se guardó",
         seriesRole: "Tu nuevo papel en cada visita no se guardó",
@@ -67,6 +55,7 @@ export default {
         entryMember: "Tu eliminación de una persona del registro no se guardó",
         entryNeed: "Tu eliminación de un papel necesario en un evento no se guardó",
         entryEvent: "Tu eliminación de un vínculo con un evento no se guardó",
+        entryMedication: "Tu eliminación de un vínculo con un medicamento no se guardó",
         providerPlace: "Tu eliminación de un vínculo con un lugar no se guardó",
         groupRole: "Tu eliminación de un papel del grupo no se guardó",
         seriesRole: "Tu eliminación de un papel en cada visita no se guardó",
@@ -92,6 +81,7 @@ export default {
         entryMember: "Tu cambio en una persona del registro no se guardó",
         entryNeed: "Tu cambio en un papel necesario en un evento no se guardó",
         entryEvent: "Tu cambio en un vínculo con un evento no se guardó",
+        entryMedication: "Tu cambio en un vínculo con un medicamento no se guardó",
         providerPlace: "Tu cambio en un vínculo con un lugar no se guardó",
         groupRole: "Tu cambio en un papel del grupo no se guardó",
         seriesRole: "Tu cambio en un papel en cada visita no se guardó",
@@ -118,6 +108,7 @@ export default {
           entryMember: "La persona que agregaste al registro “{{label}}” no se guardó",
           entryNeed: "Tu nuevo papel necesario en un evento “{{label}}” no se guardó",
           entryEvent: "Tu nuevo vínculo con un evento “{{label}}” no se guardó",
+          entryMedication: "Tu nuevo vínculo con un medicamento “{{label}}” no se guardó",
           providerPlace: "Tu nuevo vínculo con un lugar “{{label}}” no se guardó",
           groupRole: "Tu nuevo papel para el grupo “{{label}}” no se guardó",
           seriesRole: "Tu nuevo papel en cada visita “{{label}}” no se guardó",
@@ -143,6 +134,7 @@ export default {
           entryMember: "Tu eliminación de una persona del registro “{{label}}” no se guardó",
           entryNeed: "Tu eliminación de un papel necesario en un evento “{{label}}” no se guardó",
           entryEvent: "Tu eliminación de un vínculo con un evento “{{label}}” no se guardó",
+          entryMedication: "Tu eliminación de un vínculo con un medicamento “{{label}}” no se guardó",
           providerPlace: "Tu eliminación de un vínculo con un lugar “{{label}}” no se guardó",
           groupRole: "Tu eliminación de un papel del grupo “{{label}}” no se guardó",
           seriesRole: "Tu eliminación de un papel en cada visita “{{label}}” no se guardó",
@@ -168,6 +160,7 @@ export default {
           entryMember: "Tu cambio en una persona del registro “{{label}}” no se guardó",
           entryNeed: "Tu cambio en un papel necesario en un evento “{{label}}” no se guardó",
           entryEvent: "Tu cambio en un vínculo con un evento “{{label}}” no se guardó",
+          entryMedication: "Tu cambio en un vínculo con un medicamento “{{label}}” no se guardó",
           providerPlace: "Tu cambio en un vínculo con un lugar “{{label}}” no se guardó",
           groupRole: "Tu cambio en un papel del grupo “{{label}}” no se guardó",
           seriesRole: "Tu cambio en un papel en cada visita “{{label}}” no se guardó",

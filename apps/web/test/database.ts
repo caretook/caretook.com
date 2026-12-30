@@ -6,7 +6,7 @@ import { createConsoleLogger, PowerSyncDatabase, type PowerSyncLogger, WASQLiteV
 import { probeResultFlushes } from "~/lib/sync";
 import { drizzleSchema, powerSyncSchema } from "~/lib/sync/schema";
 import { keepTemplate } from "./databaseTemplate";
-import { WAIT_TIMEOUT } from "./found";
+import { clock, WAIT_TIMEOUT } from "./found";
 
 // The test device's database: a real PowerSync database with the device
 // schema, in this Chromium tab, that never connects (no connector, so
@@ -291,7 +291,7 @@ const nextTask = () =>
 export const settle = async (db: SyncDb, { timeout = WAIT_TIMEOUT }: { timeout?: number } = {}) => {
   const tracker = trackers.get(db.powersync);
   if (!tracker) throw new Error("settle: this database isn't a test device's (openTestDatabase).");
-  const start = performance.now();
+  const start = clock();
   // Behind any write still in flight, so its change notification is in.
   await db.powersync.getAll("SELECT 1");
 
@@ -316,7 +316,7 @@ export const settle = async (db: SyncDb, { timeout = WAIT_TIMEOUT }: { timeout?:
       const quiet =
         !mutated && commits === committed && flushes === flushed && tracker.lastActivity() === before;
       if (still.length === 0 && !queued && quiet) return;
-      if (performance.now() - start > timeout) {
+      if (clock() - start > timeout) {
         const why = still.length
           ? `${still.length} live ${still.length === 1 ? "query" : "queries"} still owed a result (${still
               .map((w) => w.sql.replace(/\s+/g, " ").slice(0, 80))

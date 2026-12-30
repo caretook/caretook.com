@@ -13,17 +13,28 @@ import {
 } from "./medicationEntries";
 
 const M = "11111111-2222-4333-8444-555555555555";
-const LISINOPRIL = { id: M, name: "Lisinopril", strength: "10 mg", deletedAt: null };
+const LISINOPRIL = {
+  id: M,
+  name: "Lisinopril",
+  ingredients: { lines: [{ strength: "10 mg" }] },
+  deletedAt: null,
+};
 
 describe("medicationLabel", () => {
-  it("names the medication with its strength", () => {
+  it("names the medication with its strength, or alone where its ingredients would be listed", () => {
     expect(medicationLabel(LISINOPRIL)).toBe("Lisinopril 10 mg");
-    expect(medicationLabel({ name: "Acetaminophen", strength: null })).toBe("Acetaminophen");
-    expect(medicationLabel({ name: "Acetaminophen", strength: "  " })).toBe("Acetaminophen");
+    expect(medicationLabel({ name: "Acetaminophen", ingredients: null })).toBe("Acetaminophen");
+    const lines = [
+      { name: "acetaminophen", strength: "325 mg" },
+      { name: "guaifenesin", strength: "200 mg" },
+    ];
+    expect(medicationLabel({ name: "Daytime Cold", ingredients: { per: "15 mL", lines } })).toBe(
+      "Daytime Cold",
+    );
   });
 
   it("says Removed medication once it's deleted, scrubbed or not", () => {
-    expect(medicationLabel({ name: "", strength: null, deletedAt: "2026-11-01 10:00:00" })).toBe(
+    expect(medicationLabel({ name: "", ingredients: null, deletedAt: "2026-11-01 10:00:00" })).toBe(
       "Removed medication",
     );
     expect(medicationLabel({ ...LISINOPRIL, deletedAt: "2026-11-01 10:00:00" })).toBe("Removed medication");
@@ -60,7 +71,7 @@ describe("scheduleText", () => {
 
   it("says as needed, with the maximum", () => {
     expect(scheduleText({ type: "asNeeded" })).toBe("As needed");
-    expect(scheduleText({ type: "asNeeded", maxPerDay: 4 })).toBe("As needed, up to 4 a day");
+    expect(scheduleText({ type: "asNeeded", maxPerDay: 4 })).toBe("As needed, up to 4 in 24 hours");
   });
 });
 
@@ -89,7 +100,7 @@ describe("changeText", () => {
         before: { strength: "5 mg", schedule: { type: "scheduled", slots: [{ time: "08:00" }] } },
         after: { strength: null, schedule: { type: "asNeeded", maxPerDay: 2 } },
       }),
-    ).toBe("Changed strength 5 mg → none, schedule 8:00 → As needed, up to 2 a day");
+    ).toBe("Changed strength 5 mg → none, schedule 8:00 → As needed, up to 2 in 24 hours");
   });
 
   it("says why it was stopped", () => {
@@ -159,7 +170,7 @@ describe("medicationEntryText", () => {
   });
 
   it("gives a deleted medication's change as one removed line, its summary gone", () => {
-    const gone = { id: M, name: "", strength: null, deletedAt: "2026-11-01 10:00:00" };
+    const gone = { id: M, name: "", ingredients: null, deletedAt: "2026-11-01 10:00:00" };
     expect(
       medicationEntryText({
         kind: "medicationChange",

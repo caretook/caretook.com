@@ -1,6 +1,7 @@
 import type { Words } from "@caretook/data/i18n";
 import type {
   MedicationContent,
+  TitledMedication,
   MedicationStatus,
   MedicationType,
   ProviderPhone,
@@ -8,8 +9,8 @@ import type {
   SchedulePass,
 } from "@caretook/data/schema";
 
-import { formatDate, medicationTitle, scheduleText } from "@caretook/data/schema";
-import { MEDICATION_TYPE_GROUPS } from "@caretook/data/domain";
+import { formatDate, ingredientsText, medicationTitle, scheduleText } from "@caretook/data/schema";
+import { dateTimeFormat, MEDICATION_TYPE_GROUPS } from "@caretook/data/domain";
 import { ENGLISH, labelWords, medicationPrint } from "@caretook/data/i18n";
 import { medicationForm, medicationStatus, stopReason } from "@caretook/data/labels/medications";
 import { medicationTypeGroup } from "@caretook/data/labels/medicationTypes";
@@ -34,8 +35,6 @@ export type PrintRecipient = {
 
 export type PrintMedicationInput = Pick<
   MedicationContent,
-  | "name"
-  | "strength"
   | "form"
   | "dose"
   | "directions"
@@ -48,7 +47,12 @@ export type PrintMedicationInput = Pick<
   | "stopNote"
   | "prescriberId"
   | "pharmacyId"
-> & { id: string; /** Missing reads as not set. */ type?: MedicationType | null; deletedAt?: string | null };
+> &
+  TitledMedication & {
+    id: string;
+    /** Missing reads as not set. */ type?: MedicationType | null;
+    deletedAt?: string | null;
+  };
 
 export type PrintProviderInput = {
   id: string;
@@ -62,10 +66,12 @@ export type PrintCurrentRow = {
   id: string;
   /** "Lisinopril 10 mg". */
   title: string;
+  /** "Acetaminophen 325 mg, Guaifenesin 200 mg · Amounts per 15 mL": every one. Null for a plain medication. */
+  ingredients: string | null;
   form: string | null;
   dose: string | null;
   directions: string | null;
-  /** "Morning and Evening", "Morning (1000 mg) and 14:00", "As needed, up to 4 a day". */
+  /** "Morning and Evening", "Morning (1000 mg) and 14:00", "As needed, up to 4 in 24 hours". */
   schedule: string;
   reason: string | null;
   prescriber: string | null;
@@ -84,6 +90,7 @@ export type PrintTypeGroup = {
 export type PrintStoppedRow = {
   id: string;
   title: string;
+  ingredients: string | null;
   status: Exclude<MedicationStatus, "current">;
   /** "Completed", "Discontinued". */
   statusLabel: string;
@@ -136,7 +143,7 @@ export const isZone = (timeZone: string | null | undefined): timeZone is string 
 /** The calendar day ("YYYY-MM-DD") it is in `timeZone` (the device's when it's missing or unknown). */
 export const dayIn = (now: Date, timeZone: string | null | undefined) => {
   const parts = Object.fromEntries(
-    new Intl.DateTimeFormat("en-US", {
+    dateTimeFormat("en-US", {
       ...(isZone(timeZone) ? { timeZone } : {}),
       year: "numeric",
       month: "2-digit",
@@ -221,7 +228,8 @@ export const printSheet = ({
   for (const m of currentMeds)
     currentRows.set(m.id, {
       id: m.id,
-      title: medicationTitle(m),
+      title: medicationTitle(m, { bare: true }),
+      ingredients: ingredientsText({ name: m.name, ingredients: m.ingredients ?? null }, words),
       form: m.form ? labelWords({ medicationForm }, m.form, words) : null,
       dose: blank(m.dose),
       directions: blank(m.directions),
@@ -252,7 +260,8 @@ export const printSheet = ({
     const note = blank(m.stopNote);
     return {
       id: m.id,
-      title: medicationTitle(m),
+      title: medicationTitle(m, { bare: true }),
+      ingredients: ingredientsText({ name: m.name, ingredients: m.ingredients ?? null }, words),
       status: m.status,
       statusLabel: labelWords({ medicationStatus }, m.status, words),
       stopped: formatDate(m.stoppedOn, locale),

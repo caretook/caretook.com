@@ -1,11 +1,17 @@
-import type { ScanKind } from "@caretook/data/domain";
+import type { ScanKind, ScanRow } from "@caretook/data/domain";
 import type { RecentAction } from "~/lib/app-shell/recentActions";
+import type { PickedPaper } from "~/components/paperwork/PaperFiles";
+import type { PaperHead } from "~/lib/paperwork/paperCheck";
 import type { StillRefusal } from "./readStill";
 import type { ReviewRow } from "./reviewRows";
 import type { ScanFound, ScanMatch } from "./scanFound";
 
+import { specimensApart } from "@caretook/data/domain";
 import { useEffect, useMemo, useSyncExternalStore } from "react";
+import { addUnsaved } from "~/lib/app-shell/unsaved";
 import { onForget } from "~/lib/auth/onForget";
+import { onDemo } from "../marketing/noindex";
+import { useDisplaysWaitingIn } from "./displaysWaiting";
 
 // What Jot was given and hasn't saved: each paste, file and scan is a line under its box until it is saved,
 // removed or Jot closes on it saved. Held here, not in the box, because the box goes when Jot closes (a label's
@@ -16,25 +22,44 @@ import { onForget } from "~/lib/auth/onForget";
 
 /** What a line can be read as: a reader's kind, or a note, which every text is. */
 export type ReadAs = ScanKind | "note";
-/** What was put into Jot: pasted words, or a file. */
-export type Given = { text: string } | { file: Blob };
+/**
+ * What was put into Jot: pasted words, a file, or the files of one paper, chosen as that. `perhaps`: only
+ * picked together, so one paper unless each of them alone is a lab report, then a line each.
+ */
+export type Given = { text: string } | { file: Blob } | { paper: readonly PickedPaper[]; perhaps?: true };
 /** A check's rows as it left them, whichever kind's. */
 type KeptRows = readonly ReviewRow<string>[];
 
 /** One line of Jot's. With neither `given` nor `found` its camera screen is still up. */
 export type WaitingScan = {
   id: number;
+  /** When it was given or scanned: where it stands among the other scans, a device's photos too. */
+  at?: number;
   groupId: string;
   userId: string;
   /** Pasted or picked, and not read yet. */
   given?: Given;
+  /**
+   * What was given is a photo from the scanner, read behind its camera: it may be a device's screen. `taken` with
+   * the camera just now, or `chosen` from the phone's files.
+   */
+  shot?: "taken" | "chosen";
+  /** That photo, kept while its row says nothing came of it: it shows which one. In memory only, gone with the row. */
+  picture?: Blob;
   /** Its words are a saved note's: the note stays as it is, so it is no note to add, and what is found is added. */
   saved?: true;
   /** The medicines a note's words name, asked for from that note's line (its id): read one way only. */
   of?: number;
-  /** The PDF it was read from, a file the person picked. In memory only, unless they tick `keepPdf`. */
+  /**
+   * The one file it was read from, which the person picked: a PDF, and a photo too where files are documents
+   * (`keepScan`'s `document`). In memory only, unless it is kept (`keepPdf`).
+   */
   pdf?: File;
-  /** The person ticked to keep the PDF with the entry made of it. Unticked until they do. */
+  /** Every file it was made of, photos too: what a paper is kept with. In memory only, as the PDF. */
+  files?: readonly PickedPaper[];
+  /** The paper's own title, day and summary, as its check was left. */
+  paper?: PaperHead;
+  /** Whether the file is kept with the entry made of it: on at first where files are documents, else the person's to switch on. */
   keepPdf?: boolean;
   /** Why a file gave no words. */
   refused?: StillRefusal;
@@ -68,11 +93,26 @@ const subscribe = (listener: () => void) => {
 const all = () => scans;
 
 /** A new line of this person's for the group: what was `given`, or a camera screen about to open; its id. */
-export function startScan(groupId: string, userId: string, given?: Given, { saved }: { saved?: true } = {}) {
+export function startScan(
+  groupId: string,
+  userId: string,
+  given?: Given,
+  { saved, shot }: { saved?: true; shot?: WaitingScan["shot"] } = {},
+) {
   const id = next++;
   set([
     ...scans,
-    { id, groupId, userId, found: null, as: "note", ...(given && { given }), ...(saved && { saved }) },
+    {
+      id,
+      at: Date.now(),
+      groupId,
+      userId,
+      found: null,
+      as: "note",
+      ...(given && { given }),
+      ...(saved && { saved }),
+      ...(shot && { shot }),
+    },
   ]);
   return id;
 }
@@ -83,47 +123,79 @@ export function startScan(groupId: string, userId: string, given?: Given, { save
  */
 export function startNamed(groupId: string, userId: string, found: ScanFound<ScanKind>, of: number) {
   const id = next++;
-  set([...scans, { id, groupId, userId, found, as: found.readings[0]?.kind ?? "note", saved: true, of }]);
+  set([
+    ...scans,
+    { id, at: Date.now(), groupId, userId, found, as: found.readings[0]?.kind ?? "note", saved: true, of },
+  ]);
   return id;
 }
 
-/** What it read, shown the likeliest way; a text no reader knows is a note (a saved note's, a list with nothing in it). */
-export const keepScan = (id: number, found: ScanFound<ScanKind>) =>
+/**
+ * What it read, shown the likeliest way; a text no reader knows is a note (a saved note's, a list with nothing in
+ * it). `document`: its file is one to keep, a photo too.
+ */
+export const keepScan = (id: number, found: ScanFound<ScanKind>, { document }: { document?: boolean } = {}) =>
   change(id, ({ given, ...one }) => {
-    // Only a file that was picked, in Jot's box or on the scan's screen, and a PDF: never a picture.
-    const file = given && "file" in given && given.file instanceof File ? given.file : found.file;
+    const paper = given && "paper" in given ? given.paper : undefined;
+    // Only a file that was picked, in Jot's box or on the scan's screen: never a picture just taken.
+    const file = one.shot === "taken" ? undefined : (pickedFile(given) ?? found.file);
+    const files = paper ?? (file && [{ id: crypto.randomUUID(), file }]);
+    // A paper is its files: words alone, or a photo the camera took to read, make none.
+    const readings = files ? found.readings : found.readings.filter(({ kind }) => kind !== "paperwork");
     return {
       ...one,
-      found,
-      as: found.readings[0]?.kind ?? (one.saved ? "medicationList" : "note"),
-      ...(file && isPdf(found) && { pdf: file }),
+      // A camera's line was made before anything was scanned: it is scanned now.
+      ...(!given && { at: Date.now() }),
+      found: { ...found, readings },
+      as: readings[0]?.kind ?? (one.saved ? "medicationList" : "note"),
+      ...(files && { files }),
+      ...(file && (document || isPdf(found)) && { pdf: file }),
+      ...(document && !onDemo() && { keepPdf: true }),
     };
   });
+/** The file a line was given, which the person picked; undefined for words, a paper's files, or a bare picture. */
+export const pickedFile = (given: Given | undefined) =>
+  given && "file" in given && given.file instanceof File ? given.file : undefined;
 /** Read from a PDF's pages: a file whose text isn't a picture's. */
 const isPdf = ({ still }: ScanFound<ScanKind>) => !!still && !still.photo;
-/** Whether the entry made of a line can keep its PDF: a note or lab results have Files; medicines and contacts don't. */
+/** Whether the entry made of a line can keep its file: a note or lab results have Files; medicines and contacts don't. */
 export const canKeepPdf = ({ pdf, as }: WaitingScan) => !!pdf && (as === "note" || as === "labResults");
-/** The person's tick to keep the PDF, or not. */
+/** The person's switch: the file is kept, or not. */
 export const tickPdf = (id: number, keepPdf: boolean) => change(id, (one) => ({ ...one, keepPdf }));
-/** The PDF to keep with what a line's save made: none unless it was ticked. */
+/** The PDF to keep with what a line's save made: none where the switch is off. */
 export const pdfToKeep = (line: WaitingScan) => (line.keepPdf && canKeepPdf(line) ? line.pdf : undefined);
+
+/** A scan's rows, each saying which photo it is from once there may be more than one: `before` it come others'. */
+const placed = ({ pictures }: ScanFound<ScanKind>, rows: readonly ScanRow[], before: number) =>
+  rows.map((row) => {
+    const own = row.photo ?? (pictures?.length === 1 ? 0 : -1);
+    return { ...row, photo: own < 0 ? -1 : own + before };
+  });
 
 /** Two pages of one thing as one scan: the words of both, and each kind's rows together. Read again, it is from its words. */
 const joined = (was: ScanFound<ScanKind>, more: ScanFound<ScanKind>): ScanFound<ScanKind> => {
   const pages = was.pages ?? more.pages;
+  const pictures = [...(was.pictures ?? []), ...(more.pictures ?? [])];
+  const own = (reading: ScanMatch<ScanKind>, from: ScanFound<ScanKind>, before: number) =>
+    reading.rows === "many" && pictures.length
+      ? { ...reading, found: placed(from, reading.found, before) }
+      : reading;
+  const later = more.readings.map((reading) => own(reading, more, was.pictures?.length ?? 0));
   return {
     text: `${was.text}\n${more.text}`,
     readings: [
-      ...was.readings.map((reading) => {
-        const other = more.readings.find(({ kind }) => kind === reading.kind);
+      ...was.readings.map((one) => {
+        const reading = own(one, was, 0);
+        const other = later.find(({ kind }) => kind === reading.kind);
         return reading.rows === "many" && other?.rows === "many"
-          ? { ...reading, found: [...reading.found, ...other.found] }
+          ? { ...reading, found: [...reading.found, ...specimensApart(other.found, reading.found.length)] }
           : reading;
       }),
       // What only the later page reads as stays a way to read the line ("Read as").
-      ...more.readings.filter(({ kind }) => !was.readings.some((reading) => reading.kind === kind)),
+      ...later.filter(({ kind }) => !was.readings.some((reading) => reading.kind === kind)),
     ],
     ...(pages && { pages }),
+    ...(pictures.length > 0 && { pictures }),
   };
 };
 /** Another page of what a line holds (a report's second page): the line grows, and stays one. */
@@ -137,7 +209,11 @@ export const scansNow = () => scans;
 
 /** A file that gave no words. */
 export const refuseScan = (id: number, refused: StillRefusal) =>
-  change(id, ({ given: _, ...one }) => ({ ...one, refused }));
+  change(id, ({ given, ...one }) => ({
+    ...one,
+    refused,
+    ...(one.shot && given && "file" in given && { picture: given.file }),
+  }));
 
 /** Shown another way, with that way's reading when it was only now read so. The line as it is then. */
 export const readScanAs = (id: number, as: ReadAs, reading?: ScanMatch<ScanKind>) => {
@@ -162,6 +238,28 @@ export const keepRows = (id: number, kind: ScanKind, rows: KeptRows, day?: strin
     kept: { ...one.kept, [kind]: rows },
     keptDay: { ...days, ...(day && { [kind]: day }) },
   }));
+
+/**
+ * A paper's check was left: its rows, what was typed of the paper itself, and its files with what was read of
+ * them, which a page added there changed.
+ */
+export const keepPaper = (
+  id: number,
+  { rows, paper, files }: { rows: KeptRows; paper: PaperHead; files: readonly PickedPaper[] },
+  found: ScanFound<ScanKind>,
+) =>
+  change(id, (one) => {
+    const same =
+      files.length === one.files?.length && files.every((file, i) => file.id === one.files?.[i]?.id);
+    // Other files are other words: how they read as anything else goes, with what those checks held.
+    return {
+      ...one,
+      paper,
+      files,
+      ...(!same && { found }),
+      kept: { ...(same && one.kept), paperwork: rows },
+    };
+  });
 
 /** It was saved, by this action; null: that was undone, and it waits again as it was checked. */
 export const markAdded = (id: number, action: Pick<RecentAction, "id" | "label"> | null) =>
@@ -248,12 +346,13 @@ export function useWaitingScans(groupId: string, userId: string) {
 }
 
 /** Waiting lines are what a person still has to check or add: not one added, removed, refused or still in the camera. */
-const waiting = (groupId: string) =>
-  scans.filter(
-    (one) =>
-      one.groupId === groupId && !one.added && !one.removed && !isSpent(one) && (one.given ?? one.found),
-  ).length;
+const isWaiting = (one: WaitingScan) =>
+  !one.added && !one.removed && !isSpent(one) && !!(one.given ?? one.found);
+const waiting = (groupId: string) => scans.filter((one) => one.groupId === groupId && isWaiting(one)).length;
+// They are in memory only, and Jot closed shows none: the page doesn't reload by itself over them.
+addUnsaved(() => scans.some(isWaiting));
 const none = () => 0;
 /** How many lines wait in Jot for the group, for its button. */
 export const useWaitingCount = (groupId: string) =>
-  useSyncExternalStore(subscribe, () => waiting(groupId), none);
+  // A device's photo waits in the same list: it counts as a line does.
+  useSyncExternalStore(subscribe, () => waiting(groupId), none) + useDisplaysWaitingIn(groupId);

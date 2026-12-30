@@ -2,12 +2,14 @@ import type { Words } from "@caretook/data/i18n";
 import type { UnitChoices } from "@caretook/data/schema";
 import type { TimelineEntry } from "~/lib/core/rpc";
 import type { EntryMedication } from "~/lib/medications/medicationEntries";
+import type { EntryProviderLinkRow } from "~/lib/providers/entryProviders";
 import type { LinkableRow } from "~/lib/timeline/entryEvents.sync";
 import type { EntryCondition, LocalQuery } from "~/lib/timeline/timeline.sync";
 
 import { parseSearch } from "@caretook/data/domain";
 import { entries, entrySections, labelWords, timelineFilters } from "@caretook/data/i18n";
 import { entryKind } from "@caretook/data/labels/timeline";
+import { ingredientsText, medicationCardText } from "@caretook/data/schema";
 import { useMemo, useState, useSyncExternalStore } from "react";
 import { ComboBox } from "~/components/ui/combobox";
 import { useGroup } from "~/lib/app-shell/group";
@@ -24,6 +26,8 @@ import {
   withMedication,
 } from "~/lib/medications/medicationEntries";
 import { useGroupEntryMedications } from "~/lib/medications/medicationTimeline.sync";
+import { groupLinksByEntry } from "~/lib/providers/entryProviders";
+import { entriesLinksQuery } from "~/lib/providers/providers.sync";
 import { entryMatchCondition, searchIndexStatus, subscribeSearchIndexStatus } from "~/lib/search/search.sync";
 import { useFirstSyncDone } from "~/lib/sync";
 import { useLiveRows } from "~/lib/sync/useLiveRows";
@@ -32,6 +36,7 @@ import { rowDayLabel } from "~/lib/timeline/entryLabels";
 import { toTimelineEntry } from "~/lib/timeline/timeline.sync";
 
 const NO_ROWS: LinkableRow[] = [];
+const NO_LINKS: EntryProviderLinkRow[] = [];
 /** A condition no entry meets: nothing to search with yet. */
 const NO_MATCH: EntryCondition = { sql: "0", params: [] };
 const serverStatus = () => "preparing" as const;
@@ -65,13 +70,38 @@ export const entryChoiceLabel = (
 };
 
 /**
+ * What tells apart the medications the choices name, by id: what is in one
+ * (`within`, as its card says), or each ingredient with its strength where two
+ * would read the same. None for one whose name says it all.
+ */
+export const medicationsWithin = (
+  medications: readonly (EntryMedication | null | undefined)[],
+  words: Words,
+): ReadonlyMap<string, string> => {
+  const byId = new Map(medications.flatMap((m) => (m && !m.deletedAt ? [[m.id, m] as const] : [])));
+  const said = [...byId.values()].map((m) => {
+    const { name, within } = medicationCardText(m, words);
+    return { m, within, key: JSON.stringify([name, within]) };
+  });
+  return new Map(
+    said.flatMap(({ m, within, key }) => {
+      const alike = said.some((other) => other.m !== m && other.key === key);
+      const text = alike ? (ingredientsText(m, words) ?? within) : within;
+      return text ? [[m.id, text] as const] : [];
+    }),
+  );
+};
+
+/**
  * A link picker between entries and events, the same on both sides: a combo
  * box over the entries `candidates` gives (the closest in time first, at most
  * 20), each with its kind's icon, the entry in a line and its kind, day and
- * time. Typing narrows them through the device's search index (while it's
- * being prepared, it says so and lists none). The list opens on focus and
- * stays open after a pick, for the next (`staysOpen`): Escape or leaving the
- * field calls `onClose`. Writers only: the caller decides.
+ * time, after what is in a medication its name doesn't say
+ * (`medicationsWithin`). An event says its contact in place of its kind, or
+ * its day alone with none: every other choice there is an event too (B-4799). Typing narrows them through the device's search index
+ * (while it's being prepared, it says so and lists none). The list opens on
+ * focus and stays open after a pick, for the next (`staysOpen`): Escape or
+ * leaving the field calls `onClose`. Writers only: the caller decides.
  */
 export function EventLinkPicker({
   label,
@@ -113,32 +143,50 @@ export function EventLinkPicker({
   const query = candidates(match);
   // The previous choices stay up until the next arrive, so typing never flickers the list.
   const { rows } = useLiveRows<LinkableRow>(query.sql, query.params, NO_ROWS);
+  const linksSql = useMemo(() => {
+    const events = rows.flatMap((row) => (row.kind === "event" ? [row.id] : []));
+    return entriesLinksQuery(JSON.stringify(events));
+  }, [rows]);
+  const links = useLiveRows<EntryProviderLinkRow>(linksSql.sql, linksSql.params, NO_LINKS);
   const options = useMemo(() => {
     const now = new Date();
-    return rows.flatMap((row) => {
+    const choices = rows.flatMap((row) => {
       const base = toTimelineEntry(row);
-      if (!base) return [];
-      const entry = withMedication({ ...base, body: row.text ?? null }, medicationOf);
+      return base ? [withMedication({ ...base, body: row.text ?? null }, medicationOf)] : [];
+    });
+    const contacts = groupLinksByEntry(links.rows.filter((link) => !link.deleted_at));
+    /** "Mira Lark, MD", "Mira Lark, MD and 1 more", or none: an event's contacts. */
+    const contactsOf = (eventId: string) => {
+      const [first, ...more] = contacts.get(eventId) ?? [];
+      if (!first || !more.length) return first?.name;
+      return sections("linkContacts", { name: first.name, count: more.length });
+    };
+    const within = medicationsWithin(choices.map(entryMedication), words);
+    return choices.map((entry) => {
       const day = rowDayLabel(
         entry.occurredAt,
         entry.allDay ? entry.timeZone : localTimeZone(),
         now,
         language,
       );
-      return [
-        {
-          id: entry.id,
-          label: entryChoiceLabel(entry, units, words, firstSyncDone),
-          description: sections("linkChoice", {
-            kind: labelWords({ entryKind }, entry.kind, words),
-            day,
-            time: entry.allDay ? kinds("row.allDay") : formatTime(entry.occurredAt, language),
-          }),
-          icon: KIND_META[entry.kind].Icon,
-        },
-      ];
+      const medication = entryMedication(entry);
+      const inIt = medication && within.get(medication.id);
+      const contact = entry.kind === "event" ? contactsOf(entry.id) : undefined;
+      const what = entry.kind === "event" ? contact : labelWords({ entryKind }, entry.kind, words);
+      const when = sections("linkWhen", {
+        day,
+        time: entry.allDay ? kinds("row.allDay") : formatTime(entry.occurredAt, language),
+      });
+      const { Icon } = KIND_META[entry.kind];
+      return {
+        id: entry.id,
+        label: entryChoiceLabel(entry, units, words, firstSyncDone),
+        description: [inIt, what, when].filter(Boolean).join(" · "),
+        // As a mark, a line that tells two of one name apart, or names a contact, wraps rather than being cut.
+        ...(inIt || contact ? { mark: <Icon className="text-muted size-4 shrink-0" /> } : { icon: Icon }),
+      };
     });
-  }, [rows, medicationOf, firstSyncDone, units, words, language, sections, kinds]);
+  }, [rows, links.rows, medicationOf, firstSyncDone, units, words, language, sections, kinds]);
   const emptyText =
     typed && status === "preparing"
       ? filters("search.preparing")

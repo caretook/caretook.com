@@ -135,6 +135,18 @@ const fill = async (owner: Person, group: { id: string }, recipient: { id: strin
   await db
     .insert(schema.timelineEntryEventSchema)
     .values({ id: randomUUID(), groupId, entryId: ids.entry, eventId, ...by });
+  const paperId = randomUUID();
+  await db.insert(schema.timelineEntrySchema).values({
+    id: paperId,
+    ...common,
+    kind: "paperwork",
+    title: `Paper ${marker}`,
+    occurredAt: "2026-03-01T07:00:00Z",
+    timeZone: "America/Los_Angeles",
+  });
+  await db
+    .insert(schema.timelineEntryMedicationSchema)
+    .values({ id: randomUUID(), groupId, entryId: paperId, medicationId: ids.medication, ...by });
   await db
     .insert(schema.timelineEntryMemberSchema)
     .values({ id: randomUUID(), groupId, entryId: ids.entry, role: "with", name: `Aunt ${marker}`, ...by });
@@ -165,8 +177,10 @@ const fill = async (owner: Person, group: { id: string }, recipient: { id: strin
   await db
     .insert(schema.careRecipientHomeAddressSchema)
     .values({ groupId, homeId, street: `2 ${marker} Street`, zip: "97477", ...by });
+  const documentId = randomUUID();
   await db.insert(schema.recipientDocumentSchema).values({
     ...common,
+    id: documentId,
     kind: "directive",
     name: `DNR ${marker}`,
     mime: "application/pdf",
@@ -174,6 +188,14 @@ const fill = async (owner: Person, group: { id: string }, recipient: { id: strin
     fileKey: randomUUID(),
     wrappedKey: "wrapped-file-key",
     state: "ready",
+  });
+  await db.insert(schema.recipientDocumentTextSchema).values({
+    id: documentId,
+    groupId,
+    kind: "directive",
+    audience: "everyone",
+    text: `Made-up words of ${marker}`,
+    ...by,
   });
   ok(await noteDocumentService.create(owner.ctx, { id: ids.entry, groupId }));
   return ids;
@@ -422,6 +444,46 @@ describe("documents", () => {
     await db.insert(schema.recipientDocumentSchema).values([ready, doc("Half-added Edie", "pending")]);
     const { tables: t } = partFor(await exportOf(owner), group.id);
     expect(t.recipientDocumentSchema.map((row) => row.id)).toEqual([ready.id]);
+  });
+
+  it("come with the text read from those the member sees, and only those", async () => {
+    const owner = await createUser("ex-file-text");
+    const viewer = await createUser("ex-file-text-viewer");
+    const { group, recipient } = await createGroup(owner, [{ user: viewer.user, role: "viewer" }]);
+    const add = async (audience: "everyone" | "writers") => {
+      const id = randomUUID();
+      const of = { id, groupId: group.id, kind: "directive" as const, audience, ...audited(owner.user.id) };
+      await getDb()
+        .insert(schema.recipientDocumentSchema)
+        .values({
+          ...of,
+          recipientId: recipient.id,
+          name: `Living will ${audience}`,
+          mime: "application/pdf",
+          fileBytes: 100,
+          fileKey: randomUUID(),
+          wrappedKey: "wrapped-file-key",
+          state: "ready",
+        });
+      await getDb()
+        .insert(schema.recipientDocumentTextSchema)
+        .values({ ...of, text: `Made-up words ${audience}` });
+      return id;
+    };
+    const open = await add("everyone");
+    const hidden = await add("writers");
+    const texts = async (who: Person) =>
+      Object.fromEntries(
+        partFor(await exportOf(who), group.id).tables.recipientDocumentTextSchema.map((r) => [
+          String(r.id),
+          String(r.text),
+        ]),
+      );
+    expect(await texts(viewer)).toEqual({ [open]: "Made-up words everyone" });
+    expect(await texts(owner)).toEqual({
+      [open]: "Made-up words everyone",
+      [hidden]: "Made-up words writers",
+    });
   });
 
   it("list a note's file for a viewer, and leave it out once the note is deleted", async () => {

@@ -105,7 +105,12 @@ describe("the loading screen", () => {
       expect(shown.backgroundImage).toContain("blue-ridge");
       images.add(shown.backgroundImage);
       await start.screen.unmount();
-      const next = await renderInRouter(<PageLoading message="Syncing…" startup />, { theme });
+      const next = await renderInRouter(<PageLoading message="Syncing…" startup slowAfter={500} />, {
+        theme,
+      });
+      expect(horizon(await found(() => document.querySelector("[data-page-loading]")))).toEqual(shown);
+      // Slow too, when the frame and the buttons show (B-3926).
+      await found(() => document.querySelector('[data-page-loading-startup="slow"]'));
       expect(horizon(await found(() => document.querySelector("[data-page-loading]")))).toEqual(shown);
       await next.screen.unmount();
     }

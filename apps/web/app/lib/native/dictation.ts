@@ -5,7 +5,7 @@
 //
 // Nothing here logs what was heard. A failure is its kind.
 
-import { errorKind } from "../scan/barcode";
+import { errorKind } from "../scan/errorKind";
 import { isNativeApp, nativePlatform } from "./platform";
 
 /** Where a refused microphone is turned on: the app's page in the phone's settings, the scanner's way there. */

@@ -2,17 +2,18 @@ import type { AppError } from "@caretook/data";
 import type { Language } from "@caretook/data/language";
 import type { Queued } from "@caretook/notifications";
 
-import { getDb, isError, logError, userSchema } from "@caretook/data";
+import { isError, logError } from "@caretook/data";
 import { isDemoEnv } from "@caretook/data/deployedEnvs";
+import { waysIn } from "@caretook/data/domain";
 import { languageFromCookies, parseAcceptLanguage, requestedLanguage } from "@caretook/data/language";
 import { inBackground, notify, recipientLanguage } from "@caretook/notifications";
 import { createHash, randomUUID } from "node:crypto";
-import { eq, sql } from "drizzle-orm";
 import type { AuthLimits } from "./limits";
 
 import { isDisabledEmail, isDisabledUser } from "./disabled";
 import { CHANGE_CONFIRMATION, changeTokenOf, isInboxOfAnother } from "./emailChange";
 import { addressKey } from "./limits";
+import { signInFacts } from "./signInFacts";
 
 // Better Auth's email callbacks, sent through @caretook/notifications' outbox.
 //
@@ -191,16 +192,6 @@ export const sendResetPassword = (
   return Promise.resolve();
 };
 
-/** Whether an account that may sign in has this address (it exists and isn't disabled). */
-const canSignIn = async (email: string) => {
-  const [row] = await getDb()
-    .select({ id: userSchema.id, disabledAt: userSchema.disabledAt })
-    .from(userSchema)
-    .where(eq(sql`lower(${userSchema.email})`, email.trim().toLowerCase()))
-    .limit(1);
-  return Boolean(row && !row.disabledAt);
-};
-
 /** Makes a sign-in code for an address and stores it hashed (auth.ts passes it in). */
 export type CreateSignInCode = (email: string) => Promise<string>;
 
@@ -219,7 +210,20 @@ export const sendSignInEmail = (
 ) => {
   const language = requestLanguage(headers);
   inBackground(async () => {
-    if (!(await canSignIn(email))) return;
+    const facts = await signInFacts({ email });
+    if (!facts || facts.disabled) return;
+    if (!waysIn(facts).emailed) {
+      // Staff whom only a passkey signs in (passkeyOnly.ts): their inbox says so, with no link and no code.
+      logFailure("passkeyOnlySignIn")(
+        await notify("passkeyOnlySignIn", {
+          to: email,
+          language,
+          data: {},
+          idempotencyKey: keyFor("passkeyOnlySignIn", token),
+        }),
+      );
+      return;
+    }
     const next = callbackPathOf(url);
     if (isDemoEnv(process.env.APP_ENV)) {
       // No code: the demo's sign-in page has nowhere to type one.

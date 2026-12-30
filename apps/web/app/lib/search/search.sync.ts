@@ -12,12 +12,14 @@ import type {
   todos,
   users,
 } from "../sync/schema";
+import type { FileTextRow } from "../documents/documentText.sync";
 import type { SqlRunner } from "./searchTables.sync";
 
 import {
   conditionSearchDocument,
   entrySearchDocument,
   medicationSearchDocument,
+  parseIngredients,
   parseProviderPhones,
   providerSearchDocument,
   SEARCH_ITEM_TYPES,
@@ -27,6 +29,8 @@ import {
 } from "@caretook/data/schema";
 import { toFtsMatch } from "@caretook/data/domain";
 import { parseJson } from "../core/json";
+import { fileTextsQuery } from "../documents/documentText.sync";
+import { rowStrength } from "../medications/rowStrength";
 import { previewText } from "../live-notes/notes.sync";
 import { joinPlaceNames } from "../providers/providerPlaces";
 import { parsePlaceList, placeNamesColumn } from "../providers/providerPlaces.sync";
@@ -47,7 +51,7 @@ export { matchingTagIds } from "./tagMatch";
  * search document holds change: devices then rebuild their index on the
  * next open.
  */
-export const SEARCH_INDEX_VERSION = 9;
+export const SEARCH_INDEX_VERSION = 12;
 
 /** bm25 weights for (title, body): a match in a title-like field ranks above one in the text. */
 const WEIGHTS = "4.0, 1.0";
@@ -102,8 +106,17 @@ type EntrySourceRow = DeviceRow<
     author_name: DeviceRow<typeof users>["name"] | null;
     provider_names: string | null;
     medication_name: DeviceRow<typeof medications>["name"] | null;
-    medication_strength: DeviceRow<typeof medications>["strength"] | null;
+    medication_ingredients: DeviceRow<typeof medications>["ingredients"] | null;
   };
+
+/** The texts read from the live files of these entries (or of every entry), by entry. */
+const readFileTexts = async (db: SqlRunner, ids: string[] | null) => {
+  const query = fileTextsQuery(ids);
+  const rows = await db.getAll<FileTextRow>(query.sql, query.params);
+  const texts = new Map<string, (string | null)[]>();
+  for (const { entry_id, text } of rows) texts.set(entry_id, [...(texts.get(entry_id) ?? []), text]);
+  return texts;
+};
 
 const readEntries = async (db: SqlRunner, ids: string[] | null): Promise<SearchDocument[]> => {
   const filter = idFilter("e.id", ids);
@@ -112,7 +125,7 @@ const readEntries = async (db: SqlRunner, ids: string[] | null): Promise<SearchD
             u.name AS author_name,
             (SELECT json_group_array(p.name) FROM timeline_entry_provider l
                JOIN provider p ON p.id = l.provider_id WHERE l.entry_id = e.id) AS provider_names,
-            m.name AS medication_name, m.strength AS medication_strength,
+            m.name AS medication_name, m.ingredients AS medication_ingredients,
             ${documentColumns("e.id")}
      FROM timeline_entry e
      LEFT JOIN "user" u ON u.id = e.created_by
@@ -121,6 +134,7 @@ const readEntries = async (db: SqlRunner, ids: string[] | null): Promise<SearchD
      ${filter.sql}`,
     filter.params,
   );
+  const fileTexts = await readFileTexts(db, ids);
   return rows.flatMap((row) => {
     if (!row.group_id || !row.kind) return [];
     const hasMedication = row.medication_name != null;
@@ -136,7 +150,13 @@ const readEntries = async (db: SqlRunner, ids: string[] | null): Promise<SearchD
       documentText: row.deleted_at ? null : documentText(row),
       authorName: row.author_name,
       providerNames: (parseJson(row.provider_names) as (string | null)[] | null) ?? [],
-      medication: hasMedication ? { name: row.medication_name, strength: row.medication_strength } : null,
+      fileTexts: fileTexts.get(row.id),
+      medication: hasMedication
+        ? {
+            name: row.medication_name,
+            strength: rowStrength({ name: row.medication_name, ingredients: row.medication_ingredients }),
+          }
+        : null,
     });
     return doc ? [doc] : [];
   });
@@ -176,14 +196,14 @@ const readProviders = async (db: SqlRunner, ids: string[] | null): Promise<Searc
 
 type MedicationSourceRow = DeviceRow<
   typeof medications,
-  "id" | "group_id" | "name" | "strength" | "type" | "reason" | "directions" | "deleted_at"
+  "id" | "group_id" | "name" | "ingredients" | "type" | "reason" | "directions" | "deleted_at"
 > &
   DocumentColumns & { condition_names: string | null };
 
 const readMedications = async (db: SqlRunner, ids: string[] | null): Promise<SearchDocument[]> => {
   const filter = idFilter("m.id", ids);
   const rows = await db.getAll<MedicationSourceRow>(
-    `SELECT m.id, m.group_id, m.name, m.strength, m.type, m.reason, m.directions,
+    `SELECT m.id, m.group_id, m.name, m.ingredients, m.type, m.reason, m.directions,
             m.deleted_at,
             (SELECT json_group_array(c.name) FROM medication_condition l
                JOIN recipient_condition c ON c.id = l.condition_id AND c.group_id = l.group_id AND c.deleted_at IS NULL
@@ -200,7 +220,7 @@ const readMedications = async (db: SqlRunner, ids: string[] | null): Promise<Sea
       id: row.id,
       groupId: row.group_id,
       name: row.name,
-      strength: row.strength,
+      ingredients: parseIngredients(row.ingredients),
       type: row.type,
       reason: row.reason,
       directions: row.directions,
@@ -313,7 +333,8 @@ const dirtyItems = async (tx: Tx): Promise<Record<SearchItemType, string[]>> => 
   const dirty = (sources: string) => `SELECT id FROM search_dirty WHERE source IN (${sources})`;
   const [entry, provider, medication, todo, condition] = await Promise.all([
     tx.getAll<Computed<{ id: string | null }>>(
-      `${dirty("'timeline_entry', 'note_document', 'note_update', 'timeline_entry_provider'")}
+      `${dirty("'timeline_entry', 'note_document', 'note_update', 'timeline_entry_provider', 'recipient_document'")}
+       UNION SELECT f.entry_id FROM recipient_document f WHERE f.id IN (${dirty("'recipient_document_text'")})
        UNION SELECT l.entry_id FROM timeline_entry_provider l WHERE l.provider_id IN (${dirty("'provider'")})
        UNION SELECT e.id FROM timeline_entry e
          WHERE e.kind IN ('dose', 'medicationChange')

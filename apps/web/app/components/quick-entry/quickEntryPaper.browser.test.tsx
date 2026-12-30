@@ -1,0 +1,364 @@
+import type { DeviceOptions } from "../../../test/device";
+
+import { SCAN_LABELS } from "@caretook/data/scan-labels";
+import { LAB_PAGES } from "@caretook/data/scan-lab-pages";
+import { PAPERS } from "@caretook/data/scan-papers";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { page, userEvent } from "vitest/browser";
+import { clearFlagOverrides, setFlagOverride } from "~/lib/app-shell/flags";
+import { clearRecentActions } from "~/lib/app-shell/recentActions";
+import { closeQuickEntry } from "~/lib/assistant/quickEntryOpen";
+import { forgetDeviceFiles, waiting } from "~/lib/documents/deviceFiles";
+import { dropWaitingScans } from "~/lib/scan/waitingScans";
+import { LIST, MEDICATION_ROUTES, world } from "~/routes/app/groups/medications/medicationWorld";
+import { drawnJpeg } from "~/routes/app/groups/profile/documentsWorld";
+import { renderWithDevice } from "../../../test/device";
+import { TEST_USER } from "../../../test/fixtures";
+import { found, waitUntil } from "../../../test/found";
+import { madeUpLabPdf } from "../../../test/madeUpLabPdf";
+import { madeUpPaperPdf } from "../../../test/madeUpPaperPdf";
+import { madeUpPdf } from "../../../test/madeUpPdf";
+import { scanClock } from "../../../test/scanClock";
+import { capture, onPhone } from "../../../test/standInCapture";
+
+vi.mock("@capacitor/core", () => import("../../../test/standInCapture"));
+vi.mock("@capacitor/app", () => import("../../../test/standInCapture"));
+vi.mock("capacitor-secure-storage-plugin", () => import("../../../test/emptyKeychain"));
+// The phone's SQLite: the browser's, which has the same class.
+vi.mock("@powersync/capacitor", async () => ({
+  PowerSyncDatabase: (await import("@powersync/web")).PowerSyncDatabase,
+}));
+
+// A paper from a visit or a stay put into Jot: told as one by itself, checked and saved with its files, read
+// another way and back with none lost, chosen as several photos from the scanner's kinds, and nothing of it
+// with the flag off. What a paper reads as is the rules' own tests'; its check has its own. All made up.
+
+const open = async (options: Partial<DeviceOptions> = {}) => {
+  const device = await renderWithDevice({
+    route: MEDICATION_ROUTES,
+    url: LIST,
+    frame: true,
+    role: "caretaker",
+    // Its files stay on the device, where the test counts them.
+    connected: false,
+    fixtures: [world()],
+    ...options,
+  });
+  await userEvent.click(page.getByRole("button", { name: "Jot", exact: true }));
+  await expect.element(page.getByRole("dialog", { name: "Jot" })).toBeVisible();
+  const papers = () =>
+    device.query<{ id: string; title: string | null }>(
+      "SELECT id, title FROM timeline_entry WHERE kind = 'paperwork' AND deleted_at IS NULL",
+    );
+  return { device, papers };
+};
+const give = (input: HTMLInputElement, files: readonly File[]) => {
+  const chosen = new DataTransfer();
+  for (const file of files) chosen.items.add(file);
+  input.files = chosen.files;
+  input.dispatchEvent(new Event("change", { bubbles: true }));
+};
+const pickPdf = async () =>
+  give(await found(() => document.querySelector<HTMLInputElement>("[data-quick-file-input]")), [
+    new File([madeUpPaperPdf()], "discharge.pdf", { type: "application/pdf" }),
+  ]);
+/** A paper that names no medicine and nobody. */
+const pickPlain = async () =>
+  give(await found(() => document.querySelector<HTMLInputElement>("[data-quick-file-input]")), [
+    new File([madeUpPdf([[{ x: 0, top: 0, text: "Rest and drink water." }]])], "plain.pdf", {
+      type: "application/pdf",
+    }),
+  ]);
+/** Drops a photo on Jot's box, which takes files once it knows what this phone reads. */
+const drop = async (name: string) => {
+  const button = await found(() =>
+    document.querySelector("[role=dialog] [data-scan-button=scan], dialog [data-scan-button=scan]"),
+  );
+  const dataTransfer = new DataTransfer();
+  dataTransfer.items.add(new File([await drawnJpeg(320, 200)], name, { type: "image/jpeg" }));
+  button
+    .closest("[data-quick-entry]")!
+    .dispatchEvent(new DragEvent("drop", { dataTransfer, bubbles: true, cancelable: true }));
+};
+const LABEL = SCAN_LABELS.find((one) => one.id === "A")!;
+const all = () => [...document.querySelectorAll<HTMLElement>("[data-quick-line]")];
+const lines = () => all().map((one) => one.dataset.quickLine);
+const under = () => all()[0]?.querySelector("[data-scan-item-under]")?.textContent ?? "";
+const review = () => document.querySelector<HTMLElement>("[data-scan-review]");
+const openLine = async () => {
+  await userEvent.click(
+    page.elementLocator(
+      await found(() => all()[0]?.querySelector<HTMLButtonElement>("[data-scan-item-open]:enabled")),
+    ),
+  );
+  await found(review);
+};
+const readAs = async (kind: string) => {
+  await userEvent.click(
+    page.elementLocator(await found(review)).getByRole("button", { name: /^Read it another way/ }),
+  );
+  await userEvent.click(page.getByRole("menuitemradio", { name: kind, exact: true }));
+};
+const save = async () => {
+  await userEvent.click(
+    page.elementLocator(await found(() => document.querySelector<HTMLButtonElement>("[data-scan-save]"))),
+  );
+  await expect.poll(lines).toEqual(["added"]);
+};
+const filesHeld = async () => (await waiting(TEST_USER.id)).length;
+
+beforeEach(async () => {
+  capture.reset();
+  scanClock();
+  setFlagOverride("paperwork", true);
+  await forgetDeviceFiles();
+});
+afterEach(async () => {
+  clearFlagOverrides();
+  clearRecentActions();
+  closeQuickEntry();
+  dropWaitingScans();
+  await forgetDeviceFiles();
+});
+
+describe("a paper in Jot", () => {
+  test("a PDF of a hospital stay is one Paperwork line, saved with its file, read as a list and back, or with Keep this document off, and Undo brings the line back", async () => {
+    const { device, papers } = await open();
+    const medicines = async () =>
+      (await device.query("SELECT id FROM medication WHERE deleted_at IS NULL")).length;
+    const before = await medicines();
+    const undo = async () => {
+      await userEvent.click(
+        page.elementLocator(await found(() => all()[0])).getByRole("button", { name: "Undo" }),
+      );
+      await expect.poll(lines).toEqual(["paperwork"]);
+      expect(await papers()).toEqual([]);
+      expect(await filesHeld()).toBe(0);
+      await expect.poll(medicines).toBe(before);
+    };
+    await pickPdf();
+    await expect.poll(lines).toEqual(["paperwork"]);
+    expect(under()).toContain("PDF");
+    expect(await papers()).toEqual([]);
+    await openLine();
+    await save();
+    expect(await papers()).toMatchObject([{ title: "Discharge Instructions" }]);
+    expect(await filesHeld()).toBe(1);
+    await undo();
+
+    // Read as a list and back, the paper has its file, and what was typed of it.
+    await openLine();
+    const title = () => page.elementLocator(review()!).getByRole("textbox", { name: "Title" });
+    await userEvent.fill(title(), "Home from Cedar Hill");
+    await readAs("Medication list");
+    await waitUntil(() => !!review() && !document.querySelector("[name=paper-title]"), "the list's check");
+    await readAs("Paperwork");
+    await found(() => document.querySelector("[name=paper-title]"));
+    await expect.element(title()).toHaveValue("Home from Cedar Hill");
+    await save();
+    expect(await papers()).toMatchObject([{ title: "Home from Cedar Hill" }]);
+    expect(await filesHeld()).toBe(1);
+    await undo();
+
+    // With Keep this document off, only what is ticked is saved.
+    await openLine();
+    const keep = await found(() => document.querySelector<HTMLInputElement>("[data-keep-document]"));
+    expect(keep.checked).toBe(true);
+    await userEvent.click(keep);
+    // The paper's own title goes with it: nothing would hold it.
+    await waitUntil(() => !document.querySelector("[name=paper-title]"), "no title to fill");
+    await save();
+    expect(await papers()).toEqual([]);
+    expect(await filesHeld()).toBe(0);
+    expect(await medicines()).toBeGreaterThan(before);
+    await undo();
+  });
+
+  test("off with nothing ticked, there is nothing to save, and it says so", async () => {
+    await open();
+    await pickPlain();
+    await expect.poll(lines).toEqual(["paperwork"]);
+    await openLine();
+    await userEvent.click(
+      await found(() => document.querySelector<HTMLInputElement>("[data-keep-document]")),
+    );
+    await userEvent.click(
+      page.elementLocator(await found(() => document.querySelector<HTMLButtonElement>("[data-scan-save]"))),
+    );
+    await expect.element(page.getByText("Nothing is ticked to add", { exact: false })).toBeVisible();
+    expect(lines()).toEqual(["paperwork"]);
+  });
+
+  test("with the flag off a paper is read as the list it holds, and nothing offers Paperwork", async () => {
+    setFlagOverride("paperwork", false);
+    await open();
+    await pickPdf();
+    await expect.poll(lines).toEqual(["medicationList"]);
+    await openLine();
+    await userEvent.click(
+      page.elementLocator(await found(review)).getByRole("button", { name: /^Read it another way/ }),
+    );
+    await found(() => document.querySelector("[role=menuitemradio]"));
+    expect(
+      [...document.querySelectorAll("[role=menuitemradio]")].map((one) => one.textContent.trim()),
+    ).not.toContain("Paperwork");
+  });
+});
+
+describe("a file is a document", () => {
+  const typed = (...rows: string[]) =>
+    new File([madeUpPdf([rows.map((text, at) => ({ x: 0, top: at * 24, text }))])], "file.pdf", {
+      type: "application/pdf",
+    });
+  const pick = async (file: File) =>
+    give(await found(() => document.querySelector<HTMLInputElement>("[data-quick-file-input]")), [file]);
+
+  test("one under no known heading is Paperwork, and so is a bare list; a clear lab report is Lab results; files picked together are one paper, lab reports a line each, and one that is no PDF or photo is refused", async () => {
+    setFlagOverride("labScan", true);
+    await open();
+    await pick(typed("Cedar Hill Clinic", "It was good to see you today.", "Rest and drink water."));
+    await expect.poll(lines).toEqual(["paperwork"]);
+    await pick(
+      typed(
+        "Lisinopril 10 mg tablet",
+        "Take 1 tablet by mouth daily",
+        "Aspirin 81 mg tablet",
+        "Take 1 tablet by mouth daily",
+      ),
+    );
+    await expect.poll(lines).toEqual(["paperwork", "paperwork"]);
+    await pick(new File([madeUpLabPdf("L01TablePdf")], "report.pdf", { type: "application/pdf" }));
+    await expect.poll(lines).toEqual(["labResults", "paperwork", "paperwork"]);
+
+    // Files picked together are one paper, whatever they hold; lab reports, each clearly one, are a line each.
+    const again = async () => {
+      dropWaitingScans();
+      await expect.poll(lines).toEqual([]);
+      return found(() => document.querySelector<HTMLInputElement>("[data-quick-file-input]"));
+    };
+    const report = (name: string) =>
+      new File([madeUpLabPdf("L01TablePdf")], name, { type: "application/pdf" });
+    give(await again(), [
+      new File([madeUpPaperPdf()], "one.pdf", { type: "application/pdf" }),
+      report("two.pdf"),
+    ]);
+    await expect.poll(lines).toEqual(["paperwork"]);
+    expect(under()).toContain("2 files");
+    give(await again(), [report("one.pdf"), report("two.pdf")]);
+    await expect.poll(lines).toEqual(["labResults", "labResults"]);
+
+    // One that is neither a PDF nor a photo is refused on the website, whatever its name says.
+    give(await again(), [new File(["Rest and drink water."], "visit.pdf", { type: "application/pdf" })]);
+    await expect.poll(lines).toEqual(["refused"]);
+  });
+
+  test("a photo the website can't read gets its check, which says so and saves it", async () => {
+    const { papers } = await open();
+    await pick(new File([await drawnJpeg(320, 200)], "page.jpg", { type: "image/jpeg" }));
+    await expect.poll(lines).toEqual(["paperwork"]);
+    await openLine();
+    expect(document.querySelector("[data-paper-status]")?.textContent).toContain("without being read");
+    await userEvent.fill(page.getByRole("textbox", { name: "Title" }), "Visit report");
+    await save();
+    expect(await papers()).toMatchObject([{ title: "Visit report" }]);
+    expect(await filesHeld()).toBe(1);
+  });
+
+  test("on a phone a chosen photo with no words is a paper too, and what one says is stored with it", async () => {
+    onPhone();
+    const { papers } = await open();
+    capture.still = { lines: [], barcodes: [], pages: 1, pagesRead: 1 };
+    await drop("blank.jpg");
+    await expect.poll(lines).toEqual(["paperwork"]);
+    await openLine();
+    expect(document.querySelector("[data-paper-status]")?.textContent).toContain("gave no words");
+    await save();
+    expect((await waiting(TEST_USER.id)).map((one) => !!one.text)).toEqual([false]);
+    capture.still = {
+      lines: [{ text: "Rest and drink water." }],
+      barcodes: [],
+      pages: 1,
+      pagesRead: 1,
+    };
+    await drop("page.jpg");
+    await expect.poll(lines).toEqual(["paperwork", "added"]);
+    await openLine();
+    await userEvent.click(
+      page.elementLocator(await found(() => document.querySelector<HTMLButtonElement>("[data-scan-save]"))),
+    );
+    await expect.poll(lines).toEqual(["added", "added"]);
+    expect((await waiting(TEST_USER.id)).map((one) => !!one.text)).toEqual([false, true]);
+    expect(await papers()).toHaveLength(2);
+  });
+});
+
+test("a chosen photo of a lab report is Lab results, its switch on at first, and is kept with its text", async () => {
+  onPhone();
+  setFlagOverride("labScan", true);
+  const { device } = await open();
+  const report = LAB_PAGES.find((one) => one.id === "L01TablePdf")!;
+  capture.still = { lines: [...report.lines], barcodes: [], pages: 1, pagesRead: 1 };
+  await drop("report.jpg");
+  await expect.poll(lines).toEqual(["labResults"]);
+  await openLine();
+  const keep = await found(() => document.querySelector<HTMLInputElement>("[data-keep-document]"));
+  expect(keep.checked).toBe(true);
+  await save();
+  const kept = await waiting(TEST_USER.id);
+  expect(kept.map((one) => [one.mime, !!one.text])).toEqual([["image/jpeg", true]]);
+  const [entry] = await device.query<{ id: string }>(
+    "SELECT id FROM timeline_entry WHERE kind = 'labResults' AND deleted_at IS NULL ORDER BY created_at DESC",
+  );
+  expect(kept[0]?.target).toMatchObject({ entryId: entry?.id });
+});
+
+describe("the scanner's Paperwork, on a phone", () => {
+  test("two photos chosen are one paper with both files, and its check opens by itself", async () => {
+    onPhone();
+    const { papers } = await open();
+    await userEvent.click(page.getByRole("button", { name: "Scan a label, a list or a report" }));
+    await expect.poll(() => capture.running).toBe(true);
+    // The how-to's Paperwork opens the same chooser, and closes with the scanner; Cancel goes back to the camera (B-4638).
+    await userEvent.click(
+      page.elementLocator(await found(() => document.querySelector("[data-scan-how-open]"))),
+    );
+    await userEvent.click(
+      page.elementLocator(await found(() => document.querySelector("[data-scan-how-to-choose]"))),
+    );
+    const opened = await found(() => document.querySelector<HTMLElement>("[data-paper-choose]"));
+    expect(document.querySelector("[data-scan-how-to]")).toBeNull();
+    await userEvent.click(page.elementLocator(opened).getByRole("button", { name: "Cancel" }));
+    await expect.poll(() => capture.running).toBe(true);
+    // The kinds stand behind "Change" once the camera has named what it sees.
+    await expect.poll(() => (capture.show(LABEL), !!document.querySelector("[data-scan-kind]"))).toBe(true);
+    await userEvent.click(
+      page
+        .elementLocator(await found(() => document.querySelector("[data-scan-screen]")))
+        .getByRole("button", {
+          name: "Change",
+          exact: true,
+        }),
+    );
+    (
+      await found(() => document.querySelector<HTMLInputElement>('input[name="scan-kind"][value="paper"]'))
+    ).click();
+    const chooser = await found(() => document.querySelector<HTMLElement>("[data-paper-choose]"));
+    // No camera of ours runs while a paper's files are chosen.
+    await expect.poll(() => capture.running).toBe(false);
+    const paper = PAPERS.find((one) => one.id === "DischargeHeadings")!;
+    capture.still = { lines: [...paper.lines], barcodes: [], pages: 1, pagesRead: 1 };
+    const photo = async (name: string) => new File([await drawnJpeg(320, 200)], name, { type: "image/jpeg" });
+    give(chooser.querySelector<HTMLInputElement>('[data-paper-input="photos"]')!, [
+      await photo("page-1.jpg"),
+      await photo("page-2.jpg"),
+    ]);
+    await userEvent.click(
+      page.elementLocator(await found(() => document.querySelector("[data-paper-read]:enabled"))),
+    );
+    await found(() => review()?.querySelector("[data-scan-row]"));
+    expect(document.querySelector<HTMLElement>("[data-paper-kept]")?.dataset.paperKept).toBe("2");
+    await save();
+    expect(await papers()).toHaveLength(1);
+    expect(await filesHeld()).toBe(2);
+  });
+});

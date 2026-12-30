@@ -132,6 +132,8 @@ export const common = defineNamespace("common", {
     // The phone can, and Apple Intelligence is switched off in its settings.
     // The feature's name is never broken over two rows (a no-break space).
     off: "Turn on Apple\u00a0Intelligence to use this",
+    // It is on, and the phone is still fetching its model: nothing to do but wait.
+    notReady: "Apple\u00a0Intelligence is still getting ready. Try again later.",
   },
   // Timeline: entries, live notes, Jot (quick entry).
   // Medications.

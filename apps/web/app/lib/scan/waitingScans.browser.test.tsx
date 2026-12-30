@@ -1,6 +1,7 @@
 import type { ScanKind } from "@caretook/data/domain";
 import type { ScanFound } from "./scanFound";
 
+import { askedSpecimen } from "@caretook/data/domain";
 import { afterEach, expect, it } from "vitest";
 import { renderHook } from "vitest-browser-react";
 import { forgetUserData } from "~/lib/auth/forgetUserData";
@@ -34,11 +35,12 @@ it("holds each group's scans apart, the oldest first, until each ends", async ()
     startScan("theirs", "ana"),
   ];
   keepScan(second, FOUND);
+  // Each with the time it was made (the one list's order), which the clock gives.
   await expect
-    .poll(() => ours.result.current)
+    .poll(() => ours.result.current.map(({ at, ...rest }) => ({ ...rest, timed: typeof at === "number" })))
     .toEqual([
-      { id: first, groupId: "ours", userId: "ana", found: null, as: "note" },
-      { id: second, groupId: "ours", userId: "ana", found: FOUND, as: "note" },
+      { id: first, groupId: "ours", userId: "ana", found: null, as: "note", timed: true },
+      { id: second, groupId: "ours", userId: "ana", found: FOUND, as: "note", timed: true },
     ]);
   expect(ids(theirs)).toEqual([other]);
   // A box that comes back is given what waited: the scans outlive whoever showed them.
@@ -92,24 +94,106 @@ it("is emptied at sign-out, by the forget list: the same person back finds Jot e
   expect(ids(back)).toEqual([]);
 });
 
+/** A row by its name alone. */
+const named = (name: string, values: Record<string, string> = {}) => ({
+  source: name,
+  reading: { values: { name, ...values }, unsure: [] },
+});
+
+it("tells a later scan's groups of a question from the first's, which counts its own the same", () => {
+  const asked = (name: string, head: string) =>
+    named(name, { specimenAsked: `urine\n0.3\n${name}\n${head}` });
+  const page = (row: object) =>
+    ({
+      text: "",
+      readings: [{ kind: "labResults", rows: "many", found: [row] }],
+    }) as unknown as ScanFound<ScanKind>;
+  const id = startScan("ours", "ana");
+  keepScan(id, page(asked("Creatinine", "Urinalysis")));
+  growScan(id, page(asked("Sodium", "Metabolic Panel")));
+  growScan(id, page(asked("Potassium", "Lytes")));
+  const reading = scansNow().find((one) => one.id === id)?.found?.readings[0];
+  const rows = reading?.rows === "many" ? reading.found : [];
+  const asks = rows.map(({ reading }) =>
+    askedSpecimen((reading.values as Record<string, string>).specimenAsked),
+  );
+  expect(asks.map((one) => [one?.name, one?.head])).toEqual([
+    ["Creatinine", "Urinalysis"],
+    ["Sodium", "Metabolic Panel"],
+    ["Potassium", "Lytes"],
+  ]);
+  expect(new Set(asks.map((one) => one?.group)).size).toBe(3);
+});
+
 it("grows a line by another page: rows of a kind join, and a kind only the later page reads as is kept", () => {
   const page = (text: string, ...readings: { kind: string; rows: string; found: unknown }[]) =>
     ({ text, readings }) as unknown as ScanFound<ScanKind>;
   const id = startScan("ours", "ana");
-  keepScan(id, page("Sodium 140", { kind: "labResults", rows: "many", found: ["sodium"] }));
+  keepScan(id, page("Sodium 140", { kind: "labResults", rows: "many", found: [named("sodium")] }));
   growScan(
     id,
     page(
       "Potassium 4.1",
-      { kind: "labResults", rows: "many", found: ["potassium"] },
+      { kind: "labResults", rows: "many", found: [named("potassium")] },
       { kind: "medications", rows: "many", found: ["examplol"] },
     ),
   );
   expect(scansNow().find((one) => one.id === id)?.found).toEqual({
     text: "Sodium 140\nPotassium 4.1",
     readings: [
-      { kind: "labResults", rows: "many", found: ["sodium", "potassium"] },
+      { kind: "labResults", rows: "many", found: [named("sodium"), named("potassium")] },
       { kind: "medications", rows: "many", found: ["examplol"] },
     ],
   });
+});
+
+it("keeps both photos of a grown line, each row saying which it is from, until the line or its person goes", async () => {
+  const hook = await renderHook(() => useWaitingScans("ours", "ana"));
+  const photo = (name: string) => ({ photo: new Blob([name]), lines: [] });
+  const [first, second] = [photo("first"), photo("second")];
+  const page = (text: string, photos: object[], ...names: string[]) =>
+    ({
+      text,
+      readings: [{ kind: "labResults", rows: "many", found: names.map((name) => named(name)) }],
+      ...(photos.length && { pictures: photos }),
+    }) as unknown as ScanFound<ScanKind>;
+  const id = startScan("ours", "ana");
+  const shown = () => {
+    const found = scansNow().find((one) => one.id === id)?.found;
+    const reading = found?.readings[0];
+    return {
+      pictures: found?.pictures,
+      rows: reading?.rows === "many" ? reading.found.map(({ source, photo }) => [source, photo]) : [],
+    };
+  };
+  // A page of a PDF has no photo: none of the others is taken for its own.
+  keepScan(id, page("typed", [], "chloride"));
+  growScan(id, page("one", [first], "sodium"));
+  growScan(id, page("two", [second], "potassium"));
+  expect(shown()).toEqual({
+    pictures: [first, second],
+    rows: [
+      ["chloride", -1],
+      ["sodium", 0],
+      ["potassium", 1],
+    ],
+  });
+  // Added, its Undo opens the check again: they go as that does, when Jot closes.
+  markAdded(id, { id: "a", label: "Added" });
+  expect(shown().pictures).toHaveLength(2);
+  endSitting();
+  expect(scansNow()).toEqual([]);
+
+  // Taken away, its Undo gives the photo back until Jot closes.
+  const removed = startScan("ours", "ana");
+  keepScan(removed, page("one", [first], "sodium"));
+  removeScan(removed, true);
+  expect(scansNow()[0]?.found?.pictures).toEqual([first]);
+  endSitting();
+  expect(scansNow()).toEqual([]);
+
+  keepScan(startScan("ours", "ana"), page("one", [first], "sodium"));
+  void forgetUserData();
+  await expect.poll(scansNow).toEqual([]);
+  await hook.unmount();
 });

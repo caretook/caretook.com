@@ -13,9 +13,11 @@ export default {
     box: {
       placeholder: "Anota lo que pasó…",
       label: "¿Qué pasó?",
+      failed: "No se pudo cargar Jot. Revisa tu conexión e inténtalo de nuevo.",
       dictationHint: "Toca el micrófono del teclado para decirlo en voz alta en lugar de escribirlo.",
       scan: "Escanear una etiqueta, una lista o un informe",
       pdf: "PDF",
+      file: "PDF o foto",
       scanPlaceholder: "Escribe, pega o escanea…",
       pastePlaceholder: "Escribe o pega…",
       rules:
@@ -107,6 +109,7 @@ export default {
         note: "Guardar como nota",
         event: "Guardar como evento",
         todo: "Guardar como tarea",
+        labResults: "Guardar como resultados de laboratorio",
         medication: "Guardar como medicamento nuevo",
         provider: "Guardar como contacto nuevo",
       },

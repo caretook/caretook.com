@@ -9,6 +9,7 @@ import { fx, TEST_GROUP, TEST_USER } from "../../../../../test/fixtures";
 import { requiredLabels } from "../../../../../test/required";
 import { textOf } from "~/lib/i18n/text";
 import * as setupLayout from "../setup/layout/route";
+import * as setupApp from "../setup/app/route";
 import * as setupProviders from "../setup/providers/route";
 import * as newGroup from "./route";
 
@@ -16,7 +17,7 @@ import * as newGroup from "./route";
 // the group menu's "New care group" opens it and closing it goes back; a
 // typed URL closes to /app; the group name defaults to the preferred name;
 // Create calls `careGroup.create` once and, when the new membership syncs
-// in, opens the new group, on its setup pages' first step (the first-open
+// in, opens the new group, on setup's page that offers the app (the first-open
 // redirect, `layout/setupRedirect.ts`); offline
 // it says it needs a connection. The server's side (the group, recipient
 // and creator as owner in one go) is packages/api/src/groups.int.test.ts's;
@@ -44,7 +45,10 @@ const ROUTES: DeviceRoute[] = [
   {
     path: "/app/groups/:groupId/setup",
     module: setupLayout,
-    children: [{ path: "/app/groups/:groupId/setup/contacts", module: setupProviders }],
+    children: [
+      { path: "/app/groups/:groupId/setup/contacts", module: setupProviders },
+      { path: "/app/groups/:groupId/setup/app", module: setupApp },
+    ],
   },
   {
     path: "/app/groups/:groupId/timeline",
@@ -92,7 +96,7 @@ describe("the New care group sheet", () => {
     await expect.poll(device.location).toBe("/app");
   });
 
-  test("Create makes the group once, then opens it when it syncs in, on its providers setup step", async () => {
+  test("Create makes the group once, then opens it when it syncs in, on setup's page that offers the app", async () => {
     // This device knows the account's settings (it has opened another group before).
     localStorage.setItem(`caretook:settings:${TEST_USER.id}`, "{}");
     localStorage.setItem(`caretook:settings:${TEST_USER.id}:known`, "true");
@@ -121,14 +125,9 @@ describe("the New care group sheet", () => {
     // A double click still makes one: the calls below hold one.
     await userEvent.dblClick(sheet().getByRole("button", { name: "Create care group" }));
 
-    await expect.poll(device.location).toBe(`/app/groups/${NEW.group}/setup/contacts`);
+    await expect.poll(device.location).toBe(`/app/groups/${NEW.group}/setup/app`);
     await expect
-      .element(
-        page.getByRole("heading", {
-          name: textOf(setup)("steps.providers.title", { name: "Lou" }),
-          level: 1,
-        }),
-      )
+      .element(page.getByRole("heading", { name: textOf(setup)("app.title"), level: 1 }))
       .toBeVisible();
     // A new group takes the zone of the device creating it, wherever the test runs.
     const deviceZone = Intl.DateTimeFormat().resolvedOptions().timeZone;

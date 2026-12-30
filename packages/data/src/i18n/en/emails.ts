@@ -203,14 +203,38 @@ export const emails = defineNamespace("emails", {
       subject: "A passkey was added to your Caretook account",
       sentence:
         "A passkey was added to your Caretook account. It can now sign in with Face ID, Touch ID or the device's screen lock.",
+      password: "Your password alone doesn't sign you in while the account has a passkey.",
+      // Instead, for Caretook staff whom only a passkey signs in.
+      passkeyOnly:
+        "Only a passkey signs you in now. Add one on a second device too, in case you lose the first.",
+      footer:
+        "If this wasn't you, or you didn't expect it, remove the passkey in Account settings, change your password and write to {{support}} so we can look into it.",
     },
     removed: {
       subject: "A passkey was removed from your Caretook account",
       sentence: "A passkey was removed from your Caretook account. It can no longer sign in.",
+      // Only when it does: no passkey left, no two-factor, and a password on the account.
+      password: "Your password signs you in again.",
+      // Instead, for Caretook staff who had only a passkey to sign in with: every other way is back.
+      passkeyOnly: "Your password or an emailed link or code signs you in again.",
+      footer:
+        "If this wasn't you, or you didn't expect it, change your password and write to {{support}} so we can look into it.",
+    },
+    // Staff took them all off for someone who lost theirs; no word of the password, which may need a code or not exist.
+    staffRemoved: {
+      subject: "Caretook staff removed your passkeys",
+      sentence:
+        "Caretook staff removed the passkeys from your account and signed it out on every device. Sign in with an emailed link or code, then add a new passkey in Account settings.",
+      footer: "If you didn't ask for this, write to {{support}} so we can look into it.",
     },
     button: "Open account settings",
-    footer:
-      "If this wasn't you, or you didn't expect it, change your password and write to {{support}} so we can look into it.",
+  },
+  // To Caretook staff whom only a passkey signs in, who asked for a sign-in email.
+  passkeyOnlySignIn: {
+    subject: "Sign in to Caretook with your passkey",
+    only: "This account signs in with a passkey only.",
+    lost: "If you lost it, ask another Caretook admin to take it off your account.",
+    footer: "If you didn't ask to sign in, you can ignore this email.",
   },
   waitlistInvite: {
     subject: "Your invitation to Caretook",

@@ -7,12 +7,12 @@ import type { ScheduleChange } from "./scheduleHistory";
 import { describe, expect, it } from "vitest";
 import { addDays } from "../../../domain/core/entryTiming";
 import { dayInZone, startOfDay, timeInZone } from "../../../domain/core/zonedDay";
+import { doseSlotDay } from "../../../domain/medications/slotDay";
 import { doseWarnings, dueDoses } from "./dueDoses";
 import {
   asNeededRounds,
   canGiveRound,
   currentRound,
-  doseSlotDay,
   doseSlotId,
   doseSlotIdFor,
   duePasses,
@@ -299,6 +299,11 @@ describe("slot and round ids", () => {
   it.each([
     ["a 23:30 slot at 00:10 is last night's", "23:30", "2026-11-20T08:10:00.000Z", "2026-11-19"],
     ["a 20:00 slot at 07:00 is today's", "20:00", "2026-11-19T15:00:00.000Z", "2026-11-19"],
+    ["a 20:00 slot at 00:45 is last night's", "20:00", "2026-11-19T08:45:00.000Z", "2026-11-18"],
+    ["a 23:00 slot at 00:45 is last night's", "23:00", "2026-11-19T08:45:00.000Z", "2026-11-18"],
+    ["a 00:00 slot at 00:45 is today's", "00:00", "2026-11-19T08:45:00.000Z", "2026-11-19"],
+    // Spring forward: 20:00 PDT on Mar 8 is 18 h 15 min after 00:45 PST.
+    ["a 20:00 slot at 00:45 on the spring night", "20:00", "2026-03-08T08:45:00.000Z", "2026-03-07"],
     ["a 00:30 slot at 23:45 is tomorrow's", "00:30", "2026-11-20T07:45:00.000Z", "2026-11-20"],
     // Spring forward, Mar 8 2026: 01:30 PST to 03:15 PDT is 45 minutes.
     ["a 01:30 slot across the spring gap", "01:30", "2026-03-08T10:15:00.000Z", "2026-03-08"],
@@ -308,18 +313,24 @@ describe("slot and round ids", () => {
     expect(doseSlotDay({ occurredAt, time, timeZone: LA })).toBe(day);
   });
 
-  it("doseSlotDay agrees with the slot the matching answers", () => {
-    const late = med("late", inPasses({ time: "23:30" }));
-    const occurredAt = "2026-11-20T08:10:00.000Z"; // 00:10 on the 20th
+  it.each([
+    ["23:30", "2026-11-20T08:10:00.000Z"], // 00:10 on the 20th
+    ["20:00", "2026-11-20T08:45:00.000Z"], // 00:45
+    ["20:00", "2026-11-20T11:59:00.000Z"], // 03:59
+    ["20:00", "2026-11-20T12:00:00.000Z"], // 04:00
+    ["20:00", "2026-11-20T15:00:00.000Z"], // 07:00
+    ["00:00", "2026-11-20T08:45:00.000Z"], // 00:45
+  ])("doseSlotDay agrees with the slot the matching answers: %s at %s", (time, occurredAt) => {
+    const late = med("late", inPasses({ time }));
     const due = dueDoses({
       lastAnswers: [],
       medications: [late],
-      doses: [dose("late", occurredAt, { scheduledFor: "23:30" })],
+      doses: [dose("late", occurredAt, { scheduledFor: time })],
       now: new Date(occurredAt),
       timeZone: LA,
     });
     const answered = due.matched.find((s) => s.dose);
-    expect(answered?.day).toBe(doseSlotDay({ occurredAt, time: "23:30", timeZone: LA }));
+    expect(answered?.day).toBe(doseSlotDay({ occurredAt, time, timeZone: LA }));
   });
 
   it("doseSlotIdFor gives an unnamed dose none, keys by pass then time, and reads the pass's time now", () => {
@@ -332,11 +343,33 @@ describe("slot and round ids", () => {
     expect(doseSlotIdFor({ ...base, passId: MORNING, scheduledFor: "08:00" }, { timeZone: LA })).toBe(
       doseSlotId(M, "2026-11-19", MORNING, "given"),
     );
+    // An evening dose at 00:45 takes last night's id, whatever says its time; tonight's stays free.
+    const night = { ...base, occurredAt: "2026-11-20T08:45:00.000Z", scheduledFor: "20:00" };
+    expect(doseSlotIdFor(night, { timeZone: LA })).toBe(doseSlotId(M, "2026-11-19", "20:00", "given"));
+    expect(doseSlotIdFor({ ...night, passId: EVENING }, { timeZone: LA, passTime: "20:00" })).toBe(
+      doseSlotId(M, "2026-11-19", EVENING, "given"),
+    );
     // Logged with a stale 20:00, the pass now at 23:30: 00:10 belongs to last night.
     const late = { ...base, occurredAt: "2026-11-20T08:10:00.000Z", passId: EVENING, scheduledFor: "20:00" };
     expect(doseSlotIdFor(late, { timeZone: LA, passTime: "23:30" })).toBe(
       doseSlotId(M, "2026-11-19", EVENING, "given"),
     );
+  });
+
+  it("a retry of a dose keeps its id when its Med time moves in between", () => {
+    const M = "55555555-5555-4555-8555-555555555555";
+    // 20:05, 23:50 and 00:45 in Los Angeles, each naming 20:00 or 23:30 as it was logged.
+    for (const [occurredAt, scheduledFor] of [
+      ["2026-11-20T04:05:00.000Z", "20:00"],
+      ["2026-11-20T07:50:00.000Z", "23:30"],
+      ["2026-11-20T08:45:00.000Z", "20:00"],
+    ] as const) {
+      const night = { medicationId: M, status: "given" as const, passId: EVENING, occurredAt, scheduledFor };
+      for (const passTime of ["20:00", "23:30", "16:00", "08:00", "01:00", null])
+        expect(doseSlotIdFor(night, { timeZone: LA, passTime })).toBe(
+          doseSlotId(M, "2026-11-19", EVENING, "given"),
+        );
+    }
   });
 });
 
@@ -891,6 +924,25 @@ describe("givenByName", () => {
       expect(today.map((s) => s.state)).toEqual(["upcoming", "upcoming"]);
     });
 
+    it("20:00 given at 00:45 answers last night's round, once, and tonight's stays open", () => {
+      const w = clockAt("20:00");
+      expect(writesAt(w, at("00:45", NEXT)).map((x) => x.passLogId)).toEqual(
+        ["a", "b"].map(() => passRoundId(`pass:${COMFORT}`, "2026-11-19")),
+      );
+      expect(give(w, "00:45", NEXT)).toBe("a@20:00 b@20:00");
+      const { matched } = dueDoses(inputAt(w, at("00:45", NEXT)));
+      expect(matched.filter((s) => s.dose).map((s) => s.day)).toEqual(["2026-11-19", "2026-11-19"]);
+      expect(matched.filter((s) => s.day === NEXT).map((s) => s.state)).toEqual(["upcoming", "upcoming"]);
+      expect(give(w, "20:05", NEXT)).toBe("a@20:00 b@20:00");
+    });
+
+    it("20:00 given at 07:00 is today's round", () => {
+      const w = clockAt("20:00");
+      expect(writesAt(w, at("07:00", NEXT)).map((x) => x.passLogId)).toEqual(
+        ["a", "b"].map(() => passRoundId(`pass:${COMFORT}`, NEXT)),
+      );
+    });
+
     it("23:30 given at 00:10 with last night's already given writes nothing", () => {
       expect(give(clockAt("23:30", both("23:35", "23:30")), "00:10", NEXT)).toBe("");
       expect(give(clockAt("23:30", [gave("a", "23:35", "23:30")]), "00:10", NEXT)).toBe("b@23:30");
@@ -1003,6 +1055,54 @@ describe("givenByName", () => {
         at("00:00", NEXT).toISOString(),
         at("00:00", NEXT).toISOString(),
       ]);
+    });
+
+    it("last night's card still on screen in the morning writes nothing, never tonight's round", () => {
+      const w = clockAt("20:00");
+      const [card] = cardsAt(w, at("21:30"));
+      expect(card).toMatchObject({ state: "overdue", time: "20:00" });
+      expect(givenAllByName(inputAt(w, at("07:00", NEXT)), [w.pass], card!)).toEqual([]);
+      // Pressed after midnight it is still last night's.
+      const night = inputAt(w, at("00:45", NEXT));
+      expect(givenAllByName(night, [w.pass], card!)).toEqual(givenAllWrites(card!, night.now));
+    });
+
+    it.each(["00:45", "04:30"])(
+      "moved an hour later at 00:20, last night's round is given once at %s",
+      (time) => {
+        const w = clockAt("20:00");
+        retime(w, at("00:20", NEXT), null, "21:00");
+        const now = at(time, NEXT);
+        const card = () => cardsAt(w, now).find((c) => c.time === "21:00")!;
+        const writes = givenAllByName(inputAt(w, now), [w.pass], card());
+        expect(writes.map((x) => x.passLogId)).toEqual(
+          ["a", "b"].map(() => passRoundId(`pass:${COMFORT}`, "2026-11-19")),
+        );
+        const { passLogId, scheduledFor } = writes[0]!;
+        for (const id of ["a", "b"])
+          w.doses.push(dose(id, now.toISOString(), { passId: COMFORT, passLogId, scheduledFor }));
+        const { yesterday, slots } = dueDoses(inputAt(w, now));
+        expect(yesterday.map((s) => s.state)).toEqual(["given", "given"]);
+        expect(slots.map((s) => `${s.time} ${s.state}`)).toEqual(["21:00 upcoming", "21:00 upcoming"]);
+        expect(givenAllByName(inputAt(w, now), [w.pass], card())).toEqual([]);
+      },
+    );
+
+    it("on an interval since 00:20, naming it at 00:45 gives the interval's round, not last night's", () => {
+      const w = clockAt("20:00");
+      retime(w, at("00:20", NEXT), every(4, at("00:30", NEXT), "given"));
+      const { writes } = givenByName(inputAt(w, at("00:45", NEXT)), [w.pass], COMFORT);
+      expect(writes.map((x) => [x.medicationId, x.slotAt])).toEqual(
+        ["a", "b"].map((id) => [id, at("00:30", NEXT).toISOString()]),
+      );
+    });
+
+    it("an upcoming time of its own after midnight writes nothing, however often it's pressed", () => {
+      const own = med("c", inPasses({ time: "20:00" }));
+      const input = inputAt(world(null, [], { medications: [own] }), at("00:45", NEXT));
+      const [card] = duePasses(dueDoses(input), []);
+      expect(card).toMatchObject({ passId: null, state: "upcoming", time: "20:00" });
+      expect(givenAllByName(input, [], card!)).toEqual([]);
     });
 
     it("a time of its own writes its open slots", () => {
@@ -1223,6 +1323,20 @@ describe("as-needed Med times", () => {
     expect(round!.count).toBe(1);
   });
 
+  it("waits for the medication at its maximum: the round's time is the latest of theirs", () => {
+    // "a" had all 4, the first at 0:30; "b"'s gap ends at 21:00: the round can't go then.
+    const four = ["00:30", "04:40", "08:50", "13:00"].flatMap((t) => gave(t, ["a"]));
+    const held = roundsAt(at("18:00"), [...four, ...gave("17:00", ["b"])])[0]!;
+    expect(held.medications.map((a) => [a.left, a.nextAt])).toEqual([
+      [0, new Date(at("00:30").getTime() + 24 * 60 * 60_000).toISOString()],
+      [3, at("21:00").toISOString()],
+    ]);
+    expect(held.nextAt).toBe(held.medications[0]!.nextAt);
+    // "b"'s gap ending later holds for both.
+    const late = roundsAt(at("22:30"), [...four, ...gave("22:00", ["b"])])[0]!;
+    expect(late.nextAt).toBe(new Date(at("22:00").getTime() + 240 * 60_000).toISOString());
+  });
+
   it("leaves out a deleted Med time, one with no medications and clock ones", () => {
     expect(roundsAt(at("09:00"), [], [MEDS_IN[2]!])).toEqual([]);
     const gone = [{ ...kit(), deletedAt: "2026-11-19T15:00:00.000Z" }];
@@ -1299,5 +1413,124 @@ describe("as-needed Med times", () => {
     const { round, writes } = givenByName(inputAt(at("08:10")), PASS_LIST, passId);
     expect(round!.key).toBe(`pass:${MORNING}`);
     expect(writes.map((w) => [w.medicationId, w.scheduledFor, w.passId])).toEqual([["c", "08:00", MORNING]]);
+  });
+});
+
+describe("a Med time given after midnight or late in the evening", () => {
+  const inputAt = (
+    now: string,
+    {
+      was,
+      time,
+      doses = [],
+      movedAt = "2026-11-19T00:20:00Z",
+    }: { was?: string; time: string; doses?: DueDose[]; movedAt?: string },
+  ) => ({
+    medications: [med("a", inPasses({ passId: EVENING }))],
+    passes: [{ ...PASSES[1]!, time }],
+    doses,
+    lastAnswers: [],
+    changes: was
+      ? [
+          {
+            id: "moved",
+            occurredAt: movedAt,
+            details: {
+              change: "passMoved",
+              passId: EVENING,
+              passName: "Evening",
+              beforeTime: was,
+              afterTime: time,
+              medicationIds: ["a"],
+            },
+          },
+        ]
+      : [],
+    now: new Date(now),
+    timeZone: "UTC",
+  });
+  const passAt = (time: string) => ({ ...PASSES[1]!, time, timing: null });
+  /** Given all pressed on the card shown then: the days its doses answer. */
+  const pressed = (now: string, world: Parameters<typeof inputAt>[1]) => {
+    const input = inputAt(now, world);
+    const card = currentRound(dueDoses(input), input.passes, EVENING)!;
+    const doses = givenAllByName(input, [passAt(world.time)], card).map(
+      ({ occurredAt, medicationId, ...details }, i): DueDose => ({
+        id: `w${i}`,
+        occurredAt,
+        details: { medicationId, ...details },
+      }),
+    );
+    const after = dueDoses({ ...input, doses: [...input.doses, ...doses] });
+    const wrote = new Set(doses.map((d) => d.id));
+    return { doses, days: after.matched.filter((s) => s.dose && wrote.has(s.dose.id)).map((s) => s.day) };
+  };
+
+  it.each([
+    ["20:00", "16:00", "00:45"],
+    ["20:00", "16:00", "02:30"],
+    ["20:00", "12:00", "00:45"],
+    ["22:00", "18:00", "02:30"],
+  ])("%s moved earlier to %s, given at %s: last night's, once, never today's", (was, time, at) => {
+    const now = `2026-11-19T${at}:00Z`;
+    const first = pressed(now, { was, time });
+    expect(first.days).toEqual(["2026-11-18"]);
+    expect(pressed(now, { was, time, doses: first.doses }).doses).toEqual([]);
+    const given = dose("a", `2026-11-18T${was}:00Z`, { passId: EVENING, scheduledFor: was });
+    expect(pressed(now, { was, time, doses: [given] }).doses).toEqual([]);
+  });
+
+  it.each(["2026-11-18T23:50:00Z", "2026-11-18T10:00:00Z"])(
+    "20:00 moved to 16:00 yesterday (%s), given at 00:45: last night's, once, never today's",
+    (movedAt) => {
+      const now = "2026-11-19T00:45:00Z";
+      const world = { was: "20:00", time: "16:00", movedAt };
+      const first = pressed(now, world);
+      expect(first.days).toEqual(["2026-11-18"]);
+      expect(pressed(now, { ...world, doses: first.doses }).doses).toEqual([]);
+      const given = dose("a", "2026-11-18T20:00:00Z", { passId: EVENING, scheduledFor: "20:00" });
+      expect(pressed(now, { ...world, doses: [given] }).doses).toEqual([]);
+      // Its id is last night's too, never the one today's 16:00 dose gets.
+      const idOf = (details: DueDose["details"], occurredAt: string) =>
+        doseSlotIdFor({ ...details, occurredAt }, { timeZone: "UTC", passTime: "16:00" });
+      const today = { medicationId: "a", status: "given", passId: EVENING, scheduledFor: "16:00" } as const;
+      expect(idOf(first.doses[0]!.details, now)).toBe(doseSlotId("a", "2026-11-18", EVENING, "given"));
+      expect(idOf(today, "2026-11-19T16:05:00Z")).toBe(doseSlotId("a", "2026-11-19", EVENING, "given"));
+    },
+  );
+
+  it("moved past midnight, 23:30 to 00:30: the one round is given once, never yesterday's too", () => {
+    const world = { was: "23:30", time: "00:30", movedAt: "2026-11-18T23:50:00Z" };
+    const byName = (now: string, doses: DueDose[]) =>
+      givenByName(inputAt(now, { ...world, doses }), [passAt("00:30")], EVENING).writes;
+    const given = dose("a", "2026-11-18T23:35:00Z", { passId: EVENING, scheduledFor: "23:30" });
+    expect(byName("2026-11-19T04:30:00Z", [given])).toEqual([]);
+    const first = pressed("2026-11-19T04:30:00Z", world);
+    expect(first.days).toEqual(["2026-11-19"]);
+    expect(byName("2026-11-19T04:31:00Z", first.doses)).toEqual([]);
+  });
+
+  it("moved the day before yesterday: 16:00 is today's, as without a move", () => {
+    const world = { was: "20:00", time: "16:00", movedAt: "2026-11-17T10:00:00Z" };
+    expect(pressed("2026-11-19T00:45:00Z", world).days).toEqual(["2026-11-19"]);
+  });
+
+  it.each(["22:30", "23:50"])("today's 00:00 still open at %s is given, once", (at) => {
+    const now = `2026-11-19T${at}:00Z`;
+    const first = pressed(now, { time: "00:00" });
+    expect(first.doses).toHaveLength(1);
+    expect(pressed(now, { time: "00:00", doses: first.doses }).doses).toEqual([]);
+  });
+
+  it("a 00:00 time of its own still open at 23:50 is given, once", () => {
+    const input = {
+      ...inputAt("2026-11-19T23:50:00Z", { time: "20:00" }),
+      medications: [med("a", inPasses({ time: "00:00" }))],
+    };
+    const card = duePasses(dueDoses(input), []).find((p) => p.open.length)!;
+    const writes = givenAllByName(input, [], card);
+    expect(writes).toHaveLength(1);
+    const doses = [dose("a", writes[0]!.occurredAt, { scheduledFor: "00:00" })];
+    expect(givenAllByName({ ...input, doses }, [], card)).toEqual([]);
   });
 });

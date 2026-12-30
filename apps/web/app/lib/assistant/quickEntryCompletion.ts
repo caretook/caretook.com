@@ -1,21 +1,25 @@
-import { HONORIFICS } from "@caretook/data/schema";
+import type { OwnLabTest } from "../timeline/labTestPicks";
+
+import { labNameStarts, readLabLine } from "@caretook/data/domain";
+import { HONORIFICS, labPartStart } from "@caretook/data/schema";
 import { fold } from "../providers/providerDirectory";
+import { labTestPicks } from "../timeline/labTestPicks";
 
 // Quick entry's name autocomplete: while the last word typed is the start of
 // one of the group's medication, pass or provider names, offer the name; picking
 // it completes the word (with any title or first name typed before it).
 // Matching folds case and accents and skips honorifics, as the medication
-// and provider suggestions do. Pure; web:unit tests it.
+// and provider suggestions do. After `labs:` it offers lab tests instead. Pure; web:unit tests it.
 
 /** The last word must be at least this long to match. */
 export const COMPLETION_MIN_LENGTH = 2;
 /** At most this many names are offered. */
 export const COMPLETION_LIMIT = 4;
 
-export type CompletionName = { id: string; name: string; kind: "medication" | "pass" | "provider" };
+export type CompletionName = { id: string; name: string; kind: "medication" | "pass" | "provider" | "lab" };
 
-/** Medications first, then passes, then providers. */
-const KIND_ORDER: Record<CompletionName["kind"], number> = { medication: 0, pass: 1, provider: 2 };
+/** Medications first, then passes, then providers (a lab test never stands beside them). */
+const KIND_ORDER: Record<CompletionName["kind"], number> = { medication: 0, pass: 1, provider: 2, lab: 3 };
 
 /** A name to offer, and the line with it completed (ending in a space, ready for the rest). */
 export type Completion = CompletionName & { text: string };
@@ -27,6 +31,33 @@ const wordsOf = (name: string) =>
     .filter(Boolean);
 
 const collator = new Intl.Collator(undefined, { sensitivity: "base", numeric: true });
+
+/** Whether the word being typed stands after `labs:` or `lab:`, so it can only be a lab's. */
+export const inLabLine = (text: string) => labPartStart(text) !== null;
+
+/**
+ * The lab tests that the words since a lab line's last result start (`labTestPicks`, in the group's own spelling
+ * where it has one), none once its value is typed. Picking one replaces those words.
+ */
+export function completeLabTest(
+  text: string,
+  own: readonly OwnLabTest[],
+  limit = COMPLETION_LIMIT,
+): Completion[] {
+  const part = labPartStart(text);
+  if (part === null || /\s$/.test(text)) return [];
+  for (const start of labNameStarts(text.slice(part))) {
+    const [before, typed] = [text.slice(0, part + start), text.slice(part + start)];
+    if (core(typed).length < COMPLETION_MIN_LENGTH) continue;
+    // Only one the parser would read back whole: a group's own spelling can hold a comma it can't.
+    const picks = labTestPicks(typed, own, "en")
+      .filter(({ name }) => fold(name) !== fold(typed) && readLabLine(`${name} 1`)?.[0]?.name === name)
+      .slice(0, limit);
+    if (picks.length)
+      return picks.map(({ name }) => ({ id: name, name, kind: "lab", text: `${before}${name} ` }));
+  }
+  return [];
+}
 
 /**
  * The names that the word being typed at the end of `text` starts (a word

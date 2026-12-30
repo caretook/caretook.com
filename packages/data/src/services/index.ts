@@ -23,6 +23,10 @@ export { timelineEntryService };
 import * as noteDocumentService from "./noteDocumentService";
 export { noteDocumentService };
 
+import * as undoAddService from "./undoAddService";
+export { undoAddService };
+export type { UndoAddKind } from "./undoAddService";
+
 import * as providerService from "./providerService";
 export { providerService };
 
@@ -95,6 +99,8 @@ import * as adminGrantService from "./adminGrantService";
 export { adminGrantService };
 import * as firstAccountService from "./firstAccountService";
 export { firstAccountService };
+import * as passkeyRecoveryService from "./passkeyRecoveryService";
+export { passkeyRecoveryService };
 // Not in `services` below: it reads several tables and has no model of its own.
 import * as accountAdminService from "./accountAdminService";
 export { accountAdminService };
@@ -274,8 +280,13 @@ export { seriesRoleService };
 
 import * as documentService from "./documentService";
 export { documentService };
-export type { AssistantFile, DocumentBeginInput, DocumentUpdateInput } from "./documentService";
-export { documentBeginZSchema, documentUpdateZSchema } from "./documentService";
+export type {
+  AssistantFile,
+  DocumentBeginInput,
+  DocumentTextInput,
+  DocumentUpdateInput,
+} from "./documentService";
+export { documentBeginZSchema, documentTextZSchema, documentUpdateZSchema } from "./documentService";
 
 // Not in `services`: the daily purge, across every group as the system.
 import * as documentPurgeService from "./documentPurgeService";
@@ -327,6 +338,9 @@ export { pushSubscriptionService };
 
 import * as entryEventService from "./entryEventService";
 export { entryEventService };
+
+import * as entryMedicationService from "./entryMedicationService";
+export { entryMedicationService };
 
 import * as contactMemberService from "./contactMemberService";
 export { contactMemberService };

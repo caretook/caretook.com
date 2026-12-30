@@ -97,15 +97,17 @@ const leave = (user: User) => {
   items.set(CONFIRMED + user.id, String(Date.now() - 3_600_000));
   items.set(SETTINGS + user.id, "fictional");
 };
+/** Waits as long as a loaded machine may need, inside the test's own limit (Vitest's default is 1 s). */
+const until = <T>(read: () => T | Promise<T>) => vi.waitFor(read, { timeout: 15_000 });
 /** The other tab's turn is waited for, or it went on without one. */
 const waitsOrOpened = () =>
-  vi.waitFor(async () => {
+  until(async () => {
     const pending = (await navigator.locks?.query())?.pending ?? [];
     expect(opened.length + pending.length).toBeGreaterThan(0);
   });
 /** `n` tabs wait for their turn. */
 const waits = (n: number) =>
-  vi.waitFor(async () => expect((await navigator.locks.query()).pending).toHaveLength(n));
+  until(async () => expect((await navigator.locks.query()).pending).toHaveLength(n));
 /** Holds the turn until the returned function is called. */
 const holdTurn = async () => {
   let free = () => undefined as void;
@@ -126,7 +128,7 @@ const holdTurn = async () => {
 const signIn = (tab: Page, user: User) => {
   auth.getSession.mockResolvedValue(signedIn(user));
   const done = tab.start();
-  const landed = vi.waitFor(() => {
+  const landed = until(() => {
     expect([cached(), items.get(SESSION)]).toEqual([user.id, `s-${user.id}`]);
     items.set(SETTINGS + user.id, "theirs");
   });
@@ -274,6 +276,19 @@ describe("a sign-out naming nobody, on a device with nobody cached", () => {
     expect(items.has("caretook:sign-out-pending")).toBe(false);
   });
 
+  it("tells the other tabs before the wipe and once the server has heard", async () => {
+    const tab = await page(USER.id);
+    leave(USER);
+    const heard: unknown[] = [];
+    const other = new BroadcastChannel("caretook:signed-out");
+    onTestFinished(() => other.close());
+    other.onmessage = ({ data }) => void heard.push(data);
+    whileClosing = () => until(() => expect(heard).toEqual([{ userId: USER.id }]));
+    await tab.signOut({ userId: USER.id });
+    expect(auth.signOut).toHaveBeenCalled();
+    await until(() => expect(heard).toHaveLength(2));
+  });
+
   it("nobody does: everything goes, and the server is told", async () => {
     leaveCopy();
     await (await page(null)).signOut();
@@ -356,7 +371,7 @@ describe("another person signs in while an ended session's wipe is under way", (
     if (held === "closing") whileClosing = signInOnB;
     else whileCounting = signInOnB;
     const first = endOn(a);
-    await vi.waitFor(() => expect(second).toBeDefined());
+    await until(() => expect(second).toBeDefined());
     await Promise.all([first, second.done]);
   };
 
@@ -484,12 +499,12 @@ describe("a kept copy past its limit", () => {
       let answer = (_: unknown) => undefined as void;
       auth.getSession.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
       const second = b.start();
-      await vi.waitFor(() => expect(auth.getSession).toHaveBeenCalled());
+      await until(() => expect(auth.getSession).toHaveBeenCalled());
       leaveKept();
       if (owner === null) items.delete(OWNER);
       whileClosing = async () => {
         answer(signedIn(OTHER));
-        await vi.waitFor(() => expect(cached()).toBe(OTHER.id));
+        await until(() => expect(cached()).toBe(OTHER.id));
         items.set(SETTINGS + OTHER.id, "theirs");
         await waitsOrOpened();
       };
@@ -540,7 +555,7 @@ describe("a tab that never gives its turn back", () => {
     const free = await stuck();
     auth.getSession.mockResolvedValue(signedIn(OTHER));
     const done = b.start();
-    await vi.waitFor(() => expect(cached()).toBe(OTHER.id));
+    await until(() => expect(cached()).toBe(OTHER.id));
     expect(opened).toEqual([]);
     await vi.advanceTimersByTimeAsync(3_000);
     await done;

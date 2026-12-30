@@ -1,5 +1,6 @@
 import type { NumberWords } from "./quickEntryNumberWords";
 
+import { dateTimeFormatOf } from "../core/dateFormat";
 import { addDays, localDate } from "../core/entryTiming";
 import { spelledNumber, spelledUnder100 } from "./quickEntryNumberWords";
 
@@ -875,28 +876,19 @@ export const findTime = (words: readonly string[], { periodAfterDay = false } = 
 // ---------------------------------------------------------------------------
 
 // A machine format: en-US only to read its parts (the weekday by its English name), whatever the language.
-const wallFormats = new Map<string, Intl.DateTimeFormat>();
-const wallFormat = (timeZone: string) => {
-  let format = wallFormats.get(timeZone);
-  if (!format) {
-    format = new Intl.DateTimeFormat("en-US", {
-      timeZone,
-      hourCycle: "h23",
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit",
-      hour: "2-digit",
-      minute: "2-digit",
-      weekday: "short",
-    });
-    wallFormats.set(timeZone, format);
-  }
-  return format;
-};
+const wallFormat = dateTimeFormatOf({
+  hourCycle: "h23",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+  weekday: "short",
+});
 
 const wallParts = (at: number, timeZone: string) => {
   const parts = Object.fromEntries(
-    wallFormat(timeZone)
+    wallFormat("en-US", timeZone)
       .formatToParts(new Date(at))
       .map((p) => [p.type, p.value]),
   );

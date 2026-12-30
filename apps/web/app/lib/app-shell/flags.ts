@@ -26,6 +26,8 @@ export const FLAGS = {
     description: "Record usage counts (pages opened, Jot's funnel) for the /admin Usage page",
     production: false,
   },
+  // The scan switches (these three and the four screen scans below; a new one's name ends in "Scan" too): before any is on in production, the user
+  // is asked whether it is time to retire the rule "No data migration for rows that don't exist" (B-4742).
   labScan: {
     description: "Scan a lab report into a Lab results entry's values (Scan report on the entry)",
     production: false,
@@ -37,6 +39,11 @@ export const FLAGS = {
   listScan: {
     description:
       "Scan, paste or open a whole medication list or care team page, and Jot's Scan button (off until a missed row shows)",
+    production: false,
+  },
+  listAsk: {
+    description:
+      "One question for a scanned medication list: the lines nothing read, and whether any stops or changes a medication (a try)",
     production: false,
   },
   jotMic: {
@@ -60,6 +67,11 @@ export const FLAGS = {
   },
   scaleScan: {
     description: "Scan a scale's screen",
+    production: false,
+  },
+  // Every way to add a paper; one that exists always shows.
+  paperwork: {
+    description: "Add Paperwork (discharge papers, a doctor's orders) from the timeline's add menu",
     production: false,
   },
 } satisfies Record<string, FlagSpec>;

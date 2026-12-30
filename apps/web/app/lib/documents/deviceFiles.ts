@@ -15,6 +15,9 @@ import { FILE_AAD, open, PREVIEW_AAD } from "./documentFile";
 // Version 2 adds the outbox's `confirmed` index (user id, confirmed time), so
 // settling reads keys only, never a file's bytes.
 
+/** The additional data a waiting file's text is sealed with: it is sealed on this device only. */
+export const TEXT_AAD = (documentId: string) => `${documentId}:text`;
+
 /** The IndexedDB database's name. */
 export const DEVICE_FILES_DB = "caretook-device-files";
 const VERSION = 2;
@@ -50,6 +53,8 @@ export type WaitingFileIn = FileIn & {
   target: DocumentTarget;
   name: string;
   audience?: FileAudience;
+  /** The text read from it (a `FileText` as JSON), sealed under `fileKey` (`TEXT_AAD`); none, unset. */
+  text?: Uint8Array<ArrayBuffer>;
 };
 export type WaitingFile = Stored<WaitingFileIn> & {
   /** When it was added (ms); entries upload in this order. */
@@ -64,6 +69,8 @@ export type WaitingFile = Stored<WaitingFileIn> & {
   begun?: { at: number; wrappedKey: string };
   /** How many times the store answered its upload 403 (a link that may have expired); it waits until a bound. */
   storeForbidden?: number;
+  /** When the server was found to have the file, its `text` not sent yet (an ISO time): the next drain sends that alone. */
+  uploaded?: string;
   /**
    * When the server confirmed its upload (an ISO time): it stays, never begun
    * again, until its row is on the device (or a day has passed), so it shows
@@ -346,6 +353,10 @@ export const rememberPreview = (
 /** How many wipes have begun so far: an outbox add notes it as it starts, for `wait`'s `since`. */
 export const wipesBegun = () => wipes.length;
 
+/** Whether a wipe begun since `since` (`wipesBegun`) takes `userId`'s waiting files: they signed out meanwhile. */
+export const wipedSince = (userId: string, since: number) =>
+  !wipes.slice(since).every((spares) => spares(userId));
+
 /**
  * Store a file added offline to upload later. False when a wipe that takes
  * `entry`'s user's waiting files began meanwhile, so it wasn't stored: since
@@ -358,17 +369,23 @@ export const wait = async (
     addedAt = Date.now(),
     begun,
     since = wipes.length,
-  }: { addedAt?: number; begun?: WaitingFile["begun"]; since?: number } = {},
+    uploaded,
+  }: { addedAt?: number; begun?: WaitingFile["begun"]; since?: number; uploaded?: true } = {},
 ) => {
   const db = await ready();
-  const stored: WaitingFile = { ...(await toStored(db, entry)), addedAt, ...(begun ? { begun } : {}) };
+  const stored: WaitingFile = {
+    ...(await toStored(db, entry)),
+    addedAt,
+    ...(begun && { begun }),
+    ...(uploaded && { uploaded: new Date().toISOString() }),
+  };
   return putWaiting(stored, since);
 };
 
 /** Put `stored` in the outbox, unless a wipe begun since `since` takes its user's. */
 const putWaiting = async (stored: WaitingFile, since: number) => {
   const db = await ready();
-  if (!wipes.slice(since).every((spares) => spares(stored.userId))) return false;
+  if (wipedSince(stored.userId, since)) return false;
   const tx = db.transaction(WAITING, "readwrite");
   tx.objectStore(WAITING).put(stored);
   await finished(tx);
@@ -399,7 +416,7 @@ export const waitingFile = (userId: string, id: string) => getOne<WaitingFile>(W
 /** How many files wait to upload for `userId` (null: for anyone), confirmed ones aside; none without IndexedDB (the server). */
 export const waitingCount = async (userId: string | null) => {
   if (typeof indexedDB === "undefined") return 0;
-  return (await waiting(userId)).filter((entry) => !entry.confirmed).length;
+  return (await waiting(userId)).filter((entry) => !entry.confirmed && !entry.uploaded).length;
 };
 
 /** The waiting file uploaded or removed: it goes. */
@@ -449,6 +466,10 @@ export const clearRefused = (userId: string, id: string) => changeWaiting(userId
 /** The store answered the waiting file's upload 403 `times` times so far (`WaitingFile["storeForbidden"]`). */
 export const markStoreForbidden = (userId: string, id: string, times: number) =>
   changeWaiting(userId, id, { storeForbidden: times });
+
+/** The server has the waiting file, its text still to send (`WaitingFile["uploaded"]`). */
+export const markUploaded = (userId: string, id: string) =>
+  changeWaiting(userId, id, { uploaded: new Date().toISOString() });
 
 /** The server confirmed the waiting file's upload (`WaitingFile["confirmed"]`). */
 export const markConfirmed = (userId: string, id: string) =>

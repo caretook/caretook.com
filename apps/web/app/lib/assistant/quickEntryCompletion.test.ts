@@ -1,7 +1,7 @@
 import type { CompletionName } from "./quickEntryCompletion";
 
 import { describe, expect, it } from "vitest";
-import { completeName } from "./quickEntryCompletion";
+import { completeLabTest, completeName, inLabLine } from "./quickEntryCompletion";
 
 const NAMES: CompletionName[] = [
   { id: "m1", name: "Metformin", kind: "medication" },
@@ -86,5 +86,42 @@ describe("completeName", () => {
     const names = completeName("gave met", many).map((c) => c.name);
     expect(names).toHaveLength(4);
     expect(names.filter((n) => n.toLowerCase() === "metformin")).toHaveLength(1);
+  });
+});
+
+describe("completeLabTest", () => {
+  const texts = (text: string, own: { name: string }[] = []) => completeLabTest(text, own).map((c) => c.text);
+
+  it("offers lab tests after labs:, for the words since the last result", () => {
+    expect(texts("labs: sodium 131, pot")).toContain("labs: sodium 131, Potassium ");
+    expect(texts("Lab: vitamin b")).toContain("Lab: Vitamin B12 ");
+    expect(texts("labs: sodium 131 and pot")).toContain("labs: sodium 131 and Potassium ");
+    expect(texts("labs: sodium 131, pot", [{ name: "Potassium, Serum" }])[0]).toBe(
+      "labs: sodium 131, Potassium, Serum ",
+    );
+  });
+
+  it("does so in a lab part after another log, and for a name with a comma in it", () => {
+    expect(texts("bp 120/80, labs: sodium 131, pot")).toContain("bp 120/80, labs: sodium 131, Potassium ");
+    expect(texts("pain 4 knee\nlabs: pot")).toContain("pain 4 knee\nlabs: Potassium ");
+    expect(texts("labs: sodium 131, vitamin d, 25")[0]).toBe("labs: sodium 131, Vitamin D, 25-Hydroxy ");
+  });
+
+  it("offers no spelling of the group's that the line couldn't read back", () => {
+    expect(texts("labs: zorb", [{ name: "Zorbium, quick" }, { name: "Zorbium level" }])).toEqual([
+      "labs: Zorbium level ",
+    ]);
+  });
+
+  it("offers nothing once the value is typed, or for a name typed in full", () => {
+    expect(texts("labs: sodium 131")).toEqual([]);
+    expect(texts("labs: potassium ")).toEqual([]);
+    expect(texts("labs: potassium")).not.toContain("labs: Potassium ");
+  });
+
+  it("offers none outside a lab line", () => {
+    expect(inLabLine("pot")).toBe(false);
+    expect(inLabLine("labs tomorrow")).toBe(false);
+    expect(texts("pot")).toEqual([]);
   });
 });

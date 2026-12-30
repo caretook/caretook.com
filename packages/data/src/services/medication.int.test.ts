@@ -1,10 +1,16 @@
-import type { MedicationChangeDetails, MedicationCreateInput, ProviderCreateInput } from "../db";
+import type {
+  MedicationChangeDetails,
+  MedicationCreateInput,
+  MedicationUpdateInput,
+  ProviderCreateInput,
+} from "../db";
 
 import { randomUUID } from "node:crypto";
 import { and, asc, eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import * as Y from "yjs";
 import { createWorld, ok, system, typeParagraph } from "../../test/fixtures";
+import { racing } from "../../test/racing";
 import { getDb, withTransaction } from "../db";
 import { medicationChangeId, medicationSchema, timelineEntrySchema } from "../db/schema";
 import { isError, newError } from "../errors";
@@ -580,6 +586,7 @@ describe("medicationService: change entries", () => {
       stopStatus: "discontinued",
       stopReason: "sideEffects",
       stopNote: "Cough",
+      stoppedOn: "2026-11-18",
     });
     expect(changes.find((c) => c.id === medicationChangeId(medication.id, resumedAt))?.details).toEqual({
       medicationId: medication.id,
@@ -587,14 +594,14 @@ describe("medicationService: change entries", () => {
     });
   });
 
-  it("writes none for a refill, reason, provider or type edit, or a save that changes nothing", async () => {
+  it("writes none for a reason, provider or type edit, or a save that changes nothing", async () => {
     const { u, addMedication, addProvider, changesOf } = await setup();
     const medication = await addMedication();
     const clinician = await addProvider();
     const pharmacy = await addProvider({ type: "pharmacy", name: "Corner Pharmacy" });
 
     for (const patch of [
-      { lastFilledOn: "2026-11-01", quantity: "30 tablets", refillsLeft: 2, rxNumber: "RX 1" },
+      { quantity: "30 tablets", refillsLeft: 2, rxNumber: "RX 1" },
       { prescriberId: clinician.id, pharmacyId: pharmacy.id },
       { reason: "Blood pressure", startedOn: "2026-01-01" },
       { type: "supplement" as const },
@@ -606,6 +613,117 @@ describe("medicationService: change entries", () => {
     }
     const changes = await changesOf(medication.id);
     expect(changes.map((c) => (c.details as MedicationChangeDetails).change)).toEqual(["started"]);
+  });
+
+  it("writes one 'refilled' entry for a new fill under the derived id, once on a replay; a delete strips the fill and its Undo brings it back", async () => {
+    const { u, addMedication, changesOf } = await setup();
+    const fill = {
+      lastFilledOn: "2026-11-20",
+      quantity: "30 tablets",
+      refillsLeft: 3,
+      rxNumber: "RX 1234567",
+    };
+    const medication = await addMedication(fill);
+    const next = { lastFilledOn: "2026-12-20", refillsLeft: 2 };
+    const edit = { changedAt: "2026-12-20T18:00:00.000Z" };
+    ok(await medicationService.update(u.caretaker.ctx, medication.id, next, edit));
+    ok(await medicationService.update(u.caretaker.ctx, medication.id, next, edit));
+
+    const refills = async () =>
+      (await changesOf(medication.id)).filter(
+        (c) => (c.details as MedicationChangeDetails).change === "refilled",
+      );
+    const details = {
+      medicationId: medication.id,
+      change: "refilled",
+      before: fill,
+      after: { ...fill, ...next },
+    };
+    expect(await refills()).toMatchObject([
+      { id: medicationChangeId(medication.id, edit.changedAt), details },
+    ]);
+
+    ok(await medicationService.remove(u.caretaker.ctx, medication.id));
+    expect((await refills())[0]?.details).toEqual({ medicationId: medication.id, change: "refilled" });
+
+    const [entry] = await refills();
+    ok(
+      await medicationService.restoreOwn(
+        u.caretaker.ctx,
+        medication.id,
+        { name: medication.name, schedule: medication.schedule },
+        { kept: [{ id: entry?.id ?? "", details }] },
+      ),
+    );
+    expect((await refills())[0]?.details).toEqual(details);
+  });
+
+  it("writes no refill for an Undo's save of a fill, whatever its values say", async () => {
+    const { u, addMedication, changesOf } = await setup();
+    const medication = await addMedication({ lastFilledOn: "2026-10-20", refillsLeft: 5 });
+    const kinds = async () =>
+      // By kind: an entry is dated by its save, which these tests set before the medication's own start.
+      (await changesOf(medication.id)).map((c) => (c.details as MedicationChangeDetails).change).sort();
+    const base = await kinds();
+    // A later day and fewer refills: a refill by its values, but the device says it only put them back.
+    ok(
+      await medicationService.update(
+        u.caretaker.ctx,
+        medication.id,
+        { lastFilledOn: "2026-11-20", refillsLeft: 0 },
+        { changedAt: "2026-12-20T18:00:00.000Z", fillUndo: true },
+      ),
+    );
+    expect(await kinds()).toEqual(base);
+    // The same save without the flag is a refill.
+    ok(
+      await medicationService.update(
+        u.caretaker.ctx,
+        medication.id,
+        { lastFilledOn: "2026-12-20" },
+        { changedAt: "2026-12-20T18:01:00.000Z" },
+      ),
+    );
+    expect(await kinds()).toEqual([...base, "refilled"].sort());
+  });
+
+  it("writes no entry for a save that takes the last refill back, and one with no fill when it also changes the directions", async () => {
+    const { u, addMedication, changesOf } = await setup();
+    const fill = {
+      lastFilledOn: "2026-11-20",
+      quantity: "30 tablets",
+      refillsLeft: 3,
+      rxNumber: "RX 1234567",
+    };
+    const medication = await addMedication(fill);
+    const next = { lastFilledOn: "2026-12-20", refillsLeft: 2 };
+    const back = { lastFilledOn: fill.lastFilledOn, refillsLeft: fill.refillsLeft };
+    const kinds = async () =>
+      // By kind: an entry is dated by its save, which these tests set before the medication's own start.
+      (await changesOf(medication.id)).map((c) => (c.details as MedicationChangeDetails).change).sort();
+    const at = (minute: number) => ({
+      changedAt: `2026-12-20T18:${String(minute).padStart(2, "0")}:00.000Z`,
+    });
+
+    ok(await medicationService.update(u.caretaker.ctx, medication.id, next, at(0)));
+    ok(await medicationService.update(u.caretaker.ctx, medication.id, back, at(1)));
+    expect(await kinds()).toEqual(["refilled", "started"]);
+
+    ok(await medicationService.update(u.caretaker.ctx, medication.id, next, at(2)));
+    ok(
+      await medicationService.update(
+        u.caretaker.ctx,
+        medication.id,
+        { ...back, directions: "With food" },
+        at(3),
+      ),
+    );
+    const changed = (await changesOf(medication.id))
+      .map((c) => c.details as MedicationChangeDetails)
+      .filter((details) => details.change === "changed");
+    expect(changed).toHaveLength(1);
+    expect(changed[0]).toMatchObject({ before: { directions: null }, after: { directions: "With food" } });
+    expect(changed[0]).not.toHaveProperty("after.lastFilledOn");
   });
 
   it("writes none when the update fails, and none for a delete", async () => {
@@ -689,6 +807,59 @@ describe("medicationService: change entries", () => {
       [medicationChangeId(id, changedAt), medicationChangeId(id, "2026-11-18T08:00:00.000Z")].sort(),
     );
   });
+
+  it("sets a strength text on a plain medication, never on one that names its ingredients", async () => {
+    const { u, addMedication, changesOf } = await setup();
+    const update = async (id: string, patch: MedicationUpdateInput) =>
+      ok(await medicationService.update(u.caretaker.ctx, id, patch))!.ingredients;
+    const one = (strength: string) => ({ lines: [{ strength }] });
+    const named = { per: "15 mL", lines: [{ name: "acetaminophen", strength: "325 mg" }, { name: "zinc" }] };
+
+    const plain = await addMedication();
+    expect(plain.ingredients).toEqual(one("10 mg"));
+    expect(await update(plain.id, { dose: "2 tablets" })).toEqual(one("10 mg"));
+    expect(await update(plain.id, { strength: "20 mg" })).toEqual(one("20 mg"));
+
+    const cold = await addMedication({ name: "Daytime Cold", strength: undefined, ingredients: named });
+    expect(cold.ingredients).toEqual(named);
+    expect(await update(cold.id, { strength: "500 mg" })).toEqual(named);
+    expect(await update(cold.id, { reason: "A cold" })).toEqual(named);
+    expect(await changesOf(cold.id)).toHaveLength(1);
+
+    // A device that knew no named line can't replace them; one that did can. The mark is never stored.
+    expect(await update(cold.id, { ingredients: { lines: [], plain: true } })).toEqual(named);
+    expect(await update(plain.id, { ingredients: { ...one("5 mg"), plain: true } })).toEqual(one("5 mg"));
+    expect(await update(cold.id, { ingredients: one("500 mg") })).toEqual(one("500 mg"));
+    expect(await update(cold.id, { ingredients: null })).toBeNull();
+  });
+
+  it.each(["a part of the ingredients", "another field"] as const)(
+    "keeps a correction being saved when %s is changed beside it",
+    async (what) => {
+      const { u, addMedication } = await setup();
+      const of = (strength: string) => ({ lines: [{ name: "zinc", strength }, { name: "iron" }] });
+      const med = await addMedication({ name: "Daily Multi", strength: undefined, ingredients: of("81 mg") });
+      const change = () =>
+        what === "another field"
+          ? medicationService.update(u.caretaker.ctx, med.id, { dose: "2 tablets" })
+          : medicationService.update(
+              u.caretaker.ctx,
+              med.id,
+              {},
+              { ingredientsOf: ({ ingredients }) => ({ ...ingredients!, per: "2 tablets" }) },
+            );
+      const { second } = await racing(
+        (tx) => medicationService.update({ ...u.owner.ctx, tx }, med.id, { ingredients: of("18 mg") }),
+        change,
+      );
+      const saved = ok(second);
+      expect(saved?.ingredients).toEqual({
+        ...of("18 mg"),
+        ...(what !== "another field" && { per: "2 tablets" }),
+      });
+      if (what === "another field") expect(saved?.dose).toBe("2 tablets");
+    },
+  );
 
   it("can't be created or edited by hand, but a writer can delete one", async () => {
     const { u, group, addMedication, changesOf } = await setup();

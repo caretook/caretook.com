@@ -297,6 +297,41 @@ describe("buildCards", () => {
     expect(second!.kindChoices.map((c) => c.label)).toEqual(["Make it a symptom", "Make it an event"]);
   });
 
+  test("a line that may be a dose with its amount in doubt offers a dose once, and its amounts only then", () => {
+    const dose = (amount: string | null, more: Partial<QuickEntryReading>): QuickEntryReading => ({
+      kind: "dose",
+      label: "Dose",
+      actions: [
+        { type: "logDose", medicationId: "m1", status: "given", amount, note: null, occurredAt: at },
+      ] as never,
+      confidence: 0.5,
+      warnings: [],
+      ...more,
+    });
+    const part: QuickEntryPart = {
+      text: "ask about 1 or 2 met",
+      readings: [
+        note("ask about 1 or 2 met"),
+        dose(null, { asksAmount: true }),
+        dose("1 tablet", { amountChoice: "1 tablet" }),
+        dose("2 tablets", { amountChoice: "2 tablets" }),
+      ],
+    };
+    const [asNote] = buildCards([part], none, titleOf);
+    expect(asNote!.kindChoices.map((c) => [c.index, c.label])).toEqual([[1, "Make it a dose"]]);
+    expect([asNote!.answers, asNote!.alternatives]).toEqual([[], []]);
+    const [asDose] = buildCards([part], { ...none, chosen: new Map([[partKey(0, part), 1]]) }, titleOf);
+    expect(asDose!.answers).toEqual([
+      { index: 2, label: "1 tablet" },
+      { index: 3, label: "2 tablets" },
+    ]);
+    expect(asDose!.alternatives).toEqual([]);
+    // Once one is chosen, the other's chip says it switches.
+    const [answered] = buildCards([part], { ...none, chosen: new Map([[partKey(0, part), 2]]) }, titleOf);
+    expect(answered!.answers).toEqual([]);
+    expect(answered!.alternatives).toEqual([{ index: 3, label: "2 tablets instead", amount: true }]);
+  });
+
   test("a chosen reading, removed parts, and a choice past the readings", () => {
     const cards = buildCards(
       parts,
@@ -414,7 +449,14 @@ describe("editTarget", () => {
     expect(todoDraftFrom(target.state)).toEqual({ kind: "todo", assigneeId: null, ...fields });
   });
 
-  test("notes and events are saved and opened on their page", () => {
+  test("notes, events and lab results are saved and opened on their page", () => {
+    const labs: AssistantAction = {
+      type: "addLabResults",
+      results: [{ name: "Sodium", value: 131 }],
+      occurredAt: at,
+      providerIds: [],
+    };
+    expect(editTarget(labs, GROUP)).toBe("saveAndOpen");
     expect(editTarget({ type: "addNote", text: "Hi", occurredAt: at, providerIds: [] }, GROUP)).toBe(
       "saveAndOpen",
     );
@@ -429,7 +471,8 @@ test("drafts are read only from quick entry's history state", () => {
 });
 
 describe("openAfterSave", () => {
-  test("a lone note or event opens its page; anything else stays", () => {
+  test("a lone note, event or lab results opens its page; anything else stays", () => {
+    expect(openAfterSave([{ type: "addLabResults", ids: ["l1"] }])).toBe("l1");
     expect(openAfterSave([{ type: "addNote", ids: ["n1"] }])).toBe("n1");
     expect(openAfterSave([{ type: "addEvent", ids: ["e1"] }])).toBe("e1");
     expect(
@@ -741,6 +784,7 @@ describe("withPassNotices", () => {
     text: "",
     reading: { kind: "dose", label: "Dose", actions: [action], confidence: 1, warnings: [] },
     index: 0,
+    answers: [],
     alternatives: [],
     kindChoices: [],
     blocking: [],
@@ -919,6 +963,7 @@ describe("withDoseWarnings", () => {
       warnings: [],
     },
     index: 0,
+    answers: [],
     alternatives: [],
     kindChoices: [],
     blocking: [],
@@ -966,6 +1011,17 @@ describe("withDoseWarnings", () => {
     expect(noticesOf([card(CLOCK, "2026-11-17T08:30:00.000Z")])).toEqual([[]]);
   });
 
+  test("an as-needed dose from before yesterday warns when the 24 hours around it are full", () => {
+    const old: DueAt = (when) => ({
+      ...due(when),
+      doses: [],
+      lastAnswers: [saved("d4", PRN, "2026-11-17T08:00:00.000Z")],
+    });
+    const around = doseWarningText({ type: "overMax", count: 1, max: 1, around: true }, "UTC");
+    expect(noticesOf([card(PRN, "2026-11-16T23:00:00.000Z")], old)).toEqual([[around]]);
+    expect(noticesOf([card(PRN, "2026-11-16T07:00:00.000Z")], old)).toEqual([[]]);
+  });
+
   test("a dose between a given slot and an open one warns by the slot it's written against", () => {
     const TWICE = "66666666-6666-4666-8666-666666666666";
     const twice: DueAt = (when) => ({
@@ -982,6 +1038,28 @@ describe("withDoseWarnings", () => {
     // 08:30 is written against 08:00 (given); 09:50 against 10:00 (open).
     expect(noticesOf([card(TWICE, "2026-11-19T08:30:00.000Z")], twice)).toEqual([[eight]]);
     expect(noticesOf([card(TWICE, "2026-11-19T09:50:00.000Z")], twice)).toEqual([[]]);
+  });
+
+  test("an as-needed Med time given by name warns as Today's Given all does, each medication by name", () => {
+    const KIT = "77777777-7777-4777-8777-777777777777";
+    const TWO = "88888888-8888-4888-8888-888888888888";
+    const timing = { type: "asNeeded" as const, maxPerDay: 1 };
+    const inKit: DueMedication["schedule"] = { type: "scheduled", slots: [{ passId: KIT }] };
+    const kit =
+      (doses: DueDose[]): DueAt =>
+      (when) => ({
+        ...due(when),
+        medications: [medication(PRN, "Tylenol", inKit), medication(TWO, "Senna", inKit)],
+        passes: [{ id: KIT, name: "Comfort kit", time: "08:00", timing, deletedAt: null }],
+        doses,
+      });
+    const byName = card(PRN, "2026-11-19T17:00:00.000Z");
+    byName.reading.actions = [{ type: "givePass", passId: KIT, occurredAt: "2026-11-19T17:00:00.000Z" }];
+    const noon = "2026-11-19T12:00:00.000Z";
+    expect(noticesOf([byName], kit([saved("k1", PRN, noon), saved("k2", TWO, noon)]))).toEqual([
+      [`Senna: ${most}`, `Tylenol: ${most}`],
+    ]);
+    expect(noticesOf([byName], kit([]))).toEqual([[]]);
   });
 
   test("says nothing of yesterday's given slot once the schedule is unknown", () => {

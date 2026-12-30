@@ -13,36 +13,113 @@ export type ReviewRow<Key extends string = string> = {
   unsure: readonly Key[];
   /** The printed lines it came from. */
   source: string;
+  /** Which of the scan's photos it was read from (`ScanRow.photo`). */
+  photo?: number;
   /** One record's printed row(s) by value (`ScanRow.from`). */
   from?: Partial<Record<Key, string>>;
-  doubt: "stopped" | "unsure" | "page" | "past" | null;
+  doubt: "stopped" | "unsure" | "page" | "past" | "missed" | null;
   /** Its `unsure` doubt is all in the fields `unsure` names: it goes with the last of them. */
   byField?: boolean;
+  /** Its page is held too, beside a doubt of its own (`ScanRow.why`): answering its own doubt frees it of that only. */
+  under?: true;
+  /** Its line is no plain current order (`ScanRow.told`): it changes no entry the group has. */
+  told?: true;
   here: Here;
   /** An earlier row on the page is the same entry. */
   twice: boolean;
   ticked: boolean;
-  /** The person changed a value. */
+  /** Its tick is the person's own (their tick, Tick all, Done), not one the app gave for what was answered. */
+  own?: true;
+  /** The person said its `ReviewRules.apart` value is right, or typed it: only then is that value saved. */
+  said?: true;
+  /** The person changed a value, answered a question of this row's own or looked at it: a tick that earned stands. */
   edited: boolean;
   /** The person took its tick off: no edit puts it back. */
   unticked?: boolean;
+  /** The person said to leave it out: nothing but their own act on this row ticks it again. */
+  left?: true;
   /** The person opened it and said Done: their look at all of it. */
   checked?: boolean;
+  /**
+   * What its tick means where the group has the entry: `update` changes the one it has, `new` adds a second.
+   * Only the person's own tap sets it; with none, a ticked row is added.
+   */
+  as?: "update" | "new";
+  /** One record's: the values it opened in doubt, asked about where its kind has a question for them. */
+  asked?: readonly Key[];
+  /** A card's: what it was read with in doubt, or lacked. Its questions are counted by these. */
+  doubted?: readonly Key[];
+  /** One record's, as a look at it left them: the values answered, the newest first. */
+  order?: readonly Key[];
+  /** A page's row, as a look at it left it: what was typed for a value still asked about and not taken yet. */
+  typed?: Partial<Record<Key, string>>;
+  /** By a value an answer gave: the record that answer named, by its id, or "" as a new one. */
+  picked?: Partial<Record<Key, string>>;
+  /** Those of `picked` the app found by itself, till the person answers. */
+  matched?: readonly Key[];
+  /** Ticked as an update: what the update said it would change as the person ticked it (`settleUpdates`). */
+  seen?: string;
 };
+
+/** A row's values that stand: one still in doubt is nobody's yet, so nothing is judged or offered by it. */
+export const standingValues = <Key extends string>({
+  values,
+  unsure,
+}: Pick<ReviewRow<Key>, "values" | "unsure">) =>
+  Object.fromEntries(Object.entries(values).filter(([key]) => !unsure.includes(key as Key))) as Partial<
+    Record<Key, string>
+  >;
 
 /** What a kind of row says of itself. */
 export type ReviewRules<Key extends string> = {
   /** The field no row is saved without. */
   name: Key;
-  isHere: (values: Partial<Record<Key, string>>) => Here;
+  /**
+   * `page`: every row as it stands with this one, for a kind whose answer hangs on the others (a report's dates).
+   * Always given: a row weighed without it can be "already here" by mistake, and is then left out unasked.
+   */
+  isHere: (
+    values: Partial<Record<Key, string>>,
+    page: readonly Pick<ReviewRow<Key>, "values" | "unsure">[],
+  ) => Here;
   /** A doubt on this value that no look settles, only an answer (a number that may be two): Done leaves it. */
   holds?: (key: Key, values: Partial<Record<Key, string>>) => boolean;
+  /**
+   * What an edit of one value says of the row's others, for a kind where it says something: the values as they
+   * stand then, and those now in doubt (the typed one may be among them), which take the row's tick off.
+   */
+  edited?: (
+    values: Partial<Record<Key, string>>,
+    key: Key,
+  ) => {
+    values: Partial<Record<Key, string>>;
+    unsure: readonly Key[];
+    /** Doubts of the row's other values that this edit answers. */
+    settles?: readonly Key[];
+  };
+  /** The values once this one is said for several rows at once, or taken back: what follows from it in the others. */
+  follows?: (values: Partial<Record<Key, string>>, key: Key) => Partial<Record<Key, string>>;
+  /**
+   * A value the row's tick doesn't stand for (a medicine's directions): in doubt or not it holds no tick, and it
+   * is saved only once the person said it is right (`ReviewRow.said`).
+   */
+  apart?: Key;
   /** What two rows of one entry share; empty for a row that is nobody's twin. */
   same: (values: Partial<Record<Key, string>>) => string;
 };
 
 const named = <Key extends string>(row: Pick<ReviewRow<Key>, "values">, { name }: ReviewRules<Key>) =>
   !!row.values[name]?.trim();
+
+/** A row's values in doubt that its tick waits for: all but the one it doesn't stand for (`ReviewRules.apart`). */
+export const doubtsOf = <Key extends string>(
+  { unsure }: Pick<ReviewRow<Key>, "unsure">,
+  { apart }: ReviewRules<Key>,
+) => (apart ? unsure.filter((key) => key !== apart) : unsure);
+
+/** Whether a row has a value its tick doesn't stand for that nobody said is right yet. */
+export const apartOpen = <Key extends string>(row: ReviewRow<Key>, { apart }: ReviewRules<Key>) =>
+  !!apart && !row.said && !!row.values[apart]?.trim();
 
 /** Each row's twin mark: every one after the first of an entry. */
 export const twins = <Key extends string>(rows: readonly ReviewRow<Key>[], rules: ReviewRules<Key>) => {
@@ -56,11 +133,37 @@ export const twins = <Key extends string>(rows: readonly ReviewRow<Key>[], rules
 };
 
 /**
- * A row with nothing against it: named, nothing unsure or in doubt, not in the group and not a twin. The one
- * rule for a row that opens ticked and for one "Tick all" ticks.
+ * One reason a row is not the app's to tick, named for the act that answers it: its `name` typed; a `value`
+ * typed or taken as read; its `lines` looked at (Done); its `page`'s aside waved off. Nothing answers
+ * `left` (left out by the person), `stopped`, `past`, `here`, `twice` or `missed` (a line offered as a row) but the person's own tick, or an edit
+ * that makes the row another entry.
+ */
+export type Hold<Key extends string = string> =
+  "name" | `value:${Key}` | "lines" | "page" | "stopped" | "past" | "here" | "twice" | "missed" | "left";
+
+/** Every reason that still holds a row, as the row itself says them. The one place they are read. */
+export const holdsOf = <Key extends string>(row: ReviewRow<Key>, rules: ReviewRules<Key>): Hold<Key>[] => [
+  ...(named(row, rules) ? [] : (["name"] as const)),
+  ...doubtsOf(row, rules).map((key) => `value:${key}` as const),
+  // A doubt all in the row's named values is those values': it goes with the last of them.
+  ...(row.doubt === "unsure" && !(row.byField && row.unsure.length) ? (["lines"] as const) : []),
+  ...(row.doubt && row.doubt !== "unsure" ? [row.doubt] : []),
+  ...(row.under && row.doubt !== "page" ? (["page"] as const) : []),
+  ...(row.here ? (["here"] as const) : []),
+  ...(row.twice ? (["twice"] as const) : []),
+  ...(row.left ? (["left"] as const) : []),
+];
+
+/**
+ * A row with nothing against it: no reason left that holds it. The one rule for a row that opens ticked, for
+ * one an answer ticks, and for one "Tick all" ticks.
  */
 export const clear = <Key extends string>(row: ReviewRow<Key>, rules: ReviewRules<Key>) =>
-  named(row, rules) && !row.unsure.length && !row.doubt && !row.here && !row.twice;
+  !holdsOf(row, rules).length;
+
+/** A row as an act leaves it: a tick the app took away was nobody's own any more. */
+const settledAs = <Key extends string>(row: ReviewRow<Key>): ReviewRow<Key> =>
+  row.ticked || !row.own ? row : { ...row, own: undefined };
 
 /**
  * The rows as the review opens. One starts ticked only when it has its name, nothing in it is unsure or in
@@ -70,19 +173,26 @@ export function reviewRows<Key extends string>(
   found: readonly ScanRow<Key>[],
   rules: ReviewRules<Key>,
 ): ReviewRow<Key>[] {
-  const rows = found.map(({ reading, source, doubt, byField, from }, id): ReviewRow<Key> => ({
-    id,
-    values: { ...reading.values },
-    unsure: reading.unsure,
-    source,
-    ...(from && { from }),
-    doubt: doubt ?? null,
-    ...(byField && { byField }),
-    here: rules.isHere(reading.values),
-    twice: false,
-    ticked: false,
-    edited: false,
-  }));
+  const page = found.map(({ reading }) => reading);
+  const rows = found.map(
+    ({ reading, source, doubt, byField, why, from, told, photo, picked }, id): ReviewRow<Key> => ({
+      id,
+      values: { ...reading.values },
+      unsure: reading.unsure,
+      source,
+      ...(from && { from }),
+      ...(photo !== undefined && { photo }),
+      ...(picked && { picked, matched: Object.keys(picked) as Key[] }),
+      doubt: doubt ?? null,
+      ...(byField && { byField }),
+      ...(told && { told }),
+      ...(why && doubt && doubt !== "page" && { under: true as const }),
+      here: rules.isHere(reading.values, page),
+      twice: false,
+      ticked: false,
+      edited: false,
+    }),
+  );
   const twice = twins(rows, rules);
   return rows.map((row, i) => {
     const marked = { ...row, twice: twice[i]! };
@@ -99,8 +209,10 @@ export const weighAgain = <Key extends string>(
   rules: ReviewRules<Key>,
 ): ReviewRow<Key>[] =>
   kept.map((row) => {
-    const here = rules.isHere(row.values);
-    return here === row.here ? row : { ...row, here, ticked: row.ticked && !here };
+    const here = rules.isHere(row.values, kept);
+    if (here === row.here) return row;
+    // A tick it takes away is the person's own no more: one given later is the app's.
+    return { ...row, here, ticked: row.ticked && !here, ...(here && { own: undefined }) };
   });
 
 /** A row's doubts once one field's is answered: a doubt that was all in its named fields goes with the last. */
@@ -122,17 +234,35 @@ export function settleRow<Key extends string>(
   return rows.map((row) => {
     if (row.id !== id) return row;
     const now = { ...row, ...answered(row, key), edited: true };
-    const settled = !now.unsure.length && !now.doubt && !now.here && !now.twice && named(now, rules);
+    const settled = clear(now, rules);
     return { ...now, ticked: now.ticked || settled, ...(settled && { unticked: undefined }) };
   });
 }
+
+/**
+ * The rows after the person says the value their ticks don't stand for (`ReviewRules.apart`) is right in these, or
+ * (`right` false) takes that back. No tick changes by it.
+ */
+export const sayRight = <Key extends string>(
+  rows: readonly ReviewRow<Key>[],
+  ids: readonly number[],
+  rules: ReviewRules<Key>,
+  right = true,
+): ReviewRow<Key>[] =>
+  rows.map((row) => {
+    const { apart } = rules;
+    if (!apart || !ids.includes(row.id) || !row.values[apart]) return row;
+    if (!right) return { ...row, said: undefined };
+    return { ...row, ...answered(row, apart), said: true as const, edited: true };
+  });
 
 /**
  * The rows after one thing said for the whole page gives a field its value in the rows it is said for (the
  * page's day, for the rows `ids` names): each takes the value, loses that field's doubt, and is weighed again
  * as a row whose value was typed (in the group now? a twin now?). One with nothing left against it is ticked,
  * unless the person took its tick off; one that is in the group or a twin on that day loses its tick, and so
- * does a row it isn't said for that is now the twin of one it is (B-3683). Said
+ * does a row it isn't said for that is now the twin of one it is (B-3683), or in the group by what the page
+ * now is. Said
  * again with another value, the same rows take that. No row counts as edited: nobody looked at it.
  */
 export function settleAll<Key extends string>(
@@ -144,24 +274,23 @@ export function settleAll<Key extends string>(
 ): ReviewRow<Key>[] {
   const said = rows.map((row) => {
     if (!ids.has(row.id)) return row;
-    const values = { ...row.values, [key]: value };
-    return { ...row, values, ...answered(row, key), here: rules.isHere(values) };
+    const own = { ...row.values, [key]: value };
+    return { ...row, values: rules.follows?.(own, key) ?? own, ...answered(row, key) };
   });
   const twice = twins(said, rules);
   return said.map((row, i) => {
-    // A row it isn't said for stays as it is, but for its twin mark, which is worked out afresh over every
-    // row each time: a twin now loses its tick, and one that is a twin no more is weighed again as it opened
-    // (the person's own untick stands).
+    // A row it isn't said for stays as it is, but for its twin mark and whether it is in the group, which are
+    // worked out afresh over every row each time: one that is either now loses its tick, and one that is no
+    // more is weighed again as it opened (the person's own untick stands).
+    const now = { ...row, twice: twice[i]!, here: rules.isHere(row.values, said) };
     if (!ids.has(row.id)) {
-      if (twice[i]! === row.twice) return row;
-      const now = { ...row, twice: twice[i]! };
-      return { ...now, ticked: !now.twice && !now.unticked && clear(now, rules) };
+      if (now.twice === row.twice && now.here === row.here) return row;
+      return settledAs({ ...now, ticked: !now.unticked && clear(now, rules) });
     }
-    const now = { ...row, twice: twice[i]! };
-    return {
+    return settledAs({
       ...now,
       ticked: !now.unticked && (clear(now, rules) || (now.ticked && !now.here && !now.twice)),
-    };
+    });
   });
 }
 
@@ -185,17 +314,42 @@ export function editRow<Key extends string>(
     const values = { ...row.values };
     if (value) values[key] = value;
     else delete values[key];
-    return { ...row, values, ...answered(row, key), edited: true };
+    // What the person typed is their own word, whatever the printed line was.
+    const { told: _, ...own } = row;
+    const after = rules.edited?.(values, key);
+    const settled = [key, ...(after?.settles ?? [])].reduce(
+      (one, each) => ({ ...one, ...answered(one, each) }),
+      row,
+    );
+    const { unsure, doubt } = settled;
+    const now: ReviewRow<Key> = { ...own, values, unsure, doubt, edited: true };
+    // A name typed over the record it was matched with, or picked for, is that record's no more.
+    if (row.picked && key in row.picked) {
+      const { [key]: _was, ...others } = row.picked;
+      now.picked = others as NonNullable<typeof row.picked>;
+    }
+    if (row.matched) now.matched = row.matched.filter((each) => each !== key);
+    // Typed, the value the tick doesn't stand for is the person's word, unless what follows from it is in doubt.
+    if (key === rules.apart) now.said = value && !after?.unsure.includes(key) ? true : undefined;
+    if (!after?.unsure.length) return after ? { ...now, values: after.values } : now;
+    const next = { ...now, values: after.values, unsure: [...new Set([...now.unsure, ...after.unsure])] };
+    if (!doubtsOf({ unsure: after.unsure }, rules).length) return next;
+    return { ...next, ...(!now.doubt && { doubt: "unsure" as const, byField: true }), ticked: false };
   });
   const twice = twins(edited, rules);
   return edited.map((row, i) => {
-    const here = row.id === id ? rules.isHere(row.values) : row.here;
+    const here = row.id === id ? rules.isHere(row.values, edited) : row.here;
     const worse = (here && !row.here) || (twice[i]! && !row.twice);
     // The row just set right is ticked, where nothing is left against it: its name is there now, or the field
     // in doubt has been typed. A row the page itself leaves in doubt (or calls stopped) ticks for nobody: an
     // edit to one field says nothing of the others.
-    const settled = row.id === id && !row.unticked && !row.unsure.length && !row.doubt && !here && !twice[i];
-    return { ...row, here, twice: twice[i]!, ticked: (row.ticked || settled) && named(row, rules) && !worse };
+    const settled = row.id === id && !row.unticked && clear({ ...row, here, twice: twice[i]! }, rules);
+    return settledAs({
+      ...row,
+      here,
+      twice: twice[i]!,
+      ticked: (row.ticked || settled) && named(row, rules) && !worse,
+    });
   });
 }
 
@@ -213,17 +367,20 @@ export function doneRow<Key extends string>(
   return rows.map((row) => {
     if (row.id !== id) return row;
     // A doubt only an answer settles outlives the look: the row waits for it, unticked.
-    const unsure = row.unsure.filter((key) => rules.holds?.(key, row.values));
-    const fit = named(row, rules) && !row.here && !row.twice && !unsure.length;
+    // Nor does a look at the row say the value its tick doesn't stand for is right: that is asked by itself.
+    const unsure = row.unsure.filter((key) => key === rules.apart || rules.holds?.(key, row.values));
+    const holding = doubtsOf({ unsure }, rules).length > 0;
+    const fit = named(row, rules) && !row.here && !row.twice && !holding;
     return {
       ...row,
+      left: undefined,
       unsure,
-      doubt: row.doubt === "unsure" ? (unsure.length ? "unsure" : null) : row.doubt,
-      ...(unsure.length > 0 && { byField: true }),
+      doubt: row.doubt === "unsure" ? (holding ? "unsure" : null) : row.doubt,
+      ...(holding && { byField: true }),
       checked: true,
       edited: true,
-      ticked: fit || (row.ticked && named(row, rules) && !unsure.length),
-      ...(fit && { unticked: undefined }),
+      ticked: fit || (row.ticked && named(row, rules) && !holding),
+      ...(fit && { unticked: undefined, own: true as const }),
     };
   });
 }
@@ -236,9 +393,12 @@ export function doneRow<Key extends string>(
 export const asksLook = <Key extends string>(row: ReviewRow<Key>, rules: ReviewRules<Key>) =>
   !row.ticked &&
   !row.unticked &&
+  row.doubt !== "past" &&
   !row.here &&
   !row.twice &&
-  (!named(row, rules) || row.unsure.length > 0 || row.doubt === "unsure");
+  (!named(row, rules) ||
+    doubtsOf(row, rules).length > 0 ||
+    (row.doubt === "unsure" && holdsOf(row, rules).includes("lines")));
 
 /** The rows with one's tick turned. A row without its name can't be ticked. */
 export const tickRow = <Key extends string>(
@@ -247,10 +407,153 @@ export const tickRow = <Key extends string>(
   rules: ReviewRules<Key>,
 ): ReviewRow<Key>[] =>
   rows.map((row) =>
-    row.id === id ? { ...row, ticked: !row.ticked && named(row, rules), unticked: row.ticked } : row,
+    row.id === id
+      ? {
+          ...row,
+          ticked: !row.ticked && named(row, rules),
+          unticked: row.ticked,
+          left: undefined,
+          own: !row.ticked && named(row, rules) ? (true as const) : undefined,
+        }
+      : row,
+  );
+
+/** The rows with one left out by the person, its questions with it, or (`out` false) asked about again. */
+export const leaveRow = <Key extends string>(
+  rows: readonly ReviewRow<Key>[],
+  id: number,
+  out: boolean,
+): ReviewRow<Key>[] =>
+  rows.map((row) =>
+    row.id === id
+      ? {
+          ...row,
+          left: out || undefined,
+          ticked: false,
+          unticked: out || undefined,
+          own: undefined,
+          edited: true,
+        }
+      : row,
   );
 
 export const canTick = named;
+
+/**
+ * What keeps a row from being ticked as an update, to be looked at first: its name or the first of the values
+ * that say which entry it is or that it would write (`writes`) that is still in doubt; the first of `needs`
+ * (a value the entry has and the row lacks) until the person has looked at the row (Done); its `lines` where
+ * they are; or its `page`'s doubt until that look. Null when nothing does.
+ */
+export const updateHeldBy = <Key extends string>(
+  row: ReviewRow<Key>,
+  rules: ReviewRules<Key>,
+  writes: readonly Key[],
+  needs: readonly Key[] = [],
+): Key | "lines" | "page" | null => {
+  const holds = holdsOf(row, rules);
+  const value = [rules.name, ...writes].find((key) => holds.includes(`value:${key}`));
+  if (value) return value;
+  const unread = row.checked ? undefined : needs.find((key) => !row.values[key]?.trim());
+  if (unread) return unread;
+  if (holds.includes("lines")) return "lines";
+  return holds.includes("page") && !row.checked ? "page" : null;
+};
+
+/**
+ * The rows with one's tick turned as an update of the entry the group has: the person's own tick, given on
+ * what the update says it would change then (`seen`). It isn't ticked while something holds it
+ * (`updateHeldBy`): then it only stands as an update again, unticked. Ticked as an update already, the tick
+ * comes off.
+ */
+export const tickUpdate = <Key extends string>(
+  rows: readonly ReviewRow<Key>[],
+  id: number,
+  rules: ReviewRules<Key>,
+  writes: readonly Key[],
+  seen: string,
+  needs: readonly Key[] = [],
+): ReviewRow<Key>[] =>
+  rows.map((row) => {
+    if (row.id !== id) return row;
+    const { as: _as, own: _own, seen: _seen, ...rest } = row;
+    const off = row.ticked && row.as === "update";
+    if (off || !named(row, rules) || updateHeldBy(row, rules, writes, needs) !== null)
+      return { ...rest, ticked: false, ...(off && { unticked: true }) };
+    return {
+      ...rest,
+      ticked: true,
+      unticked: false,
+      left: undefined,
+      own: true as const,
+      as: "update" as const,
+      seen,
+    };
+  });
+
+/**
+ * The rows with one ticked as a new entry beside the one the group has (`beside`: which entry that is, kept as
+ * `seen`): the person's own tick, as `tickRow`'s. The choice is for that entry, never another (`settleUpdates`).
+ */
+export const tickNew = <Key extends string>(
+  rows: readonly ReviewRow<Key>[],
+  id: number,
+  rules: ReviewRules<Key>,
+  beside: string,
+): ReviewRow<Key>[] =>
+  rows.map((row) => {
+    if (row.id !== id || !named(row, rules)) return row;
+    const { seen: _seen, ...rest } = row;
+    return {
+      ...rest,
+      ticked: true,
+      unticked: false,
+      left: undefined,
+      own: true as const,
+      as: "new" as const,
+      seen: beside,
+    };
+  });
+
+/** The rows with one standing as an update again, unticked: the person ticks it once its lines are in view. */
+export const standUpdate = <Key extends string>(
+  rows: readonly ReviewRow<Key>[],
+  id: number,
+): ReviewRow<Key>[] =>
+  rows.map((row) => {
+    if (row.id !== id) return row;
+    const { as: _as, own: _own, seen: _seen, ...rest } = row;
+    return { ...rest, ticked: false };
+  });
+
+/**
+ * The rows after any change, and rows kept from an earlier look. `said` is what a row would change in the entry
+ * the group has, as shown: null where it is no update of one, the empty text where it says nothing new. A
+ * ticked row loses its tick unless that is exactly what its tick was given on (`seen`; none for a row ticked to
+ * be added): one ticked as an update that says something else now, and one ticked to be added that has become
+ * an update. So an update writes only what was seen and then ticked, and no edit turns one tick into the
+ * other. Nor does an update keep its tick once something holds it again (`held`: a page's doubt brought back by
+ * an Undo). A row taken as a new entry stays so only beside the entry it was taken beside (`beside`: which
+ * entry a row would update, null for none): renamed to another the group has, that choice was never made.
+ */
+export const settleUpdates = <Key extends string>(
+  rows: readonly ReviewRow<Key>[],
+  said: (row: ReviewRow<Key>, rows: readonly ReviewRow<Key>[]) => string | null,
+  held: (row: ReviewRow<Key>, rows: readonly ReviewRow<Key>[]) => boolean = () => false,
+  beside: (row: ReviewRow<Key>, rows: readonly ReviewRow<Key>[]) => string | null = () => null,
+): ReviewRow<Key>[] => {
+  const stale = (row: ReviewRow<Key>) =>
+    row.as === "new"
+      ? beside(row, rows) !== (row.seen ?? null)
+      : (row.ticked || row.as === "update") &&
+        (said(row, rows) !== (row.seen ?? null) || (row.as === "update" && held(row, rows)));
+  if (!rows.some(stale)) return rows as ReviewRow<Key>[];
+  return rows.map((row) => {
+    if (!stale(row)) return row;
+    const { as: _as, own: _own, seen: _seen, ...rest } = row;
+    return { ...rest, ticked: false };
+  });
+};
 
 /** "Tick all" is there from this many rows to tick: with fewer, the taps are fewer than the reading. */
 export const TICK_ALL_FROM = 5;
@@ -279,7 +582,11 @@ export const tickRows = <Key extends string>(
   ids: readonly number[],
   on: boolean,
 ): ReviewRow<Key>[] =>
-  rows.map((row) => (ids.includes(row.id) ? { ...row, ticked: on, unticked: on ? undefined : true } : row));
+  rows.map((row) =>
+    ids.includes(row.id)
+      ? { ...row, ticked: on, unticked: on ? undefined : true, own: on ? (true as const) : undefined }
+      : row,
+  );
 
 /**
  * Whether something of a row's own stands against it: no name, a value in doubt, lines in doubt, stopped, a
@@ -288,8 +595,8 @@ export const tickRows = <Key extends string>(
  */
 export const hasOwnDoubt = <Key extends string>(row: ReviewRow<Key>, rules: ReviewRules<Key>) =>
   !named(row, rules) ||
-  row.unsure.length > 0 ||
-  row.doubt === "unsure" ||
+  doubtsOf(row, rules).length > 0 ||
+  (row.doubt === "unsure" && holdsOf(row, rules).includes("lines")) ||
   row.doubt === "stopped" ||
   row.twice ||
   !!row.here;

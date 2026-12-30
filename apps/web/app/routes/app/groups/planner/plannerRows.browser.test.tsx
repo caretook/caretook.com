@@ -1,7 +1,7 @@
 import { rgba } from "@caretook/ui/test";
 import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
-import { Link, useNavigate } from "react-router";
+import { Link, ScrollRestoration, useNavigate } from "react-router";
 import {
   todo,
   entryMember,
@@ -326,14 +326,24 @@ describe("a long Upcoming opened by a tap", () => {
   beforeEach(() => fixClock(NOW));
   afterEach(() => vi.useRealTimers());
 
-  test("shows a screenful first, then the rest below it, nothing moving; Back has every row at once", async () => {
-    const visits = Array.from({ length: 40 }, (_, i) =>
-      fx.event({ title: `Visit ${i}`, occurredAt: laTime(7 + i, 9) }),
-    );
+  const visits = Array.from({ length: 40 }, (_, i) =>
+    fx.event({ title: `Visit ${i}`, occurredAt: laTime(7 + i, 9) }),
+  );
+  /** The entry's page, a tap on its link to the Planner, and every row drawn: what the list had on the way. */
+  const openByTap = async () => {
     await openPlanner({
-      route: PLANNER_ROUTES.map((route) =>
-        route.path.endsWith("/entries/:entryId") ? { ...route, module: { default: Entry } } : route,
-      ),
+      route: PLANNER_ROUTES.map((route) => {
+        const { default: Page = Entry, ...module } = route.module;
+        const Screen = route.path.endsWith("/entries/:entryId") ? Entry : Page;
+        // The app's own (root.tsx): what comes back to the place left.
+        const Restoring = (props: object) => (
+          <>
+            <ScrollRestoration />
+            <Screen {...props} />
+          </>
+        );
+        return { ...route, module: { ...module, default: Restoring } };
+      }),
       url: entryUrl(CARDIOLOGY.id),
       extra: visits,
     });
@@ -341,27 +351,44 @@ describe("a long Upcoming opened by a tap", () => {
     await userEvent.click(page.getByRole("link", { name: "Open the Planner" }));
     await waitUntil(() => items().length > visits.length, "every row");
     opening.stop();
-    const [first, ...rest] = opening.seen;
+    return opening.seen;
+  };
+  /** Opens `row`'s page in place (a pointer click would scroll to it), then steps back: what the list had. */
+  const openAndBack = async (row: Element, rows: number) => {
+    const link = row.querySelector<HTMLElement>("a[data-entry-open], a[href*='/entries/']");
+    link!.click();
+    await expect.element(page.getByRole("button", { name: "Go back" })).toBeVisible();
+    const returning = watch();
+    await userEvent.click(page.getByRole("button", { name: "Go back" }));
+    await waitUntil(() => items().length === rows, "every row again");
+    returning.stop();
+    return returning.seen;
+  };
+  const inOrder = (seen: { count: number; top: number }[]) => {
+    const [first, ...rest] = seen;
     expect(rest.length).toBeGreaterThan(0);
     for (const { count, top } of rest) {
       expect(count).toBeGreaterThan(first?.count ?? Infinity);
       expect(top).toBe(first?.top);
     }
+  };
 
+  test("shows a screenful first, then the rest below it, nothing moving; so does Back from the top", async () => {
+    inOrder(await openByTap());
     const all = items().length;
-    await userEvent.click(
-      await found(() =>
-        document.querySelector(
-          "main [data-upcoming-item] a[data-entry-open], main [data-upcoming-item] a[href*='/entries/']",
-        ),
-      ),
-    );
-    const back = page.getByRole("button", { name: "Go back" });
-    await expect.element(back).toBeVisible();
-    const returning = watch();
-    await userEvent.click(back);
-    await waitUntil(() => items().length > 0, "the Planner again");
-    returning.stop();
-    expect(returning.seen.map(({ count }) => count)).toEqual([all]);
+    const row = await found(() => items().find((item) => item.querySelector("a[href*='/entries/']")));
+    inOrder(await openAndBack(row, all));
+  });
+
+  test("Back from a row far down lands where it was, that row among the first drawn", async () => {
+    await openByTap();
+    const all = items().length;
+    const index = all - 8;
+    window.scrollTo(0, items()[index]!.getBoundingClientRect().top + scrollY - 200);
+    const place = scrollY;
+    expect(place).toBeGreaterThan(innerHeight);
+    const [first] = await openAndBack(items()[index]!, all);
+    expect(first?.count).toBeGreaterThan(index);
+    await expect.poll(() => scrollY).toBe(place);
   });
 });

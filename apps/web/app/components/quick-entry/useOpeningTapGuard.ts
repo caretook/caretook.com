@@ -22,7 +22,7 @@ const TAP_EVENTS = [
  * swallowed before anything hears it (a `window` capture listener, ahead of
  * React Aria's `document` one): the sheet covers its opener, so a quick
  * second tap on Jot lands on the backdrop and would close what the first just
- * opened. Taps inside the panel (Close) and keys (Escape) are untouched, and
+ * opened. Taps inside the panel (Close) or on a toast and keys (Escape) are untouched, and
  * after the window a tap outside closes it at once.
  */
 export function useOpeningTapGuard(shown: boolean, field: RefObject<HTMLElement | null>) {
@@ -33,6 +33,8 @@ export function useOpeningTapGuard(shown: boolean, field: RefObject<HTMLElement 
       if (panel && e.target instanceof Node && panel.contains(e.target)) return;
       // A menu of the sheet's own stands outside the panel (React Aria's portal).
       if (e.target instanceof Element && e.target.closest('[role="menu"]')) return;
+      // Nor is a toast over the sheet its backdrop: its Undo takes the first tap (B-4018).
+      if (e.target instanceof Element && e.target.closest("[data-toast-region]")) return;
       e.stopPropagation();
     };
     for (const type of TAP_EVENTS) window.addEventListener(type, swallow, true);

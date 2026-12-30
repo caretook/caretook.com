@@ -22,7 +22,7 @@
 // B-965: the app's small helpers (lib/, components/, packages/*/src) that the
 // first /app load reaches share three chunks: `app-helpers` (what the /app
 // layout reaches, loaded on every /app page), `group-helpers` (what the group
-// layout does besides: Jot's and the scan's, off /app's home and the account's
+// layout does besides: Jot's window, off /app's home and the account's
 // settings, B-3825) and `landing-helpers` (what only the timeline or /app's
 // home reaches), so that load fetches three files for them, not one each. A group normally takes its modules' dependencies
 // with it, which would drag rrule and yjs into the /app shell, so these groups

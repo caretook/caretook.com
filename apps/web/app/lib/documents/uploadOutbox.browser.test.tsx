@@ -17,7 +17,7 @@ import { openTestDatabase } from "../../../test/database";
 import { renderWithDevice } from "../../../test/device";
 import { newId, TEST_GROUP, TEST_RECIPIENT, TEST_USER } from "../../../test/fixtures";
 import { addDocument } from "./addDocument";
-import { forgetDeviceFiles, markConfirmed, wait, waiting } from "./deviceFiles";
+import { forgetDeviceFiles, markConfirmed, wait, waiting, waitingCount } from "./deviceFiles";
 import { newFileKey } from "./documentFile";
 import { runKeptFiles } from "./keptFiles";
 import {
@@ -91,7 +91,7 @@ const start = async () => {
   const store = newDocumentStore();
   const synced: { device?: Device } = {};
   const begins: string[] = [];
-  const server = { slowDown: false, holdRows: false, noEntry: false };
+  const server = { slowDown: false, holdRows: false, noEntry: false, failText: 0 };
   const handlers = documentHandlers(store, ROLE, async () => {
     if (!server.holdRows) await synced.device?.sync(documentRows(store, ROLE));
   });
@@ -104,6 +104,10 @@ const start = async () => {
         begins.push((input as { id: string }).id);
         if (server.noEntry) return refusal("documentService:notFound");
         return server.slowDown ? tooManyRequests() : handlers["documents.begin"](input);
+      },
+      "documents.setText": (input: unknown) => {
+        if (server.failText === 0) return handlers["documents.setText"](input);
+        return new Response("", { status: server.failText });
       },
     },
   });
@@ -129,6 +133,101 @@ const addOffline = async (device: Device, target: { kind: "other" } | { entryId:
 };
 
 const waitingIds = async () => (await waiting(TEST_USER.id)).map((entry) => entry.id);
+
+describe("the text read from a file", () => {
+  const READ = { text: "Drink plenty of water.", pages: 2, pagesRead: 2, cut: false };
+  const add = async (device: Device, hold: boolean) => {
+    const added = await addDocument(device.db, {
+      groupId: TEST_GROUP.id,
+      target: { kind: "other" },
+      name: "Fictional visit report",
+      file: new File([await drawnJpeg()], "page.jpg", { type: "image/jpeg" }),
+      text: READ,
+      forUser: TEST_USER.id,
+      hold,
+    });
+    if (!added.ok) throw new Error("It wasn't added");
+    return added.id;
+  };
+
+  test("goes after its file, online and from the outbox, where it waits sealed", async () => {
+    const { device, store } = await start();
+    const online = await add(device, false);
+    expect(store.texts?.get(online)).toEqual(READ);
+    const held = await add(device, true);
+    const [entry] = await waiting(TEST_USER.id);
+    expect(new TextDecoder().decode(entry?.text)).not.toContain("water");
+    await drainOutbox(device.db, device.user.id);
+    expect(store.texts?.get(held)).toEqual(READ);
+    expect(await waitingIds()).toEqual([]);
+  });
+
+  test("a failed send is tried again alone, though the file's row has arrived", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { device, store, server, begins, ready } = await start();
+    for (const hold of [true, false]) {
+      server.failText = 503;
+      const id = await add(device, hold);
+      await drainOutbox(device.db, device.user.id);
+      expect(await ready(id)).toEqual([{ id }]);
+      await settleArrived(TEST_USER.id, new Set([id]));
+      expect(await waitingIds()).toEqual([id]);
+      // Uploaded: signing out loses no file.
+      expect(await waitingCount(TEST_USER.id)).toBe(0);
+      server.failText = 0;
+      await drainOutbox(device.db, device.user.id);
+      expect(store.texts?.get(id)).toEqual(READ);
+      expect(begins.filter((begun) => begun === id)).toHaveLength(1);
+      expect(await waitingIds()).toEqual([]);
+    }
+  });
+
+  test("a text that waited never replaces a newer reading of its file", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { device, store, server } = await start();
+    server.failText = 503;
+    const id = await add(device, true);
+    await drainOutbox(device.db, device.user.id);
+    // Read again on another device meanwhile.
+    const newer = { ...READ, text: "Drink plenty of water, and rest." };
+    (store.texts ??= new Map()).set(id, newer);
+    server.failText = 0;
+    await drainOutbox(device.db, device.user.id);
+    expect(store.texts.get(id)).toEqual(newer);
+    expect(await waitingIds()).toEqual([]);
+  });
+
+  test("one the server still fails after a day is let go, and its sealed file with it", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { device, server, ready } = await start();
+    server.failText = 503;
+    const id = await add(device, true);
+    await drainOutbox(device.db, device.user.id);
+    await drainOutbox(device.db, device.user.id);
+    expect(await waitingIds()).toEqual([id]);
+    const now = Date.now();
+    const clock = vi.spyOn(Date, "now").mockReturnValue(now + 25 * 60 * 60 * 1000);
+    try {
+      await drainOutbox(device.db, device.user.id);
+    } finally {
+      // Files added in one moment have no order: later tests need the clock to run.
+      clock.mockRestore();
+    }
+    expect(await waitingIds()).toEqual([]);
+    expect(await ready(id)).toEqual([{ id }]);
+  });
+
+  test("a refused text is let go, its file kept", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { device, store, server, ready } = await start();
+    server.failText = 400;
+    const id = await add(device, true);
+    await drainOutbox(device.db, device.user.id);
+    expect(await ready(id)).toEqual([{ id }]);
+    expect(store.texts?.get(id)).toBeUndefined();
+    expect(await waitingIds()).toEqual([]);
+  });
+});
 
 describe("the outbox", () => {
   test("offline it waits on the device, counted for sign-out; back online it uploads and goes", async () => {
@@ -420,6 +519,7 @@ describe("the outbox", () => {
       const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
       const warnings = () => warn.mock.calls.filter(([said]) => String(said).startsWith("Outbox:"));
       let signedInAgain: Device["db"] | undefined;
+      const reads: (() => void)[] = [];
       try {
         const { device, server, begins } = await start();
         const { powersync } = device.db;
@@ -430,8 +530,10 @@ describe("the outbox", () => {
         online = true;
         const listening = new Set<object>();
         const registerListener = powersync.registerListener.bind(powersync);
+        // The drain's own: it alone listens for the close. The screen's queries listen for other things, when they like.
         vi.spyOn(powersync, "registerListener").mockImplementation((listener) => {
           const unlisten = registerListener(listener);
+          if (!("closing" in listener)) return unlisten;
           listening.add(listener);
           return () => {
             listening.delete(listener);
@@ -440,7 +542,6 @@ describe("the outbox", () => {
         });
         // The read under test waits here, then fails as a closed database's does (or, past the server's
         // "not found", still answers: the note isn't on its way); those before it answer.
-        const reads: (() => void)[] = [];
         const closedError = () => new Error("Client has already been closed");
         const held = () =>
           powersync.closed
@@ -448,12 +549,17 @@ describe("the outbox", () => {
             : new Promise<never>((resolve, reject) => {
                 reads.push(() => (server.noEntry ? resolve({ waits: 0 } as never) : reject(closedError())));
               });
+        // Only the drain's reads: the screen's own go through, however late they come.
         const get = powersync.get.bind(powersync);
+        const getAll = powersync.getAll.bind(powersync);
         let asked = 0;
-        if (confirmed) vi.spyOn(powersync, "getAll").mockImplementation(held);
+        if (confirmed)
+          vi.spyOn(powersync, "getAll").mockImplementation((sql, params) =>
+            sql === "SELECT id FROM recipient_document WHERE id = ?" ? held() : getAll(sql, params),
+          );
         else
           vi.spyOn(powersync, "get").mockImplementation((sql, params) =>
-            asked++ < begun ? get(sql, params) : held(),
+            !sql.includes("ps_crud") || asked++ < begun ? get(sql, params) : held(),
           );
 
         const drained = drainOutbox(device.db, TEST_USER.id);
@@ -479,6 +585,8 @@ describe("the outbox", () => {
           [second, undefined, true],
         ]);
       } finally {
+        // A failure above leaves no drain waiting: it holds the lock the next test's drain takes.
+        for (const answer of reads) answer();
         warn.mockRestore();
         await signedInAgain?.powersync.close();
       }

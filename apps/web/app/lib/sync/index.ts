@@ -7,7 +7,8 @@ import type * as SearchModuleNs from "../search/search.sync";
 
 import sqliteWasm from "@journeyapps/wa-sqlite/dist/wa-sqlite-async.wasm?url";
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
-import { claimReload } from "../app-shell/staleChunk";
+import { claimReload, reloadAllowedIn, type ReloadEnv } from "../app-shell/staleChunk";
+import { CARE_PRIORITY, careSynced } from "./careSynced";
 import { FIRST_SYNC_RELOAD_GUARD_MS, FIRST_SYNC_RELOAD_KEY, followReconnects } from "./firstSyncRecovery";
 import { followPresses, isPressing } from "./pressHold";
 import { clearRemembered } from "./remembered";
@@ -99,6 +100,7 @@ export const openSync = async (userId: string): Promise<SyncDb> => {
           groupRoles: await import("../timeline/groupRoles.sync"),
           seriesRoles: await import("../appointments/seriesRoles.sync"),
           entryEvents: await import("../timeline/entryEvents.sync"),
+          entryMedications: await import("../timeline/entryMedications.sync"),
         });
       }
       // The search index follows the database (built in the background).
@@ -254,12 +256,13 @@ export const countWaiting = async (): Promise<number> => {
 export const FIRST_SYNC_WAIT_MS = 1_000;
 
 /**
- * "First sync is done": this device has finished its first full download,
- * so a missing row really is missing. True at once on later visits (and
+ * "First sync is done": this device has finished its first full download of
+ * what the screens need (the files' read text may still be coming), so a
+ * missing row really is missing. True at once on later visits (and
  * offline), since PowerSync keeps it with the local copy.
  */
 export const isFirstSyncDone = (db: SyncDb): boolean =>
-  testFirstSyncDone ?? !!db.powersync.currentStatus.hasSynced;
+  testFirstSyncDone ?? careSynced(db.powersync.currentStatus);
 
 /**
  * Wait for the first full download on a new device, so screens don't flash
@@ -275,7 +278,7 @@ export const waitForFirstSync = async (db: SyncDb, ms = FIRST_SYNC_WAIT_MS): Pro
   }
   trackFirstSync(db);
   const signal = AbortSignal.timeout(ms);
-  await db.powersync.waitForFirstSync({ signal }).catch(() => undefined);
+  await db.powersync.waitForFirstSync({ signal, priority: CARE_PRIORITY }).catch(() => undefined);
   return isFirstSyncDone(db);
 };
 
@@ -283,6 +286,16 @@ const firstSyncReconnects = followReconnects();
 
 /** When the first sync's reconnect under way began (null: none is): for `shell/FirstSyncNumbers`. */
 export const firstSyncReconnectSince = firstSyncReconnects.since;
+
+const reloadEnv = (): ReloadEnv => {
+  let storage: Storage | null = null;
+  try {
+    storage = window.sessionStorage;
+  } catch {
+    // Blocked storage: no guard, so no reload on its own.
+  }
+  return { build: import.meta.env.BUILD_TARGET, storage, now: Date.now() };
+};
 
 /** What a stuck first sync's recovery does to the open database and the page (`./firstSyncRecovery`). */
 export const firstSyncActions: FirstSyncActions = {
@@ -295,20 +308,8 @@ export const firstSyncActions: FirstSyncActions = {
     firstSyncReconnects.follow(reconnect);
     reconnect.catch((e: unknown) => console.error("Couldn't reconnect the sync", e));
   },
-  mayReload: () => {
-    let storage: Storage | null = null;
-    try {
-      storage = window.sessionStorage;
-    } catch {
-      // Blocked storage: no guard, so no reload on its own.
-    }
-    return claimReload(
-      { build: import.meta.env.BUILD_TARGET, storage, now: Date.now() },
-      FIRST_SYNC_RELOAD_KEY,
-      FIRST_SYNC_RELOAD_GUARD_MS,
-      true,
-    );
-  },
+  mayReload: () => claimReload(reloadEnv(), FIRST_SYNC_RELOAD_KEY, FIRST_SYNC_RELOAD_GUARD_MS, true),
+  reloadIn: () => reloadAllowedIn(reloadEnv(), FIRST_SYNC_RELOAD_KEY, FIRST_SYNC_RELOAD_GUARD_MS),
   reload: () => window.location.reload(),
 };
 
@@ -619,7 +620,7 @@ const toState = (s: SyncStatus, counts: Counts): SyncState => ({
   stalled: syncStall.get().stalled,
   uploading: !!s.dataFlowStatus.uploading,
   downloading: !!s.dataFlowStatus.downloading,
-  hasSynced: !!s.hasSynced,
+  hasSynced: careSynced(s),
   uploadFailed: !!s.dataFlowStatus.uploadError && !isTurnLost(s.dataFlowStatus.uploadError),
   ...counts,
 });

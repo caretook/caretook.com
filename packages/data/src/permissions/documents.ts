@@ -15,6 +15,17 @@ export const DOCUMENTS_PERMISSIONS = {
     delete: groupEntry(WRITERS),
   },
 
+  // The text read from a file: whoever sees the file reads it (the model's SQL and the
+  // streams narrow it); the document service writes it as the system.
+  recipientDocumentTextSchema: {
+    groupField: "groupId",
+    read: groupEntry(ANY_GROUP_ROLE),
+    list: groupEntry(ANY_GROUP_ROLE),
+    create: SYSTEM_ONLY_ENTRY,
+    update: SYSTEM_ONLY_ENTRY,
+    delete: SYSTEM_ONLY_ENTRY,
+  },
+
   // A group's wrapped file key: the document service alone, as the system.
   groupFileKeySchema: SYSTEM_ONLY_SCHEMA,
 

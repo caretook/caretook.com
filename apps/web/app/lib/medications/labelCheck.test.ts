@@ -1,69 +1,342 @@
+import type { ScannedMedication } from "@caretook/data/domain";
 import type { PickableProvider } from "~/lib/providers/providerPicker";
 
 import { describe, expect, test } from "vitest";
-import { checkedInput, labelRow, unlinked } from "./labelCheck";
+import {
+  checkedInput,
+  checkedMedication,
+  contactAnswers,
+  isNamedByIngredients,
+  labelRow,
+  answerFrom,
+  nameAnswers,
+  offersStrength,
+  strengthAnswers,
+  unlinked,
+} from "./labelCheck";
 
 const contact = (id: string, name: string, type: PickableProvider["type"]) =>
   ({ id, name, type, deletedAt: null }) as PickableProvider;
 
-describe("the contacts a label's check can't link", () => {
-  const values = { prescriber: "Dr. Ines Sample", pharmacy: "Maple Example Pharmacy" };
-  const pharmacy = contact("p1", "Maple Example Pharmacy", "pharmacy");
+const scanned: ScannedMedication = {
+  name: "Lisinopril",
+  nameRead: null,
+  strength: "10 mg",
+  form: null,
+  directions: "TAKE 1 TABLET BY MOUTH ONCE DAILY",
+  quantity: null,
+  refillsLeft: null,
+  rxNumber: null,
+  lastFilledOn: null,
+  type: null,
+  schedule: null,
+  prescriberName: "Dr. R. Placeholder",
+  pharmacyName: null,
+};
 
-  test("a name two contacts share is left to the full form, never one of them by chance", () => {
-    expect(unlinked(values, [pharmacy, contact("p2", "Maple Example Pharmacy", "pharmacy")])).toEqual([
-      "prescriber",
-      "pharmacy",
+const ines = { ...scanned, prescriberName: "Dr. Ines Sample", pharmacyName: "Maple Example Pharmacy" };
+
+describe("who prescribed it and which pharmacy", () => {
+  const maple = contact("p1", "Maple Example Pharmacy", "pharmacy");
+  const twin = contact("p2", "Maple Example Pharmacy", "pharmacy");
+  const doctor = contact("d1", "Ines Sample", "clinician");
+
+  test("one close to a contact stands as that contact, by its own name, and is saved with no answer", () => {
+    const label = { ...ines, prescriberName: "DR I SAMPLE", doubt: ["prescriberName"] as const };
+    const { reading, picked } = labelRow(label, [doctor, maple]);
+    expect(reading).toMatchObject({
+      values: { prescriber: "Ines Sample", pharmacy: "Maple Example Pharmacy" },
+      unsure: [],
+    });
+    expect(picked).toEqual({ prescriber: "d1", pharmacy: "p1" });
+    const { input, added } = checkedInput(checkedMedication(label, { ...reading, picked }), [doctor, maple]);
+    expect([input.prescriberId, input.pharmacyId, added]).toEqual(["d1", "p1", {}]);
+    // Two it may be: asked, with both.
+    const ivan = contact("d2", "Ivan Sample", "clinician");
+    expect(labelRow(label, [doctor, ivan]).reading.unsure).toEqual(["prescriber", "pharmacy"]);
+    expect(contactAnswers(label, "prescriber", [doctor, ivan], true).map((one) => one.contact?.id)).toEqual([
+      "d1",
+      "d2",
+      undefined,
     ]);
   });
 
-  test("one contact of the name is linked", () => {
-    expect(unlinked(values, [pharmacy])).toEqual(["prescriber"]);
+  test("both are asked where the group has none close, however surely they were read", () => {
+    expect(labelRow(ines, []).reading.unsure).toEqual(["prescriber", "pharmacy"]);
+    expect(labelRow({ ...scanned, prescriberName: null }, []).reading.unsure).toEqual([]);
+  });
+
+  test("the answers are the group's own contacts of that name, then the name as a new one", () => {
+    const said = (role: "prescriber" | "pharmacy", all: PickableProvider[], adds = true) =>
+      contactAnswers(ines, role, all, adds).map(({ name, contact }) => [name, contact?.id ?? "new"]);
+    expect(said("prescriber", [maple])).toEqual([["Dr. Ines Sample", "new"]]);
+    // Of that name already: no second one is offered.
+    expect(said("prescriber", [doctor, maple])).toEqual([["Ines Sample", "d1"]]);
+    expect(said("pharmacy", [maple, twin])).toEqual([
+      ["Maple Example Pharmacy", "p1"],
+      ["Maple Example Pharmacy", "p2"],
+    ]);
+    // An update of a medicine the group has adds no contact.
+    expect(said("prescriber", [maple], false)).toEqual([]);
+    expect(said("prescriber", [{ ...doctor, deletedAt: "2026-01-01" }])).toEqual([
+      ["Dr. Ines Sample", "new"],
+    ]);
+  });
+
+  const { values } = labelRow(ines, []).reading;
+  const saved = (row: Partial<Parameters<typeof checkedMedication>[1]>, all: PickableProvider[]) => {
+    const { input, added } = checkedInput(checkedMedication(ines, { values, unsure: [], ...row }), all);
+    return [input.prescriberId, input.pharmacyId, added];
+  };
+
+  test("nothing is linked or added for one nobody answered", () => {
+    expect(saved({ unsure: ["prescriber", "pharmacy"] }, [doctor, maple])).toEqual([null, null, {}]);
+  });
+
+  test("the contact picked is the one saved, of two of a name too; a new one is added with the medicine", () => {
+    expect(saved({ picked: { pharmacy: "p2", prescriber: "" } }, [maple, twin])).toEqual([
+      null,
+      "p2",
+      { prescriber: "Dr. Ines Sample" },
+    ]);
+    // Typed: the one contact of that name, else a new one.
+    expect(saved({}, [doctor])).toEqual(["d1", null, { pharmacy: "Maple Example Pharmacy" }]);
+  });
+
+  test("a typed name two contacts share is never one of them by chance: it is said, and the form's to pick", () => {
+    const checked = checkedMedication(ines, { values, unsure: [] });
+    expect(saved({}, [doctor, maple, twin])).toEqual(["d1", null, {}]);
+    expect(unlinked(checked, [doctor, maple, twin], true)).toEqual(["Maple Example Pharmacy"]);
+    expect(unlinked(checked, [maple], true)).toEqual([]);
+    // An update can't add the doctor.
+    expect(unlinked(checked, [maple], false)).toEqual(["Dr. Ines Sample"]);
+  });
+});
+
+describe("the answers to a name or a strength in doubt", () => {
+  test("as read, as other looks read it, the nearest listed, each once and three at most", () => {
+    const read = {
+      ...scanned,
+      name: "",
+      nameRead: { text: "Lisinopral", nearest: ["Lisinopril", "Fosinopril", "Enalapril"] },
+      others: { name: ["LISINOPRAL", "Lisinopril"], strength: ["10MG", "16 mg"] },
+    };
+    expect(nameAnswers(read)).toEqual(["Lisinopril", "Fosinopril", "Enalapril"]);
+    expect(strengthAnswers(read)).toEqual(["10 mg", "16 mg"]);
+    // Each says where it comes from, but the one the label's own row gives.
+    expect(nameAnswers(read).map((one) => answerFrom(read, "name", one))).toEqual(["look", "near", "near"]);
+    const rows = { ...read, othersFrom: { strength: { "16 mg": ["TAB 16 MG"] } } };
+    expect(strengthAnswers(rows).map((one) => answerFrom(rows, "strength", one))).toEqual([
+      null,
+      { rows: ["TAB 16 MG"] },
+    ]);
+    // On no list, it is asked about whatever its reading was.
+    expect(labelRow(read, []).reading.unsure).toContain("name");
+  });
+});
+
+describe("a box's ingredients", () => {
+  const lines = [
+    { name: "aspirin", strength: "500 mg" },
+    { name: "caffeine", strength: "65 mg" },
+  ];
+  const box: ScannedMedication = {
+    ...scanned,
+    name: "Aspirin-caffeine",
+    strength: "500 mg-65 mg",
+    ingredients: { lines },
+  };
+  const { values } = labelRow(box, []).reading;
+  const kept = (changed: Record<string, string | undefined>) =>
+    checkedInput(checkedMedication(box, { values: { ...values, ...changed }, unsure: [] }), []).input;
+
+  test("are saved a line each, whatever the name is made, and known again by their strengths together", () => {
+    expect(values.strength).toBe("500-65 mg");
+    expect(kept({}).ingredients).toEqual({ lines });
+    expect(kept({ name: "Example Head Relief" })).toMatchObject({
+      name: "Example Head Relief",
+      ingredients: { lines },
+    });
+  });
+
+  test("give way to a strength the person gives; one taken away leaves their names", () => {
+    expect(kept({ strength: "250 mg" })).toMatchObject({ strength: "250 mg" });
+    expect(kept({ strength: "250 mg" }).ingredients).toBeUndefined();
+    expect(kept({ strength: undefined }).ingredients).toEqual({
+      lines: [{ name: "aspirin" }, { name: "caffeine" }],
+    });
+  });
+
+  test("with an amount missing give no strength as a whole, and are kept as they are", () => {
+    const part = { ...box, strength: null, ingredients: { lines: [lines[0]!, { name: "caffeine" }] } };
+    const row = labelRow(part, []).reading;
+    expect(row.values.strength).toBeUndefined();
+    expect(checkedMedication(part, row).ingredients).toEqual(part.ingredients);
+  });
+
+  test("read with no amount are kept, and one alone has the strength read elsewhere", () => {
+    const unread = (...names: string[]) => {
+      const box = { ...scanned, name: "Example Relief", strength: "70 mg" };
+      const read = { ...box, ingredients: { lines: names.map((name) => ({ name })) } };
+      return checkedInput(checkedMedication(read, labelRow(read, []).reading), []).input;
+    };
+    expect(unread("aspirin").ingredients).toEqual({ lines: [{ name: "aspirin", strength: "70 mg" }] });
+    expect(unread("aspirin", "caffeine").ingredients?.lines).toHaveLength(2);
+  });
+
+  test("of a supplement ask for no strength as a whole, and one typed still stands alone", () => {
+    const mixed: ScannedMedication = { ...box, doubt: ["strength"] };
+    const row = labelRow(mixed, []).reading;
+    expect([row.values.strength, row.unsure.includes("strength")]).toEqual([undefined, false]);
+    expect(checkedMedication(mixed, row).ingredients).toEqual({ lines });
+    const typed = { values: { ...row.values, strength: "1 tablet" }, unsure: [] };
+    expect(checkedMedication(mixed, typed).ingredients).toBeUndefined();
+  });
+
+  test("of a Drug Facts box ask for their strength where it is in doubt, and the answer keeps the lines", () => {
+    const photo: ScannedMedication = { ...box, type: "otc", doubt: ["name", "strength"] };
+    const { reading } = labelRow(photo, []);
+    expect(reading.values.strength).toBe("500-65 mg");
+    expect(reading.unsure).toEqual(expect.arrayContaining(["name", "strength"]));
+    expect(checkedMedication(photo, { ...reading, unsure: [] }).ingredients).toEqual({ lines });
+  });
+
+  test("with no name of the box's own have it asked, and leave no room to type their amounts away", () => {
+    const list: ScannedMedication = {
+      ...box,
+      name: "",
+      strength: null,
+      type: "supplement",
+      doubt: ["strength"],
+    };
+    expect(labelRow(list, []).reading.unsure).toContain("name");
+    expect(nameAnswers(list)).toEqual([]);
+    expect(offersStrength(list)).toBe(false);
+    expect(offersStrength(box)).toBe(true);
+    expect(
+      offersStrength({ ...list, ingredients: { lines: [{ name: "aspirin" }, { name: "caffeine" }] } }),
+    ).toBe(true);
+    expect(offersStrength(scanned)).toBe(true);
+  });
+
+  test("are kept with their serving by an answer that only writes the same strength another way", () => {
+    const one = { per: "2 capsules", lines: [{ name: "Magnesium", strength: "100 mg" }] };
+    const photo: ScannedMedication = { ...box, name: "Magnesium", strength: "100 mg", ingredients: one };
+    const { values } = labelRow(photo, []).reading;
+    const answered = (strength: string) =>
+      checkedMedication(photo, { values: { ...values, strength }, unsure: [] }).ingredients;
+    expect(values.strength).toBeTruthy();
+    expect(answered(values.strength!.replace("100 mg", "100mg"))).toEqual(one);
+    expect(answered("250 mg")).toBeUndefined();
+  });
+
+  test("of a supplement are no strength together, in doubt or not", () => {
+    const many = { lines: ["A", "B", "C", "D"].map((name) => ({ name, strength: "10 mg" })) };
+    const read: ScannedMedication = { ...box, strength: null, ingredients: many, type: "supplement" };
+    expect(labelRow(read, []).reading.values.strength).toBeUndefined();
+    expect(offersStrength(read)).toBe(false);
+    // By the panel's rows, whatever the words around them made of its type.
+    for (const type of [null, "otc"] as const) {
+      const cropped: ScannedMedication = { ...read, type, panel: "supplement" };
+      expect(labelRow(cropped, []).reading.values.strength).toBeUndefined();
+      expect(offersStrength(cropped)).toBe(false);
+    }
+    expect(labelRow({ ...read, type: null, panel: "drug" }, []).reading.values.strength).toBeTruthy();
+  });
+
+  test("give a name of their own where the box has another, one alone too", () => {
+    const one = { lines: [{ name: "Magnesium", strength: "100 mg" }] };
+    const read: ScannedMedication = { ...box, name: "Example Calm", ingredients: one };
+    expect(isNamedByIngredients(read, "Magnesium")).toBe(true);
+    expect(isNamedByIngredients(read)).toBe(false);
+    expect(isNamedByIngredients({ ...read, name: "Magnesium" })).toBe(false);
+  });
+
+  test("are told apart as the name's source from a name the box printed", () => {
+    expect(isNamedByIngredients(box)).toBe(true);
+    expect(isNamedByIngredients({ ...box, name: "Aspirin" })).toBe(true);
+    expect(isNamedByIngredients({ ...box, name: "Example Relief" })).toBe(false);
+    expect(isNamedByIngredients({ ...box, name: "Aspirin-caffeine PM" })).toBe(false);
+    expect(isNamedByIngredients(scanned)).toBe(false);
   });
 });
 
 describe("the printed row beside a value in hand", () => {
-  const scanned = {
-    name: "Lisinopril",
-    nameRead: null,
-    strength: "10 mg",
-    form: null,
-    directions: "TAKE 1 TABLET BY MOUTH ONCE DAILY",
-    quantity: null,
-    refillsLeft: null,
-    rxNumber: null,
-    lastFilledOn: null,
-    type: null,
-    schedule: null,
-    prescriberName: "Dr. R. Placeholder",
-    pharmacyName: null,
-  };
+  test("a label with no word on its type is saved with none, as the form would start it; a said type stands", () => {
+    expect(checkedInput(scanned, []).input.type).toBeNull();
+    expect(checkedInput({ ...scanned, type: "otc" }, []).input.type).toBe("otc");
+  });
 
-  test("a label that says no type is saved as the form would start it, a prescription; a said type stands", () => {
-    expect(checkedInput(scanned, []).type).toBe("prescription");
-    expect(checkedInput({ ...scanned, type: "otc" }, []).type).toBe("otc");
+  test("the directions are no line of the check, are not saved from it, and go on to the form as scanned", () => {
+    const schedule = {
+      type: "interval",
+      everyMinutes: 240,
+      from: "due",
+      startsAt: "2026-12-27T08:00:00.000Z",
+    } as const;
+    const read: ScannedMedication = { ...scanned, schedule, scheduleNear: true, doubt: ["directions"] };
+    const { values, unsure } = labelRow(read, []).reading;
+    expect([Object.keys(values), unsure]).toEqual([["name", "strength", "prescriber"], ["prescriber"]]);
+    const form = checkedMedication(read, { values, unsure: [] });
+    expect(form).toMatchObject({
+      directions: scanned.directions,
+      schedule,
+      scheduleNear: true,
+      doubt: ["directions"],
+    });
+    expect(checkedInput(form, []).input).toMatchObject({ directions: null, schedule: { type: "unknown" } });
+  });
+
+  test("the checked label's type is what the label said, else a guess from the values as the check leaves them", () => {
+    const checked = (values: Record<string, string>, type: "otc" | null = null) =>
+      checkedMedication({ ...scanned, type }, { values, unsure: [] }).type;
+    // A name sold both ways, and nothing else: none.
+    expect(checked({ name: "Aspirin" })).toBeNull();
+    // A prescription's number typed in the check.
+    expect(checked({ name: "Aspirin", rxNumber: "6104427" })).toBe("prescription");
+    expect(
+      checked({ name: "Aspirin", prescriber: "Dr. R. Placeholder", pharmacy: "Maple Example Pharmacy" }),
+    ).toBe("prescription");
+    // What the label itself said stands over a guess.
+    expect(checked({ name: "Aspirin", rxNumber: "6104427" }, "otc")).toBe("otc");
+  });
+
+  test("a type guessed from a misread name or number is guessed again once it is corrected (B-4023)", () => {
+    const checked = (read: { name: string }, values: Record<string, string>) =>
+      checkedMedication({ ...scanned, ...read, type: "prescription" }, { values, unsure: [] }).type;
+    expect(checked({ name: "Metformin" }, { name: "Metformin" })).toBe("prescription");
+    expect(checked({ name: "Metformin" }, { name: "Melatonin" })).toBe("supplement");
+    const numbered = { ...scanned, name: "Aspirin", rxNumber: "6104427", type: "prescription" as const };
+    expect(checkedMedication(numbered, { values: { name: "Aspirin" }, unsure: [] }).type).toBeNull();
+    // "Rx only" beside the number: the words said it too.
+    const said = { ...numbered, typeSaid: true as const };
+    expect(checkedMedication(said, { values: { name: "Melatonin" }, unsure: [] }).type).toBe("prescription");
+    // Said by words in a view gone since: nothing in the values accounts for it, so it stands.
+    expect(checked({ name: "Aspirin" }, { name: "Melatonin" })).toBe("prescription");
   });
 
   test("each value has the row(s) it was read from, a contact's under the check's own key", () => {
-    const row = labelRow({
-      ...scanned,
-      from: {
-        strength: ["LISINOPRIL 10 MG TABLET"],
-        directions: ["TAKE 1 TABLET BY MOUTH", "ONCE DAILY"],
-        prescriberName: ["Prescriber: DR. R. PLACEHOLDER"],
-        // A value the check doesn't hold has no row either.
-        quantity: ["QTY: 30"],
+    const row = labelRow(
+      {
+        ...scanned,
+        from: {
+          strength: ["LISINOPRIL 10 MG TABLET"],
+          directions: ["TAKE 1 TABLET BY MOUTH", "ONCE DAILY"],
+          prescriberName: ["Prescriber: DR. R. PLACEHOLDER"],
+          // A value the check doesn't hold has no row either.
+          quantity: ["QTY: 30"],
+        },
       },
-    });
+      [],
+    );
     expect(row.source).toBe("");
     expect(row.from).toEqual({
       strength: "LISINOPRIL 10 MG TABLET",
-      directions: "TAKE 1 TABLET BY MOUTH\nONCE DAILY",
       prescriber: "Prescriber: DR. R. PLACEHOLDER",
     });
   });
 
   test("a label whose reader said no rows has none", () => {
-    expect(labelRow(scanned).from).toBeUndefined();
+    expect(labelRow(scanned, []).from).toBeUndefined();
   });
 });

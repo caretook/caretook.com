@@ -147,9 +147,7 @@ export const frame = defineNamespace("frame", {
   nudge: {
     help: {
       providers: "Add the contacts who help with {{name}}'s care?",
-      profile: "Add {{name}}'s conditions?",
       medications: "Add {{name}}'s medications?",
-      period: "Say where {{name}}'s care is happening?",
     },
     entry: "Jot down your first entry?",
     invite: "Invite someone to help with {{name}}'s care?",

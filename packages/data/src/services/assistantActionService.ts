@@ -24,7 +24,6 @@ import { z } from "zod";
 import { withTransaction } from "../db";
 import {
   actionDocument,
-  addLabResultsActionZSchema,
   assistantActionZSchema,
   BAD_TODO_LINK_ISSUES,
   conditionActionZSchema,
@@ -37,6 +36,7 @@ import {
   intervalSlotFor,
   intervalWindowMinutes,
   isIntervalPassSlot,
+  lastNightSlotFor,
   slotIdReach,
   FALLBACK_TIME_ZONE,
   givenInBatch,
@@ -175,10 +175,9 @@ const isConditionPlan = (plan: TodoPlan | EditPlan | ConditionPlan): plan is Con
   "type" in plan &&
   (plan.type === "addCondition" || plan.type === "updateCondition" || plan.type === "resolveCondition");
 
-/** What `run` carries out: quick entry's actions, and the lab results, edits and conditions only the server makes. */
+/** What `run` carries out: quick entry's actions, and the edits and conditions only the server makes. */
 const runnableActionZSchema = z.discriminatedUnion("type", [
   ...assistantActionZSchema.options,
-  addLabResultsActionZSchema,
   ...entryEditActionZSchema.options,
   ...conditionActionZSchema.options,
 ]);
@@ -530,7 +529,8 @@ const repeatedGivenDose = (
 
 /**
  * The scheduled slot a `logDose` is for, as a named dose finds its own: the
- * medication's nearest slot within the window, answered or not; for an
+ * medication's nearest slot within the window, answered or not, else last
+ * night's (`lastNightSlotFor`); for an
  * interval, the instance the dose would answer, else the answered one it
  * comes after (`intervalSlotAt`). With one, the dose names it and takes its id
  * (`doseSlotIdFor`, with the schedule's `slotIdReach`: an interval dose's is
@@ -625,6 +625,12 @@ const scheduledDose = async (
     slot = due.matched
       .filter((s) => !isIntervalPassSlot(s) && off(s.at) <= due.windowMinutes * 60_000)
       .reduce<DoseSlot | null>((best, s) => (!best || off(s.at) < off(best.at) ? s : best), null);
+    if (!slot && lastNightSlotFor(due, medication.id, when)) {
+      // Last night's, unless a dose hours before answered it: this one is then a dose of its own.
+      const doses = await readDoses();
+      if (isError(doses)) return doses;
+      slot = lastNightSlotFor(slotsWith(doses), medication.id, when);
+    }
   }
   const repeatOf = (
     rule: IntervalRule,
@@ -760,16 +766,18 @@ const dosesSince = async (ctx: ServiceContext, tx: Tx, groupId: string, from: st
 };
 
 /**
- * An edit's entry: a live note or event in the group, as the member sees
- * it. One in another group (or none) is `entryNotFound`, never saying it
- * exists; a deleted one, or a symptom, vital or dose, is refused by name.
+ * An edit's entry: a live note, event or lab results in the group, as the
+ * member sees it. One in another group (or none) is `entryNotFound`, never
+ * saying it exists; a deleted one, or a symptom, vital or dose, is refused by
+ * name. So is paperwork: an assistant reads a paper, and never changes one.
  */
 const editableEntry = async (ctx: ServiceContext, tx: Tx, groupId: string, entryId: string) => {
   const entry = await timelineEntryModel.getById(entryId, { ...ctx, tx, includeDeleted: true });
   if (isError(entry)) return entry;
   if (!entry || entry.groupId !== groupId) return newError({ code: "assistantActionService:entryNotFound" });
   if (entry.deletedAt) return newError({ code: "assistantActionService:entryDeleted" });
-  if (!canHaveNoteDocument(entry.kind)) return newError({ code: "assistantActionService:notEditable" });
+  if (!canHaveNoteDocument(entry.kind) || entry.kind === "paperwork")
+    return newError({ code: "assistantActionService:notEditable" });
   return entry;
 };
 

@@ -1,6 +1,6 @@
 import type { AuthUser } from "../permissions";
 import type { SearchOptions, SearchResult } from ".";
-import type { TimelineEntryCreateInput } from "../db";
+import type { MedicationIngredients, TimelineEntryCreateInput } from "../db";
 
 import { randomUUID } from "node:crypto";
 import { sql } from "drizzle-orm";
@@ -9,8 +9,10 @@ import { createGroup, createWorld, newYDoc, ok, typeParagraph } from "../../test
 import { PHRASE_CASES, PHRASE_TITLES } from "../../test/searchPhrases";
 import { getDb } from "../db";
 import { entrySearchDocument, noteDocumentSchema, timelineEntrySchema } from "../db/schema";
+import { shownIngredientName } from "../domain/medications/ingredientCase";
 import { TS_STOP_WORDS } from "../domain/search/searchStopWords";
 import { isError } from "../errors";
+import { shownNameSql } from "./searchService";
 import {
   entryProviderService,
   medicationService,
@@ -111,6 +113,63 @@ const setup = async () => {
 };
 
 describe("searchService: what matches", () => {
+  it("finds a medication by an ingredient or its strength, titled by what is in it", async () => {
+    const { caretaker, group, search, addEntry } = await setup();
+    const add = async (content: {
+      name: string;
+      strength?: string;
+      directions?: string;
+      ingredients?: MedicationIngredients;
+    }) =>
+      ok(
+        await medicationService.create(caretaker.ctx, {
+          groupId: group.id,
+          schedule: { type: "unknown" },
+          ...content,
+        }),
+      )!.id;
+    const cold = await add({
+      name: "Daytime Cold",
+      ingredients: { lines: [{ name: "acetaminophen", strength: "325 mg" }, { name: "guaifenesin" }] },
+    });
+    const plain = await add({ name: "Zanthoxyl", strength: "325 mg" });
+    const found = async (q: string) => (await search(caretaker.ctx, q)).medications.map((m) => m.id);
+    expect(await found("guaifenesin")).toEqual([cold]);
+    expect((await found("325")).sort()).toEqual([cold, plain].sort());
+    expect((await search(caretaker.ctx, "acetaminophen")).medications[0]).toMatchObject({
+      title: "Daytime Cold (Acetaminophen 325 mg, Guaifenesin)",
+      snippet: "Acetaminophen 325 mg Guaifenesin",
+    });
+    await addEntry({ kind: "dose", details: { medicationId: cold, status: "given" } });
+    const doses = (await search(caretaker.ctx, "guaifenesin", { kinds: ["dose"] })).entries;
+    expect(doses.map((hit) => hit.snippet)).toEqual(["Daytime Cold Acetaminophen 325 mg Guaifenesin"]);
+    // Only an ingredient's own name takes the capital, one with its own case not at all.
+    await add({
+      name: "Evening Calm",
+      directions: "magnesium at bedtime",
+      ingredients: { lines: [{ name: "magnesium  oxide" }, { name: "l-theanine" }, { name: "pH blend" }] },
+    });
+    expect((await search(caretaker.ctx, "theanine")).medications[0]?.snippet).toBe(
+      "Magnesium oxide l-theanine pH blend magnesium at bedtime",
+    );
+    expect((await search(caretaker.ctx, "zanthoxyl")).medications[0]?.title).toBe("Zanthoxyl 325 mg");
+  });
+
+  it("shows an ingredient's name in SQL exactly as shownIngredientName does", async () => {
+    const names = ["zinc", "Zinc", "magnesium  oxide", "ñame", "ácido fólico", "dl-alpha tocopherol"];
+    names.push("l-theanine", "pH blend", "DHA", "5-HTP", "ßeta", "\ufb02uoxetine", "\u01c6em", "");
+    // Every letter the pattern lets in, so none hangs on how the database writes its capital.
+    for (let code = 0x61; code < 0x1f00; code += 1) {
+      const letter = String.fromCharCode(code);
+      if (shownIngredientName(letter) !== letter) names.push(`${letter}x`);
+    }
+    expect(names.length).toBeGreaterThan(500);
+    const { rows } = await getDb().execute<{ shown: string }>(sql`
+      SELECT ${shownNameSql(sql`n.name`)} AS shown
+      FROM jsonb_array_elements_text(${JSON.stringify(names)}::jsonb) WITH ORDINALITY AS n(name, i) ORDER BY n.i`);
+    expect(rows.map((row) => row.shown)).toEqual(names.map(shownIngredientName));
+  });
+
   it("finds entries by every searchable field", async () => {
     const s = await setup();
     const { caretaker, group } = s;
@@ -368,6 +427,29 @@ describe("searchService: lab results", () => {
     const source = { id: report.id, groupId: report.groupId, kind: report.kind, details: report.details };
     expect(entrySearchDocument(source)?.title).toBe("Sodium\nProtéine totale");
     expect(entrySearchDocument({ ...source, deletedAt: "2026-11-01" })).toBeNull();
+  });
+});
+
+describe("searchService: paperwork", () => {
+  it("finds a paper by a word of its summary, on the server and in the device's index, until it is deleted", async () => {
+    const s = await setup();
+    const details = { summary: "Discharged after two nights. Furosemide starts tomorrow morning." };
+    const paper = await s.addEntry({ kind: "paperwork", title: "Discharge papers", details });
+    // The same word in another kind's details, or in no summary, is no match.
+    await s.addEntry({ kind: "paperwork", title: "Visit summary" });
+
+    const hits = (await s.search(s.viewer.ctx, "furosemide", { scopes: ["entry"] })).entries;
+    expect(hits.map((h) => [h.id, h.title])).toEqual([[paper.id, "Discharge papers"]]);
+    expect(hits[0]?.snippet).toContain("Furosemide");
+    expect((await s.search(s.outsider.ctx, "furosemide", { groupId: s.otherGroup.id })).entries).toEqual([]);
+
+    // The device's index holds the summary as text, under the title.
+    const source = { id: paper.id, groupId: paper.groupId, kind: paper.kind, title: paper.title, details };
+    expect(entrySearchDocument(source)).toMatchObject({ title: "Discharge papers", body: details.summary });
+    expect(entrySearchDocument({ ...source, kind: "note" })?.body).toBe("");
+
+    ok(await timelineEntryService.remove(s.caretaker.ctx, paper.id));
+    expect(await s.entryIds("furosemide")).toEqual([]);
   });
 });
 

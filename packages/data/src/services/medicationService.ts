@@ -9,7 +9,8 @@ import type {
 } from "../db";
 import type { KeptSummary } from "../domain";
 import type { IncludeDeleted } from "../models/medication";
-import type { ChangeTimes, MedicationAddLinks } from "../db/schema";
+import type { ChangeTimes, MedicationAddLinks, MedicationIngredients } from "../db/schema";
+import type { AppError } from "../errors";
 import type { ServiceContext } from "./types";
 
 import { SYSTEM_USER } from "../constants";
@@ -20,7 +21,9 @@ import {
   isPharmacyType,
   isPrescriberType,
   medicationChange,
+  medicationChangeDetailsZSchema,
   medicationChangeId,
+  takesRefillBack,
   medicationConditionId,
   medicationContentOf,
   medicationContentZSchema,
@@ -32,6 +35,8 @@ import {
   timelineEntryContentZSchema,
   withoutPass,
   changeTimes,
+  ingredientsAfter,
+  keepNamed,
   toChangeTime,
 } from "../db/schema";
 import { isError, newError } from "../errors";
@@ -72,7 +77,11 @@ const badPharmacy = () =>
  *   wrote locally and the one written here get the same derived id.
  * - Without one (an API caller), it's now.
  */
-export type MedicationWriteOptions = { changedAt?: string | null };
+export type MedicationWriteOptions = {
+  changedAt?: string | null;
+  /** The save is an Undo putting a fill back (`FILL_UNDO_METADATA`): it records no refill. */
+  fillUndo?: boolean;
+};
 
 /**
  * A create's or an edit's options: `via` (server only, never from a device)
@@ -87,6 +96,16 @@ export type MedicationCreateOptions = MedicationWriteOptions & {
    * `ADDED_AT_MAX_AGE_DAYS` back.
    */
   fromDevice?: boolean;
+};
+
+/**
+ * An edit's options: `ingredientsOf` makes the ingredients from the medication
+ * as it is before the save (a change to a part of them), its row locked. What
+ * it gives stands over the input's own; undefined leaves those, and an error
+ * refuses the edit.
+ */
+export type MedicationUpdateOptions = MedicationCreateOptions & {
+  ingredientsOf?: (before: MedicationContent) => MedicationIngredients | null | undefined | AppError;
 };
 
 /** The save's change times: the device's for the entry's id, never later than now for its date. */
@@ -178,7 +197,11 @@ const badPass = () =>
  * last synced becomes a time of its own (as the pass's deletion made every
  * other medication's), so the schedule stored never names a deleted pass.
  */
-const checkPasses = async (tx: Tx, groupId: string, schedule: MedicationSchedule) => {
+const checkPasses = async (
+  tx: Tx,
+  groupId: string,
+  { schedule, dose }: Pick<MedicationContent, "schedule" | "dose">,
+) => {
   let checked: MedicationSchedule = schedule;
   for (const passId of schedulePassIds(schedule)) {
     const pass = await medicationPassModel.getById(passId, {
@@ -188,7 +211,7 @@ const checkPasses = async (tx: Tx, groupId: string, schedule: MedicationSchedule
     });
     if (isError(pass)) return pass;
     if (!pass || pass.groupId !== groupId) return badPass();
-    if (pass.deletedAt) checked = withoutPass(checked, pass);
+    if (pass.deletedAt) checked = withoutPass(checked, pass, dose);
   }
   return checked;
 };
@@ -196,8 +219,8 @@ const checkPasses = async (tx: Tx, groupId: string, schedule: MedicationSchedule
 /**
  * Record what a save did on the timeline, as the actor: one
  * `medicationChange` entry for a new medication, a stop or restart, or an
- * edit to a tracked field; none for anything else (refills, reason,
- * providers). Its id comes from the medication and `changedAt`, so a replay
+ * edit to a tracked field or a refill (unless the save takes the last one
+ * back: `takesRefillBack`); none for anything else (reason, providers). Its id comes from the medication and `changedAt`, so a replay
  * (or the device's own copy of the entry, uploaded next) lands on the same
  * row and changes nothing.
  */
@@ -210,6 +233,7 @@ const writeChange = async (
     changedAt,
     timeZone,
     via,
+    fillUndo,
   }: {
     before: MedicationContent | null;
     after: Medication;
@@ -217,9 +241,17 @@ const writeChange = async (
     changedAt: ChangeTimes;
     timeZone: string;
     via?: string | null;
+    fillUndo?: boolean;
   },
 ) => {
-  const change = medicationChange(before, after);
+  // A save that takes the last refill back records no fill, as on the device that made it.
+  const last = before ? await timelineEntryModel.lastMedicationRefill(after.id, tx) : null;
+  if (isError(last)) return last;
+  const lastChange = medicationChangeDetailsZSchema.safeParse(last);
+  // Nor does an Undo's own write of a fill: values put back are no refill.
+  const takesBack =
+    !!fillUndo || (!!before && lastChange.success && takesRefillBack(lastChange.data, before, after));
+  const change = medicationChange(before, after, takesBack);
   if (!change) return null;
 
   const id = medicationChangeId(after.id, changedAt.key);
@@ -302,7 +334,7 @@ export const create = (
 
     const providers = await checkProviders(ctx, tx, data.groupId, data);
     if (providers) return providers;
-    const schedule = await checkPasses(tx, data.groupId, data.schedule);
+    const schedule = await checkPasses(tx, data.groupId, data);
     if (isError(schedule)) return schedule;
 
     // Made when the device added it (an offline add uploads later), and its
@@ -349,19 +381,24 @@ export const create = (
  * group and recipient are fixed. The merged medication must be valid (a
  * discontinued one needs a reason), a changed prescriber or pharmacy is
  * checked, and what changed is recorded on the timeline (see `writeChange`),
- * with `via` when an assistant saved it.
+ * with `via` when an assistant saved it. A strength text, and the value of a
+ * device that hasn't synced someone's named ingredients, leave those alone.
  */
 export const update = (
   ctx: ServiceContext,
   id: string,
   input: MedicationUpdateInput,
-  opts: MedicationCreateOptions = {},
+  opts: MedicationUpdateOptions = {},
 ) =>
   withTransaction(async (tx) => {
     const parsed = medicationUpdateZSchema.safeParse(input);
     if (!parsed.success) return invalid("medicationService:invalid", parsed.error);
-    const patch = Object.fromEntries(Object.entries(parsed.data).filter(([, v]) => v !== undefined));
+    const { strength, ingredients: given, ...fields } = parsed.data;
+    const patch = Object.fromEntries(Object.entries(fields).filter(([, v]) => v !== undefined));
 
+    // The whole row is written back, so nothing may be saved between this read and that.
+    const locked = await medicationModel.lockForEdit(id, tx);
+    if (isError(locked)) return locked;
     const existing = await medicationModel.getById(id, { ...ctx, tx });
     if (isError(existing)) return existing;
     if (!existing) return notFound();
@@ -369,7 +406,17 @@ export const update = (
     // Read through the schema, so an old-shape stored schedule compares as slots.
     const stored = medicationContentZSchema.safeParse(medicationContentOf(existing));
     const before = stored.success ? stored.data : medicationContentOf(existing);
-    const merged = medicationContentZSchema.safeParse({ ...before, ...patch });
+    const made = opts.ingredientsOf?.(before);
+    if (isError(made)) return made;
+    const ingredients = made === undefined ? given : made;
+    const merged = medicationContentZSchema.safeParse({
+      ...before,
+      ...patch,
+      ingredients: keepNamed(
+        before.ingredients,
+        ingredientsAfter(before.ingredients, { strength, ingredients }),
+      ),
+    });
     if (!merged.success) return invalid("medicationService:invalid", merged.error);
 
     const providers = await checkProviders(ctx, tx, existing.groupId, {
@@ -377,7 +424,7 @@ export const update = (
       pharmacyId: merged.data.pharmacyId !== existing.pharmacyId ? merged.data.pharmacyId : null,
     });
     if (providers) return providers;
-    const schedule = await checkPasses(tx, existing.groupId, merged.data.schedule);
+    const schedule = await checkPasses(tx, existing.groupId, merged.data);
     if (isError(schedule)) return schedule;
 
     const updated = await medicationModel.update({
@@ -404,6 +451,7 @@ export const update = (
       changedAt: changeTimeOf(opts),
       timeZone: recipient?.timeZone ?? "UTC",
       via: opts.via,
+      fillUndo: opts.fillUndo,
     });
     if (isError(change)) return change;
 
@@ -486,6 +534,9 @@ export const remove = (ctx: ServiceContext, id: string) =>
  */
 export const undoAdd = (ctx: ServiceContext, id: string, links: MedicationAddLinks | null = null) =>
   withTransaction(async (tx) => {
+    const actor = ctx.authUser?.id;
+    // Whose the links are is what's judged below: nobody's Undo is refused, never kept in silence.
+    if (!actor) return rejectError(null);
     const seen = await medicationModel.getById(id, { ...ctx, tx });
     if (isError(seen)) return seen;
     if (!seen) return null;
@@ -497,7 +548,8 @@ export const undoAdd = (ctx: ServiceContext, id: string, links: MedicationAddLin
     const times = started.map((entry) => entry.createdAt);
     const entryIds = started.map((entry) => entry.id);
     // The add's own links: those the flag names that the actor made. A link is hard-deleted and its id derived,
-    // so one another member took off and put back since has this id too, and is their work.
+    // so one another member took off and put back since has this id too, and is their work. Locked, so none is
+    // taken off and put back between this and its delete below.
     const own = { tags: [] as string[], conditions: [] as string[] };
     for (const [model, kind, linkIds] of [
       [recordTagModel, "tags", (links?.tagIds ?? []).map((tagId) => recordTagId(tagId, id))],
@@ -507,18 +559,9 @@ export const undoAdd = (ctx: ServiceContext, id: string, links: MedicationAddLin
         (links?.conditionIds ?? []).map((conditionId) => medicationConditionId(id, conditionId)),
       ],
     ] as const) {
-      const actor = ctx.authUser?.id;
-      if (!linkIds.length || !actor) continue;
-      const mine = await model.list({
-        authUser: SYSTEM_USER,
-        tx,
-        filter: {
-          id: { type: "inArray", value: linkIds },
-          createdBy: { type: "eq", value: actor },
-        },
-      });
+      const mine = await model.lockMine(linkIds, actor, tx);
       if (isError(mine)) return mine;
-      own[kind] = mine.data.map((link) => link.id);
+      own[kind] = mine;
     }
     const use = await connectorImportUseModel.useOf(seen.groupId, "medication", [id], times, tx, [
       ...own.tags,
@@ -596,10 +639,16 @@ export const restoreOwn = (
       startedOn: _started,
       stoppedOn: _stopped,
       lastFilledOn: _filled,
+      strength,
+      ingredients,
       ...given
     } = parsed.data;
     const patch = Object.fromEntries(Object.entries(given).filter(([, v]) => v !== undefined));
-    const merged = medicationContentZSchema.safeParse({ ...medicationContentOf(visible), ...patch });
+    const merged = medicationContentZSchema.safeParse({
+      ...medicationContentOf(visible),
+      ...patch,
+      ingredients: ingredientsAfter(visible.ingredients, { strength, ingredients }),
+    });
     if (!merged.success) return invalid("medicationService:invalid", merged.error);
 
     const prescriberId = await keptProvider(ctx, tx, visible.groupId, merged.data.prescriberId, {
@@ -612,7 +661,7 @@ export const restoreOwn = (
       refuse: badPharmacy,
     });
     if (isError(pharmacyId)) return pharmacyId;
-    const schedule = await checkPasses(tx, visible.groupId, merged.data.schedule);
+    const schedule = await checkPasses(tx, visible.groupId, merged.data);
     if (isError(schedule)) return schedule;
 
     const m = merged.data;
@@ -620,7 +669,7 @@ export const restoreOwn = (
       id,
       {
         name: m.name,
-        strength: m.strength,
+        ingredients: m.ingredients,
         form: m.form,
         dose: m.dose,
         directions: m.directions,

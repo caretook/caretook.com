@@ -5,6 +5,7 @@ import { ReaderNotice, readerNoticeDue } from "~/components/scan";
 import { Button } from "~/components/ui";
 import { nativePlatform, saveFile } from "~/lib/native/platform";
 import { captureAbility } from "~/lib/native/textCapture";
+import { errorKind } from "~/lib/scan/errorKind";
 import { READ_EVERY_MS } from "~/lib/scan/liveReading";
 import { useCapture } from "~/lib/scan/useCapture";
 import {
@@ -58,8 +59,10 @@ async function takeLive(): Promise<string> {
     return "failed" in said
       ? `No photo from the live view (${said.failed}).`
       : `Photo from the live view: ${said.width} × ${said.height} pixels, ${Math.round(said.bytes / 1024)} KB, kept for the Mac.`;
-  } catch {
-    return "This build can't take a photo from the live view.";
+  } catch (error) {
+    // The cause is said, never only that it failed: a build without the plugin and a camera that threw differ.
+    console.warn("No photo from the live view", errorKind(error));
+    return `This build can't take a photo from the live view (${errorKind(error)}).`;
   }
 }
 

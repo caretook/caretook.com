@@ -57,7 +57,8 @@ const PAIRS: readonly (readonly LabKey[])[] = [
 
 /** One page's read rows against its right ones, paired by test and day in the page's order. */
 export function scoreLabPage(page: LabFixturePage, read: readonly ScanRow<LabKey>[]): LabPageScore {
-  const left = [...read];
+  // A line only offered to add (`missed`) is no row read.
+  const left = read.filter(({ doubt }) => doubt !== "missed");
   const misses: string[] = [];
   let [right, sure, wrongUnmarked, wrongValueUnmarked, missed] = [0, 0, 0, 0, 0];
   const unmarked = read.filter((row) => !row.doubt).length;

@@ -1,7 +1,10 @@
 import {
+  hasNamedLines,
+  ingredientsPerText,
   isError,
   medicationPassService,
   medicationService,
+  medicationStrength,
   medicationTitle,
   normalizeSchedule,
   providerService,
@@ -28,7 +31,7 @@ const input = z.object({
 export const listMedications = defineTool({
   name: "list_medications",
   title: "List medications",
-  description: `The care recipient's medications by name: strength, form, type (prescription, otc, supplement, other, or null when not set), dose, directions, why, the schedule as it reads ("Morning and Evening", "Every 4 hours, from when given", "As needed, up to 4 a day, at least 4 hours apart"; maxPerDay and minHoursBetween, the least hours between doses, are only an as-needed one's, else null), prescriber, pharmacy and tags. Current ones by default; includePast adds completed and discontinued. At most ${LIST_PAGE_MAX} a page; pass nextCursor back for more.`,
+  description: `The care recipient's medications by name: strength ("250 mg/5 mL"; amountsPer: what its amounts are for, "5 mL", or null), ingredients (each with its name and strength, null where not said; empty for a plain medication, whose strength is in strength alone), form, type (prescription, otc, supplement, other, or null when not set), dose, directions, why, the schedule as it reads ("Morning and Evening", "Every 4 hours, from when given", "As needed, up to 4 in 24 hours, at least 4 hours apart"; maxPerDay and minHoursBetween, the least hours between doses, are only an as-needed one's, else null), prescriber, pharmacy and tags. Current ones by default; includePast adds completed and discontinued. At most ${LIST_PAGE_MAX} a page; pass nextCursor back for more.`,
   scope: "read",
   input,
   annotations: READ_ANNOTATIONS,
@@ -68,9 +71,17 @@ export const listMedications = defineTool({
       const schedule = normalizeSchedule(m.schedule);
       return {
         id: m.id,
-        title: medicationTitle(m),
+        title: medicationTitle(m, { full: true }),
         name: m.name,
-        strength: m.strength,
+        strength: medicationStrength(m, { full: true }),
+        amountsPer: m.ingredients?.per ?? null,
+        ingredients:
+          hasNamedLines(m.ingredients) || (m.ingredients?.lines.length ?? 0) > 1
+            ? m.ingredients!.lines.map(({ name, strength }) => ({
+                name: name ?? null,
+                strength: strength ?? null,
+              }))
+            : [],
         form: m.form,
         type: m.type ?? null,
         dose: m.dose,
@@ -95,8 +106,13 @@ export const listMedications = defineTool({
       };
     });
 
+    /** What the amounts are for, where the title has no strength to say it with. */
+    const perOf = ({ amountsPer, ingredients }: (typeof medications)[number]) =>
+      amountsPer && ingredients.length && !ingredients.some((one) => one.strength)
+        ? ingredientsPerText({ per: amountsPer, lines: [] })
+        : null;
     const line = (m: (typeof medications)[number]) =>
-      `- ${[m.title, m.type ? medicationTypeLabel(m.type) : null, m.dose, m.schedule, m.stopped].filter(Boolean).join(" · ")}${m.reason ? ` (for ${m.reason})` : ""}${idSuffix(m.id)}${namedIdSuffix(m.prescriber, "prescriber")}${namedIdSuffix(m.pharmacy, "pharmacy")}${tagsSuffix(m.tags)}`;
+      `- ${[m.title, perOf(m), m.type ? medicationTypeLabel(m.type) : null, m.dose, m.schedule, m.stopped].filter(Boolean).join(" · ")}${m.reason ? ` (for ${m.reason})` : ""}${idSuffix(m.id)}${namedIdSuffix(m.prescriber, "prescriber")}${namedIdSuffix(m.pharmacy, "pharmacy")}${tagsSuffix(m.tags)}`;
     const text = medications.length
       ? [
           `${medications.length} medication${medications.length === 1 ? "" : "s"}:`,

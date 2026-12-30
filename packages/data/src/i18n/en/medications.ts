@@ -34,6 +34,21 @@ export const medications = defineNamespace("medications", {
     skipped: "{{medication}} marked skipped",
     refused: "{{medication}} marked refused",
   },
+  // A tap on a card whose dose is another day's: at 00:45, tonight's 8 PM card is for last night's.
+  otherDay: {
+    lastNight: "last night, {{time}}",
+    today: "today, {{time}}",
+    tomorrow: "tomorrow, {{time}}",
+    given: "{{medication}} logged for {{when}}",
+    skipped: "{{medication}} marked skipped for {{when}}",
+    refused: "{{medication}} marked refused for {{when}}",
+    already: {
+      given: "{{medication}} was already given for {{when}}. Nothing more was logged.",
+      skipped: "{{medication}} was already marked skipped for {{when}}. Nothing more was logged.",
+      refused: "{{medication}} was already marked refused for {{when}}. Nothing more was logged.",
+    },
+    tooEarly: "It's too early to log {{medication}} for {{time}}. Nothing was logged.",
+  },
   added: "Added {{medication}}",
   // The screen a medication's page goes back to.
   back: {
@@ -73,6 +88,10 @@ export const medications = defineNamespace("medications", {
     hide: "Hide each medication: {{pass}}",
   },
   form: {
+    moreDetails: "More details",
+    typeClear: "Clear<hidden> the type</hidden>",
+    // Under a scanned label's name, in its check: the type it will be saved with.
+    typeRead: "Type: {{type}}",
     sections: "Medication sections",
     essentials: "Essentials",
     details: "Details",
@@ -101,6 +120,20 @@ export const medications = defineNamespace("medications", {
     add: "Add medication",
     cancel: "Cancel",
   },
+  ingredients: {
+    title: "Ingredients",
+    add: "Add ingredient",
+    name: "Ingredient",
+    nameHint: "e.g. Acetaminophen",
+    nameLabel: "Ingredient {{number}}",
+    strengthLabel: "Strength of ingredient {{number}}",
+    per: "Amounts per",
+    perHint: "e.g. 1 tablet, 15 mL",
+    remove: "Remove {{name}}",
+    removeBlank: "Remove ingredient {{number}}",
+    removed: "Removed: {{name}}",
+    removedBlank: "Removed an empty line",
+  },
   providers: {
     prescriber: {
       title: "Prescriber",
@@ -113,6 +146,19 @@ export const medications = defineNamespace("medications", {
       none: "No pharmacies match",
     },
   },
+  // When it's taken, as times of day to tap: each is a med time's name too (`pillTimes.ts` holds them in every language).
+  pills: {
+    title: "When it's taken",
+    morning: "Morning",
+    noon: "Noon",
+    evening: "Evening",
+    bedtime: "Bedtime",
+    asNeeded: "As needed",
+    help: "Pick any that fit. Exact times can be set later.",
+    // Under the schedule's own words, one the times of day can't say; and in their place once it is changed.
+    inDetails: "From the scan. Change it under More details.",
+    changedInDetails: "Set under More details.",
+  },
   schedule: {
     title: "Schedule",
     scheduled: "At set times",
@@ -124,7 +170,7 @@ export const medications = defineNamespace("medications", {
     everyDay: "Every day.",
     everyDayZone: "Every day. {{note}}.",
     usualDose: "Usual dose",
-    most: "Most in a day",
+    most: "Most in 24 hours",
     limitsHelp: "Logging past either shows a warning, never a block.",
     least: "Least hours between doses",
     hours: "Hours between doses",

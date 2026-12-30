@@ -15,6 +15,10 @@ export const ADMIN_ERRORS = {
     message: "No account has that email address",
     statusCode: 404,
   },
+  "adminGrant:noPasskey": {
+    message: "The account needs a passkey first: add one in Account settings, Sign-in, then run this again",
+    statusCode: 409,
+  },
   "adminGrant:invalidRole": {
     message: "The role must be admin or support",
     statusCode: 400,
@@ -35,6 +39,29 @@ export const ADMIN_ERRORS = {
   "firstAccount:lock": {
     message: "Failed to lock the first account's code",
   },
+  // `pnpm admin:remove-passkeys`, run by the team only: no screen shows these.
+  "passkeyRecovery:noReason": {
+    message: "Say why: the audit log keeps it",
+  },
+  "passkeyRecovery:unknownAddress": {
+    message: "No account has that email address",
+  },
+  "passkeyRecovery:notStaff": {
+    message: "Refusing: only for staff accounts. Anyone else signs in with an emailed link",
+  },
+  "passkeyRecovery:noPasskey": {
+    message:
+      "The account has no passkey, no session signed in with one and no assistant connected: nothing changed",
+  },
+  "passkeyRecovery:notClean": {
+    message: "The passkeys are off, but the later looks failed or kept finding more: run it again",
+  },
+  "passkeyRecovery:noAppUrl": {
+    message: "Set APP_URL: the email's link is built from it",
+  },
+  "passkeyRecovery:noSupportEmail": {
+    message: "Set SUPPORT_EMAIL: the email says to write to it",
+  },
   "accountAdmin:invalid": {
     message: "Check the form and try again",
     statusCode: 400,
@@ -54,7 +81,7 @@ export const ADMIN_ERRORS = {
   "accountAdmin:query": {
     message: "Failed to read the account",
   },
-  // The four below are staffRules' STAFF_REFUSAL_MESSAGES (a test keeps
+  // The five below are staffRules' STAFF_REFUSAL_MESSAGES (a test keeps
   // them equal). 409, not 403: the page shows the message as it is.
   "accountAdmin:self": {
     message: "You can't do that to your own account.",
@@ -70,6 +97,10 @@ export const ADMIN_ERRORS = {
   },
   "accountAdmin:unchanged": {
     message: "They already have that role.",
+    statusCode: 409,
+  },
+  "accountAdmin:noPasskey": {
+    message: "They need a passkey first: ask them to add one in Account settings, Sign-in.",
     statusCode: 409,
   },
   "accountAdmin:alreadyDisabled": {

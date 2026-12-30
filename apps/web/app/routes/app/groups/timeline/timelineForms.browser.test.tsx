@@ -40,7 +40,7 @@ describe("entry form order", () => {
 
   const SYMPTOM = ["symptomName", "when", "severity", "body"];
   const FOOD = ["item", "portion", "when", "title", "energy", "body"];
-  const DRINK = ["item", "volume", "when", "title", "body"];
+  const DRINK = ["item", "volume", "when", "title", "energy", "body"];
 
   test("tab order of new/nutrition, and once it's a drink", async () => {
     await open("new/nutrition");

@@ -17,7 +17,7 @@ import { MarksLine, SheetTable, TickBox } from "../WriteIn";
 
 // The booklet's as-needed dose log (landscape, write-in): a key of the
 // current as-needed medications (name and strength, amount, and their
-// schedule in words: the gap between doses and the daily limit), live from
+// schedule in words: the gap between doses and the limit in 24 hours), live from
 // the device's copy; then blank rows to write each dose given, with a box
 // each for whether it helped.
 

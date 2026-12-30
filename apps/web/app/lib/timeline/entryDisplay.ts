@@ -18,6 +18,7 @@ import {
   isKnownReading,
   isLabResultsDetails,
   isNutritionDetails,
+  isPaperworkDetails,
   isSymptomDetails,
   isVitalDetails,
   labFlag,
@@ -34,6 +35,7 @@ import {
   NotebookPen,
   Pill,
   PillBottle,
+  ScrollText,
   Utensils,
 } from "lucide-react";
 import { isUnnamedEvent } from "../live-notes/liveEntry";
@@ -84,6 +86,8 @@ export const KIND_META: Record<TimelineEntryKind, { Icon: LucideIcon } & KindChi
   nutrition: { Icon: Utensils, accent: "lime", look: "solid" },
   // Lab results: solid, where a condition's change is soft.
   labResults: { Icon: FlaskConical, accent: "indigo", look: "solid" },
+  // A paper kept from a visit or a stay: soft, where a vital's plum is solid.
+  paperwork: { Icon: ScrollText, accent: "plum", look: "soft" },
 };
 
 /** Quick entry's to-do card: a todo isn't a timeline entry, so it has no `KIND_META`. */
@@ -135,9 +139,13 @@ export const entrySummary = (
         ? symptom?.name
         : entry.kind === "nutrition"
           ? nutritionTitle(entry, words)
-          : title) || null,
+          : entry.kind === "paperwork"
+            ? title?.trim() || labelWords({ entryKind }, "paperwork", words)
+            : title) || null,
     severity: symptom?.severity ?? null,
     readings,
+    // A paper's summary, apart from its text.
+    summary: entry.kind === "paperwork" && isPaperworkDetails(entry.details) ? entry.details.summary : null,
     body: entry.body || null,
   };
 };

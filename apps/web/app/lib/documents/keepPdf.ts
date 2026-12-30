@@ -1,3 +1,4 @@
+import type { FileText } from "@caretook/data/domain";
 import type { SyncDb } from "../sync/index";
 
 import { scan } from "@caretook/data/i18n";
@@ -12,11 +13,11 @@ export type KeptPdf = { kept: boolean; drop: () => Promise<void> };
 /**
  * The PDF an entry was just read from, put in that entry's Files because the person ticked to keep it: the same
  * add as the Files band's, stored on the device first (sealed), so it never holds up the save. Its entry gone, an
- * uploaded one goes with it. It never throws: the entry is saved whatever becomes of the file, and `pdfSaid` says.
+ * uploaded one goes with it. `text`: what was read of it, stored beside it. It never throws: the entry is saved whatever becomes of the file, and `pdfSaid` says.
  */
 export async function keepPdf(
   db: SyncDb,
-  { groupId, entryId, file }: { groupId: string; entryId: string; file: File },
+  { groupId, entryId, file, text }: { groupId: string; entryId: string; file: File; text?: FileText },
 ): Promise<KeptPdf> {
   try {
     const added = await addEntryFile(db, {
@@ -24,6 +25,7 @@ export async function keepPdf(
       owner: { entryId },
       name: file.name.trim().slice(0, DOCUMENT_NAME_MAX).trim() || "PDF",
       file,
+      text,
       forUser: db.userId,
       hold: true,
     });

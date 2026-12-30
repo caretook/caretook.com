@@ -1,10 +1,11 @@
 - `new.sh <kind>`: `prd <topic>` (`.loops/<topic>`, from `dev`, a stack), `slice <topic> <n>` (`.loops/<topic>-<n>`, from `prd/<topic>`, a stack only for `Stack: yes` or `--stack`), `plan <topic>` and `hotfix <name>` (stackless, from `dev`). Options: `--slot N`, `--[no-]stack`, `--base B`. Reuses a branch; env files from the main checkout.
 - **Slots** (1–19): atomic locks in `.loops/.slots/<N>`, busy too while a `.env` names one or a port listens. Ports: [loop](loop.md#your-worktree-and-stack).
 - **The shared test Postgres** (`risa test-db`, :5436, tmpfs): a database per worktree (`rm.sh` drops it); `test-db down` drops all.
+- **After a sync that changes dependencies, run `pnpm install` in the worktree:** pnpm only warns (`verifyDepsBeforeRun: warn`). A scratch copy gets its own `node_modules`, never a link into a checkout's.
 - `risa status` flags landed `merged:` worktrees and `stopped stack:`s (over `RISA_GC_STOPPED_HOURS`, 24); `gc` removes them on a yes. **The disk guard** refuses a stack or check build under `RISA_MIN_FREE_GB` (10); `reclaim` frees merged worktrees, dangling Docker data, check builds and Vite caches (never in use).
 - **A merged slice is held** until its wave has landed and no run of its topic is out (`scripts/ci/outstanding.mjs`; unreadable GitHub holds too): `tidy`, `gc`, `reclaim` keep it, say why; `risa rm` doesn't check.
 - **`risa dev-sync`** (`land`; `pr`'s push when `origin/dev` is ahead) brings `dev` up to `origin`: a fast-forward, else a replay of backlog commits no other ref holds, else a merge. The inbox never stops it (`inbox-merge.mjs`); another file's conflict or edits do.
-- **Machine leases** (`lease.sh`; the core's Node tools `lease.mjs`, a project's code the config's `lease` hook): `browser` 2, `check` 2, others 1 (`CARETOOK_<KIND>_SLOTS`), locks in `.loops/.lease/<kind>/<N>`, taken from dead holders. A taker links `name` in from its own temp file (a loser backs off); `tidy` removes a dead lease via `lease_take_over`. Waits are bounded (`CARETOOK_<KIND>_WAIT`; browser 20 min, check 30), then 75; `RISA_LEASES=off` takes none.
+- **Machine leases** (`lease.sh`; the core's Node tools `lease.mjs`, a project's code the config's `lease` hook): `browser` 2, `check` 2, others 1 (`CARETOOK_<KIND>_SLOTS`), locks in `~/.risa/leases/<kind>/<N>` (shared by all projects), taken from dead holders. A taker links `name` in from its own temp file (a loser backs off); `tidy` removes a dead lease via `lease_take_over`. Waits are bounded (`CARETOOK_<KIND>_WAIT`; browser 20 min, check 30), then 75; `RISA_LEASES=off` takes none.
 - **`risa wait [check|browser|<kind>] [--timeout S] [--worktree W]`** (`lease.sh wait`) waits until the worktree's lease, held or queued, is gone; 75 at the timeout (3600 s).
 
 ## Recorded sessions
@@ -41,7 +42,7 @@
 - **The stuck orchestrator** (`dispatch-stuck.mjs`; `RISA_STUCK_WATCH=off`): a managed orchestrator quiet `RISA_STUCK_MIN` (30) (no heartbeat, call, non-wait command or question) or with a watch action unmarked that long: one waiting question, "rotate it now" (mid-wave) or "leave it".
 - **The keep-alive** (`keep-alive.mjs`; `RISA_KEEP_SESSIONS=off`, or pause): keeps one managed `backlog` and one `inbox` session open (live: a record, `rotating`, or a `--remote-control` process), outside PRD slots. The inbox needs a trusted folder. Three quick deaths ask.
 - **The pickup:** `dev-sync` every `RISA_PICKUP_EVERY` s (300; `off`), unless paused.
-- **Session requests** (`session-requests.mjs`, `.loops/.requests/`): one per tick, after the keep-alive, opens `backlog-<name>` (Remote Control `backlog - <name>`), managed, not kept alive, or refuses a live name or past `RISA_MAX_BACKLOG_SESSIONS` (4).
+- **Session requests** (`session-requests.mjs`, `.loops/.requests/`): one per tick opens `researcher-<name>` (Remote Control `researcher - <name>`) or an extra `backlog-<name>`, not kept alive, or refuses a live name or past `RISA_MAX_BACKLOG_SESSIONS` (4). Only one the user called interactive talks to them.
 - **New code:** it re-execs between ticks when the tool's own code changed (`code` in `.dispatch.json`; status: current, stale or unknown).
 - **Files:** `.loops/.dispatch.lock` (pid; dead: taken over), `.dispatch.json`, `.dispatch.log`. An idle tick every six hours runs `prd tidy --yes`.
 
@@ -62,7 +63,7 @@
 
 - `.loops/.asks/<id>.json` (main checkout).
 - `risa ask --topic <t> --question <text> --option <a>… --recommend <a> --skeptic <id>` or `--report <text>` prints the id (a question: a PushNotification line), notifies macOS.
-- `risa ask --wait <id> [--timeout <s>]` prints the answer (exit 0; 75 at the timeout, 1 if dismissed). `asks [--json]` lists; `answer <id> <n|text>`; `asks --done <id>` dismisses.
+- `risa ask --wait <id> [--timeout <s>]` prints the answer (exit 0; 75 at the timeout, 1 if dismissed). `asks [--json]` lists; `answer <id> <n|text>` (a session, on the user's: `--said "<their words>"` or `--order <p-id>`); `asks --done <id>` dismisses.
 - **Defaults** (`asks.mjs`): a question with `--recommend` must say `--defaults` or `--waits` (neither: nothing filed; never list (`risa backlog prefs show`, _Planning and slices_)). A defaulting one takes its recommendation after `RISA_ASK_DEFAULT_MIN` (30) minutes, settled only by `--wait` and the dispatcher's tick (a shared lock).
 
 ## The skeptic

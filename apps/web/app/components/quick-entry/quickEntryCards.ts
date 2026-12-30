@@ -12,13 +12,16 @@ import type {
 
 import type { DoseDraft, EntryDraft } from "../../lib/assistant/quickEntryDraft";
 
-import { addDays, dayInZone } from "@caretook/data/domain";
+import { addDays, dayInZone, titledWarning } from "@caretook/data/domain";
 import { ENGLISH, jot } from "@caretook/data/i18n";
 import {
+  asNeededRounds,
+  asNeededWarnings,
   doseWarnings,
   doseWarningText,
   dueDoses,
   givenInBatch,
+  medicationTitle,
   nutritionDetailsOf,
   similarSymptoms,
   symptomKey,
@@ -46,8 +49,13 @@ export type QuickEntryCard = {
   /** The reading shown, and its index among the part's readings. */
   reading: QuickEntryReading;
   index: number;
-  /** Other readings of the same kind (two medications), as named chips: their index and a label. */
-  alternatives: { index: number; label: string }[];
+  /** While the card asks a dose's amount: the amounts to choose from, right under the question. */
+  answers: { index: number; label: string }[];
+  /**
+   * Other readings of the same kind (two medications; the other `amount` once one is chosen), as named chips:
+   * their index and a label.
+   */
+  alternatives: { index: number; label: string; amount?: true }[];
   /** The other kinds the part reads as, one button each ("Make it a note"), on that kind's best reading. */
   kindChoices: { index: number; kind: string; label: string }[];
   /** Messages that stop this card from saving. */
@@ -113,6 +121,8 @@ const medicationOf = (reading: QuickEntryReading) => {
   return action?.type === "logDose" ? action.medicationId : null;
 };
 
+const sameMedication = (a: QuickEntryReading, b: QuickEntryReading) => medicationOf(a) === medicationOf(b);
+
 export const buildCards = (
   parts: readonly QuickEntryPart[],
   { chosen, removed }: { chosen: ReadonlyMap<string, number>; removed: ReadonlySet<string> },
@@ -131,13 +141,22 @@ export const buildCards = (
         text: part.text,
         reading,
         index,
+        answers: reading.asksAmount
+          ? part.readings.flatMap((r, k) =>
+              r.amountChoice && sameMedication(r, reading) ? [{ index: k, label: r.amountChoice }] : [],
+            )
+          : [],
         alternatives: part.readings.flatMap((r, k) => {
           if (k === index || r.kind !== reading.kind) return [];
-          // A dose that asks its amount offers the amounts, by name, only on its own medication's card.
-          const sameMedication = medicationOf(r) === medicationOf(reading);
-          if (r.amountChoice) return sameMedication ? [{ index: k, label: r.amountChoice }] : [];
-          if (r.asksAmount && sameMedication) return [];
-          return [{ index: k, label: words.of(jot)("card.instead", { title: titleOf(r) }) }];
+          // A dose that asks its amount offers the amounts only on its own medication's card: as `answers`
+          // while it asks, then the other one as a switch ("2 tablets instead").
+          const same = sameMedication(r, reading);
+          if (r.amountChoice && (!same || reading.asksAmount)) return [];
+          if (r.asksAmount && same) return [];
+          const instead = (title: string) => words.of(jot)("card.instead", { title });
+          return r.amountChoice
+            ? [{ index: k, label: instead(r.amountChoice), amount: true }]
+            : [{ index: k, label: instead(titleOf(r)) }];
         }),
         kindChoices: part.readings.flatMap((r, k) =>
           r.kind !== reading.kind && part.readings.findIndex((o) => o.kind === r.kind) === k
@@ -359,12 +378,15 @@ export const withPassNotices = (
 
 /**
  * The cards with the Dose sheet's warnings (`doseWarnings`, in its words) on
- * each given dose: its slot already given by a saved dose, an as-needed day
- * at its maximum, a least gap not yet passed. A notice, not a refusal: a second
+ * each given dose: its slot already given by a saved dose, an as-needed one
+ * at its maximum over 24 hours, a least gap not yet passed. A notice, not a refusal: a second
  * dose can be meant. Each is checked against the slot Save writes it against
  * (`slotNameFor`), so one between a given slot and an open one warns when
- * it's written against the given one. Only doses from yesterday on, whose rows are all here
- * (`dueAt`, null until they're read: the same cards). Pure.
+ * it's written against the given one. An as-needed med time given by name has
+ * its round's (`asNeededRounds`), each after its medication's title, as
+ * Today's Given all words them. A dose from before yesterday, whose slots
+ * aren't all here, is checked only as as needed (`asNeededWarnings`). `dueAt` is
+ * null until the rows are read: the same cards. Pure.
  */
 export const withDoseWarnings = (
   cards: QuickEntryCard[],
@@ -372,7 +394,7 @@ export const withDoseWarnings = (
   now = new Date(),
   words: Words = ENGLISH,
 ): QuickEntryCard[] => {
-  if (!dueAt || !cards.some(givesDose)) return cards;
+  if (!dueAt || !cards.some((c) => givesDose(c) || givesPass(c))) return cards;
   const input = dueAt(now);
   const yesterday = addDays(dayInZone(now, input.timeZone), -1);
   let due: ReturnType<typeof dueDoses> | null = null;
@@ -380,10 +402,26 @@ export const withDoseWarnings = (
     if (card.blocking.length || card.opensDraft) return card;
     const notices: string[] = [];
     for (const action of card.reading.actions) {
+      if (action.type === "givePass") {
+        const at = new Date(action.occurredAt);
+        if (card.givenEarlier) continue;
+        due ??= dueDoses(input);
+        const round = asNeededRounds(due, input.passes).find((r) => r.passId === action.passId);
+        for (const warning of round?.warnings(at) ?? []) {
+          const about = round!.medications.find((a) => a.medication.id === warning.medicationId);
+          const title = about ? medicationTitle(about.medication) : "";
+          notices.push(titledWarning(title, doseWarningText(warning, input.timeZone, words)));
+        }
+        continue;
+      }
       if (action.type !== "logDose" || action.status !== "given") continue;
-      if (dayInZone(new Date(action.occurredAt), input.timeZone) < yesterday) continue;
       due ??= dueDoses(input);
       const { medicationId, status, occurredAt } = action;
+      if (dayInZone(new Date(occurredAt), input.timeZone) < yesterday) {
+        for (const warning of asNeededWarnings(due, { medicationId, status, occurredAt }, now))
+          notices.push(doseWarningText(warning, input.timeZone, words));
+        continue;
+      }
       // Checked as the slot Save's runner writes it against (`slotNameFor`).
       const named = slotNameFor(due, medicationId, new Date(occurredAt));
       for (const warning of doseWarnings(due, { medicationId, status, occurredAt, ...named }, now))
@@ -493,7 +531,7 @@ export const cardsAnnouncement = (
  * the Dose sheet on that medication (a pass's Given all to the Dose sheet on
  * the pass), each filled in through history state
  * (and coming back to the timeline on close). A todo opens the add-todo
- * sheet, filled in the same way (closing comes back). Notes and events
+ * sheet, filled in the same way (closing comes back). Notes, events and lab results
  * have no sheet: their page is where they're written, so Edit saves the
  * card and opens it.
  */
@@ -560,14 +598,15 @@ export const editTarget = (
       };
     case "addNote":
     case "addEvent":
+    case "addLabResults":
       return "saveAndOpen";
   }
 };
 
 /**
  * The entry to open after a line saved: its id when the whole line wrote
- * exactly one thing and it's a note or an event (their pages hold the live
- * document); nothing otherwise (several entries, a vital, a dose, a todo).
+ * exactly one thing and it's a note, an event or lab results (their pages hold the live
+ * document, and the results' form); nothing otherwise (several entries, a vital, a dose, a todo).
  * `saved` is each action's type with the ids it wrote, in order. Pure.
  */
 export const openAfterSave = (
@@ -576,12 +615,14 @@ export const openAfterSave = (
   const written = saved.filter((s) => s.ids.length > 0);
   const only = written.length === 1 ? written[0]! : null;
   if (!only || only.ids.length !== 1) return null;
-  return only.type === "addNote" || only.type === "addEvent" ? only.ids[0]! : null;
+  return only.type === "addNote" || only.type === "addEvent" || only.type === "addLabResults"
+    ? only.ids[0]!
+    : null;
 };
 
 /**
  * Whether Save will open an entry's page: the line has a provider event that
- * opens as the draft, or writes one note or event and nothing else. Known
+ * opens as the draft, or writes one note, event or lab results and nothing else. Known
  * before the write, so the landing can begin in the tap. Not a new
  * medication or provider (its Add sheet isn't an entry's page). Pure.
  */

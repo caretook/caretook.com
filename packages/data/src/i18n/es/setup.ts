@@ -5,50 +5,40 @@ export default {
   ns: "setup",
   reviewed: false,
   text: {
-    meta: { setup: "Configuración inicial", welcome: "Te damos la bienvenida" },
+    meta: { setup: "Configuración inicial" },
     steps: {
       providers: {
         label: "Contactos",
         title: "¿Quién ayuda con el cuidado de {{name}}?",
         description:
-          "Médicos, clínicas, farmacias y cualquier otra persona. Los medicamentos y las visitas pueden vincularse a ellos.",
-      },
-      profile: {
-        label: "Afecciones",
-        title: "Afecciones",
-        description: "Lo que debe saber todo el que ayuda a {{name}}.",
+          "Médicos, farmacias, familia, vecinos. Con un nombre basta. Con un número de teléfono, llamarlos es un solo toque.",
       },
       medications: {
         label: "Medicamentos",
-        title: "Medicamentos",
-        description: "Lo que toma {{name}} y cuándo.",
-      },
-      period: {
-        label: "Período de cuidado",
-        title: "¿Dónde se está dando el cuidado de {{name}}?",
-        description: "En casa, en un hospital o en otro lugar.",
+        title: "¿Qué toma {{name}}?",
+        description: "Recetas, vitaminas, cualquier cosa de la farmacia. Con un nombre basta para empezar.",
       },
     },
     progress: { label: "Pasos de la configuración", step: "Paso {{at}} de {{total}}", done: "(listo)" },
     frame: {
-      later: "Omitir por ahora",
-      next: "Siguiente",
+      skip: "Omitir; agrégalos cuando quieras",
       nextStep: "Siguiente: {{step}}",
+      done: "Listo",
     },
     add: {
       provider: "Agregar un contacto",
       medication: "Agregar un medicamento",
-      period: "Agregar un período de cuidado",
+    },
+    scanFirst: {
+      providers: "Escanear una lista del equipo de cuidado",
+      medications: "Escanear una etiqueta o una lista",
+      orType: "o escribe uno",
     },
     added: {
       title: "Agregados",
       providers: "Contactos agregados",
       medications: "Medicamentos agregados",
-    },
-    welcome: {
-      title: "Te damos la bienvenida al grupo de cuidado de {{name}}",
-      invite: "Invitar a alguien",
-      settings: "Ajustes del grupo",
+      more: "y {{count}} más",
     },
     allergies: {
       title: "Alergias",
@@ -112,11 +102,48 @@ export default {
       },
       undo: { deleted: "Se eliminó: {{name}}" },
     },
+    app: {
+      title: "Primero descarga la app de Caretook",
+      line: "Configurar el grupo de {{name}} es más rápido ahí, y también cada día después. Tu cuenta es la misma.",
+      lineComputer:
+        "Configurar el grupo de {{name}} es más rápido en tu teléfono, y también cada día después. Tu cuenta es la misma.",
+      readyTitle: "El grupo de {{name}} está listo. Ahora llévalo en el bolsillo.",
+      readyLine: "Todo lo que acabas de agregar te espera en la app.",
+      reasons: {
+        scan: {
+          title: "Escanea en vez de escribir",
+          line: "Apunta la cámara a un frasco de pastillas, una lista de medicamentos o una hoja del equipo de cuidado.",
+        },
+        reminders: {
+          title: "Recordatorios que te llegan",
+          line: "Cuando toca una dosis o una visita.",
+        },
+        offline: {
+          title: "Funciona sin señal",
+          line: "En la sala de espera, el sótano, el auto.",
+        },
+      },
+      code: {
+        title: "Apunta aquí la cámara de tu teléfono",
+        line: "Abre la tienda en tu teléfono.",
+        noCode: "Busca Caretook en la tienda de tu teléfono",
+        label: "Un código que abre la página de la app en la tienda de tu teléfono",
+      },
+      appStore: "Descárgalo en el App Store",
+      googlePlay: "Descargar en Google Play",
+      notNow: {
+        browser: "Ahora no, configurar en el navegador",
+        computer: "Ahora no, configurar en esta computadora",
+        timeline: "Ahora no, ir a la cronología",
+      },
+      scans: "La app escanea una lista con la cámara.",
+      get: "Descargar la app",
+    },
     install: {
       title: "Pon Caretook en tu pantalla de inicio",
       intro: "Caretook se abre desde tu pantalla de inicio como cualquier otra app.",
       button: "Instalar",
-      nothing: "No hay nada que hacer aquí: continúa con Siguiente.",
+      nothing: "No hay nada que hacer aquí.",
       ios: {
         share: "Toca Compartir en tu navegador (puede estar en el menú …).",
         choose: "Elige Agregar a inicio.",

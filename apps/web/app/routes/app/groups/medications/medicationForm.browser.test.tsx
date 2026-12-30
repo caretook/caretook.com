@@ -10,8 +10,17 @@ import { fixClock, found, waitUntil } from "../../../../../test/found";
 import { blankPart, clearDay, dayError, dayPart, postedDay, typeDay } from "../../../../../test/dayField";
 import { getByCss } from "../../../../../test/locators";
 import { renderWithDevice } from "../../../../../test/device";
-import { at, condition, fx, recipientHome, TEST_GROUP, TEST_TIME_ZONE } from "../../../../../test/fixtures";
 import {
+  allergy,
+  at,
+  condition,
+  fx,
+  recipientHome,
+  TEST_GROUP,
+  TEST_TIME_ZONE,
+} from "../../../../../test/fixtures";
+import {
+  ACETAMINOPHEN,
   CHANGES_SQL,
   CLOCK,
   daysAgo,
@@ -559,6 +568,166 @@ describe("editing", () => {
   });
 });
 
+describe("ingredients", () => {
+  const all = (name: string) =>
+    [...(FORM()?.querySelectorAll<HTMLInputElement>(`input[name="${name}"]`) ?? [])].map((x) => x.value);
+  const lines = () => all("ingredientName").map((name, i) => [name, all("ingredientStrength")[i]]);
+  const line = (name: string, i: number) =>
+    found(() => FORM()?.querySelectorAll<HTMLInputElement>(`input[name="${name}"]`)[i]);
+  const addButton = () => found(() => FORM()?.querySelector("[data-add-ingredient]"));
+  const removeButton = (name: string) =>
+    found(() => FORM()?.querySelector(`button[aria-label="Remove ${name}"]`));
+  const undo = () =>
+    found(() =>
+      [...document.querySelectorAll<HTMLElement>("[data-ingredient-removed] button")].find(
+        (b) => b.textContent?.trim() === "Undo",
+      ),
+    );
+  const stored = async (device: Awaited<ReturnType<typeof open>>, id: string) =>
+    JSON.parse(
+      (
+        await device.query<{ ingredients: string }>("SELECT ingredients FROM medication WHERE id = ?", [id])
+      )[0]?.ingredients ?? "null",
+    ) as unknown;
+
+  test("the typed strength becomes the first line; a removed one comes back by Undo; an allergy to one warns under the name; the lines are what is saved", async () => {
+    const device = await open(LIST, {
+      fixtures: [world(), allergy({ substance: "Codeine", severity: "severe" })],
+    });
+    await openAddSheet();
+    await userEvent.fill(await found(() => field("name")), "Nighttime Cold");
+    await userEvent.fill(await found(() => field("strength")), "325 mg");
+    await userEvent.click(await addButton());
+    await expect.poll(lines).toEqual([["", "325 mg"]]);
+    expect(field("strength")).toBeNull();
+    await expect.poll(() => document.activeElement).toBe(await line("ingredientName", 0));
+    await userEvent.keyboard("acetaminophen");
+    await userEvent.click(await addButton());
+    await expect.poll(() => document.activeElement).toBe(await line("ingredientName", 1));
+    await userEvent.keyboard("codeine");
+    await expect.poll(() => FORM()?.textContent).toContain("Matches an allergy on file: Codeine (severe)");
+
+    await userEvent.click(await removeButton("Acetaminophen"));
+    await expect.poll(lines).toEqual([["codeine", ""]]);
+    await userEvent.click(await undo());
+    await expect.poll(lines).toEqual([
+      ["acetaminophen", "325 mg"],
+      ["codeine", ""],
+    ]);
+    await userEvent.click(await removeButton("Codeine"));
+    await expect.poll(() => FORM()?.textContent).not.toContain("Matches an allergy");
+    await userEvent.fill(await found(() => field("ingredientsPer")), "15 mL");
+    await userEvent.click(submit());
+    const id = await savedOpens(device, "Nighttime Cold");
+    expect(await stored(device, id)).toEqual({
+      per: "15 mL",
+      lines: [{ name: "acetaminophen", strength: "325 mg" }],
+    });
+  });
+
+  test("a picked combination fills its lines, with the strength typed before it or into the first line after", async () => {
+    await open(LIST);
+    await openAddSheet();
+    const each = [
+      ["Hydrocodone", "5 mg"],
+      ["Acetaminophen", "325 mg"],
+    ];
+    const pick = async () => {
+      await userEvent.fill(await found(() => field("name")), "vicodin");
+      await userEvent.click(await found(() => suggestion("Hydrocodone-acetaminophen (Norco, Vicodin)")));
+    };
+    await userEvent.fill(await found(() => field("strength")), "5-325 mg");
+    await pick();
+    await expect.poll(lines).toEqual(each);
+
+    await userEvent.click(await removeButton("Hydrocodone"));
+    await userEvent.click(await removeButton("Acetaminophen"));
+    await expect.poll(() => field("strength")?.value).toBe("");
+    await pick();
+    await expect.poll(lines).toEqual(each.map(([name]) => [name, ""]));
+    await userEvent.fill(await line("ingredientStrength", 0), "5-325 mg");
+    await userEvent.click(await found(() => field("dose")));
+    await expect.poll(lines).toEqual(each);
+  });
+
+  test("what another current medicine shares with it stands as text under the strength, then under the lines; never itself", async () => {
+    const note = () =>
+      [...(FORM()?.querySelectorAll<HTMLElement>("[data-also-in-medication]") ?? [])].map(
+        (li) => li.dataset.alsoInMedication,
+      );
+    await open(LIST);
+    await openAddSheet();
+    await userEvent.fill(await found(() => field("name")), "Tylenol");
+    await expect.poll(note).toEqual([ACETAMINOPHEN.id]);
+    expect(FORM()?.querySelector("[data-also-in] a")).toBeNull();
+    expect(FORM()?.querySelector("[data-also-in]")?.textContent).toMatch(/: Acetaminophen$/);
+    await userEvent.fill(await found(() => field("name")), "Nighttime Cold");
+    await expect.poll(() => FORM()?.querySelector("[data-also-in]")).toBeNull();
+    await userEvent.click(await addButton());
+    await userEvent.fill(await line("ingredientName", 0), "lisinopril");
+    await expect.poll(note).toEqual([LISINOPRIL.id]);
+  });
+
+  test("a picked combination fills its lines; a name with a hyphen the lists don't have yet fills none", async () => {
+    await open(LIST, {
+      fixtures: [world(), fx.medication({ name: "Povidone-iodine", status: "completed" })],
+    });
+    await openAddSheet();
+    await userEvent.fill(await found(() => field("name")), "povid");
+    await userEvent.click(await found(() => suggestion("Povidone-iodine")));
+    await expect.poll(() => field("name")?.value).toBe("Povidone-iodine");
+    expect(lines()).toEqual([]);
+    await userEvent.fill(await found(() => field("name")), "hydrocodone");
+    await userEvent.click(await found(() => suggestion("Hydrocodone-acetaminophen (Norco, Vicodin)")));
+    await expect.poll(lines).toEqual([
+      ["Hydrocodone", ""],
+      ["Acetaminophen", ""],
+    ]);
+  });
+
+  test("editing, a medicine is no match for itself", async () => {
+    const device = await open(`${LIST}/${LISINOPRIL.id}/edit`);
+    await waitUntil(() => field("name")?.value === "Lisinopril", "the edit sheet");
+    await device.settle();
+    expect(FORM()?.querySelector("[data-also-in]")).toBeNull();
+  });
+
+  test("an ingredient's name suggests single substances as you type; a pick fills that line alone, and any name may be typed", async () => {
+    await open(LIST);
+    await openAddSheet();
+    await userEvent.click(await addButton());
+    await userEvent.fill(await line("ingredientName", 0), "acetamin");
+    expect(suggestion("Acetaminophen (Tylenol)")).toBeFalsy();
+    await userEvent.click(await found(() => suggestion("Acetaminophen")));
+    await userEvent.click(await addButton());
+    await userEvent.fill(await line("ingredientName", 1), "magnes");
+    await userEvent.click(await found(() => suggestion("Magnesium")));
+    await userEvent.click(await addButton());
+    await userEvent.fill(await line("ingredientName", 2), "Madeupine");
+    await expect.poll(() => all("ingredientName")).toEqual(["Acetaminophen", "Magnesium", "Madeupine"]);
+    expect(field("name")?.value).toBe("");
+  });
+
+  test("every saved line removed leaves a plain medication with the strength typed", async () => {
+    const COLD = fx.medication({
+      name: "Daytime Cold",
+      ingredients: { per: "15 mL", lines: [{ name: "zinc", strength: "11 mg" }] },
+    });
+    const device = await open(`${LIST}/${COLD.id}/edit`, { fixtures: [world(), COLD] });
+    await expect.poll(lines).toEqual([["zinc", "11 mg"]]);
+    await userEvent.click(await removeButton("Zinc"));
+    // Shown as everywhere, though the box had it as stored.
+    await expect
+      .poll(() => document.querySelector("[data-ingredient-removed]")?.textContent)
+      .toContain("Zinc");
+    await userEvent.fill(await found(() => field("strength")), "20 mg");
+    await userEvent.click(submit());
+    await expect.poll(() => !SHEET()).toBe(true);
+    await device.settle();
+    expect(await stored(device, COLD.id)).toEqual({ lines: [{ strength: "20 mg" }] });
+  });
+});
+
 describe("the type", () => {
   /** Added before types: its type isn't set. */
   const FOLIC = fx.medication({
@@ -569,20 +738,63 @@ describe("the type", () => {
     schedule: { type: "asNeeded", maxPerDay: 4, minMinutes: 240 },
   });
 
-  const openWith = (url: string) => open(url, { fixtures: [world(), FOLIC] });
+  const ZINC = fx.medication({ name: "Zinc", type: "supplement", schedule: { type: "unknown" } });
+
+  const openWith = (url: string) => open(url, { fixtures: [world(), FOLIC, ZINC] });
   const typeRadio = (value: string) =>
     FORM()!.querySelector<HTMLInputElement>(`input[name="type"][value="${value}"]`)!;
   const checkedType = () =>
     FORM()?.querySelector<HTMLInputElement>('input[name="type"]:checked')?.value ?? null;
-  const typeGroup = () => FORM()!.querySelector<HTMLElement>('[role="radiogroup"]:has(input[name="type"])')!;
-  const typeError = () => {
-    const id = typeGroup().getAttribute("aria-describedby");
-    return id ? (document.getElementById(id)?.textContent?.trim() ?? null) : null;
-  };
   const typeOf = async (device: Awaited<ReturnType<typeof open>>, id: string) =>
     (await device.query<{ type: string | null }>("SELECT type FROM medication WHERE id = ?", [id]))[0]?.type;
 
-  test("an old one with no type starts on none and can't be saved until one is chosen; the type writes no change entry; with an Rx number it opens on Essentials with Refills marked; an as-needed one shows its maximum and least hours, and a save keeps them", async () => {
+  test("an edit of one with no type saves, and it keeps none", async () => {
+    const device = await openWith(`${LIST}/${FOLIC.id}/edit`);
+    await waitUntil(() => !!FORM(), "the edit sheet");
+    expect(checkedType()).toBeNull();
+    await userEvent.fill(await found(() => field("strength")), "5 mg");
+    await userEvent.click(submit());
+    await expect.poll(() => !SHEET()).toBe(true);
+    await device.settle();
+    expect((await medication(device, FOLIC.id)).strength).toBe("5 mg");
+    expect(await typeOf(device, FOLIC.id)).toBeNull();
+  });
+
+  test("a type cleared in an edit is stored as none", async () => {
+    const device = await openWith(`${LIST}/${ZINC.id}/edit`);
+    await expect.poll(checkedType).toBe("supplement");
+    await userEvent.click(await found(() => FORM()?.querySelector<HTMLElement>("[data-clear-type]") ?? null));
+    await expect.poll(checkedType).toBeNull();
+    await userEvent.click(submit());
+    await expect.poll(() => !SHEET()).toBe(true);
+    await device.settle();
+    expect(await typeOf(device, ZINC.id)).toBeNull();
+  });
+
+  test("a chosen type limits what the name and ingredient boxes suggest, and never what is typed; cleared, all are back", async () => {
+    await openWith(LIST);
+    await openAddSheet();
+    const suggests = async (name: string, typed: string, offered: string, left: string) => {
+      const box = await found(() => field(name));
+      await userEvent.fill(box, "");
+      await userEvent.fill(box, typed);
+      await expect.poll(suggestions).toContain(offered);
+      expect(suggestions()).not.toContain(left);
+    };
+    await userEvent.click(typeRadio("supplement"));
+    await expect.poll(checkedType).toBe("supplement");
+    await suggests("name", "l", "Lutein", "Lisinopril (Zestril, Prinivil)");
+    await userEvent.fill(await found(() => field("name")), "Lisinopril");
+    await userEvent.click(
+      await found(() => FORM()?.querySelector<HTMLElement>("[data-add-ingredient]") ?? null),
+    );
+    await suggests("ingredientName", "l", "Lutein", "Lisinopril");
+    expect(field("name")?.value).toBe("Lisinopril");
+    await userEvent.click(await found(() => FORM()?.querySelector<HTMLElement>("[data-clear-type]") ?? null));
+    await suggests("ingredientName", "lis", "Lisinopril", "Lutein");
+  });
+
+  test("an old one with no type starts on none; a chosen type can be cleared again; the type writes no change entry; with an Rx number it opens on Essentials with Refills marked; an as-needed one shows its maximum and least hours, and a save keeps them", async () => {
     const device = await openWith(`${LIST}/${FOLIC.id}/edit`);
     await waitUntil(() => !!FORM(), "the edit sheet");
     expect(checkedType()).toBeNull();
@@ -594,12 +806,12 @@ describe("the type", () => {
     expect(field("maxPerDay")?.value).toBe("4");
     expect(field("minHours")?.value).toBe("4");
 
-    await userEvent.click(submit());
-    await expect.poll(() => typeError()).toBeTruthy();
-    expect(typeGroup().getAttribute("aria-invalid")).toBe("true");
-    await expect.poll(() => document.activeElement).toBe(typeGroup());
-    expect(SHEET()).not.toBeNull();
-    expect(await typeOf(device, FOLIC.id)).toBeNull();
+    // Clear is there only while a type is chosen, and takes it away.
+    const clear = () => FORM()?.querySelector<HTMLElement>("[data-clear-type]") ?? null;
+    expect(clear()).toBeNull();
+    await userEvent.click(typeRadio("otc"));
+    await userEvent.click(await found(clear));
+    await expect.poll(checkedType).toBeNull();
 
     await userEvent.click(typeRadio("supplement"));
     await userEvent.click(submit());
@@ -618,7 +830,7 @@ describe("the type", () => {
 describe("the tabs (B-694)", () => {
   const panelOf = (name: string) =>
     field(name)?.closest("[data-form-tab-panel]")?.getAttribute("data-form-tab-panel") ?? null;
-  test("a new medication opens on Essentials with the type on Prescription and the schedule on As needed (visible); it marks exactly the name, the type and the schedule as required (B-801), none optional; it saves from Essentials alone with that type, as needed without touching it, and a later Started on (B-2503); Save shows on every tab", async () => {
+  test("a new medication opens on Essentials with no type chosen and the schedule on As needed (visible); it marks exactly the name and the schedule as required (B-801), none optional; it saves from Essentials alone with no type, as needed without touching it, and a later Started on (B-2503); Save shows on every tab", async () => {
     const device = await open(`${LIST}/new`, { fixtures: [world(), condition({ name: "Glaucoma" })] });
     await waitUntil(() => !!FORM(), "the add sheet");
     expect(scheduleType("asNeeded").checked).toBe(true);
@@ -626,7 +838,7 @@ describe("the tabs (B-694)", () => {
     expect(scheduleType("asNeeded").checkVisibility({ visibilityProperty: true })).toBe(true);
     expect(FORM()?.querySelector("[data-schedule-times]")).toBeNull();
     expect(field("maxPerDay")).not.toBeNull();
-    expect(requiredLabels(FORM())).toEqual(["Name", "Type", "Schedule"]);
+    expect(requiredLabels(FORM())).toEqual(["Name", "Schedule"]);
     expect(saysOptional(FORM())).toBe(false);
     await expect.poll(() => field("name")?.getAttribute("aria-required")).toBe("true");
     await expect.poll(() => field("strength")?.hasAttribute("aria-required")).toBe(false);
@@ -655,7 +867,7 @@ describe("the tabs (B-694)", () => {
     expect(["refillsLeft", "rxNumber", "lastFilledOn", "quantity"].map(panelOf)).toEqual(
       Array(4).fill("refills"),
     );
-    expect(FORM()?.querySelector<HTMLInputElement>('input[name="type"]:checked')?.value).toBe("prescription");
+    expect(FORM()?.querySelector<HTMLInputElement>('input[name="type"]:checked')).toBeNull();
 
     for (const tab of ["Details", "Refills"] as const) {
       await showFormTab(tab);
@@ -673,8 +885,10 @@ describe("the tabs (B-694)", () => {
     const id = await savedOpens(device, "Cetirizine");
     expect(await startedOn(device, id)).toBe(later);
     expect(await startedAt(device, id)).toBe(dayStart(later));
-    const [saved] = await device.query<{ type: string }>("SELECT type FROM medication WHERE id = ?", [id]);
-    expect(saved?.type).toBe("prescription");
+    const [saved] = await device.query<{ type: string | null }>("SELECT type FROM medication WHERE id = ?", [
+      id,
+    ]);
+    expect(saved?.type).toBeNull();
     expect(JSON.parse(String((await medication(device, id)).schedule))).toEqual({ type: "asNeeded" });
   });
 });

@@ -1,5 +1,5 @@
-import type { ScannedField, ScannedProduct } from "./medicationTarget";
-import type { ScanBarcode, ScanLine } from "./scanText";
+import type { ScannedField } from "./medicationTarget";
+import type { ScanLine } from "./scanText";
 import type { ScanLanguage } from "./words";
 
 import { describe, expect, it } from "vitest";
@@ -29,18 +29,13 @@ const NAMES = drugNames([
   "Sertraline (Zoloft)",
 ]);
 
-const target = (
-  products: Record<string, ScannedProduct> = {},
-  fillFirst = false,
-  languages?: readonly ScanLanguage[],
-) =>
+const target = (fillFirst = false, languages?: readonly ScanLanguage[]) =>
   medicationTarget({
     fillFirst,
     languages,
     matchName: (text) => matchDrug(text, NAMES),
     nearestNames: (text) => nearestDrugs(text, NAMES),
     nearName: (text) => nearDrug(text, NAMES),
-    lookUpBarcode: ({ value }: ScanBarcode) => products[value] ?? null,
     passes: [],
     now: () => new Date("2026-12-23T18:00:00Z"),
   });
@@ -63,9 +58,9 @@ describe("medicationTarget's rules", () => {
     expect(keepRead(target(), printed, text)).toEqual(printed);
   });
 
-  const fromOf = (fillFirst: boolean, lines: ScanLine[], barcodes: ScanBarcode[] = [], products = {}) => {
-    const text = { lines, barcodes };
-    return target(products, fillFirst).toDraft(target(products, fillFirst).read(text), text).from ?? {};
+  const fromOf = (fillFirst: boolean, lines: ScanLine[]) => {
+    const text = { lines, barcodes: [] };
+    return target(fillFirst).toDraft(target(fillFirst).read(text), text).from ?? {};
   };
 
   it.each([true, false])("says which printed row each value was read from (fill first: %s)", (fillFirst) => {
@@ -92,11 +87,21 @@ describe("medicationTarget's rules", () => {
   it("fills directions as read, a word a letter off a plain one too, asked about with its row", () => {
     for (const read of ["TAKE 1 TABLFT BY MOUTH ONCE DAILY", "APPLY TO WHITE PATCHES TWICE DAILY"]) {
       const text = { lines: linesOf("LISINOPRIL 10 MG TABLET", read, "QTY: 30"), barcodes: [] };
-      const draft = target({}, true).toDraft(target({}, true).read(text), text);
+      const draft = target(true).toDraft(target(true).read(text), text);
       expect(draft.directions).toBe(read);
       expect(draft.from?.directions).toEqual([read]);
     }
     expect(directionsInDoubt("TAKE 1 TABLFT BY MOUTH ONCE DAILY")).toBe(true);
+  });
+
+  it("says whether the label's own words gave the type, or only its number did (B-4023)", () => {
+    const draft = (...more: string[]) => {
+      const text = { lines: linesOf("ASPIRIN 81 MG TABLET", "Rx# 6104427", ...more), barcodes: [] };
+      return target(true).toDraft(target(true).read(text), text);
+    };
+    expect(draft("Rx only")).toMatchObject({ type: "prescription", typeSaid: true });
+    expect(draft().type).toBe("prescription");
+    expect(draft().typeSaid).toBeUndefined();
   });
 
   it.each(SCAN_LABELS.map((label) => [label.id, label] as const))(
@@ -114,7 +119,7 @@ describe("medicationTarget's rules", () => {
     },
   );
 
-  it("keeps the patient's row, a number alone under its word, and a barcode's values right", () => {
+  it("keeps the patient's row, and a number alone under its word, right", () => {
     const from = fromOf(
       true,
       linesOf("SAMPLEWOOD, AVERY", "LISINOPRIL 10 MG TABLET", "REFILLS", "3", "QTY: 30"),
@@ -122,12 +127,8 @@ describe("medicationTarget's rules", () => {
     expect(Object.values(from).flat()).not.toContain("SAMPLEWOOD, AVERY");
     expect(from.refillsLeft).toEqual(["REFILLS", "3"]);
     expect(fromOf(true, linesOf("NO REFILLS", "QTY: 30")).refillsLeft).toEqual(["NO REFILLS"]);
-    // A name only read has its row under the name; a barcode's product was read from no row.
+    // A name only read has its row under the name.
     expect(fromOf(true, linesOf("EXAMPLOL 5 MG TABLET")).name).toEqual(["EXAMPLOL 5 MG TABLET"]);
-    const boxed = fromOf(true, linesOf("QTY: 30"), [{ kind: "upc", value: "1" }], {
-      "1": { name: "Aspirin", strength: "81 mg", form: "tablet", type: "otc" },
-    });
-    expect(boxed).toEqual({ quantity: ["QTY: 30"] });
     // A value three rows give has none: which it was can't be said.
     expect(
       fromOf(true, linesOf("QTY: 30", "QTY: 30 ", "QTY:  30", "LISINOPRIL 10 MG")).quantity,
@@ -542,8 +543,8 @@ describe("medicationTarget's rules", () => {
 
   it("keeps a sentence that holds a dose in the directions, and proposes no schedule", () => {
     const drafted = (...texts: string[]) => {
-      const reading = target({}, true).read({ lines: linesOf(...texts), barcodes: [] });
-      return { ...reading.values, schedule: target({}, true).toDraft(reading).schedule };
+      const reading = target(true).read({ lines: linesOf(...texts), barcodes: [] });
+      return { ...reading.values, schedule: target(true).toDraft(reading).schedule };
     };
     // On the next line, on the same line, and with another verb.
     expect(drafted("TAKE 1 TABLET ONCE DAILY", "DO NOT TAKE IF PULSE IS BELOW 60", "QTY: 30")).toMatchObject({
@@ -618,67 +619,16 @@ describe("medicationTarget's rules", () => {
   });
 });
 
-describe("medicationTarget's barcodes and draft", () => {
-  const box: ScannedProduct = { name: "Aspirin", strength: "81 mg", form: "tablet", type: "otc" };
-  const codes = (...values: string[]) => values.map((value) => ({ value, kind: "ean13" }));
-
-  it("fills name, strength, form and type from one product, over the words read", () => {
-    const reading = target({ "1": box }).read({
-      lines: linesOf("ASPIRN 80 MG", "TAKE 1 TABLET DAILY"),
-      barcodes: codes("1", "9"),
-    });
-    expect(reading).toEqual({
-      values: {
-        name: "Aspirin",
-        strength: "81 mg",
-        form: "tablet",
-        type: "otc",
-        directions: "TAKE 1 TABLET DAILY",
-      },
-      unsure: [],
-    });
-  });
-
-  // The words' doubt went on standing on a barcode's sure value (B-3565).
-  it("keeps no doubt of the words on a value the barcode gave, nor on one two products took away", () => {
-    const words = linesOf("5 mg of it in", "TAKE 1 TABLET DAILY");
-    expect(target({}, true).read({ lines: words, barcodes: [] }).doubt).toContain("strength");
-    const one = target({ "1": box }, true).read({ lines: words, barcodes: codes("1") });
-    expect(one.values.strength).toBe("81 mg");
-    expect(one.doubt ?? []).not.toContain("strength");
-    const two = target({ "1": box, "2": { ...box, name: "Omeprazole" } }, true).read({
-      lines: words,
-      barcodes: codes("1", "2"),
-    });
-    expect(two.values.strength).toBeUndefined();
-    expect(two.doubt ?? []).not.toContain("strength");
-  });
-
-  it("fills none of them from two products in view", () => {
-    const other = { ...box, name: "Omeprazole" };
-    const { values } = target({ "1": box, "2": other }).read({
-      lines: linesOf("ASPIRIN 81 MG TABLET"),
-      barcodes: codes("1", "2"),
-    });
-    expect(values).toEqual({});
-  });
-
-  // A barcode still held from another bottle named the one in view (B-3671): the words say whose label it is.
-  it("never names the label by a barcode whose product the printed name contradicts", () => {
-    const other = { ...box, name: "Metformin", strength: "500 mg" };
-    const reading = target({ "1": other }).read({
-      lines: linesOf("LISINOPRIL 10 MG TABLET", "TAKE 1 TABLET DAILY"),
-      barcodes: codes("1"),
-    });
-    expect(reading.values.name).toBeUndefined();
-    expect(reading.values.strength).toBeUndefined();
-    expect(reading.unsure).toEqual(expect.arrayContaining(["name", "strength"]));
-    expect(reading.values.directions).toBe("TAKE 1 TABLET DAILY");
-    // The same product under its own printed name fills as before, a longer printed name too.
-    for (const printed of ["METFORMIN 500 MG TABLET", "METFORMIN HCL 500 MG TABLET"])
-      expect(
-        target({ "1": other }).read({ lines: linesOf(printed), barcodes: codes("1") }).values,
-      ).toMatchObject({ name: "Metformin", strength: "500 mg" });
+describe("medicationTarget's type and draft", () => {
+  it("guesses the type from all that was read: the words, then a prescription's number, then the name", () => {
+    const type = (...lines: string[]) => read(...lines).values.type;
+    // A name sold both ways, and nothing else: no guess.
+    expect(type("ASPIRIN 81 MG", "TAKE 1 TABLET DAILY")).toBeUndefined();
+    expect(type("ASPIRIN 81 MG", "Drug Facts", "Active ingredient")).toBe("otc");
+    expect(type("ASPIRIN 81 MG", "Rx only")).toBe("prescription");
+    expect(type("ASPIRIN 81 MG", "TAKE 1 TABLET DAILY", "RX# 8812064")).toBe("prescription");
+    // A name only ever sold by prescription.
+    expect(type("LISINOPRIL 10 MG", "TAKE 1 TABLET DAILY")).toBe("prescription");
   });
 
   it("turns a reading into the form's values", () => {
@@ -709,7 +659,7 @@ describe("medicationTarget's barcodes and draft", () => {
 // Fill first (the user, 2026-12-23): where the careful reading holds a field back, the rules give their best.
 describe("medicationTarget's rules, filling first", () => {
   const fill = (...lines: (string | ScanLine)[]) =>
-    target({}, true).read({
+    target(true).read({
       lines: lines.map((line) => (typeof line === "string" ? { text: line } : line)),
       barcodes: [],
     }).values;
@@ -721,7 +671,7 @@ describe("medicationTarget's rules, filling first", () => {
   it.each(SCAN_LABELS.filter((label) => !label.hard).map((label) => [label.id, label] as const))(
     "reads label %s as the careful way does",
     (_, label) => {
-      const { values } = target({}, true).read({ lines: label.lines, barcodes: [] });
+      const { values } = target(true).read({ lines: label.lines, barcodes: [] });
       // And more: what the careful way leaves empty for doubt (the first of two prescription numbers).
       expect(wordsOf(values)).toMatchObject(wordsOf(label.fields));
     },
@@ -930,7 +880,7 @@ describe("medicationTarget's rules, filling first", () => {
       text,
       box: { x, y, width: 8 * text.length, height },
     });
-    const read = (...lines: ScanLine[]) => target({}, true).read({ lines, barcodes: [] });
+    const read = (...lines: ScanLine[]) => target(true).read({ lines, barcodes: [] });
 
     it("asks about them only where the row under opens on a word read wrong (B-3751)", () => {
       const rows = (head: string) =>
@@ -1028,11 +978,11 @@ describe("medicationTarget's rules, filling first", () => {
     // A number in a local phone's shape is the prescription's right after the heading that starts its row (B-3721).
     expect(fill("Rx: 660-1842", drug).rxNumber).toBe("660-1842");
     expect(
-      target({}, true).read({ lines: linesOf("Rx: 660-1842", drug), barcodes: [] }).doubt ?? [],
+      target(true).read({ lines: linesOf("Rx: 660-1842", drug), barcodes: [] }).doubt ?? [],
     ).not.toContain("rxNumber");
     // Under the heading alone on its row, when it says "number"; never under a shop's name.
     const under = (head: string, x = 400) =>
-      target({}, true).read({
+      target(true).read({
         lines: [
           { text: "PATIENT NAME", box: { x: 0, y: 0, width: 100, height: 9 } },
           { text: head, box: { x, y: 0, width: 130, height: 9 } },
@@ -1067,7 +1017,7 @@ describe("medicationTarget's rules, filling first", () => {
       text,
       box: { x, y, width: 8 * text.length, height },
     });
-    const read = (...lines: ScanLine[]) => target({}, true).read({ lines, barcodes: [] });
+    const read = (...lines: ScanLine[]) => target(true).read({ lines, barcodes: [] });
     const house = read(
       at("ST. PRETEND MEDICAL CENTER", 0, 0),
       at("MRN 00482-117", 400, 0, 9),
@@ -1110,19 +1060,19 @@ describe("medicationTarget's rules, filling first", () => {
   });
 
   it("is sure of the label's only date, not to come, as its fill date; of one among several it still asks", () => {
-    const one = target({}, true).read({
+    const one = target(true).read({
       lines: linesOf("LISINOPRIL 10 MG TABLET", "01/13/2026"),
       barcodes: [],
     });
     expect(one.values.lastFilledOn).toBe("01/13/2026");
     expect(one.doubt ?? []).not.toContain("lastFilledOn");
-    const two = target({}, true).read({
+    const two = target(true).read({
       lines: linesOf("LISINOPRIL 10 MG TABLET", "01/13/2026", "11/02/2025"),
       barcodes: [],
     });
     expect(two.doubt).toContain("lastFilledOn");
     // A date named as another is none of them.
-    const named = target({}, true).read({
+    const named = target(true).read({
       lines: linesOf("LISINOPRIL 10 MG TABLET", "01/13/2026", "DISCARD AFTER 12/13/2026"),
       barcodes: [],
     });
@@ -1155,18 +1105,18 @@ describe("medicationTarget's rules, filling first", () => {
     expect(fill("RX ONLY", "LISINOPRIL DRUG").pharmacyName).toBeUndefined();
 
     // Such a shop is a guess, marked: a warning's row misread may say "drug" after a word too.
-    const guessed = target({}, true).read({ lines: linesOf("MAPLE EXAMPLE DRUG", "QTY: 30"), barcodes: [] });
+    const guessed = target(true).read({ lines: linesOf("MAPLE EXAMPLE DRUG", "QTY: 30"), barcodes: [] });
     expect(guessed.doubt).toContain("pharmacyName");
     // With its address or phone on the row under it, it is the label's shop (B-3721).
     for (const place of ["12 Sample St, Anytown, NC 27000", "Tel 555-0142"]) {
-      const placed = target({}, true).read({
+      const placed = target(true).read({
         lines: linesOf("MAPLE EXAMPLE DRUG", place, "QTY: 30"),
         barcodes: [],
       });
       expect(placed.values.pharmacyName).toBe("MAPLE EXAMPLE DRUG");
       expect(placed.doubt ?? [], place).not.toContain("pharmacyName");
     }
-    const said = target({}, true).read({ lines: linesOf("MAPLE EXAMPLE PHARMACY", "QTY: 30"), barcodes: [] });
+    const said = target(true).read({ lines: linesOf("MAPLE EXAMPLE PHARMACY", "QTY: 30"), barcodes: [] });
     expect(said.doubt ?? []).not.toContain("pharmacyName");
 
     expect(fill("LISINOPRIL 10 MG TABLET", "#30").quantity).toBe("30");
@@ -1283,7 +1233,7 @@ describe("medicationTarget's rules, filling first", () => {
       text,
       box: { x, y, width, height },
     });
-    const reading = (...lines: ScanLine[]) => target({}, true).read({ lines, barcodes: [] });
+    const reading = (...lines: ScanLine[]) => target(true).read({ lines, barcodes: [] });
 
     it("keeps a short last row, whose box is lower than the rows over it, past another field's rows between", () => {
       const { values, doubt } = reading(
@@ -1327,7 +1277,7 @@ describe("medicationTarget's rules, filling first", () => {
 
     it("puts directions in doubt that end needing more, hold a cut word, or begin at their second step", () => {
       const doubtOf = (...texts: string[]) =>
-        target({}, true).read({ lines: linesOf(...texts), barcodes: [] }).doubt;
+        target(true).read({ lines: linesOf(...texts), barcodes: [] }).doubt;
       expect(doubtOf("TAKE 1 TABLET BY MOUTH TWO TIMES A", "QTY: 30")).toEqual(["directions"]);
       expect(doubtOf("TAKE 1 TABLET BY MOUT TWICE DAILY", "QTY: 30")).toEqual(["directions"]);
       expect(doubtOf("TAKE 2 CAPSULES BY MOUTH EVER", "HOURS AS NEEDED")).toEqual(["directions"]);
@@ -1391,7 +1341,7 @@ describe("medicationTarget's rules, filling first", () => {
         text,
         box: { x: 40, y, width: 200, height },
       });
-      const boxed = (...lines: ScanLine[]) => target({}, true).read({ lines, barcodes: [] });
+      const boxed = (...lines: ScanLine[]) => target(true).read({ lines, barcodes: [] });
       // A cut last row in lower print, and one the careful reading stops at after a row the best one passes over.
       expect(boxed(sized("TAKE 1 TABLET BY MOUTH", 100, 20), sized("WICE DAILY", 124, 13)).doubt).toEqual([
         "directions",
@@ -1486,7 +1436,7 @@ describe("medicationTarget's rules, filling first", () => {
           ).toEqual(["directions"]);
       // No refills left is a count read, and a printed 0 is often read as the letter O.
       const refillsOf = (row: string) =>
-        target({}, true).read({
+        target(true).read({
           lines: linesOf("LISINOPRIL 10 MG TABLET", "TAKE 1 TABLET BY MOUTH DAILY", "QTY: 30", row),
           barcodes: [],
         }).values.refillsLeft;
@@ -1518,13 +1468,13 @@ describe("medicationTarget's rules, filling first", () => {
       expect(refillsOf("2 REFILLS O MENOS")).toBe("2");
       expect(refillsOf("3 REFILLS O. SAMPLE MD")).toBe("3");
       expect(
-        target({}, true).toDraft(
-          target({}, true).read({ lines: linesOf("LISINOPRIL 10 MG", "Refills: O"), barcodes: [] }),
+        target(true).toDraft(
+          target(true).read({ lines: linesOf("LISINOPRIL 10 MG", "Refills: O"), barcodes: [] }),
         ).refillsLeft,
       ).toBe(0);
       // An address's number is no strength, and one after a word that is no name is in doubt.
       const strengthOf = (...texts: string[]) => {
-        const { values, doubt } = target({}, true).read({ lines: linesOf(...texts), barcodes: [] });
+        const { values, doubt } = target(true).read({ lines: linesOf(...texts), barcodes: [] });
         return [values.strength, doubt?.includes("strength") ?? false];
       };
       expect(strengthOf("LISINOPRIL", "Anytown NC 27g", "QTY: 30")).toEqual([undefined, false]);
@@ -1563,7 +1513,7 @@ describe("medicationTarget's rules, filling first", () => {
       // And the name that took those letters for its release is asked about with it (B-3575); a release on the
       // name's own row, or before a strength its form follows, is the medicine's.
       const nameOf = (...texts: string[]) => {
-        const { values, doubt } = target({}, true).read({ lines: linesOf(...texts), barcodes: [] });
+        const { values, doubt } = target(true).read({ lines: linesOf(...texts), barcodes: [] });
         return [values.name, doubt?.includes("name") ?? false];
       };
       expect(nameOf("LISINOPRIL", "LA 27 G", "QTY: 30")).toEqual(["Lisinopril LA", true]);
@@ -1591,8 +1541,7 @@ describe("medicationTarget's rules, filling first", () => {
       expect(strengthOf("LISINOPRIL", "ER 10 MG TABIFTS", "QTY: 30")).toEqual(["10 mg", false]);
       expect(strengthOf("EXAMPLOL-NE 1 MG", "QTY: 30")).toEqual(["1 mg", false]);
       // Which of them a turn cures: a row cut at an end, never a garbled word or a step missing.
-      const cutOf = (...texts: string[]) =>
-        target({}, true).read({ lines: linesOf(...texts), barcodes: [] }).cut;
+      const cutOf = (...texts: string[]) => target(true).read({ lines: linesOf(...texts), barcodes: [] }).cut;
       expect(cutOf("TAKE 1 TABLET BY MOUTH TWO TIMES A", "QTY: 30")).toEqual(["directions"]);
       expect(cutOf("AKE 1 TABLET BY MOUTH", "ONCE DAILY")).toEqual(["directions"]);
       expect(cutOf("TAKE 1 TABLET BY MOUT TWICE DAILY", "QTY: 30")).toEqual(["directions"]);
@@ -1602,7 +1551,7 @@ describe("medicationTarget's rules, filling first", () => {
       expect(doubtOf("TAKE 1 TABLET BY MOUTH EVERY 6 HOURS AS NEEDED FOR PAIN")).toBeUndefined();
       expect(doubtOf("TAKE 1 TABLET EVERY 6 HOURS AS NEEDED FOR PAIN ON A SCALE OF 5 - 8")).toBeUndefined();
       // The release a wrapped name ends with stands before its strength: the medicine's own row, no doubt.
-      const wrapped = target({}, true).read({
+      const wrapped = target(true).read({
         lines: linesOf("METOPROLOL SUCCINATE", "ER 25 MG", "QTY: 30"),
         barcodes: [],
       });
@@ -1610,7 +1559,7 @@ describe("medicationTarget's rules, filling first", () => {
       expect(wrapped.doubt).toBeUndefined();
       // The only row with a strength, its other words misread: still a medicine's row.
       expect(
-        target({}, true).read({ lines: linesOf("FR 25 MG TABLFT", "QTY: 30"), barcodes: [] }).doubt,
+        target(true).read({ lines: linesOf("FR 25 MG TABLFT", "QTY: 30"), barcodes: [] }).doubt,
       ).toBeUndefined();
     });
 
@@ -1618,11 +1567,13 @@ describe("medicationTarget's rules, filling first", () => {
     // What no rule on the words can see is not tried here: an edge that takes exactly a word ("BY MOUTH" read "BY")
     // or a digit, and a row never seen, leave a value that reads whole. The form never calls a scanned value
     // confirmed: each is the person's to compare with the label.
-    it("leaves no direction or strength changed by a strange row or a word cut short unmarked", () => {
-      const readOf = (texts: readonly string[]) =>
-        target({}, true).read({ lines: linesOf(...texts), barcodes: [] });
-      const unmarked: string[] = [];
-      for (const label of SCAN_LABELS) {
+    // One test a label: all twelve in one ran past the time limit on a slow machine (B-4698).
+    it.each(SCAN_LABELS.map((label) => [label.id, label] as const))(
+      "leaves no direction or strength of label %s changed by a strange row or a word cut short unmarked",
+      (_, label) => {
+        const readOf = (texts: readonly string[]) =>
+          target(true).read({ lines: linesOf(...texts), barcodes: [] });
+        const unmarked: string[] = [];
         const rows = label.lines.map((line) => line.text);
         const whole = readOf(rows).values;
         const tried = new Map<string, string[]>();
@@ -1654,9 +1605,9 @@ describe("medicationTarget's rules, filling first", () => {
               unmarked.push(`${how}: ${key} "${now}"`);
           }
         }
-      }
-      expect(unmarked).toEqual([]);
-    });
+        expect(unmarked).toEqual([]);
+      },
+    );
 
     it("takes the strength of the name's row, its unit wrapped under it, never one from an address row", () => {
       const { values } = reading(
@@ -1679,7 +1630,7 @@ describe("medicationTarget's rules, filling first", () => {
 
 // Values the rules can't be sure of are filled and marked, never shown as read (B-3673).
 describe("medicationTarget's rules, filling first: what is guessed is marked", () => {
-  const filled = (...texts: string[]) => target({}, true).read({ lines: linesOf(...texts), barcodes: [] });
+  const filled = (...texts: string[]) => target(true).read({ lines: linesOf(...texts), barcodes: [] });
   const doubted = (...texts: string[]) => filled(...texts).doubt ?? [];
   const drug = "LISINOPRIL 10 MG TABLET";
 
@@ -1698,6 +1649,224 @@ describe("medicationTarget's rules, filling first: what is guessed is marked", (
     expect(filled("LISINOP 10 MG TABLET", "TAKE 1 TABLET DAILY").values.name).toBe("Lisinopril");
     expect(doubted("LISINOPR-IL 10 MG TABLET", "TAKE 1 TABLET DAILY")).not.toContain("name");
     expect(doubted(drug, "TAKE 1 TABLET DAILY")).not.toContain("name");
+  });
+
+  it("takes no doctor's title for a release: 'Dr.' before a name is left out, and one that may be either is asked about", () => {
+    const nameOf = (...texts: string[]) => {
+      const { values, doubt } = filled(...texts, "QTY: 30");
+      return [values.name, doubt?.includes("name") ?? false];
+    };
+    // The title on the medicine's own row, in a piece by itself, or before a surname that is a salt's word.
+    for (const rows of [
+      ["LISINOPRIL 10 MG TABLET Dr. Placeholder"],
+      ["LISINOPRIL 10 MG TABLET DR. A. PLACEHOLDER"],
+      ["LISINOPRIL 10 MG TABLET DR.PLACEHOLDER"],
+      ["LISINOPRIL 10 MG TABLET DR . PLACEHOLDER"],
+      ["LISINOPRIL Dr. Placeholder", "10 MG TABLET"],
+      ["LISINOPRIL 10 MG TABLET", "Dr. Placeholder"],
+      ["LISINOPRIL 10 MG TABLET", "Dr. Sodium"],
+    ])
+      expect(nameOf(...rows), rows.join(" / ")).toEqual(["Lisinopril", false]);
+    // With no name after it, nothing proves it a title.
+    for (const rows of [["LISINOPRIL 10 MG TABLET Dr."], ["LISINOPRIL 10 MG TABLET", "Dr.", "Placeholder"]])
+      expect(nameOf(...rows), rows.join(" / ")).toEqual(["Lisinopril", true]);
+    // Capitals with no point after them may be either.
+    expect(nameOf("LISINOPRIL 10 MG TABLET DR PLACEHOLDER")).toEqual(["Lisinopril", true]);
+    expect(nameOf("LISINOPRIL 10 MG TABLET", "DR", "PLACEHOLDER")[1]).toBe(true);
+    for (const doctor of [
+      "Dr Placeholder",
+      "DR, PLACEHOLDER",
+      "DR: PLACEHOLDER",
+      "DR-PLACEHOLDER",
+      "DR MAY",
+      "DR. PATCH",
+    ])
+      expect(nameOf(`LISINOPRIL 10 MG TABLET ${doctor}`), doctor).toEqual(["Lisinopril", true]);
+    // A release stays one, wherever it is printed.
+    for (const rows of [
+      ["OMEPRAZOLE DR 20 MG CAPSULE", "Dr. Placeholder"],
+      ["Omeprazole Dr 20 mg capsule"],
+      ["Omeprazole Dr Capsule 20 mg"],
+      ["OMEPRAZOLE 20 MG CAPSULE DR"],
+      ["OMEPRAZOLE 20 MG CAPSULE DR GENERIC FOR PRILOSEC"],
+      ["OMEPRAZOLE 20 MG", "DR CAPSULE"],
+      ["OMEPRAZOLE", "DR 20 MG CAPSULE"],
+    ])
+      expect(nameOf(...rows), rows.join(" / ")).toEqual(["Omeprazole DR", false]);
+  });
+
+  it("takes a release only from a row that says more of the medicine, and never Spanish's article", () => {
+    const nameOf = (...texts: string[]) => {
+      const { values, doubt } = filled(...texts, "QTY: 30");
+      return [values.name, doubt?.includes("name") ?? false];
+    };
+    for (const rows of [
+      ["LOSARTAN 50 MG TABLETA", "TOME 1 TABLETA POR LA BOCA"],
+      ["LOSARTAN 50 MG", "TRAGUE LA TABLETA ENTERA"],
+    ])
+      expect(nameOf(...rows), rows.join(" / ")).toEqual(["Losartan", false]);
+    // Alone on its row it may be a piece of anything, and so may the end of a person's name.
+    for (const rows of [
+      ["LOSARTAN 50 MG TABLETA", "LA", "BOCA"],
+      ["LISINOPRIL 10 MG TABLET", "ER"],
+      ["LISINOPRIL 10 MG TABLET JANE PARK ER"],
+    ])
+      expect(nameOf(...rows)[1], rows.join(" / ")).toBe(true);
+    // The medicine's own row says it, or the row its name goes on to.
+    for (const rows of [
+      ["METOPROLOL ER 25 MG TABLET", "ER"],
+      ["METOPROLOL", "ER 25 MG TABLET"],
+      ["METOPROLOL 25 MG TABLET ER"],
+    ])
+      expect(nameOf(...rows), rows.join(" / ")).toEqual(["Metoprolol ER", false]);
+    expect(nameOf("METOPROLOL 60 MG", "LA CAPSULE")).toEqual(["Metoprolol LA", false]);
+    expect(nameOf("METOPROLOL 60 MG LA SUSPENSION")).toEqual(["Metoprolol LA", false]);
+    // Surely the article only after a verb of directions: any other row keeps the release, or asks.
+    for (const row of ["LOSARTAN 50 MG TABLETA POR LA BOCA", "LOSARTAN 50 MG POR LA"])
+      expect(nameOf(row), row).toEqual(["Losartan", true]);
+    for (const [first, second] of [
+      ["24 HORAS LA CAPSULA", ""],
+      ["ORAL LA TABLETA", ""],
+      ["LA CADA 24 HORAS", ""],
+      ["LA PARA PRESION", ""],
+      ["LA UNA CAPSULA", ""],
+      ["CAPSULA LA DIARIA", ""],
+      ["", "LA CAPSULA CADA 24 HORAS"],
+      ["", "24 HORAS LA CAPSULA"],
+      ["POR 24 HORAS LA", "CAPSULA"],
+    ] as const) {
+      const rows = [`METOPROLOL 60 MG ${first}`.trim(), second].filter(Boolean);
+      const [name, asks] = nameOf(...rows);
+      expect(name === "Metoprolol LA" || asks, `${rows.join(" / ")}: ${name}`).toBe(true);
+    }
+    // Whatever stands round it: with no verb before it, a "LA" on the medicine's row is never gone unasked.
+    const round = [
+      "",
+      "ORAL",
+      "24 HORAS",
+      "TABLETA",
+      "POR",
+      "CADA",
+      "DIARIA",
+      "PARA",
+      "UNA",
+      "CAPSULA ORAL",
+      "BOCA",
+    ];
+    for (const over of round)
+      for (const under of round)
+        for (const rows of [
+          [`METOPROLOL 60 MG ${over} LA ${under}`],
+          [`METOPROLOL LA ${under} 60 MG ${over}`],
+          ["METOPROLOL", `60 MG ${over} LA ${under}`],
+          ["METOPROLOL 60 MG", `${over} CAPSULA LA ${under}`],
+          ["METOPROLOL 60 MG", `${over} LA CAPSULA ${under}`],
+        ]) {
+          // Words of directions, on a row with no name or strength, lead to the article: "POR LA CAPSULA".
+          if (/^(?:UNA CAPSULA|(?:POR|CADA|DIARIA|PARA|UNA|BOCA) LA) /.test(rows[1] ?? "")) continue;
+          const said = rows.map((row) => row.replace(/\s+/g, " ").trim());
+          const [name, asks] = nameOf(...said);
+          expect(name !== "Metoprolol" || asks, `${said.join(" / ")}: ${name}`).toBe(true);
+        }
+    // Another release kept, an English verb, or a sentence that ended before it proves nothing of a "LA".
+    for (const rows of [
+      ["METOPROLOL ER 60 MG POR LA"],
+      ["METOPROLOL 60 MG ORAL SPRAY LA CAPSULA"],
+      ["METOPROLOL 60 MG NO MASTIQUE. LA CAPSULA"],
+      ["METOPROLOL 60 MG TAKE DAILY LA A DAY"],
+    ]) {
+      const [name, asks] = nameOf(...rows);
+      expect(/ LA$/.test(name as string) || asks, `${rows.join(" / ")}: ${name}`).toBe(true);
+    }
+    // A release on the row under the medicine's, after other words of it.
+    for (const row of [
+      "FILM-COATED ER TABLET",
+      "COATED TABLET ER",
+      "ENTERIC COATED DR CAPSULE",
+      "24 HR ER",
+      "24HR ER",
+      "ORAL ER",
+      "24 HR LA",
+      "24 HR LA CAPSULE",
+      "COATED LA TABLET",
+      "ONCE-DAILY LA CAPSULE",
+      "CLORHIDRATO LA CAPSULA",
+      "12 H LA CAPSULA",
+    ]) {
+      const [name, asks] = nameOf("METOPROLOL 60 MG", row, "TAKE 1 TABLET DAILY");
+      expect(name !== "Metoprolol" || asks, `${row}: ${name}`).toBe(true);
+    }
+    // A row of directions or a place's, under the medicine's.
+    for (const row of [
+      "NO TRITURE LA TABLETA",
+      "TAKE 1 TABLET BY MOUTH EVERY 24 HOURS",
+      "DR. PLACEHOLDER 24 HR PHARMACY",
+      "UNA TABLETA POR LA BOCA AL DIA",
+      "AGITE BIEN LA SUSPENSION",
+      "TOME 5 ML POR LA BOCA CADA DIA",
+      "EXAMPLE TABLETS INC, ANYTOWN, LA 70112",
+    ])
+      expect(nameOf("METOPROLOL 60 MG TABLETA", row), row).toEqual(["Metoprolol", false]);
+    // The article before more than one is "las".
+    for (const rows of [["METOPROLOL 60 MG LA CAPSULAS"], ["METOPROLOL 60 MG", "LA TABLETAS"]])
+      expect(nameOf(...rows), rows.join(" / ")).toEqual(["Metoprolol LA", false]);
+  });
+
+  it.each(["ER", "XL", "SR", "LA", "CR", "DR"])("keeps %s before a form's word, or asks", (release) => {
+    const title = release[0]! + release[1]!.toLowerCase();
+    for (const form of [
+      ...["TABLET", "CAPSULE", "ORAL CAPSULE", "ORAL TABLET", "SUSPENSION", "INJECTION", "24 HR CAPSULE"],
+      ...["TABLETA", "CAPSULA", "CAPSULA ORAL", "SOLUCION", "INYECCION", "CREMA"],
+    ])
+      for (const said of [release, title, release.toLowerCase()])
+        for (const rows of [
+          [`METOPROLOL 30 MG ${said} ${form}`],
+          [`METOPROLOL ${said} 30 MG ${form}`],
+          ["METOPROLOL", `30 MG ${said} ${form}`],
+          ["METOPROLOL 30 MG", `${said} ${form}`],
+          [`Metoprolol 30 mg ${said} ${form.toLowerCase()}`],
+        ]) {
+          const { values, doubt } = filled(...rows, "QTY: 30");
+          const kept = values.name === `Metoprolol ${release}` || !!doubt?.includes("name");
+          expect(kept, `${rows.join(" / ")}: ${values.name}`).toBe(true);
+        }
+  });
+
+  it("never drops a release unasked, on the row a name wrapped to either", () => {
+    const nameOf = (...texts: string[]) => {
+      const { values, doubt } = filled(...texts, "QTY: 30");
+      return [values.name, doubt?.includes("name") ?? false];
+    };
+    expect(nameOf("METOPROLOL", "25 MG 24 HR TABLET ER")).toEqual(["Metoprolol ER", false]);
+    expect(nameOf("METOPROLOL", "SUCCINATE 25 MG 24 HR TABLET ER")).toEqual([
+      "Metoprolol succinate ER",
+      false,
+    ]);
+    expect(nameOf("METOPROLOL 25 MG 24 HR TABLET ER")).toEqual(["Metoprolol ER", false]);
+    expect(nameOf("METOPROLOL", "25 MG TABLET ER MFG EXAMPLOR")).toEqual(["Metoprolol ER", false]);
+    expect(nameOf("OMEPRAZOLE", "20 MG DR ORAL CAPSULE")).toEqual(["Omeprazole DR", false]);
+    for (const rows of [
+      ["OMEPRAZOLE", "20 MG CAPSULE DR EXAMPLOR"],
+      ["OMEPRAZOLE 20 MG", "CAPSULE Dr"],
+      ["OMEPRAZOLE 20 MG CAPSULE Dr EXAMPLOR"],
+      ["OMEPRAZOLE 20 MG CAPSULE DR EXAMPLOR"],
+      ["METOPROLOL", "25 MG TABLET EXAMPLOR ER"],
+      ["OMEPRAZOLE", "20 MG CAPSULE DR EXAMPLOR LABORATORIES"],
+      ["OMEPRAZOLE", "20 MG DR EXAMPLOR LABORATORIES"],
+      ["METOPROLOL 25 MG", "ER TABLET EXAMPLOR LABORATORIES"],
+      ["METOPROLOL 25 MG", "24 HR ORAL TABLET ER EXAMPLOR"],
+      // A doctor's initial with no point, a word of directions too.
+      ["LISINOPRIL 10 MG TABLET DR A PLACEHOLDER"],
+      // A town's state, or a person's name, bears no release out.
+      ["LOSARTAN 50 MG TABLETA", "LA", "BOCA", "ANYTOWN LA 70112"],
+      ["LISINOPRIL 10 MG TABLET", "ER", "JANE PARK ER"],
+    ])
+      expect(nameOf(...rows)[1], rows.join(" / ")).toBe(true);
+    expect(nameOf("LISINOPRIL 10 MG TABLET DR A PLACEHOLDER")[0]).toBe("Lisinopril");
+    // The careful way ticks no name it lost a release of.
+    expect(read("OMEPRAZOLE", "20 MG CAPSULE DR EXAMPLOR").values.name).toBeUndefined();
+    // A doctor's own row, clear of the medicine's, says nothing of its name.
+    expect(nameOf("LISINOPRIL 10 MG TABLET", "DR PLACEHOLDER")).toEqual(["Lisinopril", false]);
   });
 
   it("asks which date where a refill count's row and another row each give a past date no word names", () => {
@@ -1762,7 +1931,7 @@ it("directions open on every verb a label gives: to mix, sprinkle, swallow or ru
 describe("medicationTarget's rules, filling first: a value read off the edge of view", () => {
   const drug = "LISINOPRIL 10 MG TABLET";
   const off = (...lines: ScanLine[]) =>
-    target({}, true).read({
+    target(true).read({
       lines: [{ text: drug }, { text: "TAKE 1 TABLET DAILY" }, ...lines],
       barcodes: [],
     }).edge ?? [];
@@ -1775,7 +1944,7 @@ describe("medicationTarget's rules, filling first: a value read off the edge of 
     // However the row spells the unit: the number at the cut end may be the end of a longer one.
     for (const unit of ["mcg", "µg"])
       expect(
-        target({}, true).read({
+        target(true).read({
           lines: [
             { text: "LEVOTHYROXINE" },
             { text: `5 ${unit} TABLET`, edge: "left" },
@@ -1789,6 +1958,11 @@ describe("medicationTarget's rules, filling first: a value read off the edge of 
     expect(off({ text: "RX 7741203", edge: "left" })).toEqual([]);
   });
 
+  it("marks no strength whose whole unit ends the cut row, in any spelling", () => {
+    for (const unit of ["MCG", "µg", "UG", "GM", "IU"])
+      expect(off({ text: `LEVOTHYROXINE 50 ${unit}`, edge: "right" }), unit).toEqual([]);
+  });
+
   it("marks none in the middle of a cut row, and none that another row says whole", () => {
     expect(off({ text: "RX 7741203 QTY: 30", edge: "right" })).toEqual(["quantity"]);
     expect(off({ text: "RX 7741203", edge: "right" }, { text: "RX 7741203 QTY: 30" })).toEqual([]);
@@ -1796,7 +1970,7 @@ describe("medicationTarget's rules, filling first: a value read off the edge of 
 
   it("marks no value whose word at the cut end is one a label's rows end or start with whole", () => {
     // A listed name, a unit and "pharmacy" are no pieces of longer words: an edge cuts a word into none of them.
-    const cut = target({}, true).read({
+    const cut = target(true).read({
       lines: [
         { text: drug, edge: "left" },
         { text: "TAKE 1 TABLET DAILY" },
@@ -1813,7 +1987,54 @@ describe("medicationTarget's rules, filling first: a value read off the edge of 
     });
   });
 
-  it("empties nothing, and is in doubt as a cut row is, on the reading and its draft", () => {
+  it("marks a name wrapped over two rows where the second was cut at its end, or the first at its start", () => {
+    const over = { text: "Prescriber: DR. R." };
+    const under = { text: "PLACEHOL", edge: "right" as const };
+    expect(off(over, under)).toEqual(["prescriberName"]);
+    expect(off({ ...over, edge: "right" }, { text: "PLACEHOLDER" })).toEqual([]);
+    // Said on one row away from a cut end, it was read whole.
+    expect(off(over, under, { text: "DR. R. PLACEHOL, MD" })).toEqual([]);
+    expect(off({ text: "APLE EXAMPLE", edge: "left" }, { text: "PHARMACY" })).toEqual(["pharmacyName"]);
+    expect(off({ text: "MAPLE EXAMPLE" }, { text: "PHARMACY", edge: "right" })).toEqual([]);
+  });
+
+  it("marks a count cut at its end though another field's row says the same number whole", () => {
+    expect(off({ text: "REFILLS: 2" }, { text: "QTY: 2", edge: "right" })).toEqual(["quantity"]);
+    expect(off({ text: "QTY: 2" }, { text: "REFILLS: 2", edge: "right" })).toEqual(["refillsLeft"]);
+    // Both on one row: only the one at the cut end may go on past it.
+    expect(off({ text: "REFILLS: 2 QTY: 2", edge: "right" })).toEqual(["quantity"]);
+    expect(off({ text: "QTY: 2 REFILLS: 2", edge: "right" })).toEqual(["refillsLeft"]);
+    expect(off({ text: "2 REFILLS QTY: 2", edge: "left" })).toEqual(["refillsLeft"]);
+    // Its count on the row under its label: the label's row says the other field's.
+    expect(off({ text: "REFILLS: 2 QTY:" }, { text: "2", edge: "right" })).toEqual(["quantity"]);
+    expect(off({ text: "QTY: 2 REFILLS:" }, { text: "2", edge: "right" })).toEqual(["refillsLeft"]);
+    expect(off({ text: "QTY: 2 REFILLS:" }, { text: "2" })).toEqual([]);
+    // The field's own row, seen whole beside its cut, settles it.
+    expect(off({ text: "QTY: 30" }, { text: "QTY: 30", edge: "right" })).toEqual([]);
+  });
+
+  it("marks a count of refills cut after its zero", () => {
+    expect(off({ text: "REFILLS: 02", edge: "right" })).toEqual(["refillsLeft"]);
+    expect(off({ text: "REFILLS: 02" })).toEqual([]);
+    // Another number on the row is not its count.
+    expect(off({ text: "RX 02 REFILLS: 2", edge: "right" })).toEqual(["refillsLeft"]);
+  });
+
+  it("marks a strength whose number a cut row ends with, its unit on the row under it, unless a row says it whole", () => {
+    const strength = (...lines: ScanLine[]) => {
+      const reading = target(true).read({
+        lines: [...lines, { text: "TAKE 1 TABLET DAILY" }],
+        barcodes: [],
+      });
+      return [reading.values.strength, reading.edge ?? []];
+    };
+    const [cut, under]: ScanLine[] = [{ text: "LISINOPRIL 1", edge: "right" }, { text: "MG TABLET" }];
+    expect(strength(cut!, under!)).toEqual(["1 mg", ["strength"]]);
+    expect(strength({ text: "LISINOPRIL 1" }, under!)).toEqual(["1 mg", []]);
+    expect(strength(cut!, under!, { text: "LISINOPRIL 1 MG" })).toEqual(["1 mg", []]);
+  });
+
+  it("empties nothing, and is in doubt as a cut row is", () => {
     const text = {
       lines: [
         { text: drug },
@@ -1822,14 +2043,13 @@ describe("medicationTarget's rules, filling first: a value read off the edge of 
       ],
       barcodes: [],
     };
-    const reading = target({}, true).read(text);
+    const reading = target(true).read(text);
     expect(reading.values.rxNumber).toBe("7741203");
     expect(reading).toMatchObject({ doubt: ["rxNumber"], cut: ["rxNumber"], edge: ["rxNumber"] });
-    expect(target({}, true).toDraft(reading, text).doubt).toEqual(["rxNumber"]);
   });
 
   it("marks a name no list has that starts a row cut at its left, and never twice one in doubt already", () => {
-    const read = (...lines: ScanLine[]) => target({}, true).read({ lines, barcodes: [] });
+    const read = (...lines: ScanLine[]) => target(true).read({ lines, barcodes: [] });
     const unlisted = read({ text: "XAMPLOL 10 MG TABLET", edge: "left" }, { text: "TAKE 1 TABLET DAILY" });
     expect(unlisted.values.nameRead).toBe("XAMPLOL");
     expect(unlisted).toMatchObject({ doubt: ["nameRead"], cut: ["nameRead"], edge: ["nameRead"] });
@@ -1841,7 +2061,7 @@ describe("medicationTarget's rules, filling first: a value read off the edge of 
 });
 
 describe("medicationTarget's rules, filling first: what reads whole is not asked about", () => {
-  const filled = (...texts: string[]) => target({}, true).read({ lines: linesOf(...texts), barcodes: [] });
+  const filled = (...texts: string[]) => target(true).read({ lines: linesOf(...texts), barcodes: [] });
   const doubted = (...texts: string[]) => filled(...texts).doubt ?? [];
 
   it.each([
@@ -2005,6 +2225,20 @@ describe("medicationTarget's rules, filling first: what reads whole is not asked
       expect(filled(...rows).values.nameRead, rows.join(" / ")).toBeUndefined();
   });
 
+  it("reads a strength printed right against the word before it, whole, and no part of a name for one", () => {
+    const strength = (row: string) => filled(row, "TAKE 1 TABLET BY MOUTH DAILY").values.strength;
+    expect(strength("LISINOPRIL-HCTZ20-12.5 MG TABLET")).toBe("20-12.5 mg");
+    expect(strength("LISINOPRIL10MG TABLET")).toBe("10 mg");
+    expect(strength("LISINOPRIL TAB10 MG")).toBe("10 mg");
+    expect(strength("VITAMIN B12 TABLET")).toBeUndefined();
+    expect(strength("VITAMIN B12 1000 MCG TABLET")).toBe("1000 mcg");
+  });
+
+  it("reads the strength under a wrapped name, where DR stands right before it", () => {
+    for (const row of ["MAGNESIUM DR 20 MG CAPSULE", "SOD DR 20 MG", "DR 20 MG CAPSULE"])
+      expect(filled("OMEPRAZOLE", row, "TAKE 1 CAPSULE BY MOUTH DAILY").values.strength, row).toBe("20 mg");
+  });
+
   it("reads the small misses of usual labels (B-3794)", () => {
     const rest = ["TAKE 1 TABLET BY MOUTH DAILY", "QTY: 30", "RX# 1234567"];
     // A patch's strength by the day; a salt's short word before the release's letters, which are no doctor's.
@@ -2047,7 +2281,7 @@ describe("medicationTarget's rules, filling first: what reads whole is not asked
 });
 
 describe("medicationTarget's rules, filling first: what a small shop prints", () => {
-  const filled = (...texts: string[]) => target({}, true).read({ lines: linesOf(...texts), barcodes: [] });
+  const filled = (...texts: string[]) => target(true).read({ lines: linesOf(...texts), barcodes: [] });
   const drug = "LISINOPRIL 10 MG TABLET";
   const take = "TAKE 1 TABLET BY MOUTH ONCE DAILY";
 
@@ -2188,6 +2422,7 @@ describe("the form a label's words say, each beside its neighbours", () => {
     ["NASAL SPRAY", "spray", "other"],
     ["NASAL SPRAY SUSPENSION", "spray", null],
     ["NASAL SOLN SPRAY", "spray", "other"],
+    ["CAPLETS", "tablet", null],
     ["SPRAY", "spray", "other"],
     ["TOPICAL SPRAY", "spray", "other"],
     ["POWDER", "powder", "other"],
@@ -2222,10 +2457,11 @@ describe("the form a label's words say, each beside its neighbours", () => {
   });
 
   it("reads the form with the medicine's row, its name and strength as before", () => {
-    const filled = (...texts: string[]) => target({}, true).read({ lines: linesOf(...texts), barcodes: [] });
+    const filled = (...texts: string[]) => target(true).read({ lines: linesOf(...texts), barcodes: [] });
     for (const [row, form] of [
       ["LISINOPRIL 10 MG SOFT GELS", "capsule"],
       ["LISINOPRIL 10 MG LIQUID GELS", "capsule"],
+      ["LISINOPRIL CAPLETS 10 MG", "tablet"],
       ["LISINOPRIL 100-10 MG/5 ML SOLN", "liquid"],
       ["LISINOPRIL 250 MG/5 ML SUSP", "liquid"],
     ] as const) {
@@ -2247,7 +2483,7 @@ describe("the words a label is read by are the setting's", () => {
     languages: readonly ScanLanguage[] | undefined,
     lines: readonly ScanLine[],
     fillFirst = false,
-  ) => target({}, fillFirst, languages).read({ lines: [...lines], barcodes: [] });
+  ) => target(fillFirst, languages).read({ lines: [...lines], barcodes: [] });
   const SPANISH = SCAN_LABELS.filter(({ lines }) =>
     lines.some(({ text }) => /\b(?:tome|tomar|cantidad|receta|fecha|resurtidos?|aplique|cada)\b/i.test(text)),
   );

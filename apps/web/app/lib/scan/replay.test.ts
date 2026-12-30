@@ -7,14 +7,23 @@ import { SCAN_LABELS } from "@caretook/data/scan-labels";
 import { describe, expect, it } from "vitest";
 import { liveReading, READ_EVERY_MS } from "./liveReading";
 import { recorder } from "./recording";
-import { countFields, gatePassed, replay, replayBand, replayReport, savedRun, withMarks } from "./replay";
+import {
+  countFields,
+  frontFirst,
+  gatePassed,
+  replay,
+  replayBand,
+  replayReport,
+  replayTurn,
+  savedRun,
+  withMarks,
+} from "./replay";
 import { scoreField } from "./scoreScan";
 
 const NAMES = drugNames(["Lisinopril"]);
 const target = medicationTarget({
   matchName: (text) => matchDrug(text, NAMES),
   nearestNames: (text) => nearestDrugs(text, NAMES),
-  lookUpBarcode: () => null,
   passes: [],
   now: () => new Date("2026-12-23T18:00:00Z"),
 });
@@ -129,6 +138,14 @@ describe("a replay", () => {
     // A value came no later than the one the field ended with.
     for (const key of FIELDS)
       if (reading.values[key]) expect(fields[key]!.firstAt, key).toBeLessThanOrEqual(fields[key]!.filledAt!);
+  });
+
+  it("reads each time with what there was to read with then", () => {
+    const nothing = { ...target, read: () => ({ values: {}, unsure: [] }) };
+    const { fields } = replay(scanned().recording, (at) => (at < 1000 ? nothing : target));
+    const first = Object.values(fields).flatMap(({ firstAt }) => firstAt ?? []);
+    expect(first.length).toBeGreaterThan(0);
+    expect(Math.min(...first)).toBeGreaterThanOrEqual(1000);
   });
 
   it("counts a later judgement: a value marked wrong, an empty field marked missing", () => {
@@ -281,6 +298,48 @@ describe("a replay past the word to stop", () => {
   });
 });
 
+describe("a bottle scanned from its front", () => {
+  /** The scan the kept recordings hold: the number's side first, then the directions'. */
+  const recorded = () => {
+    const keeper = recorder({ day: "2026-12-23", fields: FIELDS });
+    const live = liveReading<string>(target.knowsWord);
+    const side = (...said: string[]): ScanText => ({
+      lines: said.map((text, i) => ({
+        id: `${said[0]}${i}`,
+        text,
+        box: { x: 10, y: 30 * i, width: 10 * text.length, height: 20 },
+      })),
+      barcodes: [],
+    });
+    let clock = 5000;
+    for (const view of [
+      side("RX# 7741203", "REFILLS: 3", "QTY: 30", "MAPLE EXAMPLE PHARMACY"),
+      side("LISINOPRIL 10 MG TABLET", "TAKE 1 TABLET BY MOUTH DAILY"),
+    ]) {
+      live.see(view, keeper.see(view, clock));
+      for (let i = 0; i < 10; i++) live.read(target, keeper.readAt((clock += READ_EVERY_MS))!);
+    }
+    return keeper.finish(live.final(), []);
+  };
+
+  it("doesn't stop before the refills and the number, and stops once they are read", () => {
+    const front = frontFirst(recorded(), target)!;
+    // It starts on the front itself, nothing of the number's side before it.
+    const [first, second] = front.frames;
+    expect(first).toMatchObject({ at: 0, text: { lines: [{ text: "LISINOPRIL 10 MG TABLET" }, {}] } });
+    const { band, unread, neverShown, handed } = replayBand(front, target);
+    expect(band).not.toBeNull();
+    expect(band!.at).toBeGreaterThan(second!.at);
+    expect({ unread, neverShown }).toEqual({ unread: [], neverShown: [] });
+    expect(handed).toMatchObject({ rxNumber: "right", refillsLeft: "right" });
+  });
+
+  it("is none of a scan that saw its directions from the start", () => {
+    const { recording } = scanned();
+    expect(frontFirst({ ...recording, frames: recording.frames.slice(0, 1) }, target)).toBeNull();
+  });
+});
+
 describe("a value read off the edge of view", () => {
   /** A scan whose prescription number ends the one row that reaches the edge of view, each time it was seen. */
   const cutScan = (): ScanRecording => {
@@ -314,5 +373,40 @@ describe("a value read off the edge of view", () => {
       wrongMarked: 1,
       wrongUnmarked: 0,
     });
+  });
+});
+
+describe("a recording's one turn", () => {
+  const turning = medicationTarget({
+    matchName: (text) => matchDrug(text, NAMES),
+    nearestNames: (text) => nearestDrugs(text, NAMES),
+    passes: [],
+    now: () => new Date("2026-12-23T18:00:00Z"),
+    turn: { contacts: [] },
+  });
+  /** Each view held for so many reads. */
+  const recorded = (...views: [ScanText, number][]) => {
+    const keeper = recorder({ day: "2026-12-23", fields: FIELDS });
+    let clock = 5000;
+    for (const [view, reads] of views) {
+      keeper.see(view, clock);
+      for (let i = 0; i < reads; i++) keeper.readAt((clock += READ_EVERY_MS));
+    }
+    return keeper.finish({ values: {}, unsure: [] }, []);
+  };
+
+  it("says when and why the turn decided", () => {
+    const all = LABEL.lines.length;
+    // Two looks at the front, and the back with no prescriber on it: never found, so it runs to its limit.
+    const told = replayTurn(recorded([rows(0, 7), 1], [rows(0, 8), 1], [rows(7, all), 40]), turning, LABEL);
+    expect(told.decided?.why).toBe("limit");
+    expect(told.decided!.at).toBeLessThan(told.endedAt);
+    expect(told.fields.name).toEqual({ verdict: "right", unsure: false });
+    expect(told.fields.pharmacyName).toEqual({ verdict: "right", unsure: true });
+    expect(told.fields.directions).toBeUndefined();
+  });
+
+  it("says a recording ran out before it decided", () => {
+    expect(replayTurn(recorded([rows(0, 7), 3]), turning, LABEL).decided).toBeNull();
   });
 });

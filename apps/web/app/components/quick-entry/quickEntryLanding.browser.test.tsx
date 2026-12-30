@@ -1,6 +1,7 @@
+import { clockBackOnNext } from "../../../test/clockBack";
 import type { DeviceRoute } from "../../../test/device";
 
-import { afterEach, describe, expect, test, vi } from "vitest";
+import { afterEach, describe, expect, test } from "vitest";
 import { cdp, page, userEvent } from "vitest/browser";
 import { clearUndo } from "~/lib/medications/passUndo";
 import { landingWaits, releaseLanding } from "~/lib/assistant/quickEntryLanding";
@@ -274,8 +275,7 @@ describe("a save that opens no page", () => {
 
   test("a refused save leaves focus in the box, its text kept, and no hidden field", async () => {
     const device = await typed(TIMELINE, NOTE.line, ["note"]);
-    // The clock goes back: the card's time is now ahead, which the write refuses.
-    vi.setSystemTime(Date.now() - 2 * 3_600_000);
+    clockBackOnNext("submit");
     const recording = record("submit");
     await press("the button");
     await waitUntil(() => CARDS()[0]?.querySelector("[data-quick-blocking]"), "why it was refused");
@@ -293,7 +293,7 @@ describe("a save that opens no page", () => {
 
   test("a refused Edit leaves focus in the box and no hidden field", async () => {
     const device = await typed(SHEET, NOTE.line, ["note"]);
-    vi.setSystemTime(Date.now() - 2 * 3_600_000);
+    clockBackOnNext("click");
     await userEvent.click(await found(EDIT));
     await waitUntil(() => CARDS()[0]?.querySelector("[data-quick-blocking]"), "why it was refused");
     await device.settle();

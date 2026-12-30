@@ -134,7 +134,7 @@ export default {
       rename: { label: "Cambiar el nombre de {{name}}", field: "Nombre del archivo", save: "Guardar" },
       sheet: {
         title: "Agregar un documento",
-        file: "Foto o PDF",
+        file: "Elegir archivo",
         fileHelp:
           "Toma una foto o elige una (o un PDF), de hasta {{maxFileSize}}. Las fotos se reducen y se cifran en este dispositivo.",
         kind: "¿Qué es?",
@@ -165,6 +165,14 @@ export default {
         keep: "Guardar en este dispositivo",
         keepHelp: "Se abre sin conexión.",
         onDevice: "En este dispositivo",
+        readText: "Texto leído de este archivo",
+        pagesRead: "Se leyeron {{read}} de sus {{pages}} páginas.",
+        textCut: "El texto es largo: solo se guarda la primera parte.",
+        readFile: "Leer este archivo",
+        readAgain: "Leer de nuevo",
+        reading: "Leyendo…",
+        readDone: "Se leyó el archivo.",
+        noWords: "No se leyeron palabras en este archivo.",
       },
       removed: {
         title: "Archivos quitados",

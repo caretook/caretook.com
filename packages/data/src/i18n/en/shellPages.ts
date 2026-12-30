@@ -2,18 +2,6 @@ import { defineNamespace } from "../namespace";
 
 // The app frame's words that don't load with the layout.
 export const shellPages = defineNamespace("shellPages", {
-  welcome: {
-    owner:
-      "You can add and change all of this care group's care information, and manage its members and settings.",
-    admin: "You can add and change this care group's care information, and invite and manage its members.",
-    caretaker:
-      "You can log on the timeline and add and change medications, contacts, the planner and the profile.",
-    viewer:
-      "You can see this care group's timeline, medications, contacts and planner, and tick off todos assigned to you.",
-    easy_helper:
-      "You can log notes, events, symptoms, vitals and doses, change what you've logged, and tick off todos assigned to you.",
-    easy_viewer: "You can see what's been logged and what's coming up, and tick off todos assigned to you.",
-  },
   unsaved: {
     because: "{{what}}: {{reason}}",
     unknown: "A change wasn't saved",
@@ -38,6 +26,7 @@ export const shellPages = defineNamespace("shellPages", {
       entryMember: "Your new person on an entry wasn't saved",
       entryNeed: "Your new role needed on an event wasn't saved",
       entryEvent: "Your new link to an event wasn't saved",
+      entryMedication: "Your new link to a medication wasn't saved",
       providerPlace: "Your new link to a place wasn't saved",
       groupRole: "Your new role for the group wasn't saved",
       seriesRole: "Your new role on every visit wasn't saved",
@@ -63,6 +52,7 @@ export const shellPages = defineNamespace("shellPages", {
       entryMember: "Your removal of a person from an entry wasn't saved",
       entryNeed: "Your removal of a role needed on an event wasn't saved",
       entryEvent: "Your removal of a link to an event wasn't saved",
+      entryMedication: "Your removal of a link to a medication wasn't saved",
       providerPlace: "Your removal of a link to a place wasn't saved",
       groupRole: "Your removal of a role of the group wasn't saved",
       seriesRole: "Your removal of a role on every visit wasn't saved",
@@ -88,6 +78,7 @@ export const shellPages = defineNamespace("shellPages", {
       entryMember: "Your change to a person on an entry wasn't saved",
       entryNeed: "Your change to a role needed on an event wasn't saved",
       entryEvent: "Your change to a link to an event wasn't saved",
+      entryMedication: "Your change to a link to a medication wasn't saved",
       providerPlace: "Your change to a link to a place wasn't saved",
       groupRole: "Your change to a role of the group wasn't saved",
       seriesRole: "Your change to a role on every visit wasn't saved",
@@ -114,6 +105,7 @@ export const shellPages = defineNamespace("shellPages", {
         entryMember: "Your new person on an entry “{{label}}” wasn't saved",
         entryNeed: "Your new role needed on an event “{{label}}” wasn't saved",
         entryEvent: "Your new link to an event “{{label}}” wasn't saved",
+        entryMedication: "Your new link to a medication “{{label}}” wasn't saved",
         providerPlace: "Your new link to a place “{{label}}” wasn't saved",
         groupRole: "Your new role for the group “{{label}}” wasn't saved",
         seriesRole: "Your new role on every visit “{{label}}” wasn't saved",
@@ -139,6 +131,7 @@ export const shellPages = defineNamespace("shellPages", {
         entryMember: "Your removal of a person from an entry “{{label}}” wasn't saved",
         entryNeed: "Your removal of a role needed on an event “{{label}}” wasn't saved",
         entryEvent: "Your removal of a link to an event “{{label}}” wasn't saved",
+        entryMedication: "Your removal of a link to a medication “{{label}}” wasn't saved",
         providerPlace: "Your removal of a link to a place “{{label}}” wasn't saved",
         groupRole: "Your removal of a role of the group “{{label}}” wasn't saved",
         seriesRole: "Your removal of a role on every visit “{{label}}” wasn't saved",
@@ -164,6 +157,7 @@ export const shellPages = defineNamespace("shellPages", {
         entryMember: "Your change to a person on an entry “{{label}}” wasn't saved",
         entryNeed: "Your change to a role needed on an event “{{label}}” wasn't saved",
         entryEvent: "Your change to a link to an event “{{label}}” wasn't saved",
+        entryMedication: "Your change to a link to a medication “{{label}}” wasn't saved",
         providerPlace: "Your change to a link to a place “{{label}}” wasn't saved",
         groupRole: "Your change to a role of the group “{{label}}” wasn't saved",
         seriesRole: "Your change to a role on every visit “{{label}}” wasn't saved",

@@ -1,8 +1,8 @@
-import type { Reading, ScanTarget } from "@caretook/data/domain";
+import type { Reading, ScanTarget, ScanText } from "@caretook/data/domain";
 import type { FixtureLabel } from "@caretook/data/scan-labels";
 import type { ScanRecording } from "./recording";
 
-import { cueStep, hasEnough, NOT_CUED, scanTokens } from "@caretook/data/domain";
+import { cueStep, hasEnough, NOT_CUED, scanTokens, scanWords } from "@caretook/data/domain";
 import { liveReading } from "./liveReading";
 import { scoreField } from "./scoreScan";
 
@@ -70,30 +70,55 @@ function verdictOf(
   return value ? "filled" : "empty";
 }
 
+/** Each field's verdict of a reading: of a printed label's own fields (`label`), or of the recording's states. */
+const verdictsOf = (
+  recording: ScanRecording,
+  fields: readonly { key: string; quiet?: true }[],
+  { values }: Reading,
+  label?: Pick<FixtureLabel, "fields">,
+): [string, ReplayVerdict][] =>
+  label
+    ? fields
+        .filter((field) => !field.quiet)
+        .map(({ key }) => [key, scoreField(label.fields[key as keyof FixtureLabel["fields"]], values[key])])
+    : Object.keys(recording.states ?? {}).map((key) => [
+        key,
+        verdictOf(recording.states?.[key], recording.reading?.values[key], values[key]),
+      ]);
+
+/** What a recording is read with: one target, or the one there was at a time (its names may come midway). */
+type TargetAt<T> = T | ((at: number) => T);
+const atTime = <T extends object>(target: TargetAt<T>): ((at: number) => T) =>
+  typeof target === "function" ? target : () => target;
+
 /**
  * Runs a recording through the reading. With `label` (a printed label's, by the recording's code) the fields are
- * scored against it; without, against the recording's own states.
+ * scored against it; without, against the recording's own states. A target with a turn is read over it, on past
+ * its end where the person, or a free record, went on.
  */
 export function replay<Key extends string>(
   recording: ScanRecording,
-  target: Pick<ScanTarget<Key>, "read" | "knowsWord" | "fields">,
+  target: TargetAt<
+    Pick<ScanTarget<Key>, "read" | "knowsWord" | "fields"> & Partial<Pick<ScanTarget<Key>, "turn">>
+  >,
   label?: Pick<FixtureLabel, "fields">,
 ): ReplayResult {
-  const live = liveReading<Key>(target.knowsWord);
-  const moments = [
-    ...recording.frames.map((frame, i) => ({ at: frame.at, frame, order: i })),
-    ...recording.reads.map((at, i) => ({ at, frame: null, order: recording.frames.length + i })),
-    // A frame and a read at one moment: the frame was there to be read.
-  ].sort((a, b) => a.at - b.at || a.order - b.order);
+  const targetAt = atTime(target);
+  const live = liveReading<Key>(targetAt(0).knowsWord);
+  const moments = momentsOf(recording);
   const last: Record<string, { value: string; since: number }> = {};
   const first: Record<string, number> = {};
   const shownFirst: Record<string, string> = {};
-  for (const { at, frame } of moments) {
+  for (const { at, frame, on } of moments) {
     if (frame) {
       live.see(frame.text, at);
       continue;
     }
-    const { values } = live.read(target, at) as Reading;
+    if (on) {
+      live.goOn();
+      continue;
+    }
+    const { values } = live.read(targetAt(at), at, isKnown(recording, at)) as Reading;
     for (const [key, value] of Object.entries(values)) {
       if (!value) continue;
       first[key] ??= at;
@@ -102,14 +127,9 @@ export function replay<Key extends string>(
     }
   }
   const reading = live.final() as Reading;
-  const shown = target.fields.filter((field) => !field.quiet).map((field) => field.key as string);
-  const keys = label ? shown : Object.keys(recording.states ?? {});
   const fields = Object.fromEntries(
-    keys.map((key): [string, FieldResult] => {
+    verdictsOf(recording, targetAt(0).fields, reading, label).map(([key, verdict]): [string, FieldResult] => {
       const value = reading.values[key];
-      const verdict = label
-        ? scoreField(label.fields[key as keyof FixtureLabel["fields"]], value)
-        : verdictOf(recording.states?.[key], recording.reading?.values[key], value);
       const filledAt = value && last[key]?.value === value ? last[key].since : null;
       const firstAt = value ? (first[key] ?? null) : null;
       const unsure = reading.unsure.includes(key) || !!reading.doubt?.includes(key);
@@ -123,13 +143,67 @@ export function replay<Key extends string>(
 export type BandResult = {
   /** The first read at which every needed field stood filled with no doubt. */
   greenAt: number | null;
+  /** The first read at which it said Done is ready with something still unread: it reads on. */
+  readyAt: number | null;
   /** The read at which the scan said to stop, and its word: there it reads no more. */
-  band: { at: number; cue: "enough" | "check" } | null;
+  band: { at: number; cue: "enough" } | null;
   /** Fields that stood clean at `greenAt` and at a later read were in doubt, their value the same. */
   dropped: string[];
   /** Fields whose value at the recording's last read is another than at the band: what stopping there keeps out. */
   changedAfter: string[];
+  /** The refills and the number (`wanted`) still empty at the band, that the recording shows later. */
+  unread: string[];
+  /** Those empty at the band that the recording never shows: it can't tell whether the label has them. */
+  neverShown: string[];
+  /** What is handed over: each field's verdict at the band, or at the recording's end where nothing stopped it. */
+  handed: Record<string, ReplayVerdict>;
+  /** The recording's last read. */
+  endedAt: number;
 };
+
+/** Whether the scan was known for a label at a read: one from before that was kept always was. */
+const isKnown = (recording: Pick<ScanRecording, "knownFrom" | "mode">, at: number) =>
+  !recording.mode || (recording.knownFrom !== undefined && at >= recording.knownFrom);
+
+/** The recording's frames and reads, and where it went on after a stop, in the order they came. */
+const momentsOf = (recording: Pick<ScanRecording, "frames" | "reads" | "goneOn">) =>
+  [
+    ...recording.frames.map((frame, i) => ({ at: frame.at, frame, on: false, order: i })),
+    ...recording.reads.map((at, i) => ({ at, frame: null, on: false, order: recording.frames.length + i })),
+    ...(recording.goneOn ?? []).map((at) => ({ at, frame: null, on: true, order: Number.MAX_SAFE_INTEGER })),
+    // A frame and a read at one moment: the frame was there to be read, and the read is what it went on after.
+  ].sort((a, b) => a.at - b.at || a.order - b.order);
+
+/**
+ * The same bottle scanned from its front: what the camera saw from the frame that brought the directions is played first,
+ * and what it saw before them after. Null where they never came, or were there from the start. Every kept scan
+ * began at the refills and the number, so none shows on its own what a scan begun at the front does.
+ */
+export function frontFirst<Key extends string>(
+  recording: ScanRecording,
+  target: Pick<ScanTarget<Key>, "read" | "knowsWord" | "fields">,
+): ScanRecording | null {
+  const live = liveReading<Key>(target.knowsWord);
+  let from = 0;
+  let shown = 0;
+  for (const { at, frame, on } of momentsOf(recording)) {
+    if (frame) {
+      live.see(frame.text, at);
+      shown = at;
+    } else if (!on && (live.read(target, at).values as Record<string, string>).directions !== undefined) {
+      from = shown;
+      break;
+    }
+  }
+  if (from <= 0) return null;
+  const end = Math.max(...recording.reads, ...recording.frames.map(({ at }) => at)) + 1;
+  const turned = (at: number) => (at >= from ? at - from : at + end - from);
+  return {
+    ...recording,
+    frames: recording.frames.map((frame) => ({ ...frame, at: turned(frame.at) })).sort((a, b) => a.at - b.at),
+    reads: recording.reads.map(turned).sort((a, b) => a - b),
+  };
+}
 
 /**
  * Runs a recording through the reading and the cue's own clock, past its word to stop, as a scan that never
@@ -138,24 +212,26 @@ export type BandResult = {
 export function replayBand<Key extends string>(
   recording: ScanRecording,
   target: Pick<ScanTarget<Key>, "read" | "knowsWord" | "fields">,
+  label?: Pick<FixtureLabel, "fields">,
 ): BandResult {
   const live = liveReading<Key>(target.knowsWord);
-  const moments = [
-    ...recording.frames.map((frame, i) => ({ at: frame.at, frame, order: i })),
-    ...recording.reads.map((at, i) => ({ at, frame: null, order: recording.frames.length + i })),
-  ].sort((a, b) => a.at - b.at || a.order - b.order);
+  const moments = momentsOf(recording);
+  let view: ScanText = { lines: [], barcodes: [] };
   let cued = NOT_CUED;
   let greenAt: number | null = null;
+  let readyAt: number | null = null;
   let green: Reading<Key> | null = null;
   let band: BandResult["band"] = null;
   let atBand: Reading<Key> | null = null;
   let last: Reading<Key> = { values: {}, unsure: [] };
   const dropped = new Set<string>();
-  for (const { at, frame } of moments) {
+  for (const { at, frame, on } of moments) {
     if (frame) {
       live.see(frame.text, at);
+      view = frame.text;
       continue;
     }
+    if (on) continue;
     last = live.read(target, at);
     if (green)
       for (const key of Object.keys(green.values) as Key[])
@@ -166,16 +242,83 @@ export function replayBand<Key extends string>(
         )
           dropped.add(key);
     if (!green && hasEnough(target.fields, last)) [greenAt, green] = [at, last];
-    const step = cueStep(target.fields, last, cued, at);
+    const step = cueStep(target.fields, last, cued, at, scanWords(view));
+    if (step.shows === "ready") readyAt ??= at;
     cued = step.cued;
-    if (!band && (step.shows === "enough" || step.shows === "check")) {
+    if (!band && step.shows === "enough") {
       band = { at, cue: step.shows };
       atBand = last;
     }
   }
   const keys = new Set([...Object.keys(atBand?.values ?? {}), ...Object.keys(atBand ? last.values : {})]);
   const changedAfter = [...keys].filter((key) => atBand!.values[key as Key] !== last.values[key as Key]);
-  return { greenAt, band, dropped: [...dropped], changedAfter };
+  const handed = (atBand ?? last) as Reading;
+  const empty = target.fields
+    .filter(({ key, wanted }) => wanted && atBand && atBand.values[key] === undefined)
+    .map(({ key }) => key as string);
+  const shows = (key: string) => (last as Reading).values[key] !== undefined;
+  return {
+    greenAt,
+    readyAt,
+    band,
+    dropped: [...dropped],
+    changedAfter,
+    unread: empty.filter(shows),
+    neverShown: empty.filter((key) => !shows(key)),
+    handed: Object.fromEntries(
+      verdictsOf(recording, target.fields, handed, label).map(([key, verdict]) => [key, verdict]),
+    ),
+    endedAt: recording.reads.at(-1) ?? 0,
+  };
+}
+
+/** A recording's one turn (`turnStep`): keys, times and verdicts; the reading only for whoever scores it here. */
+export type TurnResult = {
+  /** The read at which the scan decided, and why; null where the recording ran out before. */
+  decided: { at: number; why: "held" | "limit" } | null;
+  /** The reading at the decision, or at the recording's end. */
+  reading: Reading;
+  fields: Record<string, { verdict: ReplayVerdict; unsure: boolean }>;
+  /** The recording's last read. */
+  endedAt: number;
+};
+
+/**
+ * Runs a recording through a target's one turn, as a live scan does, to its decision. Times are from the
+ * recording's first frame, as everywhere here.
+ */
+export function replayTurn<Key extends string>(
+  recording: ScanRecording,
+  target: TargetAt<Pick<ScanTarget<Key>, "read" | "knowsWord" | "fields" | "turn">>,
+  label?: Pick<FixtureLabel, "fields">,
+): TurnResult {
+  const targetAt = atTime(target);
+  const live = liveReading<Key>(targetAt(0).knowsWord);
+  let decided: TurnResult["decided"] = null;
+  for (const { at, frame, on } of momentsOf(recording)) {
+    if (frame) {
+      live.see(frame.text, at);
+      continue;
+    }
+    if (on) continue;
+    live.read(targetAt(at), at, isKnown(recording, at));
+    const turn = live.turn();
+    if (turn?.phase !== "decided") continue;
+    decided = { at, why: turn.why! };
+    break;
+  }
+  const reading = live.final() as Reading;
+  return {
+    decided,
+    reading,
+    fields: Object.fromEntries(
+      verdictsOf(recording, targetAt(0).fields, reading, label).map(([key, verdict]) => [
+        key,
+        { verdict, unsure: !!reading.doubt?.includes(key) },
+      ]),
+    ),
+    endedAt: recording.reads.at(-1) ?? 0,
+  };
 }
 
 /** One recording's result, by its file name. `values`: what was read, only for a report that may show it. */

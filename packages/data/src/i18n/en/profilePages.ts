@@ -134,7 +134,7 @@ export const profilePages = defineNamespace("profilePages", {
     // The add-a-document sheet.
     sheet: {
       title: "Add a document",
-      file: "Photo or PDF",
+      file: "Choose File",
       fileHelp:
         "Take a photo or choose one (or a PDF), up to {{maxFileSize}}. Photos are shrunk and encrypted on this device.",
       kind: "What is it?",
@@ -168,6 +168,14 @@ export const profilePages = defineNamespace("profilePages", {
       keep: "Keep on this device",
       keepHelp: "It opens with no connection.",
       onDevice: "On this device",
+      readText: "Text read from this file",
+      pagesRead: "{{read}} of its {{pages}} pages were read.",
+      textCut: "The text is long: only its first part is kept.",
+      readFile: "Read this file",
+      readAgain: "Read again",
+      reading: "Reading…",
+      readDone: "The file was read.",
+      noWords: "No words were read in this file.",
     },
     // Files removed in the last 30 days, which an owner or admin can bring back.
     removed: {

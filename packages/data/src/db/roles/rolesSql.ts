@@ -64,9 +64,10 @@ export const roleNamesFor = (appEnv: string | undefined): RoleNames =>
  * other columns reach only PowerSync's server-side storage, in the snapshot,
  * never devices.
  *
- * - "note_document" and "timeline_entry": `search_vector` (migration 0016,
- *   hand-written, not in the Drizzle schema) is derived from text these
- *   tables already sync, and devices build their own index.
+ * - "note_document", "timeline_entry" and "recipient_document_text":
+ *   `search_vector` (migrations 0016 and 0135, hand-written, not in the
+ *   Drizzle schema) is derived from text these tables already sync, and
+ *   devices build their own index.
  * - "care_recipient": its retired `place` column has left the Drizzle schema
  *   and the streams but waits in the database for its drop (B-2553), which
  *   takes the table off this list.
@@ -74,6 +75,8 @@ export const roleNamesFor = (appEnv: string | undefined): RoleNames =>
  *   drop (B-2553), which takes this table off too.
  * - "provider": its retired `practice_id` column (a provider's places are
  *   `provider_place` rows) waits for its drop in the same way.
+ * - "medication": its retired `strength` column (now in `ingredients`) waits
+ *   for its drop in the same way.
  *
  * Keep this list short; the parser still refuses `*` in streams. A test
  * fails when a synced table can't be read with `SELECT *`.
@@ -81,9 +84,11 @@ export const roleNamesFor = (appEnv: string | undefined): RoleNames =>
 export const REPLICATION_WHOLE_TABLES: readonly string[] = [
   "note_document",
   "timeline_entry",
+  "recipient_document_text",
   "care_recipient",
   "care_recipient_details",
   "provider",
+  "medication",
 ];
 
 /**

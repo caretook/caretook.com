@@ -68,6 +68,17 @@ describe("entrySearchDocument", () => {
     expect(doc?.title).toBe("Blood pressure\nSleep");
   });
 
+  it("indexes the texts read from its files, as body", () => {
+    const doc = entrySearchDocument({
+      ...base,
+      kind: "paperwork",
+      title: "Visit report",
+      fileTexts: ["Rest", null],
+    });
+    expect(doc?.title).not.toContain("Rest");
+    expect(doc?.body).toContain("Rest");
+  });
+
   it("indexes a dose's medication name and strength, and its note", () => {
     const doc = entrySearchDocument({
       ...base,
@@ -156,7 +167,7 @@ describe("medicationSearchDocument", () => {
         id: "m1",
         groupId: "g1",
         name: "Metformin",
-        strength: "500 mg",
+        ingredients: { lines: [{ strength: "500 mg" }] },
         reason: "Blood sugar",
         directions: "Take with food",
         documentText: "Ask about the extended-release kind.",
@@ -165,9 +176,24 @@ describe("medicationSearchDocument", () => {
       id: "m1",
       type: "medication",
       groupId: "g1",
-      title: "Metformin\n500 mg",
+      title: "Metformin 500 mg",
       body: "Blood sugar\nTake with food\nAsk about the extended-release kind.",
     });
+  });
+
+  it("indexes every named ingredient, past those its title lists", () => {
+    const lines = ["Zinc", "Iron", "Iodine", "Copper", "Calcium", "Folate"].map((name) => ({
+      name,
+      strength: "1 mg",
+    }));
+    const found = medicationSearchDocument({
+      id: "m1",
+      groupId: "g1",
+      name: "Daily Multi",
+      ingredients: { lines },
+    });
+    expect(found?.title).not.toContain("Folate");
+    for (const { name } of lines) expect(found?.body).toContain(name);
   });
 
   it("puts the type's label first in the body; no type adds nothing", () => {

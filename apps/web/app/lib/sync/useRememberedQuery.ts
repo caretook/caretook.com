@@ -49,7 +49,8 @@ export function useRememberedQuery<T>(
   );
 
   if (current.sql === sql) return { value: current.rows, fresh: true };
-  if (initial) return { value: initial, fresh: true };
+  // The loader read the query there was then: once that one was answered and moved on, its rows are the last answer's.
+  if (initial && current.sql === null) return { value: initial, fresh: true };
   const remembered = userId ? recall<T[]>(userId, { groupId, name }) : undefined;
   return { value: remembered ?? current.rows, fresh: false };
 }

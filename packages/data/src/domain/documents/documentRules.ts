@@ -1,6 +1,7 @@
 import type { GroupRoleName } from "../../constants/roles";
 import type { TimelineEntryKind } from "../../db/schema/timeline/timelineEntry";
 
+import { z } from "zod";
 import { isManagerRole, isWriterRole } from "../../constants/roles";
 
 import { DAY_MS } from "../core/time";
@@ -100,6 +101,7 @@ export const ENTRY_FILE_KINDS = [
   "note",
   "event",
   "labResults",
+  "paperwork",
   "symptom",
   "vital",
   "dose",
@@ -119,6 +121,15 @@ export const SHEET_FILE_KINDS = [
 /** Whether an entry of `kind` has its files in sheets over the timeline. */
 export const hasFilesSheet = (kind: string | null | undefined): kind is (typeof SHEET_FILE_KINDS)[number] =>
   SHEET_FILE_KINDS.some((k) => k === kind);
+
+/**
+ * The kinds whose timeline rows say how many files they hold: those with a files sheet, and
+ * paperwork, whose files are what it keeps (its row says so; they open on its page).
+ */
+export const ROW_FILE_KINDS = [
+  ...SHEET_FILE_KINDS,
+  "paperwork",
+] as const satisfies readonly (typeof ENTRY_FILE_KINDS)[number][];
 
 /** Every kind a stored document has: the profile's kinds, an entry's file and a file on a record's notes. */
 export const STORED_DOCUMENT_KINDS = [...DOCUMENT_KINDS, ENTRY_FILE_KIND, NOTE_FILE_KIND] as const;
@@ -251,3 +262,34 @@ export const ASSISTANT_PICTURE_MAX_BYTES = 3 * MB;
  * adder's repeat `begin` gets fresh links for it (minutes).
  */
 export const PENDING_HOLD_MINUTES = 60;
+
+/**
+ * The most characters of a file's read text that are stored. The readers stop at a page count of
+ * their own first; past either, the file is whole and its text says it is only the first part.
+ */
+export const DOCUMENT_TEXT_MAX = 100_000;
+
+/**
+ * The text read from a file, as it is stored beside it: its pages and how many of them were read
+ * (both null for a picture), and whether the text was cut at `DOCUMENT_TEXT_MAX`. The database
+ * stores no NUL, so none is kept.
+ */
+export const fileTextZSchema = z
+  .object({
+    text: z
+      .string()
+      .transform((text) => text.replaceAll("\0", "").trim())
+      .pipe(z.string().min(1).max(DOCUMENT_TEXT_MAX)),
+    pages: z.number().int().positive().nullable(),
+    pagesRead: z.number().int().positive().nullable(),
+    cut: z.boolean(),
+  })
+  .refine(
+    ({ pages, pagesRead }) =>
+      pages === null || pagesRead === null ? pages === pagesRead : pagesRead <= pages,
+    { path: ["pagesRead"] },
+  );
+export type FileText = z.output<typeof fileTextZSchema>;
+
+/** The most files one `documents.previewLinks` call may name. */
+export const PREVIEW_LINKS_MAX = 50;

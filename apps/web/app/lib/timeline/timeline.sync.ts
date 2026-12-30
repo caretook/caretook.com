@@ -30,6 +30,7 @@ import { changedColumns } from "../core/changedColumns";
 import { blankNames, restoreNames, typedNames } from "./entryMemberNames.sync";
 import { addSymptomTypeIn } from "./symptomTypes.sync";
 import { isTimelineKind, TIMELINE_KINDS } from "./timelineFilters";
+import { flaggedUpdate } from "../sync/flaggedUpdate";
 import { noteUpdates, timelineEntries } from "../sync/schema";
 import { fromLocalTimestamp, toLocalTimestamp } from "./timestamps.sync";
 import {
@@ -586,6 +587,32 @@ export const futureRefusal = (kind: string, occurredAt: string, now = new Date()
     : null;
 
 /**
+ * A new entry's row, from its checked content: what `createEntries` inserts (also for a writer that adds one
+ * inside its own transaction, after the same checks). `symptom`: the catalog row a symptom's name resolved to.
+ */
+export const newEntryRow = (
+  content: TimelineEntryContent,
+  ctx: { id: string; groupId: string; recipientId: string; userId: string; now: string },
+  symptom: { id: string; name: string } | null = null,
+) => {
+  const stored = withSymptomName(content, symptom);
+  return {
+    id: ctx.id,
+    groupId: ctx.groupId,
+    recipientId: ctx.recipientId,
+    kind: content.kind,
+    ...contentColumns(stored),
+    ...symptomTypeColumn(ctx.groupId, stored, symptom),
+    cancelledBy: content.cancelledAt ? ctx.userId : null,
+    deletedAt: null,
+    createdAt: ctx.now,
+    updatedAt: ctx.now,
+    createdBy: ctx.userId,
+    updatedBy: ctx.userId,
+  };
+};
+
+/**
  * Add an entry on this device. It syncs when the device is online. `id` is the
  * new row's, for a caller that needs it before the write (files picked with a
  * new symptom); left out, one is made.
@@ -634,27 +661,16 @@ export const createEntries = async (
         content.kind === "symptom" && isSymptomDetails(content.details)
           ? await addSymptomTypeIn(tx, { groupId, name: content.details.name, userId: db.userId, now })
           : null;
-      const stored = withSymptomName(content, symptom);
-      await tx.insert(timelineEntries).values({
-        id,
-        groupId,
-        recipientId,
-        kind: content.kind,
-        ...contentColumns(stored),
-        ...symptomTypeColumn(groupId, stored, symptom),
-        cancelledBy: content.cancelledAt ? db.userId : null,
-        deletedAt: null,
-        createdAt: now,
-        updatedAt: now,
-        createdBy: db.userId,
-        updatedBy: db.userId,
-      });
+      await tx
+        .insert(timelineEntries)
+        .values(newEntryRow(content, { id, groupId, recipientId, userId: db.userId, now }, symptom));
     }
   });
   return { ok: true };
 };
 
-const existingEntry = async (db: SyncDb, id: string) => {
+/** A live entry as this device has it stored now, or null. */
+export const existingEntry = async (db: SyncDb, id: string) => {
   const rows = await readRows<EntryRow>(db, {
     sql: "SELECT * FROM timeline_entry WHERE id = ? AND deleted_at IS NULL",
     params: [id],
@@ -815,7 +831,7 @@ const SCRUBBED_ENTRY = Object.fromEntries(
 ) as Partial<typeof timelineEntries.$inferInsert>;
 
 /** A transaction's writes (`db.drizzle.transaction`'s `tx`). */
-export type DeviceTx = Pick<SyncDb["drizzle"], "update" | "insert">;
+export type DeviceTx = Pick<SyncDb["drizzle"], "update" | "insert" | "run">;
 
 /** An entry about to be deleted: what it keeps, and the details its scrub leaves. */
 export type EntryRemoval = { kept: KeptEntry; details: string | null };
@@ -878,11 +894,12 @@ export const scrubEntry = async (
   userId: string,
   { kept, details }: EntryRemoval,
   now: string,
+  metadata?: string,
 ) => {
-  await tx
-    .update(timelineEntries)
-    .set({ ...SCRUBBED_ENTRY, details, deletedAt: now, updatedAt: now, updatedBy: userId })
-    .where(eq(timelineEntries.id, kept.id));
+  const gone = { ...SCRUBBED_ENTRY, details, deletedAt: now, updatedAt: now, updatedBy: userId };
+  const own = eq(timelineEntries.id, kept.id);
+  if (metadata) await flaggedUpdate(tx, timelineEntries, gone, metadata, own);
+  else await tx.update(timelineEntries).set(gone).where(own);
   await blankNames(tx, [kept.id]);
   if (kept.kind === "event") {
     await tx
@@ -906,15 +923,19 @@ export const scrubEntry = async (
  * is returned (`kept`) for `restoreEntry`. Deleting an event that others
  * were rescheduled to leaves them cancelled, with no link (in the same local
  * transaction). Its todos keep their link rows, which readers skip while the
- * entry is deleted.
+ * entry is deleted. `metadata` flags the upload.
  */
-export const removeEntry = async (db: SyncDb, id: string): Promise<RemoveEntryResult> => {
+export const removeEntry = async (
+  db: SyncDb,
+  id: string,
+  { metadata }: { metadata?: string } = {},
+): Promise<RemoveEntryResult> => {
   const prepared = await prepareRemoval(db, id);
   if (!prepared.ok) return prepared;
   const { removal } = prepared;
   if (!removal) return { ok: true, kept: null };
   const now = nowTimestamp();
-  await db.drizzle.transaction((tx) => scrubEntry(tx, db.userId, removal, now));
+  await db.drizzle.transaction((tx) => scrubEntry(tx, db.userId, removal, now, metadata));
   return { ok: true, kept: removal.kept };
 };
 

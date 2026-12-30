@@ -203,6 +203,18 @@ describe("on the timeline", () => {
       );
   });
 
+  test("a dose of a medicine with many ingredients says its name and what happened, none of what is in it", async () => {
+    const names = ["Zinc", "Biotin", "Thiamine", "Niacin", "Folate", "Iodine", "Selenium"];
+    const multi = fx.medication({
+      name: "Fictional Daily Multi",
+      ingredients: { per: "2 gummies", lines: names.map((name) => ({ name, strength: "10 mg" })) },
+    });
+    await open({ fixtures: [multi, fx.dose({ medicationId: multi.id, amount: "2 gummies" })] });
+    const text = rowWith("Fictional Daily Multi")!.textContent;
+    expect(text).toContain("Given");
+    for (const name of names) expect(text).not.toContain(name);
+  });
+
   test("on a first sync, a dose that arrives before its medication holds the name's place, then takes the name", async () => {
     const device = await renderWithDevice({
       route: ROUTES,
@@ -587,7 +599,7 @@ describe("the Dose sheet's + New medication", () => {
     { id: "ibuprofen", substance: "Ibuprofen", reaction: null, severity: "severe" },
   ])!;
 
-  test("is the last choice; it shows the name, the dose and the type (Prescription); the amount follows the dose until typed; switching to a medication and back leaves the amount empty, with the dose field, not the discarded dose; an empty name is refused on its field, and nothing is written; then Log dose adds the medication (as needed, current) with its Started entry and the dose, in that order, queued; no dose warning asks first", async () => {
+  test("is the last choice; it shows the name, the dose and the type, with none chosen; the amount follows the dose until typed; switching to a medication and back leaves the amount empty, with the dose field, not the discarded dose; an empty name is refused on its field, and nothing is written; then Log dose adds the medication (as needed, current) with its Started entry and the dose, in that order, queued; no dose warning asks first", async () => {
     const device = await open({ query: "?kind=dose" });
     await openDoseSheet();
     const choices = [...SHEET()!.querySelectorAll('input[name="medicationId"]')];
@@ -599,7 +611,7 @@ describe("the Dose sheet's + New medication", () => {
     await userEvent.click(await found(() => radio("medicationId", "+ New medication")));
     await expect.poll(NAME).toBeTruthy();
     await expect.poll(() => NAME()?.value).toBe("");
-    expect(typeChecked()).toBe("Prescription");
+    expect(typeChecked()).toBeNull();
     // The amount starts empty (nothing typed for the new one), then follows its dose.
     await expect.poll(() => AMOUNT().value).toBe("");
     await userEvent.fill(await found(NEW_DOSE), "2 tablets");
@@ -680,7 +692,8 @@ describe("the Dose sheet's + New medication", () => {
     await expect.poll(() => TOAST()?.textContent).toContain("Added Ibuprofen");
     await expect.poll(() => rowWith("Ibuprofen: Started")).toBeTruthy();
     const [medication] = await added(device);
-    expect(medication?.type).toBe("prescription");
+    // A quick add asks for a name alone: no type.
+    expect(medication?.type).toBeNull();
 
     await userEvent.click(page.getByRole("button", { name: "Add details" }));
     await expect

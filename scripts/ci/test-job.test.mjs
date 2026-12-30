@@ -113,6 +113,7 @@ describe("a test step", () => {
     [["--project", "web:components"], "components"],
     [["--project", "tooling:browser"], "browser-tooling"],
     [["--project", "integration"], "integration"],
+    [["--project", "scan:sweep"], "scan-sweep"],
     [["--project", "data:unit", "--project", "project:tooling"], "unit"],
   ])("%j owns the %s files", (args, group) => {
     expect(stepGroup(args)).toBe(group);

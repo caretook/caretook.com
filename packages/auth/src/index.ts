@@ -10,6 +10,7 @@ export * from "./registeredApps";
 export * from "./tickets";
 export * from "./demoAccount";
 export * from "./limits";
+export * from "./staffPasskeyOnly";
 export * from "./staffEmails";
 export * from "./host";
 export * from "./terms";

@@ -1,4 +1,5 @@
 import type { MedicationContent, MedicationSchedule } from "./medication";
+import type { MedicationIngredients } from "./medicationIngredients";
 
 import { describe, expect, it } from "vitest";
 import {
@@ -9,11 +10,12 @@ import {
   medicationChangeId,
   medicationContentZSchema,
   medicationCreateZSchema,
-  medicationFormContentZSchema,
   medicationScheduleZSchema,
   medicationUpdateZSchema,
   medicationUpsertZSchema,
   normalizeSchedule,
+  refillOf,
+  takesRefillBack,
   ownTimes,
   parseMedicationSchedule,
   sameSchedule,
@@ -279,7 +281,7 @@ describe("medicationContentZSchema", () => {
       medicationContentZSchema.parse({ name: " Aspirin ", schedule: { type: "asNeeded" }, reason: " " }),
     ).toEqual({
       name: "Aspirin",
-      strength: null,
+      ingredients: null,
       form: null,
       dose: null,
       directions: null,
@@ -302,23 +304,23 @@ describe("medicationContentZSchema", () => {
     expect(issuePaths(medicationContentZSchema, { name: "Aspirin" })).toEqual(["schedule"]);
   });
 
+  it("keeps a strength text as one ingredient line, and the ingredients where both are given", () => {
+    expect(parsed({ strength: " 10 mg " })).toMatchObject({
+      ingredients: { lines: [{ strength: "10 mg" }] },
+    });
+    expect(parsed()).not.toHaveProperty("strength");
+    const ingredients = { per: "1 tablet", lines: [{ name: "zinc", strength: "11 mg" }] };
+    expect(parsed({ strength: "10 mg", ingredients }).ingredients).toEqual(ingredients);
+    expect(issuePaths(medicationContentZSchema, content({ strength: "1".repeat(61) }))).toEqual(["strength"]);
+    expect(issuePaths(medicationUpdateZSchema, { strength: "1".repeat(61) })).toEqual(["strength"]);
+  });
+
   it("takes a known type or none, and refuses another", () => {
     for (const type of ["prescription", "otc", "supplement", "other"])
       expect(parsed({ type }).type).toBe(type);
     expect(parsed({ type: null }).type).toBeNull();
     expect(parsed().type).toBeNull();
     expect(issuePaths(medicationContentZSchema, content({ type: "vitamin" }))).toEqual(["type"]);
-  });
-
-  it("as the medication form saves it, needs a type", () => {
-    expect(medicationFormContentZSchema.parse(content({ type: "otc" })).type).toBe("otc");
-    for (const type of [undefined, null, "vitamin"]) {
-      const res = medicationFormContentZSchema.safeParse(content({ type }));
-      expect(res.success).toBe(false);
-      expect(res.error?.issues.map((i) => [i.path.join("."), i.message])).toEqual([
-        ["type", "Choose a type"],
-      ]);
-    }
   });
 
   it("checks the form, the dates and the refills", () => {
@@ -336,7 +338,6 @@ describe("medicationContentZSchema", () => {
     const ids = { id: MEDICATION_ID, groupId: MEDICATION_ID };
     const writes = [
       [medicationContentZSchema, {}],
-      [medicationFormContentZSchema, { type: "otc" }],
       [medicationCreateZSchema, { groupId: MEDICATION_ID }],
       [medicationUpsertZSchema, ids],
     ] as const;
@@ -560,6 +561,60 @@ describe("medicationChange", () => {
     });
   });
 
+  it("records an ingredient's change as the whole strength text, before and after", () => {
+    const cold = (acetaminophen: string) =>
+      parsed({
+        name: "Daytime Cold",
+        ingredients: {
+          lines: ["a", "b", "c", "d"]
+            .map((name): { name: string; strength: string } => ({ name, strength: "1 mg" }))
+            .concat({ name: "acetaminophen", strength: acetaminophen }),
+        },
+      });
+    const said = (strength: string) => `A 1 mg, B 1 mg, C 1 mg, D 1 mg, Acetaminophen ${strength}`;
+    expect(medicationChange(cold("325 mg"), cold("500 mg"))).toEqual({
+      change: "changed",
+      fields: ["strength"],
+      before: { strength: said("325 mg") },
+      after: { strength: said("500 mg") },
+    });
+  });
+
+  it("records a change of what the amount is in, which changes how strong it is", () => {
+    const liquid = (per: string) => parsed({ ingredients: { per, lines: [{ strength: "250 mg" }] } });
+    expect(medicationChange(liquid("5 mL"), liquid("1 mL"))).toEqual({
+      change: "changed",
+      fields: ["strength"],
+      before: { strength: "250 mg/5 mL" },
+      after: { strength: "250 mg/1 mL" },
+    });
+  });
+
+  it("records what amounts with no strengths are for, and a line its name says too; never another order", () => {
+    const gummies = (per: string) =>
+      parsed({ name: "Daily Gummy", ingredients: { per, lines: [{ name: "vitamin A" }, { name: "zinc" }] } });
+    expect(medicationChange(gummies("1 gummy"), gummies("2 gummies"))).toEqual({
+      change: "changed",
+      fields: ["strength"],
+      before: { strength: "Vitamin A, Zinc (1 gummy)" },
+      after: { strength: "Vitamin A, Zinc (2 gummies)" },
+    });
+    const named = (...names: string[]) =>
+      parsed({ name: "Vitamin A and zinc", ingredients: { lines: names.map((name) => ({ name })) } });
+    expect(medicationChange(named("vitamin A", "zinc"), named("vitamin A"))).toMatchObject({
+      before: { strength: "Vitamin A, Zinc" },
+      after: { strength: "Vitamin A" },
+    });
+    expect(medicationChange(named("vitamin A", "zinc"), named("Zinc", "Vitamin A"))).toBeNull();
+    // Nor where the strength's text lists them, and so reads in another order.
+    const lines = [
+      { name: "zinc", strength: "11 mg" },
+      { name: "iron", strength: "18 mg" },
+    ];
+    const multi = (ingredients: MedicationIngredients) => parsed({ name: "Daily Multi", ingredients });
+    expect(medicationChange(multi({ lines }), multi({ lines: [...lines].reverse() }))).toBeNull();
+  });
+
   it("records a field that was cleared or first set, and each tracked field", () => {
     expect(medicationChange(parsed(), parsed({ form: null }))).toEqual({
       change: "changed",
@@ -601,10 +656,9 @@ describe("medicationChange", () => {
     ).toBe(true);
   });
 
-  it("is null for edits the timeline doesn't record: refills, reason, providers, dates, the stop note", () => {
+  it("is null for edits the timeline doesn't record: reason, providers, dates, the stop note", () => {
     const before = parsed();
     for (const untracked of [
-      { refillsLeft: 2, quantity: "30 tablets", lastFilledOn: "2026-11-01", rxNumber: "RX 1" },
       { reason: "Blood pressure" },
       { prescriberId: MEDICATION_ID, pharmacyId: MEDICATION_ID },
       { startedOn: "2026-01-01" },
@@ -623,12 +677,107 @@ describe("medicationChange", () => {
     ).toBeNull();
   });
 
+  describe("a refill", () => {
+    const FILL = {
+      lastFilledOn: "2026-11-20",
+      quantity: "30 tablets",
+      refillsLeft: 3,
+      rxNumber: "RX 1234567",
+    };
+    const filled = (overrides: Record<string, unknown> = {}) => parsed({ ...FILL, ...overrides });
+    const NEXT = {
+      lastFilledOn: "2026-12-20",
+      quantity: "30 tablets",
+      refillsLeft: 2,
+      rxNumber: "RX 1234567",
+    };
+
+    it("is a later day or a first day, never the same, an earlier or a cleared one", () => {
+      const later = medicationChange(filled(), filled(NEXT));
+      expect(later).toEqual({ change: "refilled", before: FILL, after: NEXT });
+      expect(
+        medicationChangeDetailsZSchema.safeParse({ medicationId: MEDICATION_ID, ...later }).success,
+      ).toBe(true);
+      expect(refillOf(later ?? {})).toEqual({ before: FILL, after: NEXT, day: "2026-12-20" });
+
+      const first = medicationChange(
+        parsed({ quantity: "30 tablets" }),
+        parsed({ lastFilledOn: "2026-12-20" }),
+      );
+      expect(first?.change).toBe("refilled");
+      expect(refillOf(first ?? {})?.day).toBe("2026-12-20");
+
+      expect(medicationChange(filled(), filled({ quantity: "90 tablets" }))).toBeNull();
+      expect(medicationChange(filled(), filled({ lastFilledOn: "2026-11-01" }))).toBeNull();
+      expect(medicationChange(filled(), filled({ lastFilledOn: null }))).toBeNull();
+    });
+
+    it("with no later day, is another Rx number or fewer refills left, and its day isn't known", () => {
+      const rx = medicationChange(filled(), filled({ rxNumber: "RX 7654321" }));
+      expect(rx?.change).toBe("refilled");
+      expect(refillOf(rx ?? {})?.day).toBeNull();
+      // Spacing and case aside, it is the same number; a first number is no refill.
+      expect(medicationChange(filled(), filled({ rxNumber: "rx1234567" }))).toBeNull();
+      expect(medicationChange(filled({ rxNumber: null }), filled())).toBeNull();
+
+      const fewer = medicationChange(filled(), filled({ refillsLeft: 2 }));
+      expect(fewer).toEqual({ change: "refilled", before: FILL, after: { ...FILL, refillsLeft: 2 } });
+      expect(refillOf(fewer ?? {})?.day).toBeNull();
+      expect(medicationChange(filled(), filled({ refillsLeft: 5 }))).toBeNull();
+      expect(medicationChange(filled({ refillsLeft: null }), filled())).toBeNull();
+    });
+
+    it("rides with an edit or a stop saved with it, which keep their kind; a new medication has none", () => {
+      expect(medicationChange(filled(), filled({ ...NEXT, dose: "2 tablets" }))).toEqual({
+        change: "changed",
+        fields: ["dose"],
+        before: { dose: "1 tablet", ...FILL },
+        after: { dose: "2 tablets", ...NEXT },
+      });
+      const stopped = medicationChange(
+        filled(),
+        filled({ ...NEXT, status: "completed", stoppedOn: "2026-12-21" }),
+      );
+      expect(stopped).toMatchObject({ change: "stopped", before: FILL, after: NEXT });
+      expect(stopped).not.toHaveProperty("fields");
+      expect(refillOf(medicationChange(null, filled()) ?? {})).toBeNull();
+      expect(refillOf(medicationChange(filled(), filled({ dose: "2 tablets" })) ?? {})).toBeNull();
+    });
+
+    it("taken back records no fill, and is known only by an exact return to the fill before", () => {
+      const last = medicationChange(filled(), filled(NEXT));
+      expect(takesRefillBack(last, filled(NEXT), filled())).toBe(true);
+      // Someone changed the quantity since, or the day is only corrected: not a taking back.
+      expect(takesRefillBack(last, filled({ ...NEXT, quantity: "90 tablets" }), filled())).toBe(false);
+      expect(takesRefillBack(last, filled(NEXT), filled({ ...NEXT, lastFilledOn: "2026-12-19" }))).toBe(
+        false,
+      );
+      expect(takesRefillBack(last, filled(NEXT), filled(NEXT))).toBe(false);
+      expect(takesRefillBack(null, filled(NEXT), filled())).toBe(false);
+
+      // A changed Rx number taken back would else read as one more refill.
+      const rx = medicationChange(filled(), filled({ rxNumber: "RX 7654321" }));
+      expect(medicationChange(filled({ rxNumber: "RX 7654321" }), filled())?.change).toBe("refilled");
+      expect(takesRefillBack(rx, filled({ rxNumber: "RX 7654321" }), filled())).toBe(true);
+      expect(medicationChange(filled({ rxNumber: "RX 7654321" }), filled(), true)).toBeNull();
+      expect(
+        medicationChange(filled({ rxNumber: "RX 7654321" }), filled({ dose: "2 tablets" }), true),
+      ).toEqual({
+        change: "changed",
+        fields: ["dose"],
+        before: { dose: "1 tablet" },
+        after: { dose: "2 tablets" },
+      });
+    });
+  });
+
   it("is 'stopped' with how and why, for completed and for discontinued", () => {
     expect(medicationChange(parsed(), parsed({ status: "completed", stoppedOn: "2026-11-10" }))).toEqual({
       change: "stopped",
       stopStatus: "completed",
       stopReason: null,
       stopNote: null,
+      stoppedOn: "2026-11-10",
     });
     expect(
       medicationChange(
@@ -645,6 +794,7 @@ describe("medicationChange", () => {
       stopStatus: "discontinued",
       stopReason: "sideEffects",
       stopNote: "Dizzy",
+      stoppedOn: "2026-11-10",
     });
     // Completed, then recorded as discontinued after all: stopped again.
     expect(

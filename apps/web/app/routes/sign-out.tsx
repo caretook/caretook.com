@@ -10,6 +10,7 @@ import { inTurn } from "~/lib/auth/deviceTurn";
 import { confirmedSessionId, cookieSession, signOutOnServer } from "~/lib/auth/pendingSignOut";
 import { cachedSessionUser, forgetOnly, signedInSince, wipeDevice } from "~/lib/auth/session";
 import { sessionChanged } from "~/lib/auth/sessionEpoch";
+import { tellSignedOut } from "~/lib/auth/signedOutTabs";
 import { readItem } from "~/lib/auth/storedItem";
 import { syncUserId } from "~/lib/sync";
 
@@ -75,6 +76,8 @@ const signOutOf = async (form: FormData, userId: string | null, hadSession: stri
   // The browser's notifications end here, not in the wipe's forget list: that runs
   // when a sign-in lapses too, which keeps a staff browser's on. A phone's
   // (`endNativePush`) are in the list: a lapse pauses them, a sign-out ends them.
+  // A passkey sign-in on its way in another tab ends now, and one begun meanwhile once the server has heard.
+  tellSignedOut(userId);
   await Promise.all([wipeDevice(since), endPushOnDevice()]);
   // Naming nobody, the call (or its marker, later) would end whatever session
   // the cookie holds: by now that of the person who signed in meanwhile.
@@ -83,6 +86,7 @@ const signOutOf = async (form: FormData, userId: string | null, hadSession: stri
   // finished the next time the app reaches it, before any session check
   // (lib/auth/pendingSignOut). Named, so a cookie already someone else's stays.
   await signOutOnServer(sessionId, userId || null);
+  tellSignedOut(userId);
   return next;
 };
 

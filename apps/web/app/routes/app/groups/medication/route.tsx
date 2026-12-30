@@ -6,7 +6,12 @@ import type { MedicationRow } from "~/lib/medications/medications.sync";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { medicationPrint } from "@caretook/data/i18n";
-import { MedicationStatusActions, UndoToastProvider, useMedicationLog } from "~/components/medications";
+import {
+  AlsoIn,
+  MedicationStatusActions,
+  UndoToastProvider,
+  useMedicationLog,
+} from "~/components/medications";
 import { EditorAvatars, LiveNotesEditor } from "~/components/notes";
 import { LinkedTodos } from "~/components/todos";
 import { BackLink, Message, Notice, Page, Section, useLostFocus } from "~/components/ui";
@@ -33,15 +38,17 @@ import { useRecordPhoto } from "../entry/useAddPhoto";
 import { loadMedication } from "./loadMedication";
 import { MedicationDetails, MedicationRefills } from "./MedicationDetails";
 import { MedicationExtraDoses } from "./MedicationExtraDoses";
+import { MedicationIngredients } from "./MedicationIngredients";
 import { MedicationHeader } from "./MedicationHeader";
 import { MedicationHistory } from "./MedicationHistory";
+import { MedicationPapers } from "./MedicationPapers";
 import { MedicationProviders } from "./MedicationProviders";
 import { useMedicationNotes } from "./useMedicationNotes";
-import { medicationTitle } from "@caretook/data/schema";
+import { medicationTitle, shownIngredients } from "@caretook/data/schema";
 
 // Shared by web + native. A medication's page: what it is and how it's
 // taken, its prescriber and pharmacy, refills, its shared live notes ("crush
-// into applesauce"), and its history (doses and changes, newest first). All
+// into applesauce"), the papers that name it, and its history (doses and changes, newest first). All
 // local and live, like the provider page; the notes are the medication's
 // document (its id is the medication's), created on the first real change.
 
@@ -146,6 +153,12 @@ function MedicationPage({ loaderData, params }: Route.ComponentProps) {
         <MedicationHeader
           medication={medication}
           showTags={!deleted}
+          note={
+            !deleted &&
+            !shownIngredients(medication).length && (
+              <AlsoIn className="pt-1" medication={medication} initialRows={loaderData.currentRows} link />
+            )
+          }
           editors={
             !deleted && <EditorAvatars documentId={medicationId} groupId={groupId} viewerId={db.userId} />
           }
@@ -181,6 +194,8 @@ function MedicationPage({ loaderData, params }: Route.ComponentProps) {
         </Section>
       ) : (
         <>
+          <MedicationIngredients medication={medication} currentRows={loaderData.currentRows} />
+
           <MedicationDetails
             groupId={groupId}
             medication={medication}
@@ -224,6 +239,8 @@ function MedicationPage({ loaderData, params }: Route.ComponentProps) {
           </Section>
 
           <LinkedTodos link={{ medicationId }} band />
+
+          <MedicationPapers medicationId={medicationId} />
 
           <MedicationHistory
             groupId={groupId}

@@ -155,6 +155,14 @@ export default {
       settingUp: "Configurando…",
       notNow: "Ahora no",
       cancelled: "No se configuró ninguna llave de acceso. Vuelve a intentarlo o elige Ahora no.",
+      stopsPassword:
+        "Cuando tengas una llave de acceso, tu contraseña sola dejará de iniciar sesión. Lo harán tu llave de acceso o un enlace o código por correo.",
+      onlyPasskey:
+        "Cuando tengas una llave de acceso, solo podrás iniciar sesión con una. Agrega otra en un segundo dispositivo, por si pierdes la primera.",
+      askTitle: "Usa tu llave de acceso · Caretook",
+      askHeading: "Usa tu llave de acceso",
+      ask: "Esta cuenta tiene una llave de acceso. Inicia sesión con ella ahora, con Face ID, Touch ID o el bloqueo de pantalla.",
+      askCancelled: "No se usó ninguna llave de acceso. Vuelve a intentarlo o elige Ahora no.",
     },
     nativePasskey: {
       title: "Iniciar sesión en la app · Caretook",
@@ -191,6 +199,10 @@ export default {
     },
     messages: {
       wrongPassword: "Ese correo y esa contraseña no coinciden con ninguna cuenta.",
+      wrongPasswordHint:
+        "Si tienes llave de acceso, úsala, o un enlace o código por correo: la contraseña sola no basta.",
+      wrongPasswordHintEmailOnly:
+        "Si tienes llave de acceso, usa un enlace o código por correo: la contraseña sola no basta.",
       signInSent:
         "Revisa tu correo. Si {{email}} tiene una cuenta de Caretook, le enviamos un enlace para iniciar sesión y un código de 6 dígitos. Toca el enlace o escribe el código aquí. Los dos sirven durante 5 minutos. Si no llega, revisa tu carpeta de spam.",
       wrongCode: "Ese código no funcionó. Revísalo o envía uno nuevo.",
@@ -204,8 +216,7 @@ export default {
       resetSent:
         "Revisa tu correo. Si {{email}} tiene una cuenta de Caretook, le enviamos un enlace para elegir una contraseña nueva. Sirve una sola vez, durante una hora. Si no llega, revisa tu carpeta de spam.",
       resetExpired: "Este enlace venció o ya se usó. Pide uno nuevo.",
-      passwordChanged:
-        "Tu contraseña cambió y se cerró tu sesión en todos los demás lugares. Inicia sesión con la nueva.",
+      passwordChanged: "Tu contraseña cambió y se cerró tu sesión en todos los demás lugares.",
       passwordsDiffer: "Las dos contraseñas no coinciden.",
       passwordTooShort: "Usa al menos 12 caracteres.",
       passwordBreached: "Esta contraseña apareció en una filtración de datos. Elige otra.",

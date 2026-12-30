@@ -2,17 +2,19 @@ import type { LabResult } from "@caretook/data/schema";
 import type { Filled } from "../sync/deviceRow";
 import type { SyncDb } from "../sync/index";
 import type { DeviceRow, timelineEntries } from "../sync/schema";
+import type { OwnLabTest } from "./labTestPicks";
 import type { LocalQuery } from "./timeline.sync";
 
-import { labResultZSchema, labTestKey } from "@caretook/data/schema";
+import { labHistoryKey } from "@caretook/data/domain";
+import { labResultZSchema } from "@caretook/data/schema";
 import { useMemo } from "react";
 import { parseJson } from "../core/json";
 import { useLiveQuery } from "../sync/index";
 import { fromLocalTimestamp, readRows } from "./timeline.sync";
 
 // Lab results over time, from the device's copy: every result on the group's
-// live lab reports, or one test's, told by its key (`labTestKey`), which SQL
-// can't work out.
+// live lab reports, or one test's under any of its names (`labHistoryKey`),
+// which SQL can't work out.
 
 export type LabHistoryRow = Filled<
   DeviceRow<typeof timelineEntries, "id" | "occurred_at" | "time_zone" | "all_day">,
@@ -53,11 +55,19 @@ export const datedLabResults = (rows: readonly LabHistoryRow[]): DatedLabResult[
     ];
   });
 
-/** One test's results (`datedLabResults`), in the rows' order. */
+/** One test's results (`datedLabResults`) under any of its names, in the rows' order. */
 export const labHistoryOf = (rows: readonly LabHistoryRow[], test: string): DatedLabResult[] => {
-  const key = labTestKey(test);
-  return datedLabResults(rows).filter(({ result }) => labTestKey(result.name) === key);
+  const key = labHistoryKey(test);
+  return datedLabResults(rows).filter(({ result }) => labHistoryKey(result.name) === key);
 };
+
+const NO_ROWS: LabHistoryRow[] = [];
+/** The tests of the group's results, newest first, live: what a lab's name is suggested from (`labTestPicks`). */
+export function useOwnLabTests(groupId: string): OwnLabTest[] {
+  const query = labHistoryQuery(groupId);
+  const rows = useLiveQuery<LabHistoryRow>(query.sql, query.params, NO_ROWS);
+  return useMemo(() => datedLabResults(rows).map(({ result }) => result), [rows]);
+}
 
 /** A loader's first read, so the page renders complete before the live query takes over. */
 export const loadLabHistoryRows = (db: SyncDb, groupId: string) =>

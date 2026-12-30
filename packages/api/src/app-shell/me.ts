@@ -18,6 +18,7 @@ import {
   userPreferencesZSchema,
   userService,
 } from "@caretook/data";
+import { staffPasskeyOnly } from "@caretook/auth";
 import { hasContactDetails, twoFactorRequirement } from "@caretook/data/domain";
 import { z } from "zod";
 import { unwrap } from "../errors";
@@ -114,6 +115,14 @@ export const me = {
     const requiredFrom = (await appSettingService.getSetting("security.twoFactorRequiredFrom")) ?? null;
     return { requirement: twoFactorRequirement(context.authUser, requiredFrom, new Date()), requiredFrom };
   }),
+
+  /**
+   * Whether you sign in with a passkey and nothing else once you have one
+   * (Caretook staff, while the server's switch is on), for the words that say so.
+   */
+  signInRule: authedProcedure.handler(({ context }) => ({
+    passkeyOnly: staffPasskeyOnly(context.authUser.roleNames),
+  })),
 
   /** Your own contact details (profiles/profiles.ts). */
   ...profileMe,

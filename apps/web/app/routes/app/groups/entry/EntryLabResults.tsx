@@ -99,8 +99,7 @@ export function EntryLabResults({
           <ScanButton
             className="mt-2"
             paste={scanWords("labs.paste")}
-            // On the website the button is named as the sheet it opens.
-            pdf={scanWords("labs.sheet")}
+            pdf={scanWords("paste.buttonPdf")}
             onClick={() => setScanning(true)}
           >
             {scanWords("labs.button")}
@@ -115,6 +114,7 @@ export function EntryLabResults({
       {editing && (
         <Suspense fallback={null}>
           <LabResultsSheet
+            groupId={groupId}
             results={results}
             onSave={live.commitResults}
             saveError={live.saveError}

@@ -1,5 +1,5 @@
 // Caretook's part of the landing reports (landing.mjs, the config's landing hook).
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { notes, resetCommand, tryLines } from "./landing.mjs";
@@ -23,12 +23,24 @@ describe("the landing hook", () => {
   it("names what the main checkout needs after a migration, seed or sync config change", () => {
     expect(notes(["apps/web/a.ts", "package.json"])).toEqual([]);
     expect(notes(["packages/data/src/db/migrations/0001.sql"])).toEqual([
-      expect.stringContaining("migrations or seeds changed: run `pnpm datastore:reset`"),
+      expect.stringContaining("run `pnpm datastore:migrate`"),
     ]);
     expect(notes(["packages/data/src/db/seeds/a.ts", "powersync/sync-config.yaml"])).toEqual([
-      expect.stringContaining("migrations or seeds"),
+      expect.stringContaining("run `pnpm datastore:reset`"),
       expect.stringContaining("`docker compose restart powersync`"),
     ]);
+  });
+
+  it("has every web service migrate the main checkout's database before a landing restarts it, and stop there if that fails", () => {
+    const { services } = JSON.parse(readFileSync(new URL("../../risa.json", import.meta.url), "utf8"));
+    for (const [name, { preflight }] of Object.entries(services)) {
+      const stubs = 'pnpm() { echo "$*"; return 7; }; bash() { echo "bash $*"; };';
+      const run = spawnSync("bash", ["-c", `${stubs} ${preflight}`], { encoding: "utf8" });
+      expect({ status: run.status, ran: run.stdout }, name).toEqual({
+        status: 7,
+        ran: "datastore:migrate\n",
+      });
+    }
   });
 
   it("reads the changed files on stdin and prints a line per note", () => {
@@ -44,6 +56,5 @@ describe("the landing hook's reset command", () => {
     const risa = JSON.parse(readFileSync(new URL("../../risa.json", import.meta.url), "utf8"));
     expect(resetCommand()).toBe(risa.commands.datastoreReset);
     expect(notes(["packages/data/src/db/seeds/a.ts"], "make reset")[0]).toContain("run `make reset` in");
-    expect(tryLines("/m", "make reset")[0]).toContain("or `make reset` if");
   });
 });

@@ -10,6 +10,7 @@ import {
   SHEET_DOSE_MARKS_MAX,
   sheetDoseMarkZSchema,
 } from "@caretook/data";
+import { dateTimeFormat } from "@caretook/data/domain";
 import { z } from "zod";
 import { linkTo, timelinePath } from "../links";
 import { defineTool, WRITE_ANNOTATIONS } from "../registry";
@@ -58,7 +59,8 @@ const NOT_LOGGED = {
 /** "Tue Nov 24", for a "YYYY-MM-DD" day. */
 const dayLabel = (day: string) => {
   const at = new Date(`${day}T12:00:00Z`);
-  const part = (o: Intl.DateTimeFormatOptions) => at.toLocaleDateString("en-US", { ...o, timeZone: "UTC" });
+  const part = (o: Intl.DateTimeFormatOptions) =>
+    dateTimeFormat("en-US", { ...o, timeZone: "UTC" }).format(at);
   return `${part({ weekday: "short" })} ${part({ month: "short" })} ${part({ day: "numeric" })}`;
 };
 
@@ -89,7 +91,7 @@ export const logPastDoses = defineTool({
     if (isError(passes)) return passes;
     const members = await loadMembers(ctx);
     if (isError(members)) return members;
-    const medName = new Map(meds.data.map((m) => [m.id, medicationTitle(m)]));
+    const medName = new Map(meds.data.map((m) => [m.id, medicationTitle(m, { full: true })]));
     const passName = new Map(passes.data.map((p) => [p.id, passLabel(p)]));
     const who = new Map(members.map((m) => [m.id, m.name]));
 

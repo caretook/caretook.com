@@ -5,7 +5,13 @@ import { isOwnerRole } from "@caretook/data/permissions";
 import { GROUP_SETUP_STEPS } from "./groupSetupSteps";
 import { inSetupWindow } from "./setupWindow";
 
-export { GROUP_SETUP_STEPS, isGroupSetupStep, type GroupSetupStep } from "./groupSetupSteps";
+export {
+  GROUP_SETUP_STEPS,
+  isGroupSetupStep,
+  nextSetupStep,
+  setupStepAt,
+  type GroupSetupStep,
+} from "./groupSetupSteps";
 
 // The setup rules for a care group: who sets it up, which of
 // the setup pages' steps are done, whether the flow is finished, and whether
@@ -18,12 +24,8 @@ export { GROUP_SETUP_STEPS, isGroupSetupStep, type GroupSetupStep } from "./grou
 export type GroupSetupFacts = Readonly<{
   /** A live provider. */
   hasProvider: boolean;
-  /** A condition is recorded, or "No known conditions" is. */
-  hasConditions: boolean;
   /** A live medication. */
   hasMedication: boolean;
-  /** A live care period. */
-  hasCarePeriod: boolean;
   /**
    * The group's earliest member (by when they joined), whoever they are now.
    * `care_group.created_by` isn't used: `/join` groups record the system
@@ -34,15 +36,16 @@ export type GroupSetupFacts = Readonly<{
 
 const DONE: Record<GroupSetupStep, (facts: GroupSetupFacts) => boolean> = {
   providers: (f) => f.hasProvider,
-  profile: (f) => f.hasConditions,
   medications: (f) => f.hasMedication,
-  period: (f) => f.hasCarePeriod,
 };
+
+/** Whether a step holds anything yet. */
+export const setupStepDone = (step: GroupSetupStep, facts: GroupSetupFacts) => DONE[step](facts);
 
 /**
  * Whether this person sets the group up: its earliest member, while an
  * owner. That is the creator, the `/join` sign-up and the owner a staff
- * member invited; everyone else gets the welcome, never the setup pages.
+ * member invited; everyone else opens on the timeline, never the setup pages.
  */
 export const setsUpGroup = ({
   userId,
@@ -69,9 +72,6 @@ export const firstUnfinishedStep = (facts: GroupSetupFacts): GroupSetupStep | nu
 /** Whether the account has opened this group's setup pages (on any device). */
 export const setupOpened = (groupSetup: GroupSetup | undefined, groupId: string) =>
   groupSetup?.[groupId]?.opened === true;
-
-/** Whether this is the installed app (the native build), which has a first open of its own. */
-export const inInstalledApp = () => import.meta.env.BUILD_TARGET === "native";
 
 /**
  * Whether the setup pages have had their first open here: any open, for the

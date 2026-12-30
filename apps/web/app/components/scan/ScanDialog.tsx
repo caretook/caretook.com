@@ -52,6 +52,8 @@ export function ScanDialog({
             }`
       }
       onCancel={(e) => {
+        // React brings up a dialog's opened over this one too (its help): that closes itself, and no more.
+        if (e.target !== e.currentTarget) return;
         e.preventDefault();
         onCancel();
       }}
@@ -61,3 +63,9 @@ export function ScanDialog({
     </dialog>
   );
 }
+
+/**
+ * The band's one line is the scanner's most noticeable words (B-4044): 18 px, with room for two lines always,
+ * so nothing under it moves when a longer line comes. The same in every scanner (`DisplayCamera`'s too).
+ */
+export const BAND_LINE = "min-h-[4.5rem] text-lg leading-7";

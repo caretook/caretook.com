@@ -8,7 +8,7 @@ import { textOf } from "~/lib/i18n/text";
 import { found, waitUntil } from "../../../../test/found";
 import { renderWithDevice } from "../../../../test/device";
 import { PROBE } from "../../../../test/probe";
-import { at, condition, fx, hoursAgo, TEST_GROUP, TEST_USER } from "../../../../test/fixtures";
+import { at, fx, hoursAgo, TEST_GROUP, TEST_USER } from "../../../../test/fixtures";
 import { HOSPITAL, PERIOD_ROUTES, PERIODS_URL, track } from "../groups/periods/periodWorld";
 
 // The group menu's care period (care-periods.mjs's group menu steps; GroupMenuPeriod.tsx, its own chunk
@@ -92,16 +92,16 @@ describe("the group menu's Finish setting up", () => {
     const device = await open({ route: [...ROUTES, SETUP_ROUTE], fixtures: [fx.provider()] });
     await openMenu();
     await userEvent.click(finishItem());
-    await expect.poll(device.location).toBe(appUrls.setup(TEST_GROUP.id, "profile"));
+    await expect.poll(device.location).toBe(appUrls.setup(TEST_GROUP.id, "medications"));
     await expect.element(page.getByText("Setup page")).toBeVisible();
   });
 
   test("goes once the last step is done", async () => {
-    const device = await open({ fixtures: [fx.provider(), condition(), fx.medication()] });
+    const device = await open({ fixtures: [fx.provider()] });
     await openMenu();
     await expect.element(finishItem()).toBeVisible();
     await closeMenu();
-    await device.sync(fx.period());
+    await device.sync(fx.medication());
     await device.settle();
     await openMenu();
     expect(items()).not.toContain(finishSetup());

@@ -1,4 +1,4 @@
-import type { AppError, AuthUser, ErrorCode, Tx, Upserted } from "@caretook/data";
+import type { AppError, AuthUser, ErrorCode, Tx, UndoAddKind, Upserted } from "@caretook/data";
 import type { EntryRole } from "@caretook/data/domain";
 import type { HideableBuiltInRole, TagColor } from "@caretook/data/schema";
 import type { CrudOp } from "./sync";
@@ -9,6 +9,7 @@ import {
   entryMemberService,
   entryNeedService,
   entryEventService,
+  entryMedicationService,
   entryProviderService,
   entryTodoService,
   groupRoleService,
@@ -21,15 +22,19 @@ import {
   noteDocumentService,
   OWN_DOSE_COPY_METADATA,
   PASS_REWRITE_METADATA,
+  PASS_UNDO_ADD_METADATA,
   recordTagService,
+  undoAddService,
   providerPlaceService,
   providerService,
   recipientAllergyService,
   recipientConditionService,
   seriesRoleService,
+  FILL_UNDO_METADATA,
   STARTED_MOVE_METADATA,
   undoAddOf,
   symptomTypeService,
+  TAG_UNDO_ADD_METADATA,
   tagService,
   timelineEntryService,
   todoService,
@@ -43,16 +48,17 @@ import {
   entryMemberRestoreOf,
   ENTRY_PLACE_FILL_METADATA,
   MEMBER_CONTACT_METADATA,
-  PROVIDER_UNDO_ADD_MANY_METADATA,
   PROVIDER_UNDO_ADD_METADATA,
   ROLLUP_METADATA,
   SERIES_SENT_METADATA,
+  undoAddManyOf,
   TICK_NEXT_METADATA,
   TODO_CLAIM_METADATA,
   TODO_RELEASE_METADATA,
   parseKeptSchedules,
   parseKeptSummaries,
   undoNextOf,
+  recordUndoAddOf,
 } from "@caretook/data/domain";
 
 // The upload registry: which device tables `sync.upload` writes, and how each
@@ -224,6 +230,8 @@ type SoftDeleteSpec = {
    * without one treats that PATCH as an ordinary update.
    */
   restore?(ctx: Ctx, id: string, content: Record<string, unknown>): Promise<unknown>;
+  /** More of an update's options, read from the op's flag (with `changedAt`). */
+  flags?: (op: CrudOp) => Record<string, unknown>;
   /** A PATCH, after the column checks, in place of the generic one. */
   patch?: (ctx: Ctx, op: CrudOp, writes: Writes) => Promise<Outcome>;
   /**
@@ -239,7 +247,8 @@ type SoftDeleteSpec = {
 const softDelete = (spec: SoftDeleteSpec): UploadEntry => {
   const { service } = spec;
   const code = (suffix: "immutable" | "notFound") => `${spec.errors}:${suffix}` as ErrorCode;
-  const opts = (op: CrudOp) => (spec.changedAt ? { changedAt: text(op.data?.updated_at) } : undefined);
+  const opts = (op: CrudOp) =>
+    spec.changedAt ? { changedAt: text(op.data?.updated_at), ...spec.flags?.(op) } : undefined;
   const own = (ctx: Ctx): Ctx => (spec.inline && ctx.tx ? { ...ctx, inline: ctx.tx } : ctx);
   const columns = columnsOf({
     content: Object.keys(spec.content),
@@ -362,6 +371,26 @@ const timelineEntryRow = softDelete({
   },
 });
 
+const isUndoAdd = (op: CrudOp) =>
+  op.op === "PATCH" && !!op.data?.deleted_at && !!recordUndoAddOf(op.metadata);
+/**
+ * A write to a record a save may have made: a delete flagged as that save's Undo leaves one changed or used since,
+ * which the device may not have synced (nothing is written, and sync brings the row back there).
+ */
+const undoAdd = (kind: UndoAddKind, row: UploadEntry, ctx: Ctx, op: CrudOp): Promise<Outcome> => {
+  if (!isUndoAdd(op)) return row.handle(ctx, op);
+  return withTransaction(async (tx): Promise<Outcome> => {
+    const own = recordUndoAddOf(op.metadata)?.own;
+    const used = await undoAddService.isUsedSinceAdded({ ...ctx, tx }, kind, op.id, own);
+    if (isError(used)) return used;
+    return used ? applied : row.handle({ ...ctx, tx }, op);
+  }, ctx);
+};
+const withUndoAdd = (kind: UndoAddKind, row: UploadEntry): UploadEntry => ({
+  columns: row.columns,
+  handle: (ctx, op) => undoAdd(kind, row, ctx, op),
+});
+
 // A flagged place fill comes before the column checks: whatever else the
 // PATCH carries, it only fills an event's place that is still empty.
 const timelineEntry: UploadEntry = {
@@ -369,7 +398,18 @@ const timelineEntry: UploadEntry = {
   handle: async (ctx, op) => {
     if (op.op === "PATCH" && op.metadata === ENTRY_PLACE_FILL_METADATA)
       return outcome(await timelineEntryService.fillPlace(ctx, op.id, text(op.data?.place)));
-    return timelineEntryRow.handle(ctx, op);
+    if (isUndoAdd(op)) {
+      // A condition's "added" line goes with its condition, whose own delete came first, and stays with one kept.
+      const entry = await timelineEntryService.getById(ctx, op.id);
+      if (isError(entry)) return entry;
+      if (entry?.kind === "conditionChange") {
+        const of = (entry.details as { conditionId?: string } | null)?.conditionId;
+        const condition = of ? await recipientConditionService.getById(ctx, of) : null;
+        if (isError(condition)) return condition;
+        return condition ? applied : timelineEntryRow.handle(ctx, op);
+      }
+    }
+    return undoAdd("event", timelineEntryRow, ctx, op);
   },
 };
 
@@ -402,11 +442,13 @@ const provider: UploadEntry = {
       const name = text(op.data?.name) ?? undefined;
       return outcome(await providerService.restoreMemberContact(ctx, op.id, { name }));
     }
-    const withPlaces = op.metadata === PROVIDER_UNDO_ADD_MANY_METADATA;
-    if ((op.metadata !== PROVIDER_UNDO_ADD_METADATA && !withPlaces) || !op.data?.deleted_at)
+    const many = undoAddManyOf(op.metadata);
+    if ((op.metadata !== PROVIDER_UNDO_ADD_METADATA && !many) || !op.data?.deleted_at)
       return providerRow.handle(ctx, op);
     return withTransaction(async (tx): Promise<Outcome> => {
-      const used = await providerService.isUsedSinceAdded({ ...ctx, tx }, op.id, { withPlaces });
+      const used = await providerService.isUsedSinceAdded({ ...ctx, tx }, op.id, {
+        withPlace: many?.link,
+      });
       if (isError(used)) return used;
       return used ? applied : providerRow.handle({ ...ctx, tx }, op);
     }, ctx);
@@ -417,9 +459,13 @@ const provider: UploadEntry = {
 // derived from the medication and the device's `updated_at`, so the copy of
 // that entry the device uploads next lands on the same row.
 const MEDICATION_CONTENT: ColumnMap = {
-  ...each("name strength form dose directions reason status started_on stopped_on stop_reason", text),
+  ...each("name form dose directions reason status started_on stopped_on stop_reason", text),
   ...each("stop_note prescriber_id pharmacy_id last_filled_on quantity rx_number type", text),
   schedule: json,
+  ingredients: json,
+  // Input only: a change queued by a build from before `ingredients` outlives the app's update,
+  // and dropping its strength would lose what someone typed. The service puts it on the ingredients.
+  strength: text,
   refills_left: int,
 };
 
@@ -428,6 +474,8 @@ const medication = softDelete({
   errors: "medicationService",
   fixed: GROUP_RECIPIENT,
   changedAt: true,
+  // An Undo putting a fill back records no refill.
+  flags: (op) => (op.metadata === FILL_UNDO_METADATA ? { fillUndo: true } : {}),
   content: MEDICATION_CONTENT,
   // A pass delete's rewrite (B-1006): the pass's delete already rewrote the
   // schedule here, onto any edit made meanwhile, so the device's copy is dropped.
@@ -470,6 +518,8 @@ const medication = softDelete({
 // one's own delete restores it with the name the device kept, and puts back
 // the schedules its delete rewrote from the op's metadata
 // (`parseKeptSchedules`; malformed is ignored, and the pass still comes back).
+// An Undo of adding one with a medication leaves one used since, which the
+// device may not have synced: nothing is written, and sync brings it back there.
 const PASS_CONTENT: ColumnMap = { ...each("name time", text), timing: json, sort_order: int };
 
 const medicationPass = softDelete({
@@ -480,6 +530,12 @@ const medicationPass = softDelete({
   content: PASS_CONTENT,
   patch: async (ctx, op, { remove, update }) => {
     const data = op.data ?? {};
+    if (data.deleted_at && op.metadata === PASS_UNDO_ADD_METADATA)
+      return withTransaction(async (tx) => {
+        const used = await medicationPassService.isUsedSinceAdded({ ...ctx, tx }, op.id);
+        if (isError(used)) return used;
+        return used ? applied : remove({ ...ctx, tx }, op.id);
+      }, ctx);
     if (data.deleted_at) return remove(ctx, op.id);
     const content = mapped(PASS_CONTENT, data);
     if ("deleted_at" in data)
@@ -501,7 +557,7 @@ const recipientAllergy = softDelete({
   restore: recipientAllergyService.restoreOwn,
 });
 
-const carePeriod = softDelete({
+const carePeriodRow = softDelete({
   service: carePeriodService,
   errors: "carePeriodService",
   inline: true,
@@ -513,6 +569,7 @@ const carePeriod = softDelete({
   },
   restore: carePeriodService.restoreOwn,
 });
+const carePeriod = withUndoAdd("carePeriod", carePeriodRow);
 
 // A status PATCH (resolve, reactivate) is an update. Each write records its
 // `conditionChange` entry (id from the condition and the device's
@@ -525,7 +582,7 @@ const CONDITION_CONTENT: ColumnMap = {
   ...each("since_year since_month end_year end_month", int),
 };
 
-const recipientCondition = softDelete({
+const recipientConditionRow = softDelete({
   service: recipientConditionService,
   errors: "recipientConditionService",
   inline: true,
@@ -545,6 +602,7 @@ const recipientCondition = softDelete({
     return Object.keys(content).length === 0 ? applied : update(ctx, op, content);
   },
 });
+const recipientCondition = withUndoAdd("condition", recipientConditionRow);
 
 // A series PUT comes before its visits' entry PUTs, which carry `series_id`.
 // `topped_up_through` is set on create only: after that, the server tops up.
@@ -674,7 +732,7 @@ const todo: UploadEntry = {
     if (op.op === "PATCH" && op.metadata === TODO_CLAIM_METADATA)
       return outcome(await todoService.claim(ctx, op.id));
     if (op.op === "PATCH" && op.metadata === TODO_RELEASE_METADATA) return releaseTodo(ctx, op.id);
-    return todoRow.handle(ctx, op);
+    return undoAdd("todo", todoRow, ctx, op);
   },
 };
 
@@ -715,6 +773,12 @@ const medicationCondition = linkTable(
 const entryTodo = linkTable("timeline_entry_todo", "entry_id todo_id", entryTodoService);
 // Which events an entry belongs to.
 const entryEvent = linkTable("timeline_entry_event", "entry_id event_id", entryEventService);
+// Which medications a paper names.
+const entryMedication = linkTable(
+  "timeline_entry_medication",
+  "entry_id medication_id",
+  entryMedicationService,
+);
 // The roles an event needs someone in: PUT marks one, DELETE unmarks it.
 const entryNeed = linkTable("timeline_entry_need", "entry_id role", {
   link: entryNeedService.need,
@@ -855,7 +919,8 @@ const symptomType: UploadEntry = {
 // passes it to `create` (none: the server picks one no group tag has), a
 // PATCH of it is `recolor` under rename's rule (null clears it), and a PATCH of both runs
 // them in one transaction. A DELETE is an owner's hard delete (links
-// cascade); a deleted tag's is a replay.
+// cascade); a deleted tag's is a replay. One flagged as an Undo of adding it
+// is its maker's, and leaves a tag used since: sync brings it back there.
 const tagColumns = columnsOf({ fixed: ["group_id"], content: ["name", "color"], serverSet: ["name_key"] });
 const tagKnown = new Set(Object.values(tagColumns).flat());
 
@@ -863,6 +928,7 @@ const tag: UploadEntry = {
   columns: tagColumns,
   handle: async (ctx, op) => {
     if (op.op === "DELETE") {
+      if (op.metadata === TAG_UNDO_ADD_METADATA) return outcome(await tagService.undoAdd(ctx, op.id));
       const res = await tagService.remove(ctx, op.id);
       return isError(res) && res.code === "tagService:notFound" ? applied : outcome(res);
     }
@@ -1101,6 +1167,7 @@ export const UPLOAD_REGISTRY: ReadonlyMap<string, UploadEntry> = new Map([
   ["group_role", groupRole],
   ["appointment_series_role", seriesRole],
   ["timeline_entry_event", entryEvent],
+  ["timeline_entry_medication", entryMedication],
 ]);
 
 /** One op through its table's handler; any other table is read-only. */

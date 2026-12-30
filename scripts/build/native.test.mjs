@@ -1,6 +1,12 @@
-import { describe, expect, it } from "vitest";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { describe, expect, it, vi } from "vitest";
 
-import { buildNumber, DEV_PORT, LABEL_CHECK_ID, labelCheckStep, nativeEnv, parseArgs, releaseSteps, SERVER_ORIGINS, swiftConditions, xcodeMajor } from "./native.mjs";
+import { buildNumber, buildWebPart, capSync, DEV_PORT, LABEL_CHECK_ID, labelCheckStep, nativeEnv, onlyBuild, parseArgs, releaseSteps, SERVER_ORIGINS, xcodeMajor } from "./native.mjs";
 
 const POWERSYNC = "https://fictional.powersync.journeyapps.com";
 
@@ -51,8 +57,6 @@ describe("native build", () => {
     // The label check alone never sets it, and never reaches a release.
     expect(conditions(labelCheckStep("ios", "/web/", { xcode: 26 })[1])).toEqual(["APP_SWIFT_CONDITIONS=LABEL_CHECK"]);
     expect(conditions(labelCheckStep("ios", "/web/")[1])).toEqual(["APP_SWIFT_CONDITIONS=LABEL_CHECK"]);
-    expect(swiftConditions({ xcode: 99 })).toBe("IMAGE_MODEL");
-    expect(swiftConditions({})).toBe("");
   });
 
   it("points a dev build at this Mac as each simulator sees it, with APP_ENV unset", () => {
@@ -144,6 +148,19 @@ describe("native release build", () => {
     expect(steps[1][1]).toContain("ios/ExportOptions.plist");
   });
 
+  it("stops at an unsigned archive when asked, sending nothing to Apple, on iOS alone", () => {
+    const args = parseArgs(["ios", "--release", "--unsigned-archive", "--server", "staging"]);
+    const steps = releaseSteps({ ...args, number: 512, web: "/web/", env: {}, xcode: 27 });
+    expect(steps).toHaveLength(1);
+    expect(steps[0][1]).toEqual(
+      expect.arrayContaining(["archive", "CODE_SIGNING_ALLOWED=NO", "APP_SWIFT_CONDITIONS=IMAGE_MODEL"]),
+    );
+    expect(steps.flat(2)).not.toContain("-exportArchive");
+    expect(steps.flat(2)).not.toContain("-allowProvisioningUpdates");
+    expect(() => parseArgs(["ios", "--unsigned-archive", "--server", "staging"])).toThrow("iOS --release");
+    expect(() => parseArgs(["android", "--release", "--unsigned-archive", "--server", "staging"])).toThrow("iOS --release");
+  });
+
   it("bundles an Android build signed with the upload key, and refuses one without the key or push", () => {
     expect(releaseSteps({ platform: "android", number: 512, web: "/web/", env: KEY, hasGoogleServices: true })).toEqual([
       ["./gradlew", ["bundleRelease", "-PcaretookVersionCode=512"], "/web/android"],
@@ -155,5 +172,52 @@ describe("native release build", () => {
     expect(() =>
       releaseSteps({ platform: "android", number: 1, web: "/web/", env: KEY, hasGoogleServices: false }),
     ).toThrow("google-services.json");
+  });
+});
+
+describe("one native build at a time", () => {
+  it("runs what writes the web part with no launcher between, which would keep the hold to itself", () => {
+    const web = fileURLToPath(new URL("../../apps/web/", import.meta.url));
+    const steps = [];
+    const run = (command, [script, ...args]) => steps.push([command, existsSync(script), ...args]);
+    buildWebPart({ web, env: {}, run });
+    capSync({ web, env: {}, run, platform: "ios" });
+    expect(steps).toEqual([
+      [process.execPath, true, "build"],
+      [process.execPath, true, "sync", "ios"],
+    ]);
+  });
+
+  it("keeps a second out of the checkout until the first and the step it runs have ended, even killed", async () => {
+    const web = `${mkdtempSync(join(tmpdir(), "native-build-"))}/`;
+    const first = spawn("node", [
+      "--input-type=module",
+      "-e",
+      `const { holdingBuild, onlyBuild } = await import(${JSON.stringify(new URL("./native.mjs", import.meta.url).href)});
+       const { spawn } = await import("node:child_process");
+       onlyBuild(${JSON.stringify(web)});
+       const step = spawn("sleep", ["60"], { stdio: holdingBuild("ignore") });
+       step.on("spawn", () => console.log(step.pid));`,
+    ]);
+    let step = 0;
+    try {
+      let said = "";
+      first.stderr.on("data", (text) => (said += text));
+      const ended = once(first, "close").then(() => {
+        throw new Error(`the first build ended: ${said}`);
+      });
+      step = Number((await Promise.race([once(first.stdout, "data"), ended]))[0]);
+      expect(() => onlyBuild(web)).toThrow("another native build is running");
+      first.kill("SIGKILL");
+      await expect(ended).rejects.toThrow("the first build ended");
+      expect(() => onlyBuild(web)).toThrow("another native build is running");
+      process.kill(step, "SIGKILL");
+      step = 0;
+      await vi.waitFor(() => onlyBuild(web));
+    } finally {
+      first.kill("SIGKILL");
+      if (step) process.kill(step, "SIGKILL");
+      rmSync(web, { recursive: true, force: true });
+    }
   });
 });

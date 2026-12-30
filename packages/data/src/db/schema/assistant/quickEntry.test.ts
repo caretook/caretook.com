@@ -632,10 +632,11 @@ describe("doses", () => {
         expect(symptoms("tylenol 2 at 8", medications)).toEqual([]);
       });
 
-      test("gave tylenol 25 keeps the usual dose", () => {
+      test("gave tylenol 25, neither a count nor its strength, asks for the amount (B-4029)", () => {
         const r = top("gave tylenol 25", over(medications));
         expect(r.kind).toBe("dose");
-        expect(action(r)).toMatchObject({ medicationId, amount: "2 tablets" });
+        expect(action(r)).toMatchObject({ medicationId, amount: null });
+        expect(r.asksAmount).toBe(true);
       });
 
       test("tylenol 500 at the strength asks for the amount (B-662)", () => {
@@ -837,11 +838,17 @@ describe("doses", () => {
     ])("%s records %s %s", (line, medicationId, amount) => {
       expect(action(top(line))).toMatchObject({ type: "logDose", medicationId, amount, note: null });
     });
-    test.each([
-      ["gave metformin 1,2 mg", "1,2 mg"],
-      ["gave metformin 1,000", "1,000"],
-    ])("%s isn't an amount: the usual dose, the rest a note", (line, note) => {
-      expect(action(top(line))).toMatchObject({ medicationId: MET, amount: "1 tablet", note });
+    test("a thousands number with no unit isn't an amount: the usual dose, the number a note", () => {
+      expect(action(top("gave metformin 1,000"))).toMatchObject({
+        medicationId: MET,
+        amount: "1 tablet",
+        note: "1,000",
+      });
+    });
+    test("1,2 mg is no amount that can be told, so it is asked for", () => {
+      const reading = top("gave metformin 1,2 mg");
+      expect(reading.asksAmount).toBe(true);
+      expect(action(reading)).toMatchObject({ medicationId: MET, amount: null, note: "1,2 mg" });
     });
     test.each([
       ["gave metformin two 1,000 mg tablets", "gave metformin two 1000 mg tablets"],
@@ -3260,5 +3267,72 @@ describe("a brand name with no verb of its own", () => {
       { id: APAP, name: "Acetaminophen", dose: "2 tablets", directions: "Tylenol, crush" },
     ];
     expect(doses("tylenol", { medications })).toEqual([[APAP, "given", "2 tablets"]]);
+  });
+});
+
+describe("lab results", () => {
+  // Every result is made up.
+  const labs = (line: string, over?: Partial<QuickEntryContext>) =>
+    parse(line, over).map((p) => {
+      const { type, ...a } = action(p.readings[0]!);
+      return type === "addLabResults" ? { ...a, providerIds: undefined } : type;
+    });
+  const RESULTS = [
+    { name: "sodium", value: 131 },
+    { name: "potassium", value: 4.1 },
+  ];
+  const day = (occurredAt: string, results: unknown = RESULTS) => ({ occurredAt, allDay: true, results });
+
+  test.each([
+    "labs: sodium 131, potassium 4.1",
+    "Lab: sodium 131; potassium 4.1",
+    "labs : sodium 131 and potassium 4.1",
+  ])("%s is one entry of today with both", (line) => {
+    expect(labs(line)).toEqual([day(at("2026-11-19T08:00:00Z"))]);
+  });
+
+  test("a day or a time at the end is the entry's, and no lab number is one", () => {
+    const yesterday = at("2026-11-18T08:00:00Z");
+    expect(labs("labs: sodium 131, potassium 4.1 yesterday")).toEqual([day(yesterday)]);
+    expect(labs("labs: sodium 131, potassium 4.1, drawn yesterday")).toEqual([day(yesterday)]);
+    expect(labs("labs: sodium 131, potassium 4.1 yesterday 8am")).toEqual([
+      { ...day(at("2026-11-18T16:00:00Z")), allDay: false },
+    ]);
+    expect(labs("labs: hemoglobin 11, magnesium 2")).toEqual([
+      day(at("2026-11-19T08:00:00Z"), [
+        { name: "hemoglobin", value: 11 },
+        { name: "magnesium", value: 2 },
+      ]),
+    ]);
+  });
+
+  test.each(["bp 120/80; ", "bp 120/80, ", "bp 120/80 and ", "bp 120/80\n", "bp 120/80. "])(
+    "after '%s' it is whole to the line's end, its day too",
+    (before) => {
+      const today = at("2026-11-19T08:00:00Z");
+      expect(labs(`${before}labs: sodium 131, potassium 4.1`)).toEqual(["logVital", day(today)]);
+      expect(labs(`${before}labs: sodium 131; potassium 4.1`)).toEqual(["logVital", day(today)]);
+      expect(labs(`${before}labs: sodium 131\npotassium 4.1 yesterday`)).toEqual([
+        "logVital",
+        day(at("2026-11-18T08:00:00Z")),
+      ]);
+    },
+  );
+
+  test("in a note's own words it is none", () => {
+    expect(labs("n: she said labs: sodium 131, potassium 4.1")).toEqual(["addNote"]);
+  });
+
+  test("one that can't be read whole is one note that says so", () => {
+    const parts = parse("labs: sodium 131, potassium");
+    expect(parts.map((p) => p.readings.map((r) => r.kind))).toEqual([["note"]]);
+    expect(parts[0]!.readings[0]!.warnings.map((w) => w.message)).toEqual([
+      "Couldn't read lab results in this, so it's a note.",
+    ]);
+  });
+
+  test("without its colon it is no lab line, and a glucose alone stays a vital", () => {
+    expect(labs("labs tomorrow")).not.toContain("addLabResults");
+    expect(parse("glucose 110").map((p) => p.readings[0]!.kind)).toEqual(["vital"]);
   });
 });

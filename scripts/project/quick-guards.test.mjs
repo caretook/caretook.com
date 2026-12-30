@@ -7,6 +7,7 @@ import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { QUICK_GUARDS, guardsOutside, quickProjects } from "./test-projects.mjs";
+import { readerTests } from "./unit-pick.mjs";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 
@@ -47,6 +48,11 @@ describe("the quick check's guards", () => {
     expect([...byFile.keys()].sort()).toEqual([...QUICK_GUARDS].sort());
     expect(guardsOutside(QUICK_GUARDS, byFile, quickProjects(body))).toEqual([]);
   }, 30_000);
+
+  // Such a check runs the unit tests near its diff, and every one that reads files.
+  it("are each picked whatever the diff", () => {
+    expect(readerTests(QUICK_GUARDS)).toEqual(QUICK_GUARDS);
+  });
 
   it("fail on a project list without project:unit, or a guard in no project", () => {
     const byFile = new Map([

@@ -1063,7 +1063,7 @@ describe("schedule page", () => {
         {
           kind: "asNeeded",
           heading: "As needed",
-          medications: ["Ondansetron 4 mg · 1 tablet · As needed, up to 3 a day"],
+          medications: ["Ondansetron 4 mg · 1 tablet · As needed, up to 3 in 24 hours"],
         },
       ]);
       expect(sheet()?.textContent).not.toContain("Amoxicillin");

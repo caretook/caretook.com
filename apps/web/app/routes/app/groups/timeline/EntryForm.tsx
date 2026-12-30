@@ -12,7 +12,8 @@ import {
   TIMELINE_LIMITS,
 } from "@caretook/data/schema";
 import { HeldTags } from "~/components/tags";
-import { Field, FormFooter, Message, NotOnThisPhone, revealField, unfinishedDay } from "~/components/ui";
+import { DisplayWhy } from "~/components/display-scan/DisplayWhy";
+import { Field, FormFooter, Message, revealField, unfinishedDay } from "~/components/ui";
 import { DateTimeField } from "~/components/ui/date";
 import { useGroup } from "~/lib/app-shell/group";
 import { onDemo } from "~/lib/marketing/noindex";
@@ -20,7 +21,7 @@ import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
 import { DisplayScan } from "~/components/display-scan/DisplayScan";
 import { ScanButton } from "~/components/scan/ScanButton";
-import { useDisplayKinds, useDisplayMissing } from "~/lib/scan/displayRead";
+import { useDisplayMissing } from "~/lib/scan/displayRead";
 import { getSync } from "~/lib/sync";
 import { addScannedVitals } from "~/lib/timeline/addScannedVitals";
 import { FeelingFields } from "./FeelingFields";
@@ -108,9 +109,8 @@ export function EntryForm({
   const issueFor = (...paths: string[]) => issueForIn(words, issues, ...paths);
   const scanWords = useText(scanText);
   const displayMissing = useDisplayMissing();
-  const displayKinds = useDisplayKinds();
-  // Whatever reading the form was opened for (a tile's, the menu's): the same camera, any device read.
-  const scansDisplay = kind === "vital" && !entry && displayKinds.length > 0;
+  // Whatever reading the form was opened for (a tile's, the menu's), on every phone: the same camera, any device.
+  const scansDisplay = kind === "vital" && !entry;
   // Editing fills the form from the entry; a draft fills a new one the same way.
   const filled = entry ?? draft ?? undefined;
   const { id: groupId } = useGroup();
@@ -158,24 +158,16 @@ export function EntryForm({
       {entry && <input type="hidden" name="id" value={entry.id} />}
       <input type="hidden" name="kind" value={kind} />
 
-      {/* Where the scan of a device's screen would be, on an iPhone that can't run it: why, over the fields to type in. */}
-      {kind === "vital" && !entry && displayMissing && (
-        <NotOnThisPhone feature={scanWords("display.title")} why={displayMissing} />
-      )}
-      {/* Where the phone can: photos of the devices, checked beside their numbers, each saved as its own reading. */}
+      {/* Why this phone reads no device's screen: the photos are taken all the same, their numbers typed. */}
+      {scansDisplay && <DisplayWhy why={displayMissing} />}
+      {/* Photos of the devices, checked beside their numbers, each saved as its own reading. */}
       {scansDisplay && (
         <DisplayScan
-          kinds={displayKinds}
-          save={(readings) => addScannedVitals(getSync(), groupId, readings)}
+          save={(readings, left) => addScannedVitals(getSync(), groupId, readings, left)}
           onSaved={onDone}
         >
           {(open) => (
-            <ScanButton
-              paste={scanWords("display.title")}
-              pdf={scanWords("display.title")}
-              pastes={false}
-              onClick={open}
-            >
+            <ScanButton pastes={false} photos onClick={open}>
               {scanWords("display.title")}
             </ScanButton>
           )}

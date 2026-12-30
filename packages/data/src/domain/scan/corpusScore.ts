@@ -1,5 +1,5 @@
 import type { CorpusPage, CorpusRow } from "./corpus.fixture";
-import type { LabelLists } from "./medicationRules";
+import type { ListLists } from "./medicationListRules";
 import type { ListedField } from "./medicationListRules";
 import type { ScanRow } from "./target";
 
@@ -47,7 +47,8 @@ const points = (right: CorpusRow, { reading: { values }, doubt }: ScanRow<Listed
 });
 
 export function scorePage(page: CorpusPage, read: readonly ScanRow<ListedField>[]): PageScore {
-  const left = [...read];
+  // A line offered as not read is no row the rules read: it finds no medicine and invents none.
+  const left = read.filter(({ doubt }) => doubt !== "missed");
   const misses: string[] = [];
   let right = 0;
   let sure = 0;
@@ -87,7 +88,7 @@ export function scorePage(page: CorpusPage, read: readonly ScanRow<ListedField>[
 }
 
 /** Every page of a set read with these names, and scored. */
-export const scorePages = (pages: readonly CorpusPage[], lists: LabelLists): PageScore[] => {
+export const scorePages = (pages: readonly CorpusPage[], lists: ListLists): PageScore[] => {
   const target = medicationListTarget({ ...lists, passes: [], now: () => new Date("2026-12-23T18:00:00Z") });
   return pages.map((page) => scorePage(page, target.readRows({ lines: level(page.lines), barcodes: [] })));
 };

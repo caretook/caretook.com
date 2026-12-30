@@ -1,19 +1,33 @@
 import type { ScannedField, ScannedMedication, ScanRow } from "@caretook/data/domain";
-import type { MedicationContentInput, MedicationForm, MedicationSchedule } from "@caretook/data/schema";
+import type { MedicationContentInput, MedicationForm } from "@caretook/data/schema";
 import type { PickableProvider } from "../providers/providerPicker";
+import type { ProviderRole } from "./medicationProviders";
+import type { SuggestedProvider } from "./scanFill";
 import type { ReviewRow } from "../scan/reviewRows";
 
-import { MEDICATION_FORMS, MEDICATION_LIMITS } from "@caretook/data/schema";
-import { LONGEST, nameAsRead, suggestProvider } from "./scanFill";
+import { fitsContact, guessMedicationType, PANEL_TYPES } from "@caretook/data/domain";
+import {
+  hasNamedLines,
+  MEDICATION_FORMS,
+  MEDICATION_LIMITS,
+  namedLines,
+  strengthsTogether,
+} from "@caretook/data/schema";
+import { contactMatch } from "./contactMatch";
+import { fitsRole } from "./medicationProviders";
+import { strengthKey } from "./scannedMedications";
+import { isSamePerson, LONGEST, nameAsRead, scannedProvider } from "./scanFill";
 
 // One scanned label on its way through its quick check (`MedicationLabelCheck`): the label's reading as the
 // shared review's one row, what a typed value may be, and what the row is saved as or handed to the form as. Pure.
 
-/** The check's lines, in their order: the four to compare first, then what else was read. */
+/**
+ * The check's values, in their order: those to compare first, then what else was read. Never the directions: a
+ * label wraps round the bottle, so they are often read in part, and are the full form's to check.
+ */
 export const CHECK_FIELDS = [
   "name",
   "strength",
-  "directions",
   "refillsLeft",
   "form",
   "quantity",
@@ -33,6 +47,8 @@ const SCANNED_KEY: Partial<Record<CheckField, ScannedField>> = {
   prescriber: "prescriberName",
   pharmacy: "pharmacyName",
 };
+/** A field of the check by the scan's own key. */
+export const scannedKey = (key: CheckField): ScannedField => SCANNED_KEY[key] ?? (key as ScannedField);
 
 const isDay = (value: string) => /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(value));
 
@@ -47,17 +63,66 @@ export const acceptChecked = (key: CheckField, value: string): string => {
   return value.slice(0, longest(key) ?? Infinity);
 };
 
+/** The contacts a label may link. */
+export const ROLES = ["prescriber", "pharmacy"] as const;
+
+/**
+ * The strength as the check shows it: a box's ingredients' own, together as the saved medicine says them, so it is
+ * known again; none unless each has one, for half of them would be another strength. Nor of a supplement's several,
+ * never sure as one: "30 mcg / 2 mg / 18 mg" is no question to answer, and each stands beside its name. A Drug Facts
+ * box's few are one, asked where one photo alone says them.
+ */
+const strengthOf = ({ name, strength, ingredients, doubt, type, panel }: ScannedMedication) => {
+  const several = !!ingredients && ingredients.lines.length > 1;
+  // By the panel's own rows where it was read: a photo of its lower half has no word that says the type.
+  const kind = panel ? PANEL_TYPES[panel] : type;
+  if (several && (kind === "supplement" || (kind !== "otc" && doubt?.includes("strength")))) return "";
+  const said = ingredients?.lines.every((line) => line.strength)
+    ? strengthsTogether({ name, ingredients })
+    : strength;
+  return said && acceptChecked("strength", said.trim()) === said.trim() ? said.trim() : "";
+};
+
+/**
+ * Whether the check offers a strength to add: not beside ingredients with their own amounts, for one typed there
+ * would take all their lines away.
+ */
+export const offersStrength = (scanned: ScannedMedication) =>
+  strengthOf(scanned) !== "" || !namedLines(scanned.ingredients).some((line) => line.strength);
+
+/**
+ * What is in it as the check leaves it. The name is its own: any of its changes keeps the lines. A strength
+ * the person gave is the whole medicine's and no line's, so it stands alone; one taken away leaves the names.
+ */
+const checkedIngredients = (scanned: ScannedMedication, strength = "") => {
+  const { ingredients } = scanned;
+  if (!ingredients) return undefined;
+  const [only, ...more] = ingredients.lines;
+  // However it is written: "100mg" is no other strength than "100 mg".
+  const asRead = strengthKey(strength) === strengthKey(strengthOf(scanned));
+  // Read off the box where its panel gave no amount: it is the one ingredient's.
+  if (strength && asRead && only && !only.strength && !more.length)
+    return { ...ingredients, lines: [{ ...only, strength }] };
+  if (asRead) return ingredients;
+  if (strength || !hasNamedLines(ingredients)) return undefined;
+  return { ...ingredients, lines: ingredients.lines.map(({ name }) => ({ name })) };
+};
+
 /**
  * The label's reading as the review's one row. A value longer than its field takes is left out, for one cut
  * short would say something else. `unsure`: the reading's own doubts, each with its value. The
  * label's printed lines stay out of `source`: they hold the patient's name and more, and the check never shows
  * them whole. `from`: the row(s) each value here was read from, shown one value at a time as it is fixed.
+ * `picked`: the prescriber and the pharmacy that closely fit one contact (`contactMatch`) are that contact, by its
+ * own name, with nothing to ask.
  */
-export function labelRow(scanned: ScannedMedication): ScanRow<CheckField> {
+export function labelRow(
+  scanned: ScannedMedication,
+  providers: readonly PickableProvider[],
+): ScanRow<CheckField> {
   const read: Checked = {
     name: scanned.name || nameAsRead(scanned),
-    strength: scanned.strength ?? "",
-    directions: scanned.directions ?? "",
+    strength: strengthOf(scanned),
     refillsLeft: scanned.refillsLeft === null ? "" : String(scanned.refillsLeft),
     form: scanned.form ?? "",
     quantity: scanned.quantity ?? "",
@@ -72,15 +137,35 @@ export function labelRow(scanned: ScannedMedication): ScanRow<CheckField> {
     // Cut to fit is another value: left out.
     if (value && value === (read[key] ?? "").trim()) values[key] = value;
   }
-  const doubted = (key: CheckField) => scanned.doubt?.includes(SCANNED_KEY[key] ?? (key as ScannedField));
+  const picked: Partial<Record<CheckField, string>> = {};
+  for (const role of ROLES) {
+    const match = values[role] ? contactMatch(values[role], role, providers) : null;
+    if (!match || !("one" in match)) continue;
+    values[role] = match.one.name;
+    picked[role] = match.one.id;
+  }
+  const doubted = (key: CheckField) =>
+    !!scanned.doubt?.includes(scannedKey(key)) ||
+    // Who prescribed it and which pharmacy filled it, where no one contact is close: the person's to say.
+    key === "prescriber" ||
+    key === "pharmacy" ||
+    // A box known by its ingredients alone has no name yet.
+    (key === "name" && (!!scanned.nameRead || (!scanned.name && hasNamedLines(scanned.ingredients))));
   const from: Checked = {};
   for (const key of CHECK_FIELDS) {
-    const rows = scanned.from?.[SCANNED_KEY[key] ?? (key as ScannedField)];
-    if (values[key] && rows?.length) from[key] = rows.join("\n");
+    const rows = scanned.from?.[scannedKey(key)];
+    if ((values[key] || key === "name") && rows?.length) from[key] = rows.join("\n");
   }
   return {
-    reading: { values, unsure: CHECK_FIELDS.filter((key) => values[key] && doubted(key)) },
+    // A name read as no name of its own has no value, and is asked for all the same.
+    reading: {
+      values,
+      unsure: CHECK_FIELDS.filter(
+        (key) => !(key in picked) && (values[key] || key === "name") && doubted(key),
+      ),
+    },
     source: "",
+    ...(Object.keys(picked).length > 0 && { picked }),
     ...(Object.keys(from).length > 0 && { from }),
   };
 }
@@ -90,62 +175,209 @@ export const namePicks = (scanned: ScannedMedication, values: Checked) =>
   scanned.nameRead && (!values.name || values.name === scanned.nameRead.text) ? scanned.nameRead : null;
 
 /**
- * The scan as the check leaves it, for the full form ("More details"): each value as it stands now, the doubts
- * still open, the schedule its directions propose now.
+ * The type of the label as the check leaves it. What the label's words said stands (`typeSaid`, or a
+ * type the values as scanned don't account for: a view gone by the end said it). Else it was a guess from the name
+ * and numbers, made again from the values as they stand now: a misread one may have been corrected.
+ */
+function checkedType(scanned: ScannedMedication, values: Checked) {
+  const { name, rxNumber, prescriberName, pharmacyName } = scanned;
+  const fromValues = guessMedicationType({ name, rxNumber, prescriberName, pharmacyName });
+  if (scanned.type && (scanned.typeSaid || scanned.type !== fromValues)) return scanned.type;
+  return guessMedicationType({
+    name: values.name,
+    rxNumber: values.rxNumber,
+    prescriberName: values.prescriber,
+    pharmacyName: values.pharmacy,
+  });
+}
+
+/**
+ * The scan as the check leaves it, for the full form ("Directions and schedule"): each value as it stands now, the
+ * doubts still open, the contacts picked, and the directions with the schedule they propose as they were scanned.
  */
 export function checkedMedication(
   scanned: ScannedMedication,
-  row: Pick<ReviewRow<CheckField>, "values" | "unsure">,
-  schedule: MedicationSchedule | null,
+  row: Pick<ReviewRow<CheckField>, "values" | "unsure" | "picked">,
 ): ScannedMedication {
-  const { values } = row;
+  const { values, unsure } = row;
   const picks = namePicks(scanned, values);
+  const ingredients = checkedIngredients(scanned, values.strength);
+  const { prescriber, pharmacy } = row.picked ?? {};
+  const doubt = [
+    ...unsure.map(scannedKey),
+    ...(scanned.directions && scanned.doubt?.includes("directions") ? (["directions"] as const) : []),
+  ];
   return {
     name: picks ? "" : (values.name ?? ""),
     nameRead: picks,
     strength: values.strength ?? null,
+    ...(ingredients && { ingredients }),
     form: (values.form as MedicationForm | undefined) ?? null,
-    directions: values.directions ?? null,
+    directions: scanned.directions,
     quantity: values.quantity ?? null,
     refillsLeft: values.refillsLeft === undefined ? null : Number(values.refillsLeft),
     rxNumber: values.rxNumber ?? null,
     lastFilledOn: values.lastFilledOn ?? null,
-    type: scanned.type,
-    schedule,
+    type: checkedType(scanned, values),
+    schedule: scanned.schedule,
+    ...(scanned.scheduleNear && { scheduleNear: true as const }),
     prescriberName: values.prescriber ?? null,
     pharmacyName: values.pharmacy ?? null,
-    ...(row.unsure.length > 0 && {
-      doubt: row.unsure.map((key) => SCANNED_KEY[key] ?? (key as ScannedField)),
+    ...(doubt.length > 0 && { doubt }),
+    ...((prescriber !== undefined || pharmacy !== undefined) && {
+      picked: {
+        ...(prescriber !== undefined && { prescriber }),
+        ...(pharmacy !== undefined && { pharmacy }),
+      },
     }),
   };
 }
 
-/** The contact lines the check can't link: the group has no contact of that name, or two. */
-export const unlinked = (values: Checked, providers: readonly PickableProvider[]) =>
-  (["prescriber", "pharmacy"] as const).filter(
-    (role) => !!values[role] && !suggestProvider(providers, role, values[role]).id,
-  );
+/** The contact a checked label's prescriber or pharmacy is saved with: none while nobody has said yes to it. */
+const linkedAs = (checked: ScannedMedication, role: ProviderRole, providers: readonly PickableProvider[]) =>
+  checked.doubt?.includes(SCANNED_KEY[role]!)
+    ? { id: null, newName: "" }
+    : scannedProvider(providers, role, checked);
 
 /**
- * What the checked row is saved as. Its prescriber and pharmacy are linked when the group has the one contact
- * of that name and kind; a name it has none for is left to the full form, which adds contacts. The schedule is
- * the one its directions plainly say, else unknown; the type is the one the label says, else prescription, which
- * the full form starts the same label on: the two ways save it alike (B-3654).
+ * The names the person gave that link to no contact: two contacts share one. `adds`: whether saving adds a new
+ * contact (an update of a medicine the group has adds none).
  */
-export const checkedInput = (
+export const unlinked = (
   checked: ScannedMedication,
   providers: readonly PickableProvider[],
-): MedicationContentInput => ({
-  name: checked.name || (checked.nameRead?.text ?? ""),
-  strength: checked.strength,
-  form: checked.form,
-  directions: checked.directions,
-  type: checked.type ?? "prescription",
-  schedule: checked.schedule ?? { type: "unknown" },
-  quantity: checked.quantity,
-  refillsLeft: checked.refillsLeft,
-  rxNumber: checked.rxNumber,
-  lastFilledOn: checked.lastFilledOn,
-  prescriberId: suggestProvider(providers, "prescriber", checked.prescriberName).id,
-  pharmacyId: suggestProvider(providers, "pharmacy", checked.pharmacyName).id,
-});
+  adds: boolean,
+): string[] =>
+  ROLES.flatMap((role) => {
+    const name = checked[SCANNED_KEY[role] as "prescriberName" | "pharmacyName"];
+    if (!name || checked.doubt?.includes(SCANNED_KEY[role]!)) return [];
+    const { id, newName } = linkedAs(checked, role, providers);
+    return id || (newName && adds) ? [] : [name];
+  });
+
+/** How many answers a question gives, before "Other". */
+const MOST_ANSWERS = 3;
+
+/**
+ * The names the label may say, the likeliest first: as read, as other looks read it, the nearest on the list. A
+ * name on no list is no answer to tap ("Other" opens with it): it may be a misreading.
+ */
+export const nameAnswers = (scanned: ScannedMedication): string[] =>
+  uniqueAnswers("name", [
+    scanned.nameRead ? "" : (scanned.name ?? ""),
+    ...(scanned.others?.name ?? []).filter(
+      (one) => one.toLowerCase() !== scanned.nameRead?.text.toLowerCase(),
+    ),
+    ...(scanned.nameRead?.nearest ?? []),
+  ]);
+export const strengthAnswers = (scanned: ScannedMedication): string[] =>
+  uniqueAnswers("strength", [strengthOf(scanned), ...(scanned.others?.strength ?? [])]);
+
+/**
+ * Whether a name is only its ingredients', joined: nothing on the box was read as its name. One ingredient's is the
+ * medicine's own, unless the box has another.
+ */
+export const isNamedByIngredients = (scanned: ScannedMedication, name = scanned.name) => {
+  const lines = namedLines(scanned.ingredients);
+  if (lines.length < (name === scanned.name ? 2 : 1)) return false;
+  let rest = name.toLowerCase();
+  for (const one of lines.map((line) => line.name.toLowerCase()).sort((a, b) => b.length - a.length))
+    rest = rest.replace(one, "");
+  return name !== "" && !/[\p{L}\p{N}]/u.test(rest);
+};
+
+/** Where an answer comes from that the row its value was read from doesn't show. */
+export type AnswerFrom = { rows: readonly string[] } | "look" | "near" | null;
+/**
+ * Where a name or a strength to tap comes from: another look, with its printed row(s) where they are known, or only
+ * the list's nearest names. Null for the one the label's own row gives.
+ */
+export function answerFrom(scanned: ScannedMedication, key: "name" | "strength", value: string): AnswerFrom {
+  const same = (one: string) =>
+    one.trim().toLowerCase().replace(/\s+/g, "") === value.toLowerCase().replace(/\s+/g, "");
+  const own = key === "name" ? (scanned.nameRead ? "" : scanned.name) : strengthOf(scanned);
+  if (same(own)) return null;
+  const other = scanned.others?.[key]?.find(same);
+  if (other === undefined) return key === "name" ? "near" : null;
+  const rows = scanned.othersFrom?.[key]?.[other];
+  return rows?.length ? { rows } : "look";
+}
+const uniqueAnswers = (key: CheckField, said: readonly string[]) => {
+  const all = new Map<string, string>();
+  for (const one of said) {
+    const value = one.trim();
+    const same = value.toLowerCase().replace(/\s+/g, "");
+    if (value && acceptChecked(key, value) === value && !all.has(same)) all.set(same, value);
+  }
+  return [...all.values()].slice(0, MOST_ANSWERS);
+};
+
+/** An answer to who prescribed it or which pharmacy filled it: a contact of the group's, or a new one of the name read. */
+export type ContactAnswer = { name: string; contact: PickableProvider | null };
+
+/**
+ * The group's contacts the name read may be, those it closely fits first (`contactMatch`), then those of exactly
+ * that name, then the rest, then that name as a new contact
+ * (`adds`) unless a contact has it already.
+ */
+export function contactAnswers(
+  scanned: ScannedMedication,
+  role: ProviderRole,
+  providers: readonly PickableProvider[],
+  adds: boolean,
+): ContactAnswer[] {
+  const read = scanned[SCANNED_KEY[role] as "prescriberName" | "pharmacyName"]?.trim();
+  if (!read) return [];
+  const exact = (one: PickableProvider) => isSamePerson(one.name, read);
+  const fit = providers.filter(
+    (one) =>
+      !one.deletedAt &&
+      fitsRole(role, one.type) &&
+      (exact(one) || fitsContact(read, { name: one.name, pharmacy: role === "pharmacy" })),
+  );
+  const match = contactMatch(read, role, providers);
+  const close = !match ? [] : "one" in match ? [match.one] : match.several;
+  // Within each of these the group's own order stands.
+  const ordered = [...new Set([...close, ...fit.filter(exact), ...fit])];
+  const isNew = adds && !fit.some(exact);
+  return [
+    ...ordered.slice(0, MOST_ANSWERS - (isNew ? 1 : 0)).map((contact) => ({ name: contact.name, contact })),
+    ...(isNew ? [{ name: read, contact: null }] : []),
+  ];
+}
+
+/**
+ * What the checked row is saved as, and the contacts to add with it. The directions and the schedule are left out:
+ * the check never showed them, so nobody said they are right. A prescriber or pharmacy still asked about is left
+ * out too. The type is the scan's guess, else none, which the full form starts the same label on (B-3654).
+ */
+export function checkedInput(
+  checked: ScannedMedication,
+  providers: readonly PickableProvider[],
+): { input: MedicationContentInput; added: { prescriber?: string; pharmacy?: string } } {
+  const [prescriber, pharmacy] = ROLES.map((role) => linkedAs(checked, role, providers)) as [
+    SuggestedProvider,
+    SuggestedProvider,
+  ];
+  return {
+    input: {
+      name: checked.name || (checked.nameRead?.text ?? ""),
+      strength: checked.strength,
+      ...(checked.ingredients && { ingredients: checked.ingredients }),
+      form: checked.form,
+      directions: null,
+      type: checked.type,
+      schedule: { type: "unknown" },
+      quantity: checked.quantity,
+      refillsLeft: checked.refillsLeft,
+      rxNumber: checked.rxNumber,
+      lastFilledOn: checked.lastFilledOn,
+      prescriberId: prescriber.id,
+      pharmacyId: pharmacy.id,
+    },
+    added: {
+      ...(prescriber.newName && { prescriber: prescriber.newName }),
+      ...(pharmacy.newName && { pharmacy: pharmacy.newName }),
+    },
+  };
+}

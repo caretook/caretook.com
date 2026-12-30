@@ -10,6 +10,7 @@ import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { configDefaults } from "vitest/config";
 import { ciEnv } from "../ci/env.mjs";
+import { SLOW_TOOLING } from "../ci/tooling-diff.mjs";
 import { TOOLING_PROJECTS, misplaced } from "./test-projects.mjs";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
@@ -19,6 +20,8 @@ const listed = () => {
   const projects = TOOLING_PROJECTS.flatMap((p) => ["--project", p]);
   const out = execFileSync("pnpm", ["exec", "vitest", "list", "--filesOnly", "--json", ...projects], {
     cwd: ROOT,
+    // Which project holds a test, whatever this CI run leaves out (scripts/ci/tooling-diff.mjs).
+    env: { ...process.env, CARETOOK_CI_SKIP_TOOLING: "" },
     encoding: "utf8",
     maxBuffer: 16 * 1024 * 1024,
   });
@@ -60,7 +63,8 @@ describe("misplaced", () => {
 });
 
 describe("the real tooling projects", () => {
-  it("hold every test under scripts/ once", () => {
+  it("hold every test under scripts/ once, in a run that leaves slow ones out too", () => {
+    vi.stubEnv("CARETOOK_CI_SKIP_TOOLING", SLOW_TOOLING.map((t) => t.file).join(","));
     const tracked = execFileSync("git", ["ls-files", "scripts/*.test.mjs"], { cwd: ROOT, encoding: "utf8" })
       .split("\n")
       .filter((f) => f && !f.startsWith("scripts/browser-checks/"));
@@ -69,8 +73,41 @@ describe("the real tooling projects", () => {
 
   it("are run by the package scripts", () => {
     const { scripts } = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8"));
-    expect(scripts.test).toBe("vitest run --project '!tooling:browser' --project '!project:tooling'");
     expect(scripts["test:project"]).toBe("vitest run --project project:unit --project project:tooling");
+  });
+});
+
+// The scanner's full set is run by hand alone (docs/domain/scan.md): a landing that ran it held every other up.
+describe("the scanner's full set", () => {
+  it("is in scan:sweep and no other project, and no CI run, check or `pnpm test` runs it", async () => {
+    const files = execFileSync("git", ["ls-files", "*.sweep.test.ts"], { cwd: ROOT, encoding: "utf8" })
+      .split("\n")
+      .filter(Boolean);
+    expect(files.length).toBeGreaterThan(0);
+    const projects = await projectsWith(undefined);
+    for (const path of files)
+      expect(
+        projects.filter((p) => collects(p, path)).map((p) => p.test.name),
+        path,
+      ).toEqual(["scan:sweep"]);
+    // Each `--project` list a runner gives Vitest, and the projects it selects.
+    const lists = [
+      JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8")).scripts.test,
+      ...["scripts/project/check-body.sh", ".github/workflows/ci.yml"].flatMap((file) =>
+        readFileSync(join(ROOT, file), "utf8")
+          .replace(/^\s*#.*$/gm, "")
+          .replace(/\n\s+--project/g, " --project")
+          .split("\n"),
+      ),
+    ]
+      .map((line) => [...line.matchAll(/--project '?(!?[a-z][\w:]*)/g)].map((m) => String(m[1])))
+      .filter((flags) => flags.length > 0);
+    expect(lists.length).toBeGreaterThan(5);
+    for (const flags of lists) {
+      const [out, only] = [flags.filter((p) => p.startsWith("!")), flags.filter((p) => !p.startsWith("!"))];
+      const runs = only.length ? only.includes("scan:sweep") : !out.includes("!scan:sweep");
+      expect(runs, flags.join(" ")).toBe(false);
+    }
   });
 });
 

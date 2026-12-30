@@ -93,6 +93,8 @@ const webRoutes = [
   // The phones' files for opening our links in the app (routes/web/wellKnown.ts).
   route(".well-known/apple-app-site-association", "routes/web/apple-app-site-association.ts"),
   route(".well-known/assetlinks.json", "routes/web/assetlinks.ts"),
+  // "Get the app": a phone to its store, anything else to the site's home (routes/web/get.ts).
+  route("get", "routes/web/get.ts"),
   route("rpc/*", "routes/rpc.ts"),
   route("api/v1/*", "routes/apps/v1/route.ts"),
   ...notificationRoutes,

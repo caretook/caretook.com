@@ -11,6 +11,7 @@ import {
   NEW_MEDICATION_OPTION,
   parseDoseOption,
   quickAddFromForm,
+  sheetDose,
 } from "./doseFormData";
 import type {
   AsNeededRound,
@@ -24,6 +25,7 @@ import type {
   PassTiming,
 } from "@caretook/data/schema";
 import { dueDoses, isAsNeededRound, passKeyOf } from "@caretook/data/schema";
+import { toDoseChoices } from "../../../../lib/medications/medicationTimeline.sync";
 
 const M = "11111111-2222-4333-8444-555555555555";
 const form = (fields: Record<string, string>) => {
@@ -72,6 +74,96 @@ describe("doseFromForm", () => {
   });
 });
 
+describe("sheetDose", () => {
+  // 00:45 on the 19th in UTC; a 20:00 medicine, tonight's chosen.
+  const inputAt = (time: string, doses: DueDose[] = []) => ({
+    medications: [
+      {
+        id: M,
+        name: "Tylenol",
+        strength: null,
+        dose: "1 tablet",
+        schedule: { type: "scheduled", slots: [{ time: "20:00" }] },
+        status: "current",
+        deletedAt: null,
+        createdAt: "2026-01-01T00:00:00.000Z",
+      } as DueMedication,
+    ],
+    passes: [],
+    doses,
+    lastAnswers: [],
+    now: new Date(`2026-11-19T${time}:00.000Z`),
+    timeZone: "UTC",
+  });
+  const chosen = (status: string, option = `${M}@20:00`) =>
+    doseFromForm(
+      form({
+        medicationId: option,
+        status,
+        amount: "2 tablets",
+        occurredAt: "2026-11-19T00:45:00+00:00[UTC]",
+      }),
+    );
+  const answered = (status: "given" | "skipped"): DueDose => ({
+    id: "d1",
+    occurredAt: "2026-11-18T20:10:00.000Z",
+    details: { medicationId: M, status, scheduledFor: "20:00" },
+  });
+
+  it("tonight's chosen after midnight is last night's, and says so", () => {
+    for (const status of ["given", "skipped", "refused"])
+      expect(sheetDose(chosen(status), inputAt("00:45"), [])).toMatchObject({
+        ok: true,
+        dose: { scheduledFor: "20:00", status, amount: "2 tablets" },
+        other: { day: "2026-11-18", time: "20:00" },
+      });
+  });
+
+  it("last night's answered: a given dose is still written, a skip or refusal isn't", () => {
+    const input = inputAt("00:45", [answered("given")]);
+    expect(sheetDose(chosen("given"), input, [])).toMatchObject({ ok: true, other: { day: "2026-11-18" } });
+    for (const status of ["skipped", "refused"])
+      expect(sheetDose(chosen(status), input, [])).toMatchObject({ ok: false, tap: { type: "answered" } });
+    // Given after a skip replaces it.
+    const skipped = inputAt("00:45", [answered("skipped")]);
+    expect(sheetDose(chosen("given"), skipped, [])).toMatchObject({ ok: true, other: { day: "2026-11-18" } });
+  });
+
+  it("a skip or refusal of tonight's own dose given already writes nothing", () => {
+    const input = inputAt("20:30", [
+      {
+        id: "d2",
+        occurredAt: "2026-11-19T20:05:00.000Z",
+        details: { medicationId: M, status: "given", scheduledFor: "20:00" },
+      },
+    ]);
+    for (const status of ["skipped", "refused"])
+      expect(sheetDose(chosen(status), input, [])).toMatchObject({
+        ok: false,
+        tap: { type: "answered", status: "given" },
+      });
+    expect(sheetDose(chosen("given"), input, [])).toMatchObject({ ok: true, other: null });
+  });
+
+  it("no slot last night (added since): a given dose is written as it came, a skip isn't", () => {
+    const input = inputAt("00:45");
+    const added = {
+      ...input,
+      medications: [{ ...input.medications[0]!, createdAt: "2026-11-19T00:10:00.000Z" }],
+    };
+    const given = chosen("given");
+    expect(sheetDose(given, added, [])).toEqual({ ok: true, dose: given, other: null });
+    expect(sheetDose(chosen("skipped"), added, [])).toMatchObject({ ok: false, tap: { type: "tooEarly" } });
+  });
+
+  it("its own day's slot, or none chosen, is as it came", () => {
+    const evening = chosen("given");
+    expect(sheetDose(evening, inputAt("20:05"), [])).toEqual({ ok: true, dose: evening, other: null });
+    const plain = chosen("given", M);
+    expect(sheetDose(plain, inputAt("00:45"), [])).toEqual({ ok: true, dose: plain, other: null });
+  });
+});
+
 describe("dosePatchFromForm", () => {
   it("reads an edit, clearing a blank amount", () => {
     expect(
@@ -102,8 +194,20 @@ describe("doseSheetOptions", () => {
   const A = "aaaaaaaa-2222-4333-8444-555555555555";
   const B = "bbbbbbbb-2222-4333-8444-555555555555";
   const choices = [
-    { id: B, name: "Lisinopril", strength: "10 mg", dose: "1 tablet", type: null },
-    { id: A, name: "Metformin", strength: "500 mg", dose: "2 tablets", type: null },
+    {
+      id: B,
+      name: "Lisinopril",
+      ingredients: { lines: [{ strength: "10 mg" }] },
+      dose: "1 tablet",
+      type: null,
+    },
+    {
+      id: A,
+      name: "Metformin",
+      ingredients: { lines: [{ strength: "500 mg" }] },
+      dose: "2 tablets",
+      type: null,
+    },
   ];
   const slot = (id: string, time: string, state: "due" | "overdue" | "upcoming" | "given") =>
     ({ medication: { id, schedule: { type: "scheduled", slots: [] } }, time, state }) as unknown as DoseSlot;
@@ -159,6 +263,35 @@ describe("doseSheetOptions", () => {
     expect(
       doseSheetOptions(choices, due, { medicationId: B, slot: "08:00" }, shown).options.map((o) => o.value),
     ).toEqual([`${B}@08:00`, `${A}@09:00`, B, A, NEW_MEDICATION_OPTION]);
+  });
+
+  it("tells two medications of one name apart, due and not", () => {
+    const choices = toDoseChoices(
+      ["2 mg", "5 mg"].map((strength, i) => ({
+        id: `thin-${i}`,
+        name: "Example Thin",
+        ingredients: JSON.stringify({ lines: [{ name: "warfarin", strength }] }),
+        dose: "1 tablet",
+        type: null,
+        last_given: null,
+      })),
+    );
+    const slots = choices.map((choice) => ({
+      time: "08:00",
+      state: "due",
+      medication: { ...choice, schedule: { type: "scheduled", slots: [] } },
+    }));
+    const { options } = doseSheetOptions(
+      choices,
+      { slots: slots as never },
+      { medicationId: null, slot: null },
+    );
+    expect(options.slice(0, 4).map((o) => /\d mg/.exec(o.label)?.[0])).toEqual([
+      "2 mg",
+      "5 mg",
+      "2 mg",
+      "5 mg",
+    ]);
   });
 
   it("with no current medications, + New medication is the only choice, and the one to start on", () => {
@@ -217,7 +350,7 @@ describe("an interval slot's moment", () => {
   const A = "aaaaaaaa-2222-4333-8444-555555555555";
   const AT = "2026-11-18T16:00:00.000Z";
   const interval = { type: "interval", everyMinutes: 360, from: "given", startsAt: AT };
-  const choices = [{ id: A, name: "Fictional A", strength: null, dose: "1 tablet", type: null }];
+  const choices = [{ id: A, name: "Fictional A", ingredients: null, dose: "1 tablet", type: null }];
   const overdue = { medication: { id: A, schedule: interval }, time: "08:00", state: "overdue", at: AT };
 
   it("goes with its choice, and back from the form, so the dose keys by it", () => {
@@ -408,7 +541,7 @@ describe("the rounds of a Med time", () => {
     const choices = [A, B].map((id) => ({
       id,
       name: id === A ? "Fictional A" : "Fictional B",
-      strength: null,
+      ingredients: null,
       dose: "1 tablet",
       type: null,
     }));
@@ -466,7 +599,7 @@ describe("an as-needed Med time on the Dose sheet", () => {
     med(B, "Fictional B", { type: "scheduled", slots: [{ passId: KIT }] }),
     med(C, "Fictional C", { type: "scheduled", slots: [{ passId: MORNING }] }),
   ];
-  const choices = MEDS.map(({ id, name }) => ({ id, name, strength: null, dose: "1 tablet", type: null }));
+  const choices = MEDS.map(({ id, name }) => ({ id, name, ingredients: null, dose: "1 tablet", type: null }));
   /** A UTC moment on 2026-11-18 (the recipient's zone is UTC here). */
   const at = (hhmm: string) => new Date(`2026-11-18T${hhmm}:00.000Z`);
   let n = 0;

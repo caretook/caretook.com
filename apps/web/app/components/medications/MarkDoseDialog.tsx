@@ -1,7 +1,7 @@
 import type { MarkStatus } from "./DoseSlotRow";
 
 import { useState } from "react";
-import { MEDICATION_LIMITS, medicationTitle } from "@caretook/data/schema";
+import { MEDICATION_LIMITS, chosenMedicationName } from "@caretook/data/schema";
 import { clockText } from "@caretook/data/domain";
 import { medications } from "@caretook/data/i18n";
 import { ConfirmDialog, Field } from "~/components/ui";
@@ -42,7 +42,7 @@ export function MarkDoseDialog({
       title={
         marking
           ? t(`mark.title.${status}`, {
-              medication: keepUnits(medicationTitle(marking.slot.medication)),
+              medication: keepUnits(chosenMedicationName(marking.slot.medication)),
               time: clockText(marking.slot.time, words),
             })
           : ""
