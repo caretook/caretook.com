@@ -12,10 +12,11 @@ import { textOf } from "~/lib/i18n/text";
 import { clearFlagOverrides, setFlagOverride } from "~/lib/app-shell/flags";
 import { renderWithDevice } from "../../../../../test/device";
 import { allergy, fx, medicationPass } from "../../../../../test/fixtures";
+import { encoded } from "../../../../../test/encoded";
 import { found, waitUntil } from "../../../../../test/found";
 import { pasteText } from "../../../../../test/pasteText";
 import { scanClock } from "../../../../../test/scanClock";
-import { capture, onPhone } from "../../../../../test/standInCapture";
+import { capture, onPhone, textOf as inPlace } from "../../../../../test/standInCapture";
 import { fieldsRead, scanCue, turnLabel } from "../../../../../test/turnLabel";
 import { closeQuickEntry, offerQuickEntry, quickEntryIsOpen } from "~/lib/assistant/quickEntryOpen";
 import { updateMedication } from "~/lib/medications/medications.sync";
@@ -117,6 +118,19 @@ const saved = (device: Awaited<ReturnType<typeof open>>, name: string) =>
     "SELECT *, json_extract(ingredients, '$.lines[0].strength') AS strength FROM medication WHERE name = ?",
     [name],
   );
+
+/** A photo of these rows chosen on the scan's screen. */
+const choosePhoto = async (...rows: string[]) => {
+  capture.still = { ...inPlace({ lines: rows.map((text) => ({ text })) }), pages: 1, pagesRead: 1 };
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = 40;
+  canvas.getContext("2d")!.fillRect(0, 0, 40, 40);
+  const files = new DataTransfer();
+  files.items.add(new File([encoded(canvas)], "photo.png", { type: "image/png" }));
+  const input = await found(() => document.querySelector<HTMLInputElement>("[data-scan-photo]"));
+  input.files = files.files;
+  input.dispatchEvent(new Event("change", { bubbles: true }));
+};
 
 let clock: ReturnType<typeof scanClock>;
 beforeEach(() => {
@@ -658,6 +672,33 @@ describe("Scan label", () => {
       lines: [
         { name: "Aspirin", strength: "500 mg" },
         { name: "Caffeine", strength: "65 mg" },
+      ],
+    });
+  });
+
+  test("one photo of a facts panel fills a line for each ingredient and the serving, and asks for the name", async () => {
+    const device = await open();
+    await userEvent.click(scanButton());
+    await expect.poll(() => capture.running).toBe(true);
+    await choosePhoto("Supplement Facts", "Serving Size 2 capsules", "Zinc 11 mg", "Iron 18 mg");
+    await userEvent.click(await found(() => page.getByRole("button", { name: "Done" }).query()));
+    await found(() => document.querySelector('[data-scan-ask="name"]'));
+    // Only the name is a question: nobody can say a supplement's strength as one.
+    expect(document.querySelectorAll("[data-scan-ask]").length).toBe(1);
+    await userEvent.click(inCheck("Iron, Zinc"));
+    // Answered, the name's own line says what is in it.
+    await expect
+      .poll(() => document.querySelector('[data-scan-answered="name"]')?.textContent)
+      .toContain("Iron 18 mg, Zinc 11 mg");
+    await userEvent.click(inCheck("Add medication"));
+    await expect.poll(async () => (await saved(device, "Iron, Zinc")).length).toBe(1);
+    const [row] = await saved(device, "Iron, Zinc");
+    expect(row).toMatchObject({ type: "supplement" });
+    expect(JSON.parse(String(row?.ingredients))).toEqual({
+      per: "2 capsules",
+      lines: [
+        { name: "Iron", strength: "18 mg" },
+        { name: "Zinc", strength: "11 mg" },
       ],
     });
   });
