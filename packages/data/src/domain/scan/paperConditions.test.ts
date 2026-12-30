@@ -60,6 +60,41 @@ describe("a paper's conditions", () => {
     ]);
   });
 
+  it("wait for a look where a line in small letters may go on from the one over it, or not", () => {
+    const seen = (...lines: string[]) =>
+      rows(...lines).map(({ reading, doubt }) => [reading.values.name, doubt ?? "sure"]);
+    expect(seen("chronic kidney disease", "stage 3", "gout.", "anemia")).toEqual([
+      ["chronic kidney disease", "sure"],
+      ["stage 3", "unsure"],
+      ["gout", "unsure"],
+      ["anemia", "sure"],
+    ]);
+    expect(seen("Hypertension", "diabetes", "Gout")).toEqual([
+      ["Hypertension diabetes", "unsure"],
+      ["Gout", "sure"],
+    ]);
+    // Its own mark, or a line that can't end there, says which it is.
+    expect(seen("- hypertension", "- diabetes", "Fracture of the", "left hip")).toEqual([
+      ["hypertension", "sure"],
+      ["diabetes", "sure"],
+      ["Fracture of the left hip", "sure"],
+    ]);
+  });
+
+  it("are none the paper denies after a label, but one whose course it tells", () => {
+    expect(
+      read(
+        "Chest: no pneumonia",
+        "Chest X-ray (two views): no pneumonia",
+        "Computed tomography of the head and neck: no bleeding",
+        "Left wrist - no fracture",
+        "Tórax (dos vistas): sin neumonía",
+        "Type 2 diabetes - no complications",
+        "Hypertension, no change",
+      ),
+    ).toEqual(["Type 2 diabetes - no complications", "Hypertension, no change"]);
+  });
+
   it("are none that is ruled out, only possible, over, or somebody else's", () => {
     expect(
       read(
