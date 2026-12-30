@@ -759,7 +759,7 @@ describe("Scan label", () => {
     await expect.poll(() => document.activeElement).toBe(boxes("ingredientName")[0]);
     expect(boxes("ingredientStrength").map((one) => one.value)).toEqual(["500 mg", "65 mg"]);
     expect(boxes("name").map((one) => one.value)).toEqual(["Example Head Relief"]);
-    expect(FORM()!.querySelector<HTMLSelectElement>('[name="form"]')?.value).toBe("tablet");
+    await expect.poll(() => FORM()?.querySelector<HTMLSelectElement>('[name="form"]')?.value).toBe("tablet");
   });
 
   test("a supplement's lines and serving go on to the full form, and the next scan's take their place", async () => {
