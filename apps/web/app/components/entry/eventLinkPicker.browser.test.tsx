@@ -56,4 +56,9 @@ test("two of one name with equally many ingredients, too many to list, are told 
     { name: "Fictional Multi", ingredients: many("copper") },
   ]);
   expect(one).not.toBe(other);
+  // The last ingredient is the one that differs: the line shows it all, on as many rows as it takes.
+  for (const option of document.querySelectorAll('[role="option"]')) {
+    const line = option.children[1]!;
+    expect(line.scrollWidth).toBeLessThanOrEqual(line.clientWidth);
+  }
 });

@@ -94,8 +94,9 @@ export const medicationsWithin = (
  * 20), each with its kind's icon, the entry in a line and its kind, day and
  * time, after what is in a medication its name doesn't say
  * (`medicationsWithin`). Typing narrows them through the device's search index
- * (while it's being prepared, it says so and lists none). The list opens on focus and stays open after a pick, for the next (`staysOpen`): Escape or leaving the
- * field calls `onClose`. Writers only: the caller decides.
+ * (while it's being prepared, it says so and lists none). The list opens on
+ * focus and stays open after a pick, for the next (`staysOpen`): Escape or
+ * leaving the field calls `onClose`. Writers only: the caller decides.
  */
 export function EventLinkPicker({
   label,
@@ -162,6 +163,7 @@ export function EventLinkPicker({
         id: entry.id,
         label: entryChoiceLabel(entry, units, words, firstSyncDone),
         description: inIt ? `${inIt} · ${when}` : when,
+        wraps: !!inIt,
         icon: KIND_META[entry.kind].Icon,
       };
     });

@@ -22,7 +22,8 @@ import { useKitText } from "../kitWords";
 /**
  * One choice in a combo box: `description` is a second, dimmer line; `icon` says what it is (decorative).
  * `mark` is the caller's own picture in the icon's place (an avatar, a coloured chip; decorative too),
- * and its description wraps rather than being cut.
+ * and its description wraps rather than being cut, as any choice's does with `wraps`: for one that
+ * tells two of the same label apart.
  */
 export type ComboBoxOption = {
   id: string;
@@ -30,6 +31,7 @@ export type ComboBoxOption = {
   description?: string;
   icon?: LucideIcon;
   mark?: ReactNode;
+  wraps?: boolean;
 };
 
 /** A titled run of choices after the plain ones (ids unique across the whole list); with none, it isn't shown. */
@@ -426,7 +428,7 @@ function Option({ item }: { item: ComboBoxOption }) {
   // The label stays the item's first child and the description its second,
   // with or without an icon or mark (tests and helpers read the first child as the
   // label): the picture comes last in the markup and the grid puts it first.
-  const { icon: Icon, mark } = item;
+  const { icon: Icon, mark, wraps = !!mark } = item;
   const pictured = !!Icon || !!mark;
   const text = pictured ? " col-start-2" : "";
   const rows = item.description ? "row-span-2" : "";
@@ -439,7 +441,7 @@ function Option({ item }: { item: ComboBoxOption }) {
     >
       <span className={`truncate${text}`}>{item.label}</span>
       {item.description && (
-        <span className={`text-muted text-sm ${mark ? "wrap-break-word" : "truncate"}${text}`}>
+        <span className={`text-muted text-sm ${wraps ? "wrap-break-word" : "truncate"}${text}`}>
           {item.description}
         </span>
       )}
