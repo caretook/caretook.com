@@ -1,7 +1,8 @@
 import { jotHelp } from "@caretook/data/i18n";
 import { ExternalLink } from "lucide-react";
 import { JOT } from "~/components/quick-entry/quickEntryCopy";
-import { BackLink, ICON_SM, LINK, PageHeader, TabNav } from "~/components/ui";
+import { PageBack } from "~/components/shell";
+import { ICON_SM, LINK, PageHeader, TabNav } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { useGroup } from "~/lib/app-shell/group";
 import { helpLink } from "~/lib/app-shell/helpLink";
@@ -31,7 +32,7 @@ export function JotHelpHeader() {
   ];
   return (
     <>
-      <BackLink to={appUrls.timeline(groupId)} label={t("back")} />
+      <PageBack to={appUrls.timeline(groupId)} label={t("back")} />
       <PageHeader title={t("title", { jot: JOT })} />
       {!plain && (
         <>

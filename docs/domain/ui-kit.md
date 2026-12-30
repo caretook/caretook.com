@@ -19,7 +19,7 @@ Rules, tests: [components](components.md).
 
 ## Which to use
 
-- **Every labelled form control is a `Field`** (`kind` owns the control's classes; only `ChoiceGroup` callers style one); checkboxes and switches are `CheckField` and `ToggleField`; a card a `Card`, a list box a `List` of `ListRow`s; one of a few a `ChoiceGroup` (radios; `layout`, `size="lg"`: easy mode; `value` nullable); **every button a `Button`** (icon only: `icon` and `label`; `IconButton`: ghost `sm`); a form's end a `FormFooter`, add-a-row `AddRow`; a sheet's row below Save `FormRow`; a back link a `BackLink`; expanders `Chevron`, `Collapse`. Not a `Button`: links, toggles that expand, `Menu` parts, tabs, chips, fields.
+- **Every labelled form control is a `Field`** (`kind` owns the control's classes; only `ChoiceGroup` callers style one); checkboxes and switches are `CheckField` and `ToggleField`; a card a `Card`, a list box a `List` of `ListRow`s; one of a few a `ChoiceGroup` (radios; `layout`, `size="lg"`: easy mode; `value` nullable); **every button a `Button`** (icon only: `icon` and `label`; `IconButton`: ghost `sm`); a form's end a `FormFooter`, add-a-row `AddRow`; a sheet's row below Save `FormRow`; a back link a `BackLink`, in `/app` a `PageBack` (one link: below `sm` in the header, styled there, else in place); expanders `Chevron`, `Collapse`. Not a `Button`: links, toggles that expand, `Menu` parts, tabs, chips, fields.
 - **Messages:** an error or status line `Message`, a box `Notice`, a "No … yet." line `EmptyState`, a wait `Loading` (page: `PageLoading`), a `Badge`.
 
 What each part takes and promises: [ui-kit-parts](ui-kit-parts.md).
@@ -34,4 +34,4 @@ What each part takes and promises: [ui-kit-parts](ui-kit-parts.md).
 ## Bands
 
 - `Page bands`: a `main[data-bands]` of `Section`s: full-width alternating, ruled bands in its column (`width`). A `Section`: `title` (`h2`), `id` (`data-section`), `anchor`, `actions`, `description`.
-- **Banded:** medication, provider, care period, to-do, profile. The first band: `BackLink`, `DetailHeader`; **each part is the `Section` itself**, never wrapped, no cards. Parts shared with unbanded pages take `band`. Tests: `test/bands.ts`.
+- **Banded:** medication, provider, care period, to-do, profile. The first band: `PageBack`, `DetailHeader`; **each part is the `Section` itself**, never wrapped, no cards. Parts shared with unbanded pages take `band`. Tests: `test/bands.ts`.
