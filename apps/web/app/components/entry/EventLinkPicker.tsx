@@ -27,7 +27,7 @@ import {
 } from "~/lib/medications/medicationEntries";
 import { useGroupEntryMedications } from "~/lib/medications/medicationTimeline.sync";
 import { groupLinksByEntry } from "~/lib/providers/entryProviders";
-import { windowLinksQuery } from "~/lib/providers/providers.sync";
+import { entriesLinksQuery } from "~/lib/providers/providers.sync";
 import { entryMatchCondition, searchIndexStatus, subscribeSearchIndexStatus } from "~/lib/search/search.sync";
 import { useFirstSyncDone } from "~/lib/sync";
 import { useLiveRows } from "~/lib/sync/useLiveRows";
@@ -145,10 +145,7 @@ export function EventLinkPicker({
   const { rows } = useLiveRows<LinkableRow>(query.sql, query.params, NO_ROWS);
   const linksSql = useMemo(() => {
     const events = rows.flatMap((row) => (row.kind === "event" ? [row.id] : []));
-    return windowLinksQuery({
-      sql: "FROM timeline_entry WHERE id IN (SELECT value FROM json_each(?))",
-      params: [JSON.stringify(events)],
-    });
+    return entriesLinksQuery(JSON.stringify(events));
   }, [rows]);
   const links = useLiveRows<EntryProviderLinkRow>(linksSql.sql, linksSql.params, NO_LINKS);
   const options = useMemo(() => {

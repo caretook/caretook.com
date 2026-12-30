@@ -12,6 +12,7 @@ import * as timeline from "../timeline/route";
 import { laTime, NOW } from "../planner/plannerWorld";
 import { plain } from "../medications/medicationWorld";
 import * as entryRoute from "./route";
+import { applyLanguage } from "~/lib/i18n/language";
 
 // An entry's Events: on a note's page and under a vital's, symptom's or
 // dose's edit sheet, the events it belongs to (linked from either side), a
@@ -106,7 +107,7 @@ describe("an entry's Events", () => {
 
   test("the picker's events name their contact, the first of several, or their day alone; a removed one isn't named (B-4799)", async () => {
     const [LARK, REED, GONE] = [
-      fx.provider({ id: id(20), name: "Mira Lark, MD" }),
+      fx.provider({ id: id(20), name: "Mira Lark, MD, Cardiology and Heart Rhythm Clinic" }),
       fx.provider({ id: id(21), name: "Tomas Reed, PT" }),
       fx.provider({ id: id(22), name: "", deletedAt: laTime(-1, 9) }),
     ];
@@ -128,18 +129,29 @@ describe("an entry's Events", () => {
         fx.link(two, LARK.id, { createdAt: laTime(-3, 8) }),
         fx.link(two, REED.id, { createdAt: laTime(-3, 9) }),
         fx.link(removed, GONE.id),
+        // Beside a live one, a removed one isn't counted either.
+        fx.link(one, GONE.id, { createdAt: laTime(-3, 7) }),
       ],
     });
     await openEvents(1);
     await userEvent.click(getByCss("[data-entry-events-link]"));
     const line = (event: string) =>
       plain(document.querySelector(`[role="option"][data-key="${event}"]`)?.children[1]);
-    await expect.poll(() => line(one)).toMatch(/^Mira Lark, MD · .*, 8:00 AM$/);
-    expect(line(two)).toMatch(/^Mira Lark, MD and 1 more · .*, 8:00 AM$/);
+    await expect
+      .poll(() => line(one))
+      .toMatch(/^Mira Lark, MD, Cardiology and Heart Rhythm Clinic · .*, 8:00 AM$/);
+    expect(line(two)).toMatch(/^Mira Lark, .* and 1 more · .*, 8:00 AM$/);
     for (const bare of [none, removed]) {
       expect(line(bare)).toMatch(/8:00 AM$/);
       expect(line(bare)).not.toMatch(/·|Event/);
     }
+
+    // In Spanish on a small phone, a long name wraps: neither it nor the day is cut.
+    await page.viewport(320, 700);
+    await applyLanguage("es");
+    await expect.poll(() => line(two)).toMatch(/^Mira Lark, .* y 1 más · /);
+    const shown = document.querySelector(`[role="option"][data-key="${two}"]`)!.children[1]!;
+    expect(shown.scrollWidth).toBeLessThanOrEqual(shown.clientWidth);
   });
 
   test("text typed in the sheet's picker is no unsaved change: Close asks nothing", async () => {
