@@ -273,8 +273,8 @@ describe("what signs the account in", () => {
     await open(authServer(Array.from({ length: rows }, (_, i) => row(`pk-${i}`))), { twoFactorEnabled });
     if (rows) await expect.poll(() => shownRows().length).toBe(rows);
     else await expect.element(card().getByText("No passkeys yet.")).toBeVisible();
-    expect(said()).toEqual(lines);
-    expect(passwordSays()).toEqual(password);
+    await expect.poll(said).toEqual(lines);
+    await expect.poll(passwordSays).toEqual(password);
   });
 
   // Caretook staff, while the server says a passkey alone signs them in (`me.signInRule`).
