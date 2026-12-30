@@ -2,7 +2,7 @@
 // (ops/native-apps.md, _Start it first_): `native.mjs ios --label-check|--try` and `tryShell.mjs` do it. A build that only
 // compiled can still open to a blank page, or stay on its start-up screen.
 import { spawn, spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -165,15 +165,18 @@ export async function startFirst({ app, id, picture }) {
     for (const from of [running.stdout, running.stderr])
       from.setEncoding("utf8").on("data", (text) => (log += text));
     running.on("error", (error) => ((ended = true), (log += error.message))).on("exit", () => (ended = true));
+    // Judged from this run's own folder; `picture` is only where the last one is left to be looked at.
+    const screen = join(work, "screen.png");
     const small = join(work, "small.bmp");
     await untilFirstScreen({
       app: { log: () => log, ended: () => ended },
       look: (within) => {
-        answer("xcrun", ["simctl", "io", device, "screenshot", picture], within);
-        answer("sips", ["-z", "160", "80", "-s", "format", "bmp", picture, "--out", small], within);
+        answer("xcrun", ["simctl", "io", device, "screenshot", screen], within);
+        answer("sips", ["-z", "160", "80", "-s", "format", "bmp", screen, "--out", small], within);
         return isBlank(readFileSync(small));
       },
     });
+    copyFileSync(screen, picture);
     console.log(`it starts: look at its first screen before it goes on a phone: ${picture}`);
   } finally {
     running?.kill();

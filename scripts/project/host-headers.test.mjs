@@ -10,7 +10,9 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 const WEB = fileURLToPath(new URL("../../apps/web", import.meta.url));
 const { start } = JSON.parse(readFileSync(join(WEB, "package.json"), "utf8")).scripts;
 const [, preload = "", server = ""] = /^node --import (\S+) (\S+) /.exec(start) ?? [];
-const ECHO = `require("node:http").createServer((q, s) => s.end(q.headers["x-forwarded-for"]))
+// It ends with its input, which closes when this worker does, killed or not.
+const ECHO = `process.stdin.on("close", () => process.exit()).resume();
+require("node:http").createServer((q, s) => s.end(q.headers["x-forwarded-for"]))
   .listen(0, "127.0.0.1", function () { console.log(this.address().port); })`;
 
 describe("the client address a built server is given", () => {
@@ -21,7 +23,12 @@ describe("the client address a built server is given", () => {
     const env = { ...process.env };
     delete env.CLIENT_IP_HEADER;
     child = spawn("node", ["--import", preload, "-e", ECHO], { cwd: WEB, env });
-    const [line] = await once(child.stdout, "data");
+    let said = "";
+    child.stderr.on("data", (text) => (said += text));
+    const ended = once(child, "close").then(([code]) => {
+      throw new Error(`the server ended as it started (${code}): ${said}`);
+    });
+    const [line] = await Promise.race([once(child.stdout, "data"), ended]);
     port = Number(line);
   });
   afterAll(() => child.kill());

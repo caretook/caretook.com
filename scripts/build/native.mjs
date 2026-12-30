@@ -50,7 +50,7 @@
 // instance's URL, which the repo doesn't hold). Steps: ops/native-apps.md.
 
 import { spawnSync } from "node:child_process";
-import { cpSync, existsSync, mkdtempSync, rmSync } from "node:fs";
+import { closeSync, constants, cpSync, existsSync, mkdirSync, mkdtempSync, openSync, rmSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { startFirst } from "./startFirst.mjs";
 
@@ -293,18 +293,63 @@ export function nativeEnv({ platform, server, port, release, labelCheck }, env =
   return deployed;
 }
 
+/** The open lock file that keeps this checkout, once `onlyBuild` has it. */
+let hold;
+
+/**
+ * Keeps every other native build out of this checkout, or throws when one is under way. Taken before the first step:
+ * the web part, what `cap sync` lays in and Xcode's folders are one set per checkout, so of two builds at once either
+ * could ship the other's. The system frees the file once every process that has it open has ended, killed or not:
+ * this one, and each step it runs (`holdingBuild`), which may go on writing after this one is killed.
+ */
+export function onlyBuild(web) {
+  mkdirSync(`${web}build`, { recursive: true });
+  const { O_CREAT, O_NONBLOCK, O_RDWR } = constants;
+  const mac = process.platform === "darwin";
+  const busy = "another native build is running in this checkout: wait for it to end, or build in another checkout";
+  let file;
+  try {
+    // macOS locks as it opens (O_EXLOCK, which Node doesn't name); elsewhere flock(1) locks the open file it is given.
+    file = openSync(`${web}build/native-build.lock`, O_RDWR | O_CREAT | (mac ? 0x20 | O_NONBLOCK : 0));
+  } catch (error) {
+    throw error.code === "EAGAIN" ? new Error(busy) : error;
+  }
+  if (!mac) {
+    const { status, signal, error } = spawnSync("flock", ["-n", "3"], { stdio: ["ignore", "ignore", "inherit", file] });
+    if (status !== 0) {
+      closeSync(file);
+      // 1 is flock's word for a file another process holds.
+      throw error ?? new Error(status === 1 ? busy : `flock failed: ${signal ?? `exit ${status}`}`);
+    }
+  }
+  hold = file;
+}
+
+/** The `stdio` of a build's step (each of its three `kind`), which keeps the checkout too for as long as it runs. */
+export const holdingBuild = (kind) => [kind, kind, kind, ...(hold === undefined ? [] : [hold])];
+
 /**
  * Makes the app's web part in `web`/build/native/client (its path is the answer): every step of it, before
  * `cap sync`, for the build here and for the one laid into GitHub's archive (scripts/build/testflight.mjs).
  */
 export function buildWebPart({ web, env, run }) {
   const client = `${web}build/native/client`;
-  run("pnpm", ["exec", "react-router", "build"], { cwd: web, env });
+  run(...webTool(web, "@react-router/dev/bin.cjs", "build"), { cwd: web, env });
   return client;
 }
 
+/** Lays the web part into the native project. */
+export const capSync = ({ web, env, run, platform }) =>
+  run(...webTool(web, "@capacitor/cli/bin/capacitor", "sync", platform), { cwd: web, env });
+
+/**
+ * A tool of `web`'s as `[command, args]`, run by this Node itself: a launcher between (`pnpm exec`) hands its own
+ * child no hold on the checkout (`holdingBuild`), and that child is the one that writes.
+ */
+const webTool = (web, script, ...args) => [process.execPath, [`${web}node_modules/${script}`, ...args]];
+
 const run = (command, args, options) => {
-  const result = spawnSync(command, args, { stdio: "inherit", ...options });
+  const result = spawnSync(command, args, { stdio: holdingBuild("inherit"), ...options });
   if (result.status !== 0) process.exit(result.status ?? 1);
 };
 
@@ -328,8 +373,14 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   }
   console.log(`native ${options.platform}: API ${env.VITE_API_ORIGIN}, APP_ENV ${env.APP_ENV ?? "(unset)"}`);
   const web = fileURLToPath(new URL("../../apps/web/", import.meta.url));
+  try {
+    onlyBuild(web);
+  } catch (error) {
+    console.error(error.message);
+    process.exit(1);
+  }
   buildWebPart({ web, env, run });
-  run("pnpm", ["exec", "cap", "sync", options.platform], { cwd: web, env });
+  capSync({ web, env, run, platform: options.platform });
   const studioJava = "/Applications/Android Studio.app/Contents/jbr/Contents/Home";
   const toolEnv = { ...env, JAVA_HOME: env.JAVA_HOME || studioJava };
   if (options.labelCheck || options.try) {

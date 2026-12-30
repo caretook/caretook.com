@@ -13,7 +13,7 @@ import { spawnSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { buildWebPart, nativeEnv, startInSimulator, TRY_ID, tryStep } from "./native.mjs";
+import { buildWebPart, capSync, holdingBuild, nativeEnv, onlyBuild, startInSimulator, TRY_ID, tryStep } from "./native.mjs";
 import { files, holding, PLACEHOLDER } from "./testflight.mjs";
 
 /** Why this checkout can't make the web part of the shell's commit, or null when it can. */
@@ -49,7 +49,7 @@ export function layIn({ started, shell }) {
 }
 
 const run = (command, args, options = {}) => {
-  const { status, error } = spawnSync(command, args, { stdio: "inherit", ...options });
+  const { status, error } = spawnSync(command, args, { stdio: holdingBuild("inherit"), ...options });
   if (status !== 0) throw new Error(`${command} ${args[0]} failed${error ? `: ${error.message}` : ""}`);
 };
 
@@ -74,8 +74,9 @@ async function main() {
   });
   if (wrong) throw new Error(wrong);
 
+  onlyBuild(web);
   const client = buildWebPart({ web, env, run });
-  run("pnpm", ["exec", "cap", "sync", "ios"], { cwd: web, env });
+  capSync({ web, env, run, platform: "ios" });
 
   const out = join(web, "build/try-shell");
   rmSync(out, { recursive: true, force: true });
