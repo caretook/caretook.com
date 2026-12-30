@@ -4,8 +4,7 @@ import { scan } from "@caretook/data/i18n";
 import { createContext, useEffect, useRef, useState } from "react";
 import { useText } from "~/lib/i18n/useText";
 
-/** How long nothing takes a tap once a question gave way to another, in ms: longer than a double tap. */
-export const GUARD = 350;
+export { GUARD } from "~/lib/scan/tapGuard";
 /** A card's question: the one asked in it, else what heads it. */
 export const questionOf = (card: Element) =>
   card.querySelector<HTMLElement>("[data-scan-ask] h3") ?? card.querySelector<HTMLElement>("h3");

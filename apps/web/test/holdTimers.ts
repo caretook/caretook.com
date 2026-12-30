@@ -1,4 +1,5 @@
 import { onTestFinished, vi } from "vitest";
+import { GUARD } from "~/lib/scan/tapGuard";
 
 /**
  * The timers of exactly `ms` (a hold's, `useHold`), kept for the test alone to run, so a slow machine
@@ -55,3 +56,18 @@ export const shortHold = (...ms: number[]) => retime(ms, (wait) => wait / 10);
 
 /** The timers of exactly `ms` come at once: a limit the test is about the end of, never waited out. */
 export const timerSoon = (ms: number) => retime([ms], () => 0);
+
+/** This test is about the scan review's guard, and has it at its own length. */
+let ownGuard = false;
+
+/**
+ * The moment a scan's review takes no tap after an answer (`GUARD`), at a tenth of its length: `test/setup.ts`
+ * has it so in every test, as a test's next click waits for the guard to end.
+ */
+export const shortGuard = () => {
+  ownGuard = false;
+  retime([GUARD], (wait) => (ownGuard ? wait : wait / 10));
+};
+
+/** The guard at its own length for the rest of this test: one of what a tap does meanwhile. */
+export const realGuard = () => void (ownGuard = true);

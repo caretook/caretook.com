@@ -6,6 +6,7 @@ import { expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import { leaveRow, reviewRows } from "~/lib/scan/reviewRows";
+import { realGuard } from "../../../test/holdTimers";
 import { found } from "../../../test/found";
 import { ScanReview } from "./ScanReview";
 
@@ -293,6 +294,7 @@ test("a row that opened ticked and whose card nobody answered is left out, and t
 });
 
 test("as a question gives way nothing in the review takes a tap for a moment; asked again, its focus is on the question", async () => {
+  realGuard();
   await open([row("Alpha"), row("Bravo", ["name", "size"])]);
   const list = () => document.querySelector<HTMLElement>("[data-scan-part=ticked]")!;
   expect(getComputedStyle(list()).pointerEvents).toBe("auto");
