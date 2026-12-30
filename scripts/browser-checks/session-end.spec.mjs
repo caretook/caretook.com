@@ -208,7 +208,7 @@ test("the device copy ends with the session", { tag: "@smoke" }, async ({ device
   await page.route(GET_SESSION, async (route) => {
     held++;
     await released;
-    await route.fallback();
+    await route.continue();
   });
 
   // A change written now can't upload: the server checks the session's row
