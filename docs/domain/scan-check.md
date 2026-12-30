@@ -8,16 +8,16 @@
 
 ## The sections
 
-✅ The shape of every check: the rows of a page (lists, contacts, lab reports, papers), a label's values, the devices' readings (the user: "it feels better to see the good before the questions"; "just show one check at a time", then to a "checked" section).
+✅ The shape of every check: the rows of a page (lists, contacts, lab reports, papers), a label's values, the devices' readings (the user: "it feels better to see the good before the questions"; "just show one check at a time").
 
 1. **Read clearly:** open, a line each (`ReviewCompact.short`; at 320 px a long name puts its range under it), never folded; a paper's under their kinds' headings (`groups.whole`), a kind of one row with an icon under none. Rows that only wait for a day stand here too and show their tick, but none is saved before the person says the day (`forDay`); one ticked off stays off. What one tap says of every sure row (a list's directions) stands right under them, outside the count.
 2. **To check:** one card (`CheckCard`), the thing it is at of how many over it. The order is fixed as the check opens (`things`): the page's day, days in doubt, dates that read two ways, the question over a list, what is asked over rows, then row by row, a paper's by kind. The lines over a list that ask nothing stand over the card. A row stays on the card to its last question. One with no question for it is asked as a whole: "Add this?", "Update this?", "Stop this?" (`ReviewWords.acting`), its yes the tick, first in one group of answers under the printed line: then "Add as a new one", "Leave out". "Fix it" is no answer: a word at the right under that line (`FixTap`). A day typed there waits for "Use this".
-3. **Checked:** what was answered or left out, newest on top; a question over rows ("Urine or blood?") and its rows, one typed too, one block. No "?" and no amber there, answered or left out (`Settled`). Every row is short: its name, the rest in a line, the answer in words (`CheckedItem`). "Change", at the right, is the one way back: it asks again right there. One thing is asked at a time: the card waits out of sight, what was typed in it kept, until that answer is given (`changed`), or the foot's count brings it back. Under the last line, a paper's choice about a kind none of which was read clearly (`choicesAt`).
+3. **Checked:** what was answered or left out, newest on top; a question over rows and its rows, one typed too, one block. No "?" and no amber there, answered or left out (`Settled`). Every row is short (`CheckedItem`). "Change", at the right, is the one way back: it asks again right there. The card waits out of sight meanwhile (`changed`); the foot's count brings it back. Last, a paper's choice about a kind with none read clearly.
 4. **Other lines, left out:** closed and unticked: past results, a test the page says twice, and lines that may be no result (`doubt: "missed"`). They ask nothing and never hold Save; a tap adds one. Open only where the page has nothing else.
 
 A row whose tick stops or changes what the group has, one its page holds, and one the group has but the page says otherwise (`seen`; a list's at another strength, with nothing to say which of the group's it is) are to check, never other lines.
 
-**The next card takes the last one's place:** the focus goes to its question, never to an answer, and for a moment the review takes no tap (`GUARD`). It scrolls only to bring its answers clear.
+**The next card takes the last one's place:** the focus goes to its question, never to an answer, and for a moment the review takes no tap (`GUARD`).
 
 **The top is short:** what was found, then its day and count, each said once. **"Read as" is the last line of the scroll** (`ReadAsLine`), a quiet "Not a lab report?".
 
