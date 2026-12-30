@@ -7,9 +7,10 @@
 // thousands of times: that wait was about a quarter of the slowest files'
 // time. Here `userEvent.click` checks the same things in the page first, in
 // one go: connected, visible, enabled, wholly on screen, its centre's hit the
-// element itself or inside it, and nothing running that could move it (a
+// element itself or inside it, nothing running that could move it (a
 // transition or animation on the layout, or a transform on it or around it;
-// colours, shadows and opacity move nothing). When all hold it clicks with
+// colours, shadows and opacity move nothing), and not on a centred sheet's
+// card, whose resize to what it holds starts only a frame later. When all hold it clicks with
 // `force`, which still scrolls and presses the real mouse at the centre; when
 // any doesn't (or the call passes options, or a locator that doesn't match
 // one element), Playwright's own click runs and waits as before.
@@ -53,6 +54,12 @@ const moving = (el: Element) =>
     return animated(a).some((p) => !PAINT_ONLY.test(p) && (!OWN_MOVE.test(p) || holdsEl));
   });
 
+/**
+ * On a sheet's centred card (Jot's). It measures what it holds after layout, then moves to its new height: just
+ * after a change nothing runs yet, and a button could leave the mouse between its press and its release.
+ */
+const onCentredSheet = (el: Element) => !!el.closest('[data-sheet="overlay"][data-placement="center"]');
+
 /** The element, if a click on its centre would land on it now with nothing left to wait for. */
 const readyNow = (target: ClickTarget): Element | null => {
   let el: Element;
@@ -68,7 +75,7 @@ const readyNow = (target: ClickTarget): Element | null => {
   if (box.top < 0 || box.left < 0 || box.bottom > innerHeight || box.right > innerWidth) return null;
   const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
   if (!hit || (hit !== el && !el.contains(hit))) return null;
-  if (moving(el)) return null;
+  if (onCentredSheet(el) || moving(el)) return null;
   return el;
 };
 
