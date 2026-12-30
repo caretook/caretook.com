@@ -7,7 +7,7 @@ import { NETWORK_ANSWER_MS } from "~/lib/auth/sessionRules";
 import { tellSignedOut } from "~/lib/auth/signedOutTabs";
 import * as offer from "./route";
 import { getByCss } from "../../../../test/locators";
-import { timerSoon } from "../../../../test/timerSoon";
+import { timerSoon } from "../../../../test/holdTimers";
 
 // Where the app opens the passkey handback (lib/native): an Android phone's
 // system browser, or an iPhone's sign-in window, which the person closes.
