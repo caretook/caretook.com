@@ -239,27 +239,27 @@ describe("a full sheet on a phone", () => {
     expect(sheet.scrollTop).toBeLessThan(700);
   });
 
-  test("a field, a slider and a picture that moves keep their own drag", async () => {
+  // Each on a sheet of its own: the browser may still scroll from a drag before, and then nothing is pulled.
+  test.each([
+    ["a field", field],
+    ["a slider", () => page.getByRole("slider")],
+    ["a picture that moves", () => page.getByTestId("picture")],
+  ])("%s keeps its own drag", async (_, own) => {
     await open({
       children: (
         <>
           <input type="range" aria-label="How much" className="block" />
-          <div data-testid="picture" className="h-40 touch-none">
+          {/* Styled here: the kit's stylesheet reads no test's classes. */}
+          <div data-testid="picture" style={{ height: 160, touchAction: "none" }}>
             A picture
           </div>
         </>
       ),
     });
-    for (const el of [
-      field().element(),
-      page.getByRole("slider").element(),
-      page.getByTestId("picture").element(),
-    ]) {
-      await pull(middle(el), FAR);
-      expect(top()).toBe(0);
-      await touch("touchEnd");
-      await stays();
-    }
+    await pull(middle(own().element()), FAR);
+    expect(top()).toBe(0);
+    await touch("touchEnd");
+    await stays();
   });
 
   test("a sideways drag, a drag up first, or a second finger is no swipe", async () => {
