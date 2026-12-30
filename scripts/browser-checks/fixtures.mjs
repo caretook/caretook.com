@@ -2,7 +2,7 @@
 // from @playwright/test, so every page gets the same setup:
 //
 // - `device(label, opts)`: a new browser context, one per device, each with its
-//   own client IP (`x-forwarded-for`): a check build runs with NODE_ENV=production,
+//   own client IP (`fromOwnIp`): a check build runs with NODE_ENV=production,
 //   so Better Auth's rate limits (about 3 sign-ins per 10 s per IP) are on, and
 //   every device has its own bucket, as real users do. Call it twice for two
 //   devices. A 420×900 window in America/Los_Angeles and en-US by default.
@@ -474,9 +474,21 @@ function watchPage(page, label, sink) {
   });
 }
 
+/**
+ * Gives a context its own client IP, in a cookie the check server reads as `x-forwarded-for`
+ * (scripts/project/host-headers.mjs). A cookie reaches the app's own host alone, through redirects and from
+ * workers too; a header set on the context goes to every site, PowerSync's included, whose CORS preflight
+ * refuses it for a page that syncs without a shared worker.
+ */
+const fromOwnIp = (context) =>
+  context.addCookies([{ name: "check-client-ip", value: randomIp(), url: BASE }]);
+
 export const test = base.extend({
   // A fresh client IP for the default page as well.
-  extraHTTPHeaders: async ({}, use) => use({ "x-forwarded-for": randomIp() }),
+  context: async ({ context }, use) => {
+    await fromOwnIp(context);
+    await use(context);
+  },
 
   /**
    * device(label, opts?) → { context, page, errors, uncaught, offline(on), close() }:
@@ -491,10 +503,6 @@ export const test = base.extend({
     await use(async (label = `device ${made.length + 1}`, { offlineable = false, ...opts } = {}) => {
       // `<-loopback>`: the app is on localhost, which Chrome otherwise never proxies.
       const proxy = offlineable ? await startProxy() : null;
-      const ip = randomIp();
-      // A phone's page syncs itself, with no shared worker, so the header on every request would be on the
-      // sync's too, which PowerSync's CORS preflight refuses: there only the app's own origin gets it.
-      const phone = /iPhone|iPad|Android/.test(opts.userAgent ?? "");
       const context = await browser.newContext({
         ...(proxy && { proxy: { server: proxy.server, bypass: "<-loopback>" } }),
         baseURL: BASE,
@@ -503,12 +511,8 @@ export const test = base.extend({
         timezoneId: process.env.CARETOOK_TEST_ZONE || "America/Los_Angeles",
         locale: "en-US",
         ...opts,
-        extraHTTPHeaders: { ...(!phone && { "x-forwarded-for": ip }), ...opts.extraHTTPHeaders },
       });
-      if (phone)
-        await context.route(`${BASE}/**`, (route) =>
-          route.continue({ headers: { ...route.request().headers(), "x-forwarded-for": ip } }),
-        );
+      await fromOwnIp(context);
       const sink = { errors: [], uncaught: [], csp };
       context.on("page", (p) => watchPage(p, label, sink));
       const page = await context.newPage();

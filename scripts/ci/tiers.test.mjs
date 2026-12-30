@@ -168,8 +168,26 @@ describe("the plan job's outputs", () => {
     const { staticCheck } = JSON.parse(readFileSync(join(ROOT, "risa.json"), "utf8")).commands;
     const { STATIC_TIER } = tierData();
     expect(STATIC_TIER).toBe("static");
-    const { jobs: names } = tiers.jobsFor(STATIC_TIER);
-    const runs = names.flatMap((name) => jobs[name].steps.map((/** @type {{ run?: string }} */ s) => s.run));
+    // Only what a passing run of that tier really runs: the plan turns the job on, and every part of the
+    // step's condition holds there.
+    const on = planOutputs(`ci/${STATIC_TIER}/x`);
+    const holds = (/** @type {string | undefined} */ condition) =>
+      (condition ?? "success()")
+        .replace(/^\$\{\{|\}\}$/g, "")
+        .split("&&")
+        .map((part) => part.trim())
+        .every((part) => {
+          const output = /^needs\.plan\.outputs\.(\w+) == 'true'$/.exec(part)?.[1];
+          return output
+            ? on.includes(`${output}=true`)
+            : /^(success\(\)|always\(\)|!cancelled\(\))$/.test(part);
+        });
+    const runs = tiers
+      .jobsFor(STATIC_TIER)
+      .jobs.filter((name) => holds(jobs[name].if))
+      .flatMap((name) => jobs[name].steps)
+      .filter((/** @type {{ if?: string }} */ s) => holds(s.if))
+      .map((/** @type {{ run?: string }} */ s) => s.run);
     expect(runs).toEqual(expect.arrayContaining(staticCheck.split(" && ")));
   });
 

@@ -35,7 +35,7 @@ export function parseArgs(argv) {
 
 /** What GitHub makes the archive with: its workflow and the setup it uses. */
 const ARCHIVED_BY = /^\.github\/(workflows\/testflight-archive\.yml$|actions\/)/;
-const NOT_THE_APP = /^(docs|ops|\.github)\/|\.md$|\.test\.\w+$|^scripts\/build\/testflight\.mjs$/;
+const NOT_THE_APP = /^(docs|ops|\.github)\/|\.md$|\.test\.\w+$|^scripts\/build\/(testflight|tryShell|startFirst)\.mjs$/;
 /** Of the files changed since the archive's commit, those that could change the app: not docs, tests or this script. */
 export const appFiles = (changed) =>
   changed.filter((file) => file && (ARCHIVED_BY.test(file) || !NOT_THE_APP.test(file)));
@@ -102,11 +102,13 @@ const read = (command, args) => {
   return stdout;
 };
 const plist = (path) => JSON.parse(read("plutil", ["-convert", "json", "-o", "-", path]));
-const files = (dir) =>
+/** Every file under `dir`. */
+export const files = (dir) =>
   readdirSync(dir, { recursive: true, withFileTypes: true })
     .filter((entry) => entry.isFile())
     .map((entry) => join(entry.parentPath, entry.name));
-const holding = (dir, text) => files(dir).filter((path) => readFileSync(path).includes(text)).map((path) => path.slice(dir.length + 1));
+/** The files under `dir` that hold `text`, named from it. */
+export const holding = (dir, text) => files(dir).filter((path) => readFileSync(path).includes(text)).map((path) => path.slice(dir.length + 1));
 
 /** Read `app` (a signed App.app) for `faults`; `work` takes the files read on the way. */
 function factsOf({ app, work, method, wanted, address }) {
