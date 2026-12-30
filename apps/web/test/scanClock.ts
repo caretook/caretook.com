@@ -2,15 +2,15 @@ import { onTestFinished } from "vitest";
 import { READ_EVERY_MS } from "~/lib/scan/liveReading";
 import { waitUntil } from "./found";
 
-/** A read of the live scan comes this many times sooner than on a phone. */
-const SOONER = 5;
+/** A read of the live scan comes this many times sooner than on a phone: about as often as a test looks at the page. */
+const SOONER = 20;
 
 /**
- * The live scan's own clock, run ahead for the rest of this test: its reads come five times as often, and each
+ * The live scan's own clock, run ahead for the rest of this test: its reads come `SOONER` times as often, and each
  * moves the clock the scan judges by (`performance.now`) on by a whole `READ_EVERY_MS`. So a scan makes every
  * read it makes on a phone, as far apart by its own clock, and only the waiting between them goes: it still
  * stops because read after read brought nothing new, never because a clock jumped over them. The harness's
- * deadlines keep the real clock (`packages/ui/test/found.ts`).
+ * deadlines keep the real clock (`clock` in `packages/ui/test/found.ts`).
  *
  * `passes(ms)` waits that long by the scan's clock, reads and all: for a test that nothing happens meanwhile.
  * `eachRead(show)` is called before every read, told which it is (0, 1, 2…), to change what is in view; `false` skips

@@ -88,6 +88,20 @@
   visibility: visible;
 }
 
+/* A scan that is over: its ways on (Start over, Keep scanning) come once the picture has shrunk, never under a
+   finger while they move. */
+@media (prefers-reduced-motion: no-preference) {
+  .scan-ways-on {
+    animation: scan-ways-on var(--motion-fast) var(--motion) var(--motion-ease) backwards;
+  }
+}
+@keyframes scan-ways-on {
+  from {
+    opacity: 0;
+    visibility: hidden;
+  }
+}
+
 /* The scan's paste step opened from a sheet's card (Jot) stands in the card's place: one modal, never one over
    another. The sheet's own dimming stays, so the step adds none. */
 [data-sheet="panel"]:has(dialog[data-scan-modal][open]) {

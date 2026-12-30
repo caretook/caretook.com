@@ -129,6 +129,7 @@ export type { NoticeAction } from "./Notice";
 export { CheckField } from "./CheckField";
 export type { CheckFieldProps } from "./CheckField";
 export { ToggleField } from "./ToggleField";
+export { SliderField } from "./SliderField";
 // The one help control: the ? and what it opens.
 // `InSheet` false: a full-screen dialog of its own opened from a sheet, where help is a dialog again.
 export { HelpButton, HelpPanel, InSheet, useHelp } from "./Help";
