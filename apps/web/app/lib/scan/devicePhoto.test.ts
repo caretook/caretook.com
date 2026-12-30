@@ -6,7 +6,7 @@ import { medicationReaders } from "~/lib/medications/medicationReaders";
 import { ofDevice } from "./devicePhoto";
 
 const { label, list } = medicationReaders({
-  names: drugNames(["Lisinopril", "Metoprolol", "Bystolic", "Iron"]),
+  names: drugNames(["Lisinopril", "Metoprolol", "Hydrocortisone", "Lidocaine", "Bystolic", "Iron"]),
   passes: [],
   labelWords: {} as Parameters<typeof medicationReaders>[0]["labelWords"],
 });
@@ -25,7 +25,11 @@ describe("a photo's words, read by the app's own medicine readers", () => {
     // Few words, so only the name read in them says it is no screen.
     expect(isDevice("LISINOPRIL TABLETS", "10 MG")).toBe(false);
     expect(isDevice("LISINOPRILTABLETS", "10 MG")).toBe(false);
+    expect(isDevice("LISINOPRILTABLETS USP", "10 MG")).toBe(false);
+    expect(isDevice("LISINOPRILTABLETAS", "10 MG")).toBe(false);
     expect(isDevice("METOPROLOLTARTRATE", "25 MG")).toBe(false);
+    expect(isDevice("HYDROCORTISONECREAM", "1%")).toBe(false);
+    expect(isDevice("LIDOCAINEPATCH", "5%")).toBe(false);
     expect(whatIsIt(photo("LISINOPRILTABLETS", "10 MG").text, [label, list])).toEqual([label]);
   });
 

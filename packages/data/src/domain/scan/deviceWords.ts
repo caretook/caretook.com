@@ -82,7 +82,7 @@ export const scanWords = (text: Pick<ScanText, "lines">): string[] =>
   text.lines.flatMap((line) => scanTokens(line.text)).filter((word) => word.length >= 3);
 
 /** The fewest letters a name needs to be looked for inside a longer word. */
-const NAME_WITHIN = 6;
+export const NAME_WITHIN = 6;
 
 /**
  * Whether a photo prints a medicine's name read in it (a listed name is written out as listed, "succinate" for a

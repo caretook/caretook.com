@@ -3,6 +3,7 @@ import type {
   MedicationSchedule,
   MedicationType,
 } from "../../db/schema/medications/medication";
+import { NAME_WITHIN } from "./deviceWords";
 import { isSaltWord, addsRelease, releasesIn } from "./drugMatch";
 import type { MedicationIngredients } from "../../db/schema/medications/medicationIngredients";
 import type { SchedulePass } from "./directionsSchedule";
@@ -228,24 +229,35 @@ const unbroken = (lines: ScanText["lines"], matchName: LabelLists["matchName"]):
     return text === line.text ? line : { ...line, text };
   });
 
-const FORM_WORD = /^(?:tablets?|tabs?|capsules?|caplets?|caps?|softgels?)$/i;
-/** The fewest letters a listed name has to be parted from the word it ran into. */
-const PARTED_NAME = 6;
+/** The fewest letters of the word a name ran into: "tab", "gel". */
+const FEWEST_AFTER = 3;
+const RUN_TOGETHER = new RegExp(
+  `(?<![\\p{L}\\p{N}-])\\p{L}{${NAME_WITHIN + FEWEST_AFTER},}(?![\\p{L}-])`,
+  "gu",
+);
+/** The mark of a standard ("USP") after a form: no word of a name. */
+const STANDARD_AFTER = /(\p{L}+),?\s+(?:usp|nf)(?![\p{L}\p{N}])/giu;
 /**
  * Fill first: a listed name printed or read run together with its form or its salt ("LISINOPRILTABLETS",
- * "METOPROLOLTARTRATE") is the two words, and reads as they do with the space between them.
+ * "METOPROLOLTARTRATE") is the two words, and reads as they do with the space between them. `isForm`: whether a
+ * word is one of the forms the label is read by.
  */
-const spaced = (lines: ScanText["lines"], matchName: LabelLists["matchName"]): ScanText["lines"] =>
+const spaced = (
+  lines: ScanText["lines"],
+  matchName: LabelLists["matchName"],
+  isForm: (word: string) => boolean,
+): ScanText["lines"] =>
   lines.map((line) => {
-    const text = line.text.replace(/(?<![\p{L}\p{N}-])\p{L}{9,}(?![\p{L}-])/gu, (all) => {
-      if (matchName(all) !== null) return all;
-      for (let at = PARTED_NAME; at <= all.length - 3; at++) {
-        const [name, after] = [all.slice(0, at), all.slice(at)];
-        if ((FORM_WORD.test(after) || isSaltWord(after)) && matchName(name) !== null)
-          return `${name} ${after}`;
-      }
-      return all;
-    });
+    const text = line.text
+      .replace(RUN_TOGETHER, (all) => {
+        if (matchName(all) !== null) return all;
+        for (let at = NAME_WITHIN; at <= all.length - FEWEST_AFTER; at++) {
+          const [name, after] = [all.slice(0, at), all.slice(at)];
+          if ((isForm(after) || isSaltWord(after)) && matchName(name) !== null) return `${name} ${after}`;
+        }
+        return all;
+      })
+      .replace(STANDARD_AFTER, (all, form: string) => (isForm(form) ? form : all));
     return text === line.text ? line : { ...line, text };
   });
 
@@ -358,7 +370,9 @@ export function medicationTarget({
       let edge: ScannedField[] = [];
       for (const [key, answer] of Object.entries(
         readLabel(
-          fillFirst ? spaced(unbroken(lines, matchName), matchName) : lines,
+          fillFirst
+            ? spaced(unbroken(lines, matchName), matchName, (word) => rules.asForm(word) !== null)
+            : lines,
           listsFor(lines),
           today(),
           fillFirst,
