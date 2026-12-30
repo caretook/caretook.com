@@ -284,6 +284,9 @@ describe("the ingredients", () => {
     expect(plain(document.querySelector(`main [data-also-in-medication="${LIQUID.id}"]`))).toContain(
       "160 mg/5 mL",
     );
+    // What they share, and not what only this one holds.
+    expect(document.querySelector("main [data-also-in]")?.textContent).toMatch(/: Acetaminophen$/);
+    expect(document.querySelector("main [data-also-in]")?.textContent).not.toContain("Guaifenesin");
     expect(document.querySelector("main header [data-also-in]")).toBeNull();
     await userEvent.click(getByCss(`main [data-also-in-medication="${ACETAMINOPHEN.id}"] a`));
     await expect.poll(device.location).toBe(medicationUrl(ACETAMINOPHEN.id));

@@ -32,6 +32,7 @@ describe("sharedIngredients", () => {
     expect(shared(cold, [of("Tylenol"), of("Lisinopril")], lists)).toEqual([["Tylenol", "Acetaminophen"]]);
     // A plain medicine says its ingredient, not its brand.
     expect(shared(of("Tylenol"), [cold], lists)).toEqual([["Daytime Cold", "Acetaminophen"]]);
+    expect(shared(of("Sinemet"), [of("A", "levodopa")], lists)).toHaveLength(1);
     expect(shared(of("Percocet"), [cold, of("Hydrocodone-acetaminophen")], lists)).toEqual([
       ["Daytime Cold", "Acetaminophen"],
       ["Hydrocodone-acetaminophen", "Acetaminophen"],
@@ -53,6 +54,7 @@ describe("sharedIngredients", () => {
   it("reads a suggestion picked with its brands, and a mixture's parts", () => {
     expect(shared(of("Acetaminophen (Tylenol)"), [cold])).toEqual([["Daytime Cold", "Acetaminophen"]]);
     expect(shared(cold, [of("Hydrocodone-acetaminophen (Norco, Vicodin)")])).toHaveLength(1);
+    expect(shared(of("Tylenol (with Codeine)"), [of("Codeine")])).toEqual([["Codeine", "Codeine"]]);
     expect(
       shared(of("Calcium with vitamin D (Caltrate, Os-Cal)"), [of("A", "calcium", "vitamin D")]),
     ).toEqual([["A", "Calcium", "Vitamin D"]]);
@@ -63,6 +65,13 @@ describe("sharedIngredients", () => {
   it("keeps look-alikes and hyphened names apart", () => {
     expect(shared(of("Aspirin-free"), [of("Aspirin")])).toEqual([]);
     expect(shared(of("Beta-Alanine"), [of("A", "alanine")])).toEqual([]);
+    expect(shared(of("Povidone-iodine"), [of("Iodine"), of("Betadine")])).toEqual([
+      ["Betadine", "Povidone-iodine"],
+    ]);
+    expect(
+      shared(of("Paremyd"), [of("A", "p-hydroxyamphetamine"), of("B", "hydroxyamphetamine")]),
+    ).toHaveLength(1);
+    expect(shared(of("Poly-Vi-Sol"), [of("Di-Dak-Sol")])).toEqual([]);
     // A brand the lists know nothing of but its name.
     expect(shared(of("Aquaphor"), [{ ...of("Aquaphor"), id: "other" }])).toEqual([]);
     expect(shared(of("Magnesium oxide"), [of("Magnesium citrate")])).toEqual([]);

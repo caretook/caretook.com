@@ -43,6 +43,7 @@ import { ConditionsField } from "./ConditionsField";
 import { DirectionsNote } from "./DirectionsNote";
 import { useSaveOnce } from "~/lib/core/useSaveOnce";
 import { FIELD, isFieldIssue, issueFor, postedSchedule } from "~/lib/medications/medicationFormData";
+import { useDrugNames } from "~/lib/medications/drugNames";
 import { draftNames, draftOf, filledFrom, sameDraft } from "~/lib/medications/ingredientDraft";
 import { fillFromScan, followDirections, readAnything } from "~/lib/medications/scanFill";
 import { optionalChunk } from "~/lib/app-shell/optionalChunk";
@@ -241,6 +242,7 @@ export function MedicationForm({
   const [hadLines] = useState(ingredients.lines.length > 0);
   const [savedIngredients] = useState(() => medication && draftOf(medication.ingredients));
   const ingredientNames = useMemo(() => draftNames(ingredients), [ingredients]);
+  const { ingredientsIn } = useDrugNames();
   /** The name as it stands, for what other medicines share with it. */
   const [name, setName] = useState("");
   const within = useMemo(
@@ -502,7 +504,10 @@ export function MedicationForm({
         read={fill.nameRead}
         ingredientNames={ingredientNames}
         onName={setName}
-        onPick={(label) => setIngredients((now) => filledFrom(now, label))}
+        onPick={(label) => {
+          // One substance with a hyphen in it ("Povidone-iodine") has no parts to fill in.
+          if (ingredientsIn(label)?.length !== 1) setIngredients((now) => filledFrom(now, label));
+        }}
         error={issueFor(issues, "name")}
       />
     </ScannedMark>

@@ -660,8 +660,9 @@ describe("ingredients", () => {
     await userEvent.fill(await found(() => field("name")), "Tylenol");
     await expect.poll(note).toEqual([ACETAMINOPHEN.id]);
     expect(FORM()?.querySelector("[data-also-in] a")).toBeNull();
+    expect(FORM()?.querySelector("[data-also-in]")?.textContent).toMatch(/: Acetaminophen$/);
     await userEvent.fill(await found(() => field("name")), "Nighttime Cold");
-    await expect.poll(note).toEqual([]);
+    await expect.poll(() => FORM()?.querySelector("[data-also-in]")).toBeNull();
     await userEvent.click(await addButton());
     await userEvent.fill(await line("ingredientName", 0), "lisinopril");
     await expect.poll(note).toEqual([LISINOPRIL.id]);

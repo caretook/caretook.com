@@ -6,6 +6,7 @@ import {
   foldSearchText,
   genericOfDrug,
   ingredientName,
+  JOINED,
   medicineKey,
   SUPPLEMENT_NAMES,
   supplementList,
@@ -61,8 +62,6 @@ const MIXED: ReadonlyMap<string, readonly string[]> = new Map([
   ["Multivitamin", []],
   ["Vitamin B complex", []],
 ]);
-/** What joins the parts of a combination's name. */
-const JOINED = /\s*[-/]\s*/;
 
 type SoldAs = Extract<MedicationType, "prescription" | "otc">;
 /** By a name (`nameKey`): how its products are sold, and which of those are common. */
@@ -85,14 +84,12 @@ function byType<Answer>(find: (type: SoldAs | "supplement" | null) => Answer) {
   };
 }
 
-/** The medicines that are no supplement: the short list's substances, then the long list's. */
-function medicineNames(supplements: SupplementList, substances: readonly string[]): string[] {
-  const short = MEDICATION_NAMES.map(genericName).filter((name) => !name.includes("-"));
-  const medicines = [...short, ...substances.map(genericName)].filter(
-    (name) => !MIXED.has(name) && !supplements.find(name),
-  );
-  return [...new Set(medicines.map((name) => ingredientName(name)))];
-}
+/** The medicines of one substance: the short list's, then the long list's. */
+const substanceNames = (long: readonly string[]): string[] =>
+  [
+    ...MEDICATION_NAMES.map(genericName).filter((name) => !name.includes("-")),
+    ...long.map(genericName),
+  ].filter((name) => !MIXED.has(name));
 
 /**
  * Both lists as one, the short list's entries (with their brands) first. The long list's entries hold their
@@ -121,21 +118,31 @@ export function nameLists(
   const unlined = (some: readonly string[]) => some.filter((name) => !lined.has(nameKey(name)));
   const longer = supplements.names.slice(SUPPLEMENT_NAMES.length);
   const suggested = [...MEDICATION_NAMES, ...unlined(SUPPLEMENT_NAMES), ...others, ...unlined(longer)];
-  const medicines = medicineNames(supplements, substances);
+  const ofOne = substanceNames(substances);
+  // Those that are no supplement.
+  const medicines = [
+    ...new Set(ofOne.filter((name) => !supplements.find(name)).map((name) => ingredientName(name))),
+  ];
 
   const mixtures = new Map([...MIXED].map(([name, parts]) => [nameKey(name), parts]));
-  const single = new Set(
-    [
-      ...MEDICATION_NAMES.map(genericName).filter((name) => !name.includes("-")),
-      ...substances.map(genericName),
-    ]
-      .filter((name) => !MIXED.has(name))
-      .map(nameKey),
-  );
+  const single = new Set(ofOne.map(nameKey));
   const genericOf = (name: string) => genericOfDrug(name, names);
+  /** A combination's parts, a substance with a hyphen of its own whole ("P-hydroxyamphetamine-tropicamide"). */
+  const partsOf = (name: string): string[] => {
+    const words = name.split(JOINED).filter(Boolean);
+    const parts: string[] = [];
+    for (let from = 0; from < words.length;) {
+      const run = (to: number) => words.slice(from, to).join("-");
+      let to = words.length;
+      while (to > from + 1 && !single.has(nameKey(run(to))) && !supplements.find(run(to))) to--;
+      parts.push(run(to));
+      from = to;
+    }
+    return parts;
+  };
   const ingredientsIn = (name: string): readonly string[] | null => {
-    // A suggestion picked is saved with its brands: "Acetaminophen (Tylenol)".
-    const said = genericName(name).trim();
+    // A suggestion picked is saved with its brands, "Acetaminophen (Tylenol)"; "Tylenol (with Codeine)" is a name.
+    const said = genericOf(name) ? name.trim() : genericName(name).trim();
     // "Metoprolol succinate ER" is no entry, and metoprolol is.
     const generic = genericOf(said) ?? genericOf(medicineKey(said, genericOf));
     const mixture = mixtures.get(nameKey(generic ?? said));
@@ -144,12 +151,17 @@ export function nameLists(
     const supplement = supplements.find(said);
     if (supplement) return [supplement];
     if (generic && single.has(nameKey(generic))) return [generic];
-    const parts = (generic ?? said).split(JOINED).filter(Boolean);
+    const parts = partsOf(generic ?? said);
     if (parts.length < 2) return generic ? [] : null;
     const within = parts.map(ingredientsIn);
-    if (generic) return parts.flatMap((part, i) => within[i] ?? [part]);
+    const isSubstance = (part: readonly string[] | null) => part?.length === 1;
+    // A brand with a hyphen is no combination: none of its words is a substance ("Poly-Vi-Sol"). The short list has none.
+    if (generic)
+      return SHORT.has(nameKey(generic)) || within.some(isSubstance)
+        ? parts.flatMap((part, i) => within[i] ?? [part])
+        : [];
     // Typed another way than the lists have it: a combination only if each part is a substance ("Aspirin-free").
-    return within.every((part) => part?.length === 1) ? within.flatMap((part) => part ?? []) : null;
+    return within.every(isSubstance) ? within.flatMap((part) => part ?? []) : null;
   };
 
   /** Every type of an entry, its brands' too. None: nobody knows. */
