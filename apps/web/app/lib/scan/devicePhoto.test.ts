@@ -48,6 +48,7 @@ describe.each(Object.entries(LISTS))("a photo's few words, with the app's %s lis
     ["SENNATABLETS", "8.6 MG"],
     ["ADVILTABLETS", "200 MG"],
     ["ADVILCAPLETS", "200 MG"],
+    ["ADVILLIQUIGELS", "200 MG"],
     // The medicine itself, not a battery.
     ["LITHIUM", "CARBONATECAPS", "300 MG"],
     // A label prints a device's weaker words too.

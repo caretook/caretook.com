@@ -4,7 +4,7 @@ import { FORM_WORDS } from "../medications/medicationWords";
 import { foldSearchText } from "../search/search";
 import { isDeviceWord } from "./deviceWords";
 import { lettersApart } from "./gatherLines";
-import { ALL_WORDS } from "./words";
+import { ALL_WORDS, any } from "./words";
 
 // Whether printed words are a known medicine's name. Exact or nothing: two salts
 // or releases of one drug aren't the same medicine, and a letter's difference can
@@ -310,9 +310,13 @@ export function nearDrug(text: string, names: DrugNames, type?: PanelType): stri
 const NAME_WITHIN = 6;
 /** What a device runs on, printed on it, on one row or two: no medicine. */
 const BATTERY = /\blithium[\s-]*(?:ion|batter)/gi;
-/** Whether a word is a form as a label prints one, or a salt. */
+const FILLED_CAPSULE = new RegExp(`^${any(ALL_WORDS.filledCapsule)}$`);
+/** Whether a word is a form as a label prints one ("tablets", "liquigels"), or a salt. */
 const isFormOrSalt = (word: string) =>
-  Object.hasOwn(FORM_WORDS, word) || Object.hasOwn(ALL_WORDS.forms, word) || isSaltWord(word);
+  FILLED_CAPSULE.test(word) ||
+  Object.hasOwn(FORM_WORDS, word) ||
+  Object.hasOwn(ALL_WORDS.forms, word) ||
+  isSaltWord(word);
 /**
  * Whether a photo's words hold a listed medicine's name, joined to its neighbors or not ("LISINOPRILTABLETS",
  * "FOLIC ACIDTABS"): enough to say what the photo is of, never to fill a name in. A name of one word is looked for

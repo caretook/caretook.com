@@ -35,6 +35,7 @@ import { plainParts } from "~/lib/assistant/plainNote";
 import {
   buildCards,
   canSaveCards,
+  carryCardState,
   cardActions,
   cardsAnnouncement,
   draftCardOf,
@@ -49,6 +50,8 @@ import {
   opensEntryPage,
   partsForRole,
   passOpenAt,
+  partKey,
+  placesOf,
   pruneCardState,
   savedText,
   staysPut,
@@ -249,13 +252,15 @@ export function useQuickEntry({
   // A half the line's reading leaves out is asked about while its card is here as Jot read it: Save waits, so the
   // number is never saved without it unasked. A card taken away, or kept as a note with all its words, asks nothing.
   const lost = useMemo(() => (read ? readingHalves(text, read) : []), [text, read]);
-  const halves = lost.filter((half) =>
-    cards.some(
+  const places = useMemo(() => (lost.length ? placesOf(text, parts) : []), [lost, text, parts]);
+  const halves = lost.filter((half) => {
+    const own = places.findIndex((place) => place && place.start <= half.start && half.start < place.end);
+    return cards.some(
       (card) =>
-        card.text.includes(half.number) &&
+        (own < 0 ? card.text.includes(half.number) : card.key === partKey(own, parts[own]!)) &&
         (!chosen.has(card.key) || card.reading.actions.some((action) => action.type === "logVital")),
-    ),
-  );
+    );
+  });
   const canSave = canSaveCards(cards) && !busy && !halves.length;
 
   /** Why a reader's line has no Save. */
@@ -314,6 +319,21 @@ export function useQuickEntry({
   const givePass = (pass: DuePass) => {
     setStatus("");
     void passLog.givenAll(pass, { place: QUICK_ENTRY_UNDO });
+  };
+
+  /** A half's answer takes its place in the line; every other card stays as the person left it. */
+  const answerHalf = (half: ReadingHalf, said: string) => {
+    const next = text.slice(0, half.start) + said + text.slice(half.end);
+    const state = carryCardState(
+      { chosen, removed, errors, symptoms: symptomChoices },
+      { text, parts },
+      { text: next, parts: read ? read(next) : [] },
+      { ...half, said },
+    );
+    setText(next);
+    setChosen(state.chosen);
+    setRemoved(state.removed);
+    setSymptomChoices(state.symptoms!);
   };
 
   const reset = () => {
@@ -566,8 +586,7 @@ export function useQuickEntry({
     canSave,
     /** The halves asked about, each answered by what takes its place in the line. */
     halves,
-    answerHalf: (half: ReadingHalf, said: string) =>
-      setText(text.slice(0, half.start) + said + text.slice(half.end)),
+    answerHalf,
     choose,
     chooseSymptom,
     remove,

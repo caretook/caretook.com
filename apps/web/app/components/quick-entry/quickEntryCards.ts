@@ -446,6 +446,64 @@ export const pruneCardState = (
   };
 };
 
+/** Where each part stands in the line, or null for one put together from words that stood apart. */
+export const placesOf = (text: string, parts: readonly QuickEntryPart[]) => {
+  let from = 0;
+  return parts.map((part) => {
+    const start = text.indexOf(part.text, from);
+    if (start < 0) return null;
+    from = start + part.text.length;
+    return { start, end: from };
+  });
+};
+
+/**
+ * Card state carried over a rewrite of the line from `start` up to `end` into `said`, which can join parts and so
+ * move the ones after: a part is the one that stood where it stands. One taken away stays away; a choice, an answer
+ * or an error stays with a part whose words are the same.
+ */
+export const carryCardState = (
+  state: QuickEntryCardState,
+  before: { text: string; parts: readonly QuickEntryPart[] },
+  after: { text: string; parts: readonly QuickEntryPart[] },
+  { start, end, said }: { start: number; end: number; said: string },
+): QuickEntryCardState => {
+  const shift = said.length - (end - start);
+  const back = (at: number) => (at <= start ? at : at >= start + said.length ? at - shift : end);
+  const old = placesOf(before.text, before.parts);
+  /** Each new part's key, with the key of the old one that shares the most of its place. */
+  const pairs = placesOf(after.text, after.parts).flatMap((place, i) => {
+    let from = -1;
+    if (place) {
+      const [a, b] = [back(place.start), back(place.end)];
+      let most = 0;
+      old.forEach((was, k) => {
+        const shared = was ? Math.min(b, was.end) - Math.max(a, was.start) : 0;
+        if (shared > most) [most, from] = [shared, k];
+      });
+    } else from = before.parts.findIndex((part) => part.text === after.parts[i]!.text);
+    const part = before.parts[from];
+    if (!part) return [];
+    return [
+      {
+        now: partKey(i, after.parts[i]!),
+        was: partKey(from, part),
+        same: part.text === after.parts[i]!.text,
+      },
+    ];
+  });
+  const carry = <V>(map: ReadonlyMap<string, V>) =>
+    new Map(
+      pairs.flatMap(({ now, was, same }) => (same && map.has(was) ? [[now, map.get(was)!] as const] : [])),
+    );
+  return {
+    chosen: carry(state.chosen),
+    removed: new Set(pairs.flatMap(({ now, was }) => (state.removed.has(was) ? [now] : []))),
+    errors: carry(state.errors),
+    ...(state.symptoms && { symptoms: carry(state.symptoms) }),
+  };
+};
+
 /**
  * Every card's actions, in order, with the card each came from (for a
  * refusal's message). A med time an earlier card already gives

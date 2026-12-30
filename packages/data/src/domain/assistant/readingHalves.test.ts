@@ -33,6 +33,15 @@ test.each([
   ["Weight 172 1/2 without shoes", "172 1/2", "172.5", "172"],
   ["Weight 72 1/2 O2 sat 97", "72 1/2", "72.5", "72"],
   ["She weighs 172 and a half and ate lunch", "172 and a half", "172.5", "172"],
+  ["Weight 172 and ½ pounds", "172 and ½", "172.5", "172"],
+  ["Weight 172, and 1/2 pounds", "172, and 1/2", "172.5", "172"],
+  ["Weight 172 1/4 pounds", "172 1/4", "172.25", "172"],
+  ["Weight 172¾", "172¾", "172.75", "172"],
+  ["Weight 172 and three quarters", "172 and three quarters", "172.75", "172"],
+  ["Weight 172 & 1/2", "172 & 1/2", "172.5", "172"],
+  ["Weight 172 1/2 no shoes", "172 1/2", "172.5", "172"],
+  // What the half is of may come next: No keeps it there.
+  ["Weight 172 and a half scone", "172 and a half", "172.5", "172, a half"],
   ["Slept 7 and a half hours", "7 and a half", "7.5", "7"],
   ["7 and a half hours sleep", "7 and a half", "7.5", "7"],
   // Its own comma ends it: not the dose's after it.
@@ -71,12 +80,24 @@ test.each([
   "Weight 172 and a half sandwich",
   "Weight 172 and half of her lunch",
   "Weight 72, and half her blood pressure pill",
+  "Weight 72 and a half blood pressure pill",
+  "Weight 72 and 1/2 her tablet",
+  "Weight 72, a half scone",
+  "Weight 72 and a quarter past 8",
+  "Pulse 72 1/2 hour after her walk",
   // Whole, or not typed to its end.
   "She weighs 172.5",
   "She weighs 172 1",
   "She weighs 172 and a",
 ])("is not asked about where no reading lost it: %s", (line) => {
   expect(halves(line)).toEqual([]);
+});
+
+test("many doses' halves read the line again once", () => {
+  let times = 0;
+  const line = Array.from({ length: 12 }, () => "gave metformin 1 and a half").join("; ");
+  expect(readingHalves(line, (one) => (times++, read(one)))).toEqual([]);
+  expect(times).toBe(2);
 });
 
 test("many halves in one line read it again once, not once for each", () => {

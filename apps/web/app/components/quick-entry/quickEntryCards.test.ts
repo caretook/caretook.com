@@ -24,6 +24,7 @@ import {
 import {
   buildCards,
   canSaveCards,
+  carryCardState,
   cardActions,
   cardsAnnouncement,
   draftCardOf,
@@ -83,6 +84,32 @@ const titleOf = (r: QuickEntryReading) => {
   return a.type === "logDose" ? `Medication ${a.medicationId.slice(0, 2)}` : r.label;
 };
 const none = { chosen: new Map<string, number>(), removed: new Set<string>() };
+
+test("a rewrite that joins two parts moves the card state after it with its parts", () => {
+  const partsOf = (...texts: string[]) =>
+    texts.map((text): QuickEntryPart => ({ text, readings: [note(text)] }));
+  const before = {
+    text: "Weight 72, and a half, metformin; dizzy; tired",
+    parts: partsOf("Weight 72", "a half, metformin", "dizzy", "tired"),
+  };
+  const after = {
+    text: "Weight 72.5, metformin; dizzy; tired",
+    parts: partsOf("Weight 72.5", "metformin", "dizzy", "tired"),
+  };
+  const kept = carryCardState(
+    {
+      chosen: new Map([["3:tired", 1]]),
+      removed: new Set(["1:a half, metformin", "2:dizzy"]),
+      errors: new Map(),
+      symptoms: new Map(),
+    },
+    before,
+    after,
+    { start: 7, end: 21, said: "72.5" },
+  );
+  expect([...kept.removed]).toEqual(["1:metformin", "2:dizzy"]);
+  expect([...kept.chosen]).toEqual([["3:tired", 1]]);
+});
 
 describe("pruneCardState", () => {
   const parts: QuickEntryPart[] = [

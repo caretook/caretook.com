@@ -29,6 +29,8 @@ test("a typed half is asked about, and Save and Enter wait for the answer", asyn
   await userEvent.fill(box(), "Weight 172 1/2");
   await expect.poll(asked).toBe(1);
   await expect.element(save()).toBeDisabled();
+  // Yes or No: there is no keeping it unread.
+  expect(document.querySelectorAll('[data-quick-doubt="half"] button')).toHaveLength(2);
   await userEvent.type(box(), "{Enter}");
   expect(await vitals()).toEqual([]);
   await userEvent.click(chip(words.no, "172"));
@@ -50,13 +52,28 @@ test("a typed half is asked about, and Save and Enter wait for the answer", asyn
   await expect.poll(vitals).toHaveLength(1);
 });
 
-test("a card taken away takes its question with it", async () => {
+test("a card taken away takes its question with it, and stays away over another's answer", async () => {
   await renderWithDevice({
     route: [{ path: "/app/groups/:groupId/timeline", id: "timeline", module: timeline }],
     url: appUrls.timeline(TEST_GROUP.id),
+    fixtures: [fx.medication({ name: "Metformin" })],
   });
-  await userEvent.fill(box(), "Weight 172 and a half; walked to the park");
+  const kinds = () =>
+    [...document.querySelectorAll<HTMLElement>("[data-quick-card]")].map((card) => card.dataset.quickCard);
+  const remove = (text: string) =>
+    userEvent.click(page.getByRole("button", { name: `Remove "${text}"`, exact: true }));
+  // Another card with the same number asks nothing.
+  await userEvent.fill(box(), "Weight 72 1/2; pulse 72");
   await expect.poll(asked).toBe(1);
-  await userEvent.click(page.getByRole("button", { name: /^Remove/ }).first());
+  await remove("Weight 72 1/2");
   await expect.poll(asked).toBe(0);
+  await expect.element(save()).toBeEnabled();
+
+  await userEvent.fill(box(), "Weight 72 and a half; gave metformin");
+  await expect.poll(kinds).toContain("dose");
+  await remove("gave metformin");
+  await expect.poll(kinds).not.toContain("dose");
+  await userEvent.click(chip(words.yes, "72.5"));
+  await expect.poll(value).toBe("Weight 72.5; gave metformin");
+  await expect.poll(kinds).toEqual(["vital"]);
 });

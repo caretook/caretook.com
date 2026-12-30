@@ -35,6 +35,7 @@ test.each([
   "Sugars are high",
   "Cut down on sugars",
   "Cookies have 12 g of sugars",
+  "Total sugars 15 g",
   "Ask about her glucose levels at 3",
 ])("%s has no reading's number and stays a note", (line) => {
   expect(read(line).map((reading) => reading.kind)).toEqual(["note"]);
