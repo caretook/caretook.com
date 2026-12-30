@@ -77,6 +77,8 @@ export function ContactsReview({
       }}
       words={{
         title: said("contacts.title"),
+        lead: (rows) =>
+          said("contacts.lead", { count: rows.filter(({ doubt }) => doubt !== "missed").length }),
         add: (count) => said("contacts.add", { count }),
         summary: ({ name }) => name ?? "",
       }}

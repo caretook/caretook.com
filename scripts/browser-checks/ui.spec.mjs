@@ -153,8 +153,8 @@ test("a PDF is read in the browser, under the CSP", async ({ device }) => {
       "Take 1 tablet by mouth twice daily",
     ]),
   });
-  // The rows are its two medicines: read by the package's worker, a file of ours.
-  await expect(page.locator("[data-scan-review] [data-scan-row]")).toHaveCount(2, { timeout: 30_000 });
+  // Its two medicines are to check, one card at a time: read by the package's worker, a file of ours.
+  await expect(page.locator("[data-scan-review] [data-scan-at]")).toHaveText("1 of 2", { timeout: 30_000 });
   // A CSP violation fails the test by itself (fixtures.mjs).
   expect(errors.filter((e) => e.includes("exception]"))).toEqual([]);
 });

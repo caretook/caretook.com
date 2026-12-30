@@ -1,12 +1,10 @@
-import type { ReactNode } from "react";
-
 import { scan as scanText } from "@caretook/data/i18n";
 import { useText } from "~/lib/i18n/useText";
 import { LINE } from "./reviewParts";
 import { DoubtMark } from "./ScannedMark";
 
 // What a scanned row would change in a record the group has already: the lines that say it, old → new, for one
-// record's check (a refill's label) and for a list's row alike, and the list's own part for such rows.
+// record's check (a refill's label) and for a list's row alike.
 
 /**
  * One thing a row would change. `key` is the row's field it is read from: that field's "?" stands on it.
@@ -19,7 +17,13 @@ export type ReviewChange<Key extends string> = {
   label: string;
   text: string;
   heard: string;
+  /** `text` in fewer words, for a row in a line; empty: another change says it. */
+  brief?: string;
 };
+
+/** The changes in one line, each in its fewest words. */
+export const changesInLine = (changes: readonly Pick<ReviewChange<string>, "brief" | "text">[]) =>
+  changes.flatMap(({ brief, text }) => (brief ?? text) || []).join(" · ");
 
 /** The changes, a line each: what it is called, then old → new, with the mark of doubt where its value has one. */
 export function ChangeLines<Key extends string>({
@@ -57,15 +61,5 @@ export function ChangeLines<Key extends string>({
         );
       })}
     </ul>
-  );
-}
-
-/** A list's rows that would update what the group has: a part of their own among what is to check. */
-export function UpdatesPart({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <section data-scan-part="updates">
-      <h4 className="pt-3 pb-1 text-sm font-medium">{title}</h4>
-      <ul className="divide-base-300 divide-y">{children}</ul>
-    </section>
   );
 }
