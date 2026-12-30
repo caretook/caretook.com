@@ -462,7 +462,7 @@ function readsPanels(
         keys.filter((key) => !spec.vital.includes(key) && values[key] !== undefined);
       return {
         values,
-        unsure: read.unsure.filter((key) => !spec.vital.includes(key)),
+        unsure: [...said.unsure, ...read.unsure.filter((key) => !spec.vital.includes(key))],
         doubt: [...spec.vital.filter((key) => values[key] !== undefined), ...others(read.doubt)],
         cut: others(read.cut),
         guessed: others(read.guessed),

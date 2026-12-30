@@ -79,6 +79,13 @@ const strengthOf = ({ name, strength, ingredients, doubt, type }: ScannedMedicat
 };
 
 /**
+ * Whether the check offers a strength to add: not beside ingredients with their own amounts, for one typed there
+ * would take all their lines away.
+ */
+export const offersStrength = (scanned: ScannedMedication) =>
+  strengthOf(scanned) !== "" || !namedLines(scanned.ingredients).some((line) => line.strength);
+
+/**
  * What is in it as the check leaves it. The name is its own: any of its changes keeps the lines. A strength
  * the person gave is the whole medicine's and no line's, so it stands alone; one taken away leaves the names.
  */
@@ -135,7 +142,8 @@ export function labelRow(
     // Who prescribed it and which pharmacy filled it, where no one contact is close: the person's to say.
     key === "prescriber" ||
     key === "pharmacy" ||
-    (key === "name" && !!scanned.nameRead);
+    // A box known by its ingredients alone has no name yet.
+    (key === "name" && (!!scanned.nameRead || (!scanned.name && hasNamedLines(scanned.ingredients))));
   const from: Checked = {};
   for (const key of CHECK_FIELDS) {
     const rows = scanned.from?.[scannedKey(key)];

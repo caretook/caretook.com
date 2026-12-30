@@ -692,6 +692,8 @@ describe("Scan label", () => {
     await expect
       .poll(() => document.querySelector('[data-scan-answered="name"]')?.textContent)
       .toContain("Iron 18 mg, Zinc 11 mg");
+    // A strength typed there would take the lines' own away.
+    expect(value("strength")).toBeNull();
     await userEvent.click(inCheck("Add medication"));
     await expect.poll(async () => (await saved(device, "Iron, Zinc")).length).toBe(1);
     const [row] = await saved(device, "Iron, Zinc");

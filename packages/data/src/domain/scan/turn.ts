@@ -1,6 +1,7 @@
 import type { MedicationIngredients } from "../../db/schema/medications/medicationIngredients";
 import type { Reading } from "./target";
 
+import { firstIngredients } from "../../db/schema/medications/medicationIngredients";
 import {
   type CountedPart,
   hasNew,
@@ -512,9 +513,21 @@ export function turnReading<Key extends string>(
       else doubt.splice(doubt.indexOf(name), 1);
   }
   const ingredients = panelIngredients(state.parts, state.servings, called || undefined);
+  const lines = ingredients?.lines ?? [];
+  // More ingredients than a card shows are no name: the person gives it one (the user, 2026-12-29).
+  const nameless = name && !called && firstIngredients(lines).length < lines.length;
+  if (nameless) {
+    delete values[name];
+    if (doubt.includes(name)) doubt.splice(doubt.indexOf(name), 1);
+  }
   const absent = state.panel ? spec.signs.filter((key) => values[key] === undefined) : [];
   return {
-    reading: { values, unsure: [], ...(doubt.length && { doubt }), ...(absent.length && { absent }) },
+    reading: {
+      values,
+      unsure: nameless ? [name] : [],
+      ...(doubt.length && { doubt }),
+      ...(absent.length && { absent }),
+    },
     others,
     from,
     othersFrom,

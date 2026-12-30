@@ -38,6 +38,7 @@ import {
   isNamedByIngredients,
   labelRow,
   nameAnswers,
+  offersStrength,
   strengthAnswers,
   unlinked,
 } from "~/lib/medications/labelCheck";
@@ -350,7 +351,9 @@ export function LabelCheck({
       }}
       fields={[
         { key: "name", label: t("form.name"), maxLength: MEDICATION_LIMITS.name },
-        { key: "strength", label: t("form.strength"), maxLength: MEDICATION_LIMITS.strength },
+        ...(offersStrength(scanned)
+          ? [{ key: "strength" as const, label: t("form.strength"), maxLength: MEDICATION_LIMITS.strength }]
+          : []),
         { key: "prescriber", label: t("providers.prescriber.title"), folded: true },
         { key: "pharmacy", label: t("providers.pharmacy.title"), folded: true },
         { key: "refillsLeft", label: t("form.refillsLeft"), input: "number", maxLength: 2 },

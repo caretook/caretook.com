@@ -10,6 +10,7 @@ import {
   labelRow,
   answerFrom,
   nameAnswers,
+  offersStrength,
   strengthAnswers,
   unlinked,
 } from "./labelCheck";
@@ -198,6 +199,24 @@ describe("a box's ingredients", () => {
     expect(reading.values.strength).toBe("500-65 mg");
     expect(reading.unsure).toEqual(expect.arrayContaining(["name", "strength"]));
     expect(checkedMedication(photo, { ...reading, unsure: [] }).ingredients).toEqual({ lines });
+  });
+
+  test("with no name of the box's own have it asked, and leave no room to type their amounts away", () => {
+    const list: ScannedMedication = {
+      ...box,
+      name: "",
+      strength: null,
+      type: "supplement",
+      doubt: ["strength"],
+    };
+    expect(labelRow(list, []).reading.unsure).toContain("name");
+    expect(nameAnswers(list)).toEqual([]);
+    expect(offersStrength(list)).toBe(false);
+    expect(offersStrength(box)).toBe(true);
+    expect(
+      offersStrength({ ...list, ingredients: { lines: [{ name: "aspirin" }, { name: "caffeine" }] } }),
+    ).toBe(true);
+    expect(offersStrength(scanned)).toBe(true);
   });
 
   test("are told apart as the name's source from a name the box printed", () => {

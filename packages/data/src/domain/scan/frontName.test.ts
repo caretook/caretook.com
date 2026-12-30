@@ -68,6 +68,20 @@ const scan = () => {
 const PANEL = view(["Supplement Facts", 6], ["Zinc", 4], ["11 mg", 4]);
 
 describe("a box's name", () => {
+  it("is asked for where more ingredients than a card shows are all there is, and is still the front's words", () => {
+    const parts = ["Biotin", "Copper", "Iodine", "Iron", "Zinc"].map((name) => part(name, "2 mg"));
+    const few = scan();
+    few.see(4, PANEL, parts);
+    expect(few.read().reading.values.name).toBe("Biotin, Copper, Iodine, Iron, Zinc");
+    const many = scan();
+    many.see(4, PANEL, [...parts, part("Selenium", "2 mg")]);
+    expect(many.read().reading).toMatchObject({ unsure: ["name"] });
+    expect(many.read().reading.values.name).toBeUndefined();
+    expect(many.read().ingredients?.lines).toHaveLength(6);
+    many.see(6, FRONT);
+    expect(many.read().reading.values.name).toContain("Daily Glow");
+  });
+
   it("is the big words of its front in place of its ingredients, which stay its lines", () => {
     const box = scan();
     box.see(8, FRONT);
