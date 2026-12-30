@@ -111,8 +111,9 @@ export const entrySections = defineNamespace("entrySections", {
     chosen: "Chosen files",
     removed: "Removed: {{name}}",
   },
-  // Either picker's choice: what it is and when ("Vital · Yesterday, 2:00 PM").
-  linkChoice: "{{kind}} · {{day}}, {{time}}",
+  // Either picker's choice: when, after what it is ("Vital · Yesterday, 2:00 PM") or an event's contacts.
+  linkWhen: "{{day}}, {{time}}",
+  linkContacts: "{{name}} and {{count}} more",
   labResults: {
     title: "Results",
     none: "No results for this test.",

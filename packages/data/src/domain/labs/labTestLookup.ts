@@ -1,10 +1,12 @@
 import type { LabTest } from "./labTestList";
 
+import { foldText } from "../core/foldText";
 import { LAB_TESTS } from "./labTestList";
 
 // The one way to the list of common lab tests: which test a name is, the listed name a misread one can only be,
-// a test's units, and the tests a typed text finds. It only helps: a name it doesn't know gives nothing, and is
-// a test all the same. It never decides what makes two saved results one test (`labTestKey` does).
+// a test's units, the tests a typed text finds, and which saved names have one history (`labHistoryKey`: a test's
+// page, the booklet, visit prep, an assistant's list). It only helps: a name it doesn't know gives nothing, and is a
+// test all the same. What is one test when saving, once per report, is `labTestKey`'s to say, never this list's.
 
 export type { LabTest } from "./labTestList";
 
@@ -37,14 +39,20 @@ type Index = {
   byWords: ReadonlyMap<number, readonly Listed[]>;
   /** What a urine panel prints for each of its tests, and the name that test is saved under. */
   urine: ReadonlyMap<string, { test: LabTest; name: string }>;
+  /** The names with a history of their own (`apart`), and that history's key. */
+  apart: ReadonlyMap<string, string>;
 };
 
 let built: Index | undefined;
+/** A listed test's key: the line break keeps it from ever being a name's own (`labTestKey` has none). */
+const listedKey = (test: LabTest) => `listed\n${test.name}`;
+
 /** The list by its folded names, built once, on first use. */
 const index = (): Index => {
   if (built) return built;
   const names = new Map<string, Listed>();
   const urine = new Map<string, { test: LabTest; name: string }>();
+  const apart = new Map<string, string>();
   for (const test of LAB_TESTS) {
     for (const name of namesOf(test)) {
       const folded = foldLabName(name);
@@ -52,6 +60,8 @@ const index = (): Index => {
       listed.spellings.push(name);
       names.set(folded, listed);
     }
+    for (const [i, group] of (test.apart ?? []).entries())
+      for (const name of group) apart.set(foldLabName(name), `${listedKey(test)}\n${i}`);
     for (const bare of test.bareEs ?? []) urine.set(foldLabName(bare), { test, name: test.es ?? test.name });
     for (const bare of test.bare ?? []) urine.set(foldLabName(bare), { test, name: test.name });
   }
@@ -61,13 +71,25 @@ const index = (): Index => {
   const byWords = new Map<number, Listed[]>();
   for (const listed of names.values())
     byWords.set(listed.words.length, [...(byWords.get(listed.words.length) ?? []), listed]);
-  return (built = { names, closed, byWords, urine });
+  return (built = { names, closed, byWords, urine, apart });
 };
 
 /** The test a name is, by any of its names. With `urine`, a bare name ("Glucose") is the urine test's first. */
 export const labTestOf = (name: string, { urine = false } = {}): LabTest | undefined => {
   const folded = foldLabName(name);
   return (urine ? index().urine.get(folded)?.test : undefined) ?? index().names.get(folded)?.test;
+};
+
+/**
+ * What makes two saved names one test in a history: the listed test both are ("Sodium", "Sodium, Serum", "Na"), but
+ * for a name listed with a history of its own ("Glucose, Fasting"). A name the list doesn't hold goes by case and
+ * spaces alone, as `labTestKey` does. Never for saving: a report may hold two of a test's names.
+ */
+export const labHistoryKey = (name: string): string => {
+  const own = index().apart.get(foldLabName(name));
+  if (own) return own;
+  const test = labTestOf(name);
+  return test ? listedKey(test) : foldText(name);
 };
 
 /**

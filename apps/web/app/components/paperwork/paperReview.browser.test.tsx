@@ -238,8 +238,11 @@ describe("a paper's check", () => {
     expect(document.querySelector<HTMLDetailsElement>('[data-scan-part="others"]')?.open).toBe(false);
     // A stop is never among those lines.
     expect(document.querySelector('[data-scan-part="others"]')?.textContent).not.toContain("Lisinopril");
-    // The hospital's tag stands by its heading once.
-    expect(document.querySelectorAll("[data-paper-tag]")).toHaveLength(1);
+    // The hospital's tag is one checkbox, ticked, the last line under its rows.
+    const tags = [...document.querySelectorAll<HTMLInputElement>("[data-paper-tag]")];
+    expect(tags.map(({ type, checked }) => [type, checked])).toEqual([["checkbox", true]]);
+    const given = document.querySelector(`[data-scan-group="${GIVEN}"]`);
+    expect(given?.lastElementChild?.querySelector("[data-paper-tag]")).toBe(tags[0]);
     for (const box of document.querySelectorAll<HTMLInputElement>("[data-scan-row=ticked] [type=checkbox]"))
       box.click();
     await waitUntil(() => !document.querySelector("[data-scan-row=ticked]"), "every row unticked");
@@ -367,6 +370,26 @@ describe("a paper's check", () => {
     await expect.poll(tables).toEqual(before);
   });
 
+  test("a stay of one day alone asks when it ended, and is saved with its end", async () => {
+    const device = await open();
+    await pick("pdf", [
+      typed("stay.pdf", ["Discharge Instructions", "Admitted: 12/18/2026", "Discharged: 12/18/2026"]),
+    ]);
+    // The day the paper prints, or another moment typed.
+    await answer("to", "2026-12-18");
+    await save();
+    await expect
+      .poll(() =>
+        device.query(
+          "SELECT type, date_only AS day FROM care_period WHERE deleted_at IS NULL ORDER BY started_at",
+        ),
+      )
+      .toEqual([
+        { type: "hospital", day: 1 },
+        { type: "home", day: 1 },
+      ]);
+  });
+
   test("a visit's day in doubt is asked over its line, and its answer ticks it", async () => {
     const device = await open();
     await pick("pdf", [
@@ -413,13 +436,21 @@ describe("a paper's check", () => {
   test("whom it is about and its visit are suggested, and linked only by their tap", async () => {
     const device = await open("owner", [], undefined, [LARK], SEEN);
     await pick("pdf", [visitPaper()]);
-    expect((await chip("about")).textContent).toContain("Mira Lark, MD");
-    expect((await chip("visit")).textContent).toContain("Heart check");
-    for (const kind of ["about", "visit"]) {
+    // Offered, each is a question with a Yes; taken, its name stands on the chip.
+    await chip("event");
+    expect(line("about")?.textContent).toBe("About Mira Lark, MD?YesChange");
+    expect(line("event")?.textContent).toMatch(/^From Heart check, .+\?YesChange$/);
+    for (const kind of ["about", "event"]) {
       expect((await chip(kind)).ariaPressed).toBe("false");
       await userEvent.click(await chip(kind));
       await expect.poll(async () => (await chip(kind)).ariaPressed).toBe("true");
     }
+    expect(line("about")?.textContent).toBe("AboutMira Lark, MDChange");
+    expect(line("event")?.textContent).toMatch(/^EventHeart check, .+Change$/);
+    // A tap on a taken one leaves it, and it is a question again.
+    await userEvent.click(await chip("about"));
+    await expect.poll(() => line("about")?.textContent).toBe("About Mira Lark, MD?YesChange");
+    await userEvent.click(await chip("about"));
     await save();
     await expect.poll(() => linked(device)).toEqual({ about: [LARK.id], visit: [VISIT.id] });
   });
@@ -427,11 +458,12 @@ describe("a paper's check", () => {
   test("an event with no contact is never suggested: the visit's line asks for one, picked by hand", async () => {
     const device = await open("owner", [], undefined, [LARK], [WALK]);
     await pick("pdf", [visitPaper()]);
-    const add = await found(() => line("visit")?.querySelector<HTMLElement>("[data-paper-link-change]"));
-    expect(line("visit")?.querySelector("[aria-pressed]")).toBeNull();
+    const add = await found(() => line("event")?.querySelector<HTMLElement>("[data-paper-link-change]"));
+    expect(line("event")?.querySelector("[aria-pressed]")).toBeNull();
+    expect(line("event")?.textContent).toBe("EventChoose an event");
     await userEvent.click(add);
     await userEvent.click(page.getByRole("option", { name: /Walking group/ }));
-    await expect.poll(async () => (await chip("visit")).ariaPressed).toBe("true");
+    await expect.poll(async () => (await chip("event")).ariaPressed).toBe("true");
     await save();
     await expect.poll(async () => (await linked(device)).visit).toEqual([WALK.id]);
   });
@@ -439,7 +471,7 @@ describe("a paper's check", () => {
   test("left alone, neither is linked", async () => {
     const device = await open("owner", [], undefined, [LARK], SEEN);
     await pick("pdf", [visitPaper()]);
-    await chip("visit");
+    await chip("event");
     await save();
     await expect.poll(async () => (await papers(device)).length).toBe(1);
     expect(await linked(device)).toEqual({ about: [], visit: [] });
@@ -481,7 +513,7 @@ describe("a paper's check", () => {
     expect(await doses(device)).toEqual([]);
   });
 
-  test("a missing time is typed and its doses are logged; with the tag switched off nothing is tagged", async () => {
+  test("a missing time is typed and its doses are logged; with the tag unticked nothing is tagged", async () => {
     const device = await open();
     await pick("pdf", [pdf()]);
     // "Fix it" opens the row's own boxes of a day and a time, never a box of words.

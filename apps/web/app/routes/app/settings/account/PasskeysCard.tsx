@@ -1,7 +1,7 @@
 import type { PasskeyRow, usePasskeys } from "./usePasskeys";
 
-import { passwordAloneSignsIn, passwordRefused } from "@caretook/data/domain";
-import { accountSettings, auth } from "@caretook/data/i18n";
+import { dateTimeFormat, passwordAloneSignsIn, passwordRefused } from "@caretook/data/domain";
+import { accountSettings, auth, common } from "@caretook/data/i18n";
 import { Fingerprint, KeyRound } from "lucide-react";
 import { useState } from "react";
 import { SettingsCard } from "~/components/settings";
@@ -39,7 +39,8 @@ const signInLine = (facts: { hasPasskey: boolean | undefined; twoFactorEnabled: 
 /**
  * Account settings' passkeys: what signs this account in with or without one,
  * each passkey by its authenticator's name (most
- * read "Passkey") and the day it was added, Add a passkey (this device's
+ * read "Passkey") and the day it was added, with the time where two would
+ * read the same (B-4753), Add a passkey (this device's
  * Face ID, Touch ID or screen lock, or another it offers), and Remove behind
  * a confirm, as removing a device is: the row is gone from the server, and
  * the device can't add the same one back. Adding or removing emails the
@@ -57,6 +58,7 @@ export function PasskeysCard({
 }) {
   const t = useText(accountSettings);
   const authText = useText(auth);
+  const c = useText(common);
   const format = useFormat();
   const { rows, hasPasskey, busy, error, notice, add, remove } = passkeys;
   const [removing, setRemoving] = useState<PasskeyRow | null>(null);
@@ -69,6 +71,30 @@ export function PasskeysCard({
 
   const nameOf = (row: PasskeyRow) =>
     row.name?.trim() || AUTHENTICATORS[row.aaguid?.trim().toLowerCase() ?? ""] || t("passkeys.fallbackName");
+  /** The day inside a sentence: "today", "Saturday, March 14". */
+  const dayOf = (row: PasskeyRow) => {
+    const day = format.day(row.createdAt);
+    return day === c("time.today") || day === c("time.yesterday") ? day.toLocaleLowerCase() : day;
+  };
+  const addedOn = (row: PasskeyRow) => {
+    const date = dayOf(row);
+    const alike = (rows ?? []).filter(
+      (r) => r.id !== row.id && nameOf(r) === nameOf(row) && dayOf(r) === date,
+    );
+    if (!alike.length) return date;
+    const minute = format.time(row.createdAt);
+    // Two of one minute say their seconds too: the wrong one is never removed for want of a mark.
+    const time = alike.some((r) => format.time(r.createdAt) === minute)
+      ? dateTimeFormat(format.locale, { timeStyle: "medium" }).format(new Date(row.createdAt))
+      : minute;
+    return t("passkeys.dateTime", { date, time });
+  };
+  const removeMessage = (row: PasskeyRow) =>
+    [
+      t("passkeys.removeWhich", { name: nameOf(row), date: addedOn(row) }),
+      t("passkeys.removeMessage"),
+      ...(lastOne ? [t("passkeys.removeLast")] : []),
+    ].join(" ");
 
   return (
     <SettingsCard id="passkeys" title={t("passkeys.title")}>
@@ -83,7 +109,7 @@ export function PasskeysCard({
           <List>
             {rows.map((row) => {
               const name = nameOf(row);
-              const date = format.day(row.createdAt);
+              const date = addedOn(row);
               return (
                 <ListRow
                   key={row.id}
@@ -126,9 +152,7 @@ export function PasskeysCard({
       <ConfirmDialog
         open={!!removing}
         title={t("passkeys.removeTitle")}
-        message={
-          lastOne ? `${t("passkeys.removeMessage")} ${t("passkeys.removeLast")}` : t("passkeys.removeMessage")
-        }
+        message={removing ? removeMessage(removing) : ""}
         confirmLabel={t("passkeys.remove")}
         onConfirm={() => {
           if (removing) void remove(removing);

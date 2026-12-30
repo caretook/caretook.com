@@ -29,7 +29,8 @@ const chipOf = (kind: QuickEntryKind) =>
 
 /**
  * One part of the line, as it will be saved: its kind, what it says and
- * when, its warnings (red ones stop Save), the other ways to read it as
+ * when, its warnings (red ones stop Save; the answers to one that asks stand
+ * right under it, B-4795), the other ways to read it as
  * buttons ("Make it a note"), Edit (the usual sheet, filled in) and Remove.
  * The reading itself is the primary button: it saves as Enter does (every
  * card, "Save all" with several); the chips only switch the reading.
@@ -73,6 +74,11 @@ export function QuickEntryCard({
   const { Icon, accent, look } = chipOf(kind);
   const blocked = card.blocking.length > 0 || !!error;
   const headingId = `quick-card-${card.key.replace(/[^\w-]/g, "_")}`;
+  const chip = ({ index, label }: { index: number; label: string }) => ({
+    id: String(index),
+    label,
+    onPress: () => onChoose(index),
+  });
   const saveName =
     count === 1
       ? t("card.add", { label, title: preview.title })
@@ -123,6 +129,13 @@ export function QuickEntryCard({
           ))}
         </ul>
       )}
+      {card.answers.length > 0 && (
+        <ChipGroup
+          label={card.blocking.map(said).join(" ")}
+          className="mt-2"
+          actions={card.answers.map(chip)}
+        />
+      )}
       {card.symptomDefault && onSymptomChoice && (
         <QuickEntrySymptomDefault symptom={card.symptomDefault} onChoose={onSymptomChoice} />
       )}
@@ -138,11 +151,12 @@ export function QuickEntryCard({
         {(card.kindChoices.length > 0 || card.alternatives.length > 0) && (
           <ChipGroup
             label={t("card.otherWays", { text: card.text })}
-            actions={[...card.kindChoices, ...card.alternatives].map((a) => ({
-              id: String(a.index),
-              label: a.label,
-              onPress: () => onChoose(a.index),
-            }))}
+            actions={[
+              // The other amount first: it was one of the question's answers.
+              ...card.alternatives.filter((a) => a.amount),
+              ...card.kindChoices,
+              ...card.alternatives.filter((a) => !a.amount),
+            ].map(chip)}
           />
         )}
         <Button

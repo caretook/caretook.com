@@ -107,7 +107,7 @@ export function CheckPart({
   );
 }
 
-/** The section "Checked": what was answered, a list item each, the newest first. */
+/** The section "Checked": what was answered, a list item each with what parts it from the next, the newest first. */
 export function CheckedPart({ head, children }: { head: Ref<HTMLHeadingElement>; children: ReactNode }) {
   const t = useText(scan);
   return (
@@ -116,7 +116,7 @@ export function CheckedPart({ head, children }: { head: Ref<HTMLHeadingElement>;
         {t("review.checked")}
       </h3>
       <Settled value>
-        <ul className="divide-base-300 divide-y">{children}</ul>
+        <ul>{children}</ul>
       </Settled>
     </section>
   );

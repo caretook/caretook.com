@@ -101,6 +101,10 @@ export function findHere(values: CheckValues, group: PaperGroup, timeZone: strin
   );
 }
 
+/** Whether a stay ends on the day it began and at no hour after it did: none is printed, or one is misread. */
+const endsAsItBegan = ({ from, to }: CheckValues, timeZone: string) =>
+  !!from && !!to && dayOf(from) === dayOf(to) && instantOf(to, timeZone) <= instantOf(from, timeZone);
+
 /** Whether a period of the group's starts after the stay does and by its last day: what came next is on record. */
 const goesOn = ({ from, to }: CheckValues, { periods }: PaperGroup, timeZone: string) => {
   if (!from || !to) return false;
@@ -139,9 +143,11 @@ export function findRows(
               Date.parse(startsAt) < instantOf(values.to!, clock.timeZone).getTime(),
           )
         : false;
-      return inside || instantOf(values.from, clock.timeZone) > clock.now
-        ? { ...rest, doubt: "unsure" }
-        : row;
+      if (inside || instantOf(values.from, clock.timeZone) > clock.now) return { ...rest, doubt: "unsure" };
+      // One day for both and no hour they left at: when is asked.
+      const asks = endsAsItBegan(values, clock.timeZone) && (!row.doubt || row.byField);
+      const unsure = [...new Set([...row.reading.unsure, "to" as const])];
+      return asks ? { ...row, reading: { ...row.reading, unsure }, doubt: "unsure", byField: true } : row;
     });
 }
 
@@ -181,7 +187,9 @@ const beforeStay = (from: Date, { periods }: PaperGroup): Period => {
 
 /**
  * The care periods a stay's row makes: the stay, and where they went back to at its end. No second one where the paper
- * prints no end, the end is still to come, or the group has what came next. An end later today is that day, no hour.
+ * prints no end, the end is still to come, or the group has what came next. An end later today is that day, no hour. One
+ * on the day it began with no hour after it did is the day after, or this moment while that day lasts: the paper says it
+ * is over.
  */
 export function stayPeriods(
   values: CheckValues,
@@ -205,8 +213,11 @@ export function stayPeriods(
     dateOnly: !timeOf(from),
   };
   if (!to || goesOn(values, group, timeZone)) return [stay];
-  const hour = !!timeOf(to) && instantOf(to, timeZone) <= now;
-  const ends = hour ? instantOf(to, timeZone) : zonedInstant(dayOf(to), "00:00", timeZone);
+  const sameDay = endsAsItBegan(values, timeZone);
+  const dayEnds = zonedInstant(sameDay ? dayAfter(dayOf(to)) : dayOf(to), "00:00", timeZone);
+  const stillToday = sameDay && dayEnds > now;
+  const hour = stillToday || (!sameDay && !!timeOf(to) && instantOf(to, timeZone) <= now);
+  const ends = stillToday ? now : hour ? instantOf(to, timeZone) : dayEnds;
   if (ends > now || ends <= starts) return [stay];
   const back = beforeStay(starts, group);
   const live = contacts.some(({ id, deletedAt }) => id === back.placeProviderId && !deletedAt);

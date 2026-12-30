@@ -41,6 +41,8 @@ export type PaperPart = {
   orders?: true;
   /** The lines that stood behind an empty box, which is gone from them. */
   empty?: readonly string[];
+  /** The lines that stood behind a ticked one. */
+  ticked?: readonly string[];
   /** The paper ticks boxes somewhere: an empty one is then a no. */
   ticks?: true;
 };
@@ -514,7 +516,7 @@ function leftOpen(row: Row): Row {
  * what the boxes mean, and the row says so (`NO_CHOICE`). A box and its choice alone are said of the medicine
  * over them; with a colon, of what stands under them.
  */
-type Settled = Row & { chosen?: true; empty?: true };
+type Settled = Row & { chosen?: true; empty?: true; ticked?: true };
 function boxesSettled(rows: readonly Row[], usual: number): Settled[] {
   const boxes = rows.map((row) => ledByBox(row.lines));
   if (!boxes.some(Boolean)) return [...rows];
@@ -571,7 +573,7 @@ function boxesSettled(rows: readonly Row[], usual: number): Settled[] {
       return;
     }
     endGroup();
-    const made = (lines: ScanLine[], more?: { chosen: true }) => ({
+    const made = (lines: ScanLine[], more?: Pick<Settled, "chosen" | "ticked">) => ({
       ...row,
       lines,
       text: lines.map(({ text }) => text.trim()).join(" "),
@@ -592,7 +594,7 @@ function boxesSettled(rows: readonly Row[], usual: number): Settled[] {
         return;
       }
       const text = choice ? `${ledAs(choice)} ${first.text}` : first.text;
-      out.push(made([{ ...first, text }, ...others], choice ? { chosen: true } : undefined));
+      out.push(made([{ ...first, text }, ...others], choice ? { chosen: true } : { ticked: true }));
       return;
     }
     if (!cells.length) return;
@@ -639,6 +641,7 @@ export function paperParts(text: ScanText): PaperPart[] {
   type Open = Pick<PaperPart, "kind" | "heading" | "said" | "loose" | "orders"> & {
     lines: ScanLine[];
     empty?: string[];
+    ticked?: string[];
     label?: true;
   };
   const parts: Open[] = [];
@@ -720,6 +723,7 @@ export function paperParts(text: ScanText): PaperPart[] {
       const into = parts.at(-1)!;
       into.lines.push(...row.lines);
       if (row.empty) (into.empty ??= []).push(row.text);
+      if (row.ticked) (into.ticked ??= []).push(row.text);
     }
   }
   return parts

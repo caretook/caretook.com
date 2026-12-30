@@ -1375,7 +1375,7 @@ describe("a page that is saved itself, its rows under the kinds of thing they ar
           of: ({ name }) => (name && name < "C" ? "2early" : "1late"),
           title: (key) => key,
           count: (count) => `${count} ticked`,
-          whole: { beside: (key) => key === "1late" && <span data-beside="">A choice</span> },
+          whole: { after: (key) => key === "1late" && <span data-after="">A choice</span> },
         }}
         about={<p data-page-itself="">The page itself</p>}
         saveNone="Save the page"
@@ -1394,7 +1394,7 @@ describe("a page that is saved itself, its rows under the kinds of thing they ar
     row("Echo", NOON),
   ];
 
-  test("in each section the rows stand under their kinds, what stands beside one is there once, and it counts the ticked", async () => {
+  test("in each section the rows stand under their kinds, what is said of them is their last line once, and it counts the ticked", async () => {
     await openPage(PAGE);
     const groups = [...document.querySelectorAll<HTMLElement>("[data-scan-group]")];
     expect(
@@ -1407,7 +1407,11 @@ describe("a page that is saved itself, its rows under the kinds of thing they ar
       ["1late", "ticked"],
       ["1late", "unticked"],
     ]);
-    expect(groups.map((one) => !!one.querySelector("[data-beside]"))).toEqual([false, true, false]);
+    expect(groups.map((one) => !!one.lastElementChild?.querySelector("[data-after]"))).toEqual([
+      false,
+      true,
+      false,
+    ]);
     await inRow(0).getByRole("checkbox").click();
     await expect.poll(() => groups[0]?.querySelector("h4")?.textContent).toContain("0 ticked");
   });
