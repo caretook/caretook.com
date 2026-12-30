@@ -2639,7 +2639,10 @@ export function ScanReview<Key extends string>({
       .map((row) => words.summary(row.values))
       .filter(Boolean)
       .join(", ");
-  /** What is asked over rows: on its card with their names, then as its answer over those that ask nothing more. */
+  /**
+   * What is asked over rows: on its card with their names, then as its answer over all its rows, in the page's order,
+   * those answered one by one or named by hand since too, so none stands under another group's answer.
+   */
   const overQuestion = (group: (typeof overs)[number], onCard: boolean) => {
     const own = checking.filter((row) => group.ids.includes(row.id) && inOver(row));
     if (!over || !own.length) return null;
@@ -2648,7 +2651,9 @@ export function ScanReview<Key extends string>({
     const answer = group.asked.answers.find(({ value }) => !each && said.has(value));
     const waiting = overAsks(group);
     const name = `over-${group.key}`;
-    const under = own.filter((row) => !isAnswered(row.id) && !rowNeeds(row));
+    const under = byId(group.ids).filter(
+      (row) => isAnswered(row.id) || (own.includes(row) && !rowNeeds(row)),
+    );
     return (
       <section className="py-1.5" data-scan-over={group.key}>
         <div data-scan-look={waiting ? "" : undefined}>
@@ -2664,7 +2669,17 @@ export function ScanReview<Key extends string>({
           />
         </div>
         {!onCard && under.length > 0 && (
-          <ul className="divide-base-300 divide-y">{under.map((row) => checkItem(row, tagOf(row), true))}</ul>
+          <ul className="divide-base-300 divide-y">
+            {under.map((row) =>
+              isAnswered(row.id) ? (
+                <li key={row.id} data-scan-answered-thing={`row-${row.id}`}>
+                  {thingAnswered(rowThing(row.id))}
+                </li>
+              ) : (
+                checkItem(row, tagOf(row), true)
+              ),
+            )}
+          </ul>
         )}
       </section>
     );
@@ -2908,6 +2923,47 @@ export function ScanReview<Key extends string>({
       </CheckCard>
     );
   };
+  /** The answered question over rows that a thing stands with: its own, or the one its row was asked under. */
+  const blockOf = (thing: Thing) =>
+    overs.find(
+      (group) =>
+        answered.includes(`over-${group.key}`) &&
+        (thing.kind === "over"
+          ? thing.group.key === group.key
+          : thing.kind === "row" && group.ids.includes(thing.id)) &&
+        rows.some((row) => group.ids.includes(row.id) && inOver(row)),
+    );
+  /** What was answered, the newest on top: a question over rows and all of them are one block, where its newest is. */
+  const answeredList = () => {
+    const seen = new Set<string>();
+    const list = answered.flatMap((key) => {
+      const thing = things.find((one) => one.key === key);
+      if (!thing) return [];
+      const group = blockOf(thing);
+      const block: Thing = group ? { key: `over-${group.key}`, kind: "over", group } : thing;
+      if (seen.has(block.key)) return [];
+      seen.add(block.key);
+      return [{ thing: block, isBlock: !!group }];
+    });
+    return list.map(({ thing, isBlock }, at) => {
+      const [before, after] = [list[at - 1], list[at + 1]];
+      return (
+        <li
+          key={thing.key}
+          className={[
+            // A block is parted by room, two lone things by a line.
+            before && (isBlock || before.isBlock) && "mt-3",
+            after && !isBlock && !after.isBlock && "border-base-300 border-b",
+          ]
+            .filter(Boolean)
+            .join(" ")}
+          data-scan-answered-thing={thing.key}
+        >
+          {thingAnswered(thing)}
+        </li>
+      );
+    });
+  };
   // The last card is gone with the button tapped: the focus goes to what was answered.
   const checkedHead = useRef<HTMLHeadingElement>(null);
   const hadCard = useRef(!!cardAt);
@@ -3126,18 +3182,7 @@ export function ScanReview<Key extends string>({
                     {t("review.checked")}
                   </h3>
                   <Settled value>
-                    <ul className="divide-base-300 divide-y">
-                      {answered.map((key) => {
-                        const thing = things.find((one) => one.key === key);
-                        return (
-                          thing && (
-                            <li key={key} data-scan-answered-thing={key}>
-                              {thingAnswered(thing)}
-                            </li>
-                          )
-                        );
-                      })}
-                    </ul>
+                    <ul>{answeredList()}</ul>
                   </Settled>
                 </section>
               )}

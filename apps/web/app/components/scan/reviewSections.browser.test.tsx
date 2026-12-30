@@ -593,14 +593,14 @@ test("a page of nothing but other lines opens them", async () => {
   expect(parts()).toEqual([["others", 1]]);
 });
 
-/** A result that may be urine's or blood's, in the one group of its page. */
-const either = (name: string, doubt?: "past"): ScanRow<LabKey> => ({
+/** A result that may be urine's or blood's, in one group of its page. */
+const either = (name: string, doubt?: "past", group = "0.3"): ScanRow<LabKey> => ({
   reading: {
     values: {
       name,
       result: doubt ? "80" : "90",
       day: doubt ? "2026-01-01" : DAY,
-      specimenAsked: `urine\n0.3\n${name}\nUrine`,
+      specimenAsked: `urine\n${group}\n${name}\nUrine`,
     },
     unsure: [],
   },
@@ -634,6 +634,30 @@ test("an answer taken back leaves no row ticked, an earlier one the person ticke
   await press(`${over} [data-scan-answer=opens]`);
   await expect.poll(() => document.querySelectorAll("[data-scan-row=ticked]").length).toBe(0);
   expect(says()).not.toContain("Creatinine, Urine");
+});
+
+test("a row named by hand or answered by itself stays with its group's answer, never under another's", async () => {
+  await openLabs([either("Creatinine"), either("Protein"), either("Sodium", undefined, "0.7")], []);
+  const nameIt = async (id: number, name: string) => {
+    const card = await found(() => document.querySelector<HTMLElement>(`[data-scan-ask='${id}-specimen']`));
+    await userEvent.click(page.elementLocator(card).getByRole("button", { name: "Other", exact: true }));
+    const box = await found(() => document.querySelector<HTMLInputElement>("[data-scan-other-box]"));
+    await userEvent.fill(box, name);
+    await userEvent.click(page.getByRole("button", { name: "Use this" }));
+  };
+  const blocks = () =>
+    [...document.querySelectorAll("[data-scan-part=checked] [data-scan-over]")].map((block) =>
+      ["Creatinine, Urine", "Zorb", "Sodium"].filter((name) => block.textContent.includes(name)),
+    );
+  await press(`${over} [data-scan-answer=opens]`);
+  await press("[data-scan-ask='0-specimen'] [data-scan-answer=urine]");
+  await nameIt(1, "Zorb");
+  await press(`${over} [data-scan-answer=blood]`);
+  await expect.poll(blocks).toEqual([["Sodium"], ["Creatinine, Urine", "Zorb"]]);
+  // The group answered anew leaves the name the person gave.
+  await press("[data-scan-over='0.3'] [data-scan-answered^=over-] button");
+  await press("[data-scan-over='0.3'] [data-scan-answer=urine]");
+  await expect.poll(blocks).toEqual([["Sodium"], ["Creatinine, Urine", "Zorb"]]);
 });
 
 test("a check opened again goes on row by row where some were answered so", async () => {
