@@ -302,6 +302,7 @@ describe("the ways to sign in", () => {
     ] as const) {
       await applyLanguage(language);
       await expect.element(page.getByRole("alert")).toHaveTextContent(authMessages.wrongPassword);
+      await expect.element(page.getByText(authMessages.wrongPasswordHint)).toBeVisible();
       for (const name of names) {
         const button = page.getByRole("button", { name });
         await expect.element(button).toBeVisible();

@@ -35,6 +35,9 @@ export const authMessages = {
   get wrongPassword() {
     return said("wrongPassword");
   },
+  get wrongPasswordHint() {
+    return said("wrongPasswordHint");
+  },
   signInSent: (email: string) => saidTo("signInSent", email),
   get wrongCode() {
     return said("wrongCode");

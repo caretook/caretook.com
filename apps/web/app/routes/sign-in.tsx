@@ -7,7 +7,7 @@ import type { Route } from "./+types/sign-in";
 import { auth } from "@caretook/data/i18n";
 import { useEffect } from "react";
 import { Form, Link, redirect, useLocation, useNavigate, useNavigation } from "react-router";
-import { Button, Field, LINK } from "~/components/ui/plain";
+import { Button, Field, LINK, Message } from "~/components/ui/plain";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { HELP_PAGES, HELP_SITE } from "~/lib/app-shell/helpSite";
 import { preloadLanding } from "~/lib/app-shell/preloadRoutes";
@@ -538,6 +538,12 @@ export default function SignIn({ loaderData, actionData: answer }: Route.Compone
               )}
             </Field>
             {errorFor("password") && <ErrorMessage>{errorFor("password")}</ErrorMessage>}
+            {/* The same for every address (B-67). Mounted empty, so it's read out when it comes. */}
+            <Message className="-mt-1">
+              {actionData?.intent === "password" &&
+                actionData.error === "wrongPassword" &&
+                t("messages.wrongPasswordHint")}
+            </Message>
             <Button
               type="submit"
               variant="primary"

@@ -63,8 +63,8 @@ describe("offline", () => {
 });
 
 // For everyone, whether or not the account has a passkey: a new password alone
-// doesn't open one that does, before it's asked for, chosen and used.
-test("each step says a new password alone doesn't sign in to an account with a passkey", async () => {
+// doesn't open one that does. Said before it's asked for and before it's used.
+test("the first and last steps say a new password alone doesn't sign in to an account with a passkey", async () => {
   window.fetch = (input, init) => {
     const { pathname } = new URL(new Request(input, init).url);
     if (!pathname.startsWith("/api/auth/")) return realFetch(input, init);
@@ -75,7 +75,6 @@ test("each step says a new password alone doesn't sign in to an account with a p
   await expect.element(line()).toBeVisible();
   await screen.unmount();
   await open("/reset-password?token=fictional-token");
-  await expect.element(line()).toBeVisible();
   await userEvent.fill(page.getByLabelText(labelled("New password")), "a fictional new password");
   await userEvent.fill(page.getByLabelText(labelled("Type it again")), "a fictional new password");
   await userEvent.click(page.getByRole("button", { name: "Save new password" }));

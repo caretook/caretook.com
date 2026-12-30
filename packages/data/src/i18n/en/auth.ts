@@ -197,8 +197,10 @@ export const auth = defineNamespace("auth", {
   },
   // Every message about an address is the same whether or not it has an account.
   messages: {
-    wrongPassword:
-      "That email and password don't match an account. If you set up a passkey, your password alone won't sign you in: use a button below.",
+    wrongPassword: "That email and password don't match an account.",
+    // Under it, for every address: the one place someone whose passkey turned their password off learns why.
+    wrongPasswordHint:
+      "If you set up a passkey, your password alone won't sign you in. Use your passkey, or an emailed link or code.",
     signInSent:
       "Check your email. If {{email}} has a Caretook account, we've sent it a sign-in link and a 6-digit code. Tap the link, or type the code here. Both work for 5 minutes. If it doesn't come, check your spam folder.",
     wrongCode: "That code didn't work. Check it, or send a new one.",

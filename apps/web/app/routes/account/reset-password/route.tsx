@@ -85,7 +85,6 @@ export default function ResetPassword({ loaderData, actionData }: Route.Componen
   if (token && !(result && "expired" in result && result.expired)) {
     return (
       <AuthCard title={t("reset.chooseHeading")}>
-        {passkeyLine}
         <Form method="post" onSubmit={submitOnce} className="space-y-1">
           <input type="hidden" name="intent" value="set" />
           <input type="hidden" name="token" value={token} />

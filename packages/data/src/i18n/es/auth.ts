@@ -196,8 +196,9 @@ export default {
       startOver: "Empezar de nuevo",
     },
     messages: {
-      wrongPassword:
-        "Ese correo y esa contraseña no coinciden con ninguna cuenta. Si tienes llave de acceso, la contraseña sola no basta: usa un botón de abajo.",
+      wrongPassword: "Ese correo y esa contraseña no coinciden con ninguna cuenta.",
+      wrongPasswordHint:
+        "Si tienes llave de acceso, úsala, o un enlace o código por correo: la contraseña sola no basta.",
       signInSent:
         "Revisa tu correo. Si {{email}} tiene una cuenta de Caretook, le enviamos un enlace para iniciar sesión y un código de 6 dígitos. Toca el enlace o escribe el código aquí. Los dos sirven durante 5 minutos. Si no llega, revisa tu carpeta de spam.",
       wrongCode: "Ese código no funcionó. Revísalo o envía uno nuevo.",
