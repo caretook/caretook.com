@@ -14,6 +14,14 @@ const colorScheme: BrowserCommand<[scheme: "light" | "dark" | null]> = async (ct
   });
 };
 
+/** Presses the real mouse once at a point of the page around the tests' frame (`test/click.ts`). */
+const pressAt: BrowserCommand<[x: number, y: number]> = async (ctx, x, y) => {
+  if (ctx.provider.name !== "playwright") throw new Error("pressAt needs the Playwright provider");
+  await (
+    ctx as unknown as { page: { mouse: { click(x: number, y: number): Promise<void> } } }
+  ).page.mouse.click(x, y);
+};
+
 /** Print media on (true) or off (false), as Chrome lays a page out to print it. */
 const printMedia: BrowserCommand<[on: boolean]> = async (ctx, on) => {
   if (ctx.provider.name !== "playwright") throw new Error("printMedia needs the Playwright provider");
@@ -82,10 +90,11 @@ const printedPages: BrowserCommand<[html: string, format: "Letter" | "A4"]> = as
   }
 };
 
-export const deviceCommands = { colorScheme, printMedia, media, printedPages };
+export const deviceCommands = { pressAt, colorScheme, printMedia, media, printedPages };
 
 declare module "vitest/browser" {
   interface BrowserCommands {
+    pressAt: (x: number, y: number) => Promise<void>;
     colorScheme: (scheme: "light" | "dark" | null) => Promise<void>;
     printMedia: (on: boolean) => Promise<void>;
     media: (type: "print" | "screen" | null) => Promise<void>;
