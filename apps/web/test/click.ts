@@ -97,11 +97,21 @@ const nextFrame = () => new Promise((resolve) => frame(resolve));
 /**
  * The page has done what it had queued (a render, a query's answer, an effect's own update), as it has by the time
  * Playwright's several trips to it are over: a press right after a change would come before a finger could. A
- * background task runs only once nothing else waits to; idle time would come some 50 ms later.
+ * background task runs only once nothing else waits to; idle time would come some 50 ms later. A page that is never
+ * done (a scan's reads on a slow machine) is waited for no longer than `BUSY`.
  */
 const caughtUp = async () => {
-  for (let i = 0; i < TURNS; i++) await scheduler.postTask(() => undefined, { priority: "background" });
+  let over = false;
+  const queueEmpty = async () => {
+    for (let i = 0; i < TURNS && !over; i++)
+      await scheduler.postTask(() => undefined, { priority: "background" });
+  };
+  await Promise.race([queueEmpty(), new Promise((resolve) => later(resolve, BUSY))]);
+  over = true;
 };
+/** The browser's own, as `frame` is. */
+const later = window.setTimeout.bind(window);
+const BUSY = 200;
 /** Chromium's task queue, which TypeScript's own types don't have yet. */
 const { scheduler } = window as unknown as {
   scheduler: { postTask: (run: () => void, options: { priority: "background" }) => Promise<void> };
