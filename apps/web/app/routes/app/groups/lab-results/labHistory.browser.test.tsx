@@ -1,6 +1,7 @@
 import type { DeviceRoute } from "../../../../../test/device";
 import type { Fixture, GroupRole } from "../../../../../test/fixtures";
 
+import { labSavedAs } from "@caretook/data/schema";
 import { expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { appUrls } from "~/lib/app-shell/appUrls";
@@ -160,12 +161,14 @@ test.each(["Sodium", "Sodium, Serum", "Na"])(
     await expect.element(page.getByRole("heading", { name: "Sodium", level: 1 })).toBeVisible();
     expect(points()).toEqual(["138", "140", "141"]);
     expect(document.querySelectorAll("[data-lab-graph]")).toHaveLength(1);
-    // Only a name that isn't the title's is said, with a range or without.
-    expect(parts("saved-as").map((said) => said?.replace(/^As /, ""))).toEqual([
-      undefined,
-      "Sodium, Serum",
-      "Na",
+    // Only a name that isn't the title's is said, with a range or without, and after it.
+    expect(parts("saved-as")).toEqual([
+      null,
+      labSavedAs({ name: "Sodium, Serum" }),
+      labSavedAs({ name: "Na" }),
     ]);
+    const before = rows()[1]?.querySelector("[data-saved-as]")?.previousElementSibling;
+    expect(before?.hasAttribute("data-range")).toBe(true);
     expect(parts("range").map(Boolean)).toEqual([true, true, false]);
   },
 );

@@ -54,9 +54,11 @@ export const latestLabResults = (
     byTest.set(key, [...(byTest.get(key) ?? []), one]);
   }
   return [...byTest.values()].flatMap((all) => {
-    const [newest] = all;
-    if (!newest || !since(newest, from, dayZone)) return [];
-    const older = all.filter(({ entryId }) => entryId !== newest.entryId);
+    // Not always the first: an all-day report on `from`'s day counts, a timed one earlier that day doesn't.
+    const at = all.findIndex((one) => since(one, from, dayZone));
+    const newest = all[at];
+    if (!newest) return [];
+    const older = all.slice(at).filter(({ entryId }) => entryId !== newest.entryId);
     const before = older.filter(({ entryId }) => entryId === older[0]?.entryId);
     return all
       .filter(({ entryId }) => entryId === newest.entryId)

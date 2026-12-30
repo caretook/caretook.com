@@ -82,6 +82,11 @@ describe("latestLabResults", () => {
     ).toEqual(["Same day", "Auckland"]);
   });
 
+  it("finds an all-day report on the first day behind a timed one of that day from before the span", () => {
+    const allDay = { ...dated("Na", "2027-01-01T00:00:00Z", 1), allDay: true };
+    expect(found(allDay, dated("Sodium", "2027-01-01T07:00:00Z", 2))).toEqual([["Na", 1, null]]);
+  });
+
   it("reads the span's first day in the recipient's zone when given (B-3102)", () => {
     // A visit at 23:00 on Dec 31 in Los Angeles: already Jan 1 in UTC.
     const visit = "2027-01-01T07:00:00.000Z";
