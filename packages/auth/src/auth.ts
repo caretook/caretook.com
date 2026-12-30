@@ -7,6 +7,7 @@ import { passkey } from "@better-auth/passkey";
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { APIError, createAuthMiddleware } from "better-auth/api";
+import { generateRandomString } from "better-auth/crypto";
 import { bearer, emailOTP, jwt, magicLink, twoFactor } from "better-auth/plugins";
 import {
   accountSchema,
@@ -23,6 +24,7 @@ import {
   userSchema,
   verificationSchema,
 } from "@caretook/data";
+import { passwordRefused } from "@caretook/data/domain";
 import { authLogger, withLoggedFailures } from "./authLogger";
 import { defaultBreachCheck, refuseBreachedPassword } from "./breachedPassword";
 import { getAuthConfig } from "./config";
@@ -36,7 +38,7 @@ import {
 } from "./connectors";
 import { firstDemoSignIn } from "./demoFirstSignIn";
 import { recordSignIn } from "./lastSignIn";
-import { isDisabledEmail, isDisabledUser, noSession, wrongCode, wrongPassword } from "./disabled";
+import { isDisabledUser, noSession, wrongCode, wrongPassword } from "./disabled";
 import { blankOldAddress, refuseTakenAddress } from "./emailChange";
 import {
   sendChangeEmailConfirmation,
@@ -52,6 +54,7 @@ import { nativeHandback } from "./nativeHandback";
 import { refuseOtherUser } from "./namedUser";
 import { passkeyNotice, passkeySessionFlag, refuseRegistrationSession } from "./passkeys";
 import { disconnectAssistants, endAssistantsAfter } from "./sessionsEnded";
+import { signInFacts } from "./signInFacts";
 import { owesCaretookTerms } from "./terms";
 import { twoFactorGate } from "./twoFactorGate";
 import { twoFactorNotice } from "./twoFactorNotice";
@@ -81,26 +84,45 @@ const UNUSED_OTP_PATHS = [
 const bodyEmail = (body: unknown) =>
   body && typeof body === "object" && "email" in body && typeof body.email === "string" ? body.email : null;
 
+/** What `refuseSignIn` needs of Better Auth's password settings. */
+type PasswordTools = {
+  hash: (password: string) => Promise<unknown>;
+  config: { maxPasswordLength: number };
+};
+
 /**
- * Password and code sign-in for a disabled account
- * answer before Better Auth looks further, exactly as a wrong password or
- * code would: an unconfirmed account would otherwise get "not verified"
- * (and a new link), which says the password was right. The password is
- * hashed anyway, as Better Auth does for an unknown address, so the answer
- * takes as long. The session hook below is the backstop for every path.
+ * Two refusals before Better Auth looks at the password or code, from one
+ * read of the account (signInFacts.ts). Neither says more than a wrong
+ * password does.
+ *
+ * A disabled account's password and code are answered here, exactly as a
+ * wrong password or code would be: an unconfirmed account would otherwise get
+ * "not verified" (and a new link), which says the password was right. The
+ * password is hashed anyway, as Better Auth does for an unknown address, so
+ * the answer takes as long. The session hook below is the backstop for every path.
+ *
+ * An account with a passkey and no two-factor doesn't sign in with its
+ * password (passwordRule.ts). The returned body has a random password in
+ * place of the sent one, so Better Auth does its own checks, lookup and
+ * comparison and answers as it does any wrong password, in the same time:
+ * neither "not verified" nor the two-factor step can say the sent one was
+ * right. A password Better Auth refuses unread (not a string, too long) goes
+ * through as sent, to fail as it does for every address.
  */
-const refuseDisabledSignIn = async (
-  path: string,
-  body: unknown,
-  hash: (password: string) => Promise<unknown>,
-) => {
-  if (path !== "/sign-in/email" && path !== "/sign-in/email-otp") return;
+const refuseSignIn = async (path: string, body: unknown, password: PasswordTools) => {
+  if (path !== "/sign-in/email" && path !== "/sign-in/email-otp") return null;
   const email = bodyEmail(body);
-  if (!email || !(await isDisabledEmail(email))) return;
-  if (path === "/sign-in/email-otp") throw wrongCode();
-  const password = (body as { password?: unknown }).password;
-  if (typeof password === "string") await hash(password);
-  throw wrongPassword();
+  const facts = email ? await signInFacts({ email }) : null;
+  if (!facts) return null;
+  const sent = (body as { password?: unknown }).password;
+  if (facts.disabled) {
+    if (path === "/sign-in/email-otp") throw wrongCode();
+    if (typeof sent === "string") await password.hash(sent);
+    throw wrongPassword();
+  }
+  if (path !== "/sign-in/email" || !passwordRefused(facts)) return null;
+  if (typeof sent !== "string" || sent.length > password.config.maxPasswordLength) return null;
+  return { ...(body as object), password: generateRandomString(32) };
 };
 
 // Better Auth's own endpoints we don't serve. Name and image change only
@@ -226,7 +248,9 @@ const refuseTrustedDevice = (path: string, body: unknown) =>
  * an expired one (emailChange.ts). Adding a passkey never makes a session
  * (passkeys.ts). An assistant's registration drops the
  * identity scopes it asked for (connectors.ts). Sign-in counts toward our limits
- * and refuses a disabled account (above).
+ * and refuses a disabled account, or the password of one with a passkey and
+ * no two-factor (above). That comes last: nothing after it reads the password
+ * as sent.
  */
 const beforeHooks = (limits: AuthLimits, liveUser: LiveUser, breachCheck: BreachCheck) =>
   createAuthMiddleware(async (ctx) => {
@@ -247,7 +271,8 @@ const beforeHooks = (limits: AuthLimits, liveUser: LiveUser, breachCheck: Breach
     if (connectorRegistration) return { context: { body: connectorRegistration } };
     const answer = await limitSignIn(limits, ctx.path, ctx.body);
     if (answer) return ctx.json(answer);
-    await refuseDisabledSignIn(ctx.path, ctx.body, (password) => ctx.context.password.hash(password));
+    const refused = await refuseSignIn(ctx.path, ctx.body, ctx.context.password);
+    if (refused) return { context: { body: refused } };
   });
 
 /**

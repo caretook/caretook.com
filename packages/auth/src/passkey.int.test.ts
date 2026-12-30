@@ -1,7 +1,7 @@
 import { createHash, generateKeyPairSync, randomBytes, sign } from "node:crypto";
 import { hashPassword } from "better-auth/crypto";
 import { and, eq } from "drizzle-orm";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
   accountSchema,
   getDb,
@@ -10,7 +10,7 @@ import {
   sessionSchema,
   userSchema,
 } from "@caretook/data";
-import { setBackgroundRunner } from "@caretook/notifications";
+import { setBackgroundRunner, sharedMemorySender } from "@caretook/notifications";
 import { createUser } from "../../data/test/fixtures";
 import { getAuth, getAuthUser } from ".";
 
@@ -28,6 +28,9 @@ const SESSION_COOKIE = "better-auth.session_token";
 const pending: Promise<unknown>[] = [];
 beforeAll(() => setBackgroundRunner((work) => void pending.push(work)));
 afterAll(() => setBackgroundRunner(null));
+const settle = async () => {
+  while (pending.length) await Promise.allSettled(pending.splice(0));
+};
 
 // ---------------------------------------------------------------------------
 // A software authenticator
@@ -372,6 +375,102 @@ describe("signing in with a passkey", () => {
   });
 });
 
+describe("the password of an account with a passkey", () => {
+  /** An account with a passkey, and the same without one, both with `PASSWORD`. */
+  const pair = async () => {
+    const owner = await signedIn();
+    const other = await signedIn();
+    expect((await register(owner.device, new Authenticator())).status).toBe(200);
+    await settle();
+    return { owner, other };
+  };
+
+  /** Everything a password sign-in answers. */
+  const answer = async (email: string, password: string) => {
+    const res = await new Device().post("/sign-in/email", { email, password });
+    return { status: res.status, headers: [...res.headers], body: (await res.json()) as unknown };
+  };
+
+  const stateOf = async (userId: string, email: string) => {
+    await settle();
+    const [user] = await getDb()
+      .select({ lastSignInAt: userSchema.lastSignInAt })
+      .from(userSchema)
+      .where(eq(userSchema.id, userId));
+    return {
+      lastSignInAt: user?.lastSignInAt,
+      sessions: await getDb().$count(sessionSchema, eq(sessionSchema.userId, userId)),
+      mails: sharedMemorySender().sent.filter((mail) => mail.to === email).length,
+    };
+  };
+
+  const setUser = (id: string, set: Partial<typeof userSchema.$inferInsert>) =>
+    getDb().update(userSchema).set(set).where(eq(userSchema.id, id));
+
+  it.each([true, false])(
+    "the right one is a wrong one's answer, and does nothing (confirmed: %s)",
+    async (emailVerified) => {
+      const { owner, other } = await pair();
+      await setUser(owner.id, { emailVerified });
+      const before = await stateOf(owner.id, owner.email);
+
+      const { password } = await getAuth().$context;
+      const verify = vi.spyOn(password, "verify");
+      const right = await answer(owner.email, PASSWORD);
+      // Compared once, as a wrong password is: the answer takes as long.
+      expect(verify).toHaveBeenCalledTimes(1);
+      verify.mockRestore();
+
+      expect(right.status).toBe(401);
+      expect(right).toEqual(await answer(other.email, "not the password at all"));
+      const names = right.headers.map(([name]) => name);
+      expect(names).not.toContain("set-cookie");
+      expect(names).not.toContain("set-auth-token");
+      expect(await stateOf(owner.id, owner.email)).toEqual(before);
+    },
+  );
+
+  it("a malformed address or too long a password is answered as on any account", async () => {
+    const { owner, other } = await pair();
+    const long = "x".repeat(200);
+    expect(await answer(owner.email, long)).toEqual(await answer(other.email, long));
+    // Our lookup trims the address; Better Auth refuses it as sent.
+    expect(await answer(` ${owner.email}`, PASSWORD)).toEqual(await answer(` ${other.email}`, PASSWORD));
+  });
+
+  it("the emailed code and link still sign in", async () => {
+    const { owner } = await pair();
+    const mailed = async () => {
+      await new Device().post("/sign-in/magic-link", { email: owner.email });
+      await settle();
+      const mail = sharedMemorySender().sent.findLast(
+        (m) => m.to === owner.email && m.name === "signInEmail",
+      );
+      if (!mail) throw new Error("no sign-in email");
+      return mail.text;
+    };
+    const byCode = new Device();
+    const otp = (await mailed()).match(/\b(\d{6})\b/)?.[1];
+    expect((await byCode.post("/sign-in/email-otp", { email: owner.email, otp })).status).toBe(200);
+    expect((await byCode.session())?.user.id).toBe(owner.id);
+
+    const byLink = new Device();
+    const token = (await mailed()).match(/[?&]token=([^&\s]+)/)?.[1];
+    await byLink.get(`/magic-link/verify?token=${token}&callbackURL=/app`);
+    expect((await byLink.session())?.user.id).toBe(owner.id);
+  });
+
+  it("works again once the last passkey is off, not while one is left", async () => {
+    const { owner } = await pair();
+    expect((await register(owner.device, new Authenticator())).status).toBe(200);
+    const [first, second] = await passkeysOf(owner.id);
+    expect((await owner.device.post("/passkey/delete-passkey", { id: first?.id })).status).toBe(200);
+    expect((await answer(owner.email, PASSWORD)).status).toBe(401);
+    expect((await owner.device.post("/passkey/delete-passkey", { id: second?.id })).status).toBe(200);
+    expect((await answer(owner.email, PASSWORD)).status).toBe(200);
+  });
+});
+
 describe("the session's auth facts", () => {
   it("say whether the account has a passkey and whether this session was a passkey's", async () => {
     const { device } = await signedIn();
@@ -410,7 +509,7 @@ describe("removing a passkey", () => {
 
 describe("the email when a passkey is added or removed", () => {
   const notices = async (to: string) => {
-    while (pending.length) await Promise.allSettled(pending.splice(0));
+    await settle();
     const rows = await getDb()
       .select()
       .from(notificationOutboxSchema)
