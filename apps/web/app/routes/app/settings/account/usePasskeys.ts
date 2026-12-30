@@ -42,7 +42,9 @@ export function usePasskeys(userId: string) {
   const [rows, setRows] = useState<PasskeyRow[] | null>(null);
   const [stale, setStale] = useState(false);
   const [busy, setBusy] = useState<"adding" | "removing" | null>(null);
-  const [error, setError] = useState<string>();
+  // Apart: a list that comes in says nothing of a change that failed meanwhile.
+  const [listError, setListError] = useState<string>();
+  const [changeError, setChangeError] = useState<string>();
   const [notice, setNotice] = useState<string>();
   const [passkeyOnly, setPasskeyOnly] = useState<boolean>();
   const oneAtATime = useOnce();
@@ -58,7 +60,7 @@ export function usePasskeys(userId: string) {
     if (!answer) return;
     // Rows that may be gone aren't left to act on.
     setRows(answer.error ? null : rowsOf(answer.data));
-    setError(answer.error ? (requestFailure(answer.error) ?? authMessages.failed) : undefined);
+    setListError(answer.error ? (requestFailure(answer.error) ?? authMessages.failed) : undefined);
   }, []);
 
   useEffect(() => {
@@ -75,12 +77,12 @@ export function usePasskeys(userId: string) {
   /** One change at a time: what it says when done, or what went wrong; then the list as it is now. */
   const change = (kind: "adding" | "removing", request: () => Promise<{ failed?: string; done?: string }>) =>
     oneAtATime(async () => {
-      setError(undefined);
+      setChangeError(undefined);
       setNotice(undefined);
       setBusy(kind);
       try {
         const { failed, done } = await request();
-        if (failed) return setError(failed);
+        if (failed) return setChangeError(failed);
         setNotice(done);
         setStale(true);
         show(await read());
@@ -115,7 +117,7 @@ export function usePasskeys(userId: string) {
     hasPasskey: known ? rows.length > 0 : undefined,
     passkeyOnly: passkeyOnly === true,
     busy,
-    error,
+    error: changeError ?? listError,
     notice,
     add,
     remove,

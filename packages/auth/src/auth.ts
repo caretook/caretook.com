@@ -55,6 +55,7 @@ import { nativeHandback } from "./nativeHandback";
 import { refuseOtherUser } from "./namedUser";
 import {
   PASSKEY_SIGN_IN_PATH,
+  PASSWORD_SIGN_IN_PATH,
   passkeyNotice,
   passkeySessionFlag,
   passwordGate,
@@ -419,8 +420,9 @@ export const createAuth = ({
           },
           // The account's lasting last sign-in (lastSignIn.ts); on the demo, the
           // first session makes the person's copies (demoFirstSignIn.ts).
-          after: async (session) => {
-            await recordSignIn(session.userId, session.createdAt);
+          after: async (session, ctx) => {
+            // A password's counts once its gate lets it through (`passwordGate`).
+            if (ctx?.path !== PASSWORD_SIGN_IN_PATH) await recordSignIn(session.userId, session.createdAt);
             await firstDemoSignIn(session.userId);
           },
         },

@@ -194,6 +194,24 @@ describe("the Passkeys card", () => {
     expect(server.log).toEqual(["options"]);
   });
 
+  test("a cancelled add still says so once a slow first list comes in (B-4789)", async () => {
+    device(false);
+    const server = authServer([
+      { id: "pk-1", name: null, aaguid: ZERO_AAGUID, createdAt: "2026-03-14T10:00:00.000Z" },
+    ]);
+    let listed = () => {};
+    const slow = new Promise<void>((resolve) => (listed = resolve));
+    server.api["/api/auth/passkey/list-user-passkeys"] = () => slow.then(() => server.rows);
+    await open(server);
+    await userEvent.click(card().getByRole("button", { name: "Add a passkey" }));
+    const said = card().getByRole("alert");
+    await expect.element(said).toBeVisible();
+    const words = said.element().textContent;
+    listed();
+    await expect.poll(() => shownRows().length).toBe(1);
+    await expect.element(said).toHaveTextContent(words);
+  });
+
   test("Remove asks first; Cancel keeps it, Remove removes it", async () => {
     const server = authServer([
       { id: "pk-1", name: null, aaguid: ZERO_AAGUID, createdAt: "2026-03-14T10:00:00.000Z" },

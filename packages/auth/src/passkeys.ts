@@ -5,11 +5,15 @@ import { getSupportEmail, inBackground, NOTICE_NAME_MAX, notify } from "@caretoo
 import { isAPIError } from "better-auth/api";
 import { noSession, wrongPassword } from "./disabled";
 import { keyFor, logFailure } from "./emails";
+import { recordSignIn } from "./lastSignIn";
 import { USER_HEADER } from "./namedUser";
 import { signInFacts } from "./signInFacts";
 
 /** The passkey plugin's sign-in: the only path that sets a session's passkey flag. */
 export const PASSKEY_SIGN_IN_PATH = "/passkey/verify-authentication";
+
+/** The password's sign-in, which `passwordGate` weighs and records. */
+export const PASSWORD_SIGN_IN_PATH = "/sign-in/email";
 
 type SessionHookContext = {
   path?: string;
@@ -52,15 +56,18 @@ export const refuseOthersPasskey = (session: { userId: string }, ctx: SessionHoo
  * changed since. Whether a step follows is the two-factor plugin's own test
  * (`newSession`'s user, read with the password); the rest is one read of the
  * account, never a mix of the two, which could allow what no state of it did.
+ * One let through is recorded as the account's last sign-in; a refused one never was.
  * The answer is a wrong password's to the last header: the session's cookies, and
  * the `Location` a right one gets with a `callbackURL`, are taken back unsent, since expiring them would say the password was right, and
  * end a session another tab has made meanwhile.
  */
 export const passwordGate = async (ctx: HookContext) => {
-  const created = ctx.path === "/sign-in/email" ? ctx.context.newSession : null;
-  if (!created || (created.user as { twoFactorEnabled?: boolean | null }).twoFactorEnabled) return;
-  const facts = await signInFacts({ id: created.user.id });
-  if (facts && passwordAloneSignsIn(facts)) return;
+  const created = ctx.path === PASSWORD_SIGN_IN_PATH ? ctx.context.newSession : null;
+  if (!created) return;
+  const codeFollows = (created.user as { twoFactorEnabled?: boolean | null }).twoFactorEnabled;
+  const facts = codeFollows ? null : await signInFacts({ id: created.user.id });
+  if (codeFollows || (facts && passwordAloneSignsIn(facts)))
+    return recordSignIn(created.user.id, created.session.createdAt);
   ctx.context.responseHeaders?.delete("set-cookie");
   ctx.context.responseHeaders?.delete("location");
   await ctx.context.internalAdapter.deleteSession(created.session.token);
