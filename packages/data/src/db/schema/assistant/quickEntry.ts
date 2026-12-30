@@ -49,6 +49,7 @@ import {
   mixedAt,
 } from "../../../domain/assistant/quickEntryFractions";
 import { spelledNumber } from "../../../domain/assistant/quickEntryNumberWords";
+import { askReadingHalf, readingHalfSpans } from "../../../domain/assistant/quickEntryReadingHalf";
 import { spokenAsDigits } from "../../../domain/assistant/quickEntrySpokenNumbers";
 import { settleCorrections } from "../../../domain/assistant/quickEntryCorrection";
 import { foldSearchText } from "../../../domain/search/search";
@@ -191,9 +192,12 @@ export type QuickEntryReading = {
   /** 0–1; readings are sorted by it, best first. */
   confidence: number;
   warnings: QuickEntryWarning[];
-  /** A dose whose amount the line can't tell: blocked until one of its `amountChoice` readings is picked. */
+  /**
+   * A dose whose amount, or a vital whose value ("172 1/2"), the line can't tell: blocked until one of its
+   * `amountChoice` readings is picked.
+   */
   asksAmount?: boolean;
-  /** One answer to `asksAmount`, as its chip says it ("2 tablets"). */
+  /** One answer to `asksAmount`, as its chip says it ("2 tablets", "172.5 pounds"). */
   amountChoice?: string;
   /** A medication or provider to add ("new med lisinopril 10 mg"): no actions; Save opens its Add sheet with this. */
   newItem?: NewItemDraft;
@@ -5462,9 +5466,16 @@ const maskAmounts = (chunk: string, medications: readonly QuickEntryMedication[]
     )
       amounts.push({ from: i, to: i + 4 });
   }
-  return amounts.reduce((text, { from, to }) => {
+  const spans = amounts.map(({ from, to }) => {
     const until = Math.min(to, found.length) - 1;
-    const [start, end] = [found[from]!.index, found[until]!.index + found[until]![0].length];
+    return { start: found[from]!.index, end: found[until]!.index + found[until]![0].length };
+  });
+  // "weight 172 and a half": a reading's number, whose half is asked about (`askReadingHalf`).
+  const opensWithName = (rest: string) => {
+    const w = readWord(/^\S+/.exec(rest)?.[0] ?? "");
+    return medications.some((med) => matchMedication(med, [{ raw: w, w }], [0]));
+  };
+  return [...spans, ...readingHalfSpans(chunk, opensWithName)].reduce((text, { start, end }) => {
     const amount = LIST_MASKS.reduce((t, [was, mask]) => t.replaceAll(was, mask), text.slice(start, end));
     return text.slice(0, start) + maskSpan(amount) + text.slice(end);
   }, chunk);
@@ -5665,6 +5676,8 @@ const mergeVitals = (parts: QuickEntryPart[]): QuickEntryPart[] => {
     if (
       prev &&
       a &&
+      !a.asksAmount &&
+      !b.asksAmount &&
       av?.type === "logVital" &&
       bv?.type === "logVital" &&
       av.occurredAt === bv.occurredAt &&
@@ -8628,7 +8641,9 @@ export const parseQuickEntry = (typed: string, context: QuickEntryContext): Quic
     }
     parts.push(...groups.flatMap(settle));
   }
-  return { parts: mergeVitals(takenBackLater(parts, context)) };
+  const readOne = (part: string) => parsePart(part, context, null).part;
+  const asked = takenBackLater(parts, context).map((part) => askReadingHalf(part, readOne));
+  return { parts: mergeVitals(asked) };
 };
 
 /**

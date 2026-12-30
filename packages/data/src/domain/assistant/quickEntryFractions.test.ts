@@ -300,10 +300,6 @@ test("a half of another medication is that one's", () => {
   ]);
 });
 
-test("a reading typed with a half is read as it was", () => {
-  expect(read("weight 172 and a half").map((reading) => reading.kind)).toEqual(["vital", "note"]);
-});
-
 describe("a second medication beside a dose", () => {
   const both = {
     ...context,
