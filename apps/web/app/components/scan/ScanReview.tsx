@@ -1304,9 +1304,14 @@ export function ScanReview<Key extends string>({
     : rowThings;
   /** The card that is up (`current`). */
   const [cardUp, setCardUp] = useState<string>();
-  /** It stays while a line in it holds a number it refuses, its last question answered: folded, that would be lost. */
+  /** The card with a line's box in use. */
+  const [typedIn, setTypedIn] = useState<number | null>(null);
+  /**
+   * It stays, its last question answered, while a line in it holds a number it refuses, and while one is being
+   * typed: on the way from 350 to 75 stands a 35 it would take.
+   */
   const cardHeld = ({ key }: Thing, row: ReviewRow<Key>) =>
-    key === cardUp && blocked.some((mark) => mark.startsWith(`${row.id}:`));
+    key === cardUp && (typedIn === row.id || blocked.some((mark) => mark.startsWith(`${row.id}:`)));
   const thingAsks = (thing: Thing) => {
     if (typing === thing.key) return true;
     if (thing.kind === "day") return dayAsks;
@@ -1564,13 +1569,10 @@ export function ScanReview<Key extends string>({
     if (doubtedValues.includes(key)) setValuesSaid((now) => (now.includes(key) ? now : [key, ...now]));
     setRows((now) =>
       editRow(now, now[0]!.id, key, value, rules, accept).map((row) => {
+        // The answer that stood, tapped again, names its own record too.
         const { [key]: _was, ...others } = row.picked ?? {};
         const picked = others as NonNullable<typeof row.picked>;
-        return {
-          ...row,
-          picked: pick === undefined ? picked : { ...picked, [key]: pick },
-          ...(row.matched && { matched: row.matched.filter((each) => each !== key) }),
-        };
+        return { ...row, picked: pick === undefined ? picked : { ...picked, [key]: pick } };
       }),
     );
   };
@@ -1739,7 +1741,8 @@ export function ScanReview<Key extends string>({
     flushSync(takeDay);
     // The card is one, whatever stands in it.
     const all = [...(scroller.current?.querySelectorAll("[data-scan-look]") ?? [])].filter(
-      (one) => !one.parentElement?.closest("[data-scan-look]"),
+      // Nor one that waits, out of sight, for an answer being changed.
+      (one) => !one.parentElement?.closest("[data-scan-look]") && !one.closest("[hidden]"),
     );
     const next = all[(looked.current ? all.indexOf(looked.current) + 1 : 0) % all.length];
     if (!next) return;
@@ -1836,6 +1839,14 @@ export function ScanReview<Key extends string>({
   };
   /** Each card's own hand on what its boxes hold (`CardHandle`). */
   const cardHands = useRef(new Map<number, CardHandle<Key>>());
+  const gone = useCallback(
+    (row: number) => {
+      unblock(row);
+      // A box taken away says nothing of its leaving.
+      setTypedIn((now) => (now === row ? null : now));
+    },
+    [unblock],
+  );
   /** The checked card "Change" put back, photo and all. */
   const [cardBack, setCardBack] = useState<number | null>(null);
   /** What the cards' boxes still hold is taken; the first the row refuses is answered, with its card. */
@@ -1868,6 +1879,13 @@ export function ScanReview<Key extends string>({
     const held = openNow.current;
     if (!held) return;
     setRows((now) => withBoxes(now, held));
+    // Mended in its box, a value is answered as by its question, in its turn.
+    const row = one && latest.current.find(({ id }) => id === held.id);
+    const said = doubtedValues.filter((key) => {
+      const typed = held.draft[key];
+      return row && typed !== undefined && typed.trim() !== (row.values[key] ?? "");
+    });
+    if (said.length) setValuesSaid((now) => [...said.filter((key) => !now.includes(key)), ...now]);
     hold(null);
   };
   /** Whether a row does something else to what the group has than it did before. */
@@ -2528,7 +2546,8 @@ export function ScanReview<Key extends string>({
           return () => void cardHands.current.delete(row.id);
         }}
         onEdit={(key, value) => setRows((now) => editRow(now, row.id, key, value, rules, accept))}
-        onGone={unblock}
+        onGone={gone}
+        onTyping={(is) => setTypedIn(is ? row.id : null)}
         onBlocked={(key, is) =>
           setBlocked((now) => {
             const mark = `${row.id}:${key}`;
@@ -2537,10 +2556,13 @@ export function ScanReview<Key extends string>({
         }
       />
     );
+  /** Put back whole: by "Change", or with something to ask again (another kind has other numbers). */
+  const cardIsBack = (row: ReviewRow<Key>) =>
+    !!cards && !cards.gone(row) && (cardBack === row.id || cardOpen(row) || cards.state(row) !== "read");
   /** A checked card: its name, its time and its numbers in a line, or put back whole by "Change". */
   const cardAnswered = (row: ReviewRow<Key>) => {
     if (!cards) return null;
-    if (cardBack === row.id || cardOpen(row) || cards.state(row) !== "read")
+    if (cardIsBack(row))
       return (
         <div className="py-1.5" data-scan-look={cardOpen(row) ? "" : undefined}>
           <ul>{cardItem(row, true)}</ul>
@@ -2981,7 +3003,10 @@ export function ScanReview<Key extends string>({
   };
   /** An answer of a label's or a device's is being changed: one thing is asked at a time, so the card waits. */
   const changing =
-    reopened !== null || (cardBack !== null && rows.some((row) => row.id === cardBack && !cards?.gone(row)));
+    reopened !== null ||
+    checkedThings.some(
+      (thing) => thing.kind === "card" && rows.some((row) => row.id === thing.id && cardIsBack(row)),
+    );
   useEffect(() => {
     // With the card gone from over it, it may have moved out of view.
     if (changing)

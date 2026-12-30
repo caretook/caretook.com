@@ -117,6 +117,7 @@ export function CardItem<Key extends string>({
   onEdit,
   onBlocked,
   onGone,
+  onTyping,
   reopens,
   onFold,
   ref,
@@ -132,6 +133,8 @@ export function CardItem<Key extends string>({
   onBlocked: (key: Key, blocked: boolean) => void;
   /** The card left the list (removed): what its boxes held back from Save goes with it. One function for good. */
   onGone: (row: number) => void;
+  /** A line's box is in use, or left. */
+  onTyping: (is: boolean) => void;
   /** Checked already and put back by "Change": the one question asked again at once, where it had one alone. */
   reopens?: Key;
   /** The way back to its line, from there. */
@@ -302,6 +305,8 @@ export function CardItem<Key extends string>({
       if (!value) continue;
       if (refusal(key, value, values)) {
         setJudged((now) => [...now, key]);
+        // One that waited behind an answer being changed is what shows again.
+        if (key !== reopened) setReopened(null);
         return key;
       }
       take(key, value);
@@ -348,7 +353,11 @@ export function CardItem<Key extends string>({
       className="group/card bg-base-200 rounded-box space-y-2 p-3"
       data-scan-card={state}
       data-scan-card-of={String(row.id)}
+      onFocus={({ target }) => {
+        if (target.matches("[data-scan-box]")) onTyping(true);
+      }}
       onBlur={({ target }) => {
+        if (target.matches("[data-scan-box]")) onTyping(false);
         // Left as it stands, what a question's box holds is judged.
         const left = questions.find(({ key }) => target.closest(`[data-scan-ask="${row.id}-${key}"]`));
         if (left && target instanceof HTMLInputElement) setJudged((now) => [...now, left.key]);

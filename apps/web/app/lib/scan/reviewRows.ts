@@ -317,6 +317,12 @@ export function editRow<Key extends string>(
     );
     const { unsure, doubt } = settled;
     const now: ReviewRow<Key> = { ...own, values, unsure, doubt, edited: true };
+    // A name typed over the record it was matched with, or picked for, is that record's no more.
+    if (row.picked && key in row.picked) {
+      const { [key]: _was, ...others } = row.picked;
+      now.picked = others as NonNullable<typeof row.picked>;
+    }
+    if (row.matched) now.matched = row.matched.filter((each) => each !== key);
     // Typed, the value the tick doesn't stand for is the person's word, unless what follows from it is in doubt.
     if (key === rules.apart) now.said = value && !after?.unsure.includes(key) ? true : undefined;
     if (!after?.unsure.length) return after ? { ...now, values: after.values } : now;

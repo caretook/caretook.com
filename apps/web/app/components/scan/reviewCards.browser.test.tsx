@@ -699,10 +699,43 @@ test("a card whose line holds a refused number stays up after its last answer, a
   await expect.poll(() => answered(0, "low")).not.toBeNull();
   expect([line(0), box(0, "top")?.value]).toEqual([null, "350"]);
   await expect.element(button("Save")).toBeDisabled();
-  await userEvent.fill(page.getByRole("textbox", { name: "Top" }), "135");
+  // On the way to another number stands one it would take: it is not done until the box is left.
+  await userEvent.fill(page.getByRole("textbox", { name: "Top" }), "13");
+  await userEvent.fill(page.getByRole("textbox", { name: "Top" }), "95");
+  expect([line(0), box(0, "top")?.value]).toEqual([null, "95"]);
+  await userEvent.keyboard("{Backspace}{Backspace}135");
+  await userEvent.tab();
   await expect.poll(() => line(0)).not.toBeNull();
   await button("Save").click();
   await expect.poll(() => savedValues(save)).toEqual([{ kind: "pair", top: "135", low: "80" }]);
+});
+
+test("a refused number that waits behind an answer being changed is what the count goes back to", async () => {
+  await open([row({ kind: "pair", top: "120" }, ["top", "low"])]);
+  await tapAnswer(0, "top", "120");
+  await userEvent.fill(await wait(() => otherBox(0, "low")), "130");
+  await page.elementLocator((await wait(() => answered(0, "top"))).querySelector("button")!).click();
+  expect(now()).toEqual(["0-top"]);
+  await button("1 to check").click();
+  await expect.poll(now).toEqual(["0-low"]);
+  expect(ask(0, "low")?.textContent).toContain("Low must be under Top.");
+});
+
+test("a checked card that turned into another kind is asked to its end before the one that waited", async () => {
+  const waits = level("92", ["level"]);
+  const { again } = await open([level("91", ["level"]), waits]);
+  const up = () => document.querySelector<HTMLElement>("[data-scan-part=to-check]")?.checkVisibility();
+  await tapAnswer(0, "level", "91");
+  await change(0);
+  await again([row({ kind: "pair" }, ["top", "low"]), waits]);
+  await expect.poll(() => ask(0, "top")).not.toBeNull();
+  await button("2 to check").click();
+  expect([up(), !!ask(0, "top")]).toEqual([false, true]);
+  await userEvent.fill(await wait(() => otherBox(0, "top")), "120");
+  await userEvent.keyboard("{Enter}");
+  await userEvent.fill(await wait(() => otherBox(0, "low")), "80");
+  await userEvent.keyboard("{Enter}");
+  await expect.poll(up).toBe(true);
 });
 
 test("while a checked card is changed the one that asks is out of sight, and is back once it is folded", async () => {
