@@ -259,18 +259,20 @@ test("a line kept over a close, then saved as it is, took from its first typing 
   await openPage();
   await tapJot();
   await userEvent.type(field(), "bp 120/80");
+  // A time counted from the close (50 s) or from the reopening (0 s) is another bucket than this one's 70 s.
+  clock.mockReturnValue(typedAt + 20_000);
   await userEvent.keyboard("{Escape}");
   await expect.element(sheet()).not.toBeInTheDocument();
   await expect.poll(abandons).toBe(1);
 
   asks[0]!.come();
+  clock.mockReturnValue(typedAt + 70_000);
   await tapJot();
   await expect.poll(cardKinds).toEqual(["vital"]);
-  clock.mockReturnValue(typedAt + 10 * 60_000);
   await userEvent.keyboard("{Enter}");
   await expect
     .poll(() => tracked("jot.saved").map(({ fields }) => fields))
-    .toEqual([expect.objectContaining({ seconds: secondsBucket(10 * 60_000) })]);
+    .toEqual([expect.objectContaining({ seconds: secondsBucket(70_000) })]);
   // Saved, it isn't left again.
   await expect.element(sheet()).not.toBeInTheDocument();
   expect(abandons()).toBe(1);
