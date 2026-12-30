@@ -47,6 +47,12 @@ export type ReviewRow<Key extends string = string> = {
   as?: "update" | "new";
   /** One record's: the values it opened in doubt, asked about where its kind has a question for them. */
   asked?: readonly Key[];
+  /** A card's: what it was read with in doubt, or lacked. Its questions are counted by these. */
+  doubted?: readonly Key[];
+  /** One record's, as a look at it left them: the values answered, the newest first. */
+  order?: readonly Key[];
+  /** A page's row, as a look at it left it: what was typed for a value still asked about and not taken yet. */
+  typed?: Partial<Record<Key, string>>;
   /** By a value an answer gave: the record that answer named, by its id, or "" as a new one. */
   picked?: Partial<Record<Key, string>>;
   /** Those of `picked` the app found by itself, till the person answers. */

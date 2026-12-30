@@ -807,6 +807,7 @@ export default {
       ontoHere: "Sus dosis van en {{name}}, que ya tienes.",
       tag: "En el hospital",
       tagOn: "Etiquetar estos con «{{tag}}»",
+      tagOnKind: "{{kind}}: etiquetar estos con «{{tag}}»",
       amount: "Cantidad",
       route: "Cómo se dio",
       every: "Cada cuánto",
