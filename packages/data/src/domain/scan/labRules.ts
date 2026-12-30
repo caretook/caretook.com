@@ -1640,13 +1640,12 @@ const isDates = (text: string) => {
 const isStatus = (text: string) => isReportStatus(foldLine(text).replace(DATES, " "));
 /**
  * Whether words over a date, under a row's name, are a heading and not the name's end: a status, or a listed test's
- * whole name ("CREATININE" under "Glucose"), but one that is the name's own test by another name ("(TSH)" under
- * "Thyroid Stimulating Hormone") or makes a listed one with it ("HDL" under "Cholesterol").
+ * whole name ("CREATININE" under "Glucose"), but one in a bracket ("(TSH)" under "Thyroid Stimulating Hormone") or
+ * one that makes a listed test with the name ("A1c" under "Hemoglobin").
  */
 const isHeadingUnder = (words: string, name: string) => {
   if (isStatus(words)) return true;
-  if (!isListedLabName(words) || isListedLabName(`${name} ${words}`)) return false;
-  return labTestOf(words) !== labTestOf(name) || foldHead(words) === foldHead(name);
+  return !/^[([]/.test(words) && isListedLabName(words) && !isListedLabName(`${name} ${words}`);
 };
 
 /** A line that explains the page, and so is no part of a name: a footnote, a legend, the order of its dates. */
@@ -4972,6 +4971,7 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
         // A footnote, a legend's line and a line that says the order of the dates explain; they name nothing.
         !explains(one) &&
         !STARRED.test(text) &&
+        !isStatus(text) &&
         // The row's own name over it heads its panel, and under it is a small table's title: the name is whole.
         !saysOwn(text, name) &&
         // Nor does it end the name over it where it heads the row under it.
@@ -5327,6 +5327,7 @@ function mayGoOn(row: PageRow, above: PageRow, { columns }: Table) {
     row.place.top - above.place.bottom < tall &&
     text.split(/\s+/).length <= 5 &&
     /\p{Ll}/u.test(text) &&
+    !isStatus(text) &&
     !/:/.test(text) &&
     !HAS_DATE.test(foldLine(text)) &&
     !/:$/.test(text) &&
@@ -5347,6 +5348,7 @@ function mayStart(row: PageRow, under: PageRow, { columns }: Table) {
     under.place.top - row.place.bottom < tall &&
     text.split(/\s+/).length <= 5 &&
     /\p{Ll}/u.test(text) &&
+    !isStatus(text) &&
     !/:/.test(text) &&
     !HAS_DATE.test(foldLine(text)) &&
     // A heading by its look starts a name only where the row's own begins as a name's end ("Hormone").
@@ -5395,7 +5397,9 @@ function daysUnder(row: PageRow, { columns }: Table) {
     const kind = columnAt(columns, row.places[i]!)?.column.kind;
     const date = DATE_CELL.test(foldLine(cell.text));
     if (date) dates++;
-    return date ? kind === "result" || kind === "previous" : kind === "name" && !/\d/.test(cell.text);
+    if (date) return kind === "result" || kind === "previous";
+    // A number is no name's end, but in a listed test's own name ("A1c").
+    return kind === "name" && (!/\d/.test(cell.text) || isListedLabName(cell.text));
   });
   // Words that head a names' column ("Test" before the dates) open a table of dates of their own.
   const heads = row.cells.some(

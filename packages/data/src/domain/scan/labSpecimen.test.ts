@@ -4,16 +4,21 @@ import { at } from "./pages.fixture";
 import { level } from "./scanText";
 import { askedSpecimen } from "./specimenAsked";
 
+const linesOf = (pages: readonly string[][]) =>
+  level(
+    pages.flatMap((lines, page) =>
+      lines.flatMap((line, i) =>
+        line.split(" | ").map((text, k) => ({ ...at([40, 300, 420, 540][k]!, i + 1, text), page })),
+      ),
+    ),
+  );
+/** What each row of a page is in doubt by, but for whose it is. */
+const doubtsOf = (page: string[]) =>
+  readLabReport({ lines: linesOf([page]), barcodes: [] }).map(({ reading }) => reading.unsure.join());
 /** Each row's name: a star after a sure urine test's, "?U" or "?B" after one asked about, by its likelier answer. */
 const rowsOf = (...pages: string[][]) =>
   readLabReport({
-    lines: level(
-      pages.flatMap((lines, page) =>
-        lines.flatMap((line, i) =>
-          line.split(" | ").map((text, k) => ({ ...at([40, 300, 420, 540][k]!, i + 1, text), page })),
-        ),
-      ),
-    ),
+    lines: linesOf(pages),
     barcodes: [],
   }).map(({ reading: { values } }) => ({ ...values, asked: askedSpecimen(values.specimenAsked) }));
 const read = (...pages: string[][]) =>
@@ -109,12 +114,17 @@ describe("whose a page's results are", () => {
     "CREATININE | 12/13/2026",
     "Final | 12/13/2026",
     "12/13/2026 Final",
+    "Final",
+    "Glucose, Fasting | 12/13/2026",
   ])("takes %s over a row for no result and no part of a name", (heading) => {
     for (const over of [
       [heading, HEAD],
       [HEAD, heading],
     ]) {
-      const rows = rowsOf([...URINALYSIS, ...over, "Creatinine | 1.1 | mg/dL"]);
+      const page = [...URINALYSIS, ...over, "Creatinine | 1.1 | mg/dL"];
+      // Only the page's day holds a row from its tick, as under any heading.
+      expect(doubtsOf(page)).toEqual(["day", "day", "day"]);
+      const rows = rowsOf(page);
       expect(rows.map(({ name, result }) => [name, result])).toEqual([
         ["Specific Gravity", "1.015"],
         ["Glucose", "12"],
@@ -128,8 +138,8 @@ describe("whose a page's results are", () => {
 
   it("keeps a status that no real result follows as a row, and a name's end over a date", () => {
     expect(read([HEAD, "Urine Culture | Final", EITHERS[0]!])[0]).toBe("Urine Culture");
-    const page = [HEAD, "Cholesterol | 52 | mg/dL", "HDL | 12/13/2026", EITHERS[1]!];
-    expect(rowsOf(page)[0]?.name).toBe("Cholesterol HDL");
+    const page = [HEAD, "Hemoglobin | 5.7 | %", "A1c | 12/13/2026", EITHERS[1]!];
+    expect(rowsOf(page).map(({ name }) => name)).toEqual(["Hemoglobin A1c", "Sodium"]);
   });
 
   it("parts two tables at a urinalysis's word with a status, never at one with a result", () => {
