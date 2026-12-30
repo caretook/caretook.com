@@ -573,9 +573,11 @@ export function refresh(runIds, io, { noPace = false, suite = 1, paceSkip, tiers
     io.log(
       `skipped ${gone.length} file(s) no longer in the tree: ${gone.map((r) => `${r.project} ${r.file}`).join(", ")}`,
     );
-  // A slow tooling test left out of every run keeps its entry, or its return would read as new seconds.
+  // A slow tooling test left out of every run keeps its entry, or its return would read as new
+  // seconds. A refresh that reads no unit shard measures nothing of its project, which stays whole.
   const ran = new Set(rows.map((r) => shardKey(r.project, r.file)));
-  const kept = SLOW_TOOLING.flatMap(({ file }) => {
+  const readsUnit = !tiers || tiers.includes("unit");
+  const kept = (readsUnit ? SLOW_TOOLING : []).flatMap(({ file }) => {
     const seconds = durationOf(previous, TOOLING_PROJECT, file);
     const project = TOOLING_PROJECT;
     return seconds === undefined || ran.has(shardKey(project, file)) || io.inTree?.(project, file) === false
@@ -588,8 +590,7 @@ export function refresh(runIds, io, { noPace = false, suite = 1, paceSkip, tiers
   io.log(
     `wrote ${rows.length} files' median seconds, ${noPace ? "as measured" : "over their shards' pace"}${suite === 1 ? "" : ` (component files times ${suite}, the change's pace)`}, from ${ids.length} run(s) to scripts/ci/component-durations.json`,
   );
-  if (io.ceiling && (!tiers || tiers.includes("unit")) && !unitPartial.length)
-    ratchetUnit(table, io.ceiling, io.log);
+  if (io.ceiling && readsUnit && !unitPartial.length) ratchetUnit(table, io.ceiling, io.log);
   if (tiers && !tiers.includes("components")) return;
   if (io.ceiling && partial.length)
     io.log(

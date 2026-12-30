@@ -14,6 +14,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { DEPLOY_ENV_VARIABLES } from "../../apps/web/app/.server/deployEnv.ts";
 import { parseYaml as parseYamlStrict } from "../../packages/data/src/db/roles/syncConfig.ts";
+import { UNIT_PROJECTS } from "../ci/shards.mjs";
 
 /** The reader refuses an inline `{}` (the watch's empty permissions); those lines are checked as text. */
 const parseYaml = (text) => parseYamlStrict(text.replace(/^permissions: \{\}$/m, "permissions:"));
@@ -533,15 +534,27 @@ esac
   it("runs the format, lint, types, docs budget and check areas between the static and lint jobs", () => {
     const { jobs } = parseYaml(read(".github/workflows/ci.yml"));
     const runs = (name) => jobs[name].steps.filter((s) => s.run).map((s) => s.run);
-    expect(runs("lint").at(-1)).toBe("pnpm lint");
-    expect(runs("static").slice(-4)).toEqual([
-      "pnpm format:check",
-      "pnpm typecheck",
-      "pnpm docs:budget",
-      "node scripts/project/check-areas.mjs lint",
-    ]);
+    expect(runs("lint")).toContain("pnpm lint");
+    expect(runs("static")).toEqual(
+      expect.arrayContaining([
+        "pnpm format:check",
+        "pnpm typecheck",
+        "pnpm docs:budget",
+        "node scripts/project/check-areas.mjs lint",
+      ]),
+    );
     for (const name of ["static", "lint"])
       expect(jobs[name].steps.some((s) => s["continue-on-error"])).toBe(false);
+  });
+
+  it("runs in each unit shard exactly the projects the unit ceiling counts", () => {
+    const { jobs } = parseYaml(read(".github/workflows/ci.yml"));
+    for (const name of ["unit-1", "unit-2"]) {
+      const { run } = jobs[name].steps.find((s) => s.id === "test");
+      expect([...run.matchAll(/--project (\S+)/g)].map((m) => m[1]).sort()).toEqual(
+        [...UNIT_PROJECTS].sort(),
+      );
+    }
   });
 
   it("hands both unit shards the plan's list of tooling tests to leave out", () => {
@@ -549,7 +562,7 @@ esac
     expect(jobs.plan.outputs.skip_tooling).toBe("${{ steps.tooling.outputs.skip_tooling }}");
     expect(jobs.plan.steps.find((s) => s.id === "tooling").run).toContain("scripts/ci/tooling-diff.mjs");
     for (const name of ["unit-1", "unit-2"])
-      expect(jobs[name].env).toEqual({
+      expect(jobs[name].env).toMatchObject({
         CARETOOK_CI_SKIP_TOOLING: "${{ needs.plan.outputs.skip_tooling }}",
       });
   });

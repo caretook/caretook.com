@@ -22,9 +22,11 @@
 //
 // The kinds, worst first: `brake` (static, lint, build, or a test on the brake list
 // still failing after its rerun), `infra` (a job that died before any test, or
-// never ran), `file` (any other real failure), `time` (the component or unit tier over its
-// ceiling with seconds added; never a flake, never blamed on a commit), `flake` (passed on the rerun), `green`. Infra
-// outranks file and flake: with a job missing, the rest is partial. `time` lists
+// never ran), `file` (any other real failure), `flake` (passed on the rerun), `time`
+// (the component or unit tier over its ceiling with seconds added; never blamed on a
+// commit), `green`. Infra outranks file and flake: with a job missing, the rest is partial.
+// A `time` lands with a warning, while a flake in a file the branch touched refuses, so
+// flake outranks it; the breach is listed under `time` either way. `time` lists
 // every timed step past its aim: test-job.mjs's <report>.time.json only warns.
 // A browser check is named by its spec's path, as a file with no test name: one
 // that failed its rerun is a failure, one that passed it a flake, and one that
@@ -698,10 +700,10 @@ export function buildVerdict({
         ? "infra"
         : afterTests.length || afterFiles.length || unnamedJobs.length
           ? "file"
-          : timeJobs.length
-            ? "time"
-            : flaky.length
-              ? "flake"
+          : flaky.length
+            ? "flake"
+            : timeJobs.length
+              ? "time"
               : "green";
 
   return {

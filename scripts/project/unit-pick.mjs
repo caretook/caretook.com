@@ -1,7 +1,7 @@
 // The unit tests a slice or quick check runs: those near its diff, not all of them.
 // GitHub's unit shards run every one before a landing. Of the unit tests, it picks
 //   - every reader: a test that reaches files by reading them, itself or through a module it
-//     imports (`node:fs`, a spawned command, `import.meta.glob`, `?raw`), which `vitest
+//     imports (`node:fs`, a spawned command, `import.meta.glob`, `?raw`, a file snapshot), which `vitest
 //     --changed` can't relate to a change, so any diff may break it;
 //   - the tests the diff changes, and those related to it by import (`--changed`), nearest
 //     first, up to the bound (int-bound.mjs's order; a changed test is never dropped).
@@ -15,15 +15,17 @@ import { pathToFileURL } from "node:url";
 import { boundTests } from "./int-bound.mjs";
 
 const READS =
-  /\bfrom\s*["'](?:node:)?(?:fs|fs\/promises|child_process)["']|\bimport\.meta\.glob\b|\?raw["']|\b(?:require|import)\(\s*["'](?:node:)?(?:fs|fs\/promises|child_process)["']/;
+  /\bfrom\s*["'](?:node:)?(?:fs|fs\/promises|child_process)["']|\bimport\.meta\.glob\b|\btoMatchFileSnapshot\b|\?raw["']|\b(?:require|import)\(\s*["'](?:node:)?(?:fs|fs\/promises|child_process)["']/;
 const SPECIFIER = /(?:\bfrom|\bimport)\s*\(?\s*["']([^"'\n]+)["']/g;
 const APP = "apps/web/app/";
 
 const readRepo = (/** @type {string} */ path) => {
   try {
     return statSync(path).isFile() ? readFileSync(path, "utf8") : null;
-  } catch {
-    return null;
+  } catch (error) {
+    // No such file. Any other fault stops the pick, and the check then runs every unit test.
+    if (["ENOENT", "ENOTDIR"].includes(/** @type {NodeJS.ErrnoException} */ (error).code ?? "")) return null;
+    throw error;
   }
 };
 

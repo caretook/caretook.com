@@ -129,7 +129,9 @@ describe("the verdict's kinds", () => {
       lint: ok,
       "unit-2": ok,
       "unit-1": failing({ files: ["a.test.ts"], tests: [test("a.test.ts")] }),
-      integration: { result: "failure" },
+      "integration-1": ok,
+      "integration-2": { result: "failure" },
+      "integration-3": ok,
     };
     expect(buildVerdict({ ...base, tier: "integration", needs: partial }).kind).toBe("infra");
   });
@@ -1114,6 +1116,22 @@ describe("the unit tier's ceiling", () => {
       ],
     });
     expect(text).toContain("apps/web/app/new.test.ts");
+  });
+
+  it("stays a flake over the ceiling, which can refuse a landing, and lists the breach too", () => {
+    const over = shard([
+      [B, 30],
+      [TOOL, 50],
+      ["apps/web/app/new.test.ts", 9],
+    ]);
+    const flaked = JSON.parse(over.outputs.failures);
+    Object.assign(flaked, { files: [B], tests: [test(B)], rerun: { files: [], tests: [] } });
+    const { v } = run(shard([[A, 60]]), {
+      ...over,
+      outputs: { ...over.outputs, failures: JSON.stringify(flaked) },
+    });
+    expect(v.kind).toBe("flake");
+    expect(v.time).toMatchObject({ jobs: ["unit"], breaches: [{ job: "unit", verdict: "fail" }] });
   });
 
   it("counts a tooling test the run left out once, so its absence makes no room", () => {

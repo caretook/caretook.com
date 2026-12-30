@@ -16,6 +16,7 @@ const FILES = {
   "packages/x/corpus.test.ts": 'import { all } from "./middle";',
   "packages/x/spawns.test.ts": 'import { spawnSync } from "node:child_process";',
   "packages/x/globs.test.ts": 'const all = import.meta.glob("./*.ts");',
+  "packages/x/copy.test.ts": 'await expect(text).toMatchFileSnapshot("../y/copy.json");',
   "packages/x/late.test.ts": 'const fs = await import("node:fs/promises");',
   "packages/x/plain.test.ts": 'import { z } from "zod"; // reads no fs',
 };
@@ -23,6 +24,7 @@ const read = (/** @type {string} */ path) => FILES[path] ?? null;
 const units = Object.keys(FILES).filter((f) => f.endsWith(".test.ts"));
 const READERS = [
   "apps/web/app/lib/css.test.ts",
+  "packages/x/copy.test.ts",
   "packages/x/corpus.test.ts",
   "packages/x/globs.test.ts",
   "packages/x/late.test.ts",

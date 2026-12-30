@@ -77,13 +77,17 @@ export async function changedSinceDev({ repository, sha, token }, fetchFn = fetc
       headers: { Accept: "application/vnd.github+json", ...(token && { Authorization: `Bearer ${token}` }) },
       signal: AbortSignal.timeout(20_000),
     });
-    if (!answer.ok) return null;
+    if (!answer.ok) {
+      console.error(`GitHub's compare with dev answered ${answer.status}`);
+      return null;
+    }
     const { files } = /** @type {{ files?: { filename: string, previous_filename?: string }[] }} */ (
       await answer.json()
     );
     if (!Array.isArray(files) || files.length >= MAX_COMPARED) return null;
     return files.flatMap((f) => [f.filename, ...(f.previous_filename ? [f.previous_filename] : [])]);
-  } catch {
+  } catch (error) {
+    console.error(`GitHub's compare with dev failed: ${error}`);
     return null;
   }
 }

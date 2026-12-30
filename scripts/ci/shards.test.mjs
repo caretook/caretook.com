@@ -452,7 +452,7 @@ describe("refreshing the table", () => {
     const SLOW = "project/check-body.test.mjs";
     const previous = {
       integration: { "packages/x/old.int.test.ts": 5 },
-      "project:tooling": { [SLOW]: 60 },
+      "project:tooling": { [SLOW]: 60, "project/quick.test.mjs": 1 },
       "web:components": { "app/a.browser.test.tsx": 40 },
       "web:unit": { "app/a.test.ts": 9 },
     };
@@ -512,6 +512,12 @@ describe("refreshing the table", () => {
       expect(book(["1"], UNIT_LINES).table["project:tooling"]).toEqual({ [SLOW]: 60 });
       const ran = book(["1"], [...UNIT_LINES, ` ✓  project:tooling  ${SLOW} (1 test) 50000ms`]);
       expect(ran.table["project:tooling"]).toEqual({ [SLOW]: 50 });
+    });
+
+    it("leaves the unit projects' tables whole when only another tier is read", () => {
+      const { table } = book(["--tiers", "integration", "1"], UNIT_LINES);
+      expect(table["project:tooling"]).toEqual(previous["project:tooling"]);
+      expect(table["web:unit"]).toEqual(previous["web:unit"]);
     });
 
     it("leaves the unit ceiling alone on a run whose unit shards didn't all pass", () => {
