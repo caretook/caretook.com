@@ -464,15 +464,17 @@ const writeManagerLinks = async (
 };
 
 /**
- * Add a condition (writers), with its "added" entry, who diagnosed it and
- * who manages it. Clears "No known conditions" in the same transaction.
+ * A new condition with its "added" entry, who diagnosed it and who manages it, checked and not written: `write` puts
+ * them in the caller's transaction and clears "No known conditions", and says whether that was on record.
  */
-export const addCondition = async (
+export const plannedCondition = async (
   db: SyncDb,
   groupId: string,
   input: RecipientConditionContentInput,
   chosen: ConditionProviders = {},
-): Promise<ConditionWriteResult> => {
+): Promise<
+  { ok: true; id: string; entry: string | null; write: (tx: WriteTx) => Promise<boolean> } | Refusal
+> => {
   if (!(await canWrite(db, groupId))) return forbidden as Refusal;
   const recipient = await recipientOf(db, groupId);
   if (!recipient) return refuse("This care group has no care recipient yet");
@@ -497,28 +499,49 @@ export const addCondition = async (
     now,
     await recipientZone(db, groupId),
   );
-  await db.drizzle.transaction(async (tx) => {
-    if (plan.rows.length) await tx.insert(providerTable).values(plan.rows);
-    await tx.insert(recipientConditions).values({
-      id,
-      groupId,
-      recipientId: recipient.id,
-      ...content,
-      deletedAt: null,
-      createdAt: now,
-      updatedAt: now,
-      createdBy: db.userId,
-      updatedBy: db.userId,
-    });
-    if (recipient.no_known_conditions_at)
-      await tx
-        .update(careRecipients)
-        .set({ noKnownConditionsAt: null })
-        .where(and(eq(careRecipients.id, recipient.id), isNotNull(careRecipients.noKnownConditionsAt)));
-    await writeManagerLinks(db, tx, { id, groupId }, plan, now);
-    if (entry) await tx.insert(timelineEntries).values(entry);
-  });
-  return { ok: true, id };
+  return {
+    ok: true,
+    id,
+    entry: entry?.id ?? null,
+    write: async (tx) => {
+      if (plan.rows.length) await tx.insert(providerTable).values(plan.rows);
+      await tx.insert(recipientConditions).values({
+        id,
+        groupId,
+        recipientId: recipient.id,
+        ...content,
+        deletedAt: null,
+        createdAt: now,
+        updatedAt: now,
+        createdBy: db.userId,
+        updatedBy: db.userId,
+      });
+      if (recipient.no_known_conditions_at)
+        await tx
+          .update(careRecipients)
+          .set({ noKnownConditionsAt: null })
+          .where(and(eq(careRecipients.id, recipient.id), isNotNull(careRecipients.noKnownConditionsAt)));
+      await writeManagerLinks(db, tx, { id, groupId }, plan, now);
+      if (entry) await tx.insert(timelineEntries).values(entry);
+      return !!recipient.no_known_conditions_at;
+    },
+  };
+};
+
+/**
+ * Add a condition (writers), with its "added" entry, who diagnosed it and
+ * who manages it. Clears "No known conditions" in the same transaction.
+ */
+export const addCondition = async (
+  db: SyncDb,
+  groupId: string,
+  input: RecipientConditionContentInput,
+  chosen: ConditionProviders = {},
+): Promise<ConditionWriteResult> => {
+  const planned = await plannedCondition(db, groupId, input, chosen);
+  if (!planned.ok) return planned;
+  await db.drizzle.transaction(planned.write);
+  return { ok: true, id: planned.id };
 };
 
 export type ConditionPatch = {

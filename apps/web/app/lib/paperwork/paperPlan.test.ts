@@ -14,6 +14,7 @@ import { PAPER_DRUGS, PAPERS } from "@caretook/data/scan-papers";
 import { describe, expect, it } from "vitest";
 import { carriedOver, checkRows, type CheckField } from "./paperCheck";
 import { reviewRows } from "../scan/reviewRows";
+import { NO_FINDS } from "./paperFinds";
 import { logsNew, planPaper } from "./paperPlan";
 import { medicationReaders } from "../medications/medicationReaders";
 import { hasField, headingOf } from "./paperKinds";
@@ -606,6 +607,8 @@ describe("planPaper", () => {
       contacts: { rows: [], links: [] },
       about: [],
       events: [],
+      finds: NO_FINDS,
+      todoLinks: [],
     });
   });
 

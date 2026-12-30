@@ -10,26 +10,31 @@ import type { ContactField, PaperField } from "@caretook/data/domain";
 import type { ReviewRow, ReviewRules } from "~/lib/scan/reviewRows";
 import type { PaperGone, PickedPaper } from "./PaperFiles";
 
-import { clockText, isWholeMoment, momentsTyped, timeInZone } from "@caretook/data/domain";
+import { clockText, isContactKind, isWholeMoment, momentsTyped, timeInZone } from "@caretook/data/domain";
 import { labelWords, medications as medicationWords, scan } from "@caretook/data/i18n";
-import { Tag } from "lucide-react";
+import { ListTodo, Tag } from "lucide-react";
 import { medicationForm } from "@caretook/data/labels/medications";
 import {
+  CARE_PERIOD_LIMITS,
   MEDICATION_FORMS,
   MEDICATION_LIMITS,
   medicationTitle,
   PAPERWORK_LIMITS,
+  PROVIDER_LIMITS,
   scheduleText,
   TIMELINE_LIMITS,
 } from "@caretook/data/schema";
-import { useMemo, useRef, useState } from "react";
+import { createElement, useMemo, useRef, useState } from "react";
 import { useDosingChanges, useNewTimes, useOneStart } from "~/components/medications/useDosingChanges";
+import { MEDICATION_GLYPH } from "~/components/medications";
+import { PROVIDER_TYPE_ICONS } from "~/components/providers";
 import { type ReviewField, ScanReview, useCanScan } from "~/components/scan";
 import { KeepDocument } from "~/components/scan/KeepDocument";
 import { ChangeLines } from "~/components/scan/ReviewUpdates";
 import { Badge, Button, Field, toast, unfinishedDay } from "~/components/ui";
 import { DayField, InlineCalendars } from "~/components/ui/date";
 import { useGroup } from "~/lib/app-shell/group";
+import { periodName, periodTypeMeta, periodTypeText } from "~/lib/care-periods/periodDisplay";
 import { recordAction } from "~/lib/app-shell/recentActions";
 import { formatDate, isDayFirst, localTimeZone } from "~/lib/core/format";
 import { useText } from "~/lib/i18n/useText";
@@ -44,6 +49,7 @@ import {
   carriedOver,
   checkRows,
   contactRowsOf,
+  findRowsOf,
   homeAct,
   HOSPITAL_TAGS,
   inPhotos,
@@ -58,13 +64,15 @@ import {
   tickedOf,
   waitsForPick,
 } from "~/lib/paperwork/paperCheck";
+import { type FindClock, findHere, findKey, stayPeriods } from "~/lib/paperwork/paperFinds";
+import { paperGroup } from "~/lib/paperwork/paperFinds.sync";
 import { paperQuestions } from "~/lib/paperwork/paperQuestions";
 import { everyOf, routeOf } from "~/lib/paperwork/givenWords";
 import { directionsKey, NEW_ONE } from "~/lib/paperwork/paperRows";
 import { logsNew, planPaper } from "~/lib/paperwork/paperPlan";
 import { aboutFor } from "~/lib/paperwork/paperSuggest";
 import { readPaper } from "~/lib/paperwork/readPaper";
-import { hasField, headingOf, isMedicine, PAPER_KINDS, partOf } from "~/lib/paperwork/paperKinds";
+import { hasField, headingOf, isFind, isMedicine, PAPER_KINDS, partOf } from "~/lib/paperwork/paperKinds";
 import { useContactFields } from "~/lib/providers/contactFields";
 import { contactDraft } from "~/lib/providers/contactReader";
 import { acceptContact, contactHere, isContactHere, sameContact } from "~/lib/providers/scannedContacts";
@@ -72,6 +80,7 @@ import { savePaper, undoPaper } from "~/lib/paperwork/savePaper.sync";
 import { reviewRows } from "~/lib/scan/reviewRows";
 import { printedFor } from "~/lib/scan/rowAsks";
 import { getSync } from "~/lib/sync";
+import { KIND_META } from "~/lib/timeline/entryDisplay";
 import { dayKeyIn } from "~/lib/timeline/timelineDays";
 import { PaperFiles } from "./PaperFiles";
 import { PaperLinks } from "./PaperLinks";
@@ -84,7 +93,27 @@ export type PaperKept = {
   checked: PaperChecked;
 };
 
-const { given: GIVEN, contact: CONTACT } = PAPER_KINDS;
+const { given: GIVEN } = PAPER_KINDS;
+/** The words over each kind, by its heading. */
+const HEADINGS = {
+  [PAPER_KINDS.stay.heading]: "stay",
+  [PAPER_KINDS.condition.heading]: "conditions",
+  [PAPER_KINDS.home.heading]: "home",
+  [PAPER_KINDS.visit.heading]: "next",
+  [PAPER_KINDS.given.heading]: "given",
+  [PAPER_KINDS.contact.heading]: "contacts",
+} as const satisfies Record<string, string>;
+/** The icon a row's kind has everywhere else. */
+const glyphOf = (values: CheckValues) => {
+  const part = partOf(values);
+  if (part === "stay") return periodTypeMeta(values.name ?? "").icon;
+  if (part === "condition") return KIND_META.conditionChange.Icon;
+  if (part === "visit") return KIND_META.event.Icon;
+  if (part === "todo") return ListTodo;
+  return part === "contact"
+    ? PROVIDER_TYPE_ICONS[isContactKind(values.kind) ? values.kind : "other"]
+    : MEDICATION_GLYPH;
+};
 const isGiven = (values: CheckValues) => partOf(values) === "given";
 /** Whether what is short of these moments is their day alone: every one has its time. */
 const isDayless = (values: CheckValues) => {
@@ -101,18 +130,23 @@ const headRead = ({ read }: PaperChecked, today: string) => {
   };
 };
 
-/** All a paper's rows as its check opens with them: its medicines, then the contacts it names. */
-const rowsRead = (checked: PaperChecked, same: MedicationReaders["sameMedicine"]) =>
+/** All a paper's rows as its check opens with them: its medicines, what else it says, then the contacts it names. */
+const rowsRead = (checked: PaperChecked, same: MedicationReaders["sameMedicine"], clock: FindClock) =>
   inPhotos<CheckField>(
-    [...checkRows(checked.read?.rows ?? [], checked.medications, same), ...contactRowsOf(checked)],
+    [
+      ...checkRows(checked.read?.rows ?? [], checked.medications, same),
+      ...findRowsOf(checked, clock),
+      ...contactRowsOf(checked),
+    ],
     checked.pictures,
   );
 
 type Save = ComponentProps<typeof ScanReview<CheckField>>["save"];
 
 /**
- * A paper's check, before anything is saved: what is asked first, then the medicines it lists for home and those it
- * says were given in the hospital, then the contacts it names, each kind under its heading (`ScanReview`), and under
+ * A paper's check, before anything is saved: what is asked first, then the hospital stay, the conditions, the
+ * medicines it lists for home, the visits and what is to be booked, the medicines given in the hospital, then the
+ * contacts it names, each kind under its heading (`ScanReview`), and under
  * them the paper itself (its title, day, summary and files). A contact the group has is linked to the paper by its tick
  * and never added again. A new medicine opens ticked where it read clearly; one that would stop or change
  * a medicine of the group's opens unticked, as a row to look at, and says what its tick does. A dose the paper
@@ -185,7 +219,8 @@ export function PaperReview({
   const allergyTo = useAllergyWarning();
   const canScan = useCanScan();
   const timeZone = recipient?.timeZone ?? localTimeZone();
-  const [today] = useState(() => dayKeyIn(new Date().toISOString(), timeZone));
+  const [clock] = useState<FindClock>(() => ({ timeZone, now: new Date() }));
+  const [today] = useState(() => dayKeyIn(clock.now.toISOString(), timeZone));
 
   /** The paper as last read: `version` grows with each reading, and the review opens anew with it. */
   const [now, setNow] = useState(() => ({
@@ -194,7 +229,7 @@ export function PaperReview({
     version: 0,
   }));
   const { checked } = now;
-  const { medications, contacts } = checked;
+  const { medications, contacts, group } = checked;
   const read = headRead(checked, today);
   /** The day and time a stored paper has. */
   const stood = onto?.at && {
@@ -227,7 +262,10 @@ export function PaperReview({
   };
 
   // Kept between draws: each row is looked for in every photo.
-  const found = useMemo(() => (canWrite ? rowsRead(checked, same) : []), [canWrite, checked, same]);
+  const found = useMemo(
+    () => (canWrite ? rowsRead(checked, same, clock) : []),
+    [canWrite, checked, same, clock],
+  );
   /** The rows as they stand in the review, for a reading that keeps them. */
   const rowsNow = useRef<readonly ReviewRow<CheckField>[]>(now.kept ?? []);
 
@@ -286,10 +324,20 @@ export function PaperReview({
         ? homeAct(values, medications, same)?.act === "here"
           ? "here"
           : false
-        : isContactHere(values, contacts),
+        : isFind(values)
+          ? findHere(values, group, timeZone)
+            ? "here"
+            : false
+          : isContactHere(values, contacts),
     // Two kinds of row are never one entry, whatever they are called.
     same: (values) => {
-      const own = !isMedicine(values) ? sameContact(values) : isGiven(values) ? "" : sameMedication(values);
+      const own = isFind(values)
+        ? findKey(values)
+        : !isMedicine(values)
+          ? sameContact(values)
+          : isGiven(values)
+            ? ""
+            : sameMedication(values);
       return own && `${partOf(values)} ${own}`;
     },
     // Which medication of several is meant is answered, never looked away.
@@ -392,6 +440,7 @@ export function PaperReview({
     return {
       added: chosen.filter((row, i) => {
         const { act, values } = acts[i]!;
+        if (isFind(values)) return !findHere(values, group, timeZone);
         if (!isMedicine(values)) return !contactHere(values, contacts);
         if (act?.act !== "given") return act?.act === "add" || act?.act === "addStopped";
         // Doses the group's medication has already are logged once.
@@ -480,7 +529,22 @@ export function PaperReview({
     }
     return act.act === "addStopped" ? t("paper.stoppedNew") : null;
   };
+  /** What a stay, a visit, a to-do or a condition does by its tick beyond adding it. */
+  const findNote = (values: CheckValues, has = group, people: readonly ContactHere[] = contacts) => {
+    const part = partOf(values);
+    if (findHere(values, has, timeZone))
+      return t(head.keep && (part === "visit" || part === "todo") ? "paper.hereLine" : "paper.hereNothing");
+    // Where they went after it is written with a stay: said before the tick is.
+    const [, after] = part === "stay" ? stayPeriods(values, has, people, clock) : [];
+    return after
+      ? t("paper.stayThen", {
+          place: periodName({ type: after.type, label: after.label ?? null }),
+          day: dayWord(values.to!.slice(0, 10)),
+        })
+      : null;
+  };
   const note = (row: ReviewRow<CheckField>, rows: readonly ReviewRow<CheckField>[]): ReactNode => {
+    if (isFind(row.values)) return findNote(row.values);
     if (!isMedicine(row.values))
       return contactHere(row.values, contacts) ? t(head.keep ? "paper.hereLine" : "paper.hereNothing") : null;
     const act = actOf(row, rows);
@@ -540,7 +604,7 @@ export function PaperReview({
         );
         const again = await paperChecked(getSync(), groupId, files.current, still, readers.paperOf);
         if (turn !== asked.current) return;
-        const fresh = reviewRows(rowsRead(again, same), rules);
+        const fresh = reviewRows(rowsRead(again, same, clock), rules);
         const kept = carriedOver([...rowsNow.current, ...gone.current], fresh);
         // A file taken out takes its rows along; its Undo brings them back as the person left them.
         gone.current = [...rowsNow.current, ...gone.current].filter(
@@ -675,12 +739,22 @@ export function PaperReview({
     // A dose logged since, here or on another phone, is not logged again.
     const logged = await paperGiven(db, groupId);
     const contactsNow = await paperContacts(db, groupId);
+    const groupNow = await paperGroup(
+      db,
+      groupId,
+      rows.filter(({ values }) => isFind(values)).map(({ values }) => ({ reading: { values, unsure: [] } })),
+    );
     const idIn = (all: readonly ContactHere[], { values }: ReviewRow<CheckField>) =>
       contactHere(values, all)?.id;
     // The names' own list may have come since, too: what it turned is said once before it is written.
     const showed = actsOf(all, medications, saidBy);
     const does = actsOf(all, fresh, same);
     const other = rows.findIndex((row) => {
+      if (isFind(row.values))
+        return (
+          findHere(row.values, group, timeZone) !== findHere(row.values, groupNow, timeZone) ||
+          findNote(row.values) !== findNote(row.values, groupNow, contactsNow)
+        );
       if (!isMedicine(row.values)) return idIn(contacts, row) !== idIn(contactsNow, row);
       const at = all.findIndex(({ id }) => id === row.id);
       // One of several of the group's, and nobody has said which: never left out unsaid.
@@ -690,7 +764,13 @@ export function PaperReview({
       setSaidBy(() => same);
       setNow((was) => ({
         ...was,
-        checked: { ...was.checked, medications: fresh, given: logged, contacts: contactsNow },
+        checked: {
+          ...was.checked,
+          medications: fresh,
+          given: logged,
+          contacts: contactsNow,
+          group: groupNow,
+        },
       }));
       return { failed: t("review.updateChanged"), row: other };
     }
@@ -725,13 +805,18 @@ export function PaperReview({
       lastDoseNote: t("paper.lastDose"),
       same,
       contacts: rows
-        .filter(({ values }) => !isMedicine(values))
+        .filter(({ values }) => partOf(values) === "contact")
         .map((row) => ({
           key: all.findIndex(({ id }) => id === row.id),
           draft: contactDraft({ values: row.values, unsure: [] }),
           here: idIn(contactsNow, row) ?? null,
         })),
       contactsHere: contactsNow,
+      finds: rows
+        .filter(({ values }) => isFind(values))
+        .map(({ id, values }) => ({ key: all.findIndex((one) => one.id === id), values })),
+      group: groupNow,
+      now: new Date(),
       taken: { about: head.about, event: head.event },
       keep: head.keep,
     });
@@ -772,7 +857,19 @@ export function PaperReview({
   };
 
   const medicineFields: ReviewField<CheckField>[] = [
-    { key: "name", label: med("form.name"), maxLength: MEDICATION_LIMITS.name },
+    {
+      key: "name",
+      label: (values) => {
+        const part = partOf(values);
+        return isFind(values) ? t(`paper.find.${part as "stay"}`) : med("form.name");
+      },
+      // A stay is one of two kinds.
+      options: (values) =>
+        partOf(values) === "stay"
+          ? ["hospital", "emergency"].map((value) => ({ value, label: periodTypeText(value) }))
+          : undefined,
+      maxLength: MEDICATION_LIMITS.name,
+    },
     {
       key: "which",
       label: t("paper.which"),
@@ -830,12 +927,34 @@ export function PaperReview({
       shows: (values) => !!values.times,
     },
   ];
+  const findFields: ReviewField<CheckField>[] = [
+    ...(["from", "to", "when"] as const).map((key) => ({
+      key,
+      label: t(`paper.find.${key}`),
+      input: "dayOrMoment" as const,
+      say: momentWord,
+    })),
+    { key: "who", label: t("paper.find.who"), maxLength: PROVIDER_LIMITS.name },
+    { key: "where", label: t("paper.find.where"), maxLength: CARE_PERIOD_LIMITS.placeDetail },
+  ];
   const contactFields = contact.fields.filter(({ key }) => key !== "name") as ReviewField<CheckField>[];
   /** Every kind's fields in one order: a row shows those its kind has. */
-  const fields = [...medicineFields, ...contactFields].map((field) => ({
+  const fields = [...medicineFields, ...findFields, ...contactFields].map((field) => ({
     ...field,
     shows: (values: CheckValues) => hasField(values, field.key) && (field.shows?.(values) ?? true),
   }));
+  /** A stay's or a visit's own values in a line: when, then whom it is with and where. */
+  const findUnder = ({ name, from, to, when, who, where }: CheckValues) =>
+    [
+      from && to
+        ? t("paper.fromTo", { from: momentWord(from), to: momentWord(to) })
+        : from && momentWord(from),
+      when && momentWord(when),
+      who && !name?.includes(who) && who,
+      where,
+    ]
+      .filter(Boolean)
+      .join(" · ");
   const askedOf = (row: ReviewRow<CheckField>) =>
     paperQuestions(row, readers.nearestNames, {
       ask: (key) => t(`list.asks.${key}`),
@@ -851,6 +970,7 @@ export function PaperReview({
       when: (key, alone) => t(alone ? "paper.asks.once" : `paper.asks.${key}`),
       whenLabel: (key) => t(`paper.${key}`),
       moments: (value) => value.split(/\s+/).map(momentWord).join("; "),
+      find: (key) => ({ ask: t(`paper.asks.${key}`), label: t(`paper.find.${key}`) }),
       contact: contact.questionWords,
     });
 
@@ -925,32 +1045,33 @@ export function PaperReview({
       }
       compact={{
         value: "strength",
+        icon: (values) =>
+          createElement(glyphOf(values), { "aria-hidden": true, className: "text-muted size-4 shrink-0" }),
         beside: (values) => (isGiven(values) ? (values.amount ?? "") : ""),
         under: (values) =>
-          !isMedicine(values)
-            ? [
-                values.kind && contact.kindWords(values.kind),
-                values.specialty,
-                values.phone,
-                values.phone2,
-                values.email,
-                values.address,
-                values.placeName,
-              ]
-                .filter(Boolean)
-                .join(" · ")
-            : isGiven(values)
-              ? [given(values), routeWord(values.route)].filter(Boolean).join(" · ")
-              : [values.said && t(`paper.said.${values.said as "new"}`), values.directions]
+          isFind(values)
+            ? findUnder(values)
+            : !isMedicine(values)
+              ? [
+                  values.kind && contact.kindWords(values.kind),
+                  values.specialty,
+                  values.phone,
+                  values.phone2,
+                  values.email,
+                  values.address,
+                  values.placeName,
+                ]
                   .filter(Boolean)
-                  .join(" · "),
+                  .join(" · ")
+              : isGiven(values)
+                ? [given(values), routeWord(values.route)].filter(Boolean).join(" · ")
+                : [values.said && t(`paper.said.${values.said as "new"}`), values.directions]
+                    .filter(Boolean)
+                    .join(" · "),
       }}
       groups={{
         of: headingOf,
-        title: (key) =>
-          t(
-            key === GIVEN.heading ? "paper.given" : key === CONTACT.heading ? "paper.contacts" : "paper.home",
-          ),
+        title: (key) => t(`paper.${HEADINGS[key] ?? "home"}`),
         count: (count) => t("paper.count", { count }),
         whole: {
           beside: (key) =>
@@ -985,6 +1106,7 @@ export function PaperReview({
         },
         summary: (values) => {
           const { name } = values;
+          if (partOf(values) === "stay") return periodTypeText(name ?? "");
           if (!isMedicine(values)) return name ?? "";
           const strength = isGiven(values) ? values.amount : values.strength;
           return name ? medicationTitle({ name, strength }) : (values.nameRead ?? strength ?? "");

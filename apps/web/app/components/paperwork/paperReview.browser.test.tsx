@@ -211,10 +211,15 @@ describe("a paper's check", () => {
       group.dataset.scanGroup,
     ]);
     expect(groups).toEqual([
+      [undefined, "4stay"],
+      [undefined, "3condition"],
       [undefined, HOME],
+      [undefined, "1next"],
       [undefined, GIVEN],
       ["to-check", HOME],
       ["to-check", "0contact"],
+      // A visit already past.
+      ["others", "1next"],
       // A contact the paper names twice.
       ["others", "0contact"],
     ]);
@@ -277,6 +282,80 @@ describe("a paper's check", () => {
     expect(await device.query("SELECT id FROM timeline_entry_provider")).toHaveLength(2);
     // A contact is no medicine: none was made of one.
     expect((await medications(device)).map(({ name }) => name)).not.toContain("Ola Fenn, NP");
+  });
+
+  const wholeStay = () =>
+    typed("stay.pdf", [
+      "Discharge Instructions",
+      "Admitted: 12/18/2026 3:40 PM",
+      "Discharged: 12/21/2026 11:15 AM",
+      "Diagnoses",
+      "1. Kidney infection (pyelonephritis)",
+      "2. Possible gout",
+      "Medications",
+      "Metoprolol 25 mg tablet - 1 tablet twice a day",
+      "Follow-up appointments",
+      "Dr. Ada Sample, 07/05/2027 10:30 AM",
+      "See Cardiology in 1 to 2 weeks. Call (555) 010-0142 to schedule.",
+      "Wound check 12/22/2026 9:00 AM",
+    ]);
+  const STAY = "4stay";
+  const NEXT = "1next";
+
+  test("its stay, condition, visits and to-dos stand by kind, a past visit apart; one Save adds them and Undo takes them back", async () => {
+    const device = await open();
+    await pick("pdf", [wholeStay()]);
+    const count = async (table: string, more = "") =>
+      (await device.query(`SELECT id FROM ${table} WHERE deleted_at IS NULL ${more}`)).length;
+    const tables = async () => [
+      await count("care_period"),
+      await count("recipient_condition"),
+      await count("todo"),
+      await count("timeline_entry", "AND kind = 'event'"),
+    ];
+    const before = await tables();
+    await row("Hospital", STAY);
+    const order = [...document.querySelectorAll<HTMLElement>("[data-scan-group]")]
+      .filter((one) => !one.closest('[data-scan-part="to-check"], [data-scan-part="others"]'))
+      .map((one) => one.dataset.scanGroup);
+    expect(order).toEqual([STAY, "3condition", HOME, NEXT]);
+    // A kind of one row has no heading; what comes next has two and more.
+    expect(document.querySelector(`[data-scan-group="${STAY}"] h4`)).toBeNull();
+    expect(document.querySelector(`[data-scan-group="${NEXT}"] h4`)).not.toBeNull();
+    // Only possible: never a row. Past: seen, not ticked, and asked nothing.
+    expect(review()?.textContent).not.toContain("gout");
+    const past = await row("Wound check", NEXT);
+    expect(past.closest('[data-scan-part="others"]')).not.toBeNull();
+    expect(past.dataset.scanRow).toBe("unticked");
+    // Where they are after the stay is said with it.
+    expect((await row("Hospital", STAY)).querySelector("[data-scan-note]")?.textContent).toContain("Home");
+    await save();
+    await expect.poll(async () => (await papers(device)).length).toBe(1);
+    expect(await tables()).toEqual([before[0]! + 2, before[1]! + 1, before[2]! + 1, before[3]! + 1]);
+    expect(await device.query("SELECT id FROM timeline_entry_event")).toHaveLength(1);
+    expect(await device.query("SELECT id FROM timeline_entry_todo")).toHaveLength(1);
+    await userEvent.click(page.getByRole("button", { name: "Undo" }));
+    await expect.poll(tables).toEqual(before);
+  });
+
+  test("a visit's day in doubt is asked over its line, and its answer ticks it", async () => {
+    const device = await open();
+    await pick("pdf", [
+      typed("visit.pdf", [
+        "After Visit Summary",
+        "Date of visit: 06/01/2027",
+        "Follow-up",
+        "Dr. Ada Sample on July 6 at 10:30 AM",
+      ]),
+    ]);
+    const question = await found(() => asked("when"));
+    expect(question.textContent).toContain("July 6");
+    await answer("when", "2027-07-06T10:30");
+    await save();
+    const [visit] = await device.query<{ at: string }>(
+      "SELECT occurred_at AS at FROM timeline_entry WHERE kind = 'event' AND deleted_at IS NULL",
+    );
+    expect(visit?.at).toContain("2027-07-06");
   });
 
   const visitPaper = () =>

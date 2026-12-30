@@ -8,6 +8,7 @@ import type { SyncDb } from "../sync";
 import type { TagRow } from "../tags/tags.sync";
 import type { PickedPaper } from "../../components/paperwork/PaperFiles";
 import type { GroupDoseRow } from "./groupDoses.sync";
+import type { FindClock, PaperGroup } from "./paperFinds";
 import type { CheckField, CheckValues } from "./paperKinds";
 import type { PaperStill } from "./readPaper";
 import type { PaperAct, PaperMedication, PaperRow, SameMedicine } from "./paperRows";
@@ -25,8 +26,10 @@ import { findPieces } from "../scan/rowStrip";
 import { tagsQuery } from "../tags/tags.sync";
 import { readRows } from "../timeline/timeline.sync";
 import { groupDosesQuery } from "./groupDoses.sync";
+import { findKey, findRows } from "./paperFinds";
+import { paperGroup } from "./paperFinds.sync";
 import { givenTimes } from "./paperPlan";
-import { isMedicine, partOf } from "./paperKinds";
+import { isFind, isMedicine, partOf } from "./paperKinds";
 import { paperActs } from "./paperRows";
 
 // A paper on its way into its check: what was read of it, and what the group has at that moment. The check's
@@ -77,6 +80,8 @@ export type PaperChecked = {
   tags: readonly { id: string; name: string }[];
   /** The group's contacts. */
   contacts: readonly LocalProvider[];
+  /** Its care periods, and the events, to-dos and conditions such a paper may print again. */
+  group: PaperGroup;
 };
 
 /** The group's contacts, as this device has them now. */
@@ -114,17 +119,19 @@ export async function paperChecked(
   { still, unread, failed, pictures }: PaperStill,
   paperOf: (text: NonNullable<PaperStill["still"]>["text"]) => PaperRead,
 ): Promise<PaperChecked> {
-  const [medications, given, tags, contacts] = await Promise.all([
+  const read = still ? paperOf(still.photo ? { ...still.text, seen: true } : still.text) : null;
+  const [medications, given, tags, contacts, group] = await Promise.all([
     paperMedications(db, groupId),
     paperGiven(db, groupId),
     paperTags(db, groupId),
     paperContacts(db, groupId),
+    paperGroup(db, groupId, read?.finds ?? []),
   ]);
   const pages = still ? pagesOf(still.text) : undefined;
   return {
     files,
     still,
-    read: still ? paperOf(still.photo ? { ...still.text, seen: true } : still.text) : null,
+    read,
     named: still ? fitContacts(contactReader.target.readRows(still.text) as ScanRow<ContactField>[]) : [],
     ...(pages && { pages }),
     ...(pictures && { pictures }),
@@ -134,6 +141,7 @@ export async function paperChecked(
     given,
     tags,
     contacts,
+    group,
   };
 }
 
@@ -383,6 +391,10 @@ export const contactRowsOf = ({ named }: Pick<PaperChecked, "named">): ScanRow<C
     reading: { ...row.reading, values: { ...row.reading.values, part: "contact" } },
   }));
 
+/** Its stay, visits, things to book and conditions, as rows of its check (`findRows`). */
+export const findRowsOf = ({ read, group }: Pick<PaperChecked, "read" | "group">, clock: FindClock) =>
+  findRows(read?.finds ?? [], group, clock);
+
 /**
  * The rows of a paper read again with a page more (or less), with what the person had done to the ones that
  * still stand: a row printed as it was before keeps its values, its tick and their look at it.
@@ -392,16 +404,19 @@ export function carriedOver(
   now: readonly ReviewRow<CheckField>[],
 ): ReviewRow<CheckField>[] {
   const left = [...before];
+  /** What a row that is no medicine is told by, wherever it is printed. */
+  const keyOf = (values: CheckValues) =>
+    isMedicine(values) ? "" : isFind(values) ? findKey(values) : sameContact(values);
   const sameName = (one: ReviewRow<CheckField>, other: ReviewRow<CheckField>) =>
     isMedicine(other.values)
       ? isSameName(one.values.name, other.values.name)
-      : sameContact(one.values) === sameContact(other.values);
+      : keyOf(one.values) === keyOf(other.values);
   return now.map((row) => {
     // A contact is one wherever a page prints it: another page may name it first.
-    const who = isMedicine(row.values) ? "" : sameContact(row.values);
+    const who = keyOf(row.values);
     const alike = (one: ReviewRow<CheckField>) =>
       one.values.part === row.values.part &&
-      (one.source === row.source || (!!who && sameContact(one.values) === who));
+      (one.source === row.source || (!!who && keyOf(one.values) === who));
     // One line may name several medicines ("STOP: ibuprofen, naproxen"): then its name says which.
     const several = before.filter(alike).length > 1 || now.filter(alike).length > 1;
     const at = left.findIndex((one) => alike(one) && (!several || sameName(one, row)));

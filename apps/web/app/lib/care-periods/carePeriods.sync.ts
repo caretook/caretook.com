@@ -196,17 +196,18 @@ const contentColumns = (content: CarePeriodContent) => ({
   dateOnly: content.dateOnly ? 1 : 0,
 });
 
+type PeriodTx = Parameters<Parameters<SyncDb["drizzle"]["transaction"]>[0]>[0];
+
 /**
- * Start a period on this device (it ends the current one, by coming after it
- * on the track), or add one in the past. `newPlace` adds a place to the
- * directory in the same transaction. It syncs when the device is online.
+ * A new period, checked and not written: `write` puts it in the caller's transaction, after a new place. `adding`:
+ * contacts that transaction adds first, which the period may name though none is here yet.
  */
-export const createCarePeriod = async (
+export const plannedCarePeriod = async (
   db: SyncDb,
   groupId: string,
   input: CarePeriodContentInput,
-  newPlace: NewPlace = null,
-): Promise<CarePeriodWriteResult> => {
+  { newPlace = null, adding }: { newPlace?: NewPlace; adding?: ReadonlySet<string> } = {},
+): Promise<{ ok: true; id: string; write: (tx: PeriodTx) => Promise<void> } | Refusal> => {
   if (!(await writerGroup(db, groupId))) return forbidden as Refusal;
   const recipient = await recipientZone(db, groupId);
   if (!recipient) return refuse("This care group has no care recipient yet");
@@ -220,26 +221,52 @@ export const createCarePeriod = async (
   if (!parsed.success) return invalid("The care period is invalid", parsed.error);
   const start = startRefusal(parsed.data, recipient.timeZone);
   if (start) return start;
-  if (!place && parsed.data.placeProviderId && !(await placeOk(db, groupId, parsed.data.placeProviderId)))
+  const { placeProviderId } = parsed.data;
+  if (
+    !place &&
+    placeProviderId &&
+    !adding?.has(placeProviderId) &&
+    !(await placeOk(db, groupId, placeProviderId))
+  )
     return badPlace;
 
   const id = crypto.randomUUID();
   const now = nowTimestamp();
-  await db.drizzle.transaction(async (tx) => {
-    if (place) await tx.insert(providers).values(place);
-    await tx.insert(carePeriods).values({
-      id,
-      groupId,
-      recipientId: recipient.id,
-      ...contentColumns(parsed.data),
-      deletedAt: null,
-      createdAt: now,
-      updatedAt: now,
-      createdBy: db.userId,
-      updatedBy: db.userId,
-    });
-  });
-  return { ok: true, id };
+  return {
+    ok: true,
+    id,
+    write: async (tx) => {
+      if (place) await tx.insert(providers).values(place);
+      await tx.insert(carePeriods).values({
+        id,
+        groupId,
+        recipientId: recipient.id,
+        ...contentColumns(parsed.data),
+        deletedAt: null,
+        createdAt: now,
+        updatedAt: now,
+        createdBy: db.userId,
+        updatedBy: db.userId,
+      });
+    },
+  };
+};
+
+/**
+ * Start a period on this device (it ends the current one, by coming after it
+ * on the track), or add one in the past. `newPlace` adds a place to the
+ * directory in the same transaction. It syncs when the device is online.
+ */
+export const createCarePeriod = async (
+  db: SyncDb,
+  groupId: string,
+  input: CarePeriodContentInput,
+  newPlace: NewPlace = null,
+): Promise<CarePeriodWriteResult> => {
+  const planned = await plannedCarePeriod(db, groupId, input, { newPlace });
+  if (!planned.ok) return planned;
+  await db.drizzle.transaction(planned.write);
+  return { ok: true, id: planned.id };
 };
 
 /**
