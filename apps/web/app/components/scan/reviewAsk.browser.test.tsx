@@ -162,3 +162,14 @@ test("at a phone's width, in Spanish, the chips stand in the page and take a fin
     expect(box.left).toBeGreaterThanOrEqual(0);
   }
 });
+
+test("the question asked again before any row was answered: one by one is one card again, none among what was checked", async () => {
+  await open([row("Alpha", ASK), row("Bravo", ASK)]);
+  await tap('data-scan-list-answer="one"');
+  await expect.poll(toCheck).toBe(2);
+  await change();
+  await tap('data-scan-list-answer="one"');
+  await expect.poll(() => document.querySelectorAll("[data-scan-now]").length).toBe(1);
+  expect(document.querySelector("[data-scan-asks-anew]")).toBeNull();
+  expect(toCheck()).toBe(2);
+});

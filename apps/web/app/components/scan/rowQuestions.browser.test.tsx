@@ -320,3 +320,14 @@ test("an update left out and ticked again under Checked says it will update, and
   await press("[data-scan-save]");
   await expect.poll(() => saved(save)?.map(([name]) => name)).toEqual(["Alpha", "Bravo"]);
 });
+
+test("rows an answer over the page ticks are saved only once their own card is answered", async () => {
+  const held = { doubt: "page", why: { kind: "aside", lines: ["Bring this page"] } } as const;
+  const save = await open([row("Alpha", [], held), row("Bravo", [], held)], { apart: true });
+  await press("[data-scan-aside-none]");
+  await press("[data-scan-ask='0-color'] [data-scan-answer=yes]");
+  await expect.poll(asks).toEqual(["1-color"]);
+  await press("[data-scan-save]");
+  await expect.poll(() => saved(save)).toEqual([["Alpha", "12"]]);
+  expect(save.mock.calls[0]?.[1]).toBe(1);
+});

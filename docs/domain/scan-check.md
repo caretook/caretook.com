@@ -31,7 +31,7 @@ A row whose tick stops or changes what the group has, one its page holds, and on
 
 - **"Change" stands on every answered line,** here, on a label's check and in a device's card: a tap opens the row at the value answered, and asks a row left out again. A row nobody asked about says nothing.
 - **As read settles it** (`settleRow`, which keeps what the reader understood of a number); anything else is an edit. A value `rules.holds` names is never settled as read: it is asked again.
-- **The last answer ticks the row.** A card nobody answered is left out on Save, though its row opened ticked (`unsaid`); the toast says how many.
+- **The last answer ticks the row.** A card nobody answered is left out on Save, though its row is ticked (`unsaid`); the toast says how many.
 - **No way round a question:** "Add as a new one", and the tick of a row the group has or the page says twice, go to a value still in doubt first (`toDoubt`). Words left in "Other" are its answer on Save, which waits where the row still isn't ticked (`takeOthers`).
 - **"Leave it out"** (`ReviewRow.left`) is a hold like any other (`holdsOf`): only the person's own act on that row lifts it, and its tick asks again where something is still in doubt.
 - **"Add this?"** asks about a row doubted as a whole (`lines`), or in a value its kind has no question for.

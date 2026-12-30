@@ -1301,7 +1301,17 @@ export function ScanReview<Key extends string>({
       })
       .map(({ key }) => key),
   );
-  const closed = asked.filter((key) => !asking.includes(key) && !answered.includes(key));
+  /** A row that only stopped asking because what is asked over it asks again: no answer of its own, it waits. */
+  const paused = (key: string) =>
+    rows.some(
+      (row) =>
+        key === `row-${row.id}` &&
+        !row.ticked &&
+        !row.left &&
+        !row.unticked &&
+        ((listAsks && !!ask?.ids.includes(row.id)) || waitsOver(row)),
+    );
+  const closed = asked.filter((key) => !asking.includes(key) && !answered.includes(key) && !paused(key));
   // Never on rows still to be weighed (`settled`, above): a tick about to be taken back is no answer.
   if (settled === rows) {
     if (closed.length) setAnswered([...closed.reverse(), ...answered]);
@@ -1311,12 +1321,19 @@ export function ScanReview<Key extends string>({
   const current = things.find(({ key }) => asking.includes(key) && !answered.includes(key));
   const isAnswered = (id: number) => answered.includes(`row-${id}`);
   const queued = (id: number) => things.some((thing) => thing.kind === "row" && thing.id === id);
+  /** How often each row was answered: a question still open after its answer is asked afresh, its box closed. */
+  const [tries, setTries] = useState<Readonly<Record<number, number>>>({});
   /**
-   * A row that opened ticked and whose card nobody has answered: Save leaves it out as any other card's. A tick the
-   * person gave, or an answer of theirs earned, stands, whatever its card asks next.
+   * A row whose card nobody has answered, though it is ticked: as it was read, or by an answer over the page or the
+   * list. Save leaves it out as any other card's. A tick the person gave, or an answer to this row earned, stands,
+   * whatever its card asks next.
    */
   const unsaid = (row: ReviewRow<Key>) =>
-    !!opened[row.id]?.ticked && !row.own && queued(row.id) && !isAnswered(row.id) && rowNeeds(row);
+    row.ticked && !row.own && !tries[row.id] && queued(row.id) && !isAnswered(row.id) && rowNeeds(row);
+  /** The rows as Save takes them: what is said of a row by another's tick, and what is saved, go by these. */
+  const asSaved = (now: readonly ReviewRow<Key>[]) =>
+    now.some(unsaid) ? now.map((row) => (unsaid(row) ? { ...row, ticked: false } : row)) : now;
+  const standing = asSaved(rows);
   const takenOf = (now: readonly ReviewRow<Key>[]) => chosenOf(now).filter((row) => !unsaid(row));
   const taken = takenOf(rows);
   const unsettled = (all: readonly ReviewRow<Key>[]) => {
@@ -1331,12 +1348,16 @@ export function ScanReview<Key extends string>({
     ).length;
   };
   /**
-   * Rows an answer over them all was taken back for: each waits for its card again, none asks under "Checked".
-   * One the person ticked by hand keeps its tick, and stays there.
+   * Rows an answer over them all was taken back for: each waits for its card again, none asks under "Checked". One the
+   * person ticked, unticked or left out by hand is answered all the same, and stays there.
    */
   const askAnew = (ids: readonly number[]) => {
-    const own = new Set(latest.current.filter((row) => row.ticked && row.own).map(({ id }) => id));
-    setAnswered((now) => now.filter((key) => !ids.some((id) => key === `row-${id}` && !own.has(id))));
+    const said = new Set(
+      latest.current
+        .filter((row) => row.left || row.unticked || (row.ticked && row.own))
+        .map(({ id }) => `row-${id}`),
+    );
+    setAnswered((now) => now.filter((key) => said.has(key) || !ids.some((id) => key === `row-${id}`)));
   };
   /** The page's day where nothing waits for it as the review opens: it stands over what is to check. */
   const dayStands = !!day && !answered.includes("day") && !asking.includes("day");
@@ -1518,8 +1539,6 @@ export function ScanReview<Key extends string>({
     if (!queued(id) || isAnswered(id)) answeredRow.current = id;
   };
   const answeredAt = (id: number, key: Key) => setAnswers((now) => ({ ...now, [id]: key }));
-  /** How often each row was answered: a question still open after its answer is asked afresh, its box closed. */
-  const [tries, setTries] = useState<Readonly<Record<number, number>>>({});
   /**
    * An answer to one of a row's questions: as read it is settled, anything else is an edit. It never ticks a row
    * that would change what the group has: what it would change shows on the row only then, for the person's own tick.
@@ -1663,7 +1682,8 @@ export function ScanReview<Key extends string>({
     // The first of its section comes with the section's title over it.
     const part = next.closest('[data-scan-part="to-check"]');
     (part?.querySelector("[data-scan-look]") === next ? part : next).scrollIntoView({ block: "start" });
-    const asks = next.matches("[data-scan-now]") && next.querySelector<HTMLElement>("h3");
+    const asks =
+      next.matches("[data-scan-now], [data-scan-asks-anew]") && next.querySelector<HTMLElement>("h3");
     if (asks && !next.querySelector("[role=spinbutton]")) {
       asks.tabIndex = -1;
       return asks.focus({ preventScroll: true });
@@ -1920,7 +1940,7 @@ export function ScanReview<Key extends string>({
     const saved = await save(
       chosen,
       unsettled(latest.current),
-      latest.current,
+      asSaved(latest.current),
       picked || undefined,
       wordless ? apart?.left(wordless) : undefined,
     ).catch((): ReviewSaved => ({
@@ -2073,7 +2093,7 @@ export function ScanReview<Key extends string>({
     const drawn = updateSaid(row, rows);
     if (open?.id === row.id) {
       // What it would do to what the group has, by what its boxes hold.
-      const boxedRows = words.acts ? withBoxes(rows, open) : [];
+      const boxedRows = words.acts ? withBoxes(standing, open) : [];
       const boxed = boxedRows.find((each) => each.id === row.id);
       return (
         <OpenRow
@@ -2201,7 +2221,7 @@ export function ScanReview<Key extends string>({
         onPick={(near) => setRows((now) => editRow(now, row.id, rules.name, near, rules, accept))}
         update={rowUpdate(row, rows)}
         acted={acted}
-        note={acted ? null : words.note?.(row, rows)}
+        note={acted ? null : words.note?.(row, standing)}
         onAs={() => {
           flushSync(close);
           const now = latest.current.find((each) => each.id === row.id);
@@ -2342,7 +2362,7 @@ export function ScanReview<Key extends string>({
               {/* What adding it does beyond its values: a yes is given on that too. */}
               {asked.key === WHOLE && words.note && (
                 <span className="block text-sm empty:hidden" data-scan-note="">
-                  {words.note(row, rows)}
+                  {words.note(row, standing)}
                 </span>
               )}
             </>
@@ -2859,7 +2879,7 @@ export function ScanReview<Key extends string>({
     const row = rows.find(({ id }) => id === thing.id);
     if (!row) return null;
     // Turned back to a question, it asks here, one at a time as on the card.
-    const asks = open?.id !== row.id && (wantsYes(row) || rowAsks(row).length > 0);
+    const asks = open?.id !== row.id && (wantsYes(row) || rowAsks(row).length > 0 || looksApart(row));
     if (!asks) return <ul>{item({ ...row, checked: undefined }, tagOf(row), false, { inChecked: true })}</ul>;
     return (
       <CheckCard key={cardKey(thing)} first={false} anew>
@@ -3331,7 +3351,7 @@ export function ScanReview<Key extends string>({
                           taken.length,
                           taken.filter((row) => row.as === "update").length,
                           taken,
-                          rows,
+                          standing,
                         )
                       : (saveNone ?? t(allHere || ends ? "review.done" : "review.save"))}
               </Button>

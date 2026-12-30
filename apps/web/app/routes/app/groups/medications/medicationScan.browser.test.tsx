@@ -1719,6 +1719,28 @@ describe("a whole list", () => {
     expect(await storedAs(device, "Carvedilol")).toEqual([["25 mg", null, "unknown"]]);
   });
 
+  test("an update left out and asked again asks its directions next on the same card, with a way to leave it out", async () => {
+    await open();
+    await userEvent.click(scanButton());
+    capture.still = listOf(["Lisinopril", "20 mg", "Take 1 tablet by mouth twice daily"]);
+    capture.still.lines = [
+      ...capture.still.lines,
+      { text: "Aspirin 81 mg tablet\t81 mg\tTake 1 tablet by mouth daily\tActive" },
+    ];
+    await pickPhoto();
+    await userEvent.click(await directionsAnswer("Aspirin", "yes"));
+    const press = async (selector: string) =>
+      userEvent.click(page.elementLocator(await found(() => document.querySelector<HTMLElement>(selector))));
+    await press("[data-scan-now] [data-scan-leave-out]");
+    await press("[data-scan-part=checked] [data-scan-reopen]");
+    await press("[data-scan-asks-anew] [data-scan-yes]");
+    await expect
+      .poll(() => document.querySelector("[data-scan-asks-anew] h3")?.textContent)
+      .toBe("Are the directions right?");
+    await expect.poll(() => document.activeElement?.tagName).toBe("H3");
+    expect(document.querySelector("[data-scan-asks-anew] [data-scan-leave-out]")).not.toBeNull();
+  });
+
   test("an update writes its new directions only once said right; the medicine's own stand otherwise", async () => {
     const device = await open();
     const [was] = read(await lisinoprils(device));
@@ -1754,7 +1776,7 @@ describe("a whole list", () => {
     const tick = page.getByRole("checkbox", { name: /^Update Lisinopril/ });
     await userEvent.click(await directionsAnswer("Lisinopril", "yes"));
     await expect.element(tick).toBeChecked();
-    expect(lineOf("Lisinopril")?.closest("[data-scan-part=checked]")).not.toBeNull();
+    expect(document.querySelector("[data-scan-part=checked]")?.textContent).toContain("Lisinopril");
     await userEvent.click(page.getByRole("button", { name: "Add 1, update 1" }));
     await expect
       .poll(async () => (await lisinoprils(device)).map((one) => one.directions))

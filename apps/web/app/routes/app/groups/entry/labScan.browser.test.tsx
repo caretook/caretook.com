@@ -389,6 +389,13 @@ describe("Scan report, on the website", () => {
     await expect.element(save(1)).toBeEnabled();
     await userEvent.click(undated);
     await expect.poll(primary).toBe("1 to check");
+    const lead = () => document.querySelector("[data-scan-lead]")?.textContent;
+    const asRead = lead();
+    // On the other page's day, both are of one day, and the line says no more that one has none.
+    await typeDay("scan-day", "2026-03-04");
+    await expect.poll(lead).not.toBe(asRead);
+    expect(lead()).toContain("2 results");
+    expect(lead()).not.toContain("no date");
     await typeDay("scan-day", "2026-03-11");
     await expect.poll(ticks).toEqual(["ticked", "ticked"]);
     await userEvent.click(save(2));
@@ -427,12 +434,16 @@ describe("Scan report, on the website", () => {
   });
 
   test("a page with no date, scanned into a stored entry, says the entry's day it is saved under", async () => {
-    const entry = fx.labResults({ title: "Panel", details: pgJson({ results: [SODIUM] }) });
+    const entry = fx.labResults({
+      title: "Panel",
+      occurredAt: "2024-02-09T18:00:00.000Z",
+      details: pgJson({ results: [SODIUM] }),
+    });
     await renderWithDevice({ route: ROUTE, url: path(entry.id), fixtures: [entry] });
     await userEvent.click(scanButton());
     await paste("Test\tResult\tUnits\tReference Range\nPotassium\t4.1\tmmol/L\t3.5 - 5.1");
     await expect.poll(() => rows().length).toBe(1);
-    expect(document.querySelector("[data-scan-lead]")?.textContent).toMatch(/\b20\d\d\b/);
+    expect(document.querySelector("[data-scan-lead]")?.textContent).toMatch(/Feb\w* 9, 2024/);
   });
 
   test("a stored entry, the undated row closed with Done instead of a tick: the dated row is still a report of its own", async () => {

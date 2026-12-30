@@ -176,3 +176,14 @@ test("a page with nothing unread shows no block over its rows", async () => {
   await expect.poll(ticks).toEqual(["ticked", "ticked"]);
   expect(document.querySelector("[data-scan-aside], [data-scan-held]")).toBeNull();
 });
+
+test("a row left out keeps its line and its way back through the tap that waves the lines off and its Undo", async () => {
+  await open([row("Alpha", ASIDE), row("Bravo", ASIDE)]);
+  await tap("data-scan-now] [data-scan-leave-out");
+  const line = () => document.querySelector("[data-scan-part=checked] [data-scan-reopen]");
+  await expect.poll(line).not.toBeNull();
+  await tap("data-scan-aside-none");
+  await tap("data-scan-aside-undo");
+  await expect.poll(() => document.querySelector("[data-scan-now]")?.textContent).toContain("Bravo");
+  expect(line()).not.toBeNull();
+});

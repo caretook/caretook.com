@@ -37,6 +37,16 @@ const TEAM = [
   "555-555-0103",
 ].join("\n");
 
+const sayDirections = async () =>
+  userEvent.click(
+    page.elementLocator(
+      await found(() =>
+        document.querySelector<HTMLElement>(
+          "[data-scan-now] [data-scan-ask$=-directions] [data-scan-answer=yes]",
+        ),
+      ),
+    ),
+  );
 const pasteButton = () => page.getByRole("button", { name: "Paste or use a PDF", exact: true });
 /** A paste on the sheet: it is read at once, with no button after it. */
 const paste = pasteText;
@@ -209,6 +219,9 @@ describe("Paste a list, on the website", () => {
     // Aspirin's directions are asked first; Lisinopril, which the group has, waits behind that card.
     await expect.poll(reviewRows).toEqual(["ticked"]);
     expect(document.querySelector("[data-scan-at]")?.textContent).toBe("1 of 2");
+    await sayDirections();
+    await expect.poll(reviewRows).toEqual(["unticked", "ticked"]);
+    expect(document.querySelector("[data-scan-now]")?.textContent).toContain("Lisinopril");
   });
 
   test("Add medication: a PDF with text of its own gives the same review, and a picture is refused in words", async () => {
@@ -250,6 +263,9 @@ describe("Paste a list, on the website", () => {
     // Aspirin's directions are asked first; Lisinopril, which the group has, waits behind that card.
     await expect.poll(reviewRows).toEqual(["ticked"]);
     expect(document.querySelector("[data-scan-at]")?.textContent).toBe("1 of 2");
+    await sayDirections();
+    await expect.poll(reviewRows).toEqual(["unticked", "ticked"]);
+    expect(document.querySelector("[data-scan-now]")?.textContent).toContain("Lisinopril");
   });
 
   test("Add contact: a pasted care team is checked and saved together", async () => {

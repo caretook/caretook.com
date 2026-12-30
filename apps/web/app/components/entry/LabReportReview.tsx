@@ -210,8 +210,8 @@ export function LabReportReview({
     const [day] = now;
     // So once the page's one day is picked for the rows that had none.
     if (onEntry || !day || rows.some(({ values }) => !values.day)) return lead;
-    // As it was read: nobody has said another day.
-    if (now.join() === days.join()) return lead;
+    // As it was read: nobody has said a day.
+    if (!dayless.length && now.join() === days.join()) return lead;
     const line =
       now.length > 1
         ? said("labs.leadDates", { count, dates: now.length })

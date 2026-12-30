@@ -256,6 +256,27 @@ describe("a paper's check", () => {
     expect(await doses(device)).toEqual([]);
   });
 
+  test("a hospital dose of a medicine for home whose card nobody answered says what Save does with it now", async () => {
+    await open();
+    await pick("pdf", [
+      typed("both.pdf", [
+        "Discharge Instructions",
+        "Discharge Date: 12/21/2026",
+        "Medications to take at home",
+        "Metoprolol 25 mg tablet - 1 tablet twice a day",
+        "Medications given during your stay",
+        "metoprolol 25 mg oral 12/20/2026 9:00 AM",
+      ]),
+    ]);
+    const given = () => row("Metoprolol", GIVEN);
+    const last = async () => !!(await given()).querySelector("[data-paper-last-dose]");
+    expect((await given()).dataset.scanRow).toBe("ticked");
+    expect(await last()).toBe(false);
+    await card("Metoprolol");
+    await sayRight("Metoprolol");
+    await expect.poll(last).toBe(true);
+  });
+
   test("the contacts it names stand with the rest, the group's own marked; one Save adds and links them", async () => {
     const device = await open("owner", [], undefined, [LARK]);
     await pick("pdf", [
