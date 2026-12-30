@@ -17,7 +17,7 @@ import { staffPasskeyNeed } from "@caretook/data/domain";
 import { emails } from "@caretook/data/i18n";
 import { removeStaffPasskeys, setBackgroundRunner, sharedMemorySender } from "@caretook/notifications";
 import { fromBase32 } from "../../data/test/base32";
-import { createUser } from "../../data/test/fixtures";
+import { createUser, givePasskeys } from "../../data/test/fixtures";
 import { getAuth, getAuthUser } from ".";
 
 // Passkeys against Better Auth's own plugin (@better-auth/passkey 1.7.25),
@@ -469,6 +469,24 @@ describe("the password of an account with a passkey", () => {
       expect(await stateOf(owner.id, owner.email)).toEqual(before);
     },
   );
+
+  it("one refused because a passkey came while it was checked is no last sign-in (B-4788)", async () => {
+    const { other: owner } = await pair();
+    const { password } = await getAuth().$context;
+    const check = password.verify.bind(password);
+    const before = await stateOf(owner.id, owner.email);
+    const verify = vi.spyOn(password, "verify").mockImplementationOnce(async (input) => {
+      const right = await check(input);
+      await givePasskeys(owner.id);
+      return right;
+    });
+    try {
+      expect((await answer(owner.email, PASSWORD)).status).toBe(401);
+    } finally {
+      verify.mockRestore();
+    }
+    expect(await stateOf(owner.id, owner.email)).toEqual(before);
+  });
 
   it("a malformed address or too long a password is answered as on any account", async () => {
     const { owner, other } = await pair();
