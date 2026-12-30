@@ -44,6 +44,10 @@ describe("whose a row says it is by itself", () => {
   it.each([
     ["WBC", { unit: "/hpf" }, "urine"],
     ["WBC", { unit: "x10E3/uL" }, "blood"],
+    ["White Blood Cell Count", { unit: "K/uL" }, "blood"],
+    ["Eritrocitos", { unit: "/hpf" }, "urine"],
+    ["WBC", { unit: "/uL" }, undefined],
+    ["Sodium", { unit: "mEq/L" }, undefined],
     ["Glucose", { result: "Negative" }, "urine"],
     ["Glucose", { unit: "mg/dL", low: "70" }, "blood"],
     ["Glucose", { unit: "mg/dL", low: "0" }, undefined],

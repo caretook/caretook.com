@@ -39,6 +39,11 @@ type Index = {
   urine: ReadonlyMap<string, { test: LabTest; name: string }>;
 };
 
+/** A name that says the sample is blood, or that it was taken fasting. */
+const BLOODS = /\b(?:serum|plasma|serica|serico|suero|fasting|ayunas|blood(?! (?:cells?|count)\b))/;
+/** A blood test's further names in Spanish, which its list doesn't mark. */
+const SPANISH = /^(?:eritrocitos|leucocitos|hematies|osmolalidad|proteinas?)\b/;
+
 let built: Index | undefined;
 /** The list by its folded names, built once, on first use. */
 const index = (): Index => {
@@ -52,8 +57,22 @@ const index = (): Index => {
       listed.spellings.push(name);
       names.set(folded, listed);
     }
-    for (const bare of test.bareEs ?? []) urine.set(foldLabName(bare), { test, name: test.es ?? test.name });
-    for (const bare of test.bare ?? []) urine.set(foldLabName(bare), { test, name: test.name });
+  }
+  for (const test of LAB_TESTS) {
+    const set = (bare: string, name: string) => {
+      const folded = foldLabName(bare);
+      if (!urine.has(folded)) urine.set(folded, { test, name });
+    };
+    const spanish = test.es ?? test.name;
+    for (const bare of test.bareEs ?? []) set(bare, spanish);
+    for (const bare of test.bare ?? []) set(bare, test.name);
+    // The blood test's other names are a urine panel's too ("Na", "Erythrocytes"), but one that says it is blood's.
+    for (const bare of test.bare ?? []) {
+      const blood = names.get(foldLabName(bare))?.test;
+      for (const other of blood ? namesOf(blood) : [])
+        if (!BLOODS.test(foldLabName(other)))
+          set(other, other === blood?.es || SPANISH.test(foldLabName(other)) ? spanish : test.name);
+    }
   }
   const closed = new Map(
     [...names].reverse().map(([folded, listed]) => [folded.replaceAll(" ", ""), listed]),
@@ -163,8 +182,8 @@ const DIPSTICK = /^(?:neg|trace|traza|small|moderate|large|\d ?\+|\++$)/i;
 
 /**
  * Whose a row is that prints a name both blood's and urine's have, by what the row itself prints. Urine's: a count a
- * microscope's field ("/hpf"), or a dipstick's words ("Negative" for glucose). Blood's: a unit only that test is given
- * in ("x10E3/uL" for white cells), or a normal range that starts above zero for what urine should have none of (glucose
+ * microscope's field ("/hpf"), or a dipstick's words ("Negative" for glucose). Blood's: cells counted by the thousand
+ * or million ("x10E3/uL"), or a normal range that starts above zero for what urine should have none of (glucose
  * 70 to 99). Undefined for none of these, or signs of both: the person is asked. Keep it this short: a sign that needs
  * an exception goes.
  */
@@ -176,10 +195,10 @@ export const plainSpecimen = (
   const blood = labTestOf(printed);
   // A name blood has no test of ("Blood") may be a stool's.
   if (!urine || !blood) return undefined;
-  const has = (test: LabTest) => labUnitsOf(test).map(foldUnit).includes(foldUnit(unit));
   const words = urine.unit === "words";
   const urines = /^\/[hl]pf$/.test(foldUnit(unit)) || (words && DIPSTICK.test(result.trim()));
-  const bloods = (labUnitsOf(urine).length > 0 && has(blood) && !has(urine)) || (words && Number(low) > 0);
+  const bloods =
+    (urine.unit === "/hpf" && /10\D{0,2}\d|^[kmt]\//.test(foldUnit(unit))) || (words && Number(low) > 0);
   return urines === bloods ? undefined : urines ? "urine" : "blood";
 };
 

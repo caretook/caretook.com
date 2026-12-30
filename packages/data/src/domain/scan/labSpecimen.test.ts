@@ -75,6 +75,9 @@ describe("whose a page's results are", () => {
   // What the last review of the earlier rule found: each settled a row by its heading.
   it.each([
     ["CREATININE", "a test's own name"],
+    ["*** Current Lab Test Results ***", "a starred one of column words"],
+    ["Lab Results", "column words alone"],
+    ["Basic Metabolic Panel | Final", "one read as a result"],
     ["*** Basic Renal Function Panel ***", "a starred heading of four words"],
     ["*** Zorb Quarterly Renal Function Panel ***", "a longer starred one"],
     ["Metabolic Panel", "a plain one"],
@@ -83,9 +86,11 @@ describe("whose a page's results are", () => {
     ["Order: Kidney Tests", "one after a label"],
   ])("asks under %s after a urinalysis (%s)", (heading) => {
     for (const over of [[heading, HEAD], [HEAD, heading], [`${heading} | Result | Units | Range`]]) {
-      const got = read([...URINALYSIS, ...over, EITHERS[0]!]);
-      expect(got.at(-1)).toMatch(/^Creatinine\?[UB]$/);
-      expect(groups([...URINALYSIS, ...over, EITHERS[0]!])).toBeGreaterThan(0);
+      const rows = rowsOf([...URINALYSIS, ...over, EITHERS[0]!]);
+      const last = rows.pop();
+      expect([last?.name, last?.specimen, !!last?.asked]).toEqual(["Creatinine", undefined, true]);
+      // Its own group, never the urinalysis's.
+      expect(rows.map(({ asked }) => asked?.group)).not.toContain(last?.asked?.group);
     }
   });
 
@@ -123,6 +128,64 @@ describe("whose a page's results are", () => {
     // A row with signs of both is no proof of either.
     const both = "Glucose | Negative | mg/dL | 70 - 99";
     expect(read(["Metabolic Panel", HEAD, both, "Urine Culture | Pending"])[0]).toBe("Glucose?B");
+  });
+
+  it("takes no name blood's panels print for proof of urine, and no unit list for whole", () => {
+    expect(
+      read([
+        "Blood Gas",
+        HEAD,
+        "pH | 7.40",
+        "Glucose | 85 | mg/dL",
+        "Sodium | 138 | mmol/L",
+        "Potassium | 4.0 | mmol/L",
+      ]),
+    ).toEqual(["pH", "Glucose", "Sodium", "Potassium"]);
+    const page = ["Urine Electrolytes", HEAD, "Sodium | 52 | mEq/L", "Potassium | 26 | mEq/L"];
+    expect(read([...page, "Metabolic Panel", HEAD, "Glucose | 92 | mg/dL | 70 - 99"])).toEqual([
+      ...["Sodium?U", "Potassium?U", "Glucose"],
+    ]);
+  });
+
+  it("knows a test by its other names, in urine and in blood", () => {
+    const page = [
+      ...[
+        "Urinalysis",
+        HEAD,
+        "Specific Gravity | 1.015",
+        "Erythrocytes | 2 | /hpf",
+        "White Blood Cell Count | 3 | /hpf",
+      ],
+      ...[
+        "CBC",
+        HEAD,
+        "Erythrocytes | 4.5 | x10E6/uL",
+        "White Blood Cell Count | 7 | x10E3/uL",
+        "Na | 139 | mmol/L",
+      ],
+    ];
+    expect(read(page)).toEqual([
+      ...["Specific Gravity", "Erythrocytes*", "White Blood Cell Count*"],
+      ...["Erythrocytes", "White Blood Cell Count", "Na?B"],
+    ]);
+  });
+
+  it("keeps a table one group past an earlier result's date under its row", () => {
+    const page = [
+      ...[
+        "Urine Chemistry",
+        HEAD,
+        "Creatinine | 88 | mg/dL",
+        "10/14/2026",
+        "Sodium | 100 | mmol/L",
+        "Oct 14, 2026",
+      ],
+      "Potassium | 40 | mmol/L",
+    ];
+    expect(groups(page)).toBe(1);
+    expect(new Set(rowsOf(page).flatMap(({ asked }) => asked?.head ?? []))).toEqual(
+      new Set(["Urine Chemistry"]),
+    );
   });
 
   it("weighs each page by itself", () => {

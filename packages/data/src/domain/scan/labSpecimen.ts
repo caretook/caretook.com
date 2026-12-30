@@ -1,6 +1,7 @@
 import type { LabKey } from "./labRules";
 import type { PageRow } from "./pageRows";
 
+import { foldHead } from "./pageColumns";
 import { labTestOf, nearLabName, plainSpecimen, urineLabName } from "../labs/labTestLookup";
 
 // Whose a lab page's results are, urine's or blood's, where a test's printed name is both's ("Glucose"). It
@@ -23,44 +24,51 @@ export const askedSpecimen = (asked: string | undefined): AskedSpecimen | null =
   return group && (likely === "urine" || likely === "blood") ? { likely, group, name, head } : null;
 };
 
-const fold = (text: string) =>
-  text
-    .normalize("NFD")
-    .replace(/\p{M}/gu, "")
-    .toLowerCase()
-    .replace(/[^\p{L}\p{N}]+/gu, " ")
-    .trim();
-
 /** Words that say urine. */
 const URINE = /\b(?:u a|ua|urine|urinary|urinalysis|orina|urinari[oa]|uroanalisis|urianalisis|ego)\b/;
-/** The listed tests only a urinalysis has, though no name of theirs says urine. */
-const URINE_ONLY =
-  /^(?:specific gravity|densidad(?: especifica)?|bacterias?|yeast|levaduras?|clarity|appearance|mucus|casts?|crystals?)$/;
-/** A line that parts nothing: the table's own column names, a page's number, a remark on the row over it. */
-const NO_BREAK =
-  /^(?:(?:(?:tests?|names?|components?|analytes?|results?|values?|units?|flags?|status|range|reference|normal|interval|your|in|previous|current|date|and|lab|pruebas?|nombre|resultados?|valor|unidad(?:es)?|rango|referencia|de|estado|fecha|final)(?: |$))+|(?:page|pagina|pag) \d+ (?:of|de) \d+|(?:comments?|notes?|footnotes?|comentarios?|notas?)\b.*)$/;
+/** What only a urinalysis has: a row of it proves the bare names beside it urine's. Never a name blood's panels print ("pH"). */
+const URINALYSIS =
+  /^(?:specific gravity|gravedad especifica|densidad|leukocyte esterase|esterasa leucocitaria|nitrites?|nitritos?|urobilinogen|urobilinogeno)\b/;
+/** What a urinalysis prints beside those, that no list has by that name. */
+const BESIDE = /^(?:bacterias?|yeast|levaduras?|clarity|appearance|mucus|casts?|crystals?)\b/;
+/** A table's own column names. */
+const COLUMNS =
+  /^(?:(?:tests?|names?|components?|analytes?|results?|values?|units?|flags?|status|range|reference|normal|interval|your|in|previous|current|date|and|lab|pruebas?|nombre|resultados?|valor|unidad(?:es)?|rango|referencia|de|estado|fecha|final)(?: |$))+$/;
+/** A page's number, or a remark on the row over it. */
+const ASIDE =
+  /^(?:(?:page|pagina|pag) \d+ (?:of|de) \d+$|(?:comments?|notes?|footnotes?|comentarios?|notas?)\b)/;
+const MONTHS =
+  /\b(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\b/g;
+/** Numbers alone, dates too: an earlier result's, printed under its row. */
+const NUMBERS = (text: string) => /^[\d ]+$/.test(foldHead(text).replace(MONTHS, "").trim());
 
 type Read = { at: number; last: number; values: Partial<Record<LabKey, string>> };
 type Group = { rows: Read[]; head: string; key: string };
 
-/** Whether a listed test is urine's by its own names. */
-const isUrinesOwn = (name: string) => {
+/** Whether a listed test has a name that says urine: a bare one ("pH") proves nothing either way. */
+const mayBeUrines = (name: string) => {
   const test = labTestOf(name);
-  return (
-    URINE_ONLY.test(fold(name)) ||
-    (!!test && [test.name, ...test.others].some((one) => URINE.test(fold(one))))
-  );
+  return !!test && [test.name, ...test.others].some((one) => URINE.test(foldHead(one)));
 };
 /** The name a row is listed under, a letter off or not, where both urine and blood have a test of that name. */
 const bothHave = (name = "") => urineLabName(nearLabName(name) ?? name) !== undefined;
+const nameOf = ({ values: { name = "" } }: Read) => nearLabName(name) ?? name;
 /** Whose a row is by what it prints itself; undefined where it could be either's, or nobody lists it. */
-const ownOf = ({ values }: Read): "urine" | "blood" | undefined => {
-  const name = nearLabName(values.name ?? "") ?? values.name ?? "";
-  if (bothHave(name)) return plainSpecimen(name, values);
-  // A page that prints "Protein, Urine" may leave the word out of blood's: it is no sign of the rows beside it.
-  if (URINE.test(fold(name))) return undefined;
-  if (isUrinesOwn(name)) return "urine";
-  return labTestOf(name) ? "blood" : undefined;
+const ownOf = (row: Read): "urine" | "blood" | undefined => {
+  const name = nameOf(row);
+  if (bothHave(name)) return plainSpecimen(name, row.values);
+  if (URINALYSIS.test(foldHead(name))) return "urine";
+  return labTestOf(name) && !mayBeUrines(name) && !BESIDE.test(foldHead(name)) ? "blood" : undefined;
+};
+/** Whether nobody knows a row's name: it may be a heading read as a result. */
+const isUnknown = (row: Read) => {
+  const name = nameOf(row);
+  return ![
+    labTestOf(name),
+    bothHave(name),
+    URINALYSIS.test(foldHead(name)),
+    BESIDE.test(foldHead(name)),
+  ].some(Boolean);
 };
 
 /**
@@ -68,9 +76,11 @@ const ownOf = ({ values }: Read): "urine" | "blood" | undefined => {
  * `specimenAsked` where the person is asked, nothing on one that is blood's or that only one of the two has.
  *
  * - A page that nowhere speaks of urine is blood's, and nothing is asked.
- * - Any line no row was read from starts a new group, but one known to part nothing (`NO_BREAK`): whatever it says.
- * - A page is all urine's only where no row is blood's by itself, and each group that would be asked holds a row
- *   that is urine's by itself. No heading counts: "No urine received" says the word too.
+ * - Any line no row was read from starts a new group, whatever it says: but a remark, a page's number, numbers under
+ *   their row, and column names over the group's first row. So does a row nobody lists with no number for a result
+ *   ("Basic Metabolic Panel | Final").
+ * - A page is all urine's only where no row is blood's by itself or unknown, and each group that would be asked holds
+ *   a row that is urine's by itself. No heading counts: "No urine received" says the word too.
  * - Else each row a test of both's, that doesn't tell by its own unit, range or words, is asked about with its group.
  */
 export function specimensOf(
@@ -87,18 +97,29 @@ export function specimensOf(
       speaks: false,
     };
     pages.set(pageOf(line), page);
-    page.speaks ||= URINE.test(fold(line.text));
+    page.speaks ||= URINE.test(foldHead(line.text));
     const own = found.filter((row) => row.at <= at && at <= row.last);
     if (own.length) {
+      if (own.some((row) => row.at === at && isUnknown(row) && !/\d/.test(row.values.result ?? ""))) {
+        open = line.text.trim();
+        page.groups.push({ rows: [], head: open, key: "" });
+      }
       const group = page.groups.at(-1)!;
       group.key ||= `${pageOf(line)}.${at}`;
       group.rows.push(...own.filter((row) => row.at === at));
       return;
     }
-    if (NO_BREAK.test(fold(line.text)) || explains(line)) return;
-    // Of lines one under another the last heads the rows, but a date or a label's under one that does ("Collected:").
     const now = page.groups.at(-1)!;
     const text = line.text.trim();
+    const starred = /^\*.*\*$/.test(text);
+    if (!starred && (ASIDE.test(foldHead(text)) || explains(line))) return;
+    if (now.rows.length && NUMBERS(text)) return;
+    if (!starred && line.cells.length > 1 && COLUMNS.test(foldHead(text))) {
+      // Column names again begin another table, under no heading.
+      if (now.rows.length) page.groups.push({ rows: [], head: (open = ""), key: "" });
+      return;
+    }
+    // Of lines one under another the last heads the rows, but a date or a label's under one that does ("Collected:").
     open = !now.rows.length && now.head && /[:\d]/.test(text) ? now.head : text;
     if (now.rows.length) page.groups.push({ rows: [], head: open, key: "" });
     else now.head = open;
@@ -110,10 +131,13 @@ export function specimensOf(
     const all = full.flatMap(({ rows }) => rows);
     if (!speaks && !has(all, "urine")) continue;
     const open = (row: Read) => bothHave(row.values.name) && !ownOf(row);
-    const allUrine = !has(all, "blood") && full.every(({ rows }) => !rows.some(open) || has(rows, "urine"));
+    const allUrine =
+      !has(all, "blood") &&
+      !all.some(isUnknown) &&
+      full.every(({ rows }) => !rows.some(open) || has(rows, "urine"));
     for (const { rows, head, key } of full) {
       const likely =
-        URINE.test(fold(head)) || (has(rows, "urine") && !has(rows, "blood")) ? "urine" : "blood";
+        URINE.test(foldHead(head)) || (has(rows, "urine") && !has(rows, "blood")) ? "urine" : "blood";
       for (const row of rows)
         if (bothHave(row.values.name) && (ownOf(row) === "urine" || (allUrine && open(row))))
           marks.set(row, { specimen: "urine" });

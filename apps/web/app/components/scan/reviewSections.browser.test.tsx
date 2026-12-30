@@ -580,3 +580,76 @@ test("a page of nothing but other lines opens them", async () => {
   expect(document.querySelector<HTMLDetailsElement>("[data-scan-part=others]")?.open).toBe(true);
   expect(links()).toEqual([["others", 1]]);
 });
+
+/** A result that may be urine's or blood's, in the one group of its page. */
+const either = (name: string, doubt?: "past"): ScanRow<LabKey> => ({
+  reading: {
+    values: {
+      name,
+      result: doubt ? "80" : "90",
+      day: doubt ? "2026-01-01" : DAY,
+      specimenAsked: `urine\n0.3\n${name}\nUrine`,
+    },
+    unsure: [],
+  },
+  source: `${name} 90`,
+  ...(doubt && { doubt }),
+});
+const over = "[data-scan-ask^=over-]";
+const says = () => document.querySelector("[data-scan-review]")?.textContent ?? "";
+
+test("an earlier result in a group asked row by row says whose it is before its tick", async () => {
+  const save = await openLabs([either("Creatinine"), either("Creatinine", "past")], []);
+  await press(`${over} [data-scan-answer=opens]`);
+  await press("[data-scan-ask='0-specimen'] [data-scan-answer=urine]");
+  await press("[data-scan-to=others]");
+  await userEvent.click(page.getByRole("checkbox", { name: /Creatinine$/ }));
+  await expect.poll(ticks).toEqual(["ticked", "unticked"]);
+  await press("[data-scan-ask='1-specimen'] [data-scan-answer=urine]");
+  await expect.poll(ticks).toEqual(["ticked", "ticked"]);
+  await press("[data-scan-save]");
+  await expect.poll(() => save.mock.calls[0]?.[0].added).toBe(2);
+  expect(JSON.stringify(save.mock.calls[0]?.[0]).match(/Creatinine, Urine/g)).toHaveLength(2);
+});
+
+test("an answer taken back leaves no row ticked, an earlier one the person ticked neither", async () => {
+  await openLabs([either("Creatinine"), either("Creatinine", "past")], []);
+  await press(`${over} [data-scan-answer=urine]`);
+  await press("[data-scan-to=others]");
+  await userEvent.click(page.getByRole("checkbox", { name: /Creatinine, Urine/ }).last());
+  await expect.poll(ticks).toEqual(["ticked", "ticked"]);
+  await press("[data-scan-answered^=over-] button");
+  await press(`${over} [data-scan-answer=opens]`);
+  await expect.poll(() => document.querySelectorAll("[data-scan-row=ticked]").length).toBe(0);
+  expect(says()).not.toContain("Creatinine, Urine");
+});
+
+test("a check opened again goes on row by row where some were answered so", async () => {
+  const rows = [either("Creatinine"), either("Sodium")];
+  let kept: readonly ReviewRow<LabKey>[] = [];
+  const show = (from?: readonly ReviewRow<LabKey>[]) =>
+    render(
+      <LabReportReview
+        listed={{ found: rows, onDays: new Set() }}
+        into={{ isNew: true, results: [], day: ENTRY_DAY }}
+        today={ENTRY_DAY}
+        kept={from}
+        keep={(now) => (kept = now)}
+        save={vi.fn()}
+        onSaved={vi.fn()}
+        onCancel={vi.fn()}
+      />,
+    );
+  await show();
+  await press(`${over} [data-scan-answer=opens]`);
+  await press("[data-scan-ask='0-specimen'] [data-scan-answer=urine]");
+  await userEvent.click(page.getByRole("button", { name: "Cancel", exact: true }));
+  await expect.poll(() => kept.length).toBe(2);
+  await cleanup();
+  await show(kept);
+  await press("[data-scan-ask='1-specimen'] [data-scan-answer=blood]");
+  await expect.poll(says).toContain("Creatinine, Urine");
+  expect(says()).not.toContain("Sodium, Urine");
+  // With each name the person's own, nothing is asked over them.
+  expect(document.querySelector(over)).toBeNull();
+});
