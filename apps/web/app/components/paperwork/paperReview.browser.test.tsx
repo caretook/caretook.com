@@ -238,8 +238,11 @@ describe("a paper's check", () => {
     expect(document.querySelector<HTMLDetailsElement>('[data-scan-part="others"]')?.open).toBe(false);
     // A stop is never among those lines.
     expect(document.querySelector('[data-scan-part="others"]')?.textContent).not.toContain("Lisinopril");
-    // The hospital's tag stands by its heading once.
-    expect(document.querySelectorAll("[data-paper-tag]")).toHaveLength(1);
+    // The hospital's tag is one checkbox, ticked, the last line under its rows.
+    const tags = [...document.querySelectorAll<HTMLInputElement>("[data-paper-tag]")];
+    expect(tags.map(({ type, checked }) => [type, checked])).toEqual([["checkbox", true]]);
+    const given = document.querySelector(`[data-scan-group="${GIVEN}"]`);
+    expect(given?.lastElementChild?.querySelector("[data-paper-tag]")).toBe(tags[0]);
     for (const box of document.querySelectorAll<HTMLInputElement>("[data-scan-row=ticked] [type=checkbox]"))
       box.click();
     await waitUntil(() => !document.querySelector("[data-scan-row=ticked]"), "every row unticked");
@@ -510,7 +513,7 @@ describe("a paper's check", () => {
     expect(await doses(device)).toEqual([]);
   });
 
-  test("a missing time is typed and its doses are logged; with the tag switched off nothing is tagged", async () => {
+  test("a missing time is typed and its doses are logged; with the tag unticked nothing is tagged", async () => {
     const device = await open();
     await pick("pdf", [pdf()]);
     // "Fix it" opens the row's own boxes of a day and a time, never a box of words.

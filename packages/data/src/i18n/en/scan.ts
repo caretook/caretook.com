@@ -841,7 +841,7 @@ export const scan = defineNamespace("scan", {
     lastDose: "Last dose before home",
     ontoHere: "Its doses go on {{name}}, which you have.",
     tag: "In hospital",
-    tagOn: "Tag “{{tag}}”",
+    tagOn: "Tag these “{{tag}}”",
     amount: "Amount",
     route: "How given",
     every: "How often",

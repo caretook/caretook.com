@@ -803,7 +803,7 @@ export default {
       lastDose: "Última dosis antes de ir a casa",
       ontoHere: "Sus dosis van en {{name}}, que ya tienes.",
       tag: "En el hospital",
-      tagOn: "Etiquetar con «{{tag}}»",
+      tagOn: "Etiquetar estos con «{{tag}}»",
       amount: "Cantidad",
       route: "Cómo se dio",
       every: "Cada cuánto",
