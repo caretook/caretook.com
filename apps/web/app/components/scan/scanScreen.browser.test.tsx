@@ -12,6 +12,7 @@ import { watchLight } from "../../lib/native/textCapture";
 import { chooseLight, lightChoice } from "../../lib/scan/scanLight";
 import { encoded } from "../../../test/encoded";
 import { found } from "../../../test/found";
+import { scanClock } from "../../../test/scanClock";
 import { capture, onPhone, textOf } from "../../../test/standInCapture";
 import { ScanScreen } from "./ScanScreen";
 import type { GuideKind } from "./ScanStartGuide";
@@ -136,7 +137,9 @@ const show = () => {
   document.dispatchEvent(new Event("visibilitychange"));
 };
 const forgetNotice = () => localStorage.removeItem("caretook.readerNotice");
+let clock: ReturnType<typeof scanClock>;
 beforeEach(() => {
+  clock = scanClock();
   capture.reset();
   localStorage.removeItem("caretook:scan-light");
   forgetNotice();
@@ -333,9 +336,11 @@ describe("the camera", () => {
     });
     capture.sort = () => Promise.resolve({ values: { rx: "6104427", count: "30" } });
     await expect.poll(() => capture.running).toBe(true);
+    // The label is in view for a few reads (its own look at the view is one of them), and no more: read on, the
+    // scan would settle on a value before Done.
     const before = reads;
+    clock.eachRead(() => (reads - before > 3 ? false : undefined));
     capture.show(LABEL);
-    // The label has been in view for a few reads (its own look at the view is one of them).
     await expect.poll(() => reads - before).toBeGreaterThan(3);
     await button("Done").click();
     await expect.poll(drafts).toEqual([[{ count: "30", rx: "6104421" }]]);

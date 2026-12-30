@@ -3,9 +3,11 @@ import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import { createRoutesStub, useLocation } from "react-router";
 import { accountUrls } from "~/lib/auth/accountUrls";
+import { NETWORK_ANSWER_MS } from "~/lib/auth/sessionRules";
 import { tellSignedOut } from "~/lib/auth/signedOutTabs";
 import * as offer from "./route";
 import { getByCss } from "../../../../test/locators";
+import { timerSoon } from "../../../../test/timerSoon";
 
 // Where the app opens the passkey handback (lib/native): an Android phone's
 // system browser, or an iPhone's sign-in window, which the person closes.
@@ -400,6 +402,7 @@ describe("an account with no passkey", () => {
 
   test("the server never saying what signs them in: the offer still shows, without its line", async () => {
     world({ passkeyOnly: "hangs" });
+    timerSoon(NETWORK_ANSWER_MS);
     await open(accountUrls.passkeyOffer(TO));
     await expect.element(offered()).toBeVisible();
     await expect.element(page.getByRole("link", { name: "Not now" })).toBeVisible();
