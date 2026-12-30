@@ -3,7 +3,7 @@ import type { VitalType } from "../../db/schema/timeline/vitals";
 
 import { AFTER_AMOUNT } from "./quickEntryFractions";
 import { findTime } from "./quickEntryTime";
-import { IMPLYING_UNITS, UNIT_WORDS, VITAL_WORDS } from "./quickEntryVitalWords";
+import { IMPLYING_UNITS, MEASURE_OF, UNIT_WORDS, VITAL_WORDS } from "./quickEntryVitalWords";
 
 // A half right after a reading's number ("172 1/2", "172½", "172 and a half pounds"), which the parser leaves out
 // of the value: the reading's own card asks which was meant, 172.5 or 172, and Save waits. The line and its other
@@ -38,18 +38,10 @@ const TELLS_WHEN = new Set(
 );
 
 const isUnit = (word: string) => Object.hasOwn(UNIT_WORDS, word.toLowerCase());
-const MEASURED = {
-  temperature: "temperature",
-  weight: "weight",
-  glucose: "bloodGlucose",
-  volume: "urineOutput",
-} satisfies Partial<Record<string, VitalType>>;
 /** Whether a unit is one the vital is measured in: "99 1/2 hour after meds" is a time, not a temperature. */
 const measures = (word: string, type: VitalType) => {
   const unit = UNIT_WORDS[word.toLowerCase()]!;
-  return "fixed" in unit
-    ? unit.fixed.includes(type)
-    : (MEASURED as Partial<Record<string, VitalType>>)[unit.measure] === type;
+  return "fixed" in unit ? unit.fixed.includes(type) : unit.measure === MEASURE_OF[type];
 };
 /** The unit right after a half, unless it opens the next reading ("172 1/2 hr 72"). */
 const unitAfter = (rest: string) => {
@@ -122,10 +114,10 @@ const asked = (part: QuickEntryPart, read: (text: string) => QuickEntryPart): Qu
 
 /**
  * Where a chunk says a vital's number "and a half", from the number to the half's end: the "and" there never parts
- * the line. `isDoses`: whether what a comma parts from the half, from `at` on, is a dose the half may be of
+ * the line. `isDoses`: whether what a comma or "and" parts from the half is a dose the half may be of
  * ("weight 172, and a half, metformin").
  */
-export const readingHalfSpans = (chunk: string, isDoses: (at: number) => boolean) =>
+export const readingHalfSpans = (chunk: string, isDoses: (rest: string) => boolean) =>
   [...chunk.matchAll(NUMBER_AND_HALF)].flatMap((match) => {
     const [all, , unit = "", half = ""] = match;
     if (!/^,?\s+(?:and|&)\s/i.test(half) || (unit && !isUnit(unit.trim()))) return [];
@@ -134,9 +126,9 @@ export const readingHalfSpans = (chunk: string, isDoses: (at: number) => boolean
     const isVitals =
       NAMES_VITAL.test(chunk.slice(0, match.index)) ||
       [unit.trim(), unitAfter(rest)].some((word) => Object.hasOwn(IMPLYING_UNITS, word.toLowerCase()));
-    // The half's own unit may stand before the comma: "and a half pounds, metformin".
-    const comma = /^\s*(\p{L}*)\s*,\s*/u.exec(rest);
-    const isOthers = !!comma && !unit && !unitAfter(rest) && isDoses(end + comma[0].length);
+    // Right after the half: one with its own unit first ("and a half pounds, metformin") is the reading's.
+    const link = /^\s*(?:,|and\b|&)\s*/i.exec(rest);
+    const isOthers = !!link && isDoses(rest.slice(link[0].length));
     return isVitals && !isOthers && goesOn(rest, !!unit) ? [{ start: match.index, end }] : [];
   });
 

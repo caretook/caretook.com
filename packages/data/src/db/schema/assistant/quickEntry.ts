@@ -29,7 +29,12 @@ import {
   IS_IN,
   doseWording,
 } from "../../../domain/assistant/quickEntryDoseWords";
-import { IMPLYING_UNITS, UNIT_WORDS, VITAL_WORDS } from "../../../domain/assistant/quickEntryVitalWords";
+import {
+  IMPLYING_UNITS,
+  MEASURE_OF,
+  UNIT_WORDS,
+  VITAL_WORDS,
+} from "../../../domain/assistant/quickEntryVitalWords";
 import {
   ROUGH_AMOUNT_WORDS,
   DRINK_VERBS,
@@ -857,13 +862,6 @@ type FoundVital = {
   type: VitalType;
   units: UnitChoices;
   used: number[];
-};
-
-const MEASURE_OF: Partial<Record<VitalType, keyof UnitChoices>> = {
-  temperature: "temperature",
-  weight: "weight",
-  bloodGlucose: "glucose",
-  urineOutput: "volume",
 };
 
 /** A unit word for `type`: the units to read its number in, or null when the word isn't its unit. */
@@ -5472,12 +5470,12 @@ const maskAmounts = (chunk: string, medications: readonly QuickEntryMedication[]
     return { start: found[from]!.index, end: found[until]!.index + found[until]![0].length };
   });
   // "weight 172 and a half": a reading's number, whose half is asked about (`askReadingHalf`). A medication named
-  // after a comma, with no verb of its own first, may be what it is half of.
-  const isDoses = (at: number) => {
-    const first = found.findIndex((m) => m.index >= at);
-    if (first < 0 || Object.hasOwn(DOSE_VERBS, words[first]!.w)) return false;
-    const last = words.findIndex((word, i) => i >= first && /[,;.!?]$/.test(word.raw));
-    return words.slice(first, last < 0 ? undefined : last + 1).some((_, i) => isName(first + i));
+  // after a comma or "and" may be what it is half of, but not one a dose verb leads ("then gave metformin").
+  const isDoses = (rest: string) => {
+    const clause = /^(?:[^,;.!?]|[.,](?=\d))*/.exec(rest)![0];
+    const said = (clause.match(/\S+/g) ?? []).map((raw) => ({ raw, w: readWord(raw) }));
+    const name = said.findIndex((_, i) => medications.some((med) => matchMedication(med, said, [i])));
+    return name >= 0 && !said.slice(0, name).some(({ w }) => Object.hasOwn(DOSE_VERBS, w));
   };
   return [...spans, ...readingHalfSpans(chunk, isDoses)].reduce((text, { start, end }) => {
     const amount = LIST_MASKS.reduce((t, [was, mask]) => t.replaceAll(was, mask), text.slice(start, end));

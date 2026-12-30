@@ -7,7 +7,7 @@
   - **Corrections** (`quickEntryCorrection.ts`, pure, before the split): after "no sorry", "I mean", "scratch that" (sure) or "sorry", "oops", "nope" (only with its kind earlier in the clause), each value said replaces its kind's last; never in a cued part; unplaceable: a note.
   - **Splits:** `;`, new lines and a sentence end (`. ! ?` + space; not a decimal, initial, title, list `1.` or unit's stop) split; `,` "and" "then" `&` `+` only if each piece is a clear log, else its logs (doses, rated symptoms, to-dos) lift out, the rest a note; an event-led line is one. "plus" "with" "y" "con" "más" join doses; a time ending "A and B 1 mg at 8" is both's. `n: e: s: v: d: f: labs:` force a kind (`n:`, `e:`, [labs](lab-tests.md) keep the rest). **No separator** (`segments`): cuts where a vital, food/drink verb, said dose (verb + med, med + said-after verb, a brand beside another med, read forward after a finished dose) or given Med time begins, at a rated symptom after a log or a capitalised symptom run; never past for/because, absence or prevention, a clause taking itself back, a plan or lead-in. **Past a split** a lone amount, time or status joins its dose; skipped/refused carry only with too/also or a leading and/&; time with too/also (in a sentence, and); a time-only sentence times an untimed one.
   - Each part has a note reading. Hard limits, BP order, a past-only kind's future time block; odd values warn.
-  - **A vital's label or unit reads on either side, spaced or not** (`quickEntryVitalWords.ts`); between two labels, the first's, unless `74 hr 97 o2`. A half after its number ("172 1/2") asks. "fever n", n no body heat, is a rated symptom.
+  - **A vital's label or unit reads on either side, spaced or not** (`quickEntryVitalWords.ts`); between two labels, the first's, unless `74 hr 97 o2`. A half after one asks. "fever n", n no body heat, is a rated symptom.
   - **Nutrition** (`quickEntryNutritionWords.ts`): ate/had + portion or meal word (else all); drank/had + volume, or a name before one; "had" never with a known med or dose form.
   - Meds match by prefix, brand, edit distance; providers by last/practice name.
   - **The vocabulary** (`quickEntryVocabulary.ts`): `QUICK_ENTRY_VOCABULARY` rows `{ phrase, role, name?, unlessNext? }`, roles in `VocabularyRole` (`newMedication`, `newProvider`: `wholeLine`, not split); longest first. **Each such word: a row and a test row**.
@@ -21,7 +21,7 @@
 - **The guide** (`quickEntryGuide.ts`, pure): `groups/jot/`'s only lists.
 - **Preview wording** (`actionPreview`, `whenText`): connectors' too.
 - **The box** (`components/quick-entry/`; card rules in `quickEntryCards.ts`):
-  - Enter saves. A card per part: a badge (`[data-quick-kind]`), "Make it a note", same-kind alternatives Edit, Remove. Notices follow the title.
+  - Enter saves. A card per part: a badge (`[data-quick-kind]`), "Make it a note" / "Make it an event", same-kind alternatives Edit, Remove. Notices follow the title.
   - **Edit** opens the kind's sheet (`draftState`); notes, events, labs save, open.
   - A near-match symptom saves as the closest name (`withSymptomGates`).
 - **The tips** (`QuickEntryTips`): first three focuses, until X; ? opens them.
