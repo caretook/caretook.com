@@ -248,6 +248,7 @@ export const PRODUCTS = {
     "packages/notifications/src/health.ts",
     "packages/notifications/src/push/dosePushDue.ts",
     "packages/notifications/src/reminders.ts",
+    "packages/notifications/src/removePasskeys.ts",
     "packages/notifications/src/staffPush.ts",
     "packages/notifications/src/templates/assistantsRequested.tsx",
     "packages/notifications/src/templates/contactMessage.tsx",
