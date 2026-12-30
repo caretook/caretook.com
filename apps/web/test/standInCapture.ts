@@ -189,7 +189,8 @@ const PLUGIN = {
     if (light && !capture.light && capture.running && capture.lights)
       tell("light", { on: (capture.light = !ifDark || capture.dark) });
     // What is in view is said again once it has answered.
-    if (light && !capture.silent) setTimeout(() => capture.running && !capture.held && inView && tell("text", inView));
+    if (light && !capture.silent)
+      setTimeout(() => capture.running && !capture.held && inView && tell("text", inView));
     return { on: capture.light };
   },
   hold: () => {
