@@ -90,9 +90,9 @@ describe("text capture", () => {
 
   it("settles a light chosen or not before a scan, and never keeps one waiting where the phone can't", async () => {
     for (const [light, told] of [
-      [false, { light: false, ifDark: false }],
-      [true, { light: true, ifDark: false }],
-      [{ below: 3 }, { light: true, ifDark: true, darkBelow: 3 }],
+      [false, { light: false }],
+      [true, { light: true }],
+      [{ below: 3 }, { light: true, darkBelow: 3 }],
     ] as const) {
       plugin.settle.mockResolvedValueOnce({ on: light !== false });
       expect(await capture.settleLight(light)).toBe(light !== false);

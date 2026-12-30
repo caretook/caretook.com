@@ -92,8 +92,8 @@ type TextCapturePlugin = {
   openSettings(): Promise<void>;
   buzz(): Promise<void>;
   light(options: { on: boolean }): Promise<{ on: boolean }>;
-  /** `ifDark`: `light` only where it is dark. */
-  settle(options: { light: boolean; ifDark: boolean; darkBelow?: number }): Promise<{ on: boolean }>;
+  /** `darkBelow`: `light` only where it is darker than that. */
+  settle(options: { light: boolean; darkBelow?: number }): Promise<{ on: boolean }>;
   /** How dark the last scan was found: in a try alone, nothing in any other build. */
   lastLook(): Promise<Partial<LightLook>>;
   sortText(options: { fields: SortField[]; text: string }): Promise<Sorted>;
@@ -132,10 +132,7 @@ export async function settleLight(light: CaptureLight): Promise<boolean | null> 
   if (!isNativeApp()) return null;
   try {
     const { TextCapture } = await loadCapture();
-    const asked =
-      typeof light === "boolean"
-        ? { light, ifDark: false }
-        : { light: true, ifDark: true, darkBelow: light.below };
+    const asked = typeof light === "boolean" ? { light } : { light: true, darkBelow: light.below };
     return (await TextCapture.settle(asked)).on;
   } catch (error) {
     console.warn("The phone's light wasn't settled", errorKind(error));
@@ -152,8 +149,8 @@ export async function lastLightLook(): Promise<LightLook | null> {
   try {
     const { on, seen } = await (await loadCapture()).TextCapture.lastLook();
     return on === undefined ? null : { on, seen };
-  } catch {
-    // An app with no such call.
+  } catch (error) {
+    console.warn("The last scan's brightness wasn't told", errorKind(error));
     return null;
   }
 }

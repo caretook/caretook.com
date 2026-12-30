@@ -190,11 +190,11 @@ const PLUGIN = {
     return Promise.resolve({ on: (capture.light = on && capture.running && capture.lights) });
   },
   // As the phone: one that is on stays; what comes on, or is found not to be needed, is told.
-  settle: async ({ light, ifDark, ...asked }: { light: boolean; ifDark: boolean; darkBelow?: number }) => {
-    capture.darkBelow = asked.darkBelow;
+  settle: async ({ light, darkBelow }: { light: boolean; darkBelow?: number }) => {
+    capture.darkBelow = darkBelow;
     await capture.settleWait;
     if (light && !capture.light && capture.running && capture.lights)
-      tell("light", { on: (capture.light = !ifDark || capture.dark) });
+      tell("light", { on: (capture.light = darkBelow === undefined || capture.dark) });
     // What is in view is said again once it has answered.
     if (light && !capture.silent)
       setTimeout(() => capture.running && !capture.held && inView && tell("text", inView));

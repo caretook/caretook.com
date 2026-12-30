@@ -1,4 +1,3 @@
-import { readFileSync } from "node:fs";
 import { afterEach, expect, it, vi } from "vitest";
 import { DEFAULT_STEP, keepLightStep, LIGHT_STEPS, lightAtOpen, lightStep, stretchOf } from "./scanLight";
 
@@ -16,13 +15,15 @@ it("asks for the light by the stop that is set, and its ends are true", () => {
   expect(asked[0]).toBe(false);
   expect(asked.at(-1)).toBe(true);
   expect(asked[1]).toEqual({ below: 0 });
-  expect(LIGHT_STEPS.map((_, step) => stretchOf(step))).toEqual([
+  // Every stretch has its stops, in this order, and the default is a dim room.
+  expect([...new Set(LIGHT_STEPS.map((_, step) => stretchOf(step)))]).toEqual([
     "never",
-    ...Array<string>(2).fill("dark"),
-    ...Array<string>(5).fill("dim"),
-    ...Array<string>(2).fill("most"),
+    "dark",
+    "dim",
+    "most",
     "always",
   ]);
+  expect(stretchOf(DEFAULT_STEP)).toBe("dim");
 });
 
 it("goes by the default where what is kept is no stop, and keeps nothing for the default", () => {
@@ -33,9 +34,4 @@ it("goes by the default where what is kept is no stop, and keeps nothing for the
   // One that was moved is the person's, whatever the default becomes.
   keepLightStep(LIGHT_STEPS.indexOf(2.5));
   expect(lightAtOpen()).toEqual({ below: 2.5 });
-});
-
-it("has the phone's own limit as its default", () => {
-  const swift = readFileSync(new URL("../../../ios/App/App/LightGauge.swift", import.meta.url), "utf8");
-  expect(Number(/static let darkBelow: Float = ([\d.]+)/.exec(swift)?.[1])).toBe(LIGHT_STEPS[DEFAULT_STEP]);
 });

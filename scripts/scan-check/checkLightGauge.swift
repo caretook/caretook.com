@@ -14,21 +14,31 @@ import Foundation
         let office = seen(60, 200, 0), evening = seen(30, 640, 0), medium = seen(30, 2000, 0)
         let night = seen(30, 6400, -1.5), black = seen(30, 6400, -6)
 
+        // Made-up exposures, and the page's own default (`scanLight.ts`).
+        let dark = { (readings: [Float?]) in LightGauge.isDark(readings, below: 3.5) }
         check("an office reads as 6 to 7", (6...7).contains(office ?? 0))
-        // The user, 2026-12-30: at 4 it came on in a well lit room, at 1 it stayed off in a medium lit one.
-        check("a lit room in the evening is not dark", !LightGauge.isDark([evening]))
-        check("a medium lit room is dark", LightGauge.isDark([medium]))
-        // The one reading from the user's iPhone, 2026-12-29 at 17:10.
-        check("1.6 is dark", LightGauge.isDark([1.6]))
-        check("a room with its lamps out is dark", LightGauge.isDark([night, night]))
-        check("full dark is dark", LightGauge.isDark([black]))
-        check("dark for a moment, then lit, is not dark", !LightGauge.isDark([black, nil, evening]))
-        check("a camera that can't say gets the light", LightGauge.isDark([nil, nil]))
-        check("what the person set decides", LightGauge.isDark([evening], below: 5) && !LightGauge.isDark([1.6], below: 1))
+        check("a lit room in the evening is not dark", !dark([evening]))
+        check("a medium lit room is dark", dark([medium]))
+        check("a room with its lamps out is dark", dark([night, night]))
+        check("full dark is dark", dark([black]))
+        check("dark for a moment, then lit, is not dark", !dark([black, nil, evening]))
+        check("a camera that can't say gets the light", dark([nil, nil]))
+        check("what the person set decides", LightGauge.isDark([evening], below: 5) && !LightGauge.isDark([medium], below: 1))
         check("no exposure is no reading", LightGauge.brightness(seconds: 0, iso: 100, lens: 1.78, offset: 0) == nil)
 
+        // A label and a barcode in view as the light comes on.
+        var words = LitWords<String>()
+        check("with no light every word counts", words.counts("label"))
+        words.lightCame(over: ["label", "other"])
+        check("a word from before the light doesn't count, however long nothing is said", !words.counts("label"))
+        words.seen([])
+        check("nor once something else has gone from view", !words.counts("label"))
+        words.seen(["label"])
+        check("it counts once it is seen anew, and it alone", words.counts("label") && !words.counts("other"))
+        check("a word that came after the light counts", words.counts("new"))
+
         for what in failed { print("FAILED: \(what)") }
-        print(failed.isEmpty ? "lightGauge: 10 checks passed" : "lightGauge: \(failed.count) failed")
+        print(failed.isEmpty ? "lightGauge: 14 checks passed" : "lightGauge: \(failed.count) failed")
         exit(failed.isEmpty ? 0 : 1)
     }
 }

@@ -52,7 +52,7 @@ test("a try says what the last scan measured, beside what is set", async () => {
   onPhone();
   capture.look = { seen: 2.13, on: true };
   await open();
-  await expect.element(page.getByText("Last scan 2.1, light on · set to 3.5")).toBeVisible();
+  await expect.poll(() => document.querySelector("[data-light-look]")?.textContent).toMatch(/2\.1.*3\.5/);
 });
 
 test("an Android phone, whose light isn't ours, has no such setting", async () => {

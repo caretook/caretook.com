@@ -14,12 +14,12 @@ const KEY = "caretook:scan-light-from";
  * always. Closest together in the dim, where the right one lies (B-4681).
  */
 export const LIGHT_STEPS = ["never", 0, 1, 1.5, 2, 2.5, 3, 3.5, 4, 5, "always"] as const;
-/** 3.5, the phone's own (`LightGauge.darkBelow`): the user's, from trying the slider, 2026-12-30. */
+/** The one place the default stands: the user's word from trying the slider, 2026-12-30. */
 export const DEFAULT_STEP = LIGHT_STEPS.indexOf(3.5);
 
 /** What a stop is called: several stand in one stretch. */
 export function stretchOf(step: number): "never" | "dark" | "dim" | "most" | "always" {
-  const at = LIGHT_STEPS[step] ?? 3.5;
+  const at = LIGHT_STEPS[step] ?? LIGHT_STEPS[DEFAULT_STEP]!;
   if (typeof at === "string") return at;
   return at < 1.5 ? "dark" : at < 4 ? "dim" : "most";
 }
@@ -30,7 +30,8 @@ export function lightStep(): number {
     const kept = localStorage.getItem(KEY);
     const step = LIGHT_STEPS.findIndex((one) => String(one) === kept);
     return step < 0 ? DEFAULT_STEP : step;
-  } catch {
+  } catch (error) {
+    console.warn("The light's setting wasn't read", errorKind(error));
     return DEFAULT_STEP;
   }
 }
