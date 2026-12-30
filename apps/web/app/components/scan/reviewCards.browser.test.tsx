@@ -895,3 +895,31 @@ test("a check whose kind can't be changed offers no way to", async () => {
   await expect.element(button("Save")).toBeVisible();
   expect(button(/^Change/).elements()).toHaveLength(0);
 });
+
+test("one checked card stands open at a time: one with numbers left waits while another is changed", async () => {
+  const [other, waits] = [level("92", ["level"]), level("93", ["level"])];
+  const { again } = await open([level("91", ["level"]), other, waits]);
+  await tapAnswer(0, "level", "91");
+  await tapAnswer(1, "level", "92");
+  await change(0);
+  await again([row({ kind: "pair" }, ["top", "low"]), other, waits]);
+  await expect.poll(() => ask(0, "top")).not.toBeNull();
+  const shown = () => [0, 1, 2].filter((id) => card(id)?.checkVisibility());
+  expect(shown()).toEqual([0]);
+  await change(1);
+  await expect.poll(shown).toEqual([1]);
+  await tapAnswer(1, "level", "92");
+  await expect.poll(shown).toEqual([0]);
+});
+
+test("a card's questions keep their count after one more photo", async () => {
+  const rows = [row({ kind: "trio", low: "80", beat: "64" }, ["top", "beat"])];
+  const first = await open(rows, false, { top: ["128"] });
+  await tapAnswer(0, "top", "128");
+  await expect.poll(now).toEqual(["0-beat"]);
+  await button("Take another").click();
+  const kept = first.keep.mock.lastCall?.[0];
+  await first.unmount();
+  await open(rows, false, { top: ["128"] }, kept);
+  expect(ask(0, "beat")?.textContent).toContain("2 of 2");
+});

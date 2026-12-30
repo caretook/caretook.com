@@ -7,7 +7,7 @@ import { readLabReport } from "@caretook/data/domain";
 import { expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { cleanup, render } from "vitest-browser-react";
-import { blankPart, typeDay } from "../../../test/dayField";
+import { blankPart, dayError, typeDay } from "../../../test/dayField";
 import { found } from "../../../test/found";
 import { labsOnDays } from "~/lib/timeline/labScan";
 import { LabReportReview } from "../entry/LabReportReview";
@@ -789,4 +789,69 @@ test("a name in doubt is offered by its listed name once it is said whose it is"
     .poll(() => document.querySelector("[data-scan-ask='0-name']")?.textContent)
     .toContain("Creatinine, Urine");
   expect(ticks()).not.toContain("ticked");
+});
+
+const cardShows = () =>
+  document.querySelector<HTMLElement>("[data-scan-part=to-check]")?.checkVisibility() ?? null;
+const said = (key: string) => `[data-scan-answered-thing='${key}'] [data-scan-reopen]`;
+
+test("a day cleared in part is not taken by Use this day, nor by going on to the next thing", async () => {
+  await open([row("Alpha", ["day"]), row("Bravo", ["day"]), row("Hotel", ["size"])]);
+  await press("[data-scan-answer=other]");
+  await typeDay(`scan-day-${DAY}`, "2026-05-06");
+  await blankPart(`scan-day-${DAY}`, "year");
+  for (const on of ["[data-scan-use-day]", "[data-scan-need-look]"]) {
+    await press(on);
+    await expect.poll(() => dayError(`scan-day-${DAY}`)).not.toBeNull();
+    expect(checked()).toEqual([]);
+  }
+  await typeDay(`scan-day-${DAY}`, "2026-05-07");
+  await press("[data-scan-use-day]");
+  await expect.poll(checked).toEqual([`confirm-${DAY}`]);
+});
+
+test("while an answered row is changed the card that asks is out of sight, and is back with what was typed in it", async () => {
+  await open([row("Hotel", ["size"]), row("India", ["size"])]);
+  await press("[data-scan-ask='0-size'] [data-scan-answer]");
+  await press("[data-scan-ask='1-size'] [data-scan-other]");
+  const box = () =>
+    document.querySelector<HTMLInputElement>("[data-scan-ask='1-size'] [data-scan-other-box]");
+  await userEvent.fill(await found(box), "77");
+  await press(said("row-0"));
+  await expect.poll(cardShows).toBe(false);
+  await press("[data-scan-done]");
+  await expect.poll(cardShows).toBe(true);
+  expect(box()?.value).toBe("77");
+  await expect
+    .poll(() => document.activeElement?.closest("[data-scan-ask]")?.textContent)
+    .toContain("What size?");
+});
+
+test("the count brings the card back from an answer left as it stood, and from a row that asks again", async () => {
+  await open([row("Alpha", ["day"]), row("Hotel", ["size"]), row("India", ["size"])]);
+  await press(`[data-scan-answer='${DAY}']`);
+  await press(said(`confirm-${DAY}`));
+  await expect.poll(cardShows).toBe(false);
+  await press("[data-scan-need-look]");
+  await expect.poll(cardShows).toBe(true);
+  await press("[data-scan-now] [data-scan-leave-out]");
+  await press(said("row-1"));
+  await expect.poll(cardShows).toBe(false);
+  await press("[data-scan-need-look]");
+  await expect.poll(cardShows).toBe(true);
+});
+
+test("the page's day opened again holds the card back until it is said", async () => {
+  await open([row("Alpha", ["day"], { day: null }), row("Hotel", ["size"])], {
+    label: "Day",
+    value: null,
+    settles: "day",
+  });
+  await typeDay("scan-day", DAY);
+  await press("[data-scan-use-day]");
+  await expect.poll(cardShows).toBe(true);
+  await press(said("day"));
+  await expect.poll(cardShows).toBe(false);
+  await press("[data-scan-use-day]");
+  await expect.poll(cardShows).toBe(true);
 });
