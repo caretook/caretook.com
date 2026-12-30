@@ -44,6 +44,7 @@ import {
 } from "@caretook/data/domain";
 import { eq, getTableColumns, inArray, sql } from "drizzle-orm";
 import { invalid, refuse } from "../core/api";
+import { flaggedUpdate } from "../sync/flaggedUpdate";
 import { noteDocuments, noteUpdates, providers, recordTags, timelineEntryTodos, todos } from "../sync/schema";
 import { recordTagRow } from "../tags/tags.sync";
 import {
@@ -936,10 +937,7 @@ export const updateTodoRow = async (
   metadata: string | null,
 ) => {
   if (!metadata) return tx.update(todos).set(row).where(eq(todos.id, id));
-  const set = todoColumns(row).map(
-    ({ column, value }) => sql`${sql.identifier(column.name)} = ${sql.param(value, column)}`,
-  );
-  return tx.run(sql`UPDATE ${todos} SET ${sql.join(set, sql`, `)}, _metadata = ${metadata} WHERE id = ${id}`);
+  return flaggedUpdate(tx, todos, row, metadata, eq(todos.id, id));
 };
 
 /**

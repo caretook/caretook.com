@@ -124,6 +124,11 @@ describe("what a paper says to book", () => {
     ]);
   });
 
+  it("with a day to call and book on is no visit on that day", () => {
+    const call = "Call Dr. Ada Sample on 01/05/2027 to schedule an appointment";
+    expect(next(call)).toEqual([{ part: "todo", name: call }]);
+  });
+
   it("is never what to do if something goes wrong, or with a medicine", () => {
     expect(
       next(

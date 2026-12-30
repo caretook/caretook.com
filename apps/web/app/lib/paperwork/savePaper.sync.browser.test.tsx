@@ -1,7 +1,9 @@
 import type { GroupRole } from "../../../test/fixtures";
 import type { PaperPlan } from "./paperPlan";
 
+import { recordUndoAddMetadata } from "@caretook/data/domain";
 import {
+  entryProviderId,
   medicationUndoAddMetadata,
   parseIngredients,
   recordTagId,
@@ -349,8 +351,21 @@ describe("a paper's stay, visits, to-dos and conditions", () => {
     const before = await now(db);
     const result = await saved(db, finds());
     expect((await now(db)).none).toEqual([{ known: 1 }]);
+    const savedOps = (await queued(db)).length;
+    const [condition] = result.finds.conditions.map(({ id }) => id);
+    const [stay, after] = result.finds.periods[0]!.map(({ id }) => id);
     expect(await undoPaper(db, GROUP, result)).toMatchObject({ ok: true, text: null });
     expect(await now(db)).toEqual(before);
+    // What lets the server judge each again: the visit's own link and the stay's other half are named.
+    const undo = (await queued(db)).slice(savedOps);
+    const flagOf = (id?: string) => undo.find((op) => op.id === id)?.metadata;
+    expect([CALL, SEEN, condition, stay, after].map(flagOf)).toEqual([
+      recordUndoAddMetadata(),
+      recordUndoAddMetadata(entryProviderId(SEEN, NEW_CONTACT)),
+      recordUndoAddMetadata(),
+      recordUndoAddMetadata(after),
+      recordUndoAddMetadata(stay),
+    ]);
   });
 
   test("Undo leaves a to-do somebody gave a step since, with the step", async () => {

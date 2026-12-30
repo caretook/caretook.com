@@ -98,6 +98,9 @@ const SPAN = new RegExp(
 const TO_BOOK =
   /\b(?:to schedule|be scheduled|schedule (?:an?|your)|(?:make|for|set up) an? (?:first )?(?:appointment|visit)|will (?:call|contact) you|referral|refer(?:red)? to|le llamar[aá]n|(?:pedir|pida|hacer|haga|programar|programe) (?:una |su )?cita|referid[oa] a)/iu;
 const CALLS = /^(?:please )?(?:call|llame)\b/iu;
+/** A call to make on a day, to book: that day is no visit's. */
+const CALL_TO_BOOK =
+  /^(?:please )?(?:call|phone|llame)\b.*\b(?:to (?:schedule|book|make|set up)|para (?:pedir|hacer|programar))\b/iu;
 /** More of what is to be booked, after it: how to, and who calls whom. */
 const GOES_WITH =
   /^(?:(?:please )?(?:call|phone|llame)\b|(?:they|the [\p{L} ]{2,30}) will\b|if you have not\b|le llamar[aá]n)/iu;
@@ -226,7 +229,7 @@ function nextRows(parts: readonly PaperPart[], stay: PaperStay, foreign: PaperDa
       for (const sentence of sentencesOf(text)) {
         const { moments, rest } = momentsAndRest(sentence, how);
         const [moment] = moments.filter(({ day }) => day);
-        if (moment && !DEADLINE.test(sentence) && !MEDICINE.test(sentence) && !RETURN_IF.test(sentence)) {
+        if (moment && ![DEADLINE, CALL_TO_BOOK, MEDICINE, RETURN_IF].some((words) => words.test(sentence))) {
           const own = wordsOf(rest);
           const name = own || (over && wordsOf(over)) || "";
           const weekday = WEEKDAYS.findIndex((day) => day.test(sentence));
@@ -274,7 +277,7 @@ function nextRows(parts: readonly PaperPart[], stay: PaperStay, foreign: PaperDa
           !MEDICINE.test(sentence) &&
           !RETURN_IF.test(sentence) &&
           sentence.length <= LONGEST &&
-          (SPAN.test(sentence) || TO_BOOK.test(sentence) || CALLS.test(sentence))
+          [SPAN, TO_BOOK, CALLS, CALL_TO_BOOK].some((words) => words.test(sentence))
         ) {
           last = {
             kind: "todo",

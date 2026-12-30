@@ -64,6 +64,8 @@ describe("a paper's conditions", () => {
     expect(
       read(
         "No evidence of pneumonia",
+        "2. No diabetes",
+        "Pneumonia ruled-out",
         "Without signs of infection",
         "Possible gout",
         "Pulmonary embolism, ruled out",

@@ -10,7 +10,9 @@ import { byBox } from "./paperTables";
 // be, is over, or is somebody else's gives no row. Nothing is explained, and no allergy is read here.
 
 const NOT_THEIRS =
-  /\b(?:no (?:sign|evidence|history|indication|acute|known)|without (?:any )?(?:evidence|signs?|indication)|negative for|denies|ruled? out|r\/o|vs|versus|possibl[ey]|probabl[ey]|suspect(?:ed|s)?|likely|presumed|maybe|may be|rule-out|differential|family history|fam hx|fh|risk (?:of|for|factors?)|at risk|resolved|sin (?:signos?|evidencia|datos)|no se (?:encontr|observ)|descart\w*|posibles?|probables?|sospecha|presunt[oa]|antecedentes? (?:familiar(?:es)?|de famili)|riesgo|resuelt[oa]s?|aftercare|encounter for|screening|status post|s\/p)\b/iu;
+  /\b(?:no (?:sign|evidence|history|indication|acute|known)|without (?:any )?(?:evidence|signs?|indication)|negative for|denies|ruled?[- ]out|r\/o|vs|versus|possibl[ey]|probabl[ey]|suspect(?:ed|s)?|likely|presumed|maybe|may be|differential|family history|fam hx|fh|risk (?:of|for|factors?)|at risk|resolved|sin (?:signos?|evidencia|datos)|no se (?:encontr|observ)|descart\w*|posibles?|probables?|sospecha|presunt[oa]|antecedentes? (?:familiar(?:es)?|de famili)|riesgo|resuelt[oa]s?|aftercare|encounter for|screening|status post|s\/p)\b/iu;
+/** "No diabetes", "Sin fractura": the paper says it isn't there. */
+const DENIED = /^(?:no|not|sin)\s/iu;
 /** What a condition is called by, though it looks like a code: a vitamin, a virus, a bone, a test, a gene, a stage. */
 const NAMED = "(?!A1C|B12|B19|B27|G3[AB]|T1[0-2])";
 const BARE = "[A-TV-Z]\\d[\\dAB]";
@@ -69,8 +71,9 @@ export function paperConditions(parts: readonly PaperPart[]): ScanRow<PaperFindF
   }
   const seen = new Set<string>();
   return lines.flatMap(({ text: line, empty, ticks }) => {
-    if ((empty && ticks) || NOT_THEIRS.test(line)) return [];
-    const name = CODES.reduce((said, code) => said.replace(code, " "), line.replace(MARK, "").trim())
+    const own = line.replace(MARK, "").trim();
+    if ((empty && ticks) || NOT_THEIRS.test(line) || DENIED.test(own)) return [];
+    const name = CODES.reduce((said, code) => said.replace(code, " "), own)
       .replace(/\s+/g, " ")
       .replace(/ (?=[,;])/g, "")
       .replace(/^[\s,.;:–-]+|[\s,.;:–-]+$/g, "");
