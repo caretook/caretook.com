@@ -13,7 +13,7 @@ import { labsOnDays } from "~/lib/timeline/labScan";
 import { LabReportReview } from "../entry/LabReportReview";
 import { ScanReview } from "./ScanReview";
 
-// The check in its three sections, with made-up rows that have a day.
+// The check in its sections, with made-up rows that have a day.
 
 type Key = "name" | "size" | "day";
 type Row = ScanRow<Key>;
@@ -71,7 +71,6 @@ const open = async (rows: readonly Row[], day?: ReviewDay<Key>, has?: string) =>
         add: (count) => `Add ${count} things`,
         summary: ({ name }) => name ?? "",
         ...(has && {
-          updates: "New for what you have",
           update: ({ values: { name, size = "" } }) =>
             name === has
               ? { note: `${has} is here`, changes: [{ key: "size", label: "Size", text: size, heard: size }] }
@@ -94,11 +93,16 @@ const press = async (selector: string) =>
 const ticks = () =>
   [...document.querySelectorAll("[data-scan-row]")].map((one) => one.getAttribute("data-scan-row"));
 const primary = () => document.querySelector("[data-scan-save]")?.textContent;
-const links = () =>
-  [...document.querySelectorAll<HTMLElement>("[data-scan-to]")].map((one) => [
-    one.dataset.scanTo,
-    parseInt(one.textContent),
-  ]);
+/** The sections but Checked, each with its count: of what is to check, how much is left. */
+const parts = () =>
+  [...document.querySelectorAll<HTMLElement>("[data-scan-part]:not([data-scan-part=checked])")].map((one) => {
+    const [at, of] = one.querySelector("[data-scan-at]")?.textContent.match(/\d+/g) ?? [];
+    return [one.dataset.scanPart, at ? Number(of) - Number(at) + 1 : parseInt(one.textContent)];
+  });
+const checked = () =>
+  [...document.querySelectorAll<HTMLElement>("[data-scan-answered-thing]")].map(
+    (one) => one.dataset.scanAnsweredThing,
+  );
 const saved = (save: Awaited<ReturnType<typeof open>>) =>
   save.mock.calls[0]?.[0].map(({ values }) => [values.name, values.day]);
 const CLEAR = ["Alpha", "Bravo", "Charlie", "Delta", "Echo"];
@@ -109,7 +113,7 @@ test("what was read clearly stands first and open, then what is asked, then the 
     ...CLEAR.map((name) => row(name)),
     row("India", [], { doubt: "missed" }),
   ]);
-  expect(links()).toEqual([
+  expect(parts()).toEqual([
     ["ticked", 5],
     ["to-check", 1],
     ["others", 1],
@@ -120,47 +124,42 @@ test("what was read clearly stands first and open, then what is asked, then the 
   const others = await found(() => document.querySelector<HTMLDetailsElement>("[data-scan-part=others]"));
   const follows = (a: Node, b: Node) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
   expect([follows(alpha, asked), follows(asked, others), others.open]).toEqual([true, true, false]);
-  // Its count opens it, and a tap adds a line.
-  await press("[data-scan-to=others]");
+  // A tap opens it, and one adds a line.
+  await press("[data-scan-part=others] summary");
   await userEvent.click(page.getByRole("checkbox", { name: "Add India" }));
   await press("[data-scan-save]");
   await expect.poll(() => saved(save)?.map(([name]) => name)).toEqual([...CLEAR, "India"]);
 });
 
-test("a row that would change what the group has is to check, after those that ask, until it is ticked or unticked", async () => {
+test("a row that would change what the group has is asked after those that ask, and an untick later asks nothing", async () => {
   await open(
     [row("Zulu"), row("Hotel", ["size"]), row("Alpha"), row("India", [], { doubt: "missed" })],
     undefined,
     "Zulu",
   );
-  const all = [
+  expect(parts()).toEqual([
     ["ticked", 1],
     ["to-check", 2],
     ["others", 1],
-  ];
-  expect(links()).toEqual(all);
-  const part = await found(() => document.querySelector<HTMLElement>("[data-scan-part='to-check']"));
-  const stand = () =>
-    [...part.querySelectorAll<HTMLElement>("[data-scan-check], [data-scan-line]")].map(
-      (one) => one.dataset.scanCheck ?? one.dataset.scanLine,
-    );
-  expect(stand()).toEqual(["1", "0"]);
-  // Answered, a row stays in its place.
+  ]);
   await press("[data-scan-ask='1-size'] [data-scan-answer]");
-  await expect.poll(() => links()[1]).toEqual(["to-check", 1]);
-  expect(stand()).toEqual(["1", "0"]);
-  await userEvent.click(page.getByRole("checkbox", { name: "Update Zulu" }));
-  await expect.poll(links).toEqual([all[0], all[2]]);
+  await expect.poll(() => parts()[1]).toEqual(["to-check", 1]);
+  expect(document.querySelector("[data-scan-now]")?.textContent).toContain("Zulu is here");
+  await press("[data-scan-now] [data-scan-yes]");
+  await expect.poll(checked).toEqual(["row-0", "row-1"]);
+  expect(parts().map(([part]) => part)).toEqual(["ticked", "others"]);
   // Unticked by hand it is the person's answer, and no look again.
-  await userEvent.click(page.getByRole("checkbox", { name: "Update Zulu" }));
-  await expect.poll(() => ticks()[2]).toBe("unticked");
-  expect(links()).toEqual([all[0], all[2]]);
+  const zulu = page.getByRole("checkbox", { name: "Update Zulu" });
+  await userEvent.click(zulu);
+  await expect.element(zulu).not.toBeChecked();
+  expect(parts().map(([part]) => part)).toEqual(["ticked", "others"]);
+  expect(primary()).toBe("Add 2 things");
 });
 
 test("one day in doubt is asked once: a tap says it for every row, one with a question of its own too", async () => {
   const save = await open([...CLEAR.map((name) => row(name, ["day"])), row("Hotel", ["size", "day"])]);
   // The day, and Hotel's size: no row asks about its day. The rest show their tick, and none is saved before it is said.
-  expect(asks()).toEqual([`day-${DAY}`, "5-size"]);
+  expect(asks()).toEqual([`day-${DAY}`]);
   expect(ticks()).toEqual(CLEAR.map(() => "ticked"));
   expect(primary()).toBe("2 to check");
   await press("[data-scan-save]");
@@ -168,7 +167,7 @@ test("one day in doubt is asked once: a tap says it for every row, one with a qu
     .poll(() => document.activeElement?.closest<HTMLElement>("[data-scan-ask]")?.dataset.scanAsk)
     .toBe(`day-${DAY}`);
   expect(save).not.toHaveBeenCalled();
-  expect(links()).toEqual([
+  expect(parts()).toEqual([
     ["ticked", 5],
     ["to-check", 2],
   ]);
@@ -185,6 +184,10 @@ test("another day is taken by every row at once, and the answer can be changed",
   await press("[data-scan-answer=other]");
   await typeDay(`scan-day-${DAY}`, "2026-05-06");
   await expect.poll(primary).toBe("Add 2 things");
+  // The card stays under the typing, until it is said to be that day.
+  expect(checked()).toEqual([]);
+  await press("[data-scan-use-day]");
+  await expect.poll(checked).toEqual([`confirm-${DAY}`]);
   // Asked again by a tap on it, the day as printed is one tap away.
   await press(`[data-scan-answered='day-${DAY}'] button`);
   await press(`[data-scan-answer='${DAY}']`);
@@ -270,7 +273,7 @@ test.each([
       onCancel={vi.fn()}
     />,
   );
-  await press("[data-scan-to=others]");
+  await press("[data-scan-part=others] summary");
   await userEvent.click(page.getByRole("checkbox", { name: /Potassium/ }));
   await press(`[data-scan-answer='${DAY}']`);
   await press(`[data-scan-answered='day-${DAY}'] button`);
@@ -322,12 +325,13 @@ test("an unread line under a date that reads two ways stands with the other line
     ...more,
   });
   const save = await openLabs([two("Sodium"), two("Potassium", { doubt: "missed", byField: undefined })], []);
-  const rowsIn = (part: string) =>
-    document.querySelectorAll(`[data-scan-part=${part}] [data-scan-row]`).length;
-  await expect.poll(() => [rowsIn("to-check"), rowsIn("others")]).toEqual([1, 1]);
+  await expect.poll(parts).toEqual([
+    ["to-check", 1],
+    ["others", 1],
+  ]);
   await press("[data-scan-pick-group='2026-03-04']");
   await expect.poll(primary).toBe("Add 1 result");
-  await press("[data-scan-to=others]");
+  await press("[data-scan-part=others] summary");
   await userEvent.click(page.getByRole("checkbox", { name: /Potassium/ }));
   await expect.poll(primary).toBe("Add 2 results");
   await press("[data-scan-save]");
@@ -357,7 +361,7 @@ test("an unread line alone under a second date says that date, and is saved on i
     doubt: "missed",
   };
   const save = await openLabs([result("Calcium", ENTRY_DAY, true), unread], ["Albumin"]);
-  await press("[data-scan-to=others]");
+  await press("[data-scan-part=others] summary");
   expect(document.querySelector("[data-scan-part=others]")?.textContent).toMatch(/Jun\w* 15/);
   await userEvent.click(page.getByRole("checkbox", { name: /Potassium/ }));
   await expect.poll(primary).toBe("Add 2 results");
@@ -395,11 +399,15 @@ test.each([
     for (const stored of [false, true]) {
       const read = readLabReport({ lines: lines.map((text) => ({ text })), barcodes: [] });
       const save = await openLabs(read, stored ? ["Albumin"] : []);
-      // The days the page asks are right as printed.
-      const open = document.querySelectorAll<HTMLElement>("[data-scan-ask^=day-]");
-      for (const name of [...open].map((one) => one.dataset.scanAsk!))
+      // The days the page asks, one after the other, are right as printed.
+      for (;;) {
+        const name = document.querySelector<HTMLElement>("[data-scan-now] [data-scan-ask^=day-]")?.dataset
+          .scanAsk;
+        if (!name) break;
         await press(`[data-scan-ask="${name}"] [data-scan-answer="${name.slice(4)}"]`);
-      await press("[data-scan-to=others]");
+        await expect.poll(checked).toContain(`confirm-${name.slice(4)}`);
+      }
+      await press("[data-scan-part=others] summary");
       const tick = page.getByRole("checkbox", { name: /Potassium/ });
       await userEvent.click(tick);
       const fill = async (key: string, value: string) =>
@@ -434,7 +442,7 @@ test("an unread line on a page with no date goes where the page's rows go: the d
     const read = readLabReport({ lines: [HEAD, ONE, UNREAD].map((text) => ({ text })), barcodes: [] });
     const save = await openLabs(read, stored ? ["Albumin"] : []);
     if (!stored) await typeDay("scan-day", "2026-06-15");
-    await press("[data-scan-to=others]");
+    await press("[data-scan-part=others] summary");
     await userEvent.click(page.getByRole("checkbox", { name: /Potassium/ }));
     await press("[data-scan-add=result]");
     await userEvent.fill(
@@ -456,7 +464,7 @@ test("an unread line of another day than the entry's is offered, though the entr
   expect(document.querySelector("[data-scan-part=others]")?.textContent).toContain("Potassium");
   expect(document.querySelector("[data-scan-here]")).toBeNull();
   // Its day said, it is still another day's, and Done ticks it.
-  await press("[data-scan-to=others]");
+  await press("[data-scan-part=others] summary");
   const tick = page.getByRole("checkbox", { name: /Potassium/ });
   await userEvent.click(tick);
   for (const [key, value] of [
@@ -489,6 +497,7 @@ test("another day said brings back a row the group had under the day in doubt, u
   await expect.poll(back).toContain("Glucose");
   expect(folded()).toBe("");
   expect(primary()).toBe("Add 2 results");
+  await press("[data-scan-use-day]");
   // Opened to be edited, it stays there, in sight.
   await userEvent.click(page.getByRole("button", { name: /Glucose/ }).first());
   await expect
@@ -511,6 +520,7 @@ test("while an opened Another day is blank Add waits, though the entry holds its
   await press(`[data-scan-ask='day-${other}'] [data-scan-answer=other]`);
   // The page now has one date, so its Glucose is the one the entry holds.
   await typeDay(`scan-day-${other}`, DAY);
+  await press("[data-scan-use-day]");
   await expect.poll(primary).toBe("Add 1 result");
   await press(`[data-scan-answered='day-${DAY}'] button`);
   await press(`[data-scan-ask='day-${DAY}'] [data-scan-answer=other]`);
@@ -525,10 +535,10 @@ test("while an opened Another day is blank Add waits, though the entry holds its
 
 test("a row with a day of its own is asked apart, by its name, and the page's answer leaves it", async () => {
   await open([...CLEAR.map((name) => row(name, ["day"])), row("Hotel", ["day"], { day: "2026-02-01" })]);
-  expect(asks()).toEqual([`day-${DAY}`, "day-2026-02-01"]);
-  expect(document.querySelector("[data-scan-ask='day-2026-02-01']")?.textContent).toContain("Hotel");
+  expect(asks()).toEqual([`day-${DAY}`]);
   await press(`[data-scan-ask='day-${DAY}'] [data-scan-answer='${DAY}']`);
   await expect.poll(asks).toEqual(["day-2026-02-01"]);
+  expect(document.querySelector("[data-scan-ask='day-2026-02-01']")?.textContent).toContain("Hotel");
   // Hotel's own day still holds the save.
   expect(primary()).toBe("1 to check");
 });
@@ -539,7 +549,7 @@ test("a page that names no day asks it first among what is to check, and the cou
     { label: "Day", value: null, settles: "day" },
   );
   expect(asks()).toEqual([]);
-  expect(links()).toEqual([
+  expect(parts()).toEqual([
     ["ticked", 5],
     ["to-check", 1],
   ]);
@@ -547,7 +557,9 @@ test("a page that names no day asks it first among what is to check, and the cou
   await expect.poll(() => !!document.activeElement?.closest("[data-scan-day]")).toBe(true);
   await typeDay("scan-day", DAY);
   await expect.poll(primary).toBe("Add 5 things");
-  expect(links()).toEqual([["ticked", 5]]);
+  await press("[data-scan-use-day]");
+  await expect.poll(parts).toEqual([["ticked", 5]]);
+  await press("[data-scan-part=checked] [data-scan-reopen]");
   // Half a day is no day: the field says so, and nothing is saved.
   await blankPart("scan-day", "year");
   await press("[data-scan-save]");
@@ -578,7 +590,7 @@ test("a row ticked off before the day is said stays off, and a look at a row say
 test("a page of nothing but other lines opens them", async () => {
   await open([row("India", [], { doubt: "missed" })]);
   expect(document.querySelector<HTMLDetailsElement>("[data-scan-part=others]")?.open).toBe(true);
-  expect(links()).toEqual([["others", 1]]);
+  expect(parts()).toEqual([["others", 1]]);
 });
 
 /** A result that may be urine's or blood's, in the one group of its page. */
@@ -602,7 +614,7 @@ test("an earlier result in a group asked row by row says whose it is before its 
   const save = await openLabs([either("Creatinine"), either("Creatinine", "past")], []);
   await press(`${over} [data-scan-answer=opens]`);
   await press("[data-scan-ask='0-specimen'] [data-scan-answer=urine]");
-  await press("[data-scan-to=others]");
+  await press("[data-scan-part=others] summary");
   await userEvent.click(page.getByRole("checkbox", { name: /Creatinine$/ }));
   await expect.poll(ticks).toEqual(["ticked", "unticked"]);
   await press("[data-scan-ask='1-specimen'] [data-scan-answer=urine]");
@@ -615,7 +627,7 @@ test("an earlier result in a group asked row by row says whose it is before its 
 test("an answer taken back leaves no row ticked, an earlier one the person ticked neither", async () => {
   await openLabs([either("Creatinine"), either("Creatinine", "past")], []);
   await press(`${over} [data-scan-answer=urine]`);
-  await press("[data-scan-to=others]");
+  await press("[data-scan-part=others] summary");
   await userEvent.click(page.getByRole("checkbox", { name: /Creatinine, Urine/ }).last());
   await expect.poll(ticks).toEqual(["ticked", "ticked"]);
   await press("[data-scan-answered^=over-] button");
@@ -707,14 +719,12 @@ test("one left out with its name in doubt asks that too before it is ticked", as
   expect(ticks()).not.toContain("ticked");
 });
 
-test("Done on a name in doubt before it is said whose it is leaves the listed name to be offered", async () => {
+test("a name in doubt is offered by its listed name once it is said whose it is", async () => {
   const doubted = either("Creatnine");
   await openLabs(
     [{ ...doubted, reading: { ...doubted.reading, unsure: ["name"] }, doubt: "unsure", byField: true }],
     [],
   );
-  await press("[data-scan-line='0'] button");
-  await press("[data-scan-done]");
   await press(`${over} [data-scan-answer=urine]`);
   await expect
     .poll(() => document.querySelector("[data-scan-ask='0-name']")?.textContent)

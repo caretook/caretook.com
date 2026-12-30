@@ -67,10 +67,13 @@ test("an aside is shown once, as printed, and no row of its page is ticked until
   expect(document.querySelectorAll("[data-scan-aside]")).toHaveLength(1);
   // Word for word: each line whole, its own spaces kept.
   expect([...aside.querySelectorAll("li")].map((line) => line.textContent)).toEqual(LINES);
-  expect(ticks()).toEqual(["unticked", "unticked", "unticked", "unticked"]);
+  // The first of those to check, and the stopped one among the other lines.
+  expect(ticks()).toEqual(["unticked", "unticked"]);
 
   const asked = aside.getBoundingClientRect().height;
-  await tap("data-scan-to=others");
+  await userEvent.click(
+    await found(() => document.querySelector<HTMLElement>("[data-scan-part=others] summary")),
+  );
   await tap("data-scan-aside-none");
   // The rows with nothing else against them tick; the stopped one and the one in doubt wait as before.
   await expect.poll(ticks).toEqual(["ticked", "unticked", "ticked", "unticked"]);
@@ -82,7 +85,10 @@ test("an aside is shown once, as printed, and no row of its page is ticked until
   // Undo asks again, and unticks only what the tap ticked: a row ticked by hand since stays.
   await userEvent.click(page.getByRole("checkbox", { name: /^Add Bravo/ }));
   await tap("data-scan-aside-undo");
-  await expect.poll(ticks).toEqual(["unticked", "ticked", "unticked", "unticked"]);
+  // Both it held wait again behind one card, none asks among what was checked.
+  await expect.poll(ticks).toEqual(["unticked", "ticked"]);
+  expect(document.querySelectorAll("[data-scan-now]")).toHaveLength(1);
+  expect(document.querySelector("[data-scan-asks-anew]")).toBeNull();
   expect(aside.dataset.scanAside).toBe("asked");
   await userEvent.click(page.getByRole("checkbox", { name: /^Add Bravo/ }));
   await tap("data-scan-aside-none");
@@ -130,7 +136,7 @@ test("a held line shows though every row under it has a doubt of its own, and ro
     row("Bravo", { doubt: "stopped", why: { kind: "state", lines: ["Stopped in March"] } }),
     row("Charlie", { doubt: "page", why: { kind: "order", lines: [] } }),
   ]);
-  await expect.poll(ticks).toEqual(["unticked", "unticked", "unticked"]);
+  await expect.poll(ticks).toEqual(["unticked", "unticked"]);
   const state = await found(() => document.querySelector<HTMLElement>('[data-scan-held="state"]'));
   expect([...state.querySelectorAll("li")].map((line) => line.textContent)).toEqual(["Stopped in March"]);
   // No line to show for an order nobody can prove: the block says so in words, with no tap.
@@ -148,7 +154,7 @@ test("lines that say a state, and lines nothing read, are shown over the rows wi
       why: { kind: "unread", lines: ["The little white ones", "he gave  up"] },
     }),
   ]);
-  await expect.poll(ticks).toEqual(["unticked", "unticked", "unticked"]);
+  await expect.poll(ticks).toEqual(["unticked"]);
   const held = (kind: string) =>
     found(() => document.querySelector<HTMLElement>(`[data-scan-held="${kind}"]`));
   const state = await held("state");
@@ -169,4 +175,15 @@ test("a page with nothing unread shows no block over its rows", async () => {
   await open([row("Alpha"), row("Bravo")]);
   await expect.poll(ticks).toEqual(["ticked", "ticked"]);
   expect(document.querySelector("[data-scan-aside], [data-scan-held]")).toBeNull();
+});
+
+test("a row left out keeps its line and its way back through the tap that waves the lines off and its Undo", async () => {
+  await open([row("Alpha", ASIDE), row("Bravo", ASIDE)]);
+  await tap("data-scan-now] [data-scan-leave-out");
+  const line = () => document.querySelector("[data-scan-part=checked] [data-scan-reopen]");
+  await expect.poll(line).not.toBeNull();
+  await tap("data-scan-aside-none");
+  await tap("data-scan-aside-undo");
+  await expect.poll(() => document.querySelector("[data-scan-now]")?.textContent).toContain("Bravo");
+  expect(line()).not.toBeNull();
 });

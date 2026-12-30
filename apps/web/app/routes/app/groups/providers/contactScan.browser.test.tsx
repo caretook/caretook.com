@@ -61,9 +61,9 @@ const pickPhoto = async (lines = PAGE) => {
 };
 /** The check's sections, each with its count, in their order. */
 const sections = () =>
-  [...document.querySelectorAll<HTMLElement>("[data-scan-to]")].map((one) => [
-    one.dataset.scanTo,
-    parseInt(one.textContent),
+  [...document.querySelectorAll<HTMLElement>("[data-scan-part]")].map((one) => [
+    one.dataset.scanPart,
+    parseInt(one.querySelector("[data-scan-at]")?.textContent.split(" ").at(-1) ?? one.textContent),
   ]);
 const reviewRows = () =>
   [...document.querySelectorAll("[data-scan-review] [data-scan-row]")].map((row) => [
@@ -332,7 +332,7 @@ describe("Scan on Add contact", () => {
       ].map((text) => ({ text })),
     );
     const ask = await found(() =>
-      document.querySelector<HTMLElement>('[data-scan-part="check"] [data-scan-ask$="-email"]'),
+      document.querySelector<HTMLElement>('[data-scan-part="to-check"] [data-scan-ask$="-email"]'),
     );
     // The one read clearly stands first, though the page has it last.
     expect(sections()).toEqual([
