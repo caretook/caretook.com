@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isBlank, pickSimulator } from "./startFirst.mjs";
+import { isBlank, pickSimulator, startedIn } from "./startFirst.mjs";
 
 /** A 24-bit BMP, 8 by 16, whose pixels `at(x, y)` gives as grey. */
 const bmp = (at) => {
@@ -17,6 +17,17 @@ describe("a build is started before it goes on a phone", () => {
     expect(isBlank(bmp(() => 255))).toBe(true);
     expect(isBlank(bmp((x, y) => (y < 2 || y > 13 ? x * 20 : 255)))).toBe(true);
     expect(isBlank(bmp((x, y) => (x === 4 && y === 8 ? 90 : 255)))).toBe(false);
+  });
+
+  it("knows the app's first screen from its start-up one by its log, and an error it started with", () => {
+    const starting =
+      '⚡️  To Native ->  App addListener 118\n⚡️  [error] - {"message":"No such key","errorMessage":"No such key"}\n';
+    expect(startedIn(starting)).toEqual({ ready: false, error: null });
+    expect(startedIn(`${starting}⚡️  To Native ->  App getLaunchUrl 119\r\n`)).toEqual({ ready: true, error: null });
+    expect(startedIn(`${starting}⚡️  [error] - TypeError: x is undefined\r\n`)).toEqual({
+      ready: false,
+      error: "⚡️  [error] - TypeError: x is undefined",
+    });
   });
 
   it("takes the iPhone simulator that is running, else one of the newest system", () => {

@@ -9,6 +9,9 @@
 //   node scripts/build/native.mjs ios --try --server staging
 //   (pnpm native:ios, pnpm native:android)
 //
+// An iOS --label-check or --try is started in the simulator before the phone's build is made, which
+// it isn't if that fails (startFirst.mjs); --start-only stops there, for a shell built on GitHub.
+//
 // --label-check makes the scan's own check (routes/dev/scan-check) as an app of
 // its own beside Caretook, to install by cable: iOS a signed Debug build,
 // Android a debug APK. Never a release. With LABEL_CHECK_UNSIGNED=1 the iOS one
@@ -47,7 +50,7 @@
 // instance's URL, which the repo doesn't hold). Steps: ops/native-apps.md.
 
 import { spawnSync } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, rmSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { startFirst } from "./startFirst.mjs";
 
@@ -104,8 +107,8 @@ export function parseArgs(argv) {
       options.try = true;
       continue;
     }
-    if (flag === "--start-first") {
-      options.startFirst = true;
+    if (flag === "--start-only") {
+      options.startOnly = true;
       continue;
     }
     const value = rest[++i];
@@ -122,12 +125,19 @@ export function parseArgs(argv) {
     throw new Error("--try is never a release nor the label check");
   if (options.try && (platform !== "ios" || !named || options.server === "dev"))
     throw new Error("--try is ios only and needs --server staging or --server production");
-  if (options.startFirst && (platform !== "ios" || !(options.labelCheck || options.try)))
-    throw new Error("--start-first goes with an iOS --label-check or --try");
+  if (options.startOnly && (platform !== "ios" || !(options.labelCheck || options.try)))
+    throw new Error("--start-only goes with an iOS --label-check or --try");
   if (options.release && (!named || options.server === "dev"))
     throw new Error("--release needs --server staging or --server production");
   return options;
 }
+
+/**
+ * Whether the build is started in the simulator before the phone's is made: every iPhone app made here to install by
+ * cable. GitHub's unsigned one is started on the Mac that signs it (`--start-only`).
+ */
+export const startsFirst = ({ platform, labelCheck, try: tried, startOnly }, { unsigned = false } = {}) =>
+  platform === "ios" && Boolean(labelCheck || tried) && (Boolean(startOnly) || !unsigned);
 
 /** Where build numbers start: one a minute since, so each release's is higher than the last. */
 const BUILD_EPOCH = Date.UTC(2026, 0, 1);
@@ -239,7 +249,8 @@ export const forSimulator = ([command, args, cwd]) => {
   const own = args.filter((arg) => arg !== "-allowProvisioningUpdates" && !UNSIGNED.includes(arg));
   own[own.indexOf("-destination") + 1] = "generic/platform=iOS Simulator";
   own[own.indexOf("-derivedDataPath") + 1] += "-simulator";
-  return [command, [...own, ...UNSIGNED], cwd];
+  // Signed on this Mac alone, as Xcode does for a simulator: with no signature the app is refused its keychain.
+  return [command, [...own, "CODE_SIGN_STYLE=Manual", "CODE_SIGN_IDENTITY=-", "DEVELOPMENT_TEAM="], cwd];
 };
 
 /**
@@ -282,6 +293,12 @@ export function buildWebPart({ web, env, run }) {
   return client;
 }
 
+/** The commit checked out, and whether files here differ from it. */
+const codeName = () => {
+  const git = (...args) => spawnSync("git", args, { encoding: "utf8" }).stdout?.trim() ?? "";
+  return `${git("rev-parse", "HEAD")}${git("status", "--porcelain") ? " with uncommitted changes" : ""}`;
+};
+
 const run = (command, args, options) => {
   const result = spawnSync(command, args, { stdio: "inherit", ...options });
   if (result.status !== 0) process.exit(result.status ?? 1);
@@ -317,8 +334,12 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       xcode: options.platform === "ios" ? xcodeMajor() : 0,
     };
     const phone = options.try ? tryStep(web, how) : labelCheckStep(options.platform, web, how);
-    if (options.startFirst) {
+    if (startsFirst(options, how)) {
       const [command, args, cwd] = forSimulator(phone);
+      const started = `${web}${args[args.indexOf("-derivedDataPath") + 1]}/started-commit.txt`;
+      rmSync(started, { force: true });
+      // Read before the build: what the simulator starts is this commit, or one with changes no commit names.
+      const code = codeName();
       run(command, args, { cwd, env: toolEnv });
       const built = `${web}${args[args.indexOf("-derivedDataPath") + 1]}`;
       try {
@@ -331,9 +352,13 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
         console.error(error.message);
         process.exit(1);
       }
+      writeFileSync(started, `${code}\n`);
+      console.log(`started: ${code} (${started})`);
     }
-    const [command, args, cwd] = phone;
-    run(command, args, { cwd, env: toolEnv });
+    if (!options.startOnly) {
+      const [command, args, cwd] = phone;
+      run(command, args, { cwd, env: toolEnv });
+    }
   }
   if (options.release) {
     const number = buildNumber();
