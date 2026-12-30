@@ -391,10 +391,10 @@ export type ReviewGroups<Key extends string> = {
   /**
    * In each section the rows stand under their headings, and what is said over the page stands over them all: for
    * a page whose headings are kinds of thing (a paper's medicines, what a
-   * hospital gave), where a row is looked for under its kind. A heading stands even alone. `beside`: what
-   * stands by a heading's title (a choice about its rows), and keeps the heading there.
+   * hospital gave), where a row is looked for under its kind. A heading stands even alone. `after`: the
+   * last line under a heading's rows (a choice about them), which keeps the heading there.
    */
-  whole?: { beside?: (key: string) => ReactNode };
+  whole?: { after?: (key: string) => ReactNode };
 };
 
 /**
@@ -2988,7 +2988,7 @@ export function ScanReview<Key extends string>({
   const bare = (key: string) =>
     !!whole &&
     !!compact?.icon &&
-    !whole.beside?.(key) &&
+    !whole.after?.(key) &&
     rows.filter((row) => groups?.of(row.values) === key).length === 1;
   /** With no heading to part it from the kind before it, a line does, as between two rows. */
   const parted = (key: string, at: number) => (at > 0 && bare(key) ? "border-base-300 border-t" : undefined);
@@ -2999,6 +2999,11 @@ export function ScanReview<Key extends string>({
       : rows.some((row) => queued(row.id) && groups?.of(row.values) === key)
         ? "to-check"
         : "others";
+  /** The choice about a kind's rows, its last line and in from their ticks: over them it would read as "tick all". */
+  const afterRows = (key: string, part: "ticked" | "others") => {
+    const choice = firstAt(key) === part && whole?.after?.(key);
+    return choice && <div className="ps-9 pb-2">{choice}</div>;
+  };
   /** A section's rows under the headings of their kinds. */
   const kindRows = (rows: readonly ReviewRow<Key>[]) =>
     kindsOf(rows).map((kind, at) => (
@@ -3010,10 +3015,7 @@ export function ScanReview<Key extends string>({
       >
         {!bare(kind.key) && (
           <h4 className="bg-base-200 -mx-4 flex items-baseline justify-between gap-2 px-4 py-2 font-semibold">
-            <span className="flex min-w-0 flex-wrap items-center gap-2">
-              {groups!.title(kind.key)}
-              {firstAt(kind.key) === "others" && whole?.beside?.(kind.key)}
-            </span>
+            <span className="flex min-w-0 flex-wrap items-center gap-2">{groups!.title(kind.key)}</span>
             {/* Its title has the section's count: here only what was ticked since. */}
             {kind.rows.some((row) => row.ticked) && (
               <span className="text-muted shrink-0 text-sm font-normal whitespace-nowrap">
@@ -3023,6 +3025,7 @@ export function ScanReview<Key extends string>({
           </h4>
         )}
         <ul className="divide-base-300 divide-y">{kind.rows.map((row) => item(row, null, true))}</ul>
+        {afterRows(kind.key, "others")}
       </section>
     ));
   /**
@@ -3059,17 +3062,17 @@ export function ScanReview<Key extends string>({
   const sayAllFirst = !!whole || sure.length > 0 || !things.length;
   /** A choice about rows of a kind of which none was read clearly: over the card, for its rows come one by one. */
   const besideCard =
-    whole?.beside &&
+    whole?.after &&
     keys
       .filter((key) => firstAt(key) === "to-check")
       .flatMap((key) => {
-        const choice = whole.beside!(key);
+        const choice = whole.after!(key);
         return choice
           ? [
-              <p key={key} className="flex flex-wrap items-center gap-2 pt-4 font-semibold">
-                {groups!.title(key)}
+              <div key={key} className="flex flex-wrap items-center gap-x-4 gap-y-1 pt-4">
+                <span className="font-semibold">{groups!.title(key)}</span>
                 {choice}
-              </p>,
+              </div>,
             ]
           : [];
       });
@@ -3089,10 +3092,7 @@ export function ScanReview<Key extends string>({
         >
           {groups && split && !bare(section.key) && (
             <h4 className="bg-base-200 -mx-4 flex items-baseline justify-between gap-2 px-4 py-2 font-semibold">
-              <span className="flex min-w-0 flex-wrap items-center gap-2">
-                {groups.title(section.key)}
-                {firstAt(section.key) === "ticked" && whole?.beside?.(section.key)}
-              </span>
+              <span className="flex min-w-0 flex-wrap items-center gap-2">{groups.title(section.key)}</span>
               <span className="text-muted shrink-0 text-sm font-normal whitespace-nowrap">
                 {groups.count(
                   whole
@@ -3105,6 +3105,7 @@ export function ScanReview<Key extends string>({
           )}
           <ul className="divide-base-300 divide-y">{section.rows.map((row) => item(row))}</ul>
           {sayAllUnder === section.key && sayAllRow}
+          {afterRows(section.key, "ticked")}
         </section>
       ))}
     </>

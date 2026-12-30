@@ -108,6 +108,72 @@ describe("a paper's visits", () => {
   });
 });
 
+describe("what a paper leaves unticked", () => {
+  const ADA = "Dr. Ada Sample on 01/05/2027 at 10:30 AM";
+  const OLA = "Dr. Ola Fenn on 01/06/2027 at 2:00 PM";
+
+  it("is no visit and nothing to book where it ticks others", () => {
+    const ada: unknown = expect.objectContaining({ who: "Dr. Ada Sample", when: "2027-01-05T10:30" });
+    expect(next(`☑ ${ADA}`, `☐ ${OLA}`)).toEqual([ada]);
+    expect(next(`☐ ${OLA}`, `☑ ${ADA}`)).toEqual([ada]);
+    expect(next(`[x] ${ADA} [ ] ${OLA}`)).toEqual([ada]);
+    expect(next("☐ Lab work in 2 weeks", "☑ Eye exam in 3 months")).toEqual([
+      { part: "todo", name: "Eye exam in 3 months" },
+    ]);
+  });
+
+  it("takes what stands under it along", () => {
+    expect(next(`☑ ${ADA}`, "☐ Dr. Ola Fenn", "01/06/2027 at 2:00 PM")).toHaveLength(1);
+    expect(next("☐ Dr. Ola Fenn", `☑ ${ADA}`)[0]).toMatchObject({ who: "Dr. Ada Sample" });
+    // With words of its own it may be the unticked one's or another's: it waits for a look.
+    expect(next("☑ Eye exam in 3 months", "☐ Dr. Ola Fenn", "Cardiology on 01/06/2027 at 2:00 PM")).toEqual([
+      { part: "todo", name: "Eye exam in 3 months" },
+      expect.objectContaining({ part: "visit", when: "2027-01-06T14:00", doubt: "unsure" }),
+    ]);
+    expect(next(`☑ ${ADA}`, "☐ Dr. Ola Fenn", "14 Sample Street", "01/06/2027 at 2:00 PM")[1]).toMatchObject({
+      when: "2027-01-06T14:00",
+      doubt: "unsure",
+    });
+    // A name with no box over a ticked day is that visit's, as with no box at all.
+    expect(next("Dr. Ada Sample", "☑ 01/05/2027 at 10:30 AM")).toEqual([
+      expect.objectContaining({ name: "Dr. Ada Sample", who: "Dr. Ada Sample", when: "2027-01-05T10:30" }),
+    ]);
+    expect(next("☑ See Cardiology in 2 weeks.", "☑ Call 555-0100 to schedule.")).toEqual([
+      { part: "todo", name: "See Cardiology in 2 weeks. Call 555-0100 to schedule." },
+    ]);
+    // Ticked itself, it is its own.
+    expect(next("☐ See Cardiology in 2 weeks", "☑ Call Dr. Ada Sample to schedule")).toEqual([
+      { part: "todo", name: "Call Dr. Ada Sample to schedule" },
+    ]);
+  });
+
+  it("never changes whose a ticked visit is, in any order and however each is laid out", () => {
+    const visits = [
+      ["Dr. Ada Sample", "01/05/2027 at 10:30 AM"],
+      ["Dr. Ola Fenn", "01/06/2027 at 2:00 PM"],
+      ["Dr. Bo Carr", "01/07/2027 at 9:00 AM"],
+    ] as const;
+    const layouts = [
+      (who: string, day: string, box: string) => [`${box} ${who} on ${day}`],
+      (who: string, day: string, box: string) => [who, `${box} ${day}`],
+      (who: string, day: string, box: string) => [`${box} ${who}`, day],
+      (who: string, day: string, box: string) => [`${box} ${who} on ${day}`, "14 Sample Street"],
+    ];
+    for (const layout of layouts)
+      // Every way to tick one or two of the three.
+      for (const ticks of [1, 2, 3, 4, 5, 6]) {
+        const isTicked = (i: number) => !!(ticks & (1 << i));
+        const lines = visits.flatMap(([who, day], i) => layout(who, day, isTicked(i) ? "☑" : "☐"));
+        const sure = next(...lines).flatMap((one) => ("doubt" in one ? [] : [one.who]));
+        expect(sure, lines.join(" | ")).toEqual(visits.flatMap(([who], i) => (isTicked(i) ? [who] : [])));
+      }
+  });
+
+  it("waits for a look where it ticks nothing: the boxes may be its bullets", () => {
+    expect(next(`☐ ${ADA}`, "☐ Lab work in 2 weeks").map(({ doubt }) => doubt)).toEqual(["unsure", "unsure"]);
+  });
+});
+
 describe("what a paper says to book", () => {
   it("is a to-do in the paper's own words, with no day made up", () => {
     expect(next("See Cardiology in 1 to 2 weeks. Call (555) 010-0142 to schedule.")).toEqual([
@@ -127,6 +193,16 @@ describe("what a paper says to book", () => {
   it("with a day to call and book on is no visit on that day", () => {
     const call = "Call Dr. Ada Sample on 01/05/2027 to schedule an appointment";
     expect(next(call)).toEqual([{ part: "todo", name: call }]);
+  });
+
+  it("is no call to change a visit, whose day stands", () => {
+    expect(next("Call 555-0100 to make changes to your appointment on 01/05/2027")).toEqual([
+      expect.objectContaining({ part: "visit", when: "2027-01-05" }),
+    ]);
+    for (const what of ["make an appointment", "make appointments", "set up follow-up"]) {
+      const call = `Call the clinic on 01/05/2027 to ${what}`;
+      expect(next(call)).toEqual([{ part: "todo", name: call }]);
+    }
   });
 
   it("is never what to do if something goes wrong, or with a medicine", () => {

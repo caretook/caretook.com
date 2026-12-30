@@ -5,6 +5,7 @@ import type { ScanRow } from "./target";
 import { CREDENTIAL } from "./credentials";
 import { foldHead } from "./pageColumns";
 import { pageRows } from "./pageRows";
+import { byBox } from "./paperTables";
 import { momentsAndRest, momentText, stayEnds } from "./paperMoment";
 
 // What a paper says of where somebody was and what comes next: the stay it is about, the visits it prints a day for,
@@ -100,7 +101,7 @@ const TO_BOOK =
 const CALLS = /^(?:please )?(?:call|llame)\b/iu;
 /** A call to make on a day, to book: that day is no visit's. */
 const CALL_TO_BOOK =
-  /^(?:please )?(?:call|phone|llame)\b.*\b(?:to (?:schedule|book|make|set up)|para (?:pedir|hacer|programar))\b/iu;
+  /^(?:please )?(?:call|phone|llame)\b.*\b(?:to (?:schedule|book|make(?! (?:an? |any |some )?changes?\b)|set up)|para (?:pedir|hacer|programar))\b/iu;
 /** More of what is to be booked, after it: how to, and who calls whom. */
 const GOES_WITH =
   /^(?:(?:please )?(?:call|phone|llame)\b|(?:they|the [\p{L} ]{2,30}) will\b|if you have not\b|le llamar[aá]n)/iu;
@@ -174,14 +175,20 @@ const wordsOf = (rest: string) => {
   return (text.charAt(0).toUpperCase() + text.slice(1)).slice(0, LONGEST);
 };
 
-type Item = { kind: "visit" | "todo"; row: ScanRow<PaperFindField>; at: number };
+/** `empty`: it stands behind an empty box, or ("maybe") under one's words and may go on from them. */
+type Item = { kind: "visit" | "todo"; row: ScanRow<PaperFindField>; at: number; empty: boolean | "maybe" };
+/** A printed row; `box`: whether the box it stood behind is ticked, null with none. */
+type Printed = { text: string; place?: string; box: boolean | null };
+
+const spaced = (text: string) => text.trim().replace(/\s+/g, " ");
 
 /**
  * A part's printed rows, a sentence that wraps put together again. `place`: a row's cell that is an address or a
  * clinic, standing beside others that say what the visit is; it is left out of the row's words.
  */
 function printedOf(part: PaperPart) {
-  const rows: { text: string; place?: string }[] = [];
+  const rows: Printed[] = [];
+  const [empty, ticked] = [part.empty, part.ticked].map((lines = []) => new Set(lines.map(spaced)));
   for (const { text, cells } of pageRows(part.text)) {
     if (FOOT.test(text)) continue;
     if (
@@ -192,8 +199,21 @@ function printedOf(part: PaperPart) {
       )
     )
       continue;
+    const boxes = byBox(text);
+    if (boxes.length > 1 && boxes[0]!.ticked !== null) {
+      for (const one of boxes) if (one.text.trim()) rows.push({ text: one.text.trim(), box: one.ticked });
+      continue;
+    }
+    const box = ticked!.has(spaced(text)) ? true : empty!.has(spaced(text)) ? false : null;
     const over = rows.at(-1);
-    if (over && !over.place && cells.length === 1 && /^\p{Ll}/u.test(text) && !/[.;:!?]$/.test(over.text)) {
+    if (
+      over &&
+      box === null &&
+      !over.place &&
+      cells.length === 1 &&
+      /^\p{Ll}/u.test(text) &&
+      !/[.;:!?]$/.test(over.text)
+    ) {
       over.text += ` ${text}`;
       continue;
     }
@@ -205,7 +225,7 @@ function printedOf(part: PaperPart) {
           )
         : -1;
     const kept = cells.filter((_, i) => i !== at).map((cell) => cell.text);
-    rows.push(at < 0 ? { text } : { text: kept.join(" "), place: wordsOf(cells[at]!.text) });
+    rows.push(at < 0 ? { text, box } : { text: kept.join(" "), place: wordsOf(cells[at]!.text), box });
   }
   return rows;
 }
@@ -225,7 +245,14 @@ function nextRows(parts: readonly PaperPart[], stay: PaperStay, foreign: PaperDa
     let last: Item | null = null;
     /** A row no visit and nothing to book took: the name of a visit whose day stands under it. */
     let over: string | null = null;
-    for (const { text, place } of printedOf(part)) {
+    /** The box that name itself stood behind. */
+    let overBox: Printed["box"] = null;
+    /** Whether what the lines go on from stood behind an empty box: what goes with it is as little said. */
+    let empty: Item["empty"] = false;
+    for (const { text, place, box } of printedOf(part)) {
+      // An empty box starts anew, but for a name with none over its day, and so does a ticked one after it.
+      if (box === false || (box && empty))
+        [last, over, empty] = [null, overBox === false ? null : over, !box];
       for (const sentence of sentencesOf(text)) {
         const { moments, rest } = momentsAndRest(sentence, how);
         const [moment] = moments.filter(({ day }) => day);
@@ -238,9 +265,12 @@ function nextRows(parts: readonly PaperPart[], stay: PaperStay, foreign: PaperDa
           const told = weekday >= 0 && weekday === new Date(`${moment.day}T00:00:00Z`).getUTCDay();
           const doubt = !told && (!!moment.doubt || yearless);
           const who = personIn(`${over && !own ? over : ""} ${sentence}`);
+          // With words of its own and no box it may be another's than the empty box's name over it.
+          if (box === null && own) empty = empty && over ? "maybe" : false;
           last = {
             kind: "visit",
             at: items.length,
+            empty,
             row: {
               reading: {
                 values: {
@@ -279,9 +309,11 @@ function nextRows(parts: readonly PaperPart[], stay: PaperStay, foreign: PaperDa
           sentence.length <= LONGEST &&
           [SPAN, TO_BOOK, CALLS, CALL_TO_BOOK].some((words) => words.test(sentence))
         ) {
+          if (box === null) empty = false;
           last = {
             kind: "todo",
             at: items.length,
+            empty,
             row: { reading: { values: { part: "todo", name: sentence }, unsure: [] }, source: sentence },
           };
           items.push(last);
@@ -308,11 +340,20 @@ function nextRows(parts: readonly PaperPart[], stay: PaperStay, foreign: PaperDa
           }
         }
         over = RETURN_IF.test(sentence) || MEDICINE.test(sentence) ? null : sentence;
-        if (over) last = null;
+        if (over) [last, overBox] = [null, box];
+        // A line of its own under an unticked name may be its address, or something else's name.
+        if (over && box === null && empty) empty = "maybe";
       }
     }
   }
-  return items.map(({ row }) => row);
+  // Behind an empty box it is none where the paper ticks others; where it ticks none the boxes may be its bullets.
+  return items.flatMap(({ row: { byField, ...row }, empty }) =>
+    !empty
+      ? [{ ...row, ...(byField && { byField }) }]
+      : empty === true && parts.some(({ ticks }) => ticks)
+        ? []
+        : [{ ...row, doubt: "unsure" as const }],
+  );
 }
 
 /** The stay a paper is about, the visits it prints a day for and what it says to book, in the paper's order. */
