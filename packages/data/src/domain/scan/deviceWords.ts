@@ -96,12 +96,21 @@ export function showsName(text: Pick<ScanText, "lines">, name: string | undefine
  * Whether a photo is a device's, to be read by the device reader and not for its words. A page's rows and a
  * label that is surely one are never a device. Device words say one. What only may be a label is none on a
  * name alone that the photo doesn't even print (`named`: whether it does): the name was a near one's. And a
+ * photo that holds a listed medicine's name in any way (`medicine`, by `namesMedicine`) and no word only a device
+ * prints is a medicine's, however its label joins its words (B-4080). A
  * photo no reader takes is a device's when it holds next to no words; and, where no reader read anything in
  * it, with the things behind it too, unless it is a page of words (a letter, a note): many, or lines of them.
  */
-export function isDevicePhoto(text: Pick<ScanText, "lines">, taken: PhotoTaken, named = true): boolean {
+export function isDevicePhoto(
+  text: Pick<ScanText, "lines">,
+  taken: PhotoTaken,
+  named = true,
+  medicine = false,
+): boolean {
   if (taken === "page" || taken === "label") return false;
   if (saysDevice(text)) return true;
+  if (medicine && !text.lines.some((line) => scanTokens(line.text).some((word) => STRONG.has(word))))
+    return false;
   if (taken === "maybeLabel") return !named;
   const words = scanWords(text);
   if (words.length < FEW_WORDS) return true;
