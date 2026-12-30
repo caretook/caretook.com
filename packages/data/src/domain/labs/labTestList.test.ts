@@ -32,6 +32,12 @@ describe("the list of lab tests", () => {
     expect(own.map(({ test }) => test.name)).toEqual([]);
   });
 
+  it("says of every urine test with bare names which listed blood test has them too", () => {
+    const listed = new Set(LAB_TESTS.map(({ name }) => name));
+    const unsaid = every.filter(({ test, bare }) => bare.length > 0 !== listed.has(test.blood ?? ""));
+    expect(unsaid.map(({ test }) => test.name)).toEqual([]);
+  });
+
   it("keeps apart only a test's own names, each in one group, and never the name it goes by", () => {
     const unfit = every.filter(({ test, names }) => {
       const apart = (test.apart ?? []).flat();

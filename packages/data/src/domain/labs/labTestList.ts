@@ -24,6 +24,8 @@ export type LabTest = {
   bare?: readonly string[];
   /** The same, in Spanish. */
   bareEs?: readonly string[];
+  /** With `bare`: the blood test those names are too, by its `name`. Said here, so that no missing one hides itself. */
+  blood?: string;
 };
 
 export const LAB_TESTS: readonly LabTest[] = [
@@ -579,6 +581,7 @@ export const LAB_TESTS: readonly LabTest[] = [
     unit: "ug/mL",
     bare: ["Albumin", "Alb"],
     bareEs: ["Albúmina"],
+    blood: "Albumin",
   },
   {
     name: "Creatinine, Urine",
@@ -588,6 +591,7 @@ export const LAB_TESTS: readonly LabTest[] = [
     unit: "mg/dL",
     bare: ["Creatinine", "Creat", "Creatinine Level"],
     bareEs: ["Creatinina"],
+    blood: "Creatinine",
   },
   {
     name: "Protein/Creatinine Ratio, Urine",
@@ -604,6 +608,7 @@ export const LAB_TESTS: readonly LabTest[] = [
     unit: "mmol/L",
     bare: ["Sodium", "Na", "Sodium Level"],
     bareEs: ["Sodio"],
+    blood: "Sodium",
   },
   {
     name: "Potassium, Urine",
@@ -611,6 +616,7 @@ export const LAB_TESTS: readonly LabTest[] = [
     unit: "mmol/L",
     bare: ["Potassium", "K", "Potassium Level"],
     bareEs: ["Potasio"],
+    blood: "Potassium",
   },
   {
     name: "Osmolality, Urine",
@@ -618,6 +624,7 @@ export const LAB_TESTS: readonly LabTest[] = [
     unit: "mOsm/kg",
     bare: ["Osmolality"],
     bareEs: ["Osmolalidad"],
+    blood: "Osmolality",
   },
   // Clotting
   { name: "PT", es: "Tiempo de Protrombina", others: ["Prothrombin Time", "Protime"], unit: "sec" },
@@ -958,6 +965,7 @@ export const LAB_TESTS: readonly LabTest[] = [
     units: ["mg/dL"],
     bare: ["Protein", "Protein, Total", "Total Protein"],
     bareEs: ["Proteína", "Proteínas", "Proteína Total", "Proteínas Totales"],
+    blood: "Protein, Total",
   },
   {
     name: "Glucose, Urine",
@@ -966,6 +974,7 @@ export const LAB_TESTS: readonly LabTest[] = [
     unit: "words",
     bare: ["Glucose", "Glucose Level", "Glucose, Random", "Random Glucose"],
     bareEs: ["Glucosa"],
+    blood: "Glucose",
   },
   { name: "Ketones", es: "Cetonas", others: ["Ketones, Urine", "Urine Ketones", "Ketone"], unit: "words" },
   {
@@ -994,6 +1003,7 @@ export const LAB_TESTS: readonly LabTest[] = [
     unit: "words",
     bare: ["Bilirubin"],
     bareEs: ["Bilirrubina"],
+    blood: "Bilirubin, Total",
   },
   {
     name: "WBC, Urine",
@@ -1008,6 +1018,7 @@ export const LAB_TESTS: readonly LabTest[] = [
       "Leukocyte Count",
     ],
     bareEs: ["Glóbulos Blancos"],
+    blood: "WBC",
   },
   {
     name: "RBC, Urine",
@@ -1022,6 +1033,7 @@ export const LAB_TESTS: readonly LabTest[] = [
       "Erythrocytes",
     ],
     bareEs: ["Glóbulos Rojos", "Eritrocitos"],
+    blood: "RBC",
   },
   {
     name: "Epithelial Cells",

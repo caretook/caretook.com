@@ -124,11 +124,16 @@ describe("the tests a typed text finds", () => {
 });
 
 it("holds every name of a blood test that urine's shares, but those that say blood's", () => {
-  const shared = LAB_TESTS.filter((test) => urineLabName(test.name) && !test.bare);
-  const left = shared.flatMap(({ name, es, others }) =>
-    [name, ...(es ? [es] : []), ...others].filter((one) => !urineLabName(one)),
-  );
-  expect(
-    left.filter((one) => !/serum|plasma|s[eé]ric|suero|fasting|ayunas|blood|sangre|fbs/i.test(one)),
-  ).toEqual([]);
+  // Fasting and a total of bilirubin are blood's alone; a white or red blood cell is urine's too.
+  const saysBlood =
+    /serum|plasma|s[eé]ric|suero|fasting|ayunas|(?<!red |white )blood|sangre|^fbs$|total bili|bili.* total|^tbili$/i;
+  const unheld = LAB_TESTS.flatMap((urine) => {
+    const blood = LAB_TESTS.find(({ name }) => name === urine.blood);
+    if (!blood) return [];
+    return [blood.name, ...(blood.es ? [blood.es] : []), ...blood.others].filter(
+      (name) => labTestOf(name, { urine: true }) !== urine && !saysBlood.test(name),
+    );
+  });
+  expect(unheld).toEqual([]);
+  expect(["Bilirubin", "Bilirubin, Total"].map(urineLabName)).toEqual(["Bilirubin, Urine", undefined]);
 });
