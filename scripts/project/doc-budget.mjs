@@ -100,8 +100,9 @@ export function docSizes(repo, ref = null) {
     if (!p || budgetFor(p) === null) continue;
     try {
       sizes[p] = statSync(join(repo, p)).size;
-    } catch {
-      /* absent, or deleted and not staged */
+    } catch (e) {
+      // Absent, or deleted and not staged; one that can't be measured is said.
+      if (e.code !== "ENOENT") throw e;
     }
   }
   return sizes;
