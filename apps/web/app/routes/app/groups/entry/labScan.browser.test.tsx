@@ -231,6 +231,76 @@ describe("Scan report, on the website", () => {
     expect(await reports(device)).toEqual([]);
   });
 
+  const BOTH =
+    "Collected: 03/04/2026\nUrinalysis\nTest\tResult\tUnits\tReference Range\nSpecific Gravity\t1.015\t\t1.005 - 1.030\nGlucose\t12\tmg/dL\t0 - 15\nProtein\t8\tmg/dL\t0 - 14\n" +
+    "Metabolic Panel\nTest\tResult\tUnits\tReference Range\nGlucose\t88\tmg/dL\t0 - 99\nSodium\t139\tmmol/L\t135 - 145\nALT\t22\tU/L\t7 - 40";
+  const overs = () => [...document.querySelectorAll<HTMLElement>("[data-scan-over]")];
+  /** A tap on an answer of a group's question, or of a row's own. */
+  const say = async (group: number, answer: string, row?: string) => {
+    const at = await found(() =>
+      [...(overs()[group]?.querySelectorAll<HTMLElement>("[data-scan-ask]") ?? [])].find((one) =>
+        row ? one.textContent?.includes(row) : one.dataset.scanAsk?.startsWith("over-"),
+      ),
+    );
+    await userEvent.click(page.elementLocator(at).getByRole("button", { name: answer, exact: true }));
+  };
+  const savedNames = async (device: Device) =>
+    (await reports(device))[0]?.results?.map(({ name, value }) => `${name} ${value}`);
+
+  test("a page with urine and blood asks once a group, over its rows, and each row is saved by the answer", async () => {
+    const device = await renderWithDevice({ route: ROUTE, url: NEW, role: "caretaker", fixtures: [] });
+    await userEvent.click(scanButton());
+    await paste(BOTH);
+    await expect.poll(() => overs().length).toBe(2);
+    // The rest is read clearly; each group counts once.
+    expect(primary()).toMatch(/2/);
+    expect(overs().map((one) => one.querySelector("[data-scan-answer]")?.textContent)).toEqual([
+      "Urine",
+      "Blood",
+    ]);
+    await say(0, "Urine");
+    await expect.poll(() => overs()[0]?.textContent).toContain("Glucose, Urine");
+    await say(1, "Urine");
+    await expect.poll(() => overs()[1]?.textContent).toContain("Sodium, Urine");
+    // A tap on the answer asks again, and the other one puts the printed names back.
+    await userEvent.click(
+      page.elementLocator(
+        await found(() => overs()[1]?.querySelector<HTMLElement>("[data-scan-answered] button")),
+      ),
+    );
+    await say(1, "Blood");
+    await expect.poll(() => overs()[1]?.textContent).not.toContain("Sodium, Urine");
+    await userEvent.click(save(6));
+    await expect
+      .poll(() => savedNames(device))
+      .toEqual([
+        ...["Specific Gravity 1.015", "Glucose, Urine 12", "Protein, Urine 8"],
+        ...["Glucose 88", "Sodium 139", "ALT 22"],
+      ]);
+  });
+
+  test("Other asks a group row by row, where a name can be typed; an unanswered row isn't saved", async () => {
+    const device = await renderWithDevice({ route: ROUTE, url: NEW, role: "caretaker", fixtures: [] });
+    await userEvent.click(scanButton());
+    await paste(BOTH);
+    await expect.poll(() => overs().length).toBe(2);
+    await say(0, "Other");
+    await say(0, "Urine", "Glucose");
+    await say(0, "Other", "Protein");
+    const box = await found(() => overs()[0]?.querySelector<HTMLInputElement>("[data-scan-other-box]"));
+    await userEvent.fill(box, "Zorb Protein");
+    await userEvent.click(
+      page.elementLocator(await found(() => overs()[0])).getByRole("button", { name: "Use this" }),
+    );
+    // A name typed is an answer of its own: the row is no more of the group.
+    await expect.poll(() => overs()[0]?.textContent).not.toContain("Protein");
+    expect(document.querySelector("[data-scan-review]")?.textContent).toContain("Zorb Protein");
+    await userEvent.click(save(4));
+    await expect
+      .poll(() => savedNames(device))
+      .toEqual(["Specific Gravity 1.015", "Glucose, Urine 12", "Zorb Protein 8", "ALT 22"]);
+  });
+
   test("a page that names two days of taking: each day is asked once for its rows, none saved before, and each is saved on its own", async () => {
     const device = await renderWithDevice({ route: ROUTE, url: NEW, role: "caretaker", fixtures: [] });
     await userEvent.click(scanButton());

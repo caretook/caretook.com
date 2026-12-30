@@ -1,7 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { isListedLabName, labTestOf, labUnitsOf, nearLabName, searchLabTests } from "./labTestLookup";
+import { LAB_TESTS } from "./labTestList";
+import {
+  isListedLabName,
+  labTestOf,
+  labUnitsOf,
+  nearLabName,
+  plainSpecimen,
+  searchLabTests,
+  urineLabName,
+} from "./labTestLookup";
 
-const nameOf = (name: string) => labTestOf(name)?.name;
+const nameOf = (name: string, options?: { urine: boolean }) => labTestOf(name, options)?.name;
 
 describe("the test a name is", () => {
   it("knows it by any of its names, whatever the case, accents and marks", () => {
@@ -18,6 +27,37 @@ describe("the test a name is", () => {
     expect(nameOf("CD4 Count")).toBe("CD4 Count");
     expect(nameOf("CD4 %")).toBe("CD4 %");
     expect(nameOf("CD4%")).toBe(nameOf("CD4 %"));
+  });
+
+  it("takes a bare name for the urine test only under urine, and names it in the name's language", () => {
+    expect(nameOf("Glucose")).toBe("Glucose");
+    expect(nameOf("Glucose", { urine: true })).toBe("Glucose, Urine");
+    expect(nameOf("Sodium, Serum", { urine: true })).toBe("Sodium");
+    expect([urineLabName("GLUCOSE"), urineLabName("Glucosa"), urineLabName("Color")]).toEqual([
+      "Glucose, Urine",
+      "Glucosa en Orina",
+      undefined,
+    ]);
+  });
+});
+
+describe("whose a row says it is by itself", () => {
+  it.each([
+    ["WBC", { unit: "/hpf" }, "urine"],
+    ["WBC", { unit: "x10E3/uL" }, "blood"],
+    ["White Blood Cell Count", { unit: "K/uL" }, "blood"],
+    ["Eritrocitos", { unit: "/hpf" }, "urine"],
+    ["WBC", { unit: "/uL" }, undefined],
+    ["Sodium", { unit: "mEq/L" }, undefined],
+    ["Glucose", { result: "Negative" }, "urine"],
+    ["Glucose", { unit: "mg/dL", low: "70" }, "blood"],
+    ["Glucose", { unit: "mg/dL", low: "0" }, undefined],
+    ["Creatinine", { unit: "mg/dL", low: "20" }, undefined],
+    // Signs of both, and a name blood has no test of.
+    ["Glucose", { result: "Negative", low: "70" }, undefined],
+    ["Blood", { result: "Negative" }, undefined],
+  ] as const)("%s %o: %s", (name, values, whose) => {
+    expect(plainSpecimen(name, values)).toBe(whose);
   });
 });
 
@@ -63,4 +103,14 @@ describe("the tests a typed text finds", () => {
     expect(searchLabTests("olesterol")).toEqual([]);
     expect(searchLabTests("  ")).toEqual([]);
   });
+});
+
+it("holds every name of a blood test that urine's shares, but those that say blood's", () => {
+  const shared = LAB_TESTS.filter((test) => urineLabName(test.name) && !test.bare);
+  const left = shared.flatMap(({ name, es, others }) =>
+    [name, ...(es ? [es] : []), ...others].filter((one) => !urineLabName(one)),
+  );
+  expect(
+    left.filter((one) => !/serum|plasma|s[eé]ric|suero|fasting|ayunas|blood|sangre|fbs/i.test(one)),
+  ).toEqual([]);
 });
