@@ -81,19 +81,22 @@ export function CheckCard({
 export function CheckPart({
   name,
   first,
+  aside,
   done,
   left,
   children,
 }: {
   name: string;
   first: boolean;
+  /** It waits, out of sight with what was typed in it, while an answer is changed under "Checked". */
+  aside: boolean;
   done: number;
   left: number;
   children: ReactNode;
 }) {
   const t = useText(scan);
   return (
-    <section className="pt-4 pb-2" data-scan-part="to-check">
+    <section className="pt-4 pb-2" hidden={aside} data-scan-part="to-check">
       <div className="flex items-baseline justify-between gap-2 pb-1">
         <h3 className="font-semibold">{t("review.toCheckTitle")}</h3>
         <span className="text-muted text-sm" role="status" data-scan-at="">

@@ -249,11 +249,11 @@ export function CardItem<Key extends string>({
     setJudged((now) => now.filter((one) => one !== key));
   };
   /**
-   * One answered question at a time stands open again. The one that folds for it keeps nothing typed: what the
-   * card shows is what Save writes.
+   * One answered question at a time stands open again. An answered one that folds for it keeps nothing typed: what
+   * the card shows is what Save writes. One nobody answered yet has what was typed again, once it is back.
    */
   const reopen = (key: Key | null) => {
-    if (active !== null && active !== key) drop(active);
+    if (reopened !== null && reopened !== key) drop(reopened);
     setReopened(key);
   };
   /** A question's answer, tapped or typed: judged as any typed number is. False for one the row refuses. */
@@ -265,7 +265,7 @@ export function CardItem<Key extends string>({
     take(key, value);
     reopen(null);
     drop(key);
-    if (reopens !== undefined) onFold?.();
+    if (reopens !== undefined && !stuck()) onFold?.();
     return true;
   };
   /** At each key in a question's box: a whole number that is full is taken, and the next open box goes on. */
@@ -285,25 +285,38 @@ export function CardItem<Key extends string>({
     setDrafts((now) => ({ ...now, [key]: text }));
     setJudged((now) => (full && refusal(key, value) ? [...now, key] : now.filter((one) => one !== key)));
   };
+  const leave = (key: Key) => {
+    // A refused value keeps its box open, with its message: it was never the row's.
+    const no = refused[key] ?? held.current[key];
+    if (no) return setRefused((before) => ({ ...before, [key]: no }));
+    setTyping(({ [key]: _closed, ...rest }) => rest as Partial<Record<Key, string>>);
+  };
+  /** A line's box that holds a number the row refuses. */
+  const stuck = () => shown.find(({ key }) => refused[key] ?? held.current[key])?.key;
   const settle = () => {
     // Save may go to a question: they are back in place of the kinds.
     setChanging(false);
-    const value = active !== null && drafts[active]?.trim();
-    if (!value) return null;
-    if (refusal(active, value)) {
-      setJudged((now) => [...now, active]);
-      return active;
+    const values = { ...standing };
+    for (const key of reopened === null ? waiting : [reopened, ...waiting]) {
+      const value = drafts[key]?.trim();
+      if (!value) continue;
+      if (refusal(key, value, values)) {
+        setJudged((now) => [...now, key]);
+        return key;
+      }
+      take(key, value);
+      drop(key);
+      setReopened(null);
+      values[key] = value;
     }
-    take(active, value);
-    drop(active);
-    setReopened(null);
-    return null;
+    const key = stuck();
+    if (key) leave(key);
+    return key ?? null;
   };
   useImperativeHandle(ref, () => ({ settle }));
   /** Back to its line: not while a box holds a number the row refuses. */
   const fold = () => {
-    if (settle() || shown.some(({ key }) => refused[key] ?? held.current[key])) return;
-    onFold?.();
+    if (!settle()) onFold?.();
   };
   // The next question took the last one's place: the focus goes to it, never to an answer.
   const asked = useRef(active);
@@ -316,12 +329,6 @@ export function CardItem<Key extends string>({
     next.tabIndex = -1;
     next.focus({ preventScroll: true });
   }, [active, reopened, id]);
-  const leave = (key: Key) => {
-    // A refused value keeps its box open, with its message: it was never the row's.
-    const no = refused[key] ?? held.current[key];
-    if (no) return setRefused((before) => ({ ...before, [key]: no }));
-    setTyping(({ [key]: _closed, ...rest }) => rest as Partial<Record<Key, string>>);
-  };
   const item = useRef<HTMLLIElement>(null);
   /** The value's box, open, focused and selected within the tap itself: a phone raises its pad only then. */
   const edit = (key: Key, value: string) => {
@@ -453,6 +460,7 @@ export function CardItem<Key extends string>({
                         ? t("review.step", { at: toAsk.length - waiting.length + 1, of: toAsk.length })
                         : undefined
                     }
+                    held={drafts[key]}
                     disabled={disabled}
                     onAnswer={(one) => answer(key, one.value)}
                     onOpen={() => reopen(key)}

@@ -202,6 +202,7 @@ export function StripQuestion({
   matched,
   open,
   step,
+  held,
   disabled,
   onAnswer,
   onOpen,
@@ -225,6 +226,8 @@ export function StripQuestion({
   open: boolean;
   /** Which of its card's questions it is ("1 of 2"), beside it. */
   step?: string;
+  /** What its box held when another question took its place: it opens with it again. */
+  held?: string;
   disabled?: boolean;
   /** An answer tapped, or the words typed in "Other" (none: there is no such value). */
   onAnswer: (answer: StripAnswer) => void;
@@ -251,7 +254,7 @@ export function StripQuestion({
   const line = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLInputElement>(null);
   const resting = asked.typed ? (asked.read ?? "") : null;
-  const [other, setOther] = useState<string | null>(resting);
+  const [other, setOther] = useState<string | null>(held || resting);
   const typing = other !== null;
   /** The box opened by a tap takes the focus; one that stands open from the start waits for its own tap. */
   const tapped = useRef(false);

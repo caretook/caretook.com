@@ -1302,6 +1302,11 @@ export function ScanReview<Key extends string>({
         .filter((row) => !cards.gone(row))
         .map(({ id }) => ({ key: `photo-${id}`, kind: "card", id }))
     : rowThings;
+  /** The card that is up (`current`). */
+  const [cardUp, setCardUp] = useState<string>();
+  /** It stays while a line in it holds a number it refuses, its last question answered: folded, that would be lost. */
+  const cardHeld = ({ key }: Thing, row: ReviewRow<Key>) =>
+    key === cardUp && blocked.some((mark) => mark.startsWith(`${row.id}:`));
   const thingAsks = (thing: Thing) => {
     if (typing === thing.key) return true;
     if (thing.kind === "day") return dayAsks;
@@ -1309,7 +1314,7 @@ export function ScanReview<Key extends string>({
     if (thing.kind === "over") return overAsks(thing.group);
     if (thing.kind === "confirm" || thing.kind === "head") return headAsks(thing.group);
     const row = rows.find(({ id }) => id === thing.id);
-    return !!row && (thing.kind === "card" ? cardOpen(row) : rowNeeds(row));
+    return !!row && (thing.kind === "card" ? cardOpen(row) || cardHeld(thing, row) : rowNeeds(row));
   };
   const asking = things.filter(thingAsks).map(({ key }) => key);
   const [asked, setAsked] = useState(asking);
@@ -1348,8 +1353,7 @@ export function ScanReview<Key extends string>({
   }
   /** What stands under "Checked": a card taken out has no line there. */
   const checkedThings = answered.flatMap((key) => things.find((one) => one.key === key) ?? []);
-  /** A photo read while another's card is up asks after it, whatever its place: no card gives way under a tap. */
-  const [cardUp, setCardUp] = useState<string>();
+  // A photo read while another's card is up asks after it, whatever its place: no card gives way under a tap.
   const unmet = things.filter(({ key }) => asking.includes(key) && !answered.includes(key));
   /** The one thing to check that shows. */
   const current = unmet.find(({ key }) => key === cardUp) ?? unmet[0];
@@ -1540,7 +1544,12 @@ export function ScanReview<Key extends string>({
   const [valuesSaid, setValuesSaid] = useState<readonly Key[]>(() =>
     doubtedValues.filter((key) => !opened[0]?.unsure.includes(key)),
   );
-  const checkedValues = valuesSaid.filter((key) => valueThings.includes(key));
+  const isSaid = (key: Key) => valueThings.includes(key) && !rows[0]?.unsure.includes(key);
+  /** One settled in the row's own boxes, while it was asked nothing here (an update), stands first. */
+  const checkedValues = [
+    ...valueThings.filter((key) => isSaid(key) && !valuesSaid.includes(key)),
+    ...valuesSaid.filter(isSaid),
+  ];
   /** The boxes of the row open to fix: a value with a question is answered there. */
   const lined = askKeys.length ? fields.filter(({ key }) => !askKeys.includes(key)) : fields;
   /** Its values in doubt that nothing here asks about: they are the form's to check. */
@@ -1720,7 +1729,12 @@ export function ScanReview<Key extends string>({
     // A number typed in a card and not taken yet is its answer; one the card refuses is mended first.
     const no = takeBoxes();
     if (no) return askCard(no);
-    flushSync(close);
+    flushSync(() => {
+      close();
+      // An answer being changed gives the place back to what waits.
+      setReopened(null);
+      setCardBack(null);
+    });
     // A day typed on its card is said by going on.
     flushSync(takeDay);
     // The card is one, whatever stands in it.
@@ -1837,7 +1851,10 @@ export function ScanReview<Key extends string>({
   };
   /** A card's question whose box holds what the card refuses takes the focus, its picture in view over it. */
   const askCard = (to: { row: number; key: Key }) => {
-    const at = scroller.current?.querySelector<HTMLElement>(`[data-scan-ask="${to.row}-${to.key}"]`);
+    const own = scroller.current?.querySelector(`[data-scan-card-of="${to.row}"]`);
+    const at =
+      own?.querySelector<HTMLElement>(`[data-scan-ask="${to.row}-${to.key}"]`) ??
+      own?.querySelector<HTMLElement>(`[data-scan-row-field="${to.key}"]`);
     at?.closest("[data-scan-card]")?.scrollIntoView({ block: "start" });
     at?.scrollIntoView({ block: "nearest" });
     at?.querySelector<HTMLElement>("input, button")?.focus({ preventScroll: true });
@@ -2962,6 +2979,16 @@ export function ScanReview<Key extends string>({
       open?.id === thing.id ? "open" : ((row && rowAsks(row)[0]?.key) ?? (row?.ticked ? "apart" : "yes"));
     return `${thing.key}-${at}-${tries[thing.id] ?? 0}`;
   };
+  /** An answer of a label's or a device's is being changed: one thing is asked at a time, so the card waits. */
+  const changing =
+    reopened !== null || (cardBack !== null && rows.some((row) => row.id === cardBack && !cards?.gone(row)));
+  useEffect(() => {
+    // With the card gone from over it, it may have moved out of view.
+    if (changing)
+      scroller.current
+        ?.querySelector(`[data-scan-ask="${reopened}"], [data-scan-card-of="${cardBack}"]`)
+        ?.scrollIntoView({ block: "nearest" });
+  }, [changing, reopened, cardBack]);
   const cardAt = valueNow ? `value-${valueNow}` : current && cardKey(current);
   const [firstCard] = useState(cardAt);
   // What was tapped is gone and something else stands there: for a moment nothing in the review takes a tap.
@@ -3084,6 +3111,7 @@ export function ScanReview<Key extends string>({
         <CheckPart
           name={cardAt}
           first={cardAt === firstCard}
+          aside={changing}
           done={checkedThings.length}
           left={asking.filter((key) => !answered.includes(key)).length}
         >
@@ -3355,6 +3383,7 @@ export function ScanReview<Key extends string>({
                 <CheckPart
                   name={cardAt}
                   first={cardAt === firstCard}
+                  aside={changing}
                   done={checkedValues.length}
                   left={valueThings.length - checkedValues.length}
                 >

@@ -116,6 +116,8 @@ describe("a value in doubt, asked", () => {
     // The next takes its place, with the focus on its question.
     await expect.poll(() => ask("maker")?.querySelector("h3") === document.activeElement).toBe(true);
     await userEvent.click(line);
+    // One thing is asked at a time: what waits is out of sight meanwhile.
+    await expect.poll(() => ask("maker")?.checkVisibility()).toBe(false);
     // Opened again it is no more to check, and its value stands until another is tapped.
     await expect.poll(() => [!!ask("size"), toCheck()]).toEqual([true, "1"]);
     await press('[data-scan-ask="size"] [data-scan-answer="10"]');
@@ -179,14 +181,13 @@ describe("a value in doubt, asked", () => {
   test("answers are kept with the row: opened again, they stand as answered", async () => {
     const { keep } = await open();
     await press('[data-scan-answer="16"]');
-    await press('[data-scan-answer="one"]');
-    await expect.poll(toCheck).toBe("0");
+    await expect.poll(toCheck).toBe("1");
     await userEvent.keyboard("{Escape}");
     await expect.poll(() => keep.mock.calls.length).toBe(1);
     const kept = JSON.parse(JSON.stringify(keep.mock.calls[0]![0])) as ReviewRow<Key>[];
     document.body.innerHTML = "";
     await open({ kept });
-    expect(at('[data-scan-answered="maker"]')?.textContent).toContain("Example Lane");
-    expect([!!ask("size"), toCheck()]).toEqual([false, "0"]);
+    expect(at('[data-scan-answered="size"]')?.textContent).toContain("16");
+    expect([!!ask("size"), !!ask("maker"), toCheck()]).toEqual([false, true, "1"]);
   });
 });

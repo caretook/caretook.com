@@ -39,6 +39,7 @@ import {
   labelRow,
   nameAnswers,
   offersStrength,
+  ROLES,
   strengthAnswers,
   unlinked,
 } from "~/lib/medications/labelCheck";
@@ -90,6 +91,7 @@ export function MedicationLabelCheck({
   const said = useText(scan);
   const { id: groupId } = useGroup();
   const allergyTo = useAllergyWarning();
+  const notLinked = (roles: readonly ContactRole[]) => roles.map((role) => said(`check.unlinked.${role}`));
   const writes: LabelWrites = {
     allergyTo,
     add: async (checked, unanswered) => {
@@ -102,7 +104,7 @@ export function MedicationLabelCheck({
         quiet: !!shown,
         label: [
           said("list.addedOne", { name: medicationTitle({ name: input.name, strength: input.strength }) }),
-          ...unanswered.map((role) => said(`check.unlinked.${role}`)),
+          ...notLinked(unanswered),
         ].join(" · "),
         toastData: { "data-medications-scanned": "1" },
         undo: () =>
@@ -123,7 +125,7 @@ export function MedicationLabelCheck({
       shown?.(action);
       return { ok: true };
     },
-    update: async (refill, { name, strength }) => {
+    update: async (refill, { name, strength }, unanswered) => {
       const db = getSync();
       // Written only over what the check showed as the old values: one changed since is left alone.
       const live = await liveMedication(db, refill.id);
@@ -145,6 +147,7 @@ export function MedicationLabelCheck({
         key: `medication:${refill.id}`,
         before: refill.before,
         after: refill.patch,
+        note: notLinked(unanswered).join(" · "),
         write: (prior) => updateMedication(db, refill.id, prior, {}, !written.tookRefillBack),
         quiet: !!shown,
       });
@@ -155,6 +158,7 @@ export function MedicationLabelCheck({
   return <LabelCheck {...check} writes={writes} />;
 }
 
+type ContactRole = (typeof ROLES)[number];
 type LabelCheckProps = {
   scanned: ScannedMedication;
   /** The group's current medications, for "Already here", each with its fill, which a refill's label updates. */
@@ -170,12 +174,13 @@ type LabelCheckProps = {
 type LabelWrites = {
   allergyTo: (name: string | undefined, ingredientNames?: readonly string[]) => string | null;
   /** `unanswered`: the contacts asked about that nobody answered, which it is saved without. */
-  add: (
-    checked: ScannedMedication,
-    unanswered: readonly ("prescriber" | "pharmacy")[],
-  ) => Promise<ReviewSaved>;
+  add: (checked: ScannedMedication, unanswered: readonly ContactRole[]) => Promise<ReviewSaved>;
   /** `was`: the medication as the check showed it. */
-  update: (refill: RefillUpdate, was: { name: string; strength: string | null }) => Promise<ReviewSaved>;
+  update: (
+    refill: RefillUpdate,
+    was: { name: string; strength: string | null },
+    unanswered: readonly ContactRole[],
+  ) => Promise<ReviewSaved>;
 };
 
 /**
@@ -288,6 +293,9 @@ export function LabelCheck({
       ];
     });
   };
+  /** The contacts asked about that nobody answered. */
+  const unansweredOf = (row: Parameters<typeof questions>[0]) =>
+    ROLES.filter((role) => row.unsure.includes(role) && questions(row).some(({ key }) => key === role));
   const rules: ReviewRules<CheckField> = {
     name: "name",
     isHere: (values) => isMedicationHere(values, current, checked({ values, unsure: [] }).ingredients),
@@ -360,7 +368,7 @@ export function LabelCheck({
             ...(!refill.changes.length && { line: null }),
             label: said("check.update"),
             addNew: said("check.addNew"),
-            save: () => writes.update(refill, { name, strength }),
+            save: () => writes.update(refill, { name, strength }, unansweredOf(row)),
           };
         },
       }}
@@ -415,10 +423,7 @@ export function LabelCheck({
       save={async (rows) => {
         const [row] = rows;
         if (!row) return { failed: said("review.refused") };
-        return writes.add(
-          checked(row),
-          (["prescriber", "pharmacy"] as const).filter((role) => row.unsure.includes(role)),
-        );
+        return writes.add(checked(row), unansweredOf(row));
       }}
       onSaved={onSaved}
       onCancel={onCancel}
