@@ -10,7 +10,6 @@ import { page, userEvent } from "vitest/browser";
 import { formatTime } from "~/lib/core/format";
 import { textOf } from "~/lib/i18n/text";
 import { clearFlagOverrides, setFlagOverride } from "~/lib/app-shell/flags";
-import { encoded } from "../../../../../test/encoded";
 import { renderWithDevice } from "../../../../../test/device";
 import { allergy, fx, medicationPass } from "../../../../../test/fixtures";
 import { encoded } from "../../../../../test/encoded";
