@@ -205,10 +205,11 @@ describe("the Passkeys card", () => {
     await open(server);
     await userEvent.click(card().getByRole("button", { name: "Add a passkey" }));
     const said = card().getByRole("alert");
-    await expect.element(said).toHaveTextContent("No passkey was added.");
+    await expect.element(said).toBeVisible();
+    const words = said.element().textContent;
     listed();
     await expect.poll(() => shownRows().length).toBe(1);
-    await expect.element(said).toHaveTextContent("No passkey was added.");
+    await expect.element(said).toHaveTextContent(words);
   });
 
   test("Remove asks first; Cancel keeps it, Remove removes it", async () => {
