@@ -123,7 +123,7 @@ test("a free record goes on past the turn's end with no Done, and Cancel ends it
   await page.getByRole("switch", { name: /Free record/ }).click();
   await button("Start").click();
   await expect.poll(() => capture.running).toBe(true);
-  const weighed = { seen: 2.5, darkBelow: 4, on: true };
+  const weighed = { seen: -0.5, darkBelow: 3.5, on: true };
   capture.weighs(weighed);
   // Turned off and on by hand: each answer of the phone is kept, as what it does by itself is.
   const light = document.querySelector<HTMLElement>("[data-scan-light]")!;

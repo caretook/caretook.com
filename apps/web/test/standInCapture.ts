@@ -42,6 +42,16 @@ export const capture = {
   lights: true,
   /** Whether the phone finds it dark: a light nobody chose comes on only then. */
   dark: true,
+  /** The limit the last scan asked the light by. */
+  darkBelow: undefined as number | undefined,
+  /** How dark the last scan was found, as a try says it; nothing in any other build. */
+  look: {} as { seen?: number; on?: boolean },
+  /** What settling the light waits for (a first word, on a phone), or null. */
+  settleWait: null as Promise<void> | null,
+  /** What the light a rest put out waits for before it is back (`resume`), or null. */
+  resumeWait: null as Promise<void> | null,
+  /** The lit camera says nothing of its own of what stood in view before: only what a test shows from then on. */
+  silent: false,
   /** The still the running camera gives (a JPEG, base64), or null: it can take none. */
   photo: null as string | null,
   /** The still's size as the phone says it: a whole photo's unless a test says smaller. */
@@ -59,6 +69,7 @@ export const capture = {
   readWait: null as Promise<void> | null,
   reset: () => {
     listeners.clear();
+    lightReturns = false;
     Object.assign(capture, {
       can: true,
       refuses: null,
@@ -70,6 +81,11 @@ export const capture = {
       light: false,
       lights: true,
       dark: true,
+      settleWait: null,
+      resumeWait: null,
+      darkBelow: undefined,
+      look: {},
+      silent: false,
       photo: null,
       photoSize: { width: 4032, height: 3024 },
       photos: 0,
@@ -88,8 +104,13 @@ export const capture = {
     capture.still = { ...textOf(), pages: 1, pagesRead: 1 };
   },
   /** Puts a label, a barcode or both in front of the camera. */
-  show: (label?: Shown, ...barcodes: ScanBarcode[]) =>
-    capture.running && tell("text", textOf(label, ...barcodes)),
+  show: (label?: Shown, ...barcodes: ScanBarcode[]) => {
+    if (!capture.running) return;
+    const seen = textOf(label, ...barcodes);
+    if (!capture.held) inView = seen;
+    if (lightReturns) return;
+    tell("text", seen);
+  },
   /**
    * A label held and turned a little: one row by its edge goes and comes back, call after call, so each is another
    * look at it (a scan counts its looks, and one held still is one). `at` is the call's number.
@@ -98,9 +119,14 @@ export const capture = {
     capture.show(at % 2 ? { lines: label.lines.slice(0, -1) } : label, ...barcodes),
   /** The label check's build says how dark it was found. */
   weighs: (weighed: LightWeighed) => tell("weighed", weighed),
+  /** The phone puts the same light on again by itself: after a photo, or on a fresh camera. */
+  relight: () => {
+    tell("light", { on: (capture.light = false) });
+    tell("light", { on: (capture.light = true) });
+  },
   /** The camera ends by itself. */
   end: (why: CaptureFailure) => {
-    capture.running = capture.held = false;
+    capture.running = capture.held = capture.light = false;
     tell("ended", { why });
   },
   /**
@@ -109,7 +135,7 @@ export const capture = {
    */
   leave: ({ lost = false } = {}) => {
     const had = capture.running;
-    capture.running = capture.held = false;
+    capture.running = capture.held = capture.light = false;
     if (lost) return;
     if (had) tell("ended", { why: "left" });
     tell("pause", null);
@@ -144,19 +170,20 @@ export const onPhone = (platform: "ios" | "android" = "ios") => {
   });
 };
 
+/** What the running camera last saw. */
+let inView: ScanText | null = null;
+/** The light was on as the scan came to rest. */
+let wantedAtRest = false;
+/** That light is on its way back: what is in view isn't said until it is. */
+let lightReturns = false;
 const PLUGIN = {
   available: () => Promise.resolve({ camera: capture.can, model: false }),
-  start: ({ window, light, ifDark }: { window: ScanBox; light?: boolean; ifDark?: boolean }) => {
+  start: ({ window }: { window: ScanBox }) => {
     capture.starts++;
     capture.windows.push(window);
+    inView = null;
     if (capture.refuses) return Promise.resolve({ failed: capture.refuses });
     capture.running = true;
-    // As the phone: a moment after the camera runs, and said.
-    if (light)
-      setTimeout(() => {
-        if (!capture.running || !capture.lights) return;
-        tell("light", { on: (capture.light = !ifDark || capture.dark) });
-      }, 20);
     return Promise.resolve({ ok: true });
   },
   place: ({ window }: { window: ScanBox }) => Promise.resolve(void capture.windows.push(window)),
@@ -169,14 +196,38 @@ const PLUGIN = {
     if (!on && capture.light) tell("light", { on: false });
     return Promise.resolve({ on: (capture.light = on && capture.running && capture.lights) });
   },
+  // As the phone: one that is on stays; what comes on, or is found not to be needed, is told.
+  settle: async ({ light, darkBelow }: { light: boolean; darkBelow?: number }) => {
+    capture.darkBelow = darkBelow;
+    await capture.settleWait;
+    if (light && !capture.light && capture.running && capture.lights)
+      tell("light", { on: (capture.light = darkBelow === undefined || capture.dark) });
+    // What is in view is said again once it has answered.
+    if (light && !capture.silent)
+      setTimeout(() => capture.running && !capture.held && inView && tell("text", inView));
+    return { on: capture.light };
+  },
+  lastLook: () => Promise.resolve(capture.look),
   hold: () => {
+    wantedAtRest = capture.light;
+    // A scan that is over is put down: a test that leaves it in view shows it again.
+    inView = null;
+    if (capture.light) tell("light", { on: (capture.light = false) });
     return Promise.resolve(void (capture.held = true));
   },
-  resume: () => {
+  // As the phone: with its light to come back, what is in view is said once it has, and then it answers.
+  resume: async ({ light }: { light: boolean }) => {
     capture.held = false;
+    lightReturns = light && wantedAtRest && capture.running;
+    wantedAtRest = false;
+    if (lightReturns) {
+      await capture.resumeWait;
+      lightReturns = false;
+      if (capture.running) tell("light", { on: (capture.light = true) });
+      if (capture.running && inView) tell("text", inView);
+    }
     // As the phone: with no camera there is nothing to run on, and it says so.
     if (!capture.running) tell("ended", { why: "failed" });
-    return Promise.resolve();
   },
   photo: async (options?: { own?: boolean }) => {
     capture.photos++;

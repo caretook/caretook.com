@@ -105,6 +105,15 @@ const cacheUser = (user: SessionUser) => {
 
 const userListeners = new Set<() => void>();
 
+// Another tab can take the user out and put the same words back between two looks at storage: its events end
+// `unstored` too. One that brings the very words it was set over is only late.
+if (typeof window !== "undefined")
+  window.addEventListener?.("storage", ({ key, newValue }) => {
+    if (!unstored || (key !== null && key !== USER_KEY) || newValue === unstored.over) return;
+    unstored = null;
+    for (const listener of userListeners) listener();
+  });
+
 /** Call `listener` each time this page learns or changes the signed-in user; returns the unsubscribe. */
 export const onSessionUser = (listener: () => void) => {
   userListeners.add(listener);

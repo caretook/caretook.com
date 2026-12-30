@@ -8,6 +8,7 @@ const plugin = vi.hoisted(() => ({
   available: vi.fn(() => Promise.resolve({ camera: true, model: false })),
   start: vi.fn((): Promise<{ ok: true } | { failed: string }> => Promise.resolve({ ok: true })),
   stop: vi.fn(() => Promise.resolve()),
+  settle: vi.fn((): Promise<{ on: boolean }> => Promise.resolve({ on: false })),
   sortText: vi.fn(() => new Promise<never>(() => undefined)),
   photo: vi.fn((): Promise<Record<string, unknown>> => Promise.resolve({ failed: "none" })),
   readPdf: vi.fn((_asked: object): Promise<object> => Promise.resolve({ failed: "unreadable" })),
@@ -21,6 +22,7 @@ vi.mock("@capacitor/core", () => ({
       available: plugin.available,
       start: plugin.start,
       stop: plugin.stop,
+      settle: plugin.settle,
       sortText: plugin.sortText,
       photo: plugin.photo,
       readPdf: plugin.readPdf,
@@ -81,25 +83,25 @@ describe("text capture", () => {
         window: WINDOW,
         fast: false,
         languages,
-        light: false,
-        ifDark: false,
       });
       await capture.stopCapture();
     }
   });
 
-  // An older app reads `light` alone, and turns on a light nobody chose as it always did (B-4658).
-  it("tells the phone whether the light was chosen, or comes on only where it is dark", async () => {
+  it("settles a light chosen or not before a scan, and never keeps one waiting where the phone can't", async () => {
     for (const [light, told] of [
-      [undefined, { light: false, ifDark: false }],
-      [false, { light: false, ifDark: false }],
-      [true, { light: true, ifDark: false }],
-      ["ifDark", { light: true, ifDark: true }],
+      [false, { light: false }],
+      [true, { light: true }],
+      [{ below: 3 }, { light: true, darkBelow: 3 }],
     ] as const) {
-      await capture.startCapture({ window: WINDOW, light, onText: vi.fn(), onEnded: vi.fn() });
-      expect(plugin.start).toHaveBeenLastCalledWith(expect.objectContaining(told));
-      await capture.stopCapture();
+      plugin.settle.mockResolvedValueOnce({ on: light !== false });
+      expect(await capture.settleLight(light)).toBe(light !== false);
+      expect(plugin.settle).toHaveBeenLastCalledWith(told);
     }
+    const said = vi.spyOn(console, "warn").mockImplementation(() => {});
+    plugin.settle.mockRejectedValueOnce(new Error("not implemented"));
+    expect(await capture.settleLight({ below: 3 })).toBeNull();
+    said.mockRestore();
   });
 
   it("loads nothing on the web, and says it can't", async () => {

@@ -47,6 +47,7 @@ import {
   apartOpen,
   clear,
   asksLook,
+  askedOf,
   canTick,
   doneRow,
   doubtsOf,
@@ -751,8 +752,8 @@ export function ScanReview<Key extends string>({
       : one
         ? latest.current.map((row) => ({ ...row, order: inTurn(row) }))
         : latest.current.map((row) => {
-            const typed = row.unsure.flatMap((key) => {
-              const text = rowTyped[`${row.id}-${key}`];
+            const typed = askedOf(row, rules).flatMap((key) => {
+              const text = typedNow.current[`${row.id}-${key}`];
               return text ? [[key, text]] : [];
             });
             return {
@@ -1095,7 +1096,7 @@ export function ScanReview<Key extends string>({
     if (row.here || row.twice || row.doubt === "past" || row.doubt === "stopped") return [];
     // The page's day is asked once, over the rows that wait for it.
     const unsure = doubtsOf(row, rules).filter((key) => key !== by && key !== day?.settles);
-    const doubts = canTick(row, rules) ? unsure : [...new Set([rules.name, ...unsure])];
+    const doubts = askedOf(row, rules, unsure);
     const asks = rowQuestions.of({ ...row, unsure: doubts });
     const whole =
       (rowQuestions.whole?.(row, rows) ?? true) &&
@@ -1657,6 +1658,11 @@ export function ScanReview<Key extends string>({
       ),
     ),
   );
+  /** The same at once, for what hands the rows over in the act that just took a box's words. */
+  const typedNow = useRef(rowTyped);
+  useLayoutEffect(() => {
+    typedNow.current = rowTyped;
+  }, [rowTyped]);
   /** How often each row was answered: a question still open after its answer is asked afresh, its box closed. */
   const [tries, setTries] = useState<Readonly<Record<number, number>>>({});
   /**

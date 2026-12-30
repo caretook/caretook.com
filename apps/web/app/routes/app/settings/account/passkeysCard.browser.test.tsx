@@ -128,7 +128,7 @@ describe("the Passkeys card", () => {
       .toBeVisible();
   });
 
-  test("two that would read the same are told apart in the row, Remove's name and the dialog, in one minute too; one alone says its day (B-4753)", async () => {
+  test("two that would read the same are told apart in the row, Remove's name and the dialog, in one minute or second too; one alone says its day (B-4753)", async () => {
     fixClock(new Date("2026-05-02T19:00:00.000Z"));
     const at = (time: string) => `2026-05-02T${time}.000Z`;
     await open(
@@ -137,17 +137,18 @@ describe("the Passkeys card", () => {
         { id: "pk-2", name: null, aaguid: ZERO_AAGUID, createdAt: at("18:14:45") },
         { id: "pk-3", name: null, aaguid: ZERO_AAGUID, createdAt: at("18:31:00") },
         { id: "pk-4", name: null, aaguid: APPLE_AAGUID, createdAt: at("18:14:05") },
+        { id: "pk-5", name: null, aaguid: ZERO_AAGUID, createdAt: at("18:14:45") },
       ]),
     );
-    await expect.poll(() => shownRows().length).toBe(4);
+    await expect.poll(() => shownRows().length).toBe(5);
     const rows = [...shownRows()].map((row) => ({
       said: plain(row.querySelector("p + p")?.textContent) ?? "",
       remove: row.querySelector("button")!,
     }));
     const lines = rows.map(({ said }) => said);
     expect(lines[3]).toBe("Added today");
-    expect(new Set(lines).size).toBe(4);
-    for (const { said, remove } of rows.slice(0, 3)) {
+    expect(new Set(lines).size).toBe(5);
+    for (const { said, remove } of rows.filter((_, at) => at !== 3)) {
       const added = said.replace(/^Added/, "added");
       expect(plain(remove.getAttribute("aria-label"))).toBe(`Remove Passkey, ${added}`);
       await userEvent.click(remove);

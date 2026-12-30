@@ -891,6 +891,14 @@ describe("staff whom only a passkey signs in (ADMIN_PASSKEY_ONLY)", () => {
     const mail = sharedMemorySender()
       .sent.filter((m) => m.to === account.email && m.name === "verifyEmail")
       .at(-1);
+    const lastSignIn = async () =>
+      (
+        await getDb()
+          .select({ at: userSchema.lastSignInAt })
+          .from(userSchema)
+          .where(eq(userSchema.id, account.id))
+      )[0]?.at;
+    const before = await lastSignIn();
     switchOn();
     const device = new Device();
     const res = await device.get(`/verify-email?token=${linkOf(mail?.text ?? "")}${to}`);
@@ -898,6 +906,8 @@ describe("staff whom only a passkey signs in (ADMIN_PASSKEY_ONLY)", () => {
     else expect([res.status, await res.json()]).toEqual([200, { status: true, user: null }]);
     expect(await device.session()).toBeNull();
     expect(device.cookies.has(SESSION_COOKIE)).toBe(false);
+    // Nobody signed in, so it is no last sign-in.
+    expect(await lastSignIn()).toEqual(before);
     expect(res.headers.get("set-auth-token")).toBeNull();
     const [user] = await getDb().select().from(userSchema).where(eq(userSchema.id, account.id));
     expect(user?.emailVerified).toBe(true);

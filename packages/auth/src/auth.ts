@@ -38,7 +38,7 @@ import {
 } from "./connectors";
 import { firstDemoSignIn } from "./demoFirstSignIn";
 import { recordSignIn } from "./lastSignIn";
-import { passkeyOnlyGate, refuseWithoutPasskey } from "./passkeyOnly";
+import { passkeyOnlyGate, refuseWithoutPasskey, VERIFY_EMAIL_PATH } from "./passkeyOnly";
 import { isDisabledUser, noSession, wrongCode, wrongPassword } from "./disabled";
 import { blankOldAddress, refuseTakenAddress } from "./emailChange";
 import {
@@ -421,8 +421,10 @@ export const createAuth = ({
           // The account's lasting last sign-in (lastSignIn.ts); on the demo, the
           // first session makes the person's copies (demoFirstSignIn.ts).
           after: async (session, ctx) => {
-            // A password's counts once its gate lets it through (`passwordGate`).
-            if (ctx?.path !== PASSWORD_SIGN_IN_PATH) await recordSignIn(session.userId, session.createdAt);
+            // A password's counts once its gate lets it through (`passwordGate`), a confirmed address's
+            // likewise (`passkeyOnlyGate`).
+            if (ctx?.path !== PASSWORD_SIGN_IN_PATH && ctx?.path !== VERIFY_EMAIL_PATH)
+              await recordSignIn(session.userId, session.createdAt);
             await firstDemoSignIn(session.userId);
           },
         },

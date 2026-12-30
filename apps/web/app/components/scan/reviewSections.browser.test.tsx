@@ -4,11 +4,13 @@ import type { ComponentProps } from "react";
 import type { ReviewDay, ReviewSaved } from "./ScanReview";
 
 import { readLabReport } from "@caretook/data/domain";
+import { MemoryRouter } from "react-router";
 import { expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { cleanup, render } from "vitest-browser-react";
 import { blankPart, dayError, dayPart, typeDay } from "../../../test/dayField";
 import { found } from "../../../test/found";
+import { contactQuestions } from "~/lib/providers/contactQuestions";
 import { labsOnDays } from "~/lib/timeline/labScan";
 import { LabReportReview } from "../entry/LabReportReview";
 import { ScanReview } from "./ScanReview";
@@ -964,4 +966,95 @@ test("Save brings a half-cleared day in sight, though another day is open", asyn
   await expect.poll(() => dayError(`scan-day-${DAY}`)).not.toBeNull();
   await expect.poll(() => dayPart(`scan-day-${DAY}`, "year")?.checkVisibility()).toBe(true);
   expect(save).not.toHaveBeenCalled();
+});
+
+test("a box's words just taken as an answer aren't typed again at the next look", async () => {
+  let kept: readonly ReviewRow<LabKey>[] | undefined;
+  const lab = result("Calcium", DAY);
+  await render(
+    <LabReportReview
+      listed={{
+        found: [{ ...lab, reading: { ...lab.reading, unsure: ["result"] }, doubt: "unsure", byField: true }],
+        onDays: new Set(),
+      }}
+      into={{ isNew: true, results: [], day: ENTRY_DAY }}
+      today={ENTRY_DAY}
+      keep={(now) => (kept = now)}
+      onSkip={vi.fn()}
+      save={vi.fn()}
+      onSaved={vi.fn()}
+      onCancel={vi.fn()}
+    />,
+  );
+  await press("[data-scan-ask='0-result'] [data-scan-other]");
+  await userEvent.keyboard("2.350");
+  await press("[data-scan-skip]");
+  // Taken, and still asked: it may be two numbers.
+  await expect.poll(() => kept?.[0]?.values.result).toBe("2.350");
+  expect(kept?.[0]?.unsure).toContain("result");
+  expect(kept?.[0]?.typed).toBeUndefined();
+});
+
+test("what was typed for a name taken out is handed over with the row", async () => {
+  let kept: readonly ReviewRow<Key>[] | undefined;
+  const show = () =>
+    render(
+      <MemoryRouter>
+        <ScanReview<Key>
+          found={[row("Alpha"), row("Bravo", ["name"])]}
+          kept={kept}
+          keep={(now) => (kept = now)}
+          fields={[
+            { key: "name", label: "Name" },
+            { key: "size", label: "Size" },
+          ]}
+          rules={RULES}
+          rowQuestions={{
+            of: ({ values, unsure, source }) =>
+              contactQuestions(
+                { values: { name: values.name }, unsure: unsure.includes("name") ? ["name"] : [], source },
+                {
+                  ask: (key) => `What ${key}?`,
+                  job: { ask: (title) => `Is ${title} the name?`, yes: "Yes" },
+                  label: (key) => key,
+                  kinds: [],
+                  leaveOut: "Leave it out",
+                },
+              ).map((asked) => ({ ...asked, key: "name" as const })),
+          }}
+          words={{ title: "Page", add: (count) => `Add ${count}`, summary: ({ name }) => name ?? "" }}
+          readAs={{
+            as: "contacts",
+            ways: [
+              { id: "contacts", label: "Contacts" },
+              { id: "text", label: "Text" },
+            ],
+            onChange: vi.fn(),
+          }}
+          save={vi.fn()}
+          onSaved={vi.fn()}
+          onCancel={vi.fn()}
+        />
+      </MemoryRouter>,
+    );
+  await show();
+  const box = () =>
+    document.querySelector<HTMLInputElement>("[data-scan-ask='1-name'] [data-scan-other-box]");
+  await press("[data-scan-ask='1-name'] [data-scan-answer=Bravo]");
+  await press("[data-scan-line='1'] [data-scan-value=name]");
+  await userEvent.clear(
+    page.elementLocator(
+      await found(() => document.querySelector<HTMLElement>("[data-scan-open] input:focus")),
+    ),
+  );
+  await press("[data-scan-done]");
+  // With no name to offer, its box stands open.
+  await userEvent.fill(page.elementLocator(await found(box)), "Bravo Two");
+  await press("[data-scan-read-as] button");
+  await userEvent.click(page.getByRole("menuitemradio", { name: "Text" }));
+  await expect.poll(() => kept?.[1]?.typed).toEqual({ name: "Bravo Two" });
+  expect(kept?.[1]?.unsure).toEqual([]);
+  await cleanup();
+  await show();
+  expect((await found(box)).value).toBe("Bravo Two");
 });
