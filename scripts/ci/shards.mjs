@@ -5,8 +5,8 @@
 // table, component-durations.json: { "<project>": { "<file, from the project's root>": seconds } }.
 // A file with no entry (a new one) goes by count. The table holds the unit shards'
 // files too (B-863: with none they went by count, and the shard that drew the slow
-// tooling files ran up to 28 s longer). It is refreshed from CI runs' unit and component
-// jobs, `node scripts/ci/shards.mjs refresh <run-id>…`: it reads each
+// tooling files ran up to 28 s longer). It is refreshed from CI runs' unit, integration
+// and component jobs, `node scripts/ci/shards.mjs refresh <run-id>…`: it reads each
 // shard's test step from the job log (the default reporter's file lines name the
 // project, which the JSON report doesn't), divides its files' seconds by the shard's
 // pace against the table being replaced (refreshPace, printed per shard) and writes each
@@ -83,8 +83,8 @@ const PRUNE_TITLE = "Prune the component tests";
 const PRUNE_BLOCKER = "test-budget";
 /** The backlog's open statuses. */
 const OPEN = new Set(["inbox", "triaged", "in-progress"]);
-/** The jobs whose logs refresh the table: the unit and components tiers' shards. */
-export const SHARD_JOB = /^(?:unit|components)-\d+$/;
+/** The jobs whose logs refresh the table: the unit, integration and components tiers' shards. */
+export const SHARD_JOB = /^(?:unit|integration|components)-\d+$/;
 const COMPONENT_JOB = /^components-\d+$/;
 
 /** Each test project's root from the repo's, as vitest.config.ts sets it (shards.test.mjs keeps them the same). */

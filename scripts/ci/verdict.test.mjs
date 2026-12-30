@@ -28,6 +28,7 @@ const brakes = ["packages/api/src/sync*.test.ts"];
 const unitNeeds = (/** @type {object} */ unit) => ({
   plan: ok,
   static: ok,
+  lint: ok,
   build: ok,
   "unit-1": unit,
   "unit-2": ok,
@@ -50,13 +51,16 @@ const unitVerdict = (/** @type {object} */ unit, extra = {}) =>
   buildVerdict({ ...base, tier: "unit", needs: unitNeeds(unit), brakes, ...extra });
 
 describe("the verdict's kinds", () => {
-  it.each(["static", "build"])("a failed %s job past its setup is a brake", (job) => {
+  it.each(["static", "lint", "build"])("a failed %s job past its setup is a brake", (job) => {
     const needs = {
       plan: ok,
       static: ok,
+      lint: ok,
       "unit-2": ok,
       "unit-1": ok,
-      integration: ok,
+      "integration-1": ok,
+      "integration-2": ok,
+      "integration-3": ok,
       "components-1": ok,
       "components-2": ok,
       "components-3": ok,
@@ -77,7 +81,7 @@ describe("the verdict's kinds", () => {
   });
 
   it("a static job that died in its setup is infra", () => {
-    const needs = { plan: ok, build: ok, static: { result: "failure" } };
+    const needs = { plan: ok, build: ok, lint: ok, static: { result: "failure" } };
     expect(buildVerdict({ ...base, tier: "static", needs })).toMatchObject({
       kind: "infra",
       infra: { jobs: ["static"] },
@@ -120,6 +124,7 @@ describe("the verdict's kinds", () => {
       plan: ok,
       build: ok,
       static: ok,
+      lint: ok,
       "unit-2": ok,
       "unit-1": failing({ files: ["a.test.ts"], tests: [test("a.test.ts")] }),
       integration: { result: "failure" },
@@ -198,6 +203,7 @@ describe("the verdict's kinds", () => {
         plan: ok,
         build: ok,
         static: ok,
+        lint: ok,
         "unit-2": ok,
         "unit-1": ok,
         integration: { result: "skipped" },
@@ -212,7 +218,7 @@ describe("the verdict's kinds", () => {
     const v = buildVerdict({
       ...base,
       tier: "integration",
-      needs: { plan: ok, static: { result: "skipped" }, "unit-2": ok, "unit-1": ok, integration: ok },
+      needs: { plan: ok, static: { result: "skipped" }, "unit-2": ok, "unit-1": ok, "integration-1": ok },
       narrowed: { target, files },
     });
     expect(v).toMatchObject({ kind: "green", narrowed: true, narrowedFiles: files, target });
@@ -384,6 +390,7 @@ describe("the verdict", () => {
         plan: ok,
         build: ok,
         static: ok,
+        lint: ok,
         "unit-2": ok,
         "unit-1": ok,
         integration: { result: "skipped" },
@@ -405,6 +412,7 @@ describe("the verdict", () => {
         plan: ok,
         build: ok,
         static: ok,
+        lint: ok,
         "unit-2": ok,
         "unit-1": { result: "failure", outputs: { failures } },
       },
@@ -421,21 +429,24 @@ describe("the verdict", () => {
       buildVerdict({
         ...base,
         tier: "unit",
-        needs: { plan: ok, build: ok, static: ok, "unit-2": ok, "unit-1": { result: "skipped" } },
+        needs: { plan: ok, build: ok, static: ok, lint: ok, "unit-2": ok, "unit-1": { result: "skipped" } },
       }).kind,
     ).toBe("infra");
     expect(
       buildVerdict({ ...base, tier: "static", needs: { plan: { result: "failure" } } }).failed.jobs,
-    ).toEqual(["plan", "static", "build"]);
+    ).toEqual(["plan", "static", "lint", "build"]);
   });
 
   it("waits for every job the tier ran: a full run needs its components and build", () => {
     const needs = {
       plan: ok,
       static: ok,
+      lint: ok,
       "unit-2": ok,
       "unit-1": ok,
-      integration: ok,
+      "integration-1": ok,
+      "integration-2": ok,
+      "integration-3": ok,
       "components-1": ok,
       "components-2": ok,
       "components-3": ok,
@@ -770,10 +781,13 @@ describe("the component tier's ceiling", () => {
     const needs = /** @type {Record<string, any>} */ ({
       plan: ok,
       static: ok,
+      lint: ok,
       build: ok,
       "unit-1": ok,
       "unit-2": ok,
-      integration: ok,
+      "integration-1": ok,
+      "integration-2": ok,
+      "integration-3": ok,
       ...Object.fromEntries(SHARDS.map((j) => [j, passed(shard([]))])),
       "components-1": first,
       ...more,
@@ -1019,4 +1033,25 @@ describe("a shard's pace", () => {
       ),
     ).toBe(1.2);
   });
+});
+
+describe("a tier's split jobs", () => {
+  const needs = Object.fromEntries(["plan", ...jobsFor("components").jobs].map((j) => [j, ok]));
+
+  it.each(jobsFor("components").jobs)(
+    "a run whose %s failed, was skipped, cancelled or is missing isn't green",
+    (job) => {
+      expect(buildVerdict({ ...base, tier: "components", needs }).kind).toBe("green");
+      for (const result of ["failure", "skipped", "cancelled"])
+        expect(
+          buildVerdict({ ...base, tier: "components", needs: { ...needs, [job]: { result } } }),
+          result,
+        ).toMatchObject({
+          kind: "infra",
+          failed: { jobs: [job] },
+        });
+      const { [job]: _, ...without } = needs;
+      expect(buildVerdict({ ...base, tier: "components", needs: without }).kind).toBe("infra");
+    },
+  );
 });

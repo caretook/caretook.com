@@ -236,7 +236,7 @@ describe("shardSpecs (the sequencer's shard step)", () => {
 
   it("CI's two unit shards split the committed table by time, each with half the files", () => {
     expect(UNIT_JOBS).toEqual(["unit-1", "unit-2"]);
-    const items = tableItems((project) => !isComponents(project));
+    const items = tableItems((project) => project !== "integration" && !isComponents(project));
     const seconds = Object.fromEntries(items.map((i) => [i.key, i.seconds]));
     const shards = balanceShards(items, UNIT_JOBS.length, { evenCount: true });
     const totals = shards.map((keys) => total(keys, seconds));

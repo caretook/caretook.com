@@ -17,7 +17,7 @@
 // measured total at its shards' pace, and a hint to refresh the table when measured
 // runs 3% or more under booked.
 //
-// The kinds, worst first: `brake` (static, build, or a test on the brake list
+// The kinds, worst first: `brake` (static, lint, build, or a test on the brake list
 // still failing after its rerun), `infra` (a job that died before any test, or
 // never ran), `file` (any other real failure), `time` (the component tier over its
 // ceiling with seconds added; never a flake, never blamed on a commit), `flake` (passed on the rerun), `green`. Infra
@@ -453,7 +453,7 @@ const parseFailures = (/** @type {string | undefined} */ text) => {
 };
 
 /** Jobs that aren't test jobs: any failure past their setup is a brake. */
-const CHECK_JOBS = new Set(["static", "build"]);
+const CHECK_JOBS = new Set(["static", "lint", "build"]);
 
 /**
  * @typedef {{ result?: string, outputs?: Record<string, string> }} NeededJob
