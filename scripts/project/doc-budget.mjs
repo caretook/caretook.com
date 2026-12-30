@@ -85,7 +85,7 @@ const git = (repo, ...args) =>
 const exactPaths = () => BUDGETS.map((e) => e.pattern).filter((p) => !p.endsWith("/*.md"));
 const isDoc = (p) => p.startsWith("docs/") || exactPaths().includes(p);
 
-/** { path: bytes } for the docs in the working tree, or at `ref`. */
+/** { path: bytes } for the docs in the working tree (new ones too, none git ignores: they never land), or at `ref`. */
 export function docSizes(repo, ref = null) {
   const sizes = {};
   if (ref) {
@@ -95,24 +95,14 @@ export function docSizes(repo, ref = null) {
     }
     return sizes;
   }
-  const walk = (rel) => {
-    for (const name of readdirSync(join(repo, rel))) {
-      const p = rel ? `${rel}/${name}` : name;
-      if (statSync(join(repo, p)).isDirectory()) walk(p);
-      else if (budgetFor(p) !== null) sizes[p] = statSync(join(repo, p)).size;
-    }
-  };
-  for (const p of exactPaths().filter((p) => !p.startsWith("docs/"))) {
+  const listed = git(repo, "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", "docs/");
+  for (const p of [...exactPaths().filter((p) => !p.startsWith("docs/")), ...listed.split("\0")]) {
+    if (!p || budgetFor(p) === null) continue;
     try {
       sizes[p] = statSync(join(repo, p)).size;
     } catch {
-      /* absent */
+      /* absent, or deleted and not staged */
     }
-  }
-  try {
-    walk("docs");
-  } catch {
-    /* no docs/ */
   }
   return sizes;
 }
