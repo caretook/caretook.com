@@ -86,6 +86,8 @@ const onNew = async (url: string) => {
   });
   await go(url);
   await found(EDITOR);
+  // A new entry's editor takes the focus a moment after it shows: typed into before that, the title loses its text to it.
+  await waitUntil(() => document.activeElement === EDITOR(), "the editor's focus");
   return device;
 };
 

@@ -1,0 +1,39 @@
+import type { ComponentProps } from "react";
+
+import { useLayoutEffect, useState, useSyncExternalStore } from "react";
+import { createPortal } from "react-dom";
+import { BackLink, HIT_AREA } from "~/components/ui";
+
+/** From here up the link is in the page (Tailwind's `sm`); the header's section links need the room. */
+const WIDE = "(min-width: 40rem)";
+const subscribeWide = (onChange: () => void) => {
+  const query = window.matchMedia(WIDE);
+  query.addEventListener("change", onChange);
+  return () => query.removeEventListener("change", onChange);
+};
+const isWide = () => window.matchMedia(WIDE).matches;
+const wideOnServer = () => true;
+
+/** The header's place for it (`FrameHeader`). */
+const findSlot = () =>
+  typeof document === "undefined" ? null : document.querySelector<HTMLElement>("[data-back-slot]");
+
+/** In the header: the group name's size, a 44px target, and it gives way when the bar is tight. */
+const IN_BAR = `${HIT_AREA} min-w-0 shrink pr-2 text-base`;
+
+/**
+ * An /app page's way back ("← Contacts"), in place of the kit's `BackLink`
+ * (same props): below `sm` it is in the header, where it stays as the page
+ * scrolls; from `sm`, or with no header, above the heading where the page puts
+ * it. Always one link, and `className` is for the one in the page only. The
+ * page owns the address, the label and the press handler, wherever it shows.
+ */
+export function PageBack({ className, ...link }: ComponentProps<typeof BackLink>) {
+  const wide = useSyncExternalStore(subscribeWide, isWide, wideOnServer);
+  const [slot, setSlot] = useState(findSlot);
+  // On a first load the header comes in the same commit as the page: found here, before the first paint.
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- the header's element, there only once committed
+  useLayoutEffect(() => setSlot(findSlot()), []);
+  if (wide || !slot) return <BackLink {...link} className={className} data-page-back="" />;
+  return createPortal(<BackLink {...link} className={IN_BAR} data-page-back="" />, slot);
+}

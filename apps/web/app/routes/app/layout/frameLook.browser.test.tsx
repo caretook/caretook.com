@@ -350,8 +350,10 @@ describe("group menu booklet", () => {
       await expect.poll(device.location).toBe(appUrls.booklet(TEST_GROUP.id));
       await expect.element(page.getByRole("heading", { name: "Care booklet", level: 1 })).toBeVisible();
 
-      // Back returns to the page it was opened from, a step back in history.
-      await userEvent.click(page.getByRole("link", { name: "Back", exact: true }));
+      // Back names the page it was opened from, and is a step back in history.
+      const back = await found(() => document.querySelector<HTMLElement>("[data-page-back]"));
+      expect(back.textContent).toBe("Timeline");
+      await userEvent.click(back);
       await expect.poll(device.location).toBe(appUrls.timeline(TEST_GROUP.id));
     });
 

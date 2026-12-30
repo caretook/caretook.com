@@ -4,7 +4,8 @@ import type { DatedLabResult } from "~/lib/timeline/labHistory.sync";
 import { entryPage, entrySections } from "@caretook/data/i18n";
 import { labFlagWord, labTestKey, labValue } from "@caretook/data/schema";
 import { LabResultNote } from "~/components/entry";
-import { BackLink, EmptyState, List, ListRow, Page, PageHeader } from "~/components/ui";
+import { PageBack } from "~/components/shell";
+import { EmptyState, List, ListRow, Page, PageHeader } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { getGroup } from "~/lib/app-shell/group";
 import { pageTitle } from "~/lib/app-shell/pageTitle";
@@ -53,7 +54,7 @@ export default function LabHistory({ loaderData, params }: Route.ComponentProps)
   const graphs = labGraphs(history);
   return (
     <Page width="frame" data-lab-history="">
-      <BackLink to={appUrls.timeline(groupId)} label={page("back.timeline")} />
+      <PageBack to={appUrls.timeline(groupId)} label={page("back.timeline")} />
       <PageHeader title={name || t("labResults.title")} />
       {graphs.map((graph) => (
         <LabGraph key={graph.unit ?? ""} test={name} graph={graph} titled={graphs.length > 1} />

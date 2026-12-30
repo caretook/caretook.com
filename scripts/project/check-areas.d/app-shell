@@ -10,6 +10,8 @@ apps/web/app/routes/app/layout/UserMenu.tsx app-shell
 apps/web/app/routes/app/layout/          -
 apps/web/app/routes/app/home/            first-sync
 apps/web/app/components/shell/           first-sync
+# A page's Back, in the header on phones: component tests beside it; live-notes presses it.
+apps/web/app/components/shell/PageBack.tsx first-sync live-notes
 # The demo build's notice: component tests beside it.
 apps/web/app/components/shell/DemoNotice.tsx -
 # Sign out's "changes haven't reached the server" dialog is component tests (layout/signOut.browser.test.tsx).

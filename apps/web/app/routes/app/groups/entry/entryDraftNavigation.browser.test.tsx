@@ -694,9 +694,16 @@ describe("a change made while the draft's first save is held", () => {
       const { drizzle } = device.db;
       const transaction = vi.spyOn(drizzle, "transaction");
       transaction.mockReset();
+      const real = drizzle.transaction.bind(drizzle);
       transaction.mockImplementationOnce(async () => {
         await write.wait();
         throw new Error("the disk is full");
+      });
+      // The page tries again by itself a moment after the typing: held until the failure has been looked at.
+      const again = gate();
+      transaction.mockImplementationOnce(async (run, config) => {
+        await again.wait();
+        return real(run, config);
       });
       await userEvent.click(await found(EDITOR));
       await userEvent.keyboard("Bring");
@@ -706,6 +713,7 @@ describe("a change made while the draft's first save is held", () => {
       await device.settle();
       expect(await rows(device)).toEqual([]);
       expect(PLACE()?.value).toBe(HELD.place);
+      again.open();
       await title(HELD.title);
       await at(device, ON_ENTRY);
       // As in the next test, the page may save the entry on its own before the title is typed.
