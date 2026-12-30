@@ -187,6 +187,28 @@ export function addedLines(diff, exempt = () => false) {
 }
 
 /**
+ * The staged lines this commit adds. In a merge being finished, a line the merged-in parent has at that place is
+ * that parent's own, guarded where it was written; one in neither parent, or changed by the hand that solved a
+ * conflict, is this commit's. The two diffs name the same staged file, so a place in both is new to both. Only the
+ * line goes by: its words are still asked of HEAD alone, for every line that stays.
+ */
+function stagedLines(cwd) {
+  const exempt = passedRecording(cwd, "");
+  const against = (parent) =>
+    addedLines(git(cwd, ["diff", "--cached", "--no-ext-diff", "--no-color", "-U0", ...parent]), exempt);
+  const lines = against([]);
+  let merged;
+  try {
+    merged = git(cwd, ["rev-parse", "--verify", "-q", "MERGE_HEAD"]).trim();
+  } catch {
+    return lines;
+  }
+  const place = ({ file, line }) => `${file}\0${line}`;
+  const alsoNew = new Set(against([merged]).map(place));
+  return lines.filter((one) => alsoNew.has(place(one)));
+}
+
+/**
  * Whether the repo held a token at `base` already, as a word of its own: then it is ours, whatever a label says.
  * Inside a longer word it is another word ("rivers" is not in "drivers"), and a backlog id's digits are no number
  * the repo had: an id let by would else let the same label's number by after it.
@@ -274,11 +296,7 @@ export function check(cwd, argv, dir = recordingsPlace()) {
   const [mode, arg] = argv;
   let lines;
   let base = "HEAD";
-  if (mode === "--staged")
-    lines = addedLines(
-      git(cwd, ["diff", "--cached", "--no-ext-diff", "--no-color", "-U0"]),
-      passedRecording(cwd, ""),
-    );
+  if (mode === "--staged") lines = stagedLines(cwd);
   else if (mode === "--message")
     lines = readFileSync(arg, "utf8")
       .split("\n")

@@ -355,6 +355,55 @@ describe("the guard in a repo", () => {
     expect(places("--range", `${start}..HEAD`)).toEqual([[1, 1]]);
   });
 
+  describe("finishing a merge that had conflicts", () => {
+    const dir = folder();
+    const places = (cwd) => check(cwd, ["--staged"], dir).map(({ file, line }) => `${file}:${line}`);
+    /** `trunk` merged into the branch checked out, both having changed `list.md`'s one line: stopped on it. */
+    const conflicted = () => {
+      const cwd = repo();
+      const commit = (subject) => git(cwd, "commit", "-q", "--no-verify", "-m", subject);
+      stage(cwd, "list.md", "start\n");
+      commit("docs: a list");
+      git(cwd, "checkout", "-q", "-b", "trunk");
+      stage(cwd, "list.md", "the trunk's Zorvellin\n");
+      stage(cwd, "trunk.md", "Brindamox\n");
+      commit("docs: the trunk");
+      git(cwd, "checkout", "-q", "-b", "prd/made-up", "HEAD~1");
+      stage(cwd, "list.md", "the branch's own\n");
+      commit("docs: the branch");
+      expect(() => git(cwd, "merge", "-q", "--no-ff", "trunk")).toThrow();
+      return cwd;
+    };
+
+    it("passes the merged-in parent's own lines, in a file it brings and in a conflict solved with them", () => {
+      const cwd = conflicted();
+      stage(cwd, "list.md", "the branch's own\nthe trunk's Zorvellin\n");
+      expect(places(cwd)).toEqual([]);
+    });
+
+    it("refuses a line in neither parent, though it says only a word the merged-in parent says", () => {
+      const cwd = conflicted();
+      stage(cwd, "list.md", "the branch's own\nthe trunk's Zorvellin\n");
+      stage(cwd, "new.md", "Quillfeather\n");
+      stage(cwd, "trunk.md", "Brindamox\nand Zorvellin\n");
+      expect(places(cwd)).toEqual(["new.md:1", "trunk.md:2"]);
+    });
+
+    it("refuses the merged-in parent's line once it is changed, or copied to another file", () => {
+      const cwd = conflicted();
+      stage(cwd, "list.md", "the trunk's and the branch's Zorvellin\n");
+      stage(cwd, "other.md", "a note\nthe trunk's Zorvellin\n");
+      expect(places(cwd)).toEqual(["list.md:1", "other.md:2"]);
+    });
+
+    it("refuses the same lines when no merge is under way", () => {
+      const cwd = conflicted();
+      git(cwd, "merge", "--abort");
+      git(cwd, "merge", "-q", "--squash", "-X", "theirs", "trunk");
+      expect(places(cwd)).toEqual(["list.md:1", "trunk.md:1"]);
+    });
+  });
+
   it("guards a note or a cut-off file in the committed recordings' folder; only a recording that passed is let by", () => {
     const cwd = repo();
     const made = JSON.stringify(printedRecording());
