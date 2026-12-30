@@ -18,6 +18,7 @@ import { getSync } from "~/lib/sync";
 import * as medicationPage from "./route";
 import * as provider from "../provider/route";
 import {
+  ACETAMINOPHEN,
   daysAgo,
   dialogButton,
   DOSES_SQL,
@@ -258,6 +259,31 @@ describe("the ingredients", () => {
     await openWith(fx.medication({ name: "Losartan", strength: "25 mg" }));
     expect(plain(document.querySelector("main h1"))).toBe("Losartan 25 mg");
     expect(document.querySelector("main [data-ingredient-list]")).toBeNull();
+  });
+
+  const alsoIn = () =>
+    [...document.querySelectorAll<HTMLElement>("main [data-also-in-medication]")].map((li) => plain(li));
+  const COLD = fx.medication({
+    name: "Daytime Cold",
+    ingredients: { lines: [{ name: "guaifenesin" }, { name: "acetaminophen", strength: "325 mg" }] },
+  });
+  const STOPPED = fx.medication({ name: "Tylenol", status: "completed" });
+
+  test("the other current medicines that hold one of them, each a link: under the ingredients, and in a plain one's header; a stopped one names none and is never named", async () => {
+    const device = await open(medicationUrl(COLD.id), { fixtures: [world(), COLD, STOPPED] });
+    await waitUntil(onPage, "the page");
+    await expect.poll(alsoIn).toEqual(["Also in Acetaminophen 500 mg: Acetaminophen"]);
+    expect(document.querySelector("main header [data-also-in]")).toBeNull();
+    await userEvent.click(getByCss("main [data-also-in] a"));
+    await expect.poll(device.location).toBe(medicationUrl(ACETAMINOPHEN.id));
+    await expect.poll(alsoIn).toEqual(["Also in Daytime Cold: Acetaminophen"]);
+    expect(document.querySelector("main header [data-also-in]")).toBeTruthy();
+  });
+
+  test("a stopped medicine's page names no other", async () => {
+    await open(medicationUrl(STOPPED.id), { fixtures: [world(), COLD, STOPPED] });
+    await waitUntil(onPage, "the page");
+    expect(alsoIn()).toEqual([]);
   });
 });
 

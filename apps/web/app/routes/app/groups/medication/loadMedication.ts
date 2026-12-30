@@ -9,6 +9,7 @@ import { loadSchedulePasses } from "~/lib/medications/medicationPasses.sync";
 import {
   medicationEntriesQuery,
   medicationQuery,
+  medicationsQuery,
   recipientQuery,
   toMedication,
 } from "~/lib/medications/medications.sync";
@@ -33,16 +34,25 @@ export async function loadMedication(db: SyncDb, groupId: string, medicationId: 
   const { hasDocument, initial } = await readNoteStart(db, medicationId, groupId);
   const providerRows = (id: string | null) =>
     id ? readRows<ProviderRow>(db, providerQuery(id)) : Promise.resolve([]);
-  const [historyRows, memberRows, recipientRows, prescriberRows, pharmacyRows, passRows, conditionRows] =
-    await Promise.all([
-      readRows<EntryRow>(db, medicationEntriesQuery(medicationId)),
-      readRows<MemberRow>(db, membersQuery(groupId)),
-      readRows<RecipientRow>(db, recipientQuery(groupId)),
-      providerRows(medication.prescriberId),
-      providerRows(medication.pharmacyId),
-      loadSchedulePasses(db, groupId),
-      loadMedicationConditions(db, medicationId),
-    ]);
+  const [
+    historyRows,
+    memberRows,
+    recipientRows,
+    prescriberRows,
+    pharmacyRows,
+    passRows,
+    conditionRows,
+    currentRows,
+  ] = await Promise.all([
+    readRows<EntryRow>(db, medicationEntriesQuery(medicationId)),
+    readRows<MemberRow>(db, membersQuery(groupId)),
+    readRows<RecipientRow>(db, recipientQuery(groupId)),
+    providerRows(medication.prescriberId),
+    providerRows(medication.pharmacyId),
+    loadSchedulePasses(db, groupId),
+    loadMedicationConditions(db, medicationId),
+    readRows<MedicationRow>(db, medicationsQuery(groupId, { status: "current" })),
+  ]);
 
   return {
     medication,
@@ -59,5 +69,7 @@ export async function loadMedication(db: SyncDb, groupId: string, medicationId: 
     recipientTimeZone: recipientRows[0]?.time_zone ?? null,
     // The conditions it's for, in the details' For row.
     conditionRows,
+    // The current medications, for those that share an ingredient with it.
+    currentRows,
   };
 }

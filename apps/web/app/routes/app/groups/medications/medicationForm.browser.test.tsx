@@ -649,6 +649,27 @@ describe("ingredients", () => {
     await expect.poll(lines).toEqual(each);
   });
 
+  test("what another current medicine shares with it stands as text under the strength, then under the lines; never itself", async () => {
+    const note = () => plain(FORM()?.querySelector("[data-also-in]"));
+    await open(LIST);
+    await openAddSheet();
+    await userEvent.fill(await found(() => field("name")), "Tylenol");
+    await expect.poll(note).toBe("Also in Acetaminophen 500 mg: Acetaminophen");
+    expect(FORM()?.querySelector("[data-also-in] a")).toBeNull();
+    await userEvent.fill(await found(() => field("name")), "Nighttime Cold");
+    await expect.poll(() => FORM()?.querySelector("[data-also-in]")).toBeNull();
+    await userEvent.click(await addButton());
+    await userEvent.fill(await line("ingredientName", 0), "lisinopril");
+    await expect.poll(note).toBe("Also in Lisinopril 10 mg: Lisinopril");
+  });
+
+  test("editing, a medicine is no match for itself", async () => {
+    const device = await open(`${LIST}/${LISINOPRIL.id}/edit`);
+    await waitUntil(() => field("name")?.value === "Lisinopril", "the edit sheet");
+    await device.settle();
+    expect(FORM()?.querySelector("[data-also-in]")).toBeNull();
+  });
+
   test("an ingredient's name suggests single substances as you type; a pick fills that line alone, and any name may be typed", async () => {
     await open(LIST);
     await openAddSheet();
