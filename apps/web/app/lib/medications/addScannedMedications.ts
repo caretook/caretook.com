@@ -18,6 +18,7 @@ import { textOf } from "../i18n/text";
 import {
   liveMedication,
   liveMedicationIn,
+  medicationMissing,
   planMedications,
   planMedicationUpdate,
   removeMedications,
@@ -101,9 +102,10 @@ const takeBackUpdates = async (db: SyncDb, updates: readonly WrittenUpdate[]) =>
     const planned = await planMedicationUpdate(db, update.id, update.before);
     if (planned.ok) {
       if (planned.write) writes.push({ checked, update, write: planned.write });
-    } else if (await liveMedication(db, update.id)) refused ??= planned;
+    }
     // Deleted since the read above: changed since, as one found gone there.
-    else left = true;
+    else if (planned === medicationMissing) left = true;
+    else refused ??= planned;
   }
   if (writes.length)
     await db.drizzle.transaction(async (tx) => {
