@@ -1,6 +1,7 @@
+import { eq } from "drizzle-orm";
 import { SYSTEM_USER } from "../constants";
-import { withTransaction } from "../db";
-import { auditChanges } from "../db/schema";
+import { dbMayFail, withTransaction } from "../db";
+import { auditChanges, userSchema } from "../db/schema";
 import { isError, newError } from "../errors";
 import { userModel } from "../models";
 import { accountHasPasskey } from "./accountHasPasskey";
@@ -30,10 +31,15 @@ export const grant = ({ email, role }: { email: string; role: string }) =>
   withTransaction(async (tx) => {
     if (!isGrantable(role)) return newError({ code: "adminGrant:invalidRole" });
     const system = { authUser: SYSTEM_USER, tx };
-    const user = await userModel.getWhole({
-      ...system,
-      filter: { email: { type: "eq", value: userModel.normalizeEmail(email) } },
-    });
+    const address = userModel.normalizeEmail(email);
+    // The account before its passkey (`accountHasPasskey`).
+    const locked = await dbMayFail(
+      () =>
+        tx.select({ id: userSchema.id }).from(userSchema).where(eq(userSchema.email, address)).for("update"),
+      "accountAdmin:query",
+    );
+    if (isError(locked)) return locked;
+    const user = await userModel.getWhole({ ...system, filter: { email: { type: "eq", value: address } } });
     if (isError(user)) return user;
     if (!user) return newError({ code: "adminGrant:unknownAddress" });
     if (user.role === role) return { userId: user.id, email: user.email, role, changed: false };
