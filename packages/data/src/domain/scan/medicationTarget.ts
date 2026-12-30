@@ -464,15 +464,8 @@ function readsPanels(
       const read = target.read(text);
       const said = panelIn(text, read)?.reading;
       if (!said) return read;
-      const { directions, type, rxNumber, prescriberName, pharmacyName } = read.values;
-      const values = {
-        ...said.values,
-        ...(directions && { directions }),
-        ...(type && { type }),
-        // A pharmacy's own label stuck on the box, by its number: who prescribed and filled it is printed there.
-        ...(rxNumber && prescriberName && { prescriberName }),
-        ...(rxNumber && pharmacyName && { pharmacyName }),
-      };
+      const { directions, type } = read.values;
+      const values = { ...said.values, ...(directions && { directions }), ...(type && { type }) };
       // The panel says the name and strength: what the label's rules doubted of theirs is of no use.
       const others = (keys: readonly ScannedField[] = []) =>
         keys.filter((key) => !spec.vital.includes(key) && values[key] !== undefined);

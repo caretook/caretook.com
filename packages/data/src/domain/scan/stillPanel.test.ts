@@ -61,14 +61,15 @@ describe("one photo of a facts panel", () => {
     expect(photo(DRUG).draft.panel).toBe("drug");
   });
 
-  it("keeps who prescribed and filled it where a pharmacy's label is stuck on the box, and only there", () => {
-    const label = ["MAPLE EXAMPLE PHARMACY", "Rx# 1234567", "Dr. Ada Example, MD"];
-    const { draft } = photo([...DRUG, "Keep dry", ...label]);
-    expect(draft).toMatchObject({ rxNumber: "1234567", pharmacyName: "Maple Example Pharmacy" });
-    expect(draft.prescriberName).toContain("Ada Example");
-    expect(draft.ingredients?.lines).toHaveLength(2);
-    const bare = photo([...DRUG, "Keep dry", label[0]!, label[2]!]).draft;
-    expect([bare.pharmacyName, bare.prescriberName]).toEqual([null, null]);
+  it("names no prescriber or pharmacy, as the live scan does, for the box may name one of its own", () => {
+    const { draft } = photo([
+      ...DRUG,
+      "Keep dry",
+      "MAPLE EXAMPLE PHARMACY",
+      "Rx# 1234567",
+      "Dr. Ada Example, MD",
+    ]);
+    expect(draft).toMatchObject({ rxNumber: "1234567", pharmacyName: null, prescriberName: null });
   });
 
   it("gives a drug's, and asks about what one look alone says", () => {

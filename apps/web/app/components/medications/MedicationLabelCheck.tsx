@@ -233,7 +233,7 @@ export function LabelCheck({
           value,
           // Nothing on the box said this name: it is told apart from one that was read.
           ...(key === "name" && isNamedByIngredients(scanned, value)
-            ? { under: said("check.byIngredients", { count: namedLines(scanned.ingredients).length }) }
+            ? { under: said("check.byIngredients") }
             : from === "near"
               ? { under: said("review.nearName") }
               : from === "look" && { under: said("check.otherLook") }),
