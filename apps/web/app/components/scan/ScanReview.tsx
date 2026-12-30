@@ -298,6 +298,13 @@ export type ReviewWords<Key extends string> = {
    * tick holds only for what its `note` said as the person gave it (`settleUpdates`).
    */
   acts?: (row: ReviewRow<Key>, rows: readonly ReviewRow<Key>[]) => string | null;
+  /** On the card of a row that stops an entry (`acting`), all it says over its printed line; null: the row itself. */
+  stops?: (row: ReviewRow<Key>, rows: readonly ReviewRow<Key>[]) => { text: string; name: string } | null;
+  /** Of a row that does something to an entry, under "Checked": it in a line, and what will be done. */
+  acted?: (
+    row: ReviewRow<Key>,
+    rows: readonly ReviewRow<Key>[],
+  ) => { line: string | null; answer: string } | null;
   /** What the yes to a row does to an entry the group has, where it isn't added: its card asks that. */
   acting?: (row: ReviewRow<Key>, rows: readonly ReviewRow<Key>[]) => "stop" | "change" | null;
   /** Said on an unticked row whose tick does more than add it, in place of "Check this row" ("Tick to stop it"). */
@@ -1585,7 +1592,10 @@ export function ScanReview<Key extends string>({
    * group has is asked again with every answer, any other opens.
    */
   const changeShort = (row: ReviewRow<Key>) => {
-    if (row.ticked && rowUpdate({ ...row, as: undefined }, rows)?.changes.length) {
+    if (
+      row.ticked &&
+      (rowUpdate({ ...row, as: undefined }, rows)?.changes.length || words.acting?.(row, rows))
+    ) {
       flushSync(close);
       return setRows((now) => leaveRow(standUpdate(now, row.id), row.id, false));
     }
@@ -2136,7 +2146,8 @@ export function ScanReview<Key extends string>({
     ) : null;
     // Something asked on it shows it whole.
     const asksHere = !!doubt || (asksApart(row) && apartNow && !(sharesApart && !apartMarked(row)));
-    const short = inChecked && !compact && !one && !card && !asksHere;
+    const acted = inChecked && !asksHere ? words.acted?.(row, rows) : null;
+    const short = inChecked && !one && !card && !asksHere && (!compact || !!acted);
     const Item = compact ? CompactItem : short ? CheckedItem : ReviewItem;
     return (
       <Item
@@ -2156,7 +2167,8 @@ export function ScanReview<Key extends string>({
         one={one}
         onPick={(near) => setRows((now) => editRow(now, row.id, rules.name, near, rules, accept))}
         update={rowUpdate(row, rows)}
-        note={words.note?.(row, rows)}
+        acted={acted}
+        note={acted ? null : words.note?.(row, rows)}
         onAs={() => {
           flushSync(close);
           const now = latest.current.find((each) => each.id === row.id);
@@ -2171,7 +2183,7 @@ export function ScanReview<Key extends string>({
         }}
         tag={tag}
         toLook={looks(row) || looksApart(row)}
-        rowAsk={rowAsk}
+        rowAsk={acted ? null : rowAsk}
         change={short ? { says: words.summary(row.values), onPress: () => changeShort(row) } : changeOf(row)}
         saving={saving}
         tickSays={card ? null : words.tickSays?.(row, rows)}
@@ -2330,6 +2342,8 @@ export function ScanReview<Key extends string>({
     const apartNow = asksApart(row) && (!sharesApart || apartMarked(row)) && (row.ticked || only);
     const inline = (!!row.here && rowAsks(row).length > 0) || apartNow;
     const act = update?.changes.length ? "change" : (words.acting?.(row, rows) ?? "add");
+    const stops = !inline && act === "stop" ? words.stops?.(row, rows) : null;
+    const printed = rowQuestions?.shows?.(row, rows)?.printed;
     const yes = inline
       ? null
       : t(act === "stop" ? "review.stopYes" : act === "change" ? "review.updateYes" : "review.addYes");
@@ -2342,13 +2356,31 @@ export function ScanReview<Key extends string>({
             )}
           </h3>
         )}
-        <ul>
-          {item(row, tagOf(row), true, {
-            card: true,
-            apartNow: apartNow || sharesApart,
-            yes: compact ? undefined : yes,
-          })}
-        </ul>
+        {stops ? (
+          <div className="space-y-2" data-scan-row="unticked" data-scan-line={String(row.id)}>
+            <p className="text-sm" data-scan-note="">
+              <Named {...stops} />
+            </p>
+            {printed && (
+              <SharedPiece
+                name={`${row.id}-${SHOWN}`}
+                printed={printed}
+                piece={strips[`${row.id}-${SHOWN}`]}
+                onFix={() => openRow(row.id, focusOf(row))}
+                disabled={saving}
+              />
+            )}
+            <Message tone="error">{refused?.row === row.id ? refused.message : ""}</Message>
+          </div>
+        ) : (
+          <ul>
+            {item(row, tagOf(row), true, {
+              card: true,
+              apartNow: apartNow || sharesApart,
+              yes: compact ? undefined : yes,
+            })}
+          </ul>
+        )}
         {compact && (
           <CardAnswers
             yes={yes}
@@ -3337,6 +3369,8 @@ type ItemProps<Key extends string> = {
   onAs?: () => void;
   /** What saving it will do beyond its fields (`ReviewWords.note`). */
   note?: ReactNode;
+  /** What it will do to an entry, said short (`ReviewWords.acted`). */
+  acted?: { line: string | null; answer: string } | null;
   /**
    * What the row is asked where it stands (`asking`), or that it was said right: under the value the row's tick
    * doesn't stand for, or under the lines of an update.
@@ -3654,15 +3688,7 @@ function ReviewItem<Key extends string>({
         {(standing || same) && listed && (
           <div className="space-y-1 text-sm" data-scan-update={String(listed.changes.length)}>
             <p>
-              {listed.name && listed.note.includes(listed.name) ? (
-                <>
-                  {listed.note.slice(0, listed.note.indexOf(listed.name))}
-                  <span className="font-medium">{listed.name}</span>
-                  {listed.note.slice(listed.note.indexOf(listed.name) + listed.name.length)}
-                </>
-              ) : (
-                listed.note
-              )}
+              <Named text={listed.note} name={listed.name} />
             </p>
             {heldRow && <DoubtMark words={t("review.checkRow")} data-scan-badge="check" />}
             <ChangeLines changes={listed.changes} unsure={row.unsure} />
@@ -3899,6 +3925,19 @@ function CheckedItem<Key extends string>({
   );
 }
 
+/** What is said of an entry the group has, its name in a name's weight. */
+function Named({ text, name }: { text: string; name?: string }) {
+  const at = name ? text.indexOf(name) : -1;
+  if (!name || at < 0) return text;
+  return (
+    <>
+      {text.slice(0, at)}
+      <span className="font-medium">{name}</span>
+      {text.slice(at + name.length)}
+    </>
+  );
+}
+
 /** A card's answers about a whole row, in one group: the yes, what else it can be (`children`), "Leave out". */
 function CardAnswers({
   yes,
@@ -3997,6 +4036,7 @@ function CompactItem<Key extends string>({
   onOpen,
   onTick,
   note,
+  acted,
   rowAsk,
   asking,
   tickSays,
@@ -4015,7 +4055,7 @@ function CompactItem<Key extends string>({
   const doubted = (field: ReviewField<Key>) => !settled && row.unsure.includes(field.key);
   const beside = compact.beside(row.values);
   const mark = compact.mark?.(row.values) ?? "";
-  const under = compact.under(row.values);
+  const under = acted ? acted.line : compact.under(row.values);
   const short = line ? compact.short?.(row.values) : undefined;
   const warning = words.warn?.(row.values);
   const tagDoubt = tagUnsure && !settled;
@@ -4030,6 +4070,7 @@ function CompactItem<Key extends string>({
     settled,
     t,
   );
+  if (acted && row.ticked) badges.push({ id: "will", tone: "neutral", text: acted.answer });
   // "Change" stands at the right of what the row says last: its badges, else the rest in a line of its own.
   const changeByRest = !!change && !badges.length && !warning;
   const inLine = !!line && !!compact.short && !(changeByRest && short);
@@ -4136,7 +4177,7 @@ function CompactItem<Key extends string>({
           <div className={`-mt-3 ${changeByRest ? "flex flex-wrap items-center gap-x-2" : ""}`}>
             <button
               type="button"
-              className={`text-muted hover:text-base-content motion-colors flex items-center gap-1 text-start text-sm ${
+              className={`text-muted hover:text-base-content motion-colors text-start text-sm ${
                 changeByRest ? "min-h-9 grow" : "min-h-7 w-full"
               }`}
               aria-label={lesser === under ? undefined : (under ?? undefined)}
@@ -4144,16 +4185,16 @@ function CompactItem<Key extends string>({
               onClick={() => onOpen(restKey)}
             >
               {/* The "?" stands right before what is in doubt: the row's day when that is, else what follows it. */}
-              {tagDoubt && <Doubt />}
+              {tagDoubt && <DoubtMark compact quiet className="me-1 inline" />}
               {tag && (
-                <span className="shrink-0" data-scan-tag="">
+                <span data-scan-tag="">
                   {tag}
                   {tagDoubt && <span className="sr-only"> {t("review.inDoubt")}</span>}
-                  {lesser ? " ·" : ""}
                 </span>
               )}
-              {rest.some(doubted) && <Doubt />}
-              {lesser && <span className="min-w-0 whitespace-pre-line wrap-anywhere">{lesser}</span>}
+              {tag && lesser ? " · " : ""}
+              {rest.some(doubted) && <DoubtMark compact quiet className="me-1 inline" />}
+              {lesser && <span className="whitespace-pre-line wrap-anywhere">{lesser}</span>}
             </button>
             {changeByRest && (
               <span className="ms-auto">

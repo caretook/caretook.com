@@ -696,6 +696,10 @@ export default {
       saveAdd: "Guardar y agregar {{count}}",
       saveUpdate: "Guardar y actualizar {{count}}",
       saveAddUpdate: "Guardar, agregar {{added}}, actualizar {{updated}}",
+      saveDo: "Guardar, {{does}}",
+      countAdd: "agregar {{count}}",
+      countUpdate: "actualizar {{count}}",
+      countStop: "suspender {{count}}",
       about: "Sobre",
       visit: "Visita",
       visitAdd: "Agregar una visita",
@@ -716,6 +720,9 @@ export default {
       hereStays:
         "Se vincula a este papel si lo marcas. El tuyo queda como está: cámbialo desde Medicamentos.",
       stopLine: "Suspenderlo, a partir del {{day}}",
+      stopSays:
+        "{{name}} ya está en tus medicamentos. Este papel dice que se suspenda, a partir del {{day}}.",
+      willStop: "Se suspenderá, a partir del {{day}}",
       stopOther: "El papel dice {{paper}}, el tuyo es {{was}}",
       beside: "También tienes {{name}}. Suspéndelo si este lo reemplaza.",
       stoppedNew: "Se guarda como suspendido.",

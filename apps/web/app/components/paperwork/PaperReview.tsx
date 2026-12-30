@@ -406,6 +406,8 @@ export function PaperReview({
         ({ act, values }) =>
           act?.act === "stop" || (act?.act === "change" && changeOf(act, values).changes.length > 0),
       ).length,
+      /** Of those updated, the ones stopped. */
+      stopped: acts.filter(({ act }) => act?.act === "stop").length,
     };
   };
   /** What a paper says otherwise of a medicine the group has. */
@@ -420,14 +422,17 @@ export function PaperReview({
       return differs ? [t("paper.stopOther", { paper: paper!, was: yours! })] : [];
     });
   };
+  /** The paper may mean another one than the group has to stop: its dose is said beside theirs. */
+  const otherStrength = (act: Extract<PaperAct, { act: "stop" }>, { strength }: CheckValues) =>
+    isOtherStrength(strength, { ...act.was, name: nameOf(act.id) })
+      ? t("paper.stopOther", { paper: strength!, was: act.was.strength! })
+      : null;
   /** What ticking a home row does, where it is more than adding it. */
   const homeNote = (act: PaperAct, { values, unsure, here }: ReviewRow<CheckField>): ReactNode => {
     if (act.act === "stop") {
       const stop = t("paper.stopLine", { day: dayWord(head.day) });
-      const [paper, was] = [values.strength, act.was.strength];
-      // The paper may mean another one than the group has: its dose is said beside theirs.
-      const other = isOtherStrength(paper, { ...act.was, name: nameOf(act.id) });
-      return ofOurs(other ? `${stop}. ${t("paper.stopOther", { paper: paper!, was: was! })}` : stop);
+      const other = otherStrength(act, values);
+      return ofOurs(other ? `${stop}. ${other}` : stop);
     }
     if (act.act === "add") {
       // Every so many hours starts at once: a row that opens ticked says the dose it makes due.
@@ -972,7 +977,18 @@ export function PaperReview({
         hereMore: (count) => t("list.hereMore", { count }),
         lead: t(found.length ? "paper.lead" : "paper.leadNone"),
         add: (_count, _updates, chosen = [], rows = []) => {
-          const { added, updated } = tally(chosen, rows);
+          const { added, updated, stopped } = tally(chosen, rows);
+          if (stopped) {
+            const changed = updated - stopped;
+            const does = [
+              added && t("paper.countAdd", { count: added }),
+              changed && t("paper.countUpdate", { count: changed }),
+              t("paper.countStop", { count: stopped }),
+            ]
+              .filter(Boolean)
+              .join(", ");
+            return head.keep ? t("paper.saveDo", { does }) : does.charAt(0).toUpperCase() + does.slice(1);
+          }
           if (!head.keep) {
             if (added && updated) return t("list.addUpdate", { added, updated });
             if (updated) return t("list.updateOnly", { count: updated });
@@ -1030,6 +1046,25 @@ export function PaperReview({
               }
             : null,
         note,
+        stops: (row, rows) => {
+          const act = isMedicine(row.values) && !isGiven(row.values) ? actOf(row, rows) : null;
+          if (act?.act !== "stop") return null;
+          const name = titleOf(act.id);
+          const says = t("paper.stopSays", { name, day: dayWord(head.day) });
+          const other = otherStrength(act, row.values);
+          return { name, text: other ? `${says} ${other}.` : says };
+        },
+        acted: (row, rows) => {
+          const act = isMedicine(row.values) && !isGiven(row.values) ? actOf(row, rows) : null;
+          const line = row.values.directions ?? null;
+          if (act?.act === "stop") return { line, answer: t("paper.willStop", { day: dayWord(head.day) }) };
+          if (act?.act !== "change") return null;
+          const { changes } = saidOf(changeOf(act, row.values));
+          return {
+            line: changes.flatMap(({ brief, text }) => (brief ?? text) || []).join(" · ") || line,
+            answer: t("review.willUpdate"),
+          };
+        },
         acting: (row, rows) => {
           const act = actOf(row, rows)?.act;
           return act === "stop" || act === "change" ? act : null;

@@ -225,7 +225,7 @@ describe("a paper's check", () => {
     ]);
     expect(document.querySelector<HTMLDetailsElement>('[data-scan-part="others"]')?.open).toBe(false);
     // A stop is never among those lines.
-    expect((await row("Lisinopril")).closest('[data-scan-part="others"]')).toBeNull();
+    expect(document.querySelector('[data-scan-part="others"]')?.textContent).not.toContain("Lisinopril");
     // The hospital's tag stands by its heading once.
     expect(document.querySelectorAll("[data-paper-tag]")).toHaveLength(1);
     for (const box of document.querySelectorAll<HTMLInputElement>("[data-scan-row=ticked] [type=checkbox]"))
@@ -763,9 +763,18 @@ describe("a paper's check", () => {
     ]);
     const note = async (name: string) => (await card(name)).querySelector("[data-scan-note]")?.textContent;
     expect(await note("Lisinopril")).toContain("The paper says 20 mg, yours is 10 mg");
-    expect(await ticked("Lisinopril")).toBe(false);
+    expect((await card("Lisinopril")).querySelector("[data-scan-act=stop] [data-scan-yes]")).not.toBeNull();
     expect(await note("Hydrocodone-acetaminophen")).toContain("325-5 mg");
     expect(await note("Hydrocodone-acetaminophen")).toContain(" 5-325 mg");
+    // Said yes to, "Change" asks it again as it was, and nothing is stopped meanwhile.
+    await yes("Hydrocodone-acetaminophen");
+    await expect.poll(async () => (await saveButton()).textContent).toContain("stop 1");
+    const checked = () => document.querySelector("[data-scan-part=checked]");
+    await userEvent.click(
+      page.elementLocator(await found(() => checked()?.querySelector<HTMLElement>("[data-scan-reopen]"))),
+    );
+    await found(() => checked()?.querySelector("[data-scan-act=stop] [data-scan-yes]"));
+    expect((await saveButton()).textContent).not.toContain("stop 1");
   });
 
   test("a page added in the check is read with the rest; taken out, it is undone with Undo, and what was ticked and unticked stays", async () => {
