@@ -1,9 +1,10 @@
 import type { HookContext } from "./twoFactorGate";
 
+import { passwordAloneSignsIn } from "@caretook/data/domain";
 import { getSupportEmail, inBackground, notify } from "@caretook/notifications";
 import { isAPIError } from "better-auth/api";
-import { isDisabledUser } from "./disabled";
 import { keyFor, logFailure } from "./emails";
+import { signInFacts } from "./signInFacts";
 
 /** The passkey plugin's sign-in: the only path that sets a session's passkey flag. */
 export const PASSKEY_SIGN_IN_PATH = "/passkey/verify-authentication";
@@ -75,11 +76,19 @@ export const passkeyNotice = (ctx: HookContext) => {
   const { id, email, name }: { id: string; email: string; name: string | null } = session.user;
   const idempotencyKey = keyFor("passkeyChanged", `${change}:${passkeyId}`);
   inBackground(async () => {
-    if (await isDisabledUser(id)) return;
+    const facts = await signInFacts({ id });
+    if (!facts || facts.disabled) return;
+    // The password signs in again by itself: no passkey left, no two-factor, and there is one.
+    const passwordBack = change === "removed" && facts.hasPassword && passwordAloneSignsIn(facts);
     logFailure("passkeyChanged")(
       await notify("passkeyChanged", {
         to: email,
-        data: { name: name?.trim().slice(0, NAME_MAX), change, supportEmail: getSupportEmail() },
+        data: {
+          name: name?.trim().slice(0, NAME_MAX),
+          change,
+          supportEmail: getSupportEmail(),
+          ...(passwordBack ? { passwordBack } : {}),
+        },
         idempotencyKey,
       }),
     );

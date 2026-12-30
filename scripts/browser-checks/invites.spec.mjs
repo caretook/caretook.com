@@ -496,7 +496,7 @@ test("3. reset a password by email", async ({ device }) => {
     await continueToPassword(p, resetUser);
     await p.locator('input[name="password"]').fill(PASSWORD);
     await submit(p, "Sign in").click();
-    await expect(alert(p)).toHaveText("That email and password don't match an account.", {
+    await expect(alert(p)).toContainText("That email and password don't match an account.", {
       timeout: 15_000,
     });
   });

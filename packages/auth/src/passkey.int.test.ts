@@ -388,7 +388,9 @@ describe("the password of an account with a passkey", () => {
   /** Everything a password sign-in answers. */
   const answer = async (email: string, password: string) => {
     const res = await new Device().post("/sign-in/email", { email, password });
-    return { status: res.status, headers: [...res.headers], body: (await res.json()) as unknown };
+    const headers: [string, string][] = [];
+    res.headers.forEach((value, name) => headers.push([name, value]));
+    return { status: res.status, headers, body: (await res.json()) as unknown };
   };
 
   const stateOf = async (userId: string, email: string) => {
@@ -443,9 +445,9 @@ describe("the password of an account with a passkey", () => {
     const mailed = async () => {
       await new Device().post("/sign-in/magic-link", { email: owner.email });
       await settle();
-      const mail = sharedMemorySender().sent.findLast(
-        (m) => m.to === owner.email && m.name === "signInEmail",
-      );
+      const mail = sharedMemorySender()
+        .sent.filter((m) => m.to === owner.email && m.name === "signInEmail")
+        .at(-1);
       if (!mail) throw new Error("no sign-in email");
       return mail.text;
     };
@@ -527,6 +529,33 @@ describe("the email when a passkey is added or removed", () => {
     const [row] = await passkeysOf(id);
     expect((await device.post("/passkey/delete-passkey", { id: row?.id })).status).toBe(200);
     expect(await notices(email)).toEqual(["added", "removed"]);
+  });
+
+  it("says the password signs in again only when it does", async () => {
+    /** What the last removal's email says of the password, having removed one of `passkeys`. */
+    const saysBack = async (
+      passkeys: number,
+      { twoFactorEnabled = false, password = true }: { twoFactorEnabled?: boolean; password?: boolean } = {},
+    ) => {
+      const { id, email, device } = await signedIn();
+      for (let i = 0; i < passkeys; i++) {
+        expect((await register(device, new Authenticator())).status).toBe(200);
+      }
+      await getDb().update(userSchema).set({ twoFactorEnabled }).where(eq(userSchema.id, id));
+      if (!password) await getDb().delete(accountSchema).where(eq(accountSchema.userId, id));
+      const [row] = await passkeysOf(id);
+      expect((await device.post("/passkey/delete-passkey", { id: row?.id })).status).toBe(200);
+      await settle();
+      const mail = sharedMemorySender()
+        .sent.filter((m) => m.to === email && m.name === "passkeyChanged")
+        .at(-1);
+      expect(mail?.subject).toContain("removed");
+      return mail?.text.includes("Your password signs you in again.");
+    };
+    expect(await saysBack(1)).toBe(true);
+    expect(await saysBack(2)).toBe(false);
+    expect(await saysBack(1, { twoFactorEnabled: true })).toBe(false);
+    expect(await saysBack(1, { password: false })).toBe(false);
   });
 
   it("isn't sent for a refused add or removal", async () => {

@@ -156,16 +156,26 @@ export async function addVirtualAuthenticator(page) {
   return { cdp, authenticatorId };
 }
 
+/** Accounts a test gave a passkey: `test`'s own teardown takes them off again. */
+const givenPasskeys = new Set();
+
+/** Takes every passkey off `email`'s account. */
+const removePasskeys = (email) =>
+  psql(
+    `DELETE FROM passkey WHERE user_id = (SELECT id FROM "user" WHERE lower(email) = lower('${email.replaceAll("'", "''")}'))`,
+  );
+
 /**
  * A passkey sign-in, as staff need for /admin: signs in by password, adds a
  * passkey in Account settings on a virtual authenticator (the account's old
  * ones removed first, so each run starts with none), signs out, then signs in
- * with it from the email box. Lands on /app, like `signIn` with `home`.
+ * with it from the email box. Lands on /app, like `signIn` with `home`. The
+ * passkey goes when the test ends: while a seeded account has one, its password
+ * alone doesn't sign in, for the next check or a person on this stack.
  */
 export async function signInWithPasskey(page, email, password = PASSWORD) {
-  psql(
-    `DELETE FROM passkey WHERE user_id = (SELECT id FROM "user" WHERE lower(email) = lower('${email.replaceAll("'", "''")}'))`,
-  );
+  removePasskeys(email);
+  givenPasskeys.add(email);
   await signIn(page, email, password, { home: true });
   const authenticator = await addVirtualAuthenticator(page);
   await page.goto("/app/settings/sign-in");
@@ -541,6 +551,8 @@ export const test = base.extend({
       await d.context.close().catch(() => {});
       d.proxy?.close();
     }
+    for (const email of givenPasskeys) removePasskeys(email);
+    givenPasskeys.clear();
     expect(csp, "Content-Security-Policy violations").toEqual([]);
   },
 

@@ -154,6 +154,14 @@ export const auth = defineNamespace("auth", {
     settingUp: "Setting up…",
     notNow: "Not now",
     cancelled: "No passkey was set up. Try again, or choose Not now.",
+    // Before setting one up, with two-factor off (Account settings says the same: passkeys.stopsPassword).
+    stopsPassword:
+      "Once you have a passkey, your password alone stops signing you in. Your passkey or an emailed link or code will.",
+    // An account that has a passkey is asked to use it instead.
+    askTitle: "Use your passkey · Caretook",
+    askHeading: "Use your passkey",
+    ask: "This account has a passkey. Sign in with it now, with Face ID, Touch ID or your screen lock.",
+    askCancelled: "No passkey was used. Try again, or choose Not now.",
   },
   // The passkey handback page (web only): the app's passkey sign-in, in the phone's browser.
   nativePasskey: {
@@ -189,7 +197,8 @@ export const auth = defineNamespace("auth", {
   },
   // Every message about an address is the same whether or not it has an account.
   messages: {
-    wrongPassword: "That email and password don't match an account.",
+    wrongPassword:
+      "That email and password don't match an account. If you set up a passkey, your password alone won't sign you in: use a button below.",
     signInSent:
       "Check your email. If {{email}} has a Caretook account, we've sent it a sign-in link and a 6-digit code. Tap the link, or type the code here. Both work for 5 minutes. If it doesn't come, check your spam folder.",
     wrongCode: "That code didn't work. Check it, or send a new one.",
@@ -201,8 +210,7 @@ export const auth = defineNamespace("auth", {
     resetSent:
       "Check your email. If {{email}} has a Caretook account, we've sent it a link to choose a new password. It works once, for an hour. If it doesn't come, check your spam folder.",
     resetExpired: "This link has expired or was already used. Ask for a new one.",
-    passwordChanged:
-      "Your password is changed, and you're signed out everywhere else. Sign in with the new one.",
+    passwordChanged: "Your password is changed, and you're signed out everywhere else.",
     passwordsDiffer: "The two passwords don't match.",
     passwordTooShort: "Use at least 12 characters.",
     passwordBreached: "This password has appeared in a data breach. Choose a different one.",

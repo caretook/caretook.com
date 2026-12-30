@@ -62,7 +62,8 @@ const post = (auth: Auth, path: string, body: unknown, headers = new Headers()) 
 
 const mint = (auth: Auth, headers: Headers, challenge: string) => post(auth, "mint", { challenge }, headers);
 
-const redeem = (auth: Auth, code: string, verifier: string) => post(auth, "redeem", { code, verifier });
+const redeem = (auth: Auth, code: string, verifier: string, userId?: string) =>
+  post(auth, "redeem", { code, verifier, ...(userId ? { userId } : {}) });
 
 const codeOf = async (response: Response) => ((await response.json()) as { code: string }).code;
 
@@ -99,6 +100,23 @@ describe("the passkey handback", () => {
     const code = await codeOf(await mint(auth, headers, challenge));
     expect((await redeem(auth, code, verifier)).status).toBe(200);
     expect((await redeem(auth, code, verifier)).status).toBe(400);
+  });
+
+  it("asked for one account's passkey, hands over that account's session and refuses another's", async () => {
+    const auth = getAuth();
+    const [asked, other] = [await signedIn(auth), await signedIn(auth)];
+    const from = async (browser: typeof asked) => {
+      const { verifier, challenge } = pkce();
+      return redeem(auth, await codeOf(await mint(auth, browser.headers, challenge)), verifier, asked.userId);
+    };
+    const refused = await from(other);
+    expect(refused.status).toBe(400);
+    // Nothing for the app to keep in place of the session it has.
+    expect(refused.headers.get("set-auth-token")).toBeNull();
+    expect(refused.headers.getSetCookie()).toEqual([]);
+    const taken = await from(asked);
+    expect(taken.status).toBe(200);
+    expect(taken.headers.get("set-auth-token")).toBeTruthy();
   });
 
   it("mints nothing without a session or for a challenge not its shape", async () => {

@@ -1,0 +1,75 @@
+// Signing in with a passkey the person picks: the one way to do it, for the
+// sign-in page's buttons, its passkey step (/admin's) and the ask after
+// another sign-in (/passkey-offer). In the app, whose origin can't use
+// passkeys, a browser window does it on the web origin and hands the session
+// back (lib/native/passkeySignIn, loaded only there).
+
+import type { PlainAuthMessage } from "./authMessages";
+
+import { authClient } from "./auth-client";
+import { passkeyFailureKey, passkeyUserId, unreached } from "./authMessages";
+import { passkeysSupported } from "./passkeyDevice";
+import { sessionChanged } from "./sessionEpoch";
+
+/** The app's half, on a phone; null in a browser (a native build opened in one, too). */
+const inTheApp = async () => {
+  // The build's own fact first, so a web build leaves the app's half out.
+  if (import.meta.env.BUILD_TARGET !== "native") return null;
+  const native = await import("../native/passkeySignIn");
+  return native.onPhone() ? native : null;
+};
+
+/**
+ * Whether sign-in shows its passkey button: always on the web, where a press
+ * says when the browser can't; in the app where its window can hand the sign-in back.
+ */
+export const passkeyOffered = async () => (await inTheApp())?.passkeySignInAvailable() ?? true;
+
+/** Whether a passkey can really be used on this device: what the ask needs, which shows nothing else to do. */
+export const passkeyUsable = async () => (await inTheApp())?.passkeySignInAvailable() ?? passkeysSupported();
+
+export type PasskeySignIn =
+  | { ok: true; redirectTo: string }
+  | {
+      ok: false;
+      error?: PlainAuthMessage;
+      /** The app's handback came back refused. */
+      refused?: boolean;
+      /** The person closed the app's sign-in window. */
+      cancelled?: boolean;
+    };
+
+/**
+ * Signs in with a passkey: signed in, going to `redirectTo`, or why not. An
+ * iPhone's window answers here; an Android phone leaves for its browser, with
+ * nothing to say (`ok: false` alone): the page stays as it is until the app is
+ * opened by the return link.
+ *
+ * `userId`: someone signed in, whose own passkey it must be. On the web the
+ * request's session already limits it to theirs; the app's browser has a
+ * session of its own, so the server is told whose to take. `fetch` replaces
+ * the web request's.
+ */
+export async function signInWithPasskey(
+  redirectTo: string,
+  { userId, fetch: customFetchImpl }: { userId?: string; fetch?: typeof fetch } = {},
+): Promise<PasskeySignIn> {
+  const native = await inTheApp();
+  if (native) {
+    if (!(await native.passkeySignInAvailable())) return { ok: false, error: "passkeyUnsupported" };
+    const finished = await native.startPasskeySignIn(redirectTo, import.meta.env.VITE_API_ORIGIN ?? "", {
+      userId,
+    });
+    if (finished === "cancelled") return { ok: false, cancelled: true };
+    if (finished === "left") return { ok: false };
+    if (!finished.ok) return { ok: false, refused: true };
+    return { ok: true, redirectTo: finished.redirectTo };
+  }
+  if (!passkeysSupported()) return { ok: false, error: "passkeyUnsupported" };
+  const { data, error } = await authClient.signIn
+    .passkey(customFetchImpl ? { fetchOptions: { customFetchImpl } } : undefined)
+    .catch(unreached);
+  if (error || !passkeyUserId(data)) return { ok: false, error: passkeyFailureKey(error) ?? "passkeyFailed" };
+  sessionChanged();
+  return { ok: true, redirectTo };
+}

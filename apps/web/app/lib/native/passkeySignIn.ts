@@ -32,6 +32,9 @@ const loadSession = () =>
     PasskeySession: registerPlugin<PasskeySessionPlugin>("PasskeySession"),
   })));
 
+/** Is this the app on a phone, whose origin can't use passkeys itself? */
+export const onPhone = () => nativePlatform() !== "web";
+
 /** Can this phone sign in with a passkey in the app? An iPhone only with Apple's window (iOS 17.4 or later). */
 export async function passkeySignInAvailable(): Promise<boolean> {
   if (nativePlatform() !== "ios") return true;
@@ -49,14 +52,17 @@ export type Finished = { ok: true; redirectTo: string } | { ok: false; refused: 
 /**
  * Open the handback page, keeping the verifier for the way back. On an iPhone
  * resolves with how it ended, `cancelled` when the person closed the window;
- * on Android with `left`: the return link finishes it.
+ * on Android with `left`: the return link finishes it. `userId`: someone signed
+ * in already, asked for their own passkey: the browser's session may be another
+ * account's, which the server then refuses, and the app keeps the session it has.
  */
 export async function startPasskeySignIn(
   redirectTo: string,
   apiOrigin: string,
+  { userId }: { userId?: string } = {},
 ): Promise<Finished | "cancelled" | "left"> {
   const { verifier, challenge } = await makeVerifier();
-  keepStarted({ verifier, redirectTo, at: Date.now() });
+  keepStarted({ verifier, redirectTo, at: Date.now(), ...(userId ? { userId } : {}) });
   const page = handbackPageUrl(apiOrigin, challenge);
   if (nativePlatform() !== "ios") {
     await openExternal(page);
@@ -87,7 +93,7 @@ export async function finishPasskeySignIn(url: URL, apiOrigin: string): Promise<
   if (!started) return { ok: false, refused: true };
   const { error } = await authClient.$fetch("/native-handback/redeem", {
     method: "POST",
-    body: { code, verifier: started.verifier },
+    body: { code, verifier: started.verifier, ...(started.userId ? { userId: started.userId } : {}) },
   });
   if (error) return { ok: false, refused: true };
   sessionChanged();

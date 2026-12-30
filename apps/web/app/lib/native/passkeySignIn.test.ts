@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // The auth server's redeem, Apple's sign-in window and the system browser, mocked.
 const mocks = vi.hoisted(() => ({
-  redeem: vi.fn((_path: string, _options: { body: { code: string; verifier: string } }) =>
+  redeem: vi.fn((_path: string, _options: { body: { code: string; verifier: string; userId?: string } }) =>
     Promise.resolve({ error: null as { status: number } | null }),
   ),
   start: vi.fn((_options: { url: string }): Promise<{ url: string } | { cancelled: true }> =>
@@ -67,6 +67,17 @@ describe("passkey sign-in on an iPhone", () => {
     expect(code).toBe("fictional-code");
     expect(await sha256(verifier)).toBe(page.searchParams.get("challenge"));
     expect(mocks.opened).toEqual([]);
+  });
+
+  // The sign-in page names nobody; the ask after another sign-in names who is signed in.
+  it("sends whose passkey it asked for with the code, and nobody's when it asked no one's", async () => {
+    asPhone("ios");
+    mocks.start.mockResolvedValueOnce({ url: RETURN });
+    await startPasskeySignIn("/app", API, { userId: "u-1" });
+    expect(mocks.redeem.mock.calls[0]![1].body.userId).toBe("u-1");
+    mocks.start.mockResolvedValueOnce({ url: RETURN });
+    await startPasskeySignIn("/app", API);
+    expect(mocks.redeem.mock.calls[1]![1].body).not.toHaveProperty("userId");
   });
 
   it("signs nobody in when the window is closed, and nothing waits for a way back after", async () => {

@@ -123,12 +123,12 @@ describe("sign-in in Spanish", () => {
     await userEvent.click(page.getByRole("button", { name: "Sign in", exact: true }));
     await expect
       .element(page.getByRole("alert"))
-      .toHaveTextContent("That email and password don't match an account.");
+      .toMatchTextContent(/^That email and password don't match an account\./);
     await applyLanguage("es");
     await expect.element(heading()).toHaveTextContent(SPANISH);
     await expect
       .element(page.getByRole("alert"))
-      .toHaveTextContent("Ese correo y esa contraseña no coinciden con ninguna cuenta.");
+      .toMatchTextContent(/^Ese correo y esa contraseña no coinciden con ninguna cuenta\./);
     // Still the password step, for the address typed.
     await expect.element(page.getByText(/^Inicias sesión como someone@example.com/)).toBeVisible();
     await expect.element(page.getByLabelText(labelled("Contraseña"))).toHaveValue("not the password");

@@ -9,13 +9,23 @@
  */
 export type PasswordFacts = { hasPasskey?: boolean | null; twoFactorEnabled?: boolean | null };
 
-/** Whether the password signs in with nothing else asked: no passkey, and no two-factor. */
-export const passwordAloneSignsIn = ({ hasPasskey, twoFactorEnabled }: PasswordFacts) =>
-  !hasPasskey && !twoFactorEnabled;
+/**
+ * What the account's password does: signs in `alone`, signs in `withCode`
+ * (the two-factor code after it), or is `refused`, even when it's right.
+ */
+export type PasswordUse = "alone" | "withCode" | "refused";
 
 /**
- * Whether even the right password is refused: the account has a passkey and
- * no two-factor. With two-factor on, the password signs in with its code.
+ * Which ways in an account may use: the one place that decides it. With a
+ * passkey and no two-factor the password is refused. A passkey, and an
+ * emailed link or code, always sign in.
  */
-export const passwordRefused = ({ hasPasskey, twoFactorEnabled }: PasswordFacts) =>
-  Boolean(hasPasskey) && !twoFactorEnabled;
+export const waysIn = ({ hasPasskey, twoFactorEnabled }: PasswordFacts): { password: PasswordUse } => ({
+  password: twoFactorEnabled ? "withCode" : hasPasskey ? "refused" : "alone",
+});
+
+/** Whether the password signs in with nothing else asked: no passkey, and no two-factor. */
+export const passwordAloneSignsIn = (facts: PasswordFacts) => waysIn(facts).password === "alone";
+
+/** Whether even the right password is refused: a passkey, and no two-factor. */
+export const passwordRefused = (facts: PasswordFacts) => waysIn(facts).password === "refused";

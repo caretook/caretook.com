@@ -80,7 +80,13 @@ export const dropStarted = (verifier: string, storage: Storage = sessionStorage)
 export const HANDBACK_WAIT_MS = 10 * 60 * 1000;
 
 /** The started handback, kept between leaving for the browser and the return. */
-export type Started = { verifier: string; redirectTo: string; at: number };
+export type Started = {
+  verifier: string;
+  redirectTo: string;
+  at: number;
+  /** Asked of someone signed in: only this account's session is taken back. */
+  userId?: string;
+};
 
 const KEY = "caretook:passkey-handback";
 
@@ -107,7 +113,12 @@ export function takeStarted(now = Date.now(), storage: Storage = sessionStorage)
       now < started.at
     )
       return null;
-    return { verifier: started.verifier, redirectTo: started.redirectTo, at: started.at };
+    return {
+      verifier: started.verifier,
+      redirectTo: started.redirectTo,
+      at: started.at,
+      ...(typeof started.userId === "string" ? { userId: started.userId } : {}),
+    };
   } catch {
     return null;
   }

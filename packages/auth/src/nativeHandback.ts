@@ -63,7 +63,9 @@ export const nativeHandback = () =>
       ),
       /**
        * The app: its code and verifier for the session. The code goes on the
-       * first try either way, so a wrong verifier can't be tried again.
+       * first try either way, so a wrong verifier can't be tried again. With a
+       * `userId` (the app asked someone signed in for their passkey), another
+       * account's session is refused, so the app keeps the one it has.
        */
       redeemNativeHandback: createAuthEndpoint("/native-handback/redeem", { method: "POST" }, async (ctx) => {
         const code = field(ctx.body, "code");
@@ -88,6 +90,9 @@ export const nativeHandback = () =>
         const session = await ctx.context.internalAdapter.findSession(binding.session);
         if (!session || session.session.expiresAt < new Date())
           throw ctx.error("BAD_REQUEST", { message: "Session not found" });
+        const userId = field(ctx.body, "userId");
+        if (userId !== null && session.user.id !== userId)
+          throw ctx.error("BAD_REQUEST", { message: "Another account" });
         await setSessionCookie(ctx, session);
         return ctx.json({ user: { id: session.user.id } });
       }),
