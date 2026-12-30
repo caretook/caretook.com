@@ -48,6 +48,8 @@ export const capture = {
   look: {} as { seen?: number; on?: boolean },
   /** What settling the light waits for (a first word, on a phone), or null. */
   settleWait: null as Promise<void> | null,
+  /** What the light a rest put out waits for before it is back (`resume`), or null. */
+  resumeWait: null as Promise<void> | null,
   /** The lit camera says nothing of its own of what stood in view before: only what a test shows from then on. */
   silent: false,
   /** The still the running camera gives (a JPEG, base64), or null: it can take none. */
@@ -67,6 +69,7 @@ export const capture = {
   readWait: null as Promise<void> | null,
   reset: () => {
     listeners.clear();
+    lightReturns = false;
     Object.assign(capture, {
       can: true,
       refuses: null,
@@ -79,6 +82,7 @@ export const capture = {
       lights: true,
       dark: true,
       settleWait: null,
+      resumeWait: null,
       darkBelow: undefined,
       look: {},
       silent: false,
@@ -104,6 +108,7 @@ export const capture = {
     if (!capture.running) return;
     const seen = textOf(label, ...barcodes);
     if (!capture.held) inView = seen;
+    if (lightReturns) return;
     tell("text", seen);
   },
   /**
@@ -169,6 +174,8 @@ export const onPhone = (platform: "ios" | "android" = "ios") => {
 let inView: ScanText | null = null;
 /** The light was on as the scan came to rest. */
 let wantedAtRest = false;
+/** That light is on its way back: what is in view isn't said until it is. */
+let lightReturns = false;
 const PLUGIN = {
   available: () => Promise.resolve({ camera: capture.can, model: false }),
   start: ({ window }: { window: ScanBox }) => {
@@ -208,13 +215,19 @@ const PLUGIN = {
     if (capture.light) tell("light", { on: (capture.light = false) });
     return Promise.resolve(void (capture.held = true));
   },
-  resume: ({ light }: { light: boolean }) => {
+  // As the phone: with its light to come back, what is in view is said once it has, and then it answers.
+  resume: async ({ light }: { light: boolean }) => {
     capture.held = false;
-    if (light && wantedAtRest && capture.running) tell("light", { on: (capture.light = true) });
+    lightReturns = light && wantedAtRest && capture.running;
     wantedAtRest = false;
+    if (lightReturns) {
+      await capture.resumeWait;
+      lightReturns = false;
+      if (capture.running) tell("light", { on: (capture.light = true) });
+      if (capture.running && inView) tell("text", inView);
+    }
     // As the phone: with no camera there is nothing to run on, and it says so.
     if (!capture.running) tell("ended", { why: "failed" });
-    return Promise.resolve();
   },
   photo: async (options?: { own?: boolean }) => {
     capture.photos++;

@@ -285,7 +285,8 @@ export async function buzz(): Promise<void> {
 /**
  * Hold the scan, hearing nothing more of what is seen, or go on: what is in view then is said at once. The
  * iPhone's picture moves on meanwhile, so the page dims it, and its light goes out: `light` brings it back as the
- * same scan goes on, if it was on, and what is in view is said once it is back. An app from before it could does
+ * same scan goes on, if it was on, and what is in view is said once it is back,
+ * just before this answers. An app from before it could does
  * neither: the page stops listening all the same.
  */
 export async function holdCapture(held: boolean, light = false): Promise<void> {

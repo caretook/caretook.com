@@ -165,6 +165,29 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
         }
     }
 
+    /// "Keep scanning" with the light its rest put out: back first, and only then what is in view is said, once.
+    /// Until it returns the page reads and times nothing. `started`: the camera only just runs, so the light waits for
+    /// it (`bring`). A newer hold, scan or scanner ends the wait, and what is in view is then theirs to say.
+    @MainActor private func lightAgain(_ scanner: DataScannerViewController, started: Bool = false) async {
+        let (mine, scan) = (UUID(), turn)
+        awaitsLight = mine
+        // The camera is a photo's meanwhile, whose end brings the light too.
+        while shooting, awaitsLight == mine { try? await Task.sleep(for: .milliseconds(50)) }
+        guard awaitsLight == mine else { return }
+        if started {
+            await bring(scanner)
+        } else if lit == nil, wantsLight, await shine(scanner) {
+            notifyListeners("light", data: ["on": true])
+        }
+        while shining > 0, awaitsLight == mine { try? await Task.sleep(for: .milliseconds(50)) }
+        guard awaitsLight == mine else { return }
+        await seenByLight(scan)
+        guard awaitsLight == mine else { return }
+        awaitsLight = nil
+        gate.drop()
+        send()
+    }
+
     /// What is read is the lit picture: waits until the camera has exposed for a light just come on, and what was in
     /// view until then counts again only as it is read anew. At once with no light.
     @MainActor private func seenByLight(_ scan: Int) async {
@@ -495,8 +518,8 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
     }
 
     /// On with a scan that was held. `light`: it is the same scan that goes on, so a light the rest put out comes
-    /// back, and what is in view is said once it has; without it the next scan begins, whose light is settled anew
-    /// (`settle`).
+    /// back, and it answers once what is in view by it was said; without it the next scan begins, whose light is
+    /// settled anew (`settle`).
     @objc func resume(_ call: CAPPluginCall) {
         let light = call.getBool("light") == true
         Task { @MainActor in
@@ -515,22 +538,9 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
             // It ran all along: what is in view now is said at once, nothing too, so the page never waits on a change.
             if scanner.isScanning {
                 self.mind(for: self.current.isEmpty ? Self.firstSilence : Self.stillSilence)
-                // A photo under way brings the light at its own end.
-                guard again, self.lit == nil, !self.shooting else {
-                    self.send()
-                    return call.resolve()
-                }
                 // But not what was read in the dark while it rested: that waits for the light, had or not.
-                let (mine, scan) = (UUID(), self.turn)
-                self.awaitsLight = mine
-                call.resolve()
-                if await self.shine(scanner) {
-                    self.notifyListeners("light", data: ["on": true])
-                    await self.seenByLight(scan)
-                }
-                guard self.awaitsLight == mine else { return }
-                self.awaitsLight = nil
-                return self.send()
+                if again { await self.lightAgain(scanner) } else { self.send() }
+                return call.resolve()
             }
             // It stopped by itself: it starts as a scan does. One that won't start again reads nothing: the page is
             // told, as Android's is, and never waits on a picture that stands still (B-3672).
@@ -539,8 +549,7 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
             do {
                 try scanner.startScanning()
                 self.mind(for: Self.silence)
-                self.relight(scanner)
-                self.send()
+                if again { await self.lightAgain(scanner, started: true) } else { self.send() }
             } catch {
                 self.host?.removeScanner()
                 self.ended("failed")
