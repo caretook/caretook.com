@@ -14,6 +14,10 @@ ignoredOptionalDependencies:
 # A new package version waits a day (minutes) before it can be installed.
 minimumReleaseAge: 1440
 
+# With node_modules out of date, a command warns and runs. pnpm's default installs first: in a scratch copy whose
+# node_modules links to a live checkout's, that pointed the checkout's own packages at the copy (B-3793).
+verifyDepsBeforeRun: warn
+
 # Fixed versions of transitive packages (B-3070) that their parents' ranges
 # don't reach. Check each when its parent is upgraded; drop it once unneeded.
 overrides:

@@ -8,6 +8,7 @@ import { clearUndo } from "~/lib/medications/passUndo";
 import { closeQuickEntry } from "~/lib/assistant/quickEntryOpen";
 import { applyLanguage } from "~/lib/i18n/language";
 import { forgetUsageQueue, startUsage, usageQueueKey } from "~/lib/usage-analytics/usage";
+import { clockBackOnNext } from "../../../test/clockBack";
 import { renderWithDevice } from "../../../test/device";
 import { found, waitUntil } from "../../../test/found";
 import { TEST_GROUP, TEST_USER } from "../../../test/fixtures";
@@ -176,8 +177,7 @@ describe("Jot's usage events", () => {
   test("a refused save tracks nothing; closing the sheet after it is one jot.abandoned", async () => {
     await open();
     await type("bp 120/80", ["vital"]);
-    // The clock goes back: the card's time is now ahead, which the write refuses.
-    vi.setSystemTime(Date.now() - 2 * 3_600_000);
+    clockBackOnNext("submit");
     await submit();
     await waitUntil(() => CARDS()[0]?.querySelector("[data-quick-blocking]"), "why the card was refused");
     expect(tracked()).toEqual([]);

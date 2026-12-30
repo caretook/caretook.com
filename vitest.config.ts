@@ -135,9 +135,11 @@ export const unitWorkers = (
 };
 const unitWorkerCount = unitWorkers(process.env.CARETOOK_UNIT_WORKERS);
 if (unitWorkerCount === undefined) throw new Error("CARETOOK_UNIT_WORKERS must be a number from 1 to 64");
+/** One test's limit, ms, in Node's unit and tooling projects: on a loaded machine Vitest's 5 s failed sound tests (B-3326). */
+const TEST_LIMIT = 20_000;
 // The unit projects: one group (Vitest runs the projects that share a
 // sequence.groupOrder on one pool, so they must share maxWorkers too).
-const unit = { maxWorkers: unitWorkerCount };
+const unit = { maxWorkers: unitWorkerCount, testTimeout: TEST_LIMIT };
 // The tooling projects: Vitest's default workers, in a group of their own (3, after
 // integration) so a run with every project doesn't put two caps in one group.
 // `pnpm test:tooling` and the check's tooling step run them alone.
@@ -420,7 +422,7 @@ export default defineConfig({
             "data/**/*.test.mjs",
             "eslint/**/*.test.mjs",
           ],
-          testTimeout: 20_000,
+          testTimeout: TEST_LIMIT,
         },
       },
       {
@@ -440,7 +442,7 @@ export default defineConfig({
           // The runner's test is the browser harness's (tooling:browser). In CI, the slow
           // ones a diff can't change the result of (scripts/ci/tooling-diff.mjs) are left out.
           exclude: [...PROJECT_UNIT, "project/browser-run.test.mjs", ...skippedTooling()],
-          testTimeout: 20_000,
+          testTimeout: TEST_LIMIT,
           env: { RISA_LOAD_GATE: "off" },
         },
       },
@@ -450,7 +452,7 @@ export default defineConfig({
           ...tooling,
           root: "./scripts",
           include: ["project/browser-run.test.mjs"],
-          testTimeout: 20_000,
+          testTimeout: TEST_LIMIT,
           env: { RISA_LOAD_GATE: "off" },
         },
       },
