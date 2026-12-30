@@ -8,6 +8,8 @@ import type { Reading, ScanField, ScanListTarget, ScanRow } from "./target";
 
 import { medicineKey } from "./drugMatch";
 import { markTold } from "./plainOrder";
+import { paperConditions } from "./paperConditions";
+import { type PaperFindField, paperEvents } from "./paperEvents";
 import { gated } from "./paperGate";
 import { isLabResult } from "./paperSure";
 import { mayBeDayFirst } from "./labRules";
@@ -33,11 +35,15 @@ export type ScannedPaperRow = {
   doses: readonly string[];
 };
 
-/** What a paper holds beside its rows. `title`: its own heading. `stay`: the days it says the stay ran. */
+/**
+ * What a paper holds beside its rows. `title`: its own heading. `stay`: the days it says the stay ran. `finds`: what it
+ * says that is no medicine: the stay, its conditions, the visits it prints and what is to be booked.
+ */
 export type PaperRead = {
   title: string | null;
   stay: PaperStay;
   rows: readonly ScanRow<PaperField>[];
+  finds: readonly ScanRow<PaperFindField>[];
 };
 
 /** The days a stay ran where they are more than most run, else none. */
@@ -97,6 +103,7 @@ export function paperOf(text: ScanText, lists: PaperLists): PaperRead {
       (word) => !!lists.matchName(word)?.length,
       parts,
     ),
+    finds: [...paperEvents(parts, { stay, foreign }), ...paperConditions(parts)],
   };
 }
 

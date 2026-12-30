@@ -1,0 +1,319 @@
+import type { PaperDates, PaperStay } from "./paperMoment";
+import type { PaperPart } from "./paperParts";
+import type { ScanRow } from "./target";
+
+import { CREDENTIAL } from "./credentials";
+import { foldHead } from "./pageColumns";
+import { pageRows } from "./pageRows";
+import { momentsAndRest, momentText, stayEnds } from "./paperMoment";
+
+// What a paper says of where somebody was and what comes next: the stay it is about, the visits it prints a day for,
+// and what is to be booked, in its own words. Only what is printed is read: a visit "in 1 to 2 weeks" is a thing to
+// book with those words, and no day is made up for it.
+
+/**
+ * A row that is no medicine and no contact. `name`: a stay's kind (`PaperStayKind`), what a visit is for, a to-do's
+ * words, a condition. `from`, `to`, `when`: a moment, or its day alone. `who`, `where`: a visit's person and place;
+ * a stay's `where` is its hospital.
+ */
+export type PaperFindField = "part" | "name" | "from" | "to" | "when" | "who" | "where";
+export type PaperFindPart = "stay" | "visit" | "todo" | "condition";
+export type PaperStayKind = "hospital" | "emergency";
+
+/** The longest a row's words are taken: longer is no line of a list, and no record takes it. */
+const LONGEST = 200;
+
+const EMERGENCY = /\b(?:emergency|ed|er|urgencias?|emergencias?)\b/;
+/** A home, not a hospital: who stays there is a resident, and its paper is no hospital's. */
+const RESIDENCE =
+  /(?:^|\n)\s*(?:residente?|facility)\s*:|\b(?:admitted to (?:the )?facility|nursing home|asilo)\b/iu;
+/** Where somebody goes who doesn't go home from the hospital. */
+const GOES_ON =
+  /\b(?:rehab\w*|skilled nursing|nursing (?:facility|home)|snf|hospice|assisted living|long[- ]term care|asilo|residencia de)\b/iu;
+const HOSPITAL =
+  /^[\p{L}\p{M}'’&. -]*\b(?:hospital|medical cent(?:er|re)|health system|centro m[eé]dico|sanatorio)\b[\p{L}\p{M}'’&. -]*$/iu;
+/** Words that make a line with a hospital's word in it a heading or a sentence, and no hospital's name. */
+const NO_NAME =
+  /\b(?:discharge|instructions|summary|stay|course|visit|department|during|your|the|orders?|report|alta|egreso|resumen|informe|instrucciones|estancia)\b/iu;
+
+/** The hospital the paper names: by a label, or alone on a line of its first rows (its letterhead). */
+function hospitalOf(parts: readonly PaperPart[]): string | undefined {
+  const lines = parts.flatMap(({ heading, text }) => [heading, ...text.lines.map((line) => line.text)]);
+  for (const line of lines) {
+    const label = /\b(?:hospital|facility)\s*:\s*(.+?)(?:\s{2,}|\t|$)/iu.exec(line)?.[1]?.trim();
+    if (label && HOSPITAL.test(label)) return label.slice(0, LONGEST);
+  }
+  for (const line of lines.slice(0, 8))
+    for (const piece of line.split(/\s{2,}|\t|,|\s[-–|]\s/)) {
+      const name = piece.trim();
+      if (name.split(" ").length > 1 && HOSPITAL.test(name) && !NO_NAME.test(name))
+        return name.slice(0, LONGEST);
+    }
+  return undefined;
+}
+
+/** The stay a paper is about, as a row: none for a visit's one day, a nursing home's paper, or with no first day. */
+function stayRow(parts: readonly PaperPart[], foreign: PaperDates): ScanRow<PaperFindField>[] {
+  const visits = parts.filter(({ kind }) => kind === "visit");
+  const { from, to, admitted, line } = stayEnds(parts, foreign);
+  if (!from) return [];
+  const said = visits.flatMap(({ text }) => text.lines.map((one) => one.text)).join("\n");
+  if (RESIDENCE.test(said)) return [];
+  const nights = to
+    ? (Date.parse(to.text.slice(0, 10)) - Date.parse(from.text.slice(0, 10))) / 86_400_000
+    : 0;
+  const emergency = !admitted && visits.some(({ heading }) => EMERGENCY.test(foldHead(heading)));
+  // Somebody who arrived and left the same day somewhere that doesn't say what it is.
+  if (!admitted && !emergency && nights < 1) return [];
+  const where = hospitalOf(parts);
+  const unsure = [...(from.doubt ? (["from"] as const) : []), ...(to?.doubt ? (["to"] as const) : [])];
+  // No last day, days in the wrong order, or a way on that isn't home: the whole row is for a look.
+  const doubted = !to || nights < 0 || nights > 90 || GOES_ON.test(said);
+  return [
+    {
+      reading: {
+        values: {
+          part: "stay",
+          name: (emergency ? "emergency" : "hospital") satisfies PaperStayKind,
+          from: from.text,
+          ...(to && { to: to.text }),
+          ...(where && { where }),
+        },
+        unsure,
+      },
+      source: line,
+      ...((doubted || unsure.length) && { doubt: "unsure" as const }),
+      ...(!doubted && unsure.length && { byField: true as const }),
+    },
+  ];
+}
+
+const NUMBER = "(?:\\d{1,3}|an?|one|two|three|four|five|six|una?|dos|tres|cuatro|cinco|seis|few|unas?|unos)";
+/** A length of time that says by when: "in 1 to 2 weeks", "within 48 hours", "una semana antes". */
+const SPAN = new RegExp(
+  `(?<!\\p{L})${NUMBER}(?:\\s*(?:-|–|to|or|a|o)\\s*${NUMBER})?\\s+(?:hours?|days?|weeks?|months?|years?|horas?|d[ií]as?|semanas?|mes(?:es)?|años?)(?!\\p{L})`,
+  "iu",
+);
+/** Words of something still to be arranged. */
+const TO_BOOK =
+  /\b(?:to schedule|be scheduled|schedule (?:an?|your)|(?:make|for|set up) an? (?:first )?(?:appointment|visit)|will (?:call|contact) you|referral|refer(?:red)? to|le llamar[aá]n|(?:pedir|pida|hacer|haga|programar|programe) (?:una |su )?cita|referid[oa] a)/iu;
+const CALLS = /^(?:please )?(?:call|llame)\b/iu;
+/** More of what is to be booked, after it: how to, and who calls whom. */
+const GOES_WITH =
+  /^(?:(?:please )?(?:call|phone|llame)\b|(?:they|the [\p{L} ]{2,30}) will\b|if you have not\b|le llamar[aá]n)/iu;
+/** What to do if something goes wrong, or only when needed: nothing to book. */
+const RETURN_IF =
+  /\b(?:if|si|911|as needed|seg[uú]n sea necesario|emergency (?:department|room)|urgencias|right away|immediately|de inmediato)\b/iu;
+/** What to do with a medicine is told by the medicines' own rows. */
+const MEDICINE =
+  /^(?:stop|start|take|continue|keep taking|hold|do not|don['’]t|resume|deje|tome|no tome|siga|suspenda|empiece|contin[uú]e)\b/iu;
+/** A day something is to be done by ("no later than Jan 4") is no visit's day; an hour is not a day. */
+const DEADLINE =
+  /\b(?:by|before|no later than|until|antes del?|hasta)\s+(?:(?:the|el|la|\p{L}{3,10}\.?),?\s+){0,3}(?!\d{1,2}(?::\d{2})?\s*[ap]\.?\s?m)\d/iu;
+
+const WEEKDAYS: readonly RegExp[] = [
+  /\b(?:sun(?:day)?|domingo)\b\.?/iu,
+  /\b(?:mon(?:day)?|lunes)\b\.?/iu,
+  /\b(?:tue(?:s(?:day)?)?|martes)\b\.?/iu,
+  /\b(?:wed(?:nesday)?|mi[eé]rcoles)(?!\p{L})\.?/iu,
+  /\b(?:thu(?:rs(?:day)?)?|jueves)\b\.?/iu,
+  /\b(?:fri(?:day)?|viernes)\b\.?/iu,
+  /\b(?:sat(?:urday)?|s[aá]bado)(?!\p{L})\.?/iu,
+];
+const PHONE =
+  /(?:\b(?:phone|tel(?:[eé]fono)?|ph|call)\b\s*[.:]?\s*)?(?:\(\d{3}\)\s?|\b\d{3}[\s.-])?\b\d{3}[.-]\d{4}\b/giu;
+const HEADINGS = new Set(
+  "with when where date time provider location appointment appointments type reason phone day place notes con cuando donde fecha hora lugar medico cita motivo telefono".split(
+    " ",
+  ),
+);
+const FOOT = /\b(?:page|p[aá]gina) \d|\bprinted\b|\bimpreso\b/iu;
+const PLACE =
+  /\d+\s+\p{L}+.*\b(?:st(?:reet)?|ave(?:nue)?|road|rd|way|blvd|drive|dr|lane|ln|plaza|suite|floor|calle|avenida|piso)\b|\b(?:clinic|center|centre|hospital|practice|associates|medicine|office|suite|building|room|cl[ií]nica|centro|consultorio)\b/iu;
+
+/** A row's sentences: a title's dot, an initial's and an hour's ("a. m.") end none. */
+const sentencesOf = (text: string) =>
+  text
+    .split(/(?<=[\p{L}\p{N})]{2}[.!?])(?<!\b(?:Dra?|Mrs?|Ms|St|Sra?|Dept|Ste|Ave)\.)\s+(?=[\p{Lu}\d(])/u)
+    .map((one) => one.trim())
+    .filter(Boolean);
+
+const credential = (word: string) => CREDENTIAL.has(word.toLowerCase().replace(/[^a-z]/g, ""));
+const PERSON = /(?<!\p{L})(?:Dra?|Doctora?)\.?\s+\p{Lu}[\p{L}'’-]*\.?(?:\s+\p{Lu}[\p{L}'’-]+\.?){0,3}/u;
+const WITH_LETTERS =
+  /(?<!\p{L})\p{Lu}[\p{L}'’-]+(?:\s+\p{Lu}[\p{L}'’-]*\.?){0,2}\s+\p{Lu}[\p{L}'’-]+,?\s+([\p{Lu}][\p{L}.-]{1,7})(?!\p{L})/gu;
+/** The person these words name: by a title before the name, or a clinician's letters after it. */
+const personIn = (text: string) =>
+  PERSON.exec(text)?.[0].replace(/(?:['’]s)?\.?$/, "") ??
+  [...text.matchAll(WITH_LETTERS)].find((one) => credential(one[1]!))?.[0];
+
+/** The words of a visit without its day, its time and its phone: what it is, as printed. */
+const wordsOf = (rest: string) => {
+  let text = rest.replace(PHONE, " ");
+  for (const day of WEEKDAYS) text = text.replace(day, " ");
+  text = text.replace(/\s+/g, " ");
+  for (let was = ""; was !== text;) {
+    was = text;
+    text = text
+      .replace(
+        /(?:^|\s)(?:on|at|el|a las?|@)(?:\s+h(?:rs?)?\b\.?)?\s*(?=[,.;:)–-]|$|(?:on|at|a las?|for|para)\s)/giu,
+        " ",
+      )
+      .replace(/\s+/g, " ")
+      .replace(/\s+([,.;:)])/g, "$1")
+      .replace(/([,;:–-])\s*[,;:.–-]+/g, "$1")
+      .replace(/^[\s,.;:–-]+|[\s,;:–-]+$/g, "");
+  }
+  text = text
+    .replace(/^(?:see|vea al?)\s+(?=\p{Lu})/iu, "")
+    .replace(/(?<=\p{L}{3})\.$/u, "")
+    .replace(/^at\s+/i, "");
+  return (text.charAt(0).toUpperCase() + text.slice(1)).slice(0, LONGEST);
+};
+
+type Item = { kind: "visit" | "todo"; row: ScanRow<PaperFindField>; at: number };
+
+/**
+ * A part's printed rows, a sentence that wraps put together again. `place`: a row's cell that is an address or a
+ * clinic, standing beside others that say what the visit is; it is left out of the row's words.
+ */
+function printedOf(part: PaperPart) {
+  const rows: { text: string; place?: string }[] = [];
+  for (const { text, cells } of pageRows(part.text)) {
+    if (FOOT.test(text)) continue;
+    if (
+      cells.every((cell) =>
+        foldHead(cell.text)
+          .split(" ")
+          .every((word) => HEADINGS.has(word)),
+      )
+    )
+      continue;
+    const over = rows.at(-1);
+    if (over && !over.place && cells.length === 1 && /^\p{Ll}/u.test(text) && !/[.;:!?]$/.test(over.text)) {
+      over.text += ` ${text}`;
+      continue;
+    }
+    const at =
+      cells.length > 2
+        ? cells.reduce(
+            (last, cell, i) => (i > 0 && PLACE.test(cell.text) && !personIn(cell.text) ? i : last),
+            -1,
+          )
+        : -1;
+    const kept = cells.filter((_, i) => i !== at).map((cell) => cell.text);
+    rows.push(at < 0 ? { text } : { text: kept.join(" "), place: wordsOf(cells[at]!.text) });
+  }
+  return rows;
+}
+
+/** What comes next, from the parts that say it: the visits with a printed day, and what is to be booked. */
+function nextRows(parts: readonly PaperPart[], stay: PaperStay, foreign: PaperDates) {
+  // A day printed with no year is the first such day after the paper's own.
+  const end = stay.to ?? stay.from;
+  const ahead = end && {
+    from: end,
+    to: new Date(Date.parse(end) + 364 * 86_400_000).toISOString().slice(0, 10),
+  };
+  const how = { foreign, ...(ahead && { stay: ahead }) };
+  const items: Item[] = [];
+  for (const part of parts) {
+    if (part.kind !== "followUp") continue;
+    let last: Item | null = null;
+    /** A row no visit and nothing to book took: the name of a visit whose day stands under it. */
+    let over: string | null = null;
+    for (const { text, place } of printedOf(part)) {
+      for (const sentence of sentencesOf(text)) {
+        const { moments, rest } = momentsAndRest(sentence, how);
+        const [moment] = moments.filter(({ day }) => day);
+        if (moment && !DEADLINE.test(sentence) && !MEDICINE.test(sentence) && !RETURN_IF.test(sentence)) {
+          const own = wordsOf(rest);
+          const name = own || (over && wordsOf(over)) || "";
+          const weekday = WEEKDAYS.findIndex((day) => day.test(sentence));
+          // The year is ours where none is printed: said by the weekday, or asked.
+          const yearless = !momentsAndRest(sentence, { foreign }).moments.some(({ day }) => day);
+          const told = weekday >= 0 && weekday === new Date(`${moment.day}T00:00:00Z`).getUTCDay();
+          const doubt = !told && (!!moment.doubt || yearless);
+          const who = personIn(`${over && !own ? over : ""} ${sentence}`);
+          last = {
+            kind: "visit",
+            at: items.length,
+            row: {
+              reading: {
+                values: {
+                  part: "visit",
+                  ...(name && { name }),
+                  when: momentText(moment),
+                  ...(who && { who }),
+                  ...(place && { where: place }),
+                },
+                unsure: doubt ? ["when"] : [],
+              },
+              source: over && !own ? `${over}\n${sentence}` : sentence,
+              ...(doubt && { doubt: "unsure" as const, byField: true as const }),
+            },
+          };
+          items.push(last);
+          over = null;
+          continue;
+        }
+        const join: Item | null = last;
+        if (join?.kind === "todo" && GOES_WITH.test(sentence) && !/911/.test(sentence)) {
+          const name = `${join.row.reading.values.name} ${sentence}`;
+          if (name.length <= LONGEST) {
+            join.row = {
+              ...join.row,
+              reading: { ...join.row.reading, values: { ...join.row.reading.values, name } },
+              source: `${join.row.source}\n${sentence}`,
+            };
+            items[join.at] = join;
+          }
+          continue;
+        }
+        if (
+          !MEDICINE.test(sentence) &&
+          !RETURN_IF.test(sentence) &&
+          sentence.length <= LONGEST &&
+          (SPAN.test(sentence) || TO_BOOK.test(sentence) || CALLS.test(sentence))
+        ) {
+          last = {
+            kind: "todo",
+            at: items.length,
+            row: { reading: { values: { part: "todo", name: sentence }, unsure: [] }, source: sentence },
+          };
+          items.push(last);
+          over = null;
+          continue;
+        }
+        const visit: Item | null = last;
+        if (visit?.kind === "visit") {
+          const { values } = visit.row.reading;
+          const words = wordsOf(sentence);
+          // A visit whose own line is its day alone is named by the line under it.
+          const add = !values.name
+            ? { name: words, ...(!values.who && personIn(sentence) && { who: personIn(sentence)! }) }
+            : !values.where && PLACE.test(sentence) && words
+              ? { where: words }
+              : null;
+          if (add) {
+            visit.row = {
+              ...visit.row,
+              reading: { ...visit.row.reading, values: { ...values, ...add } },
+              source: `${visit.row.source}\n${sentence}`,
+            };
+            continue;
+          }
+        }
+        over = RETURN_IF.test(sentence) || MEDICINE.test(sentence) ? null : sentence;
+        if (over) last = null;
+      }
+    }
+  }
+  return items.map(({ row }) => row);
+}
+
+/** The stay a paper is about, the visits it prints a day for and what it says to book, in the paper's order. */
+export const paperEvents = (
+  parts: readonly PaperPart[],
+  { stay, foreign }: { stay: PaperStay; foreign: PaperDates },
+): ScanRow<PaperFindField>[] => [...stayRow(parts, foreign), ...nextRows(parts, stay, foreign)];

@@ -346,6 +346,15 @@ const VISIT =
 const OTHER_DATE =
   /\b(?:birth|born|dob|print(?:ed)?|sign(?:ed)?|issued?|generated|faxed|next|follow|due|refill|nacimiento|impresion|impreso|emision|firma|proxima)\b/;
 
+/** A line's labels, folded, each with what follows it: "Arrived: 10/03/2026 9:47 PM Discharged: 10/04/2026 1:12 AM". */
+const labelled = (text: string) => {
+  const labels = [...text.matchAll(/(?<!\p{L})(?![AaPp]\.?[Mm]\b)([\p{L}][\p{L} ]*?)\s*:\s*/gu)];
+  return labels.map((label, i) => ({
+    said: foldHead(label[1]!),
+    value: text.slice(label.index + label[0].length, labels[i + 1]?.index ?? text.length),
+  }));
+};
+
 /**
  * The days the paper's stay ran, read from its `visit` part: where it says the person arrived and left, or the
  * one day of a visit. A day that reads two ways is taken as none.
@@ -357,12 +366,8 @@ export function paperStay(parts: readonly PaperPart[], foreign: PaperDates = fal
   for (const part of parts) {
     if (part.kind !== "visit") continue;
     for (const { text } of part.text.lines) {
-      // "Arrived: 10/03/2026 9:47 PM Discharged: 10/04/2026 1:12 AM": each label with what follows it.
-      const labels = [...text.matchAll(/(?<!\p{L})(?![AaPp]\.?[Mm]\b)([\p{L}][\p{L} ]*?)\s*:\s*/gu)];
-      labels.forEach((label, i) => {
-        const said = foldHead(label[1]!);
+      labelled(text).forEach(({ said, value }) => {
         if (OTHER_DATE.test(said)) return;
-        const value = text.slice(label.index + label[0].length, labels[i + 1]?.index ?? text.length);
         const { day, doubt, time } = paperMoment(value, { foreign });
         if (time && FROM.test(said)) stay.came ??= time;
         if (!day || doubt) return;
@@ -399,4 +404,47 @@ export function paperDates(lines: readonly { text: string }[], maybe: boolean): 
       if (b > 12 && a >= 1 && a <= 12) monthFirst = true;
     }
   return dayFirst && !monthFirst ? "dayFirst" : maybe || dayFirst;
+}
+
+/** A stay's first or last moment as its label prints it: `text` is a row's value (`momentText`). */
+export type StayEnd = { text: string; doubt: boolean };
+
+/**
+ * The moments between which a paper says somebody was in: from where they came or were admitted to where they left,
+ * each by its own label. `admitted`: the label says so, not only that they arrived. A visit's one day is no stay, but
+ * for one that prints when they came (`day`, for a time with none beside it).
+ */
+export function stayEnds(
+  parts: readonly PaperPart[],
+  foreign: PaperDates = false,
+): { from?: StayEnd; to?: StayEnd; admitted: boolean; line: string } {
+  const ends: { from?: PaperMoment; to?: PaperMoment } = {};
+  let admitted = false;
+  let visit: string | undefined;
+  const lines: string[] = [];
+  for (const { kind, text: own } of parts) {
+    if (kind !== "visit") continue;
+    for (const { text } of own.lines) {
+      for (const { said, value } of labelled(text)) {
+        if (OTHER_DATE.test(said)) continue;
+        const moment = paperMoment(value, { foreign });
+        if (!moment.day && !moment.time) continue;
+        const end = FROM.test(said) ? "from" : TO.test(said) ? "to" : null;
+        if (!end) {
+          if (VISIT.test(said) && !moment.doubt) visit ??= moment.day;
+          continue;
+        }
+        if (ends[end]) continue;
+        ends[end] = moment;
+        if (end === "from") admitted = /admi|ingreso/.test(said);
+        if (!lines.includes(text)) lines.push(text);
+      }
+    }
+  }
+  const asEnd = (moment: PaperMoment | undefined): StayEnd | undefined => {
+    const day = moment?.day ?? visit;
+    return moment && day ? { text: momentText({ ...moment, day }), doubt: !!moment.doubt } : undefined;
+  };
+  const [from, to] = [asEnd(ends.from), asEnd(ends.to)];
+  return { ...(from && { from }), ...(to && { to }), admitted, line: lines.join("\n") };
 }

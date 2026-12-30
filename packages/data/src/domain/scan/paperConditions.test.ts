@@ -1,0 +1,59 @@
+import { describe, expect, it } from "vitest";
+import { paperConditions } from "./paperConditions";
+import { paperParts } from "./paperParts";
+import { h, p, paper, title } from "./papers.fixture";
+
+// The conditions a made-up paper lists. Nobody here is real.
+
+const read = (...lines: string[]) =>
+  paperConditions(
+    paperParts({
+      lines: paper([
+        [title("Discharge Instructions"), p("Discharged: 12/21/2026"), h("Diagnoses"), p(...lines)],
+      ]),
+      barcodes: [],
+    }),
+  ).map(({ reading }) => reading.values.name);
+
+describe("a paper's conditions", () => {
+  it("are in its own words, without the number or the code beside them", () => {
+    expect(
+      read(
+        "1. Kidney infection (pyelonephritis)",
+        "2. Essential hypertension I10",
+        "• Type 2 diabetes, stable.",
+      ),
+    ).toEqual(["Kidney infection (pyelonephritis)", "Essential hypertension", "Type 2 diabetes, stable"]);
+  });
+
+  it("are none that is ruled out, only possible, over, or somebody else's", () => {
+    expect(
+      read(
+        "No evidence of pneumonia",
+        "Possible gout",
+        "Pulmonary embolism, ruled out",
+        "Suspected sepsis",
+        "Family history of stroke",
+        "Kidney stone, resolved",
+        "Sin signos de fractura",
+        "Probable migraña",
+        "Riesgo de caídas",
+        "High blood pressure",
+      ),
+    ).toEqual(["High blood pressure"]);
+  });
+
+  it("put a wrapped line together, and list each once", () => {
+    expect(
+      read("Acute deep vein thrombosis of the", "left femoral vein", "Hypothyroidism", "Hypothyroidism"),
+    ).toEqual(["Acute deep vein thrombosis of the left femoral vein", "Hypothyroidism"]);
+  });
+
+  it("are no sentence about how it went", () => {
+    expect(
+      read(
+        "You came in with a fever and pain in your side and were treated with fluids and antibiotics for three days",
+      ),
+    ).toEqual([]);
+  });
+});
