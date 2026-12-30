@@ -6,4 +6,5 @@ export {
   labUnitsOf,
   nearLabName,
   searchLabTests,
+  urineLabName,
 } from "./labTestLookup";

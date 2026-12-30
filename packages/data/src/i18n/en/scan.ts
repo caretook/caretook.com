@@ -528,7 +528,12 @@ export const scan = defineNamespace("scan", {
       high: "Where does the range end?",
       rangeText: "What is the range?",
       flag: "Is it flagged?",
+      // A test both urine and blood have, on a page that may hold both: once over the results that stand together.
+      specimen: "Urine or blood?",
     },
+    // The two answers to `asks.specimen`.
+    urine: "Urine",
+    blood: "Blood",
     leaveOut: "You can leave this out.",
     // A date whose day and month could be either way round, asked once over its results.
     askDay: "Read as “{{value}}”. Which day is it?",

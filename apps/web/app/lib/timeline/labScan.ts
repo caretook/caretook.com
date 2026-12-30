@@ -4,7 +4,7 @@ import type { ReviewField } from "~/components/scan";
 import type { ManyReader } from "~/lib/scan/scanFound";
 import type { NumberMarks, ReadMessages, ResultBlock, ResultDraft } from "./labResultsForm";
 
-import { daysOf, labTarget, weighLabs } from "@caretook/data/domain";
+import { askedSpecimen, daysOf, labTarget, urineLabName, weighLabs } from "@caretook/data/domain";
 import { LAB_FLAGS, LAB_VALUE_LIMITS, labTestKey } from "@caretook/data/schema";
 import { sameValue } from "../app-shell/editUndo";
 import { numberText, readResults, readTyped, resultBlock } from "./labResultsForm";
@@ -197,7 +197,8 @@ export const labEdited = (
   values: Values,
   key: LabKey,
   marks: NumberMarks,
-): { values: Values; unsure: LabKey[] } => {
+): { values: Values; unsure: LabKey[]; settles?: LabKey[] } => {
+  if (key === "specimen" || key === "name") return specimenEdited(values, key);
   if (!isNumberKey(key)) return { values, unsure: [] };
   const now = { ...values };
   delete now[`${key}Is`];
@@ -213,13 +214,47 @@ export const labEdited = (
   return { values: now, unsure: [...(isTwoWays(key, now, marks) ? [key] : []), ...other] };
 };
 
+/** Whether a row's name is urine's and blood's alike, and nobody said yet which it is. */
+export const asksSpecimen = (values: Values) => !!values.specimenAsked && !values.specimen;
+
 /**
- * The scanned rows as the review takes them: one whose number the by-hand form would refuse ("1,200", where the
- * comma may part thousands) is unsure in that value, shown as printed for the person to retype.
+ * A row's values under the name its test is saved by, whose it is once said (`specimen`): a bare name as printed
+ * is the urine test's own for urine's ("Glucose, Urine"), and blood's as printed. A name somebody typed stays.
+ */
+export const specimenNamed = (values: Values): Values => {
+  const printed = values.specimenAsked
+    ? (askedSpecimen(values.specimenAsked)?.name ?? "")
+    : (values.name ?? "");
+  const urines = urineLabName(printed);
+  if (!urines || (values.name !== printed && values.name !== urines)) return values;
+  return { ...values, name: values.specimen === "urine" ? urines : printed };
+};
+
+/** After "Urine or blood?" is answered in a row, by a tap or with a name typed; or its name is typed in its box. */
+const specimenEdited = (values: Values, key: "specimen" | "name") => {
+  if (key === "specimen" && (values.specimen === "urine" || values.specimen === "blood"))
+    return { values: specimenNamed(values), unsure: [] };
+  const { specimen, specimenAsked: _, ...rest } = values;
+  return {
+    values: key === "specimen" && specimen ? { ...rest, name: specimen } : rest,
+    unsure: [],
+    settles: ["name", "specimen"] satisfies LabKey[],
+  };
+};
+
+/**
+ * The scanned rows as the review takes them: a test that is surely urine's under its own name; one that may be
+ * urine's or blood's unsure in that (`specimen`); and one whose number the by-hand form would refuse ("1,200", where
+ * the comma may part thousands) unsure in that value, shown as printed for the person to retype.
  */
 export const checkLabRows = (rows: readonly ScanRow[], marks: NumberMarks): ScanRow<LabKey>[] =>
-  (rows as readonly ScanRow<LabKey>[]).map((row) => {
-    const refused = unreadNumbers(row.reading.values, marks);
+  (rows as readonly ScanRow<LabKey>[]).map((given) => {
+    const values = specimenNamed(given.reading.values);
+    const row = { ...given, reading: { ...given.reading, values } };
+    const refused: LabKey[] = [
+      ...(asksSpecimen(values) ? (["specimen"] as const) : []),
+      ...unreadNumbers(values, marks),
+    ];
     if (!refused.length) return row;
     const unsure = [...new Set([...row.reading.unsure, ...refused])];
     // A row with no other doubt has this one alone: retyped, it is as read.

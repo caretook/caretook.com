@@ -6,6 +6,7 @@ import type { ScanRow } from "./target";
 import { isListedLabName, nearLabName } from "../labs/labTestLookup";
 import { type HeadKind, partPage } from "./labColumns";
 import { LAB_TEXT_LIMITS as LAB_VALUE_LIMITS } from "./labLimits";
+import { specimensOf } from "./labSpecimen";
 import { holdsTestWord, isKnownTest, isWhollyTest } from "./labTests";
 import { unitMisfits, unitTest } from "./labUnits";
 import { printedDay } from "./medicationRules";
@@ -38,6 +39,10 @@ import { escaped } from "./scanText";
  * day, a line break, then its words as printed ("2026-04-11\nVisit date: 04/11/2026"): the review offers the
  * day, one tap, and quotes the words. "none" where the page prints several such dates or one nobody can read:
  * nothing is offered, another page's day neither. No field of a result.
+ *
+ * `specimen`: "urine" on a row whose bare name both urine and blood have and that is surely urine's; `specimenAsked` on one
+ * that may be urine's or blood's, asked once with its group (`specimensOf`). The name stays as printed. No field
+ * of a result.
  */
 export type LabKey =
   | "name"
@@ -51,6 +56,8 @@ export type LabKey =
   | "dayAsked"
   | "dayApart"
   | "dayOffer"
+  | "specimen"
+  | "specimenAsked"
   | "resultIs"
   | "lowIs"
   | "highIs";
@@ -92,6 +99,8 @@ const DAY_MONTH_SPACED = String.raw`(\d{1,2}) (${MONTH_NAME})\.? (\d{2})`;
 const DIGITS = String.raw`(\d{1,2})[-/.](\d{1,2})[-/.](\d{4}|\d{2})`;
 /** A printed date, in any of the forms read. */
 const DATE = `(?:${[YEAR_FIRST, DAY_MONTH, MONTH_DAY, DAY_MONTH_SHORT, DAY_MONTH_SPACED, DIGITS].join("|").replace(/\((?!\?)/g, "(?:")})`;
+
+const DATES = new RegExp(DATE, "g");
 
 // A year of two digits with a colon after it is a time's hour ("4 Mar 08:15").
 const whole = (form: string) => new RegExp(`^${form}(?![\\d/-]|:\\d)`);
@@ -449,6 +458,8 @@ const NOT_THE_DAY =
 
 const NUMBER = String.raw`[-+]?(?:\d[\d.,]*\d|\d|\.\d+)`;
 const COMPARED = String.raw`(?:[<>≤≥]\s?=?\s?)?${NUMBER}`;
+/** A result that is a number or a range, or a dipstick's ("2+"), and nothing else. */
+const NUMBER_ALONE = new RegExp(String.raw`^${COMPARED}\s*(?:\+|[-–]\s*${NUMBER})?$`);
 
 /** A cell that says nothing: a dash, "N/A". */
 const EMPTY = /^(?:[-–—.]*|n\/?a|none|ninguno)$/i;
@@ -1620,6 +1631,13 @@ const FOOTNOTE_LINE = /^([a-z])[).:]?\s+(\p{Lu}.*)$/u;
  */
 const FOOTNOTE_WORDS =
   /^[a-z][).:]\s|\s(?:at|by|in|of|to|the|a|an|see|sent|from|for|is|was|are|not|may|with|en|de|por|ver|del|la|el)\s/;
+/** Whether a text is a date, or several, and nothing else. */
+const isDates = (text: string) => {
+  const line = foldLine(text);
+  const rest = line.replace(DATES, "");
+  return rest !== line && !/[\p{L}\p{N}]/u.test(rest);
+};
+
 /** A line that explains the page, and so is no part of a name: a footnote, a legend, the order of its dates. */
 const explains = (row: PageRow) =>
   // A footnote by its length: "e Antigen" under "Hepatitis B" is a name's end.
@@ -5108,9 +5126,16 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
       const own = missedDay(row.at);
       row.reading = { ...row.reading, values: { ...values, ...own.values }, unsure: own.unsure };
     }
-  return [...kept, ...missedLabRows(rows, kept, understood, missedDay)]
-    .sort((a, b) => a.at - b.at)
-    .map(({ at: _, last: __, table: ___, shown: ____, dated: _____, ...row }) => row);
+  const every = [...kept, ...missedLabRows(rows, kept, understood, missedDay)].sort((a, b) => a.at - b.at);
+  const whose = specimensOf(
+    rows,
+    every.map(({ at, last, reading: { values } }) => ({ at, last: last ?? at, values })),
+    { isDates, isNumber: (text) => !isDates(text) && NUMBER_ALONE.test(text) },
+  );
+  return every.map(({ at: _, last: __, table: ___, shown: ____, dated: _____, ...row }, i) => ({
+    ...row,
+    reading: { ...row.reading, values: { ...row.reading.values, ...whose[i] } },
+  }));
 }
 
 /** A word that says how good a value is, folded: a report's table of what its values mean is named by these alone. */

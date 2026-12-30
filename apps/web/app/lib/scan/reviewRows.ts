@@ -85,7 +85,14 @@ export type ReviewRules<Key extends string> = {
   edited?: (
     values: Partial<Record<Key, string>>,
     key: Key,
-  ) => { values: Partial<Record<Key, string>>; unsure: readonly Key[] };
+  ) => {
+    values: Partial<Record<Key, string>>;
+    unsure: readonly Key[];
+    /** Doubts of the row's other values that this edit answers. */
+    settles?: readonly Key[];
+  };
+  /** The values once this one is said for several rows at once, or taken back: what follows from it in the others. */
+  follows?: (values: Partial<Record<Key, string>>, key: Key) => Partial<Record<Key, string>>;
   /**
    * A value the row's tick doesn't stand for (a medicine's directions): in doubt or not it holds no tick, and it
    * is saved only once the person said it is right (`ReviewRow.said`).
@@ -261,8 +268,8 @@ export function settleAll<Key extends string>(
 ): ReviewRow<Key>[] {
   const said = rows.map((row) => {
     if (!ids.has(row.id)) return row;
-    const values = { ...row.values, [key]: value };
-    return { ...row, values, ...answered(row, key) };
+    const own = { ...row.values, [key]: value };
+    return { ...row, values: rules.follows?.(own, key) ?? own, ...answered(row, key) };
   });
   const twice = twins(said, rules);
   return said.map((row, i) => {
@@ -303,8 +310,13 @@ export function editRow<Key extends string>(
     else delete values[key];
     // What the person typed is their own word, whatever the printed line was.
     const { told: _, ...own } = row;
-    const now: ReviewRow<Key> = { ...own, values, ...answered(row, key), edited: true };
     const after = rules.edited?.(values, key);
+    const settled = [key, ...(after?.settles ?? [])].reduce(
+      (one, each) => ({ ...one, ...answered(one, each) }),
+      row,
+    );
+    const { unsure, doubt } = settled;
+    const now: ReviewRow<Key> = { ...own, values, unsure, doubt, edited: true };
     // Typed, the value the tick doesn't stand for is the person's word, unless what follows from it is in doubt.
     if (key === rules.apart) now.said = value && !after?.unsure.includes(key) ? true : undefined;
     if (!after?.unsure.length) return after ? { ...now, values: after.values } : now;
