@@ -90,6 +90,7 @@
   "backlog": {
     "prdsHeading": "## PRDs",
     "idPrefix": "B",
+    "shared": true,
     "zoneOverflowItem": "B-750",
     "ciFailureTopic": "fixes-bug",
     "flakeTopic": "fixes-tooling-later"
