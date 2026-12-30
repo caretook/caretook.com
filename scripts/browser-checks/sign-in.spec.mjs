@@ -15,7 +15,6 @@ import {
   addVirtualAuthenticator,
   continueToPassword,
   expect,
-  passkeyButton,
   passwordSubmit,
   signInWithPasskey,
   test,
@@ -168,7 +167,7 @@ test("a passkey added in Account settings signs in from the email box; then its 
       authenticatorId: here.authenticatorId,
       credential: credentials[0],
     });
-    await passkeyButton(other).click();
+    await other.locator('form[data-passkey-offer] button[type="submit"]').click();
     await other.waitForURL((url) => url.pathname.startsWith("/app"), { timeout: 45_000 });
   });
   expect(errors).toEqual([]);
