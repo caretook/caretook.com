@@ -28,6 +28,8 @@ describe("saysDevice", () => {
     ["one said twice", ["mmHg", "mmHg"]],
     ["words a label prints too", ["CHECK YOUR PULSE BEFORE TAKING", "STOP IF DIZZY", "START WITH 1 TABLET"]],
     ["a label", ["LISINOPRIL 10 MG TABLET", "TAKE 1 TABLET BY MOUTH DAILY", "QTY 30"]],
+    ["a label's directions on the heart rate", ["HOLD IF HEART RATE IS", "BELOW 60 BPM"]],
+    ["a Spanish label's directions", ["TOME 1 TABLETA AL DIA", "30 MIN ANTES DE COMER"]],
     ["nothing", []],
   ])("%s say none", (_, lines) => expect(saysDevice(text(...lines))).toBe(false));
 });

@@ -1,7 +1,7 @@
 import type { DisplayKind } from "./displayNamer";
 import type { ScanText } from "./scanText";
 
-import { scanTokens } from "./scanText";
+import { isNumber, scanTokens } from "./scanText";
 
 // The words a home health device prints round its screen (a blood pressure cuff's SYSTOLIC, an oximeter's
 // %SpO2). They say "a device", and none of them is ever a medicine's name read a letter off: a cuff's SYSTOLIC
@@ -9,6 +9,11 @@ import { scanTokens } from "./scanText";
 
 /** Words only a device prints: one of them, with any other device word, says a device. */
 const STRONG = new Set(["systolic", "diastolic", "sys", "dia", "mmhg", "kpa", "spo", "bpm", "prbpm"]);
+/**
+ * Of those, the two a label's directions say too ("hold if heart rate is below 60 bpm"; Spanish "al día", read with
+ * no accent): each counts as a device's only on a line of nothing but device words and numbers, as a screen has it.
+ */
+const SAID_TOO = new Set(["bpm", "dia"]);
 /** Words a device prints that a label or a page may print too ("check your pulse", "stop taking"). */
 const WEAK = new Set([
   "pulse",
@@ -35,8 +40,13 @@ export const isDeviceWord = (word: string) => {
  * prints (so "SYS" with "mmHg", "%SpO2" with "PRbpm", "SYSTOLIC" with "PULSE"; never "pulse" with "stop").
  */
 export function saysDevice({ lines }: Pick<ScanText, "lines">): boolean {
-  const found = new Set(lines.flatMap((line) => scanTokens(line.text)).filter(isDeviceWord));
-  return found.size >= 2 && [...found].some((word) => STRONG.has(word));
+  const rows = lines.map((line) => scanTokens(line.text));
+  const found = new Set(rows.flat().filter(isDeviceWord));
+  if (found.size < 2) return false;
+  return rows.some((row) => {
+    const bare = row.every((word) => isDeviceWord(word) || isNumber(word));
+    return row.some((word) => STRONG.has(word) && (bare || !SAID_TOO.has(word)));
+  });
 }
 
 /** The words only one kind of device prints: a cuff's pressures, an oximeter's oxygen. */
