@@ -84,6 +84,7 @@ const asWritten = (now: LocalMedication, { patch, wrote }: WrittenUpdate) =>
  * Undo of the updates, in one local transaction: each medication that still holds what the save wrote gets
  * its values before back. One someone changed since, or that is gone, is left as it is: `left` says so. Each
  * is weighed again inside the transaction, so a change that lands after the check is never written over.
+ * One that already has its values before needs no write, and isn't `left`.
  * `refused`: the first write refused for a reason of its own (a viewer's), to be said as it is.
  */
 const takeBackUpdates = async (db: SyncDb, updates: readonly WrittenUpdate[]) => {
@@ -93,10 +94,15 @@ const takeBackUpdates = async (db: SyncDb, updates: readonly WrittenUpdate[]) =>
   let refused: Refusal | undefined;
   for (const update of updates) {
     const checked = await liveMedication(db, update.id);
-    const planned =
-      checked && asWritten(checked, update) ? await planMedicationUpdate(db, update.id, update.before) : null;
-    if (checked && planned?.ok && planned.write) writes.push({ checked, update, write: planned.write });
-    else if (planned && !planned.ok) refused ??= planned;
+    if (!checked || !asWritten(checked, update)) {
+      left = true;
+      continue;
+    }
+    const planned = await planMedicationUpdate(db, update.id, update.before);
+    if (planned.ok) {
+      if (planned.write) writes.push({ checked, update, write: planned.write });
+    } else if (await liveMedication(db, update.id)) refused ??= planned;
+    // Deleted since the read above: changed since, as one found gone there.
     else left = true;
   }
   if (writes.length)
