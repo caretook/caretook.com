@@ -85,7 +85,9 @@ const record = (tx: Tx, userId: string, reason: string, off: Record<string, numb
  * record it with no actor, in one transaction. Its role, password and
  * two-factor stay. Staff accounts only: anyone else signs in with an emailed
  * link and removes the passkey themselves. With no passkey left it still goes
- * ahead for a session signed in with one, so a run cut short can be run again.
+ * ahead for a session signed in with one, or a connected assistant (whose
+ * session may be gone), so a run cut short can be run again. That also takes a
+ * staff account that never had a passkey but has an assistant.
  * Answers with counts, since the output can land in a public Action log, and
  * the account's id for the later looks, never to be printed.
  */
@@ -102,10 +104,12 @@ export const removePasskeys = (
 
     const off = await takeOff(tx, account.id);
     if (isError(off)) return off;
-    if (!off.passkeys && !off.sessions) return newError({ code: "passkeyRecovery:noPasskey" });
     const ended = await signOutEverywhere(tx, account.id);
     if (isError(ended)) return ended;
-    const removed = { passkeys: off.passkeys, sessions: off.sessions + ended.sessions };
+    const { assistants } = ended;
+    // An error undoes the transaction, the sign-out too.
+    if (!off.passkeys && !off.sessions && !assistants) return newError({ code: "passkeyRecovery:noPasskey" });
+    const removed = { passkeys: off.passkeys, sessions: off.sessions + ended.sessions, assistants };
 
     const mailed = mail !== null && !account.disabledAt;
     if (mailed) {
@@ -125,7 +129,8 @@ export const removePasskeys = (
  * assistant connected since (its session may be gone by now), and records what
  * it found; a session made meanwhile by an emailed link stays. By the account's
  * id, never its email: the address can have changed hands since. The caller
- * looks again until a look finds nothing.
+ * looks again until a look finds nothing. Each look also ends the account's
+ * sign-ins to registered apps, uncounted, as the first does.
  *
  * What stays open, on purpose: until a look finds it, such a session can act,
  * as it could the minute before; and a passkey still being written while a look

@@ -19,7 +19,9 @@ await run("Remove passkeys", async () => {
   );
   const res = await removeStaffPasskeys(args);
   if (isError(res)) return res;
-  console.log(`Removed: ${res.passkeys}. Sessions signed out: ${res.sessions}`);
+  console.log(
+    `Removed: ${res.passkeys}. Sessions signed out: ${res.sessions}. Assistants disconnected: ${res.assistants}`,
+  );
   const { passkeys, sessions, assistants } = res.late;
   if (passkeys || sessions || assistants)
     console.log(

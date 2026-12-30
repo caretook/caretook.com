@@ -61,7 +61,13 @@ describe("passkeyRecoveryService.removePasskeys", () => {
       const account = await furnish(await createUser("recover", role));
       const other = await furnish(await createUser("recover-other", role));
       const res = ok(await remove(` ${account.user.email.toUpperCase()} `, { reason: " Lost phone " }));
-      expect(res).toEqual({ passkeys: 2, sessions: 1, mailed: true, userId: account.user.id });
+      expect(res).toEqual({
+        passkeys: 2,
+        sessions: 1,
+        assistants: 1,
+        mailed: true,
+        userId: account.user.id,
+      });
 
       const after = await left(account);
       expect(after).toMatchObject({ passkeys: 0, sessions: 0, assistants: 0 });
@@ -70,7 +76,7 @@ describe("passkeyRecoveryService.removePasskeys", () => {
         actorId: null,
         action: "user.passkeysRemoved",
         reason: "Lost phone",
-        changes: { passkeys: [2, 0], sessions: [1, 0] },
+        changes: { passkeys: [2, 0], sessions: [1, 0], assistants: [1, 0] },
       });
       expect(mail.mock.calls.map(([user]) => user.id)).toEqual([account.user.id]);
       expect(await left(other)).toEqual(ALL);
@@ -130,6 +136,16 @@ describe("passkeyRecoveryService.removePasskeys", () => {
     await addSession(admin.user.id, true);
     expect(ok(await remove(admin.user.email))).toMatchObject({ passkeys: 0, sessions: 2, mailed: true });
     expect(await left(admin)).toMatchObject({ passkeys: 0, sessions: 0 });
+  });
+});
+
+describe("passkeyRecoveryService.removePasskeys, run again", () => {
+  it("goes ahead for an assistant alone, whose session is gone", async () => {
+    const admin = await createUser("recover-assistant", "admin");
+    await connectAssistant(admin);
+    expect(ok(await remove(admin.user.email))).toMatchObject({ passkeys: 0, sessions: 0, assistants: 1 });
+    expect(await left(admin)).toMatchObject({ assistants: 0 });
+    expect(codeOf(await remove(admin.user.email))).toBe("passkeyRecovery:noPasskey");
   });
 });
 

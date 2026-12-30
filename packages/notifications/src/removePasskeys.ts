@@ -20,8 +20,8 @@ const untilNextLook = () => new Promise<void>((resolve) => setTimeout(resolve, N
  *
  * Half a minute later it looks once more (`removeLatePasskeys`, which says
  * what stays open), and again until a look finds nothing. `late` counts what
- * those looks found. One that fails, or five that all find something, is an
- * error that says to run it again.
+ * those looks found. One that fails is tried again; five with none that finds
+ * nothing are an error that says to run it again.
  */
 export const removeStaffPasskeys = async (
   { email, reason }: { email: string; reason: string },
@@ -61,7 +61,7 @@ export const removeStaffPasskeys = async (
     const found = await passkeyRecoveryService.removeLatePasskeys({ ...input, userId });
     if (isError(found)) {
       logError("removePasskeys: a later look failed", found);
-      break;
+      continue;
     }
     if (!found.passkeys && !found.sessions && !found.assistants) return { ...removed, late };
     late.passkeys += found.passkeys;

@@ -46,11 +46,11 @@ export const ADMIN_ERRORS = {
     message: "Refusing: only for staff accounts. Anyone else signs in with an emailed link",
   },
   "passkeyRecovery:noPasskey": {
-    message: "The account has no passkey, nor a session signed in with one: nothing changed",
+    message:
+      "The account has no passkey, no session signed in with one and no assistant connected: nothing changed",
   },
   "passkeyRecovery:notClean": {
-    message:
-      "The passkeys are off, but a later look failed or kept finding more: run it again. If it then finds no passkey, sign the account out everywhere in /admin",
+    message: "The passkeys are off, but the later looks failed or kept finding more: run it again",
   },
   "passkeyRecovery:noAppUrl": {
     message: "Set APP_URL: the email's link is built from it",

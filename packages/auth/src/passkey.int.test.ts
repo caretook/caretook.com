@@ -701,8 +701,26 @@ describe("the recovery command's later looks", () => {
     expect(await sessionsOf(id)).toBe(0);
   });
 
-  it("say to run it again when one fails", async () => {
+  it("try again after one that fails, and say to run it again when they all do", async () => {
     const { id, recover } = await admin();
+    // A database marked as another environment is refused.
+    const marks = await getDb().select().from(databaseEnvironmentSchema);
+    const unmark = async () => {
+      await getDb().delete(databaseEnvironmentSchema);
+      if (marks.length) await getDb().insert(databaseEnvironmentSchema).values(marks);
+    };
+    const failing = async () => {
+      await addSession(id);
+      await getDb().delete(databaseEnvironmentSchema);
+      await getDb().insert(databaseEnvironmentSchema).values({ name: "staging" });
+    };
+    try {
+      expect(await recover(failing, unmark)).toMatchObject({ passkeys: 1, late: { sessions: 1 } });
+    } finally {
+      await unmark();
+    }
+    expect(await sessionsOf(id)).toBe(0);
+    await addSession(id);
     const gone = () => getDb().delete(userSchema).where(eq(userSchema.id, id));
     expect(await recover(gone)).toMatchObject({ code: "passkeyRecovery:notClean" });
   });
