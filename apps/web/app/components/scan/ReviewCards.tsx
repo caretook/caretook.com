@@ -197,11 +197,9 @@ export function CardItem<Key extends string>({
   const change = useRef<HTMLButtonElement>(null);
   // Another kind now: what its boxes held was the old one's, with what they held back from Save.
   const [named, setNamed] = useState(name);
-  /** What it had to ask as it was first read: its questions are counted by these. */
-  const [toAsk, setToAsk] = useState(waiting);
+  const toAsk = row.doubted ?? waiting;
   if (named !== name) {
     setNamed(name);
-    setToAsk(waiting);
     setTyping({});
     setRefused({});
     setReopened(null);

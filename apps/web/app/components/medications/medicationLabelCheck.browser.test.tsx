@@ -27,12 +27,17 @@ const SCANNED: ScannedMedication = {
   prescriberName: null,
   pharmacyName: PHARMACY,
 };
-const open = async (contacts: readonly string[], prescriber?: string) => {
+type Kept = ComponentProps<typeof LabelCheck>["kept"];
+/** `written`: a prescriber on the label who is no contact. */
+const open = async (contacts: readonly string[], prescriber?: string, written?: string, kept?: Kept) => {
+  const keep = vi.fn<NonNullable<ComponentProps<typeof LabelCheck>["keep"]>>();
   const add = vi.fn<Writes["add"]>().mockResolvedValue({ ok: true } satisfies ReviewSaved);
   const update = vi.fn<Writes["update"]>().mockResolvedValue({ ok: true } satisfies ReviewSaved);
-  await render(
+  const { unmount } = await render(
     <LabelCheck
-      scanned={{ ...SCANNED, prescriberName: prescriber ?? null }}
+      kept={kept}
+      keep={keep}
+      scanned={{ ...SCANNED, prescriberName: prescriber ?? written ?? null }}
       current={[
         {
           id: "here",
@@ -61,7 +66,7 @@ const open = async (contacts: readonly string[], prescriber?: string) => {
       onCancel={vi.fn()}
     />,
   );
-  return { add, update };
+  return { add, update, keep, unmount };
 };
 const at = (css: string) => document.querySelector<HTMLElement>(css);
 const press = async (css: string) => userEvent.click(await found(() => at(css)));
@@ -98,4 +103,55 @@ test("a prescriber typed over the contact it was matched with is saved as typed,
   await press("[data-scan-save]");
   await expect.poll(() => add.mock.calls[0]?.[0].prescriberName).toBe("Dr. Juniper Sample");
   expect(add.mock.calls[0]?.[0].picked?.prescriber).toBeUndefined();
+});
+
+/** The values under Checked, from the top. */
+const checked = () =>
+  [...document.querySelectorAll<HTMLElement>('[data-scan-part="checked"] [data-scan-answered-thing]')].map(
+    (one) => one.dataset.scanAnsweredThing,
+  );
+
+test("a pharmacy mended in its box is under what was answered after it", async () => {
+  await open([], undefined, "Dr. Juniper Sample");
+  await press('[data-scan-value="strength"]');
+  const box = (key: string) => found(() => at(`[data-scan-row-field="${key}"] input`));
+  await userEvent.fill(await box("pharmacy"), "Cedar Example Pharmacy");
+  await userEvent.fill(await box("strength"), "20 mg");
+  await press("[data-scan-done]");
+  await expect.poll(checked).toEqual(["value-pharmacy"]);
+  await press('[data-scan-ask="prescriber"] [data-scan-answer]');
+  await expect.poll(checked).toEqual(["value-prescriber", "value-pharmacy"]);
+});
+
+test("a label opened again has its answers as they stood, the newest first", async () => {
+  const first = await open([], undefined, "Dr. Juniper Sample");
+  await press("[data-scan-add-new]");
+  await press('[data-scan-ask="prescriber"] [data-scan-answer]');
+  await press('[data-scan-ask="pharmacy"] [data-scan-answer]');
+  const newest = ["value-pharmacy", "value-prescriber"];
+  await expect.poll(checked).toEqual(newest);
+  await userEvent.keyboard("{Escape}");
+  await expect.poll(() => first.keep.mock.lastCall).toBeDefined();
+  await first.unmount();
+  await open([], undefined, "Dr. Juniper Sample", first.keep.mock.lastCall![0]);
+  await expect.poll(checked).toEqual(newest);
+});
+
+test("the same contact tapped twice stays picked, and a name typed after lets it go", async () => {
+  const shops = [`${PHARMACY} Northside`, `${PHARMACY} Lakeview`];
+  const { add } = await open(shops);
+  const tap = () => press(`[data-scan-ask="pharmacy"] [data-scan-answer="${shops[0]}"]`);
+  const again = () => press('[data-scan-answered="pharmacy"] button');
+  await tap();
+  await again();
+  await tap();
+  await press("[data-scan-add-new]");
+  await expect.poll(() => add.mock.calls[0]?.[0].picked?.pharmacy).toBe(shops[0]);
+  await again();
+  await press('[data-scan-ask="pharmacy"] [data-scan-other]');
+  await userEvent.fill(await found(() => at("[data-scan-other-box]")), "Cedar Example Pharmacy");
+  await press("[data-scan-use]");
+  await press("[data-scan-add-new]");
+  await expect.poll(() => add.mock.calls[1]?.[0].pharmacyName).toBe("Cedar Example Pharmacy");
+  expect(add.mock.calls[1]?.[0].picked?.pharmacy).toBeUndefined();
 });

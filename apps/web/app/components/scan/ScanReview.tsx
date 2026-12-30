@@ -636,7 +636,7 @@ export function ScanReview<Key extends string>({
       .filter((key) => row.unsure.includes(key) || !row.values[key]);
     // A choice among a few is always changed by its question's answers: read clearly, it stands answered.
     const asked = questions.filter(({ key, only }) => only || open.includes(key)).map(({ key }) => key);
-    return { ...row, asked, unsure: [...new Set([...row.unsure, ...open])] };
+    return { ...row, asked, doubted: open, unsure: [...new Set([...row.unsure, ...open])] };
   };
   /** What a list's row would change in the entry the group has, where its kind says (`ReviewWords.update`). */
   const rowUpdate = (row: ReviewRow<Key>, all: readonly ReviewRow<Key>[]) =>
@@ -731,7 +731,13 @@ export function ScanReview<Key extends string>({
       .flatMap((id) => now.find((row) => row.id === id) ?? [])
       .concat(now.filter(({ id }) => !cardOrder.includes(id)));
   /** The rows as they are handed to the caller, to open with again. */
-  const handOver = () => keep?.(cards ? inCardOrder(latest.current) : latest.current, picked || undefined);
+  const handOver = () => keep?.(asLeft(), picked || undefined);
+  const asLeft = () =>
+    cards
+      ? inCardOrder(latest.current)
+      : one
+        ? latest.current.map((row) => ({ ...row, order: inTurn(row) }))
+        : latest.current;
   /** One record's way on to its full form, with the row as it stands. */
   const toFullForm = (part?: "ingredients") => {
     flushSync(close);
@@ -1558,19 +1564,19 @@ export function ScanReview<Key extends string>({
   /** Of one record, the one value whose card shows. */
   const valueNow = valueThings.find((key) => rows[0]?.unsure.includes(key));
   /** The values answered, the newest first; one asked again stays where it stands. */
-  const [valuesSaid, setValuesSaid] = useState<readonly Key[]>(() =>
-    doubtedValues.filter((key) => !opened[0]?.unsure.includes(key)),
-  );
-  const isSaid = (key: Key) => valueThings.includes(key) && !rows[0]?.unsure.includes(key);
-  /** One settled in the row's own boxes, while it was asked nothing here (an update), stands first. */
-  const checkedValues = [
-    ...valueThings.filter((key) => isSaid(key) && !valuesSaid.includes(key)),
-    ...valuesSaid.filter(isSaid),
+  const [valuesSaid, setValuesSaid] = useState<readonly Key[]>(() => opened[0]?.order ?? []);
+  /** The same with what the row has had settled since, by its question or in its boxes. */
+  const inTurn = (row: ReviewRow<Key> | undefined) => [
+    ...doubtedValues.filter((key) => !row?.unsure.includes(key) && !valuesSaid.includes(key)),
+    ...valuesSaid,
   ];
   /** The boxes of the row open to fix: a value with a question is answered there. */
   const lined = askKeys.length ? fields.filter(({ key }) => !askKeys.includes(key)) : fields;
   /** Its values in doubt that nothing here asks about: they are the form's to check. */
   const elsewhere = (rows[0]?.unsure ?? []).filter(
+  const turn = inTurn(rows[0]);
+  if (turn.length !== valuesSaid.length) setValuesSaid(turn);
+  const checkedValues = turn.filter((key) => valueThings.includes(key) && !rows[0]?.unsure.includes(key));
     (key) => !askKeys.includes(key) && rows[0]?.values[key],
   ).length;
   /** An answered question opened again. */
@@ -1578,14 +1584,11 @@ export function ScanReview<Key extends string>({
   const answerTo = (key: Key, { value, pick }: StripAnswer) => {
     flushSync(close);
     setReopened(null);
-    if (doubtedValues.includes(key)) setValuesSaid((now) => (now.includes(key) ? now : [key, ...now]));
+    // What was picked before goes with the edit, the same answer tapped again too.
     setRows((now) =>
-      editRow(now, now[0]!.id, key, value, rules, accept).map((row) => {
-        // The answer that stood, tapped again, names its own record too.
-        const { [key]: _was, ...others } = row.picked ?? {};
-        const picked = others as NonNullable<typeof row.picked>;
-        return { ...row, picked: pick === undefined ? picked : { ...picked, [key]: pick } };
-      }),
+      editRow(now, now[0]!.id, key, value, rules, accept).map((row) =>
+        pick === undefined ? row : { ...row, picked: { ...row.picked, [key]: pick } },
+      ),
     );
   };
   const scroller = useRef<HTMLDivElement>(null);
@@ -1892,13 +1895,6 @@ export function ScanReview<Key extends string>({
     const held = openNow.current;
     if (!held) return;
     setRows((now) => withBoxes(now, held));
-    // Mended in its box, a value is answered as by its question, in its turn.
-    const row = one && latest.current.find(({ id }) => id === held.id);
-    const said = doubtedValues.filter((key) => {
-      const typed = held.draft[key];
-      return row && typed !== undefined && typed.trim() !== (row.values[key] ?? "");
-    });
-    if (said.length) setValuesSaid((now) => [...said.filter((key) => !now.includes(key)), ...now]);
     hold(null);
   };
   /** Whether a row does something else to what the group has than it did before. */
@@ -3513,7 +3509,7 @@ export function ScanReview<Key extends string>({
                 flushSync(close);
                 handOver();
                 // With nobody keeping them, rows the person has worked on go with the choice.
-                if (!keep && (kept || isTouched(latest.current, opened))) readAs.onLeave?.(latest.current);
+                if (!keep && (kept || isTouched(latest.current, opened))) readAs.onLeave?.(asLeft());
                 readAs.onChange(as);
               }}
             />
