@@ -16,7 +16,7 @@
     "scan:install": "node scripts/scan-check/installCheck.mjs",
     "scan:pull": "node scripts/scan-check/pullRecordings.mjs",
     "scan:replay": "node scripts/scan-check/replayLocal.mjs",
-    "scan:sweep": "vitest run --project scan:sweep",
+    "scan:sweep": "LIST_LAW=all vitest run --project scan:sweep",
     "scan:sheet": "node scripts/scan-check/makeLabels.mjs --sheet",
     "typecheck": "pnpm -r --no-bail --no-sort typecheck",
     "typegen": "pnpm --filter @caretook/web typegen",

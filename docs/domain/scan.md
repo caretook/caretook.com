@@ -50,7 +50,7 @@ A label scanned into a form nobody has touched opens `MedicationLabelCheck`: the
 
 ## Tests: everyday, and the full set
 
-**Everyday** (`*.test.ts`): each major path, at every landing. **The full set** (`*.sweep.test.ts`): only for a major change (how a kind is read or decided as a whole, or a new kind) or an efficiency hunt, never a landing; your report says why: `risa lease run --expect 300 -- pnpm scan:sweep`.
+**Everyday** (`*.test.ts`): each major path, at every landing. **The full set** (`*.sweep.test.ts`): only for a major change (how a kind is read or decided as a whole, or a new kind) or an efficiency hunt, never a landing; your report says why: `risa lease run --expect 240 -- pnpm scan:sweep`.
 
 ## The phone's own check
 

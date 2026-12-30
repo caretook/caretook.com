@@ -95,6 +95,9 @@ const groupOf = (/** @type {string} */ file) => GROUPS.find((g) => g.re.test(fil
  */
 export const fileGroup = (file) => groupOf(file)?.group;
 
+/** The group no step runs: the scanner's full set, by hand alone (docs/domain/scan.md). */
+const BY_HAND_GROUP = "scan-sweep";
+
 /**
  * The lowest tier that runs a test file.
  * @param {string} file
@@ -151,6 +154,9 @@ export function planOutputs(ref, narrowed = null) {
   const parsed = parseCiRef(ref);
   if (!parsed) throw new Error(`not a ${PREFIX}<tier>/<name> ref: ${ref}`);
   if (narrowed) {
+    // No job runs these: a run that skipped them would be green with nothing tested.
+    const byHand = narrowed.filter((f) => fileGroup(f) === BY_HAND_GROUP);
+    if (byHand.length) throw new Error(`no CI job runs ${byHand.join(", ")}: use pnpm scan:sweep`);
     const jobs = narrowedJobs(narrowed);
     return [
       `tier=${parsed.tier}`,

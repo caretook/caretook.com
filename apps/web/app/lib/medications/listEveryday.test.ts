@@ -1,47 +1,15 @@
-import {
-  genericOfDrug,
-  matchDrug,
-  medicationListTarget,
-  nearDrug,
-  nearestDrugs,
-} from "@caretook/data/domain";
-import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { listedNames, nameLists } from "./drugNames";
+import { asking, nameOf, read, ticked, today } from "./listRead.fixture";
 
 // One plain case for each major path of a medicine list that only the full set (`*.sweep.test.ts`,
 // `pnpm scan:sweep`) else proves: what opens ticked, what holds a row, what is asked, and whose the list is.
 // Read with the names the app has. Every page is made up. docs/domain/scan.md says who runs which.
 
-const { names } = nameLists(
-  listedNames(readFileSync(new URL("./data/drugNames.txt", import.meta.url), "utf8")),
-);
-const lists = {
-  matchName: (text: string) => matchDrug(text, names),
-  nearestNames: (text: string) => nearestDrugs(text, names),
-  genericOf: (name: string) => genericOfDrug(name, names),
-  nearName: (text: string) => nearDrug(text, names),
-  passes: [],
-  now: () => new Date("2026-12-23T18:00:00Z"),
-};
-const today = medicationListTarget(lists);
-const asking = medicationListTarget({ ...lists, ask: true });
-/** Each entry a page's lines. */
-const read = (target: typeof asking, ...pages: string[][]) =>
-  target.readRows({
-    lines: pages.flatMap((lines, page) => lines.map((text) => ({ text, page }))),
-    barcodes: [],
-  });
-type Rows = ReturnType<typeof read>;
-const nameOf = ({ reading }: Rows[number]) => reading.values.name ?? reading.values.nameRead;
 /** The rows that open ticked. */
 const sure = (...pages: string[][]) =>
   read(today, ...pages)
     .filter(({ doubt }) => !doubt)
     .map(nameOf);
-/** The rows a "No" to the list's question would tick, beside those that open ticked. */
-const byNo = (rows: Rows) =>
-  rows.filter(({ doubt, why }) => !doubt || (doubt === "page" && why?.kind === "ask")).map(nameOf);
 
 const LIST = [
   "Lisinopril 10 mg - 1 tablet daily",
@@ -85,13 +53,13 @@ describe("the list's one question", () => {
     const rows = read(asking, [...OVER, ...LIST]);
     expect(rows.every(({ doubt }) => doubt)).toBe(true);
     expect(rows.find(({ why }) => why?.kind === "ask")?.why?.lines).toEqual(OVER);
-    expect(byNo(rows)).toEqual(ALL);
+    expect(ticked(rows)).toEqual(ALL);
   });
 
   it("isn't asked where a line says a change itself", () => {
     const rows = read(asking, [...LIST.slice(0, 2), "The doctor cancelled the bottom one", LIST[2]!]);
     expect(rows.some(({ why }) => why?.kind === "ask")).toBe(false);
-    expect(byNo(rows)).toEqual([]);
+    expect(ticked(rows)).toEqual([]);
   });
 
   it.each(["My husband's medicines", "For: Ngozi Placeholder"])(
@@ -99,7 +67,7 @@ describe("the list's one question", () => {
     (line) => {
       const rows = read(asking, ["My Medicines", LIST[0]!, line, ...LIST.slice(1)]);
       expect(rows.map(nameOf)).toEqual(ALL);
-      expect(byNo(rows)).toEqual([]);
+      expect(ticked(rows)).toEqual([]);
       expect(rows.every(({ why }) => why?.lines.includes(line))).toBe(true);
     },
   );

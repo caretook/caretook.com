@@ -1,34 +1,19 @@
-import type { ScanLine } from "./scanText";
-
 import { describe, expect, it } from "vitest";
 import { drugNames, genericOfDrug, matchDrug, nearDrug, nearestDrugs } from "./drugMatch";
 import { typed } from "./labPages.fixture";
 import { readLabReport } from "./labRules";
 import { medicationListTarget } from "./medicationListTarget";
 import { PAGE_DRUGS } from "./pages.fixture";
-import { PAPER_LISTS, paperListsOf } from "./paperLists.fixture";
-import { dosesOf } from "./paperMedicines";
+import { PAPER_LISTS } from "./paperLists.fixture";
 import { givenMisses, givenRows } from "./paperScore";
-import { h, p, paper, PAPER_DRUGS, PAPERS, t, title } from "./papers.fixture";
-import { PAPERS_TURNED, TURNED_DRUGS } from "./papersTurned.fixture";
-import { paperOf } from "./paperTarget";
+import { h, p, paper, PAPERS, t, title } from "./papers.fixture";
+import { PAPERS_TURNED } from "./papersTurned.fixture";
+import { sureIn, sureOf } from "./paperTicked.fixture";
 import { level } from "./scanText";
 
 // One plain case for each major path that only the full set (`*.sweep.test.ts`, `pnpm scan:sweep`) else
 // proves: what a paper says was given, what of it opens ticked, a word no rule knows, and a page beside another.
 // The rest of the everyday set is each reader's own test file. docs/domain/scan.md says who runs which.
-
-const LISTS = paperListsOf([...PAPER_DRUGS, ...TURNED_DRUGS]);
-/** The rows of a paper that open ticked, each said as `PAPERS_TURNED` says them. */
-const ticked = (lines: ScanLine[]) =>
-  paperOf({ lines: level(lines), barcodes: [] }, LISTS)
-    .rows.filter(({ doubt }) => !doubt)
-    .map(({ reading }) => {
-      const { part, said, name, strength, amount, directions } = reading.values;
-      return [part, said, name, strength ?? amount, ...(part === "given" ? dosesOf(reading) : [directions])]
-        .filter(Boolean)
-        .join(" · ");
-    });
 
 describe("a paper's doses given", () => {
   it.each(PAPERS.map((one) => [one.id, one] as const))("are read as written on %s", (_, one) => {
@@ -44,8 +29,8 @@ describe("what opens ticked on a paper", () => {
 
   it.each(PAPERS_TURNED.slice(0, 6).map((one) => [one.id, one] as const))(
     "is only what is sure on %s",
-    (_, { pages, head, foot, sure }) => {
-      expect(ticked(paper(pages, head, foot))).toEqual(sure);
+    (_, one) => {
+      expect(sureOf(one)).toEqual(one.sure);
     },
   );
 
@@ -60,19 +45,19 @@ describe("what opens ticked on a paper", () => {
         list(["losartan", "50 mg", "1 tablet once a day"]),
       ],
     ]);
-    expect(ticked(lines)).toEqual(["home · Carvedilol · 6.25 mg · 1 tablet twice a day"]);
+    expect(sureIn(lines)).toEqual(["home · Carvedilol · 6.25 mg · 1 tablet twice a day"]);
   });
 
   it("is a dose given with its day and time, until a line under it prints a time nobody read", () => {
     const given = (...lines: string[]) =>
-      ticked(paper([[...stay, h("Medications given during your stay"), p(...lines)]]));
+      sureIn(paper([[...stay, h("Medications given during your stay"), p(...lines)]]));
     const dose = "ceftriaxone 2 g IV 12/18/2026 0900";
     expect(given(dose)).toEqual(["given · Ceftriaxone · 2 g · 2026-12-18T09:00"]);
     expect(given(dose, "Repeat 12/19/2026 2100")).toEqual([]);
   });
 });
 
-it("a word no rule understands leaves its row of a list for a look, and the others as they were", () => {
+it("a word no rule understands leaves no row of its page sure, its own or another's", () => {
   const names = drugNames(PAGE_DRUGS);
   const target = medicationListTarget({
     matchName: (text) => matchDrug(text, names),
@@ -92,7 +77,7 @@ it("a word no rule understands leaves its row of a list for a look, and the othe
       })
       .map(({ doubt }) => !!doubt);
   expect(doubts("")).toEqual([false, false]);
-  expect(doubts(" zqxvkt")[0]).toBe(true);
+  expect(doubts(" zqxvkt")).toEqual([true, true]);
 });
 
 it("a lab page keeps its own day beside another page of the file, before it or behind it", () => {
