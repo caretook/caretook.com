@@ -140,6 +140,24 @@ describe("whose paper it is", () => {
     expect(sureOf([...TOP, ...HOME], [p("Patient: Zuri Madeup"), ...other])).toEqual([]);
   });
 
+  it("holds its conditions and visits, too, where its pages are two people's", () => {
+    const { finds } = paperOf(
+      {
+        lines: paper([
+          [...TOP, h("Diagnoses"), p("Essential hypertension")],
+          [p("Patient: Zuri Madeup"), h("Follow-up"), p("Dr. Ada Sample, 01/05/2027 10:30 AM")],
+        ]),
+        barcodes: [],
+      },
+      LISTS,
+    );
+    expect(finds.map(({ reading, doubt }) => [reading.values.part, doubt]).sort()).toEqual([
+      ["condition", "unsure"],
+      ["stay", "unsure"],
+      ["visit", "unsure"],
+    ]);
+  });
+
   it("holds every row where its pages are two stays'", () => {
     expect(
       sureOf(

@@ -366,6 +366,18 @@ const FIRST_CHOICE = new RegExp(`^(${CHOICE})(?![\\p{L}])${AFTER}\\s*(:|[-–—
 /** Whether a box anywhere in these words is ticked. */
 export const isTicked = (text: string) => ANY_TICKED.test(text);
 
+const EVERY_BOX = new RegExp(`(${TICKED}|${EMPTY})`, "gu");
+/** A line cut before each of its boxes: what each is of, and whether it is ticked (null: no box, or a round bullet). */
+export function byBox(text: string): { ticked: boolean | null; text: string }[] {
+  const [before = "", ...bits] = text.split(EVERY_BOX);
+  const out: { ticked: boolean | null; text: string }[] = before.trim()
+    ? [{ ticked: null, text: before }]
+    : [];
+  for (let i = 0; i < bits.length; i += 2)
+    out.push({ ticked: bits[i] === "○" ? null : IS_TICKED.test(bits[i]!), text: bits[i + 1] ?? "" });
+  return out;
+}
+
 /**
  * The one box a row opens with, and what it is of: `choice`, a word of what to do ("[ ] Start: …"), and `cells`,
  * the row's words without either. `leads`: a colon after the word and nothing more, so it speaks of what stands

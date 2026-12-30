@@ -8,7 +8,7 @@
 
 ## The three sections
 
-✅ The shape of every page of rows: lists, contacts, lab reports, papers (the user, 2026-12-27: "it feels better to see the good before the questions"). With `groups.whole` (a paper) each section has its rows under their kinds' headings.
+✅ The shape of every page of rows: lists, contacts, lab reports, papers (the user, 2026-12-27: "it feels better to see the good before the questions"). With `groups.whole` (a paper) each section has its rows under their kinds' headings; where rows have an icon (`compact.icon`) a kind of one row has none.
 
 1. **Read clearly:** open, a line each (`ReviewCompact.short`; at 320 px a long name puts its range under it), never folded. Rows that only wait for a day stand here too and show their tick, but none is saved before the person says the day (`forDay`); one ticked off stays off.
 2. **To check:** the page's own questions first (its day, then the lines over a list and what is asked of them), then a card a row, then the rows that would change what the group has, under their own small heading, then a row that wants a look with no question for it, with "Tick all" under those. An update nobody ticked or unticked is one to check. Amber only here.
@@ -55,7 +55,7 @@ A kind's questions are pure and beside its rules: `labQuestions`, `contactQuesti
 
 `paperQuestions`: a medicine for home as a list's, its directions too (`directionsIn` says which rows would write them); which of the group's several it means, or a new one; when a dose was given; a contact as a page of contacts asks it (`contactQuestions`, its words from `useContactFields`).
 
-- **When:** a day and time read whole but in doubt is asked; "Other" opens the row's own boxes (`RowAsk.opens`). One the paper doesn't print whole is no question (nobody at home knows it): the row says its doses aren't logged, over its printed words, with "Fix it" (`rowQuestions.shows`).
+- **When:** a day and time (a dose's, a stay's, a visit's) read whole but in doubt is asked; "Other" opens the row's own boxes (`RowAsk.opens`). One the paper doesn't print whole is no question (nobody at home knows it): the row says its doses aren't logged, over its printed words, with "Fix it" (`rowQuestions.shows`).
 - **A stop or a change is never asked "Add this?"** (`rowQuestions.whole`) and never ticked by an answer: its row says what it would do, shows the printed words that say so (`stopWords`) and names the tick ("Tick to stop it"), which is the person's. Only a change of nothing but directions is ticked by the yes to them.
 - **Several photos** (`inPhotos`): a row's piece is cut from the one photo its lines stand in; in none, or in two, its words show.
 

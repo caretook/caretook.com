@@ -82,15 +82,18 @@ export type ReviewField<Key extends string> = {
   /** What the field is called; by the row's values, where a kind of row calls it something else. */
   label: string | ((values: Partial<Record<Key, string>>) => string);
   /** A choice among these, in place of typed words; by the row's values, where they say which there are. */
-  options?: ReviewOptions | ((values: Partial<Record<Key, string>>) => ReviewOptions);
+  options?: ReviewOptions | ((values: Partial<Record<Key, string>>) => ReviewOptions | undefined);
   /** Room for a sentence. */
   long?: boolean;
   maxLength?: number;
   /** Whether a row with these values has this field at all. */
   shows?: (values: Partial<Record<Key, string>>) => boolean;
   /** A day or a count: its box is the phone's own for one. */
-  /** `moment`: a day with its time ("2026-12-18T21:00"), in any check. */
-  input?: "date" | "number" | "moment";
+  /**
+   * `moment`: a day with its time ("2026-12-18T21:00"), in any check. `dayOrMoment`: a day, with its time where the
+   * value has one.
+   */
+  input?: "date" | "number" | "moment" | "dayOrMoment";
   /** What an open row says under this value while it is in doubt, in place of the usual line; "" for nothing. */
   doubt?: (values: Partial<Record<Key, string>>) => string;
   /** How a value is said on its line, when not as it is kept (a day, in the reader's order). One record's only. */
@@ -323,6 +326,11 @@ export type ReviewWords<Key extends string> = {
 export type ReviewCompact<Key extends string> = {
   /** The value at the right. */
   value: Key;
+  /**
+   * What kind of thing a row is, before its name, for a page of several kinds. With it, a kind of one row stands under
+   * no heading (`ReviewGroups.whole`): a paper that names one of each would be all headings.
+   */
+  icon?: (values: Partial<Record<Key, string>>) => ReactNode;
   /** What stands beside the value as read: its unit. */
   beside: (values: Partial<Record<Key, string>>) => string;
   /** The word a reader looks for after it, in the value's weight: its flag's. */
@@ -365,7 +373,7 @@ export type ReviewGroups<Key extends string> = {
    * In each section the rows stand under their headings, and what is said over the page stands over them all: for
    * a page whose headings are kinds of thing (a paper's medicines, what a
    * hospital gave), where a row is looked for under its kind. A heading stands even alone. `beside`: what
-   * stands by a heading's title (a choice about its rows).
+   * stands by a heading's title (a choice about its rows), and keeps the heading there.
    */
   whole?: { beside?: (key: string) => ReactNode };
 };
@@ -2093,6 +2101,7 @@ export function ScanReview<Key extends string>({
     // What it says of itself is what was answered: "Checked" is for a look among rows nobody asked about.
     if (!asked) return item({ ...row, checked: undefined }, tag);
     const name = `${row.id}-${asked.key}`;
+    const icon = compact?.icon?.(row.values);
     const about = [words.summary(row.values), tag].filter(Boolean).join(" · ");
     // Asked about whole, it says what would be added, as its line does.
     const reads =
@@ -2119,6 +2128,7 @@ export function ScanReview<Key extends string>({
           asked={rowAsked(asked, name)}
           title={
             <>
+              {icon && <span className="me-1.5 inline-block align-text-bottom">{icon}</span>}
               {about}
               {reads.map((line) => (
                 <span key={line} className="text-base-content block text-sm">
@@ -2465,6 +2475,14 @@ export function ScanReview<Key extends string>({
         </section>
       );
     });
+  /** A kind of one row says what it is by its icon: no heading, but for what stands beside one. */
+  const bare = (key: string) =>
+    !!whole &&
+    !!compact?.icon &&
+    !whole.beside?.(key) &&
+    rows.filter((row) => groups?.of(row.values) === key).length === 1;
+  /** With no heading to part it from the kind before it, a line does, as between two rows. */
+  const parted = (key: string, at: number) => (at > 0 && bare(key) ? "border-base-300 border-t" : undefined);
   /** Where a heading stands first: what stands beside it is there, once. */
   const firstAt = (key: string) =>
     sections.some((section) => section.key === key && section.rows.length > 0)
@@ -2474,20 +2492,27 @@ export function ScanReview<Key extends string>({
         : "others";
   /** A section's rows under the headings of their kinds. */
   const kindRows = (part: "to-check" | "others", rows: readonly ReviewRow<Key>[]) =>
-    kindsOf(rows).map((kind) => (
-      <section key={kind.key} data-scan-group={kind.key}>
-        <h4 className="bg-base-200 -mx-4 flex items-baseline justify-between gap-2 px-4 py-2 font-semibold">
-          <span className="flex min-w-0 flex-wrap items-center gap-2">
-            {groups!.title(kind.key)}
-            {firstAt(kind.key) === part && whole?.beside?.(kind.key)}
-          </span>
-          {/* Its title has the section's count: here only what was ticked since. */}
-          {kind.rows.some((row) => row.ticked) && (
-            <span className="text-muted shrink-0 text-sm font-normal whitespace-nowrap">
-              {groups!.count(kind.rows.filter((row) => row.ticked).length)}
+    kindsOf(rows).map((kind, at) => (
+      <section
+        key={kind.key}
+        className={parted(kind.key, at)}
+        data-scan-group={kind.key}
+        aria-label={groups!.title(kind.key)}
+      >
+        {!bare(kind.key) && (
+          <h4 className="bg-base-200 -mx-4 flex items-baseline justify-between gap-2 px-4 py-2 font-semibold">
+            <span className="flex min-w-0 flex-wrap items-center gap-2">
+              {groups!.title(kind.key)}
+              {firstAt(kind.key) === part && whole?.beside?.(kind.key)}
             </span>
-          )}
-        </h4>
+            {/* Its title has the section's count: here only what was ticked since. */}
+            {kind.rows.some((row) => row.ticked) && (
+              <span className="text-muted shrink-0 text-sm font-normal whitespace-nowrap">
+                {groups!.count(kind.rows.filter((row) => row.ticked).length)}
+              </span>
+            )}
+          </h4>
+        )}
         <ul className="divide-base-300 divide-y">
           {kind.rows.map((row) => (checks.includes(row.id) ? checkItem(row, null) : item(row, null, true)))}
         </ul>
@@ -2532,9 +2557,14 @@ export function ScanReview<Key extends string>({
           {t("review.clearly", { count: sure.length })}
         </h3>
       )}
-      {sections.map((section) => (
-        <section key={section.key} data-scan-group={groups && split ? section.key : undefined}>
-          {groups && split && (
+      {sections.map((section, at) => (
+        <section
+          key={section.key}
+          className={parted(section.key, at)}
+          data-scan-group={groups && split ? section.key : undefined}
+          aria-label={whole && groups ? groups.title(section.key) : undefined}
+        >
+          {groups && split && !bare(section.key) && (
             <h4 className="bg-base-200 -mx-4 flex items-baseline justify-between gap-2 px-4 py-2 font-semibold">
               <span className="flex min-w-0 flex-wrap items-center gap-2">
                 {groups.title(section.key)}
@@ -3505,6 +3535,7 @@ function CompactItem<Key extends string>({
   const doubted = (field: ReviewField<Key>) => row.unsure.includes(field.key);
   const beside = compact.beside(row.values);
   const mark = compact.mark?.(row.values) ?? "";
+  const icon = compact.icon?.(row.values);
   const under = compact.under(row.values);
   const short = line ? compact.short?.(row.values) : undefined;
   const inLine = !!line && !!compact.short;
@@ -3549,6 +3580,7 @@ function CompactItem<Key extends string>({
                 data-scan-add={row.values[named.key] ? undefined : named.key}
                 onClick={() => onOpen(named.key)}
               >
+                {icon}
                 {doubted(named) && <Doubt />}
                 {row.values[named.key] ? (
                   <span className="min-w-0 font-medium wrap-break-word">{saidIn(named, row.values)}</span>
@@ -3869,9 +3901,10 @@ function OpenRow<Key extends string>({
                       <input
                         {...control}
                         type={
-                          field.input === "date"
+                          field.input === "date" ||
+                          (field.input === "dayOrMoment" && !row.values[key]?.includes("T"))
                             ? "date"
-                            : field.input === "moment"
+                            : field.input === "moment" || field.input === "dayOrMoment"
                               ? "datetime-local"
                               : undefined
                         }
