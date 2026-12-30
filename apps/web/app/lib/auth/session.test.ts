@@ -597,6 +597,8 @@ describe("pageSessionUser: a change storage didn't take", () => {
     await requireSession(request());
     const storage = refuseWrites();
     await turnOn();
+    updateSessionUser({ name: "Fictional Renamed" });
+    expect(pageSessionUser()).toMatchObject({ name: "Fictional Renamed", twoFactorEnabled: true });
     // Another tab signed someone else in.
     storage.setItem("caretook:session-user", JSON.stringify(OTHER));
     expect(pageSessionUser()?.id).toBe("u2");

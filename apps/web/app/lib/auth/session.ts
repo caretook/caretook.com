@@ -572,7 +572,10 @@ export const updateSessionUser = (
 ) => {
   if (known) known = { ...known, user: { ...known.user, ...changes } };
   const cached = cachedUser();
-  if (cached && (!known || cached.id === known.user.id)) cacheUser({ ...cached, ...changes });
+  const page = pageSessionUser();
+  // Onto what this page last learned: with storage full, the cached user lacks an earlier change.
+  if (cached && (!known || cached.id === known.user.id))
+    cacheUser({ ...cached, ...(page?.id === cached.id ? page : null), ...changes });
   // Nothing cached: storage is blocked, or another tab signed out, whose word a write would undo.
   else if (!cached && known) tellUser(known.user);
 };
