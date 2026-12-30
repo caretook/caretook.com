@@ -95,6 +95,8 @@ export type CardHandle<Key extends string> = {
    * which now says why.
    */
   settle: () => Key | null;
+  /** What `settle` would take, in order, and the first one refused: nothing changes by asking. */
+  typed: () => { taken: readonly (readonly [Key, string])[]; no: Key | null };
 };
 
 /**
@@ -300,29 +302,38 @@ export function CardItem<Key extends string>({
   };
   /** A line's box that holds a number the row refuses. */
   const stuck = () => shown.find(({ key }) => refused[key] ?? held.current[key])?.key;
-  const settle = () => {
-    // Save may go to a question: they are back in place of the kinds.
-    setChanging(false);
+  const typed = () => {
     const values = { ...standing };
+    const taken: [Key, string][] = [];
     for (const key of reopened === null ? waiting : [reopened, ...waiting]) {
       const value = drafts[key]?.trim();
       if (!value) continue;
-      if (refusal(key, value, values)) {
-        setJudged((now) => [...now, key]);
-        // One that waited behind an answer being changed is what shows again.
-        if (key !== reopened) setReopened(null);
-        return key;
-      }
+      if (refusal(key, value, values)) return { taken, no: key };
+      taken.push([key, value]);
+      values[key] = value;
+    }
+    return { taken, no: null };
+  };
+  const settle = () => {
+    // Save may go to a question: they are back in place of the kinds.
+    setChanging(false);
+    const { taken, no } = typed();
+    for (const [key, value] of taken) {
       take(key, value);
       drop(key);
       setReopened(null);
-      values[key] = value;
+    }
+    if (no) {
+      setJudged((now) => [...now, no]);
+      // One that waited behind an answer being changed is what shows again.
+      if (no !== reopened) setReopened(null);
+      return no;
     }
     const key = stuck();
     if (key) leave(key);
     return key ?? null;
   };
-  useImperativeHandle(ref, () => ({ settle }));
+  useImperativeHandle(ref, () => ({ settle, typed }));
   /** Back to its line: not while a box holds a number the row refuses. */
   const fold = () => {
     if (!settle()) onFold?.();

@@ -744,14 +744,19 @@ export function ScanReview<Key extends string>({
     cardOrder
       .flatMap((id) => now.find((row) => row.id === id) ?? [])
       .concat(now.filter(({ id }) => !cardOrder.includes(id)));
+  /** The rows were handed over as the check was left. */
+  const handed = useRef(false);
   /** The rows as they are handed to the caller, to open with again. */
-  const handOver = () => keep?.(asLeft(), picked || undefined);
-  const asLeft = () =>
+  const handOver = (now?: readonly ReviewRow<Key>[]) => {
+    handed.current = true;
+    keep?.(asLeft(now), picked || undefined);
+  };
+  const asLeft = (now: readonly ReviewRow<Key>[] = latest.current) =>
     cards
-      ? inCardOrder(latest.current)
+      ? inCardOrder(now)
       : one
-        ? latest.current.map((row) => ({ ...row, order: inTurn(row) }))
-        : latest.current.map((row) => {
+        ? now.map((row) => ({ ...row, order: inTurn(row) }))
+        : now.map((row) => {
             const typed = askedOf(row, rules).flatMap((key) => {
               const text = typedNow.current[`${row.id}-${key}`];
               return text ? [[key, text]] : [];
@@ -2011,6 +2016,20 @@ export function ScanReview<Key extends string>({
     });
     return no as { row: number; key: Key } | null;
   };
+  /**
+   * Taken away with nobody leaving it (the browser's Back under it): the rows go to the caller as Cancel hands them
+   * over, with what the boxes hold. Nothing renders any more, so it is worked out here and not set.
+   */
+  const takenAway = useEffectEvent(() => {
+    if (handed.current) return;
+    const open = openNow.current;
+    let now: readonly ReviewRow<Key>[] = open ? withBoxes(latest.current, open) : latest.current;
+    for (const [row, hand] of cardHands.current)
+      for (const [key, value] of hand.typed().taken) now = editRow(now, row, key, value, rules, accept);
+    handOver(now);
+  });
+  // Before the cards under it are gone, and what their boxes hold with them.
+  useLayoutEffect(() => () => takenAway(), []);
   /** A card's question whose box holds what the card refuses takes the focus, its picture in view over it. */
   const askCard = (to: { row: number; key: Key }) => {
     const own = scroller.current?.querySelector(`[data-scan-card-of="${to.row}"]`);
