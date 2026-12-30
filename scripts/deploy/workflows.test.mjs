@@ -237,8 +237,13 @@ describe("the deploy workflows", () => {
     const upload = jobs.verdict.steps.at(-1);
     expect(upload.uses).toMatch(/^actions\/upload-artifact@[0-9a-f]{40}$/);
     expect(upload.with).toMatchObject({ name: "verdict", "retention-days": "7" });
-    for (const n of [1, 2, 3])
-      expect(jobs[`integration-${n}`].services.postgres.ports).toEqual(["5435:5432"]);
+    for (const n of [1, 2, 3]) {
+      const ids = jobs[`integration-${n}`].steps.map((s) => s.id);
+      expect(ids.indexOf("postgres")).toBe(ids.indexOf("test") - 1);
+      expect(jobs[`integration-${n}`].steps.find((s) => s.id === "postgres").run).toBe(
+        "bash scripts/ci/start-postgres.sh",
+      );
+    }
   });
 
   it.each([1, 2])("runs CI's unit shard %i, timed on its own, and reports it", (n) => {
@@ -403,6 +408,76 @@ describe("the deploy workflows", () => {
       expect(calls).toEqual([...attempt(BOUND), ...attempt("")]);
       expect(warnings).toHaveLength(1);
       expect(status).toBe(7);
+    });
+  });
+
+  describe("the integration shards' Postgres", () => {
+    let dir;
+    beforeEach(() => {
+      dir = mkdtempSync(join(tmpdir(), "start-postgres-"));
+    });
+    afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+    /** Runs the real script against a docker whose pulls exit by the next of "codes". */
+    const run = (codes, ready = 0) => {
+      writeFileSync(
+        join(dir, "docker"),
+        `#!/bin/bash
+echo "$*" >> "$STUB_DIR/calls"
+case "$1" in
+  pull) codes=($STUB_CODES); n=$(grep -c "^pull " "$STUB_DIR/calls"); exit "\${codes[$((n - 1))]:-1}" ;;
+  exec) exit "$STUB_READY" ;;
+esac
+`,
+        { mode: 0o755 },
+      );
+      const { status } = spawnSync("/bin/bash", ["scripts/ci/start-postgres.sh"], {
+        cwd: root,
+        encoding: "utf8",
+        env: {
+          PATH: `${dir}:/usr/bin:/bin`,
+          STUB_DIR: dir,
+          STUB_CODES: codes.join(" "),
+          STUB_READY: String(ready),
+          CI_PG_PASSWORD: "fictional",
+          CI_PG_RETRY_SLEEP: "0",
+          CI_PG_READY_SLEEP: "0",
+        },
+        timeout: 15_000,
+      });
+      const calls = readFileSync(join(dir, "calls"), "utf8").trim().split("\n");
+      return {
+        status,
+        pulls: calls.filter((c) => c.startsWith("pull ")),
+        ran: calls.find((c) => c.startsWith("run ")),
+      };
+    };
+
+    it("comes from the first registry that gives it, the same image from each", () => {
+      const refused = run([1, 1, 0]);
+      expect(refused.status).toBe(0);
+      expect(refused.pulls).toHaveLength(3);
+      expect(new Set(refused.pulls.map((p) => p.split(" ").at(-1).split("/")[0])).size).toBe(3);
+      expect(new Set(refused.pulls.map((p) => p.split("postgres:")[1])).size).toBe(1);
+      expect(refused.pulls[0]).toMatch(/@sha256:[0-9a-f]{64}$/);
+      expect(refused.ran).toContain(refused.pulls[2].split(" ").at(-1));
+      expect(refused.ran).toContain("--publish 5435:5432");
+    });
+
+    it("fails the job, starting nothing, when every registry refuses twice", () => {
+      const none = run([]);
+      expect(none.status).toBe(1);
+      expect(none.pulls).toHaveLength(6);
+      expect(none.ran).toBeUndefined();
+    });
+
+    it("fails the job when Postgres never answers", () => {
+      expect(run([0], 1).status).toBe(1);
+    });
+
+    it("is the version the local databases run", () => {
+      const image = /^image=(.+)$/m.exec(read("scripts/ci/start-postgres.sh"))[1];
+      expect(read("docker-compose.yml")).toContain(`image: ${image}\n`);
     });
   });
 

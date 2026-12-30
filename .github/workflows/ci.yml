@@ -273,21 +273,6 @@ jobs:
     timeout-minutes: 20
     outputs:
       failures: ${{ steps.report.outputs.failures }}
-    services:
-      postgres:
-        # The official image from AWS's public mirror: Docker Hub refuses runners' anonymous pulls (429).
-        image: public.ecr.aws/docker/library/postgres:18.7-alpine
-        env:
-          POSTGRES_USER: caretook
-          POSTGRES_DB: caretook
-          POSTGRES_PASSWORD: ${{ needs.plan.outputs.pg_password }}
-        ports:
-          - "5435:5432"
-        options: >-
-          --health-cmd "pg_isready -h 127.0.0.1 -U caretook -d caretook"
-          --health-interval 2s
-          --health-timeout 5s
-          --health-retries 15
     steps:
       - id: checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -306,6 +291,11 @@ jobs:
           git config --global user.email "ci@example.com"
           git config --global init.defaultBranch main
           git switch --create ci-run
+      - id: postgres
+        name: Start Postgres
+        env:
+          CI_PG_PASSWORD: ${{ needs.plan.outputs.pg_password }}
+        run: bash scripts/ci/start-postgres.sh
       - id: test
         name: Integration tests (shard 1 of 3)
         run: >-
@@ -352,21 +342,6 @@ jobs:
     timeout-minutes: 20
     outputs:
       failures: ${{ steps.report.outputs.failures }}
-    services:
-      postgres:
-        # The official image from AWS's public mirror: Docker Hub refuses runners' anonymous pulls (429).
-        image: public.ecr.aws/docker/library/postgres:18.7-alpine
-        env:
-          POSTGRES_USER: caretook
-          POSTGRES_DB: caretook
-          POSTGRES_PASSWORD: ${{ needs.plan.outputs.pg_password }}
-        ports:
-          - "5435:5432"
-        options: >-
-          --health-cmd "pg_isready -h 127.0.0.1 -U caretook -d caretook"
-          --health-interval 2s
-          --health-timeout 5s
-          --health-retries 15
     steps:
       - id: checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -380,6 +355,11 @@ jobs:
         env:
           CI_PG_PASSWORD: ${{ needs.plan.outputs.pg_password }}
         run: node scripts/ci/env.mjs >> "$GITHUB_ENV"
+      - id: postgres
+        name: Start Postgres
+        env:
+          CI_PG_PASSWORD: ${{ needs.plan.outputs.pg_password }}
+        run: bash scripts/ci/start-postgres.sh
       - id: test
         name: Integration tests (shard 2 of 3)
         run: >-
@@ -398,21 +378,6 @@ jobs:
     timeout-minutes: 20
     outputs:
       failures: ${{ steps.report.outputs.failures }}
-    services:
-      postgres:
-        # The official image from AWS's public mirror: Docker Hub refuses runners' anonymous pulls (429).
-        image: public.ecr.aws/docker/library/postgres:18.7-alpine
-        env:
-          POSTGRES_USER: caretook
-          POSTGRES_DB: caretook
-          POSTGRES_PASSWORD: ${{ needs.plan.outputs.pg_password }}
-        ports:
-          - "5435:5432"
-        options: >-
-          --health-cmd "pg_isready -h 127.0.0.1 -U caretook -d caretook"
-          --health-interval 2s
-          --health-timeout 5s
-          --health-retries 15
     steps:
       - id: checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -426,6 +391,11 @@ jobs:
         env:
           CI_PG_PASSWORD: ${{ needs.plan.outputs.pg_password }}
         run: node scripts/ci/env.mjs >> "$GITHUB_ENV"
+      - id: postgres
+        name: Start Postgres
+        env:
+          CI_PG_PASSWORD: ${{ needs.plan.outputs.pg_password }}
+        run: bash scripts/ci/start-postgres.sh
       - id: test
         name: Integration tests (shard 3 of 3)
         run: >-
