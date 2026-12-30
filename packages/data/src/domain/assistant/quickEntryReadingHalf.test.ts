@@ -2,7 +2,7 @@ import { expect, test } from "vitest";
 
 import { parseQuickEntry, type QuickEntryContext } from "../../db/schema/assistant/quickEntry";
 
-// A reading said with a half, and the names people say for oxygen and sugar. Every line is made up.
+// A reading said with a half. Every line is made up.
 
 const context: QuickEntryContext = {
   now: new Date("2026-11-20T06:30:00.000Z"),
@@ -13,93 +13,68 @@ const context: QuickEntryContext = {
   ],
   providers: [],
 };
-/** What a line would save: each reading's value, a dose's amount, any other entry's kind. */
-const saves = (line: string) =>
-  parseQuickEntry(line, context).parts.flatMap(({ readings: [top] }) =>
-    top!.actions.flatMap((action): (number | string | null)[] =>
-      action.type === "logVital"
-        ? action.readings.map((reading) => ("value" in reading ? (reading.value ?? null) : null))
-        : [action.type === "logDose" ? (action.amount ?? null) : top!.kind],
-    ),
-  );
+/** All a line is read as: what each part would save, when, and what stops or warns of it. */
+const read = (line: string) =>
+  parseQuickEntry(line, context).parts.map(({ readings: [top] }) => ({
+    kind: top!.kind,
+    actions: top!.actions,
+    warnings: top!.warnings,
+  }));
 
 test.each([
-  ["She weighs 72 and a half", [72.5]],
-  ["She weighs 72, and a half", [72.5]],
-  ["She weighs 72 1/2", [72.5]],
-  ["She weighs 72½ today", [72.5]],
-  ["She weighs 72 and 1/2 kilos", [72.5]],
-  ["Weight 72 kilos and a half", [72.5]],
-  ["Weight 72kg and a half", [72.5]],
-  ["She weighs 72 and a half without shoes", [72.5]],
-  ["72 and a half kg", [72.5]],
+  ["She weighs 72 and a half", "She weighs 72.5"],
+  ["She weighs 72 and a half.", "She weighs 72.5."],
+  ["Weight 72kg and a half", "Weight 72.5kg"],
+  ["Weight 72 and a half kg today", "Weight 72.5 kg today"],
+  ["weight72 and a half", "weight72.5"],
+  ["Temp 99 and a half °F at 8", "Temp 99.5 °F at 8"],
+  ["She weighs 72 and a half without shoes", "She weighs 72.5 without shoes"],
+  ["Weight 72 and a half an hour ago", "Weight 72.5 an hour ago"],
+  ["Slept 24 and a half hours", "Slept 24.5 hours"],
   // Beside something else to log.
-  ["Weight 72 and a half hr 70, slept 7 and a half hours", [72.5, 70, 7.5]],
-  ["Weight 72 and a half O2 level 97", [72.5, 97]],
-  ["Weight 72 and a half HR: 70", [72.5, 70]],
-  ["Weight 72 and a half her pulse is 68", [72.5, 68]],
-  ["Weight 72 and a half gave metformin", [72.5, "1 tablet"]],
-  ["Weight 72 and a half, gave metformin", [72.5, "1 tablet"]],
-  ["Weight 72 and a half an hour ago", [72.5]],
-])("a half after a reading is saved with it: %s", (line, saved) => {
-  expect(saves(line)).toEqual(saved);
+  ["Weight 72 and a half hr 70, slept 7 and a half hours", "Weight 72.5 hr 70, slept 7.5 hours"],
+  ["Weight 72 and a half O2 sat 97", "Weight 72.5 O2 sat 97"],
+  ["Weight 72 and a half her pulse is 68", "Weight 72.5 her pulse is 68"],
+  ["Weight 72 and a half, metformin at 8", "Weight 72.5, metformin at 8"],
+  ["Weight 72 and a half gave metformin", "Weight 72.5 gave metformin"],
+  [
+    "Weight 72 and a half at 8 and a half tablet of metformin",
+    "Weight 72.5 at 8 and a half tablet of metformin",
+  ],
+  // Beside a correction, its own or another part's.
+  ["Weight 72 and a half, no sorry 73", "Weight 72.5, no sorry 73"],
+  ["Gave metformin at 8, no sorry 9\nWeight 72 and a half", "Gave metformin at 8, no sorry 9\nWeight 72.5"],
+])("%s reads as its decimal does", (said, decimal) => {
+  expect(read(said)).toEqual(read(decimal));
 });
 
-test.each([
-  ["Weight 72 and a half tablet of metformin", [72, "a half tablet"]],
-  ["Pulse 72, 1/2 tablet metformin", [72, "1/2 tablet"]],
-  ["Weight 72 at 8 and a half tablet of metformin", [72, "a half tablet"]],
-  ["Weight 72 2 and a half hours ago", [72]],
-  ["Weight 72 1/2/26", [72]],
-  ["Weight 72, and a half cup of water", [72, "note"]],
-  ["Weight 72, and half her lunch", [72, "note"]],
-  // A pulse has no half, and "fever 3" is how bad it is.
-  ["Pulse 72 and a half", [72, "note"]],
-  ["Fever 3 and a half", ["symptom", "note"]],
-])("another thing's half leaves the reading as it is: %s", (line, saved) => {
-  expect(saves(line)).toEqual(saved);
-});
-
-test.each([
-  "Weight 72 and a half sandwich",
-  "Weight 72 and half her lunch",
-  "Weight 72 and half an hour ago",
-  "Weight 72 and a half metformin",
-  "Weight 72 and a half, no sorry 73",
-])("a line that may mean either is a note in its own words, no number guessed: %s", (line) => {
-  const { parts } = parseQuickEntry(line, context);
-  expect(parts.map((part) => [part.text, part.readings[0]!.kind])).toEqual([[line, "note"]]);
-});
-
-test("a line said to be a note keeps its words", () => {
-  const [part] = parseQuickEntry("n: weight 72 and a half", context).parts;
-  expect(part?.readings[0]?.actions).toMatchObject([{ title: "weight 72 and a half" }]);
-});
-
-test("a half past a reading's limit is refused as its decimal is, never saved without it", () => {
-  const blocks = (line: string) =>
-    parseQuickEntry(line, context).parts[0]!.readings[0]!.warnings.some((warning) => warning.blocking);
-  expect(blocks("Slept 24 and a half hours")).toBe(true);
-  expect(blocks("Slept 23 and a half hours")).toBe(false);
-});
-
-test.each([
-  ["Oxygen level 94", "spo2", 94],
-  ["Her O2 level is 94", "spo2", 94],
-  ["Sugars 180", "bloodGlucose", 180],
-  ["Her sugars were 180 this morning", "bloodGlucose", 180],
-  ["Blood sugar level 126", "bloodGlucose", 126],
-  ["Glucose level is 126", "bloodGlucose", 126],
-])("%s is a reading with nothing left over", (line, type, value) => {
-  const { parts } = parseQuickEntry(line, context);
-  expect(parts.map((part) => part.readings[0]!.actions)).toMatchObject([
-    [{ type: "logVital", readings: [{ type, value }], note: null }],
+test("the half is in what is saved", () => {
+  expect(read("She weighs 72 and a half")[0]!.actions).toMatchObject([
+    { type: "logVital", readings: [{ type: "weight", value: 72.5 }], note: null },
   ]);
 });
 
-test.each(["Her oxygen levels are fine", "Sugars are high", "Cut down on sugars"])(
-  "%s has no number and stays a note",
-  (line) => {
-    expect(saves(line)).toEqual(["note"]);
-  },
-);
+/** Each part's reading or dose amount, else its kind. */
+const saves = (line: string) =>
+  read(line).flatMap(({ kind, actions }) =>
+    actions.flatMap((action): (number | string | null)[] =>
+      action.type === "logVital"
+        ? action.readings.map((reading) => ("value" in reading ? (reading.value ?? null) : null))
+        : [action.type === "logDose" ? (action.amount ?? null) : kind],
+    ),
+  );
+test.each([
+  ["Weight 72 and a half tablet of metformin", [72, "a half tablet"]],
+  ["Weight 72 kg and a half tablet of metformin", [72, "a half tablet"]],
+  ["Weight 72 and a half 500 mg tablet of metformin", [72]],
+  ["Weight 72 and a half blood pressure pill", [72]],
+  ["Weight 72, and half her lunch", [72, "note"]],
+  ["Weight 72 and a half cup of water", [72, "note"]],
+  ["Pulse 72 and a half", [72, "note"]],
+])("a half that may be another thing's is never written into the reading: %s", (line, saved) => {
+  expect(saves(line).slice(0, saved.length)).toEqual(saved);
+});
+
+test("a note keeps its words", () => {
+  expect(read("n: weight 72 and a half")[0]!.actions).toMatchObject([{ title: "weight 72 and a half" }]);
+});

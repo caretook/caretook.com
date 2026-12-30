@@ -19,7 +19,7 @@ type Box = Pick<
 export type MicState = "idle" | "starting" | "listening" | "finishing";
 
 const doubtKey = (doubt: HeardDoubt) =>
-  doubt.kind === "otherMedicine"
+  doubt.kind === "otherMedicine" || doubt.kind === "half"
     ? `${doubt.kind}:${doubt.start}:${doubt.heard}`
     : doubt.kind === "noMedicine"
       ? `${doubt.kind}:${doubt.at}`
@@ -157,8 +157,8 @@ export function useQuickEntryMic(q: Box) {
     loud: heard && loud,
     // Why it couldn't listen, until the person types instead.
     failure: failure && failure.text === q.text ? failure.kind : null,
-    /** The heard words were this medicine: it takes their place in the line. */
-    useName: (doubt: Extract<HeardDoubt, { kind: "otherMedicine" }>, name: string) =>
+    /** The heard words were this medicine, or this number with its half: it takes their place in the line. */
+    useName: (doubt: Extract<HeardDoubt, { kind: "otherMedicine" | "half" }>, name: string) =>
       q.setText(q.text.slice(0, doubt.start) + name + q.text.slice(doubt.end)),
     /** The dose was of this medicine: it joins the end of the dose's own line. */
     addName: (doubt: Extract<HeardDoubt, { kind: "noMedicine" }>, name: string) =>

@@ -29,14 +29,8 @@ import {
   IS_IN,
   doseWording,
 } from "../../../domain/assistant/quickEntryDoseWords";
-import { readingHalves } from "../../../domain/assistant/quickEntryReadingHalf";
-import {
-  IMPLYING_UNITS,
-  MEASURE_OF,
-  UNIT_WORDS,
-  VALUE_LINKS,
-  VITAL_WORDS,
-} from "../../../domain/assistant/quickEntryVitalWords";
+import { withReadingHalves } from "../../../domain/assistant/quickEntryReadingHalf";
+import { IMPLYING_UNITS, UNIT_WORDS, VITAL_WORDS } from "../../../domain/assistant/quickEntryVitalWords";
 import {
   ROUGH_AMOUNT_WORDS,
   DRINK_VERBS,
@@ -312,8 +306,6 @@ const FILLER = new Set([
   "some",
   "is",
   "was",
-  "are",
-  "were",
   "has",
   "had",
   "it",
@@ -750,14 +742,6 @@ const amountsIn = (tokens: readonly Token[], medications: readonly QuickEntryMed
   return joinedAmounts(tokens, isName, keeps);
 };
 
-/** `readingHalves` of a line's words. */
-const halvesIn = (tokens: readonly Token[]) =>
-  readingHalves(
-    tokens,
-    (i) => !!tokens[i] && (Object.hasOwn(DOSE_VERBS, tokens[i].w) || hasSymptomWord(tokens, [i])),
-    (type) => VITALS[type].fields.length === 1 && !VITALS[type].fields[0]!.integer,
-  );
-
 /**
  * The words with each amount that has a fraction in it read as one word (`joinedAmounts`): beside its unit, or
  * beside one of the `medications`' names.
@@ -765,21 +749,9 @@ const halvesIn = (tokens: readonly Token[]) =>
 const joinAmounts = (tokens: Token[], medications: readonly QuickEntryMedication[]): Token[] => {
   const read: Token[] = [];
   let at = 0;
-  // A reading's half first: "weight 72 and a half, metformin" has no dose's.
-  const halves = halvesIn(tokens);
-  const amounts = amountsIn(tokens, medications).filter(
-    ({ from, to }) => !halves.some((half) => from < half.to && half.from < to),
-  );
-  const joined = [...halves, ...amounts].sort((a, b) => a.from - b.from);
-  for (const one of joined) {
-    const { from, to, w } = one;
+  for (const { from, to, w } of amountsIn(tokens, medications)) {
     const raw = tokens.slice(from, to).map((token) => token.raw);
-    // A reading's is no amount: its vital reads it.
-    read.push(...tokens.slice(at, from), {
-      raw: raw.join(" "),
-      w,
-      ...(!halves.includes(one) && { joined: true }),
-    });
+    read.push(...tokens.slice(at, from), { raw: raw.join(" "), w, joined: true });
     at = to;
   }
   return joinBetween([...read, ...tokens.slice(at)], medications);
@@ -882,6 +854,13 @@ type FoundVital = {
   used: number[];
 };
 
+const MEASURE_OF: Partial<Record<VitalType, keyof UnitChoices>> = {
+  temperature: "temperature",
+  weight: "weight",
+  bloodGlucose: "glucose",
+  urineOutput: "volume",
+};
+
 /** A unit word for `type`: the units to read its number in, or null when the word isn't its unit. */
 const unitFor = (type: VitalType, word: string | undefined, units: UnitChoices): UnitChoices | null => {
   if (!word) return null;
@@ -909,6 +888,8 @@ const numberAfterUnit = (unit: string | undefined, next: string | undefined) => 
   return n?.bare ? n : null;
 };
 
+const CONNECTORS = new Set([":", "=", "-", "is", "was", "of", "at", "about", "around", "~"]);
+
 const readVitalValue = (
   type: VitalType,
   tokens: readonly Token[],
@@ -917,7 +898,7 @@ const readVitalValue = (
   units: UnitChoices,
 ): Omit<FoundVital, "type"> | null => {
   let i = start;
-  while (i < tokens.length && free(i) && VALUE_LINKS.has(tokens[i]!.w)) i++;
+  while (i < tokens.length && free(i) && CONNECTORS.has(tokens[i]!.w) && tokens[i]!.w !== "at") i++;
   const w = (k: number) => (free(k) ? tokens[k]?.w : undefined);
 
   if (type === "bloodPressure") {
@@ -5451,7 +5432,7 @@ const maskAmounts = (chunk: string, medications: readonly QuickEntryMedication[]
   if (!/\band\b|[&+]/i.test(chunk)) return chunk;
   const found = [...chunk.matchAll(/\S+/g)];
   const words = found.map((m) => ({ raw: m[0], w: readWord(m[0]) }));
-  const amounts: { from: number; to: number }[] = [...halvesIn(words), ...amountsIn(words, medications)];
+  const amounts: { from: number; to: number }[] = amountsIn(words, medications);
   // "between 1 and 2 tablets": one amount, though none that can be told.
   const isName = (i: number) =>
     i >= 0 && i < words.length && medications.some((med) => matchMedication(med, words, [i]));
@@ -8510,16 +8491,19 @@ const settledLine = (text: string, context: QuickEntryContext) => {
   const said: string[] = [];
   const settled: string[] = [];
   for (const { from, to, cue: kind } of spansOf(text)) {
-    const words = text.slice(from, to);
     const plain = !kind || (from === 0 && kind !== "todo");
     const ownWords = WHOLE_CUES.has(kind) || kind === "todo";
+    const typed = text.slice(from, to);
+    // Its halves first, so a correction takes the whole number ("weight 72 and a half, no sorry 73").
+    const words = ownWords
+      ? typed
+      : withReadingHalves(
+          typed,
+          (type) => VITALS[type].fields.length === 1 && !VITALS[type].fields[0]!.integer,
+          (type, word) => Object.hasOwn(UNIT_WORDS, word) && !!unitFor(type, word, context.units),
+        );
     const own = ownWords ? words : settleCorrections(words, isMedication, namesSymptomWord);
     if (own === null || (!plain && own !== words)) return null;
-    // "weight 72 and a half, no sorry 73": whether the half goes too can't be told.
-    if (own !== words) {
-      const typed = words.split(/\s+/).map((raw) => ({ raw, w: readWord(raw) }));
-      if (halvesIn(typed).length) return null;
-    }
     // "pain 3, d: metformin 10 mg, sorry 5": a correction reaching into the part before is a guess.
     const k = said.length;
     const reaches =
