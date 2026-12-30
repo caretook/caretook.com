@@ -458,6 +458,8 @@ const NOT_THE_DAY =
 
 const NUMBER = String.raw`[-+]?(?:\d[\d.,]*\d|\d|\.\d+)`;
 const COMPARED = String.raw`(?:[<>≤≥]\s?=?\s?)?${NUMBER}`;
+/** A result that is a number or a range, or a dipstick's ("2+"), and nothing else. */
+const NUMBER_ALONE = new RegExp(String.raw`^${COMPARED}\s*(?:\+|[-–]\s*${NUMBER})?$`);
 
 /** A cell that says nothing: a dash, "N/A". */
 const EMPTY = /^(?:[-–—.]*|n\/?a|none|ninguno)$/i;
@@ -1629,6 +1631,13 @@ const FOOTNOTE_LINE = /^([a-z])[).:]?\s+(\p{Lu}.*)$/u;
  */
 const FOOTNOTE_WORDS =
   /^[a-z][).:]\s|\s(?:at|by|in|of|to|the|a|an|see|sent|from|for|is|was|are|not|may|with|en|de|por|ver|del|la|el)\s/;
+/** Whether a text is a date, or several, and nothing else. */
+const isDates = (text: string) => {
+  const line = foldLine(text);
+  const rest = line.replace(DATES, "");
+  return rest !== line && !/[\p{L}\p{N}]/u.test(rest);
+};
+
 /** A line that explains the page, and so is no part of a name: a footnote, a legend, the order of its dates. */
 const explains = (row: PageRow) =>
   // A footnote by its length: "e Antigen" under "Hepatitis B" is a name's end.
@@ -5121,11 +5130,7 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
   const whose = specimensOf(
     rows,
     every.map(({ at, last, reading: { values } }) => ({ at, last: last ?? at, values })),
-    (text) => {
-      const line = foldLine(text);
-      const rest = line.replace(DATES, "");
-      return rest !== line && !/[\p{L}\p{N}]/u.test(rest);
-    },
+    { isDates, isNumber: (text) => !isDates(text) && NUMBER_ALONE.test(text) },
   );
   return every.map(({ at: _, last: __, table: ___, shown: ____, dated: _____, ...row }, i) => ({
     ...row,

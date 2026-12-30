@@ -131,7 +131,7 @@ describe("whose a page's results are", () => {
 
   it("asks on a page titled urinalysis that holds a row of blood's", () => {
     expect(read(["Urinalysis", HEAD, "Glucose | 12 | mg/dL", "TSH | 2.1 | uIU/mL", EITHERS[0]!])).toEqual([
-      ...["Glucose?U", "TSH", "Creatinine?U"],
+      ...["Glucose?U", "TSH", "Creatinine?B"],
     ]);
     // A row with signs of both is no proof of either.
     const both = "Glucose | Negative | mg/dL | 70 - 99";
@@ -245,6 +245,49 @@ describe("whose a page's results are", () => {
     const urine = ["Urinalysis", HEAD, "Specific Gravity | 1.015", "Glucose | 12 | mg/dL"];
     expect(groups([...urine, "Glucose | 92 | mg/dL", "Sodium | 139 | mmol/L"])).toBe(2);
     expect(groups([...urine, "ALT | 22 | U/L", "Sodium | 139 | mmol/L"])).toBe(2);
+  });
+
+  it("keeps a urinalysis one group past its companions in words, and a result with no digit before its point", () => {
+    for (const row of [
+      "Mucus Threads | Present",
+      "Bacteria | Negative",
+      "Yeast | Present",
+      "Creatinine | .9 | mg/dL",
+    ]) {
+      const page = [
+        "Urinalysis",
+        HEAD,
+        "Specific Gravity | 1.015",
+        "Glucose | 12 | mg/dL",
+        row,
+        "Protein | 8 | mg/dL",
+      ];
+      expect(groups(page)).toBe(1);
+      expect(read(page).at(-1)).toBe("Protein?U");
+    }
+  });
+
+  it("begins a group at the same test by another name", () => {
+    const page = ["Urinalysis", HEAD, "Glucose | 12 | mg/dL", "Glucose Level | 92 | mg/dL", ...EITHERS];
+    const [urine, ...blood] = rowsOf(page).map(({ asked }) => asked?.group);
+    expect(new Set(blood).size).toBe(1);
+    expect(blood).not.toContain(urine);
+  });
+
+  it("begins a group at the first row that is surely blood's, under rows that tell nothing", () => {
+    const page = [
+      "Urine Chemistry",
+      HEAD,
+      "Protein | 8 | mg/dL",
+      "Glucose | 92 | mg/dL | 70 - 99",
+      ...EITHERS,
+    ];
+    const [protein, , ...rest] = rowsOf(page).map(({ asked }) => asked?.group);
+    expect(protein).toBeDefined();
+    expect(new Set(rest).size).toBe(1);
+    expect(rest).not.toContain(protein);
+    // Once blood's, its own rows that tell part it no more.
+    expect(groups([...page, "Calcium | 9.4 | mg/dL", "Potassium | 4 | mmol/L"])).toBe(2);
   });
 
   it("weighs each page by itself", () => {

@@ -18,8 +18,9 @@ const URINALYSIS =
 /** A table's own column names. */
 const COLUMNS =
   /^(?:(?:tests?|names?|components?|analytes?|results?|values?|units?|flags?|status|range|reference|normal|interval|your|in|previous|current|date|and|lab|pruebas?|nombre|resultados?|valor|unidad(?:es)?|rango|referencia|de|estado|fecha|final)(?: |$))+$/;
-/** A result as a number or a range alone. */
-const NUMBER = /^[<>≤≥=]*\s*\d[\d.,]*\s*(?:\+|[-–]\s*\d[\d.,]*)?$/;
+/** What a urinalysis prints beside those, in words ("Mucus Threads | Present"): a result, never a heading. */
+const COMPANION =
+  /\b(?:color|clarity|appearance|bacterias?|yeast|levaduras?|mucus|casts?|cilindros|crystals?|cristales)\b/;
 
 type Read = { at: number; last: number; values: Partial<Record<LabKey, string>> };
 type Group = { rows: Read[]; head: string; key: string };
@@ -37,7 +38,7 @@ const nameOf = ({ values: { name = "" } }: Read) => nearLabName(name) ?? name;
 export function specimensOf(
   lines: readonly PageRow[],
   found: readonly Read[],
-  isDates: (text: string) => boolean,
+  { isDates, isNumber }: { isDates: (text: string) => boolean; isNumber: (text: string) => boolean },
 ): Partial<Record<"specimen" | "specimenAsked", string>>[] {
   const pageOf = (line: PageRow) => line.cells[0]?.page ?? 0;
   const ownOf = (row: Read) => plainSpecimen(nameOf(row), row.values);
@@ -45,18 +46,21 @@ export function specimensOf(
   /** Whose a row looks to be, its test's own names counted ("Color, Urine"): it parts and orders, and settles nothing. */
   const looks = (row: Read) => {
     const test = labTestOf(nameOf(row));
-    if (isUrines(row)) return "urine";
+    if (isUrines(row) || COMPANION.test(foldHead(nameOf(row)))) return "urine";
     if (!test || urineLabName(nameOf(row))) return ownOf(row);
     return [test.name, ...test.others].some((name) => URINE.test(foldHead(name))) ? "urine" : "blood";
   };
-  /** Whether a row is of another table than those over it: the other kind's, or a test they have already. */
-  const isApart = (row: Read, over: readonly Read[]) =>
-    over.some(
-      (one) =>
-        foldHead(nameOf(one)) === foldHead(nameOf(row)) ||
-        (looks(row) && looks(one) && looks(one) !== looks(row)),
-    );
-  const isNumber = (text: string) => NUMBER.test(text) && !isDates(text);
+  /** The test a row is of, by any of its names, urine's and blood's alike ("Glucose", "Glucose Level"). */
+  const testOf = (row: Read) => labTestOf(nameOf(row), { urine: true }) ?? foldHead(nameOf(row));
+  /**
+   * Whether a row is of another table than those over it: a test they have already, urine's under blood's, or the
+   * first that is blood's under rows that tell nothing.
+   */
+  const isApart = (row: Read, over: readonly Read[]) => {
+    if (over.some((one) => testOf(one) === testOf(row))) return true;
+    const has = (whose: "urine" | "blood") => over.some((one) => looks(one) === whose);
+    return looks(row) === "blood" ? over.length > 0 && !has("blood") : looks(row) === "urine" && has("blood");
+  };
   const pages = new Map<number, { groups: Group[]; speaks: boolean }>();
   lines.forEach((line, at) => {
     const page = pages.get(pageOf(line)) ?? { groups: [{ rows: [], head: "", key: "" }], speaks: false };
@@ -67,7 +71,10 @@ export function specimensOf(
     const own = found.filter((row) => row.at <= at && at <= row.last);
     if (own.length) {
       const first = own.filter((row) => row.at === at);
-      const mayHead = ({ values: { result = "" } }: Read) => !isNumber(result) && !DIPSTICK.test(result);
+      const mayHead = (row: Read) => {
+        const { result = "" } = row.values;
+        return !isNumber(result) && !DIPSTICK.test(result) && !COMPANION.test(foldHead(nameOf(row)));
+      };
       if (first.some(mayHead)) begin(text);
       else if (first.some((row) => isApart(row, page.groups.at(-1)!.rows))) begin("");
       const group = page.groups.at(-1)!;
