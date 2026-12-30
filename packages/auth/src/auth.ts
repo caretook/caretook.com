@@ -5,11 +5,13 @@ import type { LiveUser } from "./namedUser";
 
 import { passkey } from "@better-auth/passkey";
 import { betterAuth } from "better-auth";
+import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { APIError, createAuthMiddleware } from "better-auth/api";
 import { generateRandomString } from "better-auth/crypto";
 import { bearer, emailOTP, jwt, magicLink, twoFactor } from "better-auth/plugins";
 import {
   accountSchema,
+  getDb,
   JWKS_GRACE_SECONDS,
   jwksSchema,
   newError,
@@ -48,17 +50,14 @@ import {
 import { allowedOrigins, clientIpHeader, clientIpKey, clientIpOf } from "./host";
 import { addressKey, AUTH_LIMITS, CONNECTOR_IP_LIMIT, createAuthLimits, sessionKey } from "./limits";
 import { readsLiveSession } from "./liveSession";
-import { guardedDatabase, requestReached, withRequestStore } from "./guardedWrites";
 import { nativeHandback } from "./nativeHandback";
 import { refuseOtherUser } from "./namedUser";
 import {
   passkeyNotice,
-  passkeyRestsOn,
   passkeySessionFlag,
   passwordGate,
   refuseOthersPasskey,
   refuseRegistrationSession,
-  sessionRestsOn,
 } from "./passkeys";
 import { disconnectAssistants, endAssistantsAfter } from "./sessionsEnded";
 import { signInFacts } from "./signInFacts";
@@ -262,7 +261,6 @@ const refuseTrustedDevice = (path: string, body: unknown) =>
 const beforeHooks = (limits: AuthLimits, liveUser: LiveUser, breachCheck: BreachCheck) =>
   createAuthMiddleware(async (ctx) => {
     await limitSession(limits, ctx.request, ctx.headers, ctx.context.authCookies.sessionToken.name);
-    requestReached(ctx.path);
     await refuseOtherUser(ctx, liveUser);
     if (readsLiveSession(ctx.path)) return { context: { query: { ...ctx.query, disableCookieCache: true } } };
     await refuseBreachedPassword(breachCheck, ctx.path, ctx.body, ctx.context.password.config);
@@ -346,7 +344,7 @@ export const createAuth = ({
     baseURL,
     // The native app (its WebView talks to /api/auth) only with NATIVE_APP_ORIGINS=1.
     trustedOrigins: allowedOrigins(),
-    database: guardedDatabase({
+    database: drizzleAdapter(getDb(), {
       provider: "pg",
       schema: {
         user: userSchema,
@@ -394,7 +392,6 @@ export const createAuth = ({
           before: async (session, ctx) => {
             if (await isDisabledUser(session.userId)) throw wrongPassword();
             refuseOthersPasskey(session, ctx);
-            sessionRestsOn(session, ctx);
             return passkeySessionFlag(session, ctx);
           },
           // The account's lasting last sign-in (lastSignIn.ts); on the demo, the
@@ -503,9 +500,6 @@ export const createAuth = ({
       passkey({
         rpName: "Caretook",
         authenticatorSelection: { residentKey: "required", userVerification: "required" },
-        registration: {
-          afterVerification: ({ ctx }) => passkeyRestsOn(ctx.context.session?.session),
-        },
       }),
       // "Send email": one email with the link and a code
       // (B-96), existing accounts only.
@@ -560,7 +554,7 @@ export const createAuth = ({
     const query = { disableCookieCache: true, disableRefresh: true };
     return (await instance.api.getSession({ headers, query }))?.user ?? null;
   };
-  const handler = withRequestStore(withLoggedFailures(instance.handler));
+  const handler = withLoggedFailures(instance.handler);
   return { ...instance, handler, fetch: handler };
 };
 

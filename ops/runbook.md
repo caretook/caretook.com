@@ -476,7 +476,7 @@ Better Auth (1.7.25) encrypts the JWT signing key's private half (`jwks.private_
 `/admin` asks staff for a passkey, so someone who lost their only one needs it taken off. (Anyone else signs in with an emailed link and removes it in Account settings.)
 
 1. **Be sure who is asking:** call them on a number you already have. Never on an email or a message alone: whoever holds their inbox could send it.
-2. **Run Remove passkeys** (`remove-passkeys.yml`) from the environment's branch: the environment, the account's email and why (the audit log keeps the reason; the public log shows neither). It removes every passkey of that account, signs it out everywhere, disconnects its assistants and emails its owner (not on the demo, nor a disabled account: tell them yourself). It refuses an account that isn't staff or has no passkey.
+2. **Run Remove passkeys** (`remove-passkeys.yml`) from the environment's branch: the environment, the account's email and why (the audit log keeps the reason; the public log shows neither). It removes every passkey of that account, signs it out everywhere, disconnects its assistants and emails its owner (not on the demo, nor a disabled account: tell them yourself). It takes half a minute: it then looks once more, and takes off a passkey, or a session signed in with one, that a request under way had still added. So **they wait until it's green** before adding a new one. If it fails saying to run it again, do. It refuses an account that isn't staff or has no passkey.
 3. **They sign in** with an emailed link or code (and their two-factor code, if on), add a new passkey in Account settings, **Sign-in**, then sign in with it. Their role is unchanged.
 
 ## Rollback

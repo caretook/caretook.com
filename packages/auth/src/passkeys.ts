@@ -5,7 +5,6 @@ import { getSupportEmail, inBackground, NOTICE_NAME_MAX, notify } from "@caretoo
 import { isAPIError } from "better-auth/api";
 import { noSession, wrongPassword } from "./disabled";
 import { keyFor, logFailure } from "./emails";
-import { restsOn } from "./guardedWrites";
 import { USER_HEADER } from "./namedUser";
 import { signInFacts } from "./signInFacts";
 
@@ -15,37 +14,8 @@ export const PASSKEY_SIGN_IN_PATH = "/passkey/verify-authentication";
 type SessionHookContext = {
   path?: string;
   headers?: Headers;
-  body?: unknown;
-  context?: {
-    session?: { session: { userId: string; token: string; signedInWithPasskey?: unknown } } | null;
-  };
+  context?: { session?: { session: { userId: string; signedInWithPasskey?: unknown } } | null };
 } | null;
-
-/** The live session this request replaces with a new one of the same account: a password change, two-factor on or off. */
-const replacedSession = (session: { userId: string }, ctx: SessionHookContext) => {
-  const replaces = ctx?.path === "/change-password" || ctx?.path?.startsWith("/two-factor/");
-  const current = replaces ? ctx?.context?.session?.session : undefined;
-  return current?.userId === session.userId ? current : undefined;
-};
-
-/**
- * The session hook's part, last: a passkey's session is made only while the
- * account has that passkey, and one that replaces another only while that one
- * is live (guardedWrites.ts), whatever was taken off since the request began.
- */
-export const sessionRestsOn = (session: { userId: string }, ctx: SessionHookContext) => {
-  const { userId } = session;
-  if (ctx?.path === PASSKEY_SIGN_IN_PATH) {
-    const { response } = ctx.body as { response: { id: string } };
-    return restsOn({ userId, passkey: response.id });
-  }
-  const replaced = replacedSession(session, ctx);
-  restsOn(replaced ? { userId, session: replaced.token } : null);
-};
-
-/** Before a new passkey is stored (the plugin's own hook): only while the session that adds it is live. */
-export const passkeyRestsOn = (session: { userId: string; token: string } | undefined) =>
-  restsOn(session ? { userId: session.userId, session: session.token } : null);
 
 /**
  * The session hook's part (auth.ts, `session.create.before`): a session made
@@ -57,7 +27,8 @@ export const passkeyRestsOn = (session: { userId: string; token: string } | unde
  */
 export const passkeySessionFlag = (session: { userId: string }, ctx: SessionHookContext) => {
   if (ctx?.path === PASSKEY_SIGN_IN_PATH) return { data: { signedInWithPasskey: true } };
-  if (replacedSession(session, ctx)?.signedInWithPasskey === true) {
+  const current = ctx?.context?.session?.session;
+  if (current?.userId === session.userId && current.signedInWithPasskey === true) {
     return { data: { signedInWithPasskey: true } };
   }
   return undefined;

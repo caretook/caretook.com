@@ -46,7 +46,10 @@ export const ADMIN_ERRORS = {
     message: "Refusing: only for staff accounts. Anyone else signs in with an emailed link",
   },
   "passkeyRecovery:noPasskey": {
-    message: "The account has no passkey: nothing changed",
+    message: "The account has no passkey, nor a session signed in with one: nothing changed",
+  },
+  "passkeyRecovery:secondLook": {
+    message: "The passkeys are off, but the second look failed: run it again",
   },
   "passkeyRecovery:noAppUrl": {
     message: "Set APP_URL: the email's link is built from it",

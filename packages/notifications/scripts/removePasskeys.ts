@@ -14,9 +14,11 @@ if ("error" in args) {
 
 // The output can land in a public Action log: never the address or the reason.
 await run("Remove passkeys", async () => {
+  console.log("Takes about half a minute: it looks again once any request under way has ended");
   const res = await removeStaffPasskeys(args);
   if (isError(res)) return res;
   console.log(`Removed: ${res.passkeys}. Sessions signed out: ${res.sessions}`);
+  if (res.late) console.log(`Of those, found on the second look: ${res.late}`);
   console.log(
     res.mailed
       ? "The app emails the account within a few minutes"

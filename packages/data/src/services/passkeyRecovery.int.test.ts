@@ -22,13 +22,22 @@ const remove = (
   { reason = "Lost phone", appEnv }: { reason?: string; appEnv?: string } = {},
 ) => passkeyRecoveryService.removePasskeys({ email, reason, appEnv }, { mail });
 
+/** A session of the account, signed in with a passkey or another way. */
+const addSession = (userId: string, signedInWithPasskey = false) =>
+  getDb()
+    .insert(sessionSchema)
+    .values({
+      userId,
+      token: randomUUID(),
+      expiresAt: new Date("2099-01-01T00:00:00Z"),
+      signedInWithPasskey,
+    });
+
 /** Two passkeys, a session and a connected assistant. */
 const furnish = async (account: Account) => {
   const userId = account.user.id;
   await givePasskeys(userId, 2);
-  await getDb()
-    .insert(sessionSchema)
-    .values({ userId, token: randomUUID(), expiresAt: new Date("2099-01-01T00:00:00Z") });
+  await addSession(userId);
   await connectAssistant(account);
   return account;
 };
@@ -112,5 +121,54 @@ describe("passkeyRecoveryService.removePasskeys", () => {
     mail.mockResolvedValueOnce(newError({ code: "accountAdmin:query" }));
     expect(codeOf(await remove(admin.user.email))).toBe("accountAdmin:query");
     expect(await left(admin)).toEqual(ALL);
+  });
+
+  it("goes ahead for a session signed in with a passkey when no passkey is left", async () => {
+    const admin = await createUser("recover-rerun", "admin");
+    await addSession(admin.user.id);
+    expect(codeOf(await remove(admin.user.email))).toBe("passkeyRecovery:noPasskey");
+    await addSession(admin.user.id, true);
+    expect(ok(await remove(admin.user.email))).toEqual({ passkeys: 0, sessions: 2, mailed: true });
+    expect(await left(admin)).toMatchObject({ passkeys: 0, sessions: 0 });
+  });
+});
+
+describe("passkeyRecoveryService.removeLatePasskeys", () => {
+  const second = (email: string) =>
+    passkeyRecoveryService.removeLatePasskeys({ email, reason: "Lost phone", appEnv: undefined });
+
+  it.each([
+    { late: "a passkey", passkeys: 1, sessions: 0 },
+    { late: "a session signed in with one", passkeys: 0, sessions: 1 },
+  ])("takes off $late added since, records it, and keeps an emailed link's session", async (added) => {
+    const admin = await furnish(await createUser("recover-late", "admin"));
+    const other = await furnish(await createUser("recover-late-other", "admin"));
+    ok(await remove(admin.user.email));
+    const { id } = admin.user;
+    if (added.passkeys) await givePasskeys(id);
+    if (added.sessions) await addSession(id, true);
+    await addSession(id);
+    await connectAssistant(admin);
+
+    const counts = { passkeys: added.passkeys, sessions: added.sessions };
+    expect(ok(await second(admin.user.email))).toEqual(counts);
+    const after = await left(admin);
+    expect(after).toMatchObject({ passkeys: 0, sessions: 1, assistants: 0 });
+    const changes = { passkeys: [added.passkeys, 0], sessions: [added.sessions, 0] };
+    const entry = { actorId: null, action: "user.passkeysRemoved", reason: "Lost phone", changes };
+    expect(after.entries).toHaveLength(2);
+    expect(after.entries).toContainEqual(expect.objectContaining(entry));
+    expect(await left(other)).toEqual(ALL);
+  });
+
+  it("finds nothing, and changes and records nothing", async () => {
+    const admin = await furnish(await createUser("recover-late-none", "admin"));
+    ok(await remove(admin.user.email));
+    await addSession(admin.user.id);
+    await connectAssistant(admin);
+    expect(ok(await second(admin.user.email))).toEqual({ passkeys: 0, sessions: 0 });
+    const after = await left(admin);
+    expect(after).toMatchObject({ sessions: 1, assistants: 1 });
+    expect(after.entries).toHaveLength(1);
   });
 });
