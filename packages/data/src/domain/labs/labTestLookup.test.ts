@@ -49,6 +49,9 @@ describe("what is one test in a history", () => {
     expect(keys("Sodium", "sodium, serum", "Na", "Sodio")).toBe(1);
     expect(keys("Sodium", "Sodium, Urine")).toBe(2);
     expect(keys("CD4 %", "CD4 Count")).toBe(2);
+    // A blood gas has a plain pH, and blood plain ketones.
+    expect(keys("pH", "pH, Urine", "Urine pH")).toBe(2);
+    expect(keys("Ketones", "Urine Ketones")).toBe(2);
     expect(labHistoryKey(" Zorbium ")).toBe("zorbium");
   });
 

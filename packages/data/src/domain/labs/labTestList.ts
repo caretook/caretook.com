@@ -13,7 +13,8 @@ export type LabTest = {
   others: readonly string[];
   /**
    * Groups of its own names that have a history of their own, each group one: a name that says when or in what state
-   * the sample was taken ("Glucose, Fasting"), or a method whose numbers stand on another scale. In doubt, apart.
+   * the sample was taken ("Glucose, Fasting"), a method whose numbers stand on another scale, or urine where the plain
+   * name may be blood's ("pH, Urine"). In doubt, apart.
    */
   apart?: readonly (readonly string[])[];
   /** The usual US unit; null for a test that has none by its nature, "words" for one usually told in words. */
@@ -956,7 +957,7 @@ export const LAB_TESTS: readonly LabTest[] = [
     others: ["Specific Gravity, Urine", "Urine Specific Gravity"],
     unit: null,
   },
-  { name: "pH", others: ["pH, Urine", "Urine pH"], unit: null },
+  { name: "pH", others: ["pH, Urine", "Urine pH"], apart: [["pH, Urine", "Urine pH"]], unit: null },
   {
     name: "Protein, Urine",
     es: "Proteínas en Orina",
@@ -976,7 +977,13 @@ export const LAB_TESTS: readonly LabTest[] = [
     bareEs: ["Glucosa"],
     blood: "Glucose",
   },
-  { name: "Ketones", es: "Cetonas", others: ["Ketones, Urine", "Urine Ketones", "Ketone"], unit: "words" },
+  {
+    name: "Ketones",
+    es: "Cetonas",
+    others: ["Ketones, Urine", "Urine Ketones", "Ketone"],
+    apart: [["Ketones, Urine", "Urine Ketones"]],
+    unit: "words",
+  },
   {
     name: "Blood, Urine",
     es: "Sangre en Orina",
