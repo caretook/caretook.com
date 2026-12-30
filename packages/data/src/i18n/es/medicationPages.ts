@@ -72,7 +72,7 @@ export default {
       current: "Medicamentos actuales",
       stopped: "Completados y suspendidos",
       stoppedList: "Medicamentos completados y suspendidos",
-      reason: "Para {{reason}}",
+      reason: "Para: {{reason}}",
     },
     edit: "Editar {{medication}}",
     new: "Agregar un medicamento",
