@@ -1098,12 +1098,16 @@ export function PaperReview({
         title: (key) => t(`paper.${HEADINGS[key] ?? "home"}`),
         count: (count) => t("paper.count", { count }),
         whole: {
-          after: (key) =>
+          after: (key, away) =>
             key === GIVEN.heading && (
               <Check
                 size="sm"
                 className="text-muted"
-                label={t("paper.tagOn", { tag: t("paper.tag") })}
+                label={
+                  away
+                    ? t("paper.tagOnKind", { kind: t("paper.given"), tag: t("paper.tag") })
+                    : t("paper.tagOn", { tag: t("paper.tag") })
+                }
                 checked={head.tagged}
                 data-paper-tag=""
                 onChange={(event) => say({ tagged: event.target.checked })}
