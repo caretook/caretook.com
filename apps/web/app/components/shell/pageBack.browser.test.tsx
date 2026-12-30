@@ -2,7 +2,7 @@ import type { ContextType } from "react";
 import type { RouteObject } from "react-router";
 import type { DeviceRoute } from "../../../test/device";
 
-import { todoPages } from "@caretook/data/i18n";
+import { providers, todoPages } from "@caretook/data/i18n";
 import { useContext, useLayoutEffect, useState } from "react";
 import {
   createBrowserRouter,
@@ -22,6 +22,7 @@ import { applyLanguage } from "~/lib/i18n/language";
 import { textOf } from "~/lib/i18n/text";
 import { useTodoLinkState } from "~/lib/todos/todoOrigin";
 import * as todoRoute from "~/routes/app/groups/todo/route";
+import { setUploading } from "../../../test/database";
 import { renderWithDevice } from "../../../test/device";
 import { fx, TEST_GROUP, TEST_USER, todo } from "../../../test/fixtures";
 import { PROBE } from "../../../test/probe";
@@ -257,6 +258,29 @@ describe("the tightest bar", () => {
     await expect.poll(() => backs().length).toBe(0);
     expect(fixed()).toEqual(before);
   });
+
+  // The demo's bar is the fullest: its logo and Ask to join beside the rest.
+  for (const language of ["en", "es"] as const)
+    test(`the demo at 320 in ${language}, a change on its way up: Back's label still reads`, async () => {
+      await applyLanguage(language);
+      vi.stubEnv("DEMO_BUILD", "true");
+      const device = await renderWithDevice({
+        route: routes(textOf(providers)("title")),
+        url: DETAIL_URL,
+        frame: true,
+        width: 320,
+        connected: true,
+      });
+      const label = () => backs()[0]?.querySelector("span");
+      const free = label()?.clientWidth ?? 0;
+      setUploading(device.db, true);
+      await expect
+        .poll(() => header().querySelector("[data-region=status] [role=status] .badge"))
+        .not.toBeNull();
+      // Most of the word, not an arrow alone.
+      expect((label()?.clientWidth ?? 0) / free).toBeGreaterThan(0.5);
+      expectFits();
+    });
 
   test("the demo at 320: its logo, Back and the rest fit", async () => {
     vi.stubEnv("DEMO_BUILD", "true");

@@ -3,7 +3,7 @@ import type { ShouldRevalidateFunctionArgs } from "react-router";
 
 import { booklet, frame } from "@caretook/data/i18n";
 import { Printer } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router";
 import { HelpPageLink, PageBack } from "~/components/shell";
 import { Button, CheckField, EmptyState, TITLE_PAGE, TITLE_SECTION } from "~/components/ui";
@@ -12,6 +12,7 @@ import { getGroup, useGroup } from "~/lib/app-shell/group";
 import { sessionContext } from "~/lib/auth/session";
 import { pageTitle } from "~/lib/app-shell/pageTitle";
 import { BOOKLET_PAGES_PARAM, bookletSelection, pageText, pagesParam } from "~/lib/booklet/booklet";
+import { bookletOpenedFirst, bookletTickState } from "~/lib/booklet/bookletLink";
 import { bookletOriginFromState } from "~/lib/booklet/bookletOrigin";
 import { textOf } from "~/lib/i18n/text";
 import { useText } from "~/lib/i18n/useText";
@@ -59,10 +60,10 @@ export default function Booklet({ loaderData, params }: Route.ComponentProps) {
   const navigate = useNavigate();
   // The router's first entry has the key "default": nothing of the app's is behind it.
   const location = useLocation();
-  // Both as they were on arrival: a tick replaces the entry, which gives it a new key.
-  const [openedFirst] = useState(location.key === "default");
-  const [arrival] = useState(location.state as unknown);
-  const origin = bookletOriginFromState(params.groupId, arrival, words);
+  // Read from the entry shown, not kept from the first one: the group menu opens the booklet over itself.
+  const state = location.state as unknown;
+  const openedFirst = location.key === "default" || bookletOpenedFirst(state);
+  const origin = bookletOriginFromState(params.groupId, state, words);
   const frameText = useText(frame);
   const [search] = useSearchParams();
   // Only pages loaded as it opened (a role changed since adds none).
@@ -85,8 +86,7 @@ export default function Booklet({ loaderData, params }: Route.ComponentProps) {
     void navigate(appUrls.booklet(params.groupId, next), {
       replace: true,
       preventScrollReset: true,
-      // Where it was opened from, for a reload.
-      state: arrival,
+      state: bookletTickState(state, openedFirst),
     });
   };
   const ids = selection.map((s) => s.page.id);

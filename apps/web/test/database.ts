@@ -422,3 +422,16 @@ export const setUploadFailed = (db: SyncDb, failed: boolean) => {
   powersync.currentStatus = status;
   powersync.iterateListeners((listener) => listener.statusChanged?.(status));
 };
+
+/** Stand in for an upload under way (PowerSync's `uploading`, the header's "Syncing…"), as `setUploadFailed` does for a failed one. */
+export const setUploading = (db: SyncDb, uploading: boolean) => {
+  const powersync = db.powersync as unknown as {
+    currentStatus: StatusSnapshot;
+    iterateListeners: (cb: (listener: { statusChanged?: (status: unknown) => void }) => void) => void;
+  };
+  const now = powersync.currentStatus;
+  const Snapshot = now.constructor as new (core: unknown, jsState: unknown) => StatusSnapshot;
+  const status = new Snapshot(now.core, { ...(now.jsState as Record<string, unknown>), uploading });
+  powersync.currentStatus = status;
+  powersync.iterateListeners((listener) => listener.statusChanged?.(status));
+};

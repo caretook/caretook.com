@@ -12,7 +12,9 @@ import {
   settings,
   setup,
 } from "@caretook/data/i18n";
-import { groupHome, HOME } from "../core/urls";
+import { appUrls } from "../app-shell/appUrls";
+import { isSettingsList } from "../app-shell/settingsNav";
+import { groupHome } from "../core/urls";
 import { bookletPageIn } from "./bookletLink";
 
 // The page the booklet was opened from, for its Back link: named from its
@@ -77,11 +79,10 @@ export const bookletOriginFromState = (
   }
   if (url.origin !== "http://caretook.invalid") return null;
   const home = `${groupHome(groupId)}/`;
-  const label =
-    url.pathname === `${HOME}/settings`
-      ? words.of(settings)("title")
-      : url.pathname.startsWith(home)
-        ? labelFor(url.pathname.slice(home.length), words)
-        : null;
+  const label = isSettingsList(url.pathname, appUrls.settings())
+    ? words.of(settings)("title")
+    : url.pathname.startsWith(home)
+      ? labelFor(url.pathname.slice(home.length), words)
+      : null;
   return label ? { url: `${url.pathname}${url.search}`, label } : null;
 };
