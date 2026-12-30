@@ -165,7 +165,7 @@ export default function QuickEntryLines(props: Props) {
   const camera = props.lines.find((one) => !one.given && !one.found && !one.refused);
   return (
     <DisplayScan
-      save={(readings) => addScannedVitals(getSync(), group.id, readings)}
+      save={(readings, left) => addScannedVitals(getSync(), group.id, readings, left)}
       aside={displaysKey(group.id, group.userId)}
       // Rows of Jot's list, they wait as its other rows do while Jot is closed.
       stays

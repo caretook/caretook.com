@@ -162,7 +162,10 @@ export function EntryForm({
       {scansDisplay && <DisplayWhy why={displayMissing} />}
       {/* Photos of the devices, checked beside their numbers, each saved as its own reading. */}
       {scansDisplay && (
-        <DisplayScan save={(readings) => addScannedVitals(getSync(), groupId, readings)} onSaved={onDone}>
+        <DisplayScan
+          save={(readings, left) => addScannedVitals(getSync(), groupId, readings, left)}
+          onSaved={onDone}
+        >
           {(open) => (
             <ScanButton pastes={false} photos onClick={open}>
               {scanWords("display.title")}
