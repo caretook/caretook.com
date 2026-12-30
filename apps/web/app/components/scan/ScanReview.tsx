@@ -2172,11 +2172,7 @@ export function ScanReview<Key extends string>({
         tag={tag}
         toLook={looks(row) || looksApart(row)}
         rowAsk={rowAsk}
-        change={
-          short
-            ? { says: words.summary(row.values), onPress: () => changeShort(row) }
-            : changeOf(row)
-        }
+        change={short ? { says: words.summary(row.values), onPress: () => changeShort(row) } : changeOf(row)}
         saving={saving}
         tickSays={card ? null : words.tickSays?.(row, rows)}
         asking={!!doubt || (asksApart(row) && apartNow) || !!shown}
