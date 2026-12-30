@@ -3,7 +3,7 @@ import type {
   MedicationSchedule,
   MedicationType,
 } from "../../db/schema/medications/medication";
-import { addsRelease, releasesIn } from "./drugMatch";
+import { isSaltWord, addsRelease, releasesIn } from "./drugMatch";
 import type { MedicationIngredients } from "../../db/schema/medications/medicationIngredients";
 import type { SchedulePass } from "./directionsSchedule";
 import type { LabelContact } from "./labelContacts";
@@ -228,6 +228,27 @@ const unbroken = (lines: ScanText["lines"], matchName: LabelLists["matchName"]):
     return text === line.text ? line : { ...line, text };
   });
 
+const FORM_WORD = /^(?:tablets?|tabs?|capsules?|caplets?|caps?|softgels?)$/i;
+/** The fewest letters a listed name has to be parted from the word it ran into. */
+const PARTED_NAME = 6;
+/**
+ * Fill first: a listed name printed or read run together with its form or its salt ("LISINOPRILTABLETS",
+ * "METOPROLOLTARTRATE") is the two words, and reads as they do with the space between them.
+ */
+const spaced = (lines: ScanText["lines"], matchName: LabelLists["matchName"]): ScanText["lines"] =>
+  lines.map((line) => {
+    const text = line.text.replace(/(?<![\p{L}\p{N}-])\p{L}{9,}(?![\p{L}-])/gu, (all) => {
+      if (matchName(all) !== null) return all;
+      for (let at = PARTED_NAME; at <= all.length - 3; at++) {
+        const [name, after] = [all.slice(0, at), all.slice(at)];
+        if ((FORM_WORD.test(after) || isSaltWord(after)) && matchName(name) !== null)
+          return `${name} ${after}`;
+      }
+      return all;
+    });
+    return text === line.text ? line : { ...line, text };
+  });
+
 export function medicationTarget({
   matchName,
   nearestNames,
@@ -336,7 +357,12 @@ export function medicationTarget({
       const asking: ScannedField[] = [];
       let edge: ScannedField[] = [];
       for (const [key, answer] of Object.entries(
-        readLabel(fillFirst ? unbroken(lines, matchName) : lines, listsFor(lines), today(), fillFirst),
+        readLabel(
+          fillFirst ? spaced(unbroken(lines, matchName), matchName) : lines,
+          listsFor(lines),
+          today(),
+          fillFirst,
+        ),
       ) as [
         LabelField,
         { value?: string; unsure?: true; doubt?: true; cut?: true; guess?: true; edge?: true; asks?: true },
