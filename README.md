@@ -53,7 +53,7 @@ Sign in as one of the seeded `@example.com` accounts (for example `member@exampl
 | Command                     | What it does                                                         |
 | --------------------------- | -------------------------------------------------------------------- |
 | `pnpm dev`                  | the dev server                                                       |
-| `pnpm check`                | typecheck, lint, format check and every test: run before handing off |
+| `pnpm check`                | typecheck, lint, format check and every test: run for edits on `dev` |
 | `pnpm datastore:reset`      | wipe the local database, migrate and reseed                          |
 | `pnpm datastore:start:test` | the test database (needed by `pnpm test`)                            |
 | `risa backlog list`         | what's planned, and where it stands                                  |
