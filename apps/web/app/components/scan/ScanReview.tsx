@@ -1307,11 +1307,11 @@ export function ScanReview<Key extends string>({
   /** The card with a line's box in use. */
   const [typedIn, setTypedIn] = useState<number | null>(null);
   /**
-   * It stays, its last question answered, while a line in it holds a number it refuses, and while one is being
+   * A card stays, its last question answered, while a line in it holds a number it refuses, and while one is being
    * typed: on the way from 350 to 75 stands a 35 it would take.
    */
-  const cardHeld = ({ key }: Thing, row: ReviewRow<Key>) =>
-    key === cardUp && (typedIn === row.id || blocked.some((mark) => mark.startsWith(`${row.id}:`)));
+  const boxHeld = (row: ReviewRow<Key>) =>
+    typedIn === row.id || blocked.some((mark) => mark.startsWith(`${row.id}:`));
   const thingAsks = (thing: Thing) => {
     if (typing === thing.key) return true;
     if (thing.kind === "day") return dayAsks;
@@ -1319,7 +1319,10 @@ export function ScanReview<Key extends string>({
     if (thing.kind === "over") return overAsks(thing.group);
     if (thing.kind === "confirm" || thing.kind === "head") return headAsks(thing.group);
     const row = rows.find(({ id }) => id === thing.id);
-    return !!row && (thing.kind === "card" ? cardOpen(row) || cardHeld(thing, row) : rowNeeds(row));
+    return (
+      !!row &&
+      (thing.kind === "card" ? cardOpen(row) || (thing.key === cardUp && boxHeld(row)) : rowNeeds(row))
+    );
   };
   const asking = things.filter(thingAsks).map(({ key }) => key);
   const [asked, setAsked] = useState(asking);
@@ -2556,9 +2559,14 @@ export function ScanReview<Key extends string>({
         }
       />
     );
-  /** Put back whole: by "Change", or with something to ask again (another kind has other numbers). */
+  /**
+   * Put back whole: by "Change", or with something to ask again (another kind has other numbers), and then until
+   * what is typed in it is settled.
+   */
   const cardIsBack = (row: ReviewRow<Key>) =>
-    !!cards && !cards.gone(row) && (cardBack === row.id || cardOpen(row) || cards.state(row) !== "read");
+    !!cards &&
+    !cards.gone(row) &&
+    (cardBack === row.id || cardOpen(row) || boxHeld(row) || cards.state(row) !== "read");
   /** A checked card: its name, its time and its numbers in a line, or put back whole by "Change". */
   const cardAnswered = (row: ReviewRow<Key>) => {
     if (!cards) return null;
