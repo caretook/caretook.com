@@ -97,8 +97,8 @@ describe("the list", () => {
     expect(rowText("Acetaminophen", "summary")).toBe(
       `${FORM_LABELS.tablet} · 2 tablets · As needed, up to 4 in 24 hours`,
     );
-    // The reason, after a word that says what it is (B-2497).
-    expect(rowText("Lisinopril", "reason")).toBe("For Blood pressure");
+    // The reason as typed, after a label that says what it is.
+    expect(rowText("Lisinopril", "reason")).toBe("For: Blood pressure");
     expect(rowText("Oxybutynin", "stopped")).toMatch(
       new RegExp(
         `^${STATUS_LABELS.discontinued} \\w{3} \\d{1,2}, \\d{4} · ${STOP_REASON_LABELS.sideEffects}$`,

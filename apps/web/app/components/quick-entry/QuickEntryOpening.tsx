@@ -57,7 +57,11 @@ export function QuickEntryOpening({
             onChange={(e) => {
               const text = e.target.value;
               keep(e.target);
-              onLine({ text, startedAt: text.trim() ? (line.startedAt ?? Date.now()) : null });
+              onLine({
+                text,
+                startedAt: text.trim() ? (line.startedAt ?? Date.now()) : null,
+                counted: false,
+              });
             }}
             onFocus={(e) => keep(e.target)}
             onSelect={(e) => keep(e.currentTarget)}

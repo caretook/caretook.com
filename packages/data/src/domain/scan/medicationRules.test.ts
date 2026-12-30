@@ -1567,11 +1567,13 @@ describe("medicationTarget's rules, filling first", () => {
     // What no rule on the words can see is not tried here: an edge that takes exactly a word ("BY MOUTH" read "BY")
     // or a digit, and a row never seen, leave a value that reads whole. The form never calls a scanned value
     // confirmed: each is the person's to compare with the label.
-    it("leaves no direction or strength changed by a strange row or a word cut short unmarked", () => {
-      const readOf = (texts: readonly string[]) =>
-        target(true).read({ lines: linesOf(...texts), barcodes: [] });
-      const unmarked: string[] = [];
-      for (const label of SCAN_LABELS) {
+    // One test a label: all twelve in one ran past the time limit on a slow machine (B-4698).
+    it.each(SCAN_LABELS.map((label) => [label.id, label] as const))(
+      "leaves no direction or strength of label %s changed by a strange row or a word cut short unmarked",
+      (_, label) => {
+        const readOf = (texts: readonly string[]) =>
+          target(true).read({ lines: linesOf(...texts), barcodes: [] });
+        const unmarked: string[] = [];
         const rows = label.lines.map((line) => line.text);
         const whole = readOf(rows).values;
         const tried = new Map<string, string[]>();
@@ -1603,9 +1605,9 @@ describe("medicationTarget's rules, filling first", () => {
               unmarked.push(`${how}: ${key} "${now}"`);
           }
         }
-      }
-      expect(unmarked).toEqual([]);
-    });
+        expect(unmarked).toEqual([]);
+      },
+    );
 
     it("takes the strength of the name's row, its unit wrapped under it, never one from an address row", () => {
       const { values } = reading(
