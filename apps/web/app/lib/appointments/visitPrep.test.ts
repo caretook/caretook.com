@@ -673,6 +673,16 @@ describe("visitPrepSection", () => {
     ]);
   });
 
+  it("says the earlier value's name where it was saved under another", () => {
+    const labs = [
+      lab("2026-08-03T17:00:00Z", { name: "Sodium, Serum", value: 138 }),
+      lab("2026-11-12T17:00:00Z", { name: "Sodium", value: 140 }),
+    ];
+    expect(visitPrepSection(data({ labs }), WINDOW).at(-1)?.text).toBe(
+      "Sodium 140 (Nov 12). Before: 138 · As Sodium, Serum (Aug 3)",
+    );
+  });
+
   it("dates an all-day report by its own zone's day", () => {
     const allDay = { allDay: true, timeZone: "Pacific/Auckland" };
     // Midnight on Nov 10 in Auckland, when it was still Nov 9 for the recipient.
