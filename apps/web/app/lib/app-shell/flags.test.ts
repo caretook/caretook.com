@@ -1,6 +1,7 @@
 import { type MockInstance, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
+  FLAGS,
   FLAGS_KEY,
   clearFlagOverrides,
   flagOn,
@@ -39,6 +40,23 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllEnvs();
   warn.mockRestore();
+});
+
+describe("FLAGS", () => {
+  const scans = (Object.keys(FLAGS) as (keyof typeof FLAGS)[]).filter((name) => name.endsWith("Scan"));
+
+  it("has scan switches to hold", () => {
+    expect(scans).not.toEqual([]);
+  });
+
+  it.each(scans)("keeps %s off in production until the user has answered B-4742", (name) => {
+    expect(
+      FLAGS[name].production,
+      "Before a scan switch is on in production, ask the user whether it is time to retire the rule " +
+        "'No data migration for rows that don't exist', as B-4742 says. Record their answer there, and only " +
+        "then change this test.",
+    ).toBe(false);
+  });
 });
 
 describe("flagOn", () => {

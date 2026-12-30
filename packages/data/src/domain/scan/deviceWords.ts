@@ -8,8 +8,11 @@ import { scanTokens } from "./scanText";
 // is one letter from the medicine Bystolic, and was filled in as it (B-4038).
 
 /** Words only a device prints: one of them, with any other device word, says a device. */
-const STRONG = new Set(["systolic", "diastolic", "sys", "dia", "mmhg", "kpa", "spo", "bpm", "prbpm"]);
-/** Words a device prints that a label or a page may print too ("check your pulse", "stop taking"). */
+const STRONG = new Set(["systolic", "diastolic", "sys", "mmhg", "kpa", "spo", "prbpm"]);
+/**
+ * Words a device prints that a label or a page may print too ("check your pulse", "stop taking", "hold if heart
+ * rate < 60 bpm"; Spanish "al día", read with no accent).
+ */
 const WEAK = new Set([
   "pulse",
   "memory",
@@ -22,6 +25,8 @@ const WEAK = new Set([
   "oxygen",
   "heart",
   "rate",
+  "bpm",
+  "dia",
 ]);
 
 /** Whether a word (as `scanTokens` cuts it) is one a device prints. */
@@ -32,7 +37,7 @@ export const isDeviceWord = (word: string) => {
 
 /**
  * Whether a text's words say it is a device: two different device words, one at least a word only a device
- * prints (so "SYS" with "mmHg", "%SpO2" with "PRbpm", "SYSTOLIC" with "PULSE"; never "pulse" with "stop").
+ * prints (so "SYS" with "mmHg", "%SpO2" with "PRbpm", "SYSTOLIC" with "PULSE"; never "pulse" with "stop" or "bpm").
  */
 export function saysDevice({ lines }: Pick<ScanText, "lines">): boolean {
   const found = new Set(lines.flatMap((line) => scanTokens(line.text)).filter(isDeviceWord));
