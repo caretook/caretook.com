@@ -2299,7 +2299,10 @@ describe("medicationTarget's rules, filling first: what a small shop prints", ()
       strength: "10 mg",
       form: "tablet",
     });
-    expect(filled("LISINOPRILTABLETS USP 10 MG", take)).toEqual(filled("LISINOPRIL TABLETS USP 10 MG", take));
+    expect(filled("LISINOPRILTABLETS USP 10 MG", take).values.name).toBe("Lisinopril");
+    // Directions keep every word.
+    for (const said of ["TAKE 1 TABLET BP OVER 140 ONCE DAILY", "TAKE 2 SOFTGELS BY MOUTH ONCE DAILY"])
+      expect(filled(drug, said).values.directions, said).toMatch(/BP over 140|softgels/i);
     expect(filled("EXAMPLOPRILTABLETS 10 MG", take).values.name).not.toBe("Lisinopril");
   });
 

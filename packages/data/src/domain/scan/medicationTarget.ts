@@ -4,7 +4,7 @@ import type {
   MedicationType,
 } from "../../db/schema/medications/medication";
 import { NAME_WITHIN } from "./deviceWords";
-import { isSaltWord, addsRelease, releasesIn } from "./drugMatch";
+import { addsRelease, isSaltWord, releasesIn } from "./drugMatch";
 import type { MedicationIngredients } from "../../db/schema/medications/medicationIngredients";
 import type { SchedulePass } from "./directionsSchedule";
 import type { LabelContact } from "./labelContacts";
@@ -235,31 +235,62 @@ const RUN_TOGETHER = new RegExp(
   `(?<![\\p{L}\\p{N}-])\\p{L}{${NAME_WITHIN + FEWEST_AFTER},}(?![\\p{L}-])`,
   "gu",
 );
-/** The mark of a standard ("USP") after a form: no word of a name. */
-const STANDARD_AFTER = /(\p{L}+),?\s+(?:usp|nf)(?![\p{L}\p{N}])/giu;
+/** The mark of a standard after a salt or a form ("TABLETS USP"): no word of a name. */
+const STANDARD_AFTER = /(\p{L}+),?\s+(?:usp|nf|bp)(?![\p{L}\p{N}])/iu;
+/** A capsule by another name, which the name's own rules don't know for a form. */
+const SOFTGEL = /(?<!\p{L})softgel(s?)(?!\p{L})/iu;
 /**
- * Fill first: a listed name printed or read run together with its form or its salt ("LISINOPRILTABLETS",
- * "METOPROLOLTARTRATE") is the two words, and reads as they do with the space between them. `isForm`: whether a
- * word is one of the forms the label is read by.
+ * Fill first: a listed name printed or read run together with its salt or its form ("LISINOPRILTABLETS",
+ * "METOPROLOLTARTRATE TABLETS", "METOPROLOL TARTRATETABLETS") is its words, and reads as they do with the spaces
+ * between them. `isForm`: whether a word is one of the forms the label is read by.
  */
 const spaced = (
   lines: ScanText["lines"],
   matchName: LabelLists["matchName"],
   isForm: (word: string) => boolean,
-): ScanText["lines"] =>
-  lines.map((line) => {
+): ScanText["lines"] => {
+  /**
+   * The words in a word, its last a salt or a form and the rest a listed name with its salts, or the end of one
+   * that starts in the words before it (`said`: "FOLIC" of "FOLIC ACIDTABLETS"); null when it isn't.
+   */
+  const partsOf = (word: string, said: readonly string[]): string | null => {
+    for (let at = word.length - FEWEST_AFTER; at >= FEWEST_AFTER; at--) {
+      const [before, after] = [word.slice(0, at), word.slice(at)];
+      const salt = isSaltWord(after);
+      if (!salt && !isForm(after)) continue;
+      const name =
+        (before.length >= NAME_WITHIN &&
+          (matchName(before) !== null || (salt && matchName(`${before} ${after}`) !== null))) ||
+        (!salt && isSaltWord(before)) ||
+        said.some((_, from) => matchName([...said.slice(from), before].join(" ")) !== null)
+          ? before
+          : before.length >= NAME_WITHIN + FEWEST_AFTER
+            ? partsOf(before, said)
+            : null;
+      if (name !== null) return `${name} ${after}`;
+    }
+    return null;
+  };
+  return lines.map((line) => {
     const text = line.text
-      .replace(RUN_TOGETHER, (all) => {
+      .replace(RUN_TOGETHER, (all, at: number) => {
         if (matchName(all) !== null) return all;
-        for (let at = NAME_WITHIN; at <= all.length - FEWEST_AFTER; at++) {
-          const [name, after] = [all.slice(0, at), all.slice(at)];
-          if ((isForm(after) || isSaltWord(after)) && matchName(name) !== null) return `${name} ${after}`;
-        }
-        return all;
+        const said = line.text.slice(0, at).split(/\s+/).filter(Boolean).slice(-3);
+        return partsOf(all, said) ?? all;
       })
-      .replace(STANDARD_AFTER, (all, form: string) => (isForm(form) ? form : all));
+      // These two only right after a listed name: directions keep their words ("TAKE 1 TABLET BP OVER 140").
+      .replace(STANDARD_AFTER, (all, word: string, at: number, row: string) =>
+        (isForm(word) && matchName(row.slice(0, at)) !== null) ||
+        (isSaltWord(word) && matchName(row.slice(0, at + word.length)) !== null)
+          ? word
+          : all,
+      )
+      .replace(SOFTGEL, (all, s: string, at: number, row: string) =>
+        matchName(row.slice(0, at)) !== null ? `capsule${s}` : all,
+      );
     return text === line.text ? line : { ...line, text };
   });
+};
 
 export function medicationTarget({
   matchName,
