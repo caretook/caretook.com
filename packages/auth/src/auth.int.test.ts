@@ -307,6 +307,11 @@ describe("email verification", () => {
     expect(verified.status).toBe(200);
     // It signs the user in, and the password works from now on.
     expect(await getAuthUser(cookieHeaders(verified))).toMatchObject({ id: login.user.id });
+    const [user] = await getDb()
+      .select({ lastSignInAt: userSchema.lastSignInAt })
+      .from(userSchema)
+      .where(eq(userSchema.id, login.user.id));
+    expect(user?.lastSignInAt).not.toBeNull();
     expect((await signIn(login.email)).status).toBe(200);
   });
 
