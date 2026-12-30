@@ -2639,16 +2639,36 @@ export function ScanReview<Key extends string>({
       .map((row) => words.summary(row.values))
       .filter(Boolean)
       .join(", ");
-  /** What is asked over rows: on its card with their names, then as its answer over those that ask nothing more. */
+  /**
+   * What is asked over rows: on its card with their names, then as its answer over all its rows, in the page's order,
+   * those answered one by one or named by hand since too, so none stands under another group's answer. Once every row
+   * was named by hand there is nothing to ask, and the rows stand alone.
+   */
   const overQuestion = (group: (typeof overs)[number], onCard: boolean) => {
     const own = checking.filter((row) => group.ids.includes(row.id) && inOver(row));
-    if (!over || !own.length) return null;
+    // By the group as it was read: a row renamed since is asked nothing over it, and is still to be saved.
+    const under = byId(group.ids).filter(
+      (row) => checks.includes(row.id) && (isAnswered(row.id) || !rowNeeds(row)),
+    );
+    const list = !onCard && under.length > 0 && (
+      <ul className="divide-base-300 divide-y">
+        {under.map((row) =>
+          isAnswered(row.id) ? (
+            <li key={row.id} data-scan-answered-thing={`row-${row.id}`}>
+              {thingAnswered(rowThing(row.id))}
+            </li>
+          ) : (
+            checkItem(row, tagOf(row), true)
+          ),
+        )}
+      </ul>
+    );
+    if (!over || !own.length) return list || null;
     const said = new Set(own.flatMap((row) => row.values[over.key] ?? []));
     const each = apiece.has(group.key);
     const answer = group.asked.answers.find(({ value }) => !each && said.has(value));
     const waiting = overAsks(group);
     const name = `over-${group.key}`;
-    const under = own.filter((row) => !isAnswered(row.id) && !rowNeeds(row));
     return (
       <section className="py-1.5" data-scan-over={group.key}>
         <div data-scan-look={waiting ? "" : undefined}>
@@ -2663,9 +2683,7 @@ export function ScanReview<Key extends string>({
             onOpen={() => setAgainOver(group.key)}
           />
         </div>
-        {!onCard && under.length > 0 && (
-          <ul className="divide-base-300 divide-y">{under.map((row) => checkItem(row, tagOf(row), true))}</ul>
-        )}
+        {list}
       </section>
     );
   };
@@ -2908,6 +2926,56 @@ export function ScanReview<Key extends string>({
       </CheckCard>
     );
   };
+  /** A group with every row named by hand: nothing is asked over it any more, so it has no line. */
+  const isBare = (group: (typeof overs)[number]) =>
+    !rows.some((row) => group.ids.includes(row.id) && inOver(row));
+  /** The group a thing stands with: the answered question's own, or the one its row was asked under. */
+  const blockOf = (thing: Thing) =>
+    overs.find(
+      (group) =>
+        (isBare(group) || answered.includes(`over-${group.key}`)) &&
+        (thing.kind === "over"
+          ? thing.group.key === group.key
+          : thing.kind === "row" && checks.includes(thing.id) && group.ids.includes(thing.id)),
+    );
+  /**
+   * What was answered, the newest on top: a question over rows and all of them are one block, where its newest is. A
+   * group with no line comes first, in the page's order: under another's block its rows would read as that one's.
+   */
+  const answeredList = () => {
+    const seen = new Set<string>();
+    const all = answered.flatMap((key) => {
+      const thing = things.find((one) => one.key === key);
+      if (!thing) return [];
+      const group = blockOf(thing);
+      const block: Thing = group ? { key: `over-${group.key}`, kind: "over", group } : thing;
+      if (seen.has(block.key)) return [];
+      seen.add(block.key);
+      return [{ thing: block, isBlock: !!group, bareAt: group && isBare(group) ? overs.indexOf(group) : -1 }];
+    });
+    const list = [
+      ...all.filter(({ bareAt }) => bareAt >= 0).sort((a, b) => a.bareAt - b.bareAt),
+      ...all.filter(({ bareAt }) => bareAt < 0),
+    ];
+    return list.map(({ thing, isBlock }, at) => {
+      const [before, after] = [list[at - 1], list[at + 1]];
+      return (
+        <li
+          key={thing.key}
+          className={[
+            // A block is parted by room, two lone things by a line.
+            before && (isBlock || before.isBlock) && "mt-3",
+            after && !isBlock && !after.isBlock && "border-base-300 border-b",
+          ]
+            .filter(Boolean)
+            .join(" ")}
+          data-scan-answered-thing={thing.key}
+        >
+          {thingAnswered(thing)}
+        </li>
+      );
+    });
+  };
   // The last card is gone with the button tapped: the focus goes to what was answered.
   const checkedHead = useRef<HTMLHeadingElement>(null);
   const hadCard = useRef(!!cardAt);
@@ -3126,18 +3194,7 @@ export function ScanReview<Key extends string>({
                     {t("review.checked")}
                   </h3>
                   <Settled value>
-                    <ul className="divide-base-300 divide-y">
-                      {answered.map((key) => {
-                        const thing = things.find((one) => one.key === key);
-                        return (
-                          thing && (
-                            <li key={key} data-scan-answered-thing={key}>
-                              {thingAnswered(thing)}
-                            </li>
-                          )
-                        );
-                      })}
-                    </ul>
+                    <ul>{answeredList()}</ul>
                   </Settled>
                 </section>
               )}
