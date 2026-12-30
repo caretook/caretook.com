@@ -11,15 +11,15 @@ const KEY = "caretook:scan-light-from";
 
 /**
  * The slider's stops: never, the brightness below which it comes on (`LightGauge.swift`: 1 more is twice the light),
- * always. Closest together round the default, for the right one lies there (B-4681: 4 was too bright, 1 too dark).
+ * always. Closest together in the dim, where the right one lies (B-4681).
  */
 export const LIGHT_STEPS = ["never", 0, 1, 1.5, 2, 2.5, 3, 3.5, 4, 5, "always"] as const;
-/** 2.5, the phone's own (`LightGauge.darkBelow`). */
-export const DEFAULT_STEP = LIGHT_STEPS.indexOf(2.5);
+/** 3.5, the phone's own (`LightGauge.darkBelow`): the user's, from trying the slider, 2026-12-30. */
+export const DEFAULT_STEP = LIGHT_STEPS.indexOf(3.5);
 
 /** What a stop is called: several stand in one stretch. */
 export function stretchOf(step: number): "never" | "dark" | "dim" | "most" | "always" {
-  const at = LIGHT_STEPS[step] ?? 2.5;
+  const at = LIGHT_STEPS[step] ?? 3.5;
   if (typeof at === "string") return at;
   return at < 1.5 ? "dark" : at < 4 ? "dim" : "most";
 }

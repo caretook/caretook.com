@@ -4,10 +4,10 @@ import Foundation
 /// numbers only, so it is checked without a camera (`scripts/scan-check/checkLightGauge.swift`).
 enum LightGauge {
     /// Darker than this is dark, in `brightness`, unless the person set another (`scanLight.ts`, which holds the same
-    /// number). About 12 lux on what the camera sees (each 1 more is twice the light: 1 is 4 lux, 4 is 35). Between two
-    /// tries on the user's phone (B-4681): at 4 the light came on in a well lit room, at 1 it stayed off in a medium lit
-    /// one that wanted it.
-    static let darkBelow: Float = 2.5
+    /// number). About 25 lux on what the camera sees (each 1 more is twice the light: 1 is 4 lux, 4 is 35). The user's
+    /// own, by the slider on their phone, 2026-12-30: "3.5 seemed to be the sweet spot". Before it, at 4 the light came
+    /// on in a well lit room, at 1 it stayed off in a medium lit one (B-4681).
+    static let darkBelow: Float = 3.5
 
     /// The exposure value at ISO 100, where one less is half the light. What the camera says it is still short of (in
     /// the dark, at its limits) or over is counted in. Nil when it can't say.

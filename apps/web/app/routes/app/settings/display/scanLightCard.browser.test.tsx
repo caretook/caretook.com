@@ -29,7 +29,7 @@ test("on the iPhone the light's slider goes from never to always, counts at once
   onPhone();
   await open();
   await expect.element(slider()).toHaveAttribute("aria-valuetext", text.says.dim);
-  expect(lightAtOpen()).toEqual({ below: 2.5 });
+  expect(lightAtOpen()).toEqual({ below: 3.5 });
   // No other build than a try says how dark the last scan was.
   expect(document.querySelector("[data-light-look]")).toBeNull();
   expect(reset().query()).toBeNull();
@@ -45,14 +45,14 @@ test("on the iPhone the light's slider goes from never to always, counts at once
   expect(reset().element().getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
   await userEvent.click(reset());
   await expect.element(slider()).toHaveAttribute("aria-valuetext", text.says.dim);
-  expect(lightAtOpen()).toEqual({ below: 2.5 });
+  expect(lightAtOpen()).toEqual({ below: 3.5 });
 });
 
 test("a try says what the last scan measured, beside what is set", async () => {
   onPhone();
   capture.look = { seen: 2.13, on: true };
   await open();
-  await expect.element(page.getByText("Last scan 2.1, light on · set to 2.5")).toBeVisible();
+  await expect.element(page.getByText("Last scan 2.1, light on · set to 3.5")).toBeVisible();
 });
 
 test("an Android phone, whose light isn't ours, has no such setting", async () => {
