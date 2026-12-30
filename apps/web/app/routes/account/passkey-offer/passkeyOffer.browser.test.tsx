@@ -240,6 +240,30 @@ describe("an account with a passkey", () => {
     await expect.element(page.getByRole("alert")).toMatchTextContent(/No passkey was used/);
   });
 
+  test.each([
+    { heard: true, then: "goes to the server, which knows" },
+    { heard: false, then: "is never sent, the server not reached yet" },
+  ])("one picked during another tab's sign-out waits for its end, then $then", async ({ heard }) => {
+    const sent = world({ passkeys: 1 });
+    let signedOut = () => undefined as void;
+    const signingOut = navigator.locks.request(
+      "caretook:device",
+      () => new Promise<void>((resolve) => (signedOut = resolve)),
+    );
+    await open(accountUrls.passkeyOffer(TO));
+    await useIt();
+    await expect
+      .poll(async () => (await navigator.locks.query()).pending?.map(({ name }) => name))
+      .toContain("caretook:device");
+    expect(sent).toEqual(["generate-authenticate-options"]);
+    if (!heard) localStorage.setItem("caretook:sign-out-pending", JSON.stringify({ user: USER.id }));
+    signedOut();
+    await signingOut;
+    if (heard) return expect.poll(() => sent).toContain("verify-authentication");
+    await expect.element(page.getByRole("alert")).toBeVisible();
+    expect(sent).toEqual(["generate-authenticate-options"]);
+  });
+
   test("Not now goes to the app's home when that was the admin pages, which would ask again", async () => {
     world({ passkeys: 1 });
     for (const admin of ["/admin", "/admin/users?q=a"]) {

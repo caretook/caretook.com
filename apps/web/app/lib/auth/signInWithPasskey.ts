@@ -8,10 +8,12 @@ import type { PlainAuthMessage } from "./authMessages";
 
 import { authClient } from "./auth-client";
 import { passkeyFailureKey, passkeyUserId, unreached } from "./authMessages";
+import { onlyInTurn } from "./deviceTurn";
 import { forUser } from "./forUser";
 import { passkeysSupported } from "./passkeyDevice";
 import { sessionChanged } from "./sessionEpoch";
 import { onSignedOut } from "./signedOutTabs";
+import { signOutPending } from "./signOutMarks";
 
 /** The app's half, on a phone; null in a browser (a native build opened in one, too). */
 const inTheApp = async () => {
@@ -54,14 +56,16 @@ export type PasskeySignIn =
  * (`forUser`): it makes no session for another account's passkey, nor once
  * this device's session is someone else's. `signal` ends the web request
  * when the person goes on without it, or its late answer would sign them in
- * again (the app's: `dropPasskeySignIn`), and so does a sign-out in another tab. `fetch` replaces the web request's.
+ * again (the app's: `dropPasskeySignIn`), and so does a sign-out in another tab. The two never
+ * overlap: the request takes the sign-out's turn (deviceTurn.ts), so after one
+ * the server refuses it, `userId` being signed in no more. `fetch` replaces the web request's.
  */
 export async function signInWithPasskey(
   redirectTo: string,
   {
     userId,
     signal,
-    fetch: customFetchImpl,
+    fetch: send = (input, init) => fetch(input, init),
   }: { userId?: string; signal?: AbortSignal; fetch?: typeof fetch } = {},
 ): Promise<PasskeySignIn> {
   const native = await inTheApp();
@@ -86,7 +90,14 @@ export async function signInWithPasskey(
       fetchOptions: {
         ...(userId && forUser(userId)),
         signal: ended.signal,
-        ...(customFetchImpl && { customFetchImpl }),
+        // The verify request alone: the plugin's first one takes none of these options.
+        customFetchImpl: (input, init) =>
+          onlyInTurn(() => {
+            // Signed out meanwhile with the server not reached, which would still know the session.
+            if (userId && signOutPending()) end();
+            ended.signal.throwIfAborted();
+            return send(input, init);
+          }, ended.signal),
       },
     })
     .catch(unreached)
