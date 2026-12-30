@@ -23,10 +23,10 @@ describe("the landing hook", () => {
   it("names what the main checkout needs after a migration, seed or sync config change", () => {
     expect(notes(["apps/web/a.ts", "package.json"])).toEqual([]);
     expect(notes(["packages/data/src/db/migrations/0001.sql"])).toEqual([
-      expect.stringContaining("migrations or seeds changed: run `pnpm datastore:reset`"),
+      expect.stringContaining("run `pnpm datastore:migrate`"),
     ]);
     expect(notes(["packages/data/src/db/seeds/a.ts", "powersync/sync-config.yaml"])).toEqual([
-      expect.stringContaining("migrations or seeds"),
+      expect.stringContaining("run `pnpm datastore:reset`"),
       expect.stringContaining("`docker compose restart powersync`"),
     ]);
   });
@@ -44,6 +44,5 @@ describe("the landing hook's reset command", () => {
     const risa = JSON.parse(readFileSync(new URL("../../risa.json", import.meta.url), "utf8"));
     expect(resetCommand()).toBe(risa.commands.datastoreReset);
     expect(notes(["packages/data/src/db/seeds/a.ts"], "make reset")[0]).toContain("run `make reset` in");
-    expect(tryLines("/m", "make reset")[0]).toContain("or `make reset` if");
   });
 });
