@@ -50,7 +50,7 @@ test(
     await page.route("**/api/auth/get-session*", async (route) => {
       held++;
       await released;
-      await route.continue().catch(() => {});
+      await route.fallback().catch(() => {});
     });
 
     const button = submitButton(page);
