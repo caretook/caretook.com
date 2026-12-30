@@ -348,7 +348,9 @@ const OTHER_DATE =
 
 /** A line's labels, folded, each with what follows it: "Arrived: 10/03/2026 9:47 PM Discharged: 10/04/2026 1:12 AM". */
 const labelled = (text: string) => {
-  const labels = [...text.matchAll(/(?<!\p{L})(?![AaPp]\.?[Mm]\b)([\p{L}][\p{L} ]*?)\s*:\s*/gu)];
+  const labels = [
+    ...text.matchAll(/(?<!\p{L})(?![AaPp]\.?[Mm]\b)(\p{L}[\p{L} ]*)(?:(?<=[\p{L} ])[^\S ]\s*)?:\s*/gu),
+  ];
   return labels.map((label, i) => ({
     said: foldHead(label[1]!),
     value: text.slice(label.index + label[0].length, labels[i + 1]?.index ?? text.length),

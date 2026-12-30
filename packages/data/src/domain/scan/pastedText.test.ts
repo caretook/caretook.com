@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { PASTED_MAX, pastedText } from "./pastedText";
+import { LINE_MAX, PASTED_MAX, pastedText } from "./pastedText";
 
 const texts = (pasted: string) => pastedText(pasted).lines.map((line) => line.text);
 
@@ -43,4 +43,22 @@ test("it says when its end was left out, for what is unread there may say anythi
   expect(pastedText(many.slice(0, 100).join("\n")).cut).toBe(false);
   // Empty lines past the limit are nothing left out.
   expect(pastedText(`${many.slice(0, 100).join("\n")}${"\n".repeat(PASTED_MAX)}`).cut).toBe(false);
+});
+
+test("a line past the longest is several, broken after a sentence or a comma, with no word lost", () => {
+  const said = (mark: string) => `Lisinopril 10 mg tablet daily${mark} `.repeat(100).trim();
+  for (const mark of [".", ","]) {
+    const read = texts(said(mark));
+    expect(read.length).toBeGreaterThan(1);
+    expect(Math.max(...read.map((line) => line.length))).toBeLessThanOrEqual(LINE_MAX);
+    expect(read.every((line) => line.startsWith("Lisinopril"))).toBe(true);
+    expect(read.join(" ")).toBe(said(mark));
+  }
+  // With nowhere to break it still ends.
+  expect(texts("x".repeat(LINE_MAX * 2 + 1)).map((line) => line.length)).toEqual([LINE_MAX, LINE_MAX, 1]);
+});
+
+test("a gap longer than any table's is shortened, and stays a gap", () => {
+  const [line] = texts(`Lisinopril${" ".repeat(5000)}10 mg`);
+  expect(line).toMatch(/^Lisinopril {2,40}10 mg$/);
 });

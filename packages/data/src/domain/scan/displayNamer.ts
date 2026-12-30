@@ -110,7 +110,7 @@ function rowsOf(answer: string): Row[] {
     const words = line.replace(/[0-9.,\s]+/g, " ").trim();
     // A point on a line of its own is kept: a model that gives a digit a line gives the point one too.
     const alone = /^\s*\.\s*$/.test(line);
-    const text = alone ? "." : line.replace(/[^0-9.]/g, "").replace(/^\.+|\.+$/g, "");
+    const text = alone ? "." : line.replace(/[^0-9.]/g, "").replace(/^\.+|(?<!\.)\.+$/g, "");
     const digits = text.replace(/\./g, "");
     const label = TIME.test(line) ? "time" : (LABELS.find(([, shape]) => shape.test(words))?.[0] ?? null);
     const fraction = alone || /\.\d/.test(line.replace(/[^0-9.]/g, ""));
@@ -455,7 +455,7 @@ function nameOne(kind: keyof typeof ONE, rows: Row[]): Named {
   const text = picked
     .map((row) => row.text)
     .join("")
-    .replace(/^\.+|\.+$/g, "");
+    .replace(/^\.+|(?<!\.)\.+$/g, "");
   const beside = said.length === 1 ? said[0]?.label : undefined;
   const one = name(text, beside && isUnit(beside) ? beside : undefined);
   if (!one) return { values: {}, several: [] };

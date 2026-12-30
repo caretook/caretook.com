@@ -274,10 +274,10 @@ const rulesOf = (W: ScanWords) => {
       .toLowerCase()
       // The Greek letter is the micro sign as many a page prints it.
       .replace(/\u03bc/g, "\u00b5")
-      .replace(/\s*([-/])\s*/g, "$1")
+      .replace(/(?:(?<!\s)\s+)?([-/])\s*/g, "$1")
       .replace(/(\d)\s*([a-zµ]+)/g, "$1 $2")
       .replace(/[a-zµ]+/g, (unit) => UNIT_TEXT[unit] ?? unit)
-      .replace(/\s*%/g, "%");
+      .replace(/(?<!\s)\s*%/g, "%");
 
   /** Whether some line's whole strength is this one: "5 mg" isn't what "5 mg-325 mg" says. */
   const saysStrength = (value: string, text: string) =>
@@ -1057,7 +1057,7 @@ const rulesOf = (W: ScanWords) => {
       const match = pattern.exec(text);
       if (!match) return;
       if (match[1]) return { value: match[1], at: [i] };
-      if (/\W*$/.exec(text.slice(match.index + match[0].length))?.index !== 0) return;
+      if (!/^\W*$/.test(text.slice(match.index + match[0].length))) return;
       const under = underAt(rows, i);
       const value = fits.exec(rows[under]?.text.trim() ?? "")?.[1];
       return value ? { value, at: [i, under] } : undefined;
@@ -1282,7 +1282,7 @@ const rulesOf = (W: ScanWords) => {
     "i",
   );
   /** A label's short word for the prescriber, "PRSCBR:", which a camera reads many ways. */
-  const PRSCBR = /^\W*(\p{L}{4,8})\s*[:.]?\s+(\p{L}\.?\s+\p{L}[\p{L}'’-]+)\s*$/u;
+  const PRSCBR = /^\W*(\p{L}{4,8})(?:\s*[:.])?\s+(\p{L}\.?\s+\p{L}[\p{L}'’-]+)\s*$/u;
   const shortPrescribers = (lines: readonly string[]) =>
     lines.flatMap((line) => {
       const [, word = "", name = ""] = PRSCBR.exec(line) ?? [];

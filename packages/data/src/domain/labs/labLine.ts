@@ -103,7 +103,7 @@ const readValue = (said: string): Omit<LabResult, "name"> | null => {
  * Names, units and words are kept as typed.
  */
 export const readLabLine = (typed: string): LabResult[] | null => {
-  const text = typed.trim().replace(/[,;.\s]+$/, "");
+  const text = typed.trim().replace(/(?<![,;.\s])[,;.\s]+$/, "");
   const results: LabResult[] = [];
   const said = new Set<string>();
   for (let at = 0; at < text.length;) {

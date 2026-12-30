@@ -3,13 +3,41 @@ import type { ScanText } from "./scanText";
 /** The most pasted text that is read: a long page's worth, several times over. */
 export const PASTED_MAX = 20_000;
 
+/**
+ * The longest line the readers are given. Their rules look over a line again and again, so the time one takes grows
+ * faster than its length: past this a paste of odd text could hold the phone for seconds. No printed line is near it.
+ */
+export const LINE_MAX = 1000;
+/** More spaces or tabs in a row than this say nothing more: a wide gap is one long before. */
+const GAP_MAX = 20;
+const LONG_GAP = new RegExp(`(\\s{${GAP_MAX}})\\s+`, "gu");
+
+/**
+ * A line as the lines the readers take: its longest gaps shortened, and one past `LINE_MAX` broken, no word left
+ * out. It breaks after a sentence or a comma where one ends in its later half, so a medicine keeps its strength;
+ * else at a space; else, with none, where the length ends.
+ */
+export function shortLines(line: string): string[] {
+  let rest = line.replace(LONG_GAP, "$1");
+  const parts: string[] = [];
+  while (rest.length > LINE_MAX) {
+    const most = rest.slice(0, LINE_MAX);
+    const ends = [/[.;!?]\s/g, /,\s/g, /\s/g].map((mark) => [...most.matchAll(mark)].at(-1)?.index ?? -1);
+    const at = ends.find((end) => end >= LINE_MAX / 2);
+    const cut = at === undefined ? LINE_MAX : at + 1;
+    parts.push(rest.slice(0, cut).trimEnd());
+    rest = rest.slice(cut).trimStart();
+  }
+  return [...parts, rest].filter((part, i) => !i || part);
+}
+
 /** A list's mark before its words: a dot, a dash, a star. Never a number, which may be a strength's. */
 const BULLET = /^\s*(?:[•·▪◦●○■□‣⁃*–—-])\s+/u;
 
 /**
  * Pasted text as a scan's: a line each, without a place, a tab still parting a table's cells. Empty lines and
  * list marks go. Past `PASTED_MAX` characters it ends at the last whole line that fits: half a line would read
- * as another medicine or strength. `cut`: words were left out there.
+ * as another medicine or strength. A very long line is several (`shortLines`). `cut`: words were left out there.
  */
 export function pastedText(pasted: string): ScanText & { cut: boolean } {
   const lines: { text: string }[] = [];
@@ -23,8 +51,8 @@ export function pastedText(pasted: string): ScanText & { cut: boolean } {
       continue;
     }
     // A tab at a line's start or end is a table's empty cell, and stays to say so.
-    const text = raw.replace(BULLET, "").replace(/^ +| +$/g, "");
-    if (text.trim()) lines.push({ text });
+    const text = raw.replace(BULLET, "").replace(/^ +|(?<! ) +$/g, "");
+    if (text.trim()) lines.push(...shortLines(text).map((part) => ({ text: part })));
   }
   return { lines, barcodes: [], cut };
 }

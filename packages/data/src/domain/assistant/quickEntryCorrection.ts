@@ -244,7 +244,7 @@ const wordsOf = (text: string): Word[] =>
   [...text.matchAll(/\S+/g)].flatMap((m) => {
     const raw = m[0];
     const lead = /^[("'“‘[]*/.exec(raw)![0].length;
-    const trail = /[)"'”’\].,!?:;]*$/.exec(raw.slice(lead))![0].length;
+    const trail = /(?<![)"'”’\].,!?:;])[)"'”’\].,!?:;]*$/.exec(raw.slice(lead))![0].length;
     const w = raw
       .slice(lead, raw.length - trail)
       .toLowerCase()

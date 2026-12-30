@@ -657,7 +657,7 @@ const readWord = (raw: string) =>
   raw
     .toLowerCase()
     .replace(/^[("'“‘[]+/, "")
-    .replace(/[)"'”’\].,!?:;]+$/, "");
+    .replace(/(?<![)"'”’\].,!?:;])[)"'”’\].,!?:;]+$/, "");
 
 /** Words that put another number in an amount's place, in a piece of their own: "no, make it 3". */
 const PUT_RIGHT = /^(?:make|actually|meant|correction|scratch|oops)$/;
