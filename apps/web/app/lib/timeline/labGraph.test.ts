@@ -49,6 +49,17 @@ describe("labGraphs", () => {
     expect(drawn(dated("2027-01-01", { value: 1 }), dated("2027-01-01", { value: 2 }))).toEqual([]);
   });
 
+  it("draws both values of a report that has the test under two names, and they alone make no graph", () => {
+    const both = ["Sodium", "Sodium, Serum"].map((name, i) => ({
+      ...dated("2027-02-01", { name, value: 140 + i }),
+      entryId: "one report",
+    }));
+    expect(drawn(...both)).toEqual([]);
+    const [graph] = labGraphs([dated("2027-01-01", { value: 139 }), ...both]);
+    expect(graph?.points.map(({ value }) => value).sort()).toEqual([139, 140, 141]);
+    expect(new Set(graph?.points.map(({ key }) => key)).size).toBe(3);
+  });
+
   it("has a range only when every report drawn prints the same one in numbers", () => {
     const rangeOf = (...ranges: Partial<LabResult>[]) =>
       labGraphs(ranges.map((range, i) => dated(`2027-01-0${i + 1}`, { value: i, ...range })))[0]?.range;

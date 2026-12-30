@@ -32,6 +32,10 @@ export const labRange = (
   return null;
 };
 
+/** The name a result was saved under, where it stands under another of its test's: "As Sodium, Serum". */
+export const labSavedAs = ({ name }: Pick<LabResult, "name">, words: Words = ENGLISH): string =>
+  words.of(vitalText)("lab.savedAs", { name });
+
 /** The word for the flag `labFlag` shows: "Low"; null with none. */
 export const labFlagWord = (
   result: Pick<LabResult, "value" | "low" | "high" | "flag">,

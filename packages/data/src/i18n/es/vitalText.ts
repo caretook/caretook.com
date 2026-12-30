@@ -18,6 +18,7 @@ export default {
       rangeFrom: "Rango normal: {{low}} o más",
       rangeUpTo: "Rango normal: hasta {{high}}",
       rangeWords: "Rango normal: {{range}}",
+      savedAs: "Como {{name}}",
       more: "{{count}} más",
     },
     when: {

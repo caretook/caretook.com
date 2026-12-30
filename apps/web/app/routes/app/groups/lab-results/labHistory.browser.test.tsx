@@ -135,6 +135,52 @@ test("a test's numbers are drawn as a line over their shared range, and move whe
   expect(document.querySelector("[data-graph-range]")).toBeNull();
 });
 
+test.each(["Sodium", "Sodium, Serum", "Na"])(
+  "%s opens the test's values under all its names",
+  async (name) => {
+    const [unit, range] = ["mmol/L", { low: 135, high: 145 }];
+    const oldest = report("2027-01-01T17:00:00Z", results({ name: "Na", value: 138, unit }));
+    const middle = report(
+      "2027-02-01T17:00:00Z",
+      results(
+        { name: "Sodium, Serum", value: 140, unit, ...range },
+        { name: "Sodium, Urine", value: 60, unit },
+      ),
+    );
+    const newest = report(
+      "2027-03-01T17:00:00Z",
+      results({ name: "Sodium", value: 141, unit, ...range }, { name: "Zorbium", value: 7, unit }),
+    );
+    await renderWithDevice({
+      route: ROUTES,
+      url: appUrls.labHistory(TEST_GROUP.id, name),
+      fixtures: [middle, newest, oldest],
+    });
+    await expect.poll(ids).toEqual([newest.id, middle.id, oldest.id]);
+    await expect.element(page.getByRole("heading", { name: "Sodium", level: 1 })).toBeVisible();
+    expect(points()).toEqual(["138", "140", "141"]);
+    expect(document.querySelectorAll("[data-lab-graph]")).toHaveLength(1);
+    // Only a name that isn't the title's is said, with a range or without.
+    expect(parts("saved-as").map((said) => said?.replace(/^As /, ""))).toEqual([
+      undefined,
+      "Sodium, Serum",
+      "Na",
+    ]);
+    expect(parts("range").map(Boolean)).toEqual([true, true, false]);
+  },
+);
+
+test("a report with the test under two names gives a row for each", async () => {
+  const both = report(
+    "2027-03-01T17:00:00Z",
+    results({ name: "Sodium", value: 141 }, { name: "Sodium, Serum", value: 139 }),
+  );
+  await renderWithDevice({ route: ROUTES, url: SODIUM, fixtures: [both] });
+  await expect.poll(ids).toEqual([both.id, both.id]);
+  expect(parts("value")).toEqual(["141", "139"]);
+  expect(document.querySelector("[data-lab-graph]")).toBeNull();
+});
+
 test("each unit has its own graph, and one number alone has none", async () => {
   const glucose = (day: string, value: number, unit: string) =>
     report(day, results({ name: "Glucose", value, unit }, { name: "Sodium", value: 131, unit }));

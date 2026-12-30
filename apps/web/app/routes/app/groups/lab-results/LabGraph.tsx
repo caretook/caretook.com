@@ -83,7 +83,7 @@ export function LabGraph({ test, graph, titled }: { test: string; graph: Graph; 
             const before = points[i] ?? point;
             return (
               <line
-                key={point.entryId}
+                key={point.key}
                 x1={`${x(before)}%`}
                 y1={y(before.value)}
                 x2={`${x(point)}%`}
@@ -95,7 +95,7 @@ export function LabGraph({ test, graph, titled }: { test: string; graph: Graph; 
           })}
           {points.map((point) => (
             <circle
-              key={point.entryId}
+              key={point.key}
               cx={`${x(point)}%`}
               cy={y(point.value)}
               r={4.5}

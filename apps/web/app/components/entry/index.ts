@@ -31,4 +31,4 @@ export { EntryOpenTarget } from "./EntryOpenTarget";
 export { entryChoiceLabel, EventLinkPicker } from "./EventLinkPicker";
 export { LiveDot } from "./LiveDot";
 export { SeverityBadge } from "./SeverityBadge";
-export { LabResultItem } from "./LabResultItem";
+export { LabResultItem, LabResultNote } from "./LabResultItem";
