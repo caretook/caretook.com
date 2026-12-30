@@ -98,7 +98,8 @@ describe("searching the timeline", () => {
     await userEvent.type(await found(field), "quince");
     await expect.poll(() => texts().length).toBe(3);
     expect(texts().every((t) => t.includes("Quince"))).toBe(true);
-    expect(params(device.location()).get("q")).toBe("quince");
+    // Written once the typing pause is over, which the list doesn't wait for.
+    await expect.poll(() => params(device.location()).get("q")).toBe("quince");
     await expect.poll(statusText).toMatch(/^3 entries match/);
     // The Today card's appointment row names the matching appointment.
     await expect
