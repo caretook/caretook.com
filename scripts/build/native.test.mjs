@@ -3,7 +3,7 @@ import { once } from "node:events";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { buildNumber, DEV_PORT, LABEL_CHECK_ID, labelCheckStep, nativeEnv, onlyBuild, parseArgs, releaseSteps, SERVER_ORIGINS, xcodeMajor } from "./native.mjs";
 
@@ -175,22 +175,35 @@ describe("native release build", () => {
 });
 
 describe("one native build at a time", () => {
-  it("keeps a second out of the checkout until the first ends, even killed", async () => {
+  it("keeps a second out of the checkout until the first and the step it runs have ended, even killed", async () => {
     const web = `${mkdtempSync(join(tmpdir(), "native-build-"))}/`;
     const first = spawn("node", [
       "--input-type=module",
       "-e",
-      `const { onlyBuild } = await import(${JSON.stringify(new URL("./native.mjs", import.meta.url).href)});
-       onlyBuild(${JSON.stringify(web)}); console.log("held"); process.stdin.resume();`,
+      `const { holdingBuild, onlyBuild } = await import(${JSON.stringify(new URL("./native.mjs", import.meta.url).href)});
+       const { spawn } = await import("node:child_process");
+       onlyBuild(${JSON.stringify(web)});
+       const step = spawn("sleep", ["60"], { stdio: holdingBuild("ignore") });
+       step.on("spawn", () => console.log(step.pid));`,
     ]);
+    let step = 0;
     try {
-      expect(String((await once(first.stdout, "data"))[0])).toContain("held");
+      let said = "";
+      first.stderr.on("data", (text) => (said += text));
+      const ended = once(first, "close").then(() => {
+        throw new Error(`the first build ended: ${said}`);
+      });
+      step = Number((await Promise.race([once(first.stdout, "data"), ended]))[0]);
       expect(() => onlyBuild(web)).toThrow("another native build is running");
       first.kill("SIGKILL");
-      await once(first, "close");
-      expect(() => onlyBuild(web)).not.toThrow();
+      await expect(ended).rejects.toThrow("the first build ended");
+      expect(() => onlyBuild(web)).toThrow("another native build is running");
+      process.kill(step, "SIGKILL");
+      step = 0;
+      await vi.waitFor(() => onlyBuild(web));
     } finally {
       first.kill("SIGKILL");
+      if (step) process.kill(step, "SIGKILL");
       rmSync(web, { recursive: true, force: true });
     }
   });

@@ -50,8 +50,7 @@
 // instance's URL, which the repo doesn't hold). Steps: ops/native-apps.md.
 
 import { spawnSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
-import { DatabaseSync } from "node:sqlite";
+import { closeSync, constants, cpSync, existsSync, mkdirSync, mkdtempSync, openSync, rmSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { startFirst } from "./startFirst.mjs";
 
@@ -294,27 +293,39 @@ export function nativeEnv({ platform, server, port, release, labelCheck }, env =
   return deployed;
 }
 
-/** This process's hold on the checkout: named here, as one nobody holds on to is let go when memory is tidied. */
+/** The open lock file that keeps this checkout, once `onlyBuild` has it. */
 let hold;
 
 /**
- * Keeps every other native build out of this checkout until this process ends, however it ends (the system lets go of
- * a killed one's), or throws when one is under way. Taken before the first step: the web part, what `cap sync` lays
- * in and Xcode's folders are one set per checkout, so of two builds at once either could ship the other's.
+ * Keeps every other native build out of this checkout, or throws when one is under way. Taken before the first step:
+ * the web part, what `cap sync` lays in and Xcode's folders are one set per checkout, so of two builds at once either
+ * could ship the other's. The system frees the file once every process that has it open has ended, killed or not:
+ * this one, and each step it runs (`holdingBuild`), which may go on writing after this one is killed.
  */
 export function onlyBuild(web) {
   mkdirSync(`${web}build`, { recursive: true });
-  const lock = new DatabaseSync(`${web}build/native-build.lock`);
+  const { O_CREAT, O_NONBLOCK, O_RDWR } = constants;
+  const mac = process.platform === "darwin";
+  const busy = "another native build is running in this checkout: wait for it to end, or build in another checkout";
+  let file;
   try {
-    lock.exec("BEGIN EXCLUSIVE");
+    // macOS locks as it opens (O_EXLOCK, which Node doesn't name); elsewhere flock(1) locks the open file it is given.
+    file = openSync(`${web}build/native-build.lock`, O_RDWR | O_CREAT | (mac ? 0x20 | O_NONBLOCK : 0));
   } catch (error) {
-    lock.close();
-    // SQLITE_BUSY: another process has it.
-    if (error.errcode !== 5) throw error;
-    throw new Error("another native build is running in this checkout: wait for it to end, or build in another checkout");
+    throw error.code === "EAGAIN" ? new Error(busy) : error;
   }
-  hold = lock;
+  if (!mac) {
+    const { status, error } = spawnSync("flock", ["-n", "3"], { stdio: ["ignore", "ignore", "inherit", file] });
+    if (status !== 0) {
+      closeSync(file);
+      throw error ?? new Error(busy);
+    }
+  }
+  hold = file;
 }
+
+/** The `stdio` of a build's step (each of its three `kind`), which keeps the checkout too for as long as it runs. */
+export const holdingBuild = (kind) => [kind, kind, kind, ...(hold === undefined ? [] : [hold])];
 
 /**
  * Makes the app's web part in `web`/build/native/client (its path is the answer): every step of it, before
@@ -327,7 +338,7 @@ export function buildWebPart({ web, env, run }) {
 }
 
 const run = (command, args, options) => {
-  const result = spawnSync(command, args, { stdio: "inherit", ...options });
+  const result = spawnSync(command, args, { stdio: holdingBuild("inherit"), ...options });
   if (result.status !== 0) process.exit(result.status ?? 1);
 };
 
