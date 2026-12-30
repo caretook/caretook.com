@@ -1,9 +1,8 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { commands, page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
-import { LEAVE_MS } from "~/lib/core/useHold";
 import { tapGuard } from "~/lib/scan/tapGuard";
-import { realGuard } from "./holdTimers";
+import { realGuard, shortGuard } from "./holdTimers";
 
 // What a click (`click.ts`) does when its one press goes astray, and the scan guard's short time (`holdTimers.ts`).
 
@@ -70,11 +69,20 @@ test("a press that covers its target or takes it away has done its work", async 
   expect(document.querySelector("[data-cover]")).toBeNull();
 });
 
-test("the scan guard is short, or its own length when asked, and a todo's leave as long keeps its time", () => {
-  expect(tapGuard.ms).toBe(35);
+test("a press that hides its target, still in the page, has done its work", async () => {
+  await render(<button onPointerDown={(e) => (e.currentTarget.style.display = "none")}>Go</button>);
+  await userEvent.click(go());
+  await expect.element(page.getByText("Go")).not.toBeVisible();
+});
+
+test("the scan guard is short, or its own length when asked, and another timer as long keeps its time", () => {
+  const short = tapGuard.ms;
   realGuard();
-  expect(tapGuard.ms).toBe(LEAVE_MS);
+  const own = tapGuard.ms;
+  expect(short).toBeLessThan(own);
+  // The spy goes under whatever `shortGuard` puts on the page's timers, so it sees the time a timer really gets.
   const timer = vi.spyOn(window, "setTimeout");
-  clearTimeout(setTimeout(() => undefined, LEAVE_MS));
-  expect(timer).toHaveBeenCalledWith(expect.any(Function), LEAVE_MS);
+  shortGuard();
+  clearTimeout(setTimeout(() => undefined, own));
+  expect(timer).toHaveBeenCalledWith(expect.any(Function), own);
 });
