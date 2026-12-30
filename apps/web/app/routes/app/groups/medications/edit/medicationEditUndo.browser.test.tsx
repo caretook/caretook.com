@@ -1,3 +1,5 @@
+import type { MedicationIngredients } from "@caretook/data/schema";
+
 import { common, frame } from "@caretook/data/i18n";
 import { afterEach, describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
@@ -120,13 +122,68 @@ describe("a medication's edit Undo of its ingredients", () => {
         )[0]?.ingredients ?? "null",
       ) as unknown;
     await userEvent.click(
-      await found(() => FORM()?.querySelector<HTMLElement>('button[aria-label="Remove iron"]')),
+      await found(() => FORM()?.querySelector<HTMLElement>('button[aria-label="Remove Iron"]')),
     );
     await userEvent.click(submit());
     await expect.poll(SHEET).toBeNull();
     await expect.poll(stored).toEqual({ per: "1 tablet", lines: [lines[0]] });
     await userEvent.click(undo(savedAs("Daily Multi")));
     await expect.poll(stored).toEqual({ per: "1 tablet", lines });
+  });
+});
+
+describe("a medication's edit of its dose, then of one ingredient's strength", () => {
+  test("leaves every ingredient's name as it was stored, two that differ only in case too", async () => {
+    const lines = [
+      { name: "zinc", strength: "9 mg" },
+      { name: "Zinc", strength: "2 mg" },
+    ];
+    const multi = fx.medication({ name: "Daily Multi", ingredients: { per: "1 tablet", lines } });
+    const device = await renderWithDevice({
+      route: MEDICATION_ROUTES,
+      url: `${LIST}/${multi.id}/edit`,
+      role: "caretaker",
+      fixtures: [world(), multi],
+    });
+    const stored = async () => {
+      const [row] = await device.query<{ dose: string; ingredients: string }>(
+        "SELECT dose, ingredients FROM medication WHERE id = ?",
+        [multi.id],
+      );
+      return { dose: row?.dose, ingredients: JSON.parse(row?.ingredients ?? "null") as unknown };
+    };
+    const save = async (change: () => Promise<void>) => {
+      await change();
+      await userEvent.click(submit());
+      await expect.poll(SHEET).toBeNull();
+    };
+    await save(async () => userEvent.fill(await found(() => field("dose")), "2 tablets"));
+    await expect.poll(stored).toEqual({ dose: "2 tablets", ingredients: { per: "1 tablet", lines } });
+
+    // Another device spells one another way while the form is open on its dose: that stays.
+    await userEvent.click(page.getByRole("link", { name: /^Daily Multi/ }));
+    const reopen = async () => {
+      await userEvent.click(page.getByRole("button", { name: /^Actions/ }));
+      await userEvent.click(await found(() => menuItem("Edit")));
+    };
+    await reopen();
+    const as = (dose: string, ingredients: MedicationIngredients) =>
+      fx.medication({ id: multi.id, name: "Daily Multi", dose, ingredients });
+    const synced = { per: "1 tablet", lines: [{ name: "ZINC", strength: "9 mg" }, lines[1]!] };
+    await save(async () => {
+      await userEvent.fill(await found(() => field("dose")), "3 tablets");
+      await device.sync(as("2 tablets", synced));
+    });
+    await expect.poll(stored).toEqual({ dose: "3 tablets", ingredients: synced });
+    await device.sync(as("3 tablets", { per: "1 tablet", lines }));
+
+    // Both now say the same but for their case: neither takes the other's.
+    await reopen();
+    await save(async () => userEvent.fill(await found(() => field("ingredientStrength")), "2 mg"));
+    await expect.poll(stored).toEqual({
+      dose: "3 tablets",
+      ingredients: { per: "1 tablet", lines: [{ name: "zinc", strength: "2 mg" }, lines[1]] },
+    });
   });
 });
 

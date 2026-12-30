@@ -18,6 +18,7 @@ import type { PassLike } from "./medicationPass";
 import type { AsNeededToday, DoseSlot, DoseWarning, DueDoses } from "./dueDoses";
 
 import { addDays } from "../../../domain/core/entryTiming";
+import { shownIngredientName } from "../../../domain/medications/ingredientCase";
 import { dayInZone, timeInZone } from "../../../domain/core/zonedDay";
 import { isIntervalTiming, isPassSlot, refillOf, slotKey } from "./medication";
 import {
@@ -201,14 +202,14 @@ export const ingredientsPerText = (ingredients: MedicationIngredients | null, wo
   ingredients?.per ? say(words)("ingredients.per", { per: ingredients.per }) : null;
 
 /**
- * What is in it, short, for a card: "acetaminophen, guaifenesin", or "20
+ * What is in it, short, for a card: "Acetaminophen, Guaifenesin", or "20
  * ingredients". Null for a plain medication, and where its name says them all.
  */
 export const ingredientSummary = (medication: WithIngredients, words: Words = ENGLISH) => {
   const named = namedLines(medication.ingredients);
   if (!named.length || namesEveryIngredient(medication)) return null;
   return firstIngredients(named).length === named.length
-    ? named.map((line) => line.name).join(", ")
+    ? named.map((line) => shownIngredientName(line.name)).join(", ")
     : say(words)("ingredients.count", { count: named.length });
 };
 

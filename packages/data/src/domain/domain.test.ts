@@ -459,6 +459,7 @@ const DOMAIN_EXPORTS = [
   "sharedContact",
   "sharesAnything",
   "shortDay",
+  "shownIngredientName",
   "showsName",
   "siblingOrder",
   "slotDayInReach",

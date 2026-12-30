@@ -3,6 +3,7 @@ import type { MedicationType } from "@caretook/data/schema";
 import type { DraftLine, IngredientDraft } from "~/lib/medications/ingredientDraft";
 
 import { medications } from "@caretook/data/i18n";
+import { shownIngredientName } from "@caretook/data/domain";
 import { INGREDIENT_LIMITS } from "@caretook/data/schema";
 import { X } from "lucide-react";
 import { useCallback, useEffect, useRef } from "react";
@@ -32,6 +33,7 @@ export function IngredientFields({
   onChange,
   box,
   hadLines,
+  untouched,
   medicationName,
   type: chosen,
 }: {
@@ -41,6 +43,8 @@ export function IngredientFields({
   box: ReactNode;
   /** The medication was saved with lines: with all of them removed, the form still says so to the save. */
   hadLines: boolean;
+  /** A saved medication's lines, as the form opened with them: the save leaves them out. */
+  untouched: boolean;
   /** The name as it stands in the form now. */
   medicationName: () => string;
   /** The type chosen in the form, null for none. */
@@ -92,7 +96,7 @@ export function IngredientFields({
     focusNext.current = next ? { key: next.key, control: "remove" } : "add";
     const name = medicationName();
     onChange((now) => removeLine(now, line.key, name));
-    const said = line.name.trim() || line.strength.trim();
+    const said = shownIngredientName(line.name.trim()) || line.strength.trim();
     undos.current.push(
       toast({
         message: said ? t("ingredients.removed", { name: said }) : t("ingredients.removedBlank"),
@@ -170,7 +174,7 @@ export function IngredientFields({
               <IconButton
                 label={
                   line.name.trim()
-                    ? t("ingredients.remove", { name: line.name.trim() })
+                    ? t("ingredients.remove", { name: shownIngredientName(line.name.trim()) })
                     : t("ingredients.removeBlank", { number })
                 }
                 icon={X}
@@ -182,6 +186,7 @@ export function IngredientFields({
         })}
       </ul>
       {add}
+      {untouched && <input type="hidden" name={FIELD.ingredientsUntouched} value="1" />}
       <Field label={t("ingredients.per")} kind="input">
         {(control) => (
           <input

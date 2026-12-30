@@ -174,13 +174,13 @@ describe("ingredientNameSuggestions", () => {
   const suggested = (typed: string) => ingredientNameSuggestions(typed, ingredients);
 
   it("offers single substances, each once, spelled as a scan's lines are", () => {
-    expect(suggested("acetaminophen")).toEqual(["acetaminophen"]);
+    expect(suggested("acetaminophen")).toEqual(["Acetaminophen"]);
     expect(suggested("magnesium")[0]).toBe("Magnesium");
     expect(suggested("coq")).toEqual(["CoQ10"]);
     expect(suggested("vitamin d3")).toEqual(["Vitamin D3"]);
     // On the long list with no brand beside it, and only as a part of combinations on the short one.
-    expect(suggested("fludrocort")).toEqual(["fludrocortisone"]);
-    expect(suggested("clavul")).toEqual(["clavulanate"]);
+    expect(suggested("fludrocort")).toEqual(["Fludrocortisone"]);
+    expect(suggested("clavul")).toEqual(["Clavulanate"]);
     const all = ingredients.flat().map(foldSearchText);
     expect(all.filter((name, i) => all.indexOf(name) !== i)).toEqual([]);
   });
@@ -201,17 +201,17 @@ describe("ingredientNameSuggestions", () => {
       expect(kindsOf(typed), typed).toEqual(kindsOf(typed).sort());
     expect(new Set(kindsOf("gluc"))).toEqual(new Set([0, 1, 2]));
     // Among the first seven, which show without a scroll.
-    expect(suggested("met").indexOf("metformin")).toBeLessThan(7);
+    expect(suggested("met").slice(0, 7)).toContain("Metformin");
     // The common ones before the long list's many.
     expect(suggested("oil").slice(0, 3)).toEqual(["Evening primrose oil", "Fish oil", "Krill oil"]);
   });
 
   it("keeps places for the medicines that start with what's typed, however many supplements match", () => {
     for (const [typed, name] of [
-      ["hydro", "hydrochlorothiazide"],
-      ["car", "carvedilol"],
-      ["met", "metronidazole"],
-      ["cit", "citalopram"],
+      ["hydro", "Hydrochlorothiazide"],
+      ["car", "Carvedilol"],
+      ["met", "Metronidazole"],
+      ["cit", "Citalopram"],
     ] as const) {
       const listed = suggested(typed);
       expect(listed, typed).toContain(name);
@@ -222,15 +222,15 @@ describe("ingredientNameSuggestions", () => {
   it("offers no brand and no combination, but a substance with a hyphen of its own", () => {
     for (const brand of ["tylenol", "biktarvy", "shingrix", "norco"])
       expect(suggested(brand), brand).toEqual([]);
-    expect(suggested("hydrocodone")).toEqual(["hydrocodone"]);
+    expect(suggested("hydrocodone")).toEqual(["Hydrocodone"]);
     expect(suggested("multivitamin")).toEqual([]);
     expect(suggested("vitamin b comp")).toEqual([]);
-    expect(suggested("interferon beta")).toContain("interferon beta-1b");
+    expect(suggested("interferon beta")).toContain("Interferon beta-1b");
   });
 
   it("has the short list's substances and the supplements before the long list is here", () => {
     const early = nameLists([]).ingredientsFor(null);
-    expect(ingredientNameSuggestions("lisin", early)).toEqual(["lisinopril"]);
+    expect(ingredientNameSuggestions("lisin", early)).toEqual(["Lisinopril"]);
     expect(ingredientNameSuggestions("zinc", early)).toEqual(["Zinc"]);
     expect(ingredientNameSuggestions("elderb", early)).toEqual(["Elderberry"]);
   });
@@ -272,11 +272,11 @@ describe("the lists by type", () => {
     expect(named("ashwagandha", "supplement")).toEqual(["Ashwagandha"]);
     expect(named("ashwagandha", "prescription")).toEqual([]);
     expect(named("multivit", "supplement")).toEqual(["Multivitamin"]);
-    expect(ingredient("lisinopril", "prescription")).toEqual(["lisinopril"]);
+    expect(ingredient("lisinopril", "prescription")).toEqual(["Lisinopril"]);
     expect(ingredient("lisinopril", "supplement")).toEqual([]);
     expect(ingredient("ashwagandha", "otc")).toEqual([]);
     // Of the short list, with a salt the long one doesn't write.
-    expect(ingredient("metoprolol succ", "prescription")).toEqual(["metoprolol succinate"]);
+    expect(ingredient("metoprolol succ", "prescription")).toEqual(["Metoprolol succinate"]);
     expect(ingredient("metoprolol succ", "otc")).toEqual([]);
   });
 
@@ -286,7 +286,7 @@ describe("the lists by type", () => {
     expect(named("loratadine", "otc")[0]).toBe("Loratadine (Claritin)");
     expect(named("loratadine", "prescription")[0]).toBe("Loratadine");
     for (const type of ["prescription", "otc"] as const) {
-      expect(ingredient("ibuprofen", type), type).toContain("ibuprofen");
+      expect(ingredient("ibuprofen", type), type).toContain("Ibuprofen");
     }
     expect(named("folic acid", "supplement")).toContain("Folic acid");
     expect(named("folic acid", "prescription")).toContain("Folic acid");
