@@ -1,6 +1,11 @@
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
-import { buildNumber, DEV_PORT, LABEL_CHECK_ID, labelCheckStep, nativeEnv, parseArgs, releaseSteps, SERVER_ORIGINS, xcodeMajor } from "./native.mjs";
+import { buildNumber, DEV_PORT, LABEL_CHECK_ID, labelCheckStep, nativeEnv, onlyBuild, parseArgs, releaseSteps, SERVER_ORIGINS, xcodeMajor } from "./native.mjs";
 
 const POWERSYNC = "https://fictional.powersync.journeyapps.com";
 
@@ -166,5 +171,27 @@ describe("native release build", () => {
     expect(() =>
       releaseSteps({ platform: "android", number: 1, web: "/web/", env: KEY, hasGoogleServices: false }),
     ).toThrow("google-services.json");
+  });
+});
+
+describe("one native build at a time", () => {
+  it("keeps a second out of the checkout until the first ends, even killed", async () => {
+    const web = `${mkdtempSync(join(tmpdir(), "native-build-"))}/`;
+    const first = spawn("node", [
+      "--input-type=module",
+      "-e",
+      `const { onlyBuild } = await import(${JSON.stringify(new URL("./native.mjs", import.meta.url).href)});
+       onlyBuild(${JSON.stringify(web)}); console.log("held"); process.stdin.resume();`,
+    ]);
+    try {
+      expect(String((await once(first.stdout, "data"))[0])).toContain("held");
+      expect(() => onlyBuild(web)).toThrow("another native build is running");
+      first.kill("SIGKILL");
+      await once(first, "close");
+      expect(() => onlyBuild(web)).not.toThrow();
+    } finally {
+      first.kill("SIGKILL");
+      rmSync(web, { recursive: true, force: true });
+    }
   });
 });

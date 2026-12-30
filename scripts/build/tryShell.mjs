@@ -13,7 +13,7 @@ import { spawnSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { buildWebPart, nativeEnv, startInSimulator, TRY_ID, tryStep } from "./native.mjs";
+import { buildWebPart, nativeEnv, onlyBuild, startInSimulator, TRY_ID, tryStep } from "./native.mjs";
 import { files, holding, PLACEHOLDER } from "./testflight.mjs";
 
 /** Why this checkout can't make the web part of the shell's commit, or null when it can. */
@@ -74,6 +74,7 @@ async function main() {
   });
   if (wrong) throw new Error(wrong);
 
+  onlyBuild(web);
   const client = buildWebPart({ web, env, run });
   run("pnpm", ["exec", "cap", "sync", "ios"], { cwd: web, env });
 

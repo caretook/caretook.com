@@ -18,7 +18,7 @@ import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, write
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { APP_BUNDLE_ID } from "../../packages/data/src/constants/push.ts";
-import { buildWebPart, IMAGE_MODEL_XCODE, nativeEnv, SERVER_ORIGINS } from "./native.mjs";
+import { buildWebPart, IMAGE_MODEL_XCODE, nativeEnv, onlyBuild, SERVER_ORIGINS } from "./native.mjs";
 
 /** The sync address GitHub's archive holds, as the real one isn't public. */
 export const PLACEHOLDER = "placeholder.invalid";
@@ -151,6 +151,7 @@ function main() {
   const changed = appFiles(git("diff", "--name-only", commit, "HEAD").split("\n"));
   if (changed.length) throw new Error(`the archive is ${commit.slice(0, 9)}, and the app differs here: ${changed.slice(0, 5).join(", ")}`);
 
+  onlyBuild(`${web}/`);
   const out = join(web, "build/testflight");
   rmSync(out, { recursive: true, force: true });
   mkdirSync(out, { recursive: true });

@@ -50,7 +50,8 @@
 // instance's URL, which the repo doesn't hold). Steps: ops/native-apps.md.
 
 import { spawnSync } from "node:child_process";
-import { cpSync, existsSync, mkdtempSync, rmSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
+import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
 import { startFirst } from "./startFirst.mjs";
 
@@ -293,6 +294,28 @@ export function nativeEnv({ platform, server, port, release, labelCheck }, env =
   return deployed;
 }
 
+/** This process's hold on the checkout: named here, as one nobody holds on to is let go when memory is tidied. */
+let hold;
+
+/**
+ * Keeps every other native build out of this checkout until this process ends, however it ends (the system lets go of
+ * a killed one's), or throws when one is under way. Taken before the first step: the web part, what `cap sync` lays
+ * in and Xcode's folders are one set per checkout, so of two builds at once either could ship the other's.
+ */
+export function onlyBuild(web) {
+  mkdirSync(`${web}build`, { recursive: true });
+  const lock = new DatabaseSync(`${web}build/native-build.lock`);
+  try {
+    lock.exec("BEGIN EXCLUSIVE");
+  } catch (error) {
+    lock.close();
+    // SQLITE_BUSY: another process has it.
+    if (error.errcode !== 5) throw error;
+    throw new Error("another native build is running in this checkout: wait for it to end, or build in another checkout");
+  }
+  hold = lock;
+}
+
 /**
  * Makes the app's web part in `web`/build/native/client (its path is the answer): every step of it, before
  * `cap sync`, for the build here and for the one laid into GitHub's archive (scripts/build/testflight.mjs).
@@ -328,6 +351,12 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   }
   console.log(`native ${options.platform}: API ${env.VITE_API_ORIGIN}, APP_ENV ${env.APP_ENV ?? "(unset)"}`);
   const web = fileURLToPath(new URL("../../apps/web/", import.meta.url));
+  try {
+    onlyBuild(web);
+  } catch (error) {
+    console.error(error.message);
+    process.exit(1);
+  }
   buildWebPart({ web, env, run });
   run("pnpm", ["exec", "cap", "sync", options.platform], { cwd: web, env });
   const studioJava = "/Applications/Android Studio.app/Contents/jbr/Contents/Home";
