@@ -6,7 +6,7 @@ import { TEST_GROUP } from "../../../../test/fixtures";
 import { TabNav } from "~/components/ui";
 import { renderInRouter } from "../../../../test/device";
 import { useLayoutEffect } from "react";
-import { useKeyboardOpen } from "~/lib/app-shell/keyboard";
+import { useKeyboardOpen } from "~/components/ui";
 import { JOT } from "~/components/quick-entry/quickEntryCopy";
 import { TabBar } from "./SectionNav";
 
@@ -98,7 +98,7 @@ describe("useKeyboardOpen", () => {
       configurable: true,
       get: () => {
         // Only the hook's reads count (React Aria reads the height on focus too).
-        if (new Error().stack?.includes("/app-shell/keyboard")) reads += 1;
+        if (new Error().stack?.includes("/ui/src/keyboard")) reads += 1;
         return FULL;
       },
     });

@@ -36,7 +36,7 @@ const outside = ({ x, y }: Point) => {
  */
 let clock = 0;
 const startClock = () => (clock = (performance.timeOrigin + performance.now()) / 1000);
-const touch = (type: "touchStart" | "touchMove" | "touchEnd", ...points: Point[]) =>
+const touch = (type: "touchStart" | "touchMove" | "touchEnd" | "touchCancel", ...points: Point[]) =>
   devtools().send("Input.dispatchTouchEvent", {
     type,
     timestamp: (clock += 0.016),
@@ -66,6 +66,16 @@ const middle = (el: Element): Point => {
 };
 const BODY: Point = { x: 200, y: 200 };
 const FAR = { y: 400 };
+
+/** A save that never answers. */
+function SlowSave() {
+  const [busy, setBusy] = useState(false);
+  return (
+    <Button busy={busy} onClick={() => setBusy(true)}>
+      Save
+    </Button>
+  );
+}
 
 const pressed = vi.fn();
 function Harness({
@@ -251,10 +261,58 @@ describe("a full sheet on a phone", () => {
     await touch("touchEnd");
     await stays();
 
-    await pull(BODY, FAR);
-    await touch("touchStart", { x: BODY.x, y: BODY.y + 400 }, { x: 80, y: 700 });
+    // Down first, then mostly sideways, fast enough to be a flick.
+    await pull(BODY, { y: 20 }, 2);
+    await touch("touchMove", { x: BODY.x + 180, y: BODY.y + 20 });
+    await touch("touchMove", { x: BODY.x + 180, y: BODY.y + 80 });
     await touch("touchEnd");
     await stays();
+
+    // The second finger on the panel, and beside it, where the page shows.
+    for (const second of [
+      { x: 80, y: 700 },
+      { x: 80, y: 100 },
+    ]) {
+      await pull(BODY, FAR);
+      await touch("touchStart", { x: BODY.x, y: BODY.y + 400 }, second);
+      await touch("touchEnd", second);
+      expect(overlay()?.hasAttribute("data-closing")).toBe(false);
+      await touch("touchCancel");
+      await stays();
+    }
+  });
+
+  test("a small form's own draft asks in a sheet with no guard, till it is gone", async () => {
+    function Draft() {
+      const [draft, setDraft] = useState(true);
+      return (
+        <div data-sheet-unsaved={draft ? "" : undefined}>
+          <Button onClick={() => setDraft(false)}>Call it off</Button>
+        </div>
+      );
+    }
+    await open({ children: <Draft /> });
+    await swipe(BODY, FAR);
+    await expect.poll(asked).toBe(true);
+    await userEvent.click(page.getByRole("button", { name: "Keep editing" }));
+    await userEvent.click(page.getByRole("button", { name: "Call it off" }));
+    await swipe(BODY, FAR);
+    await expect.poll(panel).toBeNull();
+  });
+
+  test("Save pressed as it springs back stands: nothing is asked, and the sheet stays for its answer", async () => {
+    await open({ guardChanges: true, children: <SlowSave /> });
+    await userEvent.fill(field(), "Changed");
+    await pull(BODY, FAR);
+    holdStill();
+    // The spring back held open, so the press lands within it.
+    (await found(panel)).style.setProperty("--motion", "400ms");
+    await touch("touchEnd");
+    expect(panel()?.dataset.swipe).toBe("back");
+    (page.getByRole("button", { name: "Save" }).element() as HTMLElement).click();
+    await stays();
+    expect(asked()).toBe(false);
+    await expect.element(field()).toHaveValue("Changed");
   });
 
   test("a save under way takes no swipe", async () => {
@@ -263,23 +321,38 @@ describe("a full sheet on a phone", () => {
     await stays();
   });
 
-  test("with the keyboard up the first pull only puts it away", async () => {
+  test.each([
+    ["over the page", false],
+    ["in a web view it shrinks", true],
+  ])("with the keyboard up %s, the first pull only puts it away", async (_, shrinks) => {
+    const media = window.matchMedia.bind(window);
+    const coarse = vi
+      .spyOn(window, "matchMedia")
+      .mockImplementation((q) => (q.includes("pointer: coarse") ? { ...media(q), matches: true } : media(q)));
     const own = Object.getOwnPropertyDescriptor(window, "visualViewport");
+    const inner = Object.getOwnPropertyDescriptor(window, "innerHeight");
     const viewport = Object.assign(new EventTarget(), { height: HEIGHT, offsetTop: 0, scale: 1 });
     Object.defineProperty(window, "visualViewport", { configurable: true, get: () => viewport });
+    const resize = (height: number) => {
+      viewport.height = height;
+      if (shrinks) Object.defineProperty(window, "innerHeight", { configurable: true, get: () => height });
+      viewport.dispatchEvent(new Event("resize"));
+    };
     try {
       await open();
       await userEvent.click(field());
-      viewport.height = 500;
+      resize(500);
       await swipe(BODY, FAR);
       await stays();
       await expect.element(field()).not.toHaveFocus();
-      viewport.height = HEIGHT;
+      resize(HEIGHT);
       await swipe(BODY, FAR);
       await expect.poll(panel).toBeNull();
     } finally {
+      coarse.mockRestore();
       if (own) Object.defineProperty(window, "visualViewport", own);
       else delete (window as { visualViewport?: unknown }).visualViewport;
+      if (inner) Object.defineProperty(window, "innerHeight", inner);
     }
   });
 

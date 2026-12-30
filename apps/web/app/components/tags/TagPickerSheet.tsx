@@ -71,6 +71,9 @@ export function TagPickerSheet({
   const canAdd = canCreateTag(group.role);
   const adding = canAdd ? newTagName(tags, typed) : null;
 
+  // A name no tag has, or one that was refused, is a tag being written; any other text only filters the list.
+  const drafting = adding !== null && (shown.length === 0 || error !== null);
+
   const run = async (write: Promise<ActionResult>) => {
     setError(null);
     const res = await write;
@@ -91,8 +94,6 @@ export function TagPickerSheet({
 
   return (
     <Sheet
-      // A rename half typed; ticks save at once, and the search is no edit.
-      guardChanges="[data-tag-editor]"
       isOpen
       onOpenChange={(open) => !open && onClose()}
       title={label === undefined ? t("chips.label") : t("picker.title", { record: label })}
@@ -100,6 +101,7 @@ export function TagPickerSheet({
       <form
         className="space-y-3"
         data-tag-picker=""
+        data-sheet-unsaved={drafting ? "" : undefined}
         onSubmit={(e) => {
           e.preventDefault();
           submit();

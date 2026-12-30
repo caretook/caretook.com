@@ -110,6 +110,15 @@ describe("what it lists", () => {
     expect(await device.queued()).toEqual([]);
   });
 
+  test("someone new, chosen but in no saved role yet: closing the sheet asks", async () => {
+    await open();
+    await type("Ivo Marsh");
+    await choose(asPerson("Ivo Marsh"));
+    await found(STEP);
+    await userEvent.click(page.getByRole("button", { name: "Close", exact: true }));
+    await expect.element(page.getByRole("heading", { name: "Discard changes?" })).toBeVisible();
+  });
+
   test("a name over the limit has no choice", async () => {
     await open();
     const long = "a".repeat(PROVIDER_LIMITS.name);

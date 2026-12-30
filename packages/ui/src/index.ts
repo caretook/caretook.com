@@ -4,6 +4,7 @@
 export { KitProvider, useErrorText } from "./kit";
 export { KIT_WORDS, useKitText } from "./kitWords";
 export type { ErrorText, KitSettings, KitWords } from "./kit";
+export { KEYBOARD_SHRINK, useKeyboardOpen } from "./keyboard";
 export { useViewportInsets } from "./viewport";
 export type { ViewportInsets } from "./viewport";
 export { isSamePage, samePageState } from "./samePage";

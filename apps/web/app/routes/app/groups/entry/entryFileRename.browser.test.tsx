@@ -140,6 +140,21 @@ describe("renaming a file from its sheet", () => {
     expect(input.isConnected && input.value).toBe("Blood w");
   });
 
+  test("closing it over a reason half typed asks, with the rename untouched", async () => {
+    await openEntry("owner");
+    await found(sheet);
+    const { disturbing } = profilePages.text.documents;
+    await userEvent.click(page.getByRole("button", { name: disturbing.mark }));
+    const reason = page.getByRole("textbox", { name: disturbing.reason });
+    await userEvent.fill(reason, "Skin ra");
+    await userEvent.click(page.getByRole("button", { name: "Close", exact: true }));
+    await userEvent.click(page.getByRole("button", { name: "Keep editing" }));
+    await expect.element(reason).toHaveValue("Skin ra");
+    await userEvent.click(page.getByRole("button", { name: "Cancel", exact: true }));
+    await userEvent.click(page.getByRole("button", { name: "Close", exact: true }));
+    await expect.poll(sheet).toBeNull();
+  });
+
   test("an unexpected error from the rename shows the went-wrong message and frees Save", async () => {
     const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
     try {

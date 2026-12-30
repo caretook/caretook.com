@@ -70,12 +70,11 @@ export default function DocumentSheet({ loaderData, params }: Route.ComponentPro
   const group = useGroup();
   const online = useOnline();
   const document = useDocuments(params.groupId, loaderData.rows).find((d) => d.id === params.documentId);
-  const { remove, removedHere, busy, refusal } = useDocumentRemoval(close, loaderData.userId);
+  const { remove, removedHere, removed, busy, refusal } = useDocumentRemoval(close, loaderData.userId);
   const rename = useDocumentRename(loaderData.userId);
 
   return (
     <Sheet
-      guardChanges="[data-document-rename]"
       isOpen
       onOpenChange={(open) => !open && close()}
       title={document?.name ?? t("documents.view.title")}
@@ -87,6 +86,7 @@ export default function DocumentSheet({ loaderData, params }: Route.ComponentPro
           online={online}
           busy={busy}
           refusal={refusal}
+          removed={removed}
           onRemove={remove}
           rename={rename}
           onMark={(reason) => markDocument(document, reason, loaderData.userId)}

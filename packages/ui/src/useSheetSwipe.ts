@@ -1,7 +1,7 @@
 import type { RefObject } from "react";
 
 import { useEffect, useRef } from "react";
-import { viewportInsets } from "./viewport";
+import { isTextEntry, useKeyboardOpen } from "./keyboard";
 
 // Swiping a full sheet down closes it, as its Close button does (B-4852).
 // Touch only, one finger, below `sm`, where the sheet fills the screen. It
@@ -25,31 +25,18 @@ const SLOP = 8;
 /** Tailwind's `sm`: from here a full sheet is a centred card. */
 const CARD_FROM = "(min-width: 40rem)";
 
-const NO_KEYBOARD_INPUTS = [
-  "checkbox",
-  "radio",
-  "button",
-  "submit",
-  "reset",
-  "file",
-  "color",
-  "range",
-  "image",
-];
-const EDITABLE = "textarea, select, [contenteditable]:not([contenteditable='false']), [role='spinbutton']";
+/** What a finger edits, or drags for itself. */
+const FIELDS =
+  "textarea, select, [contenteditable='true'], [role='spinbutton'], [role='slider'], input[type='range']";
 
-/** A field a finger edits or that brings the keyboard. */
-const isTextField = (el: Element | null) =>
-  !!el &&
-  (el.closest(EDITABLE) !== null ||
-    (el instanceof HTMLInputElement && !NO_KEYBOARD_INPUTS.includes(el.type)));
+/** Something here is being saved: closing now would hide a refusal. */
+const isSaving = (panel: HTMLElement) => panel.querySelector("[aria-busy='true']") !== null;
 
 const selectingText = () => window.getSelection()?.isCollapsed === false;
 
 /** A drag down from here is not the sheet's: a field, a slider, a picture that moves, a scrolled list, a dialog on top. */
 function dragIsItsOwn(target: Element, panel: HTMLElement) {
-  if (isTextField(target) || target.closest("dialog, input[type='range'], [role='slider']")) return true;
-  if (selectingText()) return true;
+  if (isTextEntry(target) || target.closest(`dialog, ${FIELDS}`) || selectingText()) return true;
   const onTitle = target.closest("[data-sheet-title]") !== null;
   for (let el: Element | null = target; el; el = el.parentElement) {
     if (el === panel) return !onTitle && panel.scrollTop > 0;
@@ -88,9 +75,10 @@ export function useSheetSwipe({
   /** What Close does. */
   dismiss: () => void;
 }) {
-  const latest = useRef({ busy, asks, dismiss });
+  const keyboard = useKeyboardOpen();
+  const latest = useRef({ busy, asks, dismiss, keyboard });
   useEffect(() => {
-    latest.current = { busy, asks, dismiss };
+    latest.current = { busy, asks, dismiss, keyboard };
   });
 
   // Swiped out, but the caller kept the sheet: it is back where it was.
@@ -103,6 +91,8 @@ export function useSheetSwipe({
   useEffect(() => {
     const panel = panelRef.current;
     if (!panel) return;
+    // A second finger can land beside the panel once it has moved.
+    const around = overlayOf(panel) ?? panel;
     let drag: Drag | null = null;
     /** Springing back. */
     let returning = false;
@@ -120,6 +110,12 @@ export function useSheetSwipe({
       if (!gone && panel.dataset.swipe === "back") settle(panel);
     };
 
+    /** Back in its place. A Save or Cancel pressed on the way there stands instead of the question. */
+    const askToClose = () => {
+      if (!gone && !latest.current.busy && !isSaving(panel) && latest.current.asks())
+        latest.current.dismiss();
+    };
+
     const onPointerDown = (e: PointerEvent) => {
       pointer = e;
     };
@@ -134,14 +130,13 @@ export function useSheetSwipe({
       const touch = e.touches.length === 1 ? e.touches.item(0) : null;
       if (!touch || returning || latest.current.busy || !(e.target instanceof Element)) return;
       if (window.matchMedia(CARD_FROM).matches || (window.visualViewport?.scale ?? 1) > 1.01) return;
-      // A save under way: Close is still there for whoever means it.
-      if (panel.querySelector("button[aria-busy='true']") || dragIsItsOwn(e.target, panel)) return;
+      if (isSaving(panel) || dragIsItsOwn(e.target, panel)) return;
       drag = {
         id: touch.identifier,
         x: touch.clientX,
         y: touch.clientY,
         pulling: false,
-        keyboard: isTextField(document.activeElement) && viewportInsets().bottom > 0,
+        keyboard: latest.current.keyboard,
         down: 0,
         trail: [{ at: e.timeStamp, y: touch.clientY }],
       };
@@ -156,6 +151,12 @@ export function useSheetSwipe({
         return;
       }
       const dy = touch.clientY - drag.y;
+      const sideways = Math.abs(touch.clientX - drag.x) > Math.max(dy, SLOP);
+      if (drag.pulling && sideways) {
+        drag = null;
+        void springBack();
+        return;
+      }
       if (!drag.pulling) {
         // The browser scrolls (or a sideways drag, or a selection just begun has it): not a pull.
         if (dy < 0 || Math.abs(touch.clientX - drag.x) > dy || !e.cancelable || selectingText()) {
@@ -200,8 +201,8 @@ export function useSheetSwipe({
       const closes =
         speed > -FLICK_SPEED &&
         (ended.down >= panel.clientHeight * CLOSE_SHARE || (speed >= FLICK_SPEED && ended.down >= FLICK_PX));
-      if (!closes || latest.current.busy) return void springBack();
-      if (latest.current.asks()) return void springBack().then(() => !gone && latest.current.dismiss());
+      if (!closes || e.touches.length > 0 || latest.current.busy || isSaving(panel)) return void springBack();
+      if (latest.current.asks()) return void springBack().then(askToClose);
       if (panel.dataset.swipe) swipeTo(panel, null, "out");
       latest.current.dismiss();
     };
@@ -212,7 +213,7 @@ export function useSheetSwipe({
     };
 
     panel.addEventListener("pointerdown", onPointerDown, true);
-    panel.addEventListener("touchstart", onStart, { passive: true });
+    around.addEventListener("touchstart", onStart, { passive: true });
     // Not passive: it holds up the browser's own scroll and bounce, once the drag is a pull.
     panel.addEventListener("touchmove", onMove, { passive: false });
     panel.addEventListener("touchend", onEnd, { passive: false });
@@ -220,7 +221,7 @@ export function useSheetSwipe({
     return () => {
       gone = true;
       panel.removeEventListener("pointerdown", onPointerDown, true);
-      panel.removeEventListener("touchstart", onStart);
+      around.removeEventListener("touchstart", onStart);
       panel.removeEventListener("touchmove", onMove);
       panel.removeEventListener("touchend", onEnd);
       panel.removeEventListener("touchcancel", onCancel);

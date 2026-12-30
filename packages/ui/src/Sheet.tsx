@@ -140,7 +140,8 @@ const INSET = { default: CENTER_INSET, narrow: NARROW_INSET, title: TITLE_INSET 
  * it started, Close, Escape, a tap outside and Back ask "Discard changes?"
  * first. A save and the form's own Cancel don't ask, nor does a value a sync
  * put there. Back from a sheet on top asks for a changed one under it. A
- * caller whose record was deleted elsewhere passes `false` before closing.
+ * caller whose record was deleted elsewhere passes `false` before closing. A
+ * small form inside any sheet marks its own draft: `data-sheet-unsaved`.
  */
 export function Sheet({
   isOpen,

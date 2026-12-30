@@ -99,6 +99,7 @@ export function DocumentView({
   online,
   busy,
   refusal,
+  removed,
   onRemove,
   rename,
   onMark,
@@ -114,6 +115,8 @@ export function DocumentView({
   busy: boolean;
   /** Why the remove didn't happen. */
   refusal: string | null;
+  /** Removed here: the sheet is closing, and nothing half written in it is worth asking about. */
+  removed: boolean;
   onRemove: () => void;
   /** Rename, for whoever may remove the file. */
   rename: DocumentRenaming;
@@ -135,7 +138,7 @@ export function DocumentView({
   const reason = document.disturbingReason;
 
   return (
-    <div className="space-y-4" data-document-view={document.id}>
+    <div className="space-y-4" data-document-view={document.id} data-sheet-aside={removed ? "" : undefined}>
       {canRemove ? (
         <Rename document={document} online={online} rename={rename} />
       ) : (
@@ -200,7 +203,8 @@ export function DocumentView({
             <Button
               variant="dangerQuiet"
               onClick={onRemove}
-              disabled={!online || busy}
+              busy={busy}
+              disabled={!online}
               aria-describedby={online ? undefined : "document-remove-offline"}
               data-remove-document=""
             >
@@ -269,7 +273,8 @@ function Rename({
     return (
       <RenameDocument
         name={document.name}
-        busy={rename.busy || !online}
+        busy={rename.busy}
+        offline={!online}
         error={error}
         onSave={rename.save}
         onDone={() => setEditing(false)}
@@ -354,7 +359,7 @@ function AudienceChange({
     }
   };
   return (
-    <div className="space-y-2" data-document-audience-change="">
+    <div className="space-y-2" data-document-audience-change="" aria-busy={busy || undefined}>
       <AudienceField
         name="audience"
         choices={choices}
@@ -427,7 +432,11 @@ function DisturbingMark({
   };
 
   return (
-    <div className="space-y-2" data-disturbing-mark="">
+    <div
+      className="space-y-2"
+      data-disturbing-mark=""
+      data-sheet-unsaved={editing && draft.trim() ? "" : undefined}
+    >
       {editing ? (
         <>
           <Field
@@ -462,7 +471,8 @@ function DisturbingMark({
             <Button
               variant="primary"
               size="sm"
-              disabled={!online || busy || !draft.trim()}
+              busy={busy}
+              disabled={!online || !draft.trim()}
               onClick={submit}
               data-disturbing-save=""
             >
@@ -477,7 +487,8 @@ function DisturbingMark({
         <Button
           size="sm"
           icon={TriangleAlert}
-          disabled={!online || busy}
+          busy={busy}
+          disabled={!online}
           aria-describedby={online ? undefined : "document-mark-offline"}
           onClick={() => (reason ? void save(null) : setEditing(true))}
           data-disturbing-toggle={reason ? "clear" : "mark"}

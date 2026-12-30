@@ -195,6 +195,8 @@ describe("New role", () => {
     await userEvent.click(await found(PILL));
     await found(NAME);
     await userEvent.keyboard("{Escape}");
+    // The role added above is on nothing yet, so closing asks.
+    await userEvent.click(page.getByRole("button", { name: "Discard" }));
     await expect.poll(SHEET).toBeNull();
     expect(await device.queued()).toEqual([]);
   });

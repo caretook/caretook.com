@@ -98,13 +98,7 @@ function OpenSheet({ entry, ensureStored, needs = false, tab, onClose, onUndoRef
     />
   );
   return (
-    <Sheet
-      // A role's name half typed; the rest saves as it's made.
-      guardChanges="[data-new-role]"
-      isOpen
-      onOpenChange={(open) => !open && onClose()}
-      title={title()}
-    >
+    <Sheet isOpen onOpenChange={(open) => !open && onClose()} title={title()}>
       {/* Kept under the step, so going back shows it as it was. */}
       <div ref={list} hidden={!!who}>
         {needs ? (

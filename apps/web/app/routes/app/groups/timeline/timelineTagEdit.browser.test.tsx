@@ -125,6 +125,12 @@ describe("renaming a tag", () => {
     await userEvent.click(page.getByRole("button", { name: "Close", exact: true }));
     await expect.poll(PICKER).toBeNull();
     expect(DIALOG()).toBeNull();
+
+    // A name no tag has is one being written.
+    await openPicker("Walked to the mailbox");
+    await userEvent.fill(page.getByRole("searchbox", { name: "Find or add a tag" }), "Physio");
+    await userEvent.click(page.getByRole("button", { name: "Close", exact: true }));
+    await found(DIALOG);
   });
 
   test("an Easy helper renames a tag they created, and gets no Rename on another's", async () => {

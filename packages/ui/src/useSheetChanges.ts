@@ -10,6 +10,9 @@ import { useCallback, useEffect, useRef } from "react";
 // A field can be the person's work the moment it appears (a tick's hidden input),
 // so only one inside `data-sheet-arrives` (a record added by an action or a sync)
 // starts at the value it came with.
+// `data-sheet-unsaved` marks a draft its owner holds that no field shows, or a
+// small form inside a sheet that otherwise saves at once: while it is there the
+// sheet asks, guarded or not (its owner takes it off once saved or called off).
 // `data-sheet-aside` marks what isn't the sheet's edit: its fields aren't read,
 // and a form with it acts at once and leaves the sheet open, so the guard stays on.
 
@@ -214,6 +217,8 @@ export function useSheetChanges(
   }, [panelRef, guard, isOpen, watched, current]);
 
   return useCallback(() => {
+    const drafts = panelRef.current?.querySelectorAll("[data-sheet-unsaved]") ?? [];
+    if ([...drafts].some((draft) => !draft.closest("[data-sheet-aside]"))) return true;
     if (leaving.current && submitted.current && wasRefused(panelRef.current, submitted.current)) {
       leaving.current = false;
     }
