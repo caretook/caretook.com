@@ -132,7 +132,8 @@ export const removePasskeys = (
  * looks again until a look finds nothing. A look that finds something also ends
  * the account's sign-ins to registered apps, uncounted, as the first does; one
  * that finds nothing leaves them, since an emailed link's session may have made
- * them.
+ * them. An account that isn't staff any more is left alone: its owner can
+ * remove a passkey themselves.
  *
  * What stays open, on purpose: until a look finds it, such a session can act,
  * as it could the minute before; and a passkey still being written while a look
@@ -145,6 +146,7 @@ export const removeLatePasskeys = ({ userId, reason, appEnv }: Recovery & { user
   withTransaction(async (tx) => {
     const account = await lockAccount(tx, eq(userSchema.id, userId), appEnv);
     if (isError(account)) return account;
+    if (!isStaff([account.role])) return { passkeys: 0, sessions: 0, assistants: 0 };
     const off = await takeOff(tx, userId);
     if (isError(off)) return off;
     const disconnected = await revokeAssistantsForUser(tx, userId);

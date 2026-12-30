@@ -11,6 +11,7 @@ import {
   passkeySchema,
   registeredAppSchema,
   sessionSchema,
+  userSchema,
 } from "../db/schema";
 import { isError, newError } from "../errors";
 import { accountAdminService, passkeyRecoveryService } from ".";
@@ -228,6 +229,20 @@ describe("passkeyRecoveryService.removeLatePasskeys", () => {
     const last = await left(admin);
     expect(last.sessions).toBe(1);
     expect(last.entries).toHaveLength(2);
+  });
+
+  it("leaves alone an account that isn't staff any more (B-4824)", async () => {
+    const admin = await furnish(await createUser("recover-demoted", "admin"));
+    const { id } = admin.user;
+    ok(await remove(admin.user.email));
+    await getDb().update(userSchema).set({ role: "member" }).where(eq(userSchema.id, id));
+    await givePasskeys(id);
+    await addSession(id, true);
+    await connectAssistant(admin);
+    expect(ok(await again(id))).toEqual({ passkeys: 0, sessions: 0, assistants: 0 });
+    const after = await left(admin);
+    expect(after).toMatchObject({ passkeys: 1, sessions: 1, assistants: 1 });
+    expect(after.entries).toHaveLength(1);
   });
 
   it("ends a sign-in to a registered app only when it finds something (B-4825)", async () => {
