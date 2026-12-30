@@ -123,7 +123,7 @@ const world = ({
     "get",
     ceremony({ authenticatorData: bytes("data"), signature: bytes("signature"), userHandle: bytes("user") }),
   );
-  const answers: Record<string, () => Response> = {
+  const answers: Record<string, () => Response | Promise<Response>> = {
     "get-session": () =>
       Response.json(
         sessionUser
