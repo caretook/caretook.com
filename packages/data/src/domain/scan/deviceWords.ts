@@ -76,6 +76,9 @@ const WRITTEN_LINE = 2.5;
 export const scanWords = (text: Pick<ScanText, "lines">): string[] =>
   text.lines.flatMap((line) => scanTokens(line.text)).filter((word) => word.length >= 3);
 
+/** The fewest letters a name needs to be looked for inside a longer word. */
+const NAME_WITHIN = 6;
+
 /**
  * Whether a photo prints a medicine's name read in it (a listed name is written out as listed, "succinate" for a
  * label's SUCC, so its first word is what shows). One it doesn't was a near one's, corrected from some other word.
@@ -84,7 +87,13 @@ export function showsName(text: Pick<ScanText, "lines">, name: string | undefine
   // Cut as the words are, so a listed "Sulfamethoxazole-trimethoprim" is found in a label that prints a space.
   const first = scanTokens(name ?? "")[0];
   if (!first) return true;
-  return text.lines.some((line) => scanTokens(line.text).includes(first));
+  // Printed run together with its neighbor ("LISINOPRILTABLETS") it shows too, once it is long enough to be no
+  // part of another word ("iron" in "environment").
+  return text.lines.some((line) =>
+    scanTokens(line.text).some(
+      (word) => word === first || (first.length >= NAME_WITHIN && word.includes(first)),
+    ),
+  );
 }
 
 /**
