@@ -7,7 +7,7 @@
     "dev:native": "BUILD_TARGET=native react-router dev",
     "build": "react-router build",
     "build:native": "BUILD_TARGET=native react-router build",
-    "start": "react-router-serve ./build/web/server/index.js",
+    "start": "node --import ../../scripts/project/host-headers.mjs node_modules/@react-router/serve/bin.cjs ./build/web/server/index.js",
     "typegen": "react-router typegen",
     "typecheck": "react-router typegen && tsc"
   },

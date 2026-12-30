@@ -624,6 +624,14 @@ esac
     expect(browser.steps.find((s) => s.id === "report").if).toContain("!cancelled()");
   });
 
+  // Without it a plain browser is refused every rate-limited call: production mode wants the host's client address.
+  it("gives apps/web's own start the host's setup, as the check build gets", () => {
+    const { scripts } = JSON.parse(read("apps/web/package.json"));
+    expect(scripts.start).toMatch(
+      /^node --import \.\.\/\.\.\/scripts\/project\/host-headers\.mjs \S+\/serve\/bin\.cjs /,
+    );
+  });
+
   it("runs the check-areas lint in CI's static job", () => {
     const { jobs } = parseYaml(read(".github/workflows/ci.yml"));
     const step = jobs.static.steps.find((s) => s.id === "check-areas");
