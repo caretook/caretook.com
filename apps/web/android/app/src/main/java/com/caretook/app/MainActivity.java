@@ -22,6 +22,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(PagePrinterPlugin.class);
         registerPlugin(SaveFilePlugin.class);
         registerPlugin(AgeSignalPlugin.class);
+        registerPlugin(DictationPlugin.class);
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
         ReminderChannel.make(this);
