@@ -56,11 +56,13 @@ if (args.includes("list") && args.includes("web:components:ny"))
 const picks = JSON.parse(process.env.STUB_PICKS || "null");
 if (picks && args.includes("list") && args.includes("--changed") && args.includes("integration")) {
   const provider = args.find((a) => a.startsWith("--experimental.vcsProvider="))?.split("=")[1];
-  const ask = "const { default: p } = await import(process.argv[1]); console.log(p.findChangedFiles({ root: process.cwd(), changedSince: 'base' }).join());";
-  const changed = provider
-    ? require("node:child_process").execFileSync(process.execPath, ["--input-type=module", "-e", ask, provider], { encoding: "utf8" })
-    : process.env.STUB_DIFF;
-  for (const file of changed.trim().split(",")) if (picks[file]) console.log("[integration] " + picks[file]);
+  const names = (changed) => {
+    for (const file of changed) if (picks[file]) console.log("[integration] " + picks[file]);
+  };
+  if (provider)
+    import(provider).then(({ default: p }) => names(p.findChangedFiles({ root: process.cwd(), changedSince: "base" })));
+  else names(process.env.STUB_DIFF.split(","));
+  return;
 }
 const out = args.find((a) => a.startsWith("--outputFile.json="))?.split("=")[1];
 if (!out) process.exit(0);

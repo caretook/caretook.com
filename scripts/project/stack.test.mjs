@@ -333,25 +333,29 @@ esac
   });
 
   it("warns, naming the step and where to look, about one that never gets ready", async () => {
-    for (const [answer, step] of [
+    // Side by side: each waits its whole second out.
+    const waits = [
       [{}, /sync config isn't active/],
       [NOT_DONE, /first replication isn't done/],
       [null, /doesn't answer on :/],
-    ]) {
-      const r = await wait([answer], { secs: "1" });
+    ].map(async ([answer, step]) => [await wait([answer], { secs: "1" }), step]);
+    for (const [r, step] of await Promise.all(waits)) {
       expect(r.status).toBe(0);
       expect(r.out).toMatch(step);
       expect(r.out).toMatch(/docker compose logs powersync/);
-      onlyLooked();
     }
+    onlyLooked();
   });
 
   it("skips a PowerSync that isn't this stack's, and warns about one that stopped", async () => {
-    expect((await wait([READY], { running: "" })).out).toMatch(/isn't running .*skipped its readiness wait/);
-    expect((await wait([READY], { running: "/elsewhere" })).out).toMatch(/belongs to \/elsewhere/);
-    const stopped = await wait([READY], { running: "", exists: "abc" });
+    const [none, elsewhere, stopped, gone] = await Promise.all(
+      [{ running: "" }, { running: "/elsewhere" }, { running: "", exists: "abc" }, { port: false }].map((at) =>
+        wait([READY], at),
+      ),
+    );
+    expect(none.out).toMatch(/isn't running .*skipped its readiness wait/);
+    expect(elsewhere.out).toMatch(/belongs to \/elsewhere/);
     expect(stopped).toMatchObject({ status: 0, asked: 0 });
-    const gone = await wait([READY], { port: false });
     expect(gone).toMatchObject({ status: 0, asked: 0 });
     expect(gone.out).toMatch(/port can't be read/);
     expect(stopped.out).toMatch(/has stopped.*docker compose logs powersync/);
