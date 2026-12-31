@@ -155,7 +155,11 @@ export async function main(
   const { onPhone, written, printed, already, unread, sheets } = await pull(run, dir, committed);
   for (const line of sheetsLines(dir, sheets)) say(line);
   if (!onPhone) {
-    say("No recordings on the phone (or Label check isn't on it: pnpm scan:install).");
+    say(
+      sheets.onPhone
+        ? "No recordings on the phone."
+        : "No recordings on the phone (or Label check isn't on it: pnpm scan:install).",
+    );
     return;
   }
   say(`Fetched ${many(written)} into ${dir}${already ? `; ${already} more were here already` : ""}.`);

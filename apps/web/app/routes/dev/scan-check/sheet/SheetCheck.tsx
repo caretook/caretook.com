@@ -70,7 +70,7 @@ export function SheetCheck({
             <h2 className="font-semibold">This photo is hard to read</h2>
             <p className="text-sm">{doubtful.length} boxes need a look. A sharper photo may need fewer.</p>
             <div className="flex flex-wrap gap-2">
-              <Button variant="outlined" onClick={onAgain}>
+              <Button variant="outlined" disabled={saving} onClick={onAgain}>
                 Take Photo again
               </Button>
               <Button variant="outlined" onClick={() => setGoOn(true)}>

@@ -75,6 +75,7 @@ export function sheetsLines(dir, { onPhone, fetched, left }) {
   return [
     `Fetched ${fetched} ${fetched === 1 ? "sheet scan" : "sheet scans"} into ${join(dir, SHEETS_FOLDER)}` +
       `${already ? `; ${already} more were here already` : ""}. pnpm scan:sheets reads and scores them.`,
+    ...(onPhone > left.length ? ["Open Label check once now: it clears the sheet scans that are here."] : []),
     ...left.map(({ id, why }) => `Sheet scan ${id} stays on the phone: ${why}.`),
   ];
 }

@@ -56,7 +56,7 @@ class SheetScan: CAPPlugin, CAPBridgedPlugin, UIImagePickerControllerDelegate, U
         waiting = nil
         let system = UIDevice.current.systemVersion
         work.async {
-            self.held = nil
+            // The photo before it stays held until this one is good: its scan may still be on the screen.
             // What is kept is what is read: the photo is a JPEG from here on, and nothing looks at the camera's own.
             guard let photo, let jpeg = photo.jpegData(compressionQuality: 0.95) else {
                 return call.resolve(["failed": "noPixels"])
@@ -153,6 +153,10 @@ class SheetScan: CAPPlugin, CAPBridgedPlugin, UIImagePickerControllerDelegate, U
                     }
                     try files.removeItem(at: told)
                     here = try files.contentsOfDirectory(atPath: folder.path)
+                }
+                // Left by an app closed between the two writes: never said to be saved, and of no use without its note.
+                for file in here where file.hasSuffix(".jpg") && !here.contains(file.dropLast(4) + ".json") {
+                    try files.removeItem(at: folder.appendingPathComponent(file))
                 }
                 call.resolve(["count": here.filter { $0.hasSuffix(".json") }.count])
             } catch {

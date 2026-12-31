@@ -65,6 +65,7 @@ export function score(scans) {
   const groups = {};
   const wrong = [];
   let unknown = 0;
+  let unmapped = 0;
   for (const { note, read } of scans) {
     photos["failed" in read ? "notFound" : "found"] += 1;
     if (note.failed === undefined) photos.foundThen += 1;
@@ -75,7 +76,8 @@ export function score(scans) {
       const truth = truthOf(box);
       const kind = kinds.get(box.id);
       if (!truth || !kind) {
-        unknown += 1;
+        if (truth) unmapped += 1;
+        else unknown += 1;
         continue;
       }
       // A page that isn't found any more has nothing of its boxes: each is one to ask about.
@@ -96,7 +98,7 @@ export function score(scans) {
         wrong.push({ scan: note.id, id: box.id, read: today.read, value: truth.value, how });
     }
   }
-  return { photos, groups, unknown, wrong };
+  return { photos, groups, unknown, unmapped, wrong };
 }
 
 /** Where a place of one side is on the other, for a sheet turned over its short edge or its long one. */
@@ -155,7 +157,7 @@ const line = ({ right, wrong, asked }) => `right ${right}, WRONG ${wrong}, asked
 const HOW = { tapped: "the person said the value", seen: "only seen, not changed" };
 
 /** The lines to read: counts and fixed words alone. */
-export function report({ photos, groups, unknown }, through) {
+export function report({ photos, groups, unknown, unmapped }, through) {
   const lines = [
     `photos: a sheet found in ${photos.found}, none in ${photos.notFound} (on the phone then: ${photos.foundThen} found)`,
   ];
@@ -167,6 +169,7 @@ export function report({ photos, groups, unknown }, through) {
     }
   }
   if (unknown) lines.push(`${unknown} boxes were left unanswered: their right values aren't known`);
+  if (unmapped) lines.push(`${unmapped} boxes aren't in today's map of the sheet: left out`);
   lines.push(
     through.pairs
       ? `both sides of ${through.pairs} ${through.pairs === 1 ? "paper" : "papers"}: empty boxes with ink behind them read empty ${through.empty}, asked ${through.asked}, filled ${through.filled}`
@@ -232,8 +235,15 @@ async function main(argv) {
   const tool = buildSwift("sheet-eye", SOURCES);
   const scans = await withTempDir(dir, async (temp) => {
     const all = [];
-    for (const note of notes)
-      all.push({ note, read: await readPhoto(tool, join(dir, SHEETS_FOLDER, `${note.id}.jpg`), temp) });
+    for (const [i, note] of notes.entries()) {
+      // Half a minute a photo where the Mac is busy: said as it goes.
+      console.error(`reading ${i + 1} of ${notes.length}`);
+      try {
+        all.push({ note, read: await readPhoto(tool, join(dir, SHEETS_FOLDER, `${note.id}.jpg`), temp) });
+      } catch {
+        console.log(`${note.id}: its photo couldn't be read here, so it is left out`);
+      }
+    }
     return all;
   });
   const counted = score(scans);

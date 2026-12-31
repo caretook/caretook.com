@@ -100,6 +100,13 @@ it("finds the empty boxes with ink behind them, by the way the paper is turned o
   expect(showThrough([scan("front")], "short").pairs).toBe(0);
 });
 
+it("a place's mirror is across the page for a short-edge turn, and down it for a long-edge one", () => {
+  const page = { width: 100, height: 60 };
+  const place = { x: 10, y: 5, width: 20, height: 8 };
+  expect(behind(place, page, "short")).toEqual({ ...place, x: 70 });
+  expect(behind(place, page, "long")).toEqual({ ...place, y: 47 });
+});
+
 it("--forget deletes one scan, photo and note, or all, and nothing else there", () => {
   const dir = mkdtempSync(join(tmpdir(), "sheets-"));
   try {

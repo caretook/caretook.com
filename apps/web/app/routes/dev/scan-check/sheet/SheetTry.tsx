@@ -1,7 +1,7 @@
-import type { Pen, SheetNote, Surface } from "./sheetNote";
+import type { Pen, ScanFailure, SheetNote, Surface } from "./sheetNote";
 import type { SheetSide, SheetSideName } from "./sheetMap";
 import type { PhonePhoto } from "./sheetPhone";
-import type { PlaceFailure, SheetReading } from "./sheetReader";
+import type { SheetReading } from "./sheetReader";
 import type { SaidValues } from "./sheetValues";
 
 import { useEffect, useRef, useState } from "react";
@@ -26,11 +26,12 @@ const SURFACE_NAMES: Record<Surface, string> = {
   clipboard: "Clipboard",
   hand: "In the hand",
 };
-const WHY: Record<PlaceFailure, string> = {
+const WHY: Record<ScanFailure, string> = {
   noCode: "No square code was in view. Get the whole page in, with both codes.",
   oneCode: "Only one of the page's two square codes was in view. Get the whole page in.",
   otherSheet: "The code isn't one of the Timeline sheet's this build knows.",
   noFit: "The page couldn't be laid flat. Get all of it in view, as flat as it goes, from straight above.",
+  reader: "The phone's text reader failed on this photo.",
 };
 
 /** Pixels a unit of the page in the picture the check shows: about as sharp as the photo itself. */
@@ -51,7 +52,7 @@ function useRemembered<T extends string>(key: string, options: readonly T[]) {
 
 type Paper = { pair: string; sides: SheetSideName[] };
 type Scan = { photo: PhonePhoto; paper: Paper } & (
-  | { failed: PlaceFailure }
+  | { failed: ScanFailure }
   | { failed?: never; side: SheetSide; reading: SheetReading; url: string; said: SaidValues }
 );
 
@@ -83,7 +84,8 @@ export function SheetTry({ onBack }: { onBack: () => void }) {
   );
 
   async function take(from: Paper | null) {
-    if (reading) return;
+    // A save under way ends by letting go of the phone's photo: never of the next one.
+    if (reading || saving) return;
     setSaid(null);
     setFailed(null);
     // The camera screen covers this; it is what stands there the moment the photo is used.
@@ -109,7 +111,10 @@ export function SheetTry({ onBack }: { onBack: () => void }) {
 
   async function read(photo: PhonePhoto, paper: Paper) {
     const side = photo.codes.map(({ text }) => sheetFor(text)).find((one) => one !== null) ?? null;
-    const found = await readSheet(photo.grey, photo.codes, side, readDigitPictures);
+    // A photo the reader fails on can be kept as one with no sheet can.
+    const found = await readSheet(photo.grey, photo.codes, side, readDigitPictures).catch(() => ({
+      failed: "reader" as const,
+    }));
     if ("failed" in found || !side)
       return setScan({ photo, paper, failed: "failed" in found ? found.failed : "otherSheet" });
     const page = { x: 0, y: 0, width: side.width, height: side.height };
@@ -185,9 +190,14 @@ export function SheetTry({ onBack }: { onBack: () => void }) {
   if (scan)
     return (
       <main className="bg-base-100 flex h-dvh flex-col gap-4 overflow-y-auto p-4">
-        <h1 className="text-xl font-semibold">No sheet found</h1>
+        <h1 className="text-xl font-semibold">{scan.failed === "reader" ? "Not read" : "No sheet found"}</h1>
         <p>{WHY[scan.failed]}</p>
-        <Button variant="primary" className="min-h-13" onClick={() => void take(scan.paper)}>
+        <Button
+          variant="primary"
+          className="min-h-13"
+          disabled={saving}
+          onClick={() => void take(scan.paper)}
+        >
           Take Photo again
         </Button>
         <Button variant="outlined" busy={saving} busyLabel="Saving…" onClick={() => void save(scan)}>
@@ -199,7 +209,7 @@ export function SheetTry({ onBack }: { onBack: () => void }) {
         {failed && (
           <Notice tone="error">Couldn't save on this phone ({failed}). Nothing is lost: try again.</Notice>
         )}
-        <Button variant="ghost" onClick={() => setScan(null)}>
+        <Button variant="ghost" disabled={saving} onClick={() => setScan(null)}>
           Back
         </Button>
       </main>

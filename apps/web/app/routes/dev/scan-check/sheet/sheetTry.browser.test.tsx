@@ -17,6 +17,8 @@ const phone = {
   photo: null as PhonePhoto | null,
   /** What the text reader finds in a box, by its id; a box not in it gives no answer. */
   digits: {} as Record<string, string>,
+  /** The text reader fails. */
+  readerFails: false,
   refuses: null as string | null,
   kept: [] as SheetNote[],
 };
@@ -24,12 +26,14 @@ vi.mock("./sheetPhone", async (original) => ({
   ...(await original<typeof SheetPhoneModule>()),
   takeSheetPhoto: () => Promise.resolve(phone.photo ?? { failed: "cancelled" }),
   readDigitPictures: (pictures: DigitPicture[]): Promise<DigitWords[]> =>
-    Promise.resolve(
-      pictures.map(({ kind, boxes }) => {
-        const text = boxes.map((id) => phone.digits[id] ?? "").join("");
-        return text ? [{ text: kind === "alone" ? text.repeat(LIMITS.aloneTimes) : text }] : [];
-      }),
-    ),
+    phone.readerFails
+      ? Promise.reject(new Error("read"))
+      : Promise.resolve(
+          pictures.map(({ kind, boxes }) => {
+            const text = boxes.map((id) => phone.digits[id] ?? "").join("");
+            return text ? [{ text: kind === "alone" ? text.repeat(LIMITS.aloneTimes) : text }] : [];
+          }),
+        ),
   keepSheet: (note: SheetNote) => {
     if (!phone.refuses) phone.kept.push(structuredClone(note));
     return Promise.resolve(phone.refuses);
@@ -61,7 +65,7 @@ const known = (id: string) => truthOf(phone.kept.at(-1)!.boxes.find((box) => box
 
 beforeEach(() => {
   localStorage.clear();
-  Object.assign(phone, { photo: null, digits: {}, refuses: null, kept: [] });
+  Object.assign(phone, { photo: null, digits: {}, readerFails: false, refuses: null, kept: [] });
 });
 
 test("an unsure tick is asked, Undo asks again, and a square and a number are mended in their rows", async () => {
@@ -155,6 +159,15 @@ test("a photo with one code says so, and can be kept", async () => {
   await button("Keep this photo").click();
   await expect.poll(() => phone.kept.length).toBe(1);
   expect(phone.kept[0]).toMatchObject({ failed: "oneCode", boxes: [] });
+});
+
+test("a photo the phone's text reader fails on can be kept too", async () => {
+  show("EXAMPLE", { "front.1.date.1": "digit" });
+  phone.readerFails = true;
+  await open();
+  await button("Keep this photo").click();
+  await expect.poll(() => phone.kept.length).toBe(1);
+  expect(phone.kept[0]).toMatchObject({ failed: "reader", boxes: [] });
 });
 
 test("a failed save and a tap on Throw away lose nothing", async () => {
