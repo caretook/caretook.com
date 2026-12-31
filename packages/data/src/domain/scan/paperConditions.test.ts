@@ -41,6 +41,36 @@ describe("a paper's conditions", () => {
     ).toEqual(["Essential hypertension", "Gout", "Eczema", "Heart failure"]);
   });
 
+  it("wait for a look where a code by its place alone was taken off, or may be the name's own end", () => {
+    const seen = rows(
+      "Essential hypertension I10",
+      "Lesion at T10.5",
+      "Gout (M10)",
+      "Eczema L30.9",
+      "Hepatitis A B15.9",
+      "Low vitamin B12",
+    ).map(({ reading, doubt }) => [reading.values.name, doubt ?? "sure"]);
+    expect(seen).toEqual([
+      ["Essential hypertension", "unsure"],
+      ["Lesion at T10.5", "unsure"],
+      ["Gout", "sure"],
+      ["Eczema", "sure"],
+      ["Hepatitis A", "sure"],
+      ["Low vitamin B12", "sure"],
+    ]);
+  });
+
+  it("are two where two lines have a code each, however they are written", () => {
+    const seen = (...lines: string[]) =>
+      rows(...lines).map(({ reading, doubt }) => [reading.values.name, doubt ?? "sure"]);
+    expect(seen("Eczema L30.9", "asthma J45.9", "gout M10.9")).toEqual([
+      ["Eczema", "sure"],
+      ["asthma", "sure"],
+      ["gout", "sure"],
+    ]);
+    expect(read("Eczema, ruled out L30.9", "asthma J45.9")).toEqual(["asthma"]);
+  });
+
   it("are only those ticked in a list of boxes", () => {
     expect(
       read("☑ Essential hypertension", "☐ Diabetes mellitus", "[x] Gout [ ] Asthma", "[ ] Anemia"),
