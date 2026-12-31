@@ -36,6 +36,7 @@ export function useTrack(count: number) {
    */
   const asked = useRef<number>(undefined);
   const stopped = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const drawn = useRef(0);
   /** Whether a finger is on the track. */
   const held = useRef(false);
 
@@ -48,8 +49,12 @@ export function useTrack(count: number) {
   const leftOf = (el: HTMLElement, place: number) => el.clientWidth * (place + lead(el));
   const jump = (el: HTMLElement, left: number) => el.scrollTo({ left, behavior: "instant" });
 
-  const forget = () => {
+  const cancelStop = () => {
     clearTimeout(stopped.current);
+    cancelAnimationFrame(drawn.current);
+  };
+  const forget = () => {
+    cancelStop();
     asked.current = undefined;
     // Off only since `carry`.
     if (track.current) track.current.style.scrollSnapType = "";
@@ -93,19 +98,30 @@ export function useTrack(count: number) {
   };
   /**
    * Once the track stops: finish a move it left short (Chrome can drop one
-   * asked for during another), and leave a copy. Under a finger it only rests:
-   * lifting it asks again.
+   * asked for during another), and leave a copy. On a slow machine a slide can
+   * draw nothing for as long as a stop, so two frames are waited for: a slide
+   * begins after one and scrolls in the next, which starts the wait again. A
+   * jump during a slide lands past its place by what was left of it: so the
+   * place is forgotten only once the track is there. Under a finger it only
+   * rests: lifting it asks again.
    */
   const awaitStop = () => {
-    clearTimeout(stopped.current);
-    stopped.current = setTimeout(() => {
-      const el = track.current;
-      if (!el || held.current) return;
-      const place = asked.current;
-      if (place !== undefined && !isAt(el, place)) jump(el, leftOf(el, viewAt(place)));
-      forget();
-      leaveCopy(el);
-    }, STOPPED_MS);
+    cancelStop();
+    const frame = (then: () => void) => (drawn.current = requestAnimationFrame(then));
+    stopped.current = setTimeout(() => frame(() => frame(finish)), STOPPED_MS);
+  };
+  const finish = () => {
+    const el = track.current;
+    if (!el || held.current) return;
+    const place = asked.current;
+    if (place !== undefined && !isAt(el, place)) {
+      asked.current = viewAt(place);
+      jump(el, leftOf(el, asked.current));
+      awaitStop();
+      return;
+    }
+    forget();
+    leaveCopy(el);
   };
 
   /** Under a finger: off a copy at once, so the track's end doesn't stop the swipe. */
@@ -180,7 +196,7 @@ export function useTrack(count: number) {
     observer.observe(el);
     return () => {
       observer.disconnect();
-      clearTimeout(stopped.current);
+      cancelStop();
     };
   }, []);
   // A browser may or may not have kept the view in place as the copy came before it, so this says where, not how far.

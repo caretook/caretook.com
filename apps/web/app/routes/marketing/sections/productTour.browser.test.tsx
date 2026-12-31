@@ -45,7 +45,8 @@ const swipeTo = (id: string, place: number) => {
  * A finger across most of an element, on to the next view (1) or back (-1),
  * then lifted. A lifted track slides on by the finger's speed, and one quick
  * enough passes two views, as on a phone. So each touch carries its own time,
- * a steady pace whatever the machine's, and is never sent before it.
+ * a steady pace whatever the machine's and well under that, and is never sent
+ * before it.
  */
 const swipe = async (el: HTMLElement, way: 1 | -1) => {
   // The browser takes points of the whole page; the test is in a frame of it.
@@ -75,7 +76,7 @@ const swipe = async (el: HTMLElement, way: 1 | -1) => {
   for (const across of [-0.25, -0.15, -0.05, 0.05, 0.15, 0.25, 0.35]) {
     while (now() < at) await new Promise(requestAnimationFrame);
     await touch("touchMove", across);
-    at += 0.035;
+    at += 0.05;
   }
   await touch("touchEnd");
 };
@@ -337,6 +338,27 @@ test("a second swipe over the seam, as the first still slides on to the copy, co
       slid.filter((by) => by < -0.02),
       "one way",
     ).toEqual([]);
+  }
+});
+
+test("a slide that pauses on a slow machine, as long as a stop, still ends on its view", async () => {
+  const views: TourView[] = ["a", "b", "c"].map((id) => ({ id, label: id, heading: id, body: [id] }));
+  await renderInRouter(<ProductTour id="slow" heading="Slow" views={views} layout="home" />);
+  await expect.poll(() => copies("slow")).toHaveLength(2);
+  const el = track("slow");
+  for (const at of [1, 0, 1, 0]) {
+    let stalled = false;
+    const stall = () => {
+      if (stalled || !(el.scrollLeft % el.clientWidth)) return;
+      stalled = true;
+      const until = performance.now() + 300;
+      while (performance.now() < until);
+    };
+    el.addEventListener("scroll", stall);
+    switches("slow")[at]?.click();
+    await expect.poll(() => stalled, { message: "paused part of the way" }).toBe(true);
+    await expect.poll(() => showing("slow", views)).toEqual(only(views[at]?.id));
+    el.removeEventListener("scroll", stall);
   }
 });
 

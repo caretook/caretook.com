@@ -168,7 +168,8 @@ async function timeUntil(page, expr, ms = 20_000) {
 }
 async function signIn(page, email) {
   await fixtureSignIn(page, email);
-  await wf(page, `document.querySelectorAll("main ol > li").length > 0`, 30_000);
+  // The whole first sync, on a machine that may be busy: against a hang alone.
+  await wf(page, `document.querySelectorAll("main ol > li").length > 0`, 120_000);
 }
 
 // The device's local database (window.caretookSync on a check build): reads,
@@ -288,6 +289,10 @@ test("two members' sheet entries converge; offline, refused uploads, the viewer 
     recipientId: psql(`SELECT id FROM care_recipient WHERE group_id = '${DEV_FAMILY}' ORDER BY id LIMIT 1`),
     userId: memberId,
   });
+  // A run that was stopped left its allergy, and "No known allergies" is refused while one is on file.
+  psql(
+    `UPDATE recipient_allergy SET deleted_at = now() WHERE group_id = '${DEV_FAMILY}' AND substance LIKE 'RT-% matrix allergy' AND deleted_at IS NULL`,
+  );
   // "No known allergies" as the run found it: the matrix toggles it and puts it back.
   const recordedAt = psql(
     `SELECT no_known_allergies_at FROM care_recipient WHERE id = '${matrix.recipientId}'`,
