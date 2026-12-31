@@ -27,7 +27,8 @@ export default defineConfig({
     // The one zone setting (scripts/ci/zones.mjs). Read inline: tests copy this file alone.
     timezoneId: process.env.CARETOOK_TEST_ZONE || "America/Los_Angeles",
     locale: "en-US",
-    actionTimeout: 15_000,
+    // On a Mac at a load of 90 a still button took over 15 s to count as stable (B-4959).
+    actionTimeout: 30_000,
     navigationTimeout: 30_000,
     trace: "retain-on-failure",
   },
