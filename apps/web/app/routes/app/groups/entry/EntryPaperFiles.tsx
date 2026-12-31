@@ -8,7 +8,7 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { useRemovedFiles } from "~/components/documents/RemovedFiles";
 import { PaperFiles } from "~/components/paperwork/PaperFiles";
-import { TITLE_SUB } from "~/components/ui";
+import { TITLE_SUB, toast } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { useFlag } from "~/lib/app-shell/flags";
 import { useGroup } from "~/lib/app-shell/group";
@@ -19,6 +19,7 @@ import { useText } from "~/lib/i18n/useText";
 import { storePaperFiles } from "~/lib/paperwork/storePaperFiles";
 import { getSync } from "~/lib/sync";
 import { useLiveRows } from "~/lib/sync/useLiveRows";
+import { entryDeleted } from "~/lib/timeline/entryPage.sync";
 
 /** The reading of a paper and its check, loaded once files are chosen. */
 type Check = typeof EntryPaperCheck;
@@ -40,20 +41,26 @@ const NO_ROWS: DocumentRow[] = [];
 export function EntryPaperFiles({
   entryId,
   day,
+  at,
   title,
   summary,
+  deleted,
   stored,
   ensureStored,
 }: {
   entryId: string;
   /** The day the draft stands on. */
   day: string;
+  /** When it is, where a person set its day: that day stands over what the paper prints. */
+  at?: { occurredAt: string; allDay: boolean; timeZone: string };
   /** The paper's title and summary, as typed on its page: the check opens with them. */
   title: string;
   summary: string;
+  /** The paper was stored and is gone: only a check already begun stays, whose Save makes a new paper. */
+  deleted: boolean;
   /** The Files band of the paper once it is stored (`EntryFiles`); null on a draft. */
   stored: ReactNode;
-  /** Saves the draft; resolves true once it's stored. */
+  /** Saves the draft; resolves true once it's stored, false where it can't be, or is deleted. */
   ensureStored: () => Promise<boolean>;
 }) {
   const t = useText(entrySections);
@@ -87,9 +94,17 @@ export function EntryPaperFiles({
     if (storing.current || !chosen.current.length) return;
     storing.current = true;
     try {
-      if (!(await ensureStored())) return;
       // Until none is left: a Remove's Undo may put one back while these are stored.
       for (let next = chosen.current[0]; next; next = chosen.current[0]) {
+        // Asked for each: the paper may be deleted on another phone at any moment.
+        if (!(await ensureStored())) {
+          if (await entryDeleted(getSync(), entryId)) {
+            // On it, they would stay on this device with no page to show them.
+            toast({ message: t("files.paperDeleted", { count: chosen.current.length }) });
+            change(() => []);
+          }
+          return;
+        }
         const { id, file } = next;
         change((now) => now.filter((p) => p.id !== id));
         await storePaperFiles(getSync(), { groupId, entryId, files: [file], since: since.current });
@@ -134,10 +149,13 @@ export function EntryPaperFiles({
     };
   }, []);
 
+  if (deleted && !Check) return null;
   if (stored && !awaits && !Check) return stored;
   return (
     <section aria-label={t("files.title")} className="space-y-1.5 pb-1.5" data-region="files">
-      <h2 className={`${TITLE_SUB} text-muted flex min-h-9 items-center pl-5.5`}>{t("files.title")}</h2>
+      {!deleted && (
+        <h2 className={`${TITLE_SUB} text-muted flex min-h-9 items-center pl-5.5`}>{t("files.title")}</h2>
+      )}
       <PaperFiles
         files={picked}
         disabled={!!Check}
@@ -151,7 +169,7 @@ export function EntryPaperFiles({
         <Check.it
           files={picked}
           day={day}
-          onto={{ id: entryId, title, summary }}
+          onto={{ id: entryId, title, summary, at }}
           onFiles={(files) => change(() => [...files])}
           onPlain={plain}
           onSaving={(now) => {

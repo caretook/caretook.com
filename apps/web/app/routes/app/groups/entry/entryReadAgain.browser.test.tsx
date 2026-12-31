@@ -7,10 +7,11 @@ import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { clearFlagOverrides, setFlagOverride } from "~/lib/app-shell/flags";
+import { forgetDeviceFiles, waiting } from "~/lib/documents/deviceFiles";
 import { toTimelineEntries } from "~/lib/timeline/timeline.sync";
 import { apiCalls } from "../../../../../test/api";
 import { renderWithDevice } from "../../../../../test/device";
-import { fx, newId, TEST_GROUP } from "../../../../../test/fixtures";
+import { fx, newId, TEST_GROUP, TEST_USER } from "../../../../../test/fixtures";
 import { found } from "../../../../../test/found";
 import { getByCss } from "../../../../../test/locators";
 import { madeUpLabPdf } from "../../../../../test/madeUpLabPdf";
@@ -78,7 +79,8 @@ const stored = async (device: Awaited<ReturnType<typeof open>>["device"], id: st
     }),
   );
 
-beforeEach(() => {
+beforeEach(async () => {
+  await forgetDeviceFiles();
   setFlagOverride("paperwork", true);
   setFlagOverride("labScan", true);
 });
@@ -110,6 +112,26 @@ describe("reading a kept file again", () => {
     expect((await device.query("SELECT id FROM medication")).length).toBeGreaterThan(0);
     expect(await stored(device, PAPER.id)).toEqual(before);
     expect(store.documents).toHaveLength(1);
+  });
+
+  test("the paper deleted elsewhere meanwhile, Save makes a new one with the file", async () => {
+    const { device } = await open(PAPER.id, { bytes: await bytes(madeUpPaperPdf()) });
+    await readIt();
+    await found(review);
+    await device.db.powersync.execute(
+      "UPDATE timeline_entry SET deleted_at = '2027-06-09T12:00:00.000000Z' WHERE id = ?",
+      [PAPER.id],
+    );
+    await expect.poll(() => document.querySelector("[data-entry-medications]")).toBeNull();
+    await userEvent.click(page.elementLocator(await found(() => document.querySelector("[data-scan-save]"))));
+    await expect.poll(review).toBeNull();
+    const papers = await device.query<{ id: string }>(
+      "SELECT id FROM timeline_entry WHERE kind = 'paperwork' AND deleted_at IS NULL",
+    );
+    expect(papers.map(({ id }) => appUrls.entry(TEST_GROUP.id, id))).toEqual([device.location()]);
+    await expect
+      .poll(async () => (await waiting(TEST_USER.id)).map((file) => file.target))
+      .toEqual(papers.map(({ id }) => ({ entryId: id })));
   });
 
   test("a lab report's results are checked on its own entry", async () => {
