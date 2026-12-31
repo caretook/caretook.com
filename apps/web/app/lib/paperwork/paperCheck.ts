@@ -603,11 +603,9 @@ export function carriedOver(
     if (!worked) return was?.typed ? { ...row, typed: was.typed } : row;
     // Another page may print more doses of a medicine given: the row has them too.
     const more = dosesTaken(was, row);
-    /** The new reading brings a doubt the person hasn't answered: in a value, or in its lines alone. */
+    /** The new reading brings what the person hasn't looked at: another value, or a doubt in one that stood. */
     const asks =
-      more &&
-      ((!row.byField && isOther(more.values, was.values)) ||
-        more.unsure.some((key) => !was.unsure.includes(key) || more.values[key] !== was.values[key]));
+      more && (isOther(more.values, was.values) || more.unsure.some((key) => !was.unsure.includes(key)));
     // What the new page puts in doubt waits for a look, unless the person has had theirs at the whole row. One in
     // doubt already, ticked all the same, waits again for what is newly in doubt.
     const turned =

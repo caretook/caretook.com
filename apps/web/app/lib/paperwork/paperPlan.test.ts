@@ -523,10 +523,16 @@ describe("carriedOver", () => {
       ["route", "IV"],
       ["strength", "30 mg/mL"],
     ]) {
-      const again = given(LINES, first, lines);
-      const now = { ...again, values: { ...again.values, [key!]: value } };
-      expect(carriedOver([byLines!], [now])[0]).toMatchObject({ ticked: false, values: { [key!]: value } });
+      for (const [was, how] of [
+        [byLines!, lines],
+        [ticked!, doubt],
+      ] as const) {
+        const again = given(LINES, first, how);
+        const now = { ...again, values: { ...again.values, [key!]: value } };
+        expect(carriedOver([was], [now])[0]).toMatchObject({ ticked: false, values: { [key!]: value } });
+      }
     }
+    expect(carriedOver([ticked!], [given(LINES, first, doubt)])[0]!.ticked).toBe(true);
     // The same doses in doubt on lines read anew are the ones already answered.
     expect(carriedOver([done!], [given(LINES, first, doubt)])[0]).toMatchObject({ ticked: true, unsure: [] });
   });
