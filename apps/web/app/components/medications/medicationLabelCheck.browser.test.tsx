@@ -3,8 +3,8 @@ import type { ComponentProps } from "react";
 import type { ReviewSaved } from "~/components/scan";
 import type { ScanPicture } from "~/lib/scan/scanFound";
 
-import { expect, test, vi } from "vitest";
-import { userEvent } from "vitest/browser";
+import { expect, onTestFinished, test, vi } from "vitest";
+import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import { encoded } from "../../../test/encoded";
 import { found } from "../../../test/found";
@@ -472,6 +472,19 @@ test("of a photo, a question shows its row between its neighbors, and says which
   await expect.poll(() => picks.querySelector('[data-scan-strip="picture"]')).not.toBeNull();
   const said = [...picks.querySelectorAll("[data-scan-answer]")].map((one) => one.textContent);
   expect(new Set(said.map((text) => text?.replace(/[\d.]+ mg/, ""))).size).toBe(2);
+
+  // On the smallest phone the two stand side by side, so 2.3 is never seen without 23.
+  const { innerWidth: width, innerHeight: height } = window;
+  onTestFinished(() => page.viewport(width, height));
+  await page.viewport(320, 640);
+  const [first, second] = [...picks.querySelectorAll("[data-scan-answer]")].map((one) =>
+    one.getBoundingClientRect(),
+  );
+  const room = picks.getBoundingClientRect();
+  expect(second?.top).toBe(first?.top);
+  expect(first?.left).toBeGreaterThanOrEqual(room.left);
+  expect(second?.left).toBeGreaterThan(first?.right ?? Infinity);
+  expect(second?.right).toBeLessThanOrEqual(room.right);
 });
 
 const NEW = '[data-scan-ask="newStrength"]';
@@ -488,6 +501,8 @@ test("a new strength of the group's medicine is asked about before Add, and Chan
   await press('[data-scan-answered="newStrength"] button');
   await press(`${NEW} [data-scan-answer="here"]`);
   await found(() => at('[data-scan-change="strength"]'));
+  // Its other answer is behind Change, not a second button for the same thing.
+  expect(at("[data-scan-add-new]")).toBeNull();
   await press("[data-scan-update]");
   await expect.poll(() => update.mock.calls[0]?.[0].patch.strength).toBe("20 mg");
   expect(add).not.toHaveBeenCalled();
