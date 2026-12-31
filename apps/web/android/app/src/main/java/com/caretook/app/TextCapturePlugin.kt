@@ -287,7 +287,7 @@ class TextCapturePlugin : Plugin() {
         call.resolve()
     }
 
-    /** The scan said to stop: nothing more is read, and the picture stays as it was. Not proven on a phone. */
+    /** The scan said to stop: nothing more is read, and the camera is let go. That the picture stays is not proven on a phone. */
     @PluginMethod
     fun hold(call: PluginCall) = activity.runOnUiThread {
         // A frame still on the worker belongs to no turn now.

@@ -20,6 +20,14 @@ it("a barcode outside the part of the picture shown, or with no place, is left o
   expect(source("java/com/caretook/app/LabelReader.kt")).toContain("code.boundingBox");
 });
 
+it("a camera allowed after its scan was closed isn't opened: the answer is held to the turn it was asked in", () => {
+  const plugin = source("java/com/caretook/app/TextCapturePlugin.kt");
+  expect(plugin).toMatch(/asking = turn\s+requestPermissionForAlias\("camera"/);
+  const answered = /fun cameraAnswered[\s\S]*?\n {4}\}\n/.exec(plugin)?.[0] ?? "";
+  expect(answered).toContain('asking != turn -> call.fail("stopped")');
+  expect(answered.indexOf("asking != turn")).toBeLessThan(answered.indexOf("open(call)"));
+});
+
 it("the Android app may see a camera app: without that, a field that asks for the camera opens the photo picker", () => {
   const manifest = readFileSync(
     new URL("../../../android/app/src/main/AndroidManifest.xml", import.meta.url),
