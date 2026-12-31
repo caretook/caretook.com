@@ -37,3 +37,4 @@ apps/web/app/lib/native/backButton.browser.test.tsx	after signing in, Back on th
 apps/web/app/components/todos/linkedTodos.browser.test.tsx	LinkedTodos a writer's quick add adds a todo linked here, and a row's Add step a linked step; both list here	B-5199
 apps/web/app/routes/app/groups/provider/provider.browser.test.tsx	Not found Back from the list after that delete never lands on Not found (undone: true)	B-5235
 apps/web/app/components/quick-entry/quickEntryOnNewEntry.browser.test.tsx	a provider event, from the new-event page a first draft still being saved is kept, and its save leaves Jot's draft open	B-5268
+apps/web/app/routes/app/groups/entry/entryRepeatLost.browser.test.tsx	made an Easy helper with a repeat picked the page says it won't repeat, and the title being typed saves a single event; the notice still shows after the save, reads in Spanish, and goes when put away	B-5274
