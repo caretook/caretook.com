@@ -107,3 +107,25 @@ test("a link that wraps is pressed on its first line, where the middle of its li
   expect(presses).toHaveBeenCalledOnce();
   expect(onClick).toHaveBeenCalledOnce();
 });
+
+test("a link that wraps, its pressed line moved from under the mouse, fails the test", async () => {
+  const onClick = vi.fn();
+  await render(
+    <p style={{ width: 300 }}>
+      <span style={{ display: "inline-block", width: 250 }}>Before</span>{" "}
+      <a
+        href="#there"
+        onClick={onClick}
+        onPointerDown={(e) => {
+          (e.currentTarget.previousElementSibling as HTMLElement).style.width = "270px";
+        }}
+      >
+        Go there
+      </a>
+    </p>,
+  );
+  const link = page.getByRole("link", { name: "Go there" });
+  await expect(userEvent.click(link)).rejects.toThrow("moved between its press and its release");
+  expect(link.element().getClientRects()).toHaveLength(2);
+  expect(onClick).not.toHaveBeenCalled();
+});

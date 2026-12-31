@@ -202,9 +202,10 @@ test("a line whose box comes while Jot is fading out is there at the next open",
   await tapJot();
   await userEvent.type(field(), "bp 120/80");
   // The fade is held until the box is here.
+  const FADE = 1500;
   const panel = field().element().closest<HTMLElement>("[role=dialog]")!;
-  document.documentElement.style.setProperty("--motion-exit", "1500ms");
-  const fade = holdTimers(1500);
+  document.documentElement.style.setProperty("--motion-exit", `${FADE}ms`);
+  const fade = holdTimers(FADE);
   await userEvent.keyboard("{Escape}");
   await expect.poll(() => !!panel.closest("[data-closing]")).toBe(true);
   asks[0]!.come();

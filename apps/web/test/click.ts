@@ -216,7 +216,7 @@ const press = async (target: ClickTarget, box: DOMRect): Promise<boolean> => {
   // Gone (from the page, or hidden with no box left), or still under the mouse: the press itself did something (a menu
   // opened over it), and its click had nowhere to go.
   const stands = !!pressed?.isConnected && pressed.getClientRects().length > 0;
-  if (pressed && stands && !clicked && !stillUnder(box, pressed.getBoundingClientRect()))
+  if (pressed && stands && !clicked && ![...pressed.getClientRects()].some((now) => stillUnder(box, now)))
     throw new Error("The click's target moved between its press and its release, so it was never clicked.");
   await caughtUp();
   return !!pressed;

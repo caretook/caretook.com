@@ -64,7 +64,7 @@ const open = async (options: Partial<DeviceOptions> = {}) => {
   } else await userEvent.click(page.getByRole("button", { name: "Jot", exact: true }));
   await expect.element(sheet()).toBeVisible();
   // The box takes the focus only once the opening is over: a tap sooner than that would lose its own to it.
-  await expect.poll(() => document.activeElement).toBe(box().element());
+  await expect.poll(() => document.activeElement === box().query()).toBe(true);
   return device;
 };
 const sheet = () => page.getByRole("dialog", { name: "Jot" });
@@ -861,6 +861,13 @@ describe("one scan after another", () => {
     await expect.poll(() => capture.running).toBe(true);
     await turnLabel(8, LABEL);
     await found(() => document.querySelector("[data-scan-resting]"));
+    await userEvent.click(inScan("Keep scanning"));
+    await expect.poll(() => capture.held).toBe(false);
+    await expect.poll(scanCue).not.toBe("enough");
+    // Another turn, with a stop of its own.
+    await turnLabel(8, LABEL);
+    expect(fieldSays("Name")).toContain("Lisinopril");
+    await found(() => document.querySelector("[data-scan-resting]"));
     const read = fieldsRead();
     await userEvent.click(inScan("Keep scanning"));
     await expect.poll(() => capture.held).toBe(false);
@@ -875,12 +882,6 @@ describe("one scan after another", () => {
       await new Promise(requestAnimationFrame);
       expect(fieldsRead()).toBe(read);
     }
-    // Another turn, with a stop of its own.
-    await turnLabel(8, LABEL);
-    expect(fieldSays("Name")).toContain("Lisinopril");
-    await found(() => document.querySelector("[data-scan-resting]"));
-    await userEvent.click(inScan("Keep scanning"));
-    await expect.poll(() => capture.held).toBe(false);
     await userEvent.click(inScan("Done"));
     await expect.poll(lines).toEqual(["medicationLabel"]);
     expect(says(0)[0]).toContain("Lisinopril 10");
