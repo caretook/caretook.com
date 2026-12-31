@@ -748,8 +748,8 @@ function Lines({
     const { line, on, waited, typed } = readAnew;
     // Never over what the person has opened since, is opening or is typing: the line waits then as any other.
     if (checking || door.checking || choosing || awaited || atWork.size > 0) return;
-    // A paper just chosen opens by itself once it is read.
-    if (opensNext.current !== null) return;
+    // A paper just chosen opens by itself once it is read: one taken away meanwhile holds up nothing.
+    if (scansNow().some((one) => one.id === opensNext.current && !one.removed)) return;
     if (waited && (camera || (typed && isTyping()))) return;
     if (line && opens(line)) return void check(line, on);
     leave();
