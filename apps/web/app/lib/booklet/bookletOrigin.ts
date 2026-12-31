@@ -14,7 +14,7 @@ import {
 } from "@caretook/data/i18n";
 import { appUrls } from "../app-shell/appUrls";
 import { isSettingsList } from "../app-shell/settingsNav";
-import { groupHome } from "../core/urls";
+import { groupHome, pageUrlIn } from "../core/urls";
 import { bookletPageIn } from "./bookletLink";
 
 // The page the booklet was opened from, for its Back link: named from its
@@ -69,15 +69,8 @@ export const bookletOriginFromState = (
   state: unknown,
   words: Words,
 ): BookletOrigin | null => {
-  const from = bookletPageIn(state);
-  if (!from?.startsWith("/") || from.startsWith("//")) return null;
-  let url: URL;
-  try {
-    url = new URL(from, "http://caretook.invalid");
-  } catch {
-    return null;
-  }
-  if (url.origin !== "http://caretook.invalid") return null;
+  const url = pageUrlIn(bookletPageIn(state));
+  if (!url) return null;
   const home = `${groupHome(groupId)}/`;
   const label = isSettingsList(url.pathname, appUrls.settings())
     ? words.of(settings)("title")

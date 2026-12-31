@@ -2,7 +2,7 @@ import type { Words } from "@caretook/data/i18n";
 
 import { useLocation } from "react-router";
 import { medications } from "@caretook/data/i18n";
-import { groupHome } from "../core/urls";
+import { groupHome, pageUrlIn } from "../core/urls";
 import { activeWords } from "../i18n/useWords";
 import { medicationUrls } from "./urls";
 
@@ -63,15 +63,8 @@ export const medicationOriginFromState = (
 ): MedicationOrigin => {
   const fallback = { url: medicationUrls.medicationList(groupId), label: words.of(medications)("back.list") };
   if (typeof state !== "object" || state === null || !(KEY in state)) return fallback;
-  const from = (state as Record<string, unknown>)[KEY];
-  if (typeof from !== "string" || !from.startsWith("/") || from.startsWith("//")) return fallback;
-  let url: URL;
-  try {
-    url = new URL(from, "http://caretook.invalid");
-  } catch {
-    return fallback;
-  }
-  if (url.origin !== "http://caretook.invalid") return fallback;
+  const url = pageUrlIn((state as Record<string, unknown>)[KEY]);
+  if (!url) return fallback;
   const home = `${groupHome(groupId)}/`;
   if (!url.pathname.startsWith(home)) return fallback;
   const label = labelFor(url.pathname.slice(home.length), words);
