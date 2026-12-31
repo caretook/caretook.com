@@ -5,13 +5,14 @@ import { NUTRIENTS } from "@caretook/data/schema";
 import { afterEach, describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { found } from "../../../../../test/found";
-import { fx, hoursAgo, newId, TEST_USER } from "../../../../../test/fixtures";
+import { at, fx, hoursAgo, newId, TEST_USER } from "../../../../../test/fixtures";
 import { cacheSettings } from "~/lib/app-shell/me";
-import { openTimeline, TIMELINE_URL as T } from "./timelineWorld";
+import { openTimeline, SAM, TIMELINE_URL as T } from "./timelineWorld";
 
 // The nutrition sheet: calories that follow how much was eaten, and the past
 // foods and drinks What suggests, with their numbers. The calorie rule's own
-// cases are eatenCalories.test.ts's.
+// cases are eatenCalories.test.ts's. Then each day's totals under the
+// Nutrition filter.
 
 const input = (name: string) =>
   document.querySelector<HTMLInputElement>(`[role=dialog] input[name="${name}"]`);
@@ -327,5 +328,48 @@ describe("What suggests what the group has logged", () => {
     await pick("Food");
     await device.settle();
     expect(value("energy")).toBe("");
+  });
+});
+
+describe("filtered to Nutrition", () => {
+  const daysAgo = (days: number, hour: number, minute = 0) => {
+    const t = new Date(hoursAgo(0));
+    t.setDate(t.getDate() - days);
+    t.setHours(hour, minute, 0, 0);
+    return at(t);
+  };
+  const totals = () => [...document.querySelectorAll<HTMLElement>("[data-day-summary]")];
+
+  test("each day's totals show with day summaries off, as text; a day longer than a page counts whole", async () => {
+    // 40 on one day, a page is 30: 10 of them aren't loaded.
+    const long = Array.from({ length: 40 }, (_, i) =>
+      fx.nutrition({
+        title: `Bite ${i}`,
+        occurredAt: daysAgo(2, 9, i),
+        food: { item: "food", portion: "all", energy: 10 },
+      }),
+    );
+    const water = fx.nutrition({
+      title: "Water",
+      occurredAt: daysAgo(1, 9),
+      food: { item: "drink", volume: 240 },
+    });
+    const symptom = fx.symptom({ name: "Cough", occurredAt: daysAgo(1, 10) });
+    await openTimeline({ fixtures: [SAM, ...long, water, symptom], query: "?kind=nutrition" });
+    await expect
+      .poll(() => totals().map((el) => el.textContent))
+      .toEqual([
+        "Food and drink: Drinks about 240 mL · Calories missing on 1 of 1",
+        "Food and drink: About 400 kcal",
+      ]);
+    expect(totals().some((el) => el.querySelector("button"))).toBe(false);
+  });
+
+  test("an author filter beside it hides them", async () => {
+    const soup = food("Soup", 1, "all", 300);
+    const query = `?kind=nutrition&author=${TEST_USER.id}`;
+    await openTimeline({ fixtures: [SAM, soup], query });
+    await expect.poll(() => document.querySelector("#main, main")?.textContent).toContain("Soup");
+    expect(totals()).toHaveLength(0);
   });
 });

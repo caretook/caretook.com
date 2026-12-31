@@ -25,6 +25,7 @@ import { parseFilters, readDay } from "~/lib/timeline/timelineFilters";
 import {
   choicePeriod,
   LOGGED_BY_SECTION,
+  nutritionOnly,
   queryChoices,
   readChoices,
   TAG_SECTION,
@@ -143,7 +144,11 @@ export async function clientLoader({ request, params, context }: Route.ClientLoa
           db,
           params.groupId,
           { kind: null, author: null, match, narrow },
-          { before, when: whenFor(choices, now, searchPeriodRange(periods, periodId)) },
+          {
+            before,
+            when: whenFor(choices, now, searchPeriodRange(periods, periodId)),
+            nutritionOnly: nutritionOnly(choices, filters.q),
+          },
         ),
         loadSettings(request, db.userId),
       ]);
@@ -204,7 +209,15 @@ export default function Timeline({ loaderData, params }: Route.ComponentProps) {
   );
   const filters = { kind: null, author: null, match: search.match, narrow };
   const when = whenFor(loaderData.choices, new Date(loaderData.choicesAt), period.range);
-  const data = useTimelineData({ groupId, userId, filters, day, when, initial: loaderData });
+  const data = useTimelineData({
+    groupId,
+    userId,
+    filters,
+    day,
+    when,
+    nutritionOnly: nutritionOnly(loaderData.choices, q),
+    initial: loaderData,
+  });
   // The sheet's count: what a state of its own (ahead of the URL) shows, the search included, from
   // the list's inputs: its When presets count back from `choicesAt` up to the live cutoff, and a jump's window stops at its bound.
   const countQuery = (state: FilterState) =>

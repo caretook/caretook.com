@@ -34,6 +34,10 @@ const symptom = (at: string, name: string, severity: number | null = null, by = 
   base("symptom", at, by, { details: { name, severity } });
 const event = (at: string, title: string | null, cancelledAt: string | null = null) =>
   base("event", at, "ann", { title, cancelledAt });
+const food = (at: string, energy?: number, by = "ann") =>
+  base("nutrition", at, by, { details: { item: "food", portion: "all", energy } });
+const drink = (at: string, volume: number, energy?: number) =>
+  base("nutrition", at, "ann", { details: { item: "drink", volume, energy } });
 const note = (at: string, by = "ann") => base("note", at, by);
 const dose = (at: string, by = "sam") =>
   base("dose", at, by, { details: { medicationId: "m", status: "given" } });
@@ -193,6 +197,45 @@ describe("daySummary", () => {
       i === 0 ? { ...e, createdBy: "a" } : e,
     );
     expect(daySummary(day, [], ctx).lines.at(-1)!.parts[0]!.text).toBe("Sam Lee, Sam Okafor, Ann");
+  });
+});
+
+describe("food and drink", () => {
+  it("come after symptoms and before events, and stand out", () => {
+    const day = [event(DAY, "Walk"), drink(DAY, 1200, 250), food(DAY, 600), symptom(DAY, "Pain", 6)];
+    const summary = daySummary(day, [], context);
+    expect(summaryText(summary.highlights)).toBe(
+      "Pain 6 (new) · Drinks about 1200 mL · About 850 kcal · Walk",
+    );
+    expect(summary.lines.map((l) => l.label)).toEqual(["Symptoms", "Food and drink", "Events", "Logged by"]);
+  });
+
+  it("give a day of nothing else a line and its author", () => {
+    const summary = daySummary([food(DAY, 600, "sam")], [], context);
+    expect(summaryText(summary.highlights)).toBe("About 600 kcal");
+    expect(summaryText(summary.parts)).toBe("About 600 kcal · Sam");
+  });
+
+  it("say how many calories are missing in the line only when nothing else stands out", () => {
+    const alone = daySummary([food(DAY), food(DAY)], [], context);
+    expect(summaryText(alone.highlights)).toBe("Calories missing on 2 of 2");
+    const beside = daySummary([food(DAY), food(DAY), event(DAY, "Walk")], [], context);
+    expect(summaryText(beside.highlights)).toBe("Walk");
+    expect(summaryText(beside.parts)).toBe("Calories missing on 2 of 2 · Walk · Ann");
+  });
+
+  it("skip an entry whose details are gone", () => {
+    expect(daySummary([base("nutrition", DAY)], [], context).parts).toEqual([]);
+  });
+
+  it("are so far today, and not on another day", () => {
+    const today = "2026-11-18";
+    const days = summariesByDay([food(DAY, 600), food(BEFORE, 500)], [today, "2026-11-15"], LA, {
+      ...context,
+      today,
+    });
+    expect(days.get(today)!.lines[0]!.label).toBe("Food and drink so far");
+    expect(days.get("2026-11-15")!.lines[0]!.label).toBe("Food and drink");
   });
 });
 
