@@ -105,6 +105,7 @@ export function paperConditions(parts: readonly PaperPart[]): ScanRow<PaperFindF
     const name = bare
       .replace(/\s+/g, " ")
       .replace(/ (?=[,;])/g, "")
+      .replace(/([,;])[,;]+/g, "$1")
       .replace(/^[\s,.;:–-]+|[\s,.;:–-]+$/g, "");
     const folded = foldHead(name);
     const words = folded.split(" ").filter(Boolean);

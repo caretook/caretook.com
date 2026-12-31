@@ -76,6 +76,11 @@ describe("a paper's conditions", () => {
     expect(read("Gout M10.9 with", "asthma J45.9")).toEqual(["Gout with asthma"]);
   });
 
+  it("have one comma where a code stood between two", () => {
+    expect(read("Hepatitis, B18, chronic")).toEqual(["Hepatitis, chronic"]);
+    expect(read("Hepatitis, B18.2, chronic")).toEqual(["Hepatitis, chronic"]);
+  });
+
   it("are only those ticked in a list of boxes", () => {
     expect(
       read("☑ Essential hypertension", "☐ Diabetes mellitus", "[x] Gout [ ] Asthma", "[ ] Anemia"),
