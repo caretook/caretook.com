@@ -362,8 +362,8 @@ export function PaperReview({
   const [keptFirst] = useState(() =>
     keptRows && keptReread ? carriedOver(keptRows, reviewRows(found, rules)) : keptRows,
   );
-  /** The rows as they stand in the review, for a reading that keeps them. */
-  const rowsNow = useRef<readonly ReviewRow<CheckField>[]>(keptFirst ?? []);
+  /** The rows as they stand in the review, with what its boxes hold, for a reading that keeps them. */
+  const rowsNow = useRef<() => readonly ReviewRow<CheckField>[]>(null);
 
   /** How often and how, in the reader's language; words nobody knows stay as the paper prints them. */
   const everyWord = (printed: string | undefined) => {
@@ -653,12 +653,12 @@ export function PaperReview({
           const rows = carriedOver(left.rows, fresh);
           return keep?.({ rows, head: filled(left.head), checked: again }, left.rows);
         }
-        const kept = carriedOver([...rowsNow.current, ...gone.current], fresh);
+        const before = [...(rowsNow.current?.() ?? []), ...gone.current];
+        const kept = carriedOver(before, fresh);
         // A file taken out takes its rows along; its Undo brings them back as the person left them.
-        gone.current = [...rowsNow.current, ...gone.current].filter(
+        gone.current = before.filter(
           (one) => !kept.some((row) => row.source === one.source && row.values.part === one.values.part),
         );
-        rowsNow.current = kept;
         rereads.current = true;
         setNow(({ version }) => ({ checked: again, kept, version: version + 1 }));
         setHead(filled);
@@ -1091,9 +1091,7 @@ export function PaperReview({
         },
       }}
       saveNone={t("paper.save")}
-      onRows={(rows) => {
-        rowsNow.current = rows;
-      }}
+      rowsNow={rowsNow}
       fields={fields}
       accept={(key, value) =>
         // A name is as long as either kind's may be; the contact's other fields are its own.
