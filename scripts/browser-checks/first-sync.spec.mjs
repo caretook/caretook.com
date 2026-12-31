@@ -84,13 +84,14 @@ const RECORDER = `(() => {
     if (document.querySelector("[data-first-sync-pending]")) { m.seenPending = true; m.pending ??= t; }
     if (text.includes("not in a care group")) m.seenNoGroup = true;
     if (text.includes("Not found")) m.seen404 = true;
-    if (document.querySelector(window.__ready || "ol > li") && m.firstRow == null) m.firstRow = t;
+    if (document.querySelector(window.__ready || "main ol > li") && m.firstRow == null) m.firstRow = t;
     requestAnimationFrame(tick);
   };
   tick(); return true; })()`;
 
-// What shows that a page has rendered: a timeline row, or a member in group settings.
-const READY = { timeline: "ol > li", "settings/members": "[data-section=members] li" };
+// What shows that a page has rendered: a timeline row, or a member in group settings. In `main`: a toast is a
+// list's item too, and the offer of the home screen comes over the syncing screen (B-5142).
+const READY = { timeline: "main ol > li", "settings/members": "[data-section=members] li" };
 
 const milestones = (page) => page.evaluate(() => ({ ...window.__m }));
 

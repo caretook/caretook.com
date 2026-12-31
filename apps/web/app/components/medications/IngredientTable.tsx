@@ -86,7 +86,12 @@ export function IngredientTable({
       </div>
       <ul className="divide-base-300 divide-y">
         {lines.map((line) => (
-          <li key={line.key} data-ingredient={line.key} data-scan-answered-thing={line.thing}>
+          <li
+            key={line.key}
+            data-ingredient={line.key}
+            data-ingredient-look={line.look ? "" : undefined}
+            data-scan-answered-thing={line.thing}
+          >
             {line.kept}
             {line.open !== undefined ? (
               <>

@@ -32,11 +32,13 @@ const linesOf = ({ ingredients }: ScannedMedication) =>
 const isCut = (one: Line, other: Line) => longer(one.name, other.name) || longer(other.name, one.name);
 /**
  * A panel's one ingredient is told as the medicine itself where no name was read off its front (`panelIngredients`):
- * it is a line where the other reading has that ingredient (`among`).
+ * it is a line where the other reading has that ingredient (`among`), or where a photo shows its panel (`shown`),
+ * whatever the other named it.
  */
-const loneOf = ({ name, strength }: ScannedMedication, among: readonly Line[]): Line[] => {
+const loneOf = ({ name, strength }: ScannedMedication, among: readonly Line[], shown = false): Line[] => {
   const line = { name, ...(strength && { strength }) };
-  return name && among.some((one) => key(one.name) === key(name) || isCut(one, line)) ? [line] : [];
+  const isLine = shown || among.some((one) => key(one.name) === key(name) || isCut(one, line));
+  return name && isLine ? [line] : [];
 };
 const hasName = ({ name, nameRead }: ScannedMedication) => name !== "" || !!nameRead;
 const readIn = ({ lineReads = {} }: ScannedMedication, { name, strength }: Line): LineRead =>
@@ -137,6 +139,16 @@ function filledBy(base: ScannedMedication, other: ScannedMedication, named: bool
   };
 }
 
+/** A reading with another look's strength as one more answer, and its own in doubt, where the two differ. */
+const withOther = (one: ScannedMedication, strength: string | null): ScannedMedication =>
+  !strength || !one.strength || isSame(one.strength, strength)
+    ? one
+    : {
+        ...one,
+        doubt: [...new Set([...(one.doubt ?? []), "strength" as const])],
+        others: { ...one.others, strength: [...new Set([strength, ...(one.others?.strength ?? [])])] },
+      };
+
 /**
  * A box's photo with what the live scan had read of it. The scan saw it from every side, so what it read stands, and
  * the photo fills what it lacks; but of the panel the photo's rows and amounts stand. An amount the two read
@@ -146,12 +158,12 @@ function filledBy(base: ScannedMedication, other: ScannedMedication, named: bool
 export function joinScans(live: ScannedMedication, photo: ScannedMedication): ScannedMedication {
   const [lines, others] = [linesOf(live), linesOf(photo)];
   const had = lines.length || !others.length ? lines : loneOf(live, others);
-  const seen = others.length || !lines.length ? others : loneOf(photo, lines);
+  const seen = others.length || !lines.length ? others : loneOf(photo, lines, !!photo.panel);
   const named = (live.name !== "" && !isJoined(live.name, had)) || !hasName(photo);
   if (!seen.length)
     return had.length
       ? filledBy(live, photo, named)
-      : filledBy(photo, live, hasName(photo) || !hasName(live));
+      : withOther(filledBy(photo, live, hasName(photo) || !hasName(live)), live.strength);
   const before = pairs(had, seen);
   const shown = new Set(before.values());
   const joined = [
@@ -162,8 +174,13 @@ export function joinScans(live: ScannedMedication, photo: ScannedMedication): Sc
         readIn(photo, line),
         was && { line: was, read: readIn(live, was) },
       );
+      // The photo's only ingredient, which the scan never saw: which of the two names is right is asked with it.
+      const alone = !was && !others.length && read.amounts.length > 0;
       // The longer name is the whole one, as in a turn.
-      return { line: was && longer(was.name, line.name) ? { ...said, name: was.name } : said, read };
+      return {
+        line: was && longer(was.name, line.name) ? { ...said, name: was.name } : said,
+        read: alone ? { ...read, doubt: true as const } : read,
+      };
     }),
     ...had
       .filter((line) => !shown.has(line))

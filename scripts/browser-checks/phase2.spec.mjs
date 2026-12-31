@@ -26,7 +26,7 @@ import {
 } from "./fixtures.mjs";
 
 const TZ = "America/Los_Angeles";
-const rows = `document.querySelectorAll("ol > li:not([data-marker])").length`;
+const rows = `document.querySelectorAll("main ol > li:not([data-marker])").length`;
 const mainHas = (text) => `!!document.querySelector("main")?.textContent.includes(${JSON.stringify(text)})`;
 const waits = (page, expr, timeout) =>
   waitFor(page, expr, { timeout }).then(
@@ -45,7 +45,7 @@ const noErrors = (d) => {
 /** The "with …" line of the first entry titled `title`: the names shown and the "+N". */
 const withLineOf = (page, title) =>
   page.evaluate(`(() => {
-    const li = [...document.querySelectorAll("ol > li:not([data-marker])")].find((li) =>
+    const li = [...document.querySelectorAll("main ol > li:not([data-marker])")].find((li) =>
       li.querySelector("p.font-semibold")?.textContent.trim() === ${JSON.stringify(title)});
     const line = li?.querySelector("[data-with]");
     return li ? {
@@ -75,7 +75,7 @@ test(
     // and goes when it's unlinked. Events only: on the unfiltered timeline,
     // upcoming events, doses and changes can push the seeded event past the first page.
     await page.goto(`${TIMELINE}?kind=event`);
-    await waitFor(page, `document.querySelector("ol > li:not([data-marker]) [data-with]")`, {
+    await waitFor(page, `document.querySelector("main ol > li:not([data-marker]) [data-with]")`, {
       timeout: 20_000,
     });
     await test.step("the seeded event's two providers arrive by sync", async () => {
@@ -101,7 +101,7 @@ test(
          SELECT '${linkId}', '${DEV_FAMILY}', '${entryId}', '${providerId}', created_by, created_by
          FROM timeline_entry WHERE id = '${entryId}'`,
       );
-      const shows = `([...document.querySelectorAll("ol > li:not([data-marker])")].find((li) => li.querySelector("p.font-semibold")?.textContent.trim() === "Pharmacy pickup")?.querySelector("[data-with-more]")?.textContent.trim() === "+1")`;
+      const shows = `([...document.querySelectorAll("main ol > li:not([data-marker])")].find((li) => li.querySelector("p.font-semibold")?.textContent.trim() === "Pharmacy pickup")?.querySelector("[data-with-more]")?.textContent.trim() === "+1")`;
       await test.step("a link made elsewhere shows on the row without a reload (+1)", async () => {
         expect(
           await waits(page, shows, 20_000),
