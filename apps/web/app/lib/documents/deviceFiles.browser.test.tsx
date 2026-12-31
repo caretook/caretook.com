@@ -9,6 +9,8 @@ import {
   keptIds,
   markRefused,
   openKept,
+  putBackWaiting,
+  takeWaiting,
   wait,
   waiting,
   type KeptFileIn,
@@ -153,6 +155,18 @@ describe("the device file store", () => {
       const forgetting = forgetDeviceFiles();
       await Promise.all([storing, forgetting]);
       expect(await keptIds(ROBIN)).toEqual([]);
+    });
+
+    test("a file being put back as the wipe starts isn't left behind, however far it has got", async () => {
+      for (let turns = 0; turns < 12; turns++) {
+        const file = await waitingFile(ROBIN);
+        await wait(file);
+        const taken = await takeWaiting(ROBIN, file.id);
+        const putting = putBackWaiting(taken!);
+        for (let turn = 0; turn < turns; turn++) await Promise.resolve();
+        await Promise.all([putting, forgetDeviceFiles()]);
+        expect(await waiting(ROBIN), `after ${turns} turns`).toEqual([]);
+      }
     });
   });
 });

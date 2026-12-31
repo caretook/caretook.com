@@ -100,6 +100,11 @@ const start = async () => {
     failText: 0,
     refuseRestore: false,
     restores: 0,
+    /** A confirm fails before the server takes it; a removal's answer is lost after. */
+    failConfirm: false,
+    loseRemoval: false,
+    /** Runs once a removal is carried out, before it is answered. */
+    onRemoved: async () => {},
     /** Runs as a file is begun, or as it is confirmed. */
     onBegin: async () => {},
     onConfirm: async () => {},
@@ -112,7 +117,13 @@ const start = async () => {
     role: ROLE,
     api: {
       ...handlers,
+      "documents.remove": async (input: unknown) => {
+        const answer = await handlers["documents.remove"](input);
+        await server.onRemoved();
+        return server.loseRemoval ? new Response("", { status: 500 }) : answer;
+      },
       "documents.confirm": async (input: unknown) => {
+        if (server.failConfirm) return new Response("", { status: 500 });
         const answer = await handlers["documents.confirm"](input);
         await server.onConfirm();
         return answer;
@@ -575,6 +586,95 @@ describe("the outbox", () => {
     await drainOutbox(device.db, device.user.id);
     expect(store.documents.find((one) => one.id === id)?.deletedAt).not.toBeNull();
     expect(await fresh.owedRemovals(TEST_USER.id)).toEqual([]);
+  });
+
+  test("a file removed as it is confirmed goes from the server too, though its text then fails", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { device, store, server } = await start();
+    const added = await addDocument(device.db, {
+      groupId: TEST_GROUP.id,
+      target: { kind: "other" },
+      name: "Fictional visit report",
+      file: new File([await drawnJpeg()], "page.jpg", { type: "image/jpeg" }),
+      text: { text: "Drink plenty of water.", pages: 1, pagesRead: 1, cut: false },
+      forUser: TEST_USER.id,
+      hold: true,
+    });
+    if (!added.ok) throw new Error("It wasn't added");
+    server.failText = 500;
+    let removed = false;
+    server.onConfirm = async () => {
+      if (!removed) await discardWaiting(added.id);
+      removed = true;
+    };
+    await drainOutbox(device.db, device.user.id);
+    await drainOutbox(device.db, device.user.id);
+    expect(store.documents.find((one) => one.id === added.id)?.deletedAt).not.toBeNull();
+  });
+
+  test.each([
+    { asked: "once", drains: 1 },
+    { asked: "again, and answered that it's gone", drains: 2 },
+  ])("an Undo restores a file whose removal's answer was lost (asked $asked)", async ({ drains }) => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { device, store, server, ready } = await start();
+    const id = await addOffline(device, { kind: "other" }, "Fictional scan");
+    online = true;
+    server.holdRows = true;
+    await drainOutbox(device.db, device.user.id);
+    online = false;
+    const removed = await discardWaiting(id);
+    await drainOutbox(device.db, device.user.id);
+    online = true;
+    server.loseRemoval = true;
+    for (let n = 0; n < drains; n++) await drainOutbox(device.db, device.user.id);
+    expect(store.documents.find((one) => one.id === id)?.deletedAt).not.toBeNull();
+    server.holdRows = false;
+    await device.sync(documentRows(store, ROLE));
+
+    await rewait(removed!);
+    await drainOutbox(device.db, device.user.id);
+    expect(store.documents.find((one) => one.id === id)?.deletedAt).toBeNull();
+    expect(await ready(id)).toEqual([{ id }]);
+  });
+
+  test("an Undo while the server removes the file restores it, though its row arrives in between", async () => {
+    const { device, store, server } = await start();
+    const id = await addOffline(device, { kind: "other" }, "Fictional scan");
+    online = true;
+    server.holdRows = true;
+    await drainOutbox(device.db, device.user.id);
+    let removed: Awaited<ReturnType<typeof discardWaiting>> = null;
+    let undone = false;
+    server.onRemoved = async () => {
+      await rewait(removed!);
+      await settleArrived(TEST_USER.id, new Set([id]));
+      undone = true;
+    };
+    online = false;
+    removed = await discardWaiting(id);
+    await drainOutbox(device.db, device.user.id);
+    online = true;
+    await drainOutbox(device.db, device.user.id);
+    await drainOutbox(device.db, device.user.id);
+    expect(undone).toBe(true);
+    expect(store.documents.find((one) => one.id === id)?.deletedAt).toBeNull();
+  });
+
+  test("an Undo uploads a file whose confirm never got through", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { device, server, ready } = await start();
+    const id = await addOffline(device, { kind: "other" }, "Fictional scan");
+    online = true;
+    server.failConfirm = true;
+    await drainOutbox(device.db, device.user.id);
+    const removed = await discardWaiting(id);
+    await drainOutbox(device.db, device.user.id);
+    server.failConfirm = false;
+    await rewait(removed!);
+    await drainOutbox(device.db, device.user.id);
+    await drainOutbox(device.db, device.user.id);
+    expect(await ready(id)).toEqual([{ id }]);
   });
 
   test("an Undo asks the server by itself, and one it refuses keeps the file and its refusal until a retry", async () => {
