@@ -218,6 +218,7 @@ DELETING AN ACCOUNT
 Account picture at the top right > Settings > Account > Data > Delete account. It takes effect at once, in the app. If you try it, the demo account is gone, so please do it last.
 
 PRIVACY AND DATA
+- The privacy policy is in the app: Settings > Account > Data, under Legal.
 - No ads, no tracking, and no third-party analytics.
 - The app does not use HealthKit, location, or the phone's contacts.
 - Our service providers, used only to run Caretook: Neon (database), PowerSync (sync between devices), Vercel (hosting, and encrypted photos and documents), Resend (email), Amazon Web Services (encryption keys), and Apple's push service (reminders). When someone chooses a password, the first five characters of its hash are checked with Have I Been Pwned.
@@ -270,9 +271,8 @@ node scripts/browser-checks/app-store-screenshots.mjs
 
 1. **The release is live**, with `/delete-account` on it, and the store build is made from it.
 2. **Read this file against that build:** each feature named, and each answer, with the flags as they are on in production. Read Apple's limits and questions again.
-3. **Check that the signed-in app links to the privacy policy.** Apple asks for it (guideline 5.1.1(i)); on 2026-12-30 only the sign-up and terms screens did.
-4. **Check the care booklet in the app.** On 2026-12-30 it showed its pages but had no Print button (iPhone web views can't print), so the words above send people to caretook.com to print. Change them if that has changed.
-5. **Take the final screenshots**, once the look has settled; the UX review sees each at full size. Its asks from the trial set: two or three timeline entries that show who added them, one with a photo; the label check, if its flag is on by then; and the owner's choice of short captions.
-6. **Make and fill the review account** just before submitting, so its record is of today. Its address is confirmed, it has no passkey and no two-factor sign-in, and it has accepted the terms. Sign in with it once on the store build.
-7. **Paste** the listing, answers and notes, and fill in the blanks.
-8. **Submit**, on the owner's yes.
+3. **Check the care booklet in the app.** On 2026-12-30 it showed its pages but had no Print button (iPhone web views can't print), so the words above send people to caretook.com to print. Change them if that has changed.
+4. **Take the final screenshots**, once the look has settled; the UX review sees each at full size. Its asks from the trial set: two or three timeline entries that show who added them, one with a photo; the label check, if its flag is on by then; and the owner's choice of short captions.
+5. **Make and fill the review account** just before submitting, so its record is of today. Its address is confirmed, it has no passkey and no two-factor sign-in, and it has accepted the terms. Sign in with it once on the store build.
+6. **Paste** the listing, answers and notes, and fill in the blanks.
+7. **Submit**, on the owner's yes.
