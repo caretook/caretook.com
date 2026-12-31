@@ -187,8 +187,8 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
             if now !== lighted {
                 lighted = now
                 await Self.within(last - .now, else: ()) { await self.bring(now) }
-            } else if lit == nil, wantsLight, await Self.within(last - .now, else: false, { await self.shine(now) }) {
-                notifyListeners("light", data: ["on": true])
+            } else if lit == nil, wantsLight {
+                await Self.within(last - .now, else: ()) { await self.shineAgain(now) }
             }
             while shining > 0, awaitsLight == mine, ContinuousClock.now < last {
                 try? await Task.sleep(for: .milliseconds(50))
@@ -254,6 +254,11 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
         guard lit === camera else { return false }
         if went { (litSince, newlyLit) = (.now, true) } else { lightOut() }
         return went
+    }
+
+    /// `shine`, and the page hears it is on, however late it comes.
+    @MainActor private func shineAgain(_ scanner: DataScannerViewController) async {
+        if await shine(scanner) { notifyListeners("light", data: ["on": true]) }
     }
 
     /// The light of this same scan, on the camera of a scanner that took another's place: after a photo, after a
