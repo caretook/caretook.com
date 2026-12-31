@@ -79,7 +79,8 @@ private class PageSheets: UIPrintPageRenderer {
         let end = "\(foot.end) · \(pageIndex + 1) / \(numberOfPages)" as NSString
         let size = end.size(withAttributes: look)
         let room = self.printableRect
-        let top = room.maxY + 6
+        // Clear of a sheet filled to its last line, and where Chrome prints it.
+        let top = room.maxY + 11
         let endLeft = room.maxX - ceil(size.width)
         end.draw(at: CGPoint(x: endLeft, y: top), withAttributes: look)
         let start = CGRect(x: room.minX, y: top, width: max(0, endLeft - 12 - room.minX), height: ceil(size.height))
