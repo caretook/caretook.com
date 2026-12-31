@@ -20,8 +20,9 @@ export async function openAgeGate(reload = () => window.location.reload()): Prom
 
   // The page as it was sent has to stay as it is: hydration takes it over afterwards. So this is drawn beside it.
   const under = [...document.body.children].filter((element) => !element.hasAttribute("inert"));
-  const place = document.createElement("div");
-  document.body.append(place);
+  // Made in a document of its own, and moved to the page once it has its root: a root marks the document its element
+  // is in as listened to, and the app, hydrated on this one, would then attach none of its own listeners.
+  const place = document.implementation.createHTMLDocument("").createElement("div");
   for (const element of under) element.setAttribute("inert", "");
 
   let failed: (error: unknown) => void = () => {};
@@ -31,6 +32,7 @@ export async function openAgeGate(reload = () => window.location.reload()): Prom
     failed = reject;
   });
   const root = createRoot(place, { onUncaughtError: (error) => failed(error) });
+  document.body.append(place);
 
   let left = false;
   let asks = 0;

@@ -1,3 +1,4 @@
+import { createRoot } from "react-dom/client";
 import { auth, common } from "@caretook/data/i18n";
 import { serverText } from "@caretook/data/i18n/server";
 import { beforeEach, expect, onTestFinished, test, vi } from "vitest";
@@ -168,4 +169,19 @@ test("in Spanish, the stop page is Spanish and leads to the Spanish page on dele
   // Lets the page go, so it doesn't stay for the next test.
   await say({ lower: 18 });
   await expect.poll(gate).toBeUndefined();
+});
+
+// Last: its root on the document stays, as the app's does.
+test("the app, started on the whole document after the page, hears taps, forms and keys", async () => {
+  const app = start();
+  await userEvent.click(goOn());
+  await say({ lower: 18 });
+  await expect.poll(() => app.open).toBe(true);
+  const listen = vi.spyOn(document, "addEventListener");
+  onTestFinished(() => listen.mockRestore());
+  // Attaches React's listeners as `hydrateRoot(document)` does; never rendered, so the test's page stays.
+  createRoot(document);
+  expect(listen.mock.calls.map(([type]) => type)).toEqual(
+    expect.arrayContaining(["click", "submit", "keydown"]),
+  );
 });
