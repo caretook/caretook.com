@@ -8,7 +8,7 @@ import { Menu } from "~/components/ui";
 import { useManageTags } from "~/components/tags";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { useText } from "~/lib/i18n/useText";
-import { PROVIDER_SHEET_STATE } from "~/lib/providers/providerSheetLink";
+import { OWN_PAGE_SHEET_STATE } from "~/lib/providers/providerSheetLink";
 import { CopyToGroup, useCopyTargets } from "./CopyToGroup";
 import { useMergeItem } from "../person/useMerge";
 import { useEmergencyItem } from "./useEmergencyPlace";
@@ -53,7 +53,7 @@ export function ProviderActions({
       icon: Pencil,
       href: appUrls.editProvider(provider.groupId, provider.id),
       // Closing the sheet goes back here.
-      state: PROVIDER_SHEET_STATE,
+      state: OWN_PAGE_SHEET_STATE,
     },
     manage.item,
     emergency,
