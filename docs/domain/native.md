@@ -9,7 +9,7 @@ Code: `apps/web/app/lib/native/`, all that knows of Capacitor. Building, console
 - **The camera behind the page** (`textCapture.ts`, for [scan](scan.md)): on the iPhone `CaptureHostController` is the root and holds Capacitor's controller, since nothing goes behind a web view that is its controller's own root; on Android the preview is the web view's sibling, below it. Both make the web view see-through only while scanning, keep the picture out of the app switcher, and end the scan when the app is left; back in it, the page starts the camera again (`useCapture`; **unproven on a phone**), silently. What was kept stays; one that can't start says so.
 - **Listening** (`dictation.ts`, `Dictation.swift`): the iPhone's own dictation for Jot's microphone, the sound in memory only: [jot-microphone](jot-microphone.md).
 - **File fields that take pictures offer the camera:** the iPhone needs `NSCameraUsageDescription` in `Info.plist`, or iOS ends the app at the tap; its words (`*.lproj/InfoPlist.strings` win) name photos and scans both. Android's needs the manifest's `<queries>` to name `IMAGE_CAPTURE`.
-- **HEIC on Android:** `prepareFile` asks the phone to decode it (`PhotoFilePlugin.kt`: Android 9 or later). The website there refuses one.
+- **HEIC on Android:** `prepareFile` asks the phone to decode it (`PhotoFilePlugin`: Android 9 or later). The website there refuses it.
 - **Print** (`usePrint`, `print.ts`): the phone's dialog. The iPhone's (`PagePrinter.swift`) has its own margins; `@page` ones lose sheets. Android keeps them.
 - **An export** (`keepFile`): on Android its "save as" dialog (`SaveFilePlugin`).
 - **Android's web view** is 111 or later (`minWebViewVersion`), else `public/app-cannot-open.html`.
