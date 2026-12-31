@@ -27,7 +27,8 @@ import { startLooking } from "./previewLinks";
 // under its own id.
 
 export type OpenedDocument =
-  | { ok: true; url: string }
+  /** `file`: the same bytes; the page may show the URL but not fetch it (the CSP). */
+  | { ok: true; url: string; file: Blob }
   /** `mismatch`: its bytes aren't its type. `failed`: no link, no download or no key (offline, expired, removed). */
   | { ok: false; refusal: "mismatch" }
   | { ok: false; refusal: "failed"; error: unknown };
@@ -46,7 +47,8 @@ export async function openDocument(
     }
   }
   if (sniffType(bytes) !== mime) return { ok: false, refusal: "mismatch" };
-  return { ok: true, url: URL.createObjectURL(new Blob([bytes], { type: mime })) };
+  const file = new Blob([bytes], { type: mime });
+  return { ok: true, url: URL.createObjectURL(file), file };
 }
 
 /**

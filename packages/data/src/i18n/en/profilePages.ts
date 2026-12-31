@@ -158,11 +158,18 @@ export const profilePages = defineNamespace("profilePages", {
       tooLarge: "This file is over {{maxFileSize}}.",
       uploadFailed: "The file didn't reach storage. Check your connection and try again.",
     },
-    // One document's sheet: a photo shown, a PDF opened in the phone's viewer.
+    // One document's sheet: a photo, or a PDF's first page; a tap shows it over the whole screen.
     view: {
       title: "Document",
       open: "Open",
       opening: "Opening…",
+      enlarge: "Enlarge: {{name}}",
+      closeFull: "Close",
+      share: "Share",
+      pages: "{{pages}} pages",
+      page: "Page {{page}} of {{pages}}",
+      pageFailed: "This page can't be shown.",
+      notShown: "This PDF can't be shown here.",
       remove: "Remove",
       mismatch: "This file isn't the type it was saved as, so it won't be opened.",
       failed: "The document couldn't be opened. Check your connection and try again.",
