@@ -152,7 +152,7 @@ export const contentEs = {
           question: "¿Usa Caretook IA con nuestra información?",
           answer: [
             "En tu propio dispositivo. Cuando tomas una foto, la lee tu teléfono, no una empresa en algún lugar. No enviamos los registros de tu familia a ninguna empresa de IA, y nunca dejamos que nadie entrene IA con ellos. Conectar tu propio asistente es decisión tuya.",
-            "Nuestro equipo puede usar herramientas de IA con un mensaje o un reporte de problema que nos envíes. Nuestra [política de privacidad](/es/privacy) explica cómo.",
+            `Nuestro equipo puede usar herramientas de IA con un mensaje o un reporte de problema que nos envíes. Nuestra [política de privacidad](${pagePath("privacy", "es")}#ai) explica cómo.`,
           ],
         },
         {
