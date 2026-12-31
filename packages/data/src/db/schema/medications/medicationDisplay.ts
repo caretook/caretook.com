@@ -201,9 +201,25 @@ export const shownIngredients = ({ name, ingredients }: WithIngredients): Ingred
   return said ? [] : ingredients.lines;
 };
 
+const SERVING =
+  /^(\d+(?:[.,/]\d+)?) (tablet|capsule|softgel|gumm|lozenge|scoop|teaspoon|tablespoon|packet)(?:s|y|ies)?$/i;
+type Serving = "tablet" | "capsule" | "softgel" | "lozenge" | "scoop" | "teaspoon" | "tablespoon" | "packet";
+/** A serving as a panel prints it, in the reader's language where it is one we know ("1 tablet"); else as printed. */
+const servingText = (per: string, words: Words) => {
+  const [, number, unit = ""] = (words.language !== ENGLISH.language && SERVING.exec(per.trim())) || [];
+  if (!number) return per;
+  const known = unit.toLowerCase();
+  // A half is said as one: "1/2 tableta".
+  const count = number.includes("/") ? 1 : Number(number.replace(",", "."));
+  return say(words)(`ingredients.serving.${known === "gumm" ? "gummy" : (known as Serving)}`, {
+    count,
+    number,
+  });
+};
+
 /** What the ingredients' amounts are for: "Amounts per 1 tablet". Null when nobody said. */
 export const ingredientsPerText = (ingredients: MedicationIngredients | null, words: Words = ENGLISH) =>
-  ingredients?.per ? say(words)("ingredients.per", { per: ingredients.per }) : null;
+  ingredients?.per ? say(words)("ingredients.per", { per: servingText(ingredients.per, words) }) : null;
 
 /**
  * What is in it, short, for a card: "Acetaminophen, Guaifenesin", or "20
