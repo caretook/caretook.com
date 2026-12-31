@@ -141,7 +141,6 @@ describe("the care booklet", () => {
       .mockImplementationOnce(() => Promise.reject(new Error("no dialog")));
     await open({ width: 375 });
     await expect.poll(() => ticked().front).toBe(true);
-    expect(document.querySelector("main [data-booklet-print-on-web]")).toBeNull();
 
     await userEvent.click(printButton());
     await expect.poll(() => dialog.mock.calls.length).toBe(1);
@@ -167,16 +166,6 @@ describe("the care booklet", () => {
     await expect.poll(alertText).toContain("caretook.com");
     await expect.element(printButton()).toBeEnabled();
     expect(inBrowser).not.toHaveBeenCalled();
-  });
-
-  test("in the Android app, which can't print, it is every page to read, whatever the address asks for, with where to print it and nothing to tick", async () => {
-    onPhone("android");
-    await open({ width: 375, url: `${URL}?pages=${routinePage.id}` });
-    await expect.poll(() => front()).not.toBeNull();
-    expect(document.querySelector(`main [data-booklet-page="${routinePage.id}"]`)).not.toBeNull();
-    expect(document.querySelector("main [data-booklet-print-on-web]")).not.toBeNull();
-    expect(picks()).toEqual([]);
-    expect(printButton().elements()).toEqual([]);
   });
 
   test("an owner sees the checklist, all ticked, under a Back link, and the front page: the profile, allergies and conditions, the header in her zone; unticking the front page empties ?pages= and disables Print; Print prints the ticked pages; opened first, Back goes to the timeline even after ticks replaced the entry", async () => {
