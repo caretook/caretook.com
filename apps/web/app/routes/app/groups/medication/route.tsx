@@ -33,6 +33,7 @@ import { useDueDoses } from "~/lib/medications/dueDoses.sync";
 import { useMedicationConditions } from "~/lib/profiles/medicationConditions.sync";
 import { useSchedulePasses } from "~/lib/medications/medicationPasses.sync";
 import { useMentionProviders } from "~/lib/providers/mentionProviders.sync";
+import { endAddUndo } from "~/lib/medications/addUndo";
 import { changeMedicationStatus, medicationQuery, toMedication } from "~/lib/medications/medications.sync";
 import { EntryFiles } from "../entry/EntryFiles";
 import { useRecordPhoto } from "../entry/useAddPhoto";
@@ -73,12 +74,14 @@ export async function clientAction({
   params,
   context,
 }: Route.ClientActionArgs): Promise<ActionResult> {
-  getGroup(context);
+  const group = getGroup(context);
   const { db } = context.get(sessionContext);
   const status = statusRequestFromForm(await request.formData());
   if (!status) return { ok: false, error: textOf(medicationPrint)("page.nothingToDo"), issues: [] };
   if (status.intent === "remove") return deleteMedication(db, params.medicationId);
-  return changeMedicationStatus(db, params.medicationId, status.change);
+  const changed = await changeMedicationStatus(db, params.medicationId, status.change);
+  if (changed.ok) endAddUndo(group.id, params.medicationId);
+  return changed;
 }
 
 export { shouldRevalidate } from "~/lib/core/revalidate";
