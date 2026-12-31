@@ -28,16 +28,17 @@
 @source "./";
 @source not "./**/*.test.{ts,tsx}";
 
-/* daisyUI themes follow the device: light by default, dark when preferred.
-   Its `alert` is left out: the kit has its own, below. */
+/* daisyUI's own themes are left out: the two below hold all of theirs, and a
+   stock `light` beside ours would win wherever Light is chosen (its selector
+   is the stronger one). Its `alert` is left out too: the kit has its own,
+   below. */
 @plugin "daisyui" {
   exclude: alert;
-  themes:
-    light --default,
-    dark --prefersdark;
+  themes: false;
 }
 
-/* Surfaces, tuned so sections read apart (stock daisyUI puts dark's three
+/* The themes follow the device: light by default, dark when preferred.
+   Surfaces, tuned so sections read apart (stock daisyUI puts dark's three
    bases within 4% lightness, borders darker than the cards they edge).
    The app's convention: base-200 is the page (`body`), base-100 a card on
    it, base-300 a card's border and divider and a quiet fill. Only the bases
