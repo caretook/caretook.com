@@ -59,6 +59,8 @@ dependencies {
     implementation "androidx.camera:camera-view:$rootProject.ext.androidxCameraVersion"
     implementation "com.google.mlkit:text-recognition:$rootProject.ext.mlkitTextVersion"
     implementation "com.google.mlkit:barcode-scanning:$rootProject.ext.mlkitBarcodeVersion"
+    // The person's age group from Google Play (AgeSignalPlugin.kt). Google calls it beta, and ends old versions.
+    implementation "com.google.android.play:age-signals:$rootProject.ext.ageSignalsVersion"
     implementation project(':capacitor-android')
     testImplementation "junit:junit:$junitVersion"
     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"

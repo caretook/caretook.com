@@ -19,6 +19,7 @@
 		9575E847302683C1004C1ED7 /* CapacitorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9575E846302683BC004C1ED7 /* CapacitorView.swift */; };
 		9575E849302683D7004C1ED7 /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9575E848302683D5004C1ED7 /* SceneDelegate.swift */; };
 		C47A00012F00000000000004 /* PasskeySession.swift in Sources */ = {isa = PBXBuildFile; fileRef = C47A00012F00000000000005 /* PasskeySession.swift */; };
+		C47A00012F000000000000B1 /* AgeSignal.swift in Sources */ = {isa = PBXBuildFile; fileRef = C47A00012F000000000000B2 /* AgeSignal.swift */; };
 		C47A00012F00000000000006 /* TextCapture.swift in Sources */ = {isa = PBXBuildFile; fileRef = C47A00012F00000000000007 /* TextCapture.swift */; };
 		C47A00012F00000000000026 /* Dictation.swift in Sources */ = {isa = PBXBuildFile; fileRef = C47A00012F00000000000027 /* Dictation.swift */; };
 		C47A00012F000000000000A2 /* PagePrinter.swift in Sources */ = {isa = PBXBuildFile; fileRef = C47A00012F000000000000A3 /* PagePrinter.swift */; };
@@ -53,6 +54,7 @@
 		9575E846302683BC004C1ED7 /* CapacitorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CapacitorView.swift; sourceTree = "<group>"; };
 		9575E848302683D5004C1ED7 /* SceneDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SceneDelegate.swift; sourceTree = "<group>"; };
 		C47A00012F00000000000005 /* PasskeySession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PasskeySession.swift; sourceTree = "<group>"; };
+		C47A00012F000000000000B2 /* AgeSignal.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgeSignal.swift; sourceTree = "<group>"; };
 		C47A00012F00000000000007 /* TextCapture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TextCapture.swift; sourceTree = "<group>"; };
 		C47A00012F00000000000027 /* Dictation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Dictation.swift; sourceTree = "<group>"; };
 		C47A00012F000000000000A3 /* PagePrinter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PagePrinter.swift; sourceTree = "<group>"; };
@@ -110,6 +112,7 @@
 				504EC3071FED79650016851F /* AppDelegate.swift */,
 				9575E848302683D5004C1ED7 /* SceneDelegate.swift */,
 				C47A00012F00000000000005 /* PasskeySession.swift */,
+				C47A00012F000000000000B2 /* AgeSignal.swift */,
 				C47A00012F00000000000009 /* CaptureHost.swift */,
 				C47A00012F00000000000007 /* TextCapture.swift */,
 				C47A00012F00000000000027 /* Dictation.swift */,
@@ -226,6 +229,7 @@
 				9575E847302683C1004C1ED7 /* CapacitorView.swift in Sources */,
 				9575E849302683D7004C1ED7 /* SceneDelegate.swift in Sources */,
 				C47A00012F00000000000004 /* PasskeySession.swift in Sources */,
+				C47A00012F000000000000B1 /* AgeSignal.swift in Sources */,
 				C47A00012F00000000000008 /* CaptureHost.swift in Sources */,
 				C47A00012F00000000000006 /* TextCapture.swift in Sources */,
 				C47A00012F00000000000026 /* Dictation.swift in Sources */,
