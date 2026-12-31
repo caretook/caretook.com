@@ -335,5 +335,7 @@ test.each(["light", "dark"] as const)("Watch the film looks the same as Try a de
   const demo = await found(() =>
     [...(heroSection()?.querySelectorAll("a") ?? [])].find((a) => a.textContent === hero.secondary?.label),
   );
+  // The pointer stays where an earlier test left it, maybe on one of the two: a hovered button is filled.
+  await userEvent.hover(screen.getByRole("heading", { level: 1 }));
   await expect.poll(() => look(film.element())).toEqual(look(demo));
 });

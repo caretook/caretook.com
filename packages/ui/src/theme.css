@@ -403,9 +403,10 @@ fieldset:disabled :is(.input, .select, .textarea) {
    where the fills keep 3:1, and never on a second action, a ghost button), and
    focus inside it takes the same ink in dark.
 
-   Every `Sheet`'s overlay (--sheet-scrim) dims the page with a dark tint of
-   `primary` (35% of it mixed into black, at 45%) over a light blur
-   (`backdrop-blur-sm`, where supported), not plain black.
+   Every `Sheet`'s overlay and every native modal dialog (`.modal`: a question, a
+   help card) dim what is behind them with one mask: a dark tint of `primary`
+   (--sheet-scrim: 35% of it mixed into black, at 45%) over a light blur
+   (--sheet-blur, where supported), not plain black.
 
    Without `color-mix` they are plain: greys and black, readable with any `primary`.
    In dark the current link's fill is then a step off `base-300`, a bar's own surface there. */
@@ -419,6 +420,7 @@ fieldset:disabled :is(.input, .select, .textarea) {
   --toast-edge: var(--color-base-content);
   --toast-ring: light-dark(transparent, var(--nav-current-ink));
   --sheet-scrim: oklch(0% 0 0 / 45%);
+  --sheet-blur: 8px;
 }
 @supports (color: color-mix(in lab, red, red)) {
   :root {
@@ -708,6 +710,12 @@ button.btn[aria-disabled="true"]:not(:disabled) {
 .modal-box {
   scale: 1;
 }
+/* The mask of a sheet, on the dialog itself (daisyUI hides its `::backdrop`, which older WebKit gives no
+   variables). It comes and goes on the transitions below. */
+.modal[open] {
+  background-color: var(--sheet-scrim);
+  backdrop-filter: blur(var(--sheet-blur));
+}
 /* A transition, not keyframes: React Aria ends the entry at once and the
    fade runs as `data-entering` goes (an entry animation it waits on can
    strand a menu in its entering state, unfocused); it waits for the exit's
@@ -744,12 +752,14 @@ button.btn[aria-disabled="true"]:not(:disabled) {
       overlay var(--motion) allow-discrete,
       visibility var(--motion) allow-discrete,
       background-color var(--motion) var(--motion-ease),
+      backdrop-filter var(--motion) var(--motion-ease),
       opacity var(--motion) var(--motion-ease);
   }
   .modal[open] {
     transition:
       visibility 0s allow-discrete,
       background-color var(--motion) var(--motion-ease),
+      backdrop-filter var(--motion) var(--motion-ease),
       opacity var(--motion) var(--motion-ease);
   }
   .modal-box {
@@ -834,7 +844,7 @@ button.btn[aria-disabled="true"]:not(:disabled) {
 }
 /* The dimming thins as the sheet is pulled: `--sheet-pull` is how much of the way down it is (0 to 1). */
 [data-sheet="overlay"][data-swipe] {
-  backdrop-filter: blur(calc(8px * (1 - var(--sheet-pull, 0))));
+  backdrop-filter: blur(calc(var(--sheet-blur) * (1 - var(--sheet-pull, 0))));
 }
 @supports (color: color-mix(in lab, red, red)) {
   [data-sheet="overlay"][data-swipe] {
