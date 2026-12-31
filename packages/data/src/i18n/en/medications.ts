@@ -170,6 +170,11 @@ export const medications = defineNamespace("medications", {
     // Under the schedule's own words, one the times of day can't say; and in their place once it is changed.
     inDetails: "From the scan. Change it under More details.",
     changedInDetails: "Set under More details.",
+    // Beside the times of day where a tap saves: on to the full form. And the button that shows them for a
+    // medication with no schedule.
+    more: "More options",
+    set: "Set schedule",
+    notSaved: "That didn't save. Try again.",
   },
   schedule: {
     title: "Schedule",

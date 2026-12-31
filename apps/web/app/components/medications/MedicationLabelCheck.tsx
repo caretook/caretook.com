@@ -39,6 +39,7 @@ import { keepUnits } from "~/lib/core/keepUnits";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
 import { holds } from "~/lib/medications/addScannedMedications";
+import { offerSchedule } from "~/lib/medications/scheduleOffer";
 import {
   acceptChecked,
   amountsRead,
@@ -143,6 +144,8 @@ export function MedicationLabelCheck({
           ...notLinked(unanswered),
         ].join(" · "),
         toastData: { "data-medications-scanned": "1" },
+        // Its schedule's strip ends this Undo at the first tap, and Jot's line finds the medication by it.
+        data: { medicationId: id },
         undo: () =>
           undoNewMedication(
             getSync(),
@@ -158,7 +161,9 @@ export function MedicationLabelCheck({
             (stays) => toast({ message: stays }),
           ),
       });
-      shown?.(action);
+      if (shown) shown(action);
+      // The page under the check opens the new row's schedule strip; Jot's line has its own.
+      else offerSchedule({ groupId, medicationId: id });
       return { ok: true };
     },
     update: async (refill, { name, strength }, unanswered) => {

@@ -14,8 +14,8 @@ import { withoutSheetParams } from "../timeline/urls";
 /** History state on a link that opens a medication sheet (from a tab or a medication's page). */
 export const MEDICATION_SHEET_STATE = { medicationSheet: true } as const;
 
-/** The parts a medication's page can open its edit sheet at: Prescriber and Pharmacy, and the Refills tab. */
-const SHEET_PARTS = ["providers", "refills"] as const;
+/** The parts the edit sheet can be opened at: Prescriber and Pharmacy, the Refills tab, and the schedule. */
+const SHEET_PARTS = ["providers", "refills", "schedule"] as const;
 export type MedicationSheetPart = (typeof SHEET_PARTS)[number];
 
 /** `MEDICATION_SHEET_STATE` for a link that opens the edit sheet at `part`. */
@@ -30,6 +30,14 @@ export const medicationSheetPart = (state: unknown): MedicationSheetPart | null 
 /** Whether a sheet was opened by one of this app's links (so closing it can go back). */
 export const openedFromApp = (state: unknown) =>
   typeof state === "object" && state !== null && "medicationSheet" in state;
+
+/**
+ * `state` for the edit sheet's link in Jot, which is left for it: the sheet
+ * brings Jot back as it closes (`openedFromJot`).
+ */
+export const fromJot = <State extends object>(state: State) => ({ ...state, jot: true }) as const;
+export const openedFromJot = (state: unknown) =>
+  openedFromApp(state) && typeof state === "object" && state !== null && "jot" in state && state.jot === true;
 
 /** What a sheet URL shows: its sheet, or a redirect (the tab underneath, with its search kept). */
 export type MedicationSheetDecision<Sheet> = { sheet: Sheet } | { redirect: string };
