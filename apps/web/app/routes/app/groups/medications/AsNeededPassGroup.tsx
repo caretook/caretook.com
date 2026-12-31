@@ -85,7 +85,7 @@ export function AsNeededPassGroup({
         </div>
         {canWrite && (
           <Button
-            variant="primary"
+            variant="outlined"
             size="sm"
             icon={CheckCheck}
             disabled={busy}

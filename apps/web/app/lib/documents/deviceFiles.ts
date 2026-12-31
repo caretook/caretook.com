@@ -79,7 +79,16 @@ export type WaitingFile = Stored<WaitingFileIn> & {
   confirmed?: string;
   /** Set once the save that added it was undone with its entry: a server that no longer has the entry lets it go. */
   undone?: true;
+  /** Set once it was put back after the server removed its copy: the next drain asks the server to bring that back. */
+  restore?: true;
 };
+
+/**
+ * A waiting file taken off this device by hand, until it is put back: only `here` (one going up in any tab meets it
+ * before it is confirmed), `owed` to the server, which has the file and is still to be told, or removed `there` too.
+ */
+type Removal = { state: "here" | "owed" | "there"; at: number };
+type Removals = Record<string, Removal>;
 
 /** A kept or waiting file opened: the plain bytes. */
 export type OpenedFile = {
@@ -395,11 +404,103 @@ const putWaiting = async (stored: WaitingFile, since: number) => {
   return true;
 };
 
+/** How long a removal the server was told of is remembered, for its Undo. */
+const REMOVED_KEEP_MS = 24 * 60 * 60 * 1000;
+
+/** Where `userId`'s removals live in the device store: ids only, and no wipe takes them, as one may still be owed. */
+const removalsKey = (userId: string) => ["removals", userId];
+
+/** A waiting file and its removal, whichever there is. */
+type Standing = { entry?: WaitingFile; removal?: Removal };
+
+/** Change `userId`'s waiting file `id` and its removal in one write, so another tab never sees one without the other. Resolves to how they stood. */
+const changeStanding = async (userId: string, id: string, change: (now: Standing) => Standing) => {
+  const db = await ready();
+  const tx = db.transaction([DEVICE, WAITING], "readwrite");
+  const files = tx.objectStore(WAITING);
+  const device = tx.objectStore(DEVICE);
+  const { [id]: removal, ...others } =
+    ((await done(device.get(removalsKey(userId)))) as Removals | undefined) ?? {};
+  const before: Standing = {
+    entry: (await done(files.get([userId, id]))) as WaitingFile | undefined,
+    removal,
+  };
+  const after = change(before);
+  if (after.entry) files.put(after.entry);
+  else files.delete([userId, id]);
+  device.put(after.removal ? { ...others, [id]: after.removal } : others, removalsKey(userId));
+  await finished(tx);
+  waitingChanged();
+  return before;
+};
+
+/** `entry` as one the server has, removed: it is to be restored there, never begun again, and isn't uploaded until then. */
+const toRestore = ({ confirmed, ...entry }: WaitingFile): WaitingFile => ({
+  ...entry,
+  uploaded: entry.uploaded ?? confirmed ?? new Date().toISOString(),
+  restore: true,
+});
+
+/** Take `userId`'s waiting file `id` off the device by hand: resolves to it, or null when it was gone already. */
+export const takeWaiting = async (userId: string, id: string) => {
+  const { entry } = await changeStanding(userId, id, (now) =>
+    now.entry
+      ? { removal: { state: now.entry.confirmed || now.entry.uploaded ? "owed" : "here", at: Date.now() } }
+      : now,
+  );
+  return entry ?? null;
+};
+
 /**
- * Put back a waiting file as it was read (`waiting`), sealed key and all: the
- * Undo of a removal. False when a wipe that takes its user's began meanwhile.
+ * Put back a waiting file as `takeWaiting` read it, sealed key and all: the
+ * Undo of a removal. One the server removed meanwhile is to be restored there.
+ * False when a wipe that takes its user's began meanwhile.
  */
-export const restoreWaiting = (stored: WaitingFile) => putWaiting(stored, wipes.length);
+export const putBackWaiting = async (stored: WaitingFile) => {
+  const since = wipes.length;
+  await ready();
+  if (wipedSince(stored.userId, since)) return false;
+  await changeStanding(stored.userId, stored.id, ({ removal }) => ({
+    entry: removal?.state === "there" ? toRestore(stored) : stored,
+  }));
+  return true;
+};
+
+/** Whether `userId`'s waiting file `id` was taken off by hand (in any tab) and not put back. */
+export const isTaken = async (userId: string, id: string) => {
+  const db = await ready();
+  const removals = (await done(db.transaction(DEVICE).objectStore(DEVICE).get(removalsKey(userId)))) as
+    Removals | undefined;
+  return !!removals?.[id];
+};
+
+/**
+ * The ids the server is still to be told `userId` removed. For a drain as it
+ * starts: with nothing going up, removals from this device alone are over, and
+ * so are those told of over a day ago.
+ */
+export const owedRemovals = async (userId: string) => {
+  const db = await ready();
+  const tx = db.transaction(DEVICE, "readwrite");
+  const store = tx.objectStore(DEVICE);
+  const all = Object.entries(((await done(store.get(removalsKey(userId)))) as Removals | undefined) ?? {});
+  const standing = all.filter(
+    ([, { state, at }]) => state === "owed" || (state === "there" && Date.now() - at < REMOVED_KEEP_MS),
+  );
+  if (standing.length < all.length) store.put(Object.fromEntries(standing), removalsKey(userId));
+  await finished(tx);
+  return standing.filter(([, { state }]) => state === "owed").map(([id]) => id);
+};
+
+/** The server removed `userId`'s file `id`, taken off here: one put back meanwhile is to be restored there. */
+export const markRemovedThere = (userId: string, id: string) =>
+  changeStanding(userId, id, ({ entry, removal }) =>
+    removal ? { entry, removal: { state: "there", at: Date.now() } } : { entry: entry && toRestore(entry) },
+  );
+
+/** The server has no file `id` to remove for `userId`: nothing is owed. */
+export const forgetRemoval = (userId: string, id: string) =>
+  changeStanding(userId, id, ({ entry }) => ({ entry }));
 
 /** `userId`'s waiting files (null: everyone's), oldest first. */
 export const waiting = async (userId: string | null) => {
@@ -418,7 +519,8 @@ export const waitingFile = (userId: string, id: string) => getOne<WaitingFile>(W
 /** How many files wait to upload for `userId` (null: for anyone), confirmed ones aside; none without IndexedDB (the server). */
 export const waitingCount = async (userId: string | null) => {
   if (typeof indexedDB === "undefined") return 0;
-  return (await waiting(userId)).filter((entry) => !entry.confirmed && !entry.uploaded).length;
+  return (await waiting(userId)).filter((entry) => !entry.confirmed && (!entry.uploaded || entry.restore))
+    .length;
 };
 
 /** The waiting file uploaded or removed: it goes. */
@@ -473,9 +575,20 @@ export const markStoreForbidden = (userId: string, id: string, times: number) =>
 export const markUploaded = (userId: string, id: string) =>
   changeWaiting(userId, id, { uploaded: new Date().toISOString() });
 
-/** The server confirmed the waiting file's upload (`WaitingFile["confirmed"]`). */
-export const markConfirmed = (userId: string, id: string) =>
-  changeWaiting(userId, id, { confirmed: new Date().toISOString() });
+/**
+ * The server confirmed the waiting file's upload (`WaitingFile["confirmed"]`). False when it was taken off by hand
+ * meanwhile, in any tab: the server is owed its removal.
+ */
+export const markConfirmed = async (userId: string, id: string) => {
+  const { entry, removal } = await changeStanding(userId, id, (now) => {
+    if (now.entry) return { ...now, entry: { ...now.entry, confirmed: new Date().toISOString() } };
+    return now.removal ? { removal: { state: "owed", at: Date.now() } } : now;
+  });
+  return !!entry || !removal;
+};
+
+/** The server brought the waiting file back (`WaitingFile["restore"]`). */
+export const markRestored = (userId: string, id: string) => changeWaiting(userId, id, { restore: undefined });
 
 /** The save that added the waiting file was undone (`WaitingFile["undone"]`): it is asked for once more, refused or not. */
 export const markUndone = (userId: string, id: string) =>

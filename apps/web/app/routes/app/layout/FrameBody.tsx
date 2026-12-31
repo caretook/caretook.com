@@ -85,10 +85,10 @@ export const FrameHeader = memo(function FrameHeader({
       <div aria-hidden="true" className="h-(--app-header-h) print:hidden" data-app-header-space="" />
       {/* The phone's 16px gutter up to `lg`: at 640 the section links and search need the room (headerFit). */}
       {/* Fixed (z-40: over the page's sticky headings and the offline strip, under sheets) at --app-header-h; */}
-      {/* its top padding is the notch's inset (app.css). */}
+      {/* its top padding is the notch's inset (app.css). Solid: under a phone's clock, a page showing through reads as noise. */}
       <header
         data-app-header=""
-        className="navbar fixed inset-x-0 top-0 z-40 h-(--app-header-h) min-h-(--app-header-h) gap-2 border-b border-base-300 bg-base-100/95 px-4 pt-[env(safe-area-inset-top,0px)] pb-0 backdrop-blur lg:px-6 print:hidden"
+        className="navbar fixed inset-x-0 top-0 z-40 h-(--app-header-h) min-h-(--app-header-h) gap-2 border-b border-base-300 bg-base-100 px-4 pt-[env(safe-area-inset-top,0px)] pb-0 lg:px-6 print:hidden"
       >
         <div
           data-region="group"

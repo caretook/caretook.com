@@ -111,8 +111,9 @@
       "node scripts/build/tryShell.mjs",
       "node scripts/browser-checks/tap-speed-app.mjs",
       "pnpm scan:replay",
-      "xcrun simctl boot",
-      "xcrun simctl bootstatus"
+      "simctl boot",
+      "simctl bootstatus",
+      "open -a Simulator"
     ]
   },
   "stack": {

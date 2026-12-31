@@ -59,7 +59,8 @@ export async function clientAction({ request }: ClientActionFunctionArgs): Promi
   if (session.id !== null) return null;
 
   const result = await signInWithLink(params.get("token")?.trim() ?? "");
-  if (result === "signedInAlready") return null;
+  // The loader names them; with nobody found after all, the error says to try again.
+  if (result === "signedInAlready") return { error: "failed" };
   if (result === "twoFactor") throw replace(accountUrls.twoFactor(next));
   if (result === "expired") throw replace(accountUrls.magicLinkError());
   if (result !== "signedIn") return result;

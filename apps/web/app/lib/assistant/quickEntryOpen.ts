@@ -76,18 +76,20 @@ export const afterSheetPaints = (focus: () => void) => {
 
 /**
  * Watch for a press on something in the sheet other than its field, from now until `stop`: it wins over a focus
- * still on its way to the field. A press outside the panel is the opener's own second tap (`useOpeningTapGuard`).
+ * still on its way to the field. A key's or a screen reader's press is a click alone. A press outside the panel is the opener's own second tap (`useOpeningTapGuard`).
  */
 export const watchForPress = (get: () => HTMLElement | null) => {
   let came = false;
-  const onPress = ({ target }: PointerEvent) => {
+  const onPress = ({ target }: Event) => {
     if (!(target instanceof Element) || !target.closest('[data-sheet="panel"]')) return;
     if (get()?.contains(target)) return;
     came = true;
     stop();
   };
-  const stop = () => window.removeEventListener("pointerdown", onPress, true);
-  window.addEventListener("pointerdown", onPress, true);
+  const stop = () => {
+    for (const type of ["pointerdown", "click"]) window.removeEventListener(type, onPress, true);
+  };
+  for (const type of ["pointerdown", "click"]) window.addEventListener(type, onPress, true);
   return { came: () => came, stop };
 };
 
