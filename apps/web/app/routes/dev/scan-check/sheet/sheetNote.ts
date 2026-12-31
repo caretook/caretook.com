@@ -88,7 +88,9 @@ export function parseNote(text: string): { note: SheetNote } | { error: string }
   } catch {
     return { error: "not whole" };
   }
-  const note = (typeof read === "object" && read !== null ? read : {}) as Partial<SheetNote>;
+  const note = (typeof read === "object" && read !== null ? read : {}) as Partial<
+    SheetNote & { fit: unknown; side: unknown }
+  >;
   if (note.kind !== SHEET_NOTE_KIND) return { error: "not a filled sheet's note" };
   if (note.version !== SHEET_NOTE_VERSION) return { error: `of another version (${String(note.version)})` };
   const whole =

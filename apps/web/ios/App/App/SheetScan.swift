@@ -110,7 +110,7 @@ class SheetScan: CAPPlugin, CAPBridgedPlugin, UIImagePickerControllerDelegate, U
             let sum = SHA256.hash(data: photo).map { String(format: "%02x", $0) }.joined()
             note["photo"] = [
                 "width": self.size.width, "height": self.size.height, "bytes": photo.count, "sha256": sum
-            ] as [String: Any]
+            ] as JSObject
             do {
                 let said = try JSONSerialization.data(withJSONObject: note)
                 try photo.write(to: folder.appendingPathComponent("\(id).jpg"), options: [.atomic])
