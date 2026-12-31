@@ -261,9 +261,14 @@ describe("a file is a document", () => {
     await pick(await photo("page.jpg"));
     await expect.poll(lines).toEqual(["refused"]);
     expect(said()[0]).toContain("page.jpg: ");
-    give(input, [typed("Rest and drink water."), await photo("other.jpg"), typed("Call the clinic.")]);
+    give(input, [
+      typed("Rest and drink water."),
+      // By its bytes: a photo named as a PDF is one all the same.
+      new File([await photo("other")], "other.pdf", { type: "application/pdf" }),
+      typed("Call the clinic."),
+    ]);
     await expect.poll(lines).toEqual(["refused", "paperwork", "refused"]);
-    expect(said()[0]).toContain("other.jpg: ");
+    expect(said()[0]).toContain("other.pdf: ");
     expect(all()[1]?.textContent).toContain("2 files");
     expect(await papers()).toEqual([]);
   });

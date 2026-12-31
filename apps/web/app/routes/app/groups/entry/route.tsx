@@ -18,6 +18,7 @@ import { titleFromText } from "~/lib/live-notes/noteTitle";
 import { createNoteDoc } from "~/lib/live-notes/notes.sync";
 import { sessionContext } from "~/lib/auth/session";
 import { onDemo } from "~/lib/marketing/noindex";
+import { papersPdfOnly } from "~/lib/paperwork/pdfOnly";
 import { getSync } from "~/lib/sync";
 import { entryKind } from "@caretook/data/labels/timeline";
 import { entryPage, entryShell, labelWords } from "@caretook/data/i18n";
@@ -129,7 +130,9 @@ function EntryPage({ loaderData, params }: Route.ComponentProps) {
   // A photo placed in the note is the stored entry's file, added by whoever may change its text (not on the demo).
   const owner = useMemo(() => ({ entryId: entry.id }), [entry.id]);
   const photo = useAddPhoto(owner);
-  const canAddPhoto = live.stored && canWriteText && !onDemo();
+  // On the website a paper takes PDFs only, so its text has no photo to add either.
+  const noPhotos = entry.kind === "paperwork" && papersPdfOnly();
+  const canAddPhoto = live.stored && canWriteText && !onDemo() && !noPhotos;
 
   const label = labelWords({ entryKind }, entry.kind, words);
   // When it was opened is enough: the heading only names an unnamed event's side of now.

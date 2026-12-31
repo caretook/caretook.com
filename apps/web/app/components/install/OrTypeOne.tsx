@@ -1,10 +1,13 @@
 import { setup } from "@caretook/data/i18n";
 import { useParams } from "react-router";
 import { useCanScan } from "~/components/scan";
+import { Button } from "~/components/ui";
 import { useAppOffer } from "~/lib/app-shell/appOffer";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { useText } from "~/lib/i18n/useText";
-import { GetAppLink } from "./GetAppLink";
+
+/** The link as tall as its tap area, so that takes none of the scan button above, on a line of its own too. */
+const TALL = "inline-flex min-h-11 items-center";
 
 /**
  * Under a setup step's scan button, and only with it (the same `useCanScan` and flags decide both): where
@@ -18,13 +21,21 @@ export function OrTypeOne({ scans, pastes }: { scans: boolean; pastes: boolean }
   const offer = useAppOffer();
   const { groupId } = useParams();
   if (can === null || !(can ? scans : pastes)) return null;
-  const page = groupId ? appUrls.setupApp(groupId) : null;
+  const get = offer?.device === "phone" ? offer.link.url : groupId ? appUrls.setupApp(groupId) : null;
   return (
     <>
-      {!can && offer && (offer.device === "phone" || page) && (
+      {!can && offer && get && (
         <p className="text-muted -mb-2 flex min-h-11 flex-wrap items-center gap-x-3 text-sm" data-get-app="">
           {t("app.scans")}
-          <GetAppLink offer={offer} page={page} />
+          {offer.device === "phone" ? (
+            <Button variant="link" href={get} className={TALL}>
+              {t("app.get")}
+            </Button>
+          ) : (
+            <Button variant="link" to={get} className={TALL}>
+              {t("app.get")}
+            </Button>
+          )}
         </p>
       )}
       <p

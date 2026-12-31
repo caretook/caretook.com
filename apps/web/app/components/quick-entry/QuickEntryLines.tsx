@@ -53,6 +53,7 @@ import { passesQuery, toPasses } from "~/lib/medications/passRows.sync";
 import { contactReaderBesideOthers } from "~/lib/providers/contactReader";
 import { providersQuery, toProviders } from "~/lib/providers/providers.sync";
 import { paperChecked } from "~/lib/paperwork/paperCheck";
+import { isPdf } from "~/lib/documents/documentFile";
 import { papersPdfOnly } from "~/lib/paperwork/pdfOnly";
 import { readPaper, stillOnce } from "~/lib/paperwork/readPaper";
 import { ofDevice } from "~/lib/scan/devicePhoto";
@@ -376,6 +377,19 @@ function Lines({
   const read = async ({ id, given, shot, at }: WaitingScan & { given: Given }) => {
     // Jot closed on a scanner's photo: its line waits as it was given, and is read when Jot is back.
     if (shot && !here.current) return;
+    // On the website a page that is no PDF, whatever it calls itself, is no page: it is refused on its own line.
+    if ("paper" in given && papersPdfOnly()) {
+      const are = await Promise.all(given.paper.map(({ file }) => isPdf(file)));
+      const line = scansNow().find((one) => one.id === id);
+      if (!line) return;
+      if (are.includes(false) && !line.removed) {
+        const pages = given.paper.filter((_, at) => are[at]);
+        if (pages.length > 1) startScan(group.id, userId, { ...given, paper: pages });
+        else pages.forEach(({ file }) => startScan(group.id, userId, { file }));
+        given.paper.forEach(({ file }, at) => !are[at] && startScan(group.id, userId, { file }));
+        return endScan(id);
+      }
+    }
     if ("paper" in given && given.perhaps && (await areReports(given.paper))) {
       const line = scansNow().find((one) => one.id === id);
       if (!line) return;

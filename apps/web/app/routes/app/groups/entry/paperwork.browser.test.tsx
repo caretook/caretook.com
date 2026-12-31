@@ -9,7 +9,16 @@ import { appUrls } from "~/lib/app-shell/appUrls";
 import { clearFlagOverrides, setFlagOverride } from "~/lib/app-shell/flags";
 import { apiCalls } from "../../../../../test/api";
 import { renderWithDevice } from "../../../../../test/device";
-import { at, entryMedication, fx, newId, recordTag, tag, TEST_GROUP } from "../../../../../test/fixtures";
+import {
+  at,
+  entryMedication,
+  fx,
+  newId,
+  recordTag,
+  tag,
+  TEST_GROUP,
+  TEST_USER,
+} from "../../../../../test/fixtures";
 import { found, waitUntil } from "../../../../../test/found";
 import { getByCss } from "../../../../../test/locators";
 import * as medicationPage from "../medication/route";
@@ -69,6 +78,7 @@ const open = async (
   { role = "owner", connected = true }: { role?: GroupRole; connected?: boolean } = {},
 ) => {
   const store = newDocumentStore();
+  store.entries = [{ id: PAPER.id, createdBy: TEST_USER.id }];
   const calls = apiCalls();
   let push = async () => {};
   const device = await renderWithDevice({
@@ -213,28 +223,41 @@ describe("a paper's files on the website", () => {
     expect(await papers(device)).toHaveLength(1);
   });
 
-  test("a stored paper's band refuses a photo and takes a PDF", async () => {
-    // An Easy helper's: a paper with no file is a writer's to read first, and shows the way to do that instead.
-    const device = await open(entryUrl(PAPER.id), { role: "easy_helper" });
-    const give = async (file: File) => {
-      const field = await found(() =>
-        document.querySelector<HTMLInputElement>('[data-region="files"] [data-file-input]'),
-      );
-      expect(field.accept).toBe("application/pdf");
-      const chosen = new DataTransfer();
-      chosen.items.add(file);
-      field.files = chosen.files;
-      field.dispatchEvent(new Event("change", { bubbles: true }));
-    };
+  /** Put `files` in the stored paper's band at once. */
+  const give = async (files: File[]) => {
+    const field = await found(() =>
+      document.querySelector<HTMLInputElement>('[data-region="files"] [data-file-input]'),
+    );
+    const chosen = new DataTransfer();
+    for (const file of files) chosen.items.add(file);
+    field.files = chosen.files;
+    field.dispatchEvent(new Event("change", { bubbles: true }));
+    return field.accept;
+  };
+  const listed = () =>
+    [...document.querySelectorAll('[data-region="files"] [data-document-name]')].map((el) => el.textContent);
+  // An Easy helper's: a paper with no file is a writer's to read first, and shows the way to do that instead.
+  const stored = () => open(entryUrl(PAPER.id), { role: "easy_helper" });
+
+  test("a stored paper's band refuses a photo and takes the PDF beside it, and its text has no photo to add", async () => {
+    const device = await stored();
     // By its bytes: a photo named as a PDF is one all the same.
-    await give(new File([await photo("page.jpg")], "page.pdf", { type: "application/pdf" }));
+    const named = new File([await photo("page.jpg")], "page.pdf", { type: "application/pdf" });
+    expect(await give([named, pdf("orders.pdf")])).toBe("application/pdf");
     await onPage(refused("page.pdf"));
-    expect(waitingFiles()).toEqual([]);
-    await give(pdf("orders.pdf"));
-    // The photo was never sent; the PDF is.
+    await expect.poll(listed).toEqual(["orders.pdf"]);
+    expect(device.calls.of("documents.begin")).toHaveLength(1);
+    expect(document.querySelector("[data-add-photo]")).toBeNull();
+  });
+
+  test("in the app a stored paper takes a photo, in its band and its text", async () => {
+    inTheApp();
+    const device = await stored();
+    await found(() => document.querySelector("[data-add-photo]"));
+    await give([await photo("page.jpg")]);
     await expect
       .poll(() => device.calls.of("documents.begin"))
-      .toMatchObject([{ entryId: PAPER.id, name: "orders.pdf", mime: "application/pdf" }]);
+      .toMatchObject([{ entryId: PAPER.id, name: "page.jpg", mime: "image/jpeg" }]);
   });
 });
 

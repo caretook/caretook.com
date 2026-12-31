@@ -13,7 +13,7 @@ import { FILE_ACCEPT, filesRead } from "~/lib/scan/readStill";
 import { displaysKey, useDisplaysWaiting } from "~/lib/scan/displaysWaiting";
 import { endScan, endSitting, startScan, useWaitingScans } from "~/lib/scan/waitingScans";
 import { isNativeApp } from "~/lib/native/platform";
-import { papersPdfOnly, saysPdf } from "~/lib/paperwork/pdfOnly";
+import { papersPdfOnly } from "~/lib/paperwork/pdfOnly";
 import { Button, Field, Message } from "~/components/ui";
 import { useFlag } from "~/lib/app-shell/flags";
 import { useGroup } from "~/lib/app-shell/group";
@@ -169,12 +169,9 @@ function QuickEntryForm({
     startScan(groupId, userId, given);
   };
   const giveFiles = (files: readonly File[]) => {
-    // On the website what is no PDF is no page of the paper: it is refused on a line of its own.
-    const kept = papersPdfOnly() ? files.filter(saysPdf) : files;
-    if (papers && kept.length > 1) {
-      give({ paper: kept.map((file) => ({ id: crypto.randomUUID(), file })), perhaps: true });
-      files.filter((file) => !kept.includes(file)).forEach((file) => give({ file }));
-    } else files.forEach((file) => give({ file }));
+    if (papers && files.length > 1)
+      give({ paper: files.map((file) => ({ id: crypto.randomUUID(), file })), perhaps: true });
+    else files.forEach((file) => give({ file }));
   };
   const takeBack = () => {
     // Jot is closing, and the box goes with it: what waits stays waiting, for the next time it opens.

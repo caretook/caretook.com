@@ -106,9 +106,8 @@ export const entrySections = defineNamespace("entrySections", {
     camera: "Take Photo",
     photos: "Choose Photos",
     pdfBetter: "A PDF reads better.",
-    // On the website, in place of the photo buttons; the second only where the app can be had.
+    // On the website, in place of the photo buttons.
     websitePdfOnly: "The website takes PDFs only.",
-    appPhotos: "The app takes photos too.",
     // Over the three ways to choose, once a file is there.
     another: "Add a file",
     chosen: "Chosen files",

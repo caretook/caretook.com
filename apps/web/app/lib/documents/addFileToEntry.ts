@@ -10,7 +10,7 @@ import { textOf } from "../i18n/text";
 import { addDocument } from "./addDocument";
 import { addEntryFile } from "./addEntryFile";
 import { wipesBegun } from "./deviceFiles";
-import { sniffType } from "./documentFile";
+import { isPdf } from "./documentFile";
 
 /** Why a file was refused (`AddDocumentResult`). */
 export type EntryFileRefusal = Extract<AddDocumentResult, { ok: false }>["refusal"];
@@ -26,16 +26,6 @@ export type AddOptions = {
   since?: number;
   /** A paper's file on the website (`papersPdfOnly`): anything but a PDF, by its bytes, is refused. */
   pdfOnly?: boolean;
-};
-
-/** Whether its bytes are a PDF's. One that can't be read is left to the add, which says so. */
-const isPdf = async (file: File) => {
-  try {
-    return sniffType(new Uint8Array(await file.slice(0, 16).arrayBuffer())) === "application/pdf";
-  } catch (error) {
-    console.error("Couldn't read a file's first bytes", error);
-    return true;
-  }
 };
 
 /**

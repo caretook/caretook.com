@@ -2,9 +2,7 @@ import { common, entrySections, profilePages } from "@caretook/data/i18n";
 import { Camera, FileUp, Images, Plus } from "lucide-react";
 import type { ReactNode, Ref } from "react";
 import { useRef, useState } from "react";
-import { GetAppLink } from "~/components/install/GetAppLink";
 import { Button, ChipList, toast } from "~/components/ui";
-import { useAppOffer } from "~/lib/app-shell/appOffer";
 import { useText } from "~/lib/i18n/useText";
 import { papersPdfOnly, saysPdf } from "~/lib/paperwork/pdfOnly";
 import { PDF_ACCEPT, PICTURE_ACCEPT } from "~/lib/scan/readStill";
@@ -52,7 +50,6 @@ export function PaperFiles({
   const c = useText(common);
   const docs = useText(profilePages);
   const pdfOnly = papersPdfOnly();
-  const offer = useAppOffer();
   const [said, setSaid] = undoHere ?? [null, () => undefined];
   /** With a file there, the three ways to choose stand behind "Add a file". */
   const [choosing, setChoosing] = useState(false);
@@ -150,10 +147,8 @@ export function PaperFiles({
         </Button>
       )}
       {pdfOnly && !files.length && (
-        <p className="text-muted flex flex-wrap items-center gap-x-1 text-sm" data-paper-website="">
+        <p className="text-muted text-sm" data-paper-website="">
           {t("paperFiles.websitePdfOnly")}
-          {offer && <span>{t("paperFiles.appPhotos")}</span>}
-          {offer && <GetAppLink offer={offer} />}
         </p>
       )}
       {!pdfOnly && files.length > 0 && (

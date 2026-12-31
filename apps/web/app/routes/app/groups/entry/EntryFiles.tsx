@@ -160,10 +160,10 @@ function useFilePicker(
   const [busy, setBusy] = useState(false);
   const addFile = useAddEntryFile(owner, { whenOffline: "wait", ensureOwner, pdfOnly });
 
-  const add = async (file: File) => {
+  const add = async (files: readonly File[]) => {
     setBusy(true);
     try {
-      await addFile(file);
+      for (const file of files) await addFile(file);
     } finally {
       setBusy(false);
     }
@@ -174,12 +174,13 @@ function useFilePicker(
       ref={ref}
       type="file"
       accept={pdfOnly ? PDF_ACCEPT : DOCUMENT_ACCEPT}
+      multiple={pdfOnly}
       hidden
       data-file-input=""
       onChange={(e) => {
-        const file = e.target.files?.[0];
+        const files = [...(e.target.files ?? [])];
         e.target.value = "";
-        if (file) void add(file);
+        if (files.length) void add(files);
       }}
     />
   );
