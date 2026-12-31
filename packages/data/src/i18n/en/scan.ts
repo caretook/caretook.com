@@ -333,8 +333,6 @@ export const scan = defineNamespace("scan", {
     others_other: "{{count}} other lines, left out",
     // Under a piece of the photo that opens the whole photo at its line.
     cutTap: "From your photo. Tap to see it whole.",
-    // The same, short, on the picture itself.
-    viewTap: "from your photo · tap to enlarge",
     quoted: "“{{text}}”",
     other: "Other",
     // Under a name to tap that isn't the one printed, only one like it.
@@ -435,6 +433,16 @@ export const scan = defineNamespace("scan", {
     change: "{{from}} → {{to}}",
     changeHeard: "{{label}}: was {{from}}, now {{to}}",
     changeNewHeard: "{{label}}: now {{to}}",
+    // A label at another strength than the group's one of that name. The question says "dose", as people do; the values
+    // are strengths. `askWhich`: the group has several of that name.
+    newStrength: {
+      ask: "Update to the new dose?",
+      askWhich: "Which one has the new dose?",
+      label: "New strength",
+      change: "{{name}}: {{from}} → {{to}}",
+      read: "The label says {{strength}}.",
+      stays: "Its directions stay as they are. Check they still fit.",
+    },
   },
   // A medicine's label or a whole medication list, from Add medication.
   medication: {

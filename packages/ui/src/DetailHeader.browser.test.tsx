@@ -27,6 +27,7 @@ describe("DetailHeader", () => {
     await expect.element(h1).toBeVisible();
     expect(document.querySelectorAll("h1")).toHaveLength(1);
     expect(region("title")?.querySelector("h1")?.hasAttribute("data-example-name")).toBe(true);
+    expect(region("title")?.querySelector("h1")?.hasAttribute("data-page-title")).toBe(true);
     expect(region("badges")?.textContent).toBe("Stopped");
     expect(region("title")?.contains(region("badges"))).toBe(true);
     expect(region("details")?.textContent).toBe("Tablet · 1 with breakfast");

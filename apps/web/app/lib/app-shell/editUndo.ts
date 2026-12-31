@@ -11,6 +11,7 @@ import type { RecentAction, UndoResult } from "./recentActions";
 import { frame } from "@caretook/data/i18n";
 import { USER_KEY } from "../auth/keptMark";
 import { readItem } from "../auth/storedItem";
+import { feltSave } from "../core/savedTap";
 import { textOf } from "../i18n/text";
 import { recentActionsClears, recordAction } from "./recentActions";
 
@@ -99,7 +100,8 @@ export type RecordEditInput<P extends Fields> = {
 
 /**
  * Record an edit just saved on this device: "Saved: <name>", whose Undo
- * writes back the changed fields' prior values with `write`. A failed write
+ * writes back the changed fields' prior values with `write`; felt in the
+ * phone apps (`feltSave`) unless `quiet`. A failed write
  * (the record deleted since) fails the Undo with the store's error. Null,
  * and nothing recorded, when the save changed nothing.
  */
@@ -115,6 +117,7 @@ export function recordEdit<P extends Fields>({
 }: RecordEditInput<P>): RecentAction<EditUndoData> | null {
   const prior = changedPrior(before, after);
   if (!Object.keys(prior).length) return null;
+  if (!quiet) feltSave("edit");
   const label = [textOf(frame)("saved", { name }), note].filter(Boolean).join(" · ");
   const undoTo = (fields: Fields) => async (): Promise<UndoResult> => {
     const result = await write(fields as Partial<P>);

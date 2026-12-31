@@ -4,6 +4,7 @@ import { entryMembers as entryMembersText } from "@caretook/data/i18n";
 import { GROUP_ROLE_LIMITS, roleName } from "@caretook/data/schema";
 import { useEffect, useId, useRef, useState } from "react";
 import { CheckField, Field, FormFooter } from "~/components/ui";
+import { feltSave } from "~/lib/core/savedTap";
 import { useText } from "~/lib/i18n/useText";
 
 /** What a name comes to: the role it is, null when it doesn't fit the entry, or why it was refused. */
@@ -76,6 +77,8 @@ export function NewRole({
         setBusy(true);
         void answer.then((named) => {
           setBusy(false);
+          // Only a name that is stored as it is given (the Roles page's) has a promise to wait for.
+          if (typeof named === "string") feltSave("form");
           answered(named);
         });
       }}

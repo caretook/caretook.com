@@ -43,7 +43,9 @@ type LabelField = (typeof CHECK_FIELDS)[number];
 export type AmountField = `amount-${number}`;
 /** With a value, that ingredient isn't on the label: the person took its line off. */
 type OffField = `off-${number}`;
-export type CheckField = LabelField | AmountField | OffField;
+/** Which medicine of the group's the label is a new strength of: asked, with its id or "" as `ReviewRow.picked`. */
+export const NEW_STRENGTH = "newStrength";
+export type CheckField = LabelField | AmountField | OffField | typeof NEW_STRENGTH;
 export const isAmount = (key: string): key is AmountField => key.startsWith("amount-");
 export const offOf = (key: AmountField): OffField => `off-${Number(key.slice("amount-".length))}`;
 export const isOff = (key: string): key is OffField => key.startsWith("off-");
@@ -59,6 +61,10 @@ const SCANNED_KEY: Partial<Record<LabelField, ScannedField>> = {
 };
 /** A field of the check by the scan's own key. */
 export const scannedKey = (key: LabelField): ScannedField => SCANNED_KEY[key] ?? (key as ScannedField);
+
+/** The same of any of the check's values: none for one the scan has no field of its own for. */
+export const scannedKeys = (key: CheckField): ScannedField[] =>
+  isAmount(key) || isOff(key) || key === NEW_STRENGTH ? [] : [scannedKey(key)];
 
 const isDay = (value: string) => /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(value));
 
@@ -307,7 +313,7 @@ export function checkedMedication(
   const ingredients = checkedIngredients(scanned, values);
   const { prescriber, pharmacy } = row.picked ?? {};
   const doubt = [
-    ...unsure.flatMap((key) => (isAmount(key) || isOff(key) ? [] : scannedKey(key))),
+    ...unsure.flatMap(scannedKeys),
     ...(scanned.directions && scanned.doubt?.includes("directions") ? (["directions"] as const) : []),
   ];
   return {

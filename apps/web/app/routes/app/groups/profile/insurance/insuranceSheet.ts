@@ -10,6 +10,7 @@ import { DETAILS_LIMITS } from "@caretook/data/schema";
 import { editUndoGuard, recordEdit } from "~/lib/app-shell/editUndo";
 import { getGroup } from "~/lib/app-shell/group";
 import { recordAction } from "~/lib/app-shell/recentActions";
+import { feltSave } from "~/lib/core/savedTap";
 import { FOR_USER_FIELD } from "~/lib/auth/refusedFor";
 import { sessionContext } from "~/lib/auth/session";
 import { refuse } from "~/lib/core/api";
@@ -144,6 +145,7 @@ export async function savePlan(
     return failed(e, forUser, plan.id, sent);
   }
   if ("ok" in saved) return saved;
+  feltSave("form");
   if (!undoable()) return { ok: true };
 
   const { before, after } = saved;

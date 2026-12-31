@@ -17,6 +17,27 @@ export const medicationText = defineNamespace("medicationText", {
   },
   ingredients: {
     per: "Amounts per {{per}}",
+    // What a facts panel says they are for, printed in English, where a reader has another language.
+    serving: {
+      tablet_one: "{{number}} tablet",
+      tablet_other: "{{number}} tablets",
+      capsule_one: "{{number}} capsule",
+      capsule_other: "{{number}} capsules",
+      softgel_one: "{{number}} softgel",
+      softgel_other: "{{number}} softgels",
+      gummy_one: "{{number}} gummy",
+      gummy_other: "{{number}} gummies",
+      lozenge_one: "{{number}} lozenge",
+      lozenge_other: "{{number}} lozenges",
+      scoop_one: "{{number}} scoop",
+      scoop_other: "{{number}} scoops",
+      teaspoon_one: "{{number}} teaspoon",
+      teaspoon_other: "{{number}} teaspoons",
+      tablespoon_one: "{{number}} tablespoon",
+      tablespoon_other: "{{number}} tablespoons",
+      packet_one: "{{number}} packet",
+      packet_other: "{{number}} packets",
+    },
     // Another medicine, then what both hold: "Also in Tylenol: Acetaminophen". A fact, never a warning.
     alsoIn: "Also in <medicine>{{medicine}}</medicine>: {{ingredients}}",
     count_one: "{{count}} ingredient",

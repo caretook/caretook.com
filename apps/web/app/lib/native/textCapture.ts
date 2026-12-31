@@ -95,7 +95,8 @@ type TextCapturePlugin = {
     pictures: number[];
   }): Promise<(Seen & { pages: number; pagesRead: number; drawn?: boolean }) | Failed>;
   openSettings(): Promise<void>;
-  buzz(): Promise<void>;
+  /** `light`: a single light tap (the iPhone's alone; Android gives its one buzz). */
+  buzz(options?: { kind: "light" }): Promise<void>;
   light(options: { on: boolean }): Promise<{ on: boolean }>;
   /** `darkBelow`: `light` only where it is darker than that. */
   settle(options: { light: boolean; darkBelow?: number }): Promise<{ on: boolean }>;
@@ -279,11 +280,11 @@ export async function openPhoneSettings(): Promise<void> {
   if (isNativeApp()) await (await loadCapture()).TextCapture.openSettings();
 }
 
-/** One short buzz in the hand. Nothing on a phone, or in an app, that has none. */
-export async function buzz(): Promise<void> {
+/** One short buzz in the hand, or a lighter tap (`light`). Nothing on a phone, or in an app, that has none. */
+export async function buzz(kind?: "light"): Promise<void> {
   if (!isNativeApp()) return;
   try {
-    await (await loadCapture()).TextCapture.buzz();
+    await (await loadCapture()).TextCapture.buzz(kind && { kind });
   } catch (error) {
     // An app from before it could, say. The screen says the same as the buzz.
     console.warn("The phone didn't buzz", errorKind(error));

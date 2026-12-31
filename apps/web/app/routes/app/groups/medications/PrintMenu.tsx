@@ -7,7 +7,7 @@ import { appUrls } from "~/lib/app-shell/appUrls";
 import { useText } from "~/lib/i18n/useText";
 
 /** The care booklet's medication sheets, in its order. */
-const MEDICATION_SHEETS = ["medications", "weekly", "schedule", "as-needed-log", "medication-changes"];
+const MEDICATION_SHEETS = ["medications", "weekly", "schedule", "as-needed-log"];
 
 /**
  * The header's Print menu (the shared `PagePrint`): the medication list, the
