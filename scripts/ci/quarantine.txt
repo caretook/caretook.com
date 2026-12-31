@@ -34,3 +34,4 @@ packages/ui/src/sheetSwipe.browser.test.tsx	a full sheet on a phone a scrolled s
 apps/web/app/components/quick-entry/quickEntryTypedLabs.browser.test.tsx	lab results typed into Jot a name being typed is offered from the listed tests, and picking one completes it	B-4985
 apps/web/app/components/quick-entry/quickEntryHelpLink.browser.test.tsx	the link to the cheat sheet in the sheet opened on another page, it opens a new tab, and the sheet stays with what was typed (B-3033)	B-4986
 apps/web/app/lib/native/backButton.browser.test.tsx	after signing in, Back on the Timeline leaves the app: sign-in behind it would only send the person back	B-5039
+apps/web/app/components/todos/linkedTodos.browser.test.tsx	LinkedTodos a writer's quick add adds a todo linked here, and a row's Add step a linked step; both list here	B-5199

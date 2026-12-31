@@ -1,4 +1,5 @@
 import type { ScanRecording } from "~/lib/scan/recording";
+import type * as SheetPhoneModule from "./sheet/sheetPhone";
 
 import { SCAN_LABELS } from "@caretook/data/scan-labels";
 import { beforeEach, expect, test, vi } from "vitest";
@@ -22,6 +23,11 @@ vi.mock("./recordFiles", () => ({
     files.broken ? Promise.reject(new Error("the folder can't be read")) : Promise.resolve(0),
 }));
 
+vi.mock("./sheet/sheetPhone", async (original) => ({
+  ...(await original<typeof SheetPhoneModule>()),
+  countSheets: () => (files.broken ? Promise.reject(new Error("list")) : Promise.resolve(0)),
+}));
+
 // Record mode with a stand-in camera: the app's own scanner and check, what they did and what the person tapped as
 // the recording says it. The files themselves are the phone's.
 
@@ -36,7 +42,8 @@ test("says so when the phone's recordings can't be read or cleared, and counts n
   onPhone();
   files.broken = true;
   await render(<Start Check={() => <p>the check</p>} />);
-  await expect.element(page.getByRole("alert").getByText(/some may still be here/)).toBeVisible();
+  for (const what of [/recordings, so some may still be here/, /sheet scans, so some may still be here/])
+    await expect.element(page.getByRole("alert").getByText(what)).toBeVisible();
   await expect.element(page.getByRole("status")).not.toBeInTheDocument();
 });
 
