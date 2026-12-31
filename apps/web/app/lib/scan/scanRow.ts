@@ -46,6 +46,8 @@ export type ScanMoment = {
   pdfFirst?: boolean;
   /** No file is read here (the devices' camera). */
   photosOnly?: boolean;
+  /** The scan asks for a photo of what it has in hand. */
+  asksPhoto?: boolean;
   /** The phone keeps every camera from the app: no photo can be taken. */
   noPhoto?: boolean;
 };
@@ -77,6 +79,7 @@ const holdOf = (now: ScanMoment, was: ScanHold): ScanHold => {
  * - Nothing known, or a list or a device seen: Cancel, Choose File, **Take Photo**.
  * - The same with something kept already: Done stands where Cancel did.
  * - A label filling, or a photo just kept: Cancel, Done scan another, **Done**. One scan only: Cancel, **Done**.
+ * - A label the scan asks a photo of: Cancel, Done, **Take Photo**.
  * - While a photo is read the row stays as it was (`working`).
  */
 export const scanRow = (now: ScanMoment, was: ScanHold = null): ScanRowSet => {
@@ -85,9 +88,11 @@ export const scanRow = (now: ScanMoment, was: ScanHold = null): ScanRowSet => {
   const inHand = hold === "label" || (hold === "photo" && !!now.kept && !!now.another);
   const first = now.kept ? "done" : "cancel";
   const ways: ScanWay[] = inHand
-    ? now.another
-      ? ["cancel", "another", "done"]
-      : ["cancel", "done"]
+    ? now.asksPhoto
+      ? ["cancel", "done", "photo"]
+      : now.another
+        ? ["cancel", "another", "done"]
+        : ["cancel", "done"]
     : now.pdfFirst
       ? [first, "photo", "pdf"]
       : now.noPhoto

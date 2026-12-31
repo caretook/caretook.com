@@ -1,7 +1,7 @@
 import type { TurnLook, TurnSpec, TurnState } from "./turn";
 
 import { describe, expect, it } from "vitest";
-import { NOT_TURNED, TURN_LIMIT_MS, turnAgain, turnReading, turnStep } from "./turn";
+import { BOX_LIMIT_MS, NOT_TURNED, TURN_LIMIT_MS, turnAgain, turnReading, turnStep } from "./turn";
 
 type Key = "name" | "strength" | "prescriberName" | "pharmacyName" | "rxNumber" | "quantity";
 const SPEC: TurnSpec<Key> = {
@@ -170,6 +170,29 @@ describe("a bottle's turn", () => {
     const box = scan();
     box.see(...Array.from({ length: 20 }, () => look(NAME)));
     expect(box.now().phase).toBe("turning");
+  });
+
+  it("asks for a photo of a panel with more lines than a card shows, or at its limit, while an amount isn't sure", () => {
+    const row = (name: string, amount: string, kind: "drug" | "supplement" = "supplement") => ({
+      name,
+      amount,
+      kind,
+    });
+    const sure = ["Biotin", "Copper", "Folate", "Iodine", "Iron"].map((name) => row(name, "11 mg"));
+    const seen = (parts: TurnLook<Key>["parts"], looks = 4) => {
+      const turn = scan();
+      turn.see(
+        ...Array.from({ length: looks }, () => ({ ...look({}), panel: "supplement" as const, parts })),
+      );
+      return turn;
+    };
+    expect(seen([...sure, row("Zinc", "8 mg")]).read().photo).toBeUndefined();
+    expect(seen([...sure, row("Zinc", "")]).read().photo).toBe(true);
+    // Few lines may still be read as it is turned, till the time is up.
+    const few = seen([row("Aspirin", "500 mg", "drug"), row("Caffeine", "", "drug")]);
+    expect(few.read().photo).toBeUndefined();
+    expect(few.hold(BOX_LIMIT_MS).why).toBe("limit");
+    expect(few.read().photo).toBe(true);
   });
 
   it("takes spellings of one shop a letter apart for one, as most looks spell it, and keeps its row", () => {

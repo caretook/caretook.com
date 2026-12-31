@@ -25,8 +25,8 @@ export function summary(name, runs) {
     gap: of((run) => run.gap),
     marks: Object.fromEntries(
       marks.map((key) => {
-        const seen = runs.filter((run) => run.marks?.[key] !== undefined).length;
-        return [key, { ...of((run) => run.marks?.[key]), seen, runs: runs.length }];
+        const times = runs.map((run) => run.marks?.[key]).filter((n) => n !== undefined);
+        return [key, { ...stat(times), times, seen: times.length, runs: runs.length }];
       }),
     ),
   };
@@ -41,16 +41,23 @@ const cell = (s) =>
  */
 const STALL = 500;
 
-/** The rows with stalled runs, as sentences: a median hides them. Printed, not failed: a busy machine can do it. */
+/**
+ * The rows with stalled runs, as sentences: a median hides them. The settled time and each mark (a
+ * filter's url) on its own. Printed, not failed: a busy machine can do it.
+ */
 export const stalls = (rows) =>
-  rows.flatMap(({ name, settled, settledRuns }) => {
-    const slow = settledRuns.filter((ms) => ms - settled.min > STALL);
-    if (!slow.length) return [];
-    const most = Math.round(Math.max(...slow));
-    return [
-      `${name}: ${slow.length} of ${settledRuns.length} runs stalled, up to ${most} ms; the fastest took ${Math.round(settled.min)}`,
-    ];
-  });
+  rows.flatMap(({ name, settledRuns, marks }) =>
+    [["", settledRuns], ...Object.entries(marks).map(([key, { times }]) => [`${key}, `, times])].flatMap(
+      ([what, times]) => {
+        const fastest = Math.min(...times);
+        const slow = times.filter((ms) => ms - fastest > STALL);
+        if (!slow.length) return [];
+        return [
+          `${name}: ${what}${slow.length} of ${times.length} runs stalled, up to ${Math.round(Math.max(...slow))} ms; the fastest took ${Math.round(fastest)}`,
+        ];
+      },
+    ),
+  );
 
 /** The rows as a Markdown table: medians, with the range, in ms. */
 export function table(engine, rows, load) {

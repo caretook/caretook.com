@@ -82,6 +82,7 @@ export function CheckPart({
   aside,
   done,
   left,
+  next,
   children,
 }: {
   name: string;
@@ -90,6 +91,8 @@ export function CheckPart({
   aside: boolean;
   done: number;
   left: number;
+  /** What is asked after it, said under the card. */
+  next?: ReactNode;
   children: ReactNode;
 }) {
   const t = useText(scan);
@@ -104,6 +107,11 @@ export function CheckPart({
       <CheckCard key={name} first={first}>
         {children}
       </CheckCard>
+      {next && (
+        <p className="text-muted pt-2 text-sm wrap-anywhere" data-scan-next="">
+          {next}
+        </p>
+      )}
     </section>
   );
 }

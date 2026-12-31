@@ -3,7 +3,7 @@ import { MEDICATION_LIMITS } from "../../db/schema/medications/medication";
 import { supplementList } from "../medications/supplementNames";
 import { drugNames, matchDrug, nearDrug } from "./drugMatch";
 import { joinedParts, panelIngredients, panelParts, servingIn } from "./factsPanel";
-import { NOT_TURNED, type TurnPart, turnReading, type TurnSpec, turnStep } from "./turn";
+import { NOT_TURNED, stillReading, type TurnPart, turnReading, type TurnSpec, turnStep } from "./turn";
 
 const LISTED = drugNames(["Aspirin", "Doxylamine", "Examplol", "Riboflavin", "Etodolac (Lodine)"]);
 const NAMES = {
@@ -35,6 +35,14 @@ describe("a facts panel", () => {
   it("gives a drug's ingredients from its own column and no further than its uses, a letter misread or not", () => {
     expect(said(...DRUG)).toEqual(["Aspirin: 500 mg", "Doxylamine: 7 mg"]);
     expect(said(...DRUG.slice(3))).toEqual([]);
+  });
+
+  it("keeps each ingredient's printed row, in one piece, in two side by side, or with its name above", () => {
+    const rows = (...lines: ReturnType<typeof at>[]) =>
+      panelParts([at("Supplement Facts", 10, 10), ...lines], NAMES).map(({ row }) => row);
+    expect(rows(at("Zinc 11 mg", 10, 16))).toEqual(["Zinc 11 mg"]);
+    expect(rows(at("Zinc", 10, 16), at("11 mg", 30, 16))).toEqual(["Zinc 11 mg"]);
+    expect(rows(at("Zinc", 10, 16), at("11 mg", 11, 19))).toEqual(["Zinc\n11 mg"]);
   });
 
   it("says what a liquid's amount is in, printed with it or once over them all", () => {
@@ -71,7 +79,7 @@ describe("a facts panel", () => {
     ["Examplol ,500 mg (20 mg)", ""],
   ])("reads the amount of %j whole or not at all: %j", (row, amount) => {
     const parts = panelParts([at("Active ingredient", 10, 10), at(row, 10, 13)], NAMES);
-    expect(parts).toEqual([{ name: "Examplol", amount, kind: "drug" }]);
+    expect(parts).toEqual([{ name: "Examplol", amount, kind: "drug", row }]);
   });
 
   it("says a drug is there though its amount's unit was misread, and takes no other words with a number for one", () => {
@@ -172,7 +180,8 @@ const turned = (...looks: (readonly TurnPart[])[]) => {
       look: { reading, panel: parts[0]?.kind ?? "supplement", parts },
     });
   });
-  return { state, reading: turnReading(SPEC, state).reading };
+  const { reading, lineReads } = turnReading(SPEC, state);
+  return { state, reading, lineReads };
 };
 const part = (name: string, amount: string, kind: TurnPart["kind"] = "supplement") => ({
   name,
@@ -364,6 +373,44 @@ describe("what a medicine keeps of a panel", () => {
     [" 2 c", null],
   ])("reads the serving of 'Serving Size%s' whole or not at all: %s", (row, serving) => {
     expect(servingIn([at(`Serving Size${row}`, 10, 10)])).toBe(serving);
+  });
+});
+
+describe("how a line's amount was read", () => {
+  const iron = part("Iron", "18 mg");
+  const zinc = (...amounts: string[]) =>
+    turned(...amounts.map((amount) => [part("Zinc", amount), iron])).lineReads?.Zinc;
+
+  it("is in doubt where another was read more than half as often, or none has enough looks", () => {
+    expect(zinc("11 mg", "11 mg", "11 mg", "11 mg", "1 mg", "1 mg")).toEqual({
+      amounts: [
+        { amount: "11 mg", looks: 4 },
+        { amount: "1 mg", looks: 2 },
+      ],
+    });
+    expect(zinc("11 mg", "11 mg", "11 mg", "1 mg", "1 mg")?.doubt).toBe(true);
+    expect(zinc("11 mg", "11 mg", "1 mg", "1 mg")?.doubt).toBe(true);
+    // One that couldn't be told is no answer, and leaves the other short of looks.
+    expect(zinc("11 mg", "", "")).toEqual({ amounts: [{ amount: "11 mg", looks: 1 }], doubt: true });
+    expect(zinc("", "0 mg")).toEqual({ amounts: [] });
+  });
+
+  it("takes a look that missed what a liquid's amount is in for the same amount", () => {
+    const looks = ["160 mg", "160 mg", "160 mg/5 mL", "160 mg/5 mL"].map((amount) => [
+      part("Examplol", amount, "drug"),
+      part("Doxylamine", "7 mg", "drug"),
+    ]);
+    expect(turned(...looks).lineReads?.Examplol).toEqual({ amounts: [{ amount: "160 mg/5 mL", looks: 4 }] });
+  });
+
+  it("says no count of a photo's one look, and doubts none of its amounts", () => {
+    const parts = [iron, part("Zinc", "11 mg"), part("Copper", "")];
+    const look = { reading: { values: {}, unsure: [] }, panel: "supplement" as const, parts };
+    expect(stillReading(SPEC, look)?.lineReads).toEqual({
+      Copper: { amounts: [] },
+      Iron: { amounts: [{ amount: "18 mg" }] },
+      Zinc: { amounts: [{ amount: "11 mg" }] },
+    });
   });
 });
 
