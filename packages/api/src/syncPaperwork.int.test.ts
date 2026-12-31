@@ -29,7 +29,8 @@ const UNDONE_AT = "2026-12-22T18:01:00.000000Z";
 
 const setup = async () => {
   const owner = await createUser("owner");
-  const { group, recipient } = await createGroup(owner);
+  const other = await createUser("other");
+  const { group, recipient } = await createGroup(owner, [{ user: other.user, role: "caretaker" }]);
   const had = ok(
     await medicationService.create(owner.ctx, {
       groupId: group.id,
@@ -147,9 +148,11 @@ const setup = async () => {
   const gone = { deleted_at: UNDONE_AT, updated_at: UNDONE_AT };
   /** Its Undo, in the device's order: what used a row goes before the row. */
   const undo = [
-    ...ids.doses.map((id) => patchOp("timeline_entry", id, gone)),
-    ...ids.doses.map((id) => deleteOp("record_tag", recordTagId(ids.tag, id))),
-    ...linked.map((id) => deleteOp("timeline_entry_medication", entryMedicationId(ids.paper, id))),
+    ...ids.doses.map((id) => ({
+      ...patchOp("timeline_entry", id, gone),
+      metadata: recordUndoAddMetadata([recordTagId(ids.tag, id)]),
+    })),
+    deleteOp("timeline_entry_medication", entryMedicationId(ids.paper, ids.cefazolin)),
     patchOp("medication", had.id, {
       status: "current",
       stop_reason: null,
@@ -162,7 +165,10 @@ const setup = async () => {
       metadata: medicationUndoAddMetadata({ tagIds: [ids.tag], conditionIds: [] }),
     },
     { ...patchOp("timeline_entry", started, gone), metadata: MEDICATION_UNDO_ADD_METADATA },
-    patchOp("timeline_entry", ids.paper, gone),
+    {
+      ...patchOp("timeline_entry", ids.paper, gone),
+      metadata: recordUndoAddMetadata([entryMedicationId(ids.paper, had.id)]),
+    },
     { ...deleteOp("tag", ids.tag), metadata: TAG_UNDO_ADD_METADATA },
   ];
 
@@ -181,7 +187,14 @@ const setup = async () => {
     links: await count("SELECT count(*) AS n FROM timeline_entry_medication WHERE entry_id = $1", ids.paper),
     lisinopril: ok(await medicationService.getById(owner.ctx, had.id))?.status,
   });
-  return { api: clientFor(owner.ctx.authUser), save, undo, state };
+  return {
+    api: clientFor(owner.ctx.authUser),
+    others: clientFor(other.ctx.authUser),
+    ids,
+    save,
+    undo,
+    state,
+  };
 };
 
 const applied = (ops: readonly unknown[]) => ops.map(() => "applied");
@@ -230,6 +243,35 @@ describe("sync.upload: a read paper", () => {
   });
 });
 
+describe("sync.upload: an Undo after another member's change the device hadn't synced", () => {
+  it("keeps the dose and the paper they changed, with the dose's tag and the paper's link", async () => {
+    const { api, others, ids, save, undo, state } = await setup();
+    expect(await outcomes(api, save)).toEqual(applied(save));
+    const since = [
+      patchOp("timeline_entry", ids.doses[0], {
+        details: JSON.stringify({
+          medicationId: ids.cefazolin,
+          status: "given",
+          amount: "1 g",
+          note: "Late",
+        }),
+      }),
+      patchOp("timeline_entry", ids.paper, { title: "From the ward" }),
+    ];
+    expect(await outcomes(others, since)).toEqual(applied(since));
+    expect(await outcomes(api, undo)).toEqual(applied(undo));
+    // The kept dose's medication stays with it, with its own tag.
+    expect(await state()).toMatchObject({
+      paper: true,
+      cefazolin: true,
+      doses: 1,
+      tag: true,
+      tagLinks: 2,
+      links: 1,
+    });
+  });
+});
+
 describe("sync.upload: an Undo of what a paper's save made", () => {
   const AT = "2026-12-22T18:00:00.000000Z";
   const setUp = async () => {
@@ -274,7 +316,7 @@ describe("sync.upload: an Undo of what a paper's save made", () => {
       putOp("todo", id.todo, { ...own, title: "Call the clinic" }),
     ];
     const gone = { deleted_at: "2026-12-22T18:01:00.000000Z" };
-    const flagged = (table: string, row: string, beside?: string) => ({
+    const flagged = (table: string, row: string, ...beside: string[]) => ({
       ...patchOp(table, row, gone),
       metadata: recordUndoAddMetadata(beside),
     });
@@ -311,6 +353,51 @@ describe("sync.upload: an Undo of what a paper's save made", () => {
     const { api, undo, left } = await setUp();
     expect(await outcomes(api, undo)).toEqual(applied(undo));
     expect(await left()).toEqual([]);
+  });
+
+  it("takes back a visit with every contact its flag names, and a dose with its tag", async () => {
+    const { api, own, id } = await setUp();
+    const [second, dose, medication] = [randomUUID(), randomUUID(), randomUUID()];
+    const tag = tagId(own.group_id, "hospital");
+    const links = [id.person, second].map((person) => entryProviderId(id.visit, person));
+    const more = [
+      putOp("provider", second, { group_id: own.group_id, type: "clinician", name: "Ida Moss, MD" }),
+      putOp("timeline_entry_provider", links[1]!, {
+        group_id: own.group_id,
+        entry_id: id.visit,
+        provider_id: second,
+      }),
+      putOp("medication", medication, { ...own, name: "Cefazolin", schedule: '{"type":"unknown"}' }),
+      putOp("timeline_entry", dose, {
+        ...own,
+        kind: "dose",
+        occurred_at: "2026-12-19T15:00:00.000000Z",
+        time_zone: ZONE,
+        details: JSON.stringify({ medicationId: medication, status: "given", amount: "1 g" }),
+      }),
+      putOp("tag", tag, { group_id: own.group_id, name: "Hospital", name_key: "hospital" }),
+      putOp("record_tag", recordTagId(tag, dose), { group_id: own.group_id, tag_id: tag, entry_id: dose }),
+    ];
+    expect(await outcomes(api, more)).toEqual(applied(more));
+    const live = async () => {
+      const { rows } = await getDb().$client.query<{ id: string }>(
+        "SELECT id FROM timeline_entry WHERE id = ANY($1) AND deleted_at IS NULL",
+        [[id.visit, dose]],
+      );
+      return rows.map((row) => row.id).sort();
+    };
+    const undo = (own: (at: number) => string[]) =>
+      [id.visit, dose].map((entry, at) => ({
+        ...patchOp("timeline_entry", entry, { deleted_at: "2026-12-22T18:01:00.000000Z" }),
+        metadata: recordUndoAddMetadata(own(at)),
+      }));
+    // Named short of one, that one is somebody's use.
+    const short = undo((at) => (at ? [] : links.slice(0, 1)));
+    expect(await outcomes(api, short)).toEqual(applied(short));
+    expect(await live()).toEqual([id.visit, dose].sort());
+    const whole = undo((at) => (at ? [recordTagId(tag, dose)] : links));
+    expect(await outcomes(api, whole)).toEqual(applied(whole));
+    expect(await live()).toEqual([]);
   });
 
   it("leaves what another member changed or used since, whole: a visit with its contact, a stay with what came after", async () => {

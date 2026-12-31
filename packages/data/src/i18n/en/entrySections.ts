@@ -161,6 +161,9 @@ export const entrySections = defineNamespace("entrySections", {
     add: "Add image",
     stack_one: "{{count}} file",
     stack_other: "{{count}} files",
+    // Chosen for a paper somebody else deleted before they were stored.
+    paperDeleted_one: "The paper was deleted, so its file wasn’t kept.",
+    paperDeleted_other: "The paper was deleted, so its files weren’t kept.",
   },
   // A photo placed in a note, where its picture isn't shown (the timeline's rows).
   photo: "Photo",

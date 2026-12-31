@@ -472,6 +472,9 @@ export const scan = defineNamespace("scan", {
     medTime: "The med time “{{name}}” stays.",
     tag: "The tag “{{name}}” stays.",
     other: "“{{name}}” stays.",
+    // Names in the lines around these: a dose of a medication, and a paper with no title.
+    dose: "Dose of {{name}}",
+    paper: "Paperwork",
     two: "{{a}} and {{b}} stay.",
     three: "{{a}}, {{b}} and {{c}} stay.",
     more: "{{a}}, {{b}} and {{count}} more stay.",

@@ -81,6 +81,7 @@ export const CONNECTORS_ERRORS = {
     statusCode: 409,
   },
   "connectorImportUseModel:useOf": { message: "Failed to look up what uses the imported records" },
+  "connectorImportUseModel:ownRowsOf": { message: "Failed to look up what the record's own save made" },
   "connectorImportUseModel:changeEntriesOf": { message: "Failed to look up the imported records' changes" },
   "connectorImportService:keyLost": { message: "The import key was removed while importing" },
   // Ends a trial import's transaction, so it rolls back; `importEach` answers in its place.
