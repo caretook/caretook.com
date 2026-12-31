@@ -32,6 +32,7 @@ export default function MedicationScan({
   onDone,
   onScanned,
   onMany,
+  onDoseSheet,
   onCancel,
 }: {
   passes: readonly LocalPass[];
@@ -44,6 +45,8 @@ export default function MedicationScan({
   onScanned: (count: number) => void;
   /** Several were scanned and wait in Jot, these lines of it: the scan is over. Left out, a scan is always one. */
   onMany?: (lines: readonly number[]) => void;
+  /** On to the Dose sheet, for a label of a scheduled medication the group has. */
+  onDoseSheet: (medicationId: string) => void;
   onCancel: () => void;
 }) {
   const said = useText(scan);
@@ -147,6 +150,7 @@ export default function MedicationScan({
         held={holds(found, "medicationLabel")}
         onSaved={() => onScanned(1)}
         onMore={onDone}
+        onDoseSheet={onDoseSheet}
         onCancel={onCancel}
       />
     );

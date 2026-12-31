@@ -19,7 +19,7 @@ import {
   namedLines,
   PROVIDER_LIMITS,
 } from "@caretook/data/schema";
-import { useMemo } from "react";
+import { useMemo, type ReactNode } from "react";
 import { ScanReview, type ReviewOne, type ReviewSaved } from "~/components/scan";
 import { toast } from "~/components/ui";
 import { recordEdit } from "~/lib/app-shell/editUndo";
@@ -44,7 +44,7 @@ import {
   unlinked,
 } from "~/lib/medications/labelCheck";
 import { createMedication, liveMedication, updateMedication } from "~/lib/medications/medications.sync";
-import { refillUpdate } from "~/lib/medications/refillUpdate";
+import { labelMatches, refillUpdate } from "~/lib/medications/refillUpdate";
 import {
   isMedicationHere,
   isOtherStrength,
@@ -55,6 +55,9 @@ import { nameAsRead } from "~/lib/medications/scanFill";
 import { undoNewMedication } from "~/lib/medications/undoNewMedication.sync";
 import { useAllergyWarning } from "~/lib/medications/useAllergyWarning";
 import { getSync } from "~/lib/sync";
+import { isNativeApp } from "~/lib/native/platform";
+import { offerUndoToast } from "./usePassLog";
+import { LabelDose, LabelDosePrimary, offerLoggedDose } from "./LabelDose";
 
 type Review = ComponentProps<typeof ScanReview<CheckField>>;
 
@@ -80,16 +83,23 @@ const SCANNED = {
  * (`refillUpdate`): the check shows what of its fill would change, Update writes only that, with the edit
  * page's Undo, and "Add as a new one" still adds a second. Who may write is who may add. Wherever a label is scanned: Add medication, a setup step, Jot (whose walk of
  * several passes `step`, `kept`, `keep` and `onSkip` through).
+ *
+ * In the apps, a label of a medicine the group has also offers "Log a dose" with when the last one was, to who may
+ * log (`LabelDose`). A scan logs nothing by itself. With an Update waiting the check stays open after it; with nothing
+ * new on the label it is the primary, and closes the check.
  */
 export function MedicationLabelCheck({
   shown,
+  onDoseSheet,
   ...check
 }: LabelCheckProps & {
+  /** On to the Dose sheet for a scheduled medication. `waits`: an update or an add is still to be done here. */
+  onDoseSheet: (medicationId: string, waits: boolean) => void;
   /** The screen shows the save's Undo itself (a line in Jot), so there is no toast. */
   shown?: (action: RecentAction) => void;
 }) {
   const said = useText(scan);
-  const { id: groupId } = useGroup();
+  const { id: groupId, canLog } = useGroup();
   const allergyTo = useAllergyWarning();
   const notLinked = (roles: readonly ContactRole[]) => roles.map((role) => said(`check.unlinked.${role}`));
   const writes: LabelWrites = {
@@ -155,7 +165,23 @@ export function MedicationLabelCheck({
       return { ok: true };
     },
   };
-  return <LabelCheck {...check} writes={writes} />;
+  const doses: LabelDoses = {
+    block: (ids, primary) => (
+      <LabelDose ids={ids} primary={primary} onSheet={(id) => onDoseSheet(id, true)} />
+    ),
+    primary: (id) => (
+      <LabelDosePrimary
+        id={id}
+        onSheet={() => onDoseSheet(id, false)}
+        onLogged={(doseId, label) => {
+          if (shown) shown(offerLoggedDose(groupId, label, doseId));
+          else offerUndoToast(groupId, label, [doseId]);
+          check.onSaved();
+        }}
+      />
+    ),
+  };
+  return <LabelCheck {...check} writes={writes} doses={isNativeApp() && canLog ? doses : undefined} />;
 }
 
 type ContactRole = (typeof ROLES)[number];
@@ -169,6 +195,13 @@ type LabelCheckProps = {
   onMore: (checked: ScannedMedication, part?: "ingredients") => void;
   onCancel: () => void;
 } & Pick<Review, "step" | "kept" | "held" | "keep" | "onSkip" | "readAs">;
+
+/** The doses of the medicines a label is of; none where they aren't offered. */
+type LabelDoses = {
+  /** `primary`: the button is the check's own, so the block has none. */
+  block: (ids: readonly string[], primary: boolean) => ReactNode;
+  primary: (id: string) => ReactNode;
+};
 
 /** What the check does with the group: its allergies, and each way it writes. */
 type LabelWrites = {
@@ -192,11 +225,12 @@ export function LabelCheck({
   current,
   providers,
   writes,
+  doses,
   onSaved,
   onMore,
   onCancel,
   ...walk
-}: LabelCheckProps & { writes: LabelWrites } & Pick<Review, "onRows">) {
+}: LabelCheckProps & { writes: LabelWrites; doses?: LabelDoses } & Pick<Review, "onRows">) {
   const t = useText(medications);
   const said = useText(scan);
   const words = useWords();
@@ -213,6 +247,17 @@ export function LabelCheck({
           providers,
           !!row.picked?.pharmacy && !row.matched?.includes("pharmacy"),
         );
+  /**
+   * The medicines a dose can be logged of: those the label may be of, once its name and strength are settled. One
+   * whose strength the label didn't say is looked at first, as before an Update.
+   */
+  const dosesOf = (row: ReviewRow<CheckField>) => {
+    if (!doses || row.as === "new" || row.unsure.includes("name") || row.unsure.includes("strength"))
+      return [];
+    const same = labelMatches(checked(row), current);
+    const unread = offersStrength(scanned) && !row.values.strength?.trim() && !row.checked;
+    return same.length === 1 && same[0]?.strength && unread ? [] : same.map(({ id }) => id);
+  };
   const formWords = (form: string) => labelWords({ medicationForm }, form as MedicationForm, words);
   const sayDay = (day: string) => formatDate(`${day}T00:00:00.000Z`, "monthDayYear", "UTC");
   const changeLabel: Record<RefillField, string> = {
@@ -324,6 +369,10 @@ export function LabelCheck({
                   ? medicationTitle({ name, strength })
                   : name,
               }),
+        beside: (row) => {
+          const ids = dosesOf(row);
+          return ids.length ? doses?.block(ids, refillOf(row)?.changes.length === 0) : null;
+        },
         doubt: said("check.doubt"),
         from: said("check.from"),
         questions,
@@ -365,7 +414,10 @@ export function LabelCheck({
             by: ["strength"],
             // A label with no strength read, for a medicine that has one: looked at before it updates.
             needs: strength && offersStrength(scanned) ? ["strength"] : [],
-            ...(!refill.changes.length && { line: null }),
+            ...(!refill.changes.length && {
+              line: null,
+              instead: dosesOf(row).includes(refill.id) ? doses?.primary(refill.id) : undefined,
+            }),
             label: said("check.update"),
             addNew: said("check.addNew"),
             save: () => writes.update(refill, { name, strength }, unansweredOf(row)),

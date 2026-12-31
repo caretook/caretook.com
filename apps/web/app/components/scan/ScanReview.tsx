@@ -163,11 +163,14 @@ export type ReviewOne<Key extends string> = {
    * The record as it stands is one the group has already, and this is a newer look at it (a refill's label):
    * null where it isn't. Then `note` stands over the name in place of `here`, what would change shows as lines
    * (`changes`, each a field of the row: its "?" goes with it), the primary is `label` and writes them (`save`),
-   * and `addNew` stays as a plain button at the end of the fields. With no change the primary is `addNew`.
+   * and `addNew` stays as a plain button at the end of the fields. With no change the primary only closes the
+   * check, or is `instead`.
    * `addNew` saves at once where adding asks nothing; else the row is one to add (`ReviewRow.as`), for which this
    * is null, and its questions are answered first.
    */
   update?: (row: ReviewRow<Key>) => ReviewUpdate<Key> | null;
+  /** Under what is said of the record the group has: what else can be done with it from here. */
+  beside?: (row: ReviewRow<Key>) => ReactNode;
 };
 
 /**
@@ -256,6 +259,8 @@ export type ReviewUpdate<Key extends string> = {
   label: string;
   addNew: string;
   save: () => Promise<ReviewSaved>;
+  /** The primary button itself, where nothing would change and something else is worth doing; Cancel is beside it. */
+  instead?: ReactNode;
 };
 
 /**
@@ -1564,6 +1569,7 @@ export function ScanReview<Key extends string>({
    */
   const updateOf = (now: readonly ReviewRow<Key>[]) => (now[0] && one?.update?.(now[0])) || null;
   const update = updateOf(open ? withBoxes(rows, open) : rows);
+  const instead = update && !update.changes.length ? update.instead : undefined;
   /** One record's questions as its values stand, and those nobody answered yet. */
   const asksOf = (row: ReviewRow<Key> | undefined) =>
     row ? (one?.questions?.(row) ?? []).filter(({ key }) => row.asked?.includes(key)) : [];
@@ -3711,7 +3717,7 @@ export function ScanReview<Key extends string>({
             <div className="ms-auto flex flex-wrap justify-end gap-2" data-scan-foot="">
               {/* Every row here already, or a label with nothing new: nothing to add, and the one button says so. */}
               {((!(allHere && !taken.length) && !ends) || !!saveNone) &&
-                !(update && !update.changes.length) && (
+                !(update && !update.changes.length && !instead) && (
                   <Button disabled={saving} className={NARROW} onClick={cancel}>
                     {t("cancel")}
                   </Button>
@@ -3739,50 +3745,54 @@ export function ScanReview<Key extends string>({
                   {cards.another.label}
                 </Button>
               )}
-              <Button
-                variant="primary"
-                // A page with no day of its own is added once its day is picked; rows that have theirs don't wait.
-                disabled={
-                  !leads &&
-                  !ends &&
-                  (cardsWaitIn(rows) ||
-                    (!taken.length && !allHere && !saveNone && neededAsk(rows[0]) === undefined) ||
-                    (!!day && !picked && taken.some(({ id }) => !day.settles || dayRows.has(id))))
-                }
-                data-scan-leads={leads ? "" : undefined}
-                busy={saving}
-                className={NARROW}
-                data-scan-save=""
-                data-scan-update={update?.changes.length ? "" : undefined}
-                onClick={() =>
-                  leads
-                    ? waiting
-                      ? toDay()
-                      : toNextLook()
+              {instead && !leads ? (
+                instead
+              ) : (
+                <Button
+                  variant="primary"
+                  // A page with no day of its own is added once its day is picked; rows that have theirs don't wait.
+                  disabled={
+                    !leads &&
+                    !ends &&
+                    (cardsWaitIn(rows) ||
+                      (!taken.length && !allHere && !saveNone && neededAsk(rows[0]) === undefined) ||
+                      (!!day && !picked && taken.some(({ id }) => !day.settles || dayRows.has(id))))
+                  }
+                  data-scan-leads={leads ? "" : undefined}
+                  busy={saving}
+                  className={NARROW}
+                  data-scan-save=""
+                  data-scan-update={update?.changes.length ? "" : undefined}
+                  onClick={() =>
+                    leads
+                      ? waiting
+                        ? toDay()
+                        : toNextLook()
+                      : update
+                        ? update.changes.length
+                          ? void saveUpdate()
+                          : cancel()
+                        : taken.length || saveNone || neededAsk(rows[0]) !== undefined
+                          ? void submit()
+                          : cancel()
+                  }
+                >
+                  {leads
+                    ? t("review.toCheck", { count: toLook })
                     : update
                       ? update.changes.length
-                        ? void saveUpdate()
-                        : cancel()
-                      : taken.length || saveNone || neededAsk(rows[0]) !== undefined
-                        ? void submit()
-                        : cancel()
-                }
-              >
-                {leads
-                  ? t("review.toCheck", { count: toLook })
-                  : update
-                    ? update.changes.length
-                      ? update.label
-                      : t("review.done")
-                    : taken.length
-                      ? words.add(
-                          taken.length,
-                          taken.filter((row) => row.as === "update").length,
-                          taken,
-                          standing,
-                        )
-                      : (saveNone ?? t(allHere || ends ? "review.done" : "review.save"))}
-              </Button>
+                        ? update.label
+                        : t("review.done")
+                      : taken.length
+                        ? words.add(
+                            taken.length,
+                            taken.filter((row) => row.as === "update").length,
+                            taken,
+                            standing,
+                          )
+                        : (saveNone ?? t(allHere || ends ? "review.done" : "review.save"))}
+                </Button>
+              )}
             </div>
           </div>
         </div>
@@ -4134,13 +4144,15 @@ function ReviewItem<Key extends string>({
     <div className="space-y-1 text-sm" data-scan-refill={String(update.changes.length)}>
       <p>{update.note}</p>
       <ChangeLines changes={update.changes} unsure={row.unsure} />
+      {one?.beside?.(row)}
     </div>
   ) : (
     one &&
     row.here && (
-      <p className="text-sm" data-scan-here-line={row.here}>
-        {one.here(row.values, row.here)}
-      </p>
+      <div className="space-y-1 text-sm">
+        <p data-scan-here-line={row.here}>{one.here(row.values, row.here)}</p>
+        {one.beside?.(row)}
+      </div>
     )
   );
   /** Where it asks about its values, its name heads it, with what the group has right under. */

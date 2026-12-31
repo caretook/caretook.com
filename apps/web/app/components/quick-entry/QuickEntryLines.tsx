@@ -48,6 +48,7 @@ import { holdText, textRead } from "~/lib/documents/fileText";
 import { keepPdf, pdfSaid } from "~/lib/documents/keepPdf";
 import { useText } from "~/lib/i18n/useText";
 import { useDrugNamesLoading } from "~/lib/medications/drugNames";
+import { SHEET_LINK_STATE } from "~/lib/timeline/timelineSheet";
 import { MEDICATION_SHEET_STATE } from "~/lib/medications/medicationSheets";
 import { passesQuery, toPasses } from "~/lib/medications/passRows.sync";
 import { contactReaderBesideOthers } from "~/lib/providers/contactReader";
@@ -750,6 +751,16 @@ function Lines({
     );
   };
 
+  /** On to the Dose sheet, as to the full form. A label with nothing left to do is over; else its line waits. */
+  const toDoseSheet = async (id: number, medicationId: string, waits: boolean) => {
+    endAskedCheck()?.gone();
+    leaveDisplaysFor(devicesOf);
+    closeQuickEntry();
+    await navigate(appUrls.medicationListDose(group.id, medicationId), { state: SHEET_LINK_STATE });
+    // Only now: a form under Jot closes itself once nothing waits, and would take this way on with it.
+    if (!waits) endScan(id);
+  };
+
   const inCheck = checking && lines.find((one) => one.id === checking.id);
   const review = inCheck && {
     key: `${checking.id}-${checking.kind}`,
@@ -1028,6 +1039,7 @@ function Lines({
           current={checking.current}
           providers={checking.providers}
           onMore={(checked, part) => void more(checking.id, checked, part)}
+          onDoseSheet={(medicationId, waits) => void toDoseSheet(checking.id, medicationId, waits)}
         />
       )}
       {review && checking.kind === "medicationList" && (
