@@ -101,10 +101,10 @@ const amountOf = (strength: string | null | undefined) => {
   const [, amounts, unit = "", per, volume = ""] = AMOUNT.exec(strengthKey(strength)) ?? [];
   if (!amounts) return null;
   const mass = MASS[unit];
-  // "6 mg/140 mg" is two amounts, not one for a volume.
-  const second = MASS[volume];
-  if (second)
-    return mass && per && !amounts.includes("-")
+  // "6 mg/140 mg" is two amounts, not one for a volume; a cream's "1 mg/g" is one for its weight.
+  const second = volume === "g" ? undefined : MASS[volume];
+  if (second && per)
+    return mass && !amounts.includes("-")
       ? { each: [Number(amounts) * mass, Number(per) * second], unit: "mass/" }
       : null;
   const each = amounts.split("-").map((one) => (Number(one) * (mass ?? 1)) / (volume ? Number(per || 1) : 1));
