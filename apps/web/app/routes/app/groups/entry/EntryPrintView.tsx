@@ -33,6 +33,7 @@ export function EntryPrintView({
   providers,
   text,
   blocks,
+  print,
 }: {
   heading: string;
   kindLabel: string;
@@ -50,12 +51,14 @@ export function EntryPrintView({
   text: string;
   /** The note's formatted blocks; null when the document can't be read (then `text` prints). */
   blocks: readonly NoteBlock[] | null;
+  /** The page's `usePrint`, for a page opened to print. */
+  print: () => void;
 }) {
   const t = useText(entryPage);
   const sections = useText(entrySections);
   const members = useText(entryMembers);
   const photos = usePrintPhotos(entry.id, blocks);
-  usePrintOnOpen(photos.settled);
+  usePrintOnOpen(photos.settled, print);
   const words = useWords();
   const language = useLanguage();
   const place = entry.kind === "event" ? shownPlace(entry.place, providers) : null;

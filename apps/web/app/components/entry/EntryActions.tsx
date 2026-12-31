@@ -200,7 +200,7 @@ export function EntryActions({
     canReadAs: !!onReadAs,
     canPrepare: !!onPrepare,
     canRemind: !!onRemind,
-    // Not in the app: a WebView has no print (lib/native).
+    // Not in the Android app, which can't print (lib/native).
     canPrint: canPrint() && !!(onPrint || printHref),
     canCopyLink: !!onCopyLink,
     canDelete: !!onDelete,
