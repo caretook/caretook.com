@@ -170,7 +170,7 @@ class SheetScan: CAPPlugin, CAPBridgedPlugin, UIImagePickerControllerDelegate, U
     }
 
     /// The phone's model as Apple names it to programs ("iPhone17,1").
-    private static func model() -> String {
+    static func model() -> String {
         var facts = utsname()
         uname(&facts)
         return withUnsafeBytes(of: &facts.machine) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
