@@ -108,9 +108,12 @@
       "pnpm build:native",
       "node scripts/build/native.mjs",
       "node scripts/build/testflight.mjs",
+      "node scripts/build/tryShell.mjs",
       "node scripts/browser-checks/tap-speed-app.mjs",
       "node scripts/browser-checks/app-store-screenshots.mjs",
-      "pnpm scan:replay"
+      "pnpm scan:replay",
+      "xcrun simctl boot",
+      "xcrun simctl bootstatus"
     ]
   },
   "stack": {
