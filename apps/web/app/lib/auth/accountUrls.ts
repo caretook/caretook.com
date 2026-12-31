@@ -1,4 +1,4 @@
-import { PASSKEY_OFFER_PATH, RESET_PASSWORD_PATH } from "@caretook/data/domain";
+import { AGREE_PATH, PASSKEY_OFFER_PATH, RESET_PASSWORD_PATH } from "@caretook/data/domain";
 import { safeRedirect } from "../core/redirect";
 import { searchString } from "../core/urls";
 
@@ -79,7 +79,7 @@ export const accountUrls = {
   },
   /** Caretook's terms, asked before anything else of an account that owes them, then on to `redirectTo`. */
   agree: (redirectTo?: string | null) =>
-    `/agree${searchString({ redirectTo: nextParam(redirectTo) })}`,
+    `${AGREE_PATH}${searchString({ redirectTo: nextParam(redirectTo) })}`,
   verifyEmail: (email?: string | null, next?: string | null) =>
     `/verify-email${searchString({ email: email?.trim() || undefined, next: nextParam(next) })}`,
 };
