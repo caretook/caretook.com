@@ -7,6 +7,11 @@
 #   check        the check's name: its Playwright Test spec, scripts/browser-checks/<check>.spec.mjs
 #   cap          browser.sh kills it after this many seconds, as TIMEOUT (about 3×
 #                its usual time, at least 120; --timeout overrides it). Unlisted checks: 600.
+#                roundtrip's is more: a busy Mac takes several times its usual two
+#                minutes, and its own test limit (420 s) should end it first.
+#                The suite's caps add up to more than CI's time for it (BUDGET_S in
+#                scripts/ci/browser-job.mjs) on purpose: the whole suite usually takes
+#                about 12 minutes there, so only several hung checks at once use it up.
 #   never-exits  yes: it never exits on its own, and is stopped 2 s after its
 #                last line ("N/M passed", or "errors:")
 #   e2e          yes: in the lean end-to-end set, the suite (--suite, and
