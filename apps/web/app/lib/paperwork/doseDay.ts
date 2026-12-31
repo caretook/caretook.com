@@ -19,6 +19,30 @@ export const keptTimes = (value: string, stay: Parameters<typeof momentsTyped>[1
 const momentsIn = (value: string, dayFirst: boolean) =>
   (isKept(value) ? partsOf(value) : momentsTyped(value, undefined, dayFirst).split(" ")).filter(Boolean);
 
+const hasTime = (moment: string) => /\d{2}:\d{2}$/.test(moment);
+
+/**
+ * The box's moments, or null where a time in it can't be read (half typed). Each piece between commas has its time,
+ * or is a whole day right before one that has ("Dec 13, 2026, 9:15 PM").
+ */
+function readIn(value: string, dayFirst: boolean) {
+  const all = momentsIn(value, dayFirst);
+  if (!all.length || isKept(value)) return all.length ? all : null;
+  if (all.filter(hasTime).length < (value.match(/\d{1,2}:\d{0,2}/g) ?? []).length) return null;
+  // A comma before a year is the day's own.
+  const pieces = value
+    .split(/[,;\n](?!\s*\d{4}\b)/)
+    .filter((piece) => piece.trim())
+    .map((piece) => momentsIn(piece, dayFirst));
+  const timed = (piece: string[] | undefined) => !!piece?.some(hasTime);
+  return pieces.every((piece, at) => timed(piece) || (piece.length > 0 && timed(pieces[at + 1])))
+    ? all
+    : null;
+}
+
+/** What the box says as a row keeps it; null where a time in it can't be read. */
+export const readTimes = (value: string, dayFirst: boolean) => readIn(value, dayFirst)?.join(" ") ?? null;
+
 /** Whether a time in the box has no day. */
 export const lacksDay = (value: string, dayFirst: boolean) =>
   momentsIn(value, dayFirst).some((one) => TIME.test(one));
@@ -30,8 +54,8 @@ export const lacksDay = (value: string, dayFirst: boolean) =>
  * no day yet.
  */
 export function withDoseDay(value: string, day: string, filled: readonly string[], dayFirst: boolean) {
-  const read = momentsIn(value, dayFirst);
-  if (!read.length || read.length < (value.match(/\d{1,2}:\d{0,2}/g) ?? []).length) return null;
+  const read = readIn(value, dayFirst);
+  if (!read) return null;
   const given = day >= "1900" ? day : "";
   const ours = [...filled];
   const now: string[] = [];
