@@ -417,6 +417,8 @@ describe("Jot's lines", () => {
     const panel = { lines: ["Supplement Facts", ...sure, "Manganese ,3 mg"].map((text) => ({ text })) };
     clock.eachRead((read) => void capture.turn(read < 10 ? front : panel, read));
     await expect.poll(scanCue).toBe("photo");
+    // The box is put away: a camera that runs on after the photo finds nothing more of it.
+    clock.eachRead(() => void capture.show());
 
     capture.still = { lines: photoSays.map((text) => ({ text })), barcodes: [], pages: 1, pagesRead: 1 };
     const files = new DataTransfer();
@@ -429,10 +431,8 @@ describe("Jot's lines", () => {
   test("a photo a box's scan asked for that reads as a list is one, and the box is what it reads as a label", async () => {
     await askedPhoto(TABLE.lines.map(({ text }) => text));
     await found(() => document.querySelector("[data-scan-kept]"));
-    // Nothing more is in view: only the list is there to check.
-    capture.show();
     await userEvent.click(inScan("Done"));
-    await expect.poll(() => lines().at(-1)).toBe("medicationList");
+    await expect.poll(lines).toEqual(["medicationList"]);
     await readAs("Medicine label");
     await expect.poll(() => review()?.textContent).toContain("Example Daily");
     expect(review()?.textContent).toContain("Manganese");

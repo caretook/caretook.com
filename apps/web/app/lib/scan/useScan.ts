@@ -97,6 +97,8 @@ const turnCue = (
 
 type Phase = "live" | "readingFile" | "file" | "sorting";
 type Words = Reading<string>;
+/** What a facts panel says is in a box: how many, and of how many no amount is read yet. */
+type PanelSeen = { kind: "drug" | "supplement"; count: number; unread: number };
 const NOTHING: Words = { values: {}, unsure: [] };
 
 /**
@@ -256,11 +258,19 @@ export function useScan<Kind extends string>({
   const shot = useRef<Blob | null>(null);
   /** That photo as it was read, handed over with what it gave for the check to cut its rows from. */
   const pictures = useRef<readonly ScanPicture[]>([]);
+  /** What is in the box so far, by its facts panel. */
+  const [panel, setPanel] = useState<PanelSeen | null>(null);
   /**
    * What the live scan had read as its own camera took the photo in hand, for a target that joins the two. `known`:
    * it was known for a label with something read of it, not a value or two picked up off a page.
    */
-  const before = useRef<{ draft: unknown; text: string; reading: Words; known: boolean } | null>(null);
+  const before = useRef<{
+    draft: unknown;
+    text: string;
+    reading: Words;
+    panel: PanelSeen | null;
+    known: boolean;
+  } | null>(null);
   /** There is such a reading: a photo that gave nothing leaves it for Done to hand over. */
   const [hasBefore, setHasBefore] = useState(false);
   const draftNow = () => {
@@ -268,7 +278,7 @@ export function useScan<Kind extends string>({
     const text = live.current.text();
     const draft = followed.target.toDraft(live.current.final(), text, live.current.turn() ?? undefined);
     const known = (!sorts || kind?.is === "label") && Object.keys(reading.values).length > 0;
-    return { draft, text: scanLinesText(text), reading, known };
+    return { draft, text: scanLinesText(text), reading, panel, known };
   };
   /**
    * A still's readings, the followed target's joined with what the scan had of the same thing. Taken for something
@@ -291,12 +301,6 @@ export function useScan<Kind extends string>({
   const [cue, setCue] = useState<ScanCue | null>(null);
   const [lacks, setLacks] = useState<readonly string[]>([]);
 
-  /** What is in the box so far, by its facts panel: how many, and of how many no amount is read yet. */
-  const [panel, setPanel] = useState<{
-    kind: "drug" | "supplement";
-    count: number;
-    unread: number;
-  } | null>(null);
   const cued = useRef<Cued>(NOT_CUED);
   /** What the band last said of a target's one turn: a buzz comes with its end. */
   const turnSaid = useRef<ScanCue | null>(null);
@@ -553,7 +557,7 @@ export function useScan<Kind extends string>({
   // The live camera ends by itself; a file's text and a pass under way have only this.
   const leave = useEffectEvent(() => {
     if (!canCapture) return;
-    if (phase === "live" || (phase === "file" && !hasFile && !fileNote && !holding)) return;
+    if (phase === "live" || (phase === "file" && !hasFile && !fileNote && !holding && !hasBefore)) return;
     forget();
     setStaying(false);
     setPhase(followed ? "live" : "file");
@@ -652,8 +656,11 @@ export function useScan<Kind extends string>({
     // But one whose own words name a device is that device's: it goes there, and the label shows as it was read.
     const named = ofLabel && picture && takesPicture ? deviceKindSaid(text) : null;
     if (named && ofDevice({ text, photo }, readers)) {
+      // With nothing read of a label there is none to hold: the camera runs on, as after any device's photo.
+      if (!before.current?.known) return toDevice();
       shot.current = null;
-      setReading(before.current!.reading);
+      setReading(before.current.reading);
+      setPanel(before.current.panel);
       return takesPicture!(picture!, named);
     }
     if (!hasText({ text, photo })) return mayBeDevice ? toDevice() : setFileNote({ kind: "noWords" });
@@ -907,7 +914,7 @@ export function useScan<Kind extends string>({
     },
     note,
     /** Of a box with several ingredients, how far the live scan is with them. */
-    panel: phase === "live" ? panel : null,
+    panel: phase === "live" || leftBefore ? panel : null,
     readFile,
     readPasted,
     finish,
