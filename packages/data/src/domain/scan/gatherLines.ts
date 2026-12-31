@@ -360,19 +360,26 @@ const joinPieces = (left: string, right: string, sameRow = false): string | null
   return null;
 };
 
+/** `lettersApart`'s one row, used again at each call: a read word is held against thousands of names. */
+const apart: number[] = [];
 /** How many single letters apart two texts are, up to `limit` (one more means further). */
 export const lettersApart = (a: string, b: string, limit: number): number => {
   if (Math.abs(a.length - b.length) > limit) return limit + 1;
-  let row = Array.from({ length: b.length + 1 }, (_, i) => i);
+  const row = apart;
+  for (let j = 0; j <= b.length; j++) row[j] = j;
   for (let i = 1; i <= a.length; i++) {
-    const next = [i];
-    let least = i;
+    const letter = a.charCodeAt(i - 1);
+    // The row before's, a letter back.
+    let corner = row[0]!;
+    let least = (row[0] = i);
     for (let j = 1; j <= b.length; j++) {
-      next[j] = Math.min(row[j]! + 1, next[j - 1]! + 1, row[j - 1]! + (a[i - 1] === b[j - 1] ? 0 : 1));
-      least = Math.min(least, next[j]!);
+      const above = row[j]!;
+      const now = letter === b.charCodeAt(j - 1) ? corner : 1 + Math.min(corner, above, row[j - 1]!);
+      row[j] = now;
+      if (now < least) least = now;
+      corner = above;
     }
     if (least > limit) return limit + 1;
-    row = next;
   }
   return row[b.length]!;
 };
