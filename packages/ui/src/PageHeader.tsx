@@ -38,7 +38,7 @@ export type PageHeaderAdd = DataHooks & { label: string; variant?: "primary" | "
  * right (`actions` sit to its left); the page passes it for writers only.
  * `icon` and `accent` are the section's soft chip before the title, on its
  * line and decorative, so the `h1` is named by the title alone.
- * `className` is for the outer element only.
+ * `className` is for the outer element only. The `h1` is marked `data-page-title`, for an app's bar to show once it scrolls away.
  */
 export function PageHeader({
   title,
@@ -58,7 +58,11 @@ export function PageHeader({
   className?: string;
 }) {
   const hasActions = actions != null && actions !== false;
-  const heading = <h1 className={`min-w-0 ${TITLE_PAGE}`}>{title}</h1>;
+  const heading = (
+    <h1 data-page-title="" className={`min-w-0 ${TITLE_PAGE}`}>
+      {title}
+    </h1>
+  );
   const titleLine = icon ? (
     <div className="flex min-w-0 items-center gap-2">
       <IconChip icon={icon} accent={accent} />

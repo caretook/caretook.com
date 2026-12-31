@@ -28,7 +28,7 @@ const shown = (node: ReactNode) => node != null && node !== false && node !== ""
  *
  * - `icon` with `tone`, or `media` for a leading element of the caller's own
  *   (an avatar); decorative either way.
- * - `title` is the page's `h1`; `titleProps` carries its `data-*` hook.
+ * - `title` is the page's `h1`; marked `data-page-title`; `titleProps` carries its `data-*` hook.
  * - `badges` (`Badge`s, a `ViaTag`) sit beside the title.
  * - `details`: the quiet line (or lines) under it; `detailsProps` its hooks.
  * - `editors`: who is editing the notes now; `actions`: Edit and a ⋯ menu.
@@ -88,7 +88,7 @@ export function DetailHeader({
             data-region="title"
             className={`flex w-min max-w-full min-w-0 flex-auto flex-wrap items-center gap-x-2 gap-y-1 ${hasDetails ? "" : "pt-1"}`.trim()}
           >
-            <h1 {...titleProps} className={`${TITLE_PAGE} min-w-0 wrap-break-word`}>
+            <h1 data-page-title="" {...titleProps} className={`${TITLE_PAGE} min-w-0 wrap-break-word`}>
               {title}
             </h1>
             {shown(badges) && (

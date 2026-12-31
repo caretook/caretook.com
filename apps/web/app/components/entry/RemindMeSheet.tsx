@@ -8,6 +8,7 @@ import { useEffect, useState } from "react";
 import { CheckField, FormFooter, Loading, Message, Sheet } from "~/components/ui";
 import { FIELD_LABEL } from "~/components/ui/styles";
 import { useGroup } from "~/lib/app-shell/group";
+import { feltSave } from "~/lib/core/savedTap";
 import { remindSummary } from "~/lib/calendars/remindMe";
 import { rpc } from "~/lib/core/rpc";
 import { leadChoices, withLead } from "~/lib/calendars/reminderChoices";
@@ -82,6 +83,7 @@ export function RemindMeSheet({
         { groupId, entryId, choice: current() },
         { context: { forUser: userId } },
       );
+      feltSave("form");
       onClose();
     } catch (e) {
       setBusy(false);

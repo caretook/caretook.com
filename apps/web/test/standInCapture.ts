@@ -35,6 +35,8 @@ export const capture = {
   sort: (): Promise<Sorted> => Promise.resolve({ failed: "unavailable" }),
   settingsOpened: 0,
   buzzes: 0,
+  /** The kind each buzz was asked as. */
+  buzzKinds: [] as ("light" | undefined)[],
   /** The camera's picture is held still, reading nothing. */
   held: false,
   /** Whether an Android phone says it has a light. */
@@ -79,6 +81,7 @@ export const capture = {
       starts: 0,
       settingsOpened: 0,
       buzzes: 0,
+      buzzKinds: [],
       held: false,
       hasLight: true,
       light: false,
@@ -243,7 +246,11 @@ const PLUGIN = {
       : ({ failed: "none" } as const);
   },
   openSettings: () => Promise.resolve(void capture.settingsOpened++),
-  buzz: () => Promise.resolve(void capture.buzzes++),
+  buzz: (options?: { kind: "light" }) => {
+    capture.buzzes++;
+    capture.buzzKinds.push(options?.kind);
+    return Promise.resolve();
+  },
   readPicture: async () => {
     capture.read.push("picture");
     await capture.readWait;

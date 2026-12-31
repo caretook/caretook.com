@@ -60,6 +60,10 @@ if (import.meta.env.BUILD_TARGET === "native") {
   void import("./lib/native/platform").then(({ installNativeLinks }) => installNativeLinks());
   // From the first paint: the opening screen has a clock over it too.
   void import("./lib/native/systemBars").then(({ followPageTheme }) => followPageTheme());
+  // What a save and a todo's tick feel like.
+  void Promise.all([import("./lib/core/savedTap"), import("./lib/native/textCapture")]).then(
+    ([{ feltBy }, { buzz }]) => feltBy(buzz),
+  );
 }
 
 // A public page follows the browser's language (B-1776): the prerendered file is replaced by its

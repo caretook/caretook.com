@@ -11,6 +11,7 @@ const plugin = vi.hoisted(() => ({
   settle: vi.fn((): Promise<{ on: boolean }> => Promise.resolve({ on: false })),
   sortText: vi.fn(() => new Promise<never>(() => undefined)),
   photo: vi.fn((): Promise<Record<string, unknown>> => Promise.resolve({ failed: "none" })),
+  buzz: vi.fn((_options?: object) => Promise.resolve()),
   readPdf: vi.fn((_asked: object): Promise<object> => Promise.resolve({ failed: "unreadable" })),
   listeners: new Map<string, Set<(data: unknown) => void>>(),
 }));
@@ -26,6 +27,7 @@ vi.mock("@capacitor/core", () => ({
       sortText: plugin.sortText,
       photo: plugin.photo,
       readPdf: plugin.readPdf,
+      buzz: plugin.buzz,
       addListener: (event: string, fn: (data: unknown) => void) => {
         const set = plugin.listeners.get(event) ?? new Set();
         plugin.listeners.set(event, set.add(fn));
@@ -240,4 +242,15 @@ describe("text capture", () => {
     await vi.advanceTimersByTimeAsync(capture.SORT_LIMIT_MS);
     expect(await sorted).toEqual({ failed: "timeout" });
   });
+});
+
+it("a buzz says its kind when it is the light one; outside the apps none is asked", async () => {
+  plugin.buzz.mockClear();
+  await capture.buzz();
+  await capture.buzz("light");
+  expect(plugin.buzz.mock.calls).toEqual([[undefined], [{ kind: "light" }]]);
+  vi.stubGlobal("Capacitor", undefined);
+  await capture.buzz();
+  await capture.buzz("light");
+  expect(plugin.buzz).toHaveBeenCalledTimes(2);
 });

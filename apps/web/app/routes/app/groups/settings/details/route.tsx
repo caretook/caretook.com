@@ -14,6 +14,7 @@ import { formString } from "~/lib/core/form";
 import { editUndoGuard, recordEdit } from "~/lib/app-shell/editUndo";
 import { getGroup, useGroup } from "~/lib/app-shell/group";
 import { rpc } from "~/lib/core/rpc";
+import { feltSave } from "~/lib/core/savedTap";
 import { sessionContext } from "~/lib/auth/session";
 import { FOR_USER_FIELD } from "~/lib/auth/refusedFor";
 import { failedSaveFor, groupRefusal, loadRecipientProfile, undoWith, unknownAction } from "../api";
@@ -91,6 +92,8 @@ export async function clientAction({ request, params, context }: Route.ClientAct
       });
       if (!parsed.ok) return parsed;
       await rpc.careGroup.update({ groupId, ...parsed.data }, asShownTo);
+      // Here, not left to the form's Save row: the saved values remount the form.
+      feltSave("form");
       return { ok: true };
     }
     return { ok: false, error: unknownAction(), issues: [] };
