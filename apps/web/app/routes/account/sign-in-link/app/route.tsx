@@ -92,7 +92,7 @@ export default function AppSignInLink({
   return (
     <AuthCard title={t("link.heading")}>
       <p className="text-sm">{t("link.tap")}</p>
-      <Form method="post" onSubmit={submitOnce} className="space-y-1">
+      <Form method="post" onSubmit={submitOnce} className="space-y-3">
         {actionData && <ErrorMessage>{tAuth(`messages.${actionData.error}`)}</ErrorMessage>}
         <Button type="submit" variant="primary" block busy={busy}>
           {t("link.continue")}
