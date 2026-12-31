@@ -59,8 +59,11 @@ export type WaitingScan = {
   files?: readonly PickedPaper[];
   /** The paper's own title, day and summary, as its check was left. */
   paper?: PaperHead;
-  /** Its kept rows and its words were read before a file was added or taken out: the check reads the files anew. */
-  reread?: true;
+  /**
+   * Read before a file was added or taken out: its kept `rows` alone, which the check then lays over the files'
+   * own, or `all` of it, the words its other readings are made of too (`rereadWords`).
+   */
+  reread?: "all" | "rows";
   /** Whether the file is kept with the entry made of it: on at first where files are documents, else the person's to switch on. */
   keepPdf?: boolean;
   /** Why a file gave no words. */
@@ -246,8 +249,9 @@ export const keepRows = (id: number, kind: ScanKind, rows: KeptRows, day?: strin
 
 /**
  * A paper's check was left: its rows, what was typed of the paper itself, and its files with what was read of
- * them, which a page added there changed. `over`: for files read after the check was left, only where these rows
- * are still the ones held and no other reading of it was worked on since.
+ * them, which a page added there changed. `reread`: these rows and words are from before that change. `over`: for
+ * files read after the check was left, only where these rows are still the ones held, and it is neither read
+ * another way by now nor was worked on so.
  */
 export const keepPaper = (
   id: number,
@@ -256,26 +260,33 @@ export const keepPaper = (
     paper,
     files,
     reread,
-  }: { rows: KeptRows; paper: PaperHead; files: readonly PickedPaper[]; reread?: true },
+  }: { rows: KeptRows; paper: PaperHead; files: readonly PickedPaper[]; reread?: boolean },
   found: ScanFound<ScanKind>,
   over?: KeptRows,
 ) =>
   change(id, (one) => {
-    if (over && (one.kept?.paperwork !== over || Object.keys(one.kept).length > 1)) return one;
+    const moved =
+      one.as !== "paperwork" || one.kept?.paperwork !== over || Object.keys(one.kept ?? {}).length > 1;
+    if (over && moved) return one;
     const same =
-      !one.reread &&
+      one.reread !== "all" &&
       files.length === one.files?.length &&
       files.every((file, i) => file.id === one.files?.[i]?.id);
-    // Other files are other words: how they read as anything else goes, with what those checks held.
+    // Other files are other words: how they read as anything else goes, with what those checks held, and it is
+    // the paper it was left as.
     return {
       ...one,
       paper,
       files,
-      reread,
-      ...(!same && { found }),
+      reread: reread ? "all" : undefined,
+      ...(!same && { found, as: "paperwork" as const }),
       kept: { ...(same && one.kept), paperwork: rows },
     };
   });
+
+/** The words of a paper's files as they are now, for its other readings; its kept rows are still the older ones. */
+export const rereadWords = (id: number, found: ScanFound<ScanKind>) =>
+  change(id, (one) => (one.reread === "all" ? { ...one, found, reread: "rows" } : one));
 
 /** It was saved, by this action; null: that was undone, and it waits again as it was checked. */
 export const markAdded = (id: number, action: Pick<RecentAction, "id" | "label"> | null) =>

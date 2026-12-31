@@ -77,6 +77,7 @@ import {
   tickPdf,
   endScan,
   keepPaper,
+  rereadWords,
   keepRows,
   keepScan,
   leaveForForm,
@@ -282,11 +283,18 @@ function Lines({
   const waits = door.count + shown.filter(opens).length;
 
   const [checking, setChecking] = useState<Checking | null>(null);
-  /** The same for what ends after its check was left. */
-  const checkingNow = useRef(checking);
+  /** What is on screen, for what ends after a check was left: Jot itself, and the check that is open. */
+  const [onScreen] = useState(() => new Set<Checking | "devices" | "jot">());
   useEffect(() => {
-    checkingNow.current = checking;
-  }, [checking]);
+    onScreen.add("jot");
+    return () => void onScreen.delete("jot");
+  }, [onScreen]);
+  const openCheck = checking ?? (door.checking ? "devices" : null);
+  useEffect(() => {
+    if (!openCheck) return;
+    onScreen.add(openCheck);
+    return () => void onScreen.delete(openCheck);
+  }, [onScreen, openCheck]);
   const [walk, setWalk] = useState<Walk | null>(null);
   /** A walk come to a photo still being read: its check opens by itself once it is, for Done asked for it. */
   const [awaited, setAwaited] = useState<Walk | null>(null);
@@ -306,22 +314,20 @@ function Lines({
       ? lines.filter((one) => one.given && !("text" in one.given) && !one.shot)
       : [];
 
-  /** Files chosen as one paper: a paper whatever they hold, with the rows read of all of them together. */
-  const readPapers = async (id: number, files: readonly PickedPaper[]) => {
+  /** One paper's files, read: a paper whatever they hold, with the rows of all of them together. */
+  const foundIn = async (files: readonly PickedPaper[]) => {
     const { still } = await readPaper(
       files.map(({ file }) => file),
       canScan === true,
     );
     const [reading] = still ? await readingsOf(still, [readers.paper]) : [];
-    keepScan(
-      id,
-      paperFound(
-        still,
-        reading?.rows === "many" ? reading.found : [],
-        still ? pagesOf(still.text) : undefined,
-      ),
+    return paperFound(
+      still,
+      reading?.rows === "many" ? reading.found : [],
+      still ? pagesOf(still.text) : undefined,
     );
   };
+  const readPapers = async (id: number, files: readonly PickedPaper[]) => keepScan(id, await foundIn(files));
   /** What a file is kept as: a paper, but for a clear lab report where those are read. */
   const kindOf = ({ text }: Still) =>
     labScan
@@ -516,7 +522,18 @@ function Lines({
   /** The line read another way: the same words or file, by that one reader; nothing is pasted or picked twice. */
   const readAs = async (line: WaitingScan, as: ReadAs): Promise<WaitingScan | undefined> => {
     // As it stands now: a paper's check, just left, may have read a page more.
-    const found = scansNow().find(({ id }) => id === line.id)?.found ?? line.found;
+    const now = () => scansNow().find(({ id }) => id === line.id) ?? line;
+    // Left with a page of it still being read, its words are those before: the files' own are waited for.
+    const { reread, files } = now();
+    if (reread === "all" && files && as !== "paperwork") {
+      const isRead = await work(line.id, async () => {
+        const found = await foundIn(files);
+        // Jot closed meanwhile: the line may be open in another by now, with other files.
+        if (onScreen.has("jot")) rereadWords(line.id, found);
+      });
+      if (!isRead || !onScreen.has("jot")) return;
+    }
+    const { found } = now();
     const reader = all.find(({ kind }) => kind === as);
     if (as === "note" || !found || !reader || found.readings.some(({ kind }) => kind === as)) {
       setFailed(null);
@@ -711,8 +728,11 @@ function Lines({
 
   /** Read another way from inside its check: that way's check takes this one's place, or, with none, Jot is back. */
   const readOver = async (line: WaitingScan, as: ReadAs) => {
+    const was = checking;
     setChecking(null);
     const read = await readAs(line, as);
+    // Its files may have been read first: never over what was opened since, nor for a Jot that closed.
+    if (!onScreen.has("jot") || [...onScreen].some((one) => one !== "jot" && one !== was)) return;
     if (read && opens(read)) return void check(read, walk);
     leave();
   };
@@ -1085,12 +1105,9 @@ function Lines({
           step={review.step}
           shown={review.shown}
           keptRows={kept()}
-          keptReread={inCheck.reread}
+          keptReread={!!inCheck.reread}
           keptHead={inCheck.paper}
           keep={({ rows, head, checked: { files, still, read, pages }, reread }, over) => {
-            // Read after it was left, and open in another reading by now: that one keeps its words.
-            const up = checkingNow.current;
-            if (over && up?.id === checking.id && up.kind !== "paperwork") return;
             keepPaper(
               checking.id,
               { rows, paper: head, files, reread },

@@ -139,6 +139,39 @@ afterEach(async () => {
   await forgetDeviceFiles();
 });
 
+/** What `act` starts reading isn't read until what this gives back is called. */
+const holdReading = async (act: () => void | Promise<void>) => {
+  let go = () => {};
+  reads.wait = new Promise((done) => (go = done));
+  await act();
+  return () => {
+    reads.wait = Promise.resolve();
+    go();
+  };
+};
+/** The page changes with the reading of what `act` did still under way; what this gives back lets it end. */
+const leaveReading = async (to: string, act: () => void | Promise<void>) => {
+  const go = await holdReading(act);
+  changePage(to);
+  await waitUntil(() => !document.querySelector("[data-quick-entry]"), "Jot closed");
+  // Any file asked for from here on is read at once.
+  reads.wait = Promise.resolve();
+  return go;
+};
+/** Some sheets of a hospital's table, as a file of its own. */
+const sheet = (name: string, ...at: number[]) =>
+  new File([madeUpPaperPdf("DischargeTable", at)], name, { type: "application/pdf" });
+const addToPaper = async (one: File) =>
+  give(await found(() => document.querySelector<HTMLInputElement>('[data-paper-input="pdf"]')), [one]);
+const openSheet = async () => {
+  await open();
+  give(await found(() => document.querySelector<HTMLInputElement>("[data-quick-file-input]")), [
+    sheet("first.pdf", 0),
+  ]);
+  await expect.poll(lines).toEqual(["paperwork"]);
+  await openLine();
+};
+
 describe("a paper in Jot", () => {
   test("a PDF of a hospital stay is one Paperwork line, saved with its file, read as a list and back, or with Keep this document off, and Undo brings the line back", async () => {
     const { device, papers } = await open();
@@ -193,17 +226,8 @@ describe("a paper in Jot", () => {
   });
 
   test("a file taken out of the paper is in none of its other readings", async () => {
-    await open();
-    const sheet = (name: string, at: number) =>
-      new File([madeUpPaperPdf("DischargeTable", [at])], name, { type: "application/pdf" });
-    give(await found(() => document.querySelector<HTMLInputElement>("[data-quick-file-input]")), [
-      sheet("first.pdf", 0),
-    ]);
-    await expect.poll(lines).toEqual(["paperwork"]);
-    await openLine();
-    give(await found(() => document.querySelector<HTMLInputElement>('[data-paper-input="pdf"]')), [
-      sheet("second.pdf", 1),
-    ]);
+    await openSheet();
+    await addToPaper(sheet("second.pdf", 1));
     const says = () => review()?.textContent;
     await expect.poll(says).toContain("Furosemide");
     await userEvent.click(
@@ -217,34 +241,15 @@ describe("a paper in Jot", () => {
   });
 
   test("a file taken out, or added, as the page changes and its paper is still being read: the line has the files' own rows", async () => {
-    await open();
-    const sheet = (name: string, at: number) =>
-      new File([madeUpPaperPdf("DischargeTable", [at])], name, { type: "application/pdf" });
-    const add = async (one: File) =>
-      give(await found(() => document.querySelector<HTMLInputElement>('[data-paper-input="pdf"]')), [one]);
+    await openSheet();
     const says = () => review()?.textContent;
-    /** The page changes with the reading of what `act` did still under way; what this gives back lets it end. */
-    const leaveReading = async (to: string, act: () => void | Promise<void>) => {
-      let go = () => {};
-      reads.wait = new Promise((done) => (go = done));
-      await act();
-      changePage(to);
-      await waitUntil(() => !document.querySelector("[data-quick-entry]"), "Jot closed");
-      reads.wait = Promise.resolve();
-      return go;
-    };
     const back = async () => {
       await userEvent.click(page.getByRole("button", { name: "Jot, 1 waiting", exact: true }));
       await openLine();
       await expect.poll(says).toContain("Kidney infection");
     };
-    give(await found(() => document.querySelector<HTMLInputElement>("[data-quick-file-input]")), [
-      sheet("first.pdf", 0),
-    ]);
-    await expect.poll(lines).toEqual(["paperwork"]);
-    await openLine();
     // Added, and opened again before that reading ever ends.
-    await leaveReading(LIST.replace("/list", "/schedule"), () => add(sheet("second.pdf", 1)));
+    await leaveReading(LIST.replace("/list", "/schedule"), () => addToPaper(sheet("second.pdf", 1)));
     await back();
     await expect.poll(says).toContain("second.pdf");
     await expect.poll(says).toContain("Furosemide");
@@ -258,6 +263,58 @@ describe("a paper in Jot", () => {
     await expect.poll(() => scansNow()[0]?.found?.text).not.toMatch(/furosemide/i);
     await back();
     expect(says()).not.toMatch(/furosemide/i);
+  });
+
+  test("read as a list while a page added to it is still being read: the list has that page's medicines too", async () => {
+    await openSheet();
+    const go = await holdReading(() => addToPaper(sheet("second.pdf", 1)));
+    await readAs("Medication list");
+    go();
+    await waitUntil(() => !!review() && !document.querySelector("[name=paper-title]"), "the list's check");
+    await expect.poll(() => review()?.textContent).toMatch(/furosemide/i);
+  });
+
+  test("another line opened while a list waits for its paper's new page stays open once that is read", async () => {
+    await open();
+    await pickPlain();
+    await expect.poll(lines).toEqual(["paperwork"]);
+    await pickPdf();
+    await expect.poll(lines).toEqual(["paperwork", "paperwork"]);
+    await openLine();
+    const go = await holdReading(() => addToPaper(sheet("second.pdf", 1)));
+    await readAs("Medication list");
+    await waitUntil(() => !review(), "the check closed");
+    reads.wait = Promise.resolve();
+    await userEvent.click(await found(() => all()[1]?.querySelector("[data-scan-item-open]:enabled")));
+    await found(() => document.querySelector("[name=paper-title]"));
+    go();
+    await expect.poll(() => scansNow()[1]?.as).toBe("medicationList");
+    await expect.poll(() => scansNow()[1]?.found?.readings.length).toBe(2);
+    expect(document.querySelector("[name=paper-title]")).not.toBeNull();
+  });
+
+  test("a file brought back, and the page changed before it is read again: its rows are as they were left", async () => {
+    await openSheet();
+    await addToPaper(sheet("second.pdf", 1, 2));
+    const row = () =>
+      [...document.querySelectorAll<HTMLElement>("[data-scan-row]")].find(
+        (one) => one.querySelector('[data-scan-value="name"]')?.textContent === "Ceftriaxone",
+      );
+    const box = () => row()?.querySelector<HTMLInputElement>("[type=checkbox]");
+    const was = (await found(box)).checked;
+    await userEvent.click(await found(box));
+    await expect.poll(() => box()?.checked).toBe(!was);
+    await userEvent.click(
+      page.elementLocator(await found(review)).getByRole("button", { name: /^Remove second\.pdf/ }),
+    );
+    await waitUntil(() => !row(), "the file's rows gone");
+    await leaveReading(LIST.replace("/list", "/schedule"), async () =>
+      userEvent.click(await found(() => document.querySelector("[data-paper-file-undo]"))),
+    );
+    await userEvent.click(page.getByRole("button", { name: "Jot, 1 waiting", exact: true }));
+    await openLine();
+    await found(box);
+    expect(box()?.checked).toBe(!was);
   });
 
   test("off with nothing ticked, there is nothing to save, and it says so", async () => {

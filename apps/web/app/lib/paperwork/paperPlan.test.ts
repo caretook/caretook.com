@@ -418,6 +418,13 @@ describe("carriedOver", () => {
     expect(carriedOver(before, now).map(({ ticked }) => ticked)).toEqual([false, true]);
   });
 
+  it("keeps what is half-typed in a row's box, which is the new reading's in all else", () => {
+    const typed = { name: "Losar" };
+    const now = [row("Losartan", "losartan 50 mg", { doubt: "unsure", ticked: false })];
+    const kept = carriedOver([row("Losartan", "losartan 50 mg", { typed })], now);
+    expect(kept).toEqual([{ ...now[0], typed }]);
+  });
+
   it("holds an edited row that the new page puts in doubt, but not one the person looked at", () => {
     const now = [row("Losartan", "losartan 50 mg", { doubt: "unsure", ticked: false })];
     const kept = (more: object) =>

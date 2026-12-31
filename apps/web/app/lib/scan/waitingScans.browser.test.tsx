@@ -2,7 +2,7 @@ import type { ScanKind } from "@caretook/data/domain";
 import type { ScanFound } from "./scanFound";
 
 import { askedSpecimen } from "@caretook/data/domain";
-import { afterEach, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { renderHook } from "vitest-browser-react";
 import { forgetUserData } from "~/lib/auth/forgetUserData";
 import {
@@ -10,10 +10,14 @@ import {
   endScan,
   endSitting,
   growScan,
+  keepPaper,
+  keepRows,
   keepScan,
   leaveForForm,
   markAdded,
+  readScanAs,
   removeScan,
+  rereadWords,
   scansNow,
   startScan,
   useWaitingScans,
@@ -196,4 +200,61 @@ it("keeps both photos of a grown line, each row saying which it is from, until t
   void forgetUserData();
   await expect.poll(scansNow).toEqual([]);
   await hook.unmount();
+});
+
+describe("a paper whose files are read after its check was left", () => {
+  const words = (text: string) =>
+    ({ text, readings: [{ kind: "paperwork", rows: "many", found: [] }] }) as ScanFound<ScanKind>;
+  const files = [{ id: "one", file: new File([], "one.pdf") }];
+  const head = {} as Parameters<typeof keepPaper>[1]["paper"];
+  /** Left mid-read, with these rows; what ends the reading, and how the line stands. */
+  const left = () => {
+    const id = startScan("ours", "ana", { paper: files });
+    keepScan(id, words("old"));
+    const rows: [] = [];
+    keepPaper(id, { rows, paper: head, files, reread: true }, words("old"));
+    return {
+      id,
+      ends: () => keepPaper(id, { rows: [], paper: head, files }, words("new"), rows),
+      now: () => scansNow().find((one) => one.id === id)!,
+    };
+  };
+
+  it("takes the files' own words, unless it was read another way by then, or worked on so", () => {
+    const plain = left();
+    plain.ends();
+    expect(plain.now()).toMatchObject({ found: { text: "new" }, reread: undefined });
+
+    // Open as a list, whichever Jot opened it, with nothing done there yet.
+    const asList = left();
+    readScanAs(asList.id, "medicationList", { kind: "medicationList", rows: "many", found: [] });
+    const open = asList.now();
+    asList.ends();
+    expect(asList.now()).toBe(open);
+
+    // Worked on as a list, and a paper again.
+    const worked = left();
+    keepRows(worked.id, "medicationList", []);
+    const kept = worked.now();
+    worked.ends();
+    expect(worked.now()).toBe(kept);
+  });
+
+  it("is a paper once a check of it was left with other files, whatever it was turned to meanwhile", () => {
+    const { id, now } = left();
+    readScanAs(id, "medicationList");
+    const more = [...files, { id: "two", file: new File([], "two.pdf") }];
+    keepPaper(id, { rows: [], paper: head, files: more }, words("both"));
+    expect(now()).toMatchObject({ as: "paperwork", found: { text: "both" } });
+  });
+
+  it("has the files' own words for its other readings, whose work then stays as the paper is left again", () => {
+    const { id, now } = left();
+    rereadWords(id, words("new"));
+    expect(now()).toMatchObject({ found: { text: "new" }, reread: "rows" });
+    keepRows(id, "medicationList", []);
+    keepPaper(id, { rows: [], paper: head, files }, words("new"));
+    expect(Object.keys(now().kept ?? {}).sort()).toEqual(["medicationList", "paperwork"]);
+    expect(now().reread).toBeUndefined();
+  });
 });
