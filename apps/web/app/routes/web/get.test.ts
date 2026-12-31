@@ -1,6 +1,6 @@
-import { expect, it } from "vitest";
+import { expect, it, onTestFinished } from "vitest";
 
-import { PLAY_URL } from "~/lib/app-shell/storeLinks";
+import { LISTED, PLAY_URL } from "~/lib/app-shell/storeLinks";
 import { getTarget, loader } from "./get";
 
 const ANDROID =
@@ -21,11 +21,14 @@ it("sends an iPhone to a store's page or the site's home, never to Play", () => 
   expect(getTarget(IPHONE)).toMatch(/^(\/|https:\/\/apps\.apple\.com\/app\/id\d+)$/);
 });
 
-it("redirects without letting the answer be cached", () => {
+it("redirects a phone to its own store, without letting the answer be cached", () => {
+  const { play } = LISTED;
+  LISTED.play = true;
+  onTestFinished(() => void (LISTED.play = play));
   const response = loader({
     request: new Request("https://caretook.test/get", { headers: { "user-agent": ANDROID } }),
   });
   expect(response.status).toBe(302);
-  expect(response.headers.get("Location")).toBe(getTarget(ANDROID));
+  expect(response.headers.get("Location")).toBe(PLAY_URL);
   expect(response.headers.get("Cache-Control")).toBe("no-store");
 });

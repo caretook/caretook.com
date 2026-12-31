@@ -688,21 +688,26 @@ describe("Jot's lines", () => {
     expect(lines()).toEqual([]);
   });
 
-  test("a press on a waiting line's x as Jot opens keeps the focus on its Undo", async () => {
-    const device = await open();
-    await paste(TEAM);
-    await expect.poll(lines).toEqual(["contacts"]);
-    closeQuickEntry();
-    await waitUntil(() => !document.querySelector("[data-quick-entry]"), "Jot closed");
-    openQuickEntry();
-    // In the opening's own turn, before the frame in which the box is given the focus once more.
-    const x = inLine("Remove Contacts").element() as HTMLElement;
-    x.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0 }));
-    x.click();
-    await expect.poll(lines).toEqual(["removed"]);
-    await device.settle();
-    expect(document.activeElement).toBe(inLine("Undo").element());
-  });
+  test.each(["a tap", "a key's click alone"])(
+    "%s on a waiting line's x as Jot opens keeps the focus on its Undo",
+    async (by) => {
+      await open();
+      await paste(TEAM);
+      await expect.poll(lines).toEqual(["contacts"]);
+      closeQuickEntry();
+      await waitUntil(() => !document.querySelector("[data-quick-entry]"), "Jot closed");
+      openQuickEntry();
+      // In the opening's own turn, before the frame in which the box is given the focus once more.
+      const x = inLine("Remove Contacts").element() as HTMLElement;
+      if (by === "a tap") x.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0 }));
+      x.click();
+      await expect.poll(lines).toEqual(["removed"]);
+      // The iPhone's box is given the focus two frames and a timer on, and once more a frame after.
+      const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+      for (let frames = 0; frames < 5; frames++) await frame();
+      expect(document.activeElement).toBe(inLine("Undo").element());
+    },
+  );
 
   test("on Android a pasted photo waits for the reader's notice", async () => {
     localStorage.removeItem("caretook.readerNotice");
