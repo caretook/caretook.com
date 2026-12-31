@@ -165,7 +165,7 @@ export function joinScans(live: ScannedMedication, photo: ScannedMedication): Sc
     ...whole,
     ...(panel && { panel }),
     // Of one ingredient the strength is its amount, asked about by what was read of its line alone.
-    strength: joined.length === 1 ? (joined[0]!.line.strength ?? null) : photo.strength,
+    strength: joined.length === 1 ? (joined[0]!.line.strength ?? null) : whole.strength,
     doubt: (whole.doubt ?? []).filter((field) => field !== "strength"),
     ingredients: { ...(per && { per }), lines: joined.map(({ line }) => line) },
     lineReads: Object.fromEntries(joined.map(({ line, read }) => [line.name, read])),

@@ -41,8 +41,12 @@ export const CHECK_FIELDS = [
 type LabelField = (typeof CHECK_FIELDS)[number];
 /** The amount of one of a box's ingredients, by its line's place in `ScannedMedication.ingredients`. */
 export type AmountField = `amount-${number}`;
-export type CheckField = LabelField | AmountField;
+/** With a value, that ingredient isn't on the label: the person took its line off. */
+type OffField = `off-${number}`;
+export type CheckField = LabelField | AmountField | OffField;
 export const isAmount = (key: string): key is AmountField => key.startsWith("amount-");
+export const offOf = (key: AmountField): OffField => `off-${Number(key.slice("amount-".length))}`;
+export const isOff = (key: string): key is OffField => key.startsWith("off-");
 type Checked = Partial<Record<CheckField, string>>;
 
 /** The longest a value may be, as the form takes it; a contact's name has no limit here. */
@@ -99,7 +103,9 @@ export type CheckLine = { key: AmountField | "strength"; name: string; amount: s
 export function checkLines(scanned: ScannedMedication, values: Checked): CheckLine[] {
   const several = amountLines(scanned);
   if (several.length)
-    return several.map(({ key, name }) => ({ key, name, amount: values[key]?.trim() ?? "" }));
+    return several
+      .filter(({ key }) => !values[offOf(key)])
+      .map(({ key, name }) => ({ key, name, amount: values[key]?.trim() ?? "" }));
   const [only] = shownIngredients({
     name: values.name ?? "",
     ingredients: checkedIngredients(scanned, values) ?? null,
@@ -110,6 +116,19 @@ export function checkLines(scanned: ScannedMedication, values: Checked): CheckLi
 /** What was read of the amount on one of the table's lines, the most often first. */
 export const amountsRead = (scanned: ScannedMedication, name: string): readonly AmountRead[] =>
   scanned.lineReads?.[name]?.amounts ?? [];
+
+/** The printed row of each ingredient, by the check's key for its amount. */
+export const printedLines = (
+  scanned: ScannedMedication,
+): { key: AmountField | "strength"; printed: string }[] => {
+  const only = onlyLine(scanned);
+  return [...amountLines(scanned), ...(only ? [{ key: "strength" as const, name: only.name }] : [])].flatMap(
+    ({ key, name }) => {
+      const printed = scanned.lineReads?.[name]?.row;
+      return printed ? [{ key, printed }] : [];
+    },
+  );
+};
 
 /** The contacts a label may link. */
 export const ROLES = ["prescriber", "pharmacy"] as const;
@@ -151,11 +170,13 @@ const checkedIngredients = (scanned: ScannedMedication, values: Checked) => {
   const { ingredients } = scanned;
   if (!ingredients) return undefined;
   const several = amountLines(scanned);
-  if (several.length)
-    return {
-      ...ingredients,
-      lines: several.map(({ key, name }) => ({ name, ...(values[key] && { strength: values[key] }) })),
-    };
+  if (several.length) {
+    const lines = checkLines(scanned, values).map(({ name, amount }) => ({
+      name,
+      ...(amount && { strength: amount }),
+    }));
+    return lines.length ? { ...ingredients, lines } : undefined;
+  }
   const { strength = "" } = values;
   // However it is written: "100mg" is no other strength than "100 mg".
   const asRead = strengthKey(strength) === strengthKey(strengthOf(scanned));
@@ -282,7 +303,7 @@ export function checkedMedication(
   const ingredients = checkedIngredients(scanned, values);
   const { prescriber, pharmacy } = row.picked ?? {};
   const doubt = [
-    ...unsure.flatMap((key) => (isAmount(key) ? [] : scannedKey(key))),
+    ...unsure.flatMap((key) => (isAmount(key) || isOff(key) ? [] : scannedKey(key))),
     ...(scanned.directions && scanned.doubt?.includes("directions") ? (["directions"] as const) : []),
   ];
   return {

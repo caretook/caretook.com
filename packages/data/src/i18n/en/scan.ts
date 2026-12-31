@@ -24,6 +24,15 @@ export const scan = defineNamespace("scan", {
   farther: "Back a little",
   // Every needed value is read and one still has a "?": turning more has not helped.
   checkDoubt: "Read all it can. Tap Done, then check the ?",
+  // A box's facts panel, with more in it than a moving camera reads: one photo does.
+  panel: {
+    // `panel`: its heading as printed, in English on every box.
+    photo: "{{panel}}: too much to scan. Fill the box, then take a photo.",
+    label: "Ingredients",
+    soFar: "{{count}} so far",
+    unread_one: "{{all}}, {{count}} amount not read",
+    unread_other: "{{all}}, {{count}} amounts not read",
+  },
   notReadYet: "not read yet",
   isRead: "read",
   inDoubt: "read, but not sure",
@@ -324,6 +333,8 @@ export const scan = defineNamespace("scan", {
     others_other: "{{count}} other lines, left out",
     // Under a piece of the photo that opens the whole photo at its line.
     cutTap: "From your photo. Tap to see it whole.",
+    // The same, short, on the picture itself.
+    viewTap: "from your photo · tap to enlarge",
     quoted: "“{{text}}”",
     other: "Other",
     // Under a name to tap that isn't the one printed, only one like it.
@@ -380,13 +391,19 @@ export const scan = defineNamespace("scan", {
       // Under an amount to pick.
       times_one: "read once",
       times_other: "read {{count}} times",
+      // The same where a photo was taken of what the camera had been reading: which of the two read it.
+      photo: "read in the photo",
+      scan: "read in the scan",
       type: "Type it",
       leave: "Leave it empty",
     },
+    // Beside those: the box has no such ingredient, and its line goes.
+    notThere: "Not on the label",
     // The table of ingredients: its one line while it is folded, and what a line says under its name.
     table: {
       count_one: "{{count}} ingredient",
       count_other: "{{count}} ingredients",
+      takenOff: "Taken off: {{name}}",
       without_one: "{{count}} without an amount",
       without_other: "{{count}} without an amount",
       allChecked: "all checked",

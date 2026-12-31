@@ -9,9 +9,10 @@ export const TURN_AFTER_MS = 3000;
  * What a live scan says of how far it is: turn it a little more; there is `enough`, all it looks for read and sure;
  * `check`, all of it read and a "?" left for the person, reading on; `missing`, something it looks for is still empty (`lacks`
  * names it): it reads on; `either`, the same with nothing new for a while: turn it for that, or tap Done; `ready`, it was turned round and what is empty never came: Done is ready, and it reads
- * on; or `far`, something is empty and the picture has shown no words for a while (held too close, it blurs).
+ * on; `far`, something is empty and the picture has shown no words for a while (held too close, it blurs); or
+ * `photo`, a facts panel is too much for the moving camera, and one photo reads it (`TurnReading.photo`).
  */
-export type ScanCue = "turn" | "enough" | "check" | "missing" | "either" | "ready" | "far";
+export type ScanCue = "turn" | "enough" | "check" | "missing" | "either" | "ready" | "far" | "photo";
 
 /**
  * How long nothing has changed before a scan with something in doubt or empty says so. All read and sure waits for

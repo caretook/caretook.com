@@ -88,6 +88,7 @@ import { ChangeLines, type ReviewChange, changesInLine } from "./ReviewUpdates";
 import { ScanDialog } from "./ScanDialog";
 import { DoubtMark } from "./ScannedMark";
 import { useRowStrips, type RowPiece } from "./useRowStrips";
+import { ScanRowGone } from "./ScanRow";
 import {
   ANSWERS,
   PieceImage,
@@ -182,6 +183,14 @@ export type ReviewOne<Key extends string> = {
     holds: (row: ReviewRow<Key>, key: Key) => boolean;
     ask: (row: ReviewRow<Key>, key: Key) => StripAsk | null;
     show: (row: ReviewRow<Key>, at: ReviewTable<Key>) => ReactNode;
+    /** The printed row of each of its values, shown with its question where one of `pictures` has it. */
+    printed?: readonly { key: Key; printed: string }[];
+    pictures?: readonly ScanPicture[];
+    /**
+     * A line the person says isn't there goes with its value, with an Undo: `by` is the value that says it is gone,
+     * kept with the row's others (null: that line can't go), and `said` what the Undo stands beside.
+     */
+    off?: { by: (key: Key) => Key | null; said: (row: ReviewRow<Key>, key: Key) => string };
   };
   /**
    * What is asked of its values in doubt, in order, one at a time under the values, with the row it was read from and
@@ -868,7 +877,7 @@ export function ScanReview<Key extends string>({
   /** One record's way on to its full form, with the row as it stands. */
   const toFullForm = () => {
     flushSync(close);
-    takeTable();
+    takeTable(true);
     const [row] = latest.current;
     if (!row || out.current) return;
     handOver();
@@ -1241,7 +1250,12 @@ export function ScanReview<Key extends string>({
       )
       .map((row) => row.id),
   );
-  const strips = useRowStrips(rowQuestions?.pictures, () => [
+  const strips = useRowStrips(one ? one.table?.pictures : rowQuestions?.pictures, () => [
+    ...(one?.table?.printed ?? []).map(({ key, printed }) => ({
+      name: `table-${key}`,
+      printed,
+      inTable: true as const,
+    })),
     ...overs.flatMap(({ key, asked: { printed }, ids }) =>
       printed ? [{ name: `over-${key}`, printed, photo: opened[ids[0]!]?.photo }] : [],
     ),
@@ -1765,6 +1779,31 @@ export function ScanReview<Key extends string>({
       ),
     );
   };
+  /** The table's lines taken off, each with its Undo here: over a modal check no toast shows. */
+  const [offs, setOffs] = useState<readonly { key: Key; said: string; undo: () => void }[]>([]);
+  /** "Not on the label": the table's line is gone, and what was asked of it with it. */
+  const takeOff = (key: Key) => {
+    const off = one?.table?.off;
+    const by = off?.by(key);
+    if (!off || !by || out.current || !rowClosed()) return;
+    const [row] = latest.current;
+    if (!row) return;
+    const { id, doubt, byField } = row;
+    const asked = row.unsure.includes(key);
+    setReopened(null);
+    holdTyped(`${id}-${key}`, "");
+    setRows((now) => settleRow(editRow(now, id, by, "1", rules, accept), id, key, rules));
+    const undo = () => {
+      if (out.current) return;
+      setOffs((now) => now.filter((each) => each.key !== key));
+      setRows((now) =>
+        editRow(now, id, by, "", rules, accept).map((each) =>
+          each.id === id && asked ? { ...each, unsure: [...each.unsure, key], doubt, byField } : each,
+        ),
+      );
+    };
+    setOffs((now) => [...now, { key, said: off.said(row, key), undo }]);
+  };
   const leaveTo: LeaveReview = (to) => {
     if (out.current) return;
     flushSync(close);
@@ -1860,15 +1899,16 @@ export function ScanReview<Key extends string>({
   };
   /**
    * What a box of the table's values still holds, typed and not yet confirmed, is taken as its answer, as a row's own
-   * open box is. One that Add waits for says so itself.
+   * open box is. One that Add waits for says so itself: `all` takes it too, and any other question's, for the full
+   * form, which waits for none.
    */
-  const takeTable = () => {
+  const takeTable = (all = false) => {
     const boxes = scroller.current?.querySelectorAll<HTMLInputElement>("[data-scan-other-box]") ?? [];
     for (const box of boxes) {
       const [row] = latest.current;
       const key = box.closest<HTMLElement>("[data-scan-ask]")?.dataset.scanAsk as Key | undefined;
       const value = box.value.trim();
-      if (row && key && value && one?.table?.holds(row, key) && neededAsk(row) !== key)
+      if (row && key && value && (all || (one?.table?.holds(row, key) && neededAsk(row) !== key)))
         flushSync(() => answerTo(key, { value }));
     }
   };
@@ -2421,6 +2461,7 @@ export function ScanReview<Key extends string>({
       shown && JSON.stringify([shown.note, ...shown.changes.map((change) => [change.key, change.text])]);
     const seen = saidBy(updateOf(latest.current));
     if (!rowClosed()) return;
+    takeTable();
     const now = updateOf(latest.current);
     if (out.current || !now?.changes.length) return;
     // Written only as it was seen: where what a box still held makes it another update (of another record,
@@ -2478,10 +2519,13 @@ export function ScanReview<Key extends string>({
   const question = (key: Key | null) => {
     const [row] = rows;
     if (key === null) return null;
-    const asked =
+    const asks =
       questions.find((one) => one.key === key) ??
       (row && one?.table?.holds(row, key) ? one.table.ask(row, key) : null);
-    if (!row || !asked) return null;
+    if (!row || !asks) return null;
+    const piece = strips[`table-${key}`];
+    const printed = one?.table?.printed?.find((each) => each.key === key)?.printed;
+    const asked: StripAsk = piece && printed ? { ...asks, printed, piece, inTable: true } : asks;
     const field = fields.find((one) => one.key === key);
     const value = field ? saidIn(field, row.values) : (row.values[key] ?? "");
     const under =
@@ -2500,6 +2544,7 @@ export function ScanReview<Key extends string>({
         held={rowTyped[`${row.id}-${key}`]}
         onTyped={(text) => holdTyped(`${row.id}-${key}`, text)}
         onAnswer={(answer) => answerTo(key, answer)}
+        onLeaveOut={asked.leaveOut ? () => takeOff(key) : undefined}
         onOpen={() => {
           if (!rowClosed()) return;
           // Its box opens empty: what an earlier try left typed there is gone.
@@ -3902,6 +3947,9 @@ export function ScanReview<Key extends string>({
               )}
               {table && (
                 <div className="border-base-300 border-t" data-scan-table="">
+                  {offs.map(({ key, said, undo }) => (
+                    <ScanRowGone key={key} said={said} onUndo={undo} data-scan-taken-off="" />
+                  ))}
                   {table}
                 </div>
               )}

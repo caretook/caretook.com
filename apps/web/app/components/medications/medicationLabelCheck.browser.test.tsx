@@ -1,10 +1,12 @@
 import type { ScannedMedication } from "@caretook/data/domain";
 import type { ComponentProps } from "react";
 import type { ReviewSaved } from "~/components/scan";
+import type { ScanPicture } from "~/lib/scan/scanFound";
 
 import { expect, test, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
+import { encoded } from "../../../test/encoded";
 import { found } from "../../../test/found";
 import { LabelCheck } from "./MedicationLabelCheck";
 
@@ -352,6 +354,38 @@ test("a label of a supplement the group has asks for none of its amounts", async
   await expect.poll(() => update.mock.calls.length).toBe(1);
 });
 
+test("an amount mended so that the label is of a supplement the group has can be mended again, the others not", async () => {
+  const lines = NAMES.map((name) => ({ name, strength: name === "Zinc" ? "8 mg" : "11 mg" }));
+  const read = { per: "1 tablet", lines: NAMES.map((name) => ({ name, strength: "11 mg" })) };
+  await openDaily(
+    undefined,
+    { ...DAILY, refillsLeft: 1, ingredients: read, lineReads: undefined },
+    { name: "Example Daily", strength: null, ingredients: { lines } },
+  );
+  await fold();
+  await tapLine("Zinc");
+  await press(`${ask("Zinc")} [data-scan-other]`);
+  await userEvent.fill(await found(() => line("Zinc")?.querySelector("input")), "8 mg");
+  await press(`${ask("Zinc")} [data-scan-use]`);
+  await expect.poll(() => line("Iodine")?.querySelector("button")).toBeNull();
+  expect(line("Zinc")?.querySelector("button")).not.toBeNull();
+});
+
+test("a strength typed in the table and not confirmed stops an Update of the medicine of the old strength", async () => {
+  const ingredients = { lines: [{ name: "Acetaminophen", strength: "10 mg" }] };
+  const label = { ...SCANNED, name: "Example Relief", ingredients };
+  const has = { name: "Example Relief", ingredients };
+  const { update } = await open([], undefined, undefined, undefined, label, has);
+  await fold();
+  const only = () => at("[data-scan-table] [data-ingredient]");
+  await userEvent.click(await found(() => only()?.querySelector("button")));
+  await userEvent.click(await found(() => only()?.querySelector("[data-scan-other]")));
+  await userEvent.fill(await found(() => only()?.querySelector("input")), "20 mg");
+  await press("[data-scan-save]");
+  await expect.poll(() => only()?.textContent).toContain("20");
+  expect(update).not.toHaveBeenCalled();
+});
+
 test("what was typed for a line of the table is there again when the label is opened again", async () => {
   const first = await openDaily();
   await fold();
@@ -361,4 +395,76 @@ test("what was typed for a line of the table is there again when the label is op
   await first.unmount();
   await openDaily(first.keep.mock.lastCall![0]);
   expect((await found(() => line("Zinc")?.querySelector("input"))).value).toBe("8 m");
+});
+
+test("an ingredient that isn't on the label goes with a tap, its question too, and Undo brings both back", async () => {
+  const { add } = await openDaily();
+  await press(`${ask("Chromium")} [data-scan-leave-out]`);
+  await found(() => at(ask("Manganese")));
+  await fold();
+  expect(line("Chromium")).toBeNull();
+  await press("[data-scan-taken-off] button");
+  await expect.poll(() => at("[data-scan-taken-off]")).toBeNull();
+  await expect.poll(() => line("Chromium")).not.toBeNull();
+  await tapLine("Chromium");
+  await press(`${ask("Chromium")} [data-scan-leave-out]`);
+  await expect.poll(() => line("Chromium")).toBeNull();
+  await press("[data-scan-save]");
+  await expect.poll(() => add.mock.calls.length).toBe(1);
+  expect(Object.keys(strengths(add.mock.calls[0]?.[0]))).toEqual(NAMES.filter((name) => name !== "Chromium"));
+});
+
+/** A made-up panel as a photo, a row for each name, with where its words lie. */
+const photographed = (): ScanPicture => {
+  const canvas = document.createElement("canvas");
+  [canvas.width, canvas.height] = [900, 700];
+  const context = canvas.getContext("2d")!;
+  context.fillStyle = "#fff";
+  context.fillRect(0, 0, canvas.width, canvas.height);
+  context.fillStyle = "#111";
+  context.font = "28px sans-serif";
+  const lines = NAMES.flatMap((name, i) =>
+    [name, amountOf(name) ?? ""].filter(Boolean).map((text, at) => {
+      const [x, y] = [at ? 700 : 60, 60 + i * 60];
+      context.fillText(text, x, y + 26);
+      return { text, box: { x, y, width: context.measureText(text).width, height: 30 } };
+    }),
+  );
+  return { photo: encoded(canvas), lines };
+};
+
+test("of a photo, a question shows its row between its neighbors, and says which reading each answer is", async () => {
+  const read = Object.fromEntries(
+    NAMES.map((name) => [
+      name,
+      { ...DAILY.lineReads![name]!, row: `${name} ${amountOf(name) ?? ""}`.trim() },
+    ]),
+  );
+  const amounts = [
+    { amount: "2.3 mg", by: "photo" as const },
+    { amount: "23 mg", by: "scan" as const },
+  ];
+  const label = { ...DAILY, lineReads: { ...read, Manganese: { ...read.Manganese!, amounts } } };
+  await render(
+    <LabelCheck
+      scanned={label}
+      pictures={[photographed()]}
+      current={[]}
+      providers={[]}
+      writes={{ allergyTo: () => null, add: vi.fn(), update: vi.fn() }}
+      onSaved={vi.fn()}
+      onMore={vi.fn()}
+      onCancel={vi.fn()}
+    />,
+  );
+  // The row whose amount wasn't read is as wide as the others: the place where it stands shows.
+  const image = await found(() => at(`${ask("Chromium")} [data-scan-strip="picture"] img`));
+  await (image as HTMLImageElement).decode();
+  const { naturalWidth: wide, naturalHeight: high } = image as HTMLImageElement;
+  expect(wide / high).toBeGreaterThan(4);
+  await press(`${ask("Chromium")} [data-scan-answer=""]`);
+  const picks = await found(() => at(ask("Manganese")));
+  await expect.poll(() => picks.querySelector('[data-scan-strip="picture"]')).not.toBeNull();
+  const said = [...picks.querySelectorAll("[data-scan-answer]")].map((one) => one.textContent);
+  expect(new Set(said.map((text) => text?.replace(/[\d.]+ mg/, ""))).size).toBe(2);
 });

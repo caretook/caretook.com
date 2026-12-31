@@ -70,7 +70,7 @@ const medication = async (device: Device) => {
 const changes = async (device: Device) =>
   (await device.query<{ change: string }>(CHANGES_SQL, [LISINOPRIL.id])).map((c) => c.change);
 
-/** The first ingredient of that name, opened for its boxes. */
+/** The first ingredient of that name, its card opened. */
 const openLine = async (name: string) =>
   userEvent.click(
     await found(() =>
@@ -155,6 +155,7 @@ describe("a medication's edit of its dose, then of one ingredient's strength", (
     await reopen();
     await save(async () => {
       await openLine("Zinc");
+      await userEvent.click(await found(() => FORM()?.querySelector('[data-ingredient-change="strength"]')));
       await userEvent.fill(
         await found(() => FORM()?.querySelector('input[name="ingredientStrength"]:not([type="hidden"])')),
         "2 mg",

@@ -132,6 +132,7 @@ type Checking = { id: number } & (
   | {
       kind: "medicationLabel";
       scanned: ScannedMedication;
+      pictures?: ScanFound<ScanKind>["pictures"];
       current: ListedMedications["current"];
       providers: LocalProvider[];
     }
@@ -602,6 +603,7 @@ function Lines({
           id: line.id,
           kind: "medicationLabel",
           scanned: match.draft as ScannedMedication,
+          pictures: from.pictures,
           current,
           providers,
         });
@@ -1095,6 +1097,7 @@ function Lines({
           key={review.key}
           kept={kept()}
           scanned={checking.scanned}
+          pictures={checking.pictures}
           current={checking.current}
           providers={checking.providers}
           onMore={(checked) => void more(checking.id, checked)}

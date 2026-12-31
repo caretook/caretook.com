@@ -737,6 +737,51 @@ describe("Scan label", () => {
     expect((JSON.parse(String(row?.ingredients)) as { lines: unknown[] }).lines).toHaveLength(6);
   });
 
+  test("a panel too much to scan asks for a photo, and one tap on Take Photo leads to a check of the two together", async () => {
+    const device = await open();
+    await userEvent.click(scanButton());
+    await expect.poll(() => capture.running).toBe(true);
+    const front = {
+      lines: ["Example", "Daily", "made up"].map((text, i) => ({ text, height: i < 2 ? 15 : 6 })),
+    };
+    const sure = ["Zinc 11 mg", "Iron 18 mg", "Biotin 30 mcg", "Iodine 150 mcg", "Selenium 55 mcg"];
+    // Of the last row the camera makes out that there is an amount, and not which.
+    const panel = { lines: ["Supplement Facts", ...sure, "Manganese ,3 mg"].map((text) => ({ text })) };
+    const ways = () => document.querySelector<HTMLElement>("[data-scan-ways]")?.dataset.scanWays;
+    clock.eachRead((read) => void capture.turn(read < 10 ? front : panel, read));
+    await expect.poll(scanCue).toBe("photo");
+    await expect.poll(ways).toBe("cancel,done,photo");
+    expect(document.querySelector("[data-scan-outline]")?.getAttribute("data-scan-outline")).toBe("page");
+    // The turn's time is up: it asks still, and the camera runs on for the photo to be lined up.
+    await clock.passes(12_000);
+    await expect.poll(ways).toBe("cancel,done,photo");
+    expect(document.querySelector("[data-scan-resting]")).toBeNull();
+
+    // The photo reads one amount otherwise than the scan did, and a row the scan never saw.
+    const rows = ["Supplement Facts", "Zinc 1.1 mg", ...sure.slice(1), "Copper 2 mg", "Manganese 2.3 mg"];
+    capture.still = { ...inPlace({ lines: rows.map((text) => ({ text })) }), pages: 1, pagesRead: 1 };
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 40;
+    canvas.getContext("2d")!.fillRect(0, 0, 40, 40);
+    capture.photo = canvas.toDataURL("image/jpeg").split(",")[1]!;
+    await userEvent.click(page.getByRole("button", { name: "Take Photo" }));
+    // Straight to the check: the scan's name, the photo's amounts, and the one they read differently asked.
+    const ask = await found(() => document.querySelector('[data-scan-ask^="amount-"]'));
+    expect(value("name")?.textContent).toBe("Example Daily");
+    const answers = () => [...ask.querySelectorAll<HTMLElement>("[data-scan-answer]")];
+    expect(answers().map((one) => one.dataset.scanAnswer)).toEqual(["1.1 mg", "11 mg"]);
+    await userEvent.click(await found(() => answers()[1]));
+    await userEvent.click(inCheck("Add medication"));
+    await expect.poll(async () => (await saved(device, "Example Daily")).length).toBe(1);
+    const [row] = await saved(device, "Example Daily");
+    const { lines } = JSON.parse(String(row?.ingredients)) as { lines: { name: string; strength: string }[] };
+    expect(Object.fromEntries(lines.map(({ name, strength }) => [name, strength]))).toMatchObject({
+      Copper: "2 mg",
+      Manganese: "2.3 mg",
+      Zinc: "11 mg",
+    });
+  });
+
   test("an amount mended in a scanned box's table goes on to the form, with all that was read", async () => {
     await open();
     await userEvent.click(scanButton());

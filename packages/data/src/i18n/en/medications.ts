@@ -138,6 +138,11 @@ export const medications = defineNamespace("medications", {
     perHint: "e.g. 1 tablet, 15 mL",
     remove: "Remove {{name}}",
     removeBlank: "Remove ingredient {{number}}",
+    // The open line's own ways on.
+    changeAmount: "Change the amount",
+    addTheAmount: "Add the amount",
+    changeName: "Change the name",
+    removeThis: "Remove",
     removed: "Removed: {{name}}",
     removedBlank: "Removed an empty line",
   },

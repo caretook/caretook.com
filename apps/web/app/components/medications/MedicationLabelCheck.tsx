@@ -1,4 +1,4 @@
-import type { ScannedMedication } from "@caretook/data/domain";
+import type { AmountRead, ScannedMedication } from "@caretook/data/domain";
 import type { MedicationForm } from "@caretook/data/schema";
 import type { ComponentProps } from "react";
 import type { RecentAction } from "~/lib/app-shell/recentActions";
@@ -6,6 +6,7 @@ import type { PickableProvider } from "~/lib/medications/medicationProviders";
 import type { AmountField, CheckField } from "~/lib/medications/labelCheck";
 import type { RefillCurrent, RefillField, RefillUpdate } from "~/lib/medications/refillUpdate";
 import type { ReviewRow, ReviewRules } from "~/lib/scan/reviewRows";
+import type { ScanPicture } from "~/lib/scan/scanFound";
 
 import { labelWords, medications, scan } from "@caretook/data/i18n";
 import { medicationForm } from "@caretook/data/labels/medications";
@@ -49,6 +50,8 @@ import {
   labelRow,
   nameAnswers,
   offersStrength,
+  offOf,
+  printedLines,
   ROLES,
   strengthAnswers,
   unlinked,
@@ -239,6 +242,8 @@ export function MedicationLabelCheck({
 type ContactRole = (typeof ROLES)[number];
 type LabelCheckProps = {
   scanned: ScannedMedication;
+  /** The photo it was read from, where there is one: an ingredient's question shows its row. */
+  pictures?: readonly ScanPicture[];
   /** The group's current medications, for "Already here", each with its fill, which a refill's label updates. */
   current: readonly RefillCurrent[];
   providers: readonly PickableProvider[];
@@ -277,6 +282,7 @@ type LabelWrites = {
  */
 export function LabelCheck({
   scanned,
+  pictures,
   current,
   providers,
   writes,
@@ -413,6 +419,7 @@ export function LabelCheck({
       label: name,
       none: said("check.none"),
       empty: said("check.table.left"),
+      leaveOut: said("check.notThere"),
       maxLength: INGREDIENT_LIMITS.strength,
     };
     const as = scanned.ingredients?.lines[Number(key.slice("amount-".length))]?.strength;
@@ -438,9 +445,11 @@ export function LabelCheck({
                 : "check.amount.unsure",
         ),
       }),
-      answers: (most ? read.slice(0, 3) : [{ amount: as!, looks: undefined }]).map(({ amount, looks }) => ({
+      answers: (most ? read.slice(0, 3) : [{ amount: as! } as AmountRead]).map(({ amount, looks, by }) => ({
         value: amount,
-        ...(looks && { under: said("check.amount.times", { count: looks }) }),
+        ...(by
+          ? { under: said(`check.amount.${by}`) }
+          : looks && { under: said("check.amount.times", { count: looks }) }),
       })),
       beside: true,
     };
@@ -452,6 +461,7 @@ export function LabelCheck({
     const refill = refillOf(row) !== null;
     const readOnly = refill && lines.some(({ key }) => isAmount(key));
     const opened = found[0]!.reading.values;
+    const isChanged = ({ key, amount }: (typeof lines)[number]) => amount !== (opened[key] ?? "");
     const isOpen = (key: CheckField) => !refill && row.unsure.includes(key);
     const left = lines.filter(({ key }) => isOpen(key)).length;
     const without = lines.filter(({ amount }) => !amount).length;
@@ -491,13 +501,15 @@ export function LabelCheck({
           <IngredientTable
             className="pb-2"
             disabled={at.disabled}
-            // An Update writes no ingredient's amount: there they are only to read.
-            onTap={readOnly ? undefined : (key) => at.onAsk(key as CheckField)}
+            // An Update writes no ingredient's amount: there they are only to read, but for one the person changed,
+            // which may be what made it an Update.
+            onTap={readOnly && !lines.some(isChanged) ? undefined : (key) => at.onAsk(key as CheckField)}
             lines={lines.map((line) => ({
               ...line,
               thing: `value-${line.key}`,
               under: underOf(line),
               look: isOpen(line.key),
+              still: readOnly && !isChanged(line),
               ...(at.asking?.key === line.key && { open: at.asking.card }),
             }))}
           />
@@ -565,6 +577,15 @@ export function LabelCheck({
               : (questions(row).find((one) => one.key === key) ?? null);
           },
           show: table,
+          pictures,
+          printed: printedLines(scanned),
+          off: {
+            by: (key) => (isAmount(key) ? offOf(key) : null),
+            said: (row, key) =>
+              said("check.table.takenOff", {
+                name: linesOf(row).find((line) => line.key === key)?.name ?? "",
+              }),
+          },
         },
         // Worked out from the values as they stand in the check, so a value fixed here counts.
         update: (row) => {

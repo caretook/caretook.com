@@ -160,6 +160,7 @@ export default function MedicationScan({
       <MedicationLabelCheck
         {...check}
         providers={providers}
+        pictures={found.pictures}
         readAs={readAs(found, own)}
         kept={keptOf(found, "medicationLabel")}
         held={holds(found, "medicationLabel")}

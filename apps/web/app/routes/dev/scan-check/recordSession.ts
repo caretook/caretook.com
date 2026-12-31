@@ -3,7 +3,7 @@ import type { CheckField } from "~/lib/medications/labelCheck";
 import type { RecordedNames, RecordingHeader, RecordingMode, ScanRecording } from "~/lib/scan/recording";
 import type { OnSaw, ScanSaw } from "~/lib/scan/scanSaw";
 
-import { isAmount, scannedKey } from "~/lib/medications/labelCheck";
+import { isAmount, isOff, scannedKey } from "~/lib/medications/labelCheck";
 import { recorder } from "~/lib/scan/recording";
 
 // One recorded scan, from the scanner's opening to its save (record.tsx): what the scanner says it saw, what was
@@ -119,7 +119,7 @@ export function recordSession({ mode, header }: { mode: RecordingMode; header: R
     corrected: (): ScannedField[] =>
       (Object.keys({ ...opened, ...last }) as CheckField[])
         .filter((field) => (opened[field] ?? "") !== (last[field] ?? ""))
-        .flatMap((field) => (isAmount(field) ? [] : scannedKey(field))),
+        .flatMap((field) => (isAmount(field) || isOff(field) ? [] : scannedKey(field))),
     /** The recording, with a state for each of `fields`. A printed label's code says what is right: no marks. */
     finish: (fields: readonly ScannedField[], marks: readonly ScannedField[]): ScanRecording =>
       keeper.finish(reading, keeper.code() ? [] : marks, fields),

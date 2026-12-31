@@ -496,6 +496,11 @@ export type TurnReading<Key extends string = string> = {
   panel?: TurnPart["kind"];
   /** Its name is only those, too many to be one: shown as the scan reads on, never handed over. */
   nameless?: true;
+  /**
+   * The panel is too much for a moving camera, and a photo is asked for: it has more lines than a card shows and not
+   * every amount is sure, or the turn's time is up with an amount still to read.
+   */
+  photo?: true;
 };
 
 /** What of a turn goes on to its draft beside the values (`ScanTarget.toDraft`). */
@@ -540,8 +545,12 @@ export function turnReading<Key extends string>(
   const panel = ingredients && joinedParts(state.parts)?.kind;
   const lines = ingredients?.lines ?? [];
   // More ingredients than a card shows are no name: the person gives it one (the user, 2026-12-29).
-  const nameless = name && !called && firstIngredients(lines).length < lines.length;
+  const many = firstIngredients(lines).length < lines.length;
+  const nameless = name && !called && many;
   if (nameless && !doubt.includes(name)) doubt.unshift(name);
+  const reads = ingredients ? lineReads(state.parts) : undefined;
+  const lacks = lines.some((line) => line.name && (!line.strength || reads?.[line.name]?.doubt));
+  const photo = lacks && (many || state.why === "limit");
   const absent = state.panel ? spec.signs.filter((key) => values[key] === undefined) : [];
   return {
     reading: {
@@ -553,9 +562,11 @@ export function turnReading<Key extends string>(
     others,
     from,
     othersFrom,
-    ...(ingredients && { ingredients, lineReads: lineReads(state.parts) }),
+    ...(ingredients && { ingredients }),
+    ...(reads && { lineReads: reads }),
     ...(panel && { panel }),
     ...(nameless && { nameless: true as const }),
+    ...(photo && { photo: true as const }),
   };
 }
 
