@@ -1,7 +1,8 @@
 // The person's age group, asked of the phone (ios/App/App/AgeSignal.swift, android's AgeSignalPlugin.kt): Apple's or
 // Google's own question, if they show one. The plugin gives bounds or a word; this says what they mean. The answer
-// stays on the phone, and nothing here logs it. Who asks, and when: components/age/openAgeGate.tsx.
+// stays on the phone, and nothing here logs it: only that asking went wrong. Who asks, and when: components/age/openAgeGate.tsx.
 
+import { errorKind } from "~/lib/scan/errorKind";
 import { isNativeApp } from "./platform";
 
 /** The youngest the Terms allow. */
@@ -15,7 +16,7 @@ export type AgeBounds = { lower?: number | null; upper?: number | null };
 
 type AgeSignalPlugin = {
   canAsk(): Promise<{ can: boolean }>;
-  ask(): Promise<AgeBounds | { declined: true } | { failed: true }>;
+  ask(): Promise<AgeBounds | { declined: true } | { failed: true; code?: number }>;
 };
 
 /** Once, and in an object, never bare: the plugin is a proxy whose `then` never answers. */
@@ -39,7 +40,9 @@ export async function canAskAge(): Promise<boolean> {
   if (!isNativeApp()) return false;
   try {
     return (await (await load()).AgeSignal.canAsk()).can === true;
-  } catch {
+  } catch (error) {
+    // Everyone is let in unasked then: it must leave a trace.
+    console.warn("The phone's age question isn't there", errorKind(error));
     return false;
   }
 }
@@ -49,9 +52,14 @@ export async function askAge(): Promise<AgeAnswer> {
   if (!isNativeApp()) return "noAnswer";
   try {
     const said = await (await load()).AgeSignal.ask();
-    if ("failed" in said) return "noAnswer";
+    if ("failed" in said) {
+      // Google's own error number: it says nothing about the person.
+      if (said.code !== undefined) console.warn("The phone's age question failed", said.code);
+      return "noAnswer";
+    }
     return "declined" in said ? "declined" : groupOf(said);
-  } catch {
+  } catch (error) {
+    console.warn("The phone's age question failed", errorKind(error));
     return "noAnswer";
   }
 }

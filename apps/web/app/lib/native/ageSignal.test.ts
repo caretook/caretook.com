@@ -25,6 +25,7 @@ beforeEach(async () => {
 afterEach(() => {
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
   vi.clearAllMocks();
 });
 
@@ -60,16 +61,23 @@ describe("asking the phone", () => {
       plugin.ask.mockResolvedValueOnce(said);
       expect(await age.askAge()).toBe(answer);
     }
+    const warned = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    plugin.ask.mockResolvedValueOnce({ failed: true, code: -9 });
+    expect(await age.askAge()).toBe("noAnswer");
+    expect(warned.mock.lastCall).toContain(-9);
     plugin.ask.mockRejectedValueOnce(new Error("gone"));
     expect(await age.askAge()).toBe("noAnswer");
+    expect(warned).toHaveBeenCalledTimes(2);
   });
 
   it("can't on the web, on a phone that says so, nor in an app without the plugin", async () => {
     expect(await age.canAskAge()).toBe(true);
     plugin.canAsk.mockResolvedValueOnce({ can: false });
     expect(await age.canAskAge()).toBe(false);
+    const warned = vi.spyOn(console, "warn").mockImplementation(() => undefined);
     plugin.canAsk.mockRejectedValueOnce(new Error("not implemented"));
     expect(await age.canAskAge()).toBe(false);
+    expect(warned).toHaveBeenCalledOnce();
     plugin.canAsk.mockClear();
     vi.stubEnv("BUILD_TARGET", "web");
     expect(await age.canAskAge()).toBe(false);

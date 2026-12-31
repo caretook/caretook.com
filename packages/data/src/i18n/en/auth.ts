@@ -144,7 +144,6 @@ export const auth = defineNamespace("auth", {
       invalid: "That didn’t work. Reload the page and try again.",
     },
   },
-  // Caretook's terms, asked once of an account made through an app, before anything else in Caretook.
   // The phone app's first page: asking the phone for an age group, and the stop under 13.
   ageCheck: {
     title: "Your age group",
@@ -191,6 +190,7 @@ export const auth = defineNamespace("auth", {
     goBack: "Go back to the Caretook app and try again.",
     refused: "That passkey sign-in didn’t finish. Try again, or continue with your email.",
   },
+  // Caretook's terms, asked once of an account made through an app, before anything else in Caretook.
   agree: {
     title: "Caretook’s terms · Caretook",
     heading: "Caretook’s terms",
