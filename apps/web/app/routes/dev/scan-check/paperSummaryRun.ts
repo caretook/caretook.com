@@ -10,9 +10,17 @@ type Failed = { failed: string };
 export type PaperAsk = { name: string; instruction: string; join?: string };
 export type PaperAsks = { mark: string; partChars?: number; asks: PaperAsk[] };
 export type PaperSummaryPlugin = {
-  papers(options: {
-    folder: string;
-  }): Promise<{ papers: string[]; kept: Record<string, string>; asks?: unknown } | Failed>;
+  papers(options: { folder: string }): Promise<
+    | {
+        papers: string[];
+        kept: Record<string, string>;
+        asks?: unknown;
+        /** `ready`, or why the phone's model can't be asked. */
+        ready: string;
+        phone: { model: string; system: string };
+      }
+    | Failed
+  >;
   paper(options: { folder: string; id: string }): Promise<{ text: string } | Failed>;
   ask(options: { instruction: string; request: string }): Promise<{ text: string } | Failed>;
   keep(options: { folder: string; id: string; said: PaperAnswers }): Promise<{ ok: true } | Failed>;
@@ -34,6 +42,10 @@ export type PaperAnswers = {
   /** 1 when the paper went to the model whole; more when it was too long and was read in as many parts. */
   parts: number;
   answers: Record<string, PaperAnswer>;
+  /** What it was made with: the phone, the check's build, and the part size it began with. */
+  phone: { model: string; system: string };
+  build: string;
+  partChars: number;
 };
 
 export type PapersDone =
@@ -157,13 +169,15 @@ export async function summarize(
 export async function summarizePapers(
   plugin: PaperSummaryPlugin,
   folder: string,
-  hooks: { say(line: string): void; left(): boolean; now(): number },
+  hooks: { say(line: string): void; left(): boolean; now(): number; build: string },
 ): Promise<PapersDone> {
   const first = await plugin.papers({ folder });
   if ("failed" in first) return first;
   const asks = paperAsks(first.asks);
   if (!first.papers.length) return { failed: "none" };
   if (!asks) return { failed: "asks" };
+  // Said before anything is asked: every ask would fail the same way.
+  if (first.ready !== "ready") return { failed: first.ready };
   const waiting = first.papers.filter((id) => first.kept[id] !== asks.mark);
   const skipped = first.papers.length - waiting.length;
   const done = { read: 0, inParts: 0, failures: 0, unread: 0, unwritten: 0, seconds: 0 };
@@ -195,7 +209,15 @@ export async function summarizePapers(
     const kept = await plugin.keep({
       folder,
       id,
-      said: { kind: PAPER_ANSWERS_KIND, asks: asks.mark, chars: paper.text.length, ...said },
+      said: {
+        kind: PAPER_ANSWERS_KIND,
+        asks: asks.mark,
+        chars: paper.text.length,
+        ...said,
+        phone: first.phone,
+        build: hooks.build,
+        partChars: asks.partChars ?? PAPER_PART_CHARS,
+      },
     });
     done.read += 1;
     done.inParts += said.parts > 1 ? 1 : 0;
@@ -209,6 +231,11 @@ const FAILED: Record<string, string> = {
   backup: "Stopped: the phone couldn't confirm the papers' folder stays out of its backups.",
   none: "No papers on the phone yet: send them from the Mac, then tap again.",
   asks: "The papers are here but their questions aren't, or can't be read: send them again from the Mac.",
+  modelOff: "Not started: Apple Intelligence is off on this phone. Turn it on in Settings, then tap again.",
+  modelNotReady: "Not started: the phone's model isn't ready yet, likely still downloading. Try again later.",
+  modelNotSupported: "Not started: this phone can't run Apple's own model.",
+  oldSystem: "Not started: this phone's iOS is too old for Apple's own model. It needs iOS 26 or later.",
+  unavailable: "Not started: the phone says its model can't be used now, and not why.",
 };
 
 /** What a finished read says: counts and seconds only. */

@@ -29,6 +29,8 @@ function phone(
         papers: Object.keys(papers),
         kept: Object.fromEntries(Object.entries(kept).map(([id, said]) => [id, said.asks])),
         asks: ASKS,
+        ready: "ready",
+        phone: { model: "iPhone0,0", system: "26.0" },
       }),
     paper: ({ id }) => Promise.resolve(id in papers ? { text: papers[id]! } : { failed: "paper" }),
     ask: (options) => {
@@ -42,7 +44,12 @@ function phone(
       return Promise.resolve({ ok: true });
     },
   };
-  return { plugin, kept, asked, hooks: { say: () => undefined, left: () => false, now: () => clock } };
+  return {
+    plugin,
+    kept,
+    asked,
+    hooks: { say: () => undefined, left: () => false, now: () => clock, build: "test" },
+  };
 }
 
 it("cuts a long text between paragraphs and drops nothing", () => {
@@ -147,4 +154,23 @@ it("leaves a paper the model never answered for the next read, and says what is 
   expect(papersLine(await summarizePapers(empty.plugin, "papers", empty.hooks))).toMatch(
     /^No papers on the phone/,
   );
+});
+
+it("says why the phone's model can't be asked before it asks anything, and what each answer was made with", async () => {
+  const { plugin, hooks, kept, asked } = phone({ "v-01": paper(900) }, () => "said");
+  const lines = new Set<string>();
+  for (const ready of ["modelOff", "modelNotReady", "modelNotSupported", "oldSystem", "unavailable"]) {
+    const away: PaperSummaryPlugin = {
+      ...plugin,
+      papers: async (options) => ({ ...(await plugin.papers(options)), ready }),
+    };
+    lines.add(papersLine(await summarizePapers(away, "papers", hooks)));
+  }
+  expect(asked).toEqual([]);
+  // Each its own words, none the bare kind.
+  expect(lines.size).toBe(5);
+  for (const line of lines) expect(line).toMatch(/^Not started/);
+
+  await summarizePapers(plugin, "papers", hooks);
+  expect(kept["v-01"]).toMatchObject({ phone: { model: "iPhone0,0" }, build: "test", partChars: 6000 });
 });

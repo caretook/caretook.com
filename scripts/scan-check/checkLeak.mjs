@@ -27,6 +27,8 @@ import {
   DISPLAY_PHOTOS_FOLDER,
   isRecordingName,
   photoNames,
+  sheetNames,
+  SHEETS_FOLDER,
   recordingsPlace,
   UNREADABLE_FOLDER,
   unreadableNames,
@@ -473,9 +475,9 @@ export function look(
 }
 
 /**
- * The files a commit or a range adds or changes that are, byte for byte, a display photo or its note kept on this
- * Mac (`DISPLAY_PHOTOS_FOLDER`): a picture has no words for `check` to find. A copy saved again in another form
- * is not seen: the photos stay in their folder.
+ * The files a commit or a range adds or changes that are, byte for byte, a display's or a filled sheet's photo, or
+ * its note, kept on this Mac (`DISPLAY_PHOTOS_FOLDER`, `SHEETS_FOLDER`): a picture has no words for `check` to find.
+ * A copy saved again in another form is not seen: the photos stay in their folder.
  */
 export function photoLeaks(cwd, argv, dir = recordingsPlace()) {
   const folder = join(dir, DISPLAY_PHOTOS_FOLDER);
@@ -483,6 +485,7 @@ export function photoLeaks(cwd, argv, dir = recordingsPlace()) {
   const sets = join(dir, "display-sets");
   const files = [
     ...photoNames(dir).map((name) => join(folder, name)),
+    ...sheetNames(dir).map((name) => join(dir, SHEETS_FOLDER, name)),
     ...(existsSync(sets)
       ? readdirSync(sets, { recursive: true, withFileTypes: true })
           .filter((one) => one.isFile() && /\.(jpe?g|png|webp)$/i.test(one.name))
@@ -559,7 +562,9 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     process.exit(64);
   }
   for (const file of photos)
-    console.error(`caretook hooks: refused: ${file} is a display photo, or its note, kept on this Mac`);
+    console.error(
+      `caretook hooks: refused: ${file} is a display's or a filled sheet's photo, or its note, kept on this Mac`,
+    );
   if (photos.length) process.exit(1);
   if (found.length) {
     console.error(

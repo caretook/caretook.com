@@ -28,11 +28,11 @@ export const SLOW_TOOLING = [
   { file: "project/project-data.test.mjs", reads: NONE },
   // The real powersync.ts, and the migrations and sync config a stack reads.
   { file: "project/stack.test.mjs", reads: /^(packages\/data\/(scripts|src\/db\/migrations)|powersync)\// },
-  // The hooks' recordings guard loads the recording reader, and with it the scan rules.
+  // The hooks' recordings guard loads the recording reader, and with it the scan rules, and the kept sheets' names.
   {
     file: "hooks.test.mjs",
     reads:
-      /^(packages\/data\/src\/(?!services\/|models\/)|packages\/ui\/src\/|apps\/web\/(app\/lib\/scan|test\/scan-recordings)\/)/,
+      /^(packages\/data\/src\/(?!services\/|models\/)|packages\/ui\/src\/|apps\/web\/(app\/lib\/scan|app\/routes\/dev\/scan-check\/sheet|test\/scan-recordings)\/)/,
   },
 ];
 
