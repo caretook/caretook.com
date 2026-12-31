@@ -1,3 +1,4 @@
+import type { Computed } from "../sync/deviceRow";
 import type { DeviceRow, timelineEntries } from "../sync/schema";
 import type { LocalQuery } from "../timeline/timeline.sync";
 
@@ -152,7 +153,8 @@ export const lastGivenQuery = (groupId: string): LocalQuery => ({
         FROM timeline_entry e
         WHERE e.group_id = ? AND e.kind = 'dose' AND e.deleted_at IS NULL
           AND json_extract(e.details, '$.status') = 'given'
-        GROUP BY medication_id`,
+        GROUP BY medication_id
+        ORDER BY medication_id`,
   params: [groupId],
 });
-export type LastGivenRow = { medication_id: string; last_given: string };
+export type LastGivenRow = Computed<{ medication_id: string; last_given: string }>;

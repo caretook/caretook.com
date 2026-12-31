@@ -68,7 +68,7 @@ describe("doseChoicesQuery", () => {
     expect(one(sql)).toContain(
       "LEFT JOIN (SELECT json_extract(e.details, '$.medicationId') AS medication_id",
     );
-    expect(one(sql)).toContain("GROUP BY medication_id) g ON g.medication_id = m.id");
+    expect(one(sql)).toContain("GROUP BY medication_id ORDER BY medication_id) g ON g.medication_id = m.id");
     expect(sql).not.toContain("= m.id) AS last_given");
   });
 
