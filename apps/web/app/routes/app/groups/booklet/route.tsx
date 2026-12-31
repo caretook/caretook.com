@@ -5,7 +5,7 @@ import { booklet, frame } from "@caretook/data/i18n";
 import { Printer } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router";
-import { usePrint } from "~/components/print/controls";
+import { HoldPrintProvider, usePrint, usePrintFoot, usePrintWhenReady } from "~/components/print/controls";
 import { HelpPageLink, PageBack } from "~/components/shell";
 import { Button, CheckField, EmptyState, Message, TITLE_PAGE, TITLE_SECTION } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
@@ -16,8 +16,10 @@ import { BOOKLET_PAGES_PARAM, bookletSelection, pageText, pagesParam } from "~/l
 import { bookletPageIn } from "~/lib/booklet/bookletLink";
 import { bookletOriginFromState } from "~/lib/booklet/bookletOrigin";
 import { textOf } from "~/lib/i18n/text";
+import { useFormat } from "~/lib/i18n/useFormat";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
+import { printedOn } from "./BookletPageHeader";
 import { BOOKLET_PAGES } from "./pages";
 
 // Shared by web + native. `…/booklet`: the group's printable care booklet, a
@@ -66,8 +68,16 @@ export default function Booklet({ loaderData, params }: Route.ComponentProps) {
   const origin = bookletOriginFromState(params.groupId, state, words);
   const frameText = useText(frame);
   const [search] = useSearchParams();
+  const { locale } = useFormat();
+  // On every sheet, so one that runs over, or comes loose, still says whose it is and when it was printed.
+  const foot = {
+    start: group.recipient?.displayName || group.displayName,
+    end: t("header.printed", { date: printedOn(now, group.recipient?.timeZone, locale) }),
+  };
+  usePrintFoot(foot);
+  const { print: printNow, busy, error } = usePrint(foot);
+  const { hold, print, waiting, cancel } = usePrintWhenReady(printNow);
   // Only pages loaded as it opened (a role changed since adds none).
-  const { print, busy, error } = usePrint();
   const selection = bookletSelection(BOOKLET_PAGES, group.role, search.get(BOOKLET_PAGES_PARAM)).filter(
     (s) => s.page.id in initial,
   );
@@ -84,6 +94,8 @@ export default function Booklet({ loaderData, params }: Route.ComponentProps) {
   }, [param]);
   const ask = (next: string[]) => {
     asked.current = next;
+    // Nothing left to print.
+    if (!next.length) cancel();
     void navigate(appUrls.booklet(params.groupId, next), {
       replace: true,
       preventScrollReset: true,
@@ -150,7 +162,7 @@ export default function Booklet({ loaderData, params }: Route.ComponentProps) {
             size="sm"
             icon={Printer}
             disabled={!anyTicked}
-            busy={busy}
+            busy={busy || waiting}
             onClick={print}
           >
             {t("setup.print")}
@@ -159,15 +171,17 @@ export default function Booklet({ loaderData, params }: Route.ComponentProps) {
         </div>
       </div>
       {!anyTicked && <EmptyState>{t("setup.nonePicked")}</EmptyState>}
-      {ticked.map(({ page }, i) => (
-        <div
-          key={page.id}
-          className={`${i > 0 ? "print:break-before-page" : ""} ${page.orientation === "landscape" ? "[page:weekly]" : ""}`.trim()}
-          data-booklet-page={page.id}
-        >
-          <page.Sheet groupId={params.groupId} initial={initial[page.id]} now={now} pages={printed} />
-        </div>
-      ))}
+      <HoldPrintProvider value={hold}>
+        {ticked.map(({ page }, i) => (
+          <div
+            key={page.id}
+            className={`${i > 0 ? "print:break-before-page" : ""} ${page.orientation === "landscape" ? "[page:weekly]" : ""}`.trim()}
+            data-booklet-page={page.id}
+          >
+            <page.Sheet groupId={params.groupId} initial={initial[page.id]} now={now} pages={printed} />
+          </div>
+        ))}
+      </HoldPrintProvider>
     </main>
   );
 }

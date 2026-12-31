@@ -36,7 +36,7 @@ import {
   passMovedText,
   scheduleText,
 } from "@caretook/data/schema";
-import { dateTimeFormatOf } from "@caretook/data/domain";
+import { addDays, dateTimeFormatOf, localDate, startOfDay, zonedInstant } from "@caretook/data/domain";
 import { ENGLISH, labelWords, localeOf, visitText } from "@caretook/data/i18n";
 import { periodTypeShort } from "@caretook/data/labels/carePeriods";
 import { vital } from "@caretook/data/labels/vitals";
@@ -496,4 +496,75 @@ export const visitPrepSection = (
         ])
       : [{ text: t("nothing") }]),
   ];
+};
+
+/** A summary's lines when a subsection other than the current medications is filled, else null. */
+export const filledSummary = (lines: NoteSectionLine[], words: Words = ENGLISH) => {
+  // The subsection every summary with a current medication has, so it alone says nothing new.
+  const alwaysThere = say(words)("section.medications");
+  return lines.some((line) => line.style === "subheading" && line.text !== alwaysThere) ? lines : null;
+};
+
+const SECTIONS = [
+  "changes",
+  "medications",
+  "missed",
+  "vitals",
+  "labs",
+  "symptoms",
+  "events",
+  "stays",
+] as const;
+
+/** The end dates, as their headings word them, of the prepared sections in `text` with a line prepared under them. */
+const preparedEnds = (text: string, words: Words) => {
+  const t = say(words);
+  const start = `${t("heading")} · `;
+  const titles = new Set<string>(SECTIONS.map((section) => t(`section.${section}`)));
+  const lines = text.split("\n").map((line) => line.trim());
+  return lines.flatMap((line, i) => {
+    if (!line.startsWith(start)) return [];
+    const first = lines.slice(i + 1).find((next) => next && !titles.has(next));
+    const end = line
+      .slice(start.length)
+      .split(" – ")[1]
+      ?.replace(/ \(.*\)$/, "");
+    return end && first?.startsWith("• ") ? [end] : [];
+  });
+};
+
+/**
+ * Whether `text` holds a prepared section that still says all the visit's
+ * own (`window`'s) would: it has lines under its heading, it ends within the
+ * window (an earlier visit's ends before it), and nothing a section counts
+ * was logged after its last day. Read in `words` and in English; one in
+ * another language isn't recognized, so both print.
+ */
+export const coversVisit = (
+  text: string,
+  data: VisitPrepData,
+  window: VisitWindow,
+  words: Words = ENGLISH,
+): boolean => {
+  const { timeZone } = data;
+  const read = [words, ENGLISH].map((w) => ({ w, ends: preparedEnds(text, w) }));
+  if (!read.some(({ ends }) => ends.length)) return false;
+  const first = localDate(window.from, timeZone);
+  // The latest day of the window a section ends on: headings are worded as of the day they were written.
+  let day = localDate(window.to, timeZone);
+  const endsOn = (date: string) => {
+    const noon = zonedInstant(date, "12:00", timeZone);
+    return read.some(({ w, ends }) => ends.includes(dayText(noon.toISOString(), { timeZone, now: noon }, w)));
+  };
+  while (!endsOn(day)) {
+    day = addDays(day, -1);
+    if (day < first) return false;
+  }
+  const after = startOfDay(addDays(day, 1), timeZone).toISOString();
+  if (ms(after) > ms(window.to)) return true;
+  // A stay is news on the days it starts and ends, not on each day between.
+  const isNews = (iso: string | null) => iso !== null && ms(iso) >= ms(after) && ms(iso) <= ms(window.to);
+  const periods = data.periods.filter((span) => isNews(span.startsAt) || isNews(span.endsAt));
+  const since = visitPrepSection({ ...data, periods }, { ...window, from: after }, {}, words);
+  return filledSummary(since, words) === null;
 };

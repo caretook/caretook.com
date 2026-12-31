@@ -444,6 +444,20 @@ body:has([data-page-loading-startup="steady"]) {
   /* Half an inch: what a home printer can hold. */
   @page {
     margin: 0.5in;
+    /* The booklet's foot (`usePrintFoot`), in the margin so it moves nothing; no other page sets it. Safari
+       prints no margin boxes. Dark enough for a black-and-white printer and a photocopy. */
+    @bottom-left {
+      content: var(--print-foot-start, none);
+      font-size: 9pt;
+      color: #595959;
+      white-space: nowrap;
+    }
+    @bottom-right {
+      content: var(--print-foot-end, none);
+      font-size: 9pt;
+      color: #595959;
+      white-space: nowrap;
+    }
   }
   /* The wide sheets (`[page:weekly]`: the weekly chart, the booklet's Timeline
      and as-needed log) are laid out landscape, then turned onto an upright
