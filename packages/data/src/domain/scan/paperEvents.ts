@@ -154,6 +154,23 @@ const personIn = (text: string) =>
   PERSON.exec(text)?.[0].replace(/(?:['’]s)?\.?$/, "") ??
   [...text.matchAll(WITH_LETTERS)].find((one) => credential(one[1]!))?.[0];
 
+/** Everybody these words name, in either way. */
+const peopleIn = (text: string) => [
+  ...[...text.matchAll(new RegExp(PERSON, "gu"))].map(([one]) => one),
+  ...[...text.matchAll(WITH_LETTERS)].filter((one) => credential(one[1]!)).map(([one]) => one),
+];
+const nameWords = (person: string) =>
+  foldHead(person)
+    .split(" ")
+    .filter((word) => word && !/^(?:dra?|doctora?)$/.test(word) && !credential(word));
+/** Whether two names may be one person's: "Dr. Sample" and "Ada Sample, MD". */
+const isSamePerson = (one: string, other: string) => {
+  const [few, many] = [nameWords(one), nameWords(other)].sort((a, b) => a.length - b.length);
+  return few!.every((word) =>
+    many!.some((full) => full === word || (Math.min(word.length, full.length) === 1 && full[0] === word[0])),
+  );
+};
+
 /** The words of a visit without its day, its time and its phone: what it is, as printed. */
 const wordsOf = (rest: string) => {
   let text = rest.replace(PHONE, " ");
@@ -180,12 +197,15 @@ const wordsOf = (rest: string) => {
 
 /** Words of a sentence that give its day another meaning than a visit's. */
 const NO_VISIT = [DEADLINE, CALL_TO_BOOK, MEDICINE, RETURN_IF];
-/** Whether a sentence prints more than one visit's day: one day said twice with one hour is one. */
+/** Whether a sentence prints more than one visit's day: one day said twice with one hour is one, but not for two people. */
 const isSeveral = (sentence: string, how: Parameters<typeof momentsAndRest>[1]) => {
   const { days, moments } = momentsAndRest(sentence, how);
   return (
     days.length > 1 &&
-    (days.includes(undefined) || new Set(days).size > 1 || moments.filter(({ time }) => time).length > 1)
+    (days.includes(undefined) ||
+      new Set(days).size > 1 ||
+      moments.filter(({ time }) => time).length > 1 ||
+      peopleIn(sentence).some((one, _, [first]) => !isSamePerson(one, first!)))
   );
 };
 /** Words that name nothing by themselves: "and again on …". */

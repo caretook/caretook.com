@@ -217,6 +217,22 @@ describe("several visits in one sentence", () => {
         }
   });
 
+  it("are two where two people have one day, with an hour or none", () => {
+    const line = "Dr. Ada Sample on 01/05/2027 and Dr. Ola Fenn on 01/05/2027";
+    expect(next(line)).toMatchObject([
+      { who: "Dr. Ada Sample", when: "2027-01-05" },
+      { who: "Dr. Ola Fenn", when: "2027-01-05" },
+    ]);
+    expect(next(`${line} at 2:00 PM`)).toMatchObject([
+      { who: "Dr. Ada Sample", when: "2027-01-05" },
+      { who: "Dr. Ola Fenn", when: "2027-01-05T14:00" },
+    ]);
+    // One person said two ways, with the day said twice, is one visit.
+    const once = next("Dr. Sample on January 5, 2027 (01/05/2027) at 10:30 AM with Ada Sample, MD");
+    expect(once).toHaveLength(1);
+    expect(once[0]).not.toHaveProperty("doubt");
+  });
+
   it("wait for a look where the words don't say whose each day is", () => {
     for (const line of [
       "Dr. Ada Sample on 01/05/2027 and 01/12/2027",
