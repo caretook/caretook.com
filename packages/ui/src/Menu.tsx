@@ -374,6 +374,8 @@ function groupEntries(group: NormalizedGroup, isExpanded: boolean, onToggle: () 
 
 /** One item; `indent`: a group's, its padding under the group's label. */
 function Item({ item, selectable, indent }: { item: MenuItem; selectable?: boolean; indent?: string }) {
+  // Level with the first line, however many there are; a chip, taller than a line, centres on a lone label.
+  const top = !item.chip || !!item.description;
   return (
     <AriaMenuItem
       data-menu-group-item={!!indent || undefined}
@@ -383,11 +385,11 @@ function Item({ item, selectable, indent }: { item: MenuItem; selectable?: boole
       routerOptions={linkOptions(item)}
       isDisabled={item.isDisabled}
       onAction={selectable ? undefined : item.onAction}
-      className={`${ITEM} ${item.description ? "items-start" : "items-center"} ${indent ?? "px-3"} ${item.tone === "danger" ? "text-error-ink" : item.muted ? "text-muted" : ""}`}
+      className={`${ITEM} ${top ? "items-start" : "items-center"} ${indent ?? "px-3"} ${item.tone === "danger" ? "text-error-ink" : item.muted ? "text-muted" : ""}`}
     >
       {({ isSelected }) => (
         <>
-          <ItemIcon icon={item.icon} chip={item.chip} top={!!item.description} />
+          <ItemIcon icon={item.icon} chip={item.chip} top={top} />
           {item.description ? (
             <span className="min-w-0 flex-1">
               <span className="block break-words">{item.label}</span>
@@ -399,7 +401,7 @@ function Item({ item, selectable, indent }: { item: MenuItem; selectable?: boole
           {selectable && (
             <Check
               aria-hidden="true"
-              className={`size-4 shrink-0 ${item.description ? "mt-0.5" : ""} ${isSelected ? "" : "invisible"}`}
+              className={`size-4 shrink-0 ${top ? "mt-0.5" : ""} ${isSelected ? "" : "invisible"}`}
             />
           )}
         </>
