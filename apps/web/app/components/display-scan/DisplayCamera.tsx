@@ -8,6 +8,7 @@ import { ScanFoot } from "~/components/scan/ScanFoot";
 import { Button, Message } from "~/components/ui";
 import { useText } from "~/lib/i18n/useText";
 import { isNativeApp } from "~/lib/native/platform";
+import { MarksOver } from "~/lib/native/systemBars";
 import { buzz, openPhoneSettings, takeStill } from "~/lib/native/textCapture";
 import type { Box } from "~/lib/scan/displayPicture";
 import { cutToOutline } from "~/lib/scan/displayPicture";
@@ -189,6 +190,7 @@ export function DisplayCamera({
             ref={windowRef}
             className={`relative flex h-[clamp(12.5rem,100dvh-20rem-env(safe-area-inset-bottom),55dvh)] shrink-0 flex-col landscape:h-full landscape:w-1/2 ${running ? "" : "bg-neutral"}`}
           >
+            <MarksOver ground={running ? "dark" : "neutral"} />
             <div className="relative min-h-0 grow overflow-hidden">
               {running && (
                 <div

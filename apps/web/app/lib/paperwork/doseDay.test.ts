@@ -23,6 +23,7 @@ describe("one day for a medicine's times", () => {
     const { filled } = set("21:15 23:15", "2026-12-13")!;
     const cleared = set("Dec 14, 2026 9:15 PM, Dec 13, 2026 11:15 PM", "", filled)!;
     expect(keptTimes(cleared.value, undefined, false)).toBe("2026-12-14T21:15 23:15");
+    expect(keptTimes("21:15 Dec 14, 2026", undefined, false)).toBe("2026-12-14T21:15");
     expect(keptTimes("9:15 PM", { from: "2026-12-18", to: "2026-12-18" }, false)).toBe("2026-12-18T21:15");
   });
 
@@ -59,6 +60,13 @@ describe("one day for a medicine's times", () => {
     "9:15 PM x 11:1",
     "3 noon",
     "21:15:7",
+    "12 noon and 13 PM",
+    "9:15 PM 11 - 2 tabs",
+    "12 noon 13.15 PM",
+    "9:15 PM (11)",
+    "9:15 PM (11-1)",
+    "9:15 PM and 11 given",
+    "9:15 PM and 11/1 given",
   ])("%s is half typed: the box is left alone", (value) => {
     expect(set(value, "2026-12-13")).toBeNull();
   });
@@ -86,6 +94,21 @@ describe("one day for a medicine's times", () => {
     ["9 PM x2", "2026-12-13T21:00"],
     ["9 PM (2)", "2026-12-13T21:00"],
     ["9 PM 1/2 tab", "2026-12-13T21:00"],
+    ["21:15 Dec 14, 2026", "2026-12-14T21:15"],
+    ["12:00 noon and 9 PM", "2026-12-13T12:00 2026-12-13T21:00"],
+    ["9 PM (2-3 tabs)", "2026-12-13T21:00"],
+    ["9 PM (5-325 mg)", "2026-12-13T21:00"],
+    ["9 PM (10/325)", "2026-12-13T21:00"],
+    ["9 PM (2.5)", "2026-12-13T21:00"],
+    ["9 PM (1/2)", "2026-12-13T21:00"],
+    ["9 PM 10 grams", "2026-12-13T21:00"],
+    ["3:15 in the afternoon", "2026-12-13T15:15"],
+    ["12:00 at noon", "2026-12-13T12:00"],
+    ["12:00 at midnight", "2026-12-13T00:00"],
+    ["21:15 - 2 tabs", "2026-12-13T21:15"],
+    ["9 PM (2 - 3 tabs)", "2026-12-13T21:00"],
+    ["9 PM 10 gotas", "2026-12-13T21:00"],
+    ["9 PM 5 gtt", "2026-12-13T21:00"],
     ["12/13, 9:15 PM", "2026-12-13T21:15"],
     ["12/13 9:15 PM", "2026-12-13T21:15"],
   ])("%s is whole", (value, now) => {
