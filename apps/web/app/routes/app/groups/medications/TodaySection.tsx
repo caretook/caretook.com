@@ -17,6 +17,7 @@ import {
   duePasses,
   firstDosesTomorrow,
   isNamedPass,
+  isOpen,
   missedText,
   sortPasses,
 } from "@caretook/data/schema";
@@ -39,6 +40,18 @@ const blocksOf = (passes: readonly DuePass[]): Block[] => {
   return blocks;
 };
 
+/** The first of today's still open, in the order shown: a named pass's key, or a medication's at a time of its own. */
+const slotKey = (slot: DoseSlot) => `${slot.medication.id}@${slot.time}`;
+const nextOpen = (blocks: readonly Block[]) => {
+  for (const { passes, slots } of blocks) {
+    const pass = passes.find((p) => p.open.length > 0);
+    if (pass) return pass.key;
+    const slot = slots.find(isOpen);
+    if (slot) return slotKey(slot);
+  }
+  return null;
+};
+
 /**
  * Today, at the top of the medication list, by pass (in the recipient's
  * zone), one time header for each time, then what is due then: each named
@@ -51,7 +64,8 @@ const blocksOf = (passes: readonly DuePass[]): Block[] => {
  * as-needed medications in none, each with its count over the last 24 hours; and yesterday's missed doses on one line. Viewers see it
  * all without logging controls. With none of these it says nothing is
  * scheduled today, once the device has answered (`fresh`), never that all was
- * given: given doses stay listed. Every dose logged here offers Undo as a toast ("Tylenol logged ·
+ * given: given doses stay listed. Only the next round or dose not yet given
+ * has a solid button (`nextOpen`). Every dose logged here offers Undo as a toast ("Tylenol logged ·
  * Undo", `UndoToastProvider`), not an inline line.
  */
 export function TodaySection({
@@ -78,6 +92,7 @@ export function TodaySection({
   const nameOf = useMemberNames(groupId, userId);
   const zoneNote = useZoneNote(due.timeZone);
   const blocks = useMemo(() => blocksOf(duePasses(due, passes)), [due, passes]);
+  const next = useMemo(() => nextOpen(blocks), [blocks]);
   const starting = useMemo(() => firstDosesTomorrow(due, passes), [due, passes]);
   const rounds = useMemo(() => asNeededRounds(due, sortPasses(passes)), [due, passes]);
   const inRounds = new Set(rounds.flatMap((r) => r.medications.map((a) => a.medication.id)));
@@ -117,6 +132,7 @@ export function TodaySection({
                 canWrite={canWrite}
                 nameOf={nameOf}
                 underTime
+                next={pass.key === next}
                 onMark={(slot, status, passLogId) => setMarking({ slot, status, passLogId })}
               />
             ))}
@@ -129,6 +145,7 @@ export function TodaySection({
                     groupId={groupId}
                     timeZone={due.timeZone}
                     canWrite={canWrite}
+                    next={slotKey(slot) === next}
                     loggedBy={slot.dose?.createdBy ? nameOf(slot.dose.createdBy) : null}
                     onMark={(s, status) => setMarking({ slot: s, status })}
                   />

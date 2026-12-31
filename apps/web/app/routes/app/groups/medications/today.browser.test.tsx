@@ -470,6 +470,23 @@ test("two medications of one name at other strengths say which is which on their
   }
 });
 
+test("one dose button stands out: the first round's or dose's still open, then the next one's once it is given", async () => {
+  await open([ROUNDS, ROUND_2, XA, WD, DONEPEZIL]);
+  const next = () =>
+    [...document.querySelectorAll("main [data-next-dose]")].map(
+      (button) =>
+        button.closest<HTMLElement>("[data-slot]")?.dataset.slot ??
+        button.closest<HTMLElement>("[data-pass]")?.dataset.pass,
+    );
+  await expect.poll(next).toEqual([`pass:${ROUNDS.id}`]);
+  // A medication's own Given in the round isn't a second one.
+  await expand(ROUNDS.id);
+  expect(slot(XA.id, R1, card(ROUNDS.id))?.querySelector("[data-give]")).toBeTruthy();
+  expect(next()).toEqual([`pass:${ROUNDS.id}`]);
+  await userEvent.click(await found(() => card(ROUNDS.id)?.querySelector("[data-given-all]")));
+  await expect.poll(next).toEqual([`${DONEPEZIL.id}@${T1}`]);
+});
+
 describe("passes", () => {
   const passWorld = [ROUNDS, ROUND_2, XA, YB, ZC, WD];
 

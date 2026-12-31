@@ -37,7 +37,8 @@ export const PASS_TONE: Record<PassState, BadgeTone> = {
  * open, **Given all** (every open medication, given now; then Undo). The
  * expand lists each medication with its own Given, Skipped and Refused, which
  * join the pass's round. A medication given twice in it is called out on
- * the card. Viewers see the same without logging controls.
+ * the card. Viewers see the same without logging controls. Given all is solid
+ * unless another round comes first (`next`); a medication's own Given never is.
  */
 export function PassCard({
   pass,
@@ -48,6 +49,7 @@ export function PassCard({
   onMark,
   defaultExpanded = false,
   underTime = false,
+  next = true,
 }: {
   pass: DuePass;
   groupId: string;
@@ -59,6 +61,8 @@ export function PassCard({
   defaultExpanded?: boolean;
   /** Under a time header (Schedule's Today): the header says the time, so the card's title doesn't, one level down. */
   underTime?: boolean;
+  /** The next round to give on its screen: its Given all is the solid button, a later one's outlined. */
+  next?: boolean;
 }) {
   const t = useText(medications);
   const words = useWords();
@@ -109,12 +113,13 @@ export function PassCard({
             <>
               {canWrite && pass.open.length > 0 && (
                 <Button
-                  variant="primary"
+                  variant={next ? "primary" : "outlined"}
                   size="sm"
                   icon={CheckCheck}
                   busy={busy}
                   aria-label={givenAllLabel(pass, words)}
                   data-given-all=""
+                  data-next-dose={next ? "" : undefined}
                   onClick={() => void givenAll(pass)}
                 >
                   {t("pass.givenAll")}
