@@ -1,7 +1,7 @@
 // Which address a sign-in may go on to. Pure: the pages that lead on and the
 // sign-in email's link (`signInLinkPath`) read the same rule, so they agree.
 
-const probeOrigin = "https://caretook.invalid";
+import { probeOrigin } from "./probeOrigin";
 
 /** Control characters (browsers drop tab, CR and LF from URLs, so `/\t/evil.com` is `//evil.com`) or a backslash. */
 const hasUnsafeCharacter = (to: string) => {

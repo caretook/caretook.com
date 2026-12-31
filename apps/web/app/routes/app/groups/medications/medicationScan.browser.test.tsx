@@ -1859,6 +1859,27 @@ describe("a whole list", () => {
     await expect.element(page.getByRole("button", { name: "Leave" })).toBeVisible();
   });
 
+  test("Read as a label of a medicine here with nothing new on it: its Log a dose leaves the list's rows waiting in Jot", async () => {
+    onTestFinished(dropWaitingScans);
+    const device = await open();
+    await userEvent.click(scanButton());
+    const lines = ["Lisinopril 10 mg", "Aspirin 81 mg", "Warfarin 5 mg"].map((text) => ({ text }));
+    capture.still = { ...inPlace({ lines }), pages: 1, pagesRead: 1 };
+    await pickPhoto();
+    await readAs("Medication list");
+    const aspirin = await found(() => page.getByRole("checkbox", { name: /^Add Aspirin 81 mg/ }).query());
+    await userEvent.click(aspirin);
+    const ticked = (await review()).getByRole("checkbox", { name: /^Add Aspirin 81 mg/ }).element();
+    const was = (ticked as HTMLInputElement).checked;
+    await readAs("Medicine label");
+    await userEvent.click(await found(() => document.querySelector("[data-scan-foot] [data-log-dose]")));
+    await expect.poll(() => device.location()).toContain("/list/dose?medication=");
+    const [line, ...more] = scansNow();
+    expect(more).toHaveLength(0);
+    expect(line?.as).toBe("medicationList");
+    expect(line?.kept?.medicationList?.find(({ values }) => values.name === "Aspirin")?.ticked).toBe(was);
+  });
+
   test("from a typed-in form: Read as a label, with rows ticked, opens the label's check and doesn't fill the form over them; the list saved, the form is left open as typed", async () => {
     const device = await open();
     await userEvent.fill(await found(() => field("dose")), "1 tablet");

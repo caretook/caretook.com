@@ -18,6 +18,7 @@ import {
   KEPT_SUMMARIES_MAX,
   KEPT_SUMMARIES_TABLES,
   recordUndoAddOf,
+  SYNC_BATCH_LIMIT,
   SYNC_WRITE_LIMIT,
 } from "@caretook/data/domain";
 import { z } from "zod";
@@ -65,9 +66,6 @@ import { applyOp, text } from "./syncRegistry";
 // A NUL character anywhere in an op's data refuses that op up front, before
 // its write's transaction opens (Postgres can't store it in text or jsonb,
 // so it would fail every time).
-
-/** Ops per request, unless every op is one write (then up to `SYNC_WRITE_LIMIT`). */
-export const SYNC_BATCH_LIMIT = 100;
 
 /** An op's metadata, at most: a short flag, except a kept-summaries payload or an Undo's own rows (below). */
 const METADATA_MAX = 64;

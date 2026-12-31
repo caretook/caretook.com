@@ -380,6 +380,30 @@ test("one corrected after its dose waits with the correction", async () => {
   expect(scansNow().filter((line) => !line.added)).toHaveLength(1);
 });
 
+test("one looked at before its dose, with nothing changed either time, waits for nothing more", async () => {
+  const { device, medication } = await keptBottle();
+  await found(() => one(`[data-scan-foot] ${LOG}`));
+  await press("[data-scan-foot] button");
+  await press("[data-scan-kept]");
+  await press(`[data-scan-foot] ${LOG}`);
+  await expect.poll(() => given(device, medication.id)).toHaveLength(1);
+  await found(() => one("[data-label-dose-undo]"));
+  await press("[data-scan-foot] [data-scan-save]");
+  await expect.poll(() => scansNow().filter((line) => !line.added)).toHaveLength(0);
+});
+
+test("one to be added as a new one after its dose, and left at its question, still waits", async () => {
+  const { device, medication } = await keptBottle();
+  await press(`[data-scan-foot] ${LOG}`);
+  await expect.poll(() => given(device, medication.id)).toHaveLength(1);
+  await found(() => one("[data-label-dose-undo]"));
+  await press("[data-scan-add-new]");
+  await found(() => one("[data-scan-ask]"));
+  await press("[data-scan-foot] button");
+  await waitUntil(() => !one("[data-scan-foot]"), "the check closed");
+  expect(scansNow().filter((line) => !line.added)).toHaveLength(1);
+});
+
 test("from Jot, over a form it was scanned from, the Dose sheet is where it ends up, and the label's update still waits in Jot", async () => {
   const device = await jotOver();
   await correctRefills();

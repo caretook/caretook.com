@@ -66,9 +66,9 @@ describe("doseChoicesQuery", () => {
   it("reads each medication's last given dose in one pass over the doses, not one per medication", () => {
     const { sql } = doseChoicesQuery("g1");
     expect(one(sql)).toContain(
-      "LEFT JOIN ( SELECT json_extract(e.details, '$.medicationId') AS medication_id",
+      "LEFT JOIN (SELECT json_extract(e.details, '$.medicationId') AS medication_id",
     );
-    expect(one(sql)).toContain("GROUP BY medication_id ) g ON g.medication_id = m.id");
+    expect(one(sql)).toContain("GROUP BY medication_id ORDER BY medication_id) g ON g.medication_id = m.id");
     expect(sql).not.toContain("= m.id) AS last_given");
   });
 

@@ -1,6 +1,7 @@
 // The links that open the installed app, and which address a sign-in email's
 // link has. Pure: the app, the site's link files and the emails all read it.
 
+import { probeOrigin } from "../core/probeOrigin";
 import { safePath } from "../core/safePath";
 import { PASSKEY_OFFER_PATH } from "./passkeyOffer";
 
@@ -38,8 +39,6 @@ export const isAppLinkPath = (path: string) =>
   APP_LINK_PATHS.some((pattern) =>
     pattern.endsWith("/*") ? path.startsWith(pattern.slice(0, -1)) : path === pattern,
   );
-
-const probeOrigin = "https://caretook.invalid";
 
 /** The pages both the app and the browser have that only lead on, and the search param that says where. */
 const LEADS_ON = new Map([

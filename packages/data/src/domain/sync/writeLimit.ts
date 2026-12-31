@@ -1,9 +1,12 @@
 // What one write may upload, shared by the server and the device. Pure and
 // client-safe.
 
+/** Ops per upload request, unless every op is one write (then up to `SYNC_WRITE_LIMIT`). */
+export const SYNC_BATCH_LIMIT = 100;
+
 /**
  * The most ops one write (one save's local transaction) may hold: a request
- * holds up to the batch limit, or a single write alone up to this. Pinned
+ * holds up to `SYNC_BATCH_LIMIT`, or a single write alone up to this. Pinned
  * against the largest device write, a daily series split over the full
  * window (`deviceWrites.browser.test.tsx`).
  */
