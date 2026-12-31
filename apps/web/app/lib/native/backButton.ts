@@ -26,14 +26,20 @@ function isTabPage(path: string): boolean {
 export type Shown = { pathname: string; search: string; byTab: boolean };
 
 /**
- * Whether the page behind stays when it is gone back to. `/app` sends on to the last group, sign-in to
- * where the person was going, and a finished form or setup to its result: Back would end where it began.
+ * Whether going back from `path` to the page behind gets there. `/app` sends on to the last group and
+ * sign-in to where the person was going, a new group's form is done with, and so is setup once it
+ * ended on the Timeline. (`isBounce` catches a page that sends on for a reason of its own.)
  */
-function staysOpen({ pathname, search }: Shown): boolean {
-  const path = plain(pathname);
-  if (path === HOME) return new URLSearchParams(search).has(GROUP_LIST_PARAM);
-  return path.startsWith(`${HOME}/`) && !/^\/app\/groups\/(new|[^/]+\/setup)(\/|$)/.test(path);
+function staysOpen({ pathname, search }: Shown, path: string): boolean {
+  const behind = plain(pathname);
+  if (behind === HOME) return new URLSearchParams(search).has(GROUP_LIST_PARAM);
+  if (!behind.startsWith(`${HOME}/`) || behind === `${HOME}/groups/new`) return false;
+  return !(isTabPage(path) && /^\/app\/groups\/[^/]+\/setup(\/|$)/.test(behind));
 }
+
+/** Whether a step back from `from` to `to` ended on `from` again: `to` sent the person on. */
+export const isBounce = (from: Shown, to: Shown, landed: Omit<Shown, "byTab">): boolean =>
+  landed.pathname === from.pathname && (landed.pathname !== to.pathname || landed.search !== to.search);
 
 /** Where a press with no layer open goes: out of the app, a step back, or to the page this one belongs to. */
 export type BackStep = "background" | "history" | { to: string };
@@ -49,7 +55,7 @@ export function backStep(page: Shown, behind: Shown | undefined, parent: string 
   // Signed out (a new password, an invite): the page before is as good as any.
   if (!path.startsWith(`${HOME}/`)) return behind ? "history" : "background";
   const tab = isTabPage(path);
-  if (behind && staysOpen(behind) && !(tab && page.byTab)) return "history";
+  if (behind && staysOpen(behind, path) && !(tab && page.byTab)) return "history";
   if (parent) return { to: parent };
   return tab ? "background" : { to: HOME };
 }
@@ -93,6 +99,7 @@ export function useBackButton() {
   const how = useNavigationType();
   // The pages shown since the app started, by their place in its history.
   const shown = useRef(new Map<number, Shown>());
+  const steppedBack = useRef<{ from: Shown; to: Shown }>(undefined);
   useEffect(() => {
     const { pathname, search } = location;
     const index = historyIndex();
@@ -102,6 +109,9 @@ export function useBackButton() {
       isTabTap(location.state) ||
       (how !== NavigationType.Push && before?.pathname === pathname && before.byTab);
     shown.current.set(index, { pathname, search, byTab });
+    const step = steppedBack.current;
+    steppedBack.current = undefined;
+    if (step && isBounce(step.from, step.to, { pathname, search })) void toBackground();
   }, [location, how]);
   useEffect(
     () =>
@@ -111,9 +121,13 @@ export function useBackButton() {
         const page = shown.current.get(index);
         if (!page) return void toBackground();
         const parent = document.querySelector("[data-page-back]")?.getAttribute("href") ?? null;
-        const step = backStep(page, shown.current.get(index - 1), parent);
+        const behind = shown.current.get(index - 1);
+        const step = backStep(page, behind, parent);
         if (step === "background") void toBackground();
-        else if (step === "history") void navigate(-1);
+        else if (step === "history") {
+          if (behind) steppedBack.current = { from: page, to: behind };
+          void navigate(-1);
+        }
         // In place of this page: Back from there must not come here again.
         else void navigate(step.to, { replace: true, state: TAB_TAP });
       }),

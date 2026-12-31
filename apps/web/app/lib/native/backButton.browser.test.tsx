@@ -42,16 +42,20 @@ const screen = (name: string, to?: string, state?: unknown) => (
 
 let router: ReturnType<typeof createBrowserRouter> | undefined;
 let signedIn: boolean;
+let invited = false;
 const start = { state: null as unknown, url: "" };
 const open = async (url: string) => {
   window.history.replaceState(null, "", url);
-  const sendOn = () => (signedIn ? redirect("/app") : null);
+  const sendOn = ({ request }: { request: Request }) =>
+    signedIn ? redirect(new URL(request.url).search ? "/invite" : "/app") : null;
   router = createBrowserRouter([
     {
       element: <Root />,
       children: [
         { path: "/", loader: () => redirect("/app"), element: null },
-        { path: "/sign-in", loader: sendOn, element: screen("Sign in", "/app") },
+        { path: "/sign-in", loader: sendOn, element: screen("Sign in", "/sign-in-done") },
+        { path: "/sign-in-done", loader: () => redirect(invited ? "/invite" : "/app"), element: null },
+        { path: "/invite", element: screen("Invite", "/sign-in?for=invite") },
         { path: "/app", loader: () => redirect(signedIn ? TIMELINE : "/sign-in"), element: null },
         { path: TIMELINE, element: screen("Timeline", PLANNER) },
         { path: PLANNER, element: screen("Planner", MEDICATION) },
@@ -74,6 +78,7 @@ beforeEach(() => {
   app.minimizeApp.mockClear();
 });
 afterEach(() => {
+  invited = false;
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
   router?.dispose();
@@ -110,4 +115,19 @@ test("each page a link opened is gone back through, then the app is left", async
   expect(app.minimizeApp).not.toHaveBeenCalled();
   app.press();
   await expect.poll(() => app.minimizeApp.mock.calls.length).toBe(1);
+});
+
+test("an invite signed in for: sign-in, behind it, sends Back to the invite again, so the app is left", async () => {
+  signedIn = false;
+  invited = true;
+  await open("/invite");
+  await shows("Invite");
+  await goOn();
+  await shows("Sign in");
+  signedIn = true;
+  await goOn();
+  await shows("Invite");
+  app.press();
+  await expect.poll(() => app.minimizeApp.mock.calls.length).toBe(1);
+  await shows("Invite");
 });

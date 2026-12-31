@@ -2,7 +2,7 @@ import type { Shown } from "./backButton";
 
 import { describe, expect, it } from "vitest";
 import { appUrls } from "../app-shell/appUrls";
-import { backStep } from "./backButton";
+import { backStep, isBounce } from "./backButton";
 
 const GROUP = "0b7e4a52-0000-4000-8000-000000000001";
 const TIMELINE = appUrls.timeline(GROUP);
@@ -44,6 +44,12 @@ describe("Android's Back with nothing open", () => {
     expect(backStep(at(CONTACT), at("/app"), CONTACTS)).toEqual({ to: CONTACTS });
   });
 
+  it("goes back through a new group's setup, and to it from a page opened there", () => {
+    const step = `/app/groups/${GROUP}/setup/contacts`;
+    expect(backStep(at(`/app/groups/${GROUP}/setup/medications`), at(step), null)).toBe("history");
+    expect(backStep(at(CONTACT), at(step), CONTACTS)).toBe("history");
+  });
+
   it("goes back to a groups list that was asked for: it stays open", () => {
     expect(backStep(at(TIMELINE), at("/app", { search: "?groups=1" }), null)).toBe("history");
   });
@@ -58,5 +64,12 @@ describe("Android's Back with nothing open", () => {
   it("goes back among the signed-out pages, and leaves from the first", () => {
     expect(backStep(at("/reset-password"), at("/sign-in"), null)).toBe("history");
     expect(backStep(at("/reset-password"), undefined, null)).toBe("background");
+  });
+
+  it("knows a step back that was sent on to where it began from one to the same page before a filter", () => {
+    expect(isBounce(at("/agree"), at("/sign-in"), at("/agree"))).toBe(true);
+    const filtered = at(TIMELINE, { search: "?kind=note" });
+    expect(isBounce(filtered, at(TIMELINE), at(TIMELINE))).toBe(false);
+    expect(isBounce(at(PLANNER), at(TIMELINE), at(TIMELINE))).toBe(false);
   });
 });
