@@ -53,8 +53,6 @@ export const homeContent = {
     /** Beside the code, on a computer. */
     code: "Point your phone's camera here",
     codeAlt: "A code that opens the app's page in your phone's store",
-    /** Each store's own words for its badge. */
-    badges: { ios: "Download on the App Store", android: "Get it on Google Play" },
   } satisfies AppBandContent,
 
   // A picture holds the film's place, in its size, until the film is in.

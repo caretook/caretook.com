@@ -9,6 +9,7 @@ import type { PagesRead, ScanPicture } from "~/lib/scan/scanFound";
 import { common, scan as scanText } from "@caretook/data/i18n";
 import { Check, CheckCheck, Plus } from "lucide-react";
 import {
+  Fragment,
   createContext,
   useCallback,
   useContext,
@@ -97,6 +98,9 @@ import {
 
 type ReviewOptions = readonly { value: string; label: string }[];
 
+/** The box a control stands over: its value, a way to set it, and Escape's way out of the row. */
+export type OverBox = { value: string; onValue: (value: string) => void; onBack: () => void };
+
 /** One of a row's fields, as the review shows it to fix. */
 export type ReviewField<Key extends string> = {
   key: Key;
@@ -121,6 +125,8 @@ export type ReviewField<Key extends string> = {
   say?: (value: string) => string;
   /** How a long value stands in its box, when not as it is kept: typed so, it is taken as the same. */
   typed?: (value: string) => string;
+  /** A control on a line of its own over the box in an open row; a value it sets stands in the box as `typed` says. */
+  over?: (box: OverBox) => ReactNode;
   /** With a value, it stands under one folded line with the others like it ("Also read: …"). One record's only. */
   folded?: boolean;
 };
@@ -4816,11 +4822,17 @@ function OpenRow<Key extends string>({
 }) {
   const t = useText(scanText);
   const root = useRef<HTMLLIElement>(null);
+  /** Done, unless a day in the row is half typed: that says so, and the row stays open. */
+  const finish = () => {
+    if (!unfinishedDay(root.current)) onDone();
+  };
   const strip = useRef<HTMLDivElement>(null);
   /** The pinned line's height: a box in hand is scrolled clear of it, never left under it. */
   const [pinned, setPinned] = useState(0);
   /** The box in hand: one record shows only the printed row its value was read from, and none for a value with none. */
   const [inHand, setInHand] = useState(held.focus);
+  /** What the control over a box last set there. */
+  const [put, setPut] = useState<string>();
   const printed = one ? row.from?.[inHand] : row.source;
   const pins = printed !== undefined;
   useLayoutEffect(() => {
@@ -4883,7 +4895,7 @@ function OpenRow<Key extends string>({
     e.preventDefault();
     const boxes = [...(root.current?.querySelectorAll<HTMLElement>("[data-scan-box]") ?? [])];
     const next = boxes[boxes.indexOf(e.currentTarget) + 1];
-    if (!next) return onDone();
+    if (!next) return finish();
     next.focus({ preventScroll: true });
     if (next instanceof HTMLInputElement) next.select();
     next.scrollIntoView({ block: "nearest" });
@@ -4935,7 +4947,15 @@ function OpenRow<Key extends string>({
               : null;
           const under = value ? words.under?.(key, values, { asUpdate, doubt: row.doubt }) : null;
           const last = at === shown.length - 1;
-          return (
+          const over = field.over?.({
+            value,
+            onValue: (next) => {
+              setPut(next);
+              onDraft(key, next);
+            },
+            onBack,
+          });
+          const box = (
             <div key={key} className={`${LINE} items-start`} data-scan-row-field={key}>
               <span aria-hidden="true" className="text-muted pt-2.5 text-sm wrap-anywhere">
                 {label}
@@ -4976,7 +4996,9 @@ function OpenRow<Key extends string>({
                         rows={1}
                         maxLength={field.maxLength}
                         enterKeyHint={last ? "done" : "next"}
-                        value={value === row.values[key] ? (field.typed?.(value) ?? value) : value}
+                        value={
+                          value === row.values[key] || value === put ? (field.typed?.(value) ?? value) : value
+                        }
                         onChange={(e) => onDraft(key, e.target.value)}
                         onKeyDown={keys}
                       />
@@ -5027,6 +5049,13 @@ function OpenRow<Key extends string>({
               </div>
             </div>
           );
+          if (!over) return box;
+          return (
+            <Fragment key={key}>
+              {over}
+              {box}
+            </Fragment>
+          );
         })}
       </div>
       {note && (
@@ -5040,7 +5069,7 @@ function OpenRow<Key extends string>({
             {t(asked ? "review.back" : "review.putBack")}
           </Button>
         )}
-        <Button variant="outlined" data-scan-done="" onClick={onDone}>
+        <Button variant="outlined" data-scan-done="" onClick={finish}>
           {t(asked ? "review.useThis" : "review.done")}
         </Button>
       </div>

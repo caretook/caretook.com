@@ -2,9 +2,8 @@ import type { Route } from "./+types/route";
 
 import { useMemo } from "react";
 import { medicationPages } from "@caretook/data/i18n";
-import { Plus } from "lucide-react";
 import { Outlet, useLocation } from "react-router";
-import { Menu, Page, PageHeader, TabNav, PrefetchPage } from "~/components/ui";
+import { Page, PageHeader, TabNav, PrefetchPage } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { useGroup } from "~/lib/app-shell/group";
 import { pageTitle } from "~/lib/app-shell/pageTitle";
@@ -23,8 +22,7 @@ import { useAddMenu } from "./useAddMenu";
 // The add, edit and allergies sheets open over Schedule or the list (their
 // children), the add-pass sheet over Passes. Plain `medications` opens
 // Schedule (`index/`). On Schedule the `+` is outlined, whatever is due, so the
-// next dose's button is the page's one solid one: the header takes it among its
-// actions, since its own `add` is always solid.
+// next dose's button is the page's one solid one.
 
 export const meta = () => [{ title: pageTitle(textOf(medicationPages)("title")) }];
 
@@ -49,24 +47,15 @@ export default function Medications({ params }: Route.ComponentProps) {
       <PageHeader
         title={t("title")}
         {...section}
-        actions={
-          <div className="flex items-center gap-2">
-            <PrintMenu groupId={params.groupId} />
-            {group.canWrite && (
-              <Menu
-                variant={tab === "schedule" ? "outlined" : "primary"}
-                size="sm"
-                shape="square"
-                label={t("add")}
-                title={t("add")}
-                menuLabel={t("add")}
-                items={add.items}
-                data-add-medication=""
-              >
-                <Plus className="size-4" aria-hidden="true" />
-              </Menu>
-            )}
-          </div>
+        actions={<PrintMenu groupId={params.groupId} />}
+        add={
+          group.canWrite && {
+            label: t("add"),
+            menuLabel: t("add"),
+            variant: tab === "schedule" ? "outlined" : "primary",
+            items: add.items,
+            "data-add-medication": "",
+          }
         }
       />
       {/* The sheets' modules, loaded ahead, so they open offline too. */}

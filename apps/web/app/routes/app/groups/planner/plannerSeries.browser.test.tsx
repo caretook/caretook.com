@@ -232,6 +232,8 @@ describe("the scope dialog in Upcoming", () => {
       });
     expect((await entry(device, WED_25.id)).cancelled_at).toBeNull();
 
+    // Stored before it's drawn: the cancelled row's redraw moves the rows below it.
+    await device.settle();
     await rowMenu(FRI_27.id);
     await pick("Cancel event", "This and later visits");
     await confirmReason("PT finished");
@@ -245,6 +247,7 @@ describe("the scope dialog in Upcoming", () => {
     expect((await entry(device, MON_30.id)).deleted_at).not.toBeNull();
     expect((await entry(device, WED_25.id)).cancelled_at).toBeNull();
 
+    await device.settle();
     await rowMenu(WED_25.id);
     await pick("Reschedule", "This and later visits");
     await found(SHEET);
@@ -653,6 +656,7 @@ describe("Undo of a This and later cancel, move or edit", () => {
     await expect.poll(() => itemEl(S_FRI_27.id)).not.toBeNull();
     expect(await stored(device, S_MON_23.id)).toMatchObject({ cancelled_at: null, series_detached: 0 });
     await expect.poll(() => document.querySelector(CHANGED)).toBeNull();
+    await device.settle();
 
     await cancel();
     await updateEntry(device.db, S_MON_23.id, { title: "Speech therapy, room 5" });

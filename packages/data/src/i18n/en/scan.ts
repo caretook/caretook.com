@@ -846,7 +846,7 @@ export const scan = defineNamespace("scan", {
     noTime: "No whole time was read. Set one, or leave it empty.",
     noTimeDay: "The paper says {{day}}, with no time. Set both, or leave it empty.",
     noDay: "The day is missing. Add it, or leave it empty.",
-    noDayOpen: "The day is missing. Add it to each time, like {{example}}, or leave it as it is.",
+    noDayOpen: "The day is missing. Set it in Day, or leave it as it is.",
     lastDose: "Last dose before home",
     ontoHere: "Its doses go on {{name}}, which you have.",
     tag: "In hospital",
@@ -858,6 +858,8 @@ export const scan = defineNamespace("scan", {
     first: "First dose",
     last: "Last dose",
     times: "Times",
+    // One day for all the times that have none.
+    doseDay: "Day",
     saved: "Paperwork saved",
     savedAdded_one: "Paperwork saved, {{count}} added",
     savedAdded_other: "Paperwork saved, {{count}} added",

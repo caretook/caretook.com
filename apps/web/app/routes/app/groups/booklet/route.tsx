@@ -139,13 +139,21 @@ export default function Booklet({ loaderData, params }: Route.ComponentProps) {
             />
           ))}
         </fieldset>
-        <Button variant="primary" size="sm" icon={Printer} disabled={!anyTicked} busy={busy} onClick={print}>
-          {t("setup.print")}
-        </Button>
         <Message tone="error">{error}</Message>
-        {/* On its own line, under Print: both are inline. */}
-        <div>
+        {/* The controls' foot: Print far right, the help link beside it, under it where both don't fit. */}
+        <div className="flex flex-wrap-reverse items-center gap-x-4 gap-y-2">
           <HelpPageLink page="booklet" />
+          <Button
+            className="ms-auto"
+            variant="primary"
+            size="sm"
+            icon={Printer}
+            disabled={!anyTicked}
+            busy={busy}
+            onClick={print}
+          >
+            {t("setup.print")}
+          </Button>
         </div>
       </div>
       {!anyTicked && <EmptyState>{t("setup.nonePicked")}</EmptyState>}

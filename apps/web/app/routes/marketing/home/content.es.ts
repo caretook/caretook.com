@@ -42,7 +42,6 @@ export const homeContentEs = {
     body: "Para iPhone y Android.",
     code: "Apunta aquí la cámara de tu teléfono",
     codeAlt: "Un código que abre la página de la app en la tienda de tu teléfono",
-    badges: { ios: "Descárgalo en el App Store", android: "Descargar en Google Play" },
   },
 
   jot: {

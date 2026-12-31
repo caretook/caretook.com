@@ -33,4 +33,4 @@ apps/web/app/components/entry/eventLinkPicker.browser.test.tsx	two of one name w
 packages/ui/src/sheetSwipe.browser.test.tsx	a full sheet on a phone a scrolled sheet scrolls, and a list inside it that has scrolled does	B-4897
 apps/web/app/components/quick-entry/quickEntryTypedLabs.browser.test.tsx	lab results typed into Jot a name being typed is offered from the listed tests, and picking one completes it	B-4985
 apps/web/app/components/quick-entry/quickEntryHelpLink.browser.test.tsx	the link to the cheat sheet in the sheet opened on another page, it opens a new tab, and the sheet stays with what was typed (B-3033)	B-4986
-apps/web/app/lib/native/platform.test.ts	onAppLink a link the page was opened by, after the page reloads isn't handed on again when it came while the app ran; a different one is	B-4994
+apps/web/app/lib/native/backButton.browser.test.tsx	after signing in, Back on the Timeline leaves the app: sign-in behind it would only send the person back	B-5039

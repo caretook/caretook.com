@@ -129,8 +129,6 @@ export default {
         noCode: "Busca Caretook en la tienda de tu teléfono",
         label: "Un código que abre la página de la app en la tienda de tu teléfono",
       },
-      appStore: "Descárgalo en el App Store",
-      googlePlay: "Descargar en Google Play",
       notNow: {
         browser: "Ahora no, configurar en el navegador",
         computer: "Ahora no, configurar en esta computadora",
