@@ -4,7 +4,9 @@ import type { TimelineEntry } from "../../../../lib/core/rpc";
 import {
   fieldUnitLabel,
   isKnownReading,
+  isNutritionDetails,
   isUnusual,
+  nutritionDayText,
   symptomKey,
   symptomName,
   toDisplay,
@@ -13,6 +15,7 @@ import {
 } from "@caretook/data/schema";
 import type { Words } from "@caretook/data/i18n";
 
+import { nutritionDay } from "@caretook/data/domain";
 import { ENGLISH, entryMembers, labelWords, timeline } from "@caretook/data/i18n";
 import { entryKind } from "@caretook/data/labels/timeline";
 import { vitalShort } from "@caretook/data/labels/vitals";
@@ -36,20 +39,24 @@ export type DaySummaryContext = {
   nameOf: (userId: string) => string;
   /** The words the line is written in; English when left out (the tests'). */
   words?: Words;
+  /** The day it is now (its key), whose food and drink are "so far". */
+  today?: string;
 };
 
 export type SummaryDirection = "up" | "down";
 
-/** One piece of the line: "BP 128–141/80–88" with ↑, "Pain 6 (new)", "Fell in bathroom", "Ann, Sam". */
+/** One piece of the line: "BP 128–141/80–88" with ↑, "Pain 6 (new)", "About 850 kcal", "Fell in bathroom", "Ann, Sam". */
 export type SummaryPart = {
-  kind: "vital" | "symptom" | "event" | "authors";
+  kind: "vital" | "symptom" | "nutrition" | "event" | "authors";
   /** The visible text, without the arrow. */
   text: string;
+  /** More that only the expanded line has room for ("calories missing on 2 of 5"). */
+  detail?: string;
   /** A vital's arrow, when it's above or below the last 7 days, or in the unusual band. */
   direction?: SummaryDirection;
   /** The arrow in words, for screen readers ("higher than last week"). */
   directionLabel?: string;
-  /** Stands out, so the highlights line shows it: a vital with an arrow, a new or severe symptom, an event. */
+  /** Stands out, so the highlights line shows it: a vital with an arrow, a new or severe symptom, a food and drink total, an event. */
   highlight?: true;
   /** A symptom's score and where it starts in `text` (the badge's place); none when it's unrated. */
   rating?: { value: number; start: number };
@@ -230,17 +237,21 @@ const oldestFirst = (entries: SummaryEntry[]) =>
  * One day's summary from its entries and the 7 days before it: each measured
  * vital type's range, with an arrow when it's in the unusual band or above or
  * below the baseline's range; the symptoms with their highest severity,
- * "(new)" when not logged in the baseline; the events' titles (not cancelled
+ * "(new)" when not logged in the baseline; the food and drink added up
+ * (`nutritionDayText`); the events' titles (not cancelled
  * ones); and who logged (notes and doses count as logging, but aren't
  * summarised: their rows, the medication strip and pass rows cover them).
  * Highlights: vitals with an arrow, new symptoms or those of severity
- * `SEVERE_SYMPTOM` or more, and events. Nothing for a day with no vitals,
- * symptoms or events.
+ * `SEVERE_SYMPTOM` or more, food and drink totals, and events. How many
+ * calories are missing, with none known, is one only when nothing else is, so
+ * a day with food or drink always has a line. Nothing for a day with no
+ * vitals, symptoms, food, drink or events. `isToday`: the day isn't over.
  */
 export const daySummary = (
   dayEntries: SummaryEntry[],
   baselineEntries: SummaryEntry[],
   context: DaySummaryContext,
+  isToday = false,
 ): DaySummary => {
   const words = context.words ?? ENGLISH;
   const t = words.of(timeline);
@@ -283,6 +294,11 @@ export const daySummary = (
       };
     });
 
+  const eaten = nutritionDay(
+    entries.flatMap((e) => (e.kind === "nutrition" && isNutritionDetails(e.details) ? [e.details] : [])),
+  );
+  const totals = eaten ? nutritionDayText(eaten, context.units, words) : [];
+
   const events: SummaryPart[] = entries
     .filter((e) => e.kind === "event" && !e.cancelledAt)
     .map((e) => ({
@@ -291,7 +307,14 @@ export const daySummary = (
       highlight: true as const,
     }));
 
-  if (!vitals.length && !symptomParts.length && !events.length) return EMPTY;
+  if (!vitals.length && !symptomParts.length && !totals.length && !events.length) return EMPTY;
+
+  const standsOut = [...vitals, ...symptomParts, ...totals, ...events].some((part) => part.highlight);
+  const nutrition = totals.map(({ highlight, ...part }): SummaryPart => ({
+    kind: "nutrition",
+    ...part,
+    ...((highlight || !standsOut) && { highlight: true as const }),
+  }));
 
   const authorIds = [...new Set(entries.map((e) => e.createdBy).filter(Boolean))];
   const authors: SummaryPart[] = authorIds.length
@@ -306,6 +329,7 @@ export const daySummary = (
   const lines: SummaryLine[] = [
     { label: t("summary.lines.vitals"), parts: vitals },
     { label: t("summary.lines.symptoms"), parts: symptomParts },
+    { label: t(isToday ? "summary.lines.nutritionToday" : "summary.lines.nutrition"), parts: nutrition },
     { label: t("summary.lines.events"), parts: events },
     { label: t("summary.lines.loggedBy"), parts: authors },
   ].filter((line) => line.parts.length);
@@ -334,7 +358,7 @@ export const summariesByDay = (
       { length: BASELINE_DAYS },
       (_, i) => byDay.get(shiftDayKey(key, -(i + 1))) ?? [],
     );
-    summaries.set(key, daySummary(byDay.get(key) ?? [], baseline.flat(), context));
+    summaries.set(key, daySummary(byDay.get(key) ?? [], baseline.flat(), context, key === context.today));
   }
   return summaries;
 };

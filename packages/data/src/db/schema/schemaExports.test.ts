@@ -612,6 +612,7 @@ const SCHEMA_EXPORTS = [
   "nutrientLines",
   "nutrientsText",
   "nutrientsZSchema",
+  "nutritionDayText",
   "nutritionDetailsOf",
   "nutritionDetailsZSchema",
   "nutritionLine",
