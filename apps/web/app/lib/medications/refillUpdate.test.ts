@@ -263,6 +263,9 @@ it("offers no new strength where the group has that one, or where the two can't 
   // Two amounts, each weighed.
   expect(offered("3 mg/70 mg", at("6 mg/140 mg"))).toBe(1);
   expect(offered("6 mg/140 mg", at("6-140 mg"))).toBe(0);
+  // A cream's, for its weight.
+  expect(offered("1 mg/g", at("0.5 mg/g"))).toBe(1);
+  expect(offered("10 mg/5 g", at("1 mg/g"))).toBe(1);
   // No telling: a volume against none, another kind of unit, no strength.
   expect(offered("5 mg/5 mL", at("10 mg"))).toBe(0);
   expect(offered("1000 IU", at("50 mg"))).toBe(0);
