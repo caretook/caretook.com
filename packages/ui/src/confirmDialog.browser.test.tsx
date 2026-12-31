@@ -4,9 +4,8 @@ import { describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 
 import { renderInRouter } from "../test/render";
-import { found } from "../test/found";
 import { getByCss } from "../test/locators";
-import { ConfirmDialog, Sheet } from "./index";
+import { ConfirmDialog } from "./index";
 import { TypedConfirmDialog } from "./typed";
 
 // TypedConfirmDialog, `busy` and the wait for a menu; the rest of the dialog is in primitives.browser.test.tsx.
@@ -151,30 +150,6 @@ describe("ConfirmDialog's typed confirm", () => {
     expect(onConfirm).toHaveBeenCalledOnce();
     await closed();
   });
-});
-
-test("a question's mask is a sheet's: the same tint, from the app's own primary, and the same blur", async () => {
-  document.documentElement.style.setProperty("--color-primary", "oklch(50% 0.2 145)");
-  try {
-    await renderInRouter(
-      <>
-        <Harness onConfirm={() => undefined} plain />
-        <Sheet isOpen title="Behind it" onOpenChange={() => undefined}>
-          <p>Fictional</p>
-        </Sheet>
-      </>,
-    );
-    const mask = (el: Element) => {
-      const { backgroundColor, backdropFilter } = getComputedStyle(el);
-      return { backgroundColor, backdropFilter };
-    };
-    const sheet = await found(() => document.querySelector('[data-sheet="overlay"]'));
-    native()?.showModal();
-    expect(mask(sheet).backdropFilter).toMatch(/blur\(/);
-    await expect.poll(() => mask(native() ?? document.body)).toEqual(mask(sheet));
-  } finally {
-    document.documentElement.style.removeProperty("--color-primary");
-  }
 });
 
 describe("ConfirmDialog's busy", () => {

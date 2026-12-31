@@ -65,8 +65,8 @@ function SheetSwipe(props: Parameters<typeof useSheetSwipe>[0]) {
   return null;
 }
 
-// The mask: a dark tint of primary over a light blur (`--sheet-scrim`, `--sheet-blur`, theme.css), a dialog's too.
-const OVERLAY = "fixed inset-0 z-50 flex justify-center bg-(--sheet-scrim) backdrop-blur-(--sheet-blur)";
+// The mask: a dark tint of primary over a light blur (`--sheet-scrim`, app.css).
+const OVERLAY = "fixed inset-0 z-50 flex justify-center bg-(--sheet-scrim) backdrop-blur-sm";
 // Below `sm` the full sheet starts at the top of the visible area (`--sheet-top`), not the layout's.
 const FULL_OVERLAY = `${OVERLAY} items-stretch pt-(--sheet-top) sm:items-center sm:p-4`;
 const CENTER_OVERLAY = `${OVERLAY} items-center pr-[max(1rem,env(safe-area-inset-right))] pl-[max(1rem,env(safe-area-inset-left))]`;
