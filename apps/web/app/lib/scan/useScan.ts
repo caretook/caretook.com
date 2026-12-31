@@ -191,6 +191,8 @@ export function useScan<Kind extends string>({
   };
   /** What the camera last said is in view: it says only what changed. */
   const view = useRef<ScanText | null>(null);
+  /** How many views the camera has said: whether one came since is asked by this, with no scanned text kept for it. */
+  const views = useRef(0);
   /** The light isn't settled yet: nothing seen is read, and no time runs. Rises (`settled`) as it is. */
   const hasLight = !!light;
   const unlit = useRef(hasLight);
@@ -216,16 +218,16 @@ export function useScan<Kind extends string>({
    * The same scan goes on once the phone answers: its light is back by then, and what is in view was just said.
    * Until then nothing is read and no time runs, or its turn would be spent on what it saw before its rest.
    */
-  const [litAgain, setLitAgain] = useState<{ mine: number; was: ScanText | null } | null>(null);
+  const [litAgain, setLitAgain] = useState<{ mine: number; before: number } | null>(null);
   const waitForLight = (answered: Promise<void>) => {
     const mine = ++settles.current;
-    const [from, was, stoodSo] = [performance.now(), view.current, pause.current];
+    const [from, before, stoodSo] = [performance.now(), views.current, pause.current];
     unlit.current = true;
     void answered.then(() => {
       if (mine !== settles.current) return;
       if (pause.current === stoodSo)
         pause.current = { ...stoodSo, stood: stoodSo.stood + performance.now() - from };
-      setLitAgain({ mine, was });
+      setLitAgain({ mine, before });
     });
   };
   const see = (text: ScanText) => {
@@ -313,6 +315,7 @@ export function useScan<Kind extends string>({
     fast: LIVE_FAST,
     onText: (text) => {
       if (atRest.current) return;
+      views.current++;
       // A scan on its way to its place takes no more; what comes meanwhile is the next one's, where one follows.
       if (staying && phase === "sorting") view.current = text;
       if (phase !== "live") return;
@@ -478,10 +481,10 @@ export function useScan<Kind extends string>({
     if (settled) resumed();
   }, [settled]);
 
-  const goesOnLit = useEffectEvent(({ mine, was }: NonNullable<typeof litAgain>) => {
+  const goesOnLit = useEffectEvent(({ mine, before }: NonNullable<typeof litAgain>) => {
     if (mine !== settles.current) return;
     unlit.current = false;
-    if (phase !== "live" || paused || !view.current || view.current === was) return;
+    if (phase !== "live" || paused || !view.current || views.current === before) return;
     see(view.current);
     setLines(view.current.lines);
   });

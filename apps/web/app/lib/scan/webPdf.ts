@@ -1,7 +1,7 @@
 import type { ScanLine } from "@caretook/data/domain";
 import type { StillText } from "~/lib/native/textCapture";
 
-import { level } from "@caretook/data/domain";
+import { level, shortRows } from "@caretook/data/domain";
 import { errorKind } from "./errorKind";
 import { getDocument, GlobalWorkerOptions, OPS, Util } from "pdfjs-dist";
 import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
@@ -295,7 +295,10 @@ export async function readWebPdf(
       page.cleanup();
     }
     if (!lines.length) return { failed: "picture", pictures };
-    return { text: { lines: level(lines), barcodes: [], pages: pdf.numPages, pagesRead }, pictures };
+    return {
+      text: { lines: level(shortRows(lines)), barcodes: [], pages: pdf.numPages, pagesRead },
+      pictures,
+    };
   } catch {
     return { failed: "unreadable" };
   } finally {

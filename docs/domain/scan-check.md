@@ -23,13 +23,13 @@ A row whose tick stops or changes what the group has, one its page holds, and on
 
 **A label's things are its values asked** (`valueThings`): name and strength, which Add needs, then the contacts; answered, never back among the sure lines. **Devices' are the readings,** a card a photo ([scan-displays](scan-displays.md)): one with nothing to ask stands above, or below if read later.
 
-**The one primary is never dead:** while a row waits for a day, a label for its name or strength, or nothing is to add yet, it reads "n to check" and goes to the card; then it adds, with its count, and "n to check" stands beside it; with nothing to add or ask it is Done. A paper is something to save by itself (`saveNone`): its primary is always Save.
+**The one primary is never dead:** while a row waits for a day, a label for its name or strength, or nothing is to add yet, it reads "n to check" and goes to the card; then it adds, "n to check" beside it; with nothing to add or ask it is Done. A paper is something to save by itself (`saveNone`): its primary is always Save.
 
 ## A page of rows
 
 `ScanReview`'s `rowQuestions`. A row in doubt asks one question at a time (`rowAsks`).
 
-- **"Change" stands on every answered line:** a tap opens the row at the value answered, and asks a row left out again. A row nobody asked about says nothing.
+- **"Change" stands on every answered line:** a tap opens the row at the value answered, and asks a row left out again.
 - **As read settles it** (`settleRow`, which keeps what the reader understood of a number); anything else is an edit. A value `rules.holds` names is never settled as read: it is asked again.
 - **The last answer ticks the row.** A card nobody answered is left out on Save, though its row is ticked (`unsaid`); the toast says how many.
 - **No way round a question:** "Add as a new one", and the tick of a row the group has or the page says twice, go to a value still in doubt first (`toDoubt`). Words left in "Other" are its answer on Save, which waits where the row still isn't ticked (`takeOthers`).
@@ -40,7 +40,7 @@ A row whose tick stops or changes what the group has, one its page holds, and on
 - **A day read whole but in doubt** (`ReviewGroups.confirm`) is one question for every row that has it: a tap says it for them all, "Another day" changes it for them all, and a tap on the answer asks again. **No row is saved under a day turned down or erased:** "Another day", or a day emptied, puts the doubt back on every row it was said for (`takeBackAll`), until a whole day stands: a blank "Another day" is one to check, and Add goes to it. Another day reaches the rows the group had under the day in doubt too: one it has no more leaves the fold and stands under the question. A stored entry with one date on the page asks no day: its rows go on the entry whatever it is. A row doubted in nothing else asks nothing of its own; one with another day in doubt is a second question, by its name.
 - **An opened row ends in one of two ways.** Where it is asked, "Use this" is the answer and "Back" leaves it unanswered. Where nothing is asked, "Done" only closes it, keeping what was typed; "Put back" shows once something was.
 
-A kind's questions are pure and beside its rules: `labQuestions`, `contactQuestions`, `listQuestions`, `paperQuestions`. Each gives the printed line it is about (`printedFor`: two lines at most, never a whole entry).
+A kind's questions are pure and beside its rules: `labQuestions`, `contactQuestions`, `listQuestions`, `paperQuestions`. Each gives its printed line (`printedFor`: two at most).
 
 ## A list's directions
 
@@ -53,7 +53,7 @@ A kind's questions are pure and beside its rules: `labQuestions`, `contactQuesti
 
 ## A paper's rows
 
-`paperQuestions`: a medicine for home as a list's, its directions too (`directionsIn` says which rows would write them); which of the group's several it means, or a new one; when a dose was given; a contact as a page of contacts asks it (`contactQuestions`, its words from `useContactFields`).
+`paperQuestions`: a medicine for home as a list's, its directions too (`directionsIn`); which of the group's several it means, or a new one; when a dose was given; a contact as a page of contacts asks it (`contactQuestions`, its words from `useContactFields`).
 
 - **When:** a day and time (a dose's, a stay's, a visit's) read whole but in doubt is asked; "Other" opens the row's own boxes (`RowAsk.opens`). One the paper doesn't print whole is no question (nobody at home knows it): the row says its doses aren't logged, over its printed words, with "Fix it" (`rowQuestions.shows`).
 - **A stop or a change is never asked "Add this?"** (`rowQuestions.whole`) and never ticked by an answer: its card says what it would do (a stop in one sentence) over the words that say so, and asks "Stop this?" or "Update this?". Only a change of nothing but directions is ticked by the yes to them.
