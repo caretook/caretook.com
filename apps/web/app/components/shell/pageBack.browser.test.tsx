@@ -2,7 +2,7 @@ import type { ContextType } from "react";
 import type { RouteObject } from "react-router";
 import type { Device, DeviceRoute } from "../../../test/device";
 
-import { providers, todoPages } from "@caretook/data/i18n";
+import { frame, providers, todoPages } from "@caretook/data/i18n";
 import { useContext, useLayoutEffect, useState } from "react";
 import {
   createBrowserRouter,
@@ -270,6 +270,54 @@ describe("the tightest bar", () => {
     await userEvent.click(page.getByRole("link", { name: "To the list" }));
     await expect.poll(() => backs().length).toBe(0);
     expect(fixed()).toEqual(before);
+  });
+
+  test("Syncing, an icon alone beside Back: a button named once and on hover, 44px to a tap between Back's and search's, which says the word", async () => {
+    const t = textOf(frame);
+    const device = await renderWithDevice({
+      // Long enough to fill the bar: search is right after the icon.
+      route: routes("Everything about the morning medications"),
+      url: DETAIL_URL,
+      frame: true,
+      width: 320,
+      connected: true,
+    });
+    await expect.poll(places).toEqual(["header"]);
+    setUploading(device.db);
+    const mark = page.getByRole("banner").getByRole("button", { name: t("sync.syncing") });
+    await expect.element(mark).toBeVisible();
+    const status = header().querySelector<HTMLElement>("[data-region=status]")!;
+    expect(status.innerText.trim(), "no word on screen, nor for a screen reader beside the name").toBe("");
+    const back = backs()[0]!;
+    const box = back.getBoundingClientRect();
+    for (const dy of [-21, 0, 21])
+      expect(
+        back.contains(document.elementFromPoint(box.right - 2, box.top + box.height / 2 + dy)),
+        `a tap at Back's end, ${dy}`,
+      ).toBe(true);
+
+    const icon = mark.element().getBoundingClientRect();
+    const [x, y] = [icon.left + icon.width / 2, icon.top + icon.height / 2];
+    for (const [dx, dy] of [
+      [-21, 0],
+      [-10, 0],
+      [21, 0],
+      [0, -21],
+      [0, 21],
+    ] as const) {
+      const under = document.elementFromPoint(x + dx, y + dy);
+      expect(mark.element().contains(under), `a tap at ${dx}, ${dy}`).toBe(true);
+      expect(under?.closest("[title]")?.getAttribute("title"), `hover at ${dx}, ${dy}`).toBe(
+        t("sync.syncing"),
+      );
+    }
+
+    await userEvent.click(mark);
+    const panel = page.getByRole("dialog", { name: t("sync.details") });
+    await expect.element(panel.getByText(t("sync.syncing"))).toBeVisible();
+    await userEvent.keyboard("{Escape}");
+    await expect.element(panel).not.toBeInTheDocument();
+    await expect.element(mark).toHaveFocus();
   });
 
   // The demo's bar is the fullest: its logo and Ask to join beside the rest.

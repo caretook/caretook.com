@@ -86,7 +86,7 @@ export function CardPeople({
         )}
         {open.length > 1 && (
           <Menu
-            variant="primary"
+            variant="outlined"
             size={menuLook.size}
             className={`shrink-0 ${menuLook.className ?? ""}`.trim()}
             placement="bottom start"

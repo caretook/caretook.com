@@ -11,7 +11,7 @@ import { useClaimLook } from "./useClaimLook";
  * it back: "I'll take it" while it's `open`, their chip with an × while it's
  * `mine`, and nothing when it's someone else's. It acts at once, and the
  * caller writes and shows the toast with Undo. "I'll take it" is the kit's
- * solid button, never chip-like. `compact` is a list row's size,
+ * outlined button, never chip-like: the solid one is a page's main action. `compact` is a list row's size,
  * which the easy roles never get (`useClaimLook`). `text`
  * says more than "I'll take it" ("Driver needed · I'll take it"), and names
  * the button.
@@ -52,7 +52,7 @@ export function ClaimControl({
   if (!open) return null;
   return (
     <Button
-      variant="primary"
+      variant="outlined"
       {...look}
       aria-label={text ? undefined : sayRole(t, "claim.label", label)}
       onClick={onClaim}
