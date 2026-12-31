@@ -768,14 +768,15 @@ describe("the ceiling's ratchet", () => {
     expect(ratchetCeiling({ total, previousTotal, ceiling: 3670 }).prune).toBe(prune);
   });
 
-  it("sums only the web:components tier", () => {
+  it("sums the web:components tier and the kit's component tests, which run in its shards", () => {
     expect(
       tierTotal({
         "web:components": { a: 10.25, b: 2.1 },
         "web:components:ny": { a: 31.5 },
+        "ui:components": { b: 4 },
         "data:unit": { c: 1 },
       }),
-    ).toBe(12.4);
+    ).toBe(16.4);
     expect(tierTotal({})).toBe(0);
   });
 

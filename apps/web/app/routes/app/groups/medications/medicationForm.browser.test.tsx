@@ -207,7 +207,7 @@ const badge = () =>
   document.querySelector<HTMLElement>('main header [data-region="title"] .badge')?.textContent ?? null;
 
 describe("adding", () => {
-  test("Add medication opens the sheet over the list; Escape closes onto it, adding nothing; the passes are offered, none ticked, with no time yet, Started on today; the discard prompt counts a change on another tab; then saving with a new prescriber opens the new medication's page, the prescriber, the medication and its Started entry one local write, queued in that order, and Back goes to the list, where it is, not the form", async () => {
+  test("Add medication opens the sheet over the list; Escape closes onto it, adding nothing; Started on today; the discard prompt counts a change on another tab; the passes are offered, none ticked, with no time yet; then saving with a new prescriber opens the new medication's page, the prescriber, the medication and its Started entry one local write, queued in that order, and Back goes to the list, where it is, not the form", async () => {
     const device = await open(LIST);
     await openAddSheet();
     expect(device.location()).toBe(`${LIST}/new`);
@@ -217,19 +217,6 @@ describe("adding", () => {
 
     await openAddSheet();
     await expect.poll(() => field("startedOn")?.value).toBe(TODAY);
-
-    await userEvent.click(await found(() => scheduleType("scheduled")));
-    const passes = [...FORM()!.querySelectorAll("[data-pass-slot]")].map((li) =>
-      li.querySelector("label")?.textContent?.trim(),
-    );
-    expect(passes).toEqual([
-      `Morning ${clockText("08:00", activeWords())}`,
-      `Evening ${clockText("20:00", activeWords())}`,
-    ]);
-    await expect
-      .poll(() => FORM()?.querySelectorAll('[data-pass-slot] input[type="checkbox"]:checked'))
-      .toHaveLength(0);
-    expect(times()).toHaveLength(0);
 
     await showFormTab("Refills");
     await userEvent.fill(await found(() => field("quantity")), "30 tablets");
@@ -243,6 +230,17 @@ describe("adding", () => {
     await openAddSheet();
     await userEvent.fill(await found(() => field("name")), "Sertraline");
     await userEvent.click(await found(() => scheduleType("scheduled")));
+    const passes = [...FORM()!.querySelectorAll("[data-pass-slot]")].map((li) =>
+      li.querySelector("label")?.textContent?.trim(),
+    );
+    expect(passes).toEqual([
+      `Morning ${clockText("08:00", activeWords())}`,
+      `Evening ${clockText("20:00", activeWords())}`,
+    ]);
+    await expect
+      .poll(() => FORM()?.querySelectorAll('[data-pass-slot] input[type="checkbox"]:checked'))
+      .toHaveLength(0);
+    expect(times()).toHaveLength(0);
     await userEvent.click(await found(() => FORM()?.querySelector("[data-add-time]")));
     await userEvent.click(await found(() => FORM()?.querySelector("[data-add-time]")));
     await waitUntil(() => times().length === 2, "two times");
@@ -568,6 +566,12 @@ describe("editing", () => {
   });
 });
 
+/** The form's chosen type, null with none. */
+const checkedType = () =>
+  FORM()?.querySelector<HTMLInputElement>('input[name="type"]:checked')?.value ?? null;
+const typeOf = async (device: Awaited<ReturnType<typeof open>>, id: string) =>
+  (await device.query<{ type: string | null }>("SELECT type FROM medication WHERE id = ?", [id]))[0]?.type;
+
 describe("ingredients", () => {
   const all = (name: string) =>
     [...(FORM()?.querySelectorAll<HTMLInputElement>(`input[name="${name}"]`) ?? [])].map((x) => x.value);
@@ -583,6 +587,11 @@ describe("ingredients", () => {
         (b) => b.textContent?.trim() === "Undo",
       ),
     );
+  /** The other medicines its "Also in" lines name. */
+  const alsoIn = () =>
+    [...(FORM()?.querySelectorAll<HTMLElement>("[data-also-in-medication]") ?? [])].map(
+      (li) => li.dataset.alsoInMedication,
+    );
   const stored = async (device: Awaited<ReturnType<typeof open>>, id: string) =>
     JSON.parse(
       (
@@ -590,18 +599,24 @@ describe("ingredients", () => {
       )[0]?.ingredients ?? "null",
     ) as unknown;
 
-  test("the typed strength becomes the first line; a removed one comes back by Undo; an allergy to one warns under the name; the lines are what is saved", async () => {
+  test("what another current medicine shares with it stands as text under the strength, then under the lines; the typed strength becomes the first line; a removed one comes back by Undo; an allergy to one warns under the name; the lines are what is saved", async () => {
     const device = await open(LIST, {
       fixtures: [world(), allergy({ substance: "Codeine", severity: "severe" })],
     });
     await openAddSheet();
+    await userEvent.fill(await found(() => field("name")), "Tylenol");
+    await expect.poll(alsoIn).toEqual([ACETAMINOPHEN.id]);
+    expect(FORM()?.querySelector("[data-also-in] a")).toBeNull();
+    expect(FORM()?.querySelector("[data-also-in]")?.textContent).toMatch(/: Acetaminophen$/);
     await userEvent.fill(await found(() => field("name")), "Nighttime Cold");
+    await expect.poll(alsoIn).toEqual([]);
     await userEvent.fill(await found(() => field("strength")), "325 mg");
     await userEvent.click(await addButton());
     await expect.poll(lines).toEqual([["", "325 mg"]]);
     expect(field("strength")).toBeNull();
     await expect.poll(() => document.activeElement).toBe(await line("ingredientName", 0));
     await userEvent.keyboard("acetaminophen");
+    await expect.poll(alsoIn).toEqual([ACETAMINOPHEN.id]);
     await userEvent.click(await addButton());
     await expect.poll(() => document.activeElement).toBe(await line("ingredientName", 1));
     await userEvent.keyboard("codeine");
@@ -625,50 +640,7 @@ describe("ingredients", () => {
     });
   });
 
-  test("a picked combination fills its lines, with the strength typed before it or into the first line after", async () => {
-    await open(LIST);
-    await openAddSheet();
-    const each = [
-      ["Hydrocodone", "5 mg"],
-      ["Acetaminophen", "325 mg"],
-    ];
-    const pick = async () => {
-      await userEvent.fill(await found(() => field("name")), "vicodin");
-      await userEvent.click(await found(() => suggestion("Hydrocodone-acetaminophen (Norco, Vicodin)")));
-    };
-    await userEvent.fill(await found(() => field("strength")), "5-325 mg");
-    await pick();
-    await expect.poll(lines).toEqual(each);
-
-    await userEvent.click(await removeButton("Hydrocodone"));
-    await userEvent.click(await removeButton("Acetaminophen"));
-    await expect.poll(() => field("strength")?.value).toBe("");
-    await pick();
-    await expect.poll(lines).toEqual(each.map(([name]) => [name, ""]));
-    await userEvent.fill(await line("ingredientStrength", 0), "5-325 mg");
-    await userEvent.click(await found(() => field("dose")));
-    await expect.poll(lines).toEqual(each);
-  });
-
-  test("what another current medicine shares with it stands as text under the strength, then under the lines; never itself", async () => {
-    const note = () =>
-      [...(FORM()?.querySelectorAll<HTMLElement>("[data-also-in-medication]") ?? [])].map(
-        (li) => li.dataset.alsoInMedication,
-      );
-    await open(LIST);
-    await openAddSheet();
-    await userEvent.fill(await found(() => field("name")), "Tylenol");
-    await expect.poll(note).toEqual([ACETAMINOPHEN.id]);
-    expect(FORM()?.querySelector("[data-also-in] a")).toBeNull();
-    expect(FORM()?.querySelector("[data-also-in]")?.textContent).toMatch(/: Acetaminophen$/);
-    await userEvent.fill(await found(() => field("name")), "Nighttime Cold");
-    await expect.poll(() => FORM()?.querySelector("[data-also-in]")).toBeNull();
-    await userEvent.click(await addButton());
-    await userEvent.fill(await line("ingredientName", 0), "lisinopril");
-    await expect.poll(note).toEqual([LISINOPRIL.id]);
-  });
-
-  test("a picked combination fills its lines; a name with a hyphen the lists don't have yet fills none", async () => {
+  test("a picked combination fills its lines, with the strength typed before it or into the first line after; a name with a hyphen the lists don't have yet fills none; an ingredient's name suggests single substances as you type, a pick fills that line alone, and any name may be typed", async () => {
     await open(LIST, {
       fixtures: [world(), fx.medication({ name: "Povidone-iodine", status: "completed" })],
     });
@@ -677,44 +649,51 @@ describe("ingredients", () => {
     await userEvent.click(await found(() => suggestion("Povidone-iodine")));
     await expect.poll(() => field("name")?.value).toBe("Povidone-iodine");
     expect(lines()).toEqual([]);
-    await userEvent.fill(await found(() => field("name")), "hydrocodone");
-    await userEvent.click(await found(() => suggestion("Hydrocodone-acetaminophen (Norco, Vicodin)")));
-    await expect.poll(lines).toEqual([
-      ["Hydrocodone", ""],
-      ["Acetaminophen", ""],
-    ]);
+
+    const each = [
+      ["Hydrocodone", "5 mg"],
+      ["Acetaminophen", "325 mg"],
+    ];
+    const NORCO = "Hydrocodone-acetaminophen (Norco, Vicodin)";
+    const pick = async (typed: string) => {
+      await userEvent.fill(await found(() => field("name")), typed);
+      await userEvent.click(await found(() => suggestion(NORCO)));
+    };
+    await userEvent.fill(await found(() => field("strength")), "5-325 mg");
+    await pick("vicodin");
+    await expect.poll(lines).toEqual(each);
+
+    await userEvent.click(await removeButton("Hydrocodone"));
+    await userEvent.click(await removeButton("Acetaminophen"));
+    await expect.poll(() => field("strength")?.value).toBe("");
+    await pick("hydrocodone");
+    await expect.poll(lines).toEqual(each.map(([name]) => [name, ""]));
+    await userEvent.fill(await line("ingredientStrength", 0), "5-325 mg");
+    await userEvent.click(await found(() => field("dose")));
+    await expect.poll(lines).toEqual(each);
+
+    await userEvent.click(await addButton());
+    await userEvent.fill(await line("ingredientName", 2), "ibuprof");
+    await found(() => suggestion("Ibuprofen"));
+    expect(suggestion("Ibuprofen (Advil, Motrin)")).toBeFalsy();
+    await userEvent.click(await found(() => suggestion("Ibuprofen")));
+    await userEvent.click(await addButton());
+    await userEvent.fill(await line("ingredientName", 3), "Madeupine");
+    await expect.poll(lines).toEqual([...each, ["Ibuprofen", ""], ["Madeupine", ""]]);
+    expect(field("name")?.value).toBe(NORCO);
   });
 
-  test("editing, a medicine is no match for itself", async () => {
-    const device = await open(`${LIST}/${LISINOPRIL.id}/edit`);
-    await waitUntil(() => field("name")?.value === "Lisinopril", "the edit sheet");
-    await device.settle();
-    expect(FORM()?.querySelector("[data-also-in]")).toBeNull();
-  });
-
-  test("an ingredient's name suggests single substances as you type; a pick fills that line alone, and any name may be typed", async () => {
-    await open(LIST);
-    await openAddSheet();
-    await userEvent.click(await addButton());
-    await userEvent.fill(await line("ingredientName", 0), "acetamin");
-    expect(suggestion("Acetaminophen (Tylenol)")).toBeFalsy();
-    await userEvent.click(await found(() => suggestion("Acetaminophen")));
-    await userEvent.click(await addButton());
-    await userEvent.fill(await line("ingredientName", 1), "magnes");
-    await userEvent.click(await found(() => suggestion("Magnesium")));
-    await userEvent.click(await addButton());
-    await userEvent.fill(await line("ingredientName", 2), "Madeupine");
-    await expect.poll(() => all("ingredientName")).toEqual(["Acetaminophen", "Magnesium", "Madeupine"]);
-    expect(field("name")?.value).toBe("");
-  });
-
-  test("every saved line removed leaves a plain medication with the strength typed", async () => {
+  test("editing, a medicine is no match for itself; every saved line removed leaves a plain medication with the strength typed, and one with no type keeps none", async () => {
     const COLD = fx.medication({
       name: "Daytime Cold",
+      type: null,
       ingredients: { per: "15 mL", lines: [{ name: "zinc", strength: "11 mg" }] },
     });
     const device = await open(`${LIST}/${COLD.id}/edit`, { fixtures: [world(), COLD] });
     await expect.poll(lines).toEqual([["zinc", "11 mg"]]);
+    await device.settle();
+    expect(alsoIn()).toEqual([]);
+    expect(checkedType()).toBeNull();
     await userEvent.click(await removeButton("Zinc"));
     // Shown as everywhere, though the box had it as stored.
     await expect
@@ -725,6 +704,7 @@ describe("ingredients", () => {
     await expect.poll(() => !SHEET()).toBe(true);
     await device.settle();
     expect(await stored(device, COLD.id)).toEqual({ lines: [{ strength: "20 mg" }] });
+    expect(await typeOf(device, COLD.id)).toBeNull();
   });
 });
 
@@ -743,32 +723,18 @@ describe("the type", () => {
   const openWith = (url: string) => open(url, { fixtures: [world(), FOLIC, ZINC] });
   const typeRadio = (value: string) =>
     FORM()!.querySelector<HTMLInputElement>(`input[name="type"][value="${value}"]`)!;
-  const checkedType = () =>
-    FORM()?.querySelector<HTMLInputElement>('input[name="type"]:checked')?.value ?? null;
-  const typeOf = async (device: Awaited<ReturnType<typeof open>>, id: string) =>
-    (await device.query<{ type: string | null }>("SELECT type FROM medication WHERE id = ?", [id]))[0]?.type;
 
-  test("an edit of one with no type saves, and it keeps none", async () => {
-    const device = await openWith(`${LIST}/${FOLIC.id}/edit`);
-    await waitUntil(() => !!FORM(), "the edit sheet");
-    expect(checkedType()).toBeNull();
-    await userEvent.fill(await found(() => field("strength")), "5 mg");
-    await userEvent.click(submit());
-    await expect.poll(() => !SHEET()).toBe(true);
-    await device.settle();
-    expect((await medication(device, FOLIC.id)).strength).toBe("5 mg");
-    expect(await typeOf(device, FOLIC.id)).toBeNull();
-  });
-
-  test("a type cleared in an edit is stored as none", async () => {
+  test("a type cleared in an edit is stored as none; an unknown schedule opens on Unknown, and the save keeps it", async () => {
     const device = await openWith(`${LIST}/${ZINC.id}/edit`);
     await expect.poll(checkedType).toBe("supplement");
+    expect(scheduleType("unknown").checked).toBe(true);
     await userEvent.click(await found(() => FORM()?.querySelector<HTMLElement>("[data-clear-type]") ?? null));
     await expect.poll(checkedType).toBeNull();
     await userEvent.click(submit());
     await expect.poll(() => !SHEET()).toBe(true);
     await device.settle();
     expect(await typeOf(device, ZINC.id)).toBeNull();
+    expect(JSON.parse(String((await medication(device, ZINC.id)).schedule))).toEqual({ type: "unknown" });
   });
 
   test("a chosen type limits what the name and ingredient boxes suggest, and never what is typed; cleared, all are back", async () => {
@@ -1118,8 +1084,8 @@ describe("deleting, whichever comes first", () => {
     };
   };
 
-  /** Open the page, or the sheet from it with a change not saved, and confirm its Delete; `before` runs first. */
-  const confirmDelete = async (on: Screen, routes: DeviceRoute[], before: () => void = () => undefined) => {
+  /** Open the page, or the sheet from it with a change not saved, and confirm its Delete. */
+  const confirmDelete = async (on: Screen, routes: DeviceRoute[]) => {
     const device = await open(medicationUrl(LOSARTAN.id), { route: routes });
     if (on === "page") await pageAction(TITLE, "Delete");
     else {
@@ -1137,9 +1103,15 @@ describe("deleting, whichever comes first", () => {
     await waitUntil(() => dialogButton("Delete")?.disabled === false, "the dialog");
     await device.settle();
     visits = [];
-    before();
     await userEvent.click(await found(() => dialogButton("Delete")));
     return device;
+  };
+
+  const refusalShown = () =>
+    waitUntil(() => OPEN_DIALOG()?.textContent?.includes(REFUSED), "the refusal's message");
+  const deleteAgain = async () => {
+    await waitUntil(() => dialogButton("Delete")?.disabled === false, "Delete to be ready again");
+    await userEvent.click(await found(() => dialogButton("Delete")));
   };
 
   /** On the list, gone there once, with the medication gone and nothing asked ("Discard changes?" would hold it). */
@@ -1152,70 +1124,61 @@ describe("deleting, whichever comes first", () => {
     expect((await medication(device, LOSARTAN.id)).deleted_at).toBeTruthy();
   };
 
-  // The page goes on the row and the sheet on the answer: each is held the other one back.
+  // The page goes on the row and the sheet on the answer: each is held the other one back, on a second
+  // try after a refusal.
   // medication.browser.test.tsx has the page with the row first.
-  test.each(["sheet"] as Screen[])(
-    "the live row first, the write's answer after: the %s leaves for the list",
-    async (on) => {
-      const answer = gate();
-      const answered = gate();
-      const device = await confirmDelete(
-        on,
-        routesWith(async (write) => {
-          const result = await write();
-          await answer.promise;
-          answered.resolve();
-          return result;
-        }),
-      );
-      await leftForList(device);
-      answer.resolve();
-      await answered.promise;
-      await leftForList(device);
-    },
-  );
+  test("a refused delete stays on the sheet, with its message, and changes nothing; tried again, the live row first and the write's answer after, the sheet leaves for the list", async () => {
+    const answer = gate();
+    const answered = gate();
+    let tries = 0;
+    const device = await confirmDelete(
+      "sheet",
+      routesWith(async (write) => {
+        if (++tries === 1) return refused;
+        const result = await write();
+        await answer.promise;
+        answered.resolve();
+        return result;
+      }),
+    );
+    await refusalShown();
+    await device.settle();
+    expect(visits).toEqual([]);
+    expect(SHEET()).not.toBeNull();
+    expect((await medication(device, LOSARTAN.id)).deleted_at).toBeNull();
+    expect(await device.queued()).toEqual([]);
 
-  test.each(["page"] as Screen[])(
-    "the write's answer first, the live row after: the %s leaves for the list",
-    async (on) => {
-      const row = holdableRow();
-      const device = await confirmDelete(
-        on,
-        routesWith((write) => write()),
-        row.hold,
-      );
-      await waitUntil(() => !OPEN_DIALOG(), "the dialog to close");
-      await waitUntil(() => row.waiting() > 0, "the live row's result");
-      expect(device.location()).toBe(medicationUrl(LOSARTAN.id));
-      row.release();
-      await leftForList(device);
-    },
-  );
+    await deleteAgain();
+    await leftForList(device);
+    answer.resolve();
+    await answered.promise;
+    await leftForList(device);
+    expect(tries).toBe(2);
+  });
 
-  // The page's cell is "a refused delete, then someone else's" below.
-  test.each(["sheet"] as Screen[])(
-    "a refused delete stays on the %s, with its message, and changes nothing",
-    async (on) => {
-      const device = await confirmDelete(
-        on,
-        routesWith(() => Promise.resolve(refused)),
-      );
-      await waitUntil(() => OPEN_DIALOG()?.textContent?.includes(REFUSED), "the message");
-      await device.settle();
-      expect(visits).toEqual([]);
-      expect(!!SHEET()).toBe(on === "sheet");
-      expect((await medication(device, LOSARTAN.id)).deleted_at).toBeNull();
-      expect(await device.queued()).toEqual([]);
-    },
-  );
+  test("a refused delete tried again and written, the write's answer first and the live row after: the page leaves for the list, once", async () => {
+    const row = holdableRow();
+    let tries = 0;
+    const device = await confirmDelete(
+      "page",
+      routesWith((write) => (++tries === 1 ? Promise.resolve(refused) : write())),
+    );
+    await refusalShown();
+    row.hold();
+    await deleteAgain();
+    await waitUntil(() => !OPEN_DIALOG(), "the dialog to close");
+    await waitUntil(() => row.waiting() > 0, "the live row's result");
+    expect(device.location()).toBe(medicationUrl(LOSARTAN.id));
+    row.release();
+    await leftForList(device);
+    expect(tries).toBe(2);
+  });
 
   /** Someone else's delete of it, arriving as a sync would bring it. */
   const deletedByAnother = () => ({
     ...LOSARTAN,
     row: { ...LOSARTAN.row, deleted_at: at(daysAgo(0, 11)) },
   });
-  const refusalShown = () =>
-    waitUntil(() => OPEN_DIALOG()?.textContent?.includes(REFUSED), "the refusal's message");
   const closeRefused = async () => {
     await refusalShown();
     await userEvent.click(await found(() => dialogButton("Cancel")));
@@ -1244,19 +1207,6 @@ describe("deleting, whichever comes first", () => {
     await device.settle();
     expect(device.location()).toBe(medicationUrl(LOSARTAN.id));
     expect(visits).toEqual([]);
-  });
-
-  test("a refused delete tried again and written: the page leaves for the list, once", async () => {
-    let tries = 0;
-    const device = await confirmDelete(
-      "page",
-      routesWith((write) => (++tries === 1 ? Promise.resolve(refused) : write())),
-    );
-    await refusalShown();
-    await waitUntil(() => dialogButton("Delete")?.disabled === false, "Delete to be ready again");
-    await userEvent.click(await found(() => dialogButton("Delete")));
-    await leftForList(device);
-    expect(tries).toBe(2);
   });
 
   test("someone else's delete while one is being sent, its refusal after: the page leaves for the list, once", async () => {
@@ -1333,7 +1283,7 @@ describe("every few hours", () => {
     fixClock(CLOCK);
   });
 
-  test("choosing Every few hours shows its fields inline, no overlay; missing hours show the shared schema's message; a save writes the interval, next dose now; choosing Unknown on the next one shows no schedule fields and saves it, editing opens on Unknown and saving another field keeps it, its line on the list says the schedule is unknown, and Log records a dose now with no scheduled time", async () => {
+  test("choosing Every few hours shows its fields inline, no overlay; missing hours show the shared schema's message; a save writes the interval, next dose now; choosing Unknown on the next one shows no schedule fields and saves it, its line on the list says the schedule is unknown, and Log records a dose now with no scheduled time", async () => {
     const device = await open(`${LIST}/new`);
     await waitUntil(() => !!FORM(), "the add sheet");
     await userEvent.fill(await found(() => field("name")), "Lorazepam");
@@ -1373,15 +1323,6 @@ describe("every few hours", () => {
     expect(form.querySelector("[data-schedule-times]")).toBeNull();
     await userEvent.click(submit());
     const melatonin = await savedOpens(device, "Melatonin");
-    expect(await schedule(device, melatonin)).toEqual({ type: "unknown" });
-
-    await pageAction("Melatonin", "Edit");
-    await waitUntil(() => !!FORM(), "the edit sheet");
-    expect(scheduleType("unknown").checked).toBe(true);
-    await userEvent.fill(await found(() => field("strength")), "3 mg");
-    await userEvent.click(submit());
-    await expect.poll(() => !!SHEET()).toBe(false);
-    await device.settle();
     expect(await schedule(device, melatonin)).toEqual({ type: "unknown" });
 
     // On the list its line says the schedule is unknown, and Log records a dose now with no scheduled time.

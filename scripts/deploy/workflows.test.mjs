@@ -181,19 +181,19 @@ describe("the deploy workflows", () => {
       expect(unit).not.toContain("tooling:browser");
     }
     // The real project split: a pattern Vitest ignores fails here.
-    const list = (project) =>
-      execFileSync("pnpm", ["exec", "vitest", "list", "--filesOnly", "--project", project], {
-        cwd: root,
-        encoding: "utf8",
-      });
-    expect(list("project:tooling")).not.toContain("project/browser-run.test.mjs");
-    expect(
-      list("tooling:browser")
-        .trim()
-        .split("\n")
-        .filter((l) => l.includes(".test.")),
-    ).toHaveLength(1);
-    expect(list("tooling:browser")).toContain("project/browser-run.test.mjs");
+    const projects = ["project:tooling", "tooling:browser"];
+    const out = execFileSync(
+      "pnpm",
+      ["exec", "vitest", "list", "--filesOnly", "--json", ...projects.flatMap((p) => ["--project", p])],
+      { cwd: root, encoding: "utf8" },
+    );
+    /** @type {{ file: string, projectName: string }[]} */
+    const listed = JSON.parse(out.slice(out.indexOf("[")));
+    const isRunner = ({ file }) => file.endsWith("project/browser-run.test.mjs");
+    const [tooling, browser] = projects.map((p) => listed.filter((one) => one.projectName === p));
+    expect(tooling.length).toBeGreaterThan(1);
+    expect(tooling.some(isRunner)).toBe(false);
+    expect(browser.map(isRunner)).toEqual([true]);
     const step = jobs["integration-1"].steps.find((s) => s.id === "browser-tooling");
     expect(step.run).toContain("--project tooling:browser");
     expect(step.if).toBe("${{ !cancelled() }}");

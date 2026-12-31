@@ -52,7 +52,7 @@ let root, bin, calls, state;
 // $STUB_ALL, comma-separated files, are what a listing of every Node and browser test names.
 // $STUB_INT_NOW what a listing of the integration project alone names, $STUB_INT_WAS the
 // same with a --config (the config as it was at BASE).
-const STUB = `#!/usr/bin/env node
+const STUB = `
 const fs = require("node:fs");
 const args = process.argv.slice(2);
 const line = args.filter((a) => !a.startsWith("--reporter=") && !a.startsWith("--outputFile.json=")).join(" ");
@@ -124,13 +124,24 @@ if (!rerun && args.some((a) => a.startsWith("--reporter=") && a.endsWith("/check
 process.exit(failed.length || unhandled ? (rerun ? 1 : Number(process.env.STUB_CODE || 1)) : 0);
 `;
 
+// What pnpm runs first: a call that isn't Vitest's only logs its line, with no Node to start (most calls, some 1,000 in all).
+const PNPM = `#!/usr/bin/env bash
+if [[ "$*" != *vitest* && -z $STUB_ESLINT ]]; then
+  printf '%s\\n' "$*" >>"$STUB_CALLS"
+  [[ -n $STUB_FAIL && "$*" == *"$STUB_FAIL"* ]] && exit 7
+  exit 0
+fi
+exec node "\${BASH_SOURCE[0]%/*}/pnpm-stub.cjs" "$@"
+`;
+
 beforeAll(() => {
   root = realpathSync(mkdtempSync(join(tmpdir(), "check-body-")));
   bin = join(root, "bin");
   calls = join(root, "calls");
   state = join(root, "state");
   mkdirSync(bin);
-  writeFileSync(join(bin, "pnpm"), STUB);
+  writeFileSync(join(bin, "pnpm"), PNPM);
+  writeFileSync(join(bin, "pnpm-stub.cjs"), STUB);
   chmodSync(join(bin, "pnpm"), 0o755);
   // The stub git: `git diff` lists $STUB_DIFF's comma-separated paths, or fails when it is "!";
   // with $STUB_GIT set it runs that git instead.

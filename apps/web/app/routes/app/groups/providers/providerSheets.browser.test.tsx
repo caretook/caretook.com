@@ -185,6 +185,9 @@ afterEach(async () => {
 const SAYS = expect.stringMatching(/\S/) as unknown as string;
 
 const sheetButton = (name: string) => page.getByRole("dialog").getByRole("button", { name, exact: true });
+/** A field's whole text at once: `fill` types it key by key, which one field of a form shows as well as ten. */
+const put = async (name: string, value: string, n = 0) =>
+  userEvent.fill(await found(() => field<HTMLInputElement | HTMLTextAreaElement>(name, n)), value);
 const addPhone = async () => userEvent.click(await found(() => formButton("Add a phone number")));
 const openAdd = async () => {
   await userEvent.click(await found(ADD_PROVIDER));
@@ -192,7 +195,7 @@ const openAdd = async () => {
 };
 
 describe("adding a provider", () => {
-  test("Add provider opens the sheet over the list (…/providers/new), as a person whose kind isn't set; only the name is required; Cancel closes onto the list, adding nothing; validation on the fields: name required, email and website shape, at most six phones (Add disabled at six; a seventh forced in is refused); focus on the first", async () => {
+  test("Add provider opens the sheet over the list (…/providers/new), as a person whose kind isn't set; only the name is required; validation on the fields: name required, email and website shape, at most six phones (Add disabled at six; a seventh forced in is refused); focus on the first; Cancel closes onto the list, adding nothing", async () => {
     const device = await open({ role: "caretaker" });
     await openAdd();
     expect(device.location()).toBe(`${PROVIDERS_URL}/new`);
@@ -200,16 +203,11 @@ describe("adding a provider", () => {
     expect(requiredLabels(FORM())).toEqual(["Name"]);
     expect(saysOptional(FORM())).toBe(false);
     await expect.poll(() => field("name")?.getAttribute("aria-required")).toBe("true");
-    await userEvent.click(sheetButton("Cancel"));
-    await expect.poll(() => !FORM() && device.location()).toBe(PROVIDERS_URL);
-    expect(listNames("Current contacts")).toEqual(CONTACT_NAMES);
-    expect(await device.queued()).toEqual([]);
 
     // Validation on the fields: name required, email and website shape, at most six phones (Add disabled at six; a seventh forced in is refused); focus on the first.
-    await openAdd();
     await openMore();
-    await fill("email", "not-an-email");
-    await fill("website", "not a site");
+    await put("email", "not-an-email");
+    await put("website", "not a site");
     const add = await found(() => formButton("Add a phone number"));
     // Read before any press: a bare-text button has a see-through border too, coloured on hover, and a disabled one loses its colour.
     expect(getComputedStyle(add).borderTopColor).not.toBe("rgba(0, 0, 0, 0)");
@@ -234,9 +232,10 @@ describe("adding a provider", () => {
     expect(SHEET()).not.toBeNull();
     await expect.poll(() => (document.activeElement as HTMLInputElement | null)?.name).toBe("name");
     expect(await storedNamed(device, "")).toBeUndefined();
-    expect(await device.queued()).toEqual([]);
     await userEvent.click(sheetButton("Cancel"));
     await expect.poll(() => !FORM() && device.location()).toBe(PROVIDERS_URL);
+    expect(listNames("Current contacts")).toEqual(CONTACT_NAMES);
+    expect(await device.queued()).toEqual([]);
   });
 
   test("a clinician with two phones and a practice: saving opens the new provider's page, written and queued whole; Back goes to the directory, where it is, not the form; Primary saves with the rest; a phone's label is a usual kind or any words; the specialty datalist follows the type, and any words save", async () => {
@@ -269,12 +268,12 @@ describe("adding a provider", () => {
 
     await fill("name", "Dr. Nadia Brooks");
     // A value not in the list saves as typed (B-923).
-    await fill("specialty", "Sleep medicine (pediatric)");
+    await put("specialty", "Sleep medicine (pediatric)");
     expect(suggestions()).not.toContain("Sleep medicine (pediatric)");
     // A usual kind saves as itself whatever its case, other words as typed.
-    await fill("phoneNumber", "(555) 010-7700");
+    await put("phoneNumber", "(555) 010-7700");
     await fill("phoneLabel", "nurse line", 1);
-    await fill("phoneNumber", "(555) 010-7701", 1);
+    await put("phoneNumber", "(555) 010-7701", 1);
     // Two places: one picked, one typed by name, which is saved with her.
     await userEvent.fill(await found(PLACES), "westside");
     await expect.poll(() => offered()[0]).toBe("Westside Family MedicinePrimary care");
@@ -282,9 +281,9 @@ describe("adding a provider", () => {
     await userEvent.fill(await found(PLACES), "Harbor Clinic");
     await userEvent.keyboard("{ArrowDown}{Enter}");
     await expect.poll(chosenPlaces).toEqual(["Westside Family Medicine", "Harbor Clinic (new)"]);
-    await fill("email", "brooks@neuro.example");
-    await fill("website", "neuro.example");
-    await fill("address", "9 Elm Lane\nSpringfield");
+    await put("email", "brooks@neuro.example");
+    await put("website", "neuro.example");
+    await put("address", "9 Elm Lane\nSpringfield");
     // Primary saves with the rest.
     await userEvent.click(await found(() => field("isPrimary")));
     await userEvent.click(submit());
@@ -342,14 +341,14 @@ describe("adding a provider", () => {
     const website = () => page.getByRole("textbox", { name: "Website" });
     await expect.element(website()).not.toBeInTheDocument();
     await fill("name", "Harbor Lab");
-    await fill("phoneNumber", "(555) 010-5000");
+    await put("phoneNumber", "(555) 010-5000");
     await userEvent.click(toggle);
     await chooseKind("lab");
     await expect.poll(PLACES).not.toBeNull();
-    await fill("address", "88 River Rd");
-    await fill("hours", "Mon to Fri, 8 to 5");
-    await fill("website", "not a site");
+    await put("address", "88 River Rd");
+    await put("website", "not a site");
 
+    expect(field("hours")).not.toBeNull();
     await userEvent.click(page.getByRole("radio", { name: "Person", exact: true }));
     await expect.poll(kind).toBe("person");
     expect(field("hours")).toBeNull();
@@ -360,7 +359,7 @@ describe("adding a provider", () => {
     ]);
     await userEvent.click(page.getByRole("radio", { name: "Place", exact: true }));
     await expect.poll(kind).toBe("place");
-    await fill("hours", "Mon to Fri, 8 to 5");
+    await put("hours", "Mon to Fri, 8 to 5");
 
     await userEvent.click(toggle);
     await expect.element(website()).not.toBeInTheDocument();
@@ -433,23 +432,25 @@ describe("editing a provider", () => {
     expect(listNames("Current contacts")).not.toContain("Dr. Nadia Brooks");
   });
 
-  test("a stored usual label, an own one and a blank one open as they are, and saving keeps all three", async () => {
+  test("a stored usual label, an own one and a blank one open as they are, and saving something else keeps all three, and a place linked elsewhere while the sheet was open", async () => {
     const phones = [
       { label: "Billing", number: "(555) 010-7800" },
       { label: "Fax", number: "(555) 010-7801" },
       { label: "", number: "(555) 010-7802" },
     ];
-    const ORTIZ = fx.provider({ name: "Dr. Lena Ortiz", phones });
+    const ORTIZ = fx.provider({ name: "Dr. Lena Ortiz", phones, placeIds: [WESTSIDE.id] });
     const device = await open({ url: `${PROVIDERS_URL}/${ORTIZ.id}/edit`, fixtures: [directory(), ORTIZ] });
     await waitUntil(() => !!FORM(), "the edit sheet");
     const labels = [...FORM()!.querySelectorAll<HTMLInputElement>('[name="phoneLabel"]')];
     expect(labels.map((l) => l.value)).toEqual(["Billing", "Fax", ""]);
+    await device.sync([providerPlace(ORTIZ.id, MERCY.id)]);
 
-    await fill("specialty", "Billing office");
+    await put("specialty", "Billing office");
     await userEvent.click(submit());
     await expect.poll(async () => (await stored(device, ORTIZ.id))?.specialty).toBe("Billing office");
     const saved = await stored(device, ORTIZ.id);
     expect(JSON.parse(saved?.phones ?? "null")).toEqual(phones);
+    expect(await placesOf(device, ORTIZ.id)).toEqual([WESTSIDE.id, MERCY.id].sort());
   });
 
   test("two places, then one, then none: each save writes only what changed, and Undo puts the places back", async () => {
@@ -475,16 +476,6 @@ describe("editing a provider", () => {
     const self = await updateProvider(device.db, MERCY.id, { type: "clinician", placeIds: [MERCY.id] });
     expect(self).toMatchObject({ ok: false, issues: [{ path: "placeIds" }] });
     expect(await device.queued()).toEqual([]);
-  });
-
-  test("a place linked elsewhere while the sheet is open is kept by a save that changes something else", async () => {
-    const device = await open({ url: `${PROVIDERS_URL}/${BROOKS.id}/edit`, fixtures: [directory(), BROOKS] });
-    await waitUntil(() => !!FORM(), "the edit sheet");
-    await device.sync([providerPlace(BROOKS.id, MERCY.id)]);
-    await fill("specialty", "Epilepsy");
-    await userEvent.click(submit());
-    await expect.poll(async () => (await stored(device, BROOKS.id))?.specialty).toBe("Epilepsy");
-    expect(await placesOf(device, BROOKS.id)).toEqual([WESTSIDE.id, MERCY.id].sort());
   });
 
   test("taking a place off in the sheet saves, and its Undo puts it back", async () => {
@@ -623,7 +614,7 @@ describe("the form on one page", () => {
     const tags = document.querySelector("[role=dialog] [data-provider-edit-tags]")!;
     expect(tags.compareDocumentPosition(remove) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 
-    await fill("email", "not-an-email");
+    await put("email", "not-an-email");
     await userEvent.click(submit());
     await expect.poll(() => (document.activeElement as HTMLInputElement | null)?.name).toBe("email");
     expect(fieldErrors()).toEqual({ email: SAYS });

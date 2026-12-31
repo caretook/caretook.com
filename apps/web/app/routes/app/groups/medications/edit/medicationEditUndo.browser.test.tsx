@@ -70,39 +70,6 @@ const medication = async (device: Device) => {
 const changes = async (device: Device) =>
   (await device.query<{ change: string }>(CHANGES_SQL, [LISINOPRIL.id])).map((c) => c.change);
 
-describe("a medication's edit Undo", () => {
-  test("Saved: <name>; Undo puts the old strength and schedule back, with a change entry of its own", async () => {
-    const device = await openMedication();
-    const original = await medication(device);
-    const history = await changes(device);
-    await userEvent.fill(await found(() => field("strength")), "20 mg");
-    await userEvent.click(
-      await found(() =>
-        FORM()?.querySelector<HTMLInputElement>(`[data-pass-slot="${EVENING.id}"] input[type="checkbox"]`),
-      ),
-    );
-    await userEvent.click(submit());
-    await expect.poll(SHEET).toBeNull();
-
-    await expect.element(undo(savedAs("Lisinopril"))).toBeVisible();
-    expect(labels()).toEqual([savedAs("Lisinopril")]);
-    const edited = await medication(device);
-    expect(edited.strength).toBe("20 mg");
-    // Stored pass slots are sorted by pass id (the schema's order), and fixture ids are random.
-    expect(edited.schedule).toEqual({
-      type: "scheduled",
-      slots: expect.arrayContaining([{ passId: MORNING.id }, { passId: EVENING.id }]) as unknown,
-    });
-    expect((edited.schedule as { slots: unknown[] }).slots).toHaveLength(2);
-    expect(await changes(device)).toEqual([...history, "changed"]);
-
-    await userEvent.click(undo(savedAs("Lisinopril")));
-    await expect.poll(() => medication(device)).toEqual(original);
-    expect(await changes(device)).toEqual([...history, "changed", "changed"]);
-    expect(labels()).toEqual([]);
-  });
-});
-
 describe("a medication's edit Undo of its ingredients", () => {
   test("puts the earlier lines back", async () => {
     const lines = [{ name: "zinc", strength: "11 mg" }, { name: "iron" }];
@@ -157,27 +124,23 @@ describe("a medication's edit of its dose, then of one ingredient's strength", (
       await userEvent.click(submit());
       await expect.poll(SHEET).toBeNull();
     };
-    await save(async () => userEvent.fill(await found(() => field("dose")), "2 tablets"));
-    await expect.poll(stored).toEqual({ dose: "2 tablets", ingredients: { per: "1 tablet", lines } });
-
-    // Another device spells one another way while the form is open on its dose: that stays.
-    await userEvent.click(page.getByRole("link", { name: /^Daily Multi/ }));
     const reopen = async () => {
       await userEvent.click(page.getByRole("button", { name: /^Actions/ }));
       await userEvent.click(await found(() => menuItem("Edit")));
     };
-    await reopen();
     const as = (dose: string, ingredients: MedicationIngredients) =>
       fx.medication({ id: multi.id, name: "Daily Multi", dose, ingredients });
+    // Another device spells one another way while the form is open on its dose: that stays.
     const synced = { per: "1 tablet", lines: [{ name: "ZINC", strength: "9 mg" }, lines[1]!] };
     await save(async () => {
       await userEvent.fill(await found(() => field("dose")), "3 tablets");
-      await device.sync(as("2 tablets", synced));
+      await device.sync(as("1 tablet", synced));
     });
     await expect.poll(stored).toEqual({ dose: "3 tablets", ingredients: synced });
     await device.sync(as("3 tablets", { per: "1 tablet", lines }));
+    await userEvent.click(page.getByRole("link", { name: /^Daily Multi/ }));
 
-    // Both now say the same but for their case: neither takes the other's.
+    // Both then say the same but for their case: neither takes the other's.
     await reopen();
     await save(async () => userEvent.fill(await found(() => field("ingredientStrength")), "2 mg"));
     await expect.poll(stored).toEqual({
@@ -239,22 +202,37 @@ describe("a medication's edit Undo of what it's for", () => {
       )
     ).map((r) => r.name);
 
-  test("a save that removes a condition and changes the strength is one Undo for both", async () => {
+  test("a save that removes a condition and changes the strength and schedule is one Undo for all, Saved: <name>, with a change entry of its own", async () => {
     const device = await open();
     const original = await medication(device);
+    const history = await changes(device);
     await remove("High blood pressure");
     await expect.poll(chips).toEqual([]);
     await userEvent.fill(await found(() => field("strength")), "20 mg");
+    await userEvent.click(
+      await found(() =>
+        FORM()?.querySelector<HTMLInputElement>(`[data-pass-slot="${EVENING.id}"] input[type="checkbox"]`),
+      ),
+    );
     await userEvent.click(submit());
     await expect.poll(SHEET).toBeNull();
     await expect.poll(() => linked(device)).toEqual([]);
-    expect((await medication(device)).strength).toBe("20 mg");
+    const edited = await medication(device);
+    expect(edited.strength).toBe("20 mg");
+    // Stored pass slots are sorted by pass id (the schema's order), and fixture ids are random.
+    expect(edited.schedule).toEqual({
+      type: "scheduled",
+      slots: expect.arrayContaining([{ passId: MORNING.id }, { passId: EVENING.id }]) as unknown,
+    });
+    expect((edited.schedule as { slots: unknown[] }).slots).toHaveLength(2);
+    expect(await changes(device)).toEqual([...history, "changed"]);
 
     await expect.element(undo(savedAs("Lisinopril"))).toBeVisible();
     expect(labels()).toEqual([savedAs("Lisinopril")]);
     await userEvent.click(undo(savedAs("Lisinopril")));
     await expect.poll(() => linked(device)).toEqual(["High blood pressure"]);
     await expect.poll(() => medication(device)).toEqual(original);
+    expect(await changes(device)).toEqual([...history, "changed", "changed"]);
     expect(labels()).toEqual([]);
   });
 
