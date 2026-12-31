@@ -41,7 +41,8 @@ describe("screenshots", () => {
           for (const width of [420, 840] as const) {
             const url = urls?.[theme][width];
             const stored = new RegExp(`/${ref.name}-${theme}-${width}${tag}-[0-9a-f]{8}\\.webp$`);
-            if (url && !stored.test(url)) faults.add(`${where}: ${ref.name} in ${lang} isn't uploaded`);
+            if (urls && !(url && stored.test(url)))
+              faults.add(`${where}: ${ref.name} in ${lang} isn't uploaded`);
           }
         }
       }

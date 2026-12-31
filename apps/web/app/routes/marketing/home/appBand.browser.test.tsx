@@ -93,7 +93,7 @@ describe("the same band on Features", () => {
     await expect.poll(badges).toEqual([appStoreUrl(APPLE_ID)]);
     expect(band()?.previousElementSibling?.id).toBe("easy-entry");
     expect(scrollsSideways()).toBe(false);
-    screen.unmount();
+    await screen.unmount();
     resetAppOffer();
     const none = await openMarketing("/features", { width: 320 });
     await expect.element(none.screen.getByRole("heading", { level: 1 })).toBeVisible();

@@ -12,8 +12,9 @@
 //
 // A simulator has no camera, and an Xcode before 27 leaves the phone's own
 // model out, so the photos are chosen files and the cuff's numbers are said by
-// a stand-in for the model (DisplayPhoto); the label's and the list's words are
-// read by the phone's own reader. Every flag is on in this build alone. The
+// a stand-in for the model (DisplayPhoto); the paper's title and summary are
+// typed in here (`PAPER`), so its picture is retaken once the app writes a
+// summary. The label's and the list's words are read by the phone's own reader. Every flag is on in this build alone. The
 // simulator named by PHONE is left running, with the app taken off it.
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
