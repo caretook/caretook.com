@@ -99,7 +99,7 @@ function Segment({
   return (
     <DateSegment
       segment={segment}
-      className={`rounded tabular-nums outline-none data-[focused]:bg-primary data-[focused]:text-primary-content data-[placeholder]:not-data-[focused]:text-faint ${literal ? "whitespace-pre" : ""} ${!literal || (!between && text.trim()) ? "px-0.5" : ""}`}
+      className={`rounded tabular-nums outline-none data-[focused]:bg-primary data-[focused]:text-primary-content data-[placeholder]:not-data-[focused]:text-faint ${literal ? "whitespace-pre" : ""} ${!literal || (!between && text.trim()) ? "px-0.5 @max-[11rem]/day:px-0" : ""}`}
     >
       {between ? "  " : segment.text}
     </DateSegment>
@@ -282,7 +282,9 @@ export function DateFieldFrame<T extends DateValue>({
         {/* min-w-0: the fieldset is a grid, whose items otherwise grow to the
           segments' width and spill out of a narrow popover (B-71). The
           segments wrap (the time drops to a second line) before they'd clip. */}
-        <Group className="input h-auto min-h-10 w-full min-w-0 gap-1 py-0.5 pe-1">
+        <Group
+          className={`input h-auto min-h-10 w-full min-w-0 gap-1 py-0.5 pe-1 ${day ? "@container/day" : ""}`}
+        >
           {/* Captures the step keys before the segment's own handler (stepClamped).
             `data-date-field` is how a sheet's guard knows the parts after a remount. */}
           <div
