@@ -271,6 +271,109 @@ export function placeOf(lines: readonly ScanLine[], printed: string): PrintedPla
   return { ratio: width / height, wide: Math.round((width * LINE_HIGH) / (7 * room)), at };
 }
 
+/** Round a table's row as it is shown among its neighbors, in its own height: its own room, and what shows past it. */
+const [OWN, PAST] = [0.3, 1.3];
+/** Its line is drawn this high at most, on a screen: a table's row is wide, and its neighbors show too. */
+const BAND_LINE = 24;
+/** What lies over the neighbors, and the marker over the row itself. */
+const [DIM, MARKER] = ["rgb(246 243 236 / 0.62)", "#fff2b0"];
+
+/** A table's row with the ones over and under it, level: its middle in the read picture, its size and its lean. */
+type Band = { x: number; y: number; width: number; height: number; line: number; tilt: number };
+
+/**
+ * The rows of one table, each as a band as wide as the table there, by name: a row whose amount wasn't read shows the
+ * place where it stands. Only those rows say how wide it is, so what is printed beside the table stays out. A row
+ * that isn't found has none.
+ */
+function bandsIn(lines: readonly ScanLine[], wanted: Partial<Record<string, string>>) {
+  const all = Object.entries(wanted).flatMap(([name, printed = ""]) => {
+    const rows = rowsIn(lines, printed);
+    if (!rows) return [];
+    const { tilt } = rows[0]!;
+    const pieces = rows.flatMap((row) =>
+      row.pieces.map((box) => ({ box, at: turned(middle({ box }), tilt) })),
+    );
+    const [left, right] = [
+      Math.min(...pieces.map(({ box, at }) => at.along - box.width / 2)),
+      Math.max(...pieces.map(({ box, at }) => at.along + box.width / 2)),
+    ];
+    const [top, bottom] = [
+      Math.min(...pieces.map(({ box, at }) => at.down - box.height / 2)),
+      Math.max(...pieces.map(({ box, at }) => at.down + box.height / 2)),
+    ];
+    const line = Math.max(...pieces.map(({ box }) => box.height));
+    return [{ name, tilt, left, right, top, bottom, line }];
+  });
+  return all.map(({ name, tilt, line, ...own }): [string, Band] => {
+    // Of a panel in two columns, the row's own.
+    const beside = all.filter(({ left, right }) => left < own.right && right > own.left);
+    const [left, right] = [
+      Math.min(...beside.map((one) => one.left)) - line * OWN,
+      Math.max(...beside.map((one) => one.right)) + line * OWN,
+    ];
+    const [along, down] = [(left + right) / 2, (own.top + own.bottom) / 2];
+    return [
+      name,
+      {
+        x: along * Math.cos(tilt) - down * Math.sin(tilt),
+        y: along * Math.sin(tilt) + down * Math.cos(tilt),
+        width: right - left,
+        height: own.bottom - own.top + 2 * line * (OWN + PAST),
+        line,
+        tilt,
+      },
+    ];
+  });
+}
+
+/** The places of a table's rows, each with its neighbors (`bandsIn`). */
+export const bandPlaces = (
+  lines: readonly ScanLine[],
+  wanted: Partial<Record<string, string>>,
+): Partial<Record<string, PrintedPlace>> =>
+  Object.fromEntries(
+    bandsIn(lines, wanted).map(([name, { x, y, width, height, line }]) => {
+      const high = height - 2 * line * PAST;
+      return [
+        name,
+        {
+          ratio: width / height,
+          wide: Math.round((width * BAND_LINE) / line),
+          at: { x: x - width / 2, y: y - high / 2, width, height: high },
+        },
+      ];
+    }),
+  );
+
+/** A band as a picture: the row marked, its neighbors dimmed. `larger`: the photo's pixels in one of the read picture's. */
+const drawBand = (image: ImageBitmap, { x, y, width, height, line, tilt }: Band, larger: number) => {
+  const scale = Math.min(larger, WIDEST / width);
+  const size = {
+    width: Math.max(1, Math.round(width * scale)),
+    height: Math.max(1, Math.round(height * scale)),
+  };
+  return drawn(size, (context) => {
+    context.imageSmoothingQuality = "high";
+    context.fillStyle = "#f6f3ec";
+    context.fillRect(0, 0, size.width, size.height);
+    context.scale(scale, scale);
+    context.save();
+    context.translate(width / 2, height / 2);
+    context.rotate(-tilt);
+    context.scale(1 / larger, 1 / larger);
+    context.drawImage(image, -x * larger, -y * larger);
+    context.restore();
+    const past = line * PAST;
+    context.fillStyle = DIM;
+    context.fillRect(0, 0, width, past);
+    context.fillRect(0, height - past, width, past);
+    context.globalCompositeOperation = "multiply";
+    context.fillStyle = MARKER;
+    context.fillRect(0, past, width, height - 2 * past);
+  });
+};
+
 /** How many of a photo's own pixels one of the read picture's is: that one was drawn from it, at most 2,000 px. */
 export const readScale = ({ width, height }: { width: number; height: number }) =>
   width / fitWithin(width, height, PHOTO_MAX_SIDE).width;
@@ -290,11 +393,13 @@ const largest = async ({ photo, original }: ScanPicture) => {
 /**
  * The printed words of a page's questions, each cut out of the photo they were read from. `wanted`: by question, its
  * printed row or rows. One whose rows aren't all found has none, and nothing here throws: the words stand then. Cut from
- * the photo as taken, decoded once for all of them and let go at once, as its reading did. `from`: the photo used.
+ * the photo as taken, decoded once for all of them and let go at once, as its reading did. `rows`: the rows of one
+ * table, each shown with its neighbors. `from`: the photo used.
  */
 export async function cutPrinted(
   picture: ScanPicture,
   wanted: Partial<Record<string, string>>,
+  rows: Partial<Record<string, string>> = {},
 ): Promise<{ strips: RowStrips; from: Blob }> {
   const strips: RowStrips = {};
   let from = picture.photo;
@@ -303,12 +408,14 @@ export async function cutPrinted(
       const rows = rowsIn(picture.lines, printed);
       return rows ? [{ name, rows }] : [];
     });
-    if (!found.length) return { strips, from };
+    const bands = bandsIn(picture.lines, rows);
+    if (!found.length && !bands.length) return { strips, from };
     const opened = await largest(picture);
     const { image } = opened;
     from = opened.from;
     try {
       const larger = readScale(image);
+      for (const [name, band] of bands) strips[name] = drawBand(image, band, larger);
       const inImage = ({ x, y, width, height }: ScanBox): ScanBox => ({
         x: x * larger,
         y: y * larger,

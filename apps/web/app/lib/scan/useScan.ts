@@ -73,16 +73,26 @@ export type ScanKind = "label" | "page" | "device";
 const UNPLACED_MS = 4000;
 /**
  * What the band says of a target's one turn: turn it, or that it is over, with all the record needs in hand
- * (`enough`) or at its limit, with what there is (`ready`: Done all the same).
+ * (`enough`) or at its limit, with what there is (`ready`: Done all the same); or that a photo is to be taken,
+ * which stands till the turn is over with nothing left to read. `joins`: a photo adds to what was read.
  */
 const turnCue = (
-  { phase, why }: LiveTurn<string>,
+  { phase, why, photo }: LiveTurn<string>,
   { values }: Words,
   was: ScanCue | null,
+  joins: boolean,
 ): { cued: null; shows: ScanCue | null; stops: boolean; lacks?: undefined } => {
-  const shows: ScanCue | null =
-    phase === "decided" ? (why === "held" ? "enough" : "ready") : Object.keys(values).length ? "turn" : null;
-  return { cued: null, shows, stops: phase === "decided" && shows !== was };
+  const asksPhoto = joins && (photo || (phase !== "decided" && was === "photo"));
+  const shows: ScanCue | null = asksPhoto
+    ? "photo"
+    : phase === "decided"
+      ? why === "held"
+        ? "enough"
+        : "ready"
+      : Object.keys(values).length
+        ? "turn"
+        : null;
+  return { cued: null, shows, stops: (asksPhoto || phase === "decided") && shows !== was };
 };
 
 type Phase = "live" | "readingFile" | "file" | "sorting";
@@ -246,10 +256,35 @@ export function useScan<Kind extends string>({
   const shot = useRef<Blob | null>(null);
   /** That photo as it was read, handed over with what it gave for the check to cut its rows from. */
   const pictures = useRef<readonly ScanPicture[]>([]);
+  /** What the live scan had read as its own camera took the photo in hand, for a target that joins the two. */
+  const before = useRef<unknown>(null);
+  const draftNow = () =>
+    phase === "live" && followed?.target.join && live.current.turn()
+      ? followed.target.toDraft(live.current.final(), live.current.text(), live.current.turn() ?? undefined)
+      : null;
+  /** A still's readings, the followed target's joined with what the scan had of the same thing. */
+  const readingsNow = async (...still: Parameters<typeof readingsOf<Kind>>) => {
+    const had = before.current;
+    const readings = await readingsOf(...still);
+    const target = followed?.target;
+    return had === null || !target?.join
+      ? readings
+      : readings.map((one) =>
+          one.rows === "one" && one.kind === followed?.kind
+            ? { ...one, draft: target.join?.(had, one.draft) ?? one.draft }
+            : one,
+        );
+  };
   const ticks = useRef(0);
   const [cue, setCue] = useState<ScanCue | null>(null);
   const [lacks, setLacks] = useState<readonly string[]>([]);
 
+  /** What is in the box so far, by its facts panel: how many, and of how many no amount is read yet. */
+  const [panel, setPanel] = useState<{
+    kind: "drug" | "supplement";
+    count: number;
+    unread: number;
+  } | null>(null);
   const cued = useRef<Cued>(NOT_CUED);
   /** What the band last said of a target's one turn: a buzz comes with its end. */
   const turnSaid = useRef<ScanCue | null>(null);
@@ -276,6 +311,7 @@ export function useScan<Kind extends string>({
     source.current = null;
     shot.current = null;
     pictures.current = [];
+    before.current = null;
     held.current = null;
     setHolding(false);
     ticks.current = 0;
@@ -293,6 +329,7 @@ export function useScan<Kind extends string>({
     pause.current = NO_PAUSE;
     setHasFile(false);
     setTaken(false);
+    setPanel(null);
     setShown(followed);
   };
 
@@ -401,7 +438,7 @@ export function useScan<Kind extends string>({
     // sure as they went on scanning keeps its tick.
     const { phase: turns, stands = [] } = live.current.turn() ?? {};
     const shows =
-      turns === "turning"
+      turns === "turning" && turnSaid.current !== "photo"
         ? { ...next, doubt: Object.keys(next.values).filter((key) => !stands.includes(key)) }
         : next;
     setReading((was) => (JSON.stringify(was) === JSON.stringify(shows) ? was : shows));
@@ -417,7 +454,7 @@ export function useScan<Kind extends string>({
     }
     const turning = live.current.turn();
     const step = turning
-      ? turnCue(turning, next, turnSaid.current)
+      ? turnCue(turning, next, turnSaid.current, !!followed.target.join && !endless)
       : unseen
         ? null
         : cueStep(followed.target.fields, next, cued.current, at, seen);
@@ -429,6 +466,14 @@ export function useScan<Kind extends string>({
       const { lacks: missing = [] } = step;
       setLacks((was) => (was.join() === missing.join() ? was : missing));
     }
+    const lines = turning?.ingredients?.lines ?? [];
+    const amounts =
+      turning?.panel && lines.length > 0
+        ? { kind: turning.panel, count: lines.length, unread: lines.filter((one) => !one.strength).length }
+        : null;
+    setPanel((was) => (JSON.stringify(was) === JSON.stringify(amounts) ? was : amounts));
+    // A panel to photograph is a label's, and the camera runs on, for the photo to be lined up.
+    if (step?.shows === "photo") return void (sorts && !kind && setKind({ is: "label", byHand: false }));
     // A turn that is over, unless what was read is a page: that is asked about below, as at any moment.
     const over = turning?.phase === "decided" && (page || kind?.byHand || !isPage());
     if (over && sorts && !kind) setKind({ is: "label", byHand: false });
@@ -548,6 +593,32 @@ export function useScan<Kind extends string>({
     setPhase(followed ? "live" : "file");
   };
 
+  /** Hands on the record a photo or file gave, with what the live scan had of it. */
+  const handStill = async ({ text, matches, photo }: NonNullable<typeof file.current>, again = false) => {
+    const mine = turn.current;
+    // A reader that fails says so, and the record read stays to try again: never left at "sorting".
+    const readings = await readingsNow({ text, photo }, matches).catch((error: unknown) => {
+      // Said, as below: the screen can't tell it from a bad file.
+      console.warn("Scan: reading a file's record failed", errorKind(error));
+      return null;
+    });
+    if (mine !== turn.current) return;
+    if (!readings) {
+      setPhase("file");
+      return setFileNote({ kind: "unreadable" });
+    }
+    hand(
+      {
+        text: scanLinesText(text),
+        readings,
+        still: { text, photo },
+        ...(pictures.current.length > 0 && { pictures: pictures.current }),
+        ...(source.current && { file: source.current }),
+      },
+      again,
+    );
+  };
+
   /**
    * A still's text, from a photo, a PDF or a paste: weighed, then shown as a record or handed over as rows.
    * `photo`: it is a picture's, whose edge may have cut a label's rows.
@@ -582,7 +653,7 @@ export function useScan<Kind extends string>({
     if (!most || !isOne(most) || unsure) {
       setPhase("sorting");
       onSaw?.({ saw: "still", text, photo, reading: NOTHING });
-      const readings = await readingsOf({ text, photo }, matches);
+      const readings = await readingsNow({ text, photo }, matches);
       if (mine !== turn.current) return;
       const found = {
         text: scanLinesText(text),
@@ -606,6 +677,11 @@ export function useScan<Kind extends string>({
     setReading(read);
     onSaw?.({ saw: "still", text, photo, reading: read });
     if (pages) setFileNote({ kind: "pages", ...pages });
+    // The photo is part of the scan it was taken in: that tap was the last, and its check is next.
+    if (before.current === null || most !== followed) return;
+    onSaw?.({ saw: "done" });
+    setPhase("sorting");
+    await handStill(file.current);
   };
 
   /** Hands a still's text to the readers there are once nothing they read with is on its way. */
@@ -666,7 +742,12 @@ export function useScan<Kind extends string>({
       runOn();
       return takesPhoto(picked, taken);
     }
+    // A photo the scan asked for may be the phone's own camera's; one taken again after one that gave nothing is
+    // still this scan's.
+    const asked = live || (taken && turnSaid.current === "photo");
+    const had = (asked ? draftNow() : null) ?? (taken ? before.current : null);
     forget();
+    before.current = had;
     setStopped(null);
     setPhase("readingFile");
     const mine = turn.current;
@@ -698,31 +779,8 @@ export function useScan<Kind extends string>({
     onSaw?.({ saw: "done" });
     setStaying(again && phase === "live");
     setPhase("sorting");
+    if (file.current) return handStill(file.current, again);
     const mine = turn.current;
-    if (file.current) {
-      const { text, matches, photo } = file.current;
-      // A reader that fails says so, and the record read stays to try again: never left at "sorting".
-      const readings = await readingsOf({ text, photo }, matches).catch((error: unknown) => {
-        // Said, as above: the screen can't tell it from a bad file.
-        console.warn("Scan: reading a file's record failed", errorKind(error));
-        return null;
-      });
-      if (mine !== turn.current) return;
-      if (!readings) {
-        setPhase("file");
-        return setFileNote({ kind: "unreadable" });
-      }
-      return hand(
-        {
-          text: scanLinesText(text),
-          readings,
-          still: { text, photo },
-          ...(pictures.current.length > 0 && { pictures: pictures.current }),
-          ...(source.current && { file: source.current }),
-        },
-        again,
-      );
-    }
     const text = live.current.text();
     // The phone's model failing leaves what the rules read: that is the record as shown.
     const read = live.current.final();
@@ -813,6 +871,8 @@ export function useScan<Kind extends string>({
       setCue("turn");
     },
     note,
+    /** Of a box with several ingredients, how far the live scan is with them. */
+    panel: phase === "live" ? panel : null,
     readFile,
     readPasted,
     finish,
