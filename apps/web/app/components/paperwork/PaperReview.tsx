@@ -377,8 +377,10 @@ export function PaperReview({
         .join("\n");
     const unlogged = short.length ? `\n${t("paper.someUnlogged", { at: short.join(", ") })}` : "";
     const [first, last] = [momentWord(whole[0]!), momentWord(whole.at(-1)!)];
+    // One dose given once is said once.
+    const often = values.every ? everyOf(values.every) : null;
     if (whole.length === 1)
-      return every
+      return every && !(often?.say === "once" && !often.withAsNeeded)
         ? `${[t("paper.doses", { count: 1 }), first, every].join(" · ")}${unlogged}`
         : `${t("paper.once", { at: first })}${unlogged}`;
     return `${[
@@ -1161,6 +1163,9 @@ export function PaperReview({
           // A moment short of its day or its time: what is missing, under its box.
           if (key === "first" || key === "last" || key === "times") {
             if (values[key]!.split(/\s+/).every(isWholeMoment)) return null;
+            // The box takes no day without its time, so it is empty: the day read is said under it.
+            if (key !== "times" && /^\d{4}-\d{2}-\d{2}$/.test(values[key]!))
+              return t("paper.noTimeDay", { day: momentWord(values[key]!) });
             // Said once, under the first, where neither has its whole time.
             if (key === "last" && values.first && !isWholeMoment(values.first)) return null;
             if (!isDayless(values)) return t("paper.noTime");
