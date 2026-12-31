@@ -339,11 +339,11 @@ function Section({ section }: { section: NormalizedSection }) {
   );
 }
 
-/** An item's or group's leading icon: its kind's chip when it has one, else a line icon. */
-function ItemIcon({ icon: Icon, chip }: Pick<MenuItem, "icon" | "chip">) {
+/** An item's or group's leading icon: its kind's chip when it has one, else a line icon. `top`: level with the first of its lines. */
+function ItemIcon({ icon: Icon, chip, top }: Pick<MenuItem, "icon" | "chip"> & { top?: boolean }) {
   if (!Icon) return null;
   if (chip) return <IconChip icon={Icon} accent={chip.accent} look={chip.look} size="sm" />;
-  return <Icon aria-hidden="true" className="size-4 shrink-0" />;
+  return <Icon aria-hidden="true" className={`size-4 shrink-0 ${top ? "mt-0.5" : ""}`} />;
 }
 
 /** A group's toggle, then (while it's expanded) its items, indented. */
@@ -387,7 +387,7 @@ function Item({ item, selectable, indent }: { item: MenuItem; selectable?: boole
     >
       {({ isSelected }) => (
         <>
-          <ItemIcon icon={item.icon} chip={item.chip} />
+          <ItemIcon icon={item.icon} chip={item.chip} top={!!item.description} />
           {item.description ? (
             <span className="min-w-0 flex-1">
               <span className="block break-words">{item.label}</span>
@@ -397,7 +397,10 @@ function Item({ item, selectable, indent }: { item: MenuItem; selectable?: boole
             <span className={LABEL}>{item.label}</span>
           )}
           {selectable && (
-            <Check aria-hidden="true" className={`size-4 shrink-0 ${isSelected ? "" : "invisible"}`} />
+            <Check
+              aria-hidden="true"
+              className={`size-4 shrink-0 ${item.description ? "mt-0.5" : ""} ${isSelected ? "" : "invisible"}`}
+            />
           )}
         </>
       )}
