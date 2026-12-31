@@ -114,7 +114,12 @@
       "pnpm scan:replay",
       "simctl boot",
       "simctl bootstatus",
-      "open -a Simulator"
+      "open -a Simulator",
+      "open -a Simulator.app",
+      "open -g -a Simulator",
+      "open -ga Simulator",
+      "open -b com.apple.iphonesimulator",
+      "/usr/bin/open -a Simulator"
     ]
   },
   "stack": {
