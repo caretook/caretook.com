@@ -325,10 +325,15 @@ describe("group menu booklet", () => {
 
   const BOOKLET_ROUTE: DeviceRoute = { path: "/app/groups/:groupId/booklet", module: booklet };
 
+  // Filtered, and marked: only a step back in history shows this entry again.
+  const OPENER = `${appUrls.timeline(TEST_GROUP.id)}?kind=note`;
+  const MARK = { opener: true };
+
   const open = (role: "owner" | "easy_helper") =>
     renderWithDevice({
       route: [PROBE, BOOKLET_ROUTE],
-      url: appUrls.timeline(TEST_GROUP.id),
+      url: OPENER,
+      state: MARK,
       frame: true,
       role,
     });
@@ -354,7 +359,8 @@ describe("group menu booklet", () => {
       const back = await found(() => document.querySelector<HTMLElement>("[data-page-back]"));
       expect(back.textContent).toBe("Timeline");
       await userEvent.click(back);
-      await expect.poll(device.location).toBe(appUrls.timeline(TEST_GROUP.id));
+      await expect.poll(device.location).toBe(OPENER);
+      expect(device.locationState()).toEqual(MARK);
     });
 
     test("an easy role has none", async () => {
