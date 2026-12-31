@@ -28,6 +28,9 @@ const EMERGENCY = /\b(?:emergency|ed|er|urgencias?|emergencias?)\b/;
 /** A home, not a hospital: who stays there is a resident, and its paper is no hospital's. */
 const RESIDENCE =
   /(?:^|\n)\s*(?:residente?|facility)\s*:|\b(?:admitted to (?:the )?facility|nursing home|asilo)\b/iu;
+/** Where somebody came from or was sent on to, with its place: "Discharged to: nursing home" is no home's own paper. */
+const CAME_OR_WENT =
+  /\b(?:(?:discharged?|transfer(?:red)?|released?|sent|going)(?:\s+on)?[\s\d/:.,-]+(?:[ap]\.?m\.?\s+)?to|(?:admitted|arrived|transferred|came) from|(?:discharge )?(?:disposition|destination)|(?:alta|egreso|trasladad[oa]|traslado|enviad[oa]) al?|destino(?: al (?:alta|egreso))?)(?!\p{L})(?:\s*:\s*)?[^\n]*?(?=\s{2,}|\t|\s+\p{L}+\s*:|\n|$)/giu;
 /** Where somebody goes who doesn't go home from the hospital. */
 const GOES_ON =
   /\b(?:rehab\w*|skilled nursing|nursing (?:facility|home)|snf|hospice|assisted living|long[- ]term care|asilo|residencia de)\b/iu;
@@ -59,7 +62,7 @@ function stayRow(parts: readonly PaperPart[], foreign: PaperDates): ScanRow<Pape
   const { from, to, admitted, line } = stayEnds(parts, foreign);
   if (!from) return [];
   const said = visits.flatMap(({ text }) => text.lines.map((one) => one.text)).join("\n");
-  if (RESIDENCE.test(said)) return [];
+  if (RESIDENCE.test(said.replace(CAME_OR_WENT, " "))) return [];
   const nights = to
     ? (Date.parse(to.text.slice(0, 10)) - Date.parse(from.text.slice(0, 10))) / 86_400_000
     : 0;
@@ -175,6 +178,23 @@ const wordsOf = (rest: string) => {
   return (text.charAt(0).toUpperCase() + text.slice(1)).slice(0, LONGEST);
 };
 
+/** Words of a sentence that give its day another meaning than a visit's. */
+const NO_VISIT = [DEADLINE, CALL_TO_BOOK, MEDICINE, RETURN_IF];
+const daysOf = (sentence: string, how: Parameters<typeof momentsAndRest>[1]) =>
+  new Set(momentsAndRest(sentence, how).moments.flatMap(({ day }) => day ?? [])).size;
+/** What may stand between two visits of one sentence, the surest first. */
+const BETWEEN = [/\s*;\s*/u, /\s*;\s*|,?\s+(?:and|y|&)\s+/iu, /(?<=\d|[ap]\.?m\.?),\s+(?=\p{L})/iu];
+/** A sentence's visits, where each has a day and words of its own; else the sentence whole. */
+const visitsIn = (sentence: string, how: Parameters<typeof momentsAndRest>[1]): string[] => {
+  if (daysOf(sentence, how) < 2 || NO_VISIT.some((words) => words.test(sentence))) return [sentence];
+  const split = BETWEEN.map((mark) => sentence.split(mark).filter(Boolean)).find(
+    (pieces) =>
+      pieces.length > 1 &&
+      pieces.every((one) => daysOf(one, how) === 1 && wordsOf(momentsAndRest(one, how).rest)),
+  );
+  return split ?? [sentence];
+};
+
 /** `empty`: it stands behind an empty box, or ("maybe") under one's words and may go on from them. */
 type Item = { kind: "visit" | "todo"; row: ScanRow<PaperFindField>; at: number; empty: boolean | "maybe" };
 /** A printed row; `box`: whether the box it stood behind is ticked, null with none. */
@@ -257,10 +277,10 @@ function nextRows(parts: readonly PaperPart[], stay: PaperStay, foreign: PaperDa
       // An empty box starts anew, but for a name with none over its day, and so does a ticked one after it.
       if (box === false || (box && empty))
         [last, over, empty] = [null, overBox === false ? null : over, !box];
-      for (const sentence of sentencesOf(text)) {
+      for (const sentence of sentencesOf(text).flatMap((one) => visitsIn(one, how))) {
         const { moments, rest } = momentsAndRest(sentence, how);
         const [moment] = moments.filter(({ day }) => day);
-        if (moment && ![DEADLINE, CALL_TO_BOOK, MEDICINE, RETURN_IF].some((words) => words.test(sentence))) {
+        if (moment && !NO_VISIT.some((words) => words.test(sentence))) {
           const own = wordsOf(rest);
           const name = own || (over && wordsOf(over)) || "";
           const weekday = WEEKDAYS.findIndex((day) => day.test(sentence));
@@ -268,6 +288,8 @@ function nextRows(parts: readonly PaperPart[], stay: PaperStay, foreign: PaperDa
           const yearless = !momentsAndRest(sentence, { foreign }).moments.some(({ day }) => day);
           const told = weekday >= 0 && weekday === new Date(`${moment.day}T00:00:00Z`).getUTCDay();
           const doubt = !told && (!!moment.doubt || yearless);
+          // Several days in words that don't say which is whose: the whole row waits for a look.
+          const several = daysOf(sentence, how) > 1;
           const who = personIn(`${over && !own ? over : ""} ${sentence}`);
           // A day alone goes with the name over it, and is as little said.
           if (box === null && own) empty = emptyUnder(empty, over);
@@ -287,7 +309,8 @@ function nextRows(parts: readonly PaperPart[], stay: PaperStay, foreign: PaperDa
                 unsure: doubt ? ["when"] : [],
               },
               source: over && !own ? `${over}\n${sentence}` : sentence,
-              ...(doubt && { doubt: "unsure" as const, byField: true as const }),
+              ...((doubt || several) && { doubt: "unsure" as const }),
+              ...(doubt && !several && { byField: true as const }),
             },
           };
           items.push(last);
@@ -327,21 +350,50 @@ function nextRows(parts: readonly PaperPart[], stay: PaperStay, foreign: PaperDa
         const visit: Item | null = last;
         if (visit?.kind === "visit") {
           const { values } = visit.row.reading;
-          const words = wordsOf(sentence);
+          const [clock] = moments;
+          // The hour under a visit's day is its own, with nothing beside it or with more words of that visit.
+          const own = !values.when!.includes("T") && !NO_VISIT.some((no) => no.test(sentence));
+          const time = own ? clock?.time : undefined;
+          const words = wordsOf(time && moments.length === 1 ? rest : sentence);
+          const alone =
+            !!time &&
+            foldHead(wordsOf(rest))
+              .split(" ")
+              .filter(Boolean)
+              .every((word) => HEADINGS.has(word));
+          // Several hours in words of their own are when a place is open, no visit's.
+          const one = alone || moments.length === 1 ? time : undefined;
           // A visit whose own line is its day alone is named by the line under it.
-          const add = !values.name
-            ? { name: words, ...(!values.who && personIn(sentence) && { who: personIn(sentence)! }) }
-            : !values.where && PLACE.test(sentence) && words
-              ? { where: words }
-              : null;
+          const add: { name?: string; who?: string; where?: string } | null = alone
+            ? {}
+            : !values.name
+              ? { name: words, ...(!values.who && personIn(sentence) && { who: personIn(sentence)! }) }
+              : !values.where && PLACE.test(sentence) && words
+                ? { where: words }
+                : null;
           if (add) {
+            // An hour in a place's own line may be when it closes.
+            const asks = !!one && (!!clock?.doubt || (!!add.where && !alone));
             visit.row = {
               ...visit.row,
-              reading: { ...visit.row.reading, values: { ...values, ...add } },
+              reading: {
+                values: { ...values, ...(one && { when: `${values.when}T${one}` }), ...add },
+                unsure: asks ? ["when"] : visit.row.reading.unsure,
+              },
               source: `${visit.row.source}\n${sentence}`,
+              ...(asks && !visit.row.doubt && { doubt: "unsure", byField: true }),
             };
             continue;
           }
+          // Other words with an hour, and nobody's name: it may be this visit's.
+          if (one && !personIn(sentence) && !visit.row.doubt)
+            visit.row = {
+              ...visit.row,
+              reading: { values, unsure: ["when"] },
+              source: `${visit.row.source}\n${sentence}`,
+              doubt: "unsure",
+              byField: true,
+            };
         }
         over = RETURN_IF.test(sentence) || MEDICINE.test(sentence) ? null : sentence;
         if (over) [last, overBox] = [null, box];
