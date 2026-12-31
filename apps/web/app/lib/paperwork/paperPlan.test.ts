@@ -22,7 +22,7 @@ import {
   strayRows,
   type CheckField,
 } from "./paperCheck";
-import { doneRow, editRow, reviewRows, settleRow, tickRow } from "../scan/reviewRows";
+import { asksLook, doneRow, editRow, reviewRows, settleRow, tickRow } from "../scan/reviewRows";
 import { NO_FINDS } from "./paperFinds";
 import { logsNew, planPaper } from "./paperPlan";
 import { medicationReaders } from "../medications/medicationReaders";
@@ -567,6 +567,15 @@ describe("carriedOver", () => {
       });
       expect(again({ doubt: "unsure", ticked: false })).toMatchObject({ ticked: false, doubt: "unsure" });
     }
+  });
+
+  it("keeps a row waiting whose times nobody had answered, when a further page prints clear ones", () => {
+    const doubt = { doubt: "unsure", byField: true, unsure: ["times"], ticked: false };
+    const [was] = editRow([given(LINE, first, doubt)], 0, "amount", "15 mg", rules);
+    const [kept] = carriedOver([was!], [given(LINES, both)]);
+    expect(kept).toMatchObject({ ticked: false, values: { times: both, amount: "15 mg" } });
+    expect(asksLook(kept!, rules)).toBe(true);
+    expect(doneRow([kept!], 0, rules)[0]).toMatchObject({ ticked: true, doubt: null });
   });
 
   it("holds no old copy of a row that still stands, so its later untick outlives a file taken out", () => {

@@ -607,6 +607,8 @@ export function carriedOver(
      * The new reading brings what the person hasn't looked at: another value, or a doubt in one that stood. An
      * edited row takes new moments alone, so it asks only where those are in doubt, by themselves or by their
      * lines: a value they answered isn't asked about again.
+     * One whose own moments were still in doubt keeps that doubt, as one of its lines, though the new moments are
+     * clear: nobody has looked at any of them, so it waits for a look on purpose.
      */
     const asks =
       more &&
