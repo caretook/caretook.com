@@ -132,17 +132,19 @@ async function addSymptom(page, name, shown) {
 }
 /** Usual on a quiet machine, ms, for an added entry to show on its own device: over it is said, never failed. */
 const SHOWN_USUAL = 2000;
-/** Holds the device's uploads on their way to the server until `release()`; `asked()`: how many were sent. */
-async function holdUploads(page) {
+/** Holds the device's uploads on their way to the server until `release()`; `asked()`: how many sent carry `text`. */
+async function holdUploads(page, text) {
   const url = "**/rpc/sync/upload";
   let asked = 0;
   let release = () => {};
   const released = new Promise((done) => (release = done));
   await page.route(url, async (route) => {
-    asked++;
+    // Another queued write may go up first: only the one with this text counts.
+    if (route.request().postData()?.includes(text)) asked++;
     await released;
-    // One the device gave up on meanwhile is sent again by it.
-    await route.continue().catch(() => {});
+    // One the device gave up on meanwhile is sent again by it, so this fails nothing here; said, because a
+    // real failure to let it go would otherwise show only as the other member's row never coming.
+    await route.continue().catch((e) => console.log(`WARN: a held upload didn't go on: ${e.message}`));
   });
   return {
     asked: () => asked,
@@ -293,14 +295,14 @@ test("two members' sheet entries converge; offline, refused uploads, the viewer 
     const name = `${tag} knee pain`;
     // Its upload is held on the way, so what shows can only be the device's own copy: an add that waited for the
     // server would never show here. By order, not by the clock: a busy machine is slow at everything.
-    const uploads = await holdUploads(A);
+    const uploads = await holdUploads(A, name);
     const localMs = await addSymptom(A, name, rowWith(name));
     const sent = await until(async () => uploads.asked() > 0);
     const stored = psql(`SELECT count(*) FROM timeline_entry WHERE details->>'name' = '${name}'`);
     await check(
       "add: shows on this device before the server has it",
       sent === true && stored === "0",
-      `uploads held: ${uploads.asked()}, rows on the server: ${stored}`,
+      `uploads held with it: ${uploads.asked()}, rows on the server: ${stored}`,
     );
     await uploads.release();
     const remoteMs = await timeUntil(B, rowWith(name));
