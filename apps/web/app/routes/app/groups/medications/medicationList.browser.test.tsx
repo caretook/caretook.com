@@ -4,12 +4,14 @@ import { renderWithDevice } from "../../../../../test/device";
 import { pageHeader } from "../../../../../test/pageHeader";
 import { fx } from "../../../../../test/fixtures";
 import { found } from "../../../../../test/found";
+import { getByCss } from "../../../../../test/locators";
 import { sheetFits } from "../../../../../test/sheet";
 import { recordTag, tag } from "../../../../../test/fixtures";
 import { textOf } from "~/lib/i18n/text";
 import { common } from "@caretook/data/i18n";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { MEDICATION_TYPE_LABELS } from "@caretook/data/domain";
+import { scheduleText } from "@caretook/data/schema";
 import { medicationTypeBadge as MEDICATION_TYPE_BADGES } from "@caretook/data/labels/medicationTypes";
 import {
   medicationForm as FORM_LABELS,
@@ -25,6 +27,7 @@ import {
   LISINOPRIL,
   listNames,
   MEDICATION_ROUTES,
+  MORNING,
   medicationUrl,
   OXYBUTYNIN,
   rowText,
@@ -87,6 +90,45 @@ const tagged = () => [
   recordTag(HEART.id, LISINOPRIL.id, "medicationId"),
   recordTag(KNEE.id, ACETAMINOPHEN.id, "medicationId"),
 ];
+
+describe("a medication with no schedule", () => {
+  const UNSET = fx.medication({ name: "Examplol", dose: "1 tablet", schedule: { type: "unknown" } });
+  const STOPPED_UNSET = fx.medication({
+    name: "Samplozole",
+    schedule: { type: "unknown" },
+    status: "completed",
+    stoppedOn: dayAgo(3),
+  });
+  const fixtures = [world(), UNSET, STOPPED_UNSET];
+  const unknown = scheduleText({ type: "unknown" });
+  const buttons = () =>
+    [...document.querySelectorAll<HTMLElement>("[data-set-schedule]")].map(
+      (one) => one.closest<HTMLElement>("li")?.dataset.medicationId,
+    );
+
+  test("a writer sets it in its row: the button opens the strip there, and a tap changes the row's words and leaves the strip", async () => {
+    const device = await open({ fixtures });
+    // Current ones with no schedule, and no other.
+    await expect.poll(buttons).toEqual([UNSET.id]);
+    expect(rowText("Examplol", "summary")).not.toContain(unknown);
+    expect(rowText("Samplozole", "summary")).toContain(unknown);
+
+    await userEvent.click(getByCss("[data-set-schedule]"));
+    await expect.element(getByCss(`[data-schedule-strip="${UNSET.id}"]`)).toBeVisible();
+    expect(device.location()).toBe(LIST);
+    expect(document.activeElement).toBe(document.querySelector("[data-schedule-strip] [data-pill]"));
+    await userEvent.click(getByCss('[data-schedule-strip] [data-pill="morning"]'));
+    await expect.poll(() => rowText("Examplol", "summary")).toContain(MORNING.row.name);
+    expect(document.querySelector("[data-schedule-strip]")).not.toBeNull();
+    expect(device.location()).toBe(LIST);
+  });
+
+  test("a viewer reads that it is unknown, with nothing to tap", async () => {
+    await open({ fixtures, role: "viewer" });
+    await expect.poll(() => rowText("Examplol", "summary")).toContain(unknown);
+    expect(buttons()).toEqual([]);
+  });
+});
 
 describe("the list", () => {
   test("current medications first by name, then the completed and discontinued ones; each row's form, dose, schedule and reason, how a stopped one ended, and its type's badge (none when unset); a medication stopped on another device moves below the current ones; Clear all resets the filters and keeps the search text", async () => {

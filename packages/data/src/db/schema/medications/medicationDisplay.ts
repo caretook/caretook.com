@@ -349,7 +349,10 @@ export const ingredientsText = (medication: WithIngredients, words: Words = ENGL
   return [lines.map(ingredientText).join(", "), ...(per ? [per] : [])].join(" · ");
 };
 
-/** A medication's form, dose and schedule, for a list row: "Tablet · 1 tablet · 8:00 and 20:00". */
+/**
+ * A medication's form, dose and schedule, for a list row: "Tablet · 1 tablet · 8:00 and 20:00". `schedule`
+ * false leaves the schedule out, where the row says it another way ("Set schedule"); it can then be empty.
+ */
 export const medicationSummaryLine = (
   {
     form,
@@ -362,11 +365,12 @@ export const medicationSummaryLine = (
   },
   passes: readonly SchedulePass[] = [],
   words: Words = ENGLISH,
+  { schedule: withSchedule = true }: { schedule?: boolean } = {},
 ) =>
   [
     form ? labelWords({ medicationForm }, form, words) : null,
     dose?.trim() || null,
-    scheduleText(schedule, passes, dose, words),
+    withSchedule && scheduleText(schedule, passes, dose, words),
   ]
     .filter(Boolean)
     .join(" · ");

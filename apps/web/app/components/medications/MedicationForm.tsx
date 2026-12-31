@@ -107,6 +107,12 @@ function TextField({
   );
 }
 
+/** The field in focus where the form opens at one of its parts (Refills is a tab, which opens instead). */
+const START_FIELD: Partial<Record<MedicationSheetPart, string>> = {
+  providers: '[data-provider-picker="prescriber"] :is(input:not([type="hidden"]), button)',
+  schedule: "[data-schedule] input:checked",
+};
+
 /** All a form would post, as one text to compare. */
 const postedText = (form: HTMLFormElement | null) => JSON.stringify(form ? [...new FormData(form)] : []);
 
@@ -183,7 +189,7 @@ export function MedicationForm({
    * "More details"; no tabs, so no Details or Refills unless a scan filled them.
    */
   essentials?: boolean;
-  /** Where it opens: on the Refills tab, or at the Prescriber picker, focused. Null: at its start. */
+  /** Where it opens: on the Refills tab, or at the Prescriber picker or the schedule, focused. Null: at its start. */
   startAt?: MedicationSheetPart | null;
   /** Adding: a label scanned elsewhere (Jot), which the form starts filled from, marked as any scan's. */
   handed?: ScannedMedication | null;
@@ -468,8 +474,8 @@ export function MedicationForm({
 
   // Once the sheet has taken focus itself: a field with focus inside it keeps it.
   useEffect(() => {
-    if (startAt !== "providers") return;
-    return revealSoon(formRef, '[data-provider-picker="prescriber"] :is(input:not([type="hidden"]), button)');
+    const field = startAt && START_FIELD[startAt];
+    return field ? revealSoon(formRef, field) : undefined;
   }, [startAt]);
 
   const unshown = issues.filter((i) => !isFieldIssue(i.path));

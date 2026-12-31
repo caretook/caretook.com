@@ -1,9 +1,9 @@
-import type { MedicationSchedule, PassLike } from "@caretook/data/schema";
+import type { MedicationSchedule, PassLike, ScheduleSlot } from "@caretook/data/schema";
 
 import { USUAL_TIMES } from "@caretook/data/domain";
 import { isPassSlot, MEDICATION_PASS_LIMITS, passNameKey } from "@caretook/data/schema";
 
-// "When it's taken" as times of day to tap (`SchedulePills`): which of the
+// "When it's taken" as times of day to tap (`SchedulePills`, `ScheduleStrip`): which of the
 // group's med times each one means, or the time it makes. Pure.
 
 /** The times of day, in the day's order. */
@@ -70,6 +70,34 @@ export function pillSlots(
 
 /** What the times of day show of a schedule. */
 export type PillChoice = { pills: readonly Pill[]; asNeeded: boolean };
+
+/**
+ * The whole schedule a choice says, and the med times to make with it (each
+ * already named by its slot): nothing chosen is unknown, As needed has no
+ * limits, and each time of day is its `pillSlots` slot. `pillChoice` reads
+ * it back.
+ */
+export function pillSchedule(
+  { pills, asNeeded }: PillChoice,
+  passes: readonly PassLike[],
+  labels: Record<Pill, string>,
+  newId: () => string = () => crypto.randomUUID(),
+): { schedule: MedicationSchedule; passes: { id: string; name: string; time: string }[] } {
+  if (asNeeded) return { schedule: { type: "asNeeded" }, passes: [] };
+  if (!pills.length) return { schedule: { type: "unknown" }, passes: [] };
+  const made: { id: string; name: string; time: string }[] = [];
+  const chosen = pillSlots(pills, passes, labels);
+  const slots = PILLS.flatMap((pill): ScheduleSlot[] => {
+    const slot = chosen[pill];
+    if (!slot) return [];
+    if ("passId" in slot) return [slot];
+    if (!slot.name) return [{ time: slot.time }];
+    const id = newId();
+    made.push({ id, name: slot.name, time: slot.time });
+    return [{ passId: id }];
+  });
+  return { schedule: { type: "scheduled", slots }, passes: made };
+}
 
 /**
  * A schedule as times of day, or null when they can't show it: every few

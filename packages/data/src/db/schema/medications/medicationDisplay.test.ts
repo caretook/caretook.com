@@ -334,6 +334,9 @@ describe("medication wording", () => {
     expect(
       medicationSummaryLine({ form: null, dose: "", schedule: { type: "asNeeded", maxPerDay: 4 } }),
     ).toBe("As needed, up to 4 in 24 hours");
+    const unset = { form: "tablet", dose: "1 tablet", schedule: { type: "unknown" } } as const;
+    expect(medicationSummaryLine(unset)).toBe("Tablet · 1 tablet · Schedule unknown");
+    expect(medicationSummaryLine(unset, [], undefined, { schedule: false })).toBe("Tablet · 1 tablet");
   });
   it("formats a calendar day without shifting it", () => {
     expect(formatDate("2026-11-10", "en-US")).toBe("Nov 10, 2026");

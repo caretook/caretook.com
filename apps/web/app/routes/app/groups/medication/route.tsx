@@ -203,6 +203,7 @@ function MedicationPage({ loaderData, params }: Route.ComponentProps) {
             conditions={conditions}
             passes={passes}
             recipientTimeZone={loaderData.recipientTimeZone}
+            canWrite={canWrite}
           />
 
           <MedicationProviders

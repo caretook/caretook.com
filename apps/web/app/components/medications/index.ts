@@ -22,6 +22,9 @@ export { ActionsColumn } from "./ActionsColumn";
 export { MEDICATION_GLYPH, MedicationIcon } from "./MedicationIcon";
 // The add and edit form (the list's sheets, the setup pages).
 export { MedicationForm } from "./MedicationForm";
+// One tap sets a schedule: the list, a medication's page, setup and Jot.
+export { MedicationScheduleStrip, ScheduleStrip } from "./ScheduleStrip";
+export { useScheduleOffer } from "./useScheduleOffer";
 // Every few hours and as needed, on the medication form and the Med time form.
 export { IntervalFields } from "./IntervalFields";
 export { AsNeededFields } from "./AsNeededFields";
