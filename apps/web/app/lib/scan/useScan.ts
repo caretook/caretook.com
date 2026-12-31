@@ -257,11 +257,15 @@ export function useScan<Kind extends string>({
   /** That photo as it was read, handed over with what it gave for the check to cut its rows from. */
   const pictures = useRef<readonly ScanPicture[]>([]);
   /** What the live scan had read as its own camera took the photo in hand, for a target that joins the two. */
-  const before = useRef<unknown>(null);
-  const draftNow = () =>
-    phase === "live" && followed?.target.join && live.current.turn()
-      ? followed.target.toDraft(live.current.final(), live.current.text(), live.current.turn() ?? undefined)
-      : null;
+  const before = useRef<{ draft: unknown; text: string } | null>(null);
+  /** There is such a reading: a photo that gave nothing leaves it for Done to hand over. */
+  const [hasBefore, setHasBefore] = useState(false);
+  const draftNow = () => {
+    if (phase !== "live" || !followed?.target.join || !live.current.turn()) return null;
+    const text = live.current.text();
+    const draft = followed.target.toDraft(live.current.final(), text, live.current.turn() ?? undefined);
+    return { draft, text: scanLinesText(text) };
+  };
   /** A still's readings, the followed target's joined with what the scan had of the same thing. */
   const readingsNow = async (...still: Parameters<typeof readingsOf<Kind>>) => {
     const had = before.current;
@@ -271,7 +275,7 @@ export function useScan<Kind extends string>({
       ? readings
       : readings.map((one) =>
           one.rows === "one" && one.kind === followed?.kind
-            ? { ...one, draft: target.join?.(had, one.draft) ?? one.draft }
+            ? { ...one, draft: target.join?.(had.draft, one.draft) ?? one.draft }
             : one,
         );
   };
@@ -312,6 +316,7 @@ export function useScan<Kind extends string>({
     shot.current = null;
     pictures.current = [];
     before.current = null;
+    setHasBefore(false);
     held.current = null;
     setHolding(false);
     ticks.current = 0;
@@ -633,7 +638,9 @@ export function useScan<Kind extends string>({
       runOn();
       takesPicture?.(picture!, seen);
     };
-    const mayBeDevice = !!picture && !!takesPicture;
+    // Not one taken of a label being read: it gives nothing, and what was read before it waits for Done (B-5132).
+    const ofLabel = before.current !== null;
+    const mayBeDevice = !!picture && !!takesPicture && !ofLabel;
     if (!hasText({ text, photo })) return mayBeDevice ? toDevice() : setFileNote({ kind: "noWords" });
     const matches = whatIsIt(text, readers);
     const pages = pagesOf(text);
@@ -641,7 +648,7 @@ export function useScan<Kind extends string>({
     if (mayBeDevice && ofDevice({ text, photo }, readers, matches)) return toDevice();
     // A barcode nothing here knows, and no words beside it: there is nothing to hand over.
     if (!most && !text.lines.length) return setFileNote({ kind: "noWords" });
-    if (!most && !takesWords) return setFileNote({ kind: "nothing", ...(pages && { pages }) });
+    if (!most && (!takesWords || ofLabel)) return setFileNote({ kind: "nothing", ...(pages && { pages }) });
     // Where one scan follows another, a still that only may be a label (a note that names a medicine) is kept
     // as a page is: shown read as a label, field by field, it would look sure.
     const text1 = most && isOne(most) && onAnother ? forOne(most, { text, photo }) : null;
@@ -748,6 +755,7 @@ export function useScan<Kind extends string>({
     const had = (asked ? draftNow() : null) ?? (taken ? before.current : null);
     forget();
     before.current = had;
+    setHasBefore(had !== null);
     setStopped(null);
     setPhase("readingFile");
     const mine = turn.current;
@@ -767,6 +775,9 @@ export function useScan<Kind extends string>({
     park(read.text, read.photo);
   };
 
+  /** The photo the scan asked for gave nothing, and what was read before it waits for Done. */
+  const leftBefore = phase === "file" && !hasFile && !holding && hasBefore;
+
   /**
    * Done: the record read so far, or the page a still gave. The moving camera never gives a page's rows.
    * `again`: "Done, scan another".
@@ -777,6 +788,12 @@ export function useScan<Kind extends string>({
     if (!shown) return;
     // Before the wait below takes the word in the band away.
     onSaw?.({ saw: "done" });
+    // The photo gave nothing: what the scan had read before it stands.
+    if (leftBefore) {
+      if (!before.current) return;
+      const { draft, text } = before.current;
+      return hand({ text, readings: [{ kind: shown.kind, rows: "one", draft }] }, again);
+    }
     setStaying(again && phase === "live");
     setPhase("sorting");
     if (file.current) return handStill(file.current, again);
@@ -837,7 +854,10 @@ export function useScan<Kind extends string>({
     shown,
     reading,
     /** Whether Done has a record to hand over: not while the person is asked about a page. */
-    canFinish: taken || (!!shown && (phase === "file" ? hasFile : phase === "live" && page !== "asked")),
+    canFinish:
+      taken || (!!shown && (phase === "file" ? hasFile || leftBefore : phase === "live" && page !== "asked")),
+    /** The photo the scan asked for gave nothing: another is asked for still, or Done hands over what was read. */
+    leftBefore,
     /** A page a still gave, read and waiting for Done or "Done, scan another". */
     taken,
     /** The camera sees a whole page, and the person is asked whether to take a photo of it. */

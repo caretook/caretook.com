@@ -16,6 +16,7 @@ import {
 } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
+import { MAC_SHEETS_FOLDER } from "../../apps/web/app/routes/dev/scan-check/sheet/sheetNames.ts";
 
 /** The setting that names another folder than `~/.caretook/scan-recordings`. */
 export const RECORDINGS_ENV = "CARETOOK_SCAN_RECORDINGS";
@@ -127,7 +128,7 @@ export function keepUnreadable(dir, name, from) {
  */
 export function clearStale(dir) {
   let gone = 0;
-  for (const folder of [dir, join(dir, UNREADABLE_FOLDER)]) {
+  for (const folder of [dir, join(dir, UNREADABLE_FOLDER), join(dir, SHEETS_FOLDER)]) {
     if (!existsSync(folder)) continue;
     for (const name of readdirSync(folder)) {
       if (!(name.startsWith(".pull-") || (name.startsWith(".") && name.endsWith(PART)))) continue;
@@ -152,10 +153,8 @@ export const photoNames = (dir) =>
     ? readdirSync(join(dir, DISPLAY_PHOTOS_FOLDER)).filter(isPhotoName).sort()
     : [];
 
-/** Keeps one fetched display photo or note, byte for byte, for its owner only; whole or not at all. */
-export function keepPhoto(dir, name, from) {
-  if (!isPhotoName(name)) throw new Error("not a display photo's file name");
-  const folder = join(dir, DISPLAY_PHOTOS_FOLDER);
+/** Keeps one file in a folder of the private one, byte for byte, for its owner only; whole or not at all. */
+function keepIn(folder, name, from) {
   mkdirSync(folder, { recursive: true, mode: 0o700 });
   chmodSync(folder, 0o700);
   const part = join(folder, `.${name}${PART}`);
@@ -167,6 +166,29 @@ export function keepPhoto(dir, name, from) {
     rmSync(part, { force: true });
     throw error;
   }
+}
+
+/** Keeps one fetched display photo or note. */
+export function keepPhoto(dir, name, from) {
+  if (!isPhotoName(name)) throw new Error("not a display photo's file name");
+  keepIn(join(dir, DISPLAY_PHOTOS_FOLDER), name, from);
+}
+
+/** Where the filled sheets' photos and their notes are, inside the folder: fetched from the phone, never committed. */
+export const SHEETS_FOLDER = MAC_SHEETS_FOLDER;
+/** A filled sheet's photo or its note. */
+export const isSheetName = (name) => /^[0-9a-f-]{36}\.(jpg|json)$/.test(name);
+
+/** The filled sheets' photos and notes in the folder, by file name; none when there is no such folder. */
+export const sheetNames = (dir) =>
+  existsSync(join(dir, SHEETS_FOLDER))
+    ? readdirSync(join(dir, SHEETS_FOLDER)).filter(isSheetName).sort()
+    : [];
+
+/** Keeps one fetched photo of a filled sheet, or its note. */
+export function keepSheet(dir, name, from) {
+  if (!isSheetName(name)) throw new Error("not a filled sheet's file name");
+  keepIn(join(dir, SHEETS_FOLDER), name, from);
 }
 
 /**

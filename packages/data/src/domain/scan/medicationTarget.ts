@@ -35,7 +35,10 @@ export type ScannedMedication = {
   ingredients?: MedicationIngredients;
   /** By the name of each of those lines: how its amount was read, for the check to ask of what isn't sure. Never saved. */
   lineReads?: Readonly<Record<string, LineRead>>;
-  /** The kind of facts panel those stand in, as its rows say: `type` is a guess from words that may be out of view. */
+  /**
+   * The kind of facts panel its ingredients were read off, one alone too, as the rows say: `type` is a guess from
+   * words that may be out of view.
+   */
   panel?: TurnPart["kind"];
   form: MedicationForm | null;
   directions: string | null;

@@ -47,6 +47,18 @@ describe("the App Store words", () => {
   });
 });
 
+describe("what the store and its reviewer are told of printing", () => {
+  it("is that the app prints, never that the website does it", () => {
+    for (const field of ["Description", "Review notes"]) {
+      const about = block(field, LIMITS[field])
+        .split("\n")
+        .filter((line) => /\bprint\b/i.test(line));
+      expect(about, field).not.toEqual([]);
+      expect(about.join("\n"), field).not.toContain("caretook.com");
+    }
+  });
+});
+
 describe("the privacy file", () => {
   it("says what the App Privacy table says (else: node scripts/build/app-privacy.mjs)", () => {
     expect(plist).toBe(privacyFile(plist, store));

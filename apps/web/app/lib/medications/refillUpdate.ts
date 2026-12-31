@@ -63,7 +63,7 @@ export const labelMatches = (scanned: ScannedMedication, current: readonly Refil
 
 /**
  * The current medications this label may be a new strength of: the same name at another strength, where the group has
- * none of the label's own, however its amount is written ("1 g" for "1000 mg"). None where either names its
+ * none of the label's own (`labelMatches`). None where either names its
  * ingredients: one text can't say which amount it is about, as on a list (`dosingUpdate`).
  */
 export const otherStrengths = (
@@ -74,9 +74,9 @@ export const otherStrengths = (
   const named = current.filter(
     (one) => (one.status ?? "current") === "current" && isSameName(one.name, scanned.name),
   );
-  const weighed = named.map((one) => ({ one, is: compareStrengths(scanned.strength, one.strength) }));
-  if (weighed.some(({ is }) => is === "same")) return [];
-  return weighed.flatMap(({ one, is }) => (is === "other" && !hasNamedLines(one.ingredients) ? [one] : []));
+  return named.filter(
+    (one) => compareStrengths(scanned.strength, one.strength) === "other" && !hasNamedLines(one.ingredients),
+  );
 };
 
 /**

@@ -123,4 +123,18 @@ describe("a photo of a box the scan was reading", () => {
       quantity: "30",
     });
   });
+
+  it("keeps the amount the scan read beside the photo's where neither has a line for it", () => {
+    const [live, photo] = [
+      box("Examplol", {}, { strength: "50 mg" }),
+      box("Examplol", {}, { strength: "500 mg" }),
+    ];
+    expect(joinScans(live, photo)).toMatchObject({
+      strength: "500 mg",
+      doubt: ["strength"],
+      others: { strength: ["50 mg"] },
+    });
+    // Said alike, there is nothing to ask.
+    expect(joinScans({ ...live, strength: "500MG" }, photo).others?.strength).toBeUndefined();
+  });
 });

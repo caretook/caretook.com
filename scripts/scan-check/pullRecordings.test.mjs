@@ -1,4 +1,5 @@
 // The pull, with a stand-in for the phone: what it writes, what it tells the phone, and what it says.
+import { createHash } from "node:crypto";
 import {
   cpSync,
   existsSync,
@@ -14,6 +15,10 @@ import {
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import {
+  SHEET_NOTE_KIND,
+  SHEET_NOTE_VERSION,
+} from "../../apps/web/app/routes/dev/scan-check/sheet/sheetNote.ts";
 import { LABEL_CHECK_ID } from "../build/native.mjs";
 import { RECORDING_KIND } from "./checkRecordings.mjs";
 import { main, pull as fetchAll } from "./pullRecordings.mjs";
@@ -23,6 +28,21 @@ import { phoneRecording, printedRecording } from "./testRecordings.mjs";
 const ONE = "0f8fad5b-d9cb-469f-a165-70867728950e.json";
 const TWO = "7c9e6679-7425-40de-944b-e07fc1f90ae7.json";
 const BROKEN = "3fa85f64-5717-4562-b3fc-2c963f66afa6.json";
+
+const SHEETS_ON_PHONE = "Library/Application Support/sheet-scans";
+const sum = (bytes) => createHash("sha256").update(bytes).digest("hex");
+/** A made-up scan's note; its photo is any bytes. */
+const sheetNote = (id, photo) =>
+  JSON.stringify({
+    kind: SHEET_NOTE_KIND,
+    version: SHEET_NOTE_VERSION,
+    id,
+    pair: "pair",
+    codes: [],
+    boxes: [],
+    failed: "noCode",
+    photo: { sha256: sum(photo) },
+  });
 
 /** A recording of a made-up label's row. */
 const recording = (row) =>
@@ -46,8 +66,12 @@ const IPHONE = {
 /**
  * A phone on a cable as `xcrun devicectl` shows it: `files` in the check app's folder, null for no folder.
  * `installed: false` has no check app; `silent` answers no question about the app or its files (a locked phone).
+ * `sheets`: the files in its folder of filled sheets, null for no support folder at all.
  */
-const phone = (files, { devices = [IPHONE], failCopy = false, installed = true, silent = false } = {}) => {
+const phone = (
+  files,
+  { devices = [IPHONE], failCopy = false, installed = true, silent = false, sheets = null } = {},
+) => {
   const sent = {};
   const after = (args, flag) => args[args.indexOf(flag) + 1];
   const run = (_command, args) => {
@@ -68,13 +92,22 @@ const phone = (files, { devices = [IPHONE], failCopy = false, installed = true, 
             ...(files ? [{ name: "scan-recordings", resources: { isDirectory: true } }] : []),
           ],
         });
+      const folder = (name) => ({ name, resources: { isDirectory: true } });
+      if (after(args, "--subdirectory") === "Library")
+        return answer({ files: [folder("Caches"), ...(sheets ? [folder("Application Support")] : [])] });
+      if (after(args, "--subdirectory") === "Library/Application Support")
+        return sheets ? answer({ files: [folder("sheet-scans")] }) : { status: 1 };
+      if (after(args, "--subdirectory") === SHEETS_ON_PHONE)
+        return answer({ files: Object.keys(sheets).map((name) => ({ name, resources: {} })) });
       return files
         ? answer({ files: Object.keys(files).map((name) => ({ name, resources: { isDirectory: false } })) })
         : { status: 1 };
     }
     if (args[3] === "from") {
       if (failCopy) return { status: 1 };
-      writeFileSync(after(args, "--destination"), files[basename(after(args, "--source"))]);
+      const source = after(args, "--source");
+      const from = source.startsWith(SHEETS_ON_PHONE) ? sheets : files;
+      writeFileSync(after(args, "--destination"), from[basename(source)]);
       return { status: 0 };
     }
     if (args[3] === "to") {
@@ -180,6 +213,41 @@ describe("the pull", () => {
     await expect(pull(device)).rejects.toThrow(/didn't copy/);
     expect(kept()).toEqual([]);
     expect(device.sent).toEqual({});
+  });
+});
+
+describe("the filled sheets' scans", () => {
+  const [A, B, C] = [ONE, TWO, BROKEN].map((name) => name.slice(0, 36));
+  const photo = Buffer.from([255, 216, 1, 2, 3]);
+
+  it("come with no recording there, and only a whole one is kept and named to the phone", async () => {
+    const device = phone(null, {
+      sheets: {
+        [`${A}.jpg`]: photo,
+        [`${A}.json`]: sheetNote(A, photo),
+        // Cut short on its way, and one the app stopped in the middle of.
+        [`${B}.jpg`]: photo.subarray(0, 3),
+        [`${B}.json`]: sheetNote(B, photo),
+        [`${C}.jpg`]: photo,
+        "pulled.json": "[]",
+      },
+    });
+    await pull(device);
+    expect(readdirSync(join(dir, "sheets")).sort()).toEqual([`${A}.jpg`, `${A}.json`]);
+    expect(readFileSync(join(dir, "sheets", `${A}.jpg`))).toEqual(photo);
+    expect(JSON.parse(device.sent[`${SHEETS_ON_PHONE}/pulled.json`])).toEqual([A]);
+    expect(said.join("\n")).toMatch(/Fetched 1 sheet scan /);
+    for (const left of [B, C]) expect(said.join("\n")).toContain(`Sheet scan ${left} stays on the phone`);
+  });
+
+  it("are here already at the next pull; one damaged here is fetched again", async () => {
+    const device = phone(null, { sheets: { [`${A}.jpg`]: photo, [`${A}.json`]: sheetNote(A, photo) } });
+    await pull(device);
+    await pull(device);
+    expect(said.join("\n")).toMatch(/Fetched 0 sheet scans .*; 1 more were here already/);
+    writeFileSync(join(dir, "sheets", `${A}.jpg`), "cut");
+    await pull(device);
+    expect(readFileSync(join(dir, "sheets", `${A}.jpg`))).toEqual(photo);
   });
 });
 

@@ -17,7 +17,7 @@ import { fromLocalTimestamp, readRows } from "./timeline.sync";
 // which SQL can't work out.
 
 export type LabHistoryRow = Filled<
-  DeviceRow<typeof timelineEntries, "id" | "occurred_at" | "time_zone" | "all_day">,
+  DeviceRow<typeof timelineEntries, "id" | "occurred_at" | "time_zone" | "all_day" | "created_at">,
   "occurred_at"
 > & { result: string };
 
@@ -27,12 +27,14 @@ export type DatedLabResult = {
   occurredAt: string;
   timeZone: string;
   allDay: boolean;
+  /** When the report was added (ISO 8601), which may be long after its day; missing when unknown. */
+  createdAt?: string;
   result: LabResult;
 };
 
 /** Every result on the group's reports (not deleted), newest report first. */
 export const labHistoryQuery = (groupId: string): LocalQuery => ({
-  sql: `SELECT e.id, e.occurred_at, e.time_zone, e.all_day, r.value AS result
+  sql: `SELECT e.id, e.occurred_at, e.time_zone, e.all_day, e.created_at, r.value AS result
         FROM timeline_entry e, json_each(e.details, '$.results') r
         WHERE e.group_id = ? AND e.kind = 'labResults' AND e.deleted_at IS NULL AND e.occurred_at IS NOT NULL
         ORDER BY e.occurred_at DESC, e.id DESC, r.key`,
@@ -50,6 +52,7 @@ export const datedLabResults = (rows: readonly LabHistoryRow[]): DatedLabResult[
         occurredAt: fromLocalTimestamp(row.occurred_at),
         timeZone: row.time_zone ?? "UTC",
         allDay: row.all_day === 1,
+        ...(row.created_at ? { createdAt: fromLocalTimestamp(row.created_at) } : {}),
         result,
       },
     ];

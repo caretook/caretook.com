@@ -506,7 +506,8 @@ function Screen<Kind extends string>({
   if (running && refused) setRefused(false);
   /** A facts panel too much for the moving camera: one photo reads it. So while that photo is on its way, too. */
   const [asksPhoto, setAsksPhoto] = useState(false);
-  const wantsPhoto = busy || shooting ? asksPhoto : note.kind === "read" && note.cue === "photo";
+  const wantsPhoto =
+    busy || shooting ? asksPhoto : scan.leftBefore || (note.kind === "read" && note.cue === "photo");
   if (wantsPhoto !== asksPhoto) setAsksPhoto(wantsPhoto);
   const row = scanRow(
     {

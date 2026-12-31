@@ -261,6 +261,8 @@ it("offers no new strength where the group has that one, or where the two can't 
   expect(offered("250 mg/5 mL", at("50 mg/mL"))).toBe(0);
   expect(offered("250 mg/5 mL", at("125 mg/5 mL"))).toBe(1);
   // Two amounts, each weighed.
+  expect(offered("4 g/0.5 g", at("2 g/0.25 g"))).toBe(1);
+  expect(offered("4 g/500 mg", at("4 g/0.5 g"))).toBe(0);
   expect(offered("3 mg/70 mg", at("6 mg/140 mg"))).toBe(1);
   expect(offered("6 mg/140 mg", at("6-140 mg"))).toBe(0);
   // A cream's, for its weight.
@@ -275,4 +277,20 @@ it("offers no new strength where the group has that one, or where the two can't 
   const named = { ingredients: { lines: [{ name: "Lisinopril", strength: "10 mg" }] } };
   expect(offered("20 mg", at("10 mg", named))).toBe(0);
   expect(offered("20 mg", at("10 mg", { status: "discontinued" }))).toBe(0);
+});
+
+it("takes a label for a refill where its amount is the group's in another unit", () => {
+  const label = { ...LABEL, strength: "1000 mg", refillsLeft: 2 };
+  const kept = { ...HERE, strength: "1 g" };
+  const update = refillUpdate(label, [kept], CONTACTS);
+  // The strength stays as the group wrote it.
+  expect(update).toMatchObject({ id: "med-1", patch: { refillsLeft: 2 } });
+  expect(update?.patch.strength).toBeUndefined();
+  // One of a box's ingredients too.
+  const box = (strength: string) => ({ lines: [{ name: "Zinc", strength }, { name: "Biotin" }] });
+  const zinc = { ...kept, name: "Zinc", strength: null, ingredients: box("0.5 g") };
+  const of = (strength: string) =>
+    refillUpdate({ ...LABEL, name: "Zinc", strength: null, ingredients: box(strength) }, [zinc], CONTACTS);
+  expect(of("500 mg")).not.toBeNull();
+  expect(of("250 mg")).toBeNull();
 });
