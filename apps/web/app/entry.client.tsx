@@ -44,6 +44,8 @@ if (import.meta.env.BUILD_TARGET === "native") {
   // The app's web view reports display-mode browser: CSS for the installed app reads this too (B-3189).
   document.documentElement.dataset.nativeApp = "";
   void import("./lib/native/platform").then(({ installNativeLinks }) => installNativeLinks());
+  // From the first paint: the opening screen has a clock over it too.
+  void import("./lib/native/systemBars").then(({ followPageTheme }) => followPageTheme());
 }
 
 // A public page follows the browser's language (B-1776): the prerendered file is replaced by its

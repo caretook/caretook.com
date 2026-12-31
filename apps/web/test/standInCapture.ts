@@ -335,6 +335,19 @@ const DICTATION = {
 /** The app's own plugin, in `@capacitor/app`'s place: `capture.leave` and `back` speak through it. */
 export const App = { addListener: PLUGIN.addListener };
 
+/** The phone's marks over the page as last set, the clock's and the bottom bar's; null for not yet. */
+export const phoneMarks = { clock: null, foot: null } as Record<"clock" | "foot", "light" | "dark" | null>;
+export const SystemBarsStyle = { Dark: "DARK", Light: "LIGHT" };
+export const SystemBarType = { StatusBar: "StatusBar", NavigationBar: "NavigationBar" };
+export const SystemBars = {
+  // The phone names the background: on a dark one the marks are light.
+  setStyle: ({ bar, style }: { bar: string; style: string }) => {
+    phoneMarks[bar === SystemBarType.StatusBar ? "clock" : "foot"] =
+      style === SystemBarsStyle.Dark ? "light" : "dark";
+    return Promise.resolve();
+  },
+};
+
 /** The iPhone's print dialog: a test spies on `print`, which opens at once. */
 export const printer = { print: (_options: { title: string }): Promise<void> => Promise.resolve() };
 
