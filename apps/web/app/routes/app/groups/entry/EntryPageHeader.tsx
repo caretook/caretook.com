@@ -98,7 +98,7 @@ export function EntryPageHeader({
   /** A suggested title was chosen. */
   onPickTitle: (title: string) => void;
   editors: ReactNode;
-  /** The page's `usePrint`. */
+  /** The page's `usePrint`. Not its `busy`: the menu has closed, and one entry's dialog is up at once. */
   printing: { print: () => void; error: string | null };
 }) {
   const { entry, canWrite, canEditFields, canSetUp, deleted, stored } = live;

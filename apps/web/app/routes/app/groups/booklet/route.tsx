@@ -25,7 +25,7 @@ import { BOOKLET_PAGES } from "./pages";
 // page of its own (the group menu and pages' Print open it),
 // every booklet page the member gets (`pages/`, in order), each on its own
 // sheet of paper. A checklist picks which print (`?pages=`; all with none
-// given), then Print (the browser's). Read from the device's copy and kept
+// given), then Print (`usePrint`). Read from the device's copy and kept
 // live, so it opens and prints offline. In the Android app, which can't print, every
 // page to read and where to print it, with no checklist. In print only the ticked pages show:
 // the frame and the controls are `print:hidden`, and app.css's print block

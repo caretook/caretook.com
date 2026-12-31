@@ -32,14 +32,19 @@ class PagePrinter: CAPPlugin, CAPBridgedPlugin, UIPrintInteractionControllerDele
             dialog.delegate = self
             opening = call
             let shown = dialog.present(animated: true) { [weak self] _, _, error in
-                // Closed, printed or failed after it was up: the dialog has said so itself.
-                if error != nil { self?.refuse() }
+                // Mostly answered by now, and the dialog has said any failure itself. Closed before it was
+                // all the way up, the page still gets its answer, or no later print could start.
+                if error == nil { self?.answer() } else { self?.refuse() }
             }
             if !shown { refuse() }
         }
     }
 
     func printInteractionControllerDidPresentPrinterOptions(_ controller: UIPrintInteractionController) {
+        answer()
+    }
+
+    private func answer() {
         opening?.resolve()
         opening = nil
     }
