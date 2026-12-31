@@ -147,6 +147,15 @@ export default {
         invalid: "No funcionó. Vuelve a cargar la página e inténtalo de nuevo.",
       },
     },
+    ageCheck: {
+      title: "Tu grupo de edad",
+      why: "Algunos estados nos exigen pedírselo a tu teléfono.",
+      stopTitle: "Debes tener 13 años o más para usar Caretook",
+      stopWhy: "Tu teléfono indica que esta cuenta es de alguien menor de 13 años.",
+      haveAccount: "¿Tienes una cuenta de Caretook?",
+      deleteIt: "Mira cómo borrarla junto con sus datos.",
+      ageWrong: "¿La edad es incorrecta? Corrígela en la configuración de tu teléfono y vuelve a intentarlo.",
+    },
     passkeyOffer: {
       title: "Configura una llave de acceso · Caretook",
       heading: "Inicia sesión más rápido la próxima vez",
