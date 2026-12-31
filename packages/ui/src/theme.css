@@ -172,6 +172,17 @@
   --color-neutral: var(--toggle-on);
   --color-neutral-content: var(--toggle-on-content);
 }
+/* A switch (`ToggleField`): off, its edge and knob are the page's ink; on, it is
+   filled with `primary`. daisyUI's is grey both ways, so only one that can't be
+   used keeps that pale look. */
+.toggle:not(:disabled) {
+  --input-color: var(--color-base-content);
+}
+.toggle:checked:not(:disabled) {
+  --input-color: var(--color-primary-content);
+  border-color: light-dark(var(--color-primary), var(--nav-current-ink));
+  background-color: var(--color-primary);
+}
 /* `bg-quiet-outlined` and `border-quiet-border` read them where they're used. */
 @theme inline {
   --color-quiet-outlined: var(--quiet-outlined);
