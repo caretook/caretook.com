@@ -105,8 +105,6 @@ export function PaperSummaryRead() {
   }
   async function readOn() {
     setBusy("keep");
-    setSaid("Reading… the screen stays on by itself.");
-    const hooks = { say: setSaid, left: () => left.current || !keeping.current };
     const wait = () =>
       new Promise<void>((resolve) => {
         const timer = setTimeout(resolve, PAPER_LOOK_MS);
@@ -115,7 +113,19 @@ export function PaperSummaryRead() {
           resolve();
         };
       });
-    setSaid(await alone(hooks, (look) => keepReading(look, { ...hooks, wait })));
+    let renewed: boolean;
+    do {
+      setSaid("Reading… the screen stays on by itself.");
+      /** Whether the read last saw the switch off: it is ending for that, and not by itself. */
+      const seen = { off: false };
+      const hooks = {
+        say: setSaid,
+        left: () => (seen.off = left.current || !keeping.current),
+      };
+      setSaid(await alone(hooks, (look) => keepReading(look, { ...hooks, wait })));
+      // Turned on again after the read saw it off, while that read was still ending.
+      renewed = seen.off && keeping.current && !left.current;
+    } while (renewed);
     keeping.current = false;
     setKeep(false);
     setBusy(null);
