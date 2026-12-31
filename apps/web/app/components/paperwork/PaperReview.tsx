@@ -76,7 +76,9 @@ import { hasField, headingOf, isFind, isMedicine, PAPER_KINDS, partOf } from "~/
 import { useContactFields } from "~/lib/providers/contactFields";
 import { contactDraft } from "~/lib/providers/contactReader";
 import { acceptContact, contactHere, isContactHere, sameContact } from "~/lib/providers/scannedContacts";
+import { madeBy, watchKept } from "~/lib/paperwork/keptByServer.sync";
 import { savePaper, undoPaper } from "~/lib/paperwork/savePaper.sync";
+import { undoStaysText } from "~/lib/medications/undoStays";
 import { reviewRows } from "~/lib/scan/reviewRows";
 import { printedFor } from "~/lib/scan/rowAsks";
 import { getSync } from "~/lib/sync";
@@ -835,13 +837,7 @@ export function PaperReview({
       taken: { about: head.about, event: head.event },
       keep: head.keep,
     });
-    const result = await savePaper(
-      db,
-      groupId,
-      plan,
-      files.current.filter((one) => !one.stored),
-      { onto: onto?.id },
-    );
+    const result = await savePaper(db, groupId, plan, files.current, { onto: onto?.id });
     if (!result.ok) {
       const at = result.row === undefined ? -1 : rows.findIndex(({ id }) => id === all[result.row!]?.id);
       return { failed: result.error, ...(at >= 0 && { row: at }) };
@@ -862,8 +858,15 @@ export function PaperReview({
       label: [label, left && t("labs.notAdded", { count: left }), unsaid].filter(Boolean).join(" · "),
       toastData: { "data-paper-saved": result.entry ?? "" },
       undo: async () => {
+        const made = madeBy(result);
         const undone = await undoPaper(db, groupId, result);
-        if (undone.ok && undone.text) toast({ message: undone.text });
+        if (!undone.ok) return undone;
+        if (undone.text) toast({ message: undone.text });
+        // The server may keep one that somebody changed on another phone: said once it has answered.
+        void watchKept(db, made, (stays) => {
+          const text = undoStaysText(stays);
+          if (text) toast({ message: text });
+        }).catch((error: unknown) => console.warn("Couldn't watch what an Undo left", error));
         return undone;
       },
     });

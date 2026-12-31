@@ -416,6 +416,28 @@ export const useOf = async (
   );
 };
 
+/**
+ * Of `ids`, the rows that hang on the entry (a link to a contact, a tag, a file) and that whoever made the entry made:
+ * what its own save, whose upload names them, may have written beside it.
+ */
+export const ownRowsOf = async (
+  entry: { id: string; createdBy: string | null },
+  ids: readonly string[],
+  tx: Tx,
+): Promise<string[] | AppError> => {
+  if (!ids.length) return [];
+  const asked = sql`${sql.param([...ids])}::uuid[]`;
+  const from = [timelineEntryProviderSchema, recordTagSchema, recipientDocumentSchema].map(
+    (t) => sql`SELECT ${t.id} AS id FROM ${t}
+      WHERE ${t.entryId} = ${entry.id} AND ${t.id} = ANY(${asked}) AND ${t.createdBy} = ${entry.createdBy}`,
+  );
+  const res = await dbMayFail(
+    () => tx.execute<{ id: string }>(sql`${sql.join(from, sql` UNION ALL `)} ORDER BY id`),
+    "connectorImportUseModel:ownRowsOf",
+  );
+  return isError(res) ? res : res.rows.map(({ id }) => id);
+};
+
 /** The timeline's entries of a kind's own changes ("started", "added"), and the detail naming the record. */
 const CHANGE_ENTRIES = {
   medication: { entryKind: "medicationChange", detail: "medicationId" },

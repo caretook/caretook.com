@@ -274,7 +274,7 @@ describe("sync.upload: an Undo of what a paper's save made", () => {
       putOp("todo", id.todo, { ...own, title: "Call the clinic" }),
     ];
     const gone = { deleted_at: "2026-12-22T18:01:00.000000Z" };
-    const flagged = (table: string, row: string, beside?: string) => ({
+    const flagged = (table: string, row: string, ...beside: string[]) => ({
       ...patchOp(table, row, gone),
       metadata: recordUndoAddMetadata(beside),
     });
@@ -311,6 +311,51 @@ describe("sync.upload: an Undo of what a paper's save made", () => {
     const { api, undo, left } = await setUp();
     expect(await outcomes(api, undo)).toEqual(applied(undo));
     expect(await left()).toEqual([]);
+  });
+
+  it("takes back a visit with every contact its flag names, and a dose with its tag", async () => {
+    const { api, own, id } = await setUp();
+    const [second, dose, medication] = [randomUUID(), randomUUID(), randomUUID()];
+    const tag = tagId(own.group_id, "hospital");
+    const links = [id.person, second].map((person) => entryProviderId(id.visit, person));
+    const more = [
+      putOp("provider", second, { group_id: own.group_id, type: "clinician", name: "Ida Moss, MD" }),
+      putOp("timeline_entry_provider", links[1]!, {
+        group_id: own.group_id,
+        entry_id: id.visit,
+        provider_id: second,
+      }),
+      putOp("medication", medication, { ...own, name: "Cefazolin", schedule: '{"type":"unknown"}' }),
+      putOp("timeline_entry", dose, {
+        ...own,
+        kind: "dose",
+        occurred_at: "2026-12-19T15:00:00.000000Z",
+        time_zone: ZONE,
+        details: JSON.stringify({ medicationId: medication, status: "given", amount: "1 g" }),
+      }),
+      putOp("tag", tag, { group_id: own.group_id, name: "Hospital", name_key: "hospital" }),
+      putOp("record_tag", recordTagId(tag, dose), { group_id: own.group_id, tag_id: tag, entry_id: dose }),
+    ];
+    expect(await outcomes(api, more)).toEqual(applied(more));
+    const live = async () => {
+      const { rows } = await getDb().$client.query<{ id: string }>(
+        "SELECT id FROM timeline_entry WHERE id = ANY($1) AND deleted_at IS NULL",
+        [[id.visit, dose]],
+      );
+      return rows.map((row) => row.id).sort();
+    };
+    const undo = (own: (at: number) => string[]) =>
+      [id.visit, dose].map((entry, at) => ({
+        ...patchOp("timeline_entry", entry, { deleted_at: "2026-12-22T18:01:00.000000Z" }),
+        metadata: recordUndoAddMetadata(own(at)),
+      }));
+    // Named short of one, that one is somebody's use.
+    const short = undo((at) => (at ? [] : links.slice(0, 1)));
+    expect(await outcomes(api, short)).toEqual(applied(short));
+    expect(await live()).toEqual([id.visit, dose].sort());
+    const whole = undo((at) => (at ? [recordTagId(tag, dose)] : links));
+    expect(await outcomes(api, whole)).toEqual(applied(whole));
+    expect(await live()).toEqual([]);
   });
 
   it("leaves what another member changed or used since, whole: a visit with its contact, a stay with what came after", async () => {

@@ -8,6 +8,7 @@ import { describe, expect, it } from "vitest";
 import { connectorImportUseModel, timelineEntryModel } from "..";
 import { createWorld, newYDoc, ok, system, typeParagraph } from "../../../test/fixtures";
 import { getDb, withTransaction } from "../../db";
+import { RECORD_USES } from "../../domain";
 import * as schema from "../../db/schema";
 import { medicationSchema, recipientDocumentSchema, tagId } from "../../db/schema";
 import {
@@ -143,6 +144,23 @@ describe("the use of imported records", () => {
         if ("column" in use)
           expect([getTableConfig(use.column.table).name, use.column.name], key).toEqual(found[name]![key]);
     }
+  });
+
+  it("is what a device judges its Undo of a save by, too", () => {
+    const tables = {
+      timeline_entry: "entry",
+      todo: "todo",
+      recipient_condition: "condition",
+      care_period: "carePeriod",
+    } as const;
+    for (const [table, name] of Object.entries(tables))
+      expect([...RECORD_USES[table as keyof typeof tables]].sort(), table).toEqual(
+        Object.values(FOREIGN_KEY_USES[name])
+          .flatMap((use) =>
+            "column" in use ? [`${getTableConfig(use.column.table).name}.${use.column.name}`] : [],
+          )
+          .sort(),
+      );
   });
 
   it("is free as they were written, compacted or not, once what names them is gone", async () => {

@@ -2,7 +2,6 @@ import type { Tx } from "../db";
 import type { ServiceContext } from "./types";
 
 import { z } from "zod";
-import { SYSTEM_USER } from "../constants";
 import { withTransaction } from "../db";
 import { isError } from "../errors";
 import {
@@ -10,7 +9,6 @@ import {
   connectorImportUseModel,
   recipientConditionModel,
   timelineEntryModel,
-  timelineEntryProviderModel,
   todoModel,
 } from "../models";
 
@@ -26,14 +24,15 @@ export type UndoAddKind = keyof typeof MODELS;
 /**
  * Whether the live record `id` was changed, or anything live names it, since it was made: an Undo of making it then
  * leaves it. Its row is locked until `ctx.tx` ends, so a new link to it waits. One gone, or the actor can't see: false.
- * `own`: the row the same save made beside it (`recordUndoAddMetadata`). An event's link to its contact is no use of
- * it, while the one who made both has it there; a care period's other half is judged with it, so both stay or neither.
+ * `own`: the rows the same save made beside it (`recordUndoAddMetadata`). An entry's links to its contacts, its tags
+ * and its files are no use of it, while the one who made it made them too; a care period's other half is judged with
+ * it, so both stay or neither.
  */
 export const isUsedSinceAdded = (
   ctx: ServiceContext & { tx: Tx },
   kind: UndoAddKind,
   id: string,
-  own: string | null = null,
+  own: readonly string[] = [],
 ) =>
   withTransaction(async (tx) => {
     const row = await MODELS[kind].getById(id, { ...ctx, tx });
@@ -41,17 +40,14 @@ export const isUsedSinceAdded = (
     if (!row) return false;
     const ids = [row.id];
     const times = [row.createdAt];
-    const ownRows: string[] = [];
-    // The id comes from the upload: anything but a uuid names nothing.
-    const named = z.uuid().safeParse(own);
-    if (named.success && kind === "event") {
-      const link = await timelineEntryProviderModel.getById(named.data, { authUser: SYSTEM_USER, tx });
-      if (isError(link)) return link;
-      // A link is hard-deleted and its id derived: one somebody else put back since is their work.
-      if (link?.entryId === row.id && link.createdBy === row.createdBy) ownRows.push(link.id);
-    }
-    if (named.success && kind === "carePeriod") {
-      const other = await carePeriodModel.getById(named.data, { ...ctx, tx });
+    // The ids come from the upload: anything but a uuid names nothing.
+    const named = own.filter((one) => z.uuid().safeParse(one).success);
+    // A link is hard-deleted and its id derived: one somebody else put back since is their work.
+    const ownRows = kind === "event" ? await connectorImportUseModel.ownRowsOf(row, named, tx) : [];
+    if (isError(ownRows)) return ownRows;
+    const [half] = named;
+    if (half && kind === "carePeriod") {
+      const other = await carePeriodModel.getById(half, { ...ctx, tx });
       if (isError(other)) return other;
       if (other?.groupId === row.groupId && other.createdBy === row.createdBy) {
         ids.push(other.id);
