@@ -1,6 +1,7 @@
 // The links that open the installed app, and which address a sign-in email's
 // link has. Pure: the app, the site's link files and the emails all read it.
 
+import { safePath } from "../core/safePath";
 import { PASSKEY_OFFER_PATH } from "./passkeyOffer";
 
 /** The sign-in email's link, as the app opens it. */
@@ -46,11 +47,11 @@ const LEADS_ON = new Map([
   [AGREE_PATH, "redirectTo"],
 ]);
 
-/** Where `next` ends up, past the pages that lead on (with nothing after them, the app's home). */
-const destination = (next: string): URL => {
-  const to = new URL(next, probeOrigin);
-  const param = to.origin === probeOrigin ? LEADS_ON.get(to.pathname) : undefined;
-  return param ? destination(to.searchParams.get(param) ?? "/app") : to;
+/** The path `next` ends up at, past the pages that lead on; as on those pages, the app's home for no address or an unsafe one. */
+const destination = (next: string | null): string => {
+  const to = new URL(safePath(next, "/app"), probeOrigin);
+  const param = LEADS_ON.get(to.pathname);
+  return param ? destination(to.searchParams.get(param)) : to.pathname;
 };
 
 /**
@@ -59,7 +60,5 @@ const destination = (next: string): URL => {
  * `/connect`, `/accounts/…`), or the app would sign in with nothing to show.
  * Told by the page after the passkey offer and the terms, where `next` is one of them.
  */
-export const signInLinkPath = (next: string) => {
-  const to = destination(next);
-  return to.origin === probeOrigin && isAppLinkPath(to.pathname) ? SIGN_IN_LINK_PATH : SIGN_IN_LINK_WEB_PATH;
-};
+export const signInLinkPath = (next: string) =>
+  isAppLinkPath(destination(next)) ? SIGN_IN_LINK_PATH : SIGN_IN_LINK_WEB_PATH;

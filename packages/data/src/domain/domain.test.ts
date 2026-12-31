@@ -453,6 +453,7 @@ const DOMAIN_EXPORTS = [
   "rollupOf",
   "rowsApart",
   "ruleText",
+  "safePath",
   "sameState",
   "savedDetails",
   "saysDevice",
