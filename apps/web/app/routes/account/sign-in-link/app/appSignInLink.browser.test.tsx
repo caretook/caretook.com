@@ -157,6 +157,14 @@ test.each([
   await expect.element(landed()).toHaveTextContent("/app/groups/x");
 });
 
+test("a server that finds someone signed in where the app then finds nobody says to try again", async () => {
+  server.verify = () => Response.json({ code: "UNAUTHORIZED" }, { status: 401 });
+  await open();
+  await userEvent.click(proceed());
+  await expect.element(page.getByRole("alert")).toHaveTextContent(authMessages.failed);
+  expect(named().elements()).toHaveLength(0);
+});
+
 test("someone signed in is named, and the link stays unused", async () => {
   server.session = () => Response.json(SESSION);
   await open();

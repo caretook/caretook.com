@@ -5,7 +5,7 @@ import type { MenuPeriod } from "./GroupMenuPeriod";
 import type { SetupMenu } from "./SetupMenuStep";
 import type { GroupRow } from "~/lib/care-groups/myGroups.sync";
 
-import { ChevronDown, MapPin, Plus, Printer, Settings, UserRound, Users } from "lucide-react";
+import { BookOpen, ChevronDown, MapPin, Plus, Settings, UserRound, Users } from "lucide-react";
 import { useCallback, useMemo, useState } from "react";
 import { useLocation, useNavigate, useNavigation, useRouteLoaderData } from "react-router";
 import { frame } from "@caretook/data/i18n";
@@ -42,7 +42,7 @@ startChunk(loadPeriod);
  * comes back); then, after a separator, "Finish setting up" (for the person
  * who sets the group up, while a setup step is left: it opens the first
  * unfinished one, whatever nudge they turned off), "<Name>'s profile", "Care
- * periods", "Print care booklet" (the whole booklet; not for the easy roles,
+ * periods", "Care booklet" (the whole booklet; not for the easy roles,
  * whom the booklet turns away) and "Group settings" (last).
  *
  * It leads the header, its name on the page's gutter (its padding and border
@@ -168,7 +168,7 @@ export function GroupMenu({ groupId, rows }: { groupId: string; rows: GroupRow[]
                 {
                   id: "booklet",
                   label: t("group.booklet"),
-                  icon: Printer,
+                  icon: BookOpen,
                   href: appUrls.booklet(groupId),
                   state: bookletPageState(`${pathname}${search}`),
                 },

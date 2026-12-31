@@ -101,7 +101,7 @@ The phone keeps a counted photo only once it has confirmed, by reading it back, 
 
 One checkout makes one native build at a time: a second (`native.mjs`, `tryShell.mjs`, `testflight.mjs`) is refused until the first ends, and every step a killed one left running. `pnpm build:native`, the web part alone, isn't kept out: don't run it beside one.
 
-A simulator starting up can hold the whole Mac for minutes. So one started by hand waits its turn in the check queue, as the builds do: `risa job start --label "simulator" -- xcrun simctl bootstatus <its id> -b`, which starts it and ends once it is up. Shut it down when done.
+A simulator starting up can hold the whole Mac for minutes. So one started by hand waits its turn in the check queue, as the builds do: `risa job start --label "simulator" -- xcrun simctl bootstatus <its id> -b`, which starts it and ends once it is up. Never `simctl boot` or `open -a Simulator` for that: they return at once and give the turn back while it still starts. Shut it down when done.
 
 ### The Caretook try
 
