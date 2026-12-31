@@ -34,7 +34,6 @@ describe("contentSecurityPolicy", () => {
       "script-src": ["'self'", THEME_SCRIPT_HASH, "'nonce-abc'", "'wasm-unsafe-eval'"],
       "style-src": ["'self'", "'unsafe-inline'"],
       "img-src": ["'self'", "data:", "blob:", ...(SCREENSHOT_ORIGIN ? [SCREENSHOT_ORIGIN] : [])],
-      "media-src": ["'self'", ...(SCREENSHOT_ORIGIN ? [SCREENSHOT_ORIGIN] : [])],
       "font-src": ["'self'", "data:"],
       "connect-src": ["'self'", "https://sync.example.com"],
       "worker-src": ["'self'", "blob:"],

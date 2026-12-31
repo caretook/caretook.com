@@ -81,8 +81,6 @@ export function contentSecurityPolicy(options: CspOptions = {}): string {
     ["style-src", "'self'", "'unsafe-inline'"],
     // The marketing pictures' host, once they're uploaded (the uploader writes the manifest).
     ["img-src", "'self'", "data:", "blob:", ...(SCREENSHOT_ORIGIN ? [SCREENSHOT_ORIGIN] : [])],
-    // Home's film, on the same host; its captions are ours.
-    ["media-src", "'self'", ...(SCREENSHOT_ORIGIN ? [SCREENSHOT_ORIGIN] : [])],
     ["font-src", "'self'", "data:"],
     ["connect-src", ...connect],
     // PowerSync's shared and dedicated workers (same-origin modules; blob: for its fallbacks).
