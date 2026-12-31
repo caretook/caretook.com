@@ -9,6 +9,7 @@ apps/web/app/lib/core/form.ts            roundtrip
 apps/web/app/lib/core/json.ts            -
 apps/web/app/lib/core/useSaveOnce.ts     roundtrip
 apps/web/app/lib/core/useHold.ts         -
+apps/web/app/lib/core/savedTap.ts        -
 apps/web/app/components/entry/           roundtrip
 # The timeline row and its parts (moved from the timeline, B-950): component
 # tests, as they were there.

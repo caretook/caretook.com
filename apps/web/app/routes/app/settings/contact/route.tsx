@@ -9,6 +9,7 @@ import { load, toActionResult } from "~/lib/core/api";
 import { contactFromForm, issuesForRows } from "~/lib/core/contactForm";
 import { formString } from "~/lib/core/form";
 import { rpc } from "~/lib/core/rpc";
+import { feltSave } from "~/lib/core/savedTap";
 import { sharingQuery } from "~/lib/care-groups/sharing.sync";
 import { readRows } from "~/lib/timeline/timeline.sync";
 import { sessionContext } from "~/lib/auth/session";
@@ -58,6 +59,8 @@ export async function clientAction({ request, context }: Route.ClientActionArgs)
     const contact = await rpc.me.updateContact(input, { context: { forUser } });
     // Only for whoever this device is signed in as.
     if (context.get(sessionContext).user.id === forUser) saved(contact.hasContactDetails);
+    // Here, not left to the form's Save row: the saved values remount the form.
+    feltSave("form");
     return { ok: true };
   } catch (e) {
     if (e instanceof TypeError) return { ok: false, error: textOf(settings)("contact.offline"), issues: [] };

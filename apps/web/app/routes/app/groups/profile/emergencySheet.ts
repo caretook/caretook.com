@@ -19,6 +19,7 @@ import { invalid } from "~/lib/core/api";
 import { formString } from "~/lib/core/form";
 import { getGroup } from "~/lib/app-shell/group";
 import { rpc } from "~/lib/core/rpc";
+import { feltSave } from "~/lib/core/savedTap";
 import { sessionContext } from "~/lib/auth/session";
 import { loadMemberDetailRows, waitForMemberDetails } from "~/lib/care-groups/members.sync";
 import { textOf } from "~/lib/i18n/text";
@@ -90,6 +91,7 @@ export async function saveMemberPhones(
       { context: { forUser } },
     );
     await waitForMemberDetails(context.get(sessionContext).db, groupId, saved);
+    feltSave("form");
     return { ok: true };
   } catch (e) {
     return failedProfileSave(e, forUser, (issues) => issuesForRows(issues, phoneRows));

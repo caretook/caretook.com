@@ -5,6 +5,7 @@ import { useState } from "react";
 import { useNavigate } from "react-router";
 import { Button, CheckField, Message, Sheet, unfinishedDay } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
+import { feltSave } from "~/lib/core/savedTap";
 import { endError, sameSchedule } from "~/lib/appointments/entrySchedule";
 import { keepOldByDefault, scheduleOf, withMovedStart } from "~/lib/appointments/eventReschedule";
 import { getSync } from "~/lib/sync";
@@ -53,6 +54,7 @@ export function RescheduleSheet({
     const res = await rescheduleEvent(getSync(), entry.id, { ...schedule, keepOldAsCancelled: keepOld });
     setBusy(false);
     if (!res.ok) return setError(res.issues[0]?.message ?? res.error);
+    feltSave("form");
     onClose();
     if (res.id !== entry.id) void navigate(appUrls.entry(groupId, res.id));
   };
