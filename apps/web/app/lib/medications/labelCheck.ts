@@ -1,4 +1,4 @@
-import type { ScannedField, ScannedMedication, ScanRow } from "@caretook/data/domain";
+import type { AmountRead, ScannedField, ScannedMedication, ScanRow } from "@caretook/data/domain";
 import type { MedicationContentInput, MedicationForm } from "@caretook/data/schema";
 import type { PickableProvider } from "../providers/providerPicker";
 import type { ProviderRole } from "./medicationProviders";
@@ -8,9 +8,11 @@ import type { ReviewRow } from "../scan/reviewRows";
 import { fitsContact, guessMedicationType, PANEL_TYPES } from "@caretook/data/domain";
 import {
   hasNamedLines,
+  INGREDIENT_LIMITS,
   MEDICATION_FORMS,
   MEDICATION_LIMITS,
   namedLines,
+  shownIngredients,
   strengthsTogether,
 } from "@caretook/data/schema";
 import { contactMatch } from "./contactMatch";
@@ -36,19 +38,27 @@ export const CHECK_FIELDS = [
   "prescriber",
   "pharmacy",
 ] as const;
-export type CheckField = (typeof CHECK_FIELDS)[number];
+type LabelField = (typeof CHECK_FIELDS)[number];
+/** The amount of one of a box's ingredients, by its line's place in `ScannedMedication.ingredients`. */
+export type AmountField = `amount-${number}`;
+/** With a value, that ingredient isn't on the label: the person took its line off. */
+type OffField = `off-${number}`;
+export type CheckField = LabelField | AmountField | OffField;
+export const isAmount = (key: string): key is AmountField => key.startsWith("amount-");
+export const offOf = (key: AmountField): OffField => `off-${Number(key.slice("amount-".length))}`;
+export const isOff = (key: string): key is OffField => key.startsWith("off-");
 type Checked = Partial<Record<CheckField, string>>;
 
 /** The longest a value may be, as the form takes it; a contact's name has no limit here. */
 const longest = (key: CheckField) => (key in LONGEST ? LONGEST[key as keyof typeof LONGEST] : undefined);
 
 /** The scan's own keys for the check's two contact lines. */
-const SCANNED_KEY: Partial<Record<CheckField, ScannedField>> = {
+const SCANNED_KEY: Partial<Record<LabelField, ScannedField>> = {
   prescriber: "prescriberName",
   pharmacy: "pharmacyName",
 };
 /** A field of the check by the scan's own key. */
-export const scannedKey = (key: CheckField): ScannedField => SCANNED_KEY[key] ?? (key as ScannedField);
+export const scannedKey = (key: LabelField): ScannedField => SCANNED_KEY[key] ?? (key as ScannedField);
 
 const isDay = (value: string) => /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(value));
 
@@ -59,50 +69,125 @@ export const acceptChecked = (key: CheckField, value: string): string => {
     return /^\d{1,2}$/.test(value) && Number(value) <= MEDICATION_LIMITS.refillsMax
       ? String(Number(value))
       : "";
+  if (isAmount(key)) return value.slice(0, INGREDIENT_LIMITS.strength);
   if (key === "lastFilledOn") return isDay(value) ? value : "";
   return value.slice(0, longest(key) ?? Infinity);
+};
+
+/**
+ * A box's several ingredients, a line each with the check's key for its amount; none where there is only one, whose
+ * amount is the medicine's own strength.
+ */
+const amountLines = (scanned: ScannedMedication) => {
+  const { ingredients } = scanned;
+  const lines = namedLines(ingredients);
+  return lines.length > 1 && lines.length === ingredients!.lines.length
+    ? lines.map(({ name, strength }, i) => ({
+        key: `amount-${i}` as const,
+        name,
+        // With none agreed on, the one read most stands until it is answered.
+        strength: strength ?? amountsRead(scanned, name)[0]?.amount,
+      }))
+    : [];
+};
+/** The one ingredient of a box that names just one. */
+const onlyLine = (scanned: ScannedMedication) => {
+  const [only, ...more] = scanned.ingredients?.lines ?? [];
+  return only?.name && !more.length ? { ...only, name: only.name } : null;
+};
+
+/** One line of the check's table of ingredients: `key` is the value its amount is. */
+export type CheckLine = { key: AmountField | "strength"; name: string; amount: string };
+
+/** The table as the check stands; none for a medicine whose name and strength say it all. */
+export function checkLines(scanned: ScannedMedication, values: Checked): CheckLine[] {
+  const several = amountLines(scanned);
+  if (several.length)
+    return several
+      .filter(({ key }) => !values[offOf(key)])
+      .map(({ key, name }) => ({ key, name, amount: values[key]?.trim() ?? "" }));
+  const [only] = shownIngredients({
+    name: values.name ?? "",
+    ingredients: checkedIngredients(scanned, values) ?? null,
+  });
+  return only?.name ? [{ key: "strength", name: only.name, amount: values.strength?.trim() ?? "" }] : [];
+}
+
+/** The table's lines the person took off. */
+export const linesOff = (scanned: ScannedMedication, values: Checked) =>
+  amountLines(scanned).filter(({ key }) => !!values[offOf(key)]);
+
+/** What was read of the amount on one of the table's lines, the most often first. */
+export const amountsRead = (scanned: ScannedMedication, name: string): readonly AmountRead[] =>
+  scanned.lineReads?.[name]?.amounts ?? [];
+
+/** The printed row of each ingredient, by the check's key for its amount. */
+export const printedLines = (
+  scanned: ScannedMedication,
+): { key: AmountField | "strength"; printed: string }[] => {
+  const only = onlyLine(scanned);
+  return [...amountLines(scanned), ...(only ? [{ key: "strength" as const, name: only.name }] : [])].flatMap(
+    ({ key, name }) => {
+      const printed = scanned.lineReads?.[name]?.row;
+      return printed ? [{ key, printed }] : [];
+    },
+  );
 };
 
 /** The contacts a label may link. */
 export const ROLES = ["prescriber", "pharmacy"] as const;
 
-/**
- * The strength as the check shows it: a box's ingredients' own, together as the saved medicine says them, so it is
- * known again; none unless each has one, for half of them would be another strength. Nor of a supplement's several,
- * never sure as one: "30 mcg / 2 mg / 18 mg" is no question to answer, and each stands beside its name. A Drug Facts
- * box's few are one, asked where one photo alone says them.
- */
-const strengthOf = ({ name, strength, ingredients, doubt, type, panel }: ScannedMedication) => {
-  const several = !!ingredients && ingredients.lines.length > 1;
-  // By the panel's own rows where it was read: a photo of its lower half has no word that says the type.
-  const kind = panel ? PANEL_TYPES[panel] : type;
-  if (several && (kind === "supplement" || (kind !== "otc" && doubt?.includes("strength")))) return "";
+/** The strength as the check shows it: none of several ingredients, for each has its own amount on its line. */
+const strengthOf = (scanned: ScannedMedication) => {
+  if (amountLines(scanned).length) return "";
+  const { name, strength, ingredients } = scanned;
   const said = ingredients?.lines.every((line) => line.strength)
     ? strengthsTogether({ name, ingredients })
-    : strength;
+    : (strength ?? amountsRead(scanned, onlyLine(scanned)?.name ?? "")[0]?.amount);
   return said && acceptChecked("strength", said.trim()) === said.trim() ? said.trim() : "";
 };
 
 /**
- * Whether the check offers a strength to add: not beside ingredients with their own amounts, for one typed there
- * would take all their lines away.
+ * Whether the check has a strength of the whole medicine's: not beside several ingredients, for one typed there would
+ * take all their lines away.
  */
-export const offersStrength = (scanned: ScannedMedication) =>
-  strengthOf(scanned) !== "" || !namedLines(scanned.ingredients).some((line) => line.strength);
+export const offersStrength = (scanned: ScannedMedication) => !amountLines(scanned).length;
 
 /**
- * What is in it as the check leaves it. The name is its own: any of its changes keeps the lines. A strength
- * the person gave is the whole medicine's and no line's, so it stands alone; one taken away leaves the names.
+ * Several ingredients' strengths as the one the saved medicine is known by; null unless each has one, for half of them
+ * would be another strength, where it is too long to be one, and of a supplement, whose many are never said as one.
  */
-const checkedIngredients = (scanned: ScannedMedication, strength = "") => {
+const togetherOf = (scanned: ScannedMedication, ingredients: ScannedMedication["ingredients"]) => {
+  // By the panel's own rows where it was read: a photo of its lower half has no word that says the type.
+  const kind = scanned.panel ? PANEL_TYPES[scanned.panel] : scanned.type;
+  if (kind === "supplement" || !ingredients?.lines.every((line) => line.strength)) return null;
+  const together = strengthsTogether({ name: scanned.name, ingredients });
+  return together && together.length <= MEDICATION_LIMITS.strength ? together : null;
+};
+
+/**
+ * What is in it as the check leaves it. The name is its own: any of its changes keeps the lines. Of several, each
+ * has the amount its line shows; of one, its amount is the medicine's strength. Where the lines have no name, a
+ * strength the person gave stands alone.
+ */
+const checkedIngredients = (scanned: ScannedMedication, values: Checked) => {
   const { ingredients } = scanned;
   if (!ingredients) return undefined;
-  const [only, ...more] = ingredients.lines;
+  const several = amountLines(scanned);
+  if (several.length) {
+    const lines = checkLines(scanned, values).map(({ name, amount }) => ({
+      name,
+      ...(amount && { strength: amount }),
+    }));
+    return lines.length ? { ...ingredients, lines } : undefined;
+  }
+  const { strength = "" } = values;
   // However it is written: "100mg" is no other strength than "100 mg".
   const asRead = strengthKey(strength) === strengthKey(strengthOf(scanned));
-  // Read off the box where its panel gave no amount: it is the one ingredient's.
-  if (strength && asRead && only && !only.strength && !more.length)
-    return { ...ingredients, lines: [{ ...only, strength }] };
+  const only = onlyLine(scanned);
+  // Read off the box where its panel gave no amount, or answered: it is the one ingredient's.
+  if (strength && only && !(asRead && only.strength))
+    return { ...ingredients, lines: [{ name: only.name, strength }] };
   if (asRead) return ingredients;
   if (strength || !hasNamedLines(ingredients)) return undefined;
   return { ...ingredients, lines: ingredients.lines.map(({ name }) => ({ name })) };
@@ -137,6 +222,8 @@ export function labelRow(
     // Cut to fit is another value: left out.
     if (value && value === (read[key] ?? "").trim()) values[key] = value;
   }
+  const amounts = amountLines(scanned);
+  for (const { key, strength } of amounts) if (strength) values[key] = strength;
   const picked: Partial<Record<CheckField, string>> = {};
   for (const role of ROLES) {
     const match = values[role] ? contactMatch(values[role], role, providers) : null;
@@ -144,7 +231,15 @@ export function labelRow(
     values[role] = match.one.name;
     picked[role] = match.one.id;
   }
-  const doubted = (key: CheckField) =>
+  /** One named ingredient of a box with no amount read for it, nor a strength elsewhere. */
+  const unread = hasNamedLines(scanned.ingredients) && offersStrength(scanned) && !values.strength;
+  /** The one ingredient's amount, in doubt as a line's is; a strength printed elsewhere on the box has its own. */
+  const only = onlyLine(scanned);
+  const reads = only && scanned.lineReads?.[only.name];
+  const twoWays =
+    !!reads?.doubt && (only?.strength ? reads.amounts[0]?.amount === only.strength : !scanned.strength);
+  const doubted = (key: LabelField) =>
+    (key === "strength" && twoWays) ||
     !!scanned.doubt?.includes(scannedKey(key)) ||
     // Who prescribed it and which pharmacy filled it, where no one contact is close: the person's to say.
     key === "prescriber" ||
@@ -160,9 +255,17 @@ export function labelRow(
     // A name read as no name of its own has no value, and is asked for all the same.
     reading: {
       values,
-      unsure: CHECK_FIELDS.filter(
-        (key) => !(key in picked) && (values[key] || key === "name") && doubted(key),
-      ),
+      unsure: [
+        ...CHECK_FIELDS.filter(
+          (key) =>
+            (key === "strength" && unread) ||
+            (!(key in picked) && (values[key] || key === "name") && doubted(key)),
+        ),
+        // None read, or read two ways: asked, whatever stands meanwhile.
+        ...amounts
+          .filter(({ name, strength }) => !strength || scanned.lineReads?.[name]?.doubt)
+          .map(({ key }) => key),
+      ],
     },
     source: "",
     ...(Object.keys(picked).length > 0 && { picked }),
@@ -201,16 +304,16 @@ export function checkedMedication(
 ): ScannedMedication {
   const { values, unsure } = row;
   const picks = namePicks(scanned, values);
-  const ingredients = checkedIngredients(scanned, values.strength);
+  const ingredients = checkedIngredients(scanned, values);
   const { prescriber, pharmacy } = row.picked ?? {};
   const doubt = [
-    ...unsure.map(scannedKey),
+    ...unsure.flatMap((key) => (isAmount(key) || isOff(key) ? [] : scannedKey(key))),
     ...(scanned.directions && scanned.doubt?.includes("directions") ? (["directions"] as const) : []),
   ];
   return {
     name: picks ? "" : (values.name ?? ""),
     nameRead: picks,
-    strength: values.strength ?? null,
+    strength: offersStrength(scanned) ? (values.strength ?? null) : togetherOf(scanned, ingredients),
     ...(ingredients && { ingredients }),
     form: (values.form as MedicationForm | undefined) ?? null,
     directions: scanned.directions,
@@ -271,7 +374,12 @@ export const nameAnswers = (scanned: ScannedMedication): string[] =>
     ...(scanned.nameRead?.nearest ?? []),
   ]);
 export const strengthAnswers = (scanned: ScannedMedication): string[] =>
-  uniqueAnswers("strength", [strengthOf(scanned), ...(scanned.others?.strength ?? [])]);
+  uniqueAnswers("strength", [
+    strengthOf(scanned),
+    ...(scanned.others?.strength ?? []),
+    // Of one ingredient, its line's amounts are the medicine's strength.
+    ...amountsRead(scanned, onlyLine(scanned)?.name ?? "").map(({ amount }) => amount),
+  ]);
 
 /**
  * Whether a name is only its ingredients', joined: nothing on the box was read as its name. One ingredient's is the

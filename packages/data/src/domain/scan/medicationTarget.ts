@@ -14,9 +14,10 @@ import type { TurnPart } from "./turn";
 import type { ScanLanguage } from "./words";
 
 import { proposedSchedule } from "./directionsSchedule";
-import { listedName, nearListed, panelParts, servingIn } from "./factsPanel";
+import { type LineRead, listedName, nearListed, panelParts, servingIn } from "./factsPanel";
 import { bigLines } from "./frontName";
 import { guessMedicationType } from "./guessMedicationType";
+import { joinScans } from "./joinScans";
 import { findPharmacy, findPrescriber, fitsContact } from "./labelContacts";
 import { labelRules } from "./medicationRules";
 import { FILL_FIRST } from "./scanText";
@@ -32,6 +33,8 @@ export type ScannedMedication = {
   strength: string | null;
   /** A box's ingredients from its facts panel, a line each: they are saved in place of `strength`, which says them as one. */
   ingredients?: MedicationIngredients;
+  /** By the name of each of those lines: how its amount was read, for the check to ask of what isn't sure. Never saved. */
+  lineReads?: Readonly<Record<string, LineRead>>;
   /** The kind of facts panel those stand in, as its rows say: `type` is a guess from words that may be out of view. */
   panel?: TurnPart["kind"];
   form: MedicationForm | null;
@@ -424,6 +427,7 @@ export function medicationTarget({
         nameRead: !name && nameRead ? { text: nameRead, nearest: nearestNames(nameRead) } : null,
         strength: values.strength ?? null,
         ...(turned?.ingredients && { ingredients: turned.ingredients }),
+        ...(turned?.lineReads && { lineReads: turned.lineReads }),
         ...(turned?.panel && { panel: turned.panel }),
         form: (values.form as MedicationForm | undefined) ?? null,
         directions: directions ?? null,
@@ -456,12 +460,13 @@ export function medicationTarget({
 function readsPanels(
   target: ScanTarget<ScannedField, ScannedMedication>,
   spec: NonNullable<ScanTarget<ScannedField>["turn"]>,
-): Pick<ScanTarget<ScannedField, ScannedMedication>, "read" | "toDraft"> {
+): Pick<ScanTarget<ScannedField, ScannedMedication>, "read" | "toDraft" | "join"> {
   // No prescriber or pharmacy, its heading in view or not: a box may name its distributor's.
   const boxes = { ...spec, links: [] };
   const panelIn = (text: ScanText, read: Reading<ScannedField>) =>
     text.seen ? stillReading(boxes, spec.look(text, read)) : null;
   return {
+    join: joinScans,
     read(text) {
       const read = target.read(text);
       const said = panelIn(text, read)?.reading;

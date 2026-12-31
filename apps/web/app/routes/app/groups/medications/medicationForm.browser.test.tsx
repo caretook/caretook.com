@@ -576,11 +576,31 @@ describe("ingredients", () => {
   const all = (name: string) =>
     [...(FORM()?.querySelectorAll<HTMLInputElement>(`input[name="${name}"]`) ?? [])].map((x) => x.value);
   const lines = () => all("ingredientName").map((name, i) => [name, all("ingredientStrength")[i]]);
-  const line = (name: string, i: number) =>
-    found(() => FORM()?.querySelectorAll<HTMLInputElement>(`input[name="${name}"]`)[i]);
+  const rows = () => [...(FORM()?.querySelectorAll<HTMLElement>("[data-ingredient]") ?? [])];
+  const card = (i: number) => rows()[i]?.querySelector<HTMLElement>("[data-ingredient-card]");
+  /** The box of one line: its card opened first where it is at rest, and what to change picked there. */
+  const line = async (name: string, i: number) => {
+    const box = () =>
+      rows()[i]?.querySelector<HTMLInputElement>(`input[name="${name}"]:not([type="hidden"])`);
+    if (box()) return found(box);
+    if (!card(i)) await userEvent.click(await found(() => rows()[i]?.querySelector("button")));
+    const field = name === "ingredientName" ? "name" : "strength";
+    await userEvent.click(await found(() => card(i)?.querySelector(`[data-ingredient-change="${field}"]`)));
+    return found(box);
+  };
   const addButton = () => found(() => FORM()?.querySelector("[data-add-ingredient]"));
-  const removeButton = (name: string) =>
-    found(() => FORM()?.querySelector(`button[aria-label="Remove ${name}"]`));
+  const removeButton = async (name: string) => {
+    const remove = () => FORM()?.querySelector(`button[aria-label="Remove ${name}"]`);
+    if (!remove())
+      await userEvent.click(
+        await found(() =>
+          rows()
+            .find((row) => row.textContent?.startsWith(name))
+            ?.querySelector("button"),
+        ),
+      );
+    return found(remove);
+  };
   const undo = () =>
     found(() =>
       [...document.querySelectorAll<HTMLElement>("[data-ingredient-removed] button")].find(
@@ -681,6 +701,37 @@ describe("ingredients", () => {
     await userEvent.fill(await line("ingredientName", 3), "Madeupine");
     await expect.poll(lines).toEqual([...each, ["Ibuprofen", ""], ["Madeupine", ""]]);
     expect(field("name")?.value).toBe(NORCO);
+  });
+
+  test("a tap on a line far down a long list opens that line's card and no other, with nothing to type in till it is asked for, and every line is saved", async () => {
+    const names = Array.from({ length: 19 }, (_, i) => `Examplin ${String.fromCharCode(65 + i)}`);
+    const DAILY = fx.medication({
+      name: "Example Daily",
+      ingredients: { lines: names.map((name) => ({ name, strength: "2 mg" })) },
+    });
+    const device = await open(`${LIST}/${DAILY.id}/edit`, { fixtures: [world(), DAILY] });
+    await expect.poll(() => lines().length).toBe(19);
+    const cards = () => rows().flatMap((_, i) => (card(i) ? [i] : []));
+    const boxes = () => FORM()?.querySelectorAll('[data-ingredient] input:not([type="hidden"])').length;
+    expect(cards()).toEqual([]);
+    await userEvent.click(await found(() => rows()[4]?.querySelector("button")));
+    await expect.poll(cards).toEqual([4]);
+    // With one open over it, the line tapped is still the one that opens.
+    await userEvent.click(await found(() => rows()[12]?.querySelector("[data-ingredient-amount]")));
+    await expect.poll(cards).toEqual([12]);
+    expect(boxes()).toBe(0);
+    const box = await line("ingredientStrength", 12);
+    await expect.poll(() => document.activeElement).toBe(box);
+    expect(boxes()).toBe(1);
+    await userEvent.fill(box, "3 mg");
+    await userEvent.click(await found(() => card(12)?.querySelector("[data-ingredient-done]")));
+    await expect.poll(() => rows()[12]?.textContent).toContain("3");
+    await userEvent.click(submit());
+    await expect.poll(() => !SHEET()).toBe(true);
+    await device.settle();
+    expect(await stored(device, DAILY.id)).toEqual({
+      lines: names.map((name, i) => ({ name, strength: i === 12 ? "3 mg" : "2 mg" })),
+    });
   });
 
   test("editing, a medicine is no match for itself; every saved line removed leaves a plain medication with the strength typed, and one with no type keeps none", async () => {

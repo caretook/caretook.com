@@ -1,6 +1,9 @@
+import type { ScannedField } from "./medicationTarget";
+
 import { describe, expect, it } from "vitest";
 import { drugNames, matchDrug, nearDrug } from "./drugMatch";
 import { medicationTarget } from "./medicationTarget";
+import { BOX_LIMIT_MS, NOT_TURNED, turnReading, turnStep } from "./turn";
 
 // One photo of a made-up box's facts panel, read as the photo scan reads it.
 
@@ -13,13 +16,17 @@ const target = medicationTarget({
   now: () => new Date("2026-12-29T12:00:00Z"),
   turn: { contacts: [{ name: "Maple Example Pharmacy", pharmacy: true }] },
 });
+type Rows = readonly (string | [text: string, height: number])[];
 /** Rows from the top down, as a photo's reader gives them; `seen: false` is pasted text. */
-const photo = (rows: readonly (string | [text: string, height: number])[], seen = true) => {
+const textOf = (rows: Rows, seen = true) => {
   const lines = rows.map((row, i) => {
     const [text, height] = typeof row === "string" ? [row, 4] : row;
     return { text, box: { x: 10, y: 10 + i * 10, width: text.length * 2, height } };
   });
-  const text = { lines, barcodes: [], ...(seen && { seen: true as const }) };
+  return { lines, barcodes: [], ...(seen && { seen: true as const }) };
+};
+const photo = (rows: Rows, seen = true) => {
+  const text = textOf(rows, seen);
   const reading = target.read(text);
   return { reading, draft: target.toDraft(reading, text) };
 };
@@ -121,5 +128,43 @@ describe("one photo of a facts panel", () => {
     expect(photo(label)).toEqual(photo(label, false));
     expect(photo(label).draft).toMatchObject({ name: "Lisinopril", strength: "10 mg" });
     expect(photo(DRUG, false).draft.ingredients).toBeUndefined();
+  });
+});
+
+/** What a live scan of a box's sides, each seen a few times, has when its time is up. */
+const scanned = (...sides: Rows[]) => {
+  const spec = target.turn!;
+  let state: Parameters<typeof turnReading<ScannedField>>[1] = NOT_TURNED;
+  let at = 0;
+  for (const rows of sides)
+    for (let i = 0; i < 5; i++) {
+      const text = textOf(rows);
+      state = turnStep(spec, state, { at: (at += 300), words: 9, look: spec.look(text, target.read(text)) });
+    }
+  state = turnStep(spec, state, { at: at + BOX_LIMIT_MS, words: 9 });
+  const turned = turnReading(spec, state);
+  return target.toDraft(turned.reading, textOf(sides.flat()), turned);
+};
+
+describe("one photo of what a live scan was reading", () => {
+  it("gives a one-ingredient box the amount the scan couldn't read, over a strength misread on its front", () => {
+    const front: Rows = [
+      ["Example Relief", 20],
+      ["50 mg", 8],
+    ];
+    const panel = (row: string) => ["Drug Facts", "Active ingredient (in each tablet)", row, "Uses"];
+    const live = scanned(front, panel("Examplol 7 rng"));
+    expect(live).toMatchObject({ name: "Example Relief", ingredients: { lines: [{ name: "Examplol" }] } });
+    expect(target.join!(live, photo(panel("Examplol 500 mg")).draft)).toMatchObject({
+      name: "Example Relief",
+      strength: "500 mg",
+      ingredients: { lines: [{ name: "Examplol", strength: "500 mg" }] },
+    });
+  });
+
+  it("keeps the photo's name on no list where the scan had read none", () => {
+    const { draft } = photo(["Rx# 1234567", "ZZYVATRIN 20 mg tablets", "Take 1 tablet daily"]);
+    expect(draft.nameRead?.text).toMatch(/zzyvatrin/i);
+    expect(target.join!(scanned(), draft)).toMatchObject({ name: draft.name, nameRead: draft.nameRead });
   });
 });

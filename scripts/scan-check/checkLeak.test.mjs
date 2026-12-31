@@ -121,6 +121,36 @@ describe("an added line", () => {
     ]);
   });
 
+  it("passes a dependency's own hash, whole and in its place, and nothing beside it", () => {
+    // Made up: a hash and a checksum that happen to hold a number a label says.
+    const hash = "ab77120045cd".padEnd(40, "0f");
+    const sum = "Zorvellin/77120045+".padEnd(86, "Qx");
+    const said = new Set(["77120045", "zorvellin"]);
+    const found = (file, text) => leaks([{ file, line: 1, text }], said, () => false).length;
+    const pin = `"risa": "github:interrobangc/risa#${hash}",`;
+    const tarball = `https://codeload.github.com/interrobangc/risa/tar.gz/${hash}`;
+    const lock = `  resolution: {gitHosted: true, integrity: sha512-${sum}==, tarball: ${tarball}}`;
+    expect([
+      found("package.json", pin),
+      found("package.json at 0123abcde", pin),
+      found("pnpm-lock.yaml", lock),
+      found("pnpm-lock.yaml", `  risa@${tarball}: {}`),
+    ]).toEqual([0, 0, 0, 0]);
+    for (const [file, text] of [
+      // The rest of the line is compared as ever.
+      ["package.json", `${pin} "77120045"`],
+      ["pnpm-lock.yaml", `${lock} # Zorvellin`],
+      // No whole hash, or not where a dependency's stands.
+      ["package.json", '"risa": "github:interrobangc/risa#77120045",'],
+      ["package.json", `"risa": "github:interrobangc/risa#${hash}77120045",`],
+      ["package.json", `"lot": "${hash}"`],
+      ["pnpm-lock.yaml", `  resolution: {integrity: sha512-Zorvellin/77120045==}`],
+      // And in no other file.
+      ["docs/pins.md", pin],
+    ])
+      expect(found(file, text), `${file}: ${text}`).toBe(1);
+  });
+
   it("passes what the repo had before, what a word list has and a label's own words", () => {
     const known = (token) => ["zorvellin", "250", "77120045", "quillfeather"].includes(token);
     expect(leaks(addedLines(diff), said, known, new Set(["apothecary"]))).toEqual([]);
