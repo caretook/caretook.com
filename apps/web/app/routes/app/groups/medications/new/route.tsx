@@ -147,9 +147,11 @@ function NewMedicationSheet({ loaderData, params }: Route.ComponentProps) {
     [navigate, groupId, pathname, search, close, jotLine],
   );
   // What a check added is in the tab underneath: the sheet goes. A bottle's has no schedule yet, so Schedule has
-  // no row for it: that one lands on the list, whose new row offers to set it.
+  // no row for it, nor may a searched or filtered list: that one lands on the whole list, whose new row offers to
+  // set it.
   const scanned = () => {
-    if (sheetTab(groupId, pathname) !== "schedule" || !hasScheduleOffer(groupId)) return close();
+    const rowShows = sheetTab(groupId, pathname) !== "schedule" && !search;
+    if (rowShows || !hasScheduleOffer(groupId)) return close();
     void navigate(appUrls.medicationList(groupId), { replace: true });
   };
   const { providers, names, passes, conditions } = useMedicationFormSources(params.groupId, loaderData);

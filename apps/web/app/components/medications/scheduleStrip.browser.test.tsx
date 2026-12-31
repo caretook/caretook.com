@@ -1,7 +1,7 @@
 import type { MedicationSchedule } from "@caretook/data/schema";
 import type { DeviceOptions } from "../../../test/device";
 
-import { afterEach, expect, test } from "vitest";
+import { afterEach, expect, onTestFinished, test, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { clearRecentActions, recentActions, recordAction } from "~/lib/app-shell/recentActions";
@@ -116,6 +116,53 @@ test("a refused save says why, and the buttons go back to what is stored", async
   expect(await schedule()).toEqual({ type: "asNeeded" });
 });
 
+/** What the strip logs of a fault it stood up to. */
+const logged = () => {
+  const said = vi.spyOn(console, "error").mockImplementation(() => undefined);
+  onTestFinished(() => said.mockRestore());
+  return said;
+};
+const alert = () => document.querySelector("[data-schedule-strip] [role=alert]")?.textContent;
+
+test("a save that throws says so, the buttons go back, and the next tap still saves", async () => {
+  const said = logged();
+  const { device, schedule } = await open(medicine({ type: "asNeeded" }));
+  vi.spyOn(device.db.drizzle, "transaction").mockRejectedValueOnce(new Error("disk I/O error"));
+  await tap("morning");
+  await expect.poll(alert).toBeTruthy();
+  expect(said).toHaveBeenCalledOnce();
+  await expect.poll(pressed).toEqual(["asNeeded"]);
+  expect(await schedule()).toEqual({ type: "asNeeded" });
+  await tap("morning");
+  await expect.poll(schedule).toEqual({ type: "scheduled", slots: [{ passId: MORNING.id }] });
+  await expect.poll(pressed).toEqual(["morning"]);
+  expect(alert()).toBeFalsy();
+});
+
+test("a saved schedule that can't be read back is no failed save: nothing is said, and it shows", async () => {
+  const said = logged();
+  const one = medicine({ type: "asNeeded" });
+  const { device, schedule } = await open(one);
+  const { sql } = medicationQuery(one.id);
+  const read = device.db.powersync.getAll.bind(device.db.powersync);
+  const write = device.db.drizzle.transaction.bind(device.db.drizzle);
+  // From the write on, the row's own read fails; what the save reads before it doesn't.
+  let written = false;
+  vi.spyOn(device.db.drizzle, "transaction").mockImplementation(async (...args: Parameters<typeof write>) => {
+    await write(...args);
+    written = true;
+  });
+  vi.spyOn(device.db.powersync, "getAll").mockImplementation((...args: Parameters<typeof read>) =>
+    written && args[0] === sql ? Promise.reject(new Error("disk I/O error")) : read(...args),
+  );
+  await tap("morning");
+  await expect.poll(() => said.mock.calls.length).toBe(1);
+  vi.restoreAllMocks();
+  await expect.poll(pressed).toEqual(["morning"]);
+  expect(alert()).toBeFalsy();
+  expect(await schedule()).toEqual({ type: "scheduled", slots: [{ passId: MORNING.id }] });
+});
+
 test("a save ends the Add's Undo for its medication, and no other's", async () => {
   const one = medicine({ type: "unknown" });
   const { schedule } = await open(one);
@@ -132,6 +179,38 @@ test("More options opens the edit sheet at its schedule", async () => {
   const { device } = await open(medicine({ type: "unknown" }));
   await userEvent.click(getByCss("[data-schedule-more]"));
   await expect.poll(() => device.locationState()).toEqual({ ...MEDICATION_SHEET_STATE, part: "schedule" });
+});
+
+test.each([
+  ["opens it only once the save is through", false],
+  ["stays, saying why, where the save fails", true],
+])("More options tapped with a tap's save on its way %s", async (_, fails) => {
+  if (fails) logged();
+  const { device, schedule } = await open(medicine({ type: "unknown" }));
+  const write = device.db.drizzle.transaction.bind(device.db.drizzle);
+  let go = () => {};
+  const held = new Promise<void>((done) => (go = done));
+  const spy = vi.spyOn(device.db.drizzle, "transaction");
+  spy.mockImplementation(async (...args: Parameters<typeof write>) => {
+    await held;
+    if (fails) throw new Error("disk I/O error");
+    return write(...args);
+  });
+  onTestFinished(() => spy.mockRestore());
+  const before = device.location();
+  await tap("morning");
+  await expect.poll(() => spy.mock.calls.length).toBe(1);
+  await userEvent.click(getByCss("[data-schedule-more]"));
+  await userEvent.click(getByCss("[data-schedule-more]"));
+  expect(device.location()).toBe(before);
+  go();
+  if (fails) {
+    await expect.poll(alert).toBeTruthy();
+    expect(device.location()).toBe(before);
+    return;
+  }
+  await expect.poll(() => device.locationState()).toEqual({ ...MEDICATION_SHEET_STATE, part: "schedule" });
+  expect(await schedule()).toEqual({ type: "scheduled", slots: [{ passId: MORNING.id }] });
 });
 
 test("nothing shows for every few hours", async () => {
