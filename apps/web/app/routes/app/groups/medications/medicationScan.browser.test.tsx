@@ -843,6 +843,49 @@ describe("Scan label", () => {
     },
   );
 
+  test("a photo asked for that gives no words loses nothing: Done checks what the scan had, and the form marks what it doubts", async () => {
+    await open();
+    await userEvent.click(scanButton());
+    await expect.poll(() => capture.running).toBe(true);
+    const front = {
+      lines: ["Example", "Daily", "made up"].map((text, i) => ({ text, height: i < 2 ? 15 : 6 })),
+    };
+    const sure = ["Zinc 11 mg", "Iron 18 mg", "Biotin 30 mcg", "Iodine 150 mcg", "Selenium 55 mcg"];
+    const panel = { lines: ["Supplement Facts", ...sure, "Manganese ,3 mg"].map((text) => ({ text })) };
+    const ways = () => document.querySelector<HTMLElement>("[data-scan-ways]")?.dataset.scanWays;
+    clock.eachRead((read) => void capture.turn(read < 10 ? front : panel, read));
+    await expect.poll(scanCue).toBe("photo");
+
+    await choosePhoto();
+    await expect.poll(() => document.querySelector('[role="alert"]')?.textContent).toBeTruthy();
+    // Another photo is still the first way on, with Done beside it.
+    await expect.poll(ways).toBe("cancel,done,photo");
+    await userEvent.click(page.getByRole("button", { name: "Done" }));
+    await tableLines();
+    expect(value("name")?.textContent).toBe("Example Daily");
+
+    // On to the form with the amount still unanswered: its line there is marked, until it is mended.
+    await userEvent.click(await found(() => inCheck("Directions and schedule").query()));
+    await found(FORM);
+    const line = (name: string) =>
+      [...FORM()!.querySelectorAll<HTMLElement>("[data-ingredient]")].find((one) =>
+        one.textContent?.includes(name),
+      );
+    const looks = () => [...FORM()!.querySelectorAll("[data-ingredient-look]")];
+    await expect.poll(() => looks().length).toBe(1);
+    expect(looks()[0]?.textContent).toContain("Manganese");
+    expect(document.querySelector('[data-scan-look-field="strength"]')).not.toBeNull();
+    await userEvent.click(await found(() => line("Manganese")?.querySelector("button")));
+    await userEvent.click(await found(() => FORM()?.querySelector('[data-ingredient-change="strength"]')));
+    await userEvent.fill(
+      await found(() => FORM()?.querySelector('input[name="ingredientStrength"]:not([type="hidden"])')),
+      "2.3 mg",
+    );
+    await userEvent.click(await found(() => FORM()?.querySelector("[data-ingredient-done]")));
+    await expect.poll(() => looks().length).toBe(0);
+    expect(document.querySelector('[data-scan-look-field="strength"]')).toBeNull();
+  });
+
   test("an amount mended in a scanned box's table goes on to the form, with all that was read", async () => {
     await open();
     await userEvent.click(scanButton());

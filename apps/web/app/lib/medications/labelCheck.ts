@@ -316,11 +316,20 @@ export function checkedMedication(
     ...unsure.flatMap(scannedKeys),
     ...(scanned.directions && scanned.doubt?.includes("directions") ? (["directions"] as const) : []),
   ];
+  // An amount nobody answered is as unsure on the form.
+  const open = amountLines(scanned).filter(({ key }) => unsure.includes(key) && !values[offOf(key)]);
+  const lineReads = Object.fromEntries(
+    open.map(({ name }) => [
+      name,
+      { ...(scanned.lineReads?.[name] ?? { amounts: [] }), doubt: true as const },
+    ]),
+  );
   return {
     name: picks ? "" : (values.name ?? ""),
     nameRead: picks,
     strength: offersStrength(scanned) ? (values.strength ?? null) : togetherOf(scanned, ingredients),
     ...(ingredients && { ingredients }),
+    ...(open.length > 0 && { lineReads }),
     form: (values.form as MedicationForm | undefined) ?? null,
     directions: scanned.directions,
     quantity: values.quantity ?? null,
