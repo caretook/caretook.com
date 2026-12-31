@@ -1081,8 +1081,13 @@ function Lines({
           shown={review.shown}
           keptRows={kept()}
           keptHead={inCheck.paper}
-          keep={({ rows, head, checked: { files, still, read, pages } }) =>
-            keepPaper(checking.id, { rows, paper: head, files }, paperFound(still, read?.rows ?? [], pages))
+          keep={({ rows, head, checked: { files, still, read, pages } }, over) =>
+            keepPaper(
+              checking.id,
+              { rows, paper: head, files },
+              paperFound(still, read?.rows ?? [], pages),
+              over,
+            )
           }
           mayLeave
           onSaved={next}

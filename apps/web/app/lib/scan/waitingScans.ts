@@ -244,14 +244,17 @@ export const keepRows = (id: number, kind: ScanKind, rows: KeptRows, day?: strin
 
 /**
  * A paper's check was left: its rows, what was typed of the paper itself, and its files with what was read of
- * them, which a page added there changed.
+ * them, which a page added there changed. `over`: only where these rows are still the ones held, for files read
+ * after the check was left.
  */
 export const keepPaper = (
   id: number,
   { rows, paper, files }: { rows: KeptRows; paper: PaperHead; files: readonly PickedPaper[] },
   found: ScanFound<ScanKind>,
+  over?: KeptRows,
 ) =>
   change(id, (one) => {
+    if (over && one.kept?.paperwork !== over) return one;
     const same =
       files.length === one.files?.length && files.every((file, i) => file.id === one.files?.[i]?.id);
     // Other files are other words: how they read as anything else goes, with what those checks held.

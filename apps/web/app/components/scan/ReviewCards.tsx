@@ -5,7 +5,14 @@ import type { StripAsk } from "./StripQuestion";
 
 import { scan as scanText } from "@caretook/data/i18n";
 import { Maximize2, X } from "lucide-react";
-import { useEffect, useImperativeHandle, useRef, useState, useSyncExternalStore } from "react";
+import {
+  useEffect,
+  useEffectEvent,
+  useImperativeHandle,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { flushSync } from "react-dom";
 import { Button, ChipGroup, KEYBOARD_SHRINK } from "~/components/ui";
 import { useText } from "~/lib/i18n/useText";
@@ -94,6 +101,14 @@ export type CardHandle<Key extends string> = {
    * which now says why.
    */
   settle: () => Key | null;
+  /**
+   * What the card would take of what its boxes hold, in order, and what it leaves in them: a question's nobody
+   * answered, an answer's opened again, a line's the row refuses. Nothing changes by asking.
+   */
+  typed: () => {
+    taken: readonly (readonly [Key, string])[];
+    left: Partial<Record<Key, string>>;
+  };
 };
 
 /**
@@ -151,17 +166,35 @@ export function CardItem<Key extends string>({
   const questions =
     state === "read" ? cards.questions(row).filter(({ key }) => row.asked?.includes(key)) : [];
   const asks = (key: Key) => questions.find((asked) => asked.key === key);
+  /** The values a number is judged beside: one still asked about is nobody's yet, so nothing is refused by it. */
+  const standing = standingValues(row);
+  const refusal = (key: Key, value: string, values = standing) =>
+    value.trim() ? cards.refuse(key, value.trim(), { ...values, [key]: value.trim() }) : null;
+  /** The lines' boxes an earlier look left holding what the row refuses: they stand open again, and say so. */
+  const [stoodOpen] = useState(() =>
+    shown.flatMap(({ key }) => {
+      const text = asks(key) ? undefined : row.typed?.[key];
+      const no = text && refusal(key, text);
+      return no ? [{ key, text, no }] : [];
+    }),
+  );
   /** The boxes open for typing, each with what it holds; a value the row refuses stays only here. */
-  const [typing, setTyping] = useState<Partial<Record<Key, string>>>({});
-  const [refused, setRefused] = useState<Partial<Record<Key, string>>>({});
-  /** An answered question opened again. */
-  const [reopened, setReopened] = useState<Key | null>(reopens ?? null);
+  const [typing, setTyping] = useState(
+    () => Object.fromEntries(stoodOpen.map(({ key, text }) => [key, text])) as Partial<Record<Key, string>>,
+  );
+  const [refused, setRefused] = useState(
+    () => Object.fromEntries(stoodOpen.map(({ key, no }) => [key, no])) as Partial<Record<Key, string>>,
+  );
+  /** An answered question opened again; an earlier look may have left one so. */
+  const [reopened, setReopened] = useState<Key | null>(
+    () => reopens ?? questions.find(({ key }) => row.typed?.[key] && !row.unsure.includes(key))?.key ?? null,
+  );
   const waiting = questions.map(({ key }) => key).filter((key) => row.unsure.includes(key));
   /** The one question that shows: the one opened again, else the first nobody answered. */
   const active = reopened ?? waiting[0] ?? null;
   const isOpen = (key: Key) => key === active;
   /** What the questions' boxes hold, and those of them to be judged now (`refusal`). */
-  const [drafts, setDrafts] = useState<Partial<Record<Key, string>>>({});
+  const [drafts, setDrafts] = useState<Partial<Record<Key, string>>>(row.typed ?? {});
   const [judged, setJudged] = useState<readonly Key[]>([]);
   const photo = useRef<HTMLButtonElement>(null);
   const seen = useSyncExternalStore(watchView, inView, () => 0);
@@ -170,10 +203,6 @@ export function CardItem<Key extends string>({
   const { id } = row;
   const labelOf = (field: ReviewField<Key>) =>
     typeof field.label === "string" ? field.label : field.label(row.values);
-  /** The values a number is judged beside: one still asked about is nobody's yet, so nothing is refused by it. */
-  const standing = standingValues(row);
-  const refusal = (key: Key, value: string, values = standing) =>
-    value.trim() ? cards.refuse(key, value.trim(), { ...values, [key]: value.trim() }) : null;
   /**
    * Whether typing on could still make ANOTHER number the row takes: some further digits (a point among them),
    * up to the box's length. "1" may yet be 128; "300" in a box that ends at 250 can't be mended by typing on;
@@ -212,6 +241,11 @@ export function CardItem<Key extends string>({
     },
     [onGone, id, name],
   );
+  // Save waits for them as it did. Said after the clearing above, which React's strict mode runs once more.
+  const stillHeld = useEffectEvent(() => {
+    for (const { key } of stoodOpen) onBlocked(key, true);
+  });
+  useEffect(() => stillHeld(), []);
   const type = (field: ReviewField<Key>, value: string) => {
     const { key } = field;
     const grew = value.length > (typing[key] ?? row.values[key] ?? "").length;
@@ -299,29 +333,60 @@ export function CardItem<Key extends string>({
   };
   /** A line's box that holds a number the row refuses. */
   const stuck = () => shown.find(({ key }) => refused[key] ?? held.current[key])?.key;
-  const settle = () => {
-    // Save may go to a question: they are back in place of the kinds.
-    setChanging(false);
+  /** The questions' boxes, in order: what is taken of them, up to the first the row refuses. */
+  const answersIn = () => {
     const values = { ...standing };
+    const taken: [Key, string][] = [];
+    let no: Key | null = null;
     for (const key of reopened === null ? waiting : [reopened, ...waiting]) {
       const value = drafts[key]?.trim();
       if (!value) continue;
       if (refusal(key, value, values)) {
-        setJudged((now) => [...now, key]);
-        // One that waited behind an answer being changed is what shows again.
-        if (key !== reopened) setReopened(null);
-        return key;
+        no = key;
+        break;
       }
+      taken.push([key, value]);
+      values[key] = value;
+    }
+    return { taken, no, values };
+  };
+  const typed = () => {
+    const { taken, values } = answersIn();
+    const left: Partial<Record<Key, string>> = {};
+    for (const key of reopened === null ? waiting : [reopened, ...waiting])
+      if (drafts[key]?.trim() && !taken.some(([one]) => one === key)) left[key] = drafts[key];
+    for (const { key } of shown) {
+      const text = typing[key];
+      if (!text || !(refused[key] ?? held.current[key])) continue;
+      // Refused only beside what an answer just changed, it stands now.
+      if (refusal(key, text, values)) left[key] = text;
+      else {
+        taken.push([key, text]);
+        values[key] = text.trim();
+      }
+    }
+    return { taken, left };
+  };
+  const settle = () => {
+    // Save may go to a question: they are back in place of the kinds.
+    setChanging(false);
+    const { taken, no } = answersIn();
+    for (const [key, value] of taken) {
       take(key, value);
       drop(key);
       setReopened(null);
-      values[key] = value;
+    }
+    if (no) {
+      setJudged((now) => [...now, no]);
+      // One that waited behind an answer being changed is what shows again.
+      if (no !== reopened) setReopened(null);
+      return no;
     }
     const key = stuck();
     if (key) leave(key);
     return key ?? null;
   };
-  useImperativeHandle(ref, () => ({ settle }));
+  useImperativeHandle(ref, () => ({ settle, typed }));
   /** Back to its line: not while a box holds a number the row refuses. */
   const fold = () => {
     if (!settle()) onFold?.();
