@@ -52,9 +52,9 @@ const AWAY_DAYS = 120;
 const LIVE = `group_id = '${DEV_FAMILY}' AND deleted_at IS NULL`;
 /**
  * The day as a store's picture shows it: a family's name on the group, and the
- * overdue todos out of view. Returns what puts the rows back.
+ * overdue todos out of view. `putBack` takes how to undo each change made.
  */
-function stage() {
+function stage(putBack) {
   const name = psql(`SELECT name FROM care_group WHERE id = '${DEV_FAMILY}'`);
   const late = psql(
     `SELECT string_agg(quote_literal(id), ',') FROM todo WHERE ${LIVE} AND done_at IS NULL AND due_on <= (now() AT TIME ZONE '${PHONE.timeZone}')::date AND (due_on < (now() AT TIME ZONE '${PHONE.timeZone}')::date OR due_time IS NOT NULL)`,
@@ -62,12 +62,10 @@ function stage() {
   const quoted = (text) => `'${text.replaceAll("'", "''")}'`;
   const rename = (to) => psql(`UPDATE care_group SET name = ${quoted(to)} WHERE id = '${DEV_FAMILY}'`);
   const move = (days) => late && psql(`UPDATE todo SET due_on = due_on + (${days}) WHERE id IN (${late})`);
+  putBack.push(() => rename(name));
   rename("Edie's Family");
   move(AWAY_DAYS);
-  return () => {
-    rename(name);
-    move(-AWAY_DAYS);
-  };
+  putBack.push(() => move(-AWAY_DAYS));
 }
 
 // In the family's own time zone: elsewhere every time shows twice.
@@ -177,14 +175,21 @@ const control = createServer(async (request, response) => {
   response.end("{}");
   if (request.url === "/shots/failed") end(said.error);
   if (request.url === "/shots/done") end();
-}).listen(CONTROL_PORT, "127.0.0.1");
+});
 control.keepAliveTimeout = 0;
+// Before any row changes: a port in use ends the run here, with the group as it was.
+await new Promise((resolve, reject) => {
+  control.once("error", reject).listen(CONTROL_PORT, "127.0.0.1", resolve);
+}).catch((error) => fail(`port ${CONTROL_PORT} (SHOTS_CONTROL_PORT): ${error.message}`));
 
 const udid = simulator(PHONE);
 step("simulator ready");
 let problem;
-const putBack = stage();
+const putBack = [];
+// Stopped by hand, it ends as a run that failed does: the rows go back.
+for (const signal of ["SIGINT", "SIGTERM"]) process.once(signal, () => end(`stopped (${signal})`));
 try {
+  stage(putBack);
   simctl("ui", udid, "appearance", "light");
   // The family's own time, so the day fits the clock; full signal, a full battery.
   const time = new Date().toLocaleTimeString("en-US", {
@@ -201,7 +206,7 @@ try {
   problem = await finished;
   if (problem) simctl("io", udid, "screenshot", join(out, "failed.png"));
 } finally {
-  putBack();
+  for (const undo of putBack) undo();
   clearTimeout(silence);
   control.closeAllConnections();
   control.close();
