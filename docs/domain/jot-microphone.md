@@ -21,8 +21,8 @@ Jot's own microphone in the phone apps: speak a line, the phone's dictation writ
 The iPhone's calls, events, failure kinds, tail, limits and one rule. What differs:
 
 - **Where:** Android 13 or later, where the phone's on-phone listener says it has English or can fetch it. Else no button.
-- **Only `createOnDeviceSpeechRecognizer`:** the plain one may send sound to Google, and `EXTRA_PREFER_OFFLINE` promises nothing. **Google means to retire it** after Android 17 for a way that may leave the phone: then the user decides, the button or the promise (B-5112).
-- **The app opens the microphone** and pipes the sound in memory: the listener never opens it, a pause doesn't end a take (`EXTRA_SEGMENTED_SESSION`), `floor` is measured. One hearing gives both preview and answer.
+- **Only `createOnDeviceSpeechRecognizer`:** the plain one may send sound to Google, and `EXTRA_PREFER_OFFLINE` promises nothing. **Google means to retire it** after Android 17 for a way that may leave the phone: then the user decides (B-5112).
+- **The app opens the microphone** and pipes the sound in memory: the listener never opens it, a pause doesn't end a take (`EXTRA_SEGMENTED_SESSION`), `floor` is measured. One hearing gives preview and answer.
 - **English to be fetched:** the phone asks the person itself, over the app (62 MB). After 15 s the take is `unready`; a later tap finds it.
 - **The phone's own questions pause the app** as leaving does: a take whose microphone isn't open yet waits for the app to be back; one that listens ends.
 - **A listener made just as the last is let go fails:** the next waits 0.3 s (`Listeners`), the sound kept.
@@ -38,7 +38,7 @@ The iPhone's calls, events, failure kinds, tail, limits and one rule. What diffe
 5. **Does a pause end the take** if the listener opens the microphone? **Can't be told here:** the emulator's fed microphone (`injectAudio`) loses half the sound: levels, no words.
 6. **What may be said of it?** It hears with the network off: seen. What it reports of its use **isn't known**: its Play page names no data; the speech app's names app activity, device ids and diagnostics, no voice.
 
-**Chosen: the app opens the microphone** (2 and 4). **The button:** steps 1 to 4 and 6 below as they should be, a clip in place of the microphone's samples for the words; refused, Open Settings. **Not seen:** step 5; a phone too old (the Android 12 image's web view can't open the app).
+**Chosen: the app opens the microphone** (2 and 4). **The button:** steps 1 to 4 and 6 below as they should be, a clip in place of the microphone's samples for the words; refused, Open Settings. **Not seen:** step 5; a phone too old (Android 12's web view here can't open the app).
 
 ## The box (`components/quick-entry/`)
 
