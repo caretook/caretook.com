@@ -22,10 +22,21 @@ export function currentAppOffer(): AppOffer | null {
   return offer;
 }
 
+/** Whether any store lists the app: what a page can know before it knows the device. */
+export const anyStoreLists = (): boolean => listed.appleId !== null || listed.play;
+
 const never = () => () => {};
 
 /** `currentAppOffer()` for a component; null on the server and before hydration. */
 export const useAppOffer = (): AppOffer | null => useSyncExternalStore(never, currentAppOffer, () => null);
+
+/** False on the server and before hydration, while `useAppOffer` can't answer yet. */
+export const useOfferKnown = (): boolean =>
+  useSyncExternalStore(
+    never,
+    () => true,
+    () => false,
+  );
 
 /** Tests and pictures only: what the stores have (a made-up App Store id), and the device asked afresh. */
 export function resetAppOffer(has: Listed = LISTED): void {
