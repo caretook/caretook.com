@@ -480,17 +480,26 @@ const sameStrength = (one: ReviewRow<CheckField>, row: ReadRow) =>
   !isOtherStrength(row.values.strength, { strength: one.values.strength ?? null }) ||
   (one.edited && prints(one.source, row.values.strength));
 
+/** How many lines of a paper's text one printed line of a row may be spread over: a table's cells, a wrapped line. */
+const SPREAD = 8;
+
 /**
- * Those of these rows whose printed words are all in what the paper's files say now: with a file taken out, the
- * rows that were its own are left out.
+ * Those of these rows whose printed lines the paper's files still have, each line's words close together: with a
+ * file taken out, the rows that were its own are left out.
  */
 export const printedIn = <Row extends Pick<ReviewRow, "source">>(
   rows: readonly Row[],
   still: PaperStill["still"],
 ): Row[] => {
   const words = (text: string) => text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
-  const said = new Set(still?.text.lines.flatMap(({ text }) => words(text)));
-  return rows.filter(({ source }) => words(source).every((word) => said.has(word)));
+  const lines = still?.text.lines.map(({ text }) => words(text)) ?? [];
+  const near = lines.map((_, at) => new Set(lines.slice(at, at + SPREAD).flat()));
+  return rows.filter(({ source }) =>
+    source.split("\n").every((line) => {
+      const own = words(line);
+      return near.some((said) => own.every((word) => said.has(word)));
+    }),
+  );
 };
 
 /** What the person ticked, changed or looked at. */
@@ -578,21 +587,28 @@ export function carriedOver(
     if (!worked) return was?.typed ? { ...row, typed: was.typed } : row;
     // Another page may print more doses of a medicine given: the row has them too.
     const more = dosesTaken(was, row);
-    /** The new doses bring a doubt the person hasn't answered. */
-    const asks = more?.unsure.some(
-      (key) => !was.unsure.includes(key) || more.values[key] !== was.values[key],
-    );
+    /** The new doses bring a doubt the person hasn't answered: in a value, or in their lines alone. */
+    const asks =
+      more &&
+      ((!row.byField && momentsOf(more.values).join() !== momentsOf(was.values).join()) ||
+        more.unsure.some((key) => !was.unsure.includes(key) || more.values[key] !== was.values[key]));
     // What the new page puts in doubt waits for a look, unless the person has had theirs at the whole row. One in
     // doubt already, ticked all the same, waits again for what is newly in doubt.
     const turned =
-      row.doubt &&
-      (was.doubt || (was.edited && more && row.byField) ? asks : more || (!was.checked && !was.own));
+      row.doubt && (was.doubt || (was.edited && more) ? asks : more || (!was.checked && !was.own));
     return {
       ...was,
       id: row.id,
       photo: row.photo,
       ...(more && { values: more.values, unsure: more.unsure, source: row.source, from: row.from }),
-      ...(turned && { doubt: row.doubt, byField: row.byField, ticked: false }),
+      ...(turned && {
+        doubt: row.doubt,
+        byField: row.byField,
+        ticked: false,
+        // The look and the tick they had were not at this.
+        checked: undefined,
+        own: undefined,
+      }),
     };
   });
 }

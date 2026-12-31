@@ -511,6 +511,12 @@ describe("carriedOver", () => {
     expect(carriedOver([ticked!], now)[0]).toMatchObject({ ticked: false, unsure: ["times"] });
     const [done] = doneRow([given(LINE, first, doubt)], 0, rules);
     expect(carriedOver([done!], now)[0]).toMatchObject({ ticked: false, unsure: ["times"], doubt: "unsure" });
+    expect(carriedOver([done!], now)[0]!.checked).toBeFalsy();
+    // In doubt by its lines alone, too.
+    const lines = { doubt: "unsure", ticked: false };
+    const [byLines] = tickRow([given(LINE, first, lines)], 0, rules);
+    expect(carriedOver([byLines!], [given(LINES, both, lines)])[0]!.ticked).toBe(false);
+    expect(carriedOver([byLines!], [given(LINES, first, lines)])[0]!.ticked).toBe(true);
     // The same doses in doubt on lines read anew are the ones already answered.
     expect(carriedOver([done!], [given(LINES, first, doubt)])[0]).toMatchObject({ ticked: true, unsure: [] });
   });
@@ -530,6 +536,10 @@ describe("carriedOver", () => {
     const still = { text: { ...text, pages: 1, pagesRead: 1 }, photo: false };
     expect(printedIn(rows, still)).toEqual([rows[0]]);
     expect(printedIn(rows, null)).toEqual([]);
+    // Its words scattered over a long paper are no line of it.
+    const apart = ["Losartan 50", ...Array.from({ length: 9 }, () => "advice"), "mg one tablet daily"];
+    const long = { ...still, text: { ...still.text, lines: apart.map((text) => ({ text })) } };
+    expect(printedIn(rows, long)).toEqual([]);
   });
 
   it("keeps what is half-typed in a row's box, which is the new reading's in all else", () => {
