@@ -112,7 +112,7 @@ The whole app under its own id (`com.caretook.app.scantry`, "Caretook try"), bes
 
 1. **Android Studio:** update to the current release (Settings → Check for updates, or a fresh download from developer.android.com). Then SDK Manager: Android SDK Platform 37, and in SDK Tools the Command-line Tools (latest) and Emulator. Device Manager: create a Pixel with a current system image.
 2. **Apple Developer** (developer.apple.com → Certificates, Identifiers & Profiles → Identifiers → +):
-   - an **App ID** `com.caretook.app`, description "Caretook", with **Associated Domains** and **Push Notifications** ticked;
+   - an **App ID** `com.caretook.app`, description "Caretook", with **Associated Domains**, **Push Notifications** and **Declared Age Range** ticked. One ticked later (Declared Age Range was, for the age question) means making the App Store profile again: the old one doesn't carry it, and no TestFlight or store build can be signed until then;
    - the **Team ID** (Membership details, ten characters): it goes into `APPLE_TEAM_ID` and the Xcode project;
    - Xcode → Settings → Accounts: signed in with the Apple ID on that team.
 3. **Android signing fingerprints** for App Links: the debug key's SHA-256 (`keytool -list -v -keystore ~/.android/debug.keystore -alias androiddebugkey -storepass android`, the `SHA256:` line). The upload key (Play) comes in wave 2.
@@ -160,12 +160,22 @@ The scan ([scan](../docs/domain/scan.md)) is in both apps, so before the first u
 - **Play Console → the camera permission:** if asked, it reads a medicine label, a list or another page to fill in the form; the picture isn't kept or sent. The camera isn't required (`uses-feature`, `required="false"`), so phones without one can install.
 - **App Store Connect → App Privacy** (every answer and its reason: [`app-store.md`](app-store.md#app-privacy)): the scan adds nothing: nothing it reads leaves the phone but what the person saves. The camera's reason is `NSCameraUsageDescription`, English and Spanish. Jot's microphone adds nothing either: the sound and the heard words stay on the phone; its reason is `NSMicrophoneUsageDescription` (`NSSpeechRecognitionUsageDescription` is there too, though the app doesn't ask for it), English and Spanish.
 
+## The age group
+
+At its first start the app asks the phone for the person's age group ([how](../docs/domain/age-group.md)). An iPhone simulator is never asked, and an Android app that Play didn't install always gets an error, so our own Android builds show the page at every start and let you in.
+
+- **iPhone, each age:** a real iPhone on iOS 26.2 or later in Developer Mode, with a sandbox Apple Account: Settings → Developer → Sandbox Apple Account → Manage → Age Assurance, pick under 13, 13 to 15, 16 to 17 or 18 and older, then open a freshly installed app (it asks once per install).
+- **Android:** only a build from Play's internal test track gets a real answer: the age of the Google account on the phone. Google has no setting that pretends another.
+- **Play Console → Data safety:** no change. The answer stays on the phone, and Google says its library collects nothing.
+- **App Store Connect:** _Age Assurance_ is Yes ([`app-store.md`](app-store.md#age-rating)); App Privacy doesn't change.
+- **Google calls its library a beta** (`com.google.android.play:age-signals`) and ends old versions: an ended one answers with an error, so everyone is let in. Look for a newer one before each Android release.
+
 ## Test tracks: TestFlight and Play internal testing
 
 Release builds go against staging (`--server staging`): testers use fictional groups only, never real care data. `--release` refuses a missing `--server`, and each release's build number is higher than the last (minutes since 2026). It needs hand-off c's store records.
 
 - **iPhone:** `VITE_POWERSYNC_URL=<staging's> pnpm native:ios --release --server staging` archives and uploads to App Store Connect (`ios/ExportOptions.plist`; Xcode's signed-in account, automatic signing; the token's push host is production). After processing (about 15 minutes) the build is in App Store Connect → TestFlight: add an **Internal Testing** group, add testers by Apple ID, tick the build. Testers install TestFlight and accept the email. Encryption is declared exempt (HTTPS only, `ITSAppUsesNonExemptEncryption`), so there's no question per build.
-- **Android:** once, make an upload key and keep it (and its passwords) in the password manager: `keytool -genkeypair -v -keystore ~/caretook-upload.jks -alias upload -keyalg RSA -keysize 4096 -validity 10000`. Then, with `ANDROID_UPLOAD_KEYSTORE` (its path), `ANDROID_UPLOAD_KEYSTORE_PASSWORD`, `ANDROID_UPLOAD_KEY_ALIAS` (`upload`) and `ANDROID_UPLOAD_KEY_PASSWORD` in the shell: `VITE_POWERSYNC_URL=<staging's> pnpm native:android --release --server staging` makes `apps/web/android/app/build/outputs/bundle/release/app-release.aab` (it refuses without the key or `google-services.json`). Play Console → Test and release → Testing → **Internal testing** → Create release: accept **Play App Signing**, upload the bundle, save and roll out; under Testers make a list of tester emails and send them the opt-in link. Then add Play's app-signing key's SHA-256 (Setup → App signing) to staging's `ANDROID_CERT_SHA256`, comma-separated beside the debug one, so App Links open the installed build.
+- **Android:** once, make an upload key and keep it (and its passwords) in the password manager: `keytool -genkeypair -v -keystore ~/caretook-upload.jks -alias upload -keyalg RSA -keysize 4096 -validity 10000`. Then, with `ANDROID_UPLOAD_KEYSTORE` (its path), `ANDROID_UPLOAD_KEYSTORE_PASSWORD`, `ANDROID_UPLOAD_KEY_ALIAS` (`upload`) and `ANDROID_UPLOAD_KEY_PASSWORD` in the shell: `VITE_POWERSYNC_URL=<staging's> pnpm native:android --release --server staging` makes `apps/web/android/app/build/outputs/bundle/release/app-release.aab` (it refuses without the key or `google-services.json`). Play Console → Test and release → Testing → **Internal testing** → Create release: accept **Play App Signing**, upload the bundle, save and roll out; under Testers make a list of tester emails and send them the opt-in link. Then add Play's app-signing key's SHA-256 (Setup → App signing) to staging's `ANDROID_CERT_SHA256`, comma-separated beside the debug one, so App Links open the installed build. On the first real phone with such a build: a first start with a tester's account (the age question), then turn on a reminder and see it arrive, then scan a label. It is the only check of push being held back until then, and of the Play services version Google's age library brings.
 
 ### A TestFlight file with the device reader
 
@@ -173,13 +183,13 @@ The reader of a device's display needs Xcode 27 (_The app's own display reader, 
 
 1. **Archive on GitHub:** push the commit to build to a branch of its own, `git push origin <commit>:refs/heads/testflight/<name>`. `testflight-archive.yml` makes the artifact `caretook-archive-unsigned` (free runner, no secret, a placeholder for the sync address). Delete the branch once it is built.
 2. **Fetch it:** `gh run download <run> -n caretook-archive-unsigned -D <new empty folder>`.
-3. **Make the file,** in a clean checkout of that commit: `VITE_POWERSYNC_URL=<staging's> node scripts/build/testflight.mjs <folder> --profile "<the App Store profile's name>"`. It builds the web part with the real address and Apple's production push host, lays it in, signs, exports an `.ipa` in `apps/web/build/testflight/` and opens it again to check: Xcode 27, the reader, the push right and web links, no placeholder left. `--debugging` runs the same steps with the development certificate, for a trial; that file is never for TestFlight.
+3. **Make the file,** in a clean checkout of that commit: `VITE_POWERSYNC_URL=<staging's> node scripts/build/testflight.mjs <folder> --profile "<the App Store profile's name>"`. It builds the web part with the real address and Apple's production push host, lays it in, signs, exports an `.ipa` in `apps/web/build/testflight/` and opens it again to check: Xcode 27, the reader, the push right, the age question's right and web links, no placeholder left. `--debugging` runs the same steps with the development certificate, for a trial; that file is never for TestFlight.
 4. **Upload, the user's own step:** Apple's **Transporter** app (free, Mac App Store): sign in, drop the `.ipa` in, Deliver. Then TestFlight as below.
 
 Step 3 needs, once, made by the user (agents make nothing in the Apple account, and the script never lets Xcode):
 
 - **The certificate:** Xcode → Settings → Accounts (sign in again if it asks) → the team → Manage Certificates → + → **Apple Distribution**.
-- **The profile:** developer.apple.com → Certificates, Identifiers & Profiles → Profiles → + → Distribution, **App Store Connect** → `com.caretook.app` → that certificate → a name → Download, then double-click the file. Xcode's own managed profiles won't do: the export refuses them.
+- **The profile:** developer.apple.com → Certificates, Identifiers & Profiles → Profiles → + → Distribution, **App Store Connect** → `com.caretook.app` → that certificate → a name → Download, then double-click the file. Made again whenever the App ID gains a capability. Xcode's own managed profiles won't do: the export refuses them.
 - **The app's record** in App Store Connect (hand-off c, part 3), before the upload.
 
 **Tried 2026-12-26 (B-4051):** Xcode 27.2's archive, signed and exported here by Xcode 26.3 with `--debugging`, passed every check. Unproven until the first real one: the App Store signature with the production push right, Apple taking the upload, and the reader working on a tester's phone from it.

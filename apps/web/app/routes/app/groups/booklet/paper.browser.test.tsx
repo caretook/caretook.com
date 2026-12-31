@@ -1,10 +1,11 @@
-import { fx, medicationPass, TEST_GROUP, TEST_USER } from "../../../../../test/fixtures";
+import { fx, medicationPass, TEST_GROUP, TEST_USER, todo } from "../../../../../test/fixtures";
 import { afterEach, describe, expect, test } from "vitest";
 import { commands, page as screen } from "vitest/browser";
 import * as booklet from "./route";
 import { renderWithDevice } from "../../../../../test/device";
 import { page as logPage } from "./pages/asNeededLog";
 import { page as timelinePage } from "./pages/timeline";
+import { page as todosPage } from "./pages/todos";
 import { page as weeklyPage } from "./pages/weekly";
 
 // The wide sheets on real paper: printed to a PDF by Chromium, then each
@@ -73,7 +74,8 @@ const markedHtml = (extraCss: string, ids: readonly string[] = WIDE) => {
     }
   }
   const css = [...document.querySelectorAll("style")].map((s) => s.textContent).join("\n");
-  return `<!doctype html><html lang="en"><head><style>${css}\n${extraCss}</style></head><body>${main.outerHTML}</body></html>`;
+  const root = document.documentElement.style.cssText.replaceAll("&", "&amp;").replaceAll('"', "&quot;");
+  return `<!doctype html><html lang="en" style="${root}"><head><style>${css}\n${extraCss}</style></head><body>${main.outerHTML}</body></html>`;
 };
 
 describe("the wide sheets on paper", () => {
@@ -157,4 +159,37 @@ describe("the wide sheets on paper", () => {
       }
     },
   );
+});
+
+describe("the foot", () => {
+  test.each([
+    ["a short name", "Pat Example", "Pat Example"],
+    [
+      "a name too long for the line, cut",
+      `Pat "Q" ${"Longname-Example ".repeat(12)}`,
+      /Pat "Q" Longname-Example .*…/,
+    ],
+  ])("on every sheet, one that runs over and a turned one too: %s", async (_what, displayName, start) => {
+    await renderWithDevice({
+      route: ROUTE,
+      url: `/app/groups/${TEST_GROUP.id}/booklet?pages=${weeklyPage.id},${todosPage.id}`,
+      role: "owner",
+      bareDevice: true,
+      fixtures: [
+        fx.group(),
+        fx.recipient({ preferredName: displayName }),
+        fx.member({ userId: TEST_USER.id, role: "owner" }),
+        ...Array.from({ length: 40 }, (_, n) => todo({ title: `Example task ${n}` })),
+      ],
+    });
+    await expect.poll(() => document.querySelectorAll("[data-booklet-todo]").length).toBe(40);
+    for (const format of ["Letter", "A4"] as const) {
+      const pages = await commands.printedPages(markedHtml("", []), format);
+      expect(pages.length).toBeGreaterThan(2);
+      for (const [i, { text }] of pages.entries()) {
+        expect(text).toMatch(start);
+        expect(text).toContain(`Printed Jun 9, 2027 · ${i + 1} / ${pages.length}`);
+      }
+    }
+  });
 });

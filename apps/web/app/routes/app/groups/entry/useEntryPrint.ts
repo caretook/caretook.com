@@ -3,6 +3,7 @@ import type { NoteDocParts, NoteDocRow } from "~/lib/live-notes/notes.sync";
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
+import { PRINT_WAIT_MS } from "~/components/print/controls";
 import { PRINT_PARAM } from "~/lib/live-notes/urls";
 import { useLiveQuery } from "~/lib/sync";
 import {
@@ -44,9 +45,6 @@ export function useEntryPrint(entryId: string, initial: NoteDocParts) {
 
   return { providers, text, blocks };
 }
-
-/** How long a print asked for on open waits for the print view's photos before printing without them. */
-export const PRINT_WAIT_MS = 5_000;
 
 /**
  * Prints (`print`, `usePrint`'s) once when the page was opened to print (`?print=1`, the ⋯ menu's

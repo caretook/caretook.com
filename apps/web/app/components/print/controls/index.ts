@@ -4,3 +4,5 @@ export { BookletLink } from "./BookletLink";
 export { PagePrint } from "./PagePrint";
 export { PrintControls } from "./PrintControls";
 export { usePrint } from "./usePrint";
+export { usePrintFoot } from "./usePrintFoot";
+export { HoldPrintProvider, PRINT_WAIT_MS, useHoldPrint, usePrintWhenReady } from "./usePrintWhenReady";
