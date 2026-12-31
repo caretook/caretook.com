@@ -10,6 +10,8 @@ import android.graphics.Color
 import android.graphics.Matrix
 import android.graphics.Rect
 import android.graphics.RectF
+import android.hardware.camera2.CameraCharacteristics
+import android.hardware.camera2.CameraManager
 import android.net.Uri
 import android.os.Build
 import android.os.SystemClock
@@ -420,7 +422,15 @@ class TextCapturePlugin : Plugin() {
         look()
     }
 
-    private fun hasLight() = context.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_FLASH)
+    /** Asked of the back camera itself: a phone may say it has a light that this camera doesn't. */
+    private fun hasLight(): Boolean = try {
+        val cameras = context.getSystemService(CameraManager::class.java)
+        val about = cameras.cameraIdList.map { cameras.getCameraCharacteristics(it) }
+        about.firstOrNull { it.get(CameraCharacteristics.LENS_FACING) == CameraCharacteristics.LENS_FACING_BACK }
+            ?.get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true
+    } catch (e: Exception) {
+        false.also { Log.w(TAG, "the camera didn't say whether it has a light: ${e.javaClass.simpleName}") }
+    }
 
     /** The bound camera's light, on. False when it has none, or it was put out or let go meanwhile. */
     private fun shine(then: (Boolean) -> Unit) {

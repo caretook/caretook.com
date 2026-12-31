@@ -6,11 +6,14 @@ import type { ReactNode } from "react";
 
 import { DISTURBING_REASON_MAX, ENTRY_FILE_KIND, isImageMime, NOTE_FILE_KIND } from "@caretook/data/domain";
 import { common, profile as profileText, profilePages } from "@caretook/data/i18n";
-import { FileText, Pencil, Smartphone, TriangleAlert } from "lucide-react";
+import { FileText, Pencil, Share2, Smartphone, TriangleAlert } from "lucide-react";
 import { useEffect, useState } from "react";
 import { AudienceField, DisturbingWarning } from "~/components/documents";
 import { DocumentText } from "~/components/documents/DocumentText";
+import { Enlarge } from "~/components/documents/Enlarge";
+import { PdfView } from "~/components/documents/PdfPages";
 import { RenameDocument } from "~/components/documents/RenameDocument";
+import { PhotoFull } from "~/components/scan/PhotoFull";
 import { Button, Field, IconButton, Loading, Message, ToggleField } from "~/components/ui";
 import { keptByDefault, setKept, useKept } from "~/lib/documents/keptFiles";
 import { openDocument } from "~/lib/documents/openDocument";
@@ -82,12 +85,12 @@ export async function changeAudience(
 }
 
 /**
- * One document's view: its kind, then a photo shown in the sheet, or a PDF
- * behind Open, which hands it to the phone's own viewer in a new tab (in the
- * app, to the share sheet: a WebView can't open a blob in a tab). The PDF
- * is decrypted when the sheet opens, so the tap opens it at once (a tab opened
- * after a wait is blocked as a pop-up). A photo marked disturbing shows the
- * warning in its place until Show. Whoever may remove it renames it (its
+ * One document's view: its kind, then the photo or the PDF's first page, shown
+ * alike. A tap on it opens it over the whole screen, to be enlarged; on the
+ * website a PDF opens in a new tab, whose reader is better there (decrypted when
+ * the sheet opens, so at once: a tab opened after a wait is blocked as a
+ * pop-up). In the apps Share stands under it. A photo marked disturbing shows
+ * the warning in its place until Show. Whoever may remove it renames it (its
  * pencil opens the name in a box, online only, with Undo), gets Remove (online
  * only, no confirm: its toast has Undo) and, on a photo, Mark disturbing (a
  * reason, then Save) or Remove disturbing mark, online, with Undo, and changes who can see
@@ -156,30 +159,34 @@ export function DocumentView({
           {t(`documents.view.${opened.refusal}`)}
         </Message>
       ) : pdf ? (
-        <div className="bg-base-300/40 flex flex-col items-center gap-3 rounded-lg p-6">
-          <FileText className="text-faint size-10" aria-hidden="true" />
-          {isNativeApp() ? (
-            <Button
-              variant="primary"
-              onClick={() => void sharePdf(opened.url, document.name)}
-              data-open-document=""
-            >
-              {t("documents.view.open")}
-            </Button>
-          ) : (
-            <Button variant="primary" href={opened.url} target="_blank" data-open-document="">
-              {t("documents.view.open")}
-            </Button>
-          )}
+        <div className="space-y-2">
+          <PdfView
+            url={opened.url}
+            name={document.name}
+            newTab={!isNativeApp()}
+            unread={
+              <div
+                className="bg-base-300/40 flex flex-col items-center gap-3 rounded-lg p-6 text-center"
+                data-document-unread=""
+              >
+                <FileText className="text-faint size-10" aria-hidden="true" />
+                <p>{t("documents.view.notShown")}</p>
+                {!isNativeApp() && (
+                  <Button href={opened.url} target="_blank" data-open-document="">
+                    {t("documents.view.open")}
+                  </Button>
+                )}
+              </div>
+            }
+          />
+          <ShareFile url={opened.url} document={document} />
         </div>
       ) : (
         <ShownUnlessMarked reason={reason}>
-          <img
-            src={opened.url}
-            alt={document.name}
-            className="bg-base-300/40 max-h-[70vh] w-full rounded-lg object-contain"
-            data-document-image=""
-          />
+          <div className="space-y-2">
+            <Photo url={opened.url} name={document.name} />
+            <ShareFile url={opened.url} document={document} />
+          </div>
         </ShownUnlessMarked>
       )}
       <DocumentText documentId={document.id} />
@@ -230,14 +237,62 @@ export function DocumentView({
   );
 }
 
-/** In the app: the opened PDF to the share sheet, under its name with `.pdf`. */
-async function sharePdf(url: string, name: string) {
-  try {
-    const blob = await (await fetch(url)).blob();
-    await saveFile(/\.pdf$/i.test(name) ? name : `${name}.pdf`, blob);
-  } catch (error) {
-    console.error("Couldn't hand the document to the share sheet", error);
-  }
+/** A photo, and over the whole screen on a tap. */
+function Photo({ url, name }: { url: string; name: string }) {
+  const t = useText(profilePages);
+  const [full, setFull] = useState(false);
+  return (
+    <>
+      <Enlarge label={t("documents.view.enlarge", { name })} onOpen={() => setFull(true)}>
+        <img
+          src={url}
+          alt={name}
+          className="bg-base-300/40 max-h-[70vh] w-full rounded-lg object-contain"
+          data-document-image=""
+        />
+      </Enlarge>
+      {full && (
+        <PhotoFull
+          url={url}
+          alt={name}
+          close={t("documents.view.closeFull")}
+          onClose={() => setFull(false)}
+        />
+      )}
+    </>
+  );
+}
+
+const ENDINGS: Record<string, string> = {
+  "application/pdf": ".pdf",
+  "image/jpeg": ".jpg",
+  "image/png": ".png",
+  "image/webp": ".webp",
+};
+
+/** In the apps: the opened file to the phone's share sheet, under its name and its type's ending. */
+function ShareFile({ url, document }: { url: string; document: LocalDocument }) {
+  const t = useText(profilePages);
+  const [busy, setBusy] = useState(false);
+  if (!isNativeApp()) return null;
+  const share = async () => {
+    const { name, mime } = document;
+    const ending = ENDINGS[mime] ?? "";
+    setBusy(true);
+    try {
+      const blob = await (await fetch(url)).blob();
+      await saveFile(name.toLowerCase().endsWith(ending) ? name : `${name}${ending}`, blob);
+    } catch (error) {
+      console.error("Couldn't hand the document to the share sheet", error);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Button variant="ghost" icon={Share2} busy={busy} onClick={() => void share()} data-share-document="">
+      {t("documents.view.share")}
+    </Button>
+  );
 }
 
 function KindLabel({ kind }: { kind: LocalDocument["kind"] }) {
