@@ -172,6 +172,40 @@ describe("a visit's hour under its day", () => {
   });
 });
 
+describe("a visit's hour in a line that names its own person again", () => {
+  it("is asked, and the person is no part of the place", () => {
+    for (const again of ["Dr. Ada Sample", "Dr. Sample", "Ada Sample, MD"])
+      expect(next("Dr. Ada Sample 01/05/2027", `10:30 AM at Example Clinic with ${again}`), again).toEqual([
+        {
+          part: "visit",
+          name: "Dr. Ada Sample",
+          who: "Dr. Ada Sample",
+          when: "2027-01-05T10:30",
+          where: "Example Clinic",
+          doubt: "unsure",
+          asked: ["when"],
+        },
+      ]);
+    // Wherever the name stands, with its letters.
+    for (const line of [
+      "10:30 AM with Dr. Ada Sample at Example Clinic",
+      "10:30 AM at Example Clinic with Dr. Ada Sample, MD",
+      "Dr. Ada Sample, MD, Example Clinic, 10:30 AM",
+      "With Dr. Ada Sample at Example Clinic",
+    ])
+      expect(next("Dr. Ada Sample 01/05/2027", line)[0], line).toMatchObject({ where: "Example Clinic" });
+    expect(next("Dr. Fenn 01/05/2027", "10:30 AM at Example Clinic with Dr. Do")[0]).toMatchObject({
+      when: "2027-01-05",
+    });
+    expect(next("Dr. Ada Sample 01/05/2027", "10:30 AM at Example Clinic with Dr. Ola Fenn")[0]).toEqual({
+      part: "visit",
+      name: "Dr. Ada Sample",
+      who: "Dr. Ada Sample",
+      when: "2027-01-05",
+    });
+  });
+});
+
 describe("several visits in one sentence", () => {
   const ada = { who: "Dr. Ada Sample", when: "2027-01-05T10:30" };
   const ola = { who: "Dr. Ola Fenn", when: "2027-01-12T14:00" };
@@ -186,6 +220,61 @@ describe("several visits in one sentence", () => {
         line,
       ).toBe(false);
     }
+  });
+
+  it("are parted at the comma between them, whatever commas each has of its own", () => {
+    const [first, second] = ["2027-01-05T10:30", "2027-01-12T14:00"];
+    const DAYS = [
+      ["on Tuesday, January 5, 2027 at 10:30 AM", "on Tuesday, January 12, 2027 at 2:00 PM"],
+      ["on 01/05/2027 at 10:30 AM", "on 01/12/2027 at 2:00 PM"],
+      [", 01/05/2027 at 10:30 AM", ", 01/12/2027 at 2:00 PM"],
+      [", January 5, 2027, 10:30 AM", ", January 12, 2027, 2:00 PM"],
+    ] as const;
+    const WHO = [
+      ["Cardiology", "Neurology"],
+      ["Dr. Ada Sample, Cardiology", "Dr. Ola Fenn, Neurology"],
+      ["Ada Sample, MD", "Ola Fenn, MD"],
+    ] as const;
+    for (const [one, other] of DAYS)
+      for (const [ada, ola] of WHO)
+        for (const between of [", ", "; ", " and ", ", and "]) {
+          const line = `${ada} ${one}${between}${ola} ${other}`.replaceAll(" ,", ",");
+          const visits = next(line);
+          expect(visits, line).toMatchObject([
+            { name: ada, when: first },
+            { name: ola, when: second },
+          ]);
+          expect(
+            visits.some((visit) => "doubt" in visit),
+            line,
+          ).toBe(false);
+        }
+  });
+
+  it("are two where two people have one day, with an hour or none", () => {
+    const line = "Dr. Ada Sample on 01/05/2027 and Dr. Ola Fenn on 01/05/2027";
+    expect(next(line)).toMatchObject([
+      { who: "Dr. Ada Sample", when: "2027-01-05" },
+      { who: "Dr. Ola Fenn", when: "2027-01-05" },
+    ]);
+    expect(next(`${line} at 2:00 PM`)).toMatchObject([
+      { who: "Dr. Ada Sample", when: "2027-01-05" },
+      { who: "Dr. Ola Fenn", when: "2027-01-05T14:00" },
+    ]);
+    // A surname that is also letters after a name.
+    expect(next("Dr. Do on 01/05/2027 and Dr. Fenn on 01/05/2027")).toMatchObject([
+      { who: "Dr. Do" },
+      { who: "Dr. Fenn" },
+    ]);
+    // A town and its state are nobody.
+    for (const town of ["Silver Spring, MD", "Silver Spring, MD 20901"])
+      expect(
+        next(`Dr. Ada Sample on Tuesday, January 5, 2027 (01/05/2027) at 10:30 AM, ${town}`)[0],
+      ).not.toHaveProperty("doubt");
+    // One person said two ways, with the day said twice, is one visit.
+    const once = next("Dr. Sample on January 5, 2027 (01/05/2027) at 10:30 AM with Ada Sample, MD");
+    expect(once).toHaveLength(1);
+    expect(once[0]).not.toHaveProperty("doubt");
   });
 
   it("wait for a look where the words don't say whose each day is", () => {

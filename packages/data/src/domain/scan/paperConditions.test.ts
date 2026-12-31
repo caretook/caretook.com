@@ -76,6 +76,44 @@ describe("a paper's conditions", () => {
     expect(read("Gout M10.9 with", "asthma J45.9")).toEqual(["Gout with asthma"]);
   });
 
+  it("are one a line where each has a code, wherever a comma stands beside it", () => {
+    const seen = (...lines: string[]) =>
+      rows(...lines).map(({ reading, doubt }) => [reading.values.name, doubt ?? "sure"]);
+    const LAYOUTS = [
+      (name: string, code: string) => `${name}, ${code}`,
+      (name: string, code: string) => `${name} ${code},`,
+      (name: string, code: string) => `${name}, ${code},`,
+      (name: string, code: string) => `${name} (${code}),`,
+      (name: string, code: string) => `${name}, (${code})`,
+      (name: string, code: string) => `${code}, ${name},`,
+      (name: string, code: string) => `${code} ${name},`,
+    ];
+    for (const lay of LAYOUTS)
+      for (const first of ["eczema", "Eczema"]) {
+        const lines = [lay(first, "L30.9"), lay("asthma", "J45.9"), lay("gout", "M10.9")];
+        // A line that opens with its code is told from the one before it by that alone.
+        expect(seen(...lines), lines.join(" / ")).toEqual([
+          [first, "sure"],
+          ["asthma", "sure"],
+          ["gout", "sure"],
+        ]);
+      }
+    // After something denied, a comma may go on with the denial.
+    expect(seen("no evidence of eczema (L30.9),", "asthma (J45.9),", "gout (M10.9)")).toEqual([
+      ["asthma", "unsure"],
+      ["gout", "unsure"],
+    ]);
+    // A joining word before the comma still goes on.
+    expect(read("eczema with, L30.9", "asthma, J45.9")).toEqual(["eczema with, asthma"]);
+    // A comma with no second code still goes on.
+    expect(read("fracture of the hip, S72.0,", "left side")).toEqual(["fracture of the hip, left side"]);
+  });
+
+  it("have one comma where a code stood between two", () => {
+    expect(read("Hepatitis, B18, chronic")).toEqual(["Hepatitis, chronic"]);
+    expect(read("Hepatitis, B18.2, chronic")).toEqual(["Hepatitis, chronic"]);
+  });
+
   it("are only those ticked in a list of boxes", () => {
     expect(
       read("☑ Essential hypertension", "☐ Diabetes mellitus", "[x] Gout [ ] Asthma", "[ ] Anemia"),

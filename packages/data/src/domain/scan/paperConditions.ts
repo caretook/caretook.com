@@ -50,13 +50,14 @@ const withoutCodes = (line: string) => {
 const hasCode = (line: string) => withoutCodes(line).text !== line;
 const MARK = /^\s*(?:\d{1,2}[.)]|[-–•*·▪◦])\s*/u;
 /** A line that ends in the middle of a phrase goes on in the next. */
-const GOES_ON =
-  /(?:,|\b(?:of|the|a|an|and|or|with|without|to|in|on|by|due|from|de|del|la|el|los|las|y|o|con|sin|por|en))$/iu;
+const JOINS =
+  /\b(?:of|the|a|an|and|or|with|without|to|in|on|by|due|from|de|del|la|el|los|las|y|o|con|sin|por|en)$/iu;
 const HEADINGS = new Set(
   "diagnosis diagnoses code codes icd icd10 description date status problem problems condition conditions name type primary secondary principal diagnostico diagnosticos codigo descripcion fecha estado".split(
     " ",
   ),
 );
+const isDenied = (line: string) => NOT_THEIRS.test(line) || DENIED.test(line.replace(MARK, "").trim());
 /** A line of more words is a sentence about it, not its name. */
 const MOST_WORDS = 12;
 const LONGEST = 200;
@@ -78,19 +79,23 @@ export function paperConditions(parts: readonly PaperPart[]): ScanRow<PaperFindF
         const before = lines.at(-1);
         // Small letters after an unfinished line go on from it, or in a list with no capitals start the next
         // condition: only a line that can't end where it does says which, so any other waits for a look.
-        // Two lines with a code each are two conditions, but where the first can't end there.
-        const unfinished =
-          !!before && [before.text, withoutCodes(before.text).text.trim()].some((one) => GOES_ON.test(one));
+        // Two lines with a code each are two conditions, but where the first ends in a joining word: a comma between
+        // them only parts them.
+        const ends = before ? [before.text, withoutCodes(before.text).text.trim()] : [];
+        const comma = ends.some((one) => one.endsWith(","));
+        const coded = !!before && hasCode(before.text) && hasCode(text);
+        const unfinished = ends.some((one) => JOINS.test(one.replace(/[\s,]+$/u, ""))) || (comma && !coded);
         const after =
           open &&
           at === 0 &&
           ticked === null &&
           !empty.has(own) &&
           /^\p{Ll}/u.test(text) &&
-          (unfinished || !(hasCode(before!.text) && hasCode(text)));
+          (unfinished || !coded || (comma && (!!before.unsure || isDenied(before.text))));
         const goesOn = after && unfinished;
+        // What a comma follows on from something denied may be denied with it, a code of its own or not.
         const unsure = after && !goesOn && { unsure: true as const };
-        if (goesOn || (after && !/^\p{Ll}/u.test(before!.text)))
+        if (goesOn || (after && !coded && !/^\p{Ll}/u.test(before!.text)))
           Object.assign(before!, { text: `${before!.text} ${text}`, ...unsure });
         else lines.push({ text, empty: ticked === false || empty.has(own), ticks: !!part.ticks, ...unsure });
         open = !/[.;]$/.test(text);
@@ -100,11 +105,12 @@ export function paperConditions(parts: readonly PaperPart[]): ScanRow<PaperFindF
   const seen = new Set<string>();
   return lines.flatMap(({ text: line, empty, ticks, unsure }) => {
     const own = line.replace(MARK, "").trim();
-    if ((empty && ticks) || NOT_THEIRS.test(line) || DENIED.test(own)) return [];
+    if ((empty && ticks) || isDenied(line)) return [];
     const { text: bare, unsure: maybeCode } = withoutCodes(own);
     const name = bare
       .replace(/\s+/g, " ")
       .replace(/ (?=[,;])/g, "")
+      .replace(/([,;])[,;]+/g, "$1")
       .replace(/^[\s,.;:–-]+|[\s,.;:–-]+$/g, "");
     const folded = foldHead(name);
     const words = folded.split(" ").filter(Boolean);

@@ -495,6 +495,16 @@ describe("recently viewed (B-947)", () => {
 });
 
 describe("Not found", () => {
+  test("deleted from the sheet its own page opened, the list shows, with the Undo", async () => {
+    const device = await open(providerUrl(PATEL.id));
+    await userEvent.click(await found(DETAILS_EDIT));
+    await userEvent.click(await found(() => formButton("Delete contact")));
+    await expect.poll(() => device.location()).toMatch(/\/contacts$/);
+    await waitUntil(() => !SHEET(), "the sheet closed");
+    await expect.element(notFound()).not.toBeInTheDocument();
+    await found(() => document.querySelector(`[data-provider-deleted="${PATEL.id}"] button`));
+  });
+
   test("a deleted provider's URL is the 404, naming no one, and isn't recorded as recently viewed", async () => {
     const GONE = fx.provider({ name: "Dr. Gone Away", deletedAt: at() });
     await open(providerUrl(GONE.id), { fixtures: [directory(), GONE] });

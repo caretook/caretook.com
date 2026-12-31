@@ -89,7 +89,7 @@ export default function ImportProvidersSheet({ loaderData }: Route.ComponentProp
           <ImportList key={source.id} group={source} target={providers} onDone={close} />
         ) : (
           <div className="flex justify-end">
-            <Button onClick={close}>{shared("kit.cancel")}</Button>
+            <Button onClick={() => close()}>{shared("kit.cancel")}</Button>
           </div>
         )}
       </div>

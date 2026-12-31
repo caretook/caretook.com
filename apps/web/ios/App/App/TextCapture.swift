@@ -175,7 +175,8 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
         var lighted = started ? nil : scanner
         // After the third round, or 15 seconds in all, the scan reads on by whatever light there is: another photo, or
         // one more fresh scanner, holds the page no longer. A photo at its slowest, every stage at its limit, takes
-        // about 13. The time is one for all the rounds: photo after photo can't draw a single wait out.
+        // about 13. The time is one for all the rounds, and for each wait in them: photo after photo can't draw a single
+        // wait out, and a light that comes later still comes, with nothing held for it.
         let last = ContinuousClock.now + .seconds(15)
         for _ in 0..<3 {
             // The camera is a photo's meanwhile, whose end brings the light too.
@@ -185,15 +186,15 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
             guard awaitsLight == mine, ContinuousClock.now < last, let now = self.scanner else { break }
             if now !== lighted {
                 lighted = now
-                await bring(now)
-            } else if lit == nil, wantsLight, await shine(now) {
-                notifyListeners("light", data: ["on": true])
+                await Self.within(last - .now, else: ()) { await self.bring(now) }
+            } else if lit == nil, wantsLight {
+                await Self.within(last - .now, else: ()) { await self.shineAgain(now) }
             }
             while shining > 0, awaitsLight == mine, ContinuousClock.now < last {
                 try? await Task.sleep(for: .milliseconds(50))
             }
             guard awaitsLight == mine else { return }
-            await seenByLight(scan)
+            await Self.within(last - .now, else: ()) { await self.seenByLight(scan) }
             if !shooting, self.scanner === lighted { break }
         }
         guard awaitsLight == mine else { return }
@@ -253,6 +254,11 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
         guard lit === camera else { return false }
         if went { (litSince, newlyLit) = (.now, true) } else { lightOut() }
         return went
+    }
+
+    /// `shine`, and the page hears it is on, however late it comes.
+    @MainActor private func shineAgain(_ scanner: DataScannerViewController) async {
+        if await shine(scanner) { notifyListeners("light", data: ["on": true]) }
     }
 
     /// The light of this same scan, on the camera of a scanner that took another's place: after a photo, after a
