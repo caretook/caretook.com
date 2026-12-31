@@ -3,7 +3,8 @@ import type { Route } from "./+types/route";
 import { connections, entryPage, groupSettings } from "@caretook/data/i18n";
 import { redirect } from "react-router";
 import { SettingsPage } from "~/components/settings";
-import { BackLink, Page } from "~/components/ui";
+import { PageBack } from "~/components/shell";
+import { Page } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { getGroup, useGroup } from "~/lib/app-shell/group";
 import { pageTitle } from "~/lib/app-shell/pageTitle";
@@ -39,7 +40,7 @@ export default function Reminders({ loaderData }: Route.ComponentProps) {
 
   return (
     <Page>
-      <BackLink to={appUrls.timeline(groupId)} label={page("back.timeline")} className="min-h-11" />
+      <PageBack to={appUrls.timeline(groupId)} label={page("back.timeline")} className="min-h-11" />
       <SettingsPage
         id="reminders"
         title={t("calendar.reminders.title")}

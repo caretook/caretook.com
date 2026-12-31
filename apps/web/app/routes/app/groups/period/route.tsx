@@ -5,7 +5,8 @@ import type { ProviderRow } from "~/lib/providers/providers.sync";
 
 import { useMemo, useState } from "react";
 import { EditorAvatars, LiveNotesEditor } from "~/components/notes";
-import { BackLink, Message, Notice, Page, Section, useLostFocus } from "~/components/ui";
+import { PageBack } from "~/components/shell";
+import { Message, Notice, Page, Section, useLostFocus } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { getGroup, useGroup } from "~/lib/app-shell/group";
 import { pageTitle } from "~/lib/app-shell/pageTitle";
@@ -117,7 +118,7 @@ function PeriodPage({ loaderData, params }: Route.ComponentProps) {
   return (
     <Page bands width="frame" data-period-page={period.id}>
       <Section>
-        <BackLink to={listUrl} label={t("title")} />
+        <PageBack to={listUrl} label={t("title")} />
 
         <PeriodHeader
           period={period}

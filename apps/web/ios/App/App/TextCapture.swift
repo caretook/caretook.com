@@ -85,6 +85,9 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
     @MainActor private var shining = 0
     /// The light was wanted as the scan came to rest, which put it out: "Keep scanning" brings it back.
     @MainActor private var wantedAtRest = false
+    /// "Keep scanning" waits for its light: nothing is sent, for what is in view was read in the dark. The one that
+    /// waits, so an older one never ends a newer one's wait.
+    @MainActor private var awaitsLight: UUID?
     /// Rises with each `settle`: the last one asked is the one that waits.
     @MainActor private var settles = 0
     private static let lightQueue = DispatchQueue(label: "com.caretook.light")
@@ -155,30 +158,57 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
                 }
                 await self.bring(scanner)
             }
-            // What is read is the lit picture, once the camera has exposed for it.
-            while self.lit != nil, scan == self.turn, let since = self.litSince {
-                let on = ContinuousClock.now - since
-                let adjusting = self.scanner.flatMap(Self.ownCamera(of:))?.isAdjustingExposure == true
-                if on >= .milliseconds(600) || (on >= .milliseconds(200) && !adjusting) { break }
-                try? await Task.sleep(for: .milliseconds(50))
-            }
-            // The words in view until now are the dark picture's: each counts again once the scanner reads it anew.
-            if self.newlyLit, self.lit != nil, scan == self.turn {
-                self.newlyLit = false
-                let until = (self.litSince ?? .now) + .seconds(1)
-                self.litWords.lightCame(over: self.current.compactMap(Self.reading), until: until)
-                // A label held still may never be read anew: what is in view then is told once the time is up.
-                Task { @MainActor in
-                    try? await Task.sleep(until: until, clock: .continuous)
-                    if scan == self.turn, !self.holding { self.gate.changed() }
-                }
-                for _ in 0..<8 where !self.worded && self.lit != nil && scan == self.turn {
-                    try? await Task.sleep(for: .milliseconds(50))
-                }
-            }
+            await self.seenByLight(scan)
             call.resolve(["on": self.lit != nil])
             // The page dropped what it was told before this: what is in view now is said again, after the answer.
             if light, mine == self.settles, scan == self.turn { self.send() }
+        }
+    }
+
+    /// "Keep scanning" with the light its rest put out: back first, and only then what is in view is said, once.
+    /// Until it returns the page reads and times nothing. `started`: the camera only just runs, so the light waits for
+    /// it (`bring`). A newer hold, scan or scanner ends the wait, and what is in view is then theirs to say.
+    @MainActor private func lightAgain(_ scanner: DataScannerViewController, started: Bool = false) async {
+        let (mine, scan) = (UUID(), turn)
+        awaitsLight = mine
+        // The camera is a photo's meanwhile, whose end brings the light too.
+        while shooting, awaitsLight == mine { try? await Task.sleep(for: .milliseconds(50)) }
+        guard awaitsLight == mine else { return }
+        if started {
+            await bring(scanner)
+        } else if lit == nil, wantsLight, await shine(scanner) {
+            notifyListeners("light", data: ["on": true])
+        }
+        while shining > 0, awaitsLight == mine { try? await Task.sleep(for: .milliseconds(50)) }
+        guard awaitsLight == mine else { return }
+        await seenByLight(scan)
+        guard awaitsLight == mine else { return }
+        awaitsLight = nil
+        gate.drop()
+        send()
+    }
+
+    /// What is read is the lit picture: waits until the camera has exposed for a light just come on, and what was in
+    /// view until then counts again only as it is read anew. At once with no light.
+    @MainActor private func seenByLight(_ scan: Int) async {
+        while lit != nil, scan == turn, let since = litSince {
+            let on = ContinuousClock.now - since
+            let adjusting = scanner.flatMap(Self.ownCamera(of:))?.isAdjustingExposure == true
+            if on >= .milliseconds(600) || (on >= .milliseconds(200) && !adjusting) { break }
+            try? await Task.sleep(for: .milliseconds(50))
+        }
+        // The words in view until now are the dark picture's: each counts again once the scanner reads it anew.
+        guard newlyLit, lit != nil, scan == turn else { return }
+        newlyLit = false
+        let until = (litSince ?? .now) + .seconds(1)
+        litWords.lightCame(over: current.compactMap(Self.reading), until: until)
+        // A label held still may never be read anew: what is in view then is told once the time is up.
+        Task { @MainActor in
+            try? await Task.sleep(until: until, clock: .continuous)
+            if scan == turn, !holding { gate.changed() }
+        }
+        for _ in 0..<8 where !worded && lit != nil && scan == turn {
+            try? await Task.sleep(for: .milliseconds(50))
         }
     }
 
@@ -479,6 +509,7 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
     @objc func hold(_ call: CAPPluginCall) {
         Task { @MainActor in
             self.holding = true
+            self.awaitsLight = nil
             self.gate.drop()
             self.wantedAtRest = self.wantsLight
             self.lightOut()
@@ -487,11 +518,13 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
     }
 
     /// On with a scan that was held. `light`: it is the same scan that goes on, so a light the rest put out comes
-    /// back; without it the next scan begins, whose light is settled anew (`settle`).
+    /// back, and it answers once what is in view by it was said; without it the next scan begins, whose light is
+    /// settled anew (`settle`).
     @objc func resume(_ call: CAPPluginCall) {
         let light = call.getBool("light") == true
         Task { @MainActor in
             self.holding = false
+            self.awaitsLight = nil
             let again = light && self.wantedAtRest
             self.wantedAtRest = false
             // Stopped meanwhile, on purpose: a hand-over lets go of a hold as its screen closes, and nothing failed.
@@ -505,11 +538,9 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
             // It ran all along: what is in view now is said at once, nothing too, so the page never waits on a change.
             if scanner.isScanning {
                 self.mind(for: self.current.isEmpty ? Self.firstSilence : Self.stillSilence)
-                self.send()
-                call.resolve()
-                // A photo under way brings it at its own end.
-                guard again, self.lit == nil, !self.shooting, await self.shine(scanner) else { return }
-                return self.notifyListeners("light", data: ["on": true])
+                // But not what was read in the dark while it rested: that waits for the light, had or not.
+                if again { await self.lightAgain(scanner) } else { self.send() }
+                return call.resolve()
             }
             // It stopped by itself: it starts as a scan does. One that won't start again reads nothing: the page is
             // told, as Android's is, and never waits on a picture that stands still (B-3672).
@@ -518,8 +549,7 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
             do {
                 try scanner.startScanning()
                 self.mind(for: Self.silence)
-                self.relight(scanner)
-                self.send()
+                if again { await self.lightAgain(scanner, started: true) } else { self.send() }
             } catch {
                 self.host?.removeScanner()
                 self.ended("failed")
@@ -665,9 +695,9 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
     /// session of our own takes the photo with its picture shown in the scanner's place (`StillTaker`: the photo
     /// output every camera app uses), and a fresh scanner starts, made as the first was, whether or not a photo
     /// came. Each stage ends by itself, so this always answers. `failed`: `none` when no scan runs, `camera` when
-    /// our session would not start, `failed` when it gave no photo: a kind, never an error's words. `times`: the
-    /// milliseconds from the call to each stage's end (`scanner`: its own still or its moment over; then
-    /// `started`, `settled`, `taken`, `back`). `by`: `scanner` or `own`. `camera`: our session's lens, whether
+    /// our session would not start, or not show the live view's picture, `failed` when it gave no photo: a kind,
+    /// never an error's words. `times`: the milliseconds from the call to each stage's end (`scanner`: its own
+    /// still or its moment over; then `started`, `settled`, `taken`, `back`). `by`: `scanner` or `own`. `camera`: our session's lens, whether
     /// it was still focusing, its zoom and its focus place in hundredths; `before`: the same as the tap came.
     @objc func photo(_ call: CAPPluginCall) {
         // `own`: a device is in view, held close as its guide asks, where the scanner's own still hangs: our own
@@ -871,6 +901,7 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
 
     @MainActor private func forget() {
         gate.drop()
+        awaitsLight = nil
         current = []
         litWords = LitWords()
         rowsRead = [:]
@@ -884,7 +915,7 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
     }
 
     @MainActor private func send() {
-        guard !holding, let scanner = host?.scanner, let page = host?.web.webView else { return }
+        guard !holding, awaitsLight == nil, let scanner = host?.scanner, let page = host?.web.webView else { return }
         var lines: [[String: Any]] = []
         var barcodes: [[String: Any]] = []
         for item in current where counts(item) {
@@ -1366,7 +1397,7 @@ final class StillTaker: NSObject, AVCapturePhotoCaptureDelegate, @unchecked Send
                 if let link = self.output.connection(with: .video) { Self.turn(link, to: self.angle) }
                 if let link = self.preview.connection { Self.turn(link, to: self.angle) }
                 self.session.commitConfiguration()
-                self.zoomToWide(camera)
+                _ = self.zoomToWide(camera)
                 self.camera = camera
                 guard !self.over else { return said.resume(returning: false) }
                 self.session.startRunning()
@@ -1375,21 +1406,26 @@ final class StillTaker: NSObject, AVCapturePhotoCaptureDelegate, @unchecked Send
                     Thread.sleep(forTimeInterval: 0.3)
                     self.session.startRunning()
                 }
-                // Starting may choose the camera's format anew: the zoom is said again.
-                self.zoomToWide(camera)
-                said.resume(returning: self.session.isRunning)
+                // Starting may choose the camera's format anew: the zoom is said again. Without it the photo would
+                // hold more than the live view showed, and the page would cut out the wrong part: no photo then.
+                let framed = self.zoomToWide(camera)
+                said.resume(returning: framed && self.session.isRunning)
             }
         }
     }
 
     /// Cameras as one start at their widest lens: the wide lens's own view, which the live view showed, is the
-    /// first step up.
-    private func zoomToWide(_ camera: AVCaptureDevice) {
-        guard let wide = camera.virtualDeviceSwitchOverVideoZoomFactors.first,
-            (try? camera.lockForConfiguration()) != nil
-        else { return }
+    /// first step up. Whether the camera shows that view: a phone's one lens does, and one whose settings can't be
+    /// had just now, asked twice, doesn't.
+    private func zoomToWide(_ camera: AVCaptureDevice) -> Bool {
+        guard let wide = camera.virtualDeviceSwitchOverVideoZoomFactors.first else { return true }
+        if (try? camera.lockForConfiguration()) == nil {
+            Thread.sleep(forTimeInterval: 0.1)
+            guard (try? camera.lockForConfiguration()) != nil else { return false }
+        }
         camera.videoZoomFactor = CGFloat(truncating: wide)
         camera.unlockForConfiguration()
+        return true
     }
 
     private static func turn(_ link: AVCaptureConnection, to angle: CGFloat) {

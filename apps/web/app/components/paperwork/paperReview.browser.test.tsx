@@ -1,6 +1,6 @@
 import type { GroupRole } from "../../../test/fixtures";
 
-import { afterEach, beforeEach, describe, expect, test } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { clearFlagOverrides, setFlagOverride } from "~/lib/app-shell/flags";
@@ -170,6 +170,8 @@ const papers = (device: Device) =>
     "SELECT id, title, details FROM timeline_entry WHERE kind = 'paperwork' AND deleted_at IS NULL",
   );
 
+// The PDF reader, loaded ahead: a slow machine takes most of the first test's wait for its rows to load it.
+beforeAll(async () => void (await import("~/lib/scan/webPdf")));
 beforeEach(async () => {
   setFlagOverride("paperwork", true);
   await forgetDeviceFiles();

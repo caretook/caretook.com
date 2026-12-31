@@ -3,7 +3,7 @@ import type { SyncDb } from "~/lib/sync";
 import type { MadeRows } from "~/lib/timeline/entryPerson.sync";
 
 import { entryMembers as entryMembersText } from "@caretook/data/i18n";
-import { toast } from "~/components/ui";
+import { toast, holdSheets } from "~/components/ui";
 import { textOf } from "~/lib/i18n/text";
 
 /**
@@ -27,7 +27,7 @@ export const newPersonToast = (
   };
   toast({
     message: textOf(entryMembersText)("assign.saved", { name: person.name }),
-    undo: () => void undo(),
+    undo: () => void holdSheets(undo()),
     data: { "data-person-saved": person.id },
   });
 };

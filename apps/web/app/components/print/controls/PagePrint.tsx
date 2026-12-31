@@ -6,6 +6,7 @@ import { medicationPrint } from "@caretook/data/i18n";
 import { Button, Menu, PrefetchPage } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { useGroup } from "~/lib/app-shell/group";
+import { useBookletLinkState } from "~/lib/booklet/bookletLink";
 import { useText } from "~/lib/i18n/useText";
 import { canPrint } from "~/lib/native/platform";
 
@@ -35,6 +36,7 @@ export function PagePrint({
 }) {
   const group = useGroup();
   const t = useText(medicationPrint);
+  const state = useBookletLinkState();
   if (group.easyRole || !canPrint()) return null;
   const shown = sheets.filter((id) => id !== "emergency" || canReadRecipient(group.role, "details"));
   if (shown.length === 0 && items.length === 0) return null;
@@ -44,6 +46,7 @@ export function PagePrint({
     return (
       <Button
         to={together}
+        state={state}
         prefetch="render"
         variant="ghost"
         size="sm"
@@ -59,6 +62,7 @@ export function PagePrint({
         label: t(`controls.sheets.${id as NamedSheet}`),
         icon: BookOpen,
         href: appUrls.booklet(group.id, [id]),
+        state,
       }))
     : [
         ...items,
@@ -67,6 +71,7 @@ export function PagePrint({
           label: t("controls.pageSheets"),
           icon: BookOpen,
           href: together,
+          state,
         },
       ];
   return (

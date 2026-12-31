@@ -9,7 +9,15 @@ import { page, userEvent } from "vitest/browser";
 import { clearToasts } from "~/components/ui";
 import { HELP_PAGES, HELP_SITE } from "~/lib/app-shell/helpSite";
 import { renderWithDevice } from "../../../../../../test/device";
-import { entryMember, fx, hoursAgo, newId, TEST_GROUP, TEST_USER } from "../../../../../../test/fixtures";
+import {
+  entryMember,
+  entryNeed,
+  fx,
+  hoursAgo,
+  newId,
+  TEST_GROUP,
+  TEST_USER,
+} from "../../../../../../test/fixtures";
 import { found, waitUntil } from "../../../../../../test/found";
 import { pressHelpLink } from "../../../../../../test/helpLink";
 import * as entryRoute from "../route";
@@ -70,6 +78,8 @@ const SHEET = () => document.querySelector<HTMLElement>('[data-sheet="panel"]');
 const PLACE = () => document.querySelector<HTMLElement>("[data-people-search]");
 const SEARCH = () => document.querySelector<HTMLInputElement>("[data-people-search] input");
 const LIST = () => document.querySelector<HTMLElement>('[role="listbox"]');
+/** By its place: while a list is open, all outside it is hidden from roles. */
+const CLOSE = () => document.querySelector<HTMLElement>("[data-sheet-title] button");
 const DIALOG = () => SHEET()?.querySelector<HTMLDialogElement>("dialog[open]") ?? null;
 const TOAST = () => document.querySelector<HTMLElement>("[data-person-removed]");
 /** The rows, each as its name and what's under it. */
@@ -135,6 +145,51 @@ describe("the list", () => {
     expect(link.href).toBe(`${HELP_SITE}${HELP_PAGES.eventRoles}`);
     expect(SHEET()).not.toBeNull();
   });
+});
+
+test("closing it over a new role's half typed name asks, and Keep editing keeps it", async () => {
+  await openOn(needsModule);
+  await userEvent.click(page.getByRole("tab", { name: sheet.needs.title }));
+  await userEvent.click(page.getByRole("button", { name: sheet.newRole.button }));
+  const name = page.getByRole("textbox", { name: sheet.newRole.name });
+  await userEvent.fill(name, "Brings lun");
+  await userEvent.click(page.getByRole("button", { name: "Close", exact: true }));
+  await found(DIALOG);
+  await userEvent.click(page.getByRole("button", { name: "Keep editing" }));
+  await expect.poll(DIALOG).toBeNull();
+  await expect.element(name).toHaveValue("Brings lun");
+});
+
+test("closing over a new name typed in Fill it asks, and Keep editing puts the cursor back in it; a tap elsewhere closes the box", async () => {
+  await openOn(needsModule, [entryNeed(VISIT.id, "driver")]);
+  await userEvent.click(page.getByRole("tab", { name: sheet.needs.title }));
+  await userEvent.click(await found(() => document.querySelector<HTMLElement>("[data-fill-need]")));
+  const box = page.getByRole("combobox");
+  await userEvent.fill(box, "Ivo Marsh");
+  await userEvent.click(await found(CLOSE));
+  await found(DIALOG);
+  await userEvent.click(page.getByRole("button", { name: "Keep editing" }));
+  await expect.element(box).toHaveValue("Ivo Marsh");
+  await expect.element(box).toHaveFocus();
+  SHEET()?.querySelector<HTMLElement>("[role=tab]")?.focus();
+  await expect.element(box).not.toBeInTheDocument();
+});
+
+test("a new role added to someone's step but not saved yet asks too; with it unpicked, closing asks nothing", async () => {
+  await open(GOING);
+  await userEvent.click(page.getByRole("button", { name: fill(sheet.roles.buttonLabel, "Rosa Delgado") }));
+  await userEvent.click(page.getByRole("button", { name: sheet.newRole.button }));
+  await userEvent.fill(page.getByRole("textbox", { name: sheet.newRole.name }), "Brings lunch");
+  await userEvent.click(page.getByRole("button", { name: sheet.newRole.add }));
+  const role = page.getByRole("button", { name: "Brings lunch" });
+  await expect.element(role).toHaveAttribute("aria-pressed", "true");
+  await userEvent.click(page.getByRole("button", { name: "Close", exact: true }));
+  await found(DIALOG);
+  await userEvent.click(page.getByRole("button", { name: "Keep editing" }));
+  await expect.poll(DIALOG).toBeNull();
+  await userEvent.click(role);
+  await userEvent.click(page.getByRole("button", { name: "Close", exact: true }));
+  await expect.poll(SHEET).toBeNull();
 });
 
 describe("taking someone off", () => {

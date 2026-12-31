@@ -84,7 +84,7 @@ export function DoseSlotRow({
               variant="primary"
               size="sm"
               icon={Check}
-              disabled={busy}
+              busy={busy}
               aria-label={t("dose.giveOne", { medication: title, time: clockText(slot.time, words) })}
               data-give=""
               onClick={() => void logSlot(slot, "given", { passLogId })}

@@ -59,7 +59,7 @@ const record = (name, { list, title, link }) => [
       p.one(memo.link).click();
       await p.until(() => p.path() === href && p.title() && p.title() !== memo.title, "the record");
     },
-    target: (p) => p.one("main a"),
+    target: (p) => p.one("[data-page-back]"),
     done: (p, memo) => p.screen(memo.title),
   },
 ];

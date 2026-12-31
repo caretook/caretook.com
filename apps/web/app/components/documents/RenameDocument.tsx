@@ -7,17 +7,19 @@ import { useText } from "~/lib/i18n/useText";
 /**
  * A file's name in a box with Save and Cancel: an empty name says so, an
  * unchanged one just closes, else `onSave` gets the trimmed name. `error` (a
- * refused save) shows under it; Save waits while `busy`.
+ * refused save) shows under it; Save waits while `busy`, and with no connection (`offline`).
  */
 export function RenameDocument({
   name: current,
   busy,
+  offline = false,
   error,
   onSave,
   onDone,
 }: {
   name: string;
   busy: boolean;
+  offline?: boolean;
   error: string | null;
   onSave: (name: string) => void;
   onDone: () => void;
@@ -37,7 +39,7 @@ export function RenameDocument({
   const shown = empty ? t("errors.enterName") : error;
 
   return (
-    <div className="space-y-2" data-document-rename="">
+    <div className="space-y-2" data-document-rename="" data-sheet-unsaved={name !== current ? "" : undefined}>
       <Field label={t("documents.rename.field")} kind="input">
         {(control) => (
           <input
@@ -68,7 +70,7 @@ export function RenameDocument({
         </Message>
       )}
       <div className="flex flex-wrap gap-2">
-        <Button variant="primary" size="sm" disabled={busy} onClick={save} data-rename-save="">
+        <Button variant="primary" size="sm" busy={busy} disabled={offline} onClick={save} data-rename-save="">
           {t("documents.rename.save")}
         </Button>
         <Button size="sm" onClick={onDone} data-rename-cancel="">

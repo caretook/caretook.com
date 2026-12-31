@@ -10,6 +10,7 @@ import { page, userEvent } from "vitest/browser";
 import { cleanup, render } from "vitest-browser-react";
 import { blankPart, dayError, dayPart, typeDay } from "../../../test/dayField";
 import { found } from "../../../test/found";
+import { contactQuestions } from "~/lib/providers/contactQuestions";
 import { labsOnDays } from "~/lib/timeline/labScan";
 import { LabReportReview } from "../entry/LabReportReview";
 import { ScanReview } from "./ScanReview";
@@ -1010,17 +1011,16 @@ test("what was typed for a name taken out is handed over with the row", async ()
           rules={RULES}
           rowQuestions={{
             of: ({ values, unsure, source }) =>
-              unsure.includes("name")
-                ? [
-                    {
-                      key: "name",
-                      ask: "What name?",
-                      label: "name",
-                      printed: source,
-                      answers: values.name ? [{ value: values.name }] : [],
-                    },
-                  ]
-                : [],
+              contactQuestions(
+                { values: { name: values.name }, unsure: unsure.includes("name") ? ["name"] : [], source },
+                {
+                  ask: (key) => `What ${key}?`,
+                  job: { ask: (title) => `Is ${title} the name?`, yes: "Yes" },
+                  label: (key) => key,
+                  kinds: [],
+                  leaveOut: "Leave it out",
+                },
+              ).map((asked) => ({ ...asked, key: "name" as const })),
           }}
           words={{ title: "Page", add: (count) => `Add ${count}`, summary: ({ name }) => name ?? "" }}
           readAs={{
@@ -1048,7 +1048,7 @@ test("what was typed for a name taken out is handed over with the row", async ()
     ),
   );
   await press("[data-scan-done]");
-  await press("[data-scan-ask='1-name'] [data-scan-other]");
+  // With no name to offer, its box stands open.
   await userEvent.fill(page.elementLocator(await found(box)), "Bravo Two");
   await press("[data-scan-read-as] button");
   await userEvent.click(page.getByRole("menuitemradio", { name: "Text" }));

@@ -97,11 +97,17 @@ export function PasskeysCard({
     );
     if (!alike.length) return date;
     const minute = format.time(row.createdAt);
-    // Two of one minute say their seconds too: the wrong one is never removed for want of a mark.
-    const time = alike.some((r) => format.time(r.createdAt) === minute)
-      ? dateTimeFormat(format.locale, { timeStyle: "medium" }).format(new Date(row.createdAt))
-      : minute;
-    return t("passkeys.dateTime", { date, time });
+    if (!alike.some((r) => format.time(r.createdAt) === minute))
+      return t("passkeys.dateTime", { date, time: minute });
+    // Two of one minute say their seconds too, and two of one second a number, the first added first: the wrong
+    // one is never removed for want of a mark.
+    const seconds = dateTimeFormat(format.locale, { timeStyle: "medium" });
+    const time = seconds.format(new Date(row.createdAt));
+    const same = [row, ...alike]
+      .filter((r) => seconds.format(new Date(r.createdAt)) === time)
+      .sort((a, b) => +new Date(a.createdAt) - +new Date(b.createdAt) || (a.id < b.id ? -1 : 1));
+    const said = t("passkeys.dateTime", { date, time });
+    return same.length > 1 ? `${said} (${same.indexOf(row) + 1})` : said;
   };
   const removeMessage = (row: PasskeyRow) =>
     [

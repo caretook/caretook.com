@@ -96,6 +96,7 @@ export function RoleStep({
         aria-labelledby={chipsId}
         className="space-y-3 outline-none"
         data-role-step=""
+        data-sheet-unsaved={changes.unsaved ? "" : undefined}
         onSubmit={(e) => {
           e.preventDefault();
           if (!busy && picked.length) void changes.save();

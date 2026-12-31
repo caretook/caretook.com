@@ -448,10 +448,16 @@ describe("the cue to turn it on", () => {
     await open("ios", TARGET, [labelReader(), rowsReader]);
     await expect.poll(() => capture.running).toBe(true);
     const kinds = () => document.querySelector("[data-scan-kinds]");
+    // A second of reads, then none until the page was looked at: a slow frame can't run on to the kinds.
+    let made = 0;
+    let holding = true;
+    clock.eachRead(() => (holding && made >= 5 ? false : void made++));
     // Words, and nothing of a label or a page among them.
     capture.show({ lines: [{ text: "Some other words standing here" }] });
-    for (let frame = 0; frame < 5; frame++) await new Promise(requestAnimationFrame);
+    await expect.poll(() => made).toBe(5);
+    await new Promise(requestAnimationFrame);
     expect(kinds()).toBeNull();
+    holding = false;
     await expect.poll(() => ((ahead += 1000), kinds())).not.toBeNull();
     // Neither is ticked: nobody knows.
     expect(document.querySelector('input[name="scan-kind"]:checked')).toBeNull();
@@ -501,6 +507,7 @@ describe("the cue to turn it on", () => {
     capture.end("failed");
     await button("Start over").click();
     await expect.poll(ticked).toEqual([]);
+    await expect.poll(() => capture.running).toBe(true);
     capture.show(NUMBER_ONLY);
     await expect.poll(later).toBe("missing");
     await button("Done").click();
@@ -628,6 +635,28 @@ describe("the cue to turn it on", () => {
     await button("Keep scanning").click();
     await expect.poll(lightOn).toBe(true);
     expect(ticked()).toHaveLength(2);
+  });
+
+  test("Keep scanning reads nothing until its light is back, then what is in view by it", async () => {
+    let count = "30";
+    const read = vi.fn(() => ({ values: { rx: "6104427", count }, unsure: [] }));
+    await open("ios", { ...NEEDS, read });
+    await expect.poll(lightOn).toBe(true);
+    capture.show(LABEL);
+    await expect.poll(() => capture.held).toBe(true);
+    let lit = () => {};
+    capture.resumeWait = new Promise<void>((done) => (lit = done));
+    await button("Keep scanning").click();
+    await expect.poll(() => capture.held).toBe(false);
+    count = "90";
+    read.mockClear();
+    capture.show(LABEL);
+    // Longer than several reads take: none is made, of the view before the rest either.
+    await expect(vi.waitUntil(() => read.mock.calls.length, { timeout: 1000 })).rejects.toThrow();
+    lit();
+    await expect.poll(() => capture.held).toBe(true);
+    expect(read).toHaveBeenCalled();
+    expect(capture.buzzes).toBe(2);
   });
 
   // Settings, Display: how dark it must be. A tap on the button still wins for its scan.

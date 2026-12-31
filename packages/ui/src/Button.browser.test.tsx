@@ -76,11 +76,15 @@ describe("Button", () => {
       range.selectNodeContents(boxes[1]!);
       const text = range.getBoundingClientRect();
       expect(two.height, `${size}, wrapped`).toBeGreaterThan(one.height);
-      // The two together, as fonts put the words a pixel or so higher or lower in their line.
+      const { paddingTop, paddingBottom, lineHeight } = getComputedStyle(boxes[1]!);
       const above = text.top - two.top;
       const below = two.bottom - text.bottom;
-      expect(above + below, `${size}, room`).toBeGreaterThanOrEqual(size === "xs" ? 4 : 8);
-      expect(Math.min(above, below), `${size}, inside`).toBeGreaterThan(0);
+      // Fonts put their words a little higher or lower in the line: a sixth of it, no more.
+      const slack = parseFloat(lineHeight) / 6;
+      expect(parseFloat(paddingTop), `${size}, padded`).toBeGreaterThan(0);
+      expect(above, `${size}, above`).toBeGreaterThanOrEqual(parseFloat(paddingTop) - slack);
+      expect(below, `${size}, below`).toBeGreaterThanOrEqual(parseFloat(paddingBottom) - slack);
+      expect(Math.abs(above - below), `${size}, centred`).toBeLessThanOrEqual(slack);
     }
   });
 

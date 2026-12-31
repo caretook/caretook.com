@@ -14,7 +14,8 @@ import {
 } from "~/components/medications";
 import { EditorAvatars, LiveNotesEditor } from "~/components/notes";
 import { LinkedTodos } from "~/components/todos";
-import { BackLink, Message, Notice, Page, Section, useLostFocus } from "~/components/ui";
+import { PageBack } from "~/components/shell";
+import { Message, Notice, Page, Section, useLostFocus } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { pageTitle } from "~/lib/app-shell/pageTitle";
 import { textOf } from "~/lib/i18n/text";
@@ -148,7 +149,7 @@ function MedicationPage({ loaderData, params }: Route.ComponentProps) {
   return (
     <Page bands width="frame">
       <Section>
-        <BackLink to={back.url} label={back.label} />
+        <PageBack to={back.url} label={back.label} />
 
         <MedicationHeader
           medication={medication}

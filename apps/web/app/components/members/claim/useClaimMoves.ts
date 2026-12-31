@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef } from "react";
+import { holdSheets } from "~/components/ui";
 
 /**
  * Whether focus is free to follow a move out of `region`: on nothing, in the
@@ -147,7 +148,7 @@ export function useClaimMoves<Key extends string>({
       },
       { once: true },
     );
-    const res = await write();
+    const res = await holdSheets(write());
     if (res.ok) look.current(made);
     else moves.current = moves.current.filter((m) => m !== made);
     return res.ok;

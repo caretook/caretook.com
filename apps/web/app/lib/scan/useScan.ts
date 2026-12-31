@@ -187,7 +187,7 @@ export function useScan<Kind extends string>({
     const was = atRest.current;
     atRest.current = on;
     setResting(on);
-    if (was !== on) void holdCapture(on, goesOn);
+    return was !== on ? holdCapture(on, goesOn) : null;
   };
   /** What the camera last said is in view: it says only what changed. */
   const view = useRef<ScanText | null>(null);
@@ -211,6 +211,22 @@ export function useScan<Kind extends string>({
       setSettled(mine);
     });
     return unlit.current;
+  };
+  /**
+   * The same scan goes on once the phone answers: its light is back by then, and what is in view was just said.
+   * Until then nothing is read and no time runs, or its turn would be spent on what it saw before its rest.
+   */
+  const [litAgain, setLitAgain] = useState<{ mine: number; was: ScanText | null } | null>(null);
+  const waitForLight = (answered: Promise<void>) => {
+    const mine = ++settles.current;
+    const [from, was, stoodSo] = [performance.now(), view.current, pause.current];
+    unlit.current = true;
+    void answered.then(() => {
+      if (mine !== settles.current) return;
+      if (pause.current === stoodSo)
+        pause.current = { ...stoodSo, stood: stoodSo.stood + performance.now() - from };
+      setLitAgain({ mine, was });
+    });
   };
   const see = (text: ScanText) => {
     const at = now();
@@ -270,7 +286,7 @@ export function useScan<Kind extends string>({
     setPage(null);
     wordsFrom.current = null;
     setUnplaced(false);
-    rest(false);
+    void rest(false);
     view.current = null;
     pause.current = NO_PAUSE;
     setHasFile(false);
@@ -416,7 +432,7 @@ export function useScan<Kind extends string>({
     if (turning ? over : step?.shows === "enough") {
       // It stops only here, with all it looks for read and sure. With something empty or in doubt it says so and
       // reads on: whatever comes into view goes in by itself, and a longer look leaves most sure values as they are.
-      rest(true);
+      void rest(true);
       onSaw?.({ saw: "over", why: turning?.why ?? "enough" });
       pause.current = { ...pause.current, since: performance.now(), missed: null };
       return;
@@ -461,6 +477,17 @@ export function useScan<Kind extends string>({
   useEffect(() => {
     if (settled) resumed();
   }, [settled]);
+
+  const goesOnLit = useEffectEvent(({ mine, was }: NonNullable<typeof litAgain>) => {
+    if (mine !== settles.current) return;
+    unlit.current = false;
+    if (phase !== "live" || paused || !view.current || view.current === was) return;
+    see(view.current);
+    setLines(view.current.lines);
+  });
+  useEffect(() => {
+    if (litAgain) goesOnLit(litAgain);
+  }, [litAgain]);
 
   // The live camera ends by itself; a file's text and a pass under way have only this.
   const leave = useEffectEvent(() => {
@@ -767,7 +794,8 @@ export function useScan<Kind extends string>({
     readOn: () => {
       const { since, stood } = pause.current;
       pause.current = { since: 0, stood: stood + performance.now() - since, missed: null };
-      rest(false, true);
+      const answered = rest(false, true);
+      if (hasLight && answered) waitForLight(answered);
       onSaw?.({ saw: "on", at: now() });
       // A bottle stays a bottle: they saw what it was read as and went on with it. Weighed anew, the words of
       // another side of it may look like a list's. So it is theirs, as if picked, until Start over or the next scan.

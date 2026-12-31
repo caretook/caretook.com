@@ -120,7 +120,7 @@ afterEach(async () => {
 
 /** The page's Back link ("← Medications"). */
 const backHref = () =>
-  [...document.querySelectorAll<HTMLElement>("main a")]
+  [...document.querySelectorAll<HTMLElement>("[data-page-back]")]
     .find((a) => a.textContent?.trim() === "Medications")
     ?.getAttribute("href") ?? null;
 
@@ -438,8 +438,12 @@ describe("the weekly chart", () => {
     async (width) => {
       await open(`${MEDS}/print/week`, { width });
       await waitUntil(onWeek, "the weekly chart");
-      const controls = await found(() => document.querySelector<HTMLElement>("main [data-print-controls]"));
-      const ends = [...controls.querySelectorAll("a, button")].map((el) => el.getBoundingClientRect());
+      await found(() => document.querySelector("main [data-print-controls]"));
+      const ends = [
+        ...document.querySelectorAll(
+          "[data-print-controls] a, [data-print-controls] button, [data-page-back]",
+        ),
+      ].map((el) => el.getBoundingClientRect());
       expect(ends).toHaveLength(3);
       expect(ends.every((r) => r.width > 0 && r.left >= 0 && r.right <= width)).toBe(true);
       expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(width);

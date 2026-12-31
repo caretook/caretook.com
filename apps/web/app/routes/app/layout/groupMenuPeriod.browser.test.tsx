@@ -135,7 +135,9 @@ const periodsFlow = async (device: Awaited<ReturnType<typeof open>>) => {
 
   await userEvent.click(await found(() => document.querySelector(`main [data-period="${HOSPITAL.id}"] a`)));
   await waitUntil(() => !!document.querySelector(`main[data-period-page="${HOSPITAL.id}"]`), "the page");
-  expect(menuState(), "a period's page").toEqual(HOME_STATE);
+  // Below `sm` the page's Back is in the menu's place.
+  await page.viewport(640, 900);
+  await expect.poll(menuState, { message: "a period's page" }).toEqual(HOME_STATE);
 };
 
 describe("the group menu's care period", () => {

@@ -1,5 +1,6 @@
-import { useCallback, useRef } from "react";
+import { useCallback } from "react";
 import { useLocation, useNavigate } from "react-router";
+import { useCloseLatch } from "~/components/ui";
 
 /**
  * Close a sheet by leaving its route: back, when the page that opens it did
@@ -10,11 +11,10 @@ import { useLocation, useNavigate } from "react-router";
 export function useCloseSheet(openedFrom: (state: unknown) => boolean, fallbackUrl: string) {
   const navigate = useNavigate();
   const { state } = useLocation() as { state: unknown };
-  const closed = useRef(false);
+  const isFirstClose = useCloseLatch();
   return useCallback(() => {
-    if (closed.current) return;
-    closed.current = true;
+    if (!isFirstClose()) return;
     if (openedFrom(state)) void navigate(-1);
     else void navigate(fallbackUrl, { replace: true, preventScrollReset: true });
-  }, [navigate, state, openedFrom, fallbackUrl]);
+  }, [isFirstClose, navigate, state, openedFrom, fallbackUrl]);
 }

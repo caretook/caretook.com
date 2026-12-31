@@ -1,5 +1,6 @@
-import { useCallback, useRef } from "react";
+import { useCallback } from "react";
 import { useLocation, useNavigate } from "react-router";
+import { useCloseLatch } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { useGroup } from "~/lib/app-shell/group";
 import { openedFromApp } from "~/lib/care-periods/periodSheets";
@@ -19,14 +20,13 @@ export function useClosePeriodSheet() {
   const navigate = useNavigate();
   const state: unknown = useLocation().state;
   const { id } = useGroup();
-  const closed = useRef(false);
+  const isFirstClose = useCloseLatch();
   return useCallback(
     (toList = false) => {
-      if (closed.current) return;
-      closed.current = true;
+      if (!isFirstClose()) return;
       if (!toList && openedFromApp(state)) void navigate(-1);
       else void navigate(appUrls.periods(id), { replace: true, preventScrollReset: true });
     },
-    [navigate, state, id],
+    [isFirstClose, navigate, state, id],
   );
 }

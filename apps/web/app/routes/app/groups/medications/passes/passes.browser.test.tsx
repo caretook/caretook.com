@@ -1065,6 +1065,8 @@ describe("editing when a pass is given", () => {
     await fillForm({ time: "09:00" });
     await expect.poll(FORM).toBeNull();
     expect(await storedTiming(device, "Morning")).toEqual({ time: "09:00", timing: null });
+    // The list shows it too: the form saves only what changed from what it opened with.
+    await device.settle();
     const written = await entries(device);
     const queuedBefore = await device.queued();
 

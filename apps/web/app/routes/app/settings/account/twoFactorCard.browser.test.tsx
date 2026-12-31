@@ -60,6 +60,7 @@ const authServer = (on = false) => {
   };
   server.api["me.get"] = () => ({ id: TEST_USER.id, avatar: { color: null, icon: null } });
   server.api["me.signInRule"] = () => ({ passkeyOnly: false });
+  server.api["/api/auth/passkey/list-user-passkeys"] = () => [];
   server.api["/api/auth/get-session"] = () => {
     server.log.push("session");
     return {
@@ -302,9 +303,35 @@ describe("on an account with a passkey", () => {
     await expect.element(passkeys().getByText(words.passkeys.signsIn)).toBeVisible();
   });
 
+  test("where only a passkey signs in, the backup codes say another admin comes first, not that they sign in alone (B-4828)", async () => {
+    const server = withPasskey(true);
+    server.api["me.signInRule"] = () => ({ passkeyOnly: true });
+    await open(server, true);
+    await expect.element(card().getByText(words.twoFactor.onOnlyPasskey)).toBeVisible();
+    await press("New backup codes");
+    await typePassword(PASSWORD);
+    await press("Make new codes");
+    await expect.element(card().getByText(words.twoFactor.backupCodesOnlyPasskey)).toBeVisible();
+    expect(card().getByText(BACKUP_CODES_HELP).elements()).toHaveLength(0);
+    // One solid button on the page: the password card's own (B-4848).
+    const fill = (el: Element) => getComputedStyle(el).backgroundColor;
+    const save = page.getByRole("region", { name: "Password" }).getByRole("button", { name: /^Save/ });
+    expect(fill(card().getByRole("button", { name: "Done" }).element())).not.toBe(fill(save.element()));
+  });
+
+  test("while what signs in can't be told, the backup codes don't say what one does", async () => {
+    const server = withPasskey(true);
+    server.api["me.signInRule"] = () => Response.json({}, { status: 503 });
+    await open(server, true);
+    await press("New backup codes");
+    await typePassword(PASSWORD);
+    await press("Make new codes");
+    await expect.element(card().getByText(words.twoFactor.backupCodesKeep, { exact: true })).toBeVisible();
+    expect(shownCodes()).toEqual(NEW_CODES);
+  });
+
   test("with none, turning it off says nothing of passkeys", async () => {
     const server = authServer(true);
-    server.api["/api/auth/passkey/list-user-passkeys"] = () => [];
     await open(server, true);
     await expect.element(passkeys().getByText("No passkeys yet.")).toBeVisible();
     await expect.element(card().getByText(words.twoFactor.on)).toBeVisible();

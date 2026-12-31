@@ -4,8 +4,6 @@ import { scan } from "@caretook/data/i18n";
 import { createContext, useEffect, useRef, useState } from "react";
 import { useText } from "~/lib/i18n/useText";
 
-/** How long nothing takes a tap once a question gave way to another, in ms: longer than a double tap. */
-export const GUARD = 350;
 /** A card's question: the one asked in it, else what heads it. */
 export const questionOf = (card: Element) =>
   card.querySelector<HTMLElement>("[data-scan-ask] h3") ?? card.querySelector<HTMLElement>("h3");
@@ -38,7 +36,7 @@ const clearAnswers = (card: HTMLElement) => {
 /**
  * The one thing to check a page's review shows (`ScanReview`). The next one takes the same place at once, its
  * buttons where the last one's were: so the focus goes to its question, never to an answer, and the review lets no
- * tap through for a moment (`GUARD`). Mounted anew for each question (`key`); `first`: the one the review opened
+ * tap through for a moment (`tapGuard`). Mounted anew for each question (`key`); `first`: the one the review opened
  * with, which takes no focus. `anew`: one asked again under "Checked", beside the card.
  */
 export function CheckCard({

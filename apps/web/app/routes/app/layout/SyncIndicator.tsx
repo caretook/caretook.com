@@ -68,7 +68,8 @@ function ConnectionBadge({ state }: { state: Shown }) {
       <span className="inline-flex" role="status">
         <Badge>
           <RefreshCw aria-hidden className={`${ICON_SM} animate-spin`} />
-          {t("sync.syncing")}
+          {/* Beside a page's Back (phones) only the icon shows: the word would leave its label no room. */}
+          <span className="group-has-[[data-page-back]]/lead:sr-only">{t("sync.syncing")}</span>
         </Badge>
       </span>
     );

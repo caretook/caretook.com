@@ -7,7 +7,8 @@ import { canHaveNoteDocument } from "@caretook/data/schema";
 import { useMemo, useRef, useState } from "react";
 import { useLocation } from "react-router";
 import { EditorAvatars, LiveNotesEditor } from "~/components/notes";
-import { BackLink, Message, Notice, Page, TITLE_SUB, useLostFocus } from "~/components/ui";
+import { PageBack } from "~/components/shell";
+import { Message, Notice, Page, TITLE_SUB, useLostFocus } from "~/components/ui";
 import { START_AT_PARAM } from "~/lib/timeline/urls";
 import { WHEN_PARAM, WITH_PROVIDER_PARAM } from "~/lib/live-notes/urls";
 import { getGroup, useGroup } from "~/lib/app-shell/group";
@@ -155,7 +156,7 @@ function EntryPage({ loaderData, params }: Route.ComponentProps) {
 
   return (
     <Page width="frame" className="print:p-0">
-      <BackLink
+      <PageBack
         to={live.back.to}
         label={live.back.label}
         // Decided on leaving (B-690): a time edited here counts, and Back to the opener is a history step.

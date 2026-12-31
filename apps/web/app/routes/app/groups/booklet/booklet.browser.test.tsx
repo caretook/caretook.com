@@ -1,8 +1,11 @@
 import type { DeviceOptions } from "../../../../../test/device";
 import type { GroupRole } from "../../../../../test/fixtures";
 
+import { frame, medicationPrint, medications } from "@caretook/data/i18n";
+import { Link } from "react-router";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { commands, page, userEvent } from "vitest/browser";
+import { LIST, MEDICATION_ROUTES } from "../medications/medicationWorld";
 import * as booklet from "./route";
 import { page as frontPage } from "./pages/front";
 import { page as asNeededLogPage } from "./pages/asNeededLog";
@@ -10,9 +13,12 @@ import { page as medicationChangesPage } from "./pages/medicationChanges";
 import { page as routinePage } from "./pages/routine";
 import { page as timelinePage } from "./pages/timeline";
 import { page as visitNotesPage } from "./pages/visitNotes";
+import { BookletLink } from "~/components/print/controls";
+import { bookletPageState } from "~/lib/booklet/bookletLink";
 import { applyLanguage } from "~/lib/i18n/language";
 import { renderWithDevice } from "../../../../../test/device";
 import { allergy, condition, fx, TEST_GROUP, TEST_USER } from "../../../../../test/fixtures";
+import { found } from "../../../../../test/found";
 import { getByCss } from "../../../../../test/locators";
 import { PROBE } from "../../../../../test/probe";
 
@@ -127,7 +133,7 @@ describe("the care booklet", () => {
       ...document.querySelectorAll<HTMLAnchorElement>("main [data-booklet-controls] a:not([data-help-page])"),
     ];
     expect(links.map((a) => [a.textContent?.trim(), a.getAttribute("href")])).toEqual([
-      ["Back", `/app/groups/${TEST_GROUP.id}/timeline`],
+      ["Timeline", `/app/groups/${TEST_GROUP.id}/timeline`],
     ]);
     await expect.element(page.getByRole("checkbox", { name: /Profile/ })).toBeChecked();
     await expect.poll(lines).toEqual({
@@ -170,7 +176,56 @@ describe("the care booklet", () => {
     await expect.poll(() => picks().every((p) => p.endsWith("-"))).toBe(true);
     await expect.element(printButton()).toBeDisabled();
 
-    await userEvent.click(page.getByRole("link", { name: "Back", exact: true }));
+    await userEvent.click(page.getByRole("link", { name: "Timeline", exact: true }));
+    await expect.poll(device.location).toBe(`/app/groups/${TEST_GROUP.id}/timeline`);
+  });
+
+  /** The opener's own history entry says so: a step back shows it, a new entry for the same page doesn't. */
+  const OPENER = { opener: true };
+
+  test("opened from the filtered medication list's Print, Back names the list, after a tick too, and is a step back to it", async () => {
+    const opener = `${LIST}?status=current`;
+    const device = await open({ route: [ROUTE, ...MEDICATION_ROUTES], url: opener, state: OPENER });
+    await userEvent.click(getByCss("main [data-page-print]"));
+    await userEvent.click(page.getByRole("menuitem", { name: medicationPrint.text.controls.pageSheets }));
+    const back = page.getByRole("link", { name: medications.text.back.list, exact: true });
+    await expect.element(back).toHaveAttribute("href", opener);
+    await userEvent.click(page.getByRole("checkbox", { name: /Profile/ }));
+    await expect.poll(() => ticked().front).toBe(true);
+    // The replaced entry still carries it, for a reload.
+    expect(device.locationState()).toEqual(bookletPageState(opener));
+    await userEvent.click(back);
+    await expect.poll(device.location).toBe(opener);
+    expect(device.locationState()).toEqual(OPENER);
+  });
+
+  test("opened from a print page's booklet link, Back names that page and is a step back to it", async () => {
+    const opener = `/app/groups/${TEST_GROUP.id}/medications/print`;
+    const Opener = () => <BookletLink groupId={TEST_GROUP.id} />;
+    const device = await open({
+      route: [ROUTE, { path: "/app/groups/:groupId/medications/print", module: { default: Opener } }],
+      url: opener,
+      state: OPENER,
+    });
+    await userEvent.click(page.getByRole("link", { name: medicationPrint.text.controls.booklet }));
+    await userEvent.click(page.getByRole("link", { name: medicationPrint.text.list.title, exact: true }));
+    await expect.poll(device.location).toBe(opener);
+    expect(device.locationState()).toEqual(OPENER);
+  });
+
+  test("opened by no link of the app's, on an entry with a key (as a page load leaves it): Back is the timeline, before a tick and after", async () => {
+    // Behind it, a page Back must not step to: on a real load that would be outside the app.
+    const Before = () => <Link to={URL}>Open</Link>;
+    const device = await open({
+      route: [ROUTE, PROBE, { path: "/app/before", module: { default: Before } }],
+      url: "/app/before",
+    });
+    const timeline = page.getByRole("link", { name: frame.text.sections.timeline, exact: true });
+    await userEvent.click(page.getByRole("link", { name: "Open", exact: true }));
+    await expect.element(timeline).toBeVisible();
+    await userEvent.click(await found(() => pick("front")));
+    await expect.poll(() => ticked().front).toBe(false);
+    await userEvent.click(timeline);
     await expect.poll(device.location).toBe(`/app/groups/${TEST_GROUP.id}/timeline`);
   });
 

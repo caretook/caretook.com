@@ -5,7 +5,16 @@ import type { TagRow } from "~/lib/tags/tags.sync";
 import { common, tags as tagText } from "@caretook/data/i18n";
 import { TAG_COLORS, tagName } from "@caretook/data/schema";
 import { useState } from "react";
-import { Field, FormFooter, Message, Sheet, Swatch, SwatchGroup, tagColorClass } from "~/components/ui";
+import {
+  Field,
+  FormFooter,
+  Message,
+  Sheet,
+  Swatch,
+  SwatchGroup,
+  tagColorClass,
+  holdSheets,
+} from "~/components/ui";
 import { recordEdit } from "~/lib/app-shell/editUndo";
 import { useText } from "~/lib/i18n/useText";
 import { getSync } from "~/lib/sync";
@@ -61,7 +70,12 @@ export function TagSheet({ tag, onClose }: { tag: TagRow; onClose: () => void })
       onOpenChange={(open) => !open && onClose()}
       title={t("settings.edit", { name: before.name })}
     >
-      <form noValidate className="space-y-4" onSubmit={(event) => void save(event)} data-tag-sheet="">
+      <form
+        noValidate
+        className="space-y-4"
+        onSubmit={(event) => void holdSheets(save(event))}
+        data-tag-sheet=""
+      >
         <Field label={t("settings.name")} kind="input" error={atName}>
           {(control) => (
             <input

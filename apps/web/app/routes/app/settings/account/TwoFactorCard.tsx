@@ -32,8 +32,8 @@ const PASSWORD_SUBMIT = {
  * a link that opens the app, the setup key and a code box; a right code turns it on and shows
  * the 10 backup codes once, as selectable text. On, new backup codes and
  * turning it off each ask for the password. With a passkey on the account it
- * says so in its own words, a passkey asking for no code, and what the code is
- * for where nothing but a passkey signs in; what the code is for isn't said while that isn't known. Needs a connection.
+ * says so in its own words, a passkey asking for no code, and what the code and the
+ * backup codes are for where nothing but a passkey signs in; what the code is for isn't said while that isn't known. Needs a connection.
  */
 export function TwoFactorCard({
   twoFactor,
@@ -48,6 +48,12 @@ export function TwoFactorCard({
   const { step, busy, error, notice, go } = twoFactor;
   const words = onlyPasskeySignsIn({ hasPasskey, passkeyOnly }) ? "OnlyPasskey" : hasPasskey ? "Passkey" : "";
   const known = hasPasskey !== undefined;
+  // Unknown, they say nothing of what a code does: it could be wrong.
+  const codesHelp = !known
+    ? "backupCodesKeep"
+    : words === "OnlyPasskey"
+      ? "backupCodesOnlyPasskey"
+      : "backupCodes";
   const status = <Message tone="error">{error}</Message>;
   return (
     <SettingsCard id="two-factor" title={t("twoFactor.title")}>
@@ -97,13 +103,14 @@ export function TwoFactorCard({
         )}
         {step.kind === "codes" && (
           <>
-            <p>{t("twoFactor.backupCodes")}</p>
+            <p>{t(`twoFactor.${codesHelp}`)}</p>
             <ol data-backup-codes="" className="grid grid-cols-2 gap-x-4 gap-y-1 font-mono select-text">
               {step.backupCodes.map((code) => (
                 <li key={code}>{code}</li>
               ))}
             </ol>
-            <Button variant="primary" onClick={() => go(null)}>
+            {/* Outlined: the password card's Save, on screen with it, is the one solid. */}
+            <Button variant="outlined" onClick={() => go(null)}>
               {t("twoFactor.done")}
             </Button>
           </>
