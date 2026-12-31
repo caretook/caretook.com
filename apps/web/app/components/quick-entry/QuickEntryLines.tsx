@@ -568,6 +568,8 @@ function Lines({
   /** Opens a line's check, its rows weighed against what the group has at this moment. */
   const check = (line: WaitingScan, on: Walk | null) => {
     setAwaited(null);
+    // The way to the Dose sheet was called off: a later visit there ends no line that may be corrected now.
+    overOnceAt.current = null;
     const match = toCheck(line);
     if (!match) {
       // Words no reader takes have a step all the same: to read them, read them another way, or add them.
