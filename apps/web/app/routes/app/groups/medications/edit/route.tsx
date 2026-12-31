@@ -4,14 +4,20 @@ import type { StatusIntent } from "~/lib/medications/medicationStatusForm";
 import type { MedicationRow, RecipientRow } from "~/lib/medications/medications.sync";
 
 import { medicationPages } from "@caretook/data/i18n";
-import { useCallback, useEffect } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { redirect, useLocation } from "react-router";
 import { MedicationStatusActions } from "~/components/medications";
 import { Sheet } from "~/components/ui";
+import { resumeQuickEntry } from "~/lib/assistant/quickEntryOpen";
 import { getGroup } from "~/lib/app-shell/group";
 import { recordEdit } from "~/lib/app-shell/editUndo";
 import { keepUnits } from "~/lib/core/keepUnits";
-import { editMedicationGuard, medicationSheetPart, sheetTab } from "~/lib/medications/medicationSheets";
+import {
+  editMedicationGuard,
+  medicationSheetPart,
+  openedFromJot,
+  sheetTab,
+} from "~/lib/medications/medicationSheets";
 import { deleteMedication } from "~/lib/medications/deleteMedication";
 import { statusRequestFromForm } from "~/lib/medications/medicationStatusForm";
 import { sessionContext } from "~/lib/auth/session";
@@ -155,6 +161,18 @@ export default function EditMedicationSheet({ loaderData, params }: Route.Compon
   const close = useCloseMedicationSheet();
   const { state } = useLocation() as { state: unknown };
   const { providers, names, passes, conditions } = useMedicationFormSources(params.groupId, loaderData);
+
+  // Opened from Jot's line ("More options"), which was left for it: Jot comes back however the sheet closes, once
+  // the page under is there.
+  const [fromJot] = useState(() => openedFromJot(state));
+  const back = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => {
+    if (!fromJot) return;
+    clearTimeout(back.current);
+    return () => {
+      back.current = setTimeout(resumeQuickEntry);
+    };
+  }, [fromJot]);
 
   // Live, so the status shown follows a change made here or on another device.
   const query = medicationQuery(params.medicationId);

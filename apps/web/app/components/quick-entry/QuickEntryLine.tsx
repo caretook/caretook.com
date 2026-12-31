@@ -8,6 +8,7 @@ import { common, profilePages, scan } from "@caretook/data/i18n";
 import { medicationTitle } from "@caretook/data/schema";
 import { Contact, PillBottle } from "lucide-react";
 import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
+import { MedicationScheduleStrip } from "~/components/medications/ScheduleStrip";
 import { givenAs, ScanStatus } from "~/components/scan";
 import { FileLead, ScanRow, ScanRowFailed } from "~/components/scan/ScanRow";
 import { Button, IconChip, Message } from "~/components/ui";
@@ -18,14 +19,16 @@ import {
   subscribeRecentActions,
   undoAction,
 } from "~/lib/app-shell/recentActions";
+import { appUrls } from "~/lib/app-shell/appUrls";
 import { noteWords } from "~/lib/assistant/plainNote";
 import { formatDate } from "~/lib/core/format";
 import { keepUnits } from "~/lib/core/keepUnits";
 import { useText } from "~/lib/i18n/useText";
+import { fromJot, medicationSheetStateAt } from "~/lib/medications/medicationSheets";
 import { readAnything } from "~/lib/medications/scanFill";
 import { papersPdfOnly } from "~/lib/paperwork/pdfOnly";
 import { pagesSaid } from "~/lib/scan/scanFound";
-import { endScan, markAdded, removeScan } from "~/lib/scan/waitingScans";
+import { endScan, leaveForForm, markAdded, removeScan } from "~/lib/scan/waitingScans";
 import { isMaybeLabs } from "~/lib/timeline/labScan";
 import { KIND_META } from "~/lib/timeline/entryDisplay";
 
@@ -303,6 +306,20 @@ export function QuickEntryLine({
           </span>
         </p>
         <Message tone="error">{undoFailed}</Message>
+        {line.added?.medicationId && (
+          <div className="px-3 pt-1 pb-3 empty:hidden">
+            <MedicationScheduleStrip
+              groupId={line.groupId}
+              medicationId={line.added.medicationId}
+              more={{
+                to: appUrls.editMedication(line.groupId, line.added.medicationId, "list"),
+                state: fromJot(medicationSheetStateAt("schedule")),
+                // Jot closes as the page changes, with its lines kept for when the sheet brings it back.
+                onClick: leaveForForm,
+              }}
+            />
+          </div>
+        )}
       </li>
     );
 

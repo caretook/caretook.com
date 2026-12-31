@@ -185,6 +185,10 @@ it("keeps both photos of a grown line, each row saying which it is from, until t
   // Added, its Undo opens the check again: they go as that does, when Jot closes.
   markAdded(id, { id: "a", label: "Added" });
   expect(shown().pictures).toHaveLength(2);
+  expect(scansNow()[0]?.added).toEqual({ id: "a", label: "Added" });
+  // The medication a label's check added, by the action's own data.
+  markAdded(id, { id: "a", label: "Added", data: { medicationId: "m1" } });
+  expect(scansNow()[0]?.added?.medicationId).toBe("m1");
   endSitting();
   expect(scansNow()).toEqual([]);
 
