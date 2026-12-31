@@ -223,7 +223,7 @@ WHAT TO TRY
 THE CAMERA
 - It takes photos to add to a record or to a problem report.
 - It can scan a medicine label, a medication list, or another printed page to fill in a form. The reading happens on the phone. The scan's picture is not kept, and neither it nor the words read are sent to us.
-- A document is different. A file chosen in Jot and saved as a paper, lab report, or note is read on the phone too, and is then kept, encrypted, with its entry, unless the person turns off "Keep this document". A paper added to a Paperwork entry is always kept this way.
+- A document is different. A file chosen in Jot and saved as a paper, lab report, or note is read on the phone too, and is then kept, encrypted, with its entry, unless the person turns off "Keep this document". A paper added to a Paperwork entry is always kept this way. A kept file's text is stored on our servers too, readable, so those who see the file can search it.
 - On an iPhone with Apple's on-device model, it can read the numbers on the screen of a health device, such as a blood pressure cuff, from a photo. That happens on the phone too, and the photo is not kept or sent.
 - Nothing from a scan is saved until the person has checked it and saves it.
 
