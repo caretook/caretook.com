@@ -12,6 +12,7 @@ import {
   withTransaction,
 } from "@caretook/data";
 import { isDemoEnv } from "@caretook/data/deployedEnvs";
+import { PASSKEY_ASK_URL } from "@caretook/data/domain";
 import { getAuth } from "./auth";
 import { getAuthConfig } from "./config";
 import { accountForInbox, inputRefusal, isInboxTaken, signUpRefusal } from "./tickets";
@@ -41,15 +42,8 @@ export type StartDemoOptions = {
   onAccepted?: () => void;
 };
 
-/** Where the confirmation link signs the visitor in to. */
+/** Where the confirmation link signs the visitor in to; a returning visitor's goes by the passkey page first. */
 const DEMO_HOME = "/app";
-
-/**
- * Where a returning visitor's link does: the web app's passkey page
- * (`accountUrls.passkeyOffer`), which asks for the account's passkey if it
- * has one, then goes on to /app. `ask=1`: it never offers to set one up.
- */
-const DEMO_BACK = "/passkey-offer?ask=1";
 
 /**
  * The headers the senders read the email's language from (emails.ts's
@@ -74,7 +68,7 @@ const nameOf = (address: string) => address.slice(0, address.lastIndexOf("@"));
 const sendLink = async (account: { email: string; emailVerified: boolean }, language?: Language) => {
   try {
     const api = getAuth().api;
-    const body = { email: account.email, callbackURL: account.emailVerified ? DEMO_BACK : DEMO_HOME };
+    const body = { email: account.email, callbackURL: account.emailVerified ? PASSKEY_ASK_URL : DEMO_HOME };
     const headers = headersFor(language);
     if (account.emailVerified) {
       await api.signInMagicLink({ body, headers });

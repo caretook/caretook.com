@@ -1,4 +1,5 @@
 import { expect } from "vitest";
+import { whileTurning } from "./scanClock";
 import { capture } from "./standInCapture";
 
 /** The scan's fields with a value: ticked, still being read, or with a "?". */
@@ -14,6 +15,10 @@ export const scanCue = () => document.querySelector("[data-scan-cue]")?.getAttri
  */
 export const turnLabel = async (fields: number, label: Parameters<typeof capture.turn>[0]) => {
   let at = 0;
-  await expect.poll(() => (capture.turn(label, at++), ["enough", "ready"].includes(scanCue()))).toBe(true);
+  const turn = () => capture.turn(label, at++);
+  await whileTurning(turn, () =>
+    // Turned here too: a file without `scanClock` has only this.
+    expect.poll(() => (turn(), ["enough", "ready"].includes(scanCue()))).toBe(true),
+  );
   expect(fieldsRead()).toBe(fields);
 };
