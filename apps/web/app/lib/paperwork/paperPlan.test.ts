@@ -540,6 +540,23 @@ describe("carriedOver", () => {
     const apart = ["Losartan 50", ...Array.from({ length: 9 }, () => "advice"), "mg one tablet daily"];
     const long = { ...still, text: { ...still.text, lines: apart.map((text) => ({ text })) } };
     expect(printedIn(rows, long)).toEqual([]);
+    // A wide table's row has a line for each cell, and for each wrapped line in one.
+    const cells = [
+      "Losartan",
+      "50 mg",
+      "tablet",
+      "by",
+      "mouth",
+      "daily",
+      "—",
+      "blood",
+      "pressure",
+      "8 AM",
+      "Lark",
+    ];
+    const wide = { ...still, text: { ...still.text, lines: cells.map((text) => ({ text })) } };
+    const [one, other] = [row("Losartan", cells.join(" ")), row("Naproxen", `naproxen ${cells.join(" ")}`)];
+    expect(printedIn([one, other], wide)).toEqual([one]);
   });
 
   it("keeps what is half-typed in a row's box, which is the new reading's in all else", () => {

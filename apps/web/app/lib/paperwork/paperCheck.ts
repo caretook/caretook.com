@@ -480,7 +480,10 @@ const sameStrength = (one: ReviewRow<CheckField>, row: ReadRow) =>
   !isOtherStrength(row.values.strength, { strength: one.values.strength ?? null }) ||
   (one.edited && prints(one.source, row.values.strength));
 
-/** How many lines of a paper's text one printed line of a row may be spread over: a table's cells, a wrapped line. */
+/**
+ * How many lines of a paper's text one printed line of a row may always be spread over: a table's cells, a wrapped
+ * line. A longer one may take a line for each of its words, as a wide table's row does.
+ */
 const SPREAD = 8;
 
 /**
@@ -492,12 +495,18 @@ export const printedIn = <Row extends Pick<ReviewRow, "source">>(
   still: PaperStill["still"],
 ): Row[] => {
   const words = (text: string) => text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
-  const lines = still?.text.lines.map(({ text }) => words(text)) ?? [];
-  const near = lines.map((_, at) => new Set(lines.slice(at, at + SPREAD).flat()));
+  const lines = still?.text.lines.map(({ text }) => words(text)).filter((line) => line.length) ?? [];
+  const near = new Map<number, Set<string>[]>();
+  /** The words of each `spread` lines that stand together. */
+  const nearBy = (spread: number) => {
+    const all = near.get(spread) ?? lines.map((_, at) => new Set(lines.slice(at, at + spread).flat()));
+    near.set(spread, all);
+    return all;
+  };
   return rows.filter(({ source }) =>
     source.split("\n").every((line) => {
       const own = words(line);
-      return near.some((said) => own.every((word) => said.has(word)));
+      return nearBy(Math.max(SPREAD, own.length)).some((said) => own.every((word) => said.has(word)));
     }),
   );
 };
