@@ -1,4 +1,4 @@
-import { strengthKey } from "../../db/schema/medications/medicationIngredients";
+import { strengthKey } from "./strengthKey";
 
 /** A strength as numbers: its amount or amounts, their unit, and what they are for ("/5 mL"). */
 const AMOUNT = /^([\d.]+(?:-[\d.]+)*)([a-z%µμ]+)(?:\/([\d.]*)([a-z]+))?$/;

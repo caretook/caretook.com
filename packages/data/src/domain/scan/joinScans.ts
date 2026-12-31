@@ -1,8 +1,8 @@
 import type { AmountRead, LineRead } from "./factsPanel";
 import type { ScannedField, ScannedMedication } from "./medicationTarget";
 
-import { strengthKey } from "../../db/schema/medications/medicationIngredients";
 import { compareStrengths } from "../medications/compareStrengths";
+import { strengthKey } from "../medications/strengthKey";
 import { LINES_MAX, longer } from "./factsPanel";
 
 // A facts panel too big for the live scan is photographed: the photo and what the scan had read by then are two
