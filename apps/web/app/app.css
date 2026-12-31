@@ -619,9 +619,10 @@ body:has([data-page-loading-startup="steady"]) {
   box-shadow: inset 0 -4px var(--rating-color);
 }
 .severity-scale label:has(:checked) {
-  --btn-bg: var(--rating-color);
-  --btn-border: var(--rating-color);
-  --btn-fg: color-mix(in oklab, var(--rating-color) 30%, black);
+  border-color: var(--rating-color);
+  background-color: var(--rating-color);
+  color: color-mix(in oklab, var(--rating-color) 30%, black);
+  font-weight: 400;
 }
 .severity-scale label:not(:has(:checked)) {
   --btn-bg: color-mix(in oklab, var(--rating-color) 14%, var(--color-base-100));
