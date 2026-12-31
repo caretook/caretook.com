@@ -1,12 +1,12 @@
 # Jot's microphone
 
-Jot's own microphone in the iPhone app: speak a line, the phone's dictation writes it with the group's names as hints, Jot reads it as typed. Flag `jotMic`, off in production until a try on a phone passes. The box and parser are [assistant](assistant.md); the app is [native](native.md).
+Jot's own microphone in the phone apps: speak a line, the phone's dictation writes it with the group's names as hints, Jot reads it as typed. Flags `jotMic` (iPhone) and `jotMicAndroid`, each off in production until a try on that phone passes. The box and parser are [assistant](assistant.md); the app is [native](native.md).
 
-## The listener (`lib/native/dictation.ts`, `ios/App/App/Dictation.swift`)
+## The listener (`lib/native/dictation.ts`; the iPhone's `ios/App/App/Dictation.swift`)
 
 **The one rule:** with no take in hand, the microphone is off and the session given back. Every take has the id the page gave it: each event carries it, a stop or cancel names it, and both sides drop what isn't the present take's; a page that loads anew (after a crash, a reload) ends whatever take the phone held (`test/standInCapture.ts` keeps the same rule for the box's tests).
 
-- **Where:** iOS 26 or later with English dictation (`canListen`; false on Android, the web, an older app). The plugin is registered beside `TextCapture`; everything from Apple's newer speech classes sits behind `@available(iOS 26.0, *)`.
+- **Where:** iOS 26 or later with English dictation (`canListen`: the plugin's answer; false on the web, an older app). The plugin is registered beside `TextCapture`; everything from Apple's newer speech classes sits behind `@available(iOS 26.0, *)`.
 - **A take:** `listen({ names, onPreview, onEnded })` gives a `Take`: `stop` answers `{ text, floor }`, `cancel` drops it. `onEnded`: the phone ended it, at 60 s with the words, or `left` (the app went to the background, a call came) with none.
 - **Records, then hears:** the microphone's sound is buffers in memory, kept from the first one. While speaking they feed a preview (the progressive short preset); after Stop the microphone stays on 0.6 s (`tail`), then the whole take is heard once by `longDictation` with the names as `contextualStrings`, and dropped. The answer is never the preview's. The hearing has 20 s.
 - **No sound is kept or sent:** no file, recorder, network or log in the Swift (`scripts/scan-check/dictationScope.test.mjs` holds it to that); the wrapper logs nothing heard. [data-copies](../../ops/data-copies.md) has the promise.
@@ -15,6 +15,30 @@ Jot's own microphone in the iPhone app: speak a line, the phone's dictation writ
 - **A start has an end:** the phone waits 15 s (`readyPatience`) for Apple's speech files, then answers `unready` and leaves the fetch running for the next tap (unproven on a phone: that a second tap joins it). The page gives a start up through `listen`'s `signal` (the box closed, the scan opened): it answers at once and the phone is told, so no microphone opens for a take nobody holds.
 - **`floor`:** the level a tenth of the microphone's buffers were under, dBFS, on the raw input, the tail and any wait before speaking included.
 - **Checked:** the Swift by compiling (`xcodebuild build`, as `codeql.yml`'s swift job); the hearing by hand in an iOS 26.3 simulator on made-up clips; the microphone only on a phone. Unmeasured: an English region other than the US, a headset or car microphone.
+
+## Android's listener (`DictationPlugin.kt`)
+
+The iPhone's calls, events, failure kinds, tail, limits and one rule. What differs:
+
+- **Where:** Android 13 or later, where the phone's on-phone listener says it has English or can fetch it. Else no button.
+- **Only `createOnDeviceSpeechRecognizer`:** the plain one may send sound to Google, and `EXTRA_PREFER_OFFLINE` promises nothing. **Google means to retire it** after Android 17 for a way that may leave the phone: then the user decides, the button or the promise (B-5112).
+- **The app opens the microphone** and pipes the sound in memory: the listener never opens it, a pause doesn't end a take (`EXTRA_SEGMENTED_SESSION`), `floor` is measured. One hearing gives both preview and answer.
+- **English to be fetched:** the phone asks the person itself, over the app (62 MB). After 15 s the take is `unready`; a later tap finds it.
+- **The phone's own questions pause the app** as leaving does: a take whose microphone isn't open yet waits for the app to be back; one that listens ends.
+- **A listener made just as the last is let go fails:** the next waits 0.3 s (`Listeners`), the sound kept.
+
+## Android: what the emulator showed
+
+2026-12-31, Android 17's Google Play image, 12 made-up lines, the Mac's voice.
+
+1. **Is it there? Seen:** Android System Intelligence, English fetched in 35 s after the phone's own question. Google's speech app, there too, can't say what it supports: a phone using it gets no button.
+2. **Does it hear? Seen,** through the pipe. Without the tail the last word was cut.
+3. **Do the names help? Not seen:** it takes the hints, but each line came out the same without them, 3 of 12 names right. For 8 of the other 9 the box asked "Did you say …?" with the right name.
+4. **Who holds the microphone? Only the app** (`dumpsys audio`), closed at Stop, on closing the box, at 60 s, as the app is left or the page loads anew.
+5. **Does a pause end the take** if the listener opens the microphone? **Can't be told here:** the emulator's fed microphone (`injectAudio`) loses half the sound: levels, no words.
+6. **What may be said of it?** It hears with the network off: seen. What it reports of its use **isn't known**: its Play page names no data; the speech app's names app activity, device ids and diagnostics, no voice.
+
+**Chosen: the app opens the microphone** (2 and 4). **The button:** steps 1 to 4 and 6 below as they should be, a clip in place of the microphone's samples for the words; refused, Open Settings. **Not seen:** step 5; a phone too old (the Android 12 image's web view can't open the app).
 
 ## The box (`components/quick-entry/`)
 
@@ -31,7 +55,7 @@ Jot's own microphone in the iPhone app: speak a line, the phone's dictation writ
 
 ## What the phone try must show
 
-Nothing here has run on a real microphone: the Swift is read and compiled, the box tested against a stand-in phone. With `jotMic` on, on an iPhone (the orange dot is the phone's own; it may linger a second):
+Nothing here has run on a real phone. With the phone's flag on (the orange dot, Android's green one, is the phone's own; it may linger a second):
 
 1. **Start:** tap the microphone. The phone asks for it (first time); Stop in the main colour, "Listening…", the dot on; the words so far show under the box, never in it.
 2. **Stop:** the line lands in the box with its card, nothing saved until Save; the dot goes.
@@ -43,5 +67,5 @@ Nothing here has run on a real microphone: the Swift is read and compiled, the b
 A fail is the dot on with no Stop showing, or words that weren't the present take's. Also to read off the try:
 
 - **Permission:** a fresh install's first take shows whether the microphone prompt alone is enough. If it fails as "couldn't listen", the listener must ask for speech too (B-3756).
-- **9 in 10** medicine names right in a quiet room, the card's goal; then `LOUD_FLOOR_DB` and the tail from real takes.
+- **9 in 10** medicine names right in a quiet room, the goal (Android's own list: B-4980); then `LOUD_FLOOR_DB` and the tail from real takes.
 - **Watch, no rule yet:** the cut-off mark (11 of 672 right made-up lines ended on "in"/"on"); a wrong medicine first among the six when a heard number isn't a strength; an English region other than the US; a headset or car microphone.
