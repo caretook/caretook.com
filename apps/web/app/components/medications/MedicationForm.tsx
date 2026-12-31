@@ -46,7 +46,7 @@ import { DirectionsNote } from "./DirectionsNote";
 import { useSaveOnce } from "~/lib/core/useSaveOnce";
 import { FIELD, isFieldIssue, issueFor, postedSchedule } from "~/lib/medications/medicationFormData";
 import { useDrugNames } from "~/lib/medications/drugNames";
-import { draftNames, draftOf, filledFrom, sameDraft } from "~/lib/medications/ingredientDraft";
+import { draftNames, draftOf, filledFrom, isLineInDoubt, sameDraft } from "~/lib/medications/ingredientDraft";
 import { fillFromScan, followDirections, readAnything } from "~/lib/medications/scanFill";
 import { openedFromApp } from "~/lib/medications/medicationSheets";
 import { SHEET_LINK_STATE } from "~/lib/timeline/timelineSheet";
@@ -106,6 +106,12 @@ function TextField({
     </Field>
   );
 }
+
+/** The field in focus where the form opens at one of its parts (Refills is a tab, which opens instead). */
+const START_FIELD: Partial<Record<MedicationSheetPart, string>> = {
+  providers: '[data-provider-picker="prescriber"] :is(input:not([type="hidden"]), button)',
+  schedule: "[data-schedule] input:checked",
+};
 
 /** All a form would post, as one text to compare. */
 const postedText = (form: HTMLFormElement | null) => JSON.stringify(form ? [...new FormData(form)] : []);
@@ -183,7 +189,7 @@ export function MedicationForm({
    * "More details"; no tabs, so no Details or Refills unless a scan filled them.
    */
   essentials?: boolean;
-  /** Where it opens: on the Refills tab, or at the Prescriber picker, focused. Null: at its start. */
+  /** Where it opens: on the Refills tab, or at the Prescriber picker or the schedule, focused. Null: at its start. */
   startAt?: MedicationSheetPart | null;
   /** Adding: a label scanned elsewhere (Jot), which the form starts filled from, marked as any scan's. */
   handed?: ScannedMedication | null;
@@ -243,6 +249,7 @@ export function MedicationForm({
     draftOf(
       medication?.ingredients ?? (wasHanded ? handed?.ingredients : null),
       opened.strength?.value ?? medication?.strength ?? draft?.strength,
+      wasHanded ? handed?.lineReads : undefined,
     ),
   );
   /** The lines a scan put here, while nobody has changed them: the next scan's take their place. */
@@ -368,7 +375,8 @@ export function MedicationForm({
       ? ingredients === scannedLines.current
       : next.strength?.scan === turn || !ingredients.strength.trim();
     if (free && (read.ingredients || ingredients.lines.length)) {
-      const filled = draftOf(read.ingredients, next.strength?.scan === turn ? next.strength.value : "");
+      const strength = next.strength?.scan === turn ? next.strength.value : "";
+      const filled = draftOf(read.ingredients, strength, read.lineReads);
       scannedLines.current = read.ingredients ? filled : null;
       setIngredients(filled);
     } else if (ingredients.lines.length) next.strength = fill.strength;
@@ -405,11 +413,14 @@ export function MedicationForm({
   const inDoubt = (key: LookKey) => lookMark(key) === "doubt" && !seen.includes(lookKey(key));
   const sawDoubt = (key: LookKey) => () => setSeen((all) => [...all, lookKey(key)]);
   /** The scanned fields in doubt and not yet changed: the line that names them, each tab's dot and each mark. */
-  const toLook = LOOK_FIELDS.filter(({ key }) => inDoubt(key));
+  const toLook = LOOK_FIELDS.filter(
+    ({ key }) => inDoubt(key) || (key === "strength" && ingredients.lines.some(isLineInDoubt)),
+  );
   const looks = (tab: (typeof LOOK_FIELDS)[number]["tab"]) => toLook.some((field) => field.tab === tab);
   const lookLabel: Record<LookKey, string> = {
     name: t("form.name"),
-    strength: t("form.strength"),
+    // As the table heads the column, where ingredients stand in the box's place.
+    strength: t(ingredients.lines.length ? "ingredients.amount" : "form.strength"),
     prescriber: t("providers.prescriber.title"),
     pharmacy: t("providers.pharmacy.title"),
     schedule: t(essentials ? "pills.title" : "schedule.title"),
@@ -422,7 +433,9 @@ export function MedicationForm({
   };
   /** A tap on a field's name in the line: its tab opens, and the field takes the focus. */
   const lookAt = (key: LookKey) => {
-    const box = formRef.current?.querySelector(`[data-scanned-field="${key}"]`);
+    // Of several ingredients, the first line in doubt.
+    const line = key === "strength" ? formRef.current?.querySelector("[data-ingredient-look]") : null;
+    const box = line ?? formRef.current?.querySelector(`[data-scanned-field="${key}"]`);
     revealField(
       formRef.current,
       box?.querySelector('input:not([type="hidden"]), select, textarea, button') ?? undefined,
@@ -468,8 +481,8 @@ export function MedicationForm({
 
   // Once the sheet has taken focus itself: a field with focus inside it keeps it.
   useEffect(() => {
-    if (startAt !== "providers") return;
-    return revealSoon(formRef, '[data-provider-picker="prescriber"] :is(input:not([type="hidden"]), button)');
+    const field = startAt && START_FIELD[startAt];
+    return field ? revealSoon(formRef, field) : undefined;
   }, [startAt]);
 
   const unshown = issues.filter((i) => !isFieldIssue(i.path));

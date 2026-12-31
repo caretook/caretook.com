@@ -58,6 +58,7 @@ import {
 import { pickTime } from "../../../../../test/timeSelect";
 import { requiredLabels, saysOptional } from "../../../../../test/required";
 import { currentHourTime } from "~/lib/core/timeOfDay";
+import { medicationSheetStateAt } from "~/lib/medications/medicationSheets";
 import { medicationNameSuggestions } from "~/lib/medications/medicationNames";
 import { medicationNamesQuery, medicationQuery } from "~/lib/medications/medications.sync";
 import * as medicationPage from "../medication/route";
@@ -775,6 +776,18 @@ describe("the type", () => {
   const typeRadio = (value: string) =>
     FORM()!.querySelector<HTMLInputElement>(`input[name="type"][value="${value}"]`)!;
 
+  test("opened at its schedule, the form has that in view with the focus on what is chosen", async () => {
+    await renderWithDevice({
+      route: MEDICATION_ROUTES,
+      url: `${LIST}/${LISINOPRIL.id}/edit`,
+      state: medicationSheetStateAt("schedule"),
+      fixtures: world(),
+    });
+    await expect
+      .poll(() => document.activeElement)
+      .toBe(await found(() => FORM()?.querySelector('[name="scheduleType"]:checked')));
+  });
+
   test("a type cleared in an edit is stored as none; an unknown schedule opens on Unknown, and the save keeps it", async () => {
     const device = await openWith(`${LIST}/${ZINC.id}/edit`);
     await expect.poll(checkedType).toBe("supplement");
@@ -1334,7 +1347,7 @@ describe("every few hours", () => {
     fixClock(CLOCK);
   });
 
-  test("choosing Every few hours shows its fields inline, no overlay; missing hours show the shared schema's message; a save writes the interval, next dose now; choosing Unknown on the next one shows no schedule fields and saves it, its line on the list says the schedule is unknown, and Log records a dose now with no scheduled time", async () => {
+  test("choosing Every few hours shows its fields inline, no overlay; missing hours show the shared schema's message; a save writes the interval, next dose now; choosing Unknown on the next one shows no schedule fields and saves it, its row on the list offers to set one, and Log records a dose now with no scheduled time", async () => {
     const device = await open(`${LIST}/new`);
     await waitUntil(() => !!FORM(), "the add sheet");
     await userEvent.fill(await found(() => field("name")), "Lorazepam");
@@ -1376,15 +1389,14 @@ describe("every few hours", () => {
     const melatonin = await savedOpens(device, "Melatonin");
     expect(await schedule(device, melatonin)).toEqual({ type: "unknown" });
 
-    // On the list its line says the schedule is unknown, and Log records a dose now with no scheduled time.
+    // On the list its row offers to set a schedule, and Log records a dose now with no scheduled time.
     await userEvent.click(getByCss("main a[href$='/medications/list']"));
     await expect.poll(device.location).toBe(LIST);
     const row = () =>
       [...document.querySelectorAll<HTMLElement>("main li[data-medication-id]")].find((li) =>
         li.textContent?.includes("Melatonin"),
       );
-    const line = await found(() => row()?.querySelector("[data-medication-summary]"));
-    expect(line.textContent).toContain("Schedule unknown");
+    await found(() => row()?.querySelector("[data-set-schedule]"));
     await userEvent.click(await found(() => row()?.querySelector<HTMLElement>("[data-log-as-needed]")));
     const doses = () =>
       device.query<DoseRow>(DOSES_SQL).then((rows) => rows.filter((d) => d.medicationId === melatonin));

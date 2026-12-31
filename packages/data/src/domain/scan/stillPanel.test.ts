@@ -162,6 +162,26 @@ describe("one photo of what a live scan was reading", () => {
     });
   });
 
+  it("asks about both where the photo's one ingredient is none the scan named", () => {
+    const panel = (row: string) => ["Drug Facts", "Active ingredient (in each tablet)", row, "Uses"];
+    const front: Rows = [
+      ["Example Relief", 20],
+      ["50 mg", 8],
+    ];
+    const live = scanned(front, panel("Caffeine 50 mg"));
+    const joined = target.join!(live, photo(panel("Examplol 500 mg")).draft);
+    expect(joined).toMatchObject({
+      name: "Example Relief",
+      ingredients: {
+        lines: [
+          { name: "Examplol", strength: "500 mg" },
+          { name: "Caffeine", strength: "50 mg" },
+        ],
+      },
+      lineReads: { Examplol: { doubt: true }, Caffeine: { doubt: true } },
+    });
+  });
+
   it("keeps the photo's name on no list where the scan had read none", () => {
     const { draft } = photo(["Rx# 1234567", "ZZYVATRIN 20 mg tablets", "Take 1 tablet daily"]);
     expect(draft.nameRead?.text).toMatch(/zzyvatrin/i);
