@@ -120,29 +120,32 @@ describe("a session the server ended", () => {
 describe("a tab with no database open", () => {
   const KEPT = "caretook:sync-kept";
   const OWNER = "caretook:sync-owner";
-  /** The file is `userId`'s, with a change waiting; this tab has nothing open and TEST_USER cached. */
-  const fileOf = async (userId: string) => {
-    const db = await open(userId);
+  /** TEST_USER cached, and the file someone's by its owner (null: unknown). */
+  const cachedOver = (owner: string | null) => {
+    leaveUserKeys();
+    if (owner === null) localStorage.removeItem(OWNER);
+    else localStorage.setItem(OWNER, owner);
+  };
+
+  // One file, closed with a change waiting: whose it is, is its owner's key alone.
+  test("its session ended: another person's copy isn't marked kept, and outlasts the limit; a copy that's theirs or unknown is marked", async () => {
+    const db = await open(OTHER_USER);
     await writeNote(db);
     await closeHandle(db);
     leaveUserKeys();
-  };
-
-  test("its session ended: another person's copy isn't marked kept, and outlasts the limit", async () => {
-    await fileOf(OTHER_USER);
     expect(await endSession()).toBe("keep");
     expect(localStorage.getItem(KEPT)).toBeNull();
     expect(await expireKeptCopy(Date.now() + KEPT_COPY_LIMIT_MS + 60_000)).toBe(false);
     expect(localStorage.getItem(OWNER)).toBe(OTHER_USER);
     expect(await countWaiting(null)).toBe(1);
-  });
 
-  test.for(["theirs", "unknown"])("its session ended: a copy that's %s is marked", async (whose) => {
-    await fileOf(TEST_USER.id);
-    if (whose === "unknown") localStorage.removeItem(OWNER);
-    expect(await endSession()).toBe("keep");
-    expect(localStorage.getItem(KEPT)).not.toBeNull();
-    expect(await countWaiting(null)).toBe(1);
+    for (const owner of [TEST_USER.id, null]) {
+      cachedOver(owner);
+      expect(await endSession()).toBe("keep");
+      expect(localStorage.getItem(KEPT), `owner ${owner}`).not.toBeNull();
+      expect(await countWaiting(null)).toBe(1);
+      localStorage.removeItem(KEPT);
+    }
   });
 });
 
@@ -153,14 +156,10 @@ describe("a page left for another person", () => {
     pageLoad.replace = realReplace;
     document.body.hidden = false;
   });
-  /** TEST_USER's page, left for the next person: what the device's storage holds before and after. */
-  const left = async (opened: boolean, owner: string | null) => {
-    const db = await open(TEST_USER.id);
-    open_.push(db);
-    await writeNote(db);
-    if (opened) await installTestDatabase(db);
-    else await closeHandle(db);
+  /** TEST_USER's page, with a change waiting, left for the next person: what that adds to the device's storage. */
+  const left = async (owner: string | null, adds: readonly string[]) => {
     leaveUserKeys();
+    localStorage.removeItem(KEPT);
     if (owner === null) localStorage.removeItem("caretook:sync-owner");
     else localStorage.setItem("caretook:sync-owner", owner);
     const before = caretookKeys();
@@ -171,21 +170,28 @@ describe("a page left for another person", () => {
     expect(await loaded).toBe("/app");
     release();
     document.title = title;
+    document.body.hidden = false;
     await vi.waitFor(() => expect(() => getSync()).toThrow());
     expect(await countWaiting(null)).toBe(1);
-    return { added: caretookKeys().filter((key) => !before.includes(key)), before };
+    expect(caretookKeys(), `owner ${owner}`).toEqual([...before, ...adds].sort());
   };
 
   test.for([
-    ["its database", OTHER_USER, []],
-    ["its database", TEST_USER.id, [KEPT]],
-    ["none", OTHER_USER, []],
-    ["none", `leaving:${TEST_USER.id}`, [KEPT]],
-    ["none", null, [KEPT]],
-  ] as const)("with %s open and the owner %s, adds only %s", async ([opened, owner, adds]) => {
-    const { added, before } = await left(opened !== "none", owner);
-    expect(added).toEqual(adds);
-    expect(caretookKeys()).toEqual([...before, ...adds].sort());
+    [OTHER_USER, []],
+    [TEST_USER.id, [KEPT]],
+  ] as const)("with its database open and the owner %s, adds only %s", async ([owner, adds]) => {
+    await writeNote(await openFor(TEST_USER.id));
+    await left(owner, adds);
+  });
+
+  // One file, closed: whose it is, is its owner's key alone.
+  test("with none open, marks a copy that is being left or has no owner, and adds nothing to another person's", async () => {
+    const db = await open(TEST_USER.id);
+    await writeNote(db);
+    await closeHandle(db);
+    await left(OTHER_USER, []);
+    await left(`leaving:${TEST_USER.id}`, [KEPT]);
+    await left(null, [KEPT]);
   });
 });
 
@@ -222,13 +228,34 @@ describe("an unsent settings change when the server ended the session with nothi
     expect(Math.abs(Date.now() - Number(localStorage.getItem(MARK)))).toBeLessThan(60_000);
   });
 
-  test("only the ended user's own changes are kept, matched by the whole id; an explicit sign-out, or an account deletion's, deletes them and the mark", async () => {
+  // One end of the session, its storage put back before each way they go: with nothing waiting that is all there is.
+  test("only the ended user's own changes are kept, matched by the whole id, up to the limit; past it, by an explicit sign-out or an account deletion's, or with a kept copy past its own, they and the mark go", async () => {
     leaveChanges(`${TEST_USER.id}0`);
     leaveChanges(OTHER_USER);
     await ended();
-    expect(caretookKeys()).toEqual([...keysOf(TEST_USER.id), MARK].sort());
+    const kept = [...keysOf(TEST_USER.id), MARK].sort();
+    expect(caretookKeys()).toEqual(kept);
+    const values = kept.map((key) => [key, localStorage.getItem(key) ?? ""] as const);
+    const again = () => {
+      for (const [key, value] of values) localStorage.setItem(key, value);
+    };
+
+    // They wait up to the limit, then go without anyone signing in.
+    const at = Number(localStorage.getItem(MARK));
+    expect(await expireKeptCopy(at + KEPT_COPY_LIMIT_MS)).toBe(false);
+    expect(caretookKeys()).toEqual(kept);
+    await expireKeptCopy(at + KEPT_COPY_LIMIT_MS + 1);
+    expect(caretookKeys()).toEqual([]);
+
     // An explicit sign-out, or an account deletion's, deletes them and the mark.
+    again();
     await wipeDevice();
+    expect(caretookKeys()).toEqual([]);
+
+    // A kept copy past its limit takes them and the mark with it.
+    again();
+    localStorage.setItem("caretook:sync-kept", String(Date.now() - KEPT_COPY_LIMIT_MS - 60_000));
+    expect(await expireKeptCopy()).toBe(true);
     expect(caretookKeys()).toEqual([]);
   });
 
@@ -240,22 +267,6 @@ describe("an unsent settings change when the server ended the session with nothi
     await closeHandle(db);
     await openFor(TEST_USER.id.slice(0, -1));
     expect(caretookKeys()).toEqual(["caretook:sync-owner"]);
-  });
-
-  test("they wait up to the limit, then go without anyone signing in", async () => {
-    await ended();
-    const at = Number(localStorage.getItem(MARK));
-    expect(await expireKeptCopy(at + KEPT_COPY_LIMIT_MS)).toBe(false);
-    expect(caretookKeys()).toEqual([...keysOf(TEST_USER.id), MARK].sort());
-    await expireKeptCopy(at + KEPT_COPY_LIMIT_MS + 1);
-    expect(caretookKeys()).toEqual([]);
-  });
-
-  test("a kept copy past its limit takes them and the mark with it", async () => {
-    await ended();
-    localStorage.setItem("caretook:sync-kept", String(Date.now() - KEPT_COPY_LIMIT_MS - 60_000));
-    expect(await expireKeptCopy()).toBe(true);
-    expect(caretookKeys()).toEqual([]);
   });
 });
 

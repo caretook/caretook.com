@@ -13,7 +13,7 @@ import { common, scan } from "@caretook/data/i18n";
 import { useEffect, useEffectEvent, useId, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 import type { PaperChecked } from "~/lib/paperwork/paperCheck";
-import type { PaperGone, PickedPaper } from "~/components/paperwork/PaperFiles";
+import type { PaperSaid, PickedPaper } from "~/components/paperwork/PaperFiles";
 import type { DisplayKind } from "@caretook/data/domain";
 import type { DisplayDoor, DisplayRow } from "~/components/display-scan/DisplayScan";
 import type { ScanKept } from "~/components/scan/ScanScreen";
@@ -53,6 +53,7 @@ import { passesQuery, toPasses } from "~/lib/medications/passRows.sync";
 import { contactReaderBesideOthers } from "~/lib/providers/contactReader";
 import { providersQuery, toProviders } from "~/lib/providers/providers.sync";
 import { paperChecked } from "~/lib/paperwork/paperCheck";
+import { papersPdfOnly } from "~/lib/paperwork/pdfOnly";
 import { readPaper, stillOnce } from "~/lib/paperwork/readPaper";
 import { ofDevice } from "~/lib/scan/devicePhoto";
 import {
@@ -352,7 +353,8 @@ function Lines({
   };
   /** A file that gave no words is a paper all the same, where it can be kept: only one of a wrong kind is refused. */
   const canKeep = (file: File, { kind }: StillRefusal) =>
-    (kind !== "refused" && kind !== "notPdf") || (canScan !== true && file.type.startsWith("image/"));
+    (kind !== "refused" && kind !== "notPdf") ||
+    (canScan !== true && !papersPdfOnly() && file.type.startsWith("image/"));
   /** Whether Jot's list is up: read on past its end, a device's photo would go to a list nobody sees. */
   const here = useRef(false);
   useEffect(() => {
@@ -710,7 +712,7 @@ function Lines({
 
   /** The files being chosen for a paper, from the scanner's kinds: over it, and back to it when called off. */
   const [choosing, setChoosing] = useState<readonly PickedPaper[] | null>(null);
-  const fileGone = useState<PaperGone | null>(null);
+  const fileSaid = useState<PaperSaid | null>(null);
   const choosingId = useId();
   /** The paper just chosen: its check opens by itself once it is read, as a PDF's does from the scanner. */
   const opensNext = useRef<number | null>(null);
@@ -854,9 +856,7 @@ function Lines({
           device={{ ...door, kinds: reads }}
           guide={guide}
           guideLacks={
-            displayMissing && displayMissing !== "unsupported" && displayMissing !== "website"
-              ? { why: displayMissing }
-              : undefined
+            displayMissing && displayMissing !== "unsupported" ? { why: displayMissing } : undefined
           }
           another={{
             // Jot's own list, the devices' photos among the lines: the same rows, one tap to the same check.
@@ -894,7 +894,7 @@ function Lines({
           onPaper={
             papers
               ? () => {
-                  fileGone[1](null);
+                  fileSaid[1](null);
                   setChoosing([]);
                 }
               : undefined
@@ -980,7 +980,7 @@ function Lines({
               <p className="text-muted text-sm">{t("paper.pickLead")}</p>
             </div>
             <PaperFiles
-              undoHere={fileGone}
+              undoHere={fileSaid}
               files={choosing}
               onChange={(next) => setChoosing((now) => next(now ?? []))}
             />

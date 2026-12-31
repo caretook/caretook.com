@@ -63,6 +63,8 @@ export type WaitingScan = {
   keepPdf?: boolean;
   /** Why a file gave no words. */
   refused?: StillRefusal;
+  /** The name of the file that was refused: the file itself is let go. */
+  refusedName?: string;
   found: ScanFound<ScanKind> | null;
   /** What it is shown as; the person's pick wins over the likeliest. */
   as: ReadAs;
@@ -213,6 +215,7 @@ export const refuseScan = (id: number, refused: StillRefusal) =>
     ...one,
     refused,
     ...(one.shot && given && "file" in given && { picture: given.file }),
+    ...(given && "file" in given && given.file instanceof File && { refusedName: given.file.name }),
   }));
 
 /** Shown another way, with that way's reading when it was only now read so. The line as it is then. */

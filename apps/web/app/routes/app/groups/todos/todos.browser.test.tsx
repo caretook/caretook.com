@@ -146,7 +146,7 @@ afterEach(() => {
 });
 
 describe("the todo list", () => {
-  test("opens on Everyone even with open todos of my own, in sections, with no count and no chip", async () => {
+  test("opens on Everyone even with open todos of my own, in sections, with no count and no chip; each section's rows sit in one box on the card's fill, ticks 12px in", async () => {
     const device = await open();
     await expect.element(page.getByRole("heading", { name: "Planner", level: 1 })).toBeInTheDocument();
     expect(pageHeader()).toEqual({ h1: "Planner", namesRecipient: false, viewerNote: false });
@@ -174,6 +174,26 @@ describe("the todo list", () => {
     expect(avatar?.querySelector("[data-avatar-neutral]")).toBeNull();
     expect(sams?.textContent).not.toContain("Sam Okafor");
 
+    await expect.poll(() => titles("done")).toEqual(["Book the eye exam"]);
+    const probe = document.body.appendChild(document.createElement("div"));
+    probe.style.backgroundColor = "var(--color-base-100)";
+    const card = getComputedStyle(probe).backgroundColor;
+    probe.remove();
+    const sections = [...document.querySelectorAll<HTMLElement>("[data-todo-section]")];
+    expect(sections).toHaveLength(6);
+    for (const section of sections) {
+      const boxes = section.querySelectorAll<HTMLElement>("[data-todo-tree]");
+      expect(boxes).toHaveLength(1);
+      const box = boxes[0]!;
+      const style = getComputedStyle(box);
+      expect(style.backgroundColor).toBe(card);
+      expect(style.borderTopWidth).toBe("1px");
+      expect(style.borderLeftWidth).toBe("1px");
+      const tick = box.querySelector("[data-todo-tick]")!.getBoundingClientRect();
+      const edge = box.getBoundingClientRect();
+      expect(tick.left - edge.left - box.clientLeft).toBeCloseTo(12, 0);
+    }
+
     await expect.element(filterButton()).toHaveAccessibleName("Filter");
     expect(document.querySelector("main [data-active-filter]")).toBeNull();
     expect(device.location()).toBe(LIST);
@@ -196,33 +216,11 @@ describe("the todo list", () => {
     await expect.element(filterButton()).toHaveFocus();
   });
 
-  test("each section's rows sit in one box on the card's fill, ticks 12px in", async () => {
-    await open();
-    await expect.poll(() => titles("today")).toEqual(["Pick up the walker"]);
-    await expect.poll(() => titles("done")).toEqual(["Book the eye exam"]);
-    const probe = document.body.appendChild(document.createElement("div"));
-    probe.style.backgroundColor = "var(--color-base-100)";
-    const card = getComputedStyle(probe).backgroundColor;
-    probe.remove();
-    const sections = [...document.querySelectorAll<HTMLElement>("[data-todo-section]")];
-    expect(sections).toHaveLength(6);
-    for (const section of sections) {
-      const boxes = section.querySelectorAll<HTMLElement>("[data-todo-tree]");
-      expect(boxes).toHaveLength(1);
-      const box = boxes[0]!;
-      const style = getComputedStyle(box);
-      expect(style.backgroundColor).toBe(card);
-      expect(style.borderTopWidth).toBe("1px");
-      expect(style.borderLeftWidth).toBe("1px");
-      const tick = box.querySelector("[data-todo-tick]")!.getBoundingClientRect();
-      const edge = box.getBoundingClientRect();
-      expect(tick.left - edge.left - box.clientLeft).toBeCloseTo(12, 0);
-    }
-  });
-
-  test("Assigned to picks one and clears on a second tap, showing its chip and the count of todos shown; Needs someone isn't a typed name's", async () => {
+  test("Assigned to picks one and clears on a second tap, showing its chip and the count of todos shown; Needs someone isn't a typed name's; Status Done lists only the finished ones, first on the page, a second tap bringing the open ones back; unticking one reopens it", async () => {
     const device = await open();
     await expect.poll(() => titles(day(1))).toEqual(["Drive to physio"]);
+    await expect.poll(() => titles("done")).toEqual(["Book the eye exam"]);
+    await expect.element(page.getByText("Done by Sam Okafor · today")).toBeInTheDocument();
 
     await openFilters();
     await userEvent.click(choice(todoWho.mine));
@@ -242,14 +240,35 @@ describe("the todo list", () => {
     expect(device.location()).toBe(LIST);
     await expect.poll(() => chips()).toEqual([]);
     await expect.element(filterButton()).toHaveAccessibleName("Filter");
+
+    await userEvent.click(choice("Done"));
+    await expect.poll(() => device.location()).toBe(`${LIST}?status=done`);
+    await expect.poll(openTitles).toEqual([]);
+    expect(titles("done")).toEqual(["Book the eye exam"]);
+    await expect.poll(() => chips()).toEqual(["Done"]);
+    await expect.element(resultLine(1)).toBeVisible();
+
+    await userEvent.click(choice("Done"));
+    await expect.poll(() => device.location()).toBe(LIST);
+    await expect.poll(() => openTitles().length).toBe(5);
+    await userEvent.keyboard("{Escape}");
+
+    await userEvent.click(page.getByRole("checkbox", { name: "Reopen “Book the eye exam”" }));
+    await expect.poll(() => titles("undated")).toEqual(["Book the eye exam", "Sort the batteries"]);
+    // The Done list is its own query, so it can still be catching up.
+    await expect.poll(() => titles("done")).toEqual([]);
   });
 
-  test("two tags show the todos with either, both in the link", async () => {
+  test("the sheet offers a tag only on a done todo, not one on no todo; two tags show the todos with either, both in the link, and the others in use stay", async () => {
     const urgent = tag("Urgent");
     const knee = tag("Knee");
+    const exam = tag("Exam");
     const tagged = [
       urgent,
       knee,
+      exam,
+      tag("Spare"),
+      recordTag(exam.id, "7e1c9a40-2b6d-4f3e-8a15-0c9d4e2f7b06", "todoId"),
       recordTag(urgent.id, "7e1c9a40-2b6d-4f3e-8a15-0c9d4e2f7b01", "todoId"),
       recordTag(knee.id, "7e1c9a40-2b6d-4f3e-8a15-0c9d4e2f7b03", "todoId"),
     ];
@@ -257,8 +276,10 @@ describe("the todo list", () => {
     await expect.poll(() => titles("undated")).toEqual(["Sort the batteries"]);
 
     await openFilters();
+    await expect.poll(() => offered("Tag")).toEqual(["Exam", "Knee", "Urgent"]);
     await userEvent.click(choice("Urgent"));
     await expect.poll(openTitles).toEqual(["Call the pharmacy"]);
+    expect(offered("Tag")).toEqual(["Exam", "Knee", "Urgent"]);
     await userEvent.click(choice("Knee"));
     await expect.poll(openTitles).toEqual(["Call the pharmacy", "Fax the form"]);
     expect(device.location()).toBe(`${LIST}?tag=${urgent.id}&tag=${knee.id}`);
@@ -291,7 +312,6 @@ describe("the todo list", () => {
 
   describe("the tags the sheet offers", () => {
     const PHARMACY_ID = "7e1c9a40-2b6d-4f3e-8a15-0c9d4e2f7b01";
-    const EYE_EXAM_ID = "7e1c9a40-2b6d-4f3e-8a15-0c9d4e2f7b06";
     const REFILL_ID = "7e1c9a40-2b6d-4f3e-8a15-0c9d4e2f7b07";
     const knee = tag("Knee");
     const urgent = tag("Urgent");
@@ -311,26 +331,25 @@ describe("the todo list", () => {
       recordTag(knee.id, REFILL_ID, "todoId"),
     ];
 
-    test("one on no todo isn't there, one only on a done todo is, and with one on the others in use stay", async () => {
-      await open("owner", LIST, [
-        ...world(),
-        knee,
-        urgent,
-        tag("Spare"),
-        recordTag(urgent.id, PHARMACY_ID, "todoId"),
-        recordTag(knee.id, EYE_EXAM_ID, "todoId"),
-      ]);
+    test("Subtasks On their own lists each subtask on its own row with Part of, and a second tap puts it back in its tree; with Mine on, a tag only on someone else's subtask under a todo of mine isn't there", async () => {
+      const device = await open("owner", LIST, withSubtask());
+      await expect.poll(() => titles("overdue")).toEqual(["Call the pharmacy", "Ask for a refill"]);
       await openFilters();
       await expect.poll(() => offered("Tag")).toEqual(["Knee", "Urgent"]);
-      await userEvent.click(choice("Urgent"));
-      await expect.poll(openTitles).toEqual(["Call the pharmacy"]);
-      expect(offered("Tag")).toEqual(["Knee", "Urgent"]);
-    });
 
-    test("with Mine on, one only on someone else's subtask under a todo of mine isn't there", async () => {
-      await open("owner", LIST, withSubtask());
-      await openFilters();
-      await expect.poll(() => offered("Tag")).toEqual(["Knee", "Urgent"]);
+      await userEvent.click(choice("On their own"));
+      await expect.poll(() => device.location()).toBe(`${LIST}?subtasks=own`);
+      await expect.poll(() => titles("overdue")).toEqual(["Call the pharmacy"]);
+      expect(titles("undated").sort()).toEqual(["Ask for a refill", "Sort the batteries"]);
+      expect(document.querySelector(`[data-todo="${REFILL_ID}"] [data-todo-part-of]`)?.textContent).toBe(
+        "Part of Call the pharmacy",
+      );
+      await expect.poll(() => chips()).toEqual(["On their own"]);
+      await expect.element(resultLine(7)).toBeVisible();
+      await userEvent.click(choice("On their own"));
+      await expect.poll(() => device.location()).toBe(LIST);
+      await expect.poll(() => titles("overdue")).toEqual(["Call the pharmacy", "Ask for a refill"]);
+
       await userEvent.click(choice(todoWho.mine));
       await expect.poll(openTitles).toEqual(["Call the pharmacy", "Ask for a refill", "Pick up the walker"]);
       await expect.poll(() => offered("Tag")).toEqual(["Urgent"]);
@@ -352,32 +371,6 @@ describe("the todo list", () => {
       expect(offered("Assigned to")).toEqual([todoWho.mine, todoWho.unassigned]);
       expect(offered("Steps")).toEqual(["On their own"]);
     });
-  });
-
-  test("Subtasks On their own lists each subtask on its own row with Part of, and a second tap puts it back in its tree", async () => {
-    const SUBTASK = "7e1c9a40-2b6d-4f3e-8a15-0c9d4e2f7b07";
-    const subtask = todo({
-      id: SUBTASK,
-      title: "Find the fax number",
-      parentId: "7e1c9a40-2b6d-4f3e-8a15-0c9d4e2f7b03",
-    });
-    const device = await open("owner", LIST, [...world(), subtask]);
-    await expect.poll(() => titles(day(3))).toEqual(["Fax the form", "Find the fax number"]);
-
-    await openFilters();
-    await userEvent.click(choice("On their own"));
-    await expect.poll(() => device.location()).toBe(`${LIST}?subtasks=own`);
-    await expect.poll(() => titles(day(3))).toEqual(["Fax the form"]);
-    expect(titles("undated").sort()).toEqual(["Find the fax number", "Sort the batteries"]);
-    expect(document.querySelector(`[data-todo="${SUBTASK}"] [data-todo-part-of]`)?.textContent).toBe(
-      "Part of Fax the form",
-    );
-    await expect.poll(() => chips()).toEqual(["On their own"]);
-    await expect.element(resultLine(7)).toBeVisible();
-
-    await userEvent.click(choice("On their own"));
-    await expect.poll(() => device.location()).toBe(LIST);
-    await expect.poll(() => titles(day(3))).toEqual(["Fax the form", "Find the fax number"]);
   });
 
   test("the choice survives a reload (?who=) and the add sheet opening and closing", async () => {
@@ -440,10 +433,14 @@ describe("the todo list", () => {
     await expect.poll(TOAST).toBeNull();
   });
 
-  test("three quick ticks share one toast, “Done: 3 to-dos”, whose Undo reopens all three", async () => {
+  test("three quick ticks share one toast, “Done: 3 to-dos”, whose Undo reopens all three; a reopened todo leaves the toast's count, with the parent it reopens; the last one out closes it", async () => {
     shortHold(TICK_HOLD_MS, LEAVE_MS);
-    const device = await open();
-    const names = ["Call the pharmacy", "Pick up the walker", "Sort the batteries"];
+    const refill = todo({
+      title: "Ask for a refill",
+      parentId: "7e1c9a40-2b6d-4f3e-8a15-0c9d4e2f7b01",
+    });
+    const device = await open("owner", LIST, [...world(), refill]);
+    const names = ["Drive to physio", "Pick up the walker", "Sort the batteries"];
     await expect.element(page.getByRole("checkbox", { name: `Mark “${names[0]}” done` })).toBeInTheDocument();
     await userEvent.click(page.getByRole("checkbox", { name: `Mark “${names[0]}” done` }));
     await expect.element(undoToast(`Done: ${names[0]}`)).toBeInTheDocument();
@@ -468,9 +465,21 @@ describe("the todo list", () => {
         ),
       )
       .toEqual([{ done: 0 }, { done: 0 }, { done: 0 }]);
+
+    // A parent ticked counts its subtask too.
+    await userEvent.click(page.getByRole("checkbox", { name: "Mark “Pick up the walker” done" }));
+    await expect.element(undoToast("Done: Pick up the walker")).toBeInTheDocument();
+    await userEvent.click(page.getByRole("checkbox", { name: "Mark “Call the pharmacy” done" }));
+    await expect.element(undoToast("Done: 3 to-dos")).toBeInTheDocument();
+
+    await userEvent.click(page.getByRole("checkbox", { name: "Reopen “Ask for a refill”" }));
+    await expect.element(undoToast("Done: Pick up the walker")).toBeInTheDocument();
+    await userEvent.click(page.getByRole("checkbox", { name: "Reopen “Pick up the walker”" }));
+    await expect.poll(TOAST).toBeNull();
   });
 
   test("ticks at the same points down the list land on their own rows while the lists catch up, and the rows then move together", async () => {
+    shortHold(LEAVE_MS);
     const holds = holdTimers(TICK_HOLD_MS);
     const device = await open();
     const names = ["Call the pharmacy", "Pick up the walker", "Drive to physio"];
@@ -503,47 +512,6 @@ describe("the todo list", () => {
     holds.run();
     await expect.poll(() => titles("done")).toHaveLength(4);
     expect(openTitles()).toEqual(["Fax the form", "Sort the batteries"]);
-  });
-
-  test("a reopened todo leaves the toast's count, with the parent it reopens; the last one out closes it", async () => {
-    const refill = todo({
-      title: "Ask for a refill",
-      parentId: "7e1c9a40-2b6d-4f3e-8a15-0c9d4e2f7b01",
-    });
-    await open("owner", LIST, [...world(), refill]);
-    await userEvent.click(page.getByRole("checkbox", { name: "Mark “Pick up the walker” done" }));
-    await expect.element(undoToast("Done: Pick up the walker")).toBeInTheDocument();
-    await userEvent.click(page.getByRole("checkbox", { name: "Mark “Call the pharmacy” done" }));
-    await expect.element(undoToast("Done: 3 to-dos")).toBeInTheDocument();
-
-    await userEvent.click(page.getByRole("checkbox", { name: "Reopen “Ask for a refill”" }));
-    await expect.element(undoToast("Done: Pick up the walker")).toBeInTheDocument();
-    await userEvent.click(page.getByRole("checkbox", { name: "Reopen “Pick up the walker”" }));
-    await expect.poll(TOAST).toBeNull();
-  });
-
-  test("Done lists finished todos newest first, and the filter's Status Done lists only them, first on the page, a second tap bringing the open ones back; unticking one reopens it", async () => {
-    const device = await open();
-    await expect.poll(() => titles("done")).toEqual(["Book the eye exam"]);
-    await expect.element(page.getByText("Done by Sam Okafor · today")).toBeInTheDocument();
-
-    await openFilters();
-    await userEvent.click(choice("Done"));
-    await expect.poll(() => device.location()).toBe(`${LIST}?status=done`);
-    await expect.poll(openTitles).toEqual([]);
-    expect(titles("done")).toEqual(["Book the eye exam"]);
-    await expect.poll(() => chips()).toEqual(["Done"]);
-    await expect.element(resultLine(1)).toBeVisible();
-
-    await userEvent.click(choice("Done"));
-    await expect.poll(() => device.location()).toBe(LIST);
-    await expect.poll(() => openTitles().length).toBe(5);
-    await userEvent.keyboard("{Escape}");
-
-    await userEvent.click(page.getByRole("checkbox", { name: "Reopen “Book the eye exam”" }));
-    await expect.poll(() => titles("undated")).toEqual(["Book the eye exam", "Sort the batteries"]);
-    // The Done list is its own query, so it can still be catching up.
-    await expect.poll(() => titles("done")).toEqual([]);
   });
 
   test("a viewer sees ticks only on their own todos and no Add, under the same header; a row opens the todo's page and its way back keeps the chip", async () => {

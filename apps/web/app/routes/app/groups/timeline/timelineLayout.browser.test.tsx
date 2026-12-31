@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { at, fx, newId, TEST_USER } from "../../../../../test/fixtures";
-import { found, stopsMoving, TEST_NOW, waitUntil } from "../../../../../test/found";
+import { found, TEST_NOW, waitUntil } from "../../../../../test/found";
+import { shortHold } from "../../../../../test/holdTimers";
 import { cacheSettings } from "~/lib/app-shell/me";
 import { applyLanguage } from "~/lib/i18n/language";
 import {
@@ -309,10 +310,13 @@ describe("a narrow phone", () => {
 
 describe("the author tooltip", () => {
   const TIP = () => document.querySelector<HTMLElement>('[role="tooltip"]');
+  const TIP_DELAY = 500;
   const firstLink = () =>
     document.querySelector<HTMLAnchorElement>("section > ol > li:not([data-marker]) a[data-author]")!;
 
   test("hover shows the avatar and full name as the link's description, above the sticky heading; moving away hides it; a touch tap filters by the author, and shows no tooltip", async () => {
+    // The tooltip's hover delay (`ui/Tooltip`) is waited out twice here, and says nothing of its length.
+    shortHold(TIP_DELAY);
     const device = await openTimeline({ width: 1280 });
     await ready();
     const link = firstLink();
@@ -321,8 +325,8 @@ describe("the author tooltip", () => {
     expect(link.getAttribute("aria-describedby")).toBeNull();
     // A pointer press first: after keys (an earlier test's), React Aria shows tooltips on hover only once the pointer is used again.
     await userEvent.click(await found(() => document.querySelector("section h3")));
-    // What loads after the rows can still push the list down: hover once the link has stopped moving.
-    await stopsMoving(() => link);
+    // What loads after the rows can still push the list down: hover once all of it is in.
+    await device.settle();
     // The avatar at the row's bottom right: scroll it a little under its day's stuck header, so the tooltip
     // opens over it. Close enough that the tooltip reaches the header, far enough that it fits above the
     // avatar (its 6px offset and the viewport's 12px padding): with less room it rightly flips below.
@@ -357,8 +361,8 @@ describe("the author tooltip", () => {
       link.dispatchEvent(new PointerEvent(type, touch));
     link.click();
     await expect.poll(() => device.location()).toBe(`${TIMELINE_URL}?author=${id}`);
-    // eslint-disable-next-line caretook/no-fixed-sleep -- past the tooltip's 500 ms hover delay: a touch tap shows none
-    await new Promise((r) => setTimeout(r, 800));
+    // eslint-disable-next-line caretook/no-fixed-sleep -- well past the tooltip's hover delay, 50 ms here: a touch tap shows none
+    await new Promise((r) => setTimeout(r, 200));
     watch.disconnect();
     expect(seen).toBe(false);
   });

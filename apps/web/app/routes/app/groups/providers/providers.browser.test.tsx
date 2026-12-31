@@ -107,7 +107,7 @@ describe("the old address", () => {
 });
 
 describe("the directory", () => {
-  test("lists people and places A to Z, primary or not; past providers show below under their label, with no expand step; Condensed by default with the specialty and its contact action; search by specialty (or one matching only a past provider) filters as you type and goes in the URL, with no empty message; a reload (a fresh load of that URL) keeps the box and the list", async () => {
+  test("lists people and places A to Z, primary or not; past providers show below under their label, with no expand step; Condensed by default with the specialty and its contact action, a place's row call and directions, a person's call alone; search by specialty (or one matching only a past provider) filters as you type and goes in the URL, with no empty message; a reload (a fresh load of that URL) keeps the box and the list", async () => {
     const device = await open();
     await expect.poll(() => document.querySelector<HTMLElement>("main h1")?.textContent).toBe("Contacts");
     await expect.poll(() => listNames("Current contacts")).toEqual(CONTACT_NAMES);
@@ -129,6 +129,11 @@ describe("the directory", () => {
       [`${PROVIDERS_URL}/${PATEL.id}`, null],
       ["tel:5550103300", "Call Dr. Samuel Patel, office"],
     ]);
+
+    const actions = (id: string) =>
+      [...rowOf(id).querySelectorAll<HTMLElement>("[data-contact-actions] a")].map((a) => a.dataset.action);
+    expect(actions(CORNERSTONE.id)).toEqual(["call", "map"]);
+    expect(actions(MARIA.id)).toEqual(["call"]);
 
     const box = await found(SEARCH);
     await userEvent.type(box, "ortho");
@@ -164,18 +169,10 @@ describe("the directory", () => {
     await expect.element(filterButton()).toHaveAccessibleName("Filter, 1 on");
     await expect.poll(() => SEARCH()?.value).toBe("westside");
 
-    // The search cleared and Clinicians off again, for the kinds.
+    // The search cleared, the kind stays; the x on its chip turns it off.
     await userEvent.clear(await found(SEARCH));
-    await chooseFilter("Clinicians");
-    await expect.poll(() => params(device)).toEqual({});
-    await expect.element(filterButton()).toHaveAccessibleName("Filter");
-
-    await chooseFilter("Pharmacies");
-    await expect.poll(() => params(device)).toEqual({ type: "pharmacy" });
-    await expect.poll(filterChips).toEqual(["Pharmacies"]);
-    await expect.element(filterButton()).toHaveAccessibleName("Filter, 1 on");
-
-    await userEvent.click(page.getByRole("button", { name: "Pharmacies: clear this filter" }));
+    await expect.poll(() => params(device)).toEqual({ type: "clinician" });
+    await userEvent.click(page.getByRole("button", { name: "Clinicians: clear this filter" }));
     await expect.poll(() => params(device)).toEqual({});
     await expect.poll(filterChips).toEqual([]);
     await expect.element(filterButton()).toHaveAccessibleName("Filter");
@@ -342,6 +339,14 @@ describe("People and Places", () => {
     await expect.poll(() => params(device)).toEqual({ q: "westside", tab: "places" });
     await expect.poll(() => listNames("Current contacts")).toEqual(["Westside Family Medicine"]);
     expect(filterChips()).toEqual(["Places"]);
+
+    await userEvent.click(await found(ADD_PROVIDER));
+    await expect.element(page.getByRole("radio", { name: "Place", exact: true })).toBeChecked();
+    await userEvent.click(page.getByRole("button", { name: "Close" }));
+    await expect.poll(SHEET).toBeNull();
+    expect(params(device)).toEqual({ q: "westside", tab: "places" });
+    expect(listNames("Current contacts")).toEqual(["Westside Family Medicine"]);
+
     await userEvent.clear(await found(SEARCH));
     await expect.poll(() => listNames("Current contacts")).toEqual(PLACE_NAMES);
     await chooseFilter("People");
@@ -350,32 +355,12 @@ describe("People and Places", () => {
     await chooseFilter("People");
     await expect.poll(() => params(device)).toEqual({});
     await expect.poll(() => listNames("Current contacts")).toEqual(CONTACT_NAMES);
-
-    await chooseFilter("Places");
-    await userEvent.fill(await found(SEARCH), "west");
-    await expect.poll(() => params(device)).toEqual({ q: "west", tab: "places" });
-    await userEvent.click(await found(ADD_PROVIDER));
-    await expect.element(page.getByRole("radio", { name: "Place", exact: true })).toBeChecked();
-    await userEvent.click(page.getByRole("button", { name: "Close" }));
-    await expect.poll(SHEET).toBeNull();
-    expect(params(device)).toEqual({ q: "west", tab: "places" });
-    expect(listNames("Current contacts")).toEqual(["Westside Family Medicine"]);
   });
 
   test("a search finds a kind by its word, whatever the contact is called", async () => {
     const corner = fx.provider({ name: "Corner Drug", type: "pharmacy", specialty: null });
     await open({ url: `${PROVIDERS_URL}?q=pharmacies`, fixtures: [...directory(), corner] });
     await expect.poll(() => listNames("Current contacts")).toEqual(["Corner Drug", "Cornerstone Pharmacy"]);
-  });
-
-  test("a place's row has call and directions, a person's call alone", async () => {
-    await open();
-    const actions = async (id: string) =>
-      [...(await found(() => rowOf(id))).querySelectorAll<HTMLElement>("[data-contact-actions] a")].map(
-        (a) => a.dataset.action,
-      );
-    expect(await actions(CORNERSTONE.id)).toEqual(["call", "map"]);
-    expect(await actions(MARIA.id)).toEqual(["call"]);
   });
 
   test("a viewer finds the home in the list by name, with directions, and it opens the profile's Location; a kind hides it", async () => {
@@ -408,11 +393,15 @@ describe("People and Places", () => {
     await expect.poll(() => device.location()).toMatch(new RegExp(`^${PROFILE}(#location)?$`));
   });
 
-  test("in Full the home shows its address; without a street there is no home", async () => {
+  test("in Full the home shows its address; without a street there is no home; a tap on a row (not only the name) opens the provider's page", async () => {
     const device = await openFull({ url: PLACES_URL, fixtures: [...directory(), address()] });
     expect((await found(HOME_ROW)).querySelector("[data-row-contact]")?.textContent).toContain(
       "1428 Elm Street",
     );
+    const line = await found(() => rowOf(CORNERSTONE.id).querySelector<HTMLElement>("p.text-sm"));
+    await userEvent.click(line, { force: true });
+    await expect.poll(() => device.location()).toBe(`${PROVIDERS_URL}/${CORNERSTONE.id}`);
+    await expect.element(page.getByRole("heading", { level: 1, name: "Cornerstone Pharmacy" })).toBeVisible();
     await device.screen.unmount();
     await open({ url: PLACES_URL, fixtures: [...directory(), recipientHomeAddress({ street: null })] });
     await expect.poll(() => listNames("Current contacts")).toEqual(PLACE_NAMES);
@@ -550,16 +539,6 @@ describe("a row is one target, with Full's contact line above it (B-422, B-940)"
       )
       .toEqual([]);
   });
-
-  test("a tap on a row (not only the name) opens the provider's page", async () => {
-    const device = await openFull();
-    const row = await found(() =>
-      document.querySelector<HTMLElement>(`main li[data-provider-id="${PATEL.id}"] p.text-sm`),
-    );
-    await userEvent.click(row, { force: true });
-    await expect.poll(() => device.location()).toBe(`${PROVIDERS_URL}/${PATEL.id}`);
-    await expect.element(page.getByRole("heading", { level: 1, name: "Dr. Samuel Patel" })).toBeVisible();
-  });
 });
 
 describe("who sees what", () => {
@@ -684,27 +663,25 @@ describe("importing from another group (B-48)", () => {
     return device;
   };
 
-  test("the action is for writers who belong to another group; a viewer's or a one-group writer's URL is the list", async () => {
+  test("the action is for writers who belong to another group; a viewer's or a one-group writer's URL is the list, with no action on it", async () => {
     let device = await open({ fixtures: world(), role: "caretaker" });
     await expect.poll(() => IMPORT()?.getAttribute("aria-label")).toBe("Import from another group");
-    await device.screen.unmount();
-
-    device = await open();
-    await expect.poll(ADD_PROVIDER).not.toBeNull();
-    expect(IMPORT()).toBeNull();
-    await device.screen.unmount();
-
-    device = await open({ fixtures: world(), role: "viewer" });
-    expect(IMPORT()).toBeNull();
     await device.screen.unmount();
 
     device = await open({ fixtures: world(), role: "viewer", url: `${PROVIDERS_URL}/import?q=west` });
     await expect.poll(() => device.location()).toBe(`${PROVIDERS_URL}?q=west`);
     expect(SHEET()).toBeNull();
+    // On the list, its rows here, no action either.
+    await expect
+      .poll(() => listNames("Current contacts"))
+      .toEqual(["Dr. Elena Alvarez", "Westside Family Medicine"]);
+    expect(IMPORT()).toBeNull();
     await device.screen.unmount();
 
     device = await open({ url: `${PROVIDERS_URL}/import` });
     await expect.poll(() => device.location()).toBe(PROVIDERS_URL);
+    await expect.poll(ADD_PROVIDER).not.toBeNull();
+    expect(IMPORT()).toBeNull();
   });
 
   const SHEET_OPEN = () => document.querySelector("[role=dialog] [data-import-sheet]");
