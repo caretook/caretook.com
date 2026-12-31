@@ -153,6 +153,13 @@ test("a tap changes no small tile's size, its words bold then and close to the e
   await userEvent.click(chosen);
   await expect.poll(() => getComputedStyle(chosen).fontWeight).toBe("700");
   expect(sizes()).toEqual(before);
+  // The tile keeps its width whatever its word needs, so the bold word's own is measured.
+  const word = document.createRange();
+  word.selectNodeContents(chosen.querySelector("[data-choice-text]")!);
+  const [text, tile] = [word.getBoundingClientRect(), chosen.getBoundingClientRect()];
+  expect(text.width).toBeGreaterThan(0);
+  expect(text.left).toBeGreaterThanOrEqual(tile.left);
+  expect(text.right).toBeLessThanOrEqual(tile.right);
   // Focus from the keys has the kit's own ring.
   await userEvent.keyboard("{ArrowRight}");
   const ring = getComputedStyle(all[2]!);
