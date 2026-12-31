@@ -576,11 +576,27 @@ describe("ingredients", () => {
   const all = (name: string) =>
     [...(FORM()?.querySelectorAll<HTMLInputElement>(`input[name="${name}"]`) ?? [])].map((x) => x.value);
   const lines = () => all("ingredientName").map((name, i) => [name, all("ingredientStrength")[i]]);
-  const line = (name: string, i: number) =>
-    found(() => FORM()?.querySelectorAll<HTMLInputElement>(`input[name="${name}"]`)[i]);
+  const rows = () => [...(FORM()?.querySelectorAll<HTMLElement>("[data-ingredient]") ?? [])];
+  /** The box of one line, its line opened first where it is at rest. */
+  const line = async (name: string, i: number) => {
+    const box = () =>
+      rows()[i]?.querySelector<HTMLInputElement>(`input[name="${name}"]:not([type="hidden"])`);
+    if (!box()) await userEvent.click(await found(() => rows()[i]?.querySelector("button")));
+    return found(box);
+  };
   const addButton = () => found(() => FORM()?.querySelector("[data-add-ingredient]"));
-  const removeButton = (name: string) =>
-    found(() => FORM()?.querySelector(`button[aria-label="Remove ${name}"]`));
+  const removeButton = async (name: string) => {
+    const remove = () => FORM()?.querySelector(`button[aria-label="Remove ${name}"]`);
+    if (!remove())
+      await userEvent.click(
+        await found(() =>
+          rows()
+            .find((row) => row.textContent?.startsWith(name))
+            ?.querySelector("button"),
+        ),
+      );
+    return found(remove);
+  };
   const undo = () =>
     found(() =>
       [...document.querySelectorAll<HTMLElement>("[data-ingredient-removed] button")].find(
@@ -681,6 +697,33 @@ describe("ingredients", () => {
     await userEvent.fill(await line("ingredientName", 3), "Madeupine");
     await expect.poll(lines).toEqual([...each, ["Ibuprofen", ""], ["Madeupine", ""]]);
     expect(field("name")?.value).toBe(NORCO);
+  });
+
+  test("a tap on a line far down a long list opens that line and no other, the cursor in the box tapped, and every line is saved", async () => {
+    const names = Array.from({ length: 19 }, (_, i) => `Examplin ${String.fromCharCode(65 + i)}`);
+    const DAILY = fx.medication({
+      name: "Example Daily",
+      ingredients: { lines: names.map((name) => ({ name, strength: "2 mg" })) },
+    });
+    const device = await open(`${LIST}/${DAILY.id}/edit`, { fixtures: [world(), DAILY] });
+    await expect.poll(() => lines().length).toBe(19);
+    const boxes = () =>
+      rows().flatMap((row, i) => (row.querySelector('input:not([type="hidden"])') ? [i] : []));
+    expect(boxes()).toEqual([]);
+    await userEvent.click(await found(() => rows()[4]?.querySelector("button")));
+    await expect.poll(boxes).toEqual([4]);
+    // With one open over it, the line tapped is still the one that opens.
+    await userEvent.click(await found(() => rows()[12]?.querySelector("[data-ingredient-amount]")));
+    await expect.poll(boxes).toEqual([12]);
+    const box = await line("ingredientStrength", 12);
+    await expect.poll(() => document.activeElement).toBe(box);
+    await userEvent.fill(box, "3 mg");
+    await userEvent.click(submit());
+    await expect.poll(() => !SHEET()).toBe(true);
+    await device.settle();
+    expect(await stored(device, DAILY.id)).toEqual({
+      lines: names.map((name, i) => ({ name, strength: i === 12 ? "3 mg" : "2 mg" })),
+    });
   });
 
   test("editing, a medicine is no match for itself; every saved line removed leaves a plain medication with the strength typed, and one with no type keeps none", async () => {
