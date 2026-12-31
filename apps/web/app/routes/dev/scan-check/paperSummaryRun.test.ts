@@ -1,8 +1,9 @@
-import type { PaperAnswers, PaperAsks, PaperSummaryPlugin } from "./paperSummaryRun";
+import type { PaperAnswers, PaperSummaryPlugin } from "./paperSummaryRun";
+import type { PaperAsks } from "./paperSummaryNames";
 
 import { expect, it } from "vitest";
-import { PAPER_PART_FLOOR } from "./paperSummaryNames";
-import { paperAsks, papersLine, partsOf, summarize, summarizePapers } from "./paperSummaryRun";
+import { PAPER_PART_FLOOR, paperAsks } from "./paperSummaryNames";
+import { keepReading, papersLine, partsOf, summarize, summarizePapers } from "./paperSummaryRun";
 
 const ASKS: PaperAsks = {
   mark: "try-1",
@@ -173,4 +174,132 @@ it("says why the phone's model can't be asked before it asks anything, and what 
 
   await summarizePapers(plugin, "papers", hooks);
   expect(kept["v-01"]).toMatchObject({ phone: { model: "iPhone0,0" }, build: "test", partChars: 6000 });
+});
+
+/** Keeps reading `plugin`, `steps` each done in one of its waits, and stops in the wait after the last. */
+async function kept(
+  plugin: PaperSummaryPlugin,
+  hooks: ReturnType<typeof phone>["hooks"] & { tries?: Map<string, number> },
+  steps: (() => void)[],
+) {
+  const said: string[] = [];
+  let waits = 0;
+  let off = false;
+  const own = { ...hooks, left: () => off };
+  const end = await keepReading(() => summarizePapers(plugin, "papers", own), {
+    say: (line) => said.push(line),
+    left: () => off,
+    wait: () => {
+      const step = steps[waits++];
+      if (step) step();
+      else off = true;
+      return Promise.resolve();
+    },
+  });
+  return { said, waits, end };
+}
+
+it("reads again what it read between the papers' and the questions' arrival", async () => {
+  const papers: Record<string, string> = { "v-01": paper(900) };
+  const { plugin, hooks, kept: answers, asked } = phone(papers, () => "said");
+  let asks = ASKS;
+  const mac: PaperSummaryPlugin = {
+    ...plugin,
+    papers: async (options) => ({ ...(await plugin.papers(options)), asks }),
+  };
+  const { said, end } = await kept(mac, hooks, [
+    // The Mac's new paper is there, its questions not yet.
+    () => void (papers["v-02"] = paper(900)),
+    () => void (asks = { ...ASKS, mark: "try-2" }),
+    () => undefined,
+  ]);
+  expect(Object.values(answers).map((one) => one.asks)).toEqual(["try-2", "try-2"]);
+  // One paper, then the new one, then both again; the look that found nothing asked nothing.
+  expect(asked).toHaveLength(4 * ASKS.asks.length);
+  expect(said[1]).toContain("try-1");
+  expect(said[2]).toContain("try-2");
+  // And left the last read's counts to be seen.
+  expect(said[3]).toBe(said[2]);
+  expect(end).toContain("2 of 2 papers");
+});
+
+it("waits after a read that failed or left papers unread, as after any other", async () => {
+  let says: string | null = null;
+  const away = phone({ "v-01": paper(900) }, () => says);
+  const { waits } = await kept(away.plugin, away.hooks, [() => void (says = "said")]);
+  expect(waits).toBe(2);
+  expect(away.kept["v-01"]?.asks).toBe("try-1");
+
+  const lost: PaperSummaryPlugin = { ...away.plugin, papers: () => Promise.resolve({ failed: "backup" }) };
+  expect(await kept(lost, away.hooks, [])).toMatchObject({ waits: 1 });
+  const empty = phone({}, () => "said");
+  expect(await kept(empty.plugin, empty.hooks, [])).toMatchObject({ waits: 1 });
+});
+
+it("stops by itself, with the reason, when the phone's model can't be asked", async () => {
+  const { plugin, hooks } = phone({ "v-01": paper(900) }, () => "said");
+  const off: PaperSummaryPlugin = {
+    ...plugin,
+    papers: async (options) => ({ ...(await plugin.papers(options)), ready: "modelOff" }),
+  };
+  const { waits, end } = await kept(off, hooks, []);
+  expect(waits).toBe(0);
+  expect(end).toMatch(/^Not started: Apple Intelligence is off/);
+});
+
+it("stops after the paper in hand when told to while reading", async () => {
+  const { plugin, hooks, kept: answers } = phone({ "v-01": paper(900), "v-02": paper(900) }, () => "said");
+  const left = () => Object.keys(answers).length > 0;
+  let waits = 0;
+  const end = await keepReading(() => summarizePapers(plugin, "papers", { ...hooks, left }), {
+    say: () => undefined,
+    left,
+    wait: () => Promise.resolve(void (waits += 1)),
+  });
+  expect(Object.keys(answers)).toEqual(["v-01"]);
+  expect(waits).toBe(0);
+  expect(end).toContain("Stopped");
+});
+
+it("keeps the round's counts while a refused paper is tried again, and stops trying it", async () => {
+  // The second paper is refused whatever is asked.
+  const { plugin, hooks, asked } = phone({ "v-01": paper(900), "v-02": "refused" }, (_, request) =>
+    request === "refused" ? null : "said",
+  );
+  const nothing = () => undefined;
+  const { said } = await kept(plugin, { ...hooks, tries: new Map<string, number>() }, [
+    nothing,
+    nothing,
+    nothing,
+    nothing,
+  ]);
+  expect(new Set(said).size).toBe(1);
+  expect(said[0]).toContain("1 of 2 papers");
+  expect(asked.filter((one) => one.request === "refused")).toHaveLength(3 * ASKS.asks.length);
+});
+
+it("shows a failed look's trouble until a look goes well, one that throws included", async () => {
+  const { plugin, hooks } = phone({ "v-01": paper(900) }, () => "said");
+  let now: "well" | "failed" | "throws" = "well";
+  const flaky: PaperSummaryPlugin = {
+    ...plugin,
+    papers: (options) =>
+      now === "well"
+        ? plugin.papers(options)
+        : now === "failed"
+          ? Promise.resolve({ failed: "backup" })
+          : Promise.reject(new Error("gone")),
+  };
+  const { said } = await kept(flaky, hooks, [
+    () => void (now = "failed"),
+    () => void (now = "throws"),
+    () => void (now = "well"),
+  ]);
+  expect(said).toHaveLength(4);
+  expect(said[1]).toContain(papersLine({ failed: "backup" }));
+  expect(said[2]).not.toBe(said[0]);
+  expect(said[3]).toBe(said[0]);
+  // A build without the plugin throws at the first look: that ends it.
+  now = "throws";
+  await expect(kept(flaky, hooks, [])).rejects.toThrow("gone");
 });

@@ -4,11 +4,14 @@
 // own model, nothing leaves the phone), and the answers come back whole for someone to judge.
 //
 //   pnpm scan:paper-summaries --send <folder> [id …]   the papers (all, or the ids named) and the questions
+//   pnpm scan:paper-summaries --send <folder> --asks <file> [id …]
+//                                                      the same with that file's questions, as they stand
 //   pnpm scan:paper-summaries --fetch                  the answers, into the private recordings folder
 //   pnpm scan:paper-summaries --report                 counts and seconds of what was fetched, no text
 //
 // The questions travel as a file, so their wording is tuned with no new build: change it here, change `mark`,
-// send again, and the phone asks every paper again. Neither papers nor answers are ever committed.
+// send again, and the phone asks every paper again (by itself, while Label check's "Keep reading" is on). A file
+// of questions is `{ mark, asks: [{ name, instruction, join? }], partChars? }`, asked once each. Neither papers nor answers are ever committed.
 
 import {
   chmodSync,
@@ -27,6 +30,8 @@ import {
   PAPER_ASKS_FILE,
   PAPER_FOLDER,
   PAPER_MAC_FOLDER,
+  PAPER_PART_FLOOR,
+  paperAsks,
 } from "../../apps/web/app/routes/dev/scan-check/paperSummaryNames.ts";
 import {
   connectedPhone,
@@ -136,14 +141,46 @@ export function asksToSend(asks = PAPER_ASKS, times = PAPER_TIMES) {
   };
 }
 
+/** The questions of `file`, checked as the phone checks them: a file it wouldn't take is an error here. */
+export function asksOf(file) {
+  let sent;
+  try {
+    sent = JSON.parse(readFileSync(file, "utf8"));
+  } catch {
+    throw new Error(`the questions can't be read: ${file} isn't there or isn't JSON`);
+  }
+  const asks = paperAsks(sent);
+  if (!asks)
+    throw new Error(
+      `the phone wouldn't take the questions of ${file}: it needs a mark, and asks that each have a name ` +
+        "(small letters and dashes, 32 at most) and an instruction",
+    );
+  // What the phone would pass over in silence: answers are kept by name, and a part size it can't use is dropped.
+  if (new Set(asks.asks.map((ask) => ask.name)).size < asks.asks.length)
+    throw new Error(`two questions of ${file} have one name: the phone would keep one's answers only`);
+  if (sent.partChars !== asks.partChars)
+    throw new Error(`partChars of ${file} must be a number, ${PAPER_PART_FLOOR} or more`);
+  return asks;
+}
+
+/** What `--send` was given: the papers' folder, the ids named and the questions' file, if any. */
+export function sendArgs(args) {
+  const rest = [...args];
+  const at = rest.indexOf("--asks");
+  const [, asks] = at < 0 ? [] : rest.splice(at, 2);
+  const [from, ...ids] = rest;
+  if (!from || (at >= 0 && !asks) || rest.some((one) => one.startsWith("--"))) return null;
+  return { from, ids, asks };
+}
+
 const isPaperName = (name) => /^[A-Za-z0-9-]{1,64}\.txt$/.test(name);
 const isAnswersName = (name) => /^[A-Za-z0-9-]{1,64}\.summary\.json$/.test(name);
 const PHONE = `Library/Application Support/${PAPER_FOLDER}`;
 /** The app's own user on the phone: who must own the papers' folder. */
 const APP_OWNER = 501;
 
-/** Copies the papers of `from` (all, or those `ids` name) and the questions to the phone. Says how many went. */
-export function sendPapers(run, phone, from, ids, temp) {
+/** Copies the papers of `from` (all, or those `ids` name) and then `asks` to the phone. Says how many went. */
+export function sendPapers(run, phone, from, ids, temp, asks = asksToSend()) {
   const all = existsSync(from) ? readdirSync(from).filter(isPaperName).sort() : [];
   const names = ids.length ? all.filter((name) => ids.includes(name.slice(0, -4))) : all;
   const missing = ids.filter((id) => !all.includes(`${id}.txt`));
@@ -166,10 +203,11 @@ export function sendPapers(run, phone, from, ids, temp) {
     copyToPhone(run, phone, join(from, name), `${PHONE}/${name}`);
     sent += 1;
   }
-  // The questions go every time: they are what changes.
-  const asks = join(temp, PAPER_ASKS_FILE);
-  writeFileSync(asks, JSON.stringify(asksToSend()), { mode: 0o600 });
-  copyToPhone(run, phone, asks, `${PHONE}/${PAPER_ASKS_FILE}`);
+  // The questions go every time: they are what changes. And last: a phone that keeps reading may look between two
+  // copies, and what it reads then is under the old mark, so it reads it again once these are there.
+  const file = join(temp, PAPER_ASKS_FILE);
+  writeFileSync(file, JSON.stringify(asks), { mode: 0o600 });
+  copyToPhone(run, phone, file, `${PHONE}/${PAPER_ASKS_FILE}`);
   const now = filesOnPhone(run, phone, PHONE) ?? [];
   return {
     papers: names.length,
@@ -240,16 +278,26 @@ export function reportPapers(dir) {
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const [mode, from, ...ids] = process.argv.slice(2);
+  const [mode, ...args] = process.argv.slice(2);
+  const send = mode === "--send" ? sendArgs(args) : null;
   try {
     const dir = recordingsDir();
-    if (mode === "--send" && from) {
+    if (send) {
+      // Read before the phone is asked for: a file it wouldn't take sends nothing.
+      const own = send.asks ? asksOf(send.asks) : null;
       const phone = connectedPhone(runQuiet);
       await withTempDir(dir, (temp) => {
-        const { papers, sent, onPhone, asks } = sendPapers(runQuiet, phone, from, ids, temp);
+        const { papers, sent, onPhone, asks } = sendPapers(
+          runQuiet,
+          phone,
+          send.from,
+          send.ids,
+          temp,
+          own ?? undefined,
+        );
         console.log(
           `${papers} papers here, ${sent} sent, ${onPhone} on the phone by its own list; ` +
-            `the questions (${PAPER_ASKS.mark}, the set ${PAPER_TIMES} times over) ${asks ? "are there" : "did NOT arrive"}`,
+            `the questions (${own ? `${own.mark}, ${own.asks.length} as they stand` : `${PAPER_ASKS.mark}, the set ${PAPER_TIMES} times over`}) ${asks ? "are there" : "did NOT arrive"}`,
         );
       });
     } else if (mode === "--fetch") {
@@ -262,7 +310,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       });
       console.log(reportPapers(dir));
     } else if (mode === "--report") console.log(reportPapers(dir));
-    else throw new Error("usage: --send <folder> [id …] | --fetch | --report");
+    else throw new Error("usage: --send <folder> [--asks <file>] [id …] | --fetch | --report");
   } catch (error) {
     console.error(error.message);
     process.exit(1);
