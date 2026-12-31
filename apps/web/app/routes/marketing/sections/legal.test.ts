@@ -1,7 +1,11 @@
+import { accountSettings, settings } from "@caretook/data/i18n";
+import { serverText } from "@caretook/data/i18n/server";
 import { describe, expect, it } from "vitest";
 
 import { content as accessibility } from "../accessibility/content";
 import { contentEs as accessibilityEs } from "../accessibility/content.es";
+import { content as deleteAccount } from "../delete-account/content";
+import { contentEs as deleteAccountEs } from "../delete-account/content.es";
 import { content as healthData } from "../health-data-privacy/content";
 import { contentEs as healthDataEs } from "../health-data-privacy/content.es";
 import { content as privacy } from "../privacy/content";
@@ -10,7 +14,7 @@ import { content as terms } from "../terms/content";
 import { contentEs as termsEs } from "../terms/content.es";
 import { MARKETING_LINKS, MARKETING_PAGES } from "../site/pages";
 import { TOC_MIN_SECTIONS, formatLegalDate, inlineParts } from "./legal";
-import type { LegalPageContent } from "./legal";
+import type { LegalBlock, LegalPageContent } from "./legal";
 
 // The legal content modules' shape: what the legal page needs to render, so a
 // copy edit can't drop the date or a heading's anchor, or bring the draft banner back.
@@ -19,13 +23,18 @@ const PAGES: [string, LegalPageContent][] = [
   ["terms", terms],
   ["health-data-privacy", healthData],
   ["accessibility", accessibility],
+  ["delete-account", deleteAccount],
 ];
 const SPANISH: Record<string, LegalPageContent> = {
   privacy: privacyEs,
   terms: termsEs,
   "health-data-privacy": healthDataEs,
   accessibility: accessibilityEs,
+  "delete-account": deleteAccountEs,
 };
+/** A block's texts, links and all; a subheading holds none. */
+const blockTexts = (b: LegalBlock): string[] =>
+  typeof b === "string" ? [b] : "list" in b ? b.list : "steps" in b ? b.steps : [];
 const nonEmpty = (s: string) => s.trim().length > 0;
 const internalPaths = new Set<string>(MARKETING_PAGES.map((p) => p.path));
 
@@ -44,12 +53,13 @@ describe.each(PAGES)("%s content", (name, page) => {
     expect([page.draft, SPANISH[name]?.draft]).toEqual([false, false]);
   });
 
-  it("gives every section a unique anchor id, a heading, a summary and formal text", () => {
+  it("gives every section a unique anchor id, a heading and formal text, and a summary but on the plain how-to", () => {
     const ids = page.sections.map((s) => s.id);
     expect(new Set(ids).size).toBe(ids.length);
     for (const s of page.sections) {
       expect(s.id).toMatch(/^[a-z][a-z0-9-]*$/);
-      expect(nonEmpty(s.heading) && nonEmpty(s.summary)).toBe(true);
+      expect(nonEmpty(s.heading)).toBe(true);
+      expect(nonEmpty(s.summary ?? "")).toBe(name !== "delete-account");
       expect(s.formal.length).toBeGreaterThan(0);
     }
   });
@@ -57,16 +67,17 @@ describe.each(PAGES)("%s content", (name, page) => {
   it("links only to marketing pages and to sections that exist", () => {
     const texts = [
       ...page.intro,
-      ...page.sections.flatMap((s) => [
-        s.summary,
-        ...s.formal.flatMap((b) => (typeof b === "string" ? [b] : "list" in b ? b.list : [])),
-      ]),
+      ...page.sections.flatMap((s) => [s.summary ?? "", ...s.formal.flatMap(blockTexts)]),
     ];
     const anchors: Record<string, string[]> = Object.fromEntries(
       PAGES.map(([id, p]) => [`/${id}`, p.sections.map((s) => s.id)]),
     );
     for (const part of texts.flatMap(inlineParts)) {
       if (typeof part === "string") continue;
+      if (part.href.startsWith("mailto:")) {
+        expect(part.href).toBe("mailto:privacy@caretook.com");
+        continue;
+      }
       // The demo serves the same pages at its own address.
       const [path, hash] = part.href.replace(MARKETING_LINKS.demo, "").split("#");
       if (path) expect(internalPaths).toContain(path);
@@ -152,10 +163,7 @@ describe("what the app really does", () => {
     },
   ];
   const passages = (page: LegalPageContent) =>
-    page.sections.flatMap((s) => [
-      s.summary,
-      ...s.formal.flatMap((b) => (typeof b === "string" ? [b] : "list" in b ? b.list : [])),
-    ]);
+    page.sections.flatMap((s) => [s.summary ?? "", ...s.formal.flatMap(blockTexts)]);
   const sentences = (page: LegalPageContent) => passages(page).flatMap((p) => p.split(/(?<=[.!?])\s+/));
 
   it.each(ROWS)("$name: no passage that names staff or support speaks of permission", ({ page }) => {
@@ -258,10 +266,37 @@ describe("accessibility statement", () => {
   });
 });
 
+describe("the page on deleting an account", () => {
+  const steps = (page: LegalPageContent) =>
+    page.sections[0]!.formal.flatMap((b) => (typeof b !== "string" && "steps" in b ? b.steps : [])).join(" ");
+
+  it("is a site page, not one of the accepted legal documents", () => {
+    expect(MARKETING_PAGES.find((p) => p.id === "delete-account")).toMatchObject({ area: "site" });
+  });
+
+  it("walks through the app by the app's own labels, in order, in both languages", () => {
+    for (const [page, language] of [
+      [deleteAccount, "en"],
+      [deleteAccountEs, "es"],
+    ] as const) {
+      const t = serverText(language).t;
+      const words = [
+        t(`${settings.ns}:title`),
+        t(`${settings.ns}:pages.account.label`),
+        t(`${settings.ns}:accountTabs.data`),
+        t(`${accountSettings.ns}:delete.button`),
+      ];
+      const text = steps(page);
+      const at = words.map((word) => text.indexOf(word));
+      expect(at, words.join()).not.toContain(-1);
+      expect(at).toEqual([...at].sort((a, b) => a - b));
+    }
+  });
+});
+
 describe("notifications on a member's devices", () => {
   const sharing = (page: LegalPageContent) => page.sections.find((s) => s.id === "sharing");
-  const passages = (page: LegalPageContent) =>
-    (sharing(page)?.formal ?? []).flatMap((b) => (typeof b === "string" ? [b] : "list" in b ? b.list : []));
+  const passages = (page: LegalPageContent) => (sharing(page)?.formal ?? []).flatMap(blockTexts);
 
   it.each([
     ["privacy", privacy],
@@ -305,6 +340,9 @@ describe("inlineParts", () => {
     expect(inlineParts("[Jump](#consent)")).toEqual([{ text: "Jump", href: "#consent" }]);
     expect(inlineParts("[The demo](https://demo.caretook.com/privacy)")).toEqual([
       { text: "The demo", href: "https://demo.caretook.com/privacy" },
+    ]);
+    expect(inlineParts("[us](mailto:privacy@caretook.com)")).toEqual([
+      { text: "us", href: "mailto:privacy@caretook.com" },
     ]);
     expect(inlineParts("[External](https://example.com)")).toEqual(["[External](https://example.com)"]);
   });

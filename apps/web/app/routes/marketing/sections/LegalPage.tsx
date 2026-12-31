@@ -13,8 +13,8 @@ import type { LegalBlock, LegalPageContent } from "./legal";
 /**
  * One legal page (privacy policy, terms, consumer health data notice): the
  * DRAFT banner while it's one, the "last updated" date, a table of contents
- * for long pages, and each section's plain-language summary above its formal text, with an
- * anchor link on every heading.
+ * for long pages, and each section's plain-language summary (when it has one) above its formal
+ * text, with an anchor link on every heading.
  *
  * In-page links are React Router `Link`s, not plain `<a href="#…">`: a native
  * hash jump adds a history entry with no state, which `ScrollRestoration`
@@ -54,6 +54,17 @@ function Block({ block }: { block: LegalBlock }) {
           </li>
         ))}
       </ul>
+    );
+  }
+  if ("steps" in block) {
+    return (
+      <ol className="list-decimal space-y-1 pl-6">
+        {block.steps.map((step) => (
+          <li key={step}>
+            <Inline text={step} />
+          </li>
+        ))}
+      </ol>
     );
   }
   return <h3 className="pt-2 text-lg font-semibold text-base-content">{block.subheading}</h3>;
@@ -180,14 +191,19 @@ export function LegalPage({
                     #
                   </Link>
                 </h2>
-                <div className="mt-4 rounded-r-2xl border-l-4 border-primary bg-primary/5 p-4 sm:p-5">
-                  <p className="text-sm font-semibold tracking-wide text-primary-ink uppercase">
-                    {words.inPlainWords}
-                  </p>
-                  <p className="mt-1 leading-relaxed">
-                    <Inline text={s.summary} />
-                  </p>
-                </div>
+                {s.summary && (
+                  <div
+                    className="mt-4 rounded-r-2xl border-l-4 border-primary bg-primary/5 p-4 sm:p-5"
+                    data-summary
+                  >
+                    <p className="text-sm font-semibold tracking-wide text-primary-ink uppercase">
+                      {words.inPlainWords}
+                    </p>
+                    <p className="mt-1 leading-relaxed">
+                      <Inline text={s.summary} />
+                    </p>
+                  </div>
+                )}
                 <div className="mt-5 space-y-4 text-base leading-relaxed text-base-content/85">
                   {s.formal.map((block, i) => (
                     <Block key={i} block={block} />
