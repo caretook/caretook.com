@@ -105,6 +105,17 @@ describe("a paper's conditions", () => {
     ]);
     // A joining word before the comma still goes on.
     expect(read("eczema with, L30.9", "asthma, J45.9")).toEqual(["eczema with, asthma"]);
+    // But an "a" there ends a name.
+    for (const [one, other] of [
+      ["hepatitis a, B15.9", "asthma, J45.9"],
+      ["Influenza A, J10.1", "asthma, J45.9"],
+      ["hepatitis a (B15.9),", "asthma (J45.9)"],
+      ["Hepatitis A (B15.9)", "asthma (J45.9)"],
+    ] as const)
+      expect(seen(one, other), one).toEqual([
+        [expect.stringMatching(/ a$/i), "sure"],
+        ["asthma", "sure"],
+      ]);
     // A comma with no second code still goes on.
     expect(read("fracture of the hip, S72.0,", "left side")).toEqual(["fracture of the hip, left side"]);
   });
