@@ -56,24 +56,14 @@ if (args.includes("list") && args.includes("web:components:ny"))
 const picks = JSON.parse(process.env.STUB_PICKS || "null");
 if (picks && args.includes("list") && args.includes("--changed") && args.includes("integration")) {
   const provider = args.find((a) => a.startsWith("--experimental.vcsProvider="))?.split("=")[1];
-  const ask = "const { default: p } = await import(process.argv[1]); console.log(p.findChangedFiles({ root: process.cwd(), changedSince: 'base' }).join());";
-  const changed = provider
-    ? require("node:child_process").execFileSync(process.execPath, ["--input-type=module", "-e", ask, provider], { encoding: "utf8" })
-    : process.env.STUB_DIFF;
-  for (const file of changed.trim().split(",")) if (picks[file]) console.log("[integration] " + picks[file]);
-} else if (args.includes("list") && args.includes("--changed") && args.includes("integration"))
-  for (const file of (process.env.STUB_RELATED || "").split(",").filter(Boolean)) console.log("[integration] " + file);
-if (args.includes("list") && args.includes("--changed") && args.includes("data:unit"))
-  for (const file of (process.env.STUB_RELATED_UNIT || "").split(",").filter(Boolean)) console.log("[web:unit] " + file);
-if (args.includes("list") && !args.includes("--changed") && args.includes("data:unit"))
-  for (const file of (process.env.STUB_UNITS || "").split(",").filter(Boolean)) console.log("[web:unit] " + file);
-if (args.includes("list") && args.includes("project:unit") && !args.includes("data:unit"))
-  for (const file of (process.env.STUB_SCRIPT_UNITS || "").split(",").filter(Boolean)) console.log("[project:unit] " + file);
-if (args.includes("list") && args.includes("integration") && !args.includes("--changed"))
-  for (const file of ((args.includes("--config") ? process.env.STUB_INT_WAS : process.env.STUB_INT_NOW) || "").split(",").filter(Boolean))
-    console.log("[integration] " + file);
-if (args.includes("list") && args.includes("!tooling:browser"))
-  for (const file of (process.env.STUB_ALL || "").split(",").filter(Boolean)) console.log("[all] " + file);
+  const names = (changed) => {
+    for (const file of changed) if (picks[file]) console.log("[integration] " + picks[file]);
+  };
+  if (provider)
+    import(provider).then(({ default: p }) => names(p.findChangedFiles({ root: process.cwd(), changedSince: "base" })));
+  else names(process.env.STUB_DIFF.split(","));
+  return;
+}
 const out = args.find((a) => a.startsWith("--outputFile.json="))?.split("=")[1];
 if (!out) process.exit(0);
 const unhandled =
@@ -111,14 +101,45 @@ if (!rerun && args.some((a) => a.startsWith("--reporter=") && a.endsWith("/check
 process.exit(failed.length || unhandled ? (rerun ? 1 : Number(process.env.STUB_CODE || 1)) : 0);
 `;
 
-// What pnpm runs first: a call that isn't Vitest's only logs its line, with no Node to start (most calls, some 1,000 in all).
+// What pnpm runs first. Each Node to start costs more than the rest of a call, so bash answers all it can:
+// a call that isn't Vitest's, a listing of what a variable names, and a run no variable says anything of.
+// The stub above takes the others.
 const PNPM = `#!/usr/bin/env bash
-if [[ "$*" != *vitest* && -z $STUB_ESLINT ]]; then
-  printf '%s\\n' "$*" >>"$STUB_CALLS" || exit 1
-  [[ -n $STUB_FAIL && "$*" == *"$STUB_FAIL"* ]] && exit 7
-  exit 0
+set -f
+stub() { exec node "\${BASH_SOURCE[0]%/*}/pnpm-stub.cjs" "$@"; }
+[[ -n $STUB_ESLINT && $2 == eslint ]] && stub "$@"
+line="" out="" messages=""
+for a; do
+  case $a in
+    --reporter=*/check-failed.mjs) messages=$CARETOOK_CHECK_MESSAGES ;;
+    --reporter=*) ;;
+    --outputFile.json=*) out=\${a#*=} ;;
+    *) line+="\${line:+ }$a" ;;
+  esac
+done
+has() { [[ " $line " == *" $1 "* ]]; }
+names() { local IFS=, f; for f in $2; do [[ -z $f ]] || printf '[%s] %s\\n' "$1" "$f"; done; }
+if has list; then
+  has web:components:ny && [[ -n $STUB_NY ]] && stub "$@"
+  has integration && has --changed && [[ -n $STUB_PICKS ]] && stub "$@"
+elif has vitest && [[ -n $STUB_TESTS$STUB_TIMES$STUB_UNHANDLED$STUB_TITLE ]]; then
+  stub "$@"
 fi
-exec node "\${BASH_SOURCE[0]%/*}/pnpm-stub.cjs" "$@"
+printf '%s\\n' "$line" >>"$STUB_CALLS" || exit 1
+[[ -n $STUB_FAIL && $line == *"$STUB_FAIL"* ]] && exit 7
+if has list; then
+  if has integration; then
+    if has --changed; then names integration "$STUB_RELATED"
+    elif has --config; then names integration "$STUB_INT_WAS"
+    else names integration "$STUB_INT_NOW"; fi
+  elif has data:unit; then
+    if has --changed; then names web:unit "$STUB_RELATED_UNIT"; else names web:unit "$STUB_UNITS"; fi
+  elif has project:unit; then names project:unit "$STUB_SCRIPT_UNITS"
+  elif has '!tooling:browser'; then names all "$STUB_ALL"; fi
+elif [[ -n $out ]]; then
+  for f in "$out" $messages; do echo '{"testResults":[]}' >"$f" || exit 1; done
+fi
+exit 0
 `;
 
 beforeAll(() => {
@@ -137,9 +158,14 @@ beforeAll(() => {
     `#!/usr/bin/env bash\n[[ -n $STUB_GIT ]] && exec "$STUB_GIT" "$@"\n[[ $STUB_DIFF == "!" ]] && exit 128\nprintf '%s\\n' "$STUB_DIFF" | tr , '\\n'\n`,
   );
   chmodSync(join(bin, "git"), 0o755);
-  // The check-areas lint a slice or quick check runs with node: an empty script here.
+  // The check-areas lint a slice or quick check runs with node: an empty script here, so no Node starts for it.
   mkdirSync(join(root, "scripts/project"), { recursive: true });
   writeFileSync(join(root, "scripts/project/check-areas.mjs"), "");
+  writeFileSync(
+    join(bin, "node"),
+    `#!/usr/bin/env bash\n[[ $1 == scripts/project/check-areas.mjs ]] && exit 0\nexec "${process.execPath}" "$@"\n`,
+  );
+  chmodSync(join(bin, "node"), 0o755);
   for (const f of [
     "check-body.sh",
     "bundle-path.sh",
