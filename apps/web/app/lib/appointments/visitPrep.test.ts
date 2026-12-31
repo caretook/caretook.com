@@ -766,6 +766,45 @@ describe("coversVisit", () => {
     expect(coversVisit(section([before, morning]), world, tonight)).toBe(false);
   });
 
+  // Lisinopril at 8:00; prepared Nov 12 at 9 AM, or the evening after.
+  it("is undone by a dose missed, skipped or refused that it doesn't say", () => {
+    const answers = (status: "given" | "refused" | "skipped", days: string[], createdAt?: string) =>
+      days.map((day) => ({
+        id: `${day}-${status}`,
+        occurredAt: `${day}T16:05:00.000Z`,
+        createdAt: createdAt ?? `${day}T16:05:00.000Z`,
+        details: { medicationId: LISINOPRIL.id, status, scheduledFor: "08:00", passId: "pass-am" },
+      }));
+    const window = { ...WINDOW, from: "2026-11-09T17:00:00Z", to: "2026-11-13T06:00:00Z" };
+    const taking = (doses: VisitPrepData["doses"], to = window.to) =>
+      data({ entries: [before], medications: [LISINOPRIL], passes: PASSES, doses, now: new Date(to) });
+    const section = (doses: VisitPrepData["doses"], to = "2026-11-12T17:00:00Z") =>
+      visitPrepSection(taking(doses, to), { ...window, to })
+        .map(({ text, style }) => (style === "bullet" ? `• ${text}` : text))
+        .join("\n");
+
+    const given = answers("given", ["2026-11-10", "2026-11-11"]);
+    const morning = answers("given", ["2026-11-12"]);
+    expect(coversVisit(section([...given, ...morning]), taking([...given, ...morning]), window)).toBe(true);
+    for (const status of ["refused", "skipped"] as const) {
+      const that = answers(status, ["2026-11-12"]);
+      expect(coversVisit(section(given), taking([...given, ...that]), window), status).toBe(false);
+      expect(coversVisit(section([...given, ...that]), taking([...given, ...that]), window), status).toBe(
+        true,
+      );
+    }
+    // Nothing logged that day: missed once it has ended.
+    const nextDay = { ...window, to: "2026-11-13T15:00:00Z" };
+    expect(coversVisit(section(given), taking(given, nextDay.to), nextDay)).toBe(false);
+    // One it says already, with more doses in all since.
+    const refused = [...answers("refused", ["2026-11-10"]), ...answers("given", ["2026-11-11"])];
+    expect(coversVisit(section(refused), taking([...refused, ...morning]), window)).toBe(true);
+    // An earlier day's, logged since.
+    const late = answers("refused", ["2026-11-10"], "2026-11-12T23:00:00Z");
+    const rest = [...answers("given", ["2026-11-11"]), ...morning];
+    expect(coversVisit(section(rest), taking([...late, ...rest]), window)).toBe(false);
+  });
+
   it("is undone by what was added since with an earlier date", () => {
     const createdAt = "2026-11-15T17:00:00Z";
     const late = { ...symptom("2026-11-05T17:00:00Z", "Fall"), createdAt };

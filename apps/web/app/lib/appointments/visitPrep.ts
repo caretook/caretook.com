@@ -101,7 +101,7 @@ export type VisitPrepData = {
   /** Medication passes, deleted ones too, for schedules. */
   passes: readonly SchedulePass[];
   /** The doses (not deleted) logged in the window, for missed doses. Left out: no missed-dose section. */
-  doses?: readonly DueDose[];
+  doses?: readonly (DueDose & { createdAt?: string })[];
   /**
    * The answers before `doses` begin that a from-given interval chain goes on
    * from (`dueDoses`' `lastAnswers`). Left out: the chain is read from `doses` alone.
@@ -574,12 +574,15 @@ const preparedUntil = (text: string, timeZone: string, window: VisitWindow, word
   return null;
 };
 
+/** A missed-dose line without how many doses there were in all: that grows each day, with nothing missed. */
+const withoutTotal = (line: string) => line.replace(/\d+(\D*)$/, "#$1");
+
 /**
  * Whether `text` holds a prepared section that still says all the visit's own
  * (`window`'s) would (`preparedUntil`): nothing a section counts happened, or
  * was logged with an earlier date, after its last day. What came on that day
- * itself may have come after it was prepared, so the section must hold its
- * lines. Read in `words` and in English; one in another language isn't
+ * itself may have come after it was prepared, a dose missed, skipped or
+ * refused too, so the section must hold its lines. Read in `words` and in English; one in another language isn't
  * recognized. In doubt it says no: the summary then prints beside the notes,
  * where nothing is lost.
  */
@@ -615,7 +618,16 @@ export const coversVisit = (
     if (filledSummary(later, words)) return false;
   }
 
-  const held = new Set(text.split("\n").map((line) => line.trim()));
+  const lines = text.split("\n").map((line) => line.trim());
+  const held = new Set(lines);
+  const heldCounts = new Set(lines.map(withoutTotal));
+  // The doses as they stood when the last day began: what differs since came that day, or was logged later.
+  const upToDay = { ...window, to: new Date(dayStart).toISOString() };
+  const isEarlier = (iso: string | undefined) => !iso || ms(iso) < dayStart;
+  const earlier = {
+    ...data,
+    doses: data.doses?.filter((dose) => isEarlier(dose.occurredAt) && isEarlier(dose.createdAt)),
+  };
   const until = { ...window, to: new Date(Math.min(to, after - 1)).toISOString() };
   return [words, ENGLISH].some((w) => {
     const bullets = (from: VisitPrepData) =>
@@ -623,6 +635,12 @@ export const coversVisit = (
         style === "bullet" ? [line] : [],
       );
     const without = new Set(bullets(only((...times) => !times.some(isOnDay))));
-    return bullets(data).every((line) => without.has(line) || held.has(BULLET + line));
+    const missedBefore = new Set(missedDoseLines(upToDay, earlier, w).map(withoutTotal));
+    return (
+      bullets(data).every((line) => without.has(line) || held.has(BULLET + line)) &&
+      missedDoseLines(window, data, w)
+        .map(withoutTotal)
+        .every((line) => missedBefore.has(line) || heldCounts.has(BULLET + line))
+    );
   });
 };
