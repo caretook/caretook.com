@@ -44,7 +44,7 @@ const LABEL = "min-w-0 flex-1 break-words";
 const SCROLL_MAX_HEIGHT = 320;
 // Without its inline padding: px-3, or a group's items under its label: pl-9, or pl-11 past its chip.
 const ITEM =
-  "rounded-field flex cursor-pointer items-center gap-2 py-2 outline-none data-[focused]:bg-base-200 data-[pressed]:bg-base-300 data-[disabled]:cursor-default data-[disabled]:opacity-50";
+  "rounded-field flex cursor-pointer gap-2 py-2 outline-none data-[focused]:bg-base-200 data-[pressed]:bg-base-300 data-[disabled]:cursor-default data-[disabled]:opacity-50";
 
 /**
  * A button that opens a menu (React Aria: tap or Enter/Space/arrows to
@@ -356,7 +356,7 @@ function groupEntries(group: NormalizedGroup, isExpanded: boolean, onToggle: () 
       aria-expanded={isExpanded}
       shouldCloseOnSelect={false}
       onAction={onToggle}
-      className={`${ITEM} px-3`}
+      className={`${ITEM} items-center px-3`}
     >
       <ItemIcon icon={group.icon} chip={group.chip} />
       <span className={LABEL}>{group.label}</span>
@@ -383,7 +383,7 @@ function Item({ item, selectable, indent }: { item: MenuItem; selectable?: boole
       routerOptions={linkOptions(item)}
       isDisabled={item.isDisabled}
       onAction={selectable ? undefined : item.onAction}
-      className={`${ITEM} ${indent ?? "px-3"} ${item.tone === "danger" ? "text-error-ink" : item.muted ? "text-muted" : ""}`}
+      className={`${ITEM} ${item.description ? "items-start" : "items-center"} ${indent ?? "px-3"} ${item.tone === "danger" ? "text-error-ink" : item.muted ? "text-muted" : ""}`}
     >
       {({ isSelected }) => (
         <>
@@ -391,7 +391,7 @@ function Item({ item, selectable, indent }: { item: MenuItem; selectable?: boole
           {item.description ? (
             <span className="min-w-0 flex-1">
               <span className="block break-words">{item.label}</span>
-              <span className="text-muted block truncate text-sm">{item.description}</span>
+              <span className="text-muted block text-sm break-words">{item.description}</span>
             </span>
           ) : (
             <span className={LABEL}>{item.label}</span>
