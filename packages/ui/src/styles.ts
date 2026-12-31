@@ -59,7 +59,7 @@ export const COUNT_BADGE = "badge badge-neutral badge-xs absolute -top-1 -right-
 // (`ChoiceGroup`), and a radio's label as a tall tile (the feelings scale).
 // `choice-option` (theme.css) is the chosen one's look.
 export const CHOICE_BUTTON = `choice-option join-item ${buttonClass({ size: "sm" })}`;
-export const CHOICE_TILE = `choice-option ${buttonClass()} font-normal has-focus-visible:outline-2 has-focus-visible:outline-offset-2`;
+export const CHOICE_TILE = `choice-option ${buttonClass()} font-normal has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-focus-ring`;
 // A link in a navigation bar, which is not a `Button` (the header's sections).
 // The current one takes the nav tint (`--nav-current-*`, theme.css; B-1129).
 export const navLinkClass = (current: boolean) =>

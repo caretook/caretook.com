@@ -242,11 +242,12 @@ describe("each tile's sheet saves an entry, offline", () => {
       return { radio, tile, other };
     };
 
-    test("a checked face is filled, its text 4.5:1 on the fill, at rest, focused, hovered and pressed; an unchecked one stays outlined", async () => {
+    test("a checked face has a tint, an edge and a bar, its text the page's at 4.5:1, at rest, focused, hovered and pressed; an unchecked one is a quiet tile", async () => {
       const { radio, tile, other } = await openScale();
-      // Unchecked: no fill, its edge and text the page's text colour.
-      expect(fill(other)[3]).toBe(0);
-      expect(edge(other)).toEqual(token("base-content"));
+      const bar = (el: Element) => getComputedStyle(el).boxShadow.includes("0px -3px 0px");
+      // Unchecked: a quiet fill with no edge of another colour, no bar, the page's text colour.
+      expect(edge(other)).toEqual(fill(other));
+      expect(bar(other)).toBe(false);
       expect(ink(other)).toEqual(token("base-content"));
       expect(textContrast(other), `unchecked, ${theme}`).toBeGreaterThanOrEqual(4.5);
 
@@ -254,6 +255,8 @@ describe("each tile's sheet saves an entry, offline", () => {
 
       const rest = look();
       expect(edge(tile), "the chosen edge differs").not.toEqual(edge(other));
+      expect(rest.fill, "the chosen fill differs").not.toEqual(fill(other));
+      expect(bar(tile)).toBe(true);
       await userEvent.keyboard("{ArrowRight}{ArrowLeft}");
       await expect.element(radio).toBeChecked();
       expect(tile.matches(":has(:focus-visible)")).toBe(true);
@@ -268,16 +271,14 @@ describe("each tile's sheet saves an entry, offline", () => {
       await userEvent.click(tile, { force: true });
       expect(presses).toHaveLength(1);
 
-      expect(rest.fill, `fill at rest, ${theme}`).toEqual(token("primary"));
-      expect(focused.fill, `fill focused, ${theme}`).toEqual(token("primary"));
       const states = { rest, focused, hovered, pressed: presses[0] };
       for (const [state, seen] of Object.entries(states)) {
-        expect.soft(seen?.fill[3], `opaque fill ${state}, ${theme}`).toBe(1);
-        expect.soft(seen?.ink, `text ${state}, ${theme}`).toEqual(token("primary-content"));
+        expect.soft(seen?.fill, `fill ${state}, ${theme}`).toEqual(rest.fill);
+        expect.soft(seen?.ink, `text ${state}, ${theme}`).toEqual(token("base-content"));
         expect.soft(seen?.contrast, `${state}, ${theme}`).toBeGreaterThanOrEqual(4.5);
       }
       const face = tile.querySelector("svg");
-      expect(face && rgba(getComputedStyle(face).stroke), "the face").toEqual(token("primary-content"));
+      expect(face && rgba(getComputedStyle(face).stroke), "the face").toEqual(token("base-content"));
     });
   });
 });

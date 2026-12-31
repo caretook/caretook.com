@@ -15,7 +15,7 @@ import { useErrorText } from "./kit";
  * than truncates.
  */
 const BOX_OPTION =
-  "choice-option relative h-auto py-2 leading-snug font-normal whitespace-normal has-focus-visible:outline-2 has-focus-visible:outline-offset-2";
+  "choice-option relative h-auto py-2 leading-snug font-normal whitespace-normal has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-focus-ring";
 const GRID_OPTION = `${BOX_OPTION} justify-start text-start`;
 
 /** An option's classes by `layout` and `size`. */

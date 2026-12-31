@@ -140,6 +140,28 @@ test("a tap changes no box's size in a list, on a narrow phone and with a long n
   expect(sizes()).toEqual(before);
 });
 
+test("a tap changes no small tile's size, its words bold then and close to the edges", async () => {
+  // Beside a word, the least a tile of seven has to give at 320px.
+  const days = ["Mon", "Wed", "Thu"].map((label) => ({ value: label, label }));
+  await renderInRouter(
+    <ChoiceGroup name="seven" label="Day" layout="seven" options={days} defaultValue="Mon" />,
+    { width: 320 },
+  );
+  const { all, chosen } = options("seven");
+  const sizes = () => all.map((el) => [el.getBoundingClientRect().width, el.getBoundingClientRect().height]);
+  const before = sizes();
+  await userEvent.click(chosen);
+  await expect.poll(() => getComputedStyle(chosen).fontWeight).toBe("700");
+  expect(sizes()).toEqual(before);
+  // Focus from the keys has the kit's own ring.
+  await userEvent.keyboard("{ArrowRight}");
+  const ring = getComputedStyle(all[2]!);
+  expect(ring.outlineStyle).toBe("solid");
+  expect(rgba(ring.outlineColor)).toEqual(
+    rgba(getComputedStyle(document.documentElement).getPropertyValue("--color-primary")),
+  );
+});
+
 test("in forced colors the chosen one takes the system's own", async () => {
   await emulate("forced-colors", "active");
   await renderInRouter(<Every />);
