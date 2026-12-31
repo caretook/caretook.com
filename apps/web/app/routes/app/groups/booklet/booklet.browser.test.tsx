@@ -14,6 +14,7 @@ import { page as routinePage } from "./pages/routine";
 import { page as timelinePage } from "./pages/timeline";
 import { page as visitNotesPage } from "./pages/visitNotes";
 import { BookletLink } from "~/components/print/controls";
+import { appUrls } from "~/lib/app-shell/appUrls";
 import { bookletPageState } from "~/lib/booklet/bookletLink";
 import { applyLanguage } from "~/lib/i18n/language";
 import { renderWithDevice } from "../../../../../test/device";
@@ -234,8 +235,8 @@ describe("the care booklet", () => {
     await userEvent.click(await found(() => pick("front")));
     await expect.poll(() => ticked().front).toBe(false);
     const others = tickedOthers();
-    const url = `${URL}?pages=${others.join(",")}`;
-    await expect.poll(device.location).toBe(url);
+    await expect.poll(device.location).toBe(appUrls.booklet(TEST_GROUP.id, others));
+    const url = device.location();
     const state = device.locationState();
     await userEvent.click(timeline);
     await expect.poll(device.location).toBe(`/app/groups/${TEST_GROUP.id}/timeline`);
