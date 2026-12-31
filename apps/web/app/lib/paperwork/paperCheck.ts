@@ -523,9 +523,17 @@ export function carriedOver(
     const worked = was && isWorked(was);
     // What stands half-typed in a box is nobody's answer yet: the row is the new reading's, with the box as it was.
     if (!worked) return was?.typed ? { ...row, typed: was.typed } : row;
+    // Another page may print more doses of a medicine given: a row that was only ticked has them too.
+    const more = row.values.part === "given" && !was.edited && row.source !== was.source;
     // What the new page puts in doubt waits for a look, unless the person has had theirs at the whole row.
-    const turned = row.doubt && !was.doubt && !was.checked && !was.own;
-    return { ...was, id: row.id, photo: row.photo, ...(turned && { doubt: row.doubt, ticked: false }) };
+    const turned = row.doubt && !was.doubt && (more || (!was.checked && !was.own));
+    return {
+      ...was,
+      id: row.id,
+      photo: row.photo,
+      ...(more && { values: row.values, unsure: row.unsure, source: row.source, from: row.from }),
+      ...(turned && { doubt: row.doubt, byField: row.byField, ticked: false }),
+    };
   });
 }
 

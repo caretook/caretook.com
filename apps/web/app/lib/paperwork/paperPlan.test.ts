@@ -475,6 +475,18 @@ describe("carriedOver", () => {
     expect(carriedOver(before, now).map(({ ticked }) => ticked)).toEqual([false, true]);
   });
 
+  it("gives a row that was only ticked the doses a further page prints, and an edited one its own", () => {
+    const given = (source: string, times: string, more: object = {}) => {
+      const made = row("Ketorolac", source, more);
+      return { ...made, values: { ...made.values, part: "given", times } };
+    };
+    const [first, both] = ["2026-12-18T21:00", "2026-12-18T21:00 2026-12-19T09:00"];
+    const now = [given("ketorolac 9:00 PM\nketorolac 9:00 AM", both)];
+    const kept = (more: object) => carriedOver([given("ketorolac 9:00 PM", first, more)], now)[0]!;
+    expect(kept({ unticked: true, ticked: false })).toMatchObject({ values: { times: both }, ticked: false });
+    expect(kept({ edited: true })).toMatchObject({ values: { times: first } });
+  });
+
   it("keeps what is half-typed in a row's box, which is the new reading's in all else", () => {
     const typed = { name: "Losar" };
     const now = [row("Losartan", "losartan 50 mg", { doubt: "unsure", ticked: false })];
