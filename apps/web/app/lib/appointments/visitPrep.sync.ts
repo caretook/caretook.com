@@ -30,6 +30,7 @@ import { datedLabResults, loadLabHistoryRows } from "../timeline/labHistory.sync
 import { noteDocuments, noteUpdates } from "../sync/schema";
 import {
   forbidden,
+  fromLocalTimestamp,
   groupFor,
   missing,
   nowTimestamp,
@@ -97,6 +98,18 @@ const prepEntriesQuery = (groupId: string, from: string, to: string): LocalQuery
           AND occurred_at >= ? AND occurred_at <= ?
         ORDER BY occurred_at, id`,
   params: [groupId, toLocalTimestamp(from), toLocalTimestamp(to)],
+});
+
+/**
+ * The doses a section of `[from, to)` may have counted and that `groupDosesQuery` no longer finds: deleted,
+ * or now outside those times, and changed since `from`.
+ */
+const goneDosesQuery = (groupId: string, from: Date, to: Date): LocalQuery => ({
+  sql: `SELECT created_at, updated_at FROM timeline_entry
+        WHERE group_id = ? AND kind = 'dose' AND updated_at >= ? AND created_at < ?
+          AND (deleted_at IS NOT NULL OR occurred_at < ? OR occurred_at >= ?)
+        ORDER BY updated_at, id`,
+  params: [groupId, ...[from, to, from, to].map(toLocalTimestamp)],
 });
 
 /** Rows of `providerEventsQuery` as events with their linked providers. */
@@ -172,6 +185,7 @@ export const loadVisitPrepData = async (
     providerRows,
     recipientRows,
     doseRows,
+    goneDoseRows,
     changeRows,
     answerRows,
     labRows,
@@ -183,6 +197,10 @@ export const loadVisitPrepData = async (
     readRows<ProviderRow>(db, providersQuery(groupId, { includeDeleted: true })),
     readRows<DeviceRow<typeof careRecipients, "time_zone">>(db, recipientQuery(groupId)),
     readRows<EntryRow>(db, groupDosesQuery(groupId, new Date(from - doseMargin), new Date(to + doseMargin))),
+    readRows<DeviceRow<typeof timelineEntries, "created_at" | "updated_at">>(
+      db,
+      goneDosesQuery(groupId, new Date(from - doseMargin), new Date(to + doseMargin)),
+    ),
     readRows<EntryRow>(db, scheduleChangesQuery(groupId, changesFrom)),
     readRows<EntryRow>(db, lastAnswersQuery(groupId, answersBefore, answerDosesFrom)),
     loadLabHistoryRows(db, groupId),
@@ -202,6 +220,10 @@ export const loadVisitPrepData = async (
       stoppedOn: m.stoppedOn ?? null,
     })),
     doses: toMedicationEntries(doseRows).filter(isDoseEntry),
+    goneDoses: goneDoseRows.map((row) => ({
+      createdAt: fromLocalTimestamp(row.created_at ?? ""),
+      updatedAt: fromLocalTimestamp(row.updated_at ?? ""),
+    })),
     lastAnswers: toMedicationEntries(answerRows).filter(isDoseEntry),
     changes: toTimelineEntries(changeRows),
     passes: toPasses(passRows),
