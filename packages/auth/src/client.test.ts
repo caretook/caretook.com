@@ -52,15 +52,18 @@ describe("the auth client's bearer token (the native app)", () => {
     await client.$fetch("/native-handback/redeem", { method: "POST", body: {} });
     expect(kept).toBe("signed.old");
     const ended = new AbortController();
+    let reached = false;
     vi.stubGlobal("fetch", (_input: unknown, init?: RequestInit) => {
+      reached = true;
       ended.abort();
       return init?.signal?.aborted
         ? Promise.reject(new DOMException("Aborted", "AbortError"))
         : Promise.resolve(Response.json({}, { headers: { "set-auth-token": "signed.late" } }));
     });
-    await client
-      .$fetch("/native-handback/redeem", { method: "POST", body: {}, signal: ended.signal })
-      .catch(() => undefined);
+    await expect(
+      client.$fetch("/native-handback/redeem", { method: "POST", body: {}, signal: ended.signal }),
+    ).rejects.toMatchObject({ name: "AbortError" });
+    expect(reached).toBe(true);
     expect(kept).toBe("signed.old");
   });
 

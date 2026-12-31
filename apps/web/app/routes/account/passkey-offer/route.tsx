@@ -1,6 +1,6 @@
 import type { Route } from "./+types/route";
 
-import { passwordAloneSignsIn } from "@caretook/data/domain";
+import { passkeyAskOnly, passwordAloneSignsIn } from "@caretook/data/domain";
 import { auth } from "@caretook/data/i18n";
 import { useEffect } from "react";
 import { Form, redirect, useNavigation } from "react-router";
@@ -63,7 +63,7 @@ export async function clientLoader({ request }: Route.ClientLoaderArgs) {
     if (!(await passkeyUsable())) throw redirect(next);
     return { show: "ask" as const, userId, next, notNow: isAdmin(next) ? appUrls.home() : next, line: null };
   }
-  if (params.get("ask") === "1" || !(await platformPasskeySupported())) throw redirect(next);
+  if (passkeyAskOnly(params) || !(await platformPasskeySupported())) throw redirect(next);
   // What a passkey changes, by the server's word for staff. With two-factor on, the password alone
   // doesn't sign in now either: nothing to say.
   const { twoFactorEnabled } = data.user as { twoFactorEnabled?: boolean | null };

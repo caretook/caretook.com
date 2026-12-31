@@ -1,6 +1,6 @@
 import { entryWords } from "@caretook/data/i18n";
 import { useLocation } from "react-router";
-import { groupHome } from "../core/urls";
+import { groupHome, pageUrlIn } from "../core/urls";
 import { textOf } from "../i18n/text";
 
 // Where an entry's page was opened from, for its Back link (B-936), beside
@@ -61,15 +61,8 @@ export const entryOriginFrom = (groupId: string, state: unknown): EntryOrigin | 
   const opener = (state as Record<string, unknown>)[KEY];
   if (!opener || typeof opener !== "object") return null;
   const { from, idx } = opener as Record<string, unknown>;
-  // Only a path in this app: never another origin.
-  if (typeof from !== "string" || !from.startsWith("/") || from.startsWith("//")) return null;
-  let url: URL;
-  try {
-    url = new URL(from, "http://caretook.invalid");
-  } catch {
-    return null;
-  }
-  if (url.origin !== "http://caretook.invalid") return null;
+  const url = pageUrlIn(from);
+  if (!url) return null;
   const home = `${groupHome(groupId)}/`;
   if (!url.pathname.startsWith(home)) return null;
   const where = whereOf(url.pathname.slice(home.length));
