@@ -242,7 +242,8 @@ const NOISE =
 test("two members' sheet entries converge; offline, refused uploads, the viewer and sign-out", async ({
   device,
 }) => {
-  test.setTimeout(170_000);
+  // Against a hang alone: each wait below has a limit of its own, and a busy machine takes several times the usual minute.
+  test.setTimeout(420_000);
   const dA = await device("member", { offlineable: true });
   const dB = await device("caretaker", { offlineable: true });
   const dC = await device("viewer", { offlineable: true });
