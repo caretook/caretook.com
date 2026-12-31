@@ -6,6 +6,7 @@ import { scan as scanText } from "@caretook/data/i18n";
 import { describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
+import { closeTopLayer } from "~/components/ui";
 import { reviewRows, settleAll } from "~/lib/scan/reviewRows";
 import { postedDay, typeDay } from "../../../test/dayField";
 import { realGuard } from "../../../test/holdTimers";
@@ -323,6 +324,19 @@ describe("the review of a scanned page", () => {
     // Nothing was changed, so Cancel has nothing to ask about.
     await page.getByRole("button", { name: "Cancel" }).click();
     expect(onCancel).toHaveBeenCalledOnce();
+  });
+
+  test("the phone's Back closes the open row first, wherever the focus is, and only then leaves the review", async () => {
+    const { onCancel } = await open();
+    await inRow(0).getByRole("button", { name: "Edit Name, Alpha" }).click();
+    await inRow(0).getByRole("textbox", { name: "Name" }).fill("Alphas");
+    (document.activeElement as HTMLElement).blur();
+    expect(closeTopLayer()).toBe(true);
+    await expect.poll(() => document.querySelector("[data-scan-open]")).toBeNull();
+    await expect.element(inRow(0).getByRole("button", { name: "Edit Name, Alpha" })).toBeVisible();
+    expect(onCancel).not.toHaveBeenCalled();
+    expect(closeTopLayer()).toBe(true);
+    await expect.poll(() => onCancel.mock.calls.length).toBe(1);
   });
 
   test("a tap under an open box lands where it was aimed: the box closes only once the press is over", async () => {
