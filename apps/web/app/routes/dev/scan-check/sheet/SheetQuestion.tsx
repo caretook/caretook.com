@@ -47,7 +47,10 @@ export function SheetQuestion({
     square ? { left: 70, right: 150, over: 34, under: 22 } : { left: 14, right: 14, over: 14, under: 10 },
   );
   return (
-    <section aria-labelledby="sheet-question" className="rounded-box bg-base-200 flex flex-col gap-3 p-4">
+    <section
+      aria-labelledby="sheet-question"
+      className="rounded-box border-base-300 border flex flex-col gap-3 p-4"
+    >
       <div className="flex items-baseline justify-between gap-2">
         <h2 id="sheet-question" className="font-semibold">
           {square ? "Is this square filled?" : "Which digit is this?"}

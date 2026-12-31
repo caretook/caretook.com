@@ -1,4 +1,4 @@
-import type { SheetBlock, SheetRow as Row, SheetSide } from "./sheetMap";
+import type { SheetBlock, SheetRect, SheetRow as Row, SheetSide } from "./sheetMap";
 import type { CheckedBox } from "./sheetValues";
 
 import { useState } from "react";
@@ -14,8 +14,11 @@ export const blockName = (block: SheetBlock) => (block === "handoff" ? "Shift ha
 /** Pixels a unit of the page in the large row: two squares side by side are then a finger apart. */
 const LARGE = 0.9;
 
+/** Units of the page shown over a row. */
+const HEAD = 12;
+
 /** The reading drawn on the photo: a filled square outlined, a digit over its box, and a "?" on what is unsure. */
-function Marks({ boxes, row, large }: { boxes: readonly CheckedBox[]; row: Row; large?: boolean }) {
+function Marks({ boxes, part, large }: { boxes: readonly CheckedBox[]; part: SheetRect; large?: boolean }) {
   return boxes.filter(isInked).map(({ id, kind, rect, value, unsure }) => (
     <span
       key={id}
@@ -23,7 +26,7 @@ function Marks({ boxes, row, large }: { boxes: readonly CheckedBox[]; row: Row; 
       data-sheet-mark={id}
       data-unsure={unsure ? "" : undefined}
       className={`pointer-events-none absolute ${kind === "square" && value === "filled" ? "outline-primary rounded-xs outline-2" : ""}`}
-      style={placeIn(row.rect, rect)}
+      style={placeIn(part, rect)}
     >
       {kind === "digit" && value !== "empty" && (
         // On the photo's paper, which is light in either theme: a ground of its own.
@@ -62,6 +65,8 @@ export function SheetRow({
   boxes: readonly CheckedBox[];
   onValue: (box: CheckedBox, value: string) => void;
 }) {
+  // A little of the page above the row too: the digits read there stand over their boxes.
+  const part = { ...row.rect, y: row.rect.y - HEAD, height: row.rect.height + HEAD };
   const [open, setOpen] = useState(false);
   const [lit, setLit] = useState<string | null>(null);
   const said = boxes
@@ -79,11 +84,11 @@ export function SheetRow({
         aria-label={`${name}: ${said || "nothing read"}. Open it large`}
         className="rounded-field border-base-300 relative block min-h-11 w-full cursor-zoom-in overflow-hidden border bg-white"
         // The narrow strips no larger than their neighbors' print.
-        style={{ maxWidth: row.rect.width < 250 ? "50%" : undefined }}
+        style={{ maxWidth: part.width < 250 ? "50%" : undefined }}
         onClick={() => setOpen(true)}
       >
-        <PagePart url={url} side={side} part={row.rect}>
-          <Marks boxes={boxes} row={row} />
+        <PagePart url={url} side={side} part={part}>
+          <Marks boxes={boxes} part={part} />
         </PagePart>
       </button>
     );
@@ -91,7 +96,7 @@ export function SheetRow({
   const inUse = digits.find(({ id }) => id === lit);
   const field = inUse ? fieldBoxes(boxes, inUse) : [];
   return (
-    <section aria-label={name} className="rounded-box bg-base-200 flex flex-col gap-3 p-3">
+    <section aria-label={name} className="rounded-box border-base-300 border flex flex-col gap-3 p-3">
       <div className="flex items-center justify-between gap-2">
         <h3 className="font-semibold">{row.name}</h3>
         <Button size="sm" onClick={() => (setOpen(false), setLit(null))}>
@@ -100,9 +105,9 @@ export function SheetRow({
       </div>
       <p className="text-muted text-sm">Tap a square to change it, or a number to type it.</p>
       <div className="rounded-field border-base-300 overflow-x-auto border bg-white">
-        <div className="relative" style={{ width: `max(100%, ${row.rect.width * LARGE}px)` }}>
-          <PagePart url={url} side={side} part={row.rect}>
-            <Marks boxes={boxes} row={row} large />
+        <div className="relative" style={{ width: `max(100%, ${part.width * LARGE}px)` }}>
+          <PagePart url={url} side={side} part={part}>
+            <Marks boxes={boxes} part={part} large />
             {boxes
               .filter(({ kind }) => kind === "square")
               .map((box) => (
@@ -112,7 +117,7 @@ export function SheetRow({
                   aria-label={box.name}
                   aria-pressed={box.value === "filled"}
                   className="absolute -m-1.5 box-content cursor-pointer p-1.5"
-                  style={placeIn(row.rect, box.rect)}
+                  style={placeIn(part, box.rect)}
                   onClick={() => onValue(box, box.value === "filled" ? "empty" : "filled")}
                 />
               ))}
@@ -122,7 +127,7 @@ export function SheetRow({
                 type="button"
                 aria-label={`${box.name}: ${box.value ?? "not read"}`}
                 className={`absolute cursor-pointer ${box.id === lit ? "outline-primary rounded-xs outline-3 outline-offset-1" : ""}`}
-                style={placeIn(row.rect, box.rect)}
+                style={placeIn(part, box.rect)}
                 onClick={() => setLit(box.id)}
               />
             ))}

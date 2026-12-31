@@ -66,7 +66,7 @@ export function SheetCheck({
         <h1 className="text-xl font-semibold">Check the {side.side}</h1>
         {notice && <Notice>{notice}</Notice>}
         {!goOn ? (
-          <section className="rounded-box bg-base-200 flex flex-col gap-3 p-4">
+          <section className="rounded-box border-base-300 border flex flex-col gap-3 p-4">
             <h2 className="font-semibold">This photo is hard to read</h2>
             <p className="text-sm">{doubtful.length} boxes need a look. A sharper photo may need fewer.</p>
             <div className="flex flex-wrap gap-2">
