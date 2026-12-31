@@ -3,7 +3,11 @@ package com.caretook.app
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.BitmapRegionDecoder
 import android.graphics.Color
+import android.graphics.Matrix
 import android.graphics.Rect
 import android.graphics.RectF
 import android.net.Uri
@@ -19,6 +23,8 @@ import androidx.annotation.OptIn
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ExperimentalGetImage
 import androidx.camera.core.ImageAnalysis
+import androidx.camera.core.ImageCapture
+import androidx.camera.core.ImageCaptureException
 import androidx.camera.core.ImageProxy
 import androidx.camera.core.Preview
 import androidx.camera.core.UseCaseGroup
@@ -37,6 +43,7 @@ import com.getcapacitor.annotation.CapacitorPlugin
 import com.getcapacitor.annotation.Permission
 import com.getcapacitor.annotation.PermissionCallback
 import com.google.mlkit.vision.common.InputImage
+import java.io.ByteArrayOutputStream
 import java.util.concurrent.Executors
 
 /**
@@ -63,6 +70,11 @@ class TextCapturePlugin : Plugin() {
     private var camera: ProcessCameraProvider? = null
     private var preview: PreviewView? = null
     private var window = RectF()
+
+    /** The running camera's photo, where it can take one beside what it shows and reads (`bind`). */
+    private var still: ImageCapture? = null
+    private var held = false
+    private var shooting = false
 
     @PluginMethod
     fun available(call: PluginCall) {
@@ -137,7 +149,29 @@ class TextCapturePlugin : Plugin() {
         }
     }
 
+    /**
+     * The picture, the reading and the photo, where the camera can give all three with the reading as fine as without
+     * the photo. Else (many cheaper phones) the first two, and a photo takes the reading's place for its moment.
+     */
     private fun bind(provider: ProcessCameraProvider, view: PreviewView) {
+        still = null
+        val alone = attach(provider, view, reads = true, null)
+        val photo = newPhoto()
+        val beside = try {
+            attach(provider, view, reads = true, photo)
+        } catch (_: IllegalArgumentException) {
+            0
+        }
+        if (beside > 0 && beside >= alone) still = photo else attach(provider, view, reads = true, null)
+    }
+
+    private fun newPhoto() = ImageCapture.Builder()
+        .setCaptureMode(ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY)
+        .setFlashMode(ImageCapture.FLASH_MODE_OFF)
+        .build()
+
+    /** Starts the camera for these, in place of what it ran for. Answers how many pixels are read. */
+    private fun attach(provider: ProcessCameraProvider, view: PreviewView, reads: Boolean, photo: ImageCapture?): Int {
         val shown = Preview.Builder().build().apply { surfaceProvider = view.surfaceProvider }
         val size = ResolutionSelector.Builder()
             .setResolutionStrategy(
@@ -150,7 +184,9 @@ class TextCapturePlugin : Plugin() {
             .build()
         val mine = turn
         read.setAnalyzer(worker) { frame -> frame.use { look(it, mine) } }
-        val group = UseCaseGroup.Builder().addUseCase(shown).addUseCase(read)
+        val group = UseCaseGroup.Builder().addUseCase(shown)
+        if (reads) group.addUseCase(read)
+        photo?.let { group.addUseCase(it) }
         view.viewPort?.let { group.setViewPort(it) }
         val which = if (provider.hasCamera(CameraSelector.DEFAULT_BACK_CAMERA)) {
             CameraSelector.DEFAULT_BACK_CAMERA
@@ -159,6 +195,7 @@ class TextCapturePlugin : Plugin() {
         }
         provider.unbindAll()
         provider.bindToLifecycle(activity, which, group.build())
+        return read.resolutionInfo?.resolution?.let { it.width * it.height } ?: 0
     }
 
     /** One moment's picture, read and told, on the worker. */
@@ -237,6 +274,9 @@ class TextCapturePlugin : Plugin() {
         misses = 0
         camera?.unbindAll()
         camera = null
+        still = null
+        held = false
+        shooting = false
         val view = preview ?: return
         preview = null
         (view.parent as? ViewGroup)?.removeView(view)
@@ -293,6 +333,7 @@ class TextCapturePlugin : Plugin() {
         // A frame still on the worker belongs to no turn now.
         turn++
         camera?.unbindAll()
+        held = camera != null
         call.resolve()
     }
 
@@ -301,6 +342,7 @@ class TextCapturePlugin : Plugin() {
     fun resume(call: PluginCall) = activity.runOnUiThread {
         val provider = camera
         val view = preview
+        held = false
         if (provider != null && view != null) {
             try {
                 bind(provider, view)
@@ -309,6 +351,84 @@ class TextCapturePlugin : Plugin() {
             }
         }
         call.resolve()
+    }
+
+    /**
+     * One photo of what the live view shows, as a JPEG (base64) with its size as it stands upright: the page's drawing
+     * over the view aims it. In memory only. `most`: it is all this camera has, so the phone's own camera would give
+     * no more. `failed`: `none` when no scan runs or this camera takes none, else `failed`.
+     */
+    @PluginMethod
+    fun photo(call: PluginCall) = activity.runOnUiThread {
+        val provider = camera ?: return@runOnUiThread call.fail("none")
+        val view = preview ?: return@runOnUiThread call.fail("none")
+        if (shooting) return@runOnUiThread call.fail("failed")
+        // A held scan let its camera go, and some cameras can't take one while they read: it runs for the photo alone.
+        val photo = still.takeUnless { held } ?: newPhoto().also {
+            try {
+                attach(provider, view, reads = false, it)
+            } catch (_: Exception) {
+                goOn(provider, view)
+                return@runOnUiThread call.fail("none")
+            }
+        }
+        view.display?.let { photo.targetRotation = it.rotation }
+        shooting = true
+        photo.takePicture(worker, object : ImageCapture.OnImageCapturedCallback() {
+            override fun onCaptureSuccess(image: ImageProxy) {
+                over()
+                val answer = try {
+                    image.use { shot(it) }
+                } catch (_: Exception) {
+                    null
+                } catch (_: OutOfMemoryError) {
+                    null
+                }
+                if (answer == null) call.fail("failed") else call.resolve(answer)
+            }
+
+            override fun onError(exception: ImageCaptureException) {
+                over()
+                call.fail("failed")
+            }
+
+            private fun over() = activity.runOnUiThread {
+                shooting = false
+                if (still !== photo) goOn(provider, view)
+            }
+        })
+    }
+
+    /** The scan as it was before a photo had its camera, unless it was stopped meanwhile. */
+    private fun goOn(provider: ProcessCameraProvider, view: PreviewView) {
+        if (camera !== provider || preview !== view) return
+        if (held) return provider.unbindAll()
+        try {
+            bind(provider, view)
+        } catch (_: Exception) {
+            ended("failed")
+        }
+    }
+
+    /** The shown part of a photo, upright. */
+    private fun shot(image: ImageProxy): JSObject? {
+        val room = image.planes[0].buffer
+        val bytes = ByteArray(room.remaining()).also { room.get(it) }
+        @Suppress("DEPRECATION")
+        val whole = BitmapRegionDecoder.newInstance(bytes, 0, bytes.size, false) ?: return null
+        val shown = try {
+            whole.decodeRegion(image.cropRect, BitmapFactory.Options())
+        } finally {
+            whole.recycle()
+        } ?: return null
+        val turn = Matrix().apply { postRotate(image.imageInfo.rotationDegrees.toFloat()) }
+        val upright = Bitmap.createBitmap(shown, 0, 0, shown.width, shown.height, turn, true)
+        if (upright !== shown) shown.recycle()
+        val out = ByteArrayOutputStream()
+        val written = upright.compress(Bitmap.CompressFormat.JPEG, STILL_QUALITY, out)
+        val answer = JSObject().put("width", upright.width).put("height", upright.height).put("most", true)
+        upright.recycle()
+        return if (written) answer.put("data", Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)) else null
     }
 
     @PluginMethod
@@ -375,6 +495,9 @@ class TextCapturePlugin : Plugin() {
 
         /** About a second of frames: the reader isn't coming back. */
         const val MOST_MISSES = 10
+
+        /** As the iPhone's. */
+        const val STILL_QUALITY = 90
         const val TAG = "TextCapture"
     }
 }

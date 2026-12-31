@@ -38,7 +38,7 @@ import { DoubtMark } from "./ScannedMark";
  * The fewest pixels a still from the running camera may hold to stand in for the phone's own camera. Measured
  * on a phone (2026-12-25, 11 taps): the live scanner's still is 10.0 megapixels, a third of a second after the
  * tap, where the phone's camera gives 12. A page's small print is read in bands from either. Under 9, a still is
- * some smaller camera's, and the phone's own opens.
+ * some smaller camera's, and the phone's own opens (not where the still is all the camera has: `Still.most`).
  */
 export const STILL_PIXELS = 9_000_000;
 
@@ -367,7 +367,7 @@ function Screen<Kind extends string>({
     if (still === "again") return setAgain(true);
     // No still on this phone at all (an older iOS or app), or one too small for a page: the phone's camera, now
     // and at the next taps, where the tap itself opens it.
-    if (!still || still.pixels < STILL_PIXELS) {
+    if (!still || (!still.most && still.pixels < STILL_PIXELS)) {
       noStill.current = true;
       return photo.current?.click();
     }

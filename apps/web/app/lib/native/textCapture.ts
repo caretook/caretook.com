@@ -81,7 +81,9 @@ type TextCapturePlugin = {
   hold(): Promise<void>;
   resume(options: { light: boolean }): Promise<void>;
   /** It also says how it took the still (its stages' times, its lens): for a try's own log, unread here. */
-  photo(options: { own: boolean }): Promise<{ data: string; width: number; height: number } | Failed>;
+  photo(options: {
+    own: boolean;
+  }): Promise<{ data: string; width: number; height: number; most?: boolean } | Failed>;
   readPicture(options: { data: string; fast: boolean; languages: ReadLanguage[] }): Promise<Seen | Failed>;
   readPdf(options: {
     data: string;
@@ -308,13 +310,13 @@ export const STILL_LIMIT_MS = 15_000;
 const jpegOf = (data: string) =>
   new Blob([Uint8Array.from(atob(data), (char) => char.charCodeAt(0))], { type: "image/jpeg" });
 
-/** A still: the photo and how many pixels it holds. */
-export type Still = { picture: Blob; pixels: number };
+/** A still: the photo and how many pixels it holds. `most`: all its camera has, so no other way here gives more. */
+export type Still = { picture: Blob; pixels: number; most?: boolean };
 
 /**
  * One still from the running camera, as a JPEG, with how many pixels it holds (a page's small print needs a whole
  * photo's worth): what the page draws over the live view aims it. In memory only. Nothing on a phone, or in an
- * app, that can't take one (an iPhone before iOS 17, Android, an older app): the phone's own camera is the way.
+ * app, that can't take one (an iPhone before iOS 17, an older app): the phone's own camera is the way.
  * `own`: what is in view is or may be a device, held close as its guide asks, where the scanner's own still does not come:
  * the phone takes it with a camera session of its own at once.
  * It always answers. `null`: no still on this phone at all. `"again"`: this one failed or never came (one that
@@ -341,6 +343,7 @@ export async function takeStill(own = false): Promise<Still | "again" | null> {
     return {
       picture: jpegOf(taken.data),
       pixels: taken.width * taken.height,
+      ...(taken.most && { most: true }),
     };
   } catch (error) {
     // A phone that has no such call (an older app) answers by throwing: no still here, as `none`.
