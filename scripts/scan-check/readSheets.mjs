@@ -61,7 +61,7 @@ const verdict = ({ read, sure }, value) => (!sure ? "asked" : read === value ? "
  * value; `seen`: they saved without changing it, which proves less.
  */
 export function score(scans) {
-  const photos = { found: 0, notFound: 0, foundThen: 0 };
+  const photos = { found: 0, notFound: 0, foundThen: 0, notReadThen: 0 };
   const groups = {};
   const wrong = [];
   let unknown = 0;
@@ -69,6 +69,8 @@ export function score(scans) {
   for (const { note, read } of scans) {
     photos["failed" in read ? "notFound" : "found"] += 1;
     if (note.failed === undefined) photos.foundThen += 1;
+    // The reading failed there, which says nothing of whether the sheet was found: most often it was.
+    else if (note.failed === "reader" || note.failed === "fault") photos.notReadThen += 1;
     const side = sheetFor(note.codes.find(({ text }) => sheetFor(text))?.text ?? "");
     const kinds = new Map(side?.boxes.map(({ id, kind }) => [id, kind]));
     const now = new Map(("failed" in read ? [] : read.boxes).map((box) => [box.id, box]));
@@ -158,8 +160,9 @@ const HOW = { tapped: "the person said the value", seen: "only seen, not changed
 
 /** The lines to read: counts and fixed words alone. */
 export function report({ photos, groups, unknown, unmapped }, through) {
+  const failedThen = photos.notReadThen ? `, ${photos.notReadThen} where the reading itself failed` : "";
   const lines = [
-    `photos: a sheet found in ${photos.found}, none in ${photos.notFound} (on the phone then: ${photos.foundThen} found)`,
+    `photos: a sheet found in ${photos.found}, none in ${photos.notFound} (on the phone then: ${photos.foundThen} found${failedThen})`,
   ];
   for (const [group, kinds] of Object.entries(groups)) {
     lines.push(`${group}:`);

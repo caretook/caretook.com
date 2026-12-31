@@ -64,11 +64,22 @@ it("counts today's reading and the phone's apart, and the values a person gave a
 it("a page no longer found has every box to ask about, not none to count", () => {
   const { note } = scan("front");
   const counted = score([{ note, read: { failed: "noFit" } }]);
-  expect(counted.photos).toEqual({ found: 0, notFound: 1, foundThen: 1 });
+  expect(counted.photos).toEqual({ found: 0, notFound: 1, foundThen: 1, notReadThen: 0 });
   expect(counted.groups.all["square seen"].now).toMatchObject({ right: 0, wrong: 0 });
   expect(counted.groups.all["square seen"].now.asked).toBe(
     sheetFor(CODES.front).boxes.filter(({ kind }) => kind === "square").length,
   );
+});
+
+it("a reading that failed on the phone is neither a sheet found there nor one not found", () => {
+  const { note, read } = scan("front");
+  const failed = (why) => ({ note: { ...note, failed: why, boxes: [] }, read });
+  expect(score([failed("reader"), failed("fault"), failed("noFit")]).photos).toEqual({
+    found: 3,
+    notFound: 0,
+    foundThen: 0,
+    notReadThen: 2,
+  });
 });
 
 it("finds the empty boxes with ink behind them, by the way the paper is turned over", () => {
