@@ -16,7 +16,7 @@ export const bookletLogs = defineNamespace("bookletLogs", {
   visitNotes: {
     title: "Visit notes",
     purpose:
-      "A sheet for each Event in the next two weeks: what's changed since the last visit, its notes and the questions to ask.",
+      "A sheet for each Event in the next two weeks: what's changed since the last visit, the questions to ask and its notes.",
     // An Event's day and its time, on one line.
     when: "{{day}} · {{time}}",
     with: "With {{providers}}",

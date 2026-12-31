@@ -19,7 +19,7 @@ export default {
     visitNotes: {
       title: "Notas de visita",
       purpose:
-        "Una hoja por cada evento de las próximas dos semanas: qué cambió desde la última visita, sus notas y las preguntas por hacer.",
+        "Una hoja por cada evento de las próximas dos semanas: qué cambió desde la última visita, las preguntas por hacer y sus notas.",
       when: "{{day}} · {{time}}",
       with: "Con {{providers}}",
       notes: "Notas",
