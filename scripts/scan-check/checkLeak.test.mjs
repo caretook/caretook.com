@@ -1,8 +1,8 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it } from "vitest";
 import {
   addedLines,
   check,
@@ -17,6 +17,10 @@ import {
 } from "./checkLeak.mjs";
 import { COMMITTED_FOLDER } from "./checkRecordings.mjs";
 import { printedRecording } from "./testRecordings.mjs";
+
+// Every folder this file makes is inside this one, gone at the end.
+const root = mkdtempSync(join(tmpdir(), "leak-"));
+afterAll(() => rmSync(root, { recursive: true, force: true }));
 
 // Made up, as every label here: a recording as a phone would leave it in the private folder.
 const NAME = "0b0e1f0a-1111-4222-8333-444455556666.json";
@@ -43,7 +47,7 @@ const recording = {
 };
 
 function folder() {
-  const dir = mkdtempSync(join(tmpdir(), "leak-"));
+  const dir = mkdtempSync(join(root, "recordings-"));
   mkdirSync(join(dir, "runs"));
   writeFileSync(join(dir, NAME), JSON.stringify(recording));
   writeFileSync(join(dir, "marks.json"), JSON.stringify({ [NAME]: { directions: "wrong" } }));
@@ -64,13 +68,13 @@ describe("the words a recording says", () => {
   });
 
   it("are none without a folder", () => {
-    expect(recordedTokens(join(tmpdir(), "no-such-folder-here")).size).toBe(0);
+    expect(recordedTokens(join(root, "no-such-folder-here")).size).toBe(0);
     expect(recordedTokens("").size).toBe(0);
   });
 
   it("can't be guarded when one can't be read: an error, never nothing found", () => {
     for (const text of ['{"kind":"caretook-scan-recording","frames":[{"at"', "null"]) {
-      const dir = mkdtempSync(join(tmpdir(), "leak-"));
+      const dir = mkdtempSync(join(root, "recordings-"));
       writeFileSync(join(dir, NAME), text);
       expect(() => recordedTokens(dir)).toThrow(/can't be read/);
     }
@@ -199,7 +203,7 @@ describe("the guard in a repo", () => {
       encoding: "utf8",
     });
   const repo = () => {
-    const cwd = mkdtempSync(join(tmpdir(), "leak-repo-"));
+    const cwd = mkdtempSync(join(root, "repo-"));
     git(cwd, "init", "-q", "-b", "main");
     writeFileSync(join(cwd, "notes.md"), "The quillfeathers and drivers of Riverside, 177120045. Zorén.\n");
     git(cwd, "add", ".");
