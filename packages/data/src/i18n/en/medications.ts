@@ -174,6 +174,7 @@ export const medications = defineNamespace("medications", {
     // medication with no schedule.
     more: "More options",
     set: "Set schedule",
+    notSaved: "That didn't save. Try again.",
   },
   schedule: {
     title: "Schedule",

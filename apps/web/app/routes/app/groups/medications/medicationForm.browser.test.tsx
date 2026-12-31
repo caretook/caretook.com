@@ -1347,7 +1347,7 @@ describe("every few hours", () => {
     fixClock(CLOCK);
   });
 
-  test("choosing Every few hours shows its fields inline, no overlay; missing hours show the shared schema's message; a save writes the interval, next dose now; choosing Unknown on the next one shows no schedule fields and saves it, its line on the list says the schedule is unknown, and Log records a dose now with no scheduled time", async () => {
+  test("choosing Every few hours shows its fields inline, no overlay; missing hours show the shared schema's message; a save writes the interval, next dose now; choosing Unknown on the next one shows no schedule fields and saves it, its row on the list offers to set one, and Log records a dose now with no scheduled time", async () => {
     const device = await open(`${LIST}/new`);
     await waitUntil(() => !!FORM(), "the add sheet");
     await userEvent.fill(await found(() => field("name")), "Lorazepam");
@@ -1389,15 +1389,14 @@ describe("every few hours", () => {
     const melatonin = await savedOpens(device, "Melatonin");
     expect(await schedule(device, melatonin)).toEqual({ type: "unknown" });
 
-    // On the list its line says the schedule is unknown, and Log records a dose now with no scheduled time.
+    // On the list its row offers to set a schedule, and Log records a dose now with no scheduled time.
     await userEvent.click(getByCss("main a[href$='/medications/list']"));
     await expect.poll(device.location).toBe(LIST);
     const row = () =>
       [...document.querySelectorAll<HTMLElement>("main li[data-medication-id]")].find((li) =>
         li.textContent?.includes("Melatonin"),
       );
-    const line = await found(() => row()?.querySelector("[data-medication-summary]"));
-    expect(line.textContent).toContain("Schedule unknown");
+    await found(() => row()?.querySelector("[data-set-schedule]"));
     await userEvent.click(await found(() => row()?.querySelector<HTMLElement>("[data-log-as-needed]")));
     const doses = () =>
       device.query<DoseRow>(DOSES_SQL).then((rows) => rows.filter((d) => d.medicationId === melatonin));

@@ -163,6 +163,7 @@ export default {
       changedInDetails: "Indicado en Más detalles.",
       more: "Más opciones",
       set: "Fijar horario",
+      notSaved: "No se guardó. Inténtalo de nuevo.",
     },
     schedule: {
       title: "Horario",

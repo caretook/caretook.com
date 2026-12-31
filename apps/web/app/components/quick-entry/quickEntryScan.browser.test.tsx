@@ -446,6 +446,25 @@ describe("Jot's lines", () => {
     expect(document.querySelector("[data-quick-line=added] [data-schedule-strip]")).not.toBeNull();
   });
 
+  test("a schedule saved by the strip's More options ends its line's Undo too", async () => {
+    const device = await open();
+    await scanLabel();
+    await check();
+    await userEvent.click(await found(() => inReview("Add as a new one").query()));
+    await check();
+    await userEvent.click(await found(() => inReview("Add medication").query()));
+    await found(() => document.querySelector("[data-quick-line=added] [data-quick-undo]"));
+    await userEvent.click(
+      await found(() => document.querySelector("[data-quick-line] [data-schedule-more]")),
+    );
+    const form = page.elementLocator(await found(FORM));
+    await userEvent.click(form.getByRole("radio", { name: "As needed", exact: true }));
+    await userEvent.click(form.getByRole("button", { name: "Save", exact: true }));
+    await expect.poll(lines).toEqual(["added"]);
+    await expect.poll(() => device.location()).toBe(LIST);
+    await expect.poll(() => document.querySelector("[data-quick-line=added] [data-quick-undo]")).toBeNull();
+  });
+
   // The save's own tags, conditions and contacts go back with it (B-3769): named to the server, never deleted here.
   test("More details saved, with a tag and the label's pharmacy as a new contact: its line says so in Jot, and its Undo takes all of it back, or says the contact stays once something else has used it", async () => {
     const device = await open();

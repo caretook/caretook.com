@@ -18,6 +18,7 @@ import {
   openedFromJot,
   sheetTab,
 } from "~/lib/medications/medicationSheets";
+import { endAddUndo } from "~/lib/medications/addUndo";
 import { deleteMedication } from "~/lib/medications/deleteMedication";
 import { statusRequestFromForm } from "~/lib/medications/medicationStatusForm";
 import { sessionContext } from "~/lib/auth/session";
@@ -120,6 +121,7 @@ export async function clientAction({
   const before = row && toMedication(row);
   const [savedRow] = await readRows<MedicationRow>(db, medicationQuery(params.medicationId));
   const saved = savedRow && toMedication(savedRow);
+  if (before && saved && before.updatedAt !== saved.updatedAt) endAddUndo(group.id, params.medicationId);
   if (linked.ok && before && saved)
     recordEdit<MedicationEditFields>({
       groupId: group.id,

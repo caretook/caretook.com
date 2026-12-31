@@ -314,8 +314,11 @@ export function QuickEntryLine({
               more={{
                 to: appUrls.editMedication(line.groupId, line.added.medicationId, "list"),
                 state: fromJot(medicationSheetStateAt("schedule")),
-                // Jot closes as the page changes, with its lines kept for when the sheet brings it back.
-                onClick: leaveForForm,
+                // Jot closes as the page changes, with its lines kept for when the sheet brings it back. Opened
+                // in a tab of its own, Jot stays.
+                onClick: (e) => {
+                  if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) leaveForForm();
+                },
               }}
             />
           </div>

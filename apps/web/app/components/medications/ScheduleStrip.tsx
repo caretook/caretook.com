@@ -9,10 +9,10 @@ import { Link } from "react-router";
 import { HIT_AREA, LINK, Message, TITLE_SUB } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { useGroup } from "~/lib/app-shell/group";
-import { dropAction, recentActions } from "~/lib/app-shell/recentActions";
 import { feltTick } from "~/lib/core/savedTap";
 import { useText } from "~/lib/i18n/useText";
 import { passesQuery, toPasses, useSchedulePasses } from "~/lib/medications/medicationPasses.sync";
+import { endAddUndo } from "~/lib/medications/addUndo";
 import { medicationQuery, toMedication, updateMedication } from "~/lib/medications/medications.sync";
 import { medicationSheetStateAt } from "~/lib/medications/medicationSheets";
 import { pillChoice, pillSchedule } from "~/lib/medications/pillTimes";
@@ -25,15 +25,6 @@ type More = Pick<LinkProps, "to" | "state" | "onClick">;
 
 type Scheduled = Pick<LocalMedication, "id" | "groupId" | "schedule" | "updatedAt">;
 
-/** The Add's Undo ends once its medication has a schedule: it refuses one that was changed, so it isn't offered. */
-const endAddUndo = ({ id, groupId }: Scheduled) => {
-  const add = recentActions(groupId).find(
-    ({ data }) =>
-      typeof data === "object" && data !== null && "medicationId" in data && data.medicationId === id,
-  );
-  if (add) dropAction(add.id);
-};
-
 /**
  * The choice shown and its save. A tap shows at once and saves as an edit of
  * the schedule alone, with any med time it needs. One save at a time: taps
@@ -41,6 +32,7 @@ const endAddUndo = ({ id, groupId }: Scheduled) => {
  * goes back to what is stored.
  */
 function useStripChoice(medication: Scheduled, passes: readonly LocalPass[]) {
+  const t = useText(medications);
   const labels = usePillLabels();
   const stored = pillChoice(medication.schedule, passes);
   // What was tapped stands until the live row is as new as its save (`saved`, null until it is through): a
@@ -52,6 +44,12 @@ function useStripChoice(medication: Scheduled, passes: readonly LocalPass[]) {
 
   const next = useRef<PillChoice | null>(null);
   const saving = useRef(false);
+  // Back to what is stored, saying why.
+  const failed = (why: string) => {
+    next.current = null;
+    setError(why);
+    setTapped(null);
+  };
   const save = async () => {
     const db = getSync();
     while (next.current) {
@@ -60,14 +58,9 @@ function useStripChoice(medication: Scheduled, passes: readonly LocalPass[]) {
       const live = toPasses(await readRows<PassRow>(db, passesQuery(medication.groupId)));
       const { schedule, passes: made } = pillSchedule(choice, live, labels);
       const result = await updateMedication(db, medication.id, { schedule }, { passes: made });
-      if (!result.ok) {
-        next.current = null;
-        setError(result.error);
-        setTapped(null);
-        return;
-      }
+      if (!result.ok) return failed(result.error);
       feltTick();
-      endAddUndo(medication);
+      endAddUndo(medication.groupId, medication.id);
     }
     const [row] = await readRows<MedicationRow>(db, medicationQuery(medication.id));
     const saved = row && toMedication(row)?.updatedAt;
@@ -81,7 +74,12 @@ function useStripChoice(medication: Scheduled, passes: readonly LocalPass[]) {
     next.current = choice;
     if (saving.current) return;
     saving.current = true;
-    void save().finally(() => (saving.current = false));
+    void save()
+      .catch((e: unknown) => {
+        console.error("Couldn't save a schedule tapped", e);
+        failed(t("pills.notSaved"));
+      })
+      .finally(() => (saving.current = false));
   };
   return { choice: tapped?.choice ?? stored, choose, labels, error };
 }
