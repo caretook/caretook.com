@@ -30,7 +30,7 @@ const RESIDENCE =
   /(?:^|\n)\s*(?:residente?|facility)\s*:|\b(?:admitted to (?:the )?facility|nursing home|asilo)\b/iu;
 /** Where somebody came from or was sent on to, with its place: "Discharged to: nursing home" is no home's own paper. */
 const CAME_OR_WENT =
-  /\b(?:(?:discharged?|transfer(?:red)?|released?|sent|going)(?:\s+on)?[\s\d/:.,-]+(?:[ap]\.?m\.?\s+)?to|(?:admitted|arrived|transferred|came) from|(?:discharge )?(?:disposition|destination)|(?:alta|egreso|trasladad[oa]|traslado|enviad[oa]) al?|destino(?: al (?:alta|egreso))?)(?!\p{L})(?:\s*:\s*)?[^\n]*?(?=\s{2,}|\t|\s+\p{L}+\s*:|\n|$)/giu;
+  /\b(?:(?:discharged?|transfer(?:red)?|released?|sent|going)(?:\s+in \p{L}+ condition)?(?:\s+on)?[\s\d/:.,-]+(?:[ap]\.?m\.?\s+)?to|(?:admitted|arrived|transferred|came) from|(?:discharge )?(?:disposition|destination)|discharge location|(?:alta|egreso|trasladad[oa]|traslado|enviad[oa]) al?|destino(?: al (?:alta|egreso))?)(?!\p{L})\s*:?\s*(?!\p{L}+\s*:)[^\n]*?(?=\s{2,}|\t|\s+\p{L}+\s*:|\n|$)/giu;
 /** Where somebody goes who doesn't go home from the hospital. */
 const GOES_ON =
   /\b(?:rehab\w*|skilled nursing|nursing (?:facility|home)|snf|hospice|assisted living|long[- ]term care|asilo|residencia de)\b/iu;
@@ -180,17 +180,33 @@ const wordsOf = (rest: string) => {
 
 /** Words of a sentence that give its day another meaning than a visit's. */
 const NO_VISIT = [DEADLINE, CALL_TO_BOOK, MEDICINE, RETURN_IF];
-const daysOf = (sentence: string, how: Parameters<typeof momentsAndRest>[1]) =>
-  new Set(momentsAndRest(sentence, how).moments.flatMap(({ day }) => day ?? [])).size;
+/** Whether a sentence prints more than one visit's day: one day said twice with one hour is one. */
+const isSeveral = (sentence: string, how: Parameters<typeof momentsAndRest>[1]) => {
+  const { days, moments } = momentsAndRest(sentence, how);
+  return (
+    days.length > 1 &&
+    (days.includes(undefined) || new Set(days).size > 1 || moments.filter(({ time }) => time).length > 1)
+  );
+};
+/** Words that name nothing by themselves: "and again on …". */
+const FILLER =
+  /^(?:(?:and|then|again|also|another|next|y|luego|despu[eé]s|otra|vez|de|nuevo|tambi[eé]n)\s*)*$/iu;
 /** What may stand between two visits of one sentence, the surest first. */
-const BETWEEN = [/\s*;\s*/u, /\s*;\s*|,?\s+(?:and|y|&)\s+/iu, /(?<=\d|[ap]\.?m\.?),\s+(?=\p{L})/iu];
+const BETWEEN = [
+  /\s*;\s*/u,
+  /\s*;\s*|,?\s+(?:and|y|&)\s+/iu,
+  /(?<=\d|[ap]\.?m\.?|\p{L}),\s+(?=\p{L}|\d{1,4}[/.-]\d)/iu,
+];
 /** A sentence's visits, where each has a day and words of its own; else the sentence whole. */
 const visitsIn = (sentence: string, how: Parameters<typeof momentsAndRest>[1]): string[] => {
-  if (daysOf(sentence, how) < 2 || NO_VISIT.some((words) => words.test(sentence))) return [sentence];
+  if (!isSeveral(sentence, how) || NO_VISIT.some((words) => words.test(sentence))) return [sentence];
   const split = BETWEEN.map((mark) => sentence.split(mark).filter(Boolean)).find(
     (pieces) =>
       pieces.length > 1 &&
-      pieces.every((one) => daysOf(one, how) === 1 && wordsOf(momentsAndRest(one, how).rest)),
+      pieces.every((one) => {
+        const { days, rest } = momentsAndRest(one, how);
+        return days.length === 1 && !!days[0] && !FILLER.test(wordsOf(rest));
+      }),
   );
   return split ?? [sentence];
 };
@@ -289,7 +305,7 @@ function nextRows(parts: readonly PaperPart[], stay: PaperStay, foreign: PaperDa
           const told = weekday >= 0 && weekday === new Date(`${moment.day}T00:00:00Z`).getUTCDay();
           const doubt = !told && (!!moment.doubt || yearless);
           // Several days in words that don't say which is whose: the whole row waits for a look.
-          const several = daysOf(sentence, how) > 1;
+          const several = isSeveral(sentence, how);
           const who = personIn(`${over && !own ? over : ""} ${sentence}`);
           // A day alone goes with the name over it, and is as little said.
           if (box === null && own) empty = emptyUnder(empty, over);
@@ -368,12 +384,13 @@ function nextRows(parts: readonly PaperPart[], stay: PaperStay, foreign: PaperDa
             ? {}
             : !values.name
               ? { name: words, ...(!values.who && personIn(sentence) && { who: personIn(sentence)! }) }
-              : !values.where && PLACE.test(sentence) && words
+              : !values.where && PLACE.test(sentence) && words && !(one && personIn(sentence))
                 ? { where: words }
                 : null;
           if (add) {
-            // An hour in a place's own line may be when it closes.
-            const asks = !!one && (!!clock?.doubt || (!!add.where && !alone));
+            // An hour in a place's own line may be when it closes, and two under a place when it is open.
+            const asks =
+              !!one && (!!clock?.doubt || (!!add.where && !alone) || (moments.length > 1 && !!values.where));
             visit.row = {
               ...visit.row,
               reading: {

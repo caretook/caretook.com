@@ -70,8 +70,11 @@ describe("a paper's stay", () => {
       "Discharge disposition: Nursing home",
       "Admitted from: nursing home",
       "Alta a asilo",
+      "Discharged to\nNursing home",
+      "Discharge location: nursing home",
+      "Discharged in stable condition to nursing home",
     ])
-      expect(stays(where), where).toEqual([
+      expect(stays(...where.split("\n")), where).toEqual([
         expect.objectContaining({ part: "stay", from: "2026-12-18", to: "2026-12-21", doubt: "unsure" }),
       ]);
     for (const own of [
@@ -156,6 +159,12 @@ describe("a visit's hour under its day", () => {
       when: "2027-01-05",
     });
     expect(next(...lines, "Dr. Ola Fenn 2:00 PM", "01/12/2027")[0]).toEqual({ ...ada, when: "2027-01-05" });
+    expect(next("Cardiology", "01/05/2027", "10:30 AM Dr. Ada Sample")[0]).toEqual({
+      part: "visit",
+      name: "Cardiology",
+      when: "2027-01-05",
+    });
+    expect(next(...lines, "Example Clinic", "8:00 AM - 5:00 PM")[0]).toMatchObject({ asked: ["when"] });
     // One printed with its hour keeps it.
     expect(next("Dr. Ada Sample 01/05/2027 9:00 AM", "10:30 AM")[0]).toMatchObject({
       when: "2027-01-05T09:00",
@@ -183,8 +192,30 @@ describe("several visits in one sentence", () => {
     for (const line of [
       "Dr. Ada Sample on 01/05/2027 and 01/12/2027",
       "Physical therapy 01/05/2027 to 01/12/2027",
+      "Physical therapy on 01/05/2027 at 9:00 AM and again on 01/12/2027 at 9:00 AM",
     ])
-      expect(next(line), line).toEqual([expect.objectContaining({ when: "2027-01-05", doubt: "unsure" })]);
+      expect(next(line), line).toEqual([
+        expect.objectContaining({ when: expect.stringContaining("2027-01-05") as string, doubt: "unsure" }),
+      ]);
+    // One day said twice is one visit.
+    expect(next("Dr. Ada Sample on January 5, 2027 (01/05/2027) at 10:30 AM")[0]).not.toHaveProperty("doubt");
+    // A day whose year nothing tells is a day all the same.
+    expect(
+      read(
+        title("After Visit Summary"),
+        h("Follow-up"),
+        p("Dr. Ada Sample on January 5 and Dr. Ola Fenn on January 12, 2027"),
+      ),
+    ).toEqual([expect.objectContaining({ doubt: "unsure" })]);
+  });
+
+  it("are two on one day, and two whose days come first", () => {
+    expect(
+      next("Dr. Ada Sample on 01/05/2027 at 10:30 AM and Dr. Ola Fenn on 01/05/2027 at 2 PM"),
+    ).toMatchObject([ada, { ...ola, when: "2027-01-05T14:00" }]);
+    expect(
+      next("01/05/2027 at 10:30 AM with Dr. Ada Sample, 01/12/2027 at 2:00 PM with Dr. Ola Fenn"),
+    ).toMatchObject([ada, ola]);
   });
 });
 
