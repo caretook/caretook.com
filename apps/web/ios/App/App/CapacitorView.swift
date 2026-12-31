@@ -21,6 +21,7 @@ class CaretookViewController: CAPBridgeViewController {
         bridge?.registerPluginInstance(Dictation())
         bridge?.registerPluginInstance(DisplayPhoto())
         bridge?.registerPluginInstance(PagePrinter())
+        bridge?.registerPluginInstance(AgeSignal())
         #if LABEL_CHECK
         bridge?.registerPluginInstance(ModelPicker())
         #endif

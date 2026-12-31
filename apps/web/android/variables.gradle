@@ -16,5 +16,6 @@ ext {
     androidxCameraVersion = '1.7.0'
     mlkitTextVersion = '16.0.1'
     mlkitBarcodeVersion = '17.3.0'
+    ageSignalsVersion = '0.0.6'
     cordovaAndroidVersion = '15.1.0'
 }
