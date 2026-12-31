@@ -10,8 +10,8 @@ const FRAME = "h-auto w-full rounded-4xl border border-(--line)";
 
 /**
  * Home's film on Jot, in a 4:5 place that never changes size. Nothing of it loads until it is asked
- * for, and it never plays by itself. Before that it is its still with our own Play in the corner:
- * phones lay their own play button over the middle, where the still says "jot". From the first play
+ * for, and it never plays by itself. Before that it is its still with our own Play under the jot
+ * circle drawn on it: phones lay their own play button over the middle, on that circle. From the first play
  * the browser's own controls take over. The still alone until the film is uploaded.
  *
  * The film has music and no speech, so its captions say only that; what it shows is told in words
@@ -53,7 +53,7 @@ export function JotFilm({ content, film = HOME_FILM }: { content: JotFilmContent
           // quiet one: the header's Ask to join, the page's primary, is always on screen with it.
           <button
             type="button"
-            className="absolute inset-0 flex cursor-pointer items-end rounded-4xl p-4"
+            className="absolute inset-0 cursor-pointer rounded-4xl"
             onClick={() => {
               // Now, not at the next render: only a player with controls takes the focus.
               flushSync(() => setAsked(true));
@@ -63,7 +63,8 @@ export function JotFilm({ content, film = HOME_FILM }: { content: JotFilmContent
               video.current?.focus();
             }}
           >
-            <span className="btn">
+            {/* The still's circle ends at 62% of its height. */}
+            <span className="absolute inset-x-0 top-[66%] mx-auto btn w-fit">
               <Play aria-hidden className="size-5 fill-current" />
               {content.play}
             </span>
