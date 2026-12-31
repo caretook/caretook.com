@@ -206,12 +206,19 @@ try {
   problem = await finished;
   if (problem) simctl("io", udid, "screenshot", join(out, "failed.png"));
 } finally {
-  for (const undo of putBack) undo();
+  // Each on its own: one that fails leaves the others, and what is closed below, to go on.
+  for (const undo of putBack) {
+    try {
+      undo();
+    } catch (error) {
+      wrong.push(`a row of the sample group wasn't put back: ${error.message}`);
+    }
+  }
   clearTimeout(silence);
   control.closeAllConnections();
   control.close();
   simctl("shutdown", udid);
 }
-if (problem) fail(`${problem} (${join(out, "failed.png")})`);
+if (problem) wrong.unshift(`${problem} (${join(out, "failed.png")})`);
 if (wrong.length) fail(wrong.join("\n"));
 console.log(`${SCREENS.length} pictures: ${pictures}`);
