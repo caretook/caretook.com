@@ -1,4 +1,4 @@
-import type { Nutrient, NutritionDetails, NutritionTotals } from "./nutrition";
+import type { Nutrient, NutritionDay, NutritionDetails, NutritionTotals } from "./nutrition";
 import type { TimelineEntryDetails } from "./timelineEntry";
 import type { Measure, UnitChoices } from "./vitals";
 
@@ -36,6 +36,39 @@ export const nutritionLine = (
   return details.energy == null
     ? had
     : t("line", { had, energy: amount("energy", details.energy, units, words) });
+};
+
+/** One piece of a day's food and drink: its words, more for where there is room, and whether it stands out. */
+export type NutritionDayPart = { text: string; detail?: string; highlight: boolean };
+
+/**
+ * A day's food and drink in words: the drinks, then the calories. Some amounts
+ * are guesses and nothing records which, so a total is always "about", or "at
+ * least" when calories are missing. With none known, it says how many are missing.
+ */
+export const nutritionDayText = (
+  day: NutritionDay,
+  units: UnitChoices,
+  words: Words = ENGLISH,
+): NutritionDayPart[] => {
+  const t = words.of(nutritionText);
+  const { entries, volume, energy, missing } = day;
+  const parts: NutritionDayPart[] = [];
+  if (volume !== null) {
+    const drinks = t("day.drinks", { volume: amount("volume", volume, units, words) });
+    parts.push({ text: drinks, highlight: true });
+  }
+  if (energy === null) {
+    parts.push({ text: t("day.allMissing", { missing, entries }), highlight: false });
+    return parts;
+  }
+  const total = { energy: amount("energy", energy, units, words) };
+  parts.push(
+    missing
+      ? { text: t("day.atLeast", total), detail: t("day.missing", { missing, entries }), highlight: true }
+      : { text: t("day.about", total), highlight: true },
+  );
+  return parts;
 };
 
 /** How many rows of the panel a nutrient is part of: 0 for total fat, 2 for added sugars. */
