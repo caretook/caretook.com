@@ -56,11 +56,10 @@ export const ICON_LG = "size-5";
 // The count on a filter button, at its corner.
 export const COUNT_BADGE = "badge badge-neutral badge-xs absolute -top-1 -right-1 min-w-4 px-1 font-semibold";
 // A native radio that looks like a button, joined in a row
-// (`ChoiceGroup`), and a radio's label as a tall tile (the feelings scale):
-// outlined until chosen, then filled like any chosen option (only an unchecked
-// tile is `btn-outline`, whose transparent fill would win over the primary one).
-export const CHOICE_BUTTON = `join-item ${buttonClass({ size: "sm" })}`;
-export const CHOICE_TILE = `${buttonClass()} not-has-checked:btn-outline has-checked:btn-primary has-focus-visible:outline-2 has-focus-visible:outline-offset-2`;
+// (`ChoiceGroup`), and a radio's label as a tall tile (the feelings scale).
+// `choice-option` (theme.css) is the chosen one's look.
+export const CHOICE_BUTTON = `choice-option join-item ${buttonClass({ size: "sm" })}`;
+export const CHOICE_TILE = `choice-option ${buttonClass()} font-normal has-focus-visible:outline-2 has-focus-visible:outline-offset-2`;
 // A link in a navigation bar, which is not a `Button` (the header's sections).
 // The current one takes the nav tint (`--nav-current-*`, theme.css; B-1129).
 export const navLinkClass = (current: boolean) =>
