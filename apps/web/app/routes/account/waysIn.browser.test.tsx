@@ -51,7 +51,10 @@ test("Ask to join sends the waitlist's form from sign-in and thanks them, and Cl
   await expect.element(getByCss("[data-ways-in] > p button")).toBeVisible();
   // The phone's keyboard would cover the two links.
   expect(document.activeElement?.tagName).not.toBe("INPUT");
-  await userEvent.click(getByCss("[data-ways-in] > p button"));
+  // An iPhone gives a pressed button no focus: neither does this press.
+  const ask = getByCss("[data-ways-in] > p button");
+  ask.element().addEventListener("mousedown", (event) => event.preventDefault(), { once: true });
+  await userEvent.click(ask);
   const dialog = page.getByRole("dialog", { name: homeContent.waitlist.heading });
   await expect.element(dialog).toBeVisible();
   await userEvent.fill(dialog.getByRole("textbox", { name: "Email" }), "robin@example.test");
@@ -62,6 +65,7 @@ test("Ask to join sends the waitlist's form from sign-in and thanks them, and Cl
   ]);
   await userEvent.click(dialog.getByRole("button", { name: homeContent.waitlist.close }));
   await expect.element(emailBox()).toBeVisible();
+  await expect.element(ask).toHaveFocus();
   expect(device.location()).toBe("/sign-in");
 });
 
