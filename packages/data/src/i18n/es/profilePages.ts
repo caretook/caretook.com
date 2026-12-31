@@ -176,6 +176,7 @@ export default {
         onDevice: "En este dispositivo",
         readText: "Texto leído de este archivo",
         pagesRead: "Se leyeron {{read}} de sus {{pages}} páginas.",
+        searchPages: "La búsqueda solo mira en estas páginas.",
         textCut: "El texto es largo: solo se guarda la primera parte.",
         readFile: "Leer este archivo",
         readAgain: "Leer de nuevo",

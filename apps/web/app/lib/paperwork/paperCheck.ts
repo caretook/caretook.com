@@ -409,14 +409,11 @@ export const contactRowsOf = ({ named, read }: Pick<PaperChecked, "named" | "rea
 export const findRowsOf = ({ read, group }: Pick<PaperChecked, "read" | "group">, clock: FindClock) =>
   findRows(read?.finds ?? [], group, clock);
 
-/**
- * The rows of a paper read again with a page more (or less), with what the person had done to the ones that
- * still stand: a row printed as it was before keeps its values, its tick and their look at it.
- */
-export function carriedOver(
+/** Each row of a paper read again as it stood before; none for one that is new. */
+function stoodAs(
   before: readonly ReviewRow<CheckField>[],
   now: readonly ReviewRow<CheckField>[],
-): ReviewRow<CheckField>[] {
+): (ReviewRow<CheckField> | undefined)[] {
   const left = [...before];
   /** What a row that is no medicine is told by, wherever it is printed. */
   const keyOf = (values: CheckValues) =>
@@ -425,7 +422,12 @@ export function carriedOver(
     isMedicine(other.values)
       ? isSameName(one.values.name, other.values.name)
       : keyOf(one.values) === keyOf(other.values);
-  return now.map((row) => {
+  const linesOf = ({ source }: ReviewRow<CheckField>) =>
+    source
+      .split("\n")
+      .map((line) => line.trim())
+      .filter(Boolean);
+  const found = now.map((row) => {
     // A contact is one wherever a page prints it: another page may name it first.
     const who = keyOf(row.values);
     const alike = (one: ReviewRow<CheckField>) =>
@@ -434,7 +436,35 @@ export function carriedOver(
     // One line may name several medicines ("STOP: ibuprofen, naproxen"): then its name says which.
     const several = before.filter(alike).length > 1 || now.filter(alike).length > 1;
     const at = left.findIndex((one) => alike(one) && (!several || sameName(one, row)));
-    const [was] = at < 0 ? [] : left.splice(at, 1);
+    return at < 0 ? undefined : left.splice(at, 1)[0];
+  });
+  return found.map((was, i) => {
+    const row = now[i]!;
+    if (was || !isMedicine(row.values)) return was;
+    // A medicine another page prints too has that page's lines with its own, and a line may go on for longer with
+    // more pages to tell it by: it is the same row still.
+    const printed = linesOf(row);
+    const at = left.findIndex(
+      (one) =>
+        one.values.part === row.values.part &&
+        isSameName(one.values.name, row.values.name) &&
+        linesOf(one).every((line) => printed.some((now) => now.startsWith(line) || line.startsWith(now))),
+    );
+    return at < 0 ? undefined : left.splice(at, 1)[0];
+  });
+}
+
+/**
+ * The rows of a paper read again with a page more (or less), with what the person had done to the ones that
+ * still stand: a row printed as it was before keeps its values, its tick and their look at it.
+ */
+export function carriedOver(
+  before: readonly ReviewRow<CheckField>[],
+  now: readonly ReviewRow<CheckField>[],
+): ReviewRow<CheckField>[] {
+  const stood = stoodAs(before, now);
+  return now.map((row, i) => {
+    const was = stood[i];
     const worked = was && (was.edited || was.own || was.unticked);
     // What stands half-typed in a box is nobody's answer yet: the row is the new reading's, with the box as it was.
     if (!worked) return was?.typed ? { ...row, typed: was.typed } : row;
@@ -442,6 +472,20 @@ export function carriedOver(
     const turned = row.doubt && !was.doubt && !was.checked && !was.own;
     return { ...was, id: row.id, photo: row.photo, ...(turned && { doubt: row.doubt, ticked: false }) };
   });
+}
+
+/**
+ * The order the rows of a paper read on stand in, by their places in `now`: those that stood `before` first, as they
+ * are, then the new ones (`added`, how many), so each is the last of its part of the check.
+ */
+export function newLast(before: readonly ReviewRow<CheckField>[], now: readonly ReviewRow<CheckField>[]) {
+  const stood = stoodAs(before, now);
+  const added = now.flatMap((_, at) => (stood[at] ? [] : [at]));
+  const kept = before.flatMap((row) => {
+    const at = stood.indexOf(row);
+    return at < 0 ? [] : [at];
+  });
+  return { turn: [...kept, ...added], added: added.length };
 }
 
 /** What a ticked row is saved by: its place among the rows, its act and its values. */

@@ -12,7 +12,7 @@ import {
 } from "@caretook/data/domain";
 import { PAPER_DRUGS, PAPERS } from "@caretook/data/scan-papers";
 import { describe, expect, it } from "vitest";
-import { carriedOver, checkRows, type CheckField } from "./paperCheck";
+import { carriedOver, checkRows, newLast, type CheckField } from "./paperCheck";
 import { reviewRows } from "../scan/reviewRows";
 import { NO_FINDS } from "./paperFinds";
 import { logsNew, planPaper } from "./paperPlan";
@@ -406,6 +406,14 @@ describe("carriedOver", () => {
     const before = [row("Ibuprofen", line, { ticked: true, own: true }), row("Naproxen", line)];
     const now = [row("Ibuprofen", `${line}\nibuprofen 200 mg`), row("Naproxen", line)];
     expect(carriedOver(before, now).map(({ values }) => values.name)).toEqual(["Ibuprofen", "Naproxen"]);
+  });
+
+  it("knows a row whose line goes on for longer with more pages read, and counts it as no new one", () => {
+    const line = "Losartan 50 mg tablet - 1 tablet daily";
+    const before = [row("Losartan", line, { ticked: false, own: true })];
+    const now = [row("Amlodipine", "Amlodipine 5 mg tablet"), row("Losartan", `${line} Take with food.`)];
+    expect(carriedOver(before, now).map(({ ticked }) => ticked)).toEqual([true, false]);
+    expect(newLast(before, now)).toEqual({ turn: [1, 0], added: 1 });
   });
 
   it("keeps a contact's tick through another reading, by who it is", () => {

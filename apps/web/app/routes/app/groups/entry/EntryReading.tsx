@@ -26,7 +26,7 @@ export function EntryReading({ live, groupId }: { live: LiveEntry; groupId: stri
   if (entry.kind === "labResults")
     return live.deleted ? null : (
       <Suspense fallback={null}>
-        <LabReportScan live={live} groupId={groupId} given={read.file} onDone={close} />
+        <LabReportScan live={live} groupId={groupId} given={read} onDone={close} />
       </Suspense>
     );
   if (entry.kind !== "paperwork") return null;

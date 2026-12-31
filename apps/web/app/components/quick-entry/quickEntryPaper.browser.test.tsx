@@ -1,6 +1,7 @@
 import type * as PaperReading from "~/lib/paperwork/readPaper";
 import type { DeviceOptions } from "../../../test/device";
 
+import { GROUP_TEXT_LIMIT } from "@caretook/data/domain";
 import { SCAN_LABELS } from "@caretook/data/scan-labels";
 import { LAB_PAGES } from "@caretook/data/scan-lab-pages";
 import { PAPERS } from "@caretook/data/scan-papers";
@@ -15,7 +16,7 @@ import { dropWaitingScans, scansNow } from "~/lib/scan/waitingScans";
 import { LIST, MEDICATION_ROUTES, world } from "~/routes/app/groups/medications/medicationWorld";
 import { drawnJpeg } from "~/routes/app/groups/profile/documentsWorld";
 import { renderWithDevice } from "../../../test/device";
-import { TEST_USER } from "../../../test/fixtures";
+import { fx, recipientDocument, recipientDocumentText, TEST_USER } from "../../../test/fixtures";
 import { found, waitUntil } from "../../../test/found";
 import { madeUpLabPdf } from "../../../test/madeUpLabPdf";
 import { madeUpPaperPdf } from "../../../test/madeUpPaperPdf";
@@ -263,6 +264,20 @@ describe("a paper in Jot", () => {
     expect(await filesHeld()).toBe(0);
     expect(await medicines()).toBeGreaterThan(before);
     await undo();
+  });
+
+  test("where the group's search is full, the check says so while the file is kept", async () => {
+    const entry = fx.paperwork({ title: "Long papers" });
+    const file = recipientDocument({ kind: "entry", entryId: entry.id });
+    const text = recipientDocumentText({ id: file.id, text: "a".repeat(GROUP_TEXT_LIMIT) });
+    await open({ fixtures: [world(), entry, file, text] });
+    await pickPdf();
+    await expect.poll(lines).toEqual(["paperwork"]);
+    await openLine();
+    const said = () => document.querySelector("[data-search-full-line]");
+    await found(said);
+    await userEvent.click(await found(() => document.querySelector("[data-keep-document]")));
+    await waitUntil(() => !said(), "the line gone");
   });
 
   test("a file taken out of the paper is in none of its other readings", async () => {

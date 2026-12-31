@@ -114,13 +114,20 @@ export const pagesLeft = (files: readonly Blob[]) => ({
  * Read on in a paper's files, each from where it stands: what they say joins the file's earlier reading, so every
  * later look at the file (`readPaper`) has it. The words stored with the file stay the first reading's. `onPage`:
  * the page that starts, counted over all the files' read ones. `enough`: the person's Stop, after which what was
- * read stays. A file that can't be read on stays as it was, and the reading rejects.
+ * read stays. A file that can't be read on leaves them all as they were, and the reading rejects. Answers with what
+ * takes the pages back out, for a check left before it had them.
  */
 export async function readFurther(
   files: readonly Blob[],
   canCapture: boolean,
   { onPage, enough }: Pick<PdfRange, "onPage" | "enough"> = {},
-): Promise<void> {
+): Promise<() => void> {
+  const before = new Map<Blob, Still>();
+  const hold = (file: Blob, still: Still) => {
+    stills.set(file, still);
+    reads.set(file, Promise.resolve(still));
+  };
+  const takeBack = () => before.forEach((still, file) => hold(file, still));
   for (const file of files) {
     const { from, to } = restOf(file);
     const was = stills.get(file);
@@ -135,10 +142,13 @@ export async function readFurther(
       onPage: (page) => onPage?.(others + page),
       enough,
     });
-    if (!("text" in more)) throw new Error("A file's other pages couldn't be read");
-    const now: Still = { ...was, text: joined([was.text, more.text], was.text.pages) };
-    stills.set(file, now);
-    reads.set(file, Promise.resolve(now));
-    if (enough?.aborted) return;
+    if (!("text" in more)) {
+      takeBack();
+      throw new Error("A file's other pages couldn't be read");
+    }
+    before.set(file, was);
+    hold(file, { ...was, text: joined([was.text, more.text], was.text.pages) });
+    if (enough?.aborted) break;
   }
+  return takeBack;
 }

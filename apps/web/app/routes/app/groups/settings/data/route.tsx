@@ -2,8 +2,9 @@ import type { Route } from "./+types/route";
 import type { Answered } from "~/lib/auth/refusedFor";
 
 import { groupSettings, members } from "@caretook/data/i18n";
-import { isOwnerRole } from "@caretook/data/permissions";
+import { isManagerRole, isOwnerRole } from "@caretook/data/permissions";
 import { redirect } from "react-router";
+import { MostWords } from "~/components/documents/MostWords";
 import { StorageUsage } from "~/components/documents/StorageUsage";
 import { ExportCard } from "~/components/export";
 import { SettingsPage } from "~/components/settings";
@@ -21,7 +22,8 @@ import { failedSaveFor, groupRefusal, loadRecipientProfile, unknownAction } from
 import { DeleteGroupCard } from "../details/DeleteGroupCard";
 
 // `…/settings/data`, Details' Data tab. Shared by web + native. The download of
-// the group's data and its storage, for every member, then the owners' "Delete
+// the group's data and its storage, for every member, the files
+// with the most words for owners and admins, then the owners' "Delete
 // care group" card, last. All need a connection.
 
 export const meta = () => {
@@ -79,6 +81,7 @@ export default function GroupData({ loaderData }: Route.ComponentProps) {
     >
       <ExportCard key={group.id} scope="group" userId={userId} groupId={group.id} groupName={group.name} />
       <StorageUsage scope="group" groupId={group.id} />
+      {isManagerRole(group.role) && <MostWords key={`words-${group.id}`} groupId={group.id} />}
       {isOwnerRole(group.role) && <DeleteGroupCard userId={userId} name={group.name} editable={online} />}
     </SettingsPage>
   );

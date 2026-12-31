@@ -20,6 +20,7 @@ import type { ScanKept } from "~/components/scan/ScanScreen";
 import type { GuideKind } from "~/components/scan/ScanStartGuide";
 
 import { DisplayScan } from "~/components/display-scan/DisplayScan";
+import { SearchFullLine } from "~/components/documents/SearchFullLine";
 import { KeepDocument } from "~/components/scan/KeepDocument";
 import { PhotoLead, ScanRow as KeptRow, ScanRowGone } from "~/components/scan/ScanRow";
 import { onDemo } from "~/lib/marketing/noindex";
@@ -1151,11 +1152,14 @@ function Lines({
           extra={
             canKeepPdf(inCheck) &&
             !onDemo() && (
-              <KeepDocument
-                keep={!!inCheck.keepPdf}
-                pdf={!papers}
-                onChange={(keep) => tickPdf(inCheck.id, keep)}
-              />
+              <>
+                <KeepDocument
+                  keep={!!inCheck.keepPdf}
+                  pdf={!papers}
+                  onChange={(keep) => tickPdf(inCheck.id, keep)}
+                />
+                {inCheck.keepPdf && <SearchFullLine />}
+              </>
             )
           }
           listed={checking.listed}

@@ -1,3 +1,4 @@
+import { GROUP_TEXT_LIMIT } from "@caretook/data/domain";
 import { common, frame, accountSettings } from "@caretook/data/i18n";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
@@ -6,7 +7,16 @@ import { stuckDatabase } from "~/lib/sync/stuckDatabase";
 import { syncStall } from "~/lib/sync/syncStall";
 import { renderWithDevice } from "../../../../test/device";
 import type { DeviceRoute } from "../../../../test/device";
-import { fx, TEST_GROUP, TEST_RECIPIENT, TEST_USER } from "../../../../test/fixtures";
+import {
+  fx,
+  type GroupRole,
+  newId,
+  recipientDocument,
+  recipientDocumentText,
+  TEST_GROUP,
+  TEST_RECIPIENT,
+  TEST_USER,
+} from "../../../../test/fixtures";
 import { PROBE } from "../../../../test/probe";
 import { useStuckNotice } from "./useStuckNotice";
 import { clearToasts, dismissToast, toast } from "~/components/ui";
@@ -295,6 +305,77 @@ describe("two factor notice", () => {
       await device.settle();
       expect(shown()).toBeNull();
     });
+  });
+});
+
+describe("search full notice", () => {
+  // Told to a group's owners and admins on its pages, from the texts on their device.
+
+  const OTHER = { id: "5d0c7a4e-91b2-4c3f-8e6a-2b7f1d9c0e34", name: "Ellery Family" };
+  const paper = fx.paperwork({ title: "Visit report" });
+  const file = recipientDocument({ kind: "entry", entryId: paper.id });
+  const FULL = [paper, file, recipientDocumentText({ id: file.id, text: "a".repeat(GROUP_TEXT_LIMIT) })];
+  const pageOf = (groupId: string) => appUrls.timeline(groupId);
+  const Pages = () => (
+    <>
+      <Link to={pageOf(TEST_GROUP.id)}>First group</Link>
+      <Link to={pageOf(OTHER.id)}>Other group</Link>
+    </>
+  );
+  const open = (role: GroupRole) =>
+    renderWithDevice({
+      route: { ...PROBE, module: { default: Pages } },
+      url: pageOf(TEST_GROUP.id),
+      frame: true,
+      role,
+      fixtures: [
+        FULL,
+        fx.group(OTHER),
+        fx.recipient({ id: newId(), groupId: OTHER.id }),
+        fx.member({ userId: TEST_USER.id, groupId: OTHER.id, role: "owner" }),
+      ],
+    });
+  const notice = () =>
+    document.querySelector<HTMLElement>('[data-region="announcement"] [data-search-full]')?.dataset
+      .searchFull;
+  const go = (to: "First group" | "Other group") => userEvent.click(page.getByRole("link", { name: to }));
+  const write = (device: Awaited<ReturnType<typeof open>>, sql: string, id: string) =>
+    device.db.powersync.execute(sql, [id]);
+  const DELETED = "2027-06-09T12:00:00.000000Z";
+
+  test("an admin sees it with the way to the files, on that group's pages alone; closed, it stays away until the group had room and filled again", async () => {
+    const device = await open("admin");
+    await expect.poll(notice).toBe(TEST_GROUP.id);
+    await expect
+      .element(page.getByRole("link", { name: textOf(frame)("searchFull.files") }))
+      .toHaveAttribute("href", appUrls.mostWords(TEST_GROUP.id));
+    await go("Other group");
+    await expect.poll(notice).toBeUndefined();
+    await go("First group");
+    await expect.poll(notice).toBe(TEST_GROUP.id);
+    await userEvent.click(page.getByRole("button", { name: textOf(common)("kit.dismiss") }));
+    expect(notice()).toBeUndefined();
+    await go("Other group");
+    await go("First group");
+    await device.settle();
+    expect(notice()).toBeUndefined();
+    await write(device, `UPDATE recipient_document SET deleted_at = '${DELETED}' WHERE id = ?`, file.id);
+    await device.settle();
+    await write(device, "UPDATE recipient_document SET deleted_at = NULL WHERE id = ?", file.id);
+    await expect.poll(notice).toBe(TEST_GROUP.id);
+  });
+
+  test("an owner's goes by itself as the file's entry is deleted", async () => {
+    const device = await open("owner");
+    await expect.poll(notice).toBe(TEST_GROUP.id);
+    await write(device, `UPDATE timeline_entry SET deleted_at = '${DELETED}' WHERE id = ?`, paper.id);
+    await expect.poll(notice).toBeUndefined();
+  });
+
+  test("a caretaker isn't told", async () => {
+    const device = await open("caretaker");
+    await device.settle();
+    expect(notice()).toBeUndefined();
   });
 });
 

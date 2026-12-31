@@ -9,6 +9,7 @@ import type { PaperAct } from "~/lib/paperwork/paperRows";
 import type { ContactField, PaperField } from "@caretook/data/domain";
 import type { ReviewRow, ReviewRules } from "~/lib/scan/reviewRows";
 import type { PaperSaid, PickedPaper } from "./PaperFiles";
+import type { ReadingOn } from "./PaperPages";
 
 import { clockText, isContactKind, isWholeMoment, timeInZone } from "@caretook/data/domain";
 import { labelWords, medications as medicationWords, scan } from "@caretook/data/i18n";
@@ -26,6 +27,7 @@ import {
 } from "@caretook/data/schema";
 import { createElement, useEffect, useMemo, useRef, useState } from "react";
 import { useDosingChanges, useNewTimes, useOneStart } from "~/components/medications/useDosingChanges";
+import { SearchFullLine } from "~/components/documents/SearchFullLine";
 import { MEDICATION_GLYPH } from "~/components/medications";
 import { PROVIDER_TYPE_ICONS } from "~/components/providers";
 import { type ReviewField, ScanReview, useCanScan } from "~/components/scan";
@@ -54,6 +56,7 @@ import {
   HOSPITAL_TAGS,
   inPhotos,
   momentsOf,
+  newLast,
   paperChecked,
   paperContacts,
   paperGiven,
@@ -72,7 +75,7 @@ import { everyOf, routeOf } from "~/lib/paperwork/givenWords";
 import { directionsKey, NEW_ONE } from "~/lib/paperwork/paperRows";
 import { logsNew, planPaper } from "~/lib/paperwork/paperPlan";
 import { aboutFor } from "~/lib/paperwork/paperSuggest";
-import { readPaper } from "~/lib/paperwork/readPaper";
+import { pagesLeft, readFurther, readPaper } from "~/lib/paperwork/readPaper";
 import { hasField, headingOf, isFind, isMedicine, PAPER_KINDS, partOf } from "~/lib/paperwork/paperKinds";
 import { useContactFields } from "~/lib/providers/contactFields";
 import { contactDraft } from "~/lib/providers/contactReader";
@@ -88,6 +91,7 @@ import { dayKeyIn } from "~/lib/timeline/timelineDays";
 import { DoseDay } from "./DoseDay";
 import { PaperFiles } from "./PaperFiles";
 import { PaperLinks } from "./PaperLinks";
+import { PaperPages } from "./PaperPages";
 
 /** A check left unsaved, as its caller holds it for the next look. */
 export type PaperKept = {
@@ -148,6 +152,27 @@ const rowsRead = (checked: PaperChecked, same: MedicationReaders["sameMedicine"]
   );
 
 type Save = ComponentProps<typeof ScanReview<CheckField>>["save"];
+
+/** What the person types in: a tick or a button that has focus holds no half-typed word. */
+const TYPED_IN =
+  "textarea, select, [contenteditable=true], input:not([type=checkbox], [type=radio], [type=file], [type=button])";
+/** Waits until no field of the check has focus, so a word half typed and the keyboard stay; or until it is `left`. */
+const fieldsLeft = (left: AbortSignal) =>
+  new Promise<void>((done) => {
+    const typing = () => !!document.activeElement?.matches(TYPED_IN);
+    if (left.aborted || !typing()) return done();
+    const look = () => {
+      // The next field has focus only once this one's leaving is over.
+      setTimeout(() => {
+        if (!left.aborted && typing()) return;
+        document.removeEventListener("focusout", look);
+        left.removeEventListener("abort", look);
+        done();
+      });
+    };
+    document.addEventListener("focusout", look);
+    left.addEventListener("abort", look);
+  });
 
 /**
  * A paper's check, before anything is saved: what is asked first, then the hospital stay, the conditions, the
@@ -239,6 +264,8 @@ export function PaperReview({
     checked: opened,
     kept: undefined as readonly ReviewRow<CheckField>[] | undefined,
     version: 0,
+    /** After its further pages were read: the order the rows stand in, and how many of them are new. */
+    on: undefined as ReturnType<typeof newLast> | undefined,
   }));
   const { checked } = now;
   const { medications, contacts, group } = checked;
@@ -274,10 +301,11 @@ export function PaperReview({
   };
 
   // Kept between draws: each row is looked for in every photo.
-  const found = useMemo(
-    () => (canWrite ? rowsRead(checked, same, clock) : []),
-    [canWrite, checked, same, clock],
-  );
+  const { on } = now;
+  const found = useMemo(() => {
+    const rows = canWrite ? rowsRead(checked, same, clock) : [];
+    return on ? on.turn.flatMap((at) => rows[at] ?? []) : rows;
+  }, [canWrite, checked, same, clock, on]);
   /** The rows of files taken out in this check, as the person left them. */
   const gone = useRef<readonly ReviewRow<CheckField>[]>([]);
 
@@ -621,51 +649,120 @@ export function PaperReview({
   }, [now.version]);
   /** On screen, and what was handed over as the check was left: files still being read then are handed over once read. */
   const here = useRef(false);
+  /** Ends as the check is left, or another reading takes over: nothing waits for a field any longer. */
+  const left = useRef(new AbortController());
+  /** The files' other pages being read, what stops them, and that they couldn't be. */
+  const [further, setFurther] = useState<ReadingOn | null>(null);
+  const [furtherFailed, setFurtherFailed] = useState(false);
+  const enough = useRef<AbortController>(null);
+  /** The reading of other pages in hand: a file added or taken out waits for its end. */
+  const readingOn = useRef<Promise<void>>(undefined);
   useEffect(() => {
     here.current = true;
-    return () => void (here.current = false);
+    left.current = new AbortController();
+    return () => {
+      here.current = false;
+      left.current.abort();
+      enough.current?.abort();
+    };
   }, []);
   const leftWith = useRef<{ rows: readonly ReviewRow<CheckField>[]; head: PaperHead } | null>(null);
+  /**
+   * The files as they were read last, taken into the check, with what the person did to the rows that still stand.
+   * `more`: other pages of theirs, whose new rows wait for the field in hand and stand last. Answers whether the
+   * check took them: not once a later reading was asked for, or the check was left with pages still to give.
+   */
+  const takeRead = async (turn: number, more = false) => {
+    const still = await readPaper(
+      files.current.map((one) => one.file),
+      canScan === true,
+    );
+    const again = await paperChecked(getSync(), groupId, files.current, still, readers);
+    if (more) await fieldsLeft(left.current.signal);
+    if (turn !== asked.current || (more && !here.current)) return false;
+    const rows = rowsRead(again, same, clock);
+    const read = headRead(again, today);
+    const filled = (was: PaperHead) => ({
+      ...was,
+      ...(!mine.current.title && read.title && { title: read.title }),
+      ...(!mine.current.day && read.day && { day: read.day }),
+    });
+    if (!here.current) {
+      const last = leftWith.current;
+      if (!last) return false;
+      const kept = carriedOver(last.rows, reviewRows(rows, rules));
+      keep?.({ rows: kept, head: filled(last.head), checked: again }, last.rows);
+      return true;
+    }
+    const before = [...(rowsNow.current?.() ?? []), ...gone.current];
+    const on = more ? newLast(before, reviewRows(rows, rules)) : undefined;
+    const fresh = reviewRows(on ? on.turn.map((at) => rows[at]!) : rows, rules);
+    const kept = carriedOver(before, fresh);
+    // A file taken out takes its rows along; its Undo brings them back as the person left them.
+    gone.current = before.filter(
+      (one) => !kept.some((row) => row.source === one.source && row.values.part === one.values.part),
+    );
+    rereads.current = true;
+    setNow(({ version }) => ({ checked: again, kept, version: version + 1, on }));
+    setHead(filled);
+    if (!mine.current.day && read.day) {
+      noDay.current = false;
+      setDayGiven(read.day);
+    }
+    return true;
+  };
+  /** Read the files' other pages, while the person goes on with the check. */
+  const readOn = () => {
+    const turn = ++asked.current;
+    const stop = new AbortController();
+    enough.current = stop;
+    const from = checked.still?.text.pagesRead ?? 0;
+    const to = from + pagesLeft(files.current.map((one) => one.file)).left;
+    setFurtherFailed(false);
+    setFurther({ from, to, page: from + 1 });
+    readingOn.current = (async () => {
+      let takeBack: (() => void) | undefined;
+      try {
+        takeBack = await readFurther(
+          files.current.map((one) => one.file),
+          canScan === true,
+          {
+            onPage: (page) =>
+              turn === asked.current && !stop.signal.aborted && setFurther({ from, to, page }),
+            enough: stop.signal,
+          },
+        );
+        // A file came or went: its own reading has these pages too.
+        if (turn !== asked.current) return;
+        setFurther({ from, to, page: null });
+        const taken = await takeRead(turn, true);
+        if (!taken && turn === asked.current) takeBack();
+      } catch (error) {
+        if (turn !== asked.current) return;
+        takeBack?.();
+        console.error("Couldn't read a paper's other pages", error);
+        setFurtherFailed(true);
+      } finally {
+        if (turn === asked.current) setFurther(null);
+      }
+    })();
+  };
   const change = (next: (now: readonly PickedPaper[]) => PickedPaper[]) => {
     files.current = next(files.current);
     setPicked(files.current);
     onFiles?.(files.current);
     const turn = ++asked.current;
+    enough.current?.abort();
+    // Other pages that waited for a field wait no longer: this reading has them.
+    left.current.abort();
+    left.current = new AbortController();
+    setFurther(null);
+    setFurtherFailed(false);
     setReading(true);
     void (async () => {
       try {
-        const still = await readPaper(
-          files.current.map((one) => one.file),
-          canScan === true,
-        );
-        const again = await paperChecked(getSync(), groupId, files.current, still, readers);
-        if (turn !== asked.current) return;
-        const fresh = reviewRows(rowsRead(again, same, clock), rules);
-        const read = headRead(again, today);
-        const filled = (was: PaperHead) => ({
-          ...was,
-          ...(!mine.current.title && read.title && { title: read.title }),
-          ...(!mine.current.day && read.day && { day: read.day }),
-        });
-        const left = leftWith.current;
-        if (!here.current) {
-          if (!left) return;
-          const rows = carriedOver(left.rows, fresh);
-          return keep?.({ rows, head: filled(left.head), checked: again }, left.rows);
-        }
-        const before = [...(rowsNow.current?.() ?? []), ...gone.current];
-        const kept = carriedOver(before, fresh);
-        // A file taken out takes its rows along; its Undo brings them back as the person left them.
-        gone.current = before.filter(
-          (one) => !kept.some((row) => row.source === one.source && row.values.part === one.values.part),
-        );
-        rereads.current = true;
-        setNow(({ version }) => ({ checked: again, kept, version: version + 1 }));
-        setHead(filled);
-        if (!mine.current.day && read.day) {
-          noDay.current = false;
-          setDayGiven(read.day);
-        }
+        await readingOn.current;
+        await takeRead(turn);
       } catch (error) {
         // The rows stand as they were read before; the file is kept with the paper all the same.
         console.error("Couldn't read a paper's files again", error);
@@ -696,6 +793,23 @@ export function PaperReview({
             )
           }
         />
+        {!reading && checked.still && (
+          <PaperPages
+            text={checked.still.text}
+            {...pagesLeft(picked.map((one) => one.file))}
+            found={on?.added}
+            reading={further}
+            failed={furtherFailed}
+            onRead={readOn}
+            onStop={() => {
+              enough.current?.abort();
+              setFurther((was) => was && { ...was, page: null });
+            }}
+          />
+        )}
+        {!reading && checked.still && head.keep && picked.length > 0 && (
+          <SearchFullLine stored={picked.every((one) => one.stored) ? picked[0]!.id : undefined} />
+        )}
         <p role="status" className="text-muted text-sm empty:hidden" data-paper-status="">
           {[
             reading && t("paper.reading"),
@@ -775,6 +889,7 @@ export function PaperReview({
   const write: Save = async (rows, left, all, _day, unsaid) => {
     // What is being read may add rows nobody has seen yet.
     if (reading) return { failed: t("paper.stillReading") };
+    if (further) return { failed: t("paper.pages.still") };
     if (unfinishedDay(aboutRef.current) || noDay.current) return { failed: t("review.pickDay") };
     // A stay or a visit with its day taken out would write nothing.
     const dayless = rows.findIndex(({ values }) => {
@@ -1047,7 +1162,6 @@ export function PaperReview({
       found={found}
       kept={now.version ? now.kept : keptFirst}
       held={touched || now.version > 0}
-      pages={checked.pages}
       rules={rules}
       about={about}
       first={first}
@@ -1283,8 +1397,10 @@ export function PaperReview({
           if (rereads.current) return;
           // The files as they are now, a page just added too; the rows may still be those of the last reading,
           // and then a file just brought back has its own among those that went with it.
-          const reread = files.current !== checked.files;
-          const rows = reread ? [...now, ...gone.current] : now;
+          const changed = files.current !== checked.files;
+          // New rows stood last here, and the next look has the paper's own order: the rows go over that anew.
+          const reread = changed || !!on;
+          const rows = changed ? [...now, ...gone.current] : now;
           leftWith.current = { rows, head };
           keep({ rows, head, checked: { ...checked, files: files.current }, ...(reread && { reread }) });
         })
