@@ -173,19 +173,25 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
         let (mine, scan) = (UUID(), turn)
         awaitsLight = mine
         var lighted = started ? nil : scanner
-        // Each round ends by itself. After the third the scan reads on by whatever light there is: another photo, or
-        // one more fresh scanner, holds the page no longer.
+        // After the third round, or 15 seconds in all, the scan reads on by whatever light there is: another photo, or
+        // one more fresh scanner, holds the page no longer. A photo at its slowest, every stage at its limit, takes
+        // about 13. The time is one for all the rounds: photo after photo can't draw a single wait out.
+        let last = ContinuousClock.now + .seconds(15)
         for _ in 0..<3 {
             // The camera is a photo's meanwhile, whose end brings the light too.
-            while shooting, awaitsLight == mine { try? await Task.sleep(for: .milliseconds(50)) }
-            guard awaitsLight == mine, let now = self.scanner else { break }
+            while shooting, awaitsLight == mine, ContinuousClock.now < last {
+                try? await Task.sleep(for: .milliseconds(50))
+            }
+            guard awaitsLight == mine, ContinuousClock.now < last, let now = self.scanner else { break }
             if now !== lighted {
                 lighted = now
                 await bring(now)
             } else if lit == nil, wantsLight, await shine(now) {
                 notifyListeners("light", data: ["on": true])
             }
-            while shining > 0, awaitsLight == mine { try? await Task.sleep(for: .milliseconds(50)) }
+            while shining > 0, awaitsLight == mine, ContinuousClock.now < last {
+                try? await Task.sleep(for: .milliseconds(50))
+            }
             guard awaitsLight == mine else { return }
             await seenByLight(scan)
             if !shooting, self.scanner === lighted { break }

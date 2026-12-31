@@ -688,6 +688,22 @@ describe("Jot's lines", () => {
     expect(lines()).toEqual([]);
   });
 
+  test("a press on a waiting line's x as Jot opens keeps the focus on its Undo", async () => {
+    const device = await open();
+    await paste(TEAM);
+    await expect.poll(lines).toEqual(["contacts"]);
+    closeQuickEntry();
+    await waitUntil(() => !document.querySelector("[data-quick-entry]"), "Jot closed");
+    openQuickEntry();
+    // In the opening's own turn, before the frame in which the box is given the focus once more.
+    const x = inLine("Remove Contacts").element() as HTMLElement;
+    x.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0 }));
+    x.click();
+    await expect.poll(lines).toEqual(["removed"]);
+    await device.settle();
+    expect(document.activeElement).toBe(inLine("Undo").element());
+  });
+
   test("on Android a pasted photo waits for the reader's notice", async () => {
     localStorage.removeItem("caretook.readerNotice");
     await open();
