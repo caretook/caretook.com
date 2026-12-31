@@ -40,7 +40,9 @@ const DAY_ALONE = new RegExp(String.raw`^\s*(?:${WEEKDAY}|${NAMED_DAY})\s*$`, "i
 const SLASHED_ALONE = new RegExp(String.raw`^\s*${SLASHED}\s*$`, "u");
 /** Between pieces: a comma, but not the one in "Dec 13, 2026". */
 const BETWEEN = new RegExp(String.raw`(?<!(?:${NAMED_DAY})\s*)[,;\n]|[,;\n](?!\s*${YEAR})`, "iu");
-const NOON = String.raw`(?:noon|midnight|mediod[ií]a|medianoche)(?!\p{L})`;
+const NOON = String.raw`(?<!\p{L})(?:noon|midnight|mediod[ií]a|medianoche)(?!\p{L})`;
+/** What may join a time to its noon: "12:00 at noon", "12 del mediodía". */
+const TO_NOON = String.raw`\s*(?:(?:at|del?(?:\s+la)?)\s+)?${NOON}`;
 /** A time as typed, one that is none ("13 PM") too. "12:00 noon" is one. */
 const TYPED_TIME = new RegExp(
   [
@@ -49,21 +51,24 @@ const TYPED_TIME = new RegExp(
     String.raw`\d{1,2}(?:\.\d{2})?${AM_PM}`,
     String.raw`(?<!\d)(?:[01]\d|2[0-3])[0-5]\d(?!\d)`,
   ]
-    .map((time) => String.raw`${time}(?:\s*(?:del?\s+(?:la\s+)?)?${NOON})?`)
+    .map((time) => String.raw`${time}(?:${TO_NOON})?`)
     .concat(NOON)
     .join("|"),
   "giu",
 );
-/** What else has digits and isn't half a time: a whole day, an amount, how many, the 12 of "12 noon". */
+/**
+ * What else has digits and isn't half a time: a whole day, an amount, how many, the 12 of "12 noon". An amount never
+ * starts in a time ("21:15 - 2 tabs"), and a range has spaces only in brackets: "9 PM 11 - 2 tabs" may be 11 o'clock.
+ */
 const OTHER = new RegExp(
   [
-    String.raw`\d+(?:(?:[.,/]|\s*[-–]\s*)\d+)?\s*(?:(?:mg|mcg|ml|g)s?(?!\p{L})|(?:gram|tab|pill|cap|past|unit|unid)\p{L}*)`,
+    String.raw`(?:(?<=\(\s*)\d+\s*[-–]\s*\d+|(?<![\d:])\d+(?:[.,/–-]\d+)?)\s*(?:(?:mg|mcg|ml|gm?|gtt)s?(?!\p{L})|(?:gram|gota|tab|pill|cap|past|unit|unid)\p{L}*)`,
     String.raw`\d{4}-\d{2}-\d{2}T?`,
     String.raw`\d{1,2}([/.-])\d{1,2}\1\d{2,4}(?!\d)`,
     String.raw`(?:${NAMED_DAY})(?:,?\s+|\s+de\s+)${YEAR}`,
     String.raw`(?<![\p{L}\d])[x×]\s*\d{1,2}(?![\d:/-]|\.\d|\p{L}|${AM_PM})`,
     String.raw`(?<![\d:./-])\d{1,2}\s*[x×](?![\p{L}\d])`,
-    String.raw`(?<![\d:./-])12(?=\s*(?:del?\s+(?:la\s+)?)?${NOON})`,
+    String.raw`(?<![\d:./-])12(?=${TO_NOON})`,
   ].join("|"),
   "giu",
 );
