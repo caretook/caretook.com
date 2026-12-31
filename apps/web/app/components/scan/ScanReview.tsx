@@ -4700,7 +4700,7 @@ function CompactItem<Key extends string>({
           {(beside || mark) && restKey && (
             <button
               type="button"
-              className={`${WORD} -me-1.5 shrink-0 ${valued ? "max-w-[40%]" : "max-w-[55%]"}`}
+              className={`${WORD} shrink-0 ${valued ? "-me-1.5 max-w-[40%]" : "max-w-[55%]"}`}
               data-scan-beside=""
               onClick={() => onOpen(restKey)}
             >
