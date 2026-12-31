@@ -134,10 +134,12 @@ export default function MedicationScan({
         const reader = all.find(({ kind }) => kind === to);
         if (!reader) return;
         const held = leaving || holds(found, reader.kind);
-        void readingsOf(found.still ?? pastedStill(found.text), [reader]).then(
-          ([reading]) => reading && show(found, reading, held),
-          failed,
-        );
+        // As the scan read it, where it did: a label's holds what the camera had, which the photo alone may not say.
+        const read = found.readings.find(({ kind }) => kind === to);
+        const readings = read
+          ? Promise.resolve([read])
+          : readingsOf(found.still ?? pastedStill(found.text), [reader]);
+        void readings.then(([reading]) => reading && show(found, reading, held), failed);
       },
     };
   };

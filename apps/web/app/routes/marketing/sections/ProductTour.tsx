@@ -39,6 +39,7 @@ export function ProductTour({
   footer,
   layout,
   flip = false,
+  picturesLeft = flip,
   anchors = false,
   eager = false,
 }: {
@@ -51,6 +52,8 @@ export function ProductTour({
   layout: keyof typeof LOOKS;
   /** The pictures on the left, on a cream band. */
   flip?: boolean;
+  /** The pictures on the left, the band as it is. */
+  picturesLeft?: boolean;
   /** Draw a link target per view (its `id` and `alsoAt`), and open the view the address names. */
   anchors?: boolean;
   /** Load the first picture at once. */
@@ -83,7 +86,7 @@ export function ProductTour({
         views
           .flatMap((view) => [view.id, ...(view.alsoAt ?? [])])
           .map((target) => <span key={target} id={target} className={`absolute top-0 ${look.offset}`} />)}
-      <div className={`${CONTAINER} ${GRID} ${look.grid} ${flip ? PICTURES_LEFT : PICTURES_RIGHT}`}>
+      <div className={`${CONTAINER} ${GRID} ${look.grid} ${picturesLeft ? PICTURES_LEFT : PICTURES_RIGHT}`}>
         <h2 id={headingId} className={`row-start-2 ${look.heading}`}>
           {heading}
         </h2>

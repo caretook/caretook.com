@@ -404,6 +404,40 @@ describe("Jot's lines", () => {
     expect(heldScan()).toBeNull();
   });
 
+  /** A box's front, then its panel with an amount misread, till the scan asks for a photo; then that photo's lines. */
+  const askedPhoto = async (photoSays: readonly string[]) => {
+    const clock = scanClock();
+    await open();
+    await userEvent.click(scanButton());
+    await expect.poll(() => capture.running).toBe(true);
+    const front = {
+      lines: ["Example", "Daily", "made up"].map((text, i) => ({ text, height: i < 2 ? 15 : 6 })),
+    };
+    const sure = ["Zinc 11 mg", "Iron 18 mg", "Biotin 30 mcg", "Iodine 150 mcg", "Selenium 55 mcg"];
+    const panel = { lines: ["Supplement Facts", ...sure, "Manganese ,3 mg"].map((text) => ({ text })) };
+    clock.eachRead((read) => void capture.turn(read < 10 ? front : panel, read));
+    await expect.poll(scanCue).toBe("photo");
+    // The box is put away: a camera that runs on after the photo finds nothing more of it.
+    clock.eachRead(() => void capture.show());
+
+    capture.still = { lines: photoSays.map((text) => ({ text })), barcodes: [], pages: 1, pagesRead: 1 };
+    const files = new DataTransfer();
+    files.items.add(photo());
+    const input = await found(() => document.querySelector<HTMLInputElement>("[data-scan-photo]"));
+    input.files = files.files;
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+  };
+
+  test("a photo a box's scan asked for that reads as a list is one, and the box is what it reads as a label", async () => {
+    await askedPhoto(TABLE.lines.map(({ text }) => text));
+    await found(() => document.querySelector("[data-scan-kept]"));
+    await userEvent.click(inScan("Done"));
+    await expect.poll(lines).toEqual(["medicationList"]);
+    await readAs("Medicine label");
+    await expect.poll(() => review()?.textContent).toContain("Example Daily");
+    expect(review()?.textContent).toContain("Manganese");
+  });
+
   // B-5132: without its words the photo went to the devices' reader, and the box's reading with it.
   test.each([
     ["no words", []],
@@ -411,24 +445,7 @@ describe("Jot's lines", () => {
   ])(
     "a photo a box's scan asked for that gives %s is no device's: Done checks what was read before it",
     async (_what, photoSays) => {
-      const clock = scanClock();
-      await open();
-      await userEvent.click(scanButton());
-      await expect.poll(() => capture.running).toBe(true);
-      const front = {
-        lines: ["Example", "Daily", "made up"].map((text, i) => ({ text, height: i < 2 ? 15 : 6 })),
-      };
-      const sure = ["Zinc 11 mg", "Iron 18 mg", "Biotin 30 mcg", "Iodine 150 mcg", "Selenium 55 mcg"];
-      const panel = { lines: ["Supplement Facts", ...sure, "Manganese ,3 mg"].map((text) => ({ text })) };
-      clock.eachRead((read) => void capture.turn(read < 10 ? front : panel, read));
-      await expect.poll(scanCue).toBe("photo");
-
-      capture.still = { lines: photoSays.map((text) => ({ text })), barcodes: [], pages: 1, pagesRead: 1 };
-      const files = new DataTransfer();
-      files.items.add(photo());
-      const input = await found(() => document.querySelector<HTMLInputElement>("[data-scan-photo]"));
-      input.files = files.files;
-      input.dispatchEvent(new Event("change", { bubbles: true }));
+      await askedPhoto(photoSays);
       await expect
         .poll(() => document.querySelector("[data-scan-screen] [role=alert]")?.textContent)
         .toBeTruthy();

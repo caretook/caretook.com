@@ -77,7 +77,7 @@ function HomePage() {
               </p>
             ))}
           </div>
-          <div className="mx-auto w-full max-w-110 min-[901px]:-order-1">
+          <div className="mx-auto w-full max-w-110">
             <JotFilm content={words.jot.film} />
           </div>
         </div>
@@ -92,6 +92,7 @@ function HomePage() {
           heading={words.tour.heading}
           views={words.tour.views}
           layout="home"
+          picturesLeft
           footer={
             <Link
               to={pagePath("features", language)}

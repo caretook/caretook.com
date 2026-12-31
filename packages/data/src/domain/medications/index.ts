@@ -5,6 +5,7 @@ export * from "./slotDay";
 export * from "./startedEntry";
 export * from "./dosePush";
 export * from "./usualTimes";
+export { compareStrengths } from "./compareStrengths";
 export { shownIngredientName } from "./ingredientCase";
 export { ingredientName, SUPPLEMENT_NAMES, supplementList, type SupplementList } from "./supplementNames";
 export { STRENGTH_UNITS } from "./medicationWords";

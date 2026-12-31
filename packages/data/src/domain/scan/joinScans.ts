@@ -1,6 +1,8 @@
 import type { AmountRead, LineRead } from "./factsPanel";
 import type { ScannedField, ScannedMedication } from "./medicationTarget";
 
+import { compareStrengths } from "../medications/compareStrengths";
+import { strengthKey } from "../medications/strengthKey";
 import { LINES_MAX, longer } from "./factsPanel";
 
 // A facts panel too big for the live scan is photographed: the photo and what the scan had read by then are two
@@ -10,10 +12,13 @@ import { LINES_MAX, longer } from "./factsPanel";
 type Line = { name: string; strength?: string };
 
 const key = (text: string) => text.toLowerCase().replace(/[\s,]+/g, "");
-/** Whether two amounts say the same, one of them perhaps without what it is in ("160 mg", "160 mg/5 mL"). */
+/**
+ * Whether two amounts say the same, in any unit ("1 g", "1000 mg"), one of them perhaps without what it is in
+ * ("160 mg", "160 mg/5 mL").
+ */
 const isSame = (one: string, other: string) => {
-  const [a, b] = [key(one), key(other)];
-  return a === b || a.startsWith(`${b}/`) || b.startsWith(`${a}/`);
+  const [a, b] = [strengthKey(one), strengthKey(other)];
+  return a === b || a.startsWith(`${b}/`) || b.startsWith(`${a}/`) || compareStrengths(one, other) === "same";
 };
 
 /** Whether a name is its ingredients', all of them joined: the box's own wasn't read. "Zinc" may be a front's. */
