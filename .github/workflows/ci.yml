@@ -133,7 +133,7 @@ jobs:
         run: node scripts/project/check-areas.mjs lint
 
   # Out of the static job, whose steps ran 7 to 8 minutes one after another with it (B-4689), and in two
-  # halves of about the same size, since whole it ended after most test jobs (B-4909). Each half leaves out
+  # halves that take about as long, since whole it ended after most test jobs (B-4909). Each half leaves out
   # only folders the other one lints, so a new folder is in both until it is dealt to one.
   lint:
     needs:
@@ -158,11 +158,12 @@ jobs:
         name: Setup finished
         run: echo "started=true" >> "$GITHUB_OUTPUT"
       - id: lint
-        name: Lint (all but packages and scripts)
+        name: Lint (the screens and the help site)
         # Type-aware ESLint outgrew 6 GB (about 6.7 GB at its peak); Node's default is about 4 GB.
         env:
           NODE_OPTIONS: --max-old-space-size=8192
-        run: pnpm lint --ignore-pattern 'packages/' --ignore-pattern 'scripts/'
+        run: >-
+          pnpm lint --ignore-pattern 'packages/' --ignore-pattern 'scripts/' --ignore-pattern 'apps/web/app/lib/'
 
   lint-2:
     needs:
@@ -187,11 +188,13 @@ jobs:
         name: Setup finished
         run: echo "started=true" >> "$GITHUB_OUTPUT"
       - id: lint
-        name: Lint (all but the apps)
+        name: Lint (packages, scripts and the app's lib)
         # Type-aware ESLint outgrew 6 GB (about 6.7 GB at its peak); Node's default is about 4 GB.
         env:
           NODE_OPTIONS: --max-old-space-size=8192
-        run: pnpm lint --ignore-pattern 'apps/'
+        run: >-
+          pnpm lint --ignore-pattern 'apps/docs/' --ignore-pattern 'apps/web/test/'
+          --ignore-pattern 'apps/web/app/components/' --ignore-pattern 'apps/web/app/routes/'
 
   # Two shards (balanced by scripts/ci/shard-sequencer.mjs), each timed as its own
   # unit measure; the first runs the quarantined tests, and a narrowed run only it.
@@ -285,8 +288,9 @@ jobs:
         if: ${{ !cancelled() }}
         run: node scripts/ci/verdict.mjs summarize ci-results/unit-2.json >> "$GITHUB_OUTPUT"
 
-  # Three shards, each on its own Postgres: one job took 417 to 644 s (B-4689). The first
-  # also runs the browser tooling test and the quarantined tests, so it is dealt that much less
+  # Four shards, each on its own Postgres: one job took 417 to 644 s (B-4689), and one of three often
+  # ended last of a run (B-4909). The first also runs the browser tooling test and the quarantined
+  # tests, so it is dealt that much less
   # (scripts/ci/shards.mjs), and is a narrowed run's only one.
   integration-1:
     needs:
@@ -320,9 +324,9 @@ jobs:
           CI_PG_PASSWORD: ${{ needs.plan.outputs.pg_password }}
         run: bash scripts/ci/start-postgres.sh
       - id: test
-        name: Integration tests (shard 1 of 3)
+        name: Integration tests (shard 1 of 4)
         run: >-
-          node scripts/ci/test-job.mjs --project integration --shard=1/3 --reporter=default
+          node scripts/ci/test-job.mjs --project integration --shard=1/4 --reporter=default
           --reporter=json --outputFile.json=ci-results/integration-1.json
       # Here, not in the unit job: it launches the real Playwright runner and
       # shell scripts, and took most of that job's time.
@@ -384,9 +388,9 @@ jobs:
           CI_PG_PASSWORD: ${{ needs.plan.outputs.pg_password }}
         run: bash scripts/ci/start-postgres.sh
       - id: test
-        name: Integration tests (shard 2 of 3)
+        name: Integration tests (shard 2 of 4)
         run: >-
-          node scripts/ci/test-job.mjs --project integration --shard=2/3 --reporter=default
+          node scripts/ci/test-job.mjs --project integration --shard=2/4 --reporter=default
           --reporter=json --outputFile.json=ci-results/integration-2.json
       - id: report
         name: Report the failures
@@ -420,14 +424,50 @@ jobs:
           CI_PG_PASSWORD: ${{ needs.plan.outputs.pg_password }}
         run: bash scripts/ci/start-postgres.sh
       - id: test
-        name: Integration tests (shard 3 of 3)
+        name: Integration tests (shard 3 of 4)
         run: >-
-          node scripts/ci/test-job.mjs --project integration --shard=3/3 --reporter=default
+          node scripts/ci/test-job.mjs --project integration --shard=3/4 --reporter=default
           --reporter=json --outputFile.json=ci-results/integration-3.json
       - id: report
         name: Report the failures
         if: ${{ !cancelled() }}
         run: node scripts/ci/verdict.mjs summarize ci-results/integration-3.json >> "$GITHUB_OUTPUT"
+
+  integration-4:
+    needs:
+      - plan
+    if: ${{ needs.plan.outputs.integration2 == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    outputs:
+      failures: ${{ steps.report.outputs.failures }}
+    steps:
+      - id: checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - id: setup
+        uses: ./.github/actions/setup
+      - id: env
+        name: Fictional env
+        env:
+          CI_PG_PASSWORD: ${{ needs.plan.outputs.pg_password }}
+        run: node scripts/ci/env.mjs >> "$GITHUB_ENV"
+      - id: postgres
+        name: Start Postgres
+        env:
+          CI_PG_PASSWORD: ${{ needs.plan.outputs.pg_password }}
+        run: bash scripts/ci/start-postgres.sh
+      - id: test
+        name: Integration tests (shard 4 of 4)
+        run: >-
+          node scripts/ci/test-job.mjs --project integration --shard=4/4 --reporter=default
+          --reporter=json --outputFile.json=ci-results/integration-4.json
+      - id: report
+        name: Report the failures
+        if: ${{ !cancelled() }}
+        run: node scripts/ci/verdict.mjs summarize ci-results/integration-4.json >> "$GITHUB_OUTPUT"
 
   # Nine shards: one job took 13 minutes, past the 10-minute limit, and two ran 12–15
   # once the second zone joined them (B-372); with four, three ran past the 300-second
@@ -1178,6 +1218,7 @@ jobs:
       - integration-1
       - integration-2
       - integration-3
+      - integration-4
       - components-1
       - components-2
       - components-3

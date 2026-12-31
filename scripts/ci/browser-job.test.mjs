@@ -76,6 +76,7 @@ const verdictOf = (/** @type {object} */ summary, result = "success") =>
       "integration-1": ok,
       "integration-2": ok,
       "integration-3": ok,
+      "integration-4": ok,
       "components-1": ok,
       "components-2": ok,
       "components-3": ok,

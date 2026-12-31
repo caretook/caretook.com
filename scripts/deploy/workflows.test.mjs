@@ -212,6 +212,7 @@ describe("the deploy workflows", () => {
       "integration-1": "integration",
       "integration-2": "integration",
       "integration-3": "integration",
+      "integration-4": "integration",
       "components-1": "components",
       "components-2": "components",
       "components-3": "components",
@@ -237,6 +238,7 @@ describe("the deploy workflows", () => {
       "unit-2": "unit2",
       "integration-2": "integration2",
       "integration-3": "integration2",
+      "integration-4": "integration2",
       "components-2": "components2",
       "components-3": "components2",
       "components-4": "components2",
@@ -253,7 +255,7 @@ describe("the deploy workflows", () => {
     const upload = jobs.verdict.steps.at(-1);
     expect(upload.uses).toMatch(/^actions\/upload-artifact@[0-9a-f]{40}$/);
     expect(upload.with).toMatchObject({ name: "verdict", "retention-days": "7" });
-    for (const n of [1, 2, 3]) {
+    for (const n of [1, 2, 3, 4]) {
       const ids = jobs[`integration-${n}`].steps.map((s) => s.id);
       expect(ids.indexOf("postgres")).toBe(ids.indexOf("test") - 1);
       expect(jobs[`integration-${n}`].steps.find((s) => s.id === "postgres").run).toBe(
@@ -505,6 +507,7 @@ esac
       "integration-1",
       "integration-2",
       "integration-3",
+      "integration-4",
       "components-1",
       "components-2",
       "components-3",
@@ -531,6 +534,7 @@ esac
       "unit-2",
       "integration-2",
       "integration-3",
+      "integration-4",
       "components-2",
       "components-3",
       "components-4",

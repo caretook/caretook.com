@@ -65,6 +65,7 @@ describe("the verdict's kinds", () => {
       "integration-1": ok,
       "integration-2": ok,
       "integration-3": ok,
+      "integration-4": ok,
       "components-1": ok,
       "components-2": ok,
       "components-3": ok,
@@ -135,6 +136,7 @@ describe("the verdict's kinds", () => {
       "integration-1": ok,
       "integration-2": { result: "failure" },
       "integration-3": ok,
+      "integration-4": ok,
     };
     expect(buildVerdict({ ...base, tier: "integration", needs: partial }).kind).toBe("infra");
   });
@@ -466,6 +468,7 @@ describe("the verdict", () => {
       "integration-1": ok,
       "integration-2": ok,
       "integration-3": ok,
+      "integration-4": ok,
       "components-1": ok,
       "components-2": ok,
       "components-3": ok,
@@ -809,6 +812,7 @@ describe("the component tier's ceiling", () => {
       "integration-1": ok,
       "integration-2": ok,
       "integration-3": ok,
+      "integration-4": ok,
       ...Object.fromEntries(SHARDS.map((j) => [j, passed(shard([]))])),
       "components-1": first,
       ...more,
