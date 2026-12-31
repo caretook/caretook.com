@@ -1,4 +1,6 @@
-import { PAPER_ANSWERS_KIND, PAPER_PART_CHARS, PAPER_PART_FLOOR } from "./paperSummaryNames";
+import type { PaperAsk, PaperAsks } from "./paperSummaryNames";
+
+import { PAPER_ANSWERS_KIND, PAPER_PART_CHARS, PAPER_PART_FLOOR, paperAsks } from "./paperSummaryNames";
 
 // The phone's own model over made-up papers (B-3474, a measure in the label check alone): each paper's text is
 // handed over by the check's plugin (ios/App/App/PaperSummary.swift), asked every question the Mac sent, and the
@@ -6,9 +8,6 @@ import { PAPER_ANSWERS_KIND, PAPER_PART_CHARS, PAPER_PART_FLOOR } from "./paperS
 // parts, and its answers say so. This page learns counts and seconds only, and shows nothing the model said.
 
 type Failed = { failed: string };
-/** One question: its name, what the model is told, and (for parts) how their answers are made one. */
-export type PaperAsk = { name: string; instruction: string; join?: string };
-export type PaperAsks = { mark: string; partChars?: number; asks: PaperAsk[] };
 export type PaperSummaryPlugin = {
   papers(options: { folder: string }): Promise<
     | {
@@ -51,6 +50,8 @@ export type PaperAnswers = {
 export type PapersDone =
   | Failed
   | {
+      /** The mark of the questions it asked. */
+      mark: string;
       papers: number;
       skipped: number;
       read: number;
@@ -64,27 +65,6 @@ export type PapersDone =
       seconds: number;
       stopped: boolean;
     };
-
-/** The questions' file, as the Mac sent it: null for anything else. */
-export function paperAsks(sent: unknown): PaperAsks | null {
-  if (!sent || typeof sent !== "object") return null;
-  const { mark, partChars, asks } = sent as Record<string, unknown>;
-  if (typeof mark !== "string" || !mark || !Array.isArray(asks) || !asks.length) return null;
-  const list: PaperAsk[] = [];
-  for (const one of asks as unknown[]) {
-    if (!one || typeof one !== "object") return null;
-    const { name, instruction, join } = one as Record<string, unknown>;
-    if (typeof name !== "string" || !/^[a-z-]{1,32}$/.test(name)) return null;
-    if (typeof instruction !== "string" || !instruction) return null;
-    if (join !== undefined && typeof join !== "string") return null;
-    list.push({ name, instruction, ...(join ? { join } : {}) });
-  }
-  return {
-    mark,
-    asks: list,
-    ...(typeof partChars === "number" && partChars >= PAPER_PART_FLOOR ? { partChars } : {}),
-  };
-}
 
 /**
  * A text in parts of at most `size` characters, cut between paragraphs where it can, between lines where a
@@ -165,11 +145,23 @@ export async function summarize(
   }
 }
 
-/** Reads every paper of `folder` that has no answers under the questions' mark yet. */
+/** How often a paper the model answers nothing about is asked under one mark, by one switch. */
+const TRIES = 3;
+
+/**
+ * Reads every paper of `folder` that has no answers under the questions' mark yet. `tries`, kept by who looks
+ * again and again, counts the reads that got no answer: a paper refused each time isn't asked for ever.
+ */
 export async function summarizePapers(
   plugin: PaperSummaryPlugin,
   folder: string,
-  hooks: { say(line: string): void; left(): boolean; now(): number; build: string },
+  hooks: {
+    say(line: string): void;
+    left(): boolean;
+    now(): number;
+    build: string;
+    tries?: Map<string, number>;
+  },
 ): Promise<PapersDone> {
   const first = await plugin.papers({ folder });
   if ("failed" in first) return first;
@@ -178,8 +170,10 @@ export async function summarizePapers(
   if (!asks) return { failed: "asks" };
   // Said before anything is asked: every ask would fail the same way.
   if (first.ready !== "ready") return { failed: first.ready };
-  const waiting = first.papers.filter((id) => first.kept[id] !== asks.mark);
-  const skipped = first.papers.length - waiting.length;
+  const unanswered = first.papers.filter((id) => first.kept[id] !== asks.mark);
+  const skipped = first.papers.length - unanswered.length;
+  const tried = (id: string) => hooks.tries?.get(`${asks.mark} ${id}`) ?? 0;
+  const waiting = unanswered.filter((id) => tried(id) < TRIES);
   const done = { read: 0, inParts: 0, failures: 0, unread: 0, unwritten: 0, seconds: 0 };
   const asker: Asker = { ask: (options) => plugin.ask(options), now: () => hooks.now() };
   let stopped = false;
@@ -204,6 +198,7 @@ export async function summarizePapers(
       all.every((one) => one.runs.every((each) => "failed" in each))
     ) {
       done.unread += 1;
+      hooks.tries?.set(`${asks.mark} ${id}`, tried(id) + 1);
       continue;
     }
     const kept = await plugin.keep({
@@ -224,7 +219,7 @@ export async function summarizePapers(
     done.failures += failures;
     done.unwritten += "ok" in kept ? 0 : 1;
   }
-  return { papers: first.papers.length, skipped, ...done, stopped };
+  return { mark: asks.mark, papers: first.papers.length, skipped, ...done, stopped };
 }
 
 const FAILED: Record<string, string> = {
@@ -252,4 +247,46 @@ export function papersLine(done: PapersDone): string {
     (done.unwritten ? `, ${done.unwritten} not written` : "") +
     ". Fetch them from the Mac."
   );
+}
+
+export const WAITING = "Waiting for the Mac to send more.";
+/** Why the phone's model can't be asked: another look in half a minute would find the same. */
+const NO_MODEL = new Set(["modelOff", "modelNotReady", "modelNotSupported", "oldSystem", "unavailable"]);
+/**
+ * Reads, waits, and looks again until `left`, answering the line to show at its end. Each `look` reads the papers
+ * with no answers under the questions' mark as it stands then, so papers read while the Mac was still sending
+ * (its questions come last) are read again under the new ones. A look that fails, or leaves papers unread, waits
+ * as long as any other; only a phone whose model can't be asked ends it, or a first look that throws (a build
+ * without the plugin).
+ */
+export async function keepReading(
+  look: () => Promise<PapersDone>,
+  hooks: { say(line: string): void; left(): boolean; wait(): Promise<void> },
+): Promise<string> {
+  /** The last round's counts, kept while a look reads nothing more of it, and its questions' mark. */
+  let round = { line: "", mark: "" };
+  /** What is wrong as of the last look, if anything. */
+  let trouble = "";
+  let looked = false;
+  while (!hooks.left()) {
+    let done: PapersDone;
+    try {
+      done = await look();
+    } catch (error) {
+      if (!looked) throw error;
+      done = { failed: "failed" };
+    }
+    looked = true;
+    trouble = "";
+    if ("failed" in done) {
+      if (NO_MODEL.has(done.failed)) return papersLine(done);
+      if (done.failed !== "none") trouble = papersLine(done);
+    } else if (done.read || done.mark !== round.mark) {
+      round = { line: `Questions ${done.mark}: ${papersLine(done)}`, mark: done.mark };
+    }
+    if (hooks.left()) break;
+    hooks.say(`${WAITING} ${trouble || round.line}`.trim());
+    await hooks.wait();
+  }
+  return trouble || round.line || "Stopped.";
 }
