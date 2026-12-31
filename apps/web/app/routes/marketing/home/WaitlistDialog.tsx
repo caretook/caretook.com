@@ -115,7 +115,7 @@ export function WaitlistDialog({
   return (
     <dialog
       ref={ref}
-      className="modal open:backdrop-blur-xs"
+      className="modal"
       aria-labelledby={headingId}
       onClose={() => {
         if (ownClose() && open) return;
