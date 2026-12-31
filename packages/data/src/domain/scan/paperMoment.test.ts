@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { paperMoment, paperMoments, paperStay } from "./paperMoment";
+import { clockTimes, paperMoment, paperMoments, paperStay } from "./paperMoment";
 import { paperParts } from "./paperParts";
 
 const STAY = { from: "2026-12-30", to: "2027-01-02" };
@@ -74,6 +74,20 @@ describe("a moment as a paper prints it", () => {
       );
     },
   );
+
+  it("takes a year with a colon after it for a time where the stay is of other years", () => {
+    const stay = { from: "2026-12-17", to: "2026-12-21" };
+    for (const line of ["Dec 18 2000: given", "18 Dec 2000: given"]) {
+      expect(paperMoments(line, { stay }), line).toEqual([{ day: "2026-12-18", time: "20:00" }]);
+      expect(clockTimes(line, { stay }), line).toBe(1);
+      expect(paperMoments(line), line).toEqual([{ day: "2000-12-18" }]);
+    }
+    expect(paperMoments("Jan 5, 2027: Cardiology", { stay })).toEqual([{ day: "2027-01-05" }]);
+    // No time has 87 minutes, and a comma or "de" before it says a year.
+    expect(paperMoments("Dec 18 1987: surgery", { stay })).toEqual([{ day: "1987-12-18" }]);
+    expect(paperMoments("Dec 18, 2010: hip surgery", { stay })).toEqual([{ day: "2010-12-18" }]);
+    expect(paperMoments("18 de diciembre de 2010: cirugía", { stay })).toEqual([{ day: "2010-12-18" }]);
+  });
 
   it("reads every moment of a line", () => {
     expect(paperMoments("given 11/02/2026 14:10 and 11/02/2026 18:25")).toEqual([
