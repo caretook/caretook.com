@@ -650,7 +650,7 @@ export function PaperReview({
         const left = leftWith.current;
         if (!here.current) {
           if (!left) return;
-          const rows = carriedOver([...left.rows, ...gone.current], fresh);
+          const rows = carriedOver(left.rows, fresh);
           return keep?.({ rows, head: filled(left.head), checked: again }, left.rows);
         }
         const kept = carriedOver([...rowsNow.current, ...gone.current], fresh);
@@ -1281,11 +1281,13 @@ export function PaperReview({
       }}
       keep={
         keep &&
-        ((rows) => {
+        ((now) => {
           if (rereads.current) return;
-          leftWith.current = { rows, head };
-          // The files as they are now, a page just added too; the rows may still be those of the last reading.
+          // The files as they are now, a page just added too; the rows may still be those of the last reading,
+          // and then a file just brought back has its own among those that went with it.
           const reread = files.current !== checked.files;
+          const rows = reread ? [...now, ...gone.current] : now;
+          leftWith.current = { rows, head };
           keep({ rows, head, checked: { ...checked, files: files.current }, ...(reread && { reread }) });
         })
       }
