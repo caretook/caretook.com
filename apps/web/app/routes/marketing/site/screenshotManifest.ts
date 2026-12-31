@@ -2,7 +2,7 @@
 // The marketing pictures on the public image host (Vercel Blob): each file's
 // name carries a hash of its bytes, so a new picture reaches a site only with
 // the code that lists it. `SCREENSHOT_ORIGIN` is the host the security policy
-// allows for images (`null` until the first upload).
+// allows for images and Home's film (`null` until the first upload).
 import type { Language } from "@caretook/data/language";
 import type { ScreenshotName } from "./screenshots";
 
@@ -882,3 +882,6 @@ export const SCREENSHOT_MANIFEST: Partial<Record<ScreenshotName, ScreenshotUrls>
     },
   },
 };
+
+/** Home's film by its width in px; `null` until it is uploaded, and the page shows its still. */
+export const HOME_FILM: Record<1080 | 720, string> | null = null;

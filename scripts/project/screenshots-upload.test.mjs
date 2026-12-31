@@ -10,9 +10,11 @@ import { SCREENSHOTS, screenshotFrame } from "../../apps/web/app/routes/marketin
 import {
   MANIFEST_FILE,
   MAX_BYTES,
+  MAX_FILM_BYTES,
   PREVIEW_PATH,
   SCREENSHOTS_FILE,
   checkUpload,
+  filmUploadName,
   formatManifest,
   manifestSource,
   mergeManifest,
@@ -102,6 +104,34 @@ describe("uploadName, language and width", () => {
   });
 });
 
+describe("filmUploadName", () => {
+  /** An MP4 of these top-level boxes, each `length` bytes long. */
+  const mp4 = (boxes, length = 16) => {
+    const out = new Uint8Array(boxes.length * length);
+    boxes.forEach((name, i) => {
+      new DataView(out.buffer).setUint32(i * length, length);
+      out.set(
+        [...name].map((c) => c.charCodeAt(0)),
+        i * length + 4,
+      );
+    });
+    return out;
+  };
+
+  it("carries the width, and a hash that follows the bytes", () => {
+    const name = filmUploadName(720, mp4(["ftyp", "moov", "mdat"]));
+    expect(name).toMatch(/^marketing\/film\/jot-film-720-[0-9a-f]{8}\.mp4$/);
+    expect(filmUploadName(720, mp4(["ftyp", "moov", "free", "mdat"]))).not.toBe(name);
+  });
+
+  it("refuses a file that is no MP4, one whose index comes last, and one over 10 MB", () => {
+    expect(() => filmUploadName(1080, bytes(1))).toThrow(/not an MP4/);
+    expect(() => filmUploadName(1080, mp4(["ftyp", "mdat", "moov"]))).toThrow(/index/);
+    expect(() => filmUploadName(1080, mp4(["ftyp", "mdat"]))).toThrow(/index/);
+    expect(() => filmUploadName(1080, new Uint8Array(MAX_FILM_BYTES + 1))).toThrow(/over the 10 MB limit/);
+  });
+});
+
 describe("pictureOf", () => {
   it("reads the English and the Spanish file forms, and refuses others", () => {
     expect(pictureOf("a-b-dark-840.webp")).toEqual({
@@ -181,9 +211,9 @@ describe("a preview", () => {
   it("merges beside uploaded pictures, which keep their host, and an upload replaces it", () => {
     expect(previewed.members).toEqual(old.members);
     expect(previewed["easy-list"]?.en?.dark[840]).toBe("/picture-preview/easy-list-dark-840.webp");
-    expect(manifestSource(previewed)).toContain(`SCREENSHOT_ORIGIN: string | null = "${ORIGIN}"`);
+    expect(manifestSource(previewed, null)).toContain(`SCREENSHOT_ORIGIN: string | null = "${ORIGIN}"`);
     const uploaded = mergeManifest(previewed, four("easy-list", "cccc3333"), ORIGIN);
-    expect(manifestSource(uploaded)).not.toContain(PREVIEW_PATH);
+    expect(manifestSource(uploaded, null)).not.toContain(PREVIEW_PATH);
   });
 
   it("left behind by an upload, in one language even, is refused by name", () => {
@@ -211,16 +241,25 @@ describe("manifestSource", () => {
       [...four("members", "aaaa1111"), ...four("live-now", "dddd4444")],
       ORIGIN,
     );
+    const film = { 1080: `${ORIGIN}/marketing/film/a.mp4`, 720: `${ORIGIN}/marketing/film/b.mp4` };
     const file = join(dir, "screenshotManifest.ts");
-    writeFileSync(file, await formatManifest(manifestSource(manifest)));
+    writeFileSync(file, await formatManifest(manifestSource(manifest, film)));
     const read = await import(pathToFileURL(file).href);
     expect(read.SCREENSHOT_ORIGIN).toBe(ORIGIN);
     expect(read.SCREENSHOT_MANIFEST).toEqual(manifest);
+    expect(read.HOME_FILM).toEqual(film);
+  });
+
+  // The security policy allows one host: a film on another would be blocked.
+  it("refuses a film on another host than the pictures", () => {
+    const manifest = mergeManifest({}, four("members", "aaaa1111"), ORIGIN);
+    const elsewhere = "https://other.example.com/a.mp4";
+    expect(() => manifestSource(manifest, { 1080: elsewhere, 720: elsewhere })).toThrow(/more than one host/);
   });
 
   it("writes the committed module, byte for byte, from its own manifest", async () => {
-    const { SCREENSHOT_MANIFEST } = await import(pathToFileURL(MANIFEST_FILE).href);
-    expect(await formatManifest(manifestSource(SCREENSHOT_MANIFEST))).toBe(
+    const { SCREENSHOT_MANIFEST, HOME_FILM } = await import(pathToFileURL(MANIFEST_FILE).href);
+    expect(await formatManifest(manifestSource(SCREENSHOT_MANIFEST, HOME_FILM))).toBe(
       readFileSync(MANIFEST_FILE, "utf8"),
     );
   });

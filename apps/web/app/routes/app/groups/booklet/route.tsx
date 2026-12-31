@@ -16,10 +16,9 @@ import { BOOKLET_PAGES_PARAM, bookletSelection, pageText, pagesParam } from "~/l
 import { bookletPageIn } from "~/lib/booklet/bookletLink";
 import { bookletOriginFromState } from "~/lib/booklet/bookletOrigin";
 import { textOf } from "~/lib/i18n/text";
-import { useFormat } from "~/lib/i18n/useFormat";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
-import { printedOn } from "./BookletPageHeader";
+import { useSheetOwner } from "./BookletPageHeader";
 import { BOOKLET_PAGES } from "./pages";
 
 // Shared by web + native. `…/booklet`: the group's printable care booklet, a
@@ -68,12 +67,9 @@ export default function Booklet({ loaderData, params }: Route.ComponentProps) {
   const origin = bookletOriginFromState(params.groupId, state, words);
   const frameText = useText(frame);
   const [search] = useSearchParams();
-  const { locale } = useFormat();
   // On every sheet, so one that runs over, or comes loose, still says whose it is and when it was printed.
-  const foot = {
-    start: group.recipient?.displayName || group.displayName,
-    end: t("header.printed", { date: printedOn(now, group.recipient?.timeZone, locale) }),
-  };
+  const { name, printed: printedDay } = useSheetOwner(now);
+  const foot = { start: name, end: printedDay };
   usePrintFoot(foot);
   const { print: printNow, busy, error } = usePrint(foot);
   const { hold, print, waiting, cancel } = usePrintWhenReady(printNow);

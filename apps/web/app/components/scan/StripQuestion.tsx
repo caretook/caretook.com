@@ -449,6 +449,8 @@ export function StripQuestion({
     </Button>
   );
   const stacked = !asked.beside && asked.answers.some((one) => one.under);
+  // Two amounts may differ by a point alone (2.3 mg, 23 mg): on the smallest phones they share a row, both in view.
+  const halves = asked.beside && !asked.typeIt && asked.answers.length === 2;
   /** The answer that opens the box. */
   const toType = (label: string) => (
     <li>
@@ -588,12 +590,17 @@ export function StripQuestion({
         <ul className="flex flex-wrap gap-2">
           {asked.typeIt && toType(asked.typeIt)}
           {asked.answers.map((one) => (
-            <li key={`${one.pick ?? ""} ${one.value}`} className={stacked ? "w-full" : "max-w-full"}>
+            <li
+              key={`${one.pick ?? ""} ${one.value}`}
+              className={
+                stacked ? "w-full" : `max-w-full ${halves ? "max-[22.5rem]:w-[calc(50%-0.25rem)]" : ""}`
+              }
+            >
               <Button
                 variant="outlined"
                 block={stacked}
                 disabled={disabled}
-                className={`bg-base-100 h-auto min-h-12 py-2 ${stacked ? "justify-start text-start" : ""}`}
+                className={`bg-base-100 h-auto min-h-12 py-2 ${stacked ? "justify-start text-start" : ""} ${halves ? "max-[22.5rem]:h-full max-[22.5rem]:w-full max-[22.5rem]:px-2" : ""}`}
                 data-scan-answer={one.pick ?? one.value}
                 onClick={() => answer(one)}
               >
