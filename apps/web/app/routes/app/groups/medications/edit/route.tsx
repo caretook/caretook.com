@@ -104,7 +104,11 @@ export async function clientAction({
   const form = await request.formData();
   const status = statusRequestFromForm(form);
   if (status?.intent === "remove") return deleteMedication(db, params.medicationId);
-  if (status) return changeMedicationStatus(db, params.medicationId, status.change);
+  if (status) {
+    const changed = await changeMedicationStatus(db, params.medicationId, status.change);
+    if (changed.ok) endAddUndo(group.id, params.medicationId);
+    return changed;
+  }
   // The stored schedule: an interval's own amount has no field and is kept.
   const [row] = await readRows<MedicationRow>(db, medicationQuery(params.medicationId));
   const { input, added, slotRows, conditionIds } = medicationFromForm(
