@@ -132,7 +132,7 @@ async function addSymptom(page, name, shown) {
 }
 /** Usual on a quiet machine, ms, for an added entry to show on its own device: over it is said, never failed. */
 const SHOWN_USUAL = 2000;
-/** Holds the device's uploads on their way to the server until `release()`; `asked()`: how many sent carry `text`. */
+/** Holds the device's uploads that carry `text` on their way to the server until `release()`; `asked()`: how many were sent. */
 async function holdUploads(page, text) {
   const url = "**/rpc/sync/upload";
   let asked = 0;
@@ -140,13 +140,14 @@ async function holdUploads(page, text) {
   const released = new Promise((done) => (release = done));
   const going = [];
   await page.route(url, async (route) => {
-    // Another queued write may go up first: only the one with this text counts.
-    if (route.request().postData()?.includes(text)) asked++;
+    // The queue goes up a batch at a time: another write, held, would keep this one from being sent at all.
+    const holds = route.request().postData()?.includes(text) ?? false;
+    if (holds) asked++;
     // One the device gave up on meanwhile is sent again by it, so this fails nothing here; said, because a
     // real failure to let it go would otherwise show only as the other member's row never coming.
-    const on = released
+    const on = (holds ? released : Promise.resolve())
       .then(() => route.continue())
-      .catch((e) => console.log(`WARN: a held upload didn't go on: ${e.message}`));
+      .catch((e) => console.log(`WARN: an upload didn't go on: ${e.message}`));
     going.push(on);
     await on;
   });
@@ -308,7 +309,7 @@ test("two members' sheet entries converge; offline, refused uploads, the viewer 
     await check(
       "add: shows on this device before the server has it",
       sent === true && stored === "0",
-      `uploads held with it: ${uploads.asked()}, rows on the server: ${stored}`,
+      `uploads held: ${uploads.asked()}, rows on the server: ${stored}`,
     );
     await uploads.release();
     const remoteMs = await timeUntil(B, rowWith(name));
