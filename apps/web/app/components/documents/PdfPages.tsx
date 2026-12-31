@@ -237,6 +237,7 @@ function PdfFull({ pdf, name, onClose }: { pdf: PdfPages; name: string; onClose:
     <FullFrame
       label={name}
       close={t("documents.view.closeFull")}
+      onPage
       onClose={onClose}
       data-document-full={shown.toFixed(2)}
     >
