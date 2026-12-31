@@ -412,6 +412,7 @@ export function LabelCheck({
       ask: said("check.ask.amount", { name }),
       label: name,
       none: said("check.none"),
+      empty: said("check.table.left"),
       maxLength: INGREDIENT_LIMITS.strength,
     };
     const as = scanned.ingredients?.lines[Number(key.slice("amount-".length))]?.strength;
@@ -449,13 +450,14 @@ export function LabelCheck({
     const lines = linesOf(row);
     if (!lines.length) return null;
     const refill = refillOf(row) !== null;
+    const readOnly = refill && lines.some(({ key }) => isAmount(key));
     const opened = found[0]!.reading.values;
     const isOpen = (key: CheckField) => !refill && row.unsure.includes(key);
     const left = lines.filter(({ key }) => isOpen(key)).length;
     const without = lines.filter(({ amount }) => !amount).length;
     const asked = lines.some(({ key }) => row.asked?.includes(key));
     const state = left
-      ? said("review.needLook", { count: left })
+      ? said("review.toCheck", { count: left })
       : asked && !refill
         ? said("check.table.allChecked")
         : without > 0 && said("check.table.without", { count: without });
@@ -463,7 +465,7 @@ export function LabelCheck({
     const underOf = ({ key, name, amount }: (typeof lines)[number]) => {
       if (row.unsure.includes(key)) return said(amount ? "check.table.notSure" : "check.table.notRead");
       if (!row.asked?.includes(key) && amount === (opened[key] ?? ""))
-        return amount ? undefined : said("check.table.notRead");
+        return amount || readOnly ? undefined : said("check.table.notRead");
       if (!amount) return said("check.table.left");
       const isRead =
         key === "strength" ? strengthAnswers(scanned) : amountsRead(scanned, name).map((one) => one.amount);
@@ -489,7 +491,8 @@ export function LabelCheck({
           <IngredientTable
             className="pb-2"
             disabled={at.disabled}
-            onTap={(key) => at.onAsk(key as CheckField)}
+            // An Update writes no ingredient's amount: there they are only to read.
+            onTap={readOnly ? undefined : (key) => at.onAsk(key as CheckField)}
             lines={lines.map((line) => ({
               ...line,
               thing: `value-${line.key}`,

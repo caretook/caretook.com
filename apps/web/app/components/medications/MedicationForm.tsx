@@ -183,7 +183,7 @@ export function MedicationForm({
    * "More details"; no tabs, so no Details or Refills unless a scan filled them.
    */
   essentials?: boolean;
-  /** Where it opens: on the Refills tab, or at the Prescriber picker or the first ingredient, focused. Null: at its start. */
+  /** Where it opens: on the Refills tab, or at the Prescriber picker, focused. Null: at its start. */
   startAt?: MedicationSheetPart | null;
   /** Adding: a label scanned elsewhere (Jot), which the form starts filled from, marked as any scan's. */
   handed?: ScannedMedication | null;

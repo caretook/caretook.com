@@ -209,6 +209,67 @@ describe("a box's ingredients", () => {
     expect(unread("aspirin", "caffeine").ingredients?.lines).toHaveLength(2);
   });
 
+  test("of one alone, its amount read two ways is asked as the strength, with both to pick", () => {
+    const amounts = [
+      { amount: "500 mg", looks: 3 },
+      { amount: "50 mg", looks: 2 },
+    ];
+    const one: ScannedMedication = {
+      ...box,
+      strength: "500 mg",
+      ingredients: { lines: [lines[0]!] },
+      lineReads: { aspirin: { amounts, doubt: true } },
+    };
+    expect(labelRow(one, []).reading.unsure).toContain("strength");
+    expect(strengthAnswers(one)).toEqual(["500 mg", "50 mg"]);
+    const sure = { ...one, lineReads: { aspirin: { amounts } } };
+    expect(labelRow(sure, []).reading.unsure).not.toContain("strength");
+  });
+
+  test("of one alone keep its name with the amount given for it", () => {
+    const one: ScannedMedication = {
+      ...box,
+      strength: null,
+      ingredients: { per: "1 tablet", lines: [{ name: "iron" }] },
+    };
+    const { values: read, unsure } = labelRow(one, []).reading;
+    expect(unsure).toContain("strength");
+    const answered = { values: { ...read, strength: "65 mg" }, unsure: [] };
+    expect(checkedMedication(one, answered).ingredients).toEqual({
+      per: "1 tablet",
+      lines: [{ name: "iron", strength: "65 mg" }],
+    });
+    expect(checkLines(one, answered.values)).toHaveLength(1);
+  });
+
+  test("whose amount no reading leads are asked, and saved with the first of them unanswered", () => {
+    const amounts = [
+      { amount: "11 mg", looks: 3 },
+      { amount: "1 mg", looks: 3 },
+    ];
+    const tied: ScannedMedication = {
+      ...box,
+      ingredients: { lines: [lines[0]!, { name: "zinc" }] },
+      lineReads: { zinc: { amounts, doubt: true } },
+    };
+    const { reading } = labelRow(tied, []);
+    expect(reading.unsure).toContain("amount-1");
+    expect(checkedMedication(tied, reading).ingredients?.lines[1]).toEqual({
+      name: "zinc",
+      strength: "11 mg",
+    });
+  });
+
+  test("give no strength together that is longer than a medicine's may be", () => {
+    const many = ["a", "b", "c", "d", "e"].map((name) => ({
+      name: `examplin ${name}`,
+      strength: "325 mg/15 mL",
+    }));
+    const syrup: ScannedMedication = { ...box, ingredients: { lines: many } };
+    const { strength } = checkedMedication(syrup, labelRow(syrup, []).reading);
+    expect((strength ?? "").length).toBeLessThanOrEqual(60);
+  });
+
   test("of a supplement ask for no strength as a whole", () => {
     const mixed: ScannedMedication = { ...box, doubt: ["strength"] };
     const row = labelRow(mixed, []).reading;
@@ -231,7 +292,7 @@ describe("a box's ingredients", () => {
     expect(offersStrength(scanned)).toBe(true);
   });
 
-  test("are kept with their serving by an answer that only writes the same strength another way", () => {
+  test("are kept with their serving by an answer, as they were where it only writes the same strength another way", () => {
     const one = { per: "2 capsules", lines: [{ name: "Magnesium", strength: "100 mg" }] };
     const photo: ScannedMedication = { ...box, name: "Magnesium", strength: "100 mg", ingredients: one };
     const { values } = labelRow(photo, []).reading;
@@ -239,7 +300,8 @@ describe("a box's ingredients", () => {
       checkedMedication(photo, { values: { ...values, strength }, unsure: [] }).ingredients;
     expect(values.strength).toBeTruthy();
     expect(answered(values.strength!.replace("100 mg", "100mg"))).toEqual(one);
-    expect(answered("250 mg")).toBeUndefined();
+    // Another amount is that ingredient's too.
+    expect(answered("250 mg")).toEqual({ ...one, lines: [{ name: "Magnesium", strength: "250 mg" }] });
   });
 
   test("of a supplement are no strength together, in doubt or not", () => {

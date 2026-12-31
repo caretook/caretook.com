@@ -44,6 +44,8 @@ export type StripAsk = {
   read?: string;
   /** "Other" may be left empty, with what that means said under the box. */
   none?: string;
+  /** What its line says once it was left empty, where "None" would be another thing. */
+  empty?: string;
   /** With no answer to offer, the box of "Other" is open at once; it takes the focus only on a tap. */
   typed?: true;
   /** Nothing was read: "Other" is the first answer, by this name ("Type it"). */
@@ -348,7 +350,7 @@ export function StripQuestion({
               {value ? (
                 <span className={NUMBER}>{value}</span>
               ) : (
-                <span className="text-muted">{t("review.none")}</span>
+                <span className="text-muted">{asked.empty ?? t("review.none")}</span>
               )}
               {unit && value && <span className="text-muted text-sm">{unit}</span>}
             </>
@@ -363,7 +365,7 @@ export function StripQuestion({
                     data-scan-matched=""
                   />
                 )}
-                {value || <span className="text-muted">{t("review.none")}</span>}
+                {value || <span className="text-muted">{asked.empty ?? t("review.none")}</span>}
                 {under && <span className="text-muted block text-sm font-normal">{under}</span>}
               </span>
             </span>

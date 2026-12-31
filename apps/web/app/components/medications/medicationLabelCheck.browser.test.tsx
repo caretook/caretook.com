@@ -290,6 +290,21 @@ test("Add waits for no amount: one left unanswered is saved as it was read, or w
   expect(strengths(add.mock.calls[0]?.[0])).toMatchObject({ Chromium: undefined, Manganese: "2.3 mg" });
 });
 
+test("an amount typed and not confirmed is saved with Add, and kept when another line is tapped", async () => {
+  const { add } = await openDaily();
+  await fold();
+  await tapLine("Zinc");
+  await press(`${ask("Zinc")} [data-scan-other]`);
+  await userEvent.fill(await found(() => line("Zinc")?.querySelector("input")), "8 mg");
+  await tapLine("Chromium");
+  await expect.poll(() => line("Zinc")?.textContent).toContain("8");
+  await press(`${ask("Chromium")} [data-scan-other]`);
+  await userEvent.fill(await found(() => line("Chromium")?.querySelector("input")), "35 mcg");
+  await press("[data-scan-save]");
+  await expect.poll(() => add.mock.calls.length).toBe(1);
+  expect(strengths(add.mock.calls[0]?.[0])).toMatchObject({ Zinc: "8 mg", Chromium: "35 mcg" });
+});
+
 test("a tap on any line of the table asks about that line where it stands, and one card shows at a time", async () => {
   const { add } = await openDaily();
   await fold();
@@ -329,6 +344,10 @@ test("a label of a supplement the group has asks for none of its amounts", async
   );
   await found(() => at("[data-scan-table-fold]"));
   expect(at("[data-scan-ask]")).toBeNull();
+  // Nor can one be given there: an Update writes none.
+  await fold();
+  await found(() => line("Zinc"));
+  expect(line("Zinc")?.querySelector("button")).toBeNull();
   await press("[data-scan-save]");
   await expect.poll(() => update.mock.calls.length).toBe(1);
 });

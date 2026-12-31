@@ -127,6 +127,8 @@ export const medications = defineNamespace("medications", {
     amount: "Amount",
     // In the place of an amount nobody gave; then a line as one thing to tap, for a screen reader.
     addAmount: "Add",
+    // The same where there is nothing to tap.
+    noAmount: "No amount",
     addAmountOf: "Add the amount of {{name}}",
     edit: "Edit {{name}}, {{amount}}",
     nameHint: "e.g. Acetaminophen",

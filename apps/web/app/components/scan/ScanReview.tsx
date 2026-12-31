@@ -868,6 +868,7 @@ export function ScanReview<Key extends string>({
   /** One record's way on to its full form, with the row as it stands. */
   const toFullForm = () => {
     flushSync(close);
+    takeTable();
     const [row] = latest.current;
     if (!row || out.current) return;
     handOver();
@@ -1857,6 +1858,20 @@ export function ScanReview<Key extends string>({
     for (const { id, key, value } of typed) flushSync(() => answerRow(id, key, { value }));
     return typed.find(({ id }) => !latest.current.find((row) => row.id === id)?.ticked)?.id ?? null;
   };
+  /**
+   * What a box of the table's values still holds, typed and not yet confirmed, is taken as its answer, as a row's own
+   * open box is. One that Add waits for says so itself.
+   */
+  const takeTable = () => {
+    const boxes = scroller.current?.querySelectorAll<HTMLInputElement>("[data-scan-other-box]") ?? [];
+    for (const box of boxes) {
+      const [row] = latest.current;
+      const key = box.closest<HTMLElement>("[data-scan-ask]")?.dataset.scanAsk as Key | undefined;
+      const value = box.value.trim();
+      if (row && key && value && one?.table?.holds(row, key) && neededAsk(row) !== key)
+        flushSync(() => answerTo(key, { value }));
+    }
+  };
   const leaveOut = (id: number) => {
     if (out.current) return;
     if (!rowClosed()) return;
@@ -2328,6 +2343,7 @@ export function ScanReview<Key extends string>({
     flushSync(close);
     // Typed for a row that still isn't ticked (another question, the person's own tick): Save waits, so that
     // it isn't left out unsaid.
+    takeTable();
     const waiting = takeOthers();
     if (waiting !== null) {
       const at = scroller.current?.querySelector(
@@ -3627,6 +3643,7 @@ export function ScanReview<Key extends string>({
       open={tableOpen}
       onToggle={() => {
         if (!rowClosed()) return;
+        takeTable();
         // A line asked about there goes with it; one that waits is the card's again.
         if (askedThere !== null) setReopened(null);
         setTableOpen(!tableOpen);
@@ -3634,6 +3651,7 @@ export function ScanReview<Key extends string>({
       asked={askedThere}
       onAsk={(key) => {
         if (!rowClosed()) return;
+        takeTable();
         if (!record.unsure.includes(key)) holdTyped(`${record.id}-${key}`, "");
         setReopened(key);
       }}

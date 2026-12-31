@@ -60,13 +60,13 @@ export function IngredientTable({
         {under && <span className="text-muted block text-xs">{under}</span>}
       </span>{" "}
       <span className="text-end leading-tight tabular-nums wrap-anywhere" data-ingredient-amount="">
-        {amount
-          ? keepUnits(amount)
-          : onTap && (
-              <span className={look ? "text-warning-ink font-semibold" : "text-muted"}>
-                {t("ingredients.addAmount")}
-              </span>
-            )}
+        {amount ? (
+          keepUnits(amount)
+        ) : (
+          <span className={look ? "text-warning-ink font-semibold" : "text-muted"}>
+            {t(onTap ? "ingredients.addAmount" : "ingredients.noAmount")}
+          </span>
+        )}
       </span>
       {onTap && <ChevronRight aria-hidden="true" className="text-muted size-4" />}
     </>

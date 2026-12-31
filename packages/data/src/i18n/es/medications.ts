@@ -122,6 +122,7 @@ export default {
       name: "Ingrediente",
       amount: "Cantidad",
       addAmount: "Agregar",
+      noAmount: "Sin cantidad",
       addAmountOf: "Agregar la cantidad de {{name}}",
       edit: "Editar {{name}}, {{amount}}",
       nameHint: "p. ej., Acetaminofén",
