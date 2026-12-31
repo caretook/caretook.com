@@ -509,7 +509,7 @@ test("a new strength is asked about only once the strength is settled, and again
   await press('[data-scan-answered="strength"] button');
   await strength("40 mg");
   // Yes was said of 20 mg, not of this.
-  expect((await found(() => at(NEW))).textContent).toContain("40 mg");
+  expect((await found(() => at(NEW))).textContent).toMatch(/40\smg/);
   expect(at("[data-scan-update]")).toBeNull();
   await press(`[data-scan-answered="strength"] button`);
   await strength("10 mg");
@@ -559,9 +559,26 @@ test("with two of the name in the group, a new strength asks which it is, each b
     />,
   );
   const night = await found(() => at(`${NEW} [data-scan-answer="night"]`));
-  expect(night.textContent).toMatch(/5 mg.*One at bedtime/);
+  expect(night.textContent).toMatch(/5\smg.*One at bedtime/);
   await userEvent.click(night);
   await found(() => at("[data-scan-update-stays]"));
   await press("[data-scan-update]");
   await expect.poll(() => update.mock.calls[0]?.[0].id).toBe("night");
+});
+
+test("a yes said of a medicine that is gone when the check is opened again is asked anew of the one left", async () => {
+  const label = { ...SCANNED, strength: "20 mg", pharmacyName: null };
+  const first = await open([], undefined, undefined, undefined, label);
+  await press(`${NEW} [data-scan-answer="here"]`);
+  await found(() => at("[data-scan-update]"));
+  await userEvent.keyboard("{Escape}");
+  await expect.poll(() => first.keep.mock.lastCall).toBeDefined();
+  await first.unmount();
+  const { add } = await open([], undefined, undefined, first.keep.mock.lastCall![0], label, {
+    id: "other",
+    strength: "5 mg",
+  });
+  await found(() => at(`${NEW} [data-scan-answer="other"]`));
+  await press("[data-scan-save]");
+  expect(add).not.toHaveBeenCalled();
 });

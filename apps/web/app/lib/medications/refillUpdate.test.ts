@@ -260,6 +260,9 @@ it("offers no new strength where the group has that one, or where the two can't 
   expect(offered("500 mcg", at("0.5 mg"))).toBe(0);
   expect(offered("250 mg/5 mL", at("50 mg/mL"))).toBe(0);
   expect(offered("250 mg/5 mL", at("125 mg/5 mL"))).toBe(1);
+  // Two amounts, each weighed.
+  expect(offered("3 mg/70 mg", at("6 mg/140 mg"))).toBe(1);
+  expect(offered("6 mg/140 mg", at("6-140 mg"))).toBe(0);
   // No telling: a volume against none, another kind of unit, no strength.
   expect(offered("5 mg/5 mL", at("10 mg"))).toBe(0);
   expect(offered("1000 IU", at("50 mg"))).toBe(0);

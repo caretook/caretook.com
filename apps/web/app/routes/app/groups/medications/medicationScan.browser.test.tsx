@@ -515,7 +515,7 @@ describe("Scan label", () => {
     });
     await userEvent.click(page.getByRole("button", { name: "Done" }));
     const ask = await found(() => document.querySelector<HTMLElement>('[data-scan-ask="newStrength"]'));
-    expect(ask.textContent).toContain("10 mg → 20 mg");
+    expect(ask.textContent).toMatch(/10\smg →\s20\smg/);
     // Nothing is written, nor added, before it is answered.
     expect(document.querySelector("[data-scan-refill], [data-scan-update]")).toBeNull();
     await userEvent.click(
@@ -523,7 +523,7 @@ describe("Scan label", () => {
     );
     await expect
       .poll(() => document.querySelector('[data-scan-change="strength"]')?.textContent)
-      .toContain("10 mg → 20 mg");
+      .toMatch(/10\smg →\s20\smg/);
     await userEvent.click(
       page.elementLocator(await found(() => document.querySelector<HTMLElement>("[data-scan-update]"))),
     );
@@ -876,6 +876,28 @@ describe("Scan label", () => {
     expect(boxes("ingredientStrength").map((one) => one.value)).toEqual(["500 mg", "60 mg"]);
     expect(boxes("name").map((one) => one.value)).toEqual(["Example Head Relief"]);
     await expect.poll(() => FORM()?.querySelector<HTMLSelectElement>('[name="form"]')?.value).toBe("tablet");
+  });
+
+  test.each([
+    { box: "one ingredient", rows: ["Zinc 11 mg"] },
+    { box: "several", rows: ["Zinc 11 mg", "Iron 18 mg", "Biotin 30 mcg"] },
+  ])("the scanner says as many fields read as it shows, of a box with $box", async ({ rows }) => {
+    await open();
+    await userEvent.click(scanButton());
+    await expect.poll(() => capture.running).toBe(true);
+    const front = {
+      lines: ["Example", "Daily", "made up"].map((text, i) => ({ text, height: i < 2 ? 15 : 6 })),
+    };
+    const panel = {
+      lines: ["Supplement Facts", "Serving Size 2 capsules", ...rows].map((text) => ({ text })),
+    };
+    clock.eachRead((read) => void capture.turn(read < 10 ? front : panel, read));
+    await expect.poll(scanCue).toMatch(/enough|ready/);
+    // The rows as drawn: of several ingredients, theirs is one of them.
+    expect(fieldsRead()).toBeGreaterThan(1);
+    expect(
+      [...document.querySelectorAll('[role="status"]')].map((one) => one.textContent).join(" "),
+    ).toContain(`${fieldsRead()} fields read`);
   });
 
   test("a supplement's lines and serving go on to the full form, and the next scan's take their place", async () => {

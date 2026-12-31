@@ -21,7 +21,7 @@ A medicine's live label, in the medication scan and in Jot: turned partway once,
 - **After "Done, scan another" the next scan starts at once, from nothing but what is in view** (the user, 2026-12-28). The last one left in view is read again.
 - **A label or a list** (`weighList`): two proven rows of one medicine are a list, and so is one beside another row that says anything else (`saysOther`). In doubt a list: it asks, where a label drops a dose unsaid.
 - **After Keep scanning a bottle stays a bottle:** the kind is theirs, as if picked, until Start over, Change or the next scan.
-- `replayTurn` (`lib/scan/replay.ts`) plays a recording through it; Don't tune the numbers on its few recordings again.
+- `replayTurn` (`lib/scan/replay.ts`) plays a recording through it (`replay`: the older way). Don't tune the numbers on them again.
 
 ## The picture
 

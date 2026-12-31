@@ -35,6 +35,7 @@ import { recordEdit } from "~/lib/app-shell/editUndo";
 import { recordAction } from "~/lib/app-shell/recentActions";
 import { useGroup } from "~/lib/app-shell/group";
 import { formatDate } from "~/lib/core/format";
+import { keepUnits } from "~/lib/core/keepUnits";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
 import { holds } from "~/lib/medications/addScannedMedications";
@@ -252,6 +253,9 @@ export function MedicationLabelCheck({
 }
 
 type ContactRole = (typeof ROLES)[number];
+
+/** Old → new as it is drawn: no amount parts from its unit, nor the new value from its arrow. */
+const keepWhole = (change: string) => keepUnits(change).replaceAll("→ ", "→\u00a0");
 type LabelCheckProps = {
   scanned: ScannedMedication;
   /** The photo it was read from, where there is one: an ingredient's question shows its row. */
@@ -311,12 +315,20 @@ export function LabelCheck({
   const othersOf = (values: ReviewRow<CheckField>["values"], picked?: ReviewRow<CheckField>["picked"]) =>
     otherStrengths(checkedMedication(scanned, { values, unsure: [], picked }), current);
   /** The row asking about that, where there are any; a kept one is weighed again by what the group has now. */
-  const askedAnew = <Row extends { values: ReviewRow<CheckField>["values"]; unsure: readonly CheckField[] }>(
+  const askedAnew = <Row extends Pick<ReviewRow<CheckField>, "values" | "unsure" | "picked">>(
     row: Row,
   ): Row => {
+    const { [NEW_STRENGTH]: said, ...values } = row.values;
+    const others = othersOf(values);
+    const of = row.picked?.[NEW_STRENGTH];
+    // Said of a medicine that is stopped or gone since, it is no answer any more.
+    const stands = !!said && others.length > 0 && (!of || others.some(({ id }) => id === of));
     const unsure = row.unsure.filter((key) => key !== NEW_STRENGTH);
-    const asks = othersOf(row.values).length > 0 && !row.values[NEW_STRENGTH];
-    return { ...row, unsure: asks ? [...unsure, NEW_STRENGTH] : unsure };
+    return {
+      ...row,
+      values: stands ? row.values : values,
+      unsure: others.length && !stands ? [...unsure, NEW_STRENGTH] : unsure,
+    };
   };
   const [found] = useState(() => {
     const row = labelRow(scanned, providers);
@@ -449,18 +461,18 @@ export function LabelCheck({
     const to = row.values.strength?.trim() ?? "";
     const [only, ...more] = others;
     const changeOf = ({ name, strength }: RefillCurrent) =>
-      said("check.newStrength.change", { name, from: strength ?? "", to });
+      keepWhole(said("check.newStrength.change", { name, from: strength ?? "", to }));
     return [
       {
         key: NEW_STRENGTH as CheckField,
         ask: said(more.length ? "check.newStrength.askWhich" : "check.newStrength.ask"),
         label: said("check.newStrength.label"),
-        says: more.length ? said("check.newStrength.read", { strength: to }) : changeOf(only!),
+        says: more.length ? keepUnits(said("check.newStrength.read", { strength: to })) : changeOf(only!),
         answers: [
           ...others.map((one) => ({
             value: changeOf(one),
             pick: one.id,
-            label: more.length ? medicationTitle(one) : said("review.updateYes"),
+            label: more.length ? keepUnits(medicationTitle(one)) : said("review.updateYes"),
             ...(more.length && one.directions && { under: one.directions }),
           })),
           { value: said("check.addNew"), pick: "" },
@@ -681,7 +693,7 @@ export function LabelCheck({
               return {
                 key: field,
                 label,
-                text: was === null ? now : said("check.change", { from: was, to: now }),
+                text: keepWhole(was === null ? now : said("check.change", { from: was, to: now })),
                 heard:
                   was === null
                     ? said("check.changeNewHeard", { label, to: now })
