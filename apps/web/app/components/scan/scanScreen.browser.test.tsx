@@ -1355,6 +1355,20 @@ describe("a whole page", () => {
     expect(onDone).not.toHaveBeenCalled();
   });
 
+  test("after a photo with no words, Take Photo is the one way on, and the note says how; the camera's own button is back once something is read", async () => {
+    await open();
+    capture.still = { ...textOf(), pages: 1, pagesRead: 1 };
+    pick(photo());
+    await expect.poll(alert).toContain("No words found in that photo. Try again closer");
+    expect(primary()).toBe("photo");
+    expect(button("Use the camera").query()).toBeNull();
+
+    capture.still = { ...textOf(LABEL), pages: 1, pagesRead: 1 };
+    pick(photo());
+    await expect.poll(() => ticked().length).toBe(2);
+    await expect.element(button("Use the camera")).toBeVisible();
+  });
+
   test("says how much of a long PDF it read, and what it couldn't", async () => {
     await open();
     capture.still = { ...textOf(LABEL), pages: 6, pagesRead: 5 };

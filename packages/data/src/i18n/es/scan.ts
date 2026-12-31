@@ -145,7 +145,8 @@ export default {
     picturePages_many: "{{count}} páginas son imágenes y no se pudieron leer aquí.",
     picturePages_other: "{{count}} páginas son imágenes y no se pudieron leer aquí.",
     noWords: "No se encontraron palabras en ese archivo.",
-    noWordsPhoto: "No se encontraron palabras en esa foto. Prueba con una más nítida.",
+    noWordsPhoto:
+      "No se encontraron palabras en esa foto. Prueba más cerca, con buena luz y con la hoja o la etiqueta plana.",
     unreadable: "No se pudo leer ese archivo. Prueba con otro.",
     unreadablePhoto: "No se pudo leer esa foto. Prueba con otra.",
     denied:

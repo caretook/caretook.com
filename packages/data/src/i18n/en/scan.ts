@@ -165,9 +165,9 @@ export const scan = defineNamespace("scan", {
   // A PDF's pages that are pictures (a scan), where only typed ones can be read (the website).
   picturePages_one: "{{count}} page is a picture and couldn't be read here.",
   picturePages_other: "{{count}} pages are pictures and couldn't be read here.",
-  // A photo adds `photoHint`: a PDF or pasted words are never told to be sharper.
+  // A photo's says how to take a better one: a PDF or pasted words are never told to be sharper.
   noWords: "No words found in that file.",
-  noWordsPhoto: "No words found in that photo. Try a sharper one.",
+  noWordsPhoto: "No words found in that photo. Try again closer, in good light, with the page or label flat.",
   unreadable: "Couldn't read that file. Try another.",
   unreadablePhoto: "Couldn't read that photo. Try another.",
   denied: "Caretook can't use the camera. Turn it on in your phone's settings, or use a photo or PDF.",
