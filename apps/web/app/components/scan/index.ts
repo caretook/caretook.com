@@ -12,6 +12,7 @@ export {
   type ReviewOne,
   type ReviewQuestion,
   type ReviewSaved,
+  type ReviewTable,
   type ReviewUpdate,
   type ReviewWords,
   useLeaveReview,

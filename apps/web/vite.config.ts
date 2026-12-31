@@ -1,5 +1,6 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { basename, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 
 import { reactRouter } from "@react-router/dev/vite";
 import tailwindcss from "@tailwindcss/vite";
@@ -79,6 +80,22 @@ const textChunks = (): Plugin => ({
   },
 });
 
+// A build prerenders its pages through a preview server, which loads the server build only when the
+// first page is asked for, inside the 10 s React Router gives each page (it has no setting for it). On a
+// busy machine the load alone took longer and failed the build. Loaded here, before the server starts,
+// it has the time it needs, and the first page finds it loaded.
+const loadBeforePrerender = (): Plugin => ({
+  name: "caretook:load-before-prerender",
+  async configurePreviewServer({ config }) {
+    const server = config.environments.ssr;
+    // React Router sets it only while a build prerenders.
+    if (!server || process.env.IS_RR_BUILD_REQUEST !== "yes") return;
+    const entry = resolve(config.root, server.build.outDir, "index.js");
+    // Vercel's build has a server bundle for each function, and no such file.
+    if (existsSync(entry)) await import(pathToFileURL(entry).href);
+  },
+});
+
 // Native has no marketing pages, so an unused marketing import (AuthCard's
 // header, dropped there) must take the site's links and words with it: no
 // marketing module does anything on load, and Rolldown can't tell by itself.
@@ -142,6 +159,7 @@ export default defineConfig({
     !process.env.VITEST && reactRouter(),
     chunkModules(),
     textChunks(),
+    loadBeforePrerender(),
     dropMarketing(),
     demoStart(),
     ...clientChunks.plugins,

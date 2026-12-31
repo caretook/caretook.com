@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from "react";
 import { Button, Field } from "~/components/ui";
 import { useText } from "~/lib/i18n/useText";
 import { PhotoFull } from "./PhotoFull";
+import { ASIDE } from "./aside";
 import { CHANGE, LINE, TAP } from "./reviewParts";
 
 /**
@@ -30,10 +31,14 @@ export type StripAsk = {
   printed?: string;
   /** Those words as other looks read them, each apart from the one before, where another answer comes from one. */
   printedToo?: readonly string[];
+  /** In the place of a printed row, where there is none to show: what the scan made of the value. */
+  says?: string;
   /** Over those words: what they were read off ("Read from the label:"). */
   from?: string;
   /** One of a page's rows: the words stand quoted, or as `piece` shows them in the photo. */
   quoted?: true;
+  /** `piece` shows them among their neighbors in the photo, over the answers; with none, no words stand for it. */
+  inTable?: true;
   piece?: RowPiece;
   /** At most three. None is chosen beforehand. */
   answers: readonly StripAnswer[];
@@ -42,10 +47,18 @@ export type StripAsk = {
   read?: string;
   /** "Other" may be left empty, with what that means said under the box. */
   none?: string;
+  /** What its line says once it was left empty, where "None" would be another thing. */
+  empty?: string;
   /** With no answer to offer, the box of "Other" is open at once; it takes the focus only on a tap. */
   typed?: true;
+  /** Nothing was read: "Other" is the first answer, by this name ("Type it"). */
+  typeIt?: string;
+  /** The answers are short, each with a word under it: they stand side by side. */
+  beside?: true;
   /** The answers are all there are (a unit): no "Other". */
   only?: true;
+  /** Whose value it is can be left out whole (`onLeaveOut`), by this name ("Not on the label"). */
+  leaveOut?: string;
   /** The keys the box asks for. */
   inputMode?: "decimal";
 };
@@ -115,7 +128,16 @@ export function useAddress(picture: Blob | undefined) {
 }
 
 /** Printed words as their photo shows them, at a size to read: a tap opens the whole photo at that line. */
-export function PieceImage({ piece, printed }: { piece: RowPiece; printed: string }) {
+export function PieceImage({
+  piece,
+  printed,
+  children,
+}: {
+  piece: RowPiece;
+  printed: string;
+  /** What lies over it. */
+  children?: ReactNode;
+}) {
   const t = useText(scanText);
   const address = useAddress(piece.picture);
   const [full, setFull] = useState(false);
@@ -125,12 +147,13 @@ export function PieceImage({ piece, printed }: { piece: RowPiece; printed: strin
       {address && (
         <button
           type="button"
-          className="block min-h-11 w-full cursor-zoom-in"
+          className="relative block min-h-11 w-full cursor-zoom-in"
           aria-label={`${t("review.enlarge")}: ${printed}`}
           data-scan-enlarge=""
           onClick={() => setFull(true)}
         >
           <img src={address} alt="" className="max-w-full" style={{ width: piece.wide }} data-scan-piece="" />
+          {children}
         </button>
       )}
       {full && photo && (
@@ -182,6 +205,45 @@ export function PrintedPiece({
         </div>
         {piece && (
           <p className={`text-muted text-end text-xs ${cut ? "" : "invisible"}`}>{t("review.cutTap")}</p>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** A table's row as its photo shows it, between its neighbors. Its room is kept from the start, so nothing moves. */
+function RowInTable({
+  ref,
+  printed,
+  piece,
+}: {
+  ref: RefObject<HTMLDivElement | null>;
+  printed: string;
+  piece: RowPiece;
+}) {
+  const t = useText(scanText);
+  const cut = !!piece.picture;
+  return (
+    <div ref={ref} className="scroll-mt-2" data-scan-strip={cut ? "picture" : "words"}>
+      <div
+        className="rounded-field border-base-300 bg-base-100 grid max-w-full grid-cols-[minmax(0,1fr)] items-center overflow-hidden border *:[grid-area:1/1]"
+        style={{ width: piece.wide }}
+      >
+        <div aria-hidden="true" className="w-full" style={{ aspectRatio: piece.ratio }} />
+        {cut ? (
+          <PieceImage piece={piece} printed={printed}>
+            <span
+              aria-hidden="true"
+              // Over the photo's own paper, which is light in the dark theme too.
+              className="absolute end-1 bottom-1 rounded-sm bg-white/85 px-1.5 text-xs text-black"
+            >
+              {t("review.viewTap")}
+            </span>
+          </PieceImage>
+        ) : (
+          <blockquote className="px-3 text-sm font-medium wrap-anywhere whitespace-pre-line">
+            {t("review.quoted", { text: printed })}
+          </blockquote>
         )}
       </div>
     </div>
@@ -342,7 +404,7 @@ export function StripQuestion({
               {value ? (
                 <span className={NUMBER}>{value}</span>
               ) : (
-                <span className="text-muted">{t("review.none")}</span>
+                <span className="text-muted">{asked.empty ?? t("review.none")}</span>
               )}
               {unit && value && <span className="text-muted text-sm">{unit}</span>}
             </>
@@ -357,7 +419,7 @@ export function StripQuestion({
                     data-scan-matched=""
                   />
                 )}
-                {value || <span className="text-muted">{t("review.none")}</span>}
+                {value || <span className="text-muted">{asked.empty ?? t("review.none")}</span>}
                 {under && <span className="text-muted block text-sm font-normal">{under}</span>}
               </span>
             </span>
@@ -373,21 +435,39 @@ export function StripQuestion({
 
   const leave = onLeaveOut && (
     <Button
-      variant="ghost"
+      variant={asked.leaveOut ? "outlined" : "ghost"}
       disabled={disabled}
-      className="min-h-12 px-2"
+      className={asked.leaveOut ? `${ASIDE} min-h-12` : "min-h-12 px-2"}
       data-scan-leave-out=""
       onClick={() => {
         moved.current = true;
         onLeaveOut();
       }}
     >
-      {t("review.leaveOut")}
+      {asked.leaveOut ?? t("review.leaveOut")}
     </Button>
   );
-  const stacked = asked.answers.some((one) => one.under);
+  const stacked = !asked.beside && asked.answers.some((one) => one.under);
+  /** The answer that opens the box. */
+  const toType = (label: string) => (
+    <li>
+      <Button
+        variant="outlined"
+        disabled={disabled}
+        className="bg-base-100 h-auto min-h-12 py-2"
+        data-scan-other=""
+        onClick={() => {
+          tapped.current = true;
+          type(asked.read ?? "");
+        }}
+      >
+        {label}
+      </Button>
+    </li>
+  );
   const typed = other?.trim() ?? "";
   const cantUse = !typed && !asked.none;
+  const view = asked.inTable && asked.piece;
   const says = above && (refused ?? (typing ? asked.none : undefined));
   return (
     <section
@@ -422,10 +502,17 @@ export function StripQuestion({
           </span>
         )}
       </div>
+      {/* Where its row shows, that says it better. */}
+      {asked.says && !(view && asked.answers.some((one) => one.value)) && (
+        <p className="text-muted text-sm" data-scan-says="">
+          {asked.says}
+        </p>
+      )}
       {asked.quoted && asked.printed && (
         <PrintedPiece ref={row} printed={asked.printed} piece={asked.piece} />
       )}
-      {!asked.quoted && asked.printed && (
+      {view && asked.printed && <RowInTable ref={row} printed={asked.printed} piece={view} />}
+      {!asked.quoted && !asked.inTable && asked.printed && (
         <div ref={row} className="scroll-mt-2" data-scan-strip="words">
           <div className="rounded-field border-base-300 bg-base-100 border px-3 py-2">
             <p className="text-muted text-sm">{asked.from ?? t("review.source")}</p>
@@ -498,6 +585,7 @@ export function StripQuestion({
         </div>
       ) : (
         <ul className="flex flex-wrap gap-2">
+          {asked.typeIt && toType(asked.typeIt)}
           {asked.answers.map((one) => (
             <li key={`${one.pick ?? ""} ${one.value}`} className={stacked ? "w-full" : "max-w-full"}>
               <Button
@@ -515,22 +603,7 @@ export function StripQuestion({
               </Button>
             </li>
           ))}
-          {!asked.only && (
-            <li>
-              <Button
-                variant="outlined"
-                disabled={disabled}
-                className="bg-base-100 h-auto min-h-12 py-2"
-                data-scan-other=""
-                onClick={() => {
-                  tapped.current = true;
-                  type(asked.read ?? "");
-                }}
-              >
-                {t("review.other")}
-              </Button>
-            </li>
-          )}
+          {!asked.only && !asked.typeIt && toType(t("review.other"))}
           {leave && <li>{leave}</li>}
         </ul>
       )}
