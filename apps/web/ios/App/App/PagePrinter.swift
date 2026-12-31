@@ -25,6 +25,8 @@ class PagePrinter: CAPPlugin, CAPBridgedPlugin, UIPrintInteractionControllerDele
             info.jobName = title
             info.outputType = .general
             let sheets = PageSheets()
+            let foot = call.getObject("foot")
+            sheets.foot = (start: foot?["start"] as? String ?? "", end: foot?["end"] as? String ?? "")
             sheets.addPrintFormatter(page.viewPrintFormatter(), startingAtPageAt: 0)
             let dialog = UIPrintInteractionController.shared
             dialog.printInfo = info
@@ -59,5 +61,28 @@ class PagePrinter: CAPPlugin, CAPBridgedPlugin, UIPrintInteractionControllerDele
 /// The page's sheets, with half an inch around each: what a home printer can hold. The page's own print margins
 /// are off in the app (print.ts): counted beside these, the last sheets are lost.
 private class PageSheets: UIPrintPageRenderer {
+    /// The line at every sheet's foot: `start` on the left, cut to fit, `end` and the sheet's number on the right.
+    /// Drawn in the margin, so the page's own text stays where it was. Empty for a page with none.
+    var foot = (start: "", end: "")
+
     override var printableRect: CGRect { paperRect.insetBy(dx: 36, dy: 36) }
+
+    override func drawPage(at pageIndex: Int, in printableRect: CGRect) {
+        super.drawPage(at: pageIndex, in: printableRect)
+        guard !foot.end.isEmpty else { return }
+        let cut = NSMutableParagraphStyle()
+        cut.lineBreakMode = .byTruncatingTail
+        let look: [NSAttributedString.Key: Any] = [
+            .font: UIFont.systemFont(ofSize: 9), .foregroundColor: UIColor(white: 0.35, alpha: 1),
+            .paragraphStyle: cut,
+        ]
+        let end = "\(foot.end) · \(pageIndex + 1) / \(numberOfPages)" as NSString
+        let size = end.size(withAttributes: look)
+        let room = self.printableRect
+        let top = room.maxY + 6
+        let endLeft = room.maxX - ceil(size.width)
+        end.draw(at: CGPoint(x: endLeft, y: top), withAttributes: look)
+        let start = CGRect(x: room.minX, y: top, width: max(0, endLeft - 12 - room.minX), height: ceil(size.height))
+        (foot.start as NSString).draw(in: start, withAttributes: look)
+    }
 }

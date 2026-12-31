@@ -13,6 +13,7 @@ import { dateTimeFormat, todoOrder } from "@caretook/data/domain";
 import { bookletLogs, visitText } from "@caretook/data/i18n";
 import { useId, useMemo } from "react";
 import { photoIds, PrintNote, usePrintPhotos } from "~/components/entry/PrintNote";
+import { useHoldPrint } from "~/components/print/controls";
 import { VisitPrepLines } from "~/components/visitPrep/VisitPrepLines";
 import { cachedSettings } from "~/lib/app-shell/me";
 import { useGroup } from "~/lib/app-shell/group";
@@ -99,7 +100,8 @@ const EVENT_KIND = "event";
 
 function EventNotes({ entryId, notes }: { entryId: string; notes: PrintedNotes }) {
   const t = useText(bookletLogs);
-  const { photo } = usePrintPhotos(entryId, notes.blocks);
+  const { photo, settled } = usePrintPhotos(entryId, notes.blocks);
+  useHoldPrint(!settled);
   return (
     <div data-visit-event-notes="">
       <h4 className="font-semibold">{t("visitNotes.notes")}</h4>

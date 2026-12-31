@@ -32,7 +32,7 @@ import {
   sealDocument,
 } from "../profile/documentsWorld";
 import * as entryRoute from "./route";
-import { PRINT_WAIT_MS } from "./useEntryPrint";
+import { PRINT_WAIT_MS } from "~/components/print/controls";
 
 // A photo placed in a note's shared text: a writer adds one from the
 // toolbar, it shows as its preview where the cursor was and lists

@@ -14,11 +14,13 @@ import {
   pgJson,
 } from "../../../../../test/fixtures";
 import type { Fixtures, GroupRole, Fixture } from "../../../../../test/fixtures";
-import { afterEach, describe, expect, test } from "vitest";
-import { commands, page as browserPage } from "vitest/browser";
+import { afterEach, describe, expect, test, vi } from "vitest";
+import { commands, page as browserPage, userEvent } from "vitest/browser";
 import * as booklet from "./route";
 import { page as todosPage } from "./pages/todos";
 import { renderWithDevice } from "../../../../../test/device";
+import { found } from "../../../../../test/found";
+import { documentHandlers, documentRows, newDocumentStore, sealDocument } from "../profile/documentsWorld";
 import { getByCss } from "../../../../../test/locators";
 import { activeWords } from "~/lib/i18n/useWords";
 import * as Y from "yjs";
@@ -408,17 +410,65 @@ describe("visit notes page", () => {
       ]);
     });
 
-    test("notes that hold only a photo print it", async () => {
-      const visit = fx.event({ title: "Checkup", occurredAt: at(ahead(3 * 24)) });
-      const doc = new Y.Doc();
-      const photo = new Y.XmlElement(NOTE_PHOTO_NODE);
-      doc.getXmlFragment(NOTE_FRAGMENT).push([photo]);
-      photo.setAttribute("id", "6c1d5f20-9b32-4d8f-8e22-1b2c3d4e5f21");
-      await open([visit, fx.document({ ownerId: visit.id, text: "", snapshot: encodeNoteDoc(doc) })]);
-      await ready();
-      expect(section(visit.id)?.querySelectorAll("[data-visit-event-notes] [data-note-photo]")).toHaveLength(
-        1,
-      );
+    describe("notes that hold only a photo", () => {
+      const PHOTO = "6c1d5f20-9b32-4d8f-8e22-1b2c3d4e5f21";
+      const picture = (id: string) =>
+        section(id)?.querySelector<HTMLImageElement>("[data-visit-event-notes] img[data-note-photo]");
+      const printButton = () =>
+        [...document.querySelectorAll<HTMLButtonElement>("[data-booklet-controls] button")].find((b) =>
+          b.textContent?.includes("Print"),
+        );
+
+      /** The booklet with the note's photo on the Event, its preview's link held until `release`. */
+      const openPhoto = async () => {
+        const visit = fx.event({ title: "Checkup", occurredAt: at(ahead(3 * 24)) });
+        const doc = new Y.Doc();
+        const photo = new Y.XmlElement(NOTE_PHOTO_NODE);
+        doc.getXmlFragment(NOTE_FRAGMENT).push([photo]);
+        photo.setAttribute("id", PHOTO);
+        const store = newDocumentStore();
+        store.documents.push(
+          await sealDocument(store, { id: PHOTO, kind: "entry", entryId: visit.id, name: "Rash" }),
+        );
+        const api = documentHandlers(store, "owner", () => Promise.resolve());
+        let release = () => undefined as void;
+        const up = new Promise<void>((resolve) => (release = resolve));
+        await renderWithDevice({
+          route: ROUTE,
+          url: `${BASE}?pages=${visitNotesPage.id}`,
+          role: "owner",
+          connected: true,
+          api: {
+            ...api,
+            "documents.previewLinks": (input: unknown) => up.then(() => api["documents.previewLinks"](input)),
+          },
+          fixtures: [
+            ...base("owner"),
+            visit,
+            fx.document({ ownerId: visit.id, text: "", snapshot: encodeNoteDoc(doc) }),
+            documentRows(store, "owner"),
+          ],
+        });
+        await ready();
+        return { visit, release: () => release() };
+      };
+      afterEach(() => vi.restoreAllMocks());
+
+      test("print its picture, and Print pressed before it is read waits for it", async () => {
+        const { visit, release } = await openPhoto();
+        const drawn: boolean[] = [];
+        const print = vi.spyOn(window, "print").mockImplementation(() => {
+          drawn.push(!!picture(visit.id)?.naturalWidth);
+        });
+        await userEvent.click(await found(printButton));
+        await expect.poll(() => printButton()?.getAttribute("aria-busy")).toBe("true");
+        expect(print).not.toHaveBeenCalled();
+        release();
+        await expect.poll(() => drawn).toEqual([true]);
+        // Ready now: the next press prints at once.
+        await userEvent.click(await found(printButton));
+        await expect.poll(() => drawn).toEqual([true, true]);
+      });
     });
 
     test("a lab result since the last visit is enough for a summary", async () => {
