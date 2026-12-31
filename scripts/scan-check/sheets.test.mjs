@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it } from "vitest";
 import { sheetFor } from "../../apps/web/app/routes/dev/scan-check/sheet/sheetMap.ts";
-import { behind, forgetSheets, report, score, showThrough } from "./readSheets.mjs";
+import { behind, forgetSheets, readAll, report, score, showThrough } from "./readSheets.mjs";
 import { keepSheet, SHEETS_FOLDER } from "./recordingsDir.mjs";
 
 const CODES = { front: "EXAMPLE", back: "EXAMPLEB" };
@@ -80,6 +80,17 @@ it("a reading that failed on the phone is neither a sheet found there nor one no
     foundThen: 0,
     notReadThen: 2,
   });
+});
+
+it("a photo that can't be read is left out with why, and a run that reads none fails", async () => {
+  const said = [];
+  const reads = ({ id }) =>
+    id === "bad" ? Promise.reject(new Error("the tool broke")) : { failed: "noFit" };
+  const { scans, leftOut } = await readAll([{ id: "good" }, { id: "bad" }], reads, (one) => said.push(one));
+  expect(scans.map(({ note }) => note.id)).toEqual(["good"]);
+  expect(leftOut).toBe(1);
+  expect(said.join()).toContain("the tool broke");
+  await expect(readAll([{ id: "bad" }], reads, () => undefined)).rejects.toThrow();
 });
 
 it("finds the empty boxes with ink behind them, by the way the paper is turned over", () => {
