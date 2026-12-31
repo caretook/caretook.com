@@ -86,7 +86,7 @@ const usable = {
 const heading = () => page.getByRole("heading", { level: 1 });
 const step = () => document.querySelector<HTMLElement>("[data-join-form]")?.dataset.joinForm;
 const field = (label: string) => page.getByLabelText(labelled(label));
-const legalBox = () => page.getByRole("checkbox", { name: /18 or older/ });
+const legalBox = () => page.getByRole("checkbox", { name: /13 or older/ });
 
 /** Fill the account step and press Continue. */
 const fillAccount = async (email = "rose.example@example.com", password = "a long fictional passphrase") => {

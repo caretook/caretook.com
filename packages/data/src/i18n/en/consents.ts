@@ -19,7 +19,7 @@ export const consents = defineNamespace("consents", {
   legal: {
     // LEGAL_CHECKBOX_PARTS: a tag per document, holding its LEGAL_DOCUMENTS label.
     agree:
-      "I'm 18 or older and I agree to the <terms>Terms</terms>, the <privacy>Privacy Policy</privacy> and the <healthDataPrivacy>Consumer Health Data Privacy Policy</healthDataPrivacy>.",
+      "I'm 13 or older, and if I'm under 18 my parent or guardian agrees too. I agree to the <terms>Terms</terms>, the <privacy>Privacy Policy</privacy> and the <healthDataPrivacy>Consumer Health Data Privacy Policy</healthDataPrivacy>.",
     // LEGAL_DOCUMENTS' labels, where a page is named on its own.
     documents: {
       terms: "Terms",
