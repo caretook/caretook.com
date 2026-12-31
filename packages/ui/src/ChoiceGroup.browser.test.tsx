@@ -120,6 +120,26 @@ test("a tap moves nothing in a joined row, and its words stay centred", async ()
   expect(parseFloat(getComputedStyle(chosen).paddingLeft) - end).toBeGreaterThanOrEqual(4);
 });
 
+test("a tap changes no box's size in a list, on a narrow phone and with a long name", async () => {
+  const names = ["Acetaminophen (Tylenol) 500 mg", "Budesonide and formoterol fumarate dihydrate inhaler"];
+  await renderInRouter(
+    <ChoiceGroup
+      name="list"
+      label="Medication"
+      layout="list"
+      options={[...names, "Other"].map((label) => ({ value: label, label }))}
+      defaultValue={names[0]!}
+    />,
+    { width: 320 },
+  );
+  const { all, chosen } = options("list");
+  const sizes = () => all.map((el) => [el.getBoundingClientRect().width, el.getBoundingClientRect().height]);
+  const before = sizes();
+  await userEvent.click(chosen);
+  expect(chosen.querySelector("input")?.checked).toBe(true);
+  expect(sizes()).toEqual(before);
+});
+
 test("in forced colors the chosen one takes the system's own", async () => {
   await emulate("forced-colors", "active");
   await renderInRouter(<Every />);

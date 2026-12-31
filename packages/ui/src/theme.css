@@ -228,7 +228,8 @@ input.choice-option {
   padding-inline: 1.5rem;
 }
 :where([data-layout="list"], [data-layout="grid"]) > .choice-option {
-  padding-inline-end: 1.75rem;
+  /* The check and 5px before it, no more: at 320px a medicine's name keeps its one line. */
+  padding-inline-end: 1.625rem;
 }
 .choice-option:where(:checked, :has(> :checked)) {
   --mark: var(--choice-mark);
