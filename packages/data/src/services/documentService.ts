@@ -26,6 +26,7 @@ import {
   fileTextZSchema,
   GROUP_STORAGE_LIMIT,
   isImageMime,
+  isTextFull,
   MAX_SEALED_BYTES,
   NOTE_FILE_KIND,
   PERSON_STORAGE_LIMIT,
@@ -592,7 +593,8 @@ export type DocumentTextInput = z.input<typeof documentTextZSchema>;
 /**
  * Store the text read from a ready document, or replace it (read again), by
  * whoever may change the document (`changeRefusal`). It is seen by whoever
- * sees the file, and goes with it.
+ * sees the file, and goes with it. A group whose other texts are full (`isTextFull`)
+ * takes none but one no longer than the file has already.
  */
 export const setText = (ctx: ServiceContext, input: DocumentTextInput) =>
   withTransaction(async (tx) => {
@@ -606,6 +608,13 @@ export const setText = (ctx: ServiceContext, input: DocumentTextInput) =>
     if (isError(role)) return role;
     const refused = await changeRefusal(ctx, file, role, tx);
     if (refused) return refused;
+    // Two texts at once can't both take the last room.
+    const locked = await recipientDocumentModel.lockLimits(file.groupId, actorId(ctx), tx);
+    if (locked) return locked;
+    const length = await recipientDocumentTextModel.groupTextLength(file.groupId, { of: id, tx });
+    if (isError(length)) return length;
+    if (isTextFull(length.others) && values.text.length > length.own)
+      return newError({ code: "documentService:textFull" });
     const stored = await recipientDocumentTextModel.setFor(actorId(ctx), id, values, { tx, first });
     return stored ?? notFound();
   }, ctx);
