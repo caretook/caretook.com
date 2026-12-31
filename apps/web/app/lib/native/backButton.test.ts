@@ -1,50 +1,62 @@
-import { expect, it } from "vitest";
+import type { Shown } from "./backButton";
+
+import { describe, expect, it } from "vitest";
 import { appUrls } from "../app-shell/appUrls";
 import { backStep } from "./backButton";
 
 const GROUP = "0b7e4a52-0000-4000-8000-000000000001";
-const TABS = [
-  appUrls.timeline(GROUP),
-  appUrls.planner(GROUP),
-  appUrls.medicationSchedule(GROUP),
-  appUrls.providers(GROUP),
-];
-const CONTACT = `${appUrls.providers(GROUP)}/0b7e4a52-0000-4000-8000-000000000002`;
+const TIMELINE = appUrls.timeline(GROUP);
+const PLANNER = appUrls.planner(GROUP);
+const CONTACTS = appUrls.providers(GROUP);
+const CONTACT = `${CONTACTS}/0b7e4a52-0000-4000-8000-000000000002`;
 
-it("a page its tab opened, or the app started on, leaves the app: tabs are never retraced", () => {
-  for (const pathname of TABS) {
-    expect(backStep({ pathname, index: 7, first: 1, tab: 7, parent: null })).toBe("background");
-    expect(backStep({ pathname, index: 1, first: 1, tab: 0, parent: null })).toBe("background");
-  }
+const at = (pathname: string, more: Partial<Shown> = {}): Shown => ({
+  pathname,
+  search: "",
+  byTab: false,
+  ...more,
 });
 
-it("a tab's page a link opened goes back to the page with the link", () => {
-  for (const pathname of TABS)
-    expect(backStep({ pathname, index: 2, first: 1, tab: 1, parent: null })).toBe("history");
-});
+describe("Android's Back with nothing open", () => {
+  it("leaves the app from a page its tab opened, whatever is behind it", () => {
+    for (const tab of [TIMELINE, PLANNER, appUrls.medicationSchedule(GROUP), CONTACTS])
+      expect(backStep(at(tab, { byTab: true }), at(CONTACT), null)).toBe("background");
+  });
 
-it("easy mode's Planner, no tab there, goes to its Back link's page when nothing is behind it", () => {
-  const parent = appUrls.timeline(GROUP);
-  const planner = { pathname: appUrls.planner(GROUP), first: 1, tab: 0, parent };
-  expect(backStep({ ...planner, index: 2 })).toBe("history");
-  expect(backStep({ ...planner, index: 1 })).toEqual({ to: parent });
-});
+  it("goes back to the page with the link that opened a tab's page", () => {
+    expect(backStep(at(PLANNER), at(TIMELINE, { byTab: true }), null)).toBe("history");
+  });
 
-it("the groups list and sign-in leave the app, whatever is behind them", () => {
-  for (const pathname of ["/app", "/app/", "/sign-in"])
-    expect(backStep({ pathname, index: 7, first: 1, tab: 3, parent: null })).toBe("background");
-});
+  it("leaves the app from the groups list and sign-in", () => {
+    for (const door of ["/app", "/app/", "/sign-in"])
+      expect(backStep(at(door), at(TIMELINE), null)).toBe("background");
+  });
 
-it("a page inside a tab goes back to where the person came from", () => {
-  const parent = appUrls.providers(GROUP);
-  expect(backStep({ pathname: CONTACT, index: 3, first: 1, tab: 2, parent })).toBe("history");
-});
+  it("never goes back to a page that would send the person on again", () => {
+    for (const behind of [
+      "/sign-in",
+      "/passkey-offer",
+      "/app",
+      "/app/groups/new",
+      `/app/groups/${GROUP}/setup`,
+    ])
+      expect(backStep(at(TIMELINE), at(behind), null)).toBe("background");
+    expect(backStep(at(CONTACT), at("/app"), CONTACTS)).toEqual({ to: CONTACTS });
+  });
 
-it("a page the app started on goes to the page it belongs to, not to the redirect behind it", () => {
-  const parent = appUrls.providers(GROUP);
-  expect(backStep({ pathname: CONTACT, index: 1, first: 1, tab: 0, parent })).toEqual({ to: parent });
-  expect(backStep({ pathname: CONTACT, index: 0, first: 0, tab: 0, parent: null })).toEqual({ to: "/app" });
-  expect(backStep({ pathname: "/reset-password", index: 0, first: 0, tab: 0, parent: null })).toBe(
-    "background",
-  );
+  it("goes back to a groups list that was asked for: it stays open", () => {
+    expect(backStep(at(TIMELINE), at("/app", { search: "?groups=1" }), null)).toBe("history");
+  });
+
+  it("goes to the page a page belongs to when the app started on it", () => {
+    expect(backStep(at(CONTACT), undefined, CONTACTS)).toEqual({ to: CONTACTS });
+    expect(backStep(at(CONTACT), undefined, null)).toEqual({ to: "/app" });
+    // Easy mode's Planner is no tab: it has a way back of its own.
+    expect(backStep(at(PLANNER), undefined, TIMELINE)).toEqual({ to: TIMELINE });
+  });
+
+  it("goes back among the signed-out pages, and leaves from the first", () => {
+    expect(backStep(at("/reset-password"), at("/sign-in"), null)).toBe("history");
+    expect(backStep(at("/reset-password"), undefined, null)).toBe("background");
+  });
 });

@@ -1,9 +1,10 @@
 import type { Unlisten } from "./platform";
 
 import { useEffect, useRef } from "react";
-import { useLocation, useNavigate } from "react-router";
+import { NavigationType, useLocation, useNavigate, useNavigationType } from "react-router";
 import { closeTopLayer } from "~/components/ui";
-import { GROUP_SECTIONS, isTabTap } from "../app-shell/groupSections";
+import { GROUP_SECTIONS, isTabTap, TAB_TAP } from "../app-shell/groupSections";
+import { GROUP_LIST_PARAM } from "../app-shell/urls";
 import { HOME } from "../core/urls";
 import { nativePlatform } from "./platform";
 
@@ -12,43 +13,45 @@ import { nativePlatform } from "./platform";
 
 const plain = (pathname: string) => (pathname.length > 1 ? pathname.replace(/\/+$/, "") : pathname);
 
-/** The groups list and sign-in: what is behind them is a sign-in or a page that needs one. */
+/** The groups list and sign-in leave the app, whatever is behind them. */
 const isDoor = (path: string) => path === "/" || path === HOME || path === "/sign-in";
 
 /** A section's own page, the one its tab opens. */
-export function isTabPage(pathname: string): boolean {
-  const path = plain(pathname);
+function isTabPage(path: string): boolean {
   const group = /^\/app\/groups\/([^/]+)/.exec(path)?.[1];
   return !!group && GROUP_SECTIONS.some((section) => section.path(decodeURIComponent(group)) === path);
+}
+
+/** A page shown, as Back needs to know it: `byTab` when its tab, or a page's own way back, opened it. */
+export type Shown = { pathname: string; search: string; byTab: boolean };
+
+/**
+ * Whether the page behind stays when it is gone back to. `/app` sends on to the last group, sign-in to
+ * where the person was going, and a finished form or setup to its result: Back would end where it began.
+ */
+function staysOpen({ pathname, search }: Shown): boolean {
+  const path = plain(pathname);
+  if (path === HOME) return new URLSearchParams(search).has(GROUP_LIST_PARAM);
+  return path.startsWith(`${HOME}/`) && !/^\/app\/groups\/(new|[^/]+\/setup)(\/|$)/.test(path);
 }
 
 /** Where a press with no layer open goes: out of the app, a step back, or to the page this one belongs to. */
 export type BackStep = "background" | "history" | { to: string };
 
 /**
- * `index` is this page's place in the app's own history, `first` the page the app started on and
- * `tab` the last one a tab opened. Tabs are never retraced, so a tab's page leaves the app; one a
- * link opened goes back to the page with the link. A page a link or a notification started the app
- * on has nothing behind it, so it goes to its own Back link's page (`parent`).
+ * `behind` is the page before this one, if the app has shown it since it started. Tabs are never
+ * retraced, so a page its tab opened leaves the app; one a link opened goes back to the page with
+ * the link. With no page to go back to it is this one's own Back link's page (`parent`).
  */
-export function backStep({
-  pathname,
-  index,
-  first,
-  tab,
-  parent,
-}: {
-  pathname: string;
-  index: number;
-  first: number;
-  tab: number;
-  parent: string | null;
-}): BackStep {
-  if (isDoor(plain(pathname))) return "background";
-  const tabPage = isTabPage(pathname);
-  if (index > (tabPage ? Math.max(first, tab) : first)) return "history";
+export function backStep(page: Shown, behind: Shown | undefined, parent: string | null): BackStep {
+  const path = plain(page.pathname);
+  if (isDoor(path)) return "background";
+  // Signed out (a new password, an invite): the page before is as good as any.
+  if (!path.startsWith(`${HOME}/`)) return behind ? "history" : "background";
+  const tab = isTabPage(path);
+  if (behind && staysOpen(behind) && !(tab && page.byTab)) return "history";
   if (parent) return { to: parent };
-  return !tabPage && pathname.startsWith(`${HOME}/`) ? { to: HOME } : "background";
+  return tab ? "background" : { to: HOME };
 }
 
 /** `fn` at each press or edge swipe of Android's Back. Nothing elsewhere: an iPhone has its own swipe. */
@@ -87,27 +90,32 @@ const historyIndex = () => (window.history.state as { idx?: number } | null)?.id
 export function useBackButton() {
   const navigate = useNavigate();
   const location = useLocation();
-  const first = useRef<number>(undefined);
-  const tab = useRef(0);
+  const how = useNavigationType();
+  // The pages shown since the app started, by their place in its history.
+  const shown = useRef(new Map<number, Shown>());
   useEffect(() => {
-    first.current ??= historyIndex();
-    if (isTabTap(location.state)) tab.current = historyIndex();
-  }, [location]);
+    const { pathname, search } = location;
+    const index = historyIndex();
+    const before = shown.current.get(index);
+    // A filter put in the same page's address keeps how the page was opened.
+    const byTab =
+      isTabTap(location.state) ||
+      (how !== NavigationType.Push && before?.pathname === pathname && before.byTab);
+    shown.current.set(index, { pathname, search, byTab });
+  }, [location, how]);
   useEffect(
     () =>
       onBack(() => {
         if (closeMentions() || closeTopLayer()) return;
-        const step = backStep({
-          pathname: window.location.pathname,
-          index: historyIndex(),
-          first: first.current ?? 0,
-          tab: tab.current,
-          parent: document.querySelector("[data-page-back]")?.getAttribute("href") ?? null,
-        });
+        const index = historyIndex();
+        const page = shown.current.get(index);
+        if (!page) return void toBackground();
+        const parent = document.querySelector("[data-page-back]")?.getAttribute("href") ?? null;
+        const step = backStep(page, shown.current.get(index - 1), parent);
         if (step === "background") void toBackground();
         else if (step === "history") void navigate(-1);
         // In place of this page: Back from there must not come here again.
-        else void navigate(step.to, { replace: true });
+        else void navigate(step.to, { replace: true, state: TAB_TAP });
       }),
     [navigate],
   );
