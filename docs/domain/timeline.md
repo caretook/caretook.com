@@ -40,5 +40,5 @@
 - **Easy view** (`EasyTimeline.tsx`, `useEasyMode`): today's date (title; demo: the name too), Upcoming, My todos, tiles, `QuickEntryBox` (loggers), `FilterChips`, then `TimelineEntryList easy`: rows (no author, tags), ⋯ menus by owner.
   - **Upcoming** (`EasyNow.tsx`): loggers: each due pass a big Given all, Undo; then `EasyNext`: name over time; opens five (no ticks), "See all" (`total` past five).
   - **My todos** (`EasyTodos.tsx`, `easyTodoTrees.ts`): trees matching mine, `TodoTree` `easy`, Undo; `EASY_TODOS_CAP` counts mine, cuts no tree.
-  - **Tiles** (loggers, `EasyTiles.tsx`; pure `lib/assistant/easyTiles.ts`): four links: fixed, learned (30 days) or group picks (`care_group.easy_tiles`, via `useEasySetup`). Each opens an easy variant (`TimelineOutlet.easy`). Unset: owners, admins get "Choose the tiles".
-  - **Remove my last entry** (loggers, `removeLast.ts`): your latest of 30 min, not system-written; Undo.
+  - **Tiles** (loggers, `EasyTiles.tsx`; pure `lib/assistant/easyTiles.ts`): four links: fixed, learned (30 days' most) or group picks (`care_group.easy_tiles`, via `useEasySetup`). Each opens an easy variant (`TimelineOutlet.easy`). Unset: owners, admins: "Choose the tiles".
+  - **Remove my last entry** (loggers, `removeLast.ts`): your last of 30 min, not system-written; Undo.
