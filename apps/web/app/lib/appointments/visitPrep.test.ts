@@ -803,6 +803,45 @@ describe("coversVisit", () => {
     const late = answers("refused", ["2026-11-10"], "2026-11-12T23:00:00Z");
     const rest = [...answers("given", ["2026-11-11"]), ...morning];
     expect(coversVisit(section(rest), taking([...late, ...rest]), window)).toBe(false);
+    // Given on an earlier day, corrected to refused once the section was in.
+    const all = [...given, ...morning];
+    const corrected = all.map((dose, n) =>
+      n === 0
+        ? {
+            ...dose,
+            updatedAt: "2026-11-12T23:00:00Z",
+            details: { ...dose.details, status: "refused" as const },
+          }
+        : dose,
+    );
+    expect(coversVisit(section(all), taking(corrected), window)).toBe(false);
+    expect(coversVisit(section(corrected), taking(corrected), window)).toBe(true);
+  });
+
+  it("is undone by a second medication's missed dose worded like the first's", () => {
+    const twin = { ...LISINOPRIL, id: "lisinopril-too" };
+    const refused = (medicationId: string) => ({
+      id: `refused-${medicationId}`,
+      occurredAt: "2026-11-12T16:05:00.000Z",
+      details: { medicationId, status: "refused" as const, scheduledFor: "08:00", passId: "pass-am" },
+    });
+    const given = (medicationId: string) => ({
+      ...refused(medicationId),
+      id: `given-${medicationId}`,
+      details: { ...refused(medicationId).details, status: "given" as const },
+    });
+    const window = { ...WINDOW, from: "2026-11-11T17:00:00Z", to: "2026-11-13T06:00:00Z" };
+    const taking = (doses: VisitPrepData["doses"]) =>
+      data({ medications: [LISINOPRIL, twin], passes: PASSES, doses, now: new Date(window.to) });
+    const section = (doses: VisitPrepData["doses"]) =>
+      visitPrepSection(taking(doses), window)
+        .map(({ text, style }) => (style === "bullet" ? `• ${text}` : text))
+        .join("\n");
+    const one = [refused(LISINOPRIL.id), given(twin.id)];
+    const both = [refused(LISINOPRIL.id), refused(twin.id)];
+    expect(coversVisit(section(one), taking(one), window)).toBe(true);
+    expect(coversVisit(section(one), taking(both), window)).toBe(false);
+    expect(coversVisit(section(both), taking(both), window)).toBe(true);
   });
 
   it("is undone by what was added since with an earlier date", () => {
