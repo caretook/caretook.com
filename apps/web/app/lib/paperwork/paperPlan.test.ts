@@ -1,6 +1,7 @@
 import type { PaperField, ScanRow } from "@caretook/data/domain";
 import type { PaperContext, PaperPlan, PaperTicked } from "./paperPlan";
 import type { PaperMedication } from "./paperRows";
+import type { ReviewRules } from "../scan/reviewRows";
 
 import {
   drugNames,
@@ -424,7 +425,7 @@ describe("carriedOver", () => {
       const { lines } = PAPERS.find((one) => one.id === id)!;
       const rowsOf = (to: number) =>
         checkRows(target.readRows({ lines: lines.filter(({ page = 0 }) => page < to), barcodes: [] }), []);
-      const rules = { name: "name", isHere: () => false, same: () => "" } as const;
+      const rules: ReviewRules<CheckField> = { name: "name", isHere: () => false, same: () => "" };
       const typed = "Half a tablet, says the nurse";
       const first = reviewRows<CheckField>(rowsOf(1), rules).map((one) =>
         one.values.name === name && one.values.part === "home"
