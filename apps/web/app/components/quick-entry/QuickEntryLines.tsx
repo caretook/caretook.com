@@ -88,6 +88,7 @@ import {
   startNamed,
   startScan,
   takeAskedCheck,
+  checkIsAsked,
   endAskedCheck,
   onAskedCheck,
 } from "~/lib/scan/waitingScans";
@@ -755,7 +756,10 @@ function Lines({
   const toDoseSheet = async (id: number, medicationId: string, waits: boolean) => {
     endAskedCheck()?.gone();
     leaveDisplaysFor(devicesOf);
-    closeQuickEntry();
+    setAwaited(null);
+    setChecking(null);
+    setWalk(null);
+    // Jot closes as the page changes, never first: its sheet asks before a form under it with words in it is left.
     await navigate(appUrls.medicationListDose(group.id, medicationId), { state: SHEET_LINK_STATE });
     // Only now: a form under Jot closes itself once nothing waits, and would take this way on with it.
     if (!waits) endScan(id);
@@ -1039,7 +1043,8 @@ function Lines({
           current={checking.current}
           providers={checking.providers}
           onMore={(checked, part) => void more(checking.id, checked, part)}
-          onDoseSheet={(medicationId, waits) => void toDoseSheet(checking.id, medicationId, waits)}
+          undoStays={checkIsAsked}
+          onDoseSheet={(medicationId, left) => void toDoseSheet(checking.id, medicationId, left !== null)}
         />
       )}
       {review && checking.kind === "medicationList" && (

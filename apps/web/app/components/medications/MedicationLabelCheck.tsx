@@ -19,7 +19,7 @@ import {
   namedLines,
   PROVIDER_LIMITS,
 } from "@caretook/data/schema";
-import { useMemo, type ReactNode } from "react";
+import { useMemo, type ReactNode, useState } from "react";
 import { ScanReview, type ReviewOne, type ReviewSaved } from "~/components/scan";
 import { toast } from "~/components/ui";
 import { recordEdit } from "~/lib/app-shell/editUndo";
@@ -57,7 +57,7 @@ import { useAllergyWarning } from "~/lib/medications/useAllergyWarning";
 import { getSync } from "~/lib/sync";
 import { isNativeApp } from "~/lib/native/platform";
 import { offerUndoToast } from "./usePassLog";
-import { LabelDose, LabelDosePrimary, offerLoggedDose } from "./LabelDose";
+import { LabelDose, LabelDosePrimary, offerDoseHere, offerLoggedDose } from "./LabelDose";
 
 type Review = ComponentProps<typeof ScanReview<CheckField>>;
 
@@ -90,11 +90,17 @@ const SCANNED = {
  */
 export function MedicationLabelCheck({
   shown,
+  undoStays,
   onDoseSheet,
   ...check
 }: LabelCheckProps & {
-  /** On to the Dose sheet for a scheduled medication. `waits`: an update or an add is still to be done here. */
-  onDoseSheet: (medicationId: string, waits: boolean) => void;
+  /**
+   * On to the Dose sheet for a scheduled medication. `left`: the check as it stands, where an update or an add is
+   * still to be done here; null where nothing is.
+   */
+  onDoseSheet: (medicationId: string, left: readonly ReviewRow<CheckField>[] | null) => void;
+  /** Whether what `shown` shows is gone as the check closes: a dose's Undo then stays in the check, which stays. */
+  undoStays?: () => boolean;
   /** The screen shows the save's Undo itself (a line in Jot), so there is no toast. */
   shown?: (action: RecentAction) => void;
 }) {
@@ -165,21 +171,33 @@ export function MedicationLabelCheck({
       return { ok: true };
     },
   };
+  const [stayed, setStayed] = useState(false);
   const doses: LabelDoses = {
-    block: (ids, primary) => (
-      <LabelDose ids={ids} primary={primary} onSheet={(id) => onDoseSheet(id, true)} />
-    ),
-    primary: (id) => (
-      <LabelDosePrimary
-        id={id}
-        onSheet={() => onDoseSheet(id, false)}
-        onLogged={(doseId, label) => {
-          if (shown) shown(offerLoggedDose(groupId, label, doseId));
-          else offerUndoToast(groupId, label, [doseId]);
-          check.onSaved();
-        }}
+    block: (ids, is, primary) => (
+      <LabelDose
+        ids={ids}
+        is={is}
+        primary={primary && !stayed}
+        onSheet={(id, rows) => onDoseSheet(id, rows as readonly ReviewRow<CheckField>[])}
       />
     ),
+    primary: (id, is) =>
+      !stayed && (
+        <LabelDosePrimary
+          id={id}
+          is={is}
+          onSheet={() => onDoseSheet(id, null)}
+          onLogged={(doseId, label) => {
+            if (undoStays?.()) {
+              offerDoseHere(groupId, id, label, doseId);
+              return setStayed(true);
+            }
+            if (shown) shown(offerLoggedDose(groupId, label, doseId));
+            else offerUndoToast(groupId, label, [doseId]);
+            check.onSaved();
+          }}
+        />
+      ),
   };
   return <LabelCheck {...check} writes={writes} doses={isNativeApp() && canLog ? doses : undefined} />;
 }
@@ -199,9 +217,11 @@ type LabelCheckProps = {
 /** The doses of the medicines a label is of; none where they aren't offered. */
 type LabelDoses = {
   /** `primary`: the button is the check's own, so the block has none. */
-  block: (ids: readonly string[], primary: boolean) => ReactNode;
-  primary: (id: string) => ReactNode;
+  block: (ids: readonly string[], is: IsOfLabel, primary: boolean) => ReactNode;
+  primary: (id: string, is: IsOfLabel) => ReactNode;
 };
+/** Whether a medication, as it stands now, is still one the label is of. */
+type IsOfLabel = (medication: RefillCurrent) => boolean;
 
 /** What the check does with the group: its allergies, and each way it writes. */
 type LabelWrites = {
@@ -251,13 +271,15 @@ export function LabelCheck({
    * The medicines a dose can be logged of: those the label may be of, once its name and strength are settled. One
    * whose strength the label didn't say is looked at first, as before an Update.
    */
-  const dosesOf = (row: ReviewRow<CheckField>) => {
-    if (!doses || row.as === "new" || row.unsure.includes("name") || row.unsure.includes("strength"))
-      return [];
+  const dosesOf = (row: ReviewRow<CheckField>, asking: CheckField | null) => {
+    const open = (key: CheckField) => row.unsure.includes(key) || asking === key;
+    if (!doses || row.as === "new" || open("name") || open("strength")) return [];
     const same = labelMatches(checked(row), current);
     const unread = offersStrength(scanned) && !row.values.strength?.trim() && !row.checked;
     return same.length === 1 && same[0]?.strength && unread ? [] : same.map(({ id }) => id);
   };
+  const isOf = (row: ReviewRow<CheckField>) => (medication: RefillCurrent) =>
+    labelMatches(checked(row), [medication]).length > 0;
   const formWords = (form: string) => labelWords({ medicationForm }, form as MedicationForm, words);
   const sayDay = (day: string) => formatDate(`${day}T00:00:00.000Z`, "monthDayYear", "UTC");
   const changeLabel: Record<RefillField, string> = {
@@ -369,9 +391,10 @@ export function LabelCheck({
                   ? medicationTitle({ name, strength })
                   : name,
               }),
-        beside: (row) => {
-          const ids = dosesOf(row);
-          return ids.length ? doses?.block(ids, refillOf(row)?.changes.length === 0) : null;
+        beside: (row, asking) => {
+          const ids = dosesOf(row, asking);
+          const primary = refillOf(row)?.changes.length === 0;
+          return ids.length ? doses?.block(ids, isOf(row), primary) : null;
         },
         doubt: said("check.doubt"),
         from: said("check.from"),
@@ -416,7 +439,8 @@ export function LabelCheck({
             needs: strength && offersStrength(scanned) ? ["strength"] : [],
             ...(!refill.changes.length && {
               line: null,
-              instead: dosesOf(row).includes(refill.id) ? doses?.primary(refill.id) : undefined,
+              instead: (asking) =>
+                dosesOf(row, asking).includes(refill.id) && doses?.primary(refill.id, isOf(row)),
             }),
             label: said("check.update"),
             addNew: said("check.addNew"),

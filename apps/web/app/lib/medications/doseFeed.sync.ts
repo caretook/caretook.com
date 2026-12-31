@@ -136,6 +136,12 @@ export const scheduleChangesQuery = (groupId: string, from: string | Date): Loca
 
 export type LastGivenRow = DeviceRow<typeof timelineEntries, "occurred_at">;
 
+/** When one dose was given, as it was saved. */
+export const givenAtQuery = (doseId: string): LocalQuery => ({
+  sql: "SELECT occurred_at FROM timeline_entry WHERE id = ?",
+  params: [doseId],
+});
+
 /** When a medication was last given, however long ago: one row, or none (`occurred_at`). */
 export const lastGivenQuery = (groupId: string, medicationId: string): LocalQuery => ({
   sql: `SELECT occurred_at FROM timeline_entry

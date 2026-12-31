@@ -9,6 +9,7 @@ import type { PagesRead, ScanPicture } from "~/lib/scan/scanFound";
 import { common, scan as scanText } from "@caretook/data/i18n";
 import { Check, CheckCheck, Plus } from "lucide-react";
 import {
+  createContext,
   useCallback,
   useContext,
   useEffect,
@@ -169,9 +170,20 @@ export type ReviewOne<Key extends string> = {
    * is null, and its questions are answered first.
    */
   update?: (row: ReviewRow<Key>) => ReviewUpdate<Key> | null;
-  /** Under what is said of the record the group has: what else can be done with it from here. */
-  beside?: (row: ReviewRow<Key>) => ReactNode;
+  /**
+   * Under what is said of the record the group has: what else can be done with it from here. `asking`: an answered
+   * question opened again, whose value is unsettled until it is answered.
+   */
+  beside?: (row: ReviewRow<Key>, asking: Key | null) => ReactNode;
 };
+
+type LeaveReview = (to: (rows: readonly ReviewRow<string>[]) => void) => void;
+const Leaving = createContext<LeaveReview>((to) => to([]));
+/**
+ * The way to another screen, for what a caller draws in a check (`beside`, `instead`): what a box still open holds is
+ * taken in, and `to` gets the rows as they stand.
+ */
+export const useLeaveReview = () => useContext(Leaving);
 
 /**
  * What a page's rows ask (`of`): each value of a row in doubt, one after the other, over the line it was read from,
@@ -260,7 +272,7 @@ export type ReviewUpdate<Key extends string> = {
   addNew: string;
   save: () => Promise<ReviewSaved>;
   /** The primary button itself, where nothing would change and something else is worth doing; Cancel is beside it. */
-  instead?: ReactNode;
+  instead?: (asking: Key | null) => ReactNode;
 };
 
 /**
@@ -1569,7 +1581,6 @@ export function ScanReview<Key extends string>({
    */
   const updateOf = (now: readonly ReviewRow<Key>[]) => (now[0] && one?.update?.(now[0])) || null;
   const update = updateOf(open ? withBoxes(rows, open) : rows);
-  const instead = update && !update.changes.length ? update.instead : undefined;
   /** One record's questions as its values stand, and those nobody answered yet. */
   const asksOf = (row: ReviewRow<Key> | undefined) =>
     row ? (one?.questions?.(row) ?? []).filter(({ key }) => row.asked?.includes(key)) : [];
@@ -1636,6 +1647,13 @@ export function ScanReview<Key extends string>({
       ),
     );
   };
+  const leaveTo: LeaveReview = (to) => {
+    if (out.current) return;
+    flushSync(close);
+    handOver();
+    to(asLeft());
+  };
+  const instead = update && !update.changes.length ? update.instead?.(reopened) : undefined;
   const scroller = useRef<HTMLDivElement>(null);
   /** The row last answered: the button tapped is gone, so the focus goes on to what took its place. */
   const answeredRow = useRef<number | null>(null);
@@ -2445,6 +2463,7 @@ export function ScanReview<Key extends string>({
         words={words}
         compact={compact!}
         one={one}
+        beside={one?.beside && <Leaving value={leaveTo}>{one.beside(row, reopened)}</Leaving>}
         onAt={() => toFullForm("ingredients")}
         onPick={(near) => setRows((now) => editRow(now, row.id, rules.name, near, rules, accept))}
         update={rowUpdate(row, rows)}
@@ -3746,7 +3765,7 @@ export function ScanReview<Key extends string>({
                 </Button>
               )}
               {instead && !leads ? (
-                instead
+                <Leaving value={leaveTo}>{instead}</Leaving>
               ) : (
                 <Button
                   variant="primary"
@@ -3828,6 +3847,8 @@ type ItemProps<Key extends string> = {
   fields: readonly ReviewField<Key>[];
   rules: ReviewRules<Key>;
   words: ReviewWords<Key>;
+  /** What else can be done with the record the group has (`ReviewOne.beside`). */
+  beside?: ReactNode;
   error?: string;
   /** It is on the card that asks about it: no tick of its own. */
   card?: boolean;
@@ -3988,6 +4009,7 @@ function ReviewItem<Key extends string>({
   question,
   apartFrom = [],
   update: listed,
+  beside,
   onAs,
   note,
   rowAsk,
@@ -4144,14 +4166,14 @@ function ReviewItem<Key extends string>({
     <div className="space-y-1 text-sm" data-scan-refill={String(update.changes.length)}>
       <p>{update.note}</p>
       <ChangeLines changes={update.changes} unsure={row.unsure} />
-      {one?.beside?.(row)}
+      {beside}
     </div>
   ) : (
     one &&
     row.here && (
       <div className="space-y-1 text-sm">
         <p data-scan-here-line={row.here}>{one.here(row.values, row.here)}</p>
-        {one.beside?.(row)}
+        {beside}
       </div>
     )
   );

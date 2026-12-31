@@ -1,4 +1,5 @@
 import type { LastGivenRow } from "~/lib/medications/doseFeed.sync";
+import type { ReviewRow } from "~/lib/scan/reviewRows";
 import type { LocalMedication } from "~/lib/medications/medications.sync";
 
 import { medicationPages, common } from "@caretook/data/i18n";
@@ -13,19 +14,21 @@ import {
   scheduleWithPasses,
 } from "@caretook/data/schema";
 import { Plus } from "lucide-react";
-import { useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
+import { useLeaveReview } from "~/components/scan";
 import { Button, Message } from "~/components/ui";
 import { useGroup } from "~/lib/app-shell/group";
 import { recentActionsSnapshot, type RecentAction } from "~/lib/app-shell/recentActions";
 import { useMessageText } from "~/lib/i18n/errorText";
 import { useText } from "~/lib/i18n/useText";
 import { activeWords, useWords } from "~/lib/i18n/useWords";
-import { lastGivenQuery } from "~/lib/medications/doseFeed.sync";
+import { givenAtQuery, lastGivenQuery } from "~/lib/medications/doseFeed.sync";
 import { useDueDoses } from "~/lib/medications/dueDoses.sync";
 import { toMedications } from "~/lib/medications/medications.sync";
 import { doseUndoLabel, offerUndo } from "~/lib/medications/passUndo";
+import { getSync } from "~/lib/sync";
 import { useRememberedQuery } from "~/lib/sync/useRememberedQuery";
-import { fromLocalTimestamp } from "~/lib/timeline/timeline.sync";
+import { fromLocalTimestamp, readRows } from "~/lib/timeline/timeline.sync";
 import { AsNeededLogButton, useAsNeededLog } from "./AsNeededLog";
 import { usePassUndo } from "./PassUndoStatus";
 
@@ -34,13 +37,22 @@ import { usePassUndo } from "./PassUndoStatus";
 
 type Doses = ReturnType<typeof useDueDoses>;
 
-/** The medication as it stands now; null once it is stopped or gone. */
-const useCurrent = ({ rows }: Doses, id: string) =>
-  useMemo(() => {
+/** The medication as it stands now; null once it is stopped or gone, or is no longer what the label says (`is`). */
+const useCurrent = ({ rows }: Doses, id: string, is: (medication: LocalMedication) => boolean) => {
+  const now = useMemo(() => {
     const row = rows.medications.find((one) => one.id === id);
     const [medication] = row ? toMedications([row]) : [];
     return medication?.status === "current" ? medication : null;
   }, [rows, id]);
+  return now && is(now) ? now : null;
+};
+
+/** Where a dose's Undo stands in the check: a toast would lie under that dialog. */
+const placeOf = (id: string) => `label:${id}`;
+
+/** A dose just logged of this medication, its Undo in its block of the check. */
+export const offerDoseHere = (groupId: string, id: string, label: string, doseId: string) =>
+  offerUndo({ groupId, label, doseIds: [doseId], place: placeOf(id) });
 
 /** A dose just logged, its Undo kept for the caller to show: the action that takes it back. */
 export function offerLoggedDose(groupId: string, label: string, doseId: string): RecentAction {
@@ -59,12 +71,12 @@ function LogDose({
   medication: LocalMedication;
   doses: Doses;
   primary?: boolean;
-  onLogged: (doseId: string) => void;
+  onLogged: (doseId: string) => void | Promise<void>;
   onSheet: () => void;
 }) {
   const t = useText(medicationPages);
   const said = useMessageText();
-  const logging = useAsNeededLog(medication.groupId, due, medication, onLogged);
+  const logging = useAsNeededLog(medication.groupId, due, medication, (doseId) => void onLogged(doseId));
   const look = {
     variant: primary ? "primary" : "outlined",
     size: "md",
@@ -100,16 +112,18 @@ function LogDose({
 /** The check's primary button, where the label says nothing new. `onLogged`: with its Undo's words. */
 export function LabelDosePrimary({
   id,
+  is,
   onLogged,
   onSheet,
 }: {
   id: string;
+  is: (medication: LocalMedication) => boolean;
   onLogged: (doseId: string, label: string) => void;
   onSheet: () => void;
 }) {
   const { id: groupId } = useGroup();
   const doses = useDueDoses(groupId);
-  const medication = useCurrent(doses, id);
+  const medication = useCurrent(doses, id, is);
   if (!medication) return null;
   return (
     <LogDose
@@ -128,14 +142,18 @@ export function LabelDosePrimary({
  */
 export function LabelDose({
   ids,
+  is,
   primary,
   onSheet,
 }: {
   ids: readonly string[];
+  is: (medication: LocalMedication) => boolean;
   primary: boolean;
-  onSheet: (id: string) => void;
+  /** `rows`: the check as it is left. */
+  onSheet: (id: string, rows: readonly ReviewRow<string>[]) => void;
 }) {
   const t = useText(medicationPages);
+  const leave = useLeaveReview();
   const { id: groupId } = useGroup();
   const doses = useDueDoses(groupId);
   const alike = ids.length > 1;
@@ -146,10 +164,11 @@ export function LabelDose({
         <DoseBlock
           key={id}
           id={id}
+          is={is}
           doses={doses}
           alike={alike}
           primary={primary}
-          onSheet={() => onSheet(id)}
+          onSheet={() => leave((rows) => onSheet(id, rows))}
         />
       ))}
     </div>
@@ -158,12 +177,14 @@ export function LabelDose({
 
 function DoseBlock({
   id,
+  is,
   doses,
   alike,
   primary,
   onSheet,
 }: {
   id: string;
+  is: (medication: LocalMedication) => boolean;
   doses: Doses;
   alike: boolean;
   primary: boolean;
@@ -175,15 +196,19 @@ function DoseBlock({
   const words = useWords();
   const { id: groupId } = useGroup();
   const { due } = doses;
-  const medication = useCurrent(doses, id);
+  const medication = useCurrent(doses, id, is);
   const last = useRememberedQuery<LastGivenRow>(
     { groupId, name: `labelDose:last:${id}` },
     lastGivenQuery(groupId, id),
   );
-  // The check is a dialog, which a toast would lie under: Undo stands here instead.
-  const place = `label:${id}`;
-  const { shown, error, busy, undo } = usePassUndo(groupId, place);
+  const { shown, error, busy, undo } = usePassUndo(groupId, placeOf(id));
   const box = useRef<HTMLDivElement>(null);
+  // Logged by the check's own button, which went with it: the focus comes to its Undo's block.
+  const wasPrimary = useRef(primary);
+  useEffect(() => {
+    if (wasPrimary.current && !primary && shown) box.current?.focus();
+    wasPrimary.current = primary;
+  }, [primary, shown]);
   if (!medication) return null;
   const asNeeded = due.asNeeded.find((one) => one.medication.id === id);
   const next = asNeeded && nextAllowedText(asNeeded, due, words);
@@ -244,14 +269,11 @@ function DoseBlock({
           <LogDose
             medication={medication}
             doses={doses}
-            onLogged={(doseId) => {
-              const time = clockAt(new Date().toISOString(), due.timeZone, words);
-              offerUndo({
-                groupId,
-                label: t("log.loggedAt", { medication: medication.name, time }),
-                doseIds: [doseId],
-                place,
-              });
+            onLogged={async (doseId) => {
+              const [dose] = await readRows<LastGivenRow>(getSync(), givenAtQuery(doseId));
+              if (!dose?.occurred_at) return;
+              const time = clockAt(fromLocalTimestamp(dose.occurred_at), due.timeZone, words);
+              offerDoseHere(groupId, id, t("log.loggedAt", { medication: medication.name, time }), doseId);
               // The button goes: the focus stays in its block.
               box.current?.focus();
             }}

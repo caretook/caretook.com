@@ -206,11 +206,12 @@ test.for([
   ["on the website", {}, "web", "200 mg"],
   ["to someone who can't log", { role: "viewer" }, "phone", "200 mg"],
   ["of another strength", {}, "phone", "400 mg"],
-] as const)("no dose is offered %s", async ([, options, on, strength]) => {
+  ["of a medicine not on the list", {}, "phone", "200 mg", "Naproxen"],
+] as const)("no dose is offered %s", async ([, options, on, strength, name = "Ibuprofen"]) => {
   if (on === "phone") onPhone();
-  scanned = { ...SCANNED, strength };
+  scanned = { ...SCANNED, name, strength };
   await open([ibuprofen()], options);
-  await found(() => one("[data-scan-refill], [data-scan-here-line]"));
+  await found(() => one("[data-scan-save]"));
   expect(one("[data-label-doses]")).toBeNull();
   expect(one(LOG)).toBeNull();
 });
@@ -226,6 +227,7 @@ test("nor while its name is still to check", async () => {
 test("a scheduled medicine scanned from Add medication opens the Dose sheet on it, and closing that is back at the list", async () => {
   onPhone();
   scanClock();
+  onTestFinished(dropWaitingScans);
   const device = await renderWithDevice({
     route: MEDICATION_ROUTES,
     url: `${LIST}/new`,
@@ -239,14 +241,40 @@ test("a scheduled medicine scanned from Add medication opens the Dose sheet on i
     SCAN_LABELS.find(({ id }) => id === "A")!,
   );
   await userEvent.click(page.getByRole("button", { name: "Done" }));
+  // Corrected in the check: the label waits in Jot with it, for the update still to be made.
+  await press("[data-scan-also] summary");
+  await press('[data-scan-row-field="refillsLeft"] button');
+  await userEvent.fill(await found(() => one('[data-scan-box="refillsLeft"]')), "7");
+  await press("[data-scan-done]");
   await press("[data-label-dose] [data-log-dose]");
   await expect.poll(() => device.location()).toContain("/list/dose?medication=");
   await waitUntil(() => !one("[data-scan-foot]"), "the check closed");
   await userEvent.click(page.getByRole("button", { name: "Cancel" }));
   await expect.poll(() => device.location()).toBe(LIST);
+  expect(scansNow()).toMatchObject([{ kept: { medicationLabel: [{ values: { refillsLeft: "7" } }] } }]);
 });
 
-test("from Jot, over a form it was scanned from, the Dose sheet is where it ends up, and the label's update still waits in Jot", async () => {
+test("nor of a medicine renamed on another device while the check is open", async () => {
+  onPhone();
+  const medication = ibuprofen();
+  const device = await open([medication]);
+  await found(() => one(`[data-scan-foot] ${LOG}`));
+  await device.sync(ibuprofen({ id: medication.id, name: "Naproxen" }));
+  await waitUntil(() => !one(LOG), "Log a dose went");
+});
+
+test("nor while an answered strength is opened again", async () => {
+  onPhone();
+  scanned = { ...SCANNED, doubt: ["strength"] };
+  await open([ibuprofen()]);
+  await userEvent.click(page.getByRole("button", { name: "200 mg" }));
+  await found(() => one(`[data-scan-foot] ${LOG}`));
+  await userEvent.click(page.getByRole("button", { name: /strength/i }));
+  await waitUntil(() => !one(LOG), "Log a dose went");
+});
+
+/** Two bottles scanned from Add medication, the scheduled one's check open in Jot over the form. */
+const jotOver = async (typed?: string) => {
   onPhone();
   scanClock();
   onTestFinished(dropWaitingScans);
@@ -258,6 +286,11 @@ test("from Jot, over a form it was scanned from, the Dose sheet is where it ends
     role: "caretaker",
     fixtures: [world()],
   });
+  if (typed) {
+    await userEvent.fill(await found(() => one('[data-medication-form] [name="name"]')), typed);
+    // Out of the box: its suggestions cover the Scan button.
+    await userEvent.tab();
+  }
   const inScan = (name: string) =>
     page.elementLocator(one("[data-scan-screen]")!).getByRole("button", { name, exact: true });
   await userEvent.click(page.getByRole("button", { name: "Scan", exact: true }));
@@ -276,10 +309,58 @@ test("from Jot, over a form it was scanned from, the Dose sheet is where it ends
   if (all.matches("[data-quick-check-all]")) await userEvent.click(all);
   // The newest first: the other bottle's check is left for later.
   await press("[data-scan-skip]");
+  return device;
+};
+
+test("a kept bottle opened from the form's scanner stays open after the dose, with its Undo in it", async () => {
+  onPhone();
+  scanClock();
+  onTestFinished(dropWaitingScans);
+  onTestFinished(closeQuickEntry);
+  // All the label says, the group has.
+  const medication = ibuprofen({
+    name: "Lisinopril",
+    strength: "10 mg",
+    quantity: "30",
+    refillsLeft: 2,
+    rxNumber: "6104427",
+    lastFilledOn: "2026-12-04",
+  });
+  const device = await renderWithDevice({
+    route: MEDICATION_ROUTES,
+    url: `${LIST}/new`,
+    frame: true,
+    role: "caretaker",
+    fixtures: [RECIPIENT, medication],
+  });
+  await userEvent.click(page.getByRole("button", { name: "Scan", exact: true }));
+  await expect.poll(() => capture.running).toBe(true);
+  await turnLabel(
+    8,
+    SCAN_LABELS.find(({ id }) => id === "A")!,
+  );
+  await userEvent.click(page.getByRole("button", { name: "Done, scan another", exact: true }));
+  await press("[data-scan-kept]");
+  await press(`[data-scan-foot] ${LOG}`);
+  await expect.poll(() => given(device, medication.id)).toHaveLength(1);
+  await press("[data-label-dose-undo]");
+  await expect.poll(() => given(device, medication.id)).toHaveLength(0);
+});
+
+test("from Jot, over a form it was scanned from, the Dose sheet is where it ends up, and the label's update still waits in Jot", async () => {
+  const device = await jotOver();
   await press("[data-label-dose] [data-log-dose]");
   await expect.poll(() => device.location()).toContain("/list/dose?medication=");
   await waitUntil(() => !one("[data-scan-foot]"), "the check closed");
   await found(() => one("[role=dialog]"));
   expect(device.location()).toContain("/list/dose?medication=");
   expect(scansNow().filter((line) => line.found && !line.added)).toHaveLength(2);
+});
+
+test("from Jot, over a form with words typed in it, the form asks before it is left, and keeps them", async () => {
+  const device = await jotOver("Typed by hand");
+  await press("[data-label-dose] [data-log-dose]");
+  await userEvent.click(page.getByRole("button", { name: "Keep editing" }));
+  expect(one('[data-medication-form] [name="name"]')).toHaveProperty("value", "Typed by hand");
+  expect(device.location()).toBe(`${LIST}/new`);
 });
