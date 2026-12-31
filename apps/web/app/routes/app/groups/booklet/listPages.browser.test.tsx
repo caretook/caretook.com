@@ -24,13 +24,7 @@ import { activeWords } from "~/lib/i18n/useWords";
 import { addDays, clockText, localDate, zonedInstant } from "@caretook/data/domain";
 import { formatDate, REMOVED_PASS } from "@caretook/data/schema";
 import type { ScheduleSlot } from "@caretook/data/schema";
-import {
-  ANSWER_LINES,
-  BLANK_QUESTIONS,
-  page as visitNotesPage,
-  VISIT_MED_CHANGE_ROWS,
-  visitWhen,
-} from "./pages/visitNotes";
+import { page as visitNotesPage, visitWhen } from "./pages/visitNotes";
 import { VISIT_PREP_HEADING } from "../../../../lib/appointments/visitPrep";
 import { page as labResultsPage } from "./pages/labResults";
 import { page as providersPage } from "./pages/providers";
@@ -212,9 +206,9 @@ describe("visit notes page", () => {
   // The booklet's visit notes: a sheet per Event in the next 14 days (not
   // cancelled), soonest first, each with the Event's title, day and time,
   // place and providers; "Since your last visit" when visit prep has something
-  // to say; the Event's open linked todos as questions with answer lines, then
-  // blank pairs; the shared medication change rows; follow-up lines. With no
-  // Events, one blank sheet.
+  // to say; its open linked todos as questions; its own notes. Nothing to
+  // write in, and a part with nothing in it is left out. With no Events, one
+  // line says so.
 
   const BASE = `/app/groups/${TEST_GROUP.id}/booklet`;
   const ROUTE = { path: "/app/groups/:groupId/booklet", module: booklet };
@@ -246,6 +240,13 @@ describe("visit notes page", () => {
   const OPEN_TODO = todo({ title: "Ask about the dizzy spells" });
   const DONE_TODO = todo({ title: "Bring the pill box", doneAt: hoursAgo(2), doneBy: TEST_USER.id });
 
+  const SOON_NOTES = fx.document({
+    ownerId: SOON.id,
+    text: "Bring the blood pressure log\n• Park at the back",
+  });
+  // Opened once and left empty.
+  const LATER_NOTES = fx.document({ ownerId: LATER.id, text: "" });
+
   const base = (role: GroupRole): Fixture[] => [
     fx.group(),
     fx.recipient(),
@@ -253,6 +254,8 @@ describe("visit notes page", () => {
   ];
 
   const world = (): Fixture[] => [
+    SOON_NOTES,
+    LATER_NOTES,
     LARK,
     ORTIZ,
     LAST_VISIT,
@@ -283,11 +286,13 @@ describe("visit notes page", () => {
     el?.querySelector(`[data-visit-field="${name}"]`)?.textContent?.trim();
   const ready = async () => {
     await expect.element(getByCss(`main [data-booklet-page="${visitNotesPage.id}"]`)).toBeInTheDocument();
-    await expect.poll(() => sections().length).toBeGreaterThan(0);
   };
+  /** Anything on the sheet to write on or tick. */
+  const writeIns = () =>
+    sheet()?.querySelectorAll("[data-booklet-write-line], [data-booklet-marks], input, table").length;
 
   describe("the booklet's visit notes", () => {
-    test("a sheet per upcoming Event, soonest first, each with its title, day and time, place and providers; cancelled and far-off ones get none; open linked todos as questions, blank ones after, what's changed since a past visit, the shared medication change rows and follow-up lines", async () => {
+    test("a sheet per upcoming Event, soonest first, each with its title, day and time, place and providers; cancelled and far-off ones get none; what's changed since a past visit, open linked todos as questions and the Event's notes; nothing to write in", async () => {
       await open(world());
       await ready();
       expect(sections().map((s) => s.dataset.visitNotes)).toEqual([SOON.id, LATER.id]);
@@ -319,48 +324,35 @@ describe("visit notes page", () => {
       expect(field(later, "place")).toBe("40 Harbor Rd, Springfield");
       expect(field(later, "providers")).toBe("With Dr. Ben Ortiz");
 
-      // Each sheet but the first starts a new sheet of paper, under the booklet's header and the marks.
+      // Each sheet but the first starts a new sheet of paper, under the booklet's header.
       expect(sections().map((s) => s.classList.contains("print:break-before-page"))).toEqual([false, true]);
       for (const s of sections()) {
         expect(field(s, "title")).toBeTruthy();
         expect(s.querySelector("[data-booklet-field=title]")?.textContent?.trim()).toBe(visitNotesPage.title);
-        expect(s.querySelector("[data-booklet-marks]")?.textContent?.trim()).toBe(visitNotesPage.marks);
       }
+      expect(writeIns()).toBe(0);
+      expect(visitNotesPage.marks).toBeNull();
 
-      // An open linked todo is a question with answer lines, a done one isn't printed, and blank questions follow.
-      const questions = [...(section(SOON.id)?.querySelectorAll<HTMLElement>("[data-visit-question]") ?? [])];
-      expect(questions.map((q) => q.dataset.visitQuestion)).toEqual([
-        OPEN_TODO.id,
-        ...Array<string>(BLANK_QUESTIONS).fill(""),
+      // An open linked todo is a question; a done one isn't printed.
+      const questions = [...(soon?.querySelectorAll<HTMLElement>("[data-visit-question]") ?? [])];
+      expect(questions.map((q) => [q.dataset.visitQuestion, q.textContent?.trim()])).toEqual([
+        [OPEN_TODO.id, "Ask about the dizzy spells"],
       ]);
-      expect(field(questions[0], "question")).toBe("Ask about the dizzy spells");
-      expect(questions[0]?.querySelectorAll("[data-booklet-write-line]")).toHaveLength(ANSWER_LINES);
-      // A blank pair: a line for the question, then the answer's.
-      expect(questions[1]?.querySelectorAll("[data-booklet-write-line]")).toHaveLength(1 + ANSWER_LINES);
-      expect(section(SOON.id)?.textContent).not.toContain("Bring the pill box");
 
-      // The other Event has no linked todos: blank questions only.
-      expect(
-        [...(section(LATER.id)?.querySelectorAll<HTMLElement>("[data-visit-question]") ?? [])].map(
-          (q) => q.dataset.visitQuestion,
-        ),
-      ).toEqual(Array<string>(BLANK_QUESTIONS).fill(""));
+      // The Event's own notes, formatted.
+      const notes = soon?.querySelector("[data-visit-event-notes]");
+      expect(notes?.textContent).toContain("Bring the blood pressure log");
+      expect(notes?.querySelector("li")?.textContent?.trim()).toBe("Park at the back");
+
+      // The other Event has no linked todos and an empty document: neither part prints.
+      expect(later?.querySelector("[data-visit-questions]")).toBeNull();
+      expect(later?.querySelector("[data-visit-event-notes]")).toBeNull();
 
       // An Event whose provider had a past visit shows what's changed since.
       const summary = () => section(SOON.id)?.querySelector("[data-visit-summary]")?.textContent ?? "";
       await expect.poll(summary).toContain(VISIT_PREP_HEADING);
       expect(summary()).toContain("Medication changes");
       expect(summary()).toContain("Lisinopril");
-
-      // Each sheet has the shared medication change rows and follow-up lines.
-      for (const s of sections()) {
-        expect(s.querySelectorAll("[data-visit-med-changes] [data-med-change-row]")).toHaveLength(
-          VISIT_MED_CHANGE_ROWS,
-        );
-        expect(
-          s.querySelectorAll("[data-visit-follow-ups] [data-booklet-write-line]").length,
-        ).toBeGreaterThan(0);
-      }
     });
 
     test("with nothing logged, an Event's sheet has no summary", async () => {
@@ -384,15 +376,15 @@ describe("visit notes page", () => {
       );
     });
 
-    test("with no upcoming Events, one blank sheet prints, with lines for the Event and the shared rows", async () => {
+    test("with no upcoming Events, one line says so, with nothing to write in", async () => {
       await open([CANCELLED, FAR]);
       await ready();
-      expect(sections().map((s) => s.dataset.visitNotes)).toEqual([""]);
-      const blank = sections()[0];
-      expect(blank?.querySelectorAll("[data-visit-event] [data-booklet-write-line]")).toHaveLength(4);
-      expect(blank?.querySelector("[data-visit-summary]")).toBeNull();
-      expect(blank?.querySelectorAll("[data-visit-question]")).toHaveLength(BLANK_QUESTIONS);
-      expect(blank?.querySelectorAll("[data-med-change-row]")).toHaveLength(VISIT_MED_CHANGE_ROWS);
+      expect(sections()).toEqual([]);
+      expect(sheet()?.querySelector("[data-visit-none]")?.textContent).toBe("No Events in the next 14 days.");
+      expect(sheet()?.querySelector("[data-booklet-field=title]")?.textContent?.trim()).toBe(
+        visitNotesPage.title,
+      );
+      expect(writeIns()).toBe(0);
     });
   });
 });

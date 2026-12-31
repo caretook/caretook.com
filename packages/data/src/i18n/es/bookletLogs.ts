@@ -19,17 +19,11 @@ export default {
     visitNotes: {
       title: "Notas de visita",
       purpose:
-        "Una hoja por cada evento de las próximas dos semanas: qué cambió desde la última visita, preguntas por hacer y espacio para las respuestas.",
-      marks:
-        "Escribe las respuestas debajo de cada pregunta y agrega las tuyas. Escribe cada cambio de medicamento en su propia fila y marca Nuevo, Cambiado o Suspendido; un miembro de Caretook lo confirma en la app. Escribe lo que sigue en Seguimiento.",
+        "Una hoja por cada evento de las próximas dos semanas: qué cambió desde la última visita, sus notas y las preguntas por hacer.",
       when: "{{day}} · {{time}}",
       with: "Con {{providers}}",
-      blank: { event: "Evento", when: "Día y hora", place: "Lugar", provider: "Contacto" },
-      question: "Pregunta",
-      answer: "Respuesta",
+      notes: "Notas",
       questions: "Preguntas",
-      medicationChanges: "Cambios de medicamentos",
-      followUps: "Seguimiento",
     },
     todos: {
       title: "Tareas",

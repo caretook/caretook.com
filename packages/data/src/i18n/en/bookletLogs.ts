@@ -16,19 +16,12 @@ export const bookletLogs = defineNamespace("bookletLogs", {
   visitNotes: {
     title: "Visit notes",
     purpose:
-      "A sheet for each Event in the next two weeks: what's changed since the last visit, questions to ask and room for answers.",
-    marks:
-      "Write answers under each question and add your own. Write each medication change on its own row and tick New, Changed or Stopped; a Caretook member confirms it in the app. Write what happens next under Follow-ups.",
+      "A sheet for each Event in the next two weeks: what's changed since the last visit, its notes and the questions to ask.",
     // An Event's day and its time, on one line.
     when: "{{day}} · {{time}}",
     with: "With {{providers}}",
-    // A blank sheet's lines to fill in by hand.
-    blank: { event: "Event", when: "Day and time", place: "Place", provider: "Contact" },
-    question: "Question",
-    answer: "Answer",
+    notes: "Notes",
     questions: "Questions",
-    medicationChanges: "Medication changes",
-    followUps: "Follow-ups",
   },
   todos: {
     title: "Todos",
