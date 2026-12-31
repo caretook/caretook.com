@@ -351,14 +351,14 @@ const labelled = (text: string) => {
   // Each run of words is looked at once, for the colon after it: never again from each of its words.
   const labels = [...text.matchAll(/[\p{L} ]+/gu)].flatMap(({ 0: run, index }) => {
     const end = index + run.length;
+    // The words before the colon, but for a time's "PM". Looked for in this run alone, with the three signs after it
+    // that an "A.M." cut at its dot needs; and before the colon, so blanks alone never look past themselves.
+    const word = /(?<!\p{L})(?![AaPp]\.?[Mm]\b)\p{L}/u;
+    const from = index + (word.exec(text.slice(index, end + 3))?.index ?? run.length);
+    if (from >= end) return [];
     const colon = /\s*:\s*/y;
     colon.lastIndex = end;
-    if (!colon.test(text)) return [];
-    // The words before it, but for a time's "PM".
-    const word = /(?<!\p{L})(?![AaPp]\.?[Mm]\b)\p{L}/gu;
-    word.lastIndex = index;
-    const from = word.exec(text)?.index ?? end;
-    return from < end ? [{ from, said: text.slice(from, end), to: colon.lastIndex }] : [];
+    return colon.test(text) ? [{ from, said: text.slice(from, end), to: colon.lastIndex }] : [];
   });
   return labels.map(({ said, to }, i) => ({
     said: foldHead(said),
