@@ -186,14 +186,16 @@ const peopleIn = (text: string, towns: boolean) => [
 ];
 /** Letters after a name are capitals ("DO"): "Dr. Do" is a name. */
 const isLetters = (word: string) => /\p{Lu}.*\p{Lu}/u.test(word) && credential(word);
-const nameWords = (person: string) => {
+/** `halves`: a double surname ("Sample-Fenn") is each of its halves too. */
+const nameWords = (person: string, halves: boolean) => {
   const words = person
     .replace(/^(?:Dra?|Doctora?)\.?\s+/u, "")
     .split(/[\s,]+/u)
     .filter(Boolean);
   const own = words.filter((word, i) => i === 0 || !isLetters(word));
-  // A double surname ("Sample-Fenn") is each of its halves too.
-  return own.flatMap((word) => foldHead(word).split(" ")).filter(Boolean);
+  return own
+    .flatMap((word) => (halves ? foldHead(word).split(" ") : foldHead(word).replaceAll(" ", "")))
+    .filter(Boolean);
 };
 /** Letters at the start of what follows a name, but not where they begin a place's own ("MD Anderson Example Center"). */
 const lettersAhead = (after: string) => {
@@ -213,9 +215,9 @@ const withoutPerson = (line: string, person: string) => {
   for (let next = lettersAhead(after); next; next = lettersAhead(after)) after = after.slice(next.length);
   return `${line.slice(0, at).replace(/(?<!\p{L})(?:with|con)\s+$/iu, "")} ${after}`;
 };
-/** Whether two names may be one person's: "Dr. Sample" and "Ada Sample, MD". */
-const isSamePerson = (one: string, other: string) => {
-  const [few, many] = [nameWords(one), nameWords(other)].sort((a, b) => a.length - b.length);
+/** Whether two names may be one person's: "Dr. Sample" and "Ada Sample, MD"; with `halves`, "Dr. Fenn" and "Dr. Sample-Fenn". */
+const isSamePerson = (one: string, other: string, halves = false) => {
+  const [few, many] = [nameWords(one, halves), nameWords(other, halves)].sort((a, b) => a.length - b.length);
   return few!.every((word) =>
     many!.some((full) => full === word || (Math.min(word.length, full.length) === 1 && full[0] === word[0])),
   );
@@ -247,20 +249,26 @@ const wordsOf = (rest: string) => {
 
 /** Words of a sentence that give its day another meaning than a visit's. */
 const NO_VISIT = [DEADLINE, CALL_TO_BOOK, MEDICINE, RETURN_IF];
-/** Whether a sentence prints more than one visit's day: one day said twice with one hour is one, but not for two people. */
+/**
+ * Whether a sentence prints more than one visit's day: one day said twice with one hour is one, but not for two people.
+ * "maybe": only who may be a town ("Silver Spring, MD") makes them two.
+ */
 const isSeveral = (sentence: string, how: Parameters<typeof momentsAndRest>[1]) => {
   const { days, moments, between } = momentsAndRest(sentence, how);
   // With words or a comma between its two mentions the day may be a second visit's, and a town that person.
   const towns = between.some(
     (words) => /[,;]\s*$/.test(words) || /\p{L}/u.test(wordsOf(momentsAndRest(words, how).rest)),
   );
-  return (
-    days.length > 1 &&
-    (days.includes(undefined) ||
-      new Set(days).size > 1 ||
-      moments.filter(({ time }) => time).length > 1 ||
-      peopleIn(sentence, towns).some((one, _, [first]) => !isSamePerson(one, first!)))
-  );
+  const areTwo = (people: string[]) => people.some((one) => !isSamePerson(one, people[0]!));
+  if (days.length < 2) return false;
+  if (
+    days.includes(undefined) ||
+    new Set(days).size > 1 ||
+    moments.filter(({ time }) => time).length > 1 ||
+    areTwo(peopleIn(sentence, false))
+  )
+    return true;
+  return towns && areTwo(peopleIn(sentence, true)) && "maybe";
 };
 /** Words that name nothing by themselves: "and again on …". */
 const FILLER =
@@ -273,9 +281,16 @@ const BETWEEN = [
   /(?<=\d|[ap]\.?m\.?),\s+(?=\p{L})/iu,
   /(?<=\d|[ap]\.?m\.?|\p{L}),\s+(?=\p{L}|\d{1,4}[/.-]\d)/iu,
 ];
-/** A sentence's visits, where each has a day and words of its own; else the sentence whole. */
-const visitsIn = (sentence: string, how: Parameters<typeof momentsAndRest>[1]): string[] => {
-  if (!isSeveral(sentence, how) || NO_VISIT.some((words) => words.test(sentence))) return [sentence];
+/**
+ * A sentence's visits, where each has a day and words of its own; else the sentence whole. `maybe`: it is one of its
+ * own only if who it names is no town.
+ */
+const visitsIn = (
+  sentence: string,
+  how: Parameters<typeof momentsAndRest>[1],
+): { sentence: string; maybe?: boolean }[] => {
+  const several = isSeveral(sentence, how);
+  if (!several || NO_VISIT.some((words) => words.test(sentence))) return [{ sentence }];
   const split = BETWEEN.map((mark) => sentence.split(mark).filter(Boolean)).find(
     (pieces) =>
       pieces.length > 1 &&
@@ -284,7 +299,13 @@ const visitsIn = (sentence: string, how: Parameters<typeof momentsAndRest>[1]): 
         return days.length === 1 && !!days[0] && !FILLER.test(wordsOf(rest));
       }),
   );
-  return split ?? [sentence];
+  if (!split) return [{ sentence }];
+  const sure = peopleIn(sentence, false);
+  const towns = peopleIn(sentence, true).filter((one) => !sure.includes(one));
+  return split.map((one) => ({
+    sentence: one,
+    maybe: several === "maybe" && towns.some((town) => one.includes(town)),
+  }));
 };
 
 /** `empty`: it stands behind an empty box, or ("maybe") under one's words and may go on from them. */
@@ -369,7 +390,7 @@ function nextRows(parts: readonly PaperPart[], stay: PaperStay, foreign: PaperDa
       // An empty box starts anew, but for a name with none over its day, and so does a ticked one after it.
       if (box === false || (box && empty))
         [last, over, empty] = [null, overBox === false ? null : over, !box];
-      for (const sentence of sentencesOf(text).flatMap((one) => visitsIn(one, how))) {
+      for (const { sentence, maybe } of sentencesOf(text).flatMap((one) => visitsIn(one, how))) {
         const { moments, rest } = momentsAndRest(sentence, how);
         const [moment] = moments.filter(({ day }) => day);
         if (moment && !NO_VISIT.some((words) => words.test(sentence))) {
@@ -380,8 +401,8 @@ function nextRows(parts: readonly PaperPart[], stay: PaperStay, foreign: PaperDa
           const yearless = !momentsAndRest(sentence, { foreign }).moments.some(({ day }) => day);
           const told = weekday >= 0 && weekday === new Date(`${moment.day}T00:00:00Z`).getUTCDay();
           const doubt = !told && (!!moment.doubt || yearless);
-          // Several days in words that don't say which is whose: the whole row waits for a look.
-          const several = isSeveral(sentence, how);
+          // Several days in words that don't say which is whose, or a town for who: the whole row waits for a look.
+          const several = !!maybe || !!isSeveral(sentence, how);
           const who = personIn(`${over && !own ? over : ""} ${sentence}`);
           // A day alone goes with the name over it, and is as little said.
           if (box === null && own) empty = emptyUnder(empty, over);
@@ -448,7 +469,7 @@ function nextRows(parts: readonly PaperPart[], stay: PaperStay, foreign: PaperDa
           const time = own ? clock?.time : undefined;
           const named = personIn(sentence);
           /** Named here again, the visit's own person is no part of its place; somebody else makes it another's line. */
-          const again = !!named && !!values.who && isSamePerson(named, values.who);
+          const again = !!named && !!values.who && isSamePerson(named, values.who, true);
           const said = time && moments.length === 1 ? rest : sentence;
           const words = wordsOf(again ? withoutPerson(said, named) : said);
           const alone =
