@@ -95,7 +95,8 @@ const loadBeforePrerender = (): Plugin => ({
       .filter(([name]) => name === "ssr" || name.startsWith("ssrBundle_"))
       .map(([, { build }]) => resolve(config.root, build.outDir, "index.js"))
       .filter((entry) => existsSync(entry));
-    if (!entries.length) config.logger.warn("no server build to load before prerendering");
+    // Not Vite's logger: React Router silences this server's.
+    if (!entries.length) console.warn("no server build to load before prerendering");
     for (const entry of entries) await import(pathToFileURL(entry).href);
   },
 });
