@@ -1,7 +1,7 @@
 import type { ScanLine } from "@caretook/data/domain";
 import type { StillText } from "~/lib/native/textCapture";
 
-import { level, shortLines } from "@caretook/data/domain";
+import { level, shortRows } from "@caretook/data/domain";
 import { errorKind } from "./errorKind";
 import { getDocument, GlobalWorkerOptions, OPS, Util } from "pdfjs-dist";
 import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
@@ -48,10 +48,7 @@ export function pdfLines(runs: readonly Run[], toPage: readonly number[], page: 
   const close = () => {
     if (open?.text.trim()) {
       const { x, top, right, height } = open;
-      // Longer than any printed line, it is several, one under another: beside each other they would be one row again.
-      shortLines(open.text.trim()).forEach((text, i) =>
-        lines.push({ text, box: { x, y: top + i * height, width: right - x, height }, page }),
-      );
+      lines.push({ text: open.text.trim(), box: { x, y: top, width: right - x, height }, page });
     }
     open = null;
   };
@@ -298,7 +295,10 @@ export async function readWebPdf(
       page.cleanup();
     }
     if (!lines.length) return { failed: "picture", pictures };
-    return { text: { lines: level(lines), barcodes: [], pages: pdf.numPages, pagesRead }, pictures };
+    return {
+      text: { lines: level(shortRows(lines)), barcodes: [], pages: pdf.numPages, pagesRead },
+      pictures,
+    };
   } catch {
     return { failed: "unreadable" };
   } finally {

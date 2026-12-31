@@ -26,7 +26,7 @@ test.each<[string, () => unknown]>([
         {
           kind: "visit",
           heading: "",
-          text: { lines: [{ text: `${"b ".repeat(1500)}${" ".repeat(6000)}1` }], barcodes: [] },
+          text: { lines: [{ text: `${"b ".repeat(60_000)}${" ".repeat(60_000)}1` }], barcodes: [] },
         },
       ]),
   ],

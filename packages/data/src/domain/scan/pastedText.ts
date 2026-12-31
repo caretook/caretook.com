@@ -1,4 +1,4 @@
-import type { ScanText } from "./scanText";
+import type { ScanLine, ScanText } from "./scanText";
 
 /** The most pasted text that is read: a long page's worth, several times over. */
 export const PASTED_MAX = 20_000;
@@ -15,7 +15,7 @@ const LONG_GAP = new RegExp(`(\\s{${GAP_MAX}})\\s+`, "gu");
 /**
  * A line as the lines the readers take: its longest gaps shortened, and one past `LINE_MAX` broken, no word left
  * out. It breaks after a sentence or a comma where one ends in its later half, so a medicine keeps its strength;
- * else at a space; else, with none, where the length ends.
+ * else at its last space; else, with none, where the length ends.
  */
 export function shortLines(line: string): string[] {
   let rest = line.replace(LONG_GAP, "$1");
@@ -23,13 +23,25 @@ export function shortLines(line: string): string[] {
   while (rest.length > LINE_MAX) {
     const most = rest.slice(0, LINE_MAX);
     const ends = [/[.;!?]\s/g, /,\s/g, /\s/g].map((mark) => [...most.matchAll(mark)].at(-1)?.index ?? -1);
-    const at = ends.find((end) => end >= LINE_MAX / 2);
-    const cut = at === undefined ? LINE_MAX : at + 1;
+    const at = ends.find((end) => end >= LINE_MAX / 2) ?? ends.at(-1)!;
+    const cut = at > 0 ? at + 1 : LINE_MAX;
     parts.push(rest.slice(0, cut).trimEnd());
     rest = rest.slice(cut).trimStart();
   }
   return [...parts, rest].filter((part, i) => !i || part);
 }
+
+/**
+ * A PDF's lines as the readers take them (`shortLines`). What a long one becomes stands one under another: beside
+ * each other the parts would be one row again.
+ */
+export const shortRows = (lines: readonly ScanLine[]): ScanLine[] =>
+  lines.flatMap((line) =>
+    shortLines(line.text).map((text, i) =>
+      i ? { ...line, id: undefined, text, ...(line.box && { box: under(line.box, i) }) } : { ...line, text },
+    ),
+  );
+const under = (box: NonNullable<ScanLine["box"]>, by: number) => ({ ...box, y: box.y + by * box.height });
 
 /** A list's mark before its words: a dot, a dash, a star. Never a number, which may be a strength's. */
 const BULLET = /^\s*(?:[•·▪◦●○■□‣⁃*–—-])\s+/u;

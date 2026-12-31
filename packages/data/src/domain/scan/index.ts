@@ -75,7 +75,7 @@ export {
 } from "./paperParts";
 export type { PaperFindField, PaperFindPart, PaperStayKind } from "./paperEvents";
 export { paperOf, type PaperRead, paperTarget, type ScannedPaperRow } from "./paperTarget";
-export { PASTED_MAX, pastedText, shortLines } from "./pastedText";
+export { PASTED_MAX, pastedText, shortRows } from "./pastedText";
 export { directionsInDoubt, printedDay } from "./medicationRules";
 export { fieldsToAsk, keepRead } from "./provenance";
 export { type ProposedSchedule, proposedSchedule } from "./directionsSchedule";

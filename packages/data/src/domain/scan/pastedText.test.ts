@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { LINE_MAX, PASTED_MAX, pastedText } from "./pastedText";
+import { LINE_MAX, PASTED_MAX, pastedText, shortRows } from "./pastedText";
 
 const texts = (pasted: string) => pastedText(pasted).lines.map((line) => line.text);
 
@@ -54,6 +54,8 @@ test("a line past the longest is several, broken after a sentence or a comma, wi
     expect(read.every((line) => line.startsWith("Lisinopril"))).toBe(true);
     expect(read.join(" ")).toBe(said(mark));
   }
+  // An early space is better than a cut through a word.
+  expect(texts(`${"a".repeat(400)} ${"b".repeat(700)}`).map((line) => line.length)).toEqual([400, 700]);
   // With nowhere to break it still ends.
   expect(texts("x".repeat(LINE_MAX * 2 + 1)).map((line) => line.length)).toEqual([LINE_MAX, LINE_MAX, 1]);
 });
@@ -61,4 +63,13 @@ test("a line past the longest is several, broken after a sentence or a comma, wi
 test("a gap longer than any table's is shortened, and stays a gap", () => {
   const [line] = texts(`Lisinopril${" ".repeat(5000)}10 mg`);
   expect(line).toMatch(/^Lisinopril {2,40}10 mg$/);
+});
+
+test("a PDF's long line is rows one under another, and a short one is as it was", () => {
+  const box = { x: 10, y: 20, width: 300, height: 8 };
+  const short = { id: "a", text: "Metformin 500 mg", box, page: 1 };
+  expect(shortRows([short])).toEqual([short]);
+  const rows = shortRows([{ ...short, text: "Metformin 500 mg. ".repeat(100).trim() }]);
+  expect(rows.map((row) => row.box?.y)).toEqual([20, 28]);
+  expect(rows.map((row) => row.page)).toEqual([1, 1]);
 });
