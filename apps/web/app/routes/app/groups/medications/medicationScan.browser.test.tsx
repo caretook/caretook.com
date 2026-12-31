@@ -5,6 +5,7 @@ import type * as DirectionsSay from "~/lib/medications/directionsSay";
 import { scan as scanText } from "@caretook/data/i18n";
 import { SCAN_LABELS } from "@caretook/data/scan-labels";
 import { MEDICATION_PAGES, TYPED_LIST } from "@caretook/data/scan-pages";
+import { OWN_CHANGE_MS } from "@caretook/ui";
 import { beforeEach, describe, expect, onTestFinished, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { formatTime } from "~/lib/core/format";
@@ -300,9 +301,8 @@ describe("one scan after another, where the frame offers Jot", () => {
     answer();
     await expect.poll(keptRows).toBe(1);
     expect(capture.held).toBe(false);
-    // Another medicine, the first one again under another number, and another: what jammed was one hand-over, and
-    // no scan counts those before it.
-    for (let nth = 1; nth <= 3; nth++) {
+    // Another medicine, the first one again under another number, and so on: past the five it jammed after.
+    for (let nth = 1; nth <= 5; nth++) {
       const next = bottle({
         drug: nth % 2 ? "METFORMIN 500 MG TABLET" : "LISINOPRIL 10 MG TABLET",
         rx: `61044${10 + nth}`,
@@ -1002,6 +1002,29 @@ describe("Scan label", () => {
     await userEvent.click(submit());
     await expect.poll(async () => (await saved(device, "Lisinopril")).length).toBe(2);
     expect(await pharmacies()).toHaveLength(1);
+  });
+
+  test("what a scan fills long after the last tap is the person's too: closing the form asks", async () => {
+    await open();
+    // Typed and taken out again: the scan fills the form with no check, and nothing in it is typed.
+    await userEvent.fill(await found(() => field("dose")), "1");
+    await userEvent.fill(await found(() => field("dose")), "");
+    let answer = () => {};
+    capture.sort = () => new Promise((resolve) => (answer = () => resolve({ failed: "timeout" })));
+    await userEvent.click(scanButton());
+    await expect.poll(() => capture.running).toBe(true);
+    await turnLabel(8, label("A"));
+    await userEvent.click(page.getByRole("button", { name: "Done" }));
+    await expect.poll(() => capture.asked.length).toBe(1);
+    // eslint-disable-next-line caretook/no-fixed-sleep -- past the time a sheet counts a new value as the last tap's (`useSheetChanges`)
+    await new Promise((r) => setTimeout(r, OWN_CHANGE_MS + 100));
+    expect(field("name")?.value).toBe("");
+    answer();
+    await expect.poll(() => field("name")?.value).toBe("Lisinopril");
+    await waitUntil(() => !document.querySelector("[data-scan-screen]"), "the scan closed");
+    await showFormTab("Refills");
+    await userEvent.keyboard("{Escape}");
+    await found(() => dialogButton("Discard"), { message: "Discard changes?" });
   });
 
   // Three letters off: too far for one listed name to be clearly it (one or two would be, `nearDrug`).
