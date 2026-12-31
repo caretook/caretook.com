@@ -1,0 +1,21 @@
+<!-- The mark's heart and check in one color, for Android's notifications (the full mark: LogoMark.tsx).
+     Android keeps only the shape and tints it, so the gap round the check is cut out of the heart's line. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="52.4"
+    android:viewportHeight="52.4">
+    <group
+        android:translateX="-6.3"
+        android:translateY="-5.7">
+        <path
+            android:fillColor="#fff"
+            android:pathData="M22 28.6C21.7 27.2 23.4 26.6 24.7 27.6Q27.8 30 30.8 34C38 25.5 48 16.8 56.5 12.7L52.9 15.4L55.3 14.1C46 21.5 39.3 31.3 33.7 39.2C32.6 40.8 30 42 28.7 40.4C26.6 37.4 25 32.9 22.5 29.6Z" />
+        <clip-path android:pathData="M0 0V64H64V0ZM19.3 29.9L19 29L19 27.9L19.2 26.9L19.6 26L20.2 25.3L21.1 24.7L22.1 24.3L23.1 24.1L23.8 24.1L24.7 24.3L25.5 24.6L26.2 25L27.2 25.8L28.4 26.8L30.8 29.2L31.4 28.8L35.2 24.9L39.2 21.2L43.3 17.7L46.8 15.1L48.9 13.6L51.1 12.3L53.1 11.1L55.2 10L56.1 9.7L56.5 9.7L57 9.7L57.9 10L58.3 10.3L58.9 10.9L59.3 11.8L59.5 12.7L59.4 13.6L59.2 14L58.7 14.8L58 15.3L57.5 16.1L55.2 18.1L55.2 18.1L53.4 19.8L51.5 21.5L49.2 23.9L47.6 25.8L45.4 28.3L41.5 33.5L35.7 41.5L35 42.3L34.1 43L33.1 43.5L32.1 43.9L31.3 44.1L30.6 44.1L29.8 44.1L29.1 44L28.2 43.7L27.6 43.4L27 43L26.5 42.5L25.9 41.6L25 40.2L21.8 34L20.9 32.5L19.8 30.9Z" />
+        <path
+            android:pathData="M32 51C26 47 11 36.5 11 25.5C11 14 24.5 10 32 20C39.5 10 53 14 53 25.5C53 36.5 38 47 32 51Z"
+            android:strokeWidth="5"
+            android:strokeColor="#fff"
+            android:strokeLineJoin="round" />
+    </group>
+</vector>

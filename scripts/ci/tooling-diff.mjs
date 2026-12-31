@@ -94,8 +94,8 @@ export async function changedSinceDev({ repository, sha, token }, fetchFn = fetc
   }
 }
 
-/** The tiers a release passes through: they run every test, whatever the diff. */
-const WHOLE = ["candidate", "release"];
+/** The tiers a release passes through: they run every test and every build, whatever the diff. */
+export const WHOLE = ["candidate", "release"];
 
 /**
  * The plan job's line for a ref, and why.

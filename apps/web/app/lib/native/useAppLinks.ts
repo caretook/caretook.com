@@ -3,6 +3,7 @@ import type { SignedIn } from "./push";
 import { useEffect } from "react";
 import { useNavigate } from "react-router";
 import { appLinkTarget } from "./appLinks";
+import { useBackButton } from "./backButton";
 import { handbackCodeOf, HANDBACK_REFUSED } from "./passkeyHandback";
 import { isNativeApp, onAppLink, onResume, tidySharedFiles } from "./platform";
 import { keepPushToken, onPushTap } from "./push";
@@ -75,8 +76,9 @@ const whoSignsIn: SignedIn = (fn) => {
   };
 };
 
-/** `useAppLinks` as the root's component (loaded lazily there: root.tsx). */
+/** `useAppLinks` and Android's Back, as the root's component (loaded lazily there: root.tsx). */
 export function AppLinks() {
   useAppLinks();
+  useBackButton();
   return null;
 }

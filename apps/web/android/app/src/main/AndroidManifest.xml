@@ -62,6 +62,17 @@
                 android:resource="@xml/file_paths"></meta-data>
         </provider>
 
+        <!-- A reminder's look: the mark in one color, and the channel made at start (ReminderChannel.kt). -->
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_icon"
+            android:resource="@drawable/ic_stat_caretook" />
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_color"
+            android:resource="@color/notification" />
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_channel_id"
+            android:value="@string/reminders_channel_id" />
+
         <!-- Google's readers would start here at every start of the app, and then send Google usage numbers: they
              start at the first scan instead, once the person has been told (LabelReader.kt). -->
         <provider
