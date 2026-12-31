@@ -803,9 +803,10 @@ describe("Scan label", () => {
           text,
         })),
       };
+      // Before the camera runs: the last box's table, read first, would leave this one with no name.
+      clock.eachRead((read) => void capture.turn(read < 10 ? front : table, read));
       await userEvent.click(scanButton());
       await expect.poll(() => capture.running).toBe(true);
-      clock.eachRead((read) => void capture.turn(read < 10 ? front : table, read));
       await expect.poll(scanCue).toBe("enough");
       await userEvent.click(page.getByRole("button", { name: "Done" }));
       await found(() => document.querySelector("[data-scan-more]"));
