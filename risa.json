@@ -110,6 +110,7 @@
       "node scripts/build/testflight.mjs",
       "node scripts/build/tryShell.mjs",
       "node scripts/browser-checks/tap-speed-app.mjs",
+      "node scripts/browser-checks/app-store-screenshots.mjs",
       "pnpm scan:replay",
       "simctl boot",
       "simctl bootstatus",

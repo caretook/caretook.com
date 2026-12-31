@@ -1,6 +1,6 @@
 # Native app
 
-The native app's code: `apps/web/app/lib/native/`, the one place that knows the app runs in Capacitor. Building, running and the store consoles are [ops/native-apps.md](../../ops/native-apps.md).
+Code: `apps/web/app/lib/native/`, all that knows of Capacitor. Building, consoles: [native-apps](../../ops/native-apps.md). **iPhone only**, no iPad: [store page, privacy](../../ops/app-store.md).
 
 ## Platform (`platform.ts`)
 

@@ -44,6 +44,10 @@ The two template groups, which the demo site will copy for each visitor, are:
 
 A first glance sees only the first couple of days, so today and yesterday are the fullest. Today's entries (`seeds/timelineEntries.ts`) are all before 9:00, so a reset or a demo copy made later in the day has nothing logged ahead of it. Each Med time's doses on a day share one `passLogId`, one time and one author.
 
+## The review account
+
+Not seeded: `pnpm review:fill` fills one ordinary account's own empty care group with a copy of _Just the basics_ under new ids, through the app's API, for Apple's reviewer. It only signs in to a server on this Mac. Steps: [ops/app-store.md](../ops/app-store.md#the-review-account).
+
 ## Other seeded things
 
 - **Invites to All the bells and whistles:** an email invite waiting for `sam.invited@example.com` (caretaker), opened at `/invite/DevFamilyEmailInvite-seeded-0001`, and a viewer link at `/invite/DevFamilyViewerLink-seeded-0001`.
