@@ -24,44 +24,71 @@ const hasTime = (moment: string) => /\d{2}:\d{2}$/.test(moment);
 const MONTH = String.raw`(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec|ene|abr|ago|dic)\p{L}*\.?`;
 const WEEKDAY = String.raw`(?:sun|mon|tue|wed|thu|fri|sat|dom|lun|mar|mi[eé]|jue|vie|s[aá]b)\p{L}*\.?`;
 const NAMED_DAY = String.raw`${MONTH}\s+\d{1,2}(?:st|nd|rd|th)?(?![\d:])|\d{1,2}\s+(?:de\s+)?${MONTH}`;
+const YEAR = String.raw`(?:19|20)\d{2}(?!\d)`;
+/** 12/13 or 13/12. */
+const SLASHED = String.raw`(?<![\d/])(?:(?:0?[1-9]|1[0-2])/(?:0?[1-9]|[12]\d|3[01])|(?:0?[1-9]|[12]\d|3[01])/(?:0?[1-9]|1[0-2]))(?![\d/])`;
+const AM_PM = String.raw`\s*[ap]\.?\s?m\b\.?`;
 /** A day said with no year, as it may stand before its time: "Sunday", "Dec 13". */
 const DAY_ALONE = new RegExp(String.raw`^\s*(?:${WEEKDAY}|${NAMED_DAY})\s*$`, "iu");
+const SLASHED_ALONE = new RegExp(String.raw`^\s*${SLASHED}\s*$`, "u");
+/** Between pieces: a comma, but not the one in "Dec 13, 2026". */
+const BETWEEN = new RegExp(String.raw`(?<!(?:${NAMED_DAY})\s*)[,;\n]|[,;\n](?!\s*${YEAR})`, "iu");
 /** A time as typed, one that is none ("13 PM") too. */
-const TYPED_TIME =
-  /\d{1,2}(?::\d{2}(?!\d)|\s*h\s*\d{2}(?!\d)|(?=\s*[ap]\.?\s?m\b))(?:\s*[ap]\.?\s?m\b\.?)?/giu;
-/** What else has digits and isn't half a time: a whole day, a time such as "2115", an amount, words in brackets. */
-const OTHER = new RegExp(
+const TYPED_TIME = new RegExp(
   [
-    String.raw`\([^)]*\)`,
-    String.raw`\d+(?:[.,]\d+)?\s*(?:mg|mcg|ml|g|tab|pill|cap|past|unit|unid)\p{L}*`,
-    String.raw`\d{4}-\d{2}-\d{2}T?`,
-    String.raw`\d{1,2}([/.-])\d{1,2}\1\d{2,4}(?!\d)`,
-    String.raw`\d{1,2}/\d{1,2}(?!\d)`,
-    String.raw`(?:${NAMED_DAY})(?:,?\s+(?:de\s+)?\d{4}(?!\d))?`,
-    String.raw`(?<!\d)\d{4}(?!\d)`,
+    String.raw`\d{1,2}:\d{2}(?::[0-5]\d)?(?!\d)(?:${AM_PM})?`,
+    String.raw`\d{1,2}\s*h\s*\d{2}(?!\d)(?:${AM_PM})?`,
+    String.raw`\d{1,2}(?:\.\d{2})?${AM_PM}`,
+    String.raw`(?<!\d)(?:[01]\d|2[0-3])[0-5]\d(?!\d)`,
   ].join("|"),
   "giu",
 );
+/** What else has digits and isn't half a time: a whole day, an amount, how many, the 12 of "12 noon". */
+const OTHER = new RegExp(
+  [
+    String.raw`\d+(?:[.,/]\d+)?\s*(?:mg|mcg|ml|g|tab|pill|cap|past|unit|unid)\p{L}*`,
+    String.raw`\d{4}-\d{2}-\d{2}T?`,
+    String.raw`\d{1,2}([/.-])\d{1,2}\1\d{2,4}(?!\d)`,
+    String.raw`(?:${NAMED_DAY})(?:,?\s+|\s+de\s+)${YEAR}`,
+    String.raw`(?<![\p{L}\d])[x×]\s*\d{1,2}(?![\d:/-]|\.\d|\p{L}|${AM_PM})`,
+    String.raw`(?<![\d:./-])\d{1,2}\s*[x×](?![\p{L}\d])`,
+    String.raw`(?<![\d:./-])12(?=\s*(?:del?\s+(?:la\s+)?)?(?:noon|midnight|mediod[ií]a|medianoche)\b)`,
+  ].join("|"),
+  "giu",
+);
+const NO_YEAR = new RegExp(String.raw`${NAMED_DAY}|${SLASHED}`, "giu");
+/** Words in brackets, and a number in them that is no part of a time or a day ("(2)"). */
+const BRACKETS = /\([^)]*\)/g;
+const COUNT = new RegExp(String.raw`(?<![\d:./-])\d{1,3}(?![\d:/-]|\.\d|\s*h\s*\d|${AM_PM})`, "giu");
+
+/** Whether a piece has a time that is none, a digit left over, or a day with no year after a time. */
+function isHalf(piece: string, dayFirst: boolean) {
+  const words = piece.replace(OTHER, " ");
+  const times = (text: string) => momentsIn(text, dayFirst).filter(hasTime).length;
+  if ([...words.matchAll(NO_YEAR)].some(({ index }) => times(words.slice(0, index)))) return true;
+  const rest = words.replace(NO_YEAR, " ").replace(BRACKETS, (inside) => inside.replace(COUNT, " "));
+  return times(piece) < (rest.match(TYPED_TIME) ?? []).length || /\d/.test(rest.replace(TYPED_TIME, " "));
+}
 
 /**
  * The box's moments, or null where a time in it can't be read (half typed). Each piece between commas has its time,
  * or is a day before one that has ("Dec 13, 2026, 9:15 PM"); every time typed is a time of day, and no digit is
- * left over.
+ * left over. "11/1" is a day only before the first time: after one it may be 11:1, half typed.
  */
 function readIn(value: string, dayFirst: boolean) {
   const all = momentsIn(value, dayFirst);
   if (!all.length || isKept(value)) return all.length ? all : null;
-  // A comma before a year is the day's own.
-  const pieces = value.split(/[,;\n](?!\s*\d{4}\b)/).filter((piece) => piece.trim());
-  const said = pieces.map((piece) => {
+  let last: "time" | "day" | null = null;
+  let timed = false;
+  for (const piece of value.split(BETWEEN).filter((one) => one.trim())) {
+    if (isHalf(piece, dayFirst)) return null;
     const read = momentsIn(piece, dayFirst);
-    const times = read.filter(hasTime).length;
-    const typed = (piece.match(TYPED_TIME) ?? []).length;
-    if (times < typed || /\d/.test(piece.replace(OTHER, " ").replace(TYPED_TIME, " "))) return "half";
-    if (times) return "time";
-    return read.length || DAY_ALONE.test(piece) ? "day" : "half";
-  });
-  return said.includes("half") || said.at(-1) !== "time" ? null : all;
+    if (read.some(hasTime)) last = "time";
+    else if (read.length || DAY_ALONE.test(piece) || (!timed && SLASHED_ALONE.test(piece))) last = "day";
+    else return null;
+    timed ||= last === "time";
+  }
+  return last === "time" ? all : null;
 }
 
 /** What the box says as a row keeps it; null where a time in it can't be read. */
