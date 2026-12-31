@@ -844,6 +844,7 @@ export const scan = defineNamespace("scan", {
     tickStop: "Tick to stop it",
     tickChange: "Tick to change it",
     noTime: "No whole time was read. Set one, or leave it empty.",
+    noTimeDay: "The paper says {{day}}, with no time. Set both, or leave it empty.",
     noDay: "The day is missing. Add it, or leave it empty.",
     noDayOpen: "The day is missing. Add it to each time, like {{example}}, or leave it as it is.",
     lastDose: "Last dose before home",
