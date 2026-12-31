@@ -106,6 +106,10 @@ export default {
       release: "Suelta para actualizar",
       refreshing: "Actualizando",
     },
+    searchFull: {
+      message: "Búsqueda llena: lo nuevo no se podrá buscar.",
+      files: "Ver qué archivos",
+    },
     announcement: {
       info: "Aviso",
       warning: "Aviso importante",

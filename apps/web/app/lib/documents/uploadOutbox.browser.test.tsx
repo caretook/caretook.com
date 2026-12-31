@@ -98,6 +98,7 @@ const start = async () => {
     holdRows: false,
     noEntry: false,
     failText: 0,
+    textFull: false,
     refuseRestore: false,
     restores: 0,
     /** A confirm fails before the server takes it; a removal's answer is lost after. */
@@ -144,6 +145,7 @@ const start = async () => {
           : handlers["documents.restore"](input);
       },
       "documents.setText": (input: unknown) => {
+        if (server.textFull) return refusal("documentService:textFull");
         if (server.failText === 0) return handlers["documents.setText"](input);
         return new Response("", { status: server.failText });
       },
@@ -255,10 +257,13 @@ describe("the text read from a file", () => {
     expect(await ready(id)).toEqual([{ id }]);
   });
 
-  test("a refused text is let go, its file kept", async () => {
+  test.each([
+    ["refused", { failText: 400 }],
+    ["a full group's", { textFull: true }],
+  ])("a text that is %s is let go, its file kept", async (_what, answers) => {
     vi.spyOn(console, "warn").mockImplementation(() => {});
     const { device, store, server, ready } = await start();
-    server.failText = 400;
+    Object.assign(server, answers);
     const id = await add(device, true);
     await drainOutbox(device.db, device.user.id);
     expect(await ready(id)).toEqual([{ id }]);

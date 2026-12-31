@@ -354,7 +354,7 @@ function Screen<Kind extends string>({
   const shoot = async () => {
     if (inShoot.current) return;
     if (!running || noStill.current) {
-      return photo.current?.click();
+      return scan.pick(photo.current);
     }
     setShooting(true);
     setAgain(false);
@@ -376,7 +376,7 @@ function Screen<Kind extends string>({
     // and at the next taps, where the tap itself opens it.
     if (!still || (!still.most && still.pixels < STILL_PIXELS)) {
       noStill.current = true;
-      return photo.current?.click();
+      return scan.pick(photo.current);
     }
     take(still.picture, { live: true, taken: true });
   };
@@ -582,14 +582,14 @@ function Screen<Kind extends string>({
       if (has || scan.taken) void scan.finish(true);
     },
     photo: () => void shoot(),
-    file: () => file.current?.click(),
-    pdf: () => file.current?.click(),
+    file: () => scan.pick(file.current),
+    pdf: () => scan.pick(file.current),
   };
   // The ways in few people need, quiet, over the row and never in it: only while nothing is in hand.
   const quietWays = !row.inHand && !row.working && (pastes || pdfFirst) && (
     <div className="-ms-3 flex flex-wrap" data-scan-quiet="">
       {pdfFirst && (
-        <Button variant="ghost" className="px-3" icon={Image} onClick={() => picture.current?.click()}>
+        <Button variant="ghost" className="px-3" icon={Image} onClick={() => scan.pick(picture.current)}>
           {t("pickPhoto")}
         </Button>
       )}

@@ -11,7 +11,7 @@ import {
   timelineEntryService,
   writeLocal,
 } from "@caretook/data";
-import { DOCUMENT_TEXT_MAX } from "@caretook/data/domain";
+import { DOCUMENT_TEXT_MAX, GROUP_TEXT_LIMIT } from "@caretook/data/domain";
 import { randomUUID } from "node:crypto";
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -153,6 +153,81 @@ describe("documents.setText", () => {
     const { id } = await w.add();
     await w.api("owner").documents.setText({ id, ...read("Rest\0 at home") });
     expect((await stored(id))?.text).toBe("Rest at home");
+  });
+});
+
+describe("a group whose texts are full", () => {
+  const FULL = "CONFLICT:documentService:textFull";
+  const MOST = GROUP_TEXT_LIMIT / DOCUMENT_TEXT_MAX;
+  /** `count` more ready files beside `id`, on its entry, each with a text as long as one may be. */
+  const fill = async (id: string, count: number) => {
+    const { rows } = await getDb().$client.query<{ id: string }>(
+      `INSERT INTO recipient_document
+       SELECT (jsonb_populate_record(d, jsonb_build_object('id', gen_random_uuid(), 'file_key', gen_random_uuid()::text))).*
+       FROM recipient_document d, generate_series(1, $2::int) WHERE d.id = $1
+       RETURNING id`,
+      [id, count],
+    );
+    await getDb().$client.query(
+      `INSERT INTO recipient_document_text (id, group_id, kind, audience, text, created_by, updated_by)
+       SELECT id, group_id, kind, audience, repeat('a', $2), created_by, created_by
+       FROM recipient_document WHERE id = ANY($1::uuid[])`,
+      [rows.map((row) => row.id), DOCUMENT_TEXT_MAX],
+    );
+    return rows.map((row) => row.id);
+  };
+
+  it("takes a text while there is any room, then none; removing a file makes room, and another group has its own", async () => {
+    const w = await world();
+    const by = w.api("owner").documents;
+    const set = (id: string, text?: string) => codesOf(by.setText({ id, ...read(text) }));
+    const [last, late] = [await w.add(), await w.add()];
+    const [one] = await fill((await w.add()).id, MOST - 1);
+    // The last one may go over by its own length.
+    expect(await set(last.id, "a".repeat(DOCUMENT_TEXT_MAX))).toBe("ok");
+    expect(await set(late.id)).toBe(FULL);
+    expect(await stored(late.id)).toBeUndefined();
+    const other = await world();
+    expect(
+      await codesOf(other.api("owner").documents.setText({ id: (await other.add()).id, ...read() })),
+    ).toBe("ok");
+    await by.remove({ id: one! });
+    expect(await set(late.id)).toBe("ok");
+  });
+
+  it("replaces a file's text with one no longer, never with a longer one", async () => {
+    const w = await world();
+    const { id } = await w.add();
+    const set = (text: string) => codesOf(w.api("owner").documents.setText({ id, ...read(text) }));
+    expect(await set("Twelve chars")).toBe("ok");
+    await fill(id, MOST);
+    expect(await set("Twelve chars and more")).toBe(FULL);
+    expect((await stored(id))?.text).toBe("Twelve chars");
+    expect(await set("Shorter")).toBe("ok");
+  });
+
+  it("counts no text of a deleted entry's files, and counts them again after its Undo", async () => {
+    const w = await world();
+    const { id } = await w.add();
+    const full = await w.add();
+    await fill(full.id, MOST);
+    const set = (text: string) => codesOf(w.api("owner").documents.setText({ id, ...read(text) }));
+    expect(await set("Rest")).toBe(FULL);
+    ok(await timelineEntryService.remove(w.u.owner.ctx, full.entryId));
+    expect(await set("Rest")).toBe("ok");
+    ok(await timelineEntryService.restoreOwn(w.u.owner.ctx, full.entryId, {}));
+    expect(await set("Rest at home")).toBe(FULL);
+  });
+
+  it("gives the last room to one of two texts at once", async () => {
+    const w = await world();
+    const [one, two] = [await w.add(), await w.add()];
+    await fill((await w.add()).id, MOST - 1);
+    const text = "a".repeat(DOCUMENT_TEXT_MAX);
+    const answers = await Promise.all(
+      [one, two].map(({ id }) => codesOf(w.api("owner").documents.setText({ id, ...read(text) }))),
+    );
+    expect(answers.sort()).toEqual([FULL, "ok"]);
   });
 });
 

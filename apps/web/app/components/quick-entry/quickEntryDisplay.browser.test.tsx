@@ -205,15 +205,18 @@ test("a cuff's photo, its printed words and the things behind it in view, is a d
   expect(await vitals(device)).toEqual([]);
 });
 
-/** A box's front, then its panel with an amount misread, till the scan asks for a photo: what is read stays in hand. */
-const boxAsksPhoto = async () => {
+/**
+ * A box's front, then its panel with an amount misread, till the scan asks for a photo: what is read stays in hand.
+ * `panelOnly`: its front is never in view.
+ */
+const boxAsksPhoto = async ({ panelOnly = false } = {}) => {
   await expect.poll(() => capture.running).toBe(true);
   const front = {
     lines: ["Example", "Daily", "made up"].map((text, i) => ({ text, height: i < 2 ? 15 : 6 })),
   };
   const sure = ["Zinc 11 mg", "Iron 18 mg", "Biotin 30 mcg", "Iodine 150 mcg", "Selenium 55 mcg"];
   const panel = { lines: ["Supplement Facts", ...sure, "Manganese ,3 mg"].map((text) => ({ text })) };
-  clock.eachRead((read) => void capture.turn(read < 10 ? front : panel, read));
+  clock.eachRead((read) => void capture.turn(read < 10 && !panelOnly ? front : panel, read));
   await expect.poll(scanCue).toBe("photo");
 };
 
@@ -228,6 +231,21 @@ test("a cuff photographed with a scanned box still in hand is a device's row, an
   // No camera reads the box anew: what shows is what was read before the photo, for Done.
   expect(capture.running).toBe(false);
   expect(document.querySelector("[data-scan-screen] [role=alert]")?.textContent).toBeFalsy();
+  await expect.poll(fieldsRead).toBe(read);
+  phone.reads[0]!(cuff({ systolic: 121, diastolic: 79, heartRate: 66 }));
+  await userEvent.click(inScan("Done"));
+  await expect.poll(() => document.querySelector(SCANNER)).toBeNull();
+  await expect.poll(() => lines().sort()).toEqual(["device", "medicationLabel"]);
+});
+
+test("a box read by its facts panel alone stays read when a cuff is photographed: its count shows, and Done keeps both", async () => {
+  await open(BOTH);
+  await boxAsksPhoto({ panelOnly: true });
+  const read = fieldsRead();
+  expect(read).toBeGreaterThan(0);
+  await photoOf(...CUFF);
+  await expect.poll(() => phone.reads.length).toBe(1);
+  expect(capture.running).toBe(false);
   await expect.poll(fieldsRead).toBe(read);
   phone.reads[0]!(cuff({ systolic: 121, diastolic: 79, heartRate: 66 }));
   await userEvent.click(inScan("Done"));
@@ -254,16 +272,42 @@ test("with the label named by hand and nothing read of it, a cuff's photo leaves
   await expect.poll(lines).toEqual(["device"]);
 });
 
-test("the app left after a cuff was photographed with a box in hand: what was read of the box is forgotten", async () => {
+/** The page hides, or is back in front. */
+const turns = (state: "hidden" | "visible") => {
+  Object.defineProperty(document, "visibilityState", { value: state, configurable: true });
+  document.dispatchEvent(new Event("visibilitychange"));
+};
+/** A box in hand after a cuff's photo, then Take Photo: the phone's own camera covers the page, and closes. */
+const cameraOverBox = async () => {
   await open(BOTH);
   await boxAsksPhoto();
   await photoOf(...CUFF);
   await expect.poll(() => phone.reads.length).toBe(1);
   await expect.poll(fieldsRead).toBeGreaterThan(0);
   clock.eachRead(() => false);
-  Object.defineProperty(document, "visibilityState", { value: "hidden", configurable: true });
   onTestFinished(() => void Reflect.deleteProperty(document, "visibilityState"));
-  document.dispatchEvent(new Event("visibilitychange"));
+  const opened = vi.spyOn(HTMLInputElement.prototype, "click").mockImplementation(() => undefined);
+  await userEvent.click(inScan("Take Photo"));
+  expect(opened).toHaveBeenCalledOnce();
+  opened.mockRestore();
+  turns("hidden");
+  turns("visible");
+};
+
+test("the phone's own camera over the page, with a box in hand, forgets nothing of the box: Done keeps it", async () => {
+  await cameraOverBox();
+  // A photo with nothing in it leaves the box for Done too.
+  await photoOf("Kitchen calendar");
+  phone.reads[0]!(cuff({ systolic: 121, diastolic: 79, heartRate: 66 }));
+  await expect.element(inScan("Done")).toBeEnabled();
+  await userEvent.click(inScan("Done"));
+  await expect.poll(() => document.querySelector(SCANNER)).toBeNull();
+  await expect.poll(() => lines().sort()).toEqual(["device", "medicationLabel"]);
+});
+
+test("the app left with a box in hand, the phone's camera closed before: what was read of the box is forgotten", async () => {
+  await cameraOverBox();
+  turns("hidden");
   await expect.poll(fieldsRead).toBe(0);
 });
 

@@ -53,6 +53,10 @@ export const DOCUMENTS_ERRORS = {
     message: "You've used all your storage. Remove a document you added to make room.",
     statusCode: 409,
   },
+  "documentService:textFull": {
+    message: "Search is full: the words just read weren't kept.",
+    statusCode: 409,
+  },
   "documentService:sizeMismatch": {
     message: "The upload didn't finish. Try adding the document again.",
     statusCode: 409,

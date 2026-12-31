@@ -180,6 +180,7 @@ export const profilePages = defineNamespace("profilePages", {
       onDevice: "On this device",
       readText: "Text read from this file",
       pagesRead: "{{read}} of its {{pages}} pages were read.",
+      searchPages: "Search looks in these pages only.",
       textCut: "The text is long: only its first part is kept.",
       readFile: "Read this file",
       readAgain: "Read again",
