@@ -67,6 +67,11 @@ describe("a photo of a box the scan was reading", () => {
     expect(doubted(joined)).toEqual([]);
   });
 
+  it("asks about an amount whose comma is a decimal point beside one without it", () => {
+    const joined = joinScans(box("Example Daily", { Iron: "25 mg" }), box("", { Iron: "2,5 mg" }));
+    expect(doubted(joined)).toEqual(["Iron"]);
+  });
+
   it("is filled by what the scan was sure of where it shows no amount, and asks for the rest", () => {
     const zinc: Read = [
       ["11 mg", 2],

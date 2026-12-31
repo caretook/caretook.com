@@ -1,6 +1,7 @@
 import type { AmountRead, LineRead } from "./factsPanel";
 import type { ScannedField, ScannedMedication } from "./medicationTarget";
 
+import { strengthKey } from "../../db/schema/medications/medicationIngredients";
 import { compareStrengths } from "../medications/compareStrengths";
 import { LINES_MAX, longer } from "./factsPanel";
 
@@ -16,7 +17,7 @@ const key = (text: string) => text.toLowerCase().replace(/[\s,]+/g, "");
  * ("160 mg", "160 mg/5 mL").
  */
 const isSame = (one: string, other: string) => {
-  const [a, b] = [key(one), key(other)];
+  const [a, b] = [strengthKey(one), strengthKey(other)];
   return a === b || a.startsWith(`${b}/`) || b.startsWith(`${a}/`) || compareStrengths(one, other) === "same";
 };
 
