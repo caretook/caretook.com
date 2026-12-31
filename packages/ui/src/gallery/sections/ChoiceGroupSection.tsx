@@ -29,6 +29,8 @@ const MEDICATIONS = [
   },
 ] as const;
 
+const DAYS = ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"].map((label) => ({ value: label, label }));
+
 const SCALE = Array.from({ length: 11 }, (_, n) => ({ value: String(n), label: String(n) }));
 
 export function ChoiceGroupSection() {
@@ -99,6 +101,26 @@ export function ChoiceGroupSection() {
           value={rating}
           onChange={setRating}
         />
+      </Example>
+      <Example label="Five and seven in one row, and a large row">
+        <div className="w-full space-y-3">
+          <ChoiceGroup name="five" label="Meals" layout="five" options={SCALE.slice(1, 6)} defaultValue="2" />
+          <ChoiceGroup name="seven" label="Day" layout="seven" options={DAYS} defaultValue="Tu" />
+          <ChoiceGroup name="units-large" label="Units" size="lg" options={UNITS} defaultValue="metric" />
+        </div>
+      </Example>
+      <Example label="One that can't be changed now">
+        <div className="w-full space-y-3">
+          <ChoiceGroup name="units-off" label="Units" options={UNITS} defaultValue="metric" disabled />
+          <ChoiceGroup
+            name="place-off"
+            label="Where is care now?"
+            layout="grid"
+            options={PLACES}
+            defaultValue="home"
+            disabled
+          />
+        </div>
       </Example>
     </>
   );
