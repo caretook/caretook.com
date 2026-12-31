@@ -16,7 +16,7 @@ it("both apps register the plugin, under the name the wrapper asks for", () => {
   );
 });
 
-it("the iPhone app has the right to ask: without it every answer is an error", () => {
+it("the iPhone app has the right to ask: without it the question may never answer", () => {
   expect(source("ios/App/App/App.entitlements")).toMatch(
     /<key>com\.apple\.developer\.declared-age-range<\/key>\s*<true\/>/,
   );
@@ -27,7 +27,8 @@ it("the test apps, signed without that right, never ask: Apple's question would 
   const testApps = [...source("../../scripts/build/native.mjs").matchAll(/_ID = ("[\w.]+")/g)].map(
     ([, id]) => id,
   );
-  expect(testApps).toHaveLength(2);
+  expect(testApps).not.toEqual([]);
+  expect(testApps).not.toContain('"com.caretook.app"');
   expect(swift).toContain(`withoutTheRight = [${testApps.join(", ")}]`);
   expect(swift).toMatch(/#available\(iOS 26\.0, \*\), !Self\.withoutTheRight\.contains\(/);
 });
