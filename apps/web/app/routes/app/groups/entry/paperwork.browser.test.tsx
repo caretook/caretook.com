@@ -308,10 +308,11 @@ describe("a paper's files on the website", () => {
     await expect.poll(listed).toEqual(["orders.pdf"]);
     expect(document.querySelector("[data-add-photo]")).toBeNull();
     // One pasted into the text is refused the same way.
-    const paste = async (name: string, words?: string) => {
+    const paste = async (name: string, words?: string, html?: string) => {
       const clipboardData = new DataTransfer();
       clipboardData.items.add(await photo(name));
       if (words) clipboardData.setData("text/plain", words);
+      if (html) clipboardData.setData("text/html", html);
       const text = await found(() => document.querySelector("[contenteditable=true]"));
       text.dispatchEvent(new ClipboardEvent("paste", { clipboardData, bubbles: true, cancelable: true }));
     };
@@ -326,9 +327,13 @@ describe("a paper's files on the website", () => {
     await onPage(refused("named.jpg"));
     expect(written()).not.toContain("named.jpg");
     // The picture a word processor puts beside its words isn't named: they go in, and nothing is said.
-    await paste("image.png", "From a letter");
+    await paste("image.png", "From a letter", "<p>From a letter</p>");
     await expect.poll(written).toContain("From a letter");
     await expect.poll(() => document.querySelector("[data-note-notice]")).toBeNull();
+    // A photo file of the same name, beside plain words, is refused by name.
+    await paste("image.jpg", "Call the clinic");
+    await onPage(refused("image.jpg"));
+    expect(written()).toContain("Call the clinic");
     // Full screen it is said in the dialog, which a toast would lie under.
     await userEvent.click(getByCss("[data-note-full-screen-toggle]"));
     await paste("again.jpg");

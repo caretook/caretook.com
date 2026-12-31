@@ -1,4 +1,3 @@
-import type { Store } from "~/lib/app-shell/storeLinks";
 import type { ScreenshotRef } from "../site/screenshots";
 
 /**
@@ -192,7 +191,6 @@ export type AppBandContent = {
   body: string;
   code: string;
   codeAlt: string;
-  badges: Record<Store, string>;
 };
 
 /** Home's section on Jot, beside its picture. */

@@ -6,6 +6,12 @@ import type { StoreLink } from "~/lib/app-shell/storeLinks";
 // it: a quarter of the badge's height. Google's file has that space inside it,
 // so it is drawn that much larger and the two stand the same height.
 
+/** Each store's own words for its badge. */
+const WORDS: Record<Language, Record<StoreLink["store"], string>> = {
+  en: { ios: "Download on the App Store", android: "Get it on Google Play" },
+  es: { ios: "Descárgalo en el App Store", android: "Descargar en Google Play" },
+};
+
 const LOOK = {
   ios: { file: "app-store", type: "svg", lg: "m-3.5 h-14", md: "m-2.5 h-10" },
   android: {
@@ -18,19 +24,16 @@ const LOOK = {
 
 /**
  * A store's badge, linked to the app's page there. `size`: `lg` alone on a phone, `md` side by side.
- * The page gives its language and the badge's words in it (`label`): the site's follow its address,
- * the app's the device.
+ * The page gives its language: the site's follows its address, the app's the device.
  */
 export function StoreBadge({
   link,
   size,
   language,
-  label,
 }: {
   link: StoreLink;
   size: "lg" | "md";
   language: Language;
-  label: string;
 }) {
   const look = LOOK[link.store];
   return (
@@ -42,7 +45,7 @@ export function StoreBadge({
     >
       <img
         src={`/badges/${look.file}-${language}.${look.type}`}
-        alt={label}
+        alt={WORDS[language][link.store]}
         className={`${look[size]} w-auto`}
       />
     </a>

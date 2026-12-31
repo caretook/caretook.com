@@ -37,13 +37,7 @@ export function AppBand({ content }: { content: AppBandContent }) {
         </div>
         <div className="flex flex-wrap items-center gap-1">
           {links.map((link) => (
-            <StoreBadge
-              key={link.store}
-              link={link}
-              size="md"
-              language={language}
-              label={content.badges[link.store]}
-            />
+            <StoreBadge key={link.store} link={link} size="md" language={language} />
           ))}
           {code && (
             <figure className="flex items-center gap-3 min-[901px]:ms-4">

@@ -147,7 +147,19 @@ export default function Booklet({ loaderData, params }: Route.ComponentProps) {
                 />
               ))}
             </fieldset>
+            <Message tone="error">{error}</Message>
+          </>
+        ) : (
+          <p className="text-muted text-sm" data-booklet-print-on-web="">
+            {t("setup.printOnWeb")}
+          </p>
+        )}
+        {/* The controls' foot: Print far right, the help link beside it, under it where both don't fit. */}
+        <div className="flex flex-wrap-reverse items-center gap-x-4 gap-y-2">
+          <HelpPageLink page="booklet" />
+          {printable && (
             <Button
+              className="ms-auto"
               variant="primary"
               size="sm"
               icon={Printer}
@@ -157,16 +169,7 @@ export default function Booklet({ loaderData, params }: Route.ComponentProps) {
             >
               {t("setup.print")}
             </Button>
-            <Message tone="error">{error}</Message>
-          </>
-        ) : (
-          <p className="text-muted text-sm" data-booklet-print-on-web="">
-            {t("setup.printOnWeb")}
-          </p>
-        )}
-        {/* On its own line, under Print: both are inline. */}
-        <div>
-          <HelpPageLink page="booklet" />
+          )}
         </div>
       </div>
       {!anyTicked && <EmptyState>{t("setup.nonePicked")}</EmptyState>}

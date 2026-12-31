@@ -10,7 +10,7 @@ import type { ContactField, PaperField } from "@caretook/data/domain";
 import type { ReviewRow, ReviewRules } from "~/lib/scan/reviewRows";
 import type { PaperSaid, PickedPaper } from "./PaperFiles";
 
-import { clockText, isContactKind, isWholeMoment, momentsTyped, timeInZone } from "@caretook/data/domain";
+import { clockText, isContactKind, isWholeMoment, timeInZone } from "@caretook/data/domain";
 import { labelWords, medications as medicationWords, scan } from "@caretook/data/i18n";
 import { ListTodo } from "lucide-react";
 import { medicationForm } from "@caretook/data/labels/medications";
@@ -67,6 +67,7 @@ import {
 import { type FindClock, findHere, findKey, stayPeriods } from "~/lib/paperwork/paperFinds";
 import { paperGroup } from "~/lib/paperwork/paperFinds.sync";
 import { paperQuestions } from "~/lib/paperwork/paperQuestions";
+import { keptTimes } from "~/lib/paperwork/doseDay";
 import { everyOf, routeOf } from "~/lib/paperwork/givenWords";
 import { directionsKey, NEW_ONE } from "~/lib/paperwork/paperRows";
 import { logsNew, planPaper } from "~/lib/paperwork/paperPlan";
@@ -84,6 +85,7 @@ import { printedFor } from "~/lib/scan/rowAsks";
 import { getSync } from "~/lib/sync";
 import { KIND_META } from "~/lib/timeline/entryDisplay";
 import { dayKeyIn } from "~/lib/timeline/timelineDays";
+import { DoseDay } from "./DoseDay";
 import { PaperFiles } from "./PaperFiles";
 import { PaperLinks } from "./PaperLinks";
 
@@ -948,6 +950,7 @@ export function PaperReview({
           .map((one) => momentWord(one))
           .join("; "),
       typed: (value) => value.split(/\s+/).map(momentTyped).join(", "),
+      over: (box) => <DoseDay {...box} />,
       shows: (values) => !!values.times,
     },
   ];
@@ -1069,7 +1072,7 @@ export function PaperReview({
               ? value.slice(0, MEDICATION_LIMITS.doseAmount)
               : key === "times"
                 ? // "12/18 9:15 PM" as typed is the moment it says; a time alone has the day of a one-day visit.
-                  momentsTyped(value, checked.read?.stay, isDayFirst())
+                  keptTimes(value, checked.read?.stay, isDayFirst())
                 : value
       }
       compact={{
@@ -1169,9 +1172,7 @@ export function PaperReview({
             // Said once, under the first, where neither has its whole time.
             if (key === "last" && values.first && !isWholeMoment(values.first)) return null;
             if (!isDayless(values)) return t("paper.noTime");
-            return key === "times"
-              ? t("paper.noDayOpen", { example: momentTyped(`${today}T21:15`) })
-              : t("paper.noDay");
+            return key === "times" ? t("paper.noDayOpen") : t("paper.noDay");
           }
           if (key !== "directions") return null;
           const { schedule, scheduleNear } = draftOf({ values, unsure: [] }).medication;
