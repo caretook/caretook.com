@@ -12,6 +12,7 @@ import { dropWaitingScans } from "~/lib/scan/waitingScans";
 import { forgetUsageQueue, startUsage, usageQueueKey } from "~/lib/usage-analytics/usage";
 import { renderWithDevice } from "../../../test/device";
 import { TEST_GROUP, TEST_USER } from "../../../test/fixtures";
+import { holdTimers } from "../../../test/holdTimers";
 import { pasteText } from "../../../test/pasteText";
 import { PROBE } from "../../../test/probe";
 import { dropOpeningLines } from "./openingLine";
@@ -203,11 +204,15 @@ test("a line whose box comes while Jot is fading out is there at the next open",
   // The fade is held until the box is here.
   const panel = field().element().closest<HTMLElement>("[role=dialog]")!;
   document.documentElement.style.setProperty("--motion-exit", "1500ms");
+  const fade = holdTimers(1500);
   await userEvent.keyboard("{Escape}");
   await expect.poll(() => !!panel.closest("[data-closing]")).toBe(true);
   asks[0]!.come();
   await expect.poll(boxIsHere).toBe(true);
   expect(panel.closest("[data-closing]")).not.toBeNull();
+  // Both ends of it: the sheet's own timer, and the transitions React Aria waits for.
+  fade.run();
+  document.getAnimations().forEach((one) => one.finish());
   await expect.element(sheet()).not.toBeInTheDocument();
   document.documentElement.style.removeProperty("--motion-exit");
   await expect.poll(abandons).toBe(1);

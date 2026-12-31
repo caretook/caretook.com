@@ -86,3 +86,24 @@ test("the scan guard is short, or its own length when asked, and another timer a
   clearTimeout(setTimeout(() => undefined, own));
   expect(timer).toHaveBeenCalledWith(expect.any(Function), own);
 });
+
+test("a link that wraps is pressed on its first line, where the middle of its lines together is on neither", async () => {
+  const onClick = vi.fn((event: { preventDefault: () => void }) => event.preventDefault());
+  await render(
+    <p style={{ width: 300 }}>
+      <span style={{ display: "inline-block", width: 250 }}>Before</span>{" "}
+      <a href="#there" onClick={onClick}>
+        Go there
+      </a>
+    </p>,
+  );
+  const link = page.getByRole("link", { name: "Go there" });
+  const { left, top, width, height } = link.element().getBoundingClientRect();
+  expect(link.element().getClientRects()).toHaveLength(2);
+  expect(document.elementFromPoint(left + width / 2, top + height / 2)).not.toBe(link.element());
+  const presses = vi.fn(real);
+  commands.pressAt = presses;
+  await userEvent.click(link);
+  expect(presses).toHaveBeenCalledOnce();
+  expect(onClick).toHaveBeenCalledOnce();
+});

@@ -12,6 +12,7 @@ import { setTestDatabaseFile } from "~/lib/sync/client";
 import { holdCopy, OthersCopyError, releaseCopy } from "~/lib/sync/copyHold";
 import { openTestDatabase, syncDown } from "../../../../test/database";
 import { fx, flattenFixtures, TEST_GROUP, TEST_USER } from "../../../../test/fixtures";
+import { timerSoon } from "../../../../test/holdTimers";
 import * as layout from "./route";
 
 // A session check that finds another person while the frame shows the first:
@@ -270,6 +271,8 @@ test("a background check that finds another person: the page goes", async () => 
 });
 
 test("a database that won't close doesn't keep the page", async () => {
+  // How long the page waits for it.
+  timerSoon(1_000);
   const closing = vi.spyOn(db.powersync, "disconnect").mockReturnValue(new Promise(() => undefined));
   server = { user: SECOND, session: "s2" };
   confirmedAgo(16);

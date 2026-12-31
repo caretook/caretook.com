@@ -1,16 +1,22 @@
-import { expect, test } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 import { render } from "vitest-browser-react";
 
-import { MedicineTurn } from "./MedicineTurn";
+import { holdTimers } from "../../../test/holdTimers";
+import { MedicineTurn, REST } from "./MedicineTurn";
+
+afterEach(() => void vi.restoreAllMocks());
 
 const drawn = () => document.querySelector<HTMLElement>("[data-medicine-turn]")!;
 const spins = () => [...drawn().children].flatMap((layer) => layer.getAnimations());
 
 test("a turning medicine rests on its facts, then goes to its front and stands there", async () => {
+  const rest = holdTimers(REST * 1000);
   await render(<MedicineTurn kind="box" className="w-46" />);
   expect(drawn().dataset.front).toBe("first");
   expect(spins()).toEqual([]);
-  await expect.poll(() => spins().length).toBeGreaterThan(0);
+  await expect.poll(rest.size).toBe(1);
+  rest.run();
+  expect(spins().length).toBeGreaterThan(0);
   spins().forEach((one) => one.finish());
   await expect.poll(() => drawn().dataset.front).toBe("last");
   // The spin is let go: what stands is the plain drawing.

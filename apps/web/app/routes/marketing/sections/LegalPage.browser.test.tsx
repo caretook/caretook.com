@@ -1,5 +1,5 @@
-import { userEvent } from "vitest/browser";
-import { describe, expect, test } from "vitest";
+import { cdp, userEvent } from "vitest/browser";
+import { describe, expect, onTestFinished, test } from "vitest";
 import { stopsMoving } from "../../../../test/found";
 import { openMarketing, scrollsSideways } from "../marketingWorld";
 
@@ -56,6 +56,13 @@ test.each(["/privacy", "/terms", "/health-data-privacy"])(
 );
 
 test("at 420 the contents disclosure is closed, opens with Enter, and a link reaches its section below the header", async () => {
+  // Where the link lands is the same with no slide to it; the slide is `hashMotion.browser.test.tsx`'s.
+  const devtools = cdp() as unknown as { send: (method: string, params: object) => Promise<unknown> };
+  const reduced = [{ name: "prefers-reduced-motion", value: "reduce" }];
+  await devtools.send("Emulation.setEmulatedMedia", { features: reduced });
+  onTestFinished(async () => {
+    await devtools.send("Emulation.setEmulatedMedia", { features: [] });
+  });
   const { screen } = await openMarketing("/privacy", { width: 420, scrolls: true });
   const details = document.querySelector("details") as HTMLDetailsElement;
   expect(details.open).toBe(false);

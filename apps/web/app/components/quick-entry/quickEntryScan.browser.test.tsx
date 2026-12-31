@@ -63,6 +63,8 @@ const open = async (options: Partial<DeviceOptions> = {}) => {
     openQuickEntry();
   } else await userEvent.click(page.getByRole("button", { name: "Jot", exact: true }));
   await expect.element(sheet()).toBeVisible();
+  // The box takes the focus only once the opening is over: a tap sooner than that would lose its own to it.
+  await expect.poll(() => document.activeElement).toBe(box().element());
   return device;
 };
 const sheet = () => page.getByRole("dialog", { name: "Jot" });
@@ -398,7 +400,7 @@ describe("Jot's lines", () => {
     expect(heldScan()).toBeNull();
   });
 
-  test("More details opens the form in Jot's place; closed, Jot is back with every line", async () => {
+  test("More details opens the form in Jot's place; left or saved, Jot is back with every line", async () => {
     const device = await open();
     await paste(TABLE.lines);
     await scanLabel();
@@ -410,6 +412,14 @@ describe("Jot's lines", () => {
     expect(FORM()?.querySelector('[data-scanned] [name="name"]')).not.toBeNull();
     expect(kept()).not.toMatch(/lisinopril/i);
     expect(lines()).toEqual([]);
+    // Left unsaved, the label's line is as it was.
+    await userEvent.click(
+      page.elementLocator(await found(FORM)).getByRole("button", { name: "Cancel", exact: true }),
+    );
+    await expect.poll(lines).toEqual(["medicationLabel", "medicationList"]);
+    await check();
+    await userEvent.click(await found(() => document.querySelector("[data-scan-more]")));
+    await expect.poll(() => field("name")?.value).toBe("Lisinopril");
 
     // Saved there: its line says so in Jot, over the page Jot was on.
     await userEvent.click(
@@ -453,29 +463,10 @@ describe("Jot's lines", () => {
     await expect.poll(() => document.activeElement).toBe(names()[0]);
   });
 
-  test("More details saved with nothing beside the medication has its Undo on its line", async () => {
-    const device = await open();
-    // The label without its pharmacy's rows: the save makes the medication and its entry alone.
-    await scanLabel({ ...LABEL, lines: LABEL.lines.slice(2) }, 7);
-    await check();
-    await userEvent.click(await found(() => document.querySelector("[data-scan-more]")));
-    await userEvent.click(
-      page.elementLocator(await found(FORM)).getByRole("button", { name: "Add medication", exact: true }),
-    );
-    await expect.poll(lines).toEqual(["added"]);
-    // As after the check's own Add: the medication goes, and the label waits again.
-    const named = async () =>
-      (await device.query("SELECT id FROM medication WHERE deleted_at IS NULL AND name = 'Lisinopril'"))
-        .length;
-    const saved = await named();
-    await userEvent.click(inLine("Undo"));
-    await expect.poll(lines).toEqual(["medicationLabel"]);
-    expect(await named()).toBe(saved - 1);
-  });
-
   // The save's own tags and conditions go back with it (B-3769): named to the server, never deleted here.
   test("More details saved with a tag has its Undo on its line, which takes the medication back", async () => {
     const device = await open();
+    // The label without its pharmacy's rows: the save makes no contact.
     await scanLabel({ ...LABEL, lines: LABEL.lines.slice(2) }, 7);
     await check();
     await userEvent.click(await found(() => document.querySelector("[data-scan-more]")));
@@ -499,9 +490,15 @@ describe("Jot's lines", () => {
         )
       ).length;
     expect(await tagged()).toBe(1);
+    const named = async () =>
+      (await device.query("SELECT id FROM medication WHERE deleted_at IS NULL AND name = 'Lisinopril'"))
+        .length;
+    const saved = await named();
+    // As after the check's own Add: the medication goes, and the label waits again.
     await userEvent.click(inLine("Undo"));
     await expect.poll(lines).toEqual(["medicationLabel"]);
     expect(await tagged()).toBe(0);
+    expect(await named()).toBe(saved - 1);
     // Nothing else was made, so nothing is said to stay.
     expect(document.querySelector("[data-toast]")).toBeNull();
   });
@@ -609,19 +606,6 @@ describe("Jot's lines", () => {
     await userEvent.click(await found(() => document.querySelector("[data-scan-more]")));
     await expect.poll(() => field("name")?.value).toBe("Lisinopril");
     expect(field("strength")?.value).toBe("");
-  });
-
-  test("the form left unsaved keeps the label's line", async () => {
-    await open();
-    await scanLabel();
-    await expect.poll(lines).toEqual(["medicationLabel"]);
-    await check();
-    await userEvent.click(await found(() => document.querySelector("[data-scan-more]")));
-    await expect.poll(() => field("name")?.value).toBe("Lisinopril");
-    await userEvent.click(
-      page.elementLocator(await found(FORM)).getByRole("button", { name: "Cancel", exact: true }),
-    );
-    await expect.poll(lines).toEqual(["medicationLabel"]);
   });
 
   test("Check all walks what waits; Skip and Cancel keep each as it stands", async () => {
@@ -854,40 +838,24 @@ describe("one scan after another", () => {
     await expect.poll(lines).toEqual(["medicationLabel"]);
   };
 
-  test.each([
-    [
-      "another medicine from the same pharmacy, for the same person, taken the same way",
-      "METFORMIN 500 MG TABLET",
-      "Metformin",
-    ],
-    ["the same medicine at another strength", "LISINOPRIL 20 MG TABLET", "Lisinopril"],
-  ])("the next bottle reads though most of its words were on the last: %s", async (_, drug, name) => {
+  test("the next bottle reads though most of its words were on the last: the same medicine at another strength, then another medicine from the same pharmacy, for the same person, taken the same way", async () => {
     await keepFirst();
-    const next = sibling(drug, "6104555");
-    await turnLabel(8, next);
-    expect(fieldSays("Name")).toContain(name);
-    expect(fieldSays("Strength")).toContain(drug.includes("20") ? "20 mg" : "500 mg");
-    expect(fieldSays("Rx number")).toContain("6104555");
-    await userEvent.click(inScan("Done"));
-    await expect.poll(lines).toEqual(["medicationLabel", "medicationLabel"]);
-  });
-
-  // The iPhone starts a scan that reads on as a new one, and says at once that nothing is in view yet.
-  test("Keep scanning at the stop is another turn, over in its own time", async () => {
-    await open();
-    await userEvent.click(scanButton());
-    await expect.poll(() => capture.running).toBe(true);
-    await turnLabel(8, LABEL);
-    await found(() => document.querySelector("[data-scan-resting]"));
-    await userEvent.click(inScan("Keep scanning"));
-    await expect.poll(() => capture.held).toBe(false);
-    await expect.poll(scanCue).not.toBe("enough");
-    await turnLabel(8, LABEL);
+    await turnLabel(8, sibling("LISINOPRIL 20 MG TABLET", "6104555"));
     expect(fieldSays("Name")).toContain("Lisinopril");
+    expect(fieldSays("Strength")).toContain("20 mg");
+    expect(fieldSays("Rx number")).toContain("6104555");
+    await userEvent.click(inScan("Done, scan another"));
+    await expect.poll(lines).toEqual(["medicationLabel", "medicationLabel"]);
+    await turnLabel(8, sibling("METFORMIN 500 MG TABLET", "6104666"));
+    expect(fieldSays("Name")).toContain("Metformin");
+    expect(fieldSays("Strength")).toContain("500 mg");
+    expect(fieldSays("Rx number")).toContain("6104666");
+    await userEvent.click(inScan("Done"));
+    await expect.poll(lines).toEqual(["medicationLabel", "medicationLabel", "medicationLabel"]);
   });
 
   // The user, on the phone, 2026-12-27: "keep scanning shouldn't clear what was read. Start over should".
-  test("Keep scanning takes nothing away, and Done right after hands over what was read", async () => {
+  test("Keep scanning takes nothing away and is another turn, over in its own time; Done right after one hands over what was read", async () => {
     await open();
     await userEvent.click(scanButton());
     await expect.poll(() => capture.running).toBe(true);
@@ -896,7 +864,8 @@ describe("one scan after another", () => {
     const read = fieldsRead();
     await userEvent.click(inScan("Keep scanning"));
     await expect.poll(() => capture.held).toBe(false);
-    // As the iPhone says it: nothing in view yet. Then a side with none of it.
+    await expect.poll(scanCue).not.toBe("enough");
+    // As the iPhone says it, for a scan that reads on: nothing in view yet. Then a side with none of it.
     capture.show();
     for (let look = 0; look < 10; look++) {
       capture.turn(
@@ -906,6 +875,12 @@ describe("one scan after another", () => {
       await new Promise(requestAnimationFrame);
       expect(fieldsRead()).toBe(read);
     }
+    // Another turn, with a stop of its own.
+    await turnLabel(8, LABEL);
+    expect(fieldSays("Name")).toContain("Lisinopril");
+    await found(() => document.querySelector("[data-scan-resting]"));
+    await userEvent.click(inScan("Keep scanning"));
+    await expect.poll(() => capture.held).toBe(false);
     await userEvent.click(inScan("Done"));
     await expect.poll(lines).toEqual(["medicationLabel"]);
     expect(says(0)[0]).toContain("Lisinopril 10");
@@ -926,8 +901,6 @@ describe("one scan after another", () => {
     const kinds = new Set<string | null | undefined>();
     for (let look = 0; look < 40; look++) {
       capture.turn(TABLE, look);
-      await new Promise(requestAnimationFrame);
-      await new Promise(requestAnimationFrame);
       await new Promise(requestAnimationFrame);
       kinds.add(kind());
     }
