@@ -5,6 +5,8 @@ import { documentLanguage } from "~/lib/i18n/documentLanguage";
 import { contentEs as aboutEs } from "../about/content.es";
 import { content as accessibility } from "../accessibility/content";
 import { contentEs as accessibilityEs } from "../accessibility/content.es";
+import { content as deleteAccount } from "../delete-account/content";
+import { contentEs as deleteAccountEs } from "../delete-account/content.es";
 import { contentEs as healthDataEs } from "../health-data-privacy/content.es";
 import { contentEs as privacyEs } from "../privacy/content.es";
 import { contentEs as termsEs } from "../terms/content.es";
@@ -53,6 +55,7 @@ describe("the site's pages in Spanish", () => {
       [privacy, privacyEs],
       [terms, termsEs],
       [healthData, healthDataEs],
+      [deleteAccount, deleteAccountEs],
     ] as const) {
       expect(es.sections.map((s) => s.id)).toEqual(en.sections.map((s) => s.id));
       // The same kind of block, one for one.
@@ -80,6 +83,7 @@ describe("the site's pages in Spanish", () => {
       privacyEs,
       termsEs,
       healthDataEs,
+      deleteAccountEs,
     ];
     const hrefs = pages.flatMap((page) => links(page));
     expect(hrefs).toContain(waitlistPath("es"));
@@ -101,6 +105,7 @@ describe("the site's pages in Spanish", () => {
       privacyEs,
       termsEs,
       healthDataEs,
+      deleteAccountEs,
     ]) {
       expect(meta.description).toMatch(/caretook/i);
       expect(meta.description.length).toBeLessThanOrEqual(200);

@@ -49,6 +49,7 @@ export const layoutContentEs = {
     privacy: "Política de privacidad",
     terms: "Términos",
     "health-data-privacy": "Aviso sobre datos de salud del consumidor",
+    "delete-account": "Eliminar tu cuenta",
     accessibility: "Accesibilidad",
     support: "Apóyanos",
   },

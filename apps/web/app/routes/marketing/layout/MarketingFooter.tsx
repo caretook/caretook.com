@@ -10,8 +10,9 @@ import { DemoLogos } from "./DemoLogos";
 import { FRAME_WORDS } from "./frameWords";
 
 type Page = (typeof MARKETING_PAGES)[number];
-/** Accessibility is listed under Legal; its area stays `site`, so it shows no "English governs" notice. */
-const inLegalColumn = (page: Page) => page.area === "legal" || page.id === "accessibility";
+/** `site` pages listed under Legal; their area stays `site`, so they show no "English governs" notice. */
+const ALSO_LEGAL: readonly Page["id"][] = ["delete-account", "accessibility"];
+const inLegalColumn = (page: Page) => page.area === "legal" || ALSO_LEGAL.includes(page.id);
 const SITE_PAGES = MARKETING_PAGES.filter((p) => !inLegalColumn(p));
 /** Listed after Help, which isn't one of the site's pages. */
 const AFTER_HELP: readonly Page["id"][] = ["contact"];
