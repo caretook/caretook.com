@@ -1,6 +1,7 @@
 import type { ExportedGroup } from "../src/utils/reviewAccountArgs";
 
 import { reviewGroupOps, REVIEW_RECIPIENT, STARTING_PASSES } from "../src/db/seeds/reviewGroup";
+import { SYNC_BATCH_LIMIT } from "../src/domain/sync/writeLimit";
 import {
   fillRefusal,
   passIdsOf,
@@ -19,9 +20,6 @@ import {
 //
 // The password comes from the environment and is never printed; nor are the
 // session's token or an answer's body.
-
-/** Changes a request, at most (`SYNC_BATCH_LIMIT`, packages/api/src/sync.ts). */
-const BATCH = 100;
 
 const stop = (message: string): never => {
   console.error(message);
@@ -88,8 +86,8 @@ const ops = reviewGroupOps(Date.now(), {
   userId: me.id,
   startingPassIds: passIdsOf(await read(groupId)),
 });
-for (let from = 0; from < ops.length; from += BATCH) {
-  const batch = ops.slice(from, from + BATCH);
+for (let from = 0; from < ops.length; from += SYNC_BATCH_LIMIT) {
+  const batch = ops.slice(from, from + SYNC_BATCH_LIMIT);
   const { results } = await call<{ results: { status: string; code?: string }[] }>("sync.upload", {
     ops: batch,
   });

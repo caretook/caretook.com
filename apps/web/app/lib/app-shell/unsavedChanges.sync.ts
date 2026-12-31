@@ -4,8 +4,7 @@ import type { DeviceRow, unsavedChanges } from "~/lib/sync/schema";
 import type { Computed, Filled } from "~/lib/sync/deviceRow";
 import type { UploadCall, UploadOp } from "~/lib/sync/uploader";
 
-import { SYNC_WRITE_LIMIT } from "@caretook/data/domain";
-import { UPLOAD_BATCH } from "~/lib/sync/uploader";
+import { SYNC_BATCH_LIMIT, SYNC_WRITE_LIMIT } from "@caretook/data/domain";
 import { inWriteOrder } from "./unsavedChanges";
 
 // The device side of "Changes not saved": reading and dismissing the
@@ -83,19 +82,19 @@ const writesOf = <R extends Pick<SetAside, "writeId" | "writeSeq">>(records: rea
 };
 
 /**
- * The writes as requests, the uploader's way: whole writes up to UPLOAD_BATCH
+ * The writes as requests, the uploader's way: whole writes up to SYNC_BATCH_LIMIT
  * ops, or one write alone up to SYNC_WRITE_LIMIT.
  */
 const requestsOf = (writes: SetAside[][]) => {
   const requests: SetAside[][] = [];
   for (const write of writes) {
     const last = requests.at(-1);
-    if (last && last.length + write.length <= UPLOAD_BATCH) last.push(...write);
+    if (last && last.length + write.length <= SYNC_BATCH_LIMIT) last.push(...write);
     else if (write.length <= SYNC_WRITE_LIMIT) requests.push([...write]);
     // Over the limit (the uploader never sets one aside whole): its own writes, a batch at a time.
     else
-      for (let i = 0; i < write.length; i += UPLOAD_BATCH)
-        requests.push(write.slice(i, i + UPLOAD_BATCH).map((r) => ({ ...r, writeId: null })));
+      for (let i = 0; i < write.length; i += SYNC_BATCH_LIMIT)
+        requests.push(write.slice(i, i + SYNC_BATCH_LIMIT).map((r) => ({ ...r, writeId: null })));
   }
   return requests;
 };

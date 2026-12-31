@@ -6,7 +6,12 @@ import type { Computed } from "./deviceRow";
 import type { DeviceRow, timelineEntries } from "./schema";
 import type { SeriesSent } from "./uploadTries";
 
-import { SERIES_SENT_METADATA, SPLIT_COPY_WINDOW_MS, SYNC_WRITE_LIMIT } from "@caretook/data/domain";
+import {
+  SERIES_SENT_METADATA,
+  SPLIT_COPY_WINDOW_MS,
+  SYNC_BATCH_LIMIT,
+  SYNC_WRITE_LIMIT,
+} from "@caretook/data/domain";
 import { OWN_DOSE_COPY_METADATA } from "@caretook/data/schema";
 import { ORPCError } from "@orpc/client";
 import { getTableName } from "drizzle-orm";
@@ -41,7 +46,7 @@ import { localSeriesSentStore, localTryStore, seriesSentList, tryCounter, tryKey
 // Whole writes (B-294): one save is one local transaction, and
 // the server applies a write (consecutive ops sharing `write`, the entry's
 // transaction id) in one transaction. So a batch never ends partway through a
-// write: it holds whole writes up to UPLOAD_BATCH ops, or one write alone up
+// write: it holds whole writes up to SYNC_BATCH_LIMIT ops, or one write alone up
 // to SYNC_WRITE_LIMIT. A write over the limit can't go whole: it is sent with
 // no `write`, a hundred ops at a time, op by op as before (once the rest of it
 // fits, the rest goes as one write). Every rule above then works per write:
@@ -66,9 +71,6 @@ import { localSeriesSentStore, localTryStore, seriesSentList, tryCounter, tryKey
 // the queue, which a wipe doesn't start over. It is the same however often
 // the op is sent and however it is batched, so the server skips one it already
 // applied. An unsaved record keeps it for Try again.
-
-/** Ops per upload request. Matches SYNC_BATCH_LIMIT in packages/api/src/sync.ts. */
-export const UPLOAD_BATCH = 100;
 
 /** How long the device keeps a series it sent: the server's copy window, plus a day for a skewed clock. */
 export const SERIES_SENT_KEEP_MS = SPLIT_COPY_WINDOW_MS + 24 * 60 * 60_000;
@@ -114,16 +116,16 @@ const batchOf = (entries: CrudEntry[], whole: boolean): Batch => ({
 });
 
 /**
- * Read the queue's next batch of whole writes: up to UPLOAD_BATCH ops, read
+ * Read the queue's next batch of whole writes: up to SYNC_BATCH_LIMIT ops, read
  * one past it to tell whether the last write runs on (then the batch ends
  * before that write). A first write longer than the batch is read alone, up
- * to the limit; over it, its first UPLOAD_BATCH ops go without `write`.
+ * to the limit; over it, its first SYNC_BATCH_LIMIT ops go without `write`.
  */
 const nextBatch = async (db: AbstractPowerSyncDatabase): Promise<Batch | null> => {
-  const read = (await db.getCrudBatch(UPLOAD_BATCH + 1))?.crud;
+  const read = (await db.getCrudBatch(SYNC_BATCH_LIMIT + 1))?.crud;
   if (!read?.length) return null;
-  if (read.length <= UPLOAD_BATCH) return batchOf(read, true);
-  let end = UPLOAD_BATCH;
+  if (read.length <= SYNC_BATCH_LIMIT) return batchOf(read, true);
+  let end = SYNC_BATCH_LIMIT;
   while (end > 0 && sameWrite(read[end - 1], read[end])) end--;
   if (end > 0) return batchOf(read.slice(0, end), true);
 
@@ -132,7 +134,7 @@ const nextBatch = async (db: AbstractPowerSyncDatabase): Promise<Batch | null> =
   while (size < long.length && sameWrite(long[0], long[size])) size++;
   return size <= SYNC_WRITE_LIMIT
     ? batchOf(long.slice(0, size), true)
-    : batchOf(long.slice(0, UPLOAD_BATCH), false);
+    : batchOf(long.slice(0, SYNC_BATCH_LIMIT), false);
 };
 
 /** The write id an entry was sent with: its transaction id, unless the batch went without. */
