@@ -2,6 +2,7 @@ import type { GroupRole } from "../../../test/fixtures";
 
 import { afterEach, beforeAll, beforeEach, describe, expect, onTestFinished, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
+import { closeTopLayer } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { clearFlagOverrides, setFlagOverride } from "~/lib/app-shell/flags";
 import { clearRecentActions } from "~/lib/app-shell/recentActions";
@@ -673,6 +674,12 @@ describe("a paper's check", () => {
     await userEvent.click(field.getByRole("button", { name: "Clear date" }));
     await expect.poll(times).toBe("9:15 PM, 11:15 PM");
     expect(missing()).not.toBeNull();
+    // The phone's Back closes Day's own calendar, and the row keeps what it holds.
+    await userEvent.click(field.getByRole("button", { name: /Pick a date/ }));
+    await expect.poll(() => document.querySelector("[data-dose-day] [role=grid]")).not.toBeNull();
+    expect(closeTopLayer()).toBe(true);
+    await expect.poll(() => document.querySelector("[data-dose-day] [role=grid]")).toBeNull();
+    expect(times()).toBe("9:15 PM, 11:15 PM");
     // Escape puts the row back, and leaves the check open.
     await userEvent.keyboard("{Escape}");
     await expect.poll(() => document.querySelector("[data-dose-day]")).toBeNull();

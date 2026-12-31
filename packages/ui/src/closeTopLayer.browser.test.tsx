@@ -4,7 +4,8 @@ import { page, userEvent } from "vitest/browser";
 
 import { renderInRouter } from "../test/render";
 import { ComboBox } from "./combobox";
-import { Button, closeTopLayer, ConfirmDialog, Menu, Sheet } from "./index";
+import { DayField, InlineCalendars } from "./date";
+import { Button, closeTopLayer, ConfirmDialog, Menu, Popover, Sheet } from "./index";
 
 // The phone's Back closes one layer a press, whichever kind is on top. Each test stacks two, as a
 // closer that reached the one under it would lose what is in it.
@@ -119,4 +120,47 @@ test("a changed sheet asks first, and a second press keeps editing", async () =>
   await expect.element(question).not.toBeInTheDocument();
   await expect.element(sheet().getByRole("textbox", { name: "Name" })).toHaveValue("Rosalind");
   expect(onSheet).not.toHaveBeenCalled();
+});
+
+/** A day whose calendar opens inline, and after it a box that takes Escape before its layer does. */
+const dayAndBox = (onEscape: () => void) => (
+  <>
+    <InlineCalendars>
+      <DayField label="Day" name="day" />
+    </InlineCalendars>
+    <input aria-label="Size" data-escape-first="" onKeyDown={(e) => e.key === "Escape" && onEscape()} />
+  </>
+);
+
+test("a calendar open inline closes before the box beside it, in hand or not", async () => {
+  const onEscape = vi.fn();
+  await renderInRouter(dayAndBox(onEscape));
+  const calendar = page.getByRole("grid");
+  for (const inHand of [false, true]) {
+    await page.getByRole("button", { name: /Pick a date/ }).click();
+    await expect.element(calendar).toBeVisible();
+    if (inHand) await page.getByRole("textbox", { name: "Size" }).click();
+    expect(closeTopLayer()).toBe(true);
+    await expect.element(calendar).not.toBeInTheDocument();
+    expect(onEscape).not.toHaveBeenCalled();
+  }
+  expect(closeTopLayer()).toBe(true);
+  expect(onEscape).toHaveBeenCalledOnce();
+});
+
+test("a calendar open inline in a popover closes alone, then the popover", async () => {
+  await renderInRouter(
+    <Popover label="Open times" dialogLabel="Times" trigger="Times">
+      {dayAndBox(() => {})}
+    </Popover>,
+  );
+  await page.getByRole("button", { name: "Open times" }).click();
+  const popover = page.getByRole("dialog", { name: "Times" });
+  await popover.getByRole("button", { name: /Pick a date/ }).click();
+  await expect.element(page.getByRole("grid")).toBeVisible();
+  expect(closeTopLayer()).toBe(true);
+  await expect.element(page.getByRole("grid")).not.toBeInTheDocument();
+  await expect.element(popover).toBeVisible();
+  expect(closeTopLayer()).toBe(true);
+  await expect.element(popover).not.toBeInTheDocument();
 });

@@ -347,7 +347,12 @@ function MonthCalendar({ inline = false, onPick }: { inline?: boolean; onPick?: 
   const words = useKitText();
   return (
     // React Aria chains this after the picker's own onChange (which sets the value).
-    <Calendar className={inline ? "w-full" : "w-72 max-w-full"} onChange={onPick && (() => onPick())}>
+    <Calendar
+      className={inline ? "w-full" : "w-72 max-w-full"}
+      onChange={onPick && (() => onPick())}
+      // Inline, the phone's Back closes it before what it stands in (`closeTopLayer`).
+      data-escape-first={inline ? "calendar" : undefined}
+    >
       <header className="mb-2 flex items-center gap-1">
         <Button slot="previous" aria-label={words.previousMonth} className={ICON_BUTTON}>
           <ChevronLeft className="size-4" aria-hidden="true" />
