@@ -383,7 +383,15 @@ The public site's app pictures live on one public Vercel Blob store, shared by s
 
 4. **Sample files** (the made-up documents and pictures the seed attaches to "All the bells and whistles"; none enters the repo): `node scripts/project/sample-files.mjs` draws six into `caretook-sample-files` in the OS temp folder, then `node scripts/project/screenshots-upload.mjs --samples <that folder>` (the user runs it) uploads each as `samples/<name>-<hash>.<ext>` and rewrites `packages/data/src/db/seeds/sampleFiles.ts`. Commit that manifest.
 
-5. **Old uploads stay:** the tooling never deletes one, since an older release may still point at it. The store stays a few megabytes.
+5. **Old uploads stay:** the tooling never deletes one, since an older release may still point at it. The store stays small.
+
+### Home's film
+
+The film in Home's section on Jot is on the same store, in two sizes; no video file enters git.
+
+1. **Make the files** from the finished cut (needs `ffmpeg`) with `scripts/project/home-film.mjs`; its head gives the command. It also writes the still, `home/jot-film.jpg`, which is committed.
+2. **The user uploads:** `node scripts/project/screenshots-upload.mjs --film <folder>`. It refuses a file over 10 MB, and writes `HOME_FILM` in the manifest. Commit the manifest; until then Home shows the still alone.
+3. **A new cut** changes the words that tell it (`film.story` in `home/content.ts` and `content.es.ts`) and the caption files (`apps/web/public/film/`) in the same commit.
 
 ## Support payments (Stripe)
 

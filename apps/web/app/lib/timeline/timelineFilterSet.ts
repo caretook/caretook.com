@@ -335,6 +335,21 @@ export const choicePeriod = (state: FilterState): string | null => {
   return id && !isPreset(id) && id !== CUSTOM_WHEN ? id : null;
 };
 
+/**
+ * Whether the timeline shows nutrition and nothing else of it is left out: one
+ * kind, no Logged by, Involved or tag, and no search. When and a care period
+ * don't matter: they pick days, and each day is still whole. Nor does a tag
+ * the group doesn't have (`isTag`), which filters nothing.
+ */
+export const nutritionOnly = (state: FilterState, q: string, isTag: (id: string) => boolean): boolean => {
+  const { chosen } = clean(state);
+  const kinds = chosen[KIND_SECTION] ?? [];
+  const narrowed =
+    [LOGGED_BY_SECTION, INVOLVED_SECTION].some((id) => chosen[id]?.length) ||
+    chosen[TAG_SECTION]?.some(isTag);
+  return kinds.length === 1 && kinds[0] === "nutrition" && !narrowed && !q.trim();
+};
+
 /** The When choice, as `whenRange` takes it; null for any time. */
 export const choiceWhen = (state: FilterState): TimelineWhen | null => {
   const { chosen, range } = clean(state);

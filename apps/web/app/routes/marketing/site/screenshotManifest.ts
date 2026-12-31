@@ -884,4 +884,7 @@ export const SCREENSHOT_MANIFEST: Partial<Record<ScreenshotName, ScreenshotUrls>
 };
 
 /** Home's film by its width in px; `null` until it is uploaded, and the page shows its still. */
-export const HOME_FILM: Record<1080 | 720, string> | null = null;
+export const HOME_FILM: Record<1080 | 720, string> | null = {
+  "720": "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/film/jot-film-720-d0485f1d.mp4",
+  "1080": "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/film/jot-film-1080-5cefd682.mp4",
+};

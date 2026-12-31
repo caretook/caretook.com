@@ -193,5 +193,14 @@ export type AppBandContent = {
   codeAlt: string;
 };
 
-/** Home's section on Jot, beside its picture. */
-export type JotContent = { id: string; heading: string; body: string[]; imageAlt: string };
+/** Home's film: its still's description, its controls' words, and what it shows, told in words. */
+export type JotFilmContent = {
+  stillAlt: string;
+  label: string;
+  play: string;
+  captions: string;
+  story: { heading: string; body: string[] };
+};
+
+/** Home's section on Jot, beside its film. */
+export type JotContent = { id: string; heading: string; body: string[]; film: JotFilmContent };

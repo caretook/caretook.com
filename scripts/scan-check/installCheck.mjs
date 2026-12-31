@@ -9,6 +9,7 @@ import { join } from "node:path";
 import { COMMITTED_FOLDER } from "./checkRecordings.mjs";
 import { connectedPhone, installCheck, runQuiet } from "./device.mjs";
 import { pull, unreadLine } from "./pullRecordings.mjs";
+import { sheetsLines } from "./pullSheets.mjs";
 import { recordingsDir } from "./recordingsDir.mjs";
 
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
@@ -38,6 +39,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     const dir = recordingsDir();
     const kept = await pull(runQuiet, dir, join(ROOT, COMMITTED_FOLDER));
     if (kept.unread.length) console.log(unreadLine(dir, kept.unread));
+    for (const line of sheetsLines(dir, kept.sheets)) console.log(line);
     if (kept.onPhone)
       console.log(
         `Fetched first: ${kept.onPhone - kept.already - kept.unreadable} new, ${kept.already} here already.`,

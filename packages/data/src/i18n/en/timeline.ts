@@ -13,7 +13,14 @@ export const timeline = defineNamespace("timeline", {
   summary: {
     week: { up: "higher than last week", down: "lower than last week" },
     unusual: { up: "unusually high", down: "unusually low" },
-    lines: { vitals: "Vitals", symptoms: "Symptoms", events: "Events", loggedBy: "Logged by" },
+    lines: {
+      vitals: "Vitals",
+      symptoms: "Symptoms",
+      nutrition: "Food and drink",
+      nutritionToday: "Food and drink so far",
+      events: "Events",
+      loggedBy: "Logged by",
+    },
     times: "{{vital}} ×{{count}}",
     withValue: "{{head}} {{value}}",
     withType: "{{head}} type {{type}}",
