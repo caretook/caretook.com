@@ -56,6 +56,7 @@ jobs:
       unit2: ${{ steps.tier.outputs.unit2 }}
       integration2: ${{ steps.tier.outputs.integration2 }}
       skip_tooling: ${{ steps.tooling.outputs.skip_tooling }}
+      android: ${{ steps.android.outputs.android }}
       pg_password: ${{ steps.password.outputs.pg_password }}
       chromium_image: ${{ steps.chromium-image.outputs.image }}
     steps:
@@ -80,6 +81,13 @@ jobs:
           CI_REF: ${{ github.ref_name }}
           GH_TOKEN: ${{ github.token }}
         run: node scripts/ci/tooling-diff.mjs "$CI_REF" | tee -a "$GITHUB_OUTPUT"
+      # The build job makes the Android app only when the diff can change its build.
+      - id: android
+        name: Decide on the Android build
+        env:
+          CI_REF: ${{ github.ref_name }}
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/ci/android-diff.mjs "$CI_REF" | tee -a "$GITHUB_OUTPUT"
       # The throwaway Postgres's password, generated per run and fictional. Real
       # password auth: the integration tests assert that Postgres refuses a login.
       - id: password
@@ -794,7 +802,7 @@ jobs:
     # Every whole run; a narrowed run has no static tier.
     if: ${{ needs.plan.outputs.static == 'true' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     outputs:
       started: ${{ steps.started.outputs.started }}
     steps:
@@ -818,6 +826,18 @@ jobs:
         name: Native build
         if: ${{ !cancelled() }}
         run: pnpm build:native
+      # The one check that compiles the app's own Kotlin and Java, on the native build above. The
+      # minified release too: only there does a missing keep rule or a release-only lint error show.
+      # Unsigned, with no google-services.json, and never kept: nothing here is shipped.
+      - id: android
+        name: Android app
+        if: ${{ !cancelled() && steps.native.outcome == 'success' && needs.plan.outputs.android == 'true' }}
+        timeout-minutes: 14
+        run: |
+          export JAVA_HOME="$JAVA_HOME_21_X64"
+          pnpm --filter @caretook/web exec cap sync android
+          cd apps/web/android
+          ./gradlew --no-daemon assembleDebug assembleRelease
       # A production client must not carry the debug handles (B-341): the
       # local database and the module hook (lib/sync/index.ts). The web client is
       # the one `build:budget` built above, in its own directory.

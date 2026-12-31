@@ -3,6 +3,7 @@ import type { ComponentProps } from "react";
 import { useLayoutEffect, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { BackLink, HIT_AREA } from "~/components/ui";
+import { TAB_TAP } from "~/lib/app-shell/groupSections";
 
 /** From here up the link is in the page (Tailwind's `sm`); the header's section links need the room. */
 const WIDE = "(min-width: 40rem)";
@@ -27,6 +28,8 @@ const IN_BAR = `${HIT_AREA} min-w-0 shrink pr-2 text-base`;
  * scrolls; from `sm`, or with no header, above the heading where the page puts
  * it. Always one link, and `className` is for the one in the page only. The
  * page owns the address, the label and the press handler, wherever it shows.
+ * A tab's page it leads to is as one its tab opened: the phone's Back leaves
+ * the app there, not to the page just left (`TAB_TAP`).
  */
 export function PageBack({ className, ...link }: ComponentProps<typeof BackLink>) {
   const wide = useSyncExternalStore(subscribeWide, isWide, wideOnServer);
@@ -34,6 +37,6 @@ export function PageBack({ className, ...link }: ComponentProps<typeof BackLink>
   // On a first load the header comes in the same commit as the page: found here, before the first paint.
   // eslint-disable-next-line react-hooks/set-state-in-effect -- the header's element, there only once committed
   useLayoutEffect(() => setSlot(findSlot()), []);
-  if (wide || !slot) return <BackLink {...link} className={className} data-page-back="" />;
-  return createPortal(<BackLink {...link} className={IN_BAR} data-page-back="" />, slot);
+  if (wide || !slot) return <BackLink state={TAB_TAP} {...link} className={className} data-page-back="" />;
+  return createPortal(<BackLink state={TAB_TAP} {...link} className={IN_BAR} data-page-back="" />, slot);
 }

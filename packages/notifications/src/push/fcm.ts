@@ -1,6 +1,7 @@
 import type { PushMessage, PushResult } from "../webPush";
 
 import { logError } from "@caretook/data";
+import { ANDROID_REMINDERS_CHANNEL } from "@caretook/data/push";
 import { createPrivateKey, sign } from "node:crypto";
 import { holdSeconds } from "../webPush";
 
@@ -120,7 +121,7 @@ export const fcmBody = (token: string, message: PushMessage, expiresAt?: string 
       priority: "high",
       // A newer message with the same tag replaces the shown one.
       collapse_key: message.tag,
-      notification: { tag: message.tag },
+      notification: { tag: message.tag, channel_id: ANDROID_REMINDERS_CHANNEL },
     },
   },
 });
