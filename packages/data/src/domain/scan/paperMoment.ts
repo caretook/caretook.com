@@ -139,6 +139,20 @@ const HALVES = /\d\/\d\s*(?:of\s|(?:a\s)?(?:tab|cap|pill|patch|pastilla|comprimi
 
 type Read = { day?: string; doubt?: true; at: number; length: number };
 
+/**
+ * Whether four digits that begin as a year does are a time all the same: "Dec 18 2000: given" on a paper of a stay
+ * in 2026. Only with a colon after them, where they can be a time and are no year next to the stay's.
+ */
+const isTimeByStay = (digits: string, after: string, stay: PaperStay | undefined) => {
+  const years = [stay?.from, stay?.to].flatMap((day) => (day ? [Number(day.slice(0, 4))] : []));
+  return (
+    /^\s*:/.test(after) &&
+    Number(digits.slice(2)) < 60 &&
+    years.length > 0 &&
+    years.every((year) => Math.abs(year - Number(digits)) > 1)
+  );
+};
+
 /** A date in the words, with where it stood: the day, or nothing where no year can be told. */
 function dateIn(text: string, stay: PaperStay | undefined, foreign: boolean | "dayFirst"): Read | null {
   const iso = /\b(\d{4})-(\d{1,2})-(\d{1,2})\b/u.exec(text);
@@ -162,7 +176,11 @@ function dateIn(text: string, stay: PaperStay | undefined, foreign: boolean | "d
     const date = Number(dayWord);
     const inStay = month ? yearIn(month, date, stay) : undefined;
     // "Dec 18 2130" is a day and a time, "Dec 18 1000 mg" a day and a dose; what may be a year is one, and no time.
-    const printed = word[3] && /^(?:19|20)/.test(word[3]) ? Number(word[3]) : undefined;
+    const after = text.slice(word.index + word[0].length);
+    const printed =
+      word[3] && /^(?:19|20)/.test(word[3]) && !isTimeByStay(word[3], after, stay)
+        ? Number(word[3])
+        : undefined;
     const apart = !!word[3] && !printed;
     const year = printed ?? inStay;
     const day = month && year ? dayOf(year, month, date) : undefined;
