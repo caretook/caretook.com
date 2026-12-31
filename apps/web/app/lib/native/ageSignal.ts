@@ -16,7 +16,7 @@ export type AgeBounds = { lower?: number | null; upper?: number | null };
 
 type AgeSignalPlugin = {
   canAsk(): Promise<{ can: boolean }>;
-  ask(): Promise<AgeBounds | { declined: true } | { failed: true; code?: number }>;
+  ask(): Promise<AgeBounds | { declined: true } | { failed: true; why?: string }>;
 };
 
 /** Once, and in an object, never bare: the plugin is a proxy whose `then` never answers. */
@@ -53,8 +53,8 @@ export async function askAge(): Promise<AgeAnswer> {
   try {
     const said = await (await load()).AgeSignal.ask();
     if ("failed" in said) {
-      // Google's own error number: it says nothing about the person.
-      if (said.code !== undefined) console.warn("The phone's age question failed", said.code);
+      // What broke, and nothing about the person. None: Google hasn't verified them yet, which stays unsaid.
+      if (said.why !== undefined) console.warn("The phone's age question failed", said.why);
       return "noAnswer";
     }
     return "declined" in said ? "declined" : groupOf(said);

@@ -62,9 +62,9 @@ describe("asking the phone", () => {
       expect(await age.askAge()).toBe(answer);
     }
     const warned = vi.spyOn(console, "warn").mockImplementation(() => undefined);
-    plugin.ask.mockResolvedValueOnce({ failed: true, code: -9 });
+    plugin.ask.mockResolvedValueOnce({ failed: true, why: "-9" });
     expect(await age.askAge()).toBe("noAnswer");
-    expect(warned.mock.lastCall).toContain(-9);
+    expect(warned.mock.lastCall).toContain("-9");
     plugin.ask.mockRejectedValueOnce(new Error("gone"));
     expect(await age.askAge()).toBe("noAnswer");
     expect(warned).toHaveBeenCalledTimes(2);

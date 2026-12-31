@@ -22,7 +22,10 @@ class AgeSignalPlugin : Plugin() {
     @PluginMethod
     fun canAsk(call: PluginCall) = call.resolve(JSObject().put("can", true))
 
-    /** `lower` and `upper` (each only where Play gives one), `declined`, or `failed`, with Google's error number as `code`. */
+    /**
+     * `lower` and `upper` (each only where Play gives one), `declined`, or `failed`, with `why`: what broke, nothing
+     * of the person. None where Play hasn't verified them yet.
+     */
     @PluginMethod
     fun ask(call: PluginCall) = activity.runOnUiThread {
         try {
@@ -46,7 +49,7 @@ class AgeSignalPlugin : Plugin() {
         try {
             manager.checkAgeSignals(AgeSignalsRequest.builder().build()).addOnCompleteListener { checked ->
                 if (!checked.isSuccessful) return@addOnCompleteListener call.fail(checked.exception)
-                val signals = checked.result ?: return@addOnCompleteListener call.say("failed")
+                val signals = checked.result ?: return@addOnCompleteListener call.fail(null)
                 val bounds = JSObject()
                 signals.ageLower()?.let { bounds.put("lower", it) }
                 signals.ageUpper()?.let { bounds.put("upper", it) }
@@ -57,8 +60,11 @@ class AgeSignalPlugin : Plugin() {
         }
     }
 
-    private fun PluginCall.fail(error: Exception?) =
-        resolve(JSObject().put("failed", true).apply { (error as? AgeSignalsException)?.let { put("code", it.errorCode) } })
+    /** Google's own error number, or the kind of error. */
+    private fun PluginCall.fail(error: Exception?) {
+        val why = (error as? AgeSignalsException)?.errorCode?.toString() ?: error?.javaClass?.name ?: "no answer"
+        resolve(JSObject().put("failed", true).put("why", why))
+    }
 
     private fun PluginCall.say(word: String) = resolve(JSObject().put(word, true))
 }

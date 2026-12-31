@@ -26,7 +26,8 @@ class AgeSignal: CAPPlugin, CAPBridgedPlugin {
         #endif
     }
 
-    /// `lower` and `upper` (each only where Apple gives one), `declined`, or `failed`.
+    /// `lower` and `upper` (each only where Apple gives one), `declined`, or `failed`, with `why`:
+    /// what broke, nothing of the person.
     @objc func ask(_ call: CAPPluginCall) {
         guard #available(iOS 26.0, *) else {
             call.resolve(["failed": true])
@@ -34,7 +35,7 @@ class AgeSignal: CAPPlugin, CAPBridgedPlugin {
         }
         Task { @MainActor [weak self] in
             guard let screen = self?.bridge?.viewController else {
-                call.resolve(["failed": true])
+                call.resolve(["failed": true, "why": "no screen"])
                 return
             }
             do {
@@ -47,14 +48,15 @@ class AgeSignal: CAPPlugin, CAPBridgedPlugin {
                 case .declinedSharing:
                     call.resolve(["declined": true])
                 @unknown default:
-                    call.resolve(["failed": true])
+                    call.resolve(["failed": true, "why": "unknown answer"])
                 }
             } catch AgeRangeService.Error.notAvailable {
                 // A no as well, by Apple's page on it: "You receive this error when the system prompts a person and
                 // they decide not to share their age range with your app."
                 call.resolve(["declined": true])
             } catch {
-                call.resolve(["failed": true])
+                let broke = error as NSError
+                call.resolve(["failed": true, "why": "\(broke.domain) \(broke.code)"])
             }
         }
     }
