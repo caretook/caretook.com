@@ -265,7 +265,7 @@ It fills an account's own empty group, or starts one, and stops at a group with 
 
 ## The screenshots
 
-Five, from the real app in an iPhone 17 Pro Max simulator, 1320 x 2868, light, with the fictional sample group: the Timeline, today's medications, the planner, todos, and Jot with a typed line. The care booklet isn't one while the app can't print it. Apple takes that size for every iPhone. The command and what it needs are in the head of `scripts/browser-checks/app-store-screenshots.mjs`:
+Five, from the real app in an iPhone 17 Pro Max simulator, 1320 x 2868, light, with the fictional sample group: the Timeline, today's medications, the planner, todos, and Jot with a typed line. The care booklet isn't one: it was chosen before the app could print it. Apple takes that size for every iPhone. The command and what it needs are in the head of `scripts/browser-checks/app-store-screenshots.mjs`:
 
 ```sh
 node scripts/browser-checks/app-store-screenshots.mjs
@@ -276,7 +276,7 @@ node scripts/browser-checks/app-store-screenshots.mjs
 1. **The release is live**, with `/delete-account` on it, and the store build is made from it.
 2. **Read this file against that build:** each feature named, and each answer, with the flags as they are on in production. Read Apple's limits and questions again.
 3. **The Terms on the live site say 13 or older** (B-4956), and the rating is no lower.
-4. **Check the care booklet in the app** (B-3874, printing from the iPhone app). On 2026-12-30 it showed its pages but had no Print button (iPhone web views can't print), so the words above send people to caretook.com to print. Change them if that has changed.
+4. **Check the care booklet in the app** (B-3874, printing from the iPhone app). Since 2026-12-30 its Print opens the iPhone's own print screen. The listing above still sends people to caretook.com to print, and the note to the reviewer says the app can't: the owner is asked for new words for both, which go in before anything is submitted.
 5. **Take the final screenshots**, once the look has settled; the UX review sees each at full size. Its asks from the trial set: two or three timeline entries that show who added them, one with a photo; the label check, if its flag is on by then; and the owner's choice of short captions.
 6. **Make and fill the review account** just before submitting, so its record is of today. Its address is confirmed, it has no passkey and no two-factor sign-in, and it has accepted the terms. Sign in with it once on the store build.
 7. **Paste** the listing, answers and notes, and fill in the blanks.

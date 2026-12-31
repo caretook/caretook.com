@@ -27,6 +27,7 @@ import { useWords } from "~/lib/i18n/useWords";
 import { pageTitle } from "~/lib/app-shell/pageTitle";
 import { eventDraftFrom } from "~/lib/assistant/quickEntryDraft";
 import { EntryCancelledBanner } from "./EntryCancelledBanner";
+import { usePrint } from "~/components/print/controls";
 import { EntryPageHeader } from "./EntryPageHeader";
 import { EntryPrintView } from "./EntryPrintView";
 import { EntryTagsSection } from "./EntryTagsSection";
@@ -104,6 +105,7 @@ function EntryPage({ loaderData, params }: Route.ComponentProps) {
   // The document's text, live (the print view's too): an untitled note's title follows it.
   const printed = useEntryPrint(loaderData.entry.id, loaderData.initial);
   const live = useLiveEntry(loaderData, groupId, printed.text);
+  const printing = usePrint();
   const { entry, canEditFields, canWriteText, deleted, saveError } = live;
   // Deleted by someone else: focus that was on what goes with it goes to the notice.
   // Its own delete leaves the page, however long after the row is gone that is.
@@ -219,6 +221,7 @@ function EntryPage({ loaderData, params }: Route.ComponentProps) {
             live.commitTitle(next);
             editor.current?.focus();
           }}
+          printing={printing}
           editors={!deleted && <EditorAvatars documentId={entry.id} groupId={groupId} viewerId={db.userId} />}
         />
         {!deleted && (
@@ -297,7 +300,13 @@ function EntryPage({ loaderData, params }: Route.ComponentProps) {
         )}
       </div>
       {!deleted && live.stored && (
-        <EntryPrintView heading={heading} kindLabel={label} entry={entry} {...printed} />
+        <EntryPrintView
+          heading={heading}
+          kindLabel={label}
+          entry={entry}
+          {...printed}
+          print={printing.print}
+        />
       )}
     </Page>
   );

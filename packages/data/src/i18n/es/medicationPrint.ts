@@ -134,6 +134,8 @@ export default {
     },
     controls: {
       print: "Imprimir",
+      failed:
+        "No se pudo abrir la impresión. Inténtalo de nuevo o imprime desde un navegador en caretook.com.",
       booklet: "Libreta de cuidado",
       pageSheets: "Las hojas de esta página en la libreta de cuidado",
       sheets: {
