@@ -179,7 +179,7 @@ it("says why the phone's model can't be asked before it asks anything, and what 
 /** Keeps reading `plugin`, `steps` each done in one of its waits, and stops in the wait after the last. */
 async function kept(
   plugin: PaperSummaryPlugin,
-  hooks: ReturnType<typeof phone>["hooks"],
+  hooks: ReturnType<typeof phone>["hooks"] & { tries?: Map<string, number> },
   steps: (() => void)[],
 ) {
   const said: string[] = [];
@@ -259,4 +259,47 @@ it("stops after the paper in hand when told to while reading", async () => {
   expect(Object.keys(answers)).toEqual(["v-01"]);
   expect(waits).toBe(0);
   expect(end).toContain("Stopped");
+});
+
+it("keeps the round's counts while a refused paper is tried again, and stops trying it", async () => {
+  // The second paper is refused whatever is asked.
+  const { plugin, hooks, asked } = phone({ "v-01": paper(900), "v-02": "refused" }, (_, request) =>
+    request === "refused" ? null : "said",
+  );
+  const nothing = () => undefined;
+  const { said } = await kept(plugin, { ...hooks, tries: new Map<string, number>() }, [
+    nothing,
+    nothing,
+    nothing,
+    nothing,
+  ]);
+  expect(new Set(said).size).toBe(1);
+  expect(said[0]).toContain("1 of 2 papers");
+  expect(asked.filter((one) => one.request === "refused")).toHaveLength(3 * ASKS.asks.length);
+});
+
+it("shows a failed look's trouble until a look goes well, one that throws included", async () => {
+  const { plugin, hooks } = phone({ "v-01": paper(900) }, () => "said");
+  let now: "well" | "failed" | "throws" = "well";
+  const flaky: PaperSummaryPlugin = {
+    ...plugin,
+    papers: (options) =>
+      now === "well"
+        ? plugin.papers(options)
+        : now === "failed"
+          ? Promise.resolve({ failed: "backup" })
+          : Promise.reject(new Error("gone")),
+  };
+  const { said } = await kept(flaky, hooks, [
+    () => void (now = "failed"),
+    () => void (now = "throws"),
+    () => void (now = "well"),
+  ]);
+  expect(said).toHaveLength(4);
+  expect(said[1]).toContain(papersLine({ failed: "backup" }));
+  expect(said[2]).not.toBe(said[0]);
+  expect(said[3]).toBe(said[0]);
+  // A build without the plugin throws at the first look: that ends it.
+  now = "throws";
+  await expect(kept(flaky, hooks, [])).rejects.toThrow("gone");
 });

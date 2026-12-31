@@ -145,11 +145,23 @@ export async function summarize(
   }
 }
 
-/** Reads every paper of `folder` that has no answers under the questions' mark yet. */
+/** How often a paper the model answers nothing about is asked under one mark, by one switch. */
+const TRIES = 3;
+
+/**
+ * Reads every paper of `folder` that has no answers under the questions' mark yet. `tries`, kept by who looks
+ * again and again, counts the reads that got no answer: a paper refused each time isn't asked for ever.
+ */
 export async function summarizePapers(
   plugin: PaperSummaryPlugin,
   folder: string,
-  hooks: { say(line: string): void; left(): boolean; now(): number; build: string },
+  hooks: {
+    say(line: string): void;
+    left(): boolean;
+    now(): number;
+    build: string;
+    tries?: Map<string, number>;
+  },
 ): Promise<PapersDone> {
   const first = await plugin.papers({ folder });
   if ("failed" in first) return first;
@@ -158,8 +170,10 @@ export async function summarizePapers(
   if (!asks) return { failed: "asks" };
   // Said before anything is asked: every ask would fail the same way.
   if (first.ready !== "ready") return { failed: first.ready };
-  const waiting = first.papers.filter((id) => first.kept[id] !== asks.mark);
-  const skipped = first.papers.length - waiting.length;
+  const unanswered = first.papers.filter((id) => first.kept[id] !== asks.mark);
+  const skipped = first.papers.length - unanswered.length;
+  const tried = (id: string) => hooks.tries?.get(`${asks.mark} ${id}`) ?? 0;
+  const waiting = unanswered.filter((id) => tried(id) < TRIES);
   const done = { read: 0, inParts: 0, failures: 0, unread: 0, unwritten: 0, seconds: 0 };
   const asker: Asker = { ask: (options) => plugin.ask(options), now: () => hooks.now() };
   let stopped = false;
@@ -184,6 +198,7 @@ export async function summarizePapers(
       all.every((one) => one.runs.every((each) => "failed" in each))
     ) {
       done.unread += 1;
+      hooks.tries?.set(`${asks.mark} ${id}`, tried(id) + 1);
       continue;
     }
     const kept = await plugin.keep({
@@ -237,32 +252,41 @@ export function papersLine(done: PapersDone): string {
 export const WAITING = "Waiting for the Mac to send more.";
 /** Why the phone's model can't be asked: another look in half a minute would find the same. */
 const NO_MODEL = new Set(["modelOff", "modelNotReady", "modelNotSupported", "oldSystem", "unavailable"]);
-/** Nothing to read yet: the Mac hasn't sent it, or is still sending. */
-const NOT_SENT = new Set(["none", "asks"]);
-
 /**
  * Reads, waits, and looks again until `left`, answering the line to show at its end. Each `look` reads the papers
  * with no answers under the questions' mark as it stands then, so papers read while the Mac was still sending
  * (its questions come last) are read again under the new ones. A look that fails, or leaves papers unread, waits
- * as long as any other; only a phone whose model can't be asked ends it.
+ * as long as any other; only a phone whose model can't be asked ends it, or a first look that throws (a build
+ * without the plugin).
  */
 export async function keepReading(
   look: () => Promise<PapersDone>,
   hooks: { say(line: string): void; left(): boolean; wait(): Promise<void> },
 ): Promise<string> {
-  let last = "";
+  /** The last round's counts, kept while a look reads nothing more of it, and its questions' mark. */
+  let round = { line: "", mark: "" };
+  /** What is wrong as of the last look, if anything. */
+  let trouble = "";
+  let looked = false;
   while (!hooks.left()) {
-    const done = await look();
+    let done: PapersDone;
+    try {
+      done = await look();
+    } catch (error) {
+      if (!looked) throw error;
+      done = { failed: "failed" };
+    }
+    looked = true;
+    trouble = "";
     if ("failed" in done) {
       if (NO_MODEL.has(done.failed)) return papersLine(done);
-      if (!NOT_SENT.has(done.failed)) last = papersLine(done);
-    } else if (!last || done.papers > done.skipped) {
-      // A look that found nothing new leaves the last read's counts on the screen.
-      last = `Questions ${done.mark}: ${papersLine(done)}`;
+      if (done.failed !== "none") trouble = papersLine(done);
+    } else if (done.read || done.mark !== round.mark) {
+      round = { line: `Questions ${done.mark}: ${papersLine(done)}`, mark: done.mark };
     }
     if (hooks.left()) break;
-    hooks.say(`${WAITING} ${last}`.trim());
+    hooks.say(`${WAITING} ${trouble || round.line}`.trim());
     await hooks.wait();
   }
-  return last || "Stopped.";
+  return trouble || round.line || "Stopped.";
 }

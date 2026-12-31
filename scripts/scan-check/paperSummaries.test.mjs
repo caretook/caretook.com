@@ -97,6 +97,10 @@ describe("the phone's own model's summaries of made-up papers", () => {
     it("takes only what the phone's page would", () => {
       expect(asksOf(written(JSON.stringify(OWN)))).toEqual(OWN);
       expect(() => asksOf(written(JSON.stringify({ ...OWN, mark: "" })))).toThrow(/wouldn't take/);
+      expect(() => asksOf(written(JSON.stringify({ ...OWN, asks: [...OWN.asks, ...OWN.asks] })))).toThrow(
+        /one name/,
+      );
+      expect(() => asksOf(written(JSON.stringify({ ...OWN, partChars: 10 })))).toThrow(/partChars/);
       expect(() => asksOf(written("{"))).toThrow(/can't be read/);
       expect(() => asksOf(join(folder, "none.json"))).toThrow(/can't be read/);
     });

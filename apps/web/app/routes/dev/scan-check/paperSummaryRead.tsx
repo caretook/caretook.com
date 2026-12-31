@@ -36,12 +36,19 @@ async function alone(hooks: Hooks, body: (look: () => Promise<PapersDone>) => Pr
   reading.current = true;
   try {
     const { PaperSummary, DisplaySets } = await load();
+    // Asked at every look and every paper: the camera's screen, closed again, lets the phone sleep.
+    const stayOn = () => DisplaySets.awake({ on: true }).catch(() => undefined);
+    const tries = new Map<string, number>();
     try {
       return await body(async () => {
-        // Asked at every look: the camera's screen, closed again, lets the phone sleep.
-        await DisplaySets.awake({ on: true }).catch(() => undefined);
+        await stayOn();
         return summarizePapers(PaperSummary, PAPER_FOLDER, {
-          ...hooks,
+          left: () => hooks.left(),
+          say: (line) => {
+            void stayOn();
+            hooks.say(line);
+          },
+          tries,
           now: () => performance.now() / 1000,
           build: import.meta.env.VITE_SCAN_BUILD ?? "unknown",
         });

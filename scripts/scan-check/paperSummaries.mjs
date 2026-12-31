@@ -30,6 +30,7 @@ import {
   PAPER_ASKS_FILE,
   PAPER_FOLDER,
   PAPER_MAC_FOLDER,
+  PAPER_PART_FLOOR,
   paperAsks,
 } from "../../apps/web/app/routes/dev/scan-check/paperSummaryNames.ts";
 import {
@@ -154,6 +155,11 @@ export function asksOf(file) {
       `the phone wouldn't take the questions of ${file}: it needs a mark, and asks that each have a name ` +
         "(small letters and dashes, 32 at most) and an instruction",
     );
+  // What the phone would pass over in silence: answers are kept by name, and a part size it can't use is dropped.
+  if (new Set(asks.asks.map((ask) => ask.name)).size < asks.asks.length)
+    throw new Error(`two questions of ${file} have one name: the phone would keep one's answers only`);
+  if (sent.partChars !== asks.partChars)
+    throw new Error(`partChars of ${file} must be a number, ${PAPER_PART_FLOOR} or more`);
   return asks;
 }
 
