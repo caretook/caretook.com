@@ -1,7 +1,7 @@
 import type { RefObject } from "react";
 
 import { useEffect } from "react";
-import { afterSheetPaints } from "~/lib/assistant/quickEntryOpen";
+import { afterSheetPaints, watchForPress } from "~/lib/assistant/quickEntryOpen";
 
 /** A field the key would type into: `/` there types a slash. */
 const typingIn = (target: EventTarget | null) =>
@@ -28,16 +28,26 @@ const isCommandK = (e: KeyboardEvent) =>
 const isSlash = (e: KeyboardEvent) =>
   e.key === "/" && !e.metaKey && !e.ctrlKey && !e.altKey && !typingIn(e.target);
 
-/** Focus the box once it has mounted (the sheet opens on the next render) and React Aria has moved focus in. */
-export function focusWhenThere(field: RefObject<HTMLTextAreaElement | null>, frames = 10) {
-  requestAnimationFrame(() => {
-    const el = field.current;
-    if (el?.isConnected) {
-      el.focus();
-      if (document.activeElement === el) return;
-    }
-    if (frames > 1) focusWhenThere(field, frames - 1);
-  });
+/** How many frames the opening sheet's box is waited for. */
+const FRAMES = 10;
+
+/**
+ * Focus the box as the sheet opens: once it may take it (`afterSheetPaints`), has mounted (the sheet opens on
+ * the next render) and React Aria has moved focus in. A press on something else in the sheet meanwhile (a
+ * waiting line's x) wins: where that puts the focus, it stays.
+ */
+export function focusAsItOpens(field: RefObject<HTMLTextAreaElement | null>) {
+  const press = watchForPress(() => field.current);
+  const tryIt = (frames: number) => {
+    requestAnimationFrame(() => {
+      if (press.came()) return;
+      const el = field.current;
+      if (el?.isConnected) el.focus();
+      if ((el && document.activeElement === el) || frames <= 1) press.stop();
+      else tryIt(frames - 1);
+    });
+  };
+  afterSheetPaints(() => tryIt(FRAMES));
 }
 
 /**
@@ -64,7 +74,7 @@ export function useQuickEntryShortcut({
       if (!isCommandK(e) && !isSlash(e)) return;
       e.preventDefault();
       open();
-      afterSheetPaints(() => focusWhenThere(field));
+      focusAsItOpens(field);
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);

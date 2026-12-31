@@ -23,20 +23,29 @@ it.each([
   expect(storeFor(nav, coarsePointer)).toBe(store);
 });
 
-it("has no App Store address without the app's id there, and Play's always", () => {
+it("has a store's address only once the store has the app", () => {
   expect(appStoreUrl(null)).toBeNull();
-  expect(storeUrl("ios", null)).toBeNull();
-  expect(storeUrl("ios", "0000000000")).toBe("https://apps.apple.com/app/id0000000000");
-  expect(storeUrl("android", null)).toBe(PLAY_URL);
+  expect(storeUrl("ios", { appleId: null, play: true })).toBeNull();
+  expect(storeUrl("ios", { appleId: "0000000000", play: false })).toBe(
+    "https://apps.apple.com/app/id0000000000",
+  );
+  expect(storeUrl("android", { appleId: null, play: true })).toBe(PLAY_URL);
+  expect(storeUrl("android", { appleId: "0000000000", play: false })).toBeNull();
   expect(new URL(PLAY_URL).searchParams.get("id")).toBe("com.caretook.app");
 });
 
-it("offers a phone its own store, a computer each store with the app, and an iPhone nothing without an id", () => {
+it("offers a phone its own store, a computer each store with the app, and either nothing where no store has it", () => {
   const apple = { store: "ios", url: "https://apps.apple.com/app/id0000000000" };
   const play = { store: "android", url: PLAY_URL };
-  expect(appOffer("android", null)).toEqual({ device: "phone", link: play });
-  expect(appOffer("ios", "0000000000")).toEqual({ device: "phone", link: apple });
-  expect(appOffer("ios", null)).toBeNull();
-  expect(appOffer(null, "0000000000")).toEqual({ device: "computer", links: [apple, play] });
-  expect(appOffer(null, null)).toEqual({ device: "computer", links: [play] });
+  const both = { appleId: "0000000000", play: true };
+  const onlyPlay = { appleId: null, play: true };
+  const onlyApple = { appleId: "0000000000", play: false };
+  expect(appOffer("android", onlyPlay)).toEqual({ device: "phone", link: play });
+  expect(appOffer("android", onlyApple)).toBeNull();
+  expect(appOffer("ios", onlyApple)).toEqual({ device: "phone", link: apple });
+  expect(appOffer("ios", onlyPlay)).toBeNull();
+  expect(appOffer(null, both)).toEqual({ device: "computer", links: [apple, play] });
+  expect(appOffer(null, onlyPlay)).toEqual({ device: "computer", links: [play] });
+  expect(appOffer(null, onlyApple)).toEqual({ device: "computer", links: [apple] });
+  expect(appOffer(null, { appleId: null, play: false })).toBeNull();
 });

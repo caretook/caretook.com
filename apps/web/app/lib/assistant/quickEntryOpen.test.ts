@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { nativePlatform } from "../native/platform";
 import {
   closeQuickEntry,
@@ -13,7 +13,12 @@ import {
 
 vi.mock("../native/platform", () => ({ nativePlatform: vi.fn(() => "web") }));
 
-afterEach(() => closeQuickEntry());
+// No DOM here: the window only takes the listeners.
+beforeEach(() => void vi.stubGlobal("window", new EventTarget()));
+afterEach(() => {
+  closeQuickEntry();
+  vi.unstubAllGlobals();
+});
 
 describe("quick entry's open state", () => {
   it("opens and closes", () => {

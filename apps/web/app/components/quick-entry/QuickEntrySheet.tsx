@@ -13,7 +13,6 @@ import { useLanguage } from "~/lib/i18n/useText";
 import {
   closeQuickEntry,
   holdQuickEntryField,
-  afterSheetPaints,
   openQuickEntry,
   quickEntryResumed,
   useQuickEntryOffered,
@@ -27,7 +26,7 @@ import { QuickEntryTitleButton } from "./QuickEntryHelpRow";
 import { QuickEntryOpening } from "./QuickEntryOpening";
 import { JOT } from "./quickEntryCopy";
 import { useOpeningLine } from "./openingLine";
-import { focusWhenThere, useQuickEntryShortcut } from "./useQuickEntryShortcut";
+import { focusAsItOpens, useQuickEntryShortcut } from "./useQuickEntryShortcut";
 import { isSamePage } from "@caretook/ui";
 import { useQuickEntryAsk } from "./useQuickEntryAsk";
 import { useQuickEntryPart } from "./useQuickEntryPart";
@@ -89,7 +88,7 @@ export function QuickEntrySheet() {
   useEffect(() => holdQuickEntryField(() => field.current), []);
   useEffect(() => {
     // Back from a label's full form, what waits is looked at first: no keyboard over it.
-    if (shown && !quickEntryResumed()) afterSheetPaints(() => focusWhenThere(field));
+    if (shown && !quickEntryResumed()) focusAsItOpens(field);
   }, [shown]);
   useQuickEntryShortcut({ on: keys, open: openQuickEntry, field });
   // A quick double tap on Jot leaves it open: its second tap lands on the backdrop (B-1506).
