@@ -46,6 +46,7 @@ JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home" ANDROID_
 ```
 
 - **`-g` matters:** Android 17 (API 37) blocks an app from private addresses (the emulator's `10.0.2.2`) unless it holds `ACCESS_LOCAL_NETWORK`. The debug manifest (`app/src/debug/AndroidManifest.xml`) declares it with the cleartext config for `10.0.2.2`; `-g` grants it at install. Release builds have neither.
+- **The first scan takes 6 s** on an emulator with no front camera (CameraX looks for the one it claims), and a scan can't be pictured (`FLAG_SECURE`): `adb shell dumpsys media.camera` says whether the camera is open.
 - **Mixed content:** the app's page is `https://localhost` and the dev server is plain http, so `--server dev` sets `android.allowMixedContent` (only then).
 - **Inspecting the WebView:** debug builds expose it to `chrome://inspect`, or by hand: `adb forward tcp:9333 localabstract:webview_devtools_remote_$(adb shell pidof com.caretook.app)`, then `http://localhost:9333/json` lists the page's DevTools socket.
 - **Offline:** `adb shell svc wifi disable` and `svc data disable` (then `enable`).

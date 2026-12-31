@@ -1,6 +1,7 @@
 import type { ApnsTransport } from "./apns";
 import type { PushMessage } from "../webPush";
 
+import { ANDROID_REMINDERS_CHANNEL } from "@caretook/data/push";
 import { generateKeyPairSync, verify } from "node:crypto";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { apnsAuthToken, apnsKey, forgetApnsAuthToken, sendApns } from "./apns";
@@ -295,7 +296,9 @@ describe("sendPushTo", () => {
       expect(apnsTransport.mock.calls[0]![0].headers["apns-expiration"]).toBe(
         String(Date.parse(expiresAt) / 1000),
       );
-      expect(JSON.parse(bodies.at(-1)!)).toMatchObject({ message: { android: { ttl: "1800s" } } });
+      expect(JSON.parse(bodies.at(-1)!)).toMatchObject({
+        message: { android: { ttl: "1800s", notification: { channel_id: ANDROID_REMINDERS_CHANNEL } } },
+      });
     } finally {
       vi.useRealTimers();
     }

@@ -73,6 +73,7 @@ import { RERUN_CONFIGS, RERUN_PACKAGES } from "./scripts/project/rerun-triggers.
 // it doesn't, still in scripts/loops (the rest of scripts/project/ joins project:tooling
 // by its folder).
 const PROJECT_UNIT = [
+  "android-diff",
   "sync-matrix",
   "check-areas",
   "check-plan-rules",

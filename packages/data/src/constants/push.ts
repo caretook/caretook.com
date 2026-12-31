@@ -9,6 +9,13 @@
  */
 export const APP_BUNDLE_ID = "com.caretook.app";
 
+/**
+ * The Android channel reminders arrive under, which the app makes and names at
+ * start (ReminderChannel.kt). A phone keeps what the person set by this id, so
+ * it never changes.
+ */
+export const ANDROID_REMINDERS_CHANNEL = "reminders";
+
 /** How a device is reached: web push, Firebase Cloud Messaging or Apple's push service. */
 export const PUSH_DEVICE_KINDS = ["web", "fcm", "apns"] as const;
 export type PushDeviceKind = (typeof PUSH_DEVICE_KINDS)[number];
