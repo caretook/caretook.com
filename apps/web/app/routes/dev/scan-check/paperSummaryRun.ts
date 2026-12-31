@@ -1,4 +1,6 @@
-import { PAPER_ANSWERS_KIND, PAPER_PART_CHARS, PAPER_PART_FLOOR } from "./paperSummaryNames";
+import type { PaperAsk, PaperAsks } from "./paperSummaryNames";
+
+import { PAPER_ANSWERS_KIND, PAPER_PART_CHARS, PAPER_PART_FLOOR, paperAsks } from "./paperSummaryNames";
 
 // The phone's own model over made-up papers (B-3474, a measure in the label check alone): each paper's text is
 // handed over by the check's plugin (ios/App/App/PaperSummary.swift), asked every question the Mac sent, and the
@@ -6,9 +8,6 @@ import { PAPER_ANSWERS_KIND, PAPER_PART_CHARS, PAPER_PART_FLOOR } from "./paperS
 // parts, and its answers say so. This page learns counts and seconds only, and shows nothing the model said.
 
 type Failed = { failed: string };
-/** One question: its name, what the model is told, and (for parts) how their answers are made one. */
-export type PaperAsk = { name: string; instruction: string; join?: string };
-export type PaperAsks = { mark: string; partChars?: number; asks: PaperAsk[] };
 export type PaperSummaryPlugin = {
   papers(options: { folder: string }): Promise<
     | {
@@ -51,6 +50,8 @@ export type PaperAnswers = {
 export type PapersDone =
   | Failed
   | {
+      /** The mark of the questions it asked. */
+      mark: string;
       papers: number;
       skipped: number;
       read: number;
@@ -64,27 +65,6 @@ export type PapersDone =
       seconds: number;
       stopped: boolean;
     };
-
-/** The questions' file, as the Mac sent it: null for anything else. */
-export function paperAsks(sent: unknown): PaperAsks | null {
-  if (!sent || typeof sent !== "object") return null;
-  const { mark, partChars, asks } = sent as Record<string, unknown>;
-  if (typeof mark !== "string" || !mark || !Array.isArray(asks) || !asks.length) return null;
-  const list: PaperAsk[] = [];
-  for (const one of asks as unknown[]) {
-    if (!one || typeof one !== "object") return null;
-    const { name, instruction, join } = one as Record<string, unknown>;
-    if (typeof name !== "string" || !/^[a-z-]{1,32}$/.test(name)) return null;
-    if (typeof instruction !== "string" || !instruction) return null;
-    if (join !== undefined && typeof join !== "string") return null;
-    list.push({ name, instruction, ...(join ? { join } : {}) });
-  }
-  return {
-    mark,
-    asks: list,
-    ...(typeof partChars === "number" && partChars >= PAPER_PART_FLOOR ? { partChars } : {}),
-  };
-}
 
 /**
  * A text in parts of at most `size` characters, cut between paragraphs where it can, between lines where a
@@ -224,7 +204,7 @@ export async function summarizePapers(
     done.failures += failures;
     done.unwritten += "ok" in kept ? 0 : 1;
   }
-  return { papers: first.papers.length, skipped, ...done, stopped };
+  return { mark: asks.mark, papers: first.papers.length, skipped, ...done, stopped };
 }
 
 const FAILED: Record<string, string> = {
@@ -252,4 +232,37 @@ export function papersLine(done: PapersDone): string {
     (done.unwritten ? `, ${done.unwritten} not written` : "") +
     ". Fetch them from the Mac."
   );
+}
+
+export const WAITING = "Waiting for the Mac to send more.";
+/** Why the phone's model can't be asked: another look in half a minute would find the same. */
+const NO_MODEL = new Set(["modelOff", "modelNotReady", "modelNotSupported", "oldSystem", "unavailable"]);
+/** Nothing to read yet: the Mac hasn't sent it, or is still sending. */
+const NOT_SENT = new Set(["none", "asks"]);
+
+/**
+ * Reads, waits, and looks again until `left`, answering the line to show at its end. Each `look` reads the papers
+ * with no answers under the questions' mark as it stands then, so papers read while the Mac was still sending
+ * (its questions come last) are read again under the new ones. A look that fails, or leaves papers unread, waits
+ * as long as any other; only a phone whose model can't be asked ends it.
+ */
+export async function keepReading(
+  look: () => Promise<PapersDone>,
+  hooks: { say(line: string): void; left(): boolean; wait(): Promise<void> },
+): Promise<string> {
+  let last = "";
+  while (!hooks.left()) {
+    const done = await look();
+    if ("failed" in done) {
+      if (NO_MODEL.has(done.failed)) return papersLine(done);
+      if (!NOT_SENT.has(done.failed)) last = papersLine(done);
+    } else if (!last || done.papers > done.skipped) {
+      // A look that found nothing new leaves the last read's counts on the screen.
+      last = `Questions ${done.mark}: ${papersLine(done)}`;
+    }
+    if (hooks.left()) break;
+    hooks.say(`${WAITING} ${last}`.trim());
+    await hooks.wait();
+  }
+  return last || "Stopped.";
 }

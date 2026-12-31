@@ -1,9 +1,9 @@
-import type { PaperSummaryPlugin } from "./paperSummaryRun";
+import type { PapersDone, PaperSummaryPlugin } from "./paperSummaryRun";
 
 import { useEffect, useRef, useState } from "react";
-import { Button } from "~/components/ui";
-import { PAPER_BUTTON, PAPER_FOLDER } from "./paperSummaryNames";
-import { papersLine, summarizePapers } from "./paperSummaryRun";
+import { Button, ToggleField } from "~/components/ui";
+import { PAPER_BUTTON, PAPER_FOLDER, PAPER_LOOK_MS } from "./paperSummaryNames";
+import { keepReading, papersLine, summarizePapers } from "./paperSummaryRun";
 
 // A measure, in the label check alone (B-3474): the phone's own model summarizes made-up papers the Mac sent,
 // and what it said is written beside them for the Mac to fetch (`pnpm scan:paper-summaries`). This page learns
@@ -19,26 +19,33 @@ const load = () =>
     DisplaySets: registerPlugin<Awake>("DisplaySets"),
   })));
 
-/** One read at a time, whichever mount of this screen began it: a read goes on to the end of its paper. */
-const reading = { current: false };
-
 /**
- * Summarizes every waiting paper, the screen kept on, and answers the line to show at its end. For this
- * screen's own button and for the sitting's one tap (displaySetRead.tsx).
+ * One read at a time, of papers or of pictures (displaySetRead.tsx), whichever mount of this screen began it: a
+ * read goes on to the end of the one in hand, the phone's model answers one at a time, and a read's end lets the
+ * screen sleep.
  */
-export async function runPapers(hooks: { say(line: string): void; left(): boolean }): Promise<string> {
-  if (reading.current) return "A read is still finishing its paper. Try again in a moment.";
+export const reading = { current: false };
+export const STILL_READING =
+  "Another read is still going. Let it finish, or turn Keep reading off, and try again.";
+
+type Hooks = { say(line: string): void; left(): boolean };
+
+/** `body` with the screen kept on, alone; its line, or why it didn't run. */
+async function alone(hooks: Hooks, body: (look: () => Promise<PapersDone>) => Promise<string>) {
+  if (reading.current) return STILL_READING;
   reading.current = true;
   try {
     const { PaperSummary, DisplaySets } = await load();
-    await DisplaySets.awake({ on: true }).catch(() => undefined);
     try {
-      const done = await summarizePapers(PaperSummary, PAPER_FOLDER, {
-        ...hooks,
-        now: () => performance.now() / 1000,
-        build: import.meta.env.VITE_SCAN_BUILD ?? "unknown",
+      return await body(async () => {
+        // Asked at every look: the camera's screen, closed again, lets the phone sleep.
+        await DisplaySets.awake({ on: true }).catch(() => undefined);
+        return summarizePapers(PaperSummary, PAPER_FOLDER, {
+          ...hooks,
+          now: () => performance.now() / 1000,
+          build: import.meta.env.VITE_SCAN_BUILD ?? "unknown",
+        });
       });
-      return papersLine(done);
     } finally {
       await DisplaySets.awake({ on: false }).catch(() => undefined);
     }
@@ -49,33 +56,77 @@ export async function runPapers(hooks: { say(line: string): void; left(): boolea
   }
 }
 
+/**
+ * Summarizes every waiting paper, the screen kept on, and answers the line to show at its end. For this
+ * screen's own button and for the sitting's one tap (displaySetRead.tsx).
+ */
+export const runPapers = (hooks: Hooks) => alone(hooks, async (look) => papersLine(await look()));
+
 export function PaperSummaryRead() {
   const [said, setSaid] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  /** `keep`: the switch's reading, which may still be finishing its paper after the switch went off. */
+  const [busy, setBusy] = useState<"once" | "keep" | null>(null);
+  const [keep, setKeep] = useState(false);
   const left = useRef(false);
+  /** The switch as it stands now, for a read under way. */
+  const keeping = useRef(false);
+  /** Ends the wait between two looks at once. */
+  const wake = useRef<() => void>(() => undefined);
 
   useEffect(() => {
     left.current = false;
     return () => {
       // Leaving this screen stops the read after the paper in hand.
       left.current = true;
+      wake.current();
     };
   }, []);
 
   async function read() {
-    setBusy(true);
+    setBusy("once");
     setSaid("Reading… the screen stays on by itself.");
     setSaid(await runPapers({ say: setSaid, left: () => left.current }));
-    setBusy(false);
+    setBusy(null);
+  }
+
+  function turn(on: boolean) {
+    keeping.current = on;
+    setKeep(on);
+    if (!on) wake.current();
+    // Turned on again while the last paper is finishing, the read under way just goes on.
+    else if (!busy) void readOn();
+  }
+  async function readOn() {
+    setBusy("keep");
+    setSaid("Reading… the screen stays on by itself.");
+    const hooks = { say: setSaid, left: () => left.current || !keeping.current };
+    const wait = () =>
+      new Promise<void>((resolve) => {
+        const timer = setTimeout(resolve, PAPER_LOOK_MS);
+        wake.current = () => {
+          clearTimeout(timer);
+          resolve();
+        };
+      });
+    setSaid(await alone(hooks, (look) => keepReading(look, { ...hooks, wait })));
+    keeping.current = false;
+    setKeep(false);
+    setBusy(null);
   }
 
   return (
     <section className="flex flex-col gap-2">
       <h2 className="text-sm font-semibold">Summarize with the phone's own model</h2>
-      <div className="flex flex-wrap gap-2">
-        <Button disabled={busy} onClick={() => void read()}>
+      <div className="flex flex-wrap items-center gap-4">
+        <Button disabled={busy !== null} onClick={() => void read()}>
           {PAPER_BUTTON}
         </Button>
+        <ToggleField
+          label="Keep reading"
+          checked={keep}
+          disabled={busy === "once"}
+          onChange={(event) => turn(event.target.checked)}
+        />
       </div>
       {said && <p role="status">{said}</p>}
     </section>
