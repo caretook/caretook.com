@@ -348,6 +348,8 @@ function ItemIcon({ icon: Icon, chip, top }: Pick<MenuItem, "icon" | "chip"> & {
 
 /** A group's toggle, then (while it's expanded) its items, indented. */
 function groupEntries(group: NormalizedGroup, isExpanded: boolean, onToggle: () => void) {
+  // Level with the first line, as an `Item`'s; a chip, taller than a line, centres on it.
+  const top = !group.chip;
   const toggle = (
     <AriaMenuItem
       key={group.id}
@@ -356,9 +358,9 @@ function groupEntries(group: NormalizedGroup, isExpanded: boolean, onToggle: () 
       aria-expanded={isExpanded}
       shouldCloseOnSelect={false}
       onAction={onToggle}
-      className={`${ITEM} items-center px-3`}
+      className={`${ITEM} ${top ? "items-start" : "items-center"} px-3`}
     >
-      <ItemIcon icon={group.icon} chip={group.chip} />
+      <ItemIcon icon={group.icon} chip={group.chip} top={top} />
       <span className={LABEL}>{group.label}</span>
       <Chevron open={isExpanded} />
     </AriaMenuItem>
