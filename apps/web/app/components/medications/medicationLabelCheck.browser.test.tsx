@@ -112,6 +112,7 @@ test("a prescriber typed over the contact it was matched with is saved as typed,
   await userEvent.fill(await box("prescriber"), "Dr. Juniper Sample");
   await userEvent.fill(await box("strength"), "20 mg");
   await press("[data-scan-done]");
+  await press('[data-scan-ask="newStrength"] [data-scan-answer=""]');
   await press("[data-scan-save]");
   await expect.poll(() => add.mock.calls[0]?.[0].prescriberName).toBe("Dr. Juniper Sample");
   expect(add.mock.calls[0]?.[0].picked?.prescriber).toBeUndefined();
@@ -131,8 +132,9 @@ test("a pharmacy mended in its box is under what was answered after it", async (
   await userEvent.fill(await box("strength"), "20 mg");
   await press("[data-scan-done]");
   await expect.poll(checked).toEqual(["value-pharmacy"]);
+  await press('[data-scan-ask="newStrength"] [data-scan-answer=""]');
   await press('[data-scan-ask="prescriber"] [data-scan-answer]');
-  await expect.poll(checked).toEqual(["value-prescriber", "value-pharmacy"]);
+  await expect.poll(checked).toEqual(["value-prescriber", "value-newStrength", "value-pharmacy"]);
 });
 
 test("a label opened again has its answers as they stood, the newest first", async () => {
@@ -470,4 +472,96 @@ test("of a photo, a question shows its row between its neighbors, and says which
   await expect.poll(() => picks.querySelector('[data-scan-strip="picture"]')).not.toBeNull();
   const said = [...picks.querySelectorAll("[data-scan-answer]")].map((one) => one.textContent);
   expect(new Set(said.map((text) => text?.replace(/[\d.]+ mg/, ""))).size).toBe(2);
+});
+
+const NEW = '[data-scan-ask="newStrength"]';
+const toCheck = () => at("[data-scan-to-check]")?.dataset.scanToCheck;
+
+test("a new strength of the group's medicine is asked about before Add, and Change asks it again", async () => {
+  const { add, update } = await open([], undefined, undefined, undefined, { ...SCANNED, strength: "20 mg" });
+  await found(() => at(NEW));
+  await press("[data-scan-save]");
+  expect(add).not.toHaveBeenCalled();
+  await press(`${NEW} [data-scan-answer=""]`);
+  // Now a second one is what Add makes, and that is said.
+  await found(() => at('[data-scan-here-line="other"]'));
+  await press('[data-scan-answered="newStrength"] button');
+  await press(`${NEW} [data-scan-answer="here"]`);
+  await found(() => at('[data-scan-change="strength"]'));
+  await press("[data-scan-update]");
+  await expect.poll(() => update.mock.calls[0]?.[0].patch.strength).toBe("20 mg");
+  expect(add).not.toHaveBeenCalled();
+});
+
+test("a new strength is asked about only once the strength is settled, and again when it changes", async () => {
+  const label = { ...SCANNED, strength: "50 mg", doubt: ["strength" as const], pharmacyName: null };
+  const { add } = await open([], undefined, undefined, undefined, label);
+  const strength = async (typed: string) => {
+    await press('[data-scan-ask="strength"] [data-scan-other]');
+    await userEvent.fill(await found(() => at('[data-scan-ask="strength"] input')), typed);
+    await press('[data-scan-ask="strength"] [data-scan-use]');
+  };
+  await found(() => at('[data-scan-ask="strength"]'));
+  expect(toCheck()).toBe("1");
+  await strength("20 mg");
+  await press(`${NEW} [data-scan-answer="here"]`);
+  await found(() => at('[data-scan-change="strength"]'));
+  await press('[data-scan-answered="strength"] button');
+  await strength("40 mg");
+  // Yes was said of 20 mg, not of this.
+  expect((await found(() => at(NEW))).textContent).toContain("40 mg");
+  expect(at("[data-scan-update]")).toBeNull();
+  await press(`[data-scan-answered="strength"] button`);
+  await strength("10 mg");
+  // The group's own strength: a refill, with nothing to ask.
+  await found(() => at("[data-scan-update]"));
+  expect(at(NEW)).toBeNull();
+  expect(add).not.toHaveBeenCalled();
+});
+
+test("a supplement with no refills read is offered none, and a bottle's are still there to add", async () => {
+  const refills = '[data-scan-row-field="refillsLeft"]';
+  const { unmount } = await open([], undefined, undefined, undefined, {
+    ...SCANNED,
+    name: "Example Relief",
+    type: "supplement",
+    refillsLeft: null,
+  });
+  await found(() => at('[data-scan-row-field="name"]'));
+  expect(at(refills)).toBeNull();
+  await unmount();
+  await open([], undefined, undefined, undefined, { ...SCANNED, name: "Example Relief", refillsLeft: null });
+  await found(() => at(refills));
+});
+
+test("with two of the name in the group, a new strength asks which it is, each by its strength and directions", async () => {
+  const update = vi.fn<Writes["update"]>().mockResolvedValue({ ok: true } satisfies ReviewSaved);
+  const one = (id: string, strength: string, directions: string) => ({
+    id,
+    name: "Lisinopril",
+    strength,
+    directions,
+    refillsLeft: null,
+    lastFilledOn: null,
+    rxNumber: null,
+    quantity: null,
+    pharmacyId: null,
+  });
+  await render(
+    <LabelCheck
+      scanned={{ ...SCANNED, strength: "20 mg", pharmacyName: null }}
+      current={[one("morning", "10 mg", "One each morning"), one("night", "5 mg", "One at bedtime")]}
+      providers={[]}
+      writes={{ allergyTo: () => null, add: vi.fn(), update }}
+      onSaved={vi.fn()}
+      onMore={vi.fn()}
+      onCancel={vi.fn()}
+    />,
+  );
+  const night = await found(() => at(`${NEW} [data-scan-answer="night"]`));
+  expect(night.textContent).toMatch(/5 mg.*One at bedtime/);
+  await userEvent.click(night);
+  await found(() => at("[data-scan-update-stays]"));
+  await press("[data-scan-update]");
+  await expect.poll(() => update.mock.calls[0]?.[0].id).toBe("night");
 });

@@ -4,7 +4,7 @@ import type { RefillCurrent } from "./refillUpdate";
 
 import { expect, it } from "vitest";
 import { checkedMedication, labelRow } from "./labelCheck";
-import { refillUpdate } from "./refillUpdate";
+import { otherStrengths, refillUpdate } from "./refillUpdate";
 
 // All made up.
 const LABEL: ScannedMedication = {
@@ -235,4 +235,38 @@ it("a multivitamin with other amounts is no refill of the one kept; one read in 
   const salt = { ...kept, ingredients: box({ name: "Zinc gluconate", strength: "11 mg" }).ingredients };
   expect(refillOf(salt, { name: "Zinc", strength: "8 mg" })).toBe(false);
   expect(refillOf(salt, { name: "Zinc", strength: "11 mg" })).toBe(true);
+});
+
+it("offers the medicine of the name at another strength, and writes that strength only once it is named", () => {
+  const label = { ...LABEL, strength: "20 mg", refillsLeft: 2 };
+  expect(otherStrengths(label, [HERE]).map(({ id }) => id)).toEqual(["med-1"]);
+  expect(refillUpdate(label, [HERE], CONTACTS)).toBeNull();
+  expect(refillUpdate(label, [HERE], CONTACTS, false, "med-1")).toMatchObject({
+    changes: [{ field: "strength", from: "10 MG", to: "20 mg" }, { field: "refillsLeft" }],
+    patch: { strength: "20 mg", refillsLeft: 2 },
+    before: { strength: "10 MG", refillsLeft: 3 },
+  });
+});
+
+it("offers no new strength where the group has that one, or where the two can't be weighed", () => {
+  const at = (strength: string | null, more: Partial<RefillCurrent> = {}) => ({ ...HERE, strength, ...more });
+  const offered = (label: string | null, ...current: RefillCurrent[]) =>
+    otherStrengths({ ...LABEL, strength: label }, current).length;
+  // The label's own strength stands beside another.
+  expect(offered("20 mg", at("10 mg"), at("20 mg", { id: "med-2" }))).toBe(0);
+  expect(offered("20 mg", at("10 mg"), at("5 mg", { id: "med-2" }))).toBe(2);
+  // The same amount in another unit, or for another volume.
+  expect(offered("1000 mg", at("1 g"))).toBe(0);
+  expect(offered("500 mcg", at("0.5 mg"))).toBe(0);
+  expect(offered("250 mg/5 mL", at("50 mg/mL"))).toBe(0);
+  expect(offered("250 mg/5 mL", at("125 mg/5 mL"))).toBe(1);
+  // No telling: a volume against none, another kind of unit, no strength.
+  expect(offered("5 mg/5 mL", at("10 mg"))).toBe(0);
+  expect(offered("1000 IU", at("50 mg"))).toBe(0);
+  expect(offered(null, at("10 mg"))).toBe(0);
+  expect(offered("20 mg", at(null))).toBe(0);
+  // Named ingredients keep their own amounts; one stopped is nobody's current dose.
+  const named = { ingredients: { lines: [{ name: "Lisinopril", strength: "10 mg" }] } };
+  expect(offered("20 mg", at("10 mg", named))).toBe(0);
+  expect(offered("20 mg", at("10 mg", { status: "discontinued" }))).toBe(0);
 });
