@@ -17,6 +17,7 @@ import { toast } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { recordEdit } from "~/lib/app-shell/editUndo";
 import { useGroup } from "~/lib/app-shell/group";
+import { feltSave } from "~/lib/core/savedTap";
 import { isLiveEntryKind, savedTitle, shouldMaterialize } from "~/lib/live-notes/liveEntry";
 import { copiedTitle, titleFromText } from "~/lib/live-notes/noteTitle";
 import { samePageState } from "@caretook/ui";
@@ -392,6 +393,7 @@ export function useLiveEntry(data: EntryPageData, groupId: string, text = ""): L
   /** The caller's own toast says what was saved: the draft's first save says nothing. */
   const quiet = useRef(false);
   const savedDraft = useCallback(() => {
+    feltSave("draft");
     // A save that says what it added itself (a scan's) says it once.
     if (!quiet.current) toast({ message: t(`saved.${wordsKind(draft.kind)}`) });
     // Left while it was being saved: the URL is another page's now.
@@ -665,6 +667,7 @@ export function useLiveEntry(data: EntryPageData, groupId: string, text = ""): L
     void applySeriesEdit(db, { visitId: draft.id, scope: "later", change: pending.change }).then((res) => {
       setSaveError(res.ok ? null : res.error);
       if (!res.ok) return setEditRevision((r) => r + 1);
+      feltSave("form");
       if (res.kept) recordSeriesLater(db, res.kept);
     });
   };

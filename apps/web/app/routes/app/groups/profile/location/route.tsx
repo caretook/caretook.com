@@ -10,6 +10,7 @@ import { useEffect, useRef, useState } from "react";
 import { redirect, useFetcher } from "react-router";
 import { Field, Sheet } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
+import { feltSave } from "~/lib/core/savedTap";
 import { editUndoGuard, sameValue } from "~/lib/app-shell/editUndo";
 import { getGroup } from "~/lib/app-shell/group";
 import { FOR_USER_FIELD } from "~/lib/auth/refusedFor";
@@ -112,6 +113,8 @@ export async function clientAction({
       undoable,
     });
   }
+  // A first time zone alone has no Undo, so nothing else felt it.
+  feltSave("form");
   return { ok: true };
 }
 

@@ -3,9 +3,10 @@ import type { ActionResult } from "~/lib/core/api";
 
 import { common, settings } from "@caretook/data/i18n";
 import { WifiOff } from "lucide-react";
-import { useEffect, useId } from "react";
+import { useEffect, useId, useRef } from "react";
 import { useRevalidator } from "react-router";
 import { Card, FormFooter, Message, Notice, TITLE_PAGE } from "~/components/ui";
+import { feltSave } from "~/lib/core/savedTap";
 import { useText } from "~/lib/i18n/useText";
 
 // The parts every settings subpage (account and group) is made of: the page
@@ -107,7 +108,7 @@ export function Detail({
   );
 }
 
-/** A settings form's Save button, then "Saved." (or `savedText`) or what went wrong. */
+/** A settings form's Save button, then "Saved." (or `savedText`), felt in the phone apps, or what went wrong. */
 export function SaveRow({
   busy,
   result,
@@ -119,6 +120,17 @@ export function SaveRow({
 }) {
   const t = useText(settings);
   const actions = useText(common);
+  // Each answer is a new object; one there from the start was felt before.
+  const answered = useRef(result);
+  const began = useRef<number>(undefined);
+  useEffect(() => {
+    if (busy) began.current = Date.now();
+  }, [busy]);
+  useEffect(() => {
+    if (answered.current === result) return;
+    answered.current = result;
+    if (result?.ok) feltSave("row", began.current);
+  }, [result]);
   return (
     <FormFooter
       align="start"

@@ -33,6 +33,7 @@ export function useLogDose(groupId: string) {
             action: appUrls.medicationSchedule(groupId),
           }),
         ),
+      { felt: true },
     );
   };
 

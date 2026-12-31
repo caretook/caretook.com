@@ -22,6 +22,7 @@ import { appUrls } from "~/lib/app-shell/appUrls";
 import { localTimeZone } from "~/lib/core/format";
 import { useGroup } from "~/lib/app-shell/group";
 import { keepsScroll } from "~/lib/app-shell/keepsScroll";
+import { feltSave } from "~/lib/core/savedTap";
 import { offerUndo } from "~/lib/medications/passUndo";
 import { beginLanding, releaseLanding } from "~/lib/assistant/quickEntryLanding";
 import { draftState, eventDraftFor, eventDraftFrom } from "~/lib/assistant/quickEntryDraft";
@@ -451,6 +452,7 @@ export function useQuickEntry({
         reset();
         // "Saved 3 entries · Undo": Undo removes the whole line (its todos too). A lone draft wrote nothing.
         if (saved.ids.length) {
+          feltSave("jot");
           const label = savedText(saved.ids.length, saved.todos, words);
           if (onSaved) {
             offerUndoToast(groupId, label, [], saved.ids);

@@ -514,9 +514,14 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
         }
     }
 
-    /// One short buzz, for a person whose eyes are on the bottle.
+    /// One short buzz, for a person whose eyes are on the bottle; for a `kind` of "light", a single light tap.
     @objc func buzz(_ call: CAPPluginCall) {
+        let light = call.getString("kind") == "light"
         Task { @MainActor in
+            if light {
+                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+                return call.resolve()
+            }
             // The double tap of "done": a single light one was missed in a hand that is turning a bottle.
             UINotificationFeedbackGenerator().notificationOccurred(.success)
             call.resolve()

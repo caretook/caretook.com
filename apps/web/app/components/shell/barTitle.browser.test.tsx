@@ -1,7 +1,7 @@
 import type { DeviceRoute } from "../../../test/device";
 import type { TitleState } from "~/routes/app/groups/entry/entryPage";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { afterEach, describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { DetailHeader, Page } from "~/components/ui";
@@ -49,7 +49,9 @@ function Title({ shown }: { shown: Shown }) {
 /** A page with a Back, tall enough to scroll, whose title is turned while Back stays. */
 function Detail({ first }: { first: Shown }) {
   const [shown, setShown] = useState(first);
-  turnTo = setShown;
+  useEffect(() => {
+    turnTo = setShown;
+  }, []);
   return (
     <Page>
       <PageBack to={appUrls.timeline(TEST_GROUP.id)} label="Contacts" />
@@ -111,18 +113,18 @@ describe("the page's name in the phone's bar", () => {
 
     await scrollTo(600);
     await expect.poll(barName).toBe("Lisinopril");
-    expect(barTitle()!.getAttribute("aria-hidden")).toBe("true");
+    expect(barTitle()?.getAttribute("aria-hidden")).toBe("true");
     expect(document.querySelectorAll("h1")).toHaveLength(1);
     expect(labelWidth()).toBeLessThanOrEqual(1);
     await expect
       .element(page.getByRole("banner").getByRole("link", { name: "Contacts", exact: true }))
       .toBeInTheDocument();
-    expect(groupName()!.checkVisibility()).toBe(false);
+    expect(groupName()?.checkVisibility()).toBe(false);
 
     await scrollTo(0);
     await expect.poll(barName).toBeNull();
     expect(labelWidth()).toBeGreaterThan(20);
-    expect(groupName()!.checkVisibility()).toBe(true);
+    expect(groupName()?.checkVisibility()).toBe(true);
   });
 
   test("an entry's is what its field holds, and an empty field's none", async () => {
