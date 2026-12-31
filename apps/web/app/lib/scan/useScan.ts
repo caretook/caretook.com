@@ -638,7 +638,9 @@ export function useScan<Kind extends string>({
       runOn();
       takesPicture?.(picture!, seen);
     };
-    const mayBeDevice = !!picture && !!takesPicture;
+    // Not one taken of a label being read: it gives nothing, and what was read before it waits for Done (B-5132).
+    const ofLabel = before.current !== null;
+    const mayBeDevice = !!picture && !!takesPicture && !ofLabel;
     if (!hasText({ text, photo })) return mayBeDevice ? toDevice() : setFileNote({ kind: "noWords" });
     const matches = whatIsIt(text, readers);
     const pages = pagesOf(text);
@@ -646,7 +648,7 @@ export function useScan<Kind extends string>({
     if (mayBeDevice && ofDevice({ text, photo }, readers, matches)) return toDevice();
     // A barcode nothing here knows, and no words beside it: there is nothing to hand over.
     if (!most && !text.lines.length) return setFileNote({ kind: "noWords" });
-    if (!most && !takesWords) return setFileNote({ kind: "nothing", ...(pages && { pages }) });
+    if (!most && (!takesWords || ofLabel)) return setFileNote({ kind: "nothing", ...(pages && { pages }) });
     // Where one scan follows another, a still that only may be a label (a note that names a medicine) is kept
     // as a page is: shown read as a label, field by field, it would look sure.
     const text1 = most && isOne(most) && onAnother ? forOne(most, { text, photo }) : null;

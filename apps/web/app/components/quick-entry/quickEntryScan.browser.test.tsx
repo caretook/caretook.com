@@ -404,6 +404,44 @@ describe("Jot's lines", () => {
     expect(heldScan()).toBeNull();
   });
 
+  // B-5132: without its words the photo went to the devices' reader, and the box's reading with it.
+  test.each([
+    ["no words", []],
+    ["a few words nobody takes", ["Blurred"]],
+  ])(
+    "a photo a box's scan asked for that gives %s is no device's: Done checks what was read before it",
+    async (_what, photoSays) => {
+      const clock = scanClock();
+      await open();
+      await userEvent.click(scanButton());
+      await expect.poll(() => capture.running).toBe(true);
+      const front = {
+        lines: ["Example", "Daily", "made up"].map((text, i) => ({ text, height: i < 2 ? 15 : 6 })),
+      };
+      const sure = ["Zinc 11 mg", "Iron 18 mg", "Biotin 30 mcg", "Iodine 150 mcg", "Selenium 55 mcg"];
+      const panel = { lines: ["Supplement Facts", ...sure, "Manganese ,3 mg"].map((text) => ({ text })) };
+      clock.eachRead((read) => void capture.turn(read < 10 ? front : panel, read));
+      await expect.poll(scanCue).toBe("photo");
+
+      capture.still = { lines: photoSays.map((text) => ({ text })), barcodes: [], pages: 1, pagesRead: 1 };
+      const files = new DataTransfer();
+      files.items.add(photo());
+      const input = await found(() => document.querySelector<HTMLInputElement>("[data-scan-photo]"));
+      input.files = files.files;
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+      await expect
+        .poll(() => document.querySelector("[data-scan-screen] [role=alert]")?.textContent)
+        .toBeTruthy();
+      expect(document.querySelector("[data-scan-kept]")).toBeNull();
+      await userEvent.click(inScan("Done"));
+      await found(review);
+      expect(review()?.textContent).toContain("Example Daily");
+      expect(review()?.textContent).toContain("Manganese");
+      await cancelStep();
+      await expect.poll(lines).toEqual(["medicationLabel"]);
+    },
+  );
+
   // The save's own tags, conditions and contacts go back with it (B-3769): named to the server, never deleted here.
   test("More details saved, with a tag and the label's pharmacy as a new contact: its line says so in Jot, and its Undo takes all of it back, or says the contact stays once something else has used it", async () => {
     const device = await open();
