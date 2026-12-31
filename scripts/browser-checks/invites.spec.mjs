@@ -212,7 +212,7 @@ const openEmailed = async (page, link) => {
   await page
     .locator("main a, main button")
     .filter({ hasText: exact("Continue") })
-    .click({ timeout: 15_000 });
+    .click();
 };
 
 /** Signed in and on /app, not the sign-in form. */
