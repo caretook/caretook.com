@@ -3,10 +3,11 @@ import type { GroupRole } from "../../../../../test/fixtures";
 
 import { ENGLISH, labelWords, profilePages } from "@caretook/data/i18n";
 import { entryKind } from "@caretook/data/labels/timeline";
-import { describe, expect, onTestFinished, test, vi } from "vitest";
+import { beforeEach, describe, expect, onTestFinished, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { clearFlagOverrides, setFlagOverride } from "~/lib/app-shell/flags";
+import { forgetDeviceFiles } from "~/lib/documents/deviceFiles";
 import { apiCalls } from "../../../../../test/api";
 import { renderWithDevice } from "../../../../../test/device";
 import {
@@ -149,6 +150,9 @@ const medicationRows = () =>
   );
 const CONTROLS = "[data-edit-summary], [data-entry-medications-link], [data-entry-medication-remove]";
 
+// No file of an earlier test still waits to go up.
+beforeEach(() => forgetDeviceFiles());
+
 describe("adding a paper by hand", () => {
   test.each([
     ["connected", true],
@@ -254,8 +258,7 @@ describe("a paper's files on the website", () => {
     text.dispatchEvent(new ClipboardEvent("paste", { clipboardData, bubbles: true, cancelable: true }));
     await onPage(refused("pasted.jpg"));
     // Of this paper's files (an earlier test's may still be going up) only the PDF was sent.
-    const sent = device.calls.of("documents.begin") as { name: string; entryId?: string }[];
-    expect(sent.filter(({ entryId }) => entryId === PAPER.id)).toMatchObject([{ name: "orders.pdf" }]);
+    expect(device.calls.of("documents.begin")).toMatchObject([{ name: "orders.pdf" }]);
   });
 
   test("in the app a stored paper takes a photo, in its band and its text", async () => {
