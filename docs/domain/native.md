@@ -1,6 +1,6 @@
 # Native app
 
-Code: `apps/web/app/lib/native/`, all that knows of Capacitor. Building, consoles: [native-apps](../../ops/native-apps.md). **iPhone only**, no iPad: [store page, privacy](../../ops/app-store.md).
+Code: `apps/web/app/lib/native/`, all that knows of Capacitor. Building: [native-apps](../../ops/native-apps.md). First start: [age-group](age-group.md). **iPhone only**, no iPad: [store page, privacy](../../ops/app-store.md).
 
 ## Platform (`platform.ts`)
 
@@ -9,12 +9,12 @@ Code: `apps/web/app/lib/native/`, all that knows of Capacitor. Building, console
 - **The camera behind the page** (`textCapture.ts`, for [scan](scan.md)): on the iPhone `CaptureHostController` is the root and holds Capacitor's controller, whose own root is the web view; on Android the preview is the web view's sibling, below it. Both make the web view see-through only while scanning, keep the picture out of the app switcher and end the scan as the app is left; back, the page starts the camera again (`useCapture`; **unproven on a phone**), silently. What was kept stays; one that can't start says so.
 - **Listening** (`dictation.ts`, `Dictation.swift`): the iPhone's own dictation for Jot's microphone, the sound in memory only: [jot-microphone](jot-microphone.md).
 - **File fields that take pictures offer the camera:** the iPhone needs `NSCameraUsageDescription` in `Info.plist`, or iOS ends the app at the tap; its words (`*.lproj/InfoPlist.strings` win) name photos and scans both. Android's needs the manifest's `<queries>` to name `IMAGE_CAPTURE`.
-- **HEIC on Android:** `prepareFile` asks the phone to decode it (`PhotoFilePlugin`: Android 9 or later). The website there refuses it.
+- **HEIC on Android:** `prepareFile` asks the phone to decode it (`PhotoFilePlugin`: Android 9 or later). The web refuses it.
 - **Print** (`usePrint`, `print.ts`): the phone's dialog. The iPhone's (`PagePrinter.swift`) has its own margins; `@page` ones lose sheets. Android keeps them.
 - **An export** (`keepFile`): on Android its "save as" dialog (`SaveFilePlugin`).
 - **Android's web view** is 111 or later (`minWebViewVersion`), else `public/app-cannot-open.html`.
-- `onResume`, `onPause`, `onAppLink`: the web follows `visibilitychange`. `watchAway`: for what the phone takes away meanwhile; an iPhone can lose its word of leaving, so coming back says it too.
-- **Android's Back** (`backButton.ts`): one layer a press (`closeTopLayer`; an open calendar too), then the page before, else its `PageBack`'s. A page its tab opened (`TAB_TAP`), the groups list and sign-in leave the app. A save or delete replaces its form's address: Back skips it.
+- `onResume`, `onPause`, `onAppLink`: the web follows `visibilitychange`. `watchAway`: for what the phone takes away meanwhile; an iPhone can lose its word of leaving, so coming back says it.
+- **Android's Back** (`backButton.ts`): one layer a press (`closeTopLayer`; a calendar too), then the page before, else its `PageBack`'s. A page its tab opened (`TAB_TAP`), the groups list and sign-in leave the app. A save or delete replaces its form's address: Back skips it.
 - The top safe area pads the header (`--app-header-h`). **The clock's marks** follow what is under them (`systemBars.ts`): the theme, or a `MarksOver`. Android's logo awaits the page.
 
 ## Sign-in
@@ -26,7 +26,7 @@ How it differs from the web (the auth side is [auth](auth.md)):
 - **Passkeys hand back** (`packages/auth/src/nativeHandback.ts`, `lib/native/passkeyHandback.ts`; PKCE's shape and hash: `@caretook/auth/pkce`), since the app's origin can't use them. The app opens `/native/passkey?challenge=` (web only) with a PKCE S256 challenge and keeps the verifier. The page signs in; `POST /api/auth/native-handback/mint` keeps a one-time code bound to the challenge for 3 minutes, and the page sends the code back. The app's `POST /api/auth/native-handback/redeem` (code, verifier) consumes the code and answers with the page's session as a bearer token. From `/passkey-offer` it names its user: both sessions must be theirs.
   - **The code goes to our app only** (`handbackReturnUrl`): PKCE alone doesn't stop another app that lures a person to the page and catches the code. **iPhone:** Apple's sign-in window (`PasskeySession.swift`, iOS 17.4 or later, its own cookies), which hands `https://<our origin>/native/return?code=` only to the app tied to the domain (`webcredentials` in the entitlements and the AASA file). **Android:** the system browser and an `intent://` link naming our package. **Never the custom scheme on an https page:** any app can claim it; it is for an iPhone on a dev server.
   - `/native/return`, opened outside Apple's window, says to go back to the app and leaves the code alone. Not Better Auth's `oneTimeToken`: it binds no challenge. Mint needs a full session, so two-factor is behind it.
-- **Two-factor** after a code or password: the plugin's challenge is a cookie, which can't cross to the API, so `withAuthCors` carries it in `x-caretook-two-factor` both ways (that cookie, allowed origins only).
+- **Two-factor** after a code or password: the plugin's challenge is a cookie, which can't reach the API, so `withAuthCors` carries it in `x-caretook-two-factor` both ways (that cookie, allowed origins only).
 - **Universal links and App Links** open `/app`, `/invite/…`, `/join`, `/sign-in-link` and `/reset-password` in the app (`APP_LINK_PATHS`, `domain/auth/appLinks.ts`, the one list; a test holds the manifest to it). The site serves `/.well-known/apple-app-site-association` and `/.well-known/assetlinks.json` from `APPLE_TEAM_ID` and `ANDROID_CERT_SHA256` (both or neither; else 404: `routes/web/wellKnown.ts`): a deployed site only.
   - **The two emailed links hold a token.** Another site's opens the page that offers a new one (`appLinkTarget`). One whose final `next` the app lacks is `/sign-in-link/web`, a browser's (`signInLinkPath`). The phone answers its last link again after a page reload, so `onAppLink` keeps its SHA-256 (never the link) in session storage and holds it back; a new tap opens it.
 - **The sign-in link's page in the app** (`routes/account/sign-in-link/app/`, native only): the tap asks `magic-link/verify` with no `callbackURL`, for nobody (`signInWithLink`): a bearer token, a two-factor challenge, or a redirect it doesn't follow (used, expired). Someone signed in is named, never replaced; no answer on who is signed in is offline, not signed out.
