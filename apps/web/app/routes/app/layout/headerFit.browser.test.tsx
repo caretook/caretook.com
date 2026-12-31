@@ -269,6 +269,89 @@ describe("the header's tap targets", () => {
 });
 
 describe("the page's name in the bar", () => {
+  afterEach(() => void vi.unstubAllEnvs());
+
+  for (const width of [320, 390])
+    test(`at ${width}: it stays put as changes wait, however many, and the badge keeps to its place`, async () => {
+      const device = await renderWithDevice({
+        route: {
+          path: "/app/groups/:groupId/detail",
+          module: {
+            default: () => (
+              <Page>
+                <PageBack to="/app" label="Contacts" />
+                <DetailHeader title="Example Regional Medical Center" />
+                <div style={{ height: 3000 }} />
+              </Page>
+            ),
+          },
+        },
+        url: `/app/groups/${TEST_GROUP.id}/detail`,
+        frame: true,
+        width,
+        connected: true,
+      });
+      await expect.element(userButton()).toBeVisible();
+      window.scrollTo(0, 800);
+      const at = () =>
+        header().querySelector("[data-bar-title]")?.getBoundingClientRect().toJSON() as unknown;
+      await expect.poll(at).toBeDefined();
+      const before = at();
+      device.connect(false);
+      await device.db.powersync.execute(
+        `WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 120)
+         INSERT INTO timeline_entry (id, group_id, kind, occurred_at, title)
+         SELECT uuid(), ?, 'note', '2027-06-09T12:00:00.000000Z', 'Fictional note' FROM n`,
+        [TEST_GROUP.id],
+      );
+      await expect.element(page.getByRole("button", { name: /120/ })).toBeVisible();
+      expect(at()).toEqual(before);
+      const place = header().querySelector("[data-region=status]")!.getBoundingClientRect();
+      const mark = header().querySelector("[data-sync-warning]")!.getBoundingClientRect();
+      expect(mark.left).toBeGreaterThanOrEqual(place.left);
+      expect(mark.right).toBeLessThanOrEqual(place.right);
+    });
+
+  test("with under 6rem for it there is none, and the bar stays as it is at the top; more room brings it", async () => {
+    vi.stubEnv("DEMO_BUILD", "true");
+    await renderWithDevice({
+      route: {
+        path: "/app/groups/:groupId/detail",
+        module: {
+          default: () => (
+            <Page>
+              <PageBack to="/app" label="Contacts" />
+              <DetailHeader title="Dr. Example Person" />
+              <div style={{ height: 3000 }} />
+            </Page>
+          ),
+        },
+      },
+      url: `/app/groups/${TEST_GROUP.id}/detail`,
+      frame: true,
+      width: 320,
+      connected: true,
+    });
+    await expect.poll(() => header().querySelector("[data-page-back]")).not.toBeNull();
+    const back = () => header().querySelector("[data-page-back]")!.getBoundingClientRect().width;
+    const atRest = back();
+    const seen: Element[] = [];
+    window.scrollTo(0, 800);
+    await expect.poll(() => window.scrollY).toBe(800);
+    for (let i = 0; i < 6; i++) {
+      await new Promise(requestAnimationFrame);
+      seen.push(...header().querySelectorAll("[data-bar-title]"));
+    }
+    expect(seen).toEqual([]);
+    expect(back()).toBe(atRest);
+    await page.viewport(600, 900);
+    await expect
+      .poll(() => header().querySelector("[data-bar-title]")?.textContent)
+      .toBe("Dr. Example Person");
+    await page.viewport(320, 900);
+    await expect.poll(() => header().querySelector("[data-bar-title]")).toBeNull();
+  });
+
   test("at 320 a long one is cut, clear of Back and the icons, which keep their places; the sync mark moves it not", async () => {
     const NAME = "Example Regional Medical Center, Outpatient Physical Therapy";
     const device = await renderWithDevice({

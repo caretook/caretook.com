@@ -62,7 +62,9 @@ const loadDrugNameLoader = layoutChunk((chunks) => chunks.drugNameLoader());
  * Once such a page's title is under the bar, its name is in `data-title-slot`
  * (`BarTitle`), centred in the room between Back and the icons: Back is then
  * its arrow alone, the group's name goes, and the sync mark's place keeps one
- * width, so the name never shifts as the mark comes and goes.
+ * width, its widest (`SyncWarning`'s "99+"; under 22.5rem the icon alone), so
+ * the name never shifts as the mark comes, counts and goes. With too little
+ * room for a name the bar stays as it is at the top of the page.
  */
 export const FrameHeader = memo(function FrameHeader({
   user,
@@ -131,7 +133,7 @@ export const FrameHeader = memo(function FrameHeader({
           />
           <div
             data-region="status"
-            className="flex shrink-0 items-center group-has-[[data-bar-title]]/lead:min-w-12 group-has-[[data-bar-title]]/lead:justify-end"
+            className="flex shrink-0 items-center group-has-[[data-bar-title]]/lead:w-12 group-has-[[data-bar-title]]/lead:justify-end min-[22.5rem]:group-has-[[data-bar-title]]/lead:w-17"
           >
             <SyncIndicator />
           </div>
