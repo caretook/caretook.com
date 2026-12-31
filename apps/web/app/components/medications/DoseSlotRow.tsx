@@ -42,7 +42,8 @@ export type MarkStatus = Exclude<DoseStatus, "given">;
  * still open, writers get a one-tap Given (logged now, for this slot, with
  * its amount, in `passLogId`'s round when it's in a pass) and a menu for
  * Skipped and Refused (`onMark`, which asks for a note). Given more than
- * once, it says so (`ExtraDoseWarning`), to viewers too.
+ * once, it says so (`ExtraDoseWarning`), to viewers too. Its Given is solid
+ * only as the screen's `next` dose, else outlined.
  */
 export function DoseSlotRow({
   slot,
@@ -51,6 +52,7 @@ export function DoseSlotRow({
   canWrite,
   passLogId = null,
   loggedBy = null,
+  next = false,
   onMark,
 }: {
   slot: DoseSlot;
@@ -61,6 +63,8 @@ export function DoseSlotRow({
   passLogId?: string | null;
   /** Who logged it ("Ann"), once it's answered. */
   loggedBy?: string | null;
+  /** The next dose to give on its screen, by itself: its Given is the solid button. */
+  next?: boolean;
   onMark: (slot: DoseSlot, status: MarkStatus) => void;
 }) {
   const t = useText(medications);
@@ -81,12 +85,13 @@ export function DoseSlotRow({
         open && (
           <>
             <Button
-              variant="primary"
+              variant={next ? "primary" : "outlined"}
               size="sm"
               icon={Check}
               busy={busy}
               aria-label={t("dose.giveOne", { medication: title, time: clockText(slot.time, words) })}
               data-give=""
+              data-next-dose={next ? "" : undefined}
               onClick={() => void logSlot(slot, "given", { passLogId })}
             >
               {t("dose.give")}

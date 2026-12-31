@@ -27,7 +27,7 @@ const OPENS =
  * `label` as a quiet line above the name ("Prescribes"), its name and
  * strength (search marks its matches in them: `mark`), `badge` at the
  * name's right edge (a search result's Stopped), what is in it as the first
- * quiet line where the name doesn't say, `type` coloring the icon,
+ * quiet line where the name doesn't say (`within`: the caller's own words for it, every amount said), `type` coloring the icon,
  * with its sub-pill on the icon's bottom right (the list's; B-2502),
  * `actions` (Given, Log, a menu) at the name's right, `children` as the quiet
  * lines under both, the row's width, with `status` (a dose's state pill) at
@@ -52,6 +52,7 @@ export function MedicationCard({
   open,
   label,
   badge,
+  within: givenWithin,
   type,
   actions,
   status,
@@ -70,6 +71,8 @@ export function MedicationCard({
   /** A quiet line above the name. */
   label?: ReactNode;
   badge?: ReactNode;
+  /** What is in it, in place of the card's short line (the printed list's, with every amount); null for none. */
+  within?: string | null;
   /** Its type (default: the medication's): the icon in the type's color, and a sub-pill on its corner ("Rx", "OTC"). */
   type?: MedicationType | null;
   actions?: ReactNode;
@@ -86,7 +89,7 @@ export function MedicationCard({
   const muted = stopped || removed;
   const opens = !removed && open !== null;
   const said = medicationCardText(medication, words);
-  const within = removed ? null : said.within;
+  const within = removed ? null : givenWithin === undefined ? said.within : givenWithin;
   const name = mark(said.name);
   const nameClass = `${opens ? STRETCHED : "min-w-0 font-medium wrap-break-word"} ${removed ? "text-faint" : muted ? "text-muted" : ""}`;
   return (

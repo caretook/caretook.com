@@ -64,6 +64,8 @@ export type PrintProviderInput = {
 
 export type PrintCurrentRow = {
   id: string;
+  /** The medication itself, for its shared display (`MedicationCard`) where the sheet shows it as a card. */
+  medication: TitledMedication & { id: string; type?: MedicationType | null };
   /** "Lisinopril 10 mg". */
   title: string;
   /** "Acetaminophen 325 mg, Guaifenesin 200 mg · Amounts per 15 mL": every one. Null for a plain medication. */
@@ -228,6 +230,7 @@ export const printSheet = ({
   for (const m of currentMeds)
     currentRows.set(m.id, {
       id: m.id,
+      medication: m,
       title: medicationTitle(m, { bare: true }),
       ingredients: ingredientsText({ name: m.name, ingredients: m.ingredients ?? null }, words),
       form: m.form ? labelWords({ medicationForm }, m.form, words) : null,

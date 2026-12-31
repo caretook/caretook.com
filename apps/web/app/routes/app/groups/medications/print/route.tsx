@@ -58,6 +58,7 @@ export default function MedicationsPrint({ loaderData, params }: Route.Component
       />
       <MedicationSheet
         sheet={sheet}
+        groupId={params.groupId}
         allergies={
           <>
             <PrintAllergies state={allergies} />

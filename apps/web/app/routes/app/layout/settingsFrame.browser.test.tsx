@@ -151,7 +151,7 @@ describe("a settings page, with a remembered group", () => {
         textOf(frame)("group.finishSetup"),
         "Grandma June's profile",
         "Care periods",
-        "Print care booklet",
+        "Care booklet",
         "Group settings",
       ]);
     await userEvent.click(page.getByRole("menuitem", { name: textOf(frame)("group.finishSetup") }));
