@@ -272,16 +272,42 @@ test("with the label named by hand and nothing read of it, a cuff's photo leaves
   await expect.poll(lines).toEqual(["device"]);
 });
 
-test("the app left after a cuff was photographed with a box in hand: what was read of the box is forgotten", async () => {
+/** The page hides, or is back in front. */
+const turns = (state: "hidden" | "visible") => {
+  Object.defineProperty(document, "visibilityState", { value: state, configurable: true });
+  document.dispatchEvent(new Event("visibilitychange"));
+};
+/** A box in hand after a cuff's photo, then Take Photo: the phone's own camera covers the page, and closes. */
+const cameraOverBox = async () => {
   await open(BOTH);
   await boxAsksPhoto();
   await photoOf(...CUFF);
   await expect.poll(() => phone.reads.length).toBe(1);
   await expect.poll(fieldsRead).toBeGreaterThan(0);
   clock.eachRead(() => false);
-  Object.defineProperty(document, "visibilityState", { value: "hidden", configurable: true });
   onTestFinished(() => void Reflect.deleteProperty(document, "visibilityState"));
-  document.dispatchEvent(new Event("visibilitychange"));
+  const opened = vi.spyOn(HTMLInputElement.prototype, "click").mockImplementation(() => undefined);
+  await userEvent.click(inScan("Take Photo"));
+  expect(opened).toHaveBeenCalledOnce();
+  opened.mockRestore();
+  turns("hidden");
+  turns("visible");
+};
+
+test("the phone's own camera over the page, with a box in hand, forgets nothing of the box: Done keeps it", async () => {
+  await cameraOverBox();
+  // A photo with nothing in it leaves the box for Done too.
+  await photoOf("Kitchen calendar");
+  phone.reads[0]!(cuff({ systolic: 121, diastolic: 79, heartRate: 66 }));
+  await expect.element(inScan("Done")).toBeEnabled();
+  await userEvent.click(inScan("Done"));
+  await expect.poll(() => document.querySelector(SCANNER)).toBeNull();
+  await expect.poll(() => lines().sort()).toEqual(["device", "medicationLabel"]);
+});
+
+test("the app left with a box in hand, the phone's camera closed before: what was read of the box is forgotten", async () => {
+  await cameraOverBox();
+  turns("hidden");
   await expect.poll(fieldsRead).toBe(0);
 });
 
