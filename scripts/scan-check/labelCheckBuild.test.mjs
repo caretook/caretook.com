@@ -24,17 +24,17 @@ test("GitHub's build of the label check runs on the free runner, for one branch 
 test("Xcode's version alone compiles the image call, and the unsigned build makes no signature", () => {
   const [, signed] = labelCheckStep("ios", "web", { xcode: 26 });
   const [, unsigned] = labelCheckStep("ios", "web", { unsigned: true, xcode: 27 });
-  expect(signed).toContain("APP_SWIFT_CONDITIONS=LABEL_CHECK");
+  expect(signed).toContain("APP_SWIFT_CONDITIONS=LABEL_CHECK NO_AGE_QUESTION");
   expect(signed).toContain("-allowProvisioningUpdates");
-  expect(unsigned).toContain("APP_SWIFT_CONDITIONS=LABEL_CHECK IMAGE_MODEL");
+  expect(unsigned).toContain("APP_SWIFT_CONDITIONS=LABEL_CHECK IMAGE_MODEL NO_AGE_QUESTION");
   expect(unsigned).toContain("CODE_SIGNING_ALLOWED=NO");
   expect(unsigned).not.toContain("-allowProvisioningUpdates");
   // Signed on a Mac that has Xcode 27, it compiles the call too; unsigned by an older one, it doesn't.
   expect(labelCheckStep("ios", "web", { xcode: 27 })[1]).toContain(
-    "APP_SWIFT_CONDITIONS=LABEL_CHECK IMAGE_MODEL",
+    "APP_SWIFT_CONDITIONS=LABEL_CHECK IMAGE_MODEL NO_AGE_QUESTION",
   );
   expect(labelCheckStep("ios", "web", { unsigned: true, xcode: 26 })[1]).toContain(
-    "APP_SWIFT_CONDITIONS=LABEL_CHECK",
+    "APP_SWIFT_CONDITIONS=LABEL_CHECK NO_AGE_QUESTION",
   );
   expect(workflow).toMatch(/LABEL_CHECK_UNSIGNED: "1"/);
 });
@@ -45,8 +45,8 @@ test("the try is the whole app under its own id, unsigned on GitHub, with a plac
   expect(shell).toContain("APP_DISPLAY_NAME=Caretook try");
   expect(shell).toContain("CODE_SIGNING_ALLOWED=NO");
   // The label check's own Swift is never in it; the model's call is, by Xcode's version alone.
-  expect(shell).toContain("APP_SWIFT_CONDITIONS=IMAGE_MODEL");
-  expect(tryStep("web", { xcode: 26 })[1]).toContain("APP_SWIFT_CONDITIONS=");
+  expect(shell).toContain("APP_SWIFT_CONDITIONS=IMAGE_MODEL NO_AGE_QUESTION");
+  expect(tryStep("web", { xcode: 26 })[1]).toContain("APP_SWIFT_CONDITIONS=NO_AGE_QUESTION");
   expect(workflow).toMatch(/native\.mjs ios --try --server staging/);
   // The real address is not public: no workflow may hold it.
   expect(workflow.match(/VITE_POWERSYNC_URL: (.+)/g)).toEqual([
