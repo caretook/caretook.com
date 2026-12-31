@@ -44,6 +44,7 @@ describe("a paper's conditions", () => {
   it("wait for a look where a code by its place alone was taken off, or may be the name's own end", () => {
     const seen = rows(
       "Essential hypertension I10",
+      "Hypertension I10, stable",
       "Lesion at T10.5",
       "Gout (M10)",
       "Eczema L30.9",
@@ -52,6 +53,7 @@ describe("a paper's conditions", () => {
     ).map(({ reading, doubt }) => [reading.values.name, doubt ?? "sure"]);
     expect(seen).toEqual([
       ["Essential hypertension", "unsure"],
+      ["Hypertension, stable", "unsure"],
       ["Lesion at T10.5", "unsure"],
       ["Gout", "sure"],
       ["Eczema", "sure"],
@@ -69,6 +71,9 @@ describe("a paper's conditions", () => {
       ["gout", "sure"],
     ]);
     expect(read("Eczema, ruled out L30.9", "asthma J45.9")).toEqual(["asthma"]);
+    // But one where the first can't end there.
+    expect(read("No evidence of eczema (L30.9) or", "asthma (J45.9)")).toEqual([]);
+    expect(read("Gout M10.9 with", "asthma J45.9")).toEqual(["Gout with asthma"]);
   });
 
   it("are only those ticked in a list of boxes", () => {

@@ -31,7 +31,7 @@ const CODES: readonly { code: RegExp; alone?: true }[] = [
   { code: /(?:^|\s)[([]?[A-TV-Z]\d[\dAB]\.[\dA-Z]{1,4}[)\]]?(?=\s|$|[-:,])/gu },
   { code: new RegExp(`[([]${NAMED}${BARE}[)\\]]`, "gu") },
   { code: new RegExp(`^${NAMED}${BARE}(?=\\s|[-:,])`, "gu"), alone: true },
-  { code: new RegExp(`\\s${NAMED}${BARE}$`, "gu"), alone: true },
+  { code: new RegExp(`\\s${NAMED}${BARE}(?=$|[,;])`, "gu"), alone: true },
 ];
 /** A line without its codes. `unsure`: what was taken, or left standing, may be a code or a part of the name. */
 const withoutCodes = (line: string) => {
@@ -78,15 +78,17 @@ export function paperConditions(parts: readonly PaperPart[]): ScanRow<PaperFindF
         const before = lines.at(-1);
         // Small letters after an unfinished line go on from it, or in a list with no capitals start the next
         // condition: only a line that can't end where it does says which, so any other waits for a look.
-        // Two lines with a code each are two conditions.
+        // Two lines with a code each are two conditions, but where the first can't end there.
+        const unfinished =
+          !!before && [before.text, withoutCodes(before.text).text.trim()].some((one) => GOES_ON.test(one));
         const after =
           open &&
           at === 0 &&
           ticked === null &&
           !empty.has(own) &&
           /^\p{Ll}/u.test(text) &&
-          !(hasCode(before!.text) && hasCode(text));
-        const goesOn = after && GOES_ON.test(before!.text);
+          (unfinished || !(hasCode(before!.text) && hasCode(text)));
+        const goesOn = after && unfinished;
         const unsure = after && !goesOn && { unsure: true as const };
         if (goesOn || (after && !/^\p{Ll}/u.test(before!.text)))
           Object.assign(before!, { text: `${before!.text} ${text}`, ...unsure });
