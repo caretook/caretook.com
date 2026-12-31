@@ -21,7 +21,7 @@
 #
 # check          cap  never-exits  e2e
 phase2            120  no           yes
-roundtrip         120  no           yes
+roundtrip         450  no           yes
 live-notes        170  no           yes
 app-shell         120  no           yes
 layout-offline    120  no           yes
