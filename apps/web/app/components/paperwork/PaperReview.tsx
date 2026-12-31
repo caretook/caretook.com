@@ -638,7 +638,7 @@ export function PaperReview({
           files.current.map((one) => one.file),
           canScan === true,
         );
-        const again = await paperChecked(getSync(), groupId, files.current, still, readers.paperOf);
+        const again = await paperChecked(getSync(), groupId, files.current, still, readers);
         if (turn !== asked.current) return;
         const fresh = reviewRows(rowsRead(again, same, clock), rules);
         const read = headRead(again, today);

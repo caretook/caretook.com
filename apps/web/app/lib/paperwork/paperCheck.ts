@@ -11,6 +11,7 @@ import type { GroupDoseRow } from "./groupDoses.sync";
 import type { FindClock, PaperGroup } from "./paperFinds";
 import type { CheckField, CheckValues } from "./paperKinds";
 import type { PaperStill } from "./readPaper";
+import type { PaperReaders } from "./sortPaper";
 import type { PaperAct, PaperMedication, PaperRow, SameMedicine } from "./paperRows";
 
 import { isWholeMoment, saysStop } from "@caretook/data/domain";
@@ -18,10 +19,9 @@ import { MEDICATION_LIMITS } from "@caretook/data/schema";
 import { isSameName } from "../medications/scannedMedications";
 import { medicationsQuery, toMedications } from "../medications/medications.sync";
 import { checkListed } from "../medications/listQuestions";
-import { contactReader } from "../providers/contactReader";
 import { providersQuery, toProviders } from "../providers/providers.sync";
 import { foldName } from "../providers/providerImport";
-import { fitContacts, sameContact } from "../providers/scannedContacts";
+import { sameContact } from "../providers/scannedContacts";
 import { pagesOf } from "../scan/readStill";
 import { findPieces } from "../scan/rowStrip";
 import { tagsQuery } from "../tags/tags.sync";
@@ -32,6 +32,7 @@ import { paperGroup } from "./paperFinds.sync";
 import { givenTimes } from "./paperPlan";
 import { isFind, isMedicine, partOf } from "./paperKinds";
 import { paperActs } from "./paperRows";
+import { sortPaper } from "./sortPaper";
 
 // A paper on its way into its check: what was read of it, and what the group has at that moment. The check's
 // own field `which` (the medication a row means, where several current ones share its name) is no value of the
@@ -118,9 +119,9 @@ export async function paperChecked(
   groupId: string,
   files: readonly PickedPaper[],
   { still, unread, failed, pictures }: PaperStill,
-  paperOf: (text: NonNullable<PaperStill["still"]>["text"]) => PaperRead,
+  readers: PaperReaders,
 ): Promise<PaperChecked> {
-  const read = still ? paperOf(still.photo ? { ...still.text, seen: true } : still.text) : null;
+  const { read, named } = still ? await sortPaper(still, readers) : { read: null, named: [] };
   const [medications, given, tags, contacts, group] = await Promise.all([
     paperMedications(db, groupId),
     paperGiven(db, groupId),
@@ -133,7 +134,7 @@ export async function paperChecked(
     files,
     still,
     read,
-    named: still ? fitContacts(contactReader.target.readRows(still.text) as ScanRow<ContactField>[]) : [],
+    named,
     ...(pages && { pages }),
     ...(pictures && { pictures }),
     unread,

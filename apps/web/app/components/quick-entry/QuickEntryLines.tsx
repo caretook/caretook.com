@@ -616,7 +616,7 @@ function Lines({
         setChecking({
           id: line.id,
           kind: "paperwork",
-          checked: await paperChecked(getSync(), group.id, files, still, readers.paperOf),
+          checked: await paperChecked(getSync(), group.id, files, still, readers),
         });
       } else if (match.kind === "contacts")
         setChecking({
