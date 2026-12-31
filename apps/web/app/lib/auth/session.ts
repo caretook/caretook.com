@@ -17,6 +17,7 @@ import { tokenStore } from "../native/tokenStore";
 import {
   askSession,
   NETWORK_ANSWER_MS,
+  offlineAllowed,
   RECHECK_MS,
   sessionFreshness,
   shouldRecheck,
@@ -602,6 +603,12 @@ export const updateSessionUser = (
 
 /** The cached signed-in user, the one an offline start opens with (null for none). */
 export const cachedSessionUser = (): SessionUser | null => cachedUser();
+
+/** The same, only while the device may carry on as them without the server's answer (`offlineAllowed`). */
+export const offlineSessionUser = (): SessionUser | null => {
+  const cached = cachedUser();
+  return cached && offlineAllowed(lastConfirmed(cached.id), Date.now()) ? cached : null;
+};
 
 /** Cache `user` as the signed-in user, as a confirmed session check does. */
 export const cacheSessionUser = (user: SessionUser) => cacheUser(user);

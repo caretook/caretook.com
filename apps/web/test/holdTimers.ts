@@ -47,12 +47,15 @@ const retime = (ms: readonly number[], length: (ms: number) => number) => {
   });
 };
 
+/** How many times shorter `shortHold` makes a timer. */
+export const SHORT_BY = 10;
+
 /**
  * The timers of exactly each `ms` at a tenth of their length for the rest of this test: for one that only
  * waits a hold out (a ticked todo leaving its list, then its fold) and says nothing of the time it lasts. As `fastMotion` is to
  * the motion. A test of the hold itself takes `holdTimers`.
  */
-export const shortHold = (...ms: number[]) => retime(ms, (wait) => wait / 10);
+export const shortHold = (...ms: number[]) => retime(ms, (wait) => wait / SHORT_BY);
 
 /** The timers of exactly `ms` come at once: a limit the test is about the end of, never waited out. */
 export const timerSoon = (ms: number) => retime([ms], () => 0);

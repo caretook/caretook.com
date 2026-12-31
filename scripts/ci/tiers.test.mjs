@@ -189,7 +189,16 @@ describe("the plan job's outputs", () => {
       .flatMap((name) => jobs[name].steps)
       .filter((/** @type {{ if?: string }} */ s) => holds(s.if))
       .map((/** @type {{ run?: string }} */ s) => s.run);
-    expect(runs).toEqual(expect.arrayContaining(staticCheck.split(" && ")));
+    // A check cut in halves (the lint, by what each leaves out: workflows.test.mjs holds the two to the whole)
+    // must run every half.
+    const every = Object.values(jobs).flatMap((job) =>
+      job.steps.map((/** @type {{ run?: string }} */ s) => s.run),
+    );
+    for (const check of staticCheck.split(" && ")) {
+      const parts = every.filter((run) => run === check || run?.startsWith(`${check} --ignore-pattern `));
+      expect(parts.length, check).toBeGreaterThan(0);
+      expect(runs, check).toEqual(expect.arrayContaining(parts));
+    }
   });
 
   // The plan, the workflow's jobs and the verdict's needs name the same shards, each

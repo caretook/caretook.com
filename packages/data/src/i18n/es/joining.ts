@@ -162,12 +162,14 @@ export default {
         "Si tu cuenta tiene una llave de acceso, una contraseña nueva sola no basta para iniciar sesión. Usa tu llave de acceso, o un enlace o código por correo.",
       send: "Enviarme un enlace",
       sendAnother: "Enviar otro enlace",
+      inTheApp: "¿Usas la app de Caretook? Ábrela e inicia sesión ahí.",
     },
     link: {
       title: "Iniciar sesión · Caretook",
       heading: "Inicia sesión en Caretook",
       tap: "Toca Continuar para usar tu enlace.",
       continue: "Continuar",
+      signOutFirst: "Para usar este enlace con otra cuenta, cierra sesión primero.",
     },
     verify: {
       title: "Confirma tu correo electrónico · Caretook",

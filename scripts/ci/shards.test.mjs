@@ -101,6 +101,33 @@ describe("balanceShards", () => {
     expect(none.map((s) => s.length)).toEqual([3, 2, 2]);
   });
 
+  it("an even count holds for each group, so one shard doesn't get all of the slow-to-import files", () => {
+    // By totals alone: the zeros go to one shard until it is full, in key order.
+    const items = [
+      { key: "a-long", seconds: 9, group: "a" },
+      ...Array.from({ length: 7 }, (_, i) => ({ key: `a${i}`, seconds: 0, group: "a" })),
+      ...Array.from({ length: 8 }, (_, i) => ({ key: `w${i}`, seconds: 0, group: "w" })),
+      { key: "w-new", group: "w" },
+    ];
+    const web = (/** @type {string[]} */ keys) => keys.filter((key) => key.startsWith("w")).length;
+    const shards = balanceShards(items, 2, { evenCount: true });
+    expect(shards.map(web).sort()).toEqual([4, 5]);
+    expect(shards.map((keys) => keys.length - web(keys))).toEqual([4, 4]);
+    expect(shards.flat().sort()).toEqual(items.map((i) => i.key).sort());
+    expect(balanceShards([...items].reverse(), 2, { evenCount: true })).toEqual(shards);
+    const ungrouped = items.map(({ key, seconds }) => ({ key, seconds }));
+    expect(balanceShards(ungrouped, 2, { evenCount: true }).map(web).sort()).not.toEqual([4, 5]);
+  });
+
+  it("a first shard busy with steps of its own gets that much less, and no file is lost", () => {
+    const shards = balanceShards(ITEMS, 3, { evenCount: true, firstBusy: 30 });
+    const [first, ...others] = shards.map((keys) => total(keys, SECONDS));
+    for (const other of others)
+      expect(Math.abs(first + 30 - other)).toBeLessThanOrEqual(Math.max(...Object.values(SECONDS)));
+    expect(shards.flat().sort()).toEqual(Object.keys(SECONDS).sort());
+    expect(shards).not.toEqual(balanceShards(ITEMS, 3, { evenCount: true }));
+  });
+
   it("the same input gives the same shards, in any order", () => {
     const once = balanceShards(ITEMS, 3);
     expect(balanceShards([...ITEMS].reverse(), 3)).toEqual(once);

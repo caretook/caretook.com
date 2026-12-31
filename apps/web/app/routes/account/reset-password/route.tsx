@@ -1,7 +1,8 @@
 import type { Route } from "./+types/route";
 
 import { joining } from "@caretook/data/i18n";
-import { Form, Link, useNavigation } from "react-router";
+import { useEffect } from "react";
+import { Form, Link, useLocation, useNavigate, useNavigation } from "react-router";
 import { Button, Field, LINK } from "~/components/ui/plain";
 import { accountUrls } from "~/lib/auth/accountUrls";
 import { authClient } from "~/lib/auth/auth-client";
@@ -15,6 +16,7 @@ import {
 } from "~/lib/auth/authMessages";
 import { useSubmitOnce } from "~/lib/auth/useSubmitOnce";
 import { formString } from "~/lib/core/form";
+import { isPhoneOrTablet } from "~/lib/core/touchDevice";
 import { textOf } from "~/lib/i18n/text";
 import { useText } from "~/lib/i18n/useText";
 import { AuthCard, EmailField, ErrorMessage, StatusMessage } from "../AuthCard";
@@ -24,6 +26,9 @@ import { AuthCard, EmailField, ErrorMessage, StatusMessage } from "../AuthCard";
 // the same whether or not the address has an account). The emailed link
 // opens it with `?token=`: choose a new password. The link works once, and
 // the change signs the account out everywhere.
+// The used token then leaves the address (`CHANGED`), so a reload or Back never
+// brings the form back with it. On a phone the emailed link opens the app where
+// it's installed; one that opened the browser says to go on in the app.
 
 export function meta({}: Route.MetaArgs) {
   return [{ title: textOf(joining)("reset.title") }];
@@ -33,6 +38,13 @@ export function clientLoader({ request }: Route.ClientLoaderArgs) {
   const token = new URL(request.url).searchParams.get("token")?.trim();
   return { token: token || null };
 }
+
+/** The history state of the page once the password is changed. State, not a search param: no link can claim a change. */
+const CHANGED = { changed: true };
+const isChanged = (state: unknown) => (state as typeof CHANGED | null)?.changed === true;
+
+/** A phone's or tablet's browser, where the app may be installed (the page is client-only, so there is no server copy to match). */
+const mayHaveTheApp = () => import.meta.env.BUILD_TARGET !== "native" && isPhoneOrTablet(navigator);
 
 type ActionData =
   | { intent: "request"; sentTo?: string; error?: string }
@@ -67,14 +79,22 @@ export default function ResetPassword({ loaderData, actionData }: Route.Componen
   const submitOnce = useSubmitOnce();
   const result = actionData?.intent === (token ? "set" : "request") ? actionData : undefined;
 
+  const done = Boolean(token && result && "done" in result && result.done);
+  const navigate = useNavigate();
+  useEffect(() => {
+    if (done) void navigate(accountUrls.resetPassword(), { replace: true, state: CHANGED });
+  }, [done, navigate]);
+  const changed = isChanged(useLocation().state) && !token;
+
   // The same for everyone: nothing here says whether an account has a passkey (B-67).
   const passkeyLine = <p className="text-sm">{t("reset.passkey")}</p>;
 
-  if (token && result && "done" in result && result.done) {
+  if (done || changed) {
     return (
       <AuthCard title={t("reset.changedHeading")}>
         <StatusMessage>{authMessages.passwordChanged}</StatusMessage>
         {passkeyLine}
+        {mayHaveTheApp() && <p className="text-muted text-sm">{t("reset.inTheApp")}</p>}
         <Button to={accountUrls.signIn()} variant="primary" block>
           {t("form.signIn")}
         </Button>

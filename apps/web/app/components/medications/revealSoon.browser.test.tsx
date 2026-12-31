@@ -26,13 +26,16 @@ test("the field takes the focus from one the sheet gave it to", () => {
   expect(document.activeElement).toBe(wanted);
 });
 
-test("a field the person tapped before the first frame keeps the focus", () => {
-  const { first, frame } = asked();
-  first.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
-  first.focus();
-  frame();
-  expect(document.activeElement).toBe(first);
-});
+test.each(["pointerdown", "keydown"])(
+  "a field the person went to by a %s before the first frame keeps the focus",
+  (type) => {
+    const { first, frame } = asked();
+    first.dispatchEvent(new Event(type, { bubbles: true }));
+    first.focus();
+    frame();
+    expect(document.activeElement).toBe(first);
+  },
+);
 
 test("a frame that comes once the time is up, as in a tab left and come back to, moves nothing", () => {
   const { first, frame } = asked();
