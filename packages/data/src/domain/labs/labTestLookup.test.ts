@@ -63,7 +63,7 @@ describe("what is one test in a history", () => {
   });
 
   it("offers a T uptake its index first, never as a T3 uptake's percent alone", () => {
-    expect(labUnitsOf(labTestOf("T Uptake"))[0]).toBe("TBI");
+    expect(labUnitsOf(labTestOf("T Uptake"))).toEqual(["TBI", "%"]);
     expect(keys("T Uptake", "T3 Uptake")).toBe(2);
   });
 });
