@@ -58,14 +58,18 @@ function Drawn({
   return <span ref={place} className="block size-full" />;
 }
 
-/** The PDF open to be drawn: null while it opens, `failed` where it can't be. Closed with the sheet. */
+/**
+ * The PDF open to be drawn: null while it opens, `failed` where it can't be. Closed with the sheet. `textLost`: a page
+ * drawn so far may lack some of its text.
+ */
 function usePdf(file: Blob) {
   const [state, setState] = useState<{ file: Blob; pdf: PdfPages | "failed" } | null>(null);
+  const [lost, setLost] = useState<Blob | null>(null);
   useEffect(() => {
     let over = false;
     let open: PdfPages | null = null;
     optionalChunk(() => import("~/lib/scan/webPdf"))
-      .then(({ openPdfPages }) => openPdfPages(file))
+      .then(({ openPdfPages }) => openPdfPages(file, () => !over && setLost(file)))
       .then(
         (pdf) => {
           if (over) return pdf.close();
@@ -90,7 +94,7 @@ function usePdf(file: Blob) {
     },
     [file],
   );
-  return { pdf: state?.file === file ? state.pdf : null, fail };
+  return { pdf: state?.file === file ? state.pdf : null, fail, textLost: lost === file };
 }
 
 /**
@@ -110,7 +114,7 @@ export function PdfView({
   unread: React.ReactNode;
 }) {
   const t = useText(profilePages);
-  const { pdf, fail } = usePdf(file);
+  const { pdf, fail, textLost } = usePdf(file);
   const box = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
   const [drawn, setDrawn] = useState(false);
@@ -164,7 +168,12 @@ export function PdfView({
           {t("documents.view.pages", { pages: pdf.count })}
         </p>
       )}
-      {full && pdf && <PdfFull pdf={pdf} name={name} onClose={() => setFull(false)} />}
+      {drawn && textLost && (
+        <p className="mt-1 text-sm" data-document-text-lost="">
+          {t("documents.view.textLost")}
+        </p>
+      )}
+      {full && pdf && <PdfFull pdf={pdf} name={name} textLost={textLost} onClose={() => setFull(false)} />}
     </div>
   );
 }
@@ -174,7 +183,17 @@ export function PdfView({
  * out. The browser scrolls and only the enlarging is ours, so it moves as every other page does. Only the pages
  * near the screen are drawn, and they are drawn sharp again once the fingers are off.
  */
-function PdfFull({ pdf, name, onClose }: { pdf: PdfPages; name: string; onClose: () => void }) {
+function PdfFull({
+  pdf,
+  name,
+  textLost,
+  onClose,
+}: {
+  pdf: PdfPages;
+  name: string;
+  textLost: boolean;
+  onClose: () => void;
+}) {
   const t = useText(profilePages);
   const scroller = useRef<HTMLDivElement>(null);
   const column = useRef<HTMLDivElement>(null);
@@ -256,6 +275,11 @@ function PdfFull({ pdf, name, onClose }: { pdf: PdfPages; name: string; onClose:
     >
       {/* The pages scroll under a strip of their own: never behind the clock or the X. */}
       <div className="size-full pt-[calc(max(env(safe-area-inset-top),0.5rem)+3.25rem)]">
+        {textLost && (
+          <p className="absolute start-4 end-16 top-[max(env(safe-area-inset-top),0.5rem)] flex h-11 items-center text-sm leading-tight">
+            {t("documents.view.textLost")}
+          </p>
+        )}
         <div
           ref={scroller}
           data-document-scroller=""
