@@ -301,7 +301,13 @@ function Screen<Kind extends string>({
   const devicePhoto = useRef<HTMLInputElement>(null);
   const foot = useRef<HTMLDivElement>(null);
   const titleId = useId();
-  const fields = shown?.target.fields.filter((field) => !field.quiet) ?? [];
+  /** Of a box with a facts panel, its name and what was read of it: a pharmacy's lines are no part of one. */
+  const isPanel = (scan.panel?.count ?? 0) > 1;
+  const fields =
+    shown?.target.fields.filter(
+      ({ key, quiet }) =>
+        !quiet && (!isPanel || key === shown.target.turn?.vital[0] || reading.values[key] !== undefined),
+    ) ?? [];
   /** What a turn can never be sure of: said as read once it is over, with no tick and no "?". */
   const lesser: readonly string[] = shown?.target.turn?.filled ?? [];
   /** A file to read, however it came (chosen, dropped, pasted; `live`: the running camera's own still). */
@@ -378,7 +384,7 @@ function Screen<Kind extends string>({
   // "we looked, and aren't sure", so it comes once the looking is over (the user's "a little too careful").
   // Said that not all is read, or to move back, it reads on: the looking isn't over (B-3903). Told that Done is
   // ready it reads on too, but what stands is what Done hands over now.
-  const settling = live && running && !(note.kind === "read" && note.cue && TAP_DONE.includes(note.cue));
+  const settling = live && running && !(note.kind === "read" && note.cue && STANDS.includes(note.cue));
   const read = shown && (
     <ul className="grid grid-cols-2 gap-x-4 gap-y-1" data-scan-fields="">
       {fields.map(({ key, unsureShows }) => (
@@ -392,6 +398,22 @@ function Screen<Kind extends string>({
           unsure={unsureShows && reading.values[unsureShows]}
         />
       ))}
+      {scan.panel && isPanel && (
+        <ScanFieldRow
+          wide
+          label={t("panel.label")}
+          value={
+            settling
+              ? t("panel.soFar", { count: scan.panel.count })
+              : scan.panel.unread
+                ? t("panel.unread", { all: scan.panel.count, count: scan.panel.unread })
+                : String(scan.panel.count)
+          }
+          // One read two ways is no missing one, and asks for the photo too.
+          doubt={settling || scan.panel.unread > 0 || (note.kind === "read" && note.cue === "photo")}
+          settling={settling}
+        />
+      )}
     </ul>
   );
   // A picture on its way to words shows as it does in Jot's list: itself, the spinner, "Reading…" (B-4041).
@@ -482,6 +504,10 @@ function Screen<Kind extends string>({
     note.kind === "stopped" && (note.why === "cameraDenied" || note.why === "cameraRestricted");
   if (refusedNow && !refused) setRefused(true);
   if (running && refused) setRefused(false);
+  /** A facts panel too much for the moving camera: one photo reads it. So while that photo is on its way, too. */
+  const [asksPhoto, setAsksPhoto] = useState(false);
+  const wantsPhoto = busy || shooting ? asksPhoto : note.kind === "read" && note.cue === "photo";
+  if (wantsPhoto !== asksPhoto) setAsksPhoto(wantsPhoto);
   const row = scanRow(
     {
       filled: has,
@@ -494,6 +520,7 @@ function Screen<Kind extends string>({
       another: !!another,
       pdfFirst,
       noPhoto: refused || refusedNow,
+      asksPhoto,
     },
     hold,
   );
@@ -819,7 +846,8 @@ function Screen<Kind extends string>({
             />
             {running && !scan.resting && (
               <ScanOutline
-                size={scan.kind === "page" ? "page" : "small"}
+                // A facts panel to photograph fills the picture as a page does.
+                size={scan.kind === "page" || asksPhoto ? "page" : "small"}
                 ahead={showsExamples && example === "list" ? photoHint : 0}
               >
                 {showsExamples && (
@@ -919,6 +947,7 @@ function Screen<Kind extends string>({
                   }
                   cue={cue}
                   lacks={lacks}
+                  panel={PANELS[scan.panel?.kind ?? "supplement"]}
                   label={(key) => shown?.words.label(key) ?? ""}
                 />
               </div>
@@ -1079,6 +1108,7 @@ function ScanFieldRow({
   label,
   value,
   unsure,
+  wide,
   doubt,
   plain,
   settling,
@@ -1086,6 +1116,8 @@ function ScanFieldRow({
   label: string;
   value?: string;
   unsure?: string;
+  /** It says more than a value: the whole line is its own. */
+  wide?: boolean;
   doubt?: boolean;
   /** Its doubt is no question here: the value stands with no mark at all. */
   plain?: boolean;
@@ -1100,7 +1132,7 @@ function ScanFieldRow({
   const Icon = ticked && !reading ? Check : Circle;
   return (
     <li
-      className="flex min-w-0 gap-2 text-sm"
+      className={`flex min-w-0 gap-2 text-sm ${wide ? "col-span-2" : ""}`}
       data-scan-field={asked ? "doubt" : bare ? "plain" : reading ? "reading" : ticked ? "read" : "waiting"}
     >
       {asked ? (
@@ -1183,11 +1215,19 @@ const CUES = {
     weight: "font-semibold",
   },
   // No words in the picture for a while: said as the cue to turn is.
+  photo: {
+    words: "panel.photo",
+    band: "bg-warning text-warning-content",
+    icon: null,
+    weight: "font-semibold",
+  },
   far: { words: "farther", band: "bg-neutral/80 text-neutral-content", icon: null, weight: "font-semibold" },
 } as const;
-const CUE_KEYS = ["turn", "check", "enough", "missing", "either", "ready", "none", "far"] as const;
-/** The cues that say to tap Done. */
-const TAP_DONE: readonly ScanCue[] = ["enough", "check", "either", "ready"];
+const CUE_KEYS = ["turn", "check", "enough", "missing", "either", "ready", "none", "far", "photo"] as const;
+/** The cues with which what is read stands as Done hands it over. */
+const STANDS: readonly ScanCue[] = ["enough", "check", "either", "ready", "photo"];
+/** A facts panel's heading, as every box prints it. */
+const PANELS = { drug: "Drug Facts", supplement: "Supplement Facts" } as const;
 /** The band names this many of the fields still empty: more would be a list to read, and the fields show below. */
 const LACKS_NAMED = 2;
 
@@ -1200,17 +1240,24 @@ function ScanBand({
   how,
   cue,
   lacks,
+  panel,
   label,
 }: {
   how: string;
   cue: ScanCue | "none" | null;
   lacks: readonly string[];
+  /** The facts panel's heading, as it is printed. */
+  panel: string;
   label: (key: string) => string;
 }) {
   const t = useText(scanText);
   const fields = formatList(lacks.slice(0, LACKS_NAMED).map(label));
   const says = (key: (typeof CUE_KEYS)[number]) =>
-    key === "missing" || key === "either" ? t(CUES[key].words, { fields }) : t(CUES[key].words);
+    key === "missing" || key === "either"
+      ? t(CUES[key].words, { fields })
+      : key === "photo"
+        ? t(CUES[key].words, { panel })
+        : t(CUES[key].words);
   return (
     <div
       data-scan-band=""

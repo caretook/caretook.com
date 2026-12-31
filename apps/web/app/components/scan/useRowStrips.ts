@@ -2,10 +2,17 @@ import type { PrintedPlace } from "~/lib/scan/rowStrip";
 import type { ScanPicture } from "~/lib/scan/scanFound";
 
 import { useEffect, useState } from "react";
-import { cutPrinted, placeOf } from "~/lib/scan/rowStrip";
+import { bandPlaces, cutPrinted, placeOf } from "~/lib/scan/rowStrip";
 
-/** A question's printed words, and which of the photos they were read from: the only one, where it isn't said. */
-export type WantedStrip = { name: string; printed: string; photo?: number };
+/**
+ * A question's printed words, and which of the photos they were read from: the only one, where it isn't said.
+ * `inTable`: they are a row of a table, shown with its neighbors.
+ */
+export type WantedStrip = { name: string; printed: string; photo?: number; inTable?: true };
+const printedOf = (wanted: readonly WantedStrip[], inTable: boolean) =>
+  Object.fromEntries(
+    wanted.filter((one) => !!one.inTable === inTable).map(({ name, printed }) => [name, printed]),
+  );
 
 /** Printed words found in their photo: their place, and once they are cut the strip and the whole photo. */
 export type RowPiece = PrintedPlace & { picture?: Blob; photo?: Blob };
@@ -22,20 +29,41 @@ export function useRowStrips(
   const [asked] = useState(() =>
     wanted().map((one) => ({ ...one, photo: one.photo ?? (pictures?.length === 1 ? 0 : -1) })),
   );
-  const [pieces, setPieces] = useState<RowPieces>(() =>
-    Object.fromEntries(
-      asked.flatMap(({ name, printed, photo }) => {
-        try {
-          const place = placeOf(pictures?.[photo]?.lines ?? [], printed);
-          return place ? [[name, place]] : [];
-        } catch (error) {
-          // A box it can't work with costs the picture, never the check: the words show.
-          console.warn("A printed line's place wasn't found", error);
-          return [];
-        }
-      }),
-    ),
-  );
+  const [pieces, setPieces] = useState<RowPieces>(() => {
+    // A box it can't work with costs the picture, never the check: the words show.
+    const safely = (places: () => RowPieces): RowPieces => {
+      try {
+        return places();
+      } catch (error) {
+        console.warn("A printed line's place wasn't found", error);
+        return {};
+      }
+    };
+    return Object.assign(
+      {},
+      ...asked.flatMap(({ name, printed, photo, inTable }) =>
+        inTable
+          ? []
+          : [
+              safely(() => {
+                const place = placeOf(pictures?.[photo]?.lines ?? [], printed);
+                return place ? { [name]: place } : {};
+              }),
+            ],
+      ),
+      ...(pictures ?? []).map(({ lines }, at) =>
+        safely(() =>
+          bandPlaces(
+            lines,
+            printedOf(
+              asked.filter(({ photo }) => photo === at),
+              true,
+            ),
+          ),
+        ),
+      ),
+    ) as RowPieces;
+  });
   useEffect(() => {
     let gone = false;
     const cut = async () => {
@@ -43,10 +71,7 @@ export function useRowStrips(
       for (const [at, picture] of (pictures ?? []).entries()) {
         const own = asked.filter(({ photo }) => photo === at);
         if (!own.length) continue;
-        const { strips, from } = await cutPrinted(
-          picture,
-          Object.fromEntries(own.map(({ name, printed }) => [name, printed])),
-        );
+        const { strips, from } = await cutPrinted(picture, printedOf(own, false), printedOf(own, true));
         if (gone) return;
         setPieces((now) => ({
           ...now,
