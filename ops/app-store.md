@@ -52,7 +52,7 @@ EVERYONE WHO HELPS
 Give each person the right access: some help keep the journal, others only follow along. Easy mode puts today's tasks and four large buttons up front for anyone who finds apps hard to use.
 
 A CARE BOOKLET
-Sign in at caretook.com to print the pages you need, and fill them in by hand, for anyone who'd rather use paper.
+Print the pages you need right from the app, and fill them in by hand, for anyone who'd rather use paper.
 
 WORKS WITH NO SIGNAL
 Read the journal, log doses, and take notes offline, for up to 3 days at a time. It all syncs when you're back online.
@@ -217,7 +217,7 @@ WHAT TO TRY
 - Timeline: the first screen. Add an entry with + or with the Jot button in the middle of the bottom bar.
 - Medications: today's doses. Tap "Given all" to log a round.
 - Planner: appointments and todos.
-- Print care booklet: open the care group's name at the top left. The app shows the pages. Printing them is done at caretook.com, with the same sign-in.
+- Print care booklet: open the care group's name at the top left, then Care booklet. Tick the pages and tap Print: the iPhone's own print screen opens.
 - Offline: turn on airplane mode after signing in. Reading and adding still work, and changes sync when you are back online. Signing in, inviting people, and deleting an account need a connection.
 
 THE CAMERA
@@ -285,7 +285,7 @@ node scripts/browser-checks/app-store-screenshots.mjs
 3. **Try the age question on a real iPhone** (the owner): under 13, 13 to 15 and 18 or older, with a sandbox Apple Account ([how](native-apps.md#the-age-group)).
 4. **Read this file against that build:** each feature named, and each answer, with the flags as they are on in production. Read Apple's limits and questions again.
 5. **The Terms on the live site say 13 or older** (B-4956), and the rating is no lower.
-6. **Check the care booklet in the app** (B-3874, printing from the iPhone app). Since 2026-12-30 its Print opens the iPhone's own print screen. The listing above still sends people to caretook.com to print, and the note to the reviewer says the app can't: the owner is asked for new words for both, which go in before anything is submitted.
+6. **Check the care booklet in the app** (B-3874, printing from the iPhone app). Since 2026-12-30 its Print opens the iPhone's own print screen. The listing and the note to the reviewer say so (the owner's yes, 2026-12-31): print a page from a real iPhone before anything is submitted.
 7. **Take the final screenshots**, once the look has settled; the UX review sees each at full size. Its asks from the trial set: two or three timeline entries that show who added them, one with a photo; the label check, if its flag is on by then; and the owner's choice of short captions.
 8. **Make and fill the review account** just before submitting, so its record is of today. Its address is confirmed, it has no passkey and no two-factor sign-in, and it has accepted the terms. Sign in with it once on the store build.
 9. **Paste** the listing, answers and notes, and fill in the blanks.
