@@ -285,7 +285,7 @@ export function panelParts(lines: readonly ScanLine[], names: Names): TurnPart[]
     : null;
 
   const parts = new Map<string, TurnPart>();
-  const untolds = new Set<string>();
+  const untolds = new Map<string, string>();
   /** The words each name was read from. */
   const taken = new Map<string, string>();
   for (const row of rows) {
@@ -293,7 +293,7 @@ export function panelParts(lines: readonly ScanLine[], names: Names): TurnPart[]
     if (!amount) {
       const untold = drug && UNTOLD.exec(row.text)?.[1];
       const name = untold ? ingredientIn(untold, names, false) : null;
-      if (name) untolds.add(name);
+      if (name) untolds.set(name, row.text);
       continue;
     }
     const name = ingredientIn(row.text.slice(0, amount.at), names, !drug);
@@ -332,10 +332,13 @@ export function panelParts(lines: readonly ScanLine[], names: Names): TurnPart[]
         // One that can't be told still says the ingredient is there.
         amount: amount.text === null ? "" : amount.text + volume,
         kind,
+        // A name beside its amount is one row in two pieces; one above it is a row of its own.
+        row: name || !near[0] ? row.text : `${near[0].text}${beside(near[0]) ? " " : "\n"}${row.text}`,
       });
     }
   }
-  for (const name of untolds) if (!parts.has(name)) parts.set(name, { name, amount: "", kind, untold: true });
+  for (const [name, row] of untolds)
+    if (!parts.has(name)) parts.set(name, { name, amount: "", kind, untold: true, row });
   return [...parts.values()];
 }
 
@@ -346,7 +349,8 @@ export const AMOUNT_IN = 2;
 const NAME_MAX: (typeof MEDICATION_LIMITS)["name"] = 200;
 const STRENGTH_MAX: (typeof MEDICATION_LIMITS)["strength"] = 60;
 const PER_MAX: (typeof INGREDIENT_LIMITS)["per"] = 40;
-const LINES_MAX: (typeof INGREDIENT_LIMITS)["lines"] = 40;
+/** The most lines a medicine keeps. */
+export const LINES_MAX: (typeof INGREDIENT_LIMITS)["lines"] = 40;
 
 /** An ingredient as a turn counted it. */
 export type CountedPart = {
@@ -355,6 +359,8 @@ export type CountedPart = {
   /** Those of them that read the ingredient and nothing of its amount: they say nothing against one that was read. */
   untold?: number;
   amounts: Readonly<Record<string, number>>;
+  /** The printed row each of those amounts was last read from; "" for one that says none. */
+  rows?: Readonly<Record<string, string>>;
   /** The names that say all of this one and more, read in one look with it: rows of their own. */
   beside?: readonly string[];
 };
@@ -392,6 +398,42 @@ function amountOf({ amounts, looks, untold = 0 }: CountedPart): string | null {
   return most && most[1] >= AMOUNT_IN && most[1] * 2 > looks - untold && /[1-9]/.test(most[0])
     ? most[0]
     : null;
+}
+
+/** An amount read for an ingredient, and in how many looks: none said for a photo, which has only the one. */
+export type AmountRead = {
+  amount: string;
+  looks?: number;
+  /** Which read it, where a photo was taken of what a live scan had read (`joinScans`). */
+  by?: "photo" | "scan";
+};
+/** How one of a panel's lines was read, beside the line itself (`ScannedMedication.lineReads`). */
+export type LineRead = {
+  /** Every amount read for it, the most often read first. None: its row says no amount, or none that can be told. */
+  amounts: readonly AmountRead[];
+  /** Its printed row, as the words were read: of the amount most often read, else of the row that says none. */
+  row?: string;
+  /** Its amount is to be asked: no one amount has enough looks, or another was read more than half as often. */
+  doubt?: true;
+};
+
+/** What was read of one ingredient's amount, by the same counts as `amountOf`, which alone says what is filled in. */
+function readOf(part: CountedPart): LineRead {
+  const seen = Object.entries(part.amounts).filter(([amount]) => /[1-9]/.test(amount));
+  const whole = seen.filter(([amount, looks]) => amount.includes("/") && looks >= AMOUNT_IN);
+  // "160 mg" is a look that missed the rest of "160 mg/5 mL": it counts there, and is no other amount.
+  const isBare = (amount: string) => whole.some(([one]) => one.split("/")[0] === amount);
+  const amounts = seen
+    .filter(([amount]) => !isBare(amount))
+    .map(([amount, looks]) => ({
+      amount,
+      looks: looks + (whole.some(([one]) => one === amount) ? (part.amounts[amount.split("/")[0]!] ?? 0) : 0),
+    }))
+    .sort((a, b) => b.looks - a.looks);
+  const [most, next] = amounts;
+  const doubt = !!most && (amountOf(part) === null || (!!next && next.looks * 2 > most.looks));
+  const row = part.rows?.[most?.amount ?? ""];
+  return { amounts, ...(row && { row }), ...(doubt && { doubt }) };
 }
 
 /**
@@ -448,6 +490,16 @@ export const hasNew = (counted: Readonly<Record<string, CountedPart>>) => {
       ),
   );
 };
+
+/** How each of a panel's lines was read, by the line's name as `panelIngredients` writes it. */
+export function lineReads(
+  counted: Readonly<Record<string, CountedPart>>,
+): Readonly<Record<string, LineRead>> {
+  const { parts, drug } = namedParts(counted);
+  return Object.fromEntries(
+    parts.map(({ name }) => [drug ? ingredientName(name) : name, readOf(counted[name]!)]),
+  );
+}
 
 /**
  * One medicine's name and strength of all the ingredients: "Aspirin-caffeine", "500 mg-65 mg", in the order of the

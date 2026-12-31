@@ -22,7 +22,7 @@ export function MedicationIngredients({
   if (!shownIngredients(medication).length) return null;
   return (
     <Section title={t("page.ingredients.title")} id="ingredients">
-      <IngredientList medication={medication} short />
+      <IngredientList medication={medication} />
       <AlsoIn medication={medication} initialRows={currentRows} link />
     </Section>
   );

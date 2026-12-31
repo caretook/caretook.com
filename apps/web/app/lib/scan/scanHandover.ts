@@ -9,27 +9,19 @@ import { onForget } from "~/lib/auth/onForget";
 let held: ScannedMedication | null = null;
 /** Jot's line it came from (`waitingScans`): the form ends it once it is saved, and Jot comes back. */
 let from: number | null = null;
-/** Where in the form it asked to open: at the ingredients, else at its start. */
-let at: "ingredients" | null = null;
 let watching = false;
 
 /** Drop what is held. */
 export const dropScan = () => {
   held = null;
   from = null;
-  at = null;
 };
 onForget(dropScan);
 
-/** Hold a label's reading for the form about to open; `line`: the line of Jot's it is; `part`: where the form opens. */
-export function handScan(
-  scanned: ScannedMedication,
-  line: number | null = null,
-  part: "ingredients" | null = null,
-) {
+/** Hold a label's reading for the form about to open; `line`: the line of Jot's it is. */
+export function handScan(scanned: ScannedMedication, line: number | null = null) {
   held = scanned;
   from = line;
-  at = part;
   if (watching || typeof document === "undefined") return;
   watching = true;
   document.addEventListener("visibilitychange", () => {
@@ -41,5 +33,3 @@ export function handScan(
 export const heldScan = () => held;
 /** The line of Jot's the reading held came from. */
 export const heldLine = () => from;
-/** Where the form opens with it, null for its start. */
-export const heldPart = () => at;
