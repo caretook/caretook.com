@@ -1,5 +1,6 @@
 import { accountSettings } from "@caretook/data/i18n";
 import { useState } from "react";
+import { feltSave } from "~/lib/core/savedTap";
 import { authClient } from "~/lib/auth/auth-client";
 import {
   authMessages,
@@ -113,6 +114,7 @@ export function useTwoFactor(userId: string, enabled: boolean) {
     once(async () => {
       const { error } = await authClient.twoFactor.disable({ password }).catch(unreached);
       if (error) return setError(failure(error));
+      feltSave("form");
       updateSessionUser({ twoFactorEnabled: false });
       go(null);
       setNotice(textOf(accountSettings)("twoFactor.turnedOff"));
@@ -126,6 +128,7 @@ export function useTwoFactor(userId: string, enabled: boolean) {
         .verifyTotp({ code: normalizeCode(code), fetchOptions: forUser(userId) })
         .catch(unreached);
       if (error) return setError(failure(error));
+      feltSave("form");
       updateSessionUser({ twoFactorEnabled: true });
       go({ kind: "codes", backupCodes });
       await checkSessionNow(userId);

@@ -100,6 +100,7 @@ describe("PageHeader's add", () => {
     const withActions = document.querySelectorAll("header")[0]!;
     expect([...withActions.querySelectorAll("a, button")].map((c) => c.textContent)).toEqual(["Print"]);
     expect([...bare.children].map((el) => el.tagName)).toEqual(["H1"]);
+    expect(bare.querySelector("h1")?.hasAttribute("data-page-title"), "marked for an app's bar").toBe(true);
   });
 });
 

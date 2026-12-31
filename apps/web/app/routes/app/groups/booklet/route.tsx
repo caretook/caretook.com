@@ -129,7 +129,9 @@ export default function Booklet({ loaderData, params }: Route.ComponentProps) {
             void navigate(-1);
           }}
         />
-        <h1 className={TITLE_PAGE}>{t("setup.title")}</h1>
+        <h1 data-page-title="" className={TITLE_PAGE}>
+          {t("setup.title")}
+        </h1>
         <fieldset className="space-y-3" data-booklet-checklist="">
           <legend className={`${TITLE_SECTION} mb-2`}>{t("setup.pagesToPrint")}</legend>
           <Button

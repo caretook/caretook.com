@@ -20,7 +20,9 @@ export function SettingsTabs({
 }) {
   return (
     <div className="space-y-4">
-      <h1 className={TITLE_PAGE}>{title}</h1>
+      <h1 data-page-title="" className={TITLE_PAGE}>
+        {title}
+      </h1>
       <TabNav label={label} tabs={tabs} />
       <Outlet />
     </div>

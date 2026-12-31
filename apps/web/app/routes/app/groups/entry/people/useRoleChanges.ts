@@ -13,6 +13,7 @@ import { newPersonToast } from "~/components/members/people/newPersonToast";
 import { useFillScope } from "~/components/members/people/useFillScope";
 import { toast } from "~/components/ui";
 import { useGroup } from "~/lib/app-shell/group";
+import { feltSave } from "~/lib/core/savedTap";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
 import { addAndAssign } from "~/lib/providers/assignees.sync";
@@ -227,7 +228,9 @@ export function useRoleChanges({
       const res = await write(every);
       setBusy(false);
       setError(res.ok ? null : res.error);
-      if (res.ok) onSaved(res.who);
+      if (!res.ok) return;
+      feltSave("form");
+      onSaved(res.who);
     },
   };
 }

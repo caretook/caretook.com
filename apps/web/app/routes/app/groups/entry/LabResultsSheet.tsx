@@ -16,6 +16,7 @@ import {
   Sheet,
 } from "~/components/ui";
 import { ComboBox } from "~/components/ui/combobox";
+import { feltSave } from "~/lib/core/savedTap";
 import { useLanguage, useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
 import { useOwnLabTests } from "~/lib/timeline/labHistory.sync";
@@ -101,8 +102,10 @@ export function LabResultsSheet({
     saving.current = true;
     setBusy(true);
     try {
-      if (await onSave(read.results)) onClose();
-      else setRefused(true);
+      if (await onSave(read.results)) {
+        feltSave("form");
+        onClose();
+      } else setRefused(true);
     } finally {
       saving.current = false;
       setBusy(false);

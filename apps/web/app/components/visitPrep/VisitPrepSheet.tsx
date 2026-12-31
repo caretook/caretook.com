@@ -7,6 +7,7 @@ import { HelpPageLink } from "~/components/shell";
 import { Button, Loading, Message, Sheet, unfinishedDay } from "~/components/ui";
 import { DateTimeField } from "~/components/ui/date";
 import { appUrls } from "~/lib/app-shell/appUrls";
+import { feltSave } from "~/lib/core/savedTap";
 import { dateText } from "~/lib/care-periods/periodDisplay";
 import { upcomingTitle } from "~/lib/appointments/upcomingLabels";
 import { useText } from "~/lib/i18n/useText";
@@ -49,6 +50,7 @@ export function VisitPrepSheet({
     const problem = await prep.insert();
     setBusy(false);
     if (problem) return setError(problem);
+    feltSave("form");
     onClose();
     if (openAfter) void navigate(appUrls.entry(groupId, target.id), { state: openState });
   };

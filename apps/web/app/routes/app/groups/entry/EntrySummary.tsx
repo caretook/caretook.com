@@ -5,6 +5,7 @@ import { isPaperworkDetails, PAPERWORK_LIMITS } from "@caretook/data/schema";
 import { Pencil, Plus } from "lucide-react";
 import { useRef, useState } from "react";
 import { Button, Field, FormFooter, Message, Sheet, useLostFocus } from "~/components/ui";
+import { feltSave } from "~/lib/core/savedTap";
 import { useText } from "~/lib/i18n/useText";
 import { EntrySection } from "./EntrySection";
 
@@ -129,8 +130,10 @@ function SummarySheet({
     setBusy(true);
     setRefused(false);
     try {
-      if (await onSave(text)) onClose();
-      else setRefused(true);
+      if (await onSave(text)) {
+        feltSave("form");
+        onClose();
+      } else setRefused(true);
     } finally {
       saving.current = false;
       setBusy(false);
