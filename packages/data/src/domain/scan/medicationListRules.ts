@@ -1176,12 +1176,12 @@ const OVER_LABELS = new Set(
  */
 const personOver = (line: string): string | null => {
   const [, after] =
-    /^\W*(?:patient(?:\s+name)?|nombre\s+del\s+paciente|paciente)\s*:\s*(.*)$/iu.exec(line) ?? [];
+    /^\W*(?:patient(?:\s+name)?|nombre\s+del\s+paciente|paciente)\s*:(.*)$/iu.exec(line) ?? [];
   if (after === undefined) return null;
   // What stands after the name is another label's: a day of birth, a record's number.
   const [named] = after.split(PERSON_END);
   const parts = [...(named ?? "").matchAll(/[\p{L}\p{N}][\p{L}\p{N}.'’-]*/gu)].map(([part]) =>
-    part.replace(/[.-]+$/u, ""),
+    part.replace(/(?<![.-])[.-]+$/u, ""),
   );
   if (parts.length < 2 || parts.length > 3) return null;
   const name = (part: string) => {
@@ -1417,7 +1417,7 @@ const RNG = /(?<=\d\s?)rng\b/gi;
 const ONE = /(?<![\p{L}\d])[lI](?=[\dOo]{1,3}\s*(?:mg|mcg|ml|g|meq)\b)/giu;
 /** The word a form puts before the medicine's name. */
 const NAME_LABEL =
-  /^\W*(?:(?:(?:medication|medicine|drug|generic|med) name|name|medication|medicine|drug|rx|prescription|product|item|medicamento|receta|nombre(?: del medicamento)?)\s*:|(?:script|rx|prescription|item|med|medication|medicine)\s*#?\s*\d{1,2}\s*:|what\s*\?|rx\s*#\s*\d+\s+|rx\s+\d{5,}\s+(?=[a-z])|(?:product|item|medication|medicine)\s+[–—-]\s|(?:drug|med name|medication|medicine|item|product)\s{2,}(?=\S))\s*/i;
+  /^\W*(?:(?:(?:medication|medicine|drug|generic|med) name|name|medication|medicine|drug|rx|prescription|product|item|medicamento|receta|nombre(?: del medicamento)?)\s*:|(?:script|rx|prescription|item|med|medication|medicine)\s*(?:#\s*)?\d{1,2}\s*:|what\s*\?|rx\s*#\s*\d+\s+|rx\s+\d{5,}\s+(?=[a-z])|(?:product|item|medication|medicine)\s+[–—-]\s|(?:drug|med name|medication|medicine|item|product)\s{2,}(?=\S))\s*/i;
 /** The word a form puts before the strength, which is no medicine's name. */
 const STRENGTH_LABEL = /^\W*(?:strength|concentraci[oó]n|potencia)\s*:\s*/i;
 /** Every word a form may put before a value on a line that holds several: "Medicine: X Dose: 10 mg When: …". */
@@ -3198,7 +3198,7 @@ export function medicationPage(
   const runOn = (said: string): string[] => {
     const strength = each(said) ? strengthIn(said) : null;
     if (!strength || strength === "open") return [said];
-    for (const { index } of said.slice(strength.end).matchAll(/\s+(?=\p{L})/gu)) {
+    for (const { index } of said.slice(strength.end).matchAll(/(?<!\s)\s+(?=\p{L})/gu)) {
       const at = strength.end + index;
       const head = said.slice(0, at);
       const between = said.slice(strength.end, at);
@@ -3303,7 +3303,7 @@ export function medicationPage(
     const next = whole[i + 1];
     if (!STOP_HEAD.test(line.text)) lines.push(line);
     else if (next && A_DAY.test(next.text)) {
-      lines.push({ ...line, text: `${line.text.replace(/\s*:\s*$/, "")} ${next.text.trim()}` });
+      lines.push({ ...line, text: `${line.text.replace(/(?<!\s)\s*:\s*$/, "")} ${next.text.trim()}` });
       i++;
     } else if (fields < 2) lines.push(line);
   }
@@ -3311,8 +3311,8 @@ export function medicationPage(
     // "apixaban 2.5 mg twice daily, digoxin 0.125 mg every other day, and …": a sentence's list, each with
     // its own strength and more said after it, or the first with its form.
     let parts = line.text
-      .replace(/[\s,;.]+$/, "")
-      .split(/\s*[;,]\s+(?:(?:and|y)\s+)?/)
+      .replace(/(?<![\s,;.])[\s,;.]+$/, "")
+      .split(/(?:(?<!\s)\s+)?[;,]\s+(?:(?:and|y)\s+)?/)
       .map((part) => part.replace(/^(?:and|y)\s+/i, ""));
     const more = (part: string) => {
       const strength = strengthIn(part);

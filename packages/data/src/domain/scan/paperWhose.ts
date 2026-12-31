@@ -10,7 +10,7 @@ const PERSON =
 const NEXT_LABEL =
   /\s(?:dob|mrn|bed|phone|age|sex|date|birth|born|admi\w*|visit|room|unit|account|fecha|edad|sexo|exp\w*)\b.*$/iu;
 const BORN =
-  /(?<!\p{L})(?:dob|date of birth|birth ?date|born|fecha de nacimiento|nacimiento)\s*:?\s*(\S+(?:\s\d{1,2},?\s\d{4})?)/giu;
+  /(?<!\p{L})(?:dob|date of birth|birth ?date|born|fecha de nacimiento|nacimiento)(?:\s*:)?\s*(\S+(?:\s\d{1,2},?\s\d{4})?)/giu;
 const CAME =
   /(?<!\p{L})(?<!(?:next|follow[- ]?up|pr[oó]xima) )(?:admi(?:ssion|tted|t)(?: date)?|arrived|visit date|date of (?:visit|service|admission)|service date|seen on|fecha de (?:ingreso|la visita|servicio))(?:\s*:\s*|\s+(?=\d))([^:]+)/giu;
 const LEFT =

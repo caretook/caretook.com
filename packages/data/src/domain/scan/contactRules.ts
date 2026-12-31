@@ -853,7 +853,7 @@ const kindNamed = (text: string): Place["kind"] | null => {
 
 /** A place's name: a few capital words, one of them a kind of place and one of them its own. */
 function placeOf(text: string): Place | null {
-  const plain = text.trim().replace(/[\s,;:–—-]+$/, "");
+  const plain = text.trim().replace(/(?<![\s,;:–—-])[\s,;:–—-]+$/, "");
   const printed = plain.split(/\s+/).filter(Boolean);
   const said = words(plain);
   if (said.length < 2 || said.length > 8 || plain.length > 80 || HEALTH_FIELD.test(said.join(" ")))
@@ -3321,7 +3321,7 @@ function contactsIn(rows: readonly PageRow[]): ScanRow<ContactField>[] {
     // What each one does printed over their name ("Cardiology / Mira Lark, MD / 555-0100"): one right over the first and over most, so each is that name's and not the one's before it.
     const titles = entries.map(({ first }) => {
       const above = rows[rows.indexOf(first) - 1];
-      const said = above?.text.trim().replace(/[\s,;:–—-]+$/, "") ?? "";
+      const said = above?.text.trim().replace(/(?<![\s,;:–—-])[\s,;:–—-]+$/, "") ?? "";
       return above && !phonesIn(said).length && !startOf(said) && (isSpecialty(said) || isTitle(said))
         ? said
         : "";
