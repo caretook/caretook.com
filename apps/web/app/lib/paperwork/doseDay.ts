@@ -11,21 +11,45 @@ const YEAR = String.raw`(?:19|20)\d{2}(?!\d)`;
 const AM_PM = String.raw`\s*[ap]\.?\s?m\b\.?`;
 const DATED = String.raw`(?:\d{4}-\d{2}-\d{2}|\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}(?!\d)|(?:${NAMED_DAY})(?:(?:,?\s+|\s+de\s+)${YEAR})?)`;
 const CLOCK = String.raw`(?<![\d:.])(?:\d{1,2}(?::|\s*h\s*)\d{2}(?::\d{2})?(?!\d)(?:${AM_PM})?|\d{1,2}(?:\.\d{2})?${AM_PM})`;
-/** A day with the time after it, or else a time with the day after it ("21:15 Dec 14, 2026"). */
-const PAIR = new RegExp(
-  String.raw`(?<![\p{L}\d/.-])${DATED}(?:T|,?\s+)${CLOCK}|(?<time>${CLOCK})\s+(?:(?:on|el)\s+)?(?<day>${DATED})`,
+const PIECES = new RegExp(
+  String.raw`(?<day>(?<![\p{L}\d/.-])${DATED})|(?<time>${CLOCK})|(?<stop>[,;\n])`,
   "giu",
 );
-/** Each time after its own day, so that a time typed before one takes that day and no later time does. */
+/** A 24-hour time before a day: joined by "on", its minutes are no day of the month ("15 Dec"). */
+const TIME_THEN_DAY = new RegExp(String.raw`(?<![\d:])(\d{1,2}:\d{2})\s+(?=${MONTH}\s+\d)`, "giu");
+
+/**
+ * The words with each day before its time: a time right before a day takes it ("21:15 Dec 14, 2026, 22:15"), and
+ * no time after it does. Not where a day stands before that time already ("Dec 14, 2026 at 9 PM Dec 15, 2026 …")
+ * or another time comes right after it ("8 AM Dec 14, 2026 9 PM"): then a day is for what follows it.
+ */
+function dayFirstOf(value: string) {
+  let [out, done, dayBefore] = ["", 0, false];
+  const asIs = (to: number) => value.slice(done, to).replace(TIME_THEN_DAY, "$1 on ");
+  let last: RegExpExecArray | undefined;
+  const pieces = [...value.matchAll(PIECES)];
+  for (const [i, piece] of pieces.entries()) {
+    const { day, stop } = piece.groups!;
+    const time = last?.groups!.time;
+    const forNext = pieces[i + 1]?.groups!.time && !pieces[i + 2]?.groups!.day;
+    if (day && time && !dayBefore && !forNext) {
+      const between = value.slice(last!.index + time.length, piece.index);
+      if (/^\s+(?:(?:on|el)\s+)?$/iu.test(between)) {
+        out += `${asIs(last!.index)}, ${day} ${time}, `;
+        done = piece.index + day.length;
+        last = undefined;
+        continue;
+      }
+    }
+    // A comma ends what a day is for, but not right after the day.
+    if (day) dayBefore = true;
+    else if (stop && !last?.groups!.day) dayBefore = false;
+    last = piece;
+  }
+  return out + asIs(value.length);
+}
 const typed = (value: string, stay: Parameters<typeof momentsTyped>[1], dayFirst: boolean) =>
-  momentsTyped(
-    value.replace(PAIR, (pair: string, ...rest: unknown[]) => {
-      const { time, day } = rest.at(-1) as { time?: string; day?: string };
-      return time ? `${day} ${time}, ` : `${pair}, `;
-    }),
-    stay,
-    dayFirst,
-  );
+  momentsTyped(dayFirstOf(value), stay, dayFirst);
 const partsOf = (value: string) => value.trim().split(/\s+/);
 /** Whether a value is as a row keeps its times, not as a person types them. */
 const isKept = (value: string) => partsOf(value).every((one) => KEPT.test(one));
@@ -90,7 +114,7 @@ const NO_YEAR = new RegExp(String.raw`${NAMED_DAY}|${SLASHED}`, "giu");
  */
 const BRACKETS = /\([^)]*\)/g;
 const COUNT = new RegExp(
-  String.raw`(?<![\d:./-])(?:\d{1,2}(?:\.\d{1,2})?[/-]\d{3}|[1-3]/[2-4]|[1-9][-–][1-9]|\d(?:\.\d)?|\d{2,3}\.(?:5|[6-9]\d?)|2[4-9]|[3-9]\d|[1-9](?:[6-9]\d|00|25|50))(?![\d:/-]|\.\d|\s*h\s*\d|${AM_PM})`,
+  String.raw`(?<![\d:./-])(?:\d{1,2}[/-]\d{3}|\d{1,2}\.\d{1,2}[/-]\d{2,3}|0\.\d{1,3}|[1-3]/[2-4]|[1-9][-–][1-9]|\d(?:\.\d)?|\d{1,3}\.(?:25|5|[6-9]\d?)|2[4-9]|[3-9]\d|[1-9](?:[6-9]\d|00|25|50))(?![\d:/-]|\.\d|\s*h\s*\d|${AM_PM})`,
   "giu",
 );
 
