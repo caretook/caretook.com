@@ -68,7 +68,7 @@ describe("claims discipline", () => {
     for (const [, value] of SOURCES) expect(strings(value).length).toBeGreaterThan(0);
     expect(strings(homeContent)).toContain(homeContent.hero.lead);
     expect(strings(faq)).toContain(faqItems.at(-1)!.answer.at(-1));
-    expect(strings({ ...meta })).toContain(meta.DEFAULT_OG_IMAGE.alt);
+    expect(strings({ ...meta })).toContain(meta.DEFAULT_OG_IMAGES.en.alt);
     expect(strings(contact)).toContain(contact.notes.at(-1)!.body);
     expect(strings(layoutContent)).toContain(layoutContent.header.waitlist);
     expect(strings(layoutContent)).toContain(layoutContent.footer.blurb);

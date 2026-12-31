@@ -2,7 +2,7 @@ import type { DeviceRoute } from "../../../../../test/device";
 
 import { common, settings } from "@caretook/data/i18n";
 import { ORPCError } from "@orpc/client";
-import { describe, expect, test } from "vitest";
+import { describe, expect, onTestFinished, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import * as settingsLayout from "../layout/route";
 import * as accountTabs from "../accountTabs/route";
@@ -12,6 +12,7 @@ import { apiCalls, refusal } from "../../../../../test/api";
 import { offered } from "../../../../../test/locators";
 import { renderWithDevice } from "../../../../../test/device";
 import { fx, TEST_GROUP, TEST_USER } from "../../../../../test/fixtures";
+import { feltBy } from "~/lib/core/savedTap";
 import { PHONE_LABELS } from "~/lib/providers/contactActions";
 
 // Account > Contact (profiles-contacts.mjs's steps on the page): its
@@ -78,6 +79,32 @@ describe("saving", () => {
     expect(calls.of("me.updateContact")).toEqual([
       { phones: [{ label: "Mobile", number: PHONE }], contactEmail: "", address: ADDRESS },
     ]);
+  });
+
+  test("a changed save is felt once, though what loads back remounts the form; a refused one isn't", async () => {
+    let buzzes = 0;
+    feltBy(() => (buzzes += 1));
+    onTestFinished(() => feltBy(() => undefined));
+    let stored = EMPTY as object;
+    let refused = true;
+    await open({
+      "me.contact": () => stored,
+      "me.updateContact": () => {
+        if (refused) throw new TypeError("offline");
+        stored = { ...EMPTY, address: ADDRESS };
+        return {};
+      },
+    });
+    await userEvent.fill(addressBox(), ADDRESS);
+    await userEvent.click(save());
+    await expect.element(page.getByRole("alert")).toBeVisible();
+    expect(buzzes).toBe(0);
+    refused = false;
+    const before = addressBox().element();
+    await userEvent.click(save());
+    await expect.poll(() => before.isConnected).toBe(false);
+    await expect.element(addressBox()).toHaveValue(ADDRESS);
+    expect(buzzes).toBe(1);
   });
 
   test("the saved details fill the form", async () => {

@@ -1,6 +1,7 @@
 import type { FormEvent } from "react";
 
 import { useEffect, useRef } from "react";
+import { feltSave } from "./savedTap";
 
 /**
  * How long after its save goes through a form refuses another: the rest of a
@@ -20,10 +21,15 @@ export const SAVED_HOLD_MS = 500;
  *   sheet is still closing.
  * - `saveOnce(save)`: runs `save`, a plain `fetcher.submit`, which must submit.
  *   Not held after its answer: the next press may be another action.
+ *
+ * In the phone apps a form's save that went through is felt (`feltSave`); a
+ * button's only with `felt`, as it may be no save (a link made, an invite cancelled).
  */
 export function useSaveOnce(state: "idle" | "loading" | "submitting", data: unknown) {
   // A ref, not `busy`: that lands on a later render, which a double click beats.
   const saving = useRef(false);
+  const felt = useRef(false);
+  const began = useRef(0);
   const held = useRef(false);
   const timer = useRef<number | undefined>(undefined);
   useEffect(() => () => window.clearTimeout(timer.current), []);
@@ -31,6 +37,7 @@ export function useSaveOnce(state: "idle" | "loading" | "submitting", data: unkn
     if (state !== "idle" || !saving.current) return;
     saving.current = false;
     if (!wentThrough(data)) return;
+    if (felt.current) feltSave("guard", began.current);
     held.current = true;
     window.clearTimeout(timer.current);
     timer.current = window.setTimeout(() => (held.current = false), SAVED_HOLD_MS);
@@ -41,11 +48,15 @@ export function useSaveOnce(state: "idle" | "loading" | "submitting", data: unkn
         if (saving.current || held.current) return event.preventDefault();
         check?.(event);
         saving.current = !event.defaultPrevented;
+        felt.current = true;
+        began.current = Date.now();
       };
     },
-    saveOnce: (save: () => void) => {
+    saveOnce: (save: () => void, options?: { felt?: boolean }) => {
       if (saving.current) return;
       saving.current = true;
+      felt.current = options?.felt ?? false;
+      began.current = Date.now();
       save();
     },
   };

@@ -106,6 +106,8 @@ export type ScanTarget<Key extends string = string, Draft = unknown> = {
    * what a turn has beside its reading.
    */
   toDraft(reading: Reading<Key>, text?: ScanText, turned?: TurnHandover<Key>): Draft;
+  /** The camera's own photo of a thing it was reading, joined with what it had read of it by then. */
+  join?(live: Draft, photo: Draft): Draft;
 };
 
 /**

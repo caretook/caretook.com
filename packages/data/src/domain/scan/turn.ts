@@ -7,6 +7,8 @@ import {
   type CountedPart,
   hasNew,
   joinedParts,
+  type LineRead,
+  lineReads,
   longer,
   NAMED_IN,
   panelIngredients,
@@ -50,6 +52,8 @@ export type TurnPart = {
   kind: "drug" | "supplement";
   /** Its amount's unit was misread: the row is there, and says no amount. */
   untold?: true;
+  /** Its printed row, as the words were read. */
+  row?: string;
 };
 
 /** One changed view, read by itself. */
@@ -359,7 +363,7 @@ function counted<Key extends string>(
 /** The ingredients with one look more. */
 const countedParts = (was: TurnState["parts"], seen: readonly TurnPart[]): TurnState["parts"] => {
   const parts = { ...was };
-  for (const { name, amount, kind, untold } of seen) {
+  for (const { name, amount, kind, untold, row } of seen) {
     const had: Omit<CountedPart, "kind"> = parts[name] ?? { looks: 0, amounts: {} };
     const beside = seen.flatMap((other) => (longer(other.name, name) ? [other.name] : []));
     parts[name] = {
@@ -367,6 +371,7 @@ const countedParts = (was: TurnState["parts"], seen: readonly TurnPart[]): TurnS
       kind,
       ...((had.beside || beside.length > 0) && { beside: [...new Set([...(had.beside ?? []), ...beside])] }),
       looks: had.looks + 1,
+      ...(row && { rows: { ...had.rows, [amount]: row } }),
       ...(untold
         ? { untold: (had.untold ?? 0) + 1 }
         : { amounts: { ...had.amounts, [amount]: (had.amounts[amount] ?? 0) + 1 } }),
@@ -485,10 +490,17 @@ export type TurnReading<Key extends string = string> = {
   othersFrom: Partial<Record<Key, Readonly<Record<string, readonly string[]>>>>;
   /** What a facts panel says is in it, a line for each. */
   ingredients?: MedicationIngredients;
+  /** By the name of each of those lines: how its amount was read. */
+  lineReads?: Readonly<Record<string, LineRead>>;
   /** The kind of panel they stand in, by its rows: its heading may be out of view. */
   panel?: TurnPart["kind"];
   /** Its name is only those, too many to be one: shown as the scan reads on, never handed over. */
   nameless?: true;
+  /**
+   * The panel is too much for a moving camera, and a photo is asked for: it has more lines than a card shows and not
+   * every amount is sure, or the turn's time is up with an amount still to read.
+   */
+  photo?: true;
 };
 
 /** What of a turn goes on to its draft beside the values (`ScanTarget.toDraft`). */
@@ -530,11 +542,16 @@ export function turnReading<Key extends string>(
       else doubt.splice(doubt.indexOf(name), 1);
   }
   const ingredients = panelIngredients(state.parts, state.servings, called || undefined);
-  const panel = ingredients && joinedParts(state.parts)?.kind;
+  // Of one ingredient too, which has no line of its own.
+  const panel = joinedParts(state.parts)?.kind;
   const lines = ingredients?.lines ?? [];
   // More ingredients than a card shows are no name: the person gives it one (the user, 2026-12-29).
-  const nameless = name && !called && firstIngredients(lines).length < lines.length;
+  const many = firstIngredients(lines).length < lines.length;
+  const nameless = name && !called && many;
   if (nameless && !doubt.includes(name)) doubt.unshift(name);
+  const reads = ingredients ? lineReads(state.parts) : undefined;
+  const lacks = lines.some((line) => line.name && (!line.strength || reads?.[line.name]?.doubt));
+  const photo = lacks && (many || state.why === "limit");
   const absent = state.panel ? spec.signs.filter((key) => values[key] === undefined) : [];
   return {
     reading: {
@@ -547,8 +564,10 @@ export function turnReading<Key extends string>(
     from,
     othersFrom,
     ...(ingredients && { ingredients }),
+    ...(reads && { lineReads: reads }),
     ...(panel && { panel }),
     ...(nameless && { nameless: true as const }),
+    ...(photo && { photo: true as const }),
   };
 }
 
@@ -566,5 +585,12 @@ export function stillReading<Key extends string>(
   if (!look.parts?.some(({ name }) => name)) return null;
   let state: TurnState<Key> = NOT_TURNED;
   for (let i = 0; i < STILL_LOOKS; i++) state = turnStep(spec, state, { at: 0, words: 1, look });
-  return turnReading(spec, state);
+  const said = turnReading(spec, state);
+  if (!said.lineReads) return said;
+  // Its looks are this function's own stand-ins: nobody is told of them.
+  const reads = Object.entries(said.lineReads).map(([name, read]) => [
+    name,
+    { ...read, amounts: read.amounts.map(({ amount }) => ({ amount })) },
+  ]);
+  return { ...said, lineReads: Object.fromEntries(reads) as typeof said.lineReads };
 }

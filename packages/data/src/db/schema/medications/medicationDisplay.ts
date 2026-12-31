@@ -201,9 +201,25 @@ export const shownIngredients = ({ name, ingredients }: WithIngredients): Ingred
   return said ? [] : ingredients.lines;
 };
 
+const SERVING =
+  /^(\d+(?:[.,/]\d+)?) (tablet|capsule|softgel|gumm|lozenge|scoop|teaspoon|tablespoon|packet)(?:s|y|ies)?$/i;
+type Serving = "tablet" | "capsule" | "softgel" | "lozenge" | "scoop" | "teaspoon" | "tablespoon" | "packet";
+/** A serving as a panel prints it, in the reader's language where it is one we know ("1 tablet"); else as printed. */
+const servingText = (per: string, words: Words) => {
+  const [, number, unit = ""] = (words.language !== ENGLISH.language && SERVING.exec(per.trim())) || [];
+  if (!number) return per;
+  const known = unit.toLowerCase();
+  // A half is said as one: "1/2 tableta".
+  const count = number.includes("/") ? 1 : Number(number.replace(",", "."));
+  return say(words)(`ingredients.serving.${known === "gumm" ? "gummy" : (known as Serving)}`, {
+    count,
+    number,
+  });
+};
+
 /** What the ingredients' amounts are for: "Amounts per 1 tablet". Null when nobody said. */
 export const ingredientsPerText = (ingredients: MedicationIngredients | null, words: Words = ENGLISH) =>
-  ingredients?.per ? say(words)("ingredients.per", { per: ingredients.per }) : null;
+  ingredients?.per ? say(words)("ingredients.per", { per: servingText(ingredients.per, words) }) : null;
 
 /**
  * What is in it, short, for a card: "Acetaminophen, Guaifenesin", or "20
@@ -333,7 +349,10 @@ export const ingredientsText = (medication: WithIngredients, words: Words = ENGL
   return [lines.map(ingredientText).join(", "), ...(per ? [per] : [])].join(" · ");
 };
 
-/** A medication's form, dose and schedule, for a list row: "Tablet · 1 tablet · 8:00 and 20:00". */
+/**
+ * A medication's form, dose and schedule, for a list row: "Tablet · 1 tablet · 8:00 and 20:00". `schedule`
+ * false leaves the schedule out, where the row says it another way ("Set schedule"); it can then be empty.
+ */
 export const medicationSummaryLine = (
   {
     form,
@@ -346,11 +365,12 @@ export const medicationSummaryLine = (
   },
   passes: readonly SchedulePass[] = [],
   words: Words = ENGLISH,
+  { schedule: withSchedule = true }: { schedule?: boolean } = {},
 ) =>
   [
     form ? labelWords({ medicationForm }, form, words) : null,
     dose?.trim() || null,
-    scheduleText(schedule, passes, dose, words),
+    withSchedule && scheduleText(schedule, passes, dose, words),
   ]
     .filter(Boolean)
     .join(" · ");

@@ -109,7 +109,7 @@ test("the device copy ends with the session", { tag: "@smoke" }, async ({ device
   const d = await device("caretaker", { offlineable: true });
   const { page } = d;
   await signIn(page, EMAIL);
-  await expect(page.locator("ol > li").first()).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator("main ol > li").first()).toBeVisible({ timeout: 30_000 });
   const timeline = new URL(page.url()).pathname;
   const kindFilter = page.locator('main a[href*="kind="]').first();
 
@@ -149,7 +149,7 @@ test("the device copy ends with the session", { tag: "@smoke" }, async ({ device
   // Back online, still signed in: the app opens and the 3 days restart.
   d.offline(false);
   await page.goto(timeline);
-  await expect(page.locator("ol > li").first()).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator("main ol > li").first()).toBeVisible({ timeout: 30_000 });
   expect(new URL(page.url()).pathname).toBe(timeline);
   await test.step("online again: the timeline opens, the 3 days restart", async () => {
     await expect.poll(async () => Date.now() - (await page.evaluate(readConfirmed)) < 60_000).toBe(true);
@@ -171,7 +171,7 @@ test("the device copy ends with the session", { tag: "@smoke" }, async ({ device
     expect(await localCopyHolds(page, "search_fts")).toBe("holds it");
   });
   await page.goto(timeline);
-  await expect(page.locator("ol > li").first()).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator("main ol > li").first()).toBeVisible({ timeout: 30_000 });
 
   // Another device signs this one out, as the Devices page does: the next online check wipes it.
   const pId = await page.evaluate(() =>

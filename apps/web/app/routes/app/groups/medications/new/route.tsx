@@ -12,9 +12,10 @@ import { getSync } from "~/lib/sync";
 import { medicationDraftFrom } from "~/lib/assistant/quickEntryDraft";
 import { getGroup } from "~/lib/app-shell/group";
 import { medicationPageState } from "~/lib/medications/medicationOrigin";
+import { hasScheduleOffer } from "~/lib/medications/scheduleOffer";
 import { newMedicationGuard, sheetTab } from "~/lib/medications/medicationSheets";
 import { sessionContext } from "~/lib/auth/session";
-import { dropScan, heldLine, heldPart, heldScan } from "~/lib/scan/scanHandover";
+import { dropScan, heldLine, heldScan } from "~/lib/scan/scanHandover";
 import { markAdded } from "~/lib/scan/waitingScans";
 import { resumeQuickEntry } from "~/lib/assistant/quickEntryOpen";
 import { textOf } from "~/lib/i18n/text";
@@ -107,7 +108,6 @@ function NewMedicationSheet({ loaderData, params }: Route.ComponentProps) {
   const [handed] = useState(heldScan);
   const back = useRef<ReturnType<typeof setTimeout>>(undefined);
   const [jotLine] = useState(heldLine);
-  const [startAt] = useState(heldPart);
   useEffect(dropScan, []);
   // Jot left for this form ("More details"): it comes back however the form closes, once the page under is there.
   useEffect(() => {
@@ -146,6 +146,14 @@ function NewMedicationSheet({ loaderData, params }: Route.ComponentProps) {
     },
     [navigate, groupId, pathname, search, close, jotLine],
   );
+  // What a check added is in the tab underneath: the sheet goes. A bottle's has no schedule yet, so Schedule has
+  // no row for it, nor may a searched or filtered list: that one lands on the whole list, whose new row offers to
+  // set it.
+  const scanned = () => {
+    const rowShows = sheetTab(groupId, pathname) !== "schedule" && !search;
+    if (rowShows || !hasScheduleOffer(groupId)) return close();
+    void navigate(appUrls.medicationList(groupId), { replace: true });
+  };
   const { providers, names, passes, conditions } = useMedicationFormSources(params.groupId, loaderData);
   const deviceZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const zoneNote = useZoneNote(loaderData.recipientTimeZone);
@@ -163,11 +171,9 @@ function NewMedicationSheet({ loaderData, params }: Route.ComponentProps) {
         zoneNote={zoneNote}
         draft={draft}
         handed={handed}
-        startAt={startAt}
         today={today}
         onDone={opened}
-        // A scanned list is in the tab underneath: the sheet goes.
-        onScanned={() => close()}
+        onScanned={scanned}
         onCancel={() => close()}
       />
     </Sheet>

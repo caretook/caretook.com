@@ -13,7 +13,7 @@ import { homeContent } from "./content";
 import { homeContentEs } from "./content.es";
 import { AppBand } from "./AppBand";
 import { DemoStart } from "./DemoStart";
-import jotFilm from "./jot-film.jpg";
+import { JotFilm } from "./JotFilm";
 
 /** The page in each language; the route (`/` or `/es`) says which. */
 const CONTENT: Record<Language, typeof homeContentEs> = { en: homeContent, es: homeContentEs };
@@ -60,14 +60,14 @@ function HomePage() {
   return (
     <>
       <Hero content={words.hero} />
-      <AppBand content={words.app} />
       <section
         id={words.jot.id}
         aria-labelledby={`${words.jot.id}-heading`}
-        className="scroll-mt-16 bg-(--wash)"
+        className="scroll-mt-16 bg-(--cream)"
       >
-        <div className={`${CONTAINER} ${PAIR} grid gap-6 py-10 min-[901px]:py-16`}>
-          <div className="min-w-0">
+        <div className={`${CONTAINER} ${PAIR} grid gap-6 py-10 min-[901px]:!items-start min-[901px]:py-16`}>
+          {/* Centered on the film alone (its height), so opening the words under it moves nothing here. */}
+          <div className="flex min-w-0 flex-col justify-center min-[901px]:min-h-137">
             <h2 id={`${words.jot.id}-heading`} className={HOME_H2_LARGE}>
               {words.jot.heading}
             </h2>
@@ -77,16 +77,12 @@ function HomePage() {
               </p>
             ))}
           </div>
-          <img
-            src={jotFilm}
-            alt={words.jot.imageAlt}
-            width={1080}
-            height={1350}
-            loading="lazy"
-            className="mx-auto h-auto w-full max-w-110 rounded-4xl border border-(--line) min-[901px]:-order-1"
-          />
+          <div className="mx-auto w-full max-w-110">
+            <JotFilm content={words.jot.film} />
+          </div>
         </div>
       </section>
+      <AppBand content={words.app} />
       <div className="relative">
         {OLD_LINKS.map((id) => (
           <span key={id} id={id} className="absolute top-0 scroll-mt-16" />
@@ -96,6 +92,7 @@ function HomePage() {
           heading={words.tour.heading}
           views={words.tour.views}
           layout="home"
+          picturesLeft
           footer={
             <Link
               to={pagePath("features", language)}

@@ -1,0 +1,88 @@
+import { Play } from "lucide-react";
+import { useRef, useState } from "react";
+import { flushSync } from "react-dom";
+import { Button } from "~/components/ui/plain";
+import type { JotFilmContent } from "../sections/types";
+import { useSiteLanguage } from "../site/language";
+import { HOME_FILM } from "../site/screenshotManifest";
+import still from "./jot-film.jpg";
+
+const FRAME = "h-auto w-full rounded-4xl border border-(--line)";
+
+/**
+ * Home's film on Jot, in a 4:5 place that never changes size. Nothing of it loads until it is asked
+ * for, and it never plays by itself. Before that it is its still with our own Play under the jot
+ * circle drawn on it: phones lay their own play button over the middle, on that circle. From the first play
+ * the browser's own controls take over. The still alone until the film is uploaded.
+ *
+ * The film has music and no speech, so its captions say only that; what it shows is told in words
+ * under it, for people who can't see it.
+ */
+export function JotFilm({ content, film = HOME_FILM }: { content: JotFilmContent; film?: typeof HOME_FILM }) {
+  const language = useSiteLanguage();
+  const video = useRef<HTMLVideoElement>(null);
+  const [asked, setAsked] = useState(false);
+  if (!film)
+    return (
+      <img src={still} alt={content.stillAlt} width={1080} height={1350} loading="lazy" className={FRAME} />
+    );
+  return (
+    <>
+      <div className="relative">
+        <video
+          ref={video}
+          aria-label={content.label}
+          poster={still}
+          width={1080}
+          height={1350}
+          preload="none"
+          playsInline
+          controls={asked}
+          className={`block aspect-4/5 bg-(--wash) ${FRAME}`}
+        >
+          <source src={film[720]} type="video/mp4" media="(max-width: 640px)" />
+          <source src={film[1080]} type="video/mp4" />
+          <track
+            kind="captions"
+            src={`/film/jot-film.${language}.vtt`}
+            srcLang={language}
+            label={content.captions}
+          />
+        </video>
+        {asked ? null : (
+          <div className="absolute inset-0 overflow-hidden rounded-4xl">
+            {/* Under the still's jot circle, which ends at 62% of its height. The whole still starts the film:
+                the button's `::after` reaches past every edge and is cut off here. Not `inset-0` from this box:
+                the button's lift and press are transforms, which would shrink it to the button mid-tap. */}
+            <Button
+              variant="outlined"
+              size="lg"
+              icon={Play}
+              className="absolute inset-x-0 top-[66%] mx-auto w-fit after:absolute after:-inset-160"
+              onClick={() => {
+                // Now, not at the next render: only a player with controls takes the focus.
+                flushSync(() => setAsked(true));
+                // A refusal (no network, no codec) leaves the browser's own controls, which say so.
+                void video.current?.play().catch(() => {});
+                // The button goes with its press: the player takes the keyboard's place.
+                video.current?.focus();
+              }}
+            >
+              {content.play}
+            </Button>
+          </div>
+        )}
+      </div>
+      <details className="mt-4">
+        <summary className="min-h-12 cursor-pointer py-3 text-base font-semibold text-primary-ink hover:underline">
+          {content.story.heading}
+        </summary>
+        <div className="space-y-3 pb-2 leading-[1.6]">
+          {content.story.body.map((line) => (
+            <p key={line}>{line}</p>
+          ))}
+        </div>
+      </details>
+    </>
+  );
+}

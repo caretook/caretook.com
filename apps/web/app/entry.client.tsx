@@ -18,6 +18,7 @@ import { installTurn } from "./lib/app-shell/serviceWorkerTurn";
 import { watchStaleChunks } from "./lib/app-shell/staleChunk";
 import { startLanguage } from "./lib/i18n/language";
 import { deviceText } from "./lib/i18n/text";
+import { ageMark } from "./lib/native/ageMark";
 import { sourceOf, startArrival, takeArrival, withArrival } from "./lib/marketing/arrival";
 import { browserPage } from "./routes/marketing/site/browserPage";
 import { pageAt } from "./routes/marketing/site/pages";
@@ -37,6 +38,19 @@ const start = () =>
     );
   });
 
+// The store app asks the phone for an age group at its first start (docs/domain/age-group.md), and nothing
+// starts before that is settled: the router's loaders already check the session and sync.
+const begin = () => {
+  if (import.meta.env.BUILD_TARGET !== "native" || ageMark() === "open") return start();
+  import("./components/age/openAgeGate")
+    .then(({ openAgeGate }) => openAgeGate())
+    .then(start, (error: unknown) => {
+      console.error("The age group page failed", error);
+      // Our own fault lets people in, but never undoes a stop.
+      if (ageMark() !== "stopped") start();
+    });
+};
+
 // The browser can offer its install prompt before the page is up, so it is caught from the start.
 if (import.meta.env.BUILD_TARGET === "web") watchInstall(window);
 // Loaded in the native build only: a static import stays in the web's entry, unused.
@@ -46,6 +60,10 @@ if (import.meta.env.BUILD_TARGET === "native") {
   void import("./lib/native/platform").then(({ installNativeLinks }) => installNativeLinks());
   // From the first paint: the opening screen has a clock over it too.
   void import("./lib/native/systemBars").then(({ followPageTheme }) => followPageTheme());
+  // What a save and a todo's tick feel like.
+  void Promise.all([import("./lib/core/savedTap"), import("./lib/native/textCapture")]).then(
+    ([{ feltBy }, { buzz }]) => feltBy(buzz),
+  );
 }
 
 // A public page follows the browser's language (B-1776): the prerendered file is replaced by its
@@ -77,8 +95,8 @@ if (elsewhere) {
 } else {
   // Another language's text loads first, so the page doesn't flash English; English starts at once.
   const language = startLanguage();
-  if (language) void language.then(start);
-  else start();
+  if (language) void language.then(begin);
+  else begin();
 }
 
 if (import.meta.env.PROD && import.meta.env.BUILD_TARGET === "web" && "serviceWorker" in navigator) {

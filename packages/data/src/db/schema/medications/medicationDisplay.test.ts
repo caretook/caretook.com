@@ -29,6 +29,7 @@ import {
   clockAt,
 } from "./medicationDisplay";
 import {
+  ingredientsPerText,
   ingredientsText,
   ingredientSummary,
   chosenMedicationName,
@@ -333,6 +334,9 @@ describe("medication wording", () => {
     expect(
       medicationSummaryLine({ form: null, dose: "", schedule: { type: "asNeeded", maxPerDay: 4 } }),
     ).toBe("As needed, up to 4 in 24 hours");
+    const unset = { form: "tablet", dose: "1 tablet", schedule: { type: "unknown" } } as const;
+    expect(medicationSummaryLine(unset)).toBe("Tablet · 1 tablet · Schedule unknown");
+    expect(medicationSummaryLine(unset, [], undefined, { schedule: false })).toBe("Tablet · 1 tablet");
   });
   it("formats a calendar day without shifting it", () => {
     expect(formatDate("2026-11-10", "en-US")).toBe("Nov 10, 2026");
@@ -813,5 +817,14 @@ describe("a medication's ingredients beside its name", () => {
     expect(ingredientsText({ name: "Zinc", ingredients: nameless })).toBe("250 mg · Amounts per 5 mL");
     const per = { ...of("Zinc", "zinc").ingredients, per: "1 tablet" };
     expect(ingredientsText({ name: "Zinc", ingredients: per })).toBe("Zinc 1 mg · Amounts per 1 tablet");
+  });
+
+  it("says a printed serving in the reader's language where it knows the unit, else as printed", () => {
+    const es = wordsOf(serverText("es", { throwOnMissing: true }), "es");
+    const said = (per: string) => ingredientsPerText({ per, lines: [] }, es);
+    expect(said("1 tablet")).toBe("Cantidades por 1 tableta");
+    expect(said("2 Gummies")).toBe("Cantidades por 2 gomitas");
+    expect(said("1/2 teaspoon")).toBe("Cantidades por 1/2 cucharadita");
+    expect(said("1 tablet (5 g)")).toBe("Cantidades por 1 tablet (5 g)");
   });
 });

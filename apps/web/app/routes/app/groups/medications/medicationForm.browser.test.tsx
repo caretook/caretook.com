@@ -57,7 +57,9 @@ import {
 } from "./medicationWorld";
 import { pickTime } from "../../../../../test/timeSelect";
 import { requiredLabels, saysOptional } from "../../../../../test/required";
+import { clearRecentActions, recentActions, recordAction } from "~/lib/app-shell/recentActions";
 import { currentHourTime } from "~/lib/core/timeOfDay";
+import { medicationSheetStateAt } from "~/lib/medications/medicationSheets";
 import { medicationNameSuggestions } from "~/lib/medications/medicationNames";
 import { medicationNamesQuery, medicationQuery } from "~/lib/medications/medications.sync";
 import * as medicationPage from "../medication/route";
@@ -576,11 +578,31 @@ describe("ingredients", () => {
   const all = (name: string) =>
     [...(FORM()?.querySelectorAll<HTMLInputElement>(`input[name="${name}"]`) ?? [])].map((x) => x.value);
   const lines = () => all("ingredientName").map((name, i) => [name, all("ingredientStrength")[i]]);
-  const line = (name: string, i: number) =>
-    found(() => FORM()?.querySelectorAll<HTMLInputElement>(`input[name="${name}"]`)[i]);
+  const rows = () => [...(FORM()?.querySelectorAll<HTMLElement>("[data-ingredient]") ?? [])];
+  const card = (i: number) => rows()[i]?.querySelector<HTMLElement>("[data-ingredient-card]");
+  /** The box of one line: its card opened first where it is at rest, and what to change picked there. */
+  const line = async (name: string, i: number) => {
+    const box = () =>
+      rows()[i]?.querySelector<HTMLInputElement>(`input[name="${name}"]:not([type="hidden"])`);
+    if (box()) return found(box);
+    if (!card(i)) await userEvent.click(await found(() => rows()[i]?.querySelector("button")));
+    const field = name === "ingredientName" ? "name" : "strength";
+    await userEvent.click(await found(() => card(i)?.querySelector(`[data-ingredient-change="${field}"]`)));
+    return found(box);
+  };
   const addButton = () => found(() => FORM()?.querySelector("[data-add-ingredient]"));
-  const removeButton = (name: string) =>
-    found(() => FORM()?.querySelector(`button[aria-label="Remove ${name}"]`));
+  const removeButton = async (name: string) => {
+    const remove = () => FORM()?.querySelector(`button[aria-label="Remove ${name}"]`);
+    if (!remove())
+      await userEvent.click(
+        await found(() =>
+          rows()
+            .find((row) => row.textContent?.startsWith(name))
+            ?.querySelector("button"),
+        ),
+      );
+    return found(remove);
+  };
   const undo = () =>
     found(() =>
       [...document.querySelectorAll<HTMLElement>("[data-ingredient-removed] button")].find(
@@ -683,6 +705,37 @@ describe("ingredients", () => {
     expect(field("name")?.value).toBe(NORCO);
   });
 
+  test("a tap on a line far down a long list opens that line's card and no other, with nothing to type in till it is asked for, and every line is saved", async () => {
+    const names = Array.from({ length: 19 }, (_, i) => `Examplin ${String.fromCharCode(65 + i)}`);
+    const DAILY = fx.medication({
+      name: "Example Daily",
+      ingredients: { lines: names.map((name) => ({ name, strength: "2 mg" })) },
+    });
+    const device = await open(`${LIST}/${DAILY.id}/edit`, { fixtures: [world(), DAILY] });
+    await expect.poll(() => lines().length).toBe(19);
+    const cards = () => rows().flatMap((_, i) => (card(i) ? [i] : []));
+    const boxes = () => FORM()?.querySelectorAll('[data-ingredient] input:not([type="hidden"])').length;
+    expect(cards()).toEqual([]);
+    await userEvent.click(await found(() => rows()[4]?.querySelector("button")));
+    await expect.poll(cards).toEqual([4]);
+    // With one open over it, the line tapped is still the one that opens.
+    await userEvent.click(await found(() => rows()[12]?.querySelector("[data-ingredient-amount]")));
+    await expect.poll(cards).toEqual([12]);
+    expect(boxes()).toBe(0);
+    const box = await line("ingredientStrength", 12);
+    await expect.poll(() => document.activeElement).toBe(box);
+    expect(boxes()).toBe(1);
+    await userEvent.fill(box, "3 mg");
+    await userEvent.click(await found(() => card(12)?.querySelector("[data-ingredient-done]")));
+    await expect.poll(() => rows()[12]?.textContent).toContain("3");
+    await userEvent.click(submit());
+    await expect.poll(() => !SHEET()).toBe(true);
+    await device.settle();
+    expect(await stored(device, DAILY.id)).toEqual({
+      lines: names.map((name, i) => ({ name, strength: i === 12 ? "3 mg" : "2 mg" })),
+    });
+  });
+
   test("editing, a medicine is no match for itself; every saved line removed leaves a plain medication with the strength typed, and one with no type keeps none", async () => {
     const COLD = fx.medication({
       name: "Daytime Cold",
@@ -723,6 +776,18 @@ describe("the type", () => {
   const openWith = (url: string) => open(url, { fixtures: [world(), FOLIC, ZINC] });
   const typeRadio = (value: string) =>
     FORM()!.querySelector<HTMLInputElement>(`input[name="type"][value="${value}"]`)!;
+
+  test("opened at its schedule, the form has that in view with the focus on what is chosen", async () => {
+    await renderWithDevice({
+      route: MEDICATION_ROUTES,
+      url: `${LIST}/${LISINOPRIL.id}/edit`,
+      state: medicationSheetStateAt("schedule"),
+      fixtures: world(),
+    });
+    await expect
+      .poll(() => document.activeElement)
+      .toBe(await found(() => FORM()?.querySelector('[name="scheduleType"]:checked')));
+  });
 
   test("a type cleared in an edit is stored as none; an unknown schedule opens on Unknown, and the save keeps it", async () => {
     const device = await openWith(`${LIST}/${ZINC.id}/edit`);
@@ -939,6 +1004,36 @@ describe("the status actions", () => {
       .poll(() => document.querySelector("[data-medication-stopped]")?.textContent)
       .toBe(stoppedText({ status: "completed", stoppedOn: null, stopReason: null }));
     expect(await medication(device, LOSARTAN.id)).toMatchObject({ status: "completed", stopped_on: null });
+  });
+
+  test.each([
+    ["the edit sheet", `${LIST}/${LOSARTAN.id}/edit`],
+    ["its page", medicationUrl(LOSARTAN.id)],
+  ])("a stop from %s ends its Add's Undo, which refuses one changed since", async (where, url) => {
+    const device = await open(url);
+    onTestFinished(clearRecentActions);
+    const undo = () => Promise.resolve({ ok: true } as const);
+    recordAction({
+      groupId: TEST_GROUP.id,
+      label: "Losartan added",
+      undo,
+      quiet: true,
+      data: { medicationId: LOSARTAN.id },
+    });
+    if (where === "its page") await pageAction(TITLE, "Mark completed");
+    else
+      await userEvent.click(
+        await found(() =>
+          [...(SHEET()?.querySelectorAll<HTMLButtonElement>("[data-status-actions] button") ?? [])].find(
+            (b) => b.textContent?.trim() === "Mark completed",
+          ),
+        ),
+      );
+    await waitUntil(() => dialogButton("Mark completed")?.disabled === false, "the dialog");
+    expect(recentActions(TEST_GROUP.id)).toHaveLength(1);
+    await userEvent.click(await found(() => dialogButton("Mark completed")));
+    await expect.poll(() => medication(device, LOSARTAN.id)).toMatchObject({ status: "completed" });
+    await expect.poll(() => recentActions(TEST_GROUP.id)).toEqual([]);
   });
 
   test("a half-typed stop date is asked for, not stored as unknown: the date says so, takes focus and keeps the typed part; finishing it clears the error; the calendar opens inside the dialog, where a day can be picked and saved; Escape closes the calendar, then the dialog", async () => {
@@ -1283,7 +1378,7 @@ describe("every few hours", () => {
     fixClock(CLOCK);
   });
 
-  test("choosing Every few hours shows its fields inline, no overlay; missing hours show the shared schema's message; a save writes the interval, next dose now; choosing Unknown on the next one shows no schedule fields and saves it, its line on the list says the schedule is unknown, and Log records a dose now with no scheduled time", async () => {
+  test("choosing Every few hours shows its fields inline, no overlay; missing hours show the shared schema's message; a save writes the interval, next dose now; choosing Unknown on the next one shows no schedule fields and saves it, its row on the list offers to set one, and Log records a dose now with no scheduled time", async () => {
     const device = await open(`${LIST}/new`);
     await waitUntil(() => !!FORM(), "the add sheet");
     await userEvent.fill(await found(() => field("name")), "Lorazepam");
@@ -1325,15 +1420,14 @@ describe("every few hours", () => {
     const melatonin = await savedOpens(device, "Melatonin");
     expect(await schedule(device, melatonin)).toEqual({ type: "unknown" });
 
-    // On the list its line says the schedule is unknown, and Log records a dose now with no scheduled time.
+    // On the list its row offers to set a schedule, and Log records a dose now with no scheduled time.
     await userEvent.click(getByCss("main a[href$='/medications/list']"));
     await expect.poll(device.location).toBe(LIST);
     const row = () =>
       [...document.querySelectorAll<HTMLElement>("main li[data-medication-id]")].find((li) =>
         li.textContent?.includes("Melatonin"),
       );
-    const line = await found(() => row()?.querySelector("[data-medication-summary]"));
-    expect(line.textContent).toContain("Schedule unknown");
+    await found(() => row()?.querySelector("[data-set-schedule]"));
     await userEvent.click(await found(() => row()?.querySelector<HTMLElement>("[data-log-as-needed]")));
     const doses = () =>
       device.query<DoseRow>(DOSES_SQL).then((rows) => rows.filter((d) => d.medicationId === melatonin));

@@ -144,7 +144,16 @@ export const auth = defineNamespace("auth", {
       invalid: "That didn’t work. Reload the page and try again.",
     },
   },
-  // Caretook's terms, asked once of an account made through an app, before anything else in Caretook.
+  // The phone app's first page: asking the phone for an age group, and the stop under 13.
+  ageCheck: {
+    title: "Your age group",
+    why: "Some states require us to ask your phone for it.",
+    stopTitle: "You must be 13 or older to use Caretook",
+    stopWhy: "Your phone says this account is for someone under 13.",
+    haveAccount: "Have a Caretook account?",
+    deleteIt: "See how to delete it and its data.",
+    ageWrong: "Is the age wrong? Correct it in your phone's settings, then try again.",
+  },
   // After a sign-in without a passkey, on a device that can make one (B-3117).
   passkeyOffer: {
     title: "Set up a passkey · Caretook",
@@ -181,6 +190,7 @@ export const auth = defineNamespace("auth", {
     goBack: "Go back to the Caretook app and try again.",
     refused: "That passkey sign-in didn’t finish. Try again, or continue with your email.",
   },
+  // Caretook's terms, asked once of an account made through an app, before anything else in Caretook.
   agree: {
     title: "Caretook’s terms · Caretook",
     heading: "Caretook’s terms",

@@ -20,4 +20,13 @@ describe("stalls", () => {
       expect.stringMatching(/4 of 7.*1050/),
     ]);
   });
+
+  it("counts a mark's stalled runs, though every run settled in time", () => {
+    const url = [269, 1200, 260, 275, undefined];
+    const row = summary(
+      "a filter",
+      url.map((ms) => ({ response: 17, settled: 45, gap: 26, marks: { url: ms }, wanted: ["url"] })),
+    );
+    expect(stalls([row])).toEqual([expect.stringMatching(/url.*1 of 4.*1200/)]);
+  });
 });

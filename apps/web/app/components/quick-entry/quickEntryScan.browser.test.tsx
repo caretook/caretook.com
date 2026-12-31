@@ -2,7 +2,7 @@ import type { DeviceOptions } from "../../../test/device";
 
 import { SCAN_LABELS } from "@caretook/data/scan-labels";
 import { MEDICATION_PAGES, OTHER_PAGES } from "@caretook/data/scan-pages";
-import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { draftState } from "~/lib/assistant/quickEntryDraft";
 import { closeQuickEntry, openQuickEntry } from "~/lib/assistant/quickEntryOpen";
@@ -404,39 +404,120 @@ describe("Jot's lines", () => {
     expect(heldScan()).toBeNull();
   });
 
-  test("a tap on a scanned box's ingredients opens the form at the first of them", async () => {
+  /** A box's front, then its panel with an amount misread, till the scan asks for a photo; then that photo's lines. */
+  const askedPhoto = async (photoSays: readonly string[]) => {
     const clock = scanClock();
     await open();
     await userEvent.click(scanButton());
     await expect.poll(() => capture.running).toBe(true);
     const front = {
-      lines: ["Example Head", "Relief", "made up"].map((text, i) => ({ text, height: i < 2 ? 15 : 6 })),
+      lines: ["Example", "Daily", "made up"].map((text, i) => ({ text, height: i < 2 ? 15 : 6 })),
     };
-    const panel = {
-      lines: [
-        "Drug Facts",
-        "Active ingredients (in each tablet)",
-        "Aspirin 500 mg",
-        "Caffeine 65 mg",
-        "Uses",
-      ].map((text) => ({ text })),
-    };
+    const sure = ["Zinc 11 mg", "Iron 18 mg", "Biotin 30 mcg", "Iodine 150 mcg", "Selenium 55 mcg"];
+    const panel = { lines: ["Supplement Facts", ...sure, "Manganese ,3 mg"].map((text) => ({ text })) };
     clock.eachRead((read) => void capture.turn(read < 10 ? front : panel, read));
-    await expect.poll(scanCue).toBe("enough");
+    await expect.poll(scanCue).toBe("photo");
+    // The box is put away: a camera that runs on after the photo finds nothing more of it.
+    clock.eachRead(() => void capture.show());
+
+    capture.still = { lines: photoSays.map((text) => ({ text })), barcodes: [], pages: 1, pagesRead: 1 };
+    const files = new DataTransfer();
+    files.items.add(photo());
+    const input = await found(() => document.querySelector<HTMLInputElement>("[data-scan-photo]"));
+    input.files = files.files;
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+  };
+
+  test("a photo a box's scan asked for that reads as a list is one, and the box is what it reads as a label", async () => {
+    await askedPhoto(TABLE.lines.map(({ text }) => text));
+    await found(() => document.querySelector("[data-scan-kept]"));
     await userEvent.click(inScan("Done"));
+    await expect.poll(lines).toEqual(["medicationList"]);
+    await readAs("Medicine label");
+    await expect.poll(() => review()?.textContent).toContain("Example Daily");
+    expect(review()?.textContent).toContain("Manganese");
+  });
+
+  // B-5132: without its words the photo went to the devices' reader, and the box's reading with it.
+  test.each([
+    ["no words", []],
+    ["a few words nobody takes", ["Blurred"]],
+  ])(
+    "a photo a box's scan asked for that gives %s is no device's: Done checks what was read before it",
+    async (_what, photoSays) => {
+      await askedPhoto(photoSays);
+      await expect
+        .poll(() => document.querySelector("[data-scan-screen] [role=alert]")?.textContent)
+        .toBeTruthy();
+      expect(document.querySelector("[data-scan-kept]")).toBeNull();
+      await userEvent.click(inScan("Done"));
+      await found(review);
+      expect(review()?.textContent).toContain("Example Daily");
+      expect(review()?.textContent).toContain("Manganese");
+      await cancelStep();
+      await expect.poll(lines).toEqual(["medicationLabel"]);
+    },
+  );
+
+  test("a label added from its check has its schedule to set on its line: Undo takes both away; More options opens the edit sheet at its schedule and Jot comes back after it; a tap sets it and ends the Undo", async () => {
+    const device = await open();
+    const added = async () => {
+      await check();
+      await userEvent.click(await found(() => inReview("Add medication").query()));
+      await expect.poll(lines).toEqual(["added"]);
+      return found(() =>
+        document.querySelector<HTMLElement>("[data-quick-line=added] [data-schedule-strip]"),
+      );
+    };
+    await scanLabel();
     await check();
-    // Jot is still closing as the form comes up over it: until it is gone the page takes no focus.
-    const { style } = document.documentElement;
-    onTestFinished(() => void style.removeProperty("--motion-exit"));
-    style.setProperty("--motion-exit", "600ms");
+    // The group has one: this is a second. The line keeps that answer.
+    await userEvent.click(await found(() => inReview("Add as a new one").query()));
+    await added();
+    await userEvent.click(inLine("Undo"));
+    await expect.poll(lines).toEqual(["medicationLabel"]);
+    expect(document.querySelector("[data-quick-line] [data-schedule-strip]")).toBeNull();
+
+    const id = (await added()).dataset.scheduleStrip!;
     await userEvent.click(
-      page.elementLocator(await found(() => document.querySelector<HTMLElement>("[data-scan-at]"))),
+      await found(() => document.querySelector("[data-quick-line] [data-schedule-more]")),
     );
-    const names = () => [
-      ...(FORM()?.querySelectorAll<HTMLInputElement>('[name="ingredientName"]:not([type="hidden"])') ?? []),
-    ];
-    await expect.poll(() => names().map((one) => one.value)).toEqual(["Aspirin", "Caffeine"]);
-    await expect.poll(() => document.activeElement).toBe(names()[0]);
+    await expect.poll(() => device.location()).toBe(`${LIST}/${id}/edit`);
+    const form = await found(FORM);
+    await expect.poll(() => document.activeElement).toBe(form.querySelector('[name="scheduleType"]:checked'));
+    await userEvent.click(page.elementLocator(form).getByRole("button", { name: "Cancel", exact: true }));
+    await expect.poll(lines).toEqual(["added"]);
+    await expect.poll(() => device.location()).toBe(LIST);
+
+    await userEvent.click(
+      await found(() => document.querySelector('[data-quick-line=added] [data-pill="morning"]')),
+    );
+    await expect
+      .poll(() =>
+        device.query("SELECT json_extract(schedule, '$.type') AS type FROM medication WHERE id = ?", [id]),
+      )
+      .toEqual([{ type: "scheduled" }]);
+    await expect.poll(() => document.querySelector("[data-quick-line=added] [data-quick-undo]")).toBeNull();
+    expect(document.querySelector("[data-quick-line=added] [data-schedule-strip]")).not.toBeNull();
+  });
+
+  test("a schedule saved by the strip's More options ends its line's Undo too", async () => {
+    const device = await open();
+    await scanLabel();
+    await check();
+    await userEvent.click(await found(() => inReview("Add as a new one").query()));
+    await check();
+    await userEvent.click(await found(() => inReview("Add medication").query()));
+    await found(() => document.querySelector("[data-quick-line=added] [data-quick-undo]"));
+    await userEvent.click(
+      await found(() => document.querySelector("[data-quick-line] [data-schedule-more]")),
+    );
+    const form = page.elementLocator(await found(FORM));
+    await userEvent.click(form.getByRole("radio", { name: "As needed", exact: true }));
+    await userEvent.click(form.getByRole("button", { name: "Save", exact: true }));
+    await expect.poll(lines).toEqual(["added"]);
+    await expect.poll(() => device.location()).toBe(LIST);
+    await expect.poll(() => document.querySelector("[data-quick-line=added] [data-quick-undo]")).toBeNull();
   });
 
   // The save's own tags, conditions and contacts go back with it (B-3769): named to the server, never deleted here.

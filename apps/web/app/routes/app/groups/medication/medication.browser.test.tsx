@@ -12,7 +12,7 @@ import {
   medicationStatus as STATUS_LABELS,
   stopReason as STOP_REASON_LABELS,
 } from "@caretook/data/labels/medications";
-import { changeText, refillBeforeText } from "@caretook/data/schema";
+import { changeText, refillBeforeText, scheduleText } from "@caretook/data/schema";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { getSync } from "~/lib/sync";
 import * as medicationPage from "./route";
@@ -169,6 +169,24 @@ describe("the page", () => {
     }
   });
 
+  test("with no schedule a writer sets it where it would be, and the strip stays under its words; a viewer reads that it is unknown", async () => {
+    const unset = fx.medication({ name: "Examplol", schedule: { type: "unknown" } });
+    const unknown = scheduleText({ type: "unknown" });
+    const strip = () => document.querySelector('[data-detail="schedule"] [data-schedule-strip]');
+    const viewer = await open(medicationUrl(unset.id), { fixtures: [world(), unset], role: "viewer" });
+    await waitUntil(onPage, "the page");
+    expect(medPage().rows.schedule).toBe(unknown);
+    expect(strip()).toBeNull();
+    await viewer.screen.unmount();
+
+    await open(medicationUrl(unset.id), { fixtures: [world(), unset] });
+    await waitUntil(() => !!strip(), "the strip");
+    expect(medPage().rows.schedule).not.toContain(unknown);
+    await userEvent.click(getByCss('[data-schedule-strip] [data-pill="evening"]'));
+    await expect.poll(() => medPage().rows.schedule).toMatch(/^Evening/);
+    expect(strip()).not.toBeNull();
+  });
+
   test("with the recipient in another zone, the schedule says whose times they are", async () => {
     // Chicago is neither zone the tests run in, so it is always another zone.
     await open(medicationUrl(LISINOPRIL.id), {
@@ -228,11 +246,11 @@ describe("the ingredients", () => {
     await waitUntil(onPage, "the page");
   };
 
-  test("a multivitamin's first four, then all twenty in place, under a title that doesn't list them", async () => {
+  test("a multivitamin's first six, then all twenty in place, under a title that doesn't list them", async () => {
     const lines = Array.from({ length: 20 }, (_, i) => ({ name: `vitamin ${i + 1}`, strength: "2 mg" }));
     await openWith(fx.medication({ name: "Daily Multi", ingredients: { per: "2 gummies", lines } }));
     expect(plain(document.querySelector("main h1"))).toBe("Daily Multi");
-    expect(within()).toEqual([1, 2, 3, 4].map((n) => `Vitamin ${n} 2 mg`));
+    expect(within()).toEqual([1, 2, 3, 4, 5, 6].map((n) => `Vitamin ${n} 2 mg`));
     expect(plain(document.querySelector("main [data-ingredients-per]"))).toBe("Amounts per 2 gummies");
     await userEvent.click(page.getByRole("button", { name: "Show all 20" }));
     await expect.poll(() => within().length).toBe(20);

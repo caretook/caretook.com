@@ -1,6 +1,6 @@
 import { expect, it } from "vitest";
 
-import { appOffer, appStoreUrl, PLAY_URL, storeFor, storeUrl } from "./storeLinks";
+import { appOffer, appStoreUrl, listedIn, PLAY_URL, storeFor, storeUrl } from "./storeLinks";
 
 const IPHONE =
   "Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1";
@@ -48,4 +48,35 @@ it("offers a phone its own store, a computer each store with the app, and either
   expect(appOffer(null, onlyPlay)).toEqual({ device: "computer", links: [play] });
   expect(appOffer(null, onlyApple)).toEqual({ device: "computer", links: [apple] });
   expect(appOffer(null, { appleId: null, play: false })).toBeNull();
+});
+
+const FRONT = { ios: "https://apps.apple.com/", android: "https://play.google.com/store" };
+
+it("on staging's site, offers both stores at their front pages, and our own page once there is one", () => {
+  const listed = listedIn("staging", "web");
+  expect(appOffer("ios", listed)).toEqual({ device: "phone", link: { store: "ios", url: FRONT.ios } });
+  expect(appOffer("android", listed)).toEqual({
+    device: "phone",
+    link: { store: "android", url: FRONT.android },
+  });
+  expect(appOffer(null, listed)).toMatchObject({ links: [{ url: FRONT.ios }, { url: FRONT.android }] });
+  expect(storeUrl("ios", { ...listed, appleId: "0000000000" })).toBe(
+    "https://apps.apple.com/app/id0000000000",
+  );
+  expect(storeUrl("android", { ...listed, play: true })).toBe(PLAY_URL);
+});
+
+it.each([
+  ["production", "production", "web"],
+  ["the demo", "demo", "web"],
+  ["dev and a check build", undefined, "web"],
+  ["staging's phone apps", "staging", "native"],
+  ["production's phone apps", "production", "native"],
+])("in %s, leads to no store's front page", (_, appEnv, target) => {
+  const listed = listedIn(appEnv, target);
+  expect(listed.frontPages).toBe(false);
+  for (const store of ["ios", "android"] as const) {
+    expect(storeUrl(store, { ...listed, appleId: null, play: false })).toBeNull();
+    expect(storeUrl(store, listed)).not.toBe(FRONT[store]);
+  }
 });

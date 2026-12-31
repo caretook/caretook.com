@@ -52,7 +52,7 @@ EVERYONE WHO HELPS
 Give each person the right access: some help keep the journal, others only follow along. Easy mode puts today's tasks and four large buttons up front for anyone who finds apps hard to use.
 
 A CARE BOOKLET
-Sign in at caretook.com to print the pages you need, and fill them in by hand, for anyone who'd rather use paper.
+Print the pages you need right from the app, and fill them in by hand, for anyone who'd rather use paper.
 
 WORKS WITH NO SIGNAL
 Read the journal, log doses, and take notes offline, for up to 3 days at a time. It all syncs when you're back online.
@@ -150,14 +150,16 @@ This table is also the source of the app's own privacy file: after changing it, 
 
 **Take the rating the answers give, or 13+ if they give less. Set none higher than 13+ unless the answers give it.** By Apple's table that is 13+, since medical information appears infrequently (16+ if Apple counts it as frequent).
 
-**The Terms' own minimum age is 13** (under 18 with a parent's or guardian's permission; the owner's pick, 2026-12-30), and Apple wants a rating no lower than that. State laws on app store age checks (Texas's is in force, California's starts 2027-01-01) are an open question, not answered here (B-3168).
+**The Terms' own minimum age is 13** (under 18 with a parent's or guardian's permission; the owner's pick, 2026-12-30), and Apple wants a rating no lower than that.
+
+**State laws on app store age checks** (Texas's is in force, California's starts 2027-01-01): at its first start the app asks the phone for the person's age group, in every state, and stops for an answer under 13 (B-5102; [how](../docs/domain/age-group.md)). Three readings of the laws are the owner's choice (2026-12-31) and unchecked: asking once per install, where California's may mean at every launch; relying on the store's own approval of a download, since neither store tells the app that a parent agreed; and, in Texas on Android, letting in someone whose age Google hasn't verified yet, asked again at each start.
 
 Apple's help page gives each item's definition but not the form's exact question. **On the day, read each question; if one asks something else, stop and decide it again.**
 
 | Item                                               | Answer     | Why                                                                                                                                                                                                                                          |
 | -------------------------------------------------- | ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Parental Controls                                  | No         | There are none                                                                                                                                                                                                                               |
-| Age Assurance                                      | No         | Signing up asks people to tick a box about their age; nothing checks it                                                                                                                                                                      |
+| Age Assurance                                      | Yes        | At its first start the app asks Apple for the person's age group (the Declared Age Range API, which Apple's definition names), and stops under 13                                                                                            |
 | Unrestricted Web Access                            | No         | No browser in the app; a link opens a chosen page                                                                                                                                                                                            |
 | User-Generated Content                             | No         | Apple means content spread widely. Entries are seen only by the care group's invited members                                                                                                                                                 |
 | Social Media                                       | No         | No feed, discovery or public profiles                                                                                                                                                                                                        |
@@ -215,7 +217,7 @@ WHAT TO TRY
 - Timeline: the first screen. Add an entry with + or with the Jot button in the middle of the bottom bar.
 - Medications: today's doses. Tap "Given all" to log a round.
 - Planner: appointments and todos.
-- Print care booklet: open the care group's name at the top left. The app shows the pages. Printing them is done at caretook.com, with the same sign-in.
+- Print care booklet: open the care group's name at the top left, then Care booklet. Tick the pages and tap Print: the iPhone's own print screen opens.
 - Offline: turn on airplane mode after signing in. Reading and adding still work, and changes sync when you are back online. Signing in, inviting people, and deleting an account need a connection.
 
 THE CAMERA
@@ -237,6 +239,9 @@ PRIVACY AND DATA
 
 MEDICAL
 Caretook keeps records that a family enters. It is not a medical device. It does not diagnose, recommend treatment, or calculate doses, and it does not connect to medical hardware. It points out a few things by comparing what was entered: a dose too soon or at its daily limit, a reading outside a typical range, a lab result outside its printed range, and a medication that matches an allergy on file. These are notes to check, and none of them stops the person or advises treatment.
+
+AGE
+At its first start the app asks the phone for an age group, and stops if it is under 13.
 
 PAYMENT
 The app is free. Nothing is sold in it.
@@ -275,11 +280,13 @@ node scripts/browser-checks/app-store-screenshots.mjs
 
 ## On the day (B-3168)
 
-1. **The release is live**, with `/delete-account` on it, and the store build is made from it.
-2. **Read this file against that build:** each feature named, and each answer, with the flags as they are on in production. Read Apple's limits and questions again.
-3. **The Terms on the live site say 13 or older** (B-4956), and the rating is no lower.
-4. **Check the care booklet in the app** (B-3874, printing from the iPhone app). Since 2026-12-30 its Print opens the iPhone's own print screen. The listing above still sends people to caretook.com to print, and the note to the reviewer says the app can't: the owner is asked for new words for both, which go in before anything is submitted.
-5. **Take the final screenshots**, once the look has settled; the UX review sees each at full size. Its asks from the trial set: two or three timeline entries that show who added them, one with a photo; the label check, if its flag is on by then; and the owner's choice of short captions.
-6. **Make and fill the review account** just before submitting, so its record is of today. Its address is confirmed, it has no passkey and no two-factor sign-in, and it has accepted the terms. Sign in with it once on the store build.
-7. **Paste** the listing, answers and notes, and fill in the blanks.
-8. **Submit**, on the owner's yes.
+1. **The App ID has Declared Age Range ticked, and the App Store profile is made again after it** (the owner; [native-apps](native-apps.md)). Until then no TestFlight or store build can be signed.
+2. **The release is live**, with `/delete-account` on it, and the store build is made from it.
+3. **Try the age question on a real iPhone** (the owner): under 13, 13 to 15 and 18 or older, with a sandbox Apple Account ([how](native-apps.md#the-age-group)).
+4. **Read this file against that build:** each feature named, and each answer, with the flags as they are on in production. Read Apple's limits and questions again.
+5. **The Terms on the live site say 13 or older** (B-4956), and the rating is no lower.
+6. **Check the care booklet in the app** (B-3874, printing from the iPhone app). Since 2026-12-30 its Print opens the iPhone's own print screen. The listing and the note to the reviewer say so (the owner's yes, 2026-12-31): print a page from a real iPhone before anything is submitted.
+7. **Take the final screenshots**, once the look has settled; the UX review sees each at full size. Its asks from the trial set: two or three timeline entries that show who added them, one with a photo; the label check, if its flag is on by then; and the owner's choice of short captions.
+8. **Make and fill the review account** just before submitting, so its record is of today. Its address is confirmed, it has no passkey and no two-factor sign-in, and it has accepted the terms. Sign in with it once on the store build.
+9. **Paste** the listing, answers and notes, and fill in the blanks.
+10. **Submit**, on the owner's yes.

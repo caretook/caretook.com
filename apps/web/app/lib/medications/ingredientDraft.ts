@@ -1,3 +1,4 @@
+import type { ScannedMedication } from "@caretook/data/domain";
 import type { MedicationIngredients } from "@caretook/data/schema";
 
 import { foldSearchText, shownIngredientName } from "@caretook/data/domain";
@@ -9,7 +10,13 @@ import { MEDICATION_NAMES } from "./medicationNameList";
 // What a picked name fills in, and how a combination's strength spreads over
 // its lines, is decided here. Pure.
 
-export type DraftLine = { key: string; name: string; strength: string };
+export type DraftLine = {
+  key: string;
+  name: string;
+  strength: string;
+  /** The amount as a scan read it without being sure ("" for none): asked about while it stands so. */
+  doubt?: string;
+};
 export type IngredientDraft = {
   /** The Strength box's text, shown (and posted) only while there are no lines. */
   strength: string;
@@ -28,15 +35,26 @@ const newLine = (line: Partial<Omit<DraftLine, "key">> = {}): DraftLine => ({
 /**
  * A saved medication's: its lines when one is named or their amounts are for something, else one Strength text.
  * The names in the case they are stored in: the one exception to `shownIngredientName`, so that opening the form
- * never changes a record or looks as if it had, and a save never rewrites a name nobody touched.
+ * never changes a record or looks as if it had, and a save never rewrites a name nobody touched. `reads`: how a
+ * scan read each line's amount.
  */
 export const draftOf = (
   ingredients: MedicationIngredients | null | undefined,
   strength: string | null | undefined = medicationStrength({ name: "", ingredients }),
+  reads?: ScannedMedication["lineReads"],
 ): IngredientDraft =>
   ingredients && (hasNamedLines(ingredients) || ingredients.per)
-    ? { strength: "", lines: ingredients.lines.map(newLine), per: ingredients.per ?? "" }
+    ? {
+        strength: "",
+        lines: ingredients.lines.map((line) =>
+          newLine({ ...line, ...(reads?.[line.name ?? ""]?.doubt && { doubt: line.strength ?? "" }) }),
+        ),
+        per: ingredients.per ?? "",
+      }
     : { strength: strength ?? "", lines: [], per: "" };
+
+/** Whether a line's amount is still as a scan read it, unsure, with nobody having looked at it. */
+export const isLineInDoubt = ({ strength, doubt }: DraftLine) => doubt !== undefined && doubt === strength;
 
 /** Both say the same, letter for letter: with the draft a form opened with, nobody has changed it. */
 export const sameDraft = (a: IngredientDraft, b: IngredientDraft) => {

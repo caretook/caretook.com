@@ -7,7 +7,8 @@
 //
 // A word of four letters or more, or a number of three digits or more, that a recording holds fails an added
 // line unless the repo already had it, a word list has it or it is a label's own word. A backlog id standing alone
-// is ours and is left out; the rest of its line is not. It names the file, the line and how many, never the word.
+// is ours and is left out, and so is a dependency's hash in package.json and pnpm-lock.yaml; the rest of its line is
+// not. It names the file, the line and how many, never the word.
 // Without a recordings folder, as in CI, there is nothing to compare.
 //
 // A made-up line can say a common word that a label says too. The rule is not loosened for that (one medicine's
@@ -26,6 +27,8 @@ import {
   DISPLAY_PHOTOS_FOLDER,
   isRecordingName,
   photoNames,
+  sheetNames,
+  SHEETS_FOLDER,
   recordingsPlace,
   UNREADABLE_FOLDER,
   unreadableNames,
@@ -102,6 +105,20 @@ const addedTokens = (text) =>
       .filter((token) => !/^[A-Za-z]{4}$/.test(token) || /^[A-Z][a-z]+$|^[A-Z]+$/.test(token))
       .flatMap(small),
   );
+
+/** The files that name a dependency's commit; a commit of a range stands behind the name (`passedLines`). */
+const DEPENDENCIES = /(?:^|\/)(?:package\.json|pnpm-lock\.yaml)(?: at [0-9a-f]{9})?$/;
+/**
+ * What a machine makes of a dependency there, whose letters and digits are chance: a whole git hash after its
+ * repo's "#" or in its tarball's address, and pnpm's checksum of a package. Each only whole and in its place.
+ */
+const HASHES = [
+  /(?<=github:[\w.-]+\/[\w.-]+#|\/tar\.gz\/)[0-9a-f]{40}(?![\p{L}\p{M}\p{N}_-]|[.'’/]\p{N})/gu,
+  /(?<=\bintegrity: sha512-)[A-Za-z0-9+/]{86}==(?=[,}])/g,
+];
+/** An added line as it is compared: without those hashes, and all the rest of it. */
+const compared = (file, text) =>
+  DEPENDENCIES.test(file) ? HASHES.reduce((left, hash) => left.replace(hash, " "), text) : text;
 
 /** The lines every commit of ours ends with: no label wrote them. */
 const TRAILER = /^(Co-Authored-By|Claude-Session):/i;
@@ -300,7 +317,9 @@ export function leaks(lines, recorded, known, words = new Set()) {
     return asked.get(token);
   };
   return lines.flatMap(({ file, line, text }) => {
-    const count = [...addedTokens(text)].filter((token) => recorded.has(token) && !ours(token)).length;
+    const count = [...addedTokens(compared(file, text))].filter(
+      (token) => recorded.has(token) && !ours(token),
+    ).length;
     return count ? [{ file, line, count }] : [];
   });
 }
@@ -456,9 +475,9 @@ export function look(
 }
 
 /**
- * The files a commit or a range adds or changes that are, byte for byte, a display photo or its note kept on this
- * Mac (`DISPLAY_PHOTOS_FOLDER`): a picture has no words for `check` to find. A copy saved again in another form
- * is not seen: the photos stay in their folder.
+ * The files a commit or a range adds or changes that are, byte for byte, a display's or a filled sheet's photo, or
+ * its note, kept on this Mac (`DISPLAY_PHOTOS_FOLDER`, `SHEETS_FOLDER`): a picture has no words for `check` to find.
+ * A copy saved again in another form is not seen: the photos stay in their folder.
  */
 export function photoLeaks(cwd, argv, dir = recordingsPlace()) {
   const folder = join(dir, DISPLAY_PHOTOS_FOLDER);
@@ -466,6 +485,7 @@ export function photoLeaks(cwd, argv, dir = recordingsPlace()) {
   const sets = join(dir, "display-sets");
   const files = [
     ...photoNames(dir).map((name) => join(folder, name)),
+    ...sheetNames(dir).map((name) => join(dir, SHEETS_FOLDER, name)),
     ...(existsSync(sets)
       ? readdirSync(sets, { recursive: true, withFileTypes: true })
           .filter((one) => one.isFile() && /\.(jpe?g|png|webp)$/i.test(one.name))
@@ -542,7 +562,9 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     process.exit(64);
   }
   for (const file of photos)
-    console.error(`caretook hooks: refused: ${file} is a display photo, or its note, kept on this Mac`);
+    console.error(
+      `caretook hooks: refused: ${file} is a display's or a filled sheet's photo, or its note, kept on this Mac`,
+    );
   if (photos.length) process.exit(1);
   if (found.length) {
     console.error(

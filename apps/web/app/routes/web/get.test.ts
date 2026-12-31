@@ -1,6 +1,6 @@
 import { expect, it, onTestFinished } from "vitest";
 
-import { LISTED, PLAY_URL } from "~/lib/app-shell/storeLinks";
+import { LISTED, listedIn, PLAY_URL } from "~/lib/app-shell/storeLinks";
 import { getTarget, loader } from "./get";
 
 const ANDROID =
@@ -15,6 +15,13 @@ it("sends an Android phone to Play once it has the app, else to the site's home,
   expect(getTarget(ANDROID, { appleId: null, play: false })).toBe("/");
   expect(getTarget(MAC)).toBe("/");
   expect(getTarget(null)).toBe("/");
+});
+
+it("on staging sends a phone to its store's front page, and anything else to the site's home", () => {
+  const listed = listedIn("staging", "web");
+  expect(getTarget(IPHONE, listed)).toBe("https://apps.apple.com/");
+  expect(getTarget(ANDROID, listed)).toBe("https://play.google.com/store");
+  expect(getTarget(MAC, listed)).toBe("/");
 });
 
 it("sends an iPhone to a store's page or the site's home, never to Play", () => {

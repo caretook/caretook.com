@@ -21,6 +21,7 @@ class CaretookViewController: CAPBridgeViewController {
         bridge?.registerPluginInstance(Dictation())
         bridge?.registerPluginInstance(DisplayPhoto())
         bridge?.registerPluginInstance(PagePrinter())
+        bridge?.registerPluginInstance(AgeSignal())
         #if LABEL_CHECK
         bridge?.registerPluginInstance(ModelPicker())
         #endif
@@ -41,6 +42,9 @@ class CaretookViewController: CAPBridgeViewController {
         #endif
         #if LABEL_CHECK
         bridge?.registerPluginInstance(PaperSummary())
+        #endif
+        #if LABEL_CHECK
+        bridge?.registerPluginInstance(SheetScan())
         #endif
         webView?.allowsBackForwardNavigationGestures = true
     }

@@ -27,7 +27,10 @@ export const RUNNER = "scripts/project/browser-run.sh";
 const DEFAULT_CAP_S = 600;
 /** Between two checks: Better Auth allows about 3 sign-ins per 10 s per client IP. */
 const PAUSE_MS = 2000;
-/** The job's 35 minutes less its setup (about 3) and a margin to report. */
+/**
+ * The job's 35 minutes less its setup (about 3) and a margin to report. The suite usually takes about 12, so
+ * this leaves room for a few hung checks to reach their caps and a rerun, not for every check to.
+ */
 export const BUDGET_S = 1740;
 /** Too little left to start a rerun that could prove anything. */
 const MIN_RERUN_S = 30;

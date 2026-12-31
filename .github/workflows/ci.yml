@@ -866,8 +866,8 @@ jobs:
         run: pnpm test:jot --if-changed "$JOT_BASE"
 
   # The browser suite on the Docker stack, against a check build this job serves
-  # itself, through the plain runner (scripts/project/browser-run.sh, no lease). The checks' caps
-  # total about 26 minutes, and setup takes the rest of the limit.
+  # itself, through the plain runner (scripts/project/browser-run.sh, no lease). The suite
+  # usually takes about 12 minutes; browser-job.mjs's BUDGET_S ends it, hung checks and all, inside the limit.
   browser:
     needs:
       - plan

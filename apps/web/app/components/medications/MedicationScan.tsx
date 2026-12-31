@@ -44,8 +44,7 @@ export default function MedicationScan({
   providers: readonly PickableProvider[];
   /** The form holds what the person typed: a label fills what is empty there, with no check of its own. */
   toForm?: boolean;
-  /** `part`: where in the form the person asked to go. */
-  onDone: (scanned: ScannedMedication, part?: "ingredients") => void;
+  onDone: (scanned: ScannedMedication) => void;
   /** A list's medications were added: how many. */
   onScanned: (count: number) => void;
   /** Several were scanned and wait in Jot, these lines of it: the scan is over. Left out, a scan is always one. */
@@ -135,10 +134,12 @@ export default function MedicationScan({
         const reader = all.find(({ kind }) => kind === to);
         if (!reader) return;
         const held = leaving || holds(found, reader.kind);
-        void readingsOf(found.still ?? pastedStill(found.text), [reader]).then(
-          ([reading]) => reading && show(found, reading, held),
-          failed,
-        );
+        // As the scan read it, where it did: a label's holds what the camera had, which the photo alone may not say.
+        const read = found.readings.find(({ kind }) => kind === to);
+        const readings = read
+          ? Promise.resolve([read])
+          : readingsOf(found.still ?? pastedStill(found.text), [reader]);
+        void readings.then(([reading]) => reading && show(found, reading, held), failed);
       },
     };
   };
@@ -161,6 +162,7 @@ export default function MedicationScan({
       <MedicationLabelCheck
         {...check}
         providers={providers}
+        pictures={found.pictures}
         readAs={readAs(found, own)}
         kept={keptOf(found, "medicationLabel")}
         held={holds(found, "medicationLabel")}

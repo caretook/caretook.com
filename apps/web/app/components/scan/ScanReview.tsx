@@ -88,6 +88,7 @@ import { ChangeLines, type ReviewChange, changesInLine } from "./ReviewUpdates";
 import { ScanDialog } from "./ScanDialog";
 import { DoubtMark } from "./ScannedMark";
 import { useRowStrips, type RowPiece } from "./useRowStrips";
+import { ScanRowGone } from "./ScanRow";
 import {
   ANSWERS,
   PieceImage,
@@ -159,23 +160,41 @@ export type ReviewOne<Key extends string> = {
   /** What heads the folded values: it is given their labels, joined. */
   also: (labels: string) => string;
   /** Over the name, when the group has it already: said as a sentence, with what adding does. */
-  here: (values: Partial<Record<Key, string>>, here: "here" | "other") => string;
+  here: (values: Partial<Record<Key, string>>, here: "here" | "other") => string | null;
   /** Under an open box whose value is in doubt: what to compare it with. */
   doubt: string;
   /** Over the printed row a value in hand was read from: what it was read off ("Read from the label:"). */
   from?: string;
   /**
    * `line`: over its button, what waits there, by how many values are in doubt and not asked about. `also`: what
-   * was read that the check doesn't have, and leaves out of what it adds. `at`: a value of the record only the full
-   * form can change, as a line of its own under the name, null for none: a tap on it goes to the form too, at that
-   * value (`onPress`'s second argument).
+   * was read that the check doesn't have, and leaves out of what it adds.
    */
   more?: {
     label: string;
     line?: (count: number) => string;
     also?: string;
-    at?: (values: Partial<Record<Key, string>>) => { label: string; text: string } | null;
-    onPress: (row: ReviewRow<Key>, part?: "ingredients") => void;
+    onPress: (row: ReviewRow<Key>) => void;
+  };
+  /**
+   * Values too many for a line each, in a table of the kind's own after the rest, folded till it is opened. Those in
+   * doubt are asked as any other (`questions`); a tap on any line asks about it there, in its place (`ask`).
+   */
+  table?: {
+    holds: (row: ReviewRow<Key>, key: Key) => boolean;
+    ask: (row: ReviewRow<Key>, key: Key) => StripAsk | null;
+    show: (row: ReviewRow<Key>, at: ReviewTable<Key>) => ReactNode;
+    /** The printed row of each of its values, shown with its question where one of `pictures` has it. */
+    printed?: readonly { key: Key; printed: string }[];
+    pictures?: readonly ScanPicture[];
+    /**
+     * A line the person says isn't there goes with its value, with an Undo: `by` is the value that says it is gone,
+     * kept with the row's others (null: that line can't go), and `gone` the lines gone so far, each with what its
+     * Undo stands beside.
+     */
+    off?: {
+      by: (key: Key) => Key | null;
+      gone: (row: ReviewRow<Key>) => readonly { key: Key; said: string }[];
+    };
   };
   /**
    * What is asked of its values in doubt, in order, one at a time under the values, with the row it was read from and
@@ -183,6 +202,8 @@ export type ReviewOne<Key extends string> = {
    * stands plainly on its line, counted over the way to the form (`more`), and holds nothing. Asked of the values that opened in doubt, for as long as the check is open.
    */
   questions?: (row: ReviewRow<Key>) => readonly (StripAsk & { key: Key; needed?: true })[];
+  /** Those of `questions` that another answer or an edit may bring (`ReviewRules.edited`), so asked whenever they come. */
+  later?: readonly Key[];
   /**
    * The record as it stands is one the group has already, and this is a newer look at it (a refill's label):
    * null where it isn't. Then `note` stands over the name in place of `here`, what would change shows as lines
@@ -199,6 +220,43 @@ export type ReviewOne<Key extends string> = {
    */
   beside?: (row: ReviewRow<Key>, asking: Key | null) => ReactNode;
 };
+
+/** How the table of one record's values stands (`ReviewOne.table`). */
+export type ReviewTable<Key extends string> = {
+  open: boolean;
+  onToggle: () => void;
+  /** The line asked about, and its question, which stands in the line's place. */
+  asking: { key: Key; card: ReactNode } | null;
+  onAsk: (key: Key) => void;
+  disabled: boolean;
+};
+
+/** One record's table of values, in the place the review gives it. */
+function TablePart<Key extends string>({
+  show,
+  row,
+  asked,
+  children,
+  ...at
+}: Omit<ReviewTable<Key>, "asking"> & {
+  /** The value asked about in its line; `children` is its question. */
+  asked: Key | null;
+  children: ReactNode;
+  show: NonNullable<ReviewOne<Key>["table"]>["show"];
+  row: ReviewRow<Key>;
+}) {
+  return show(row, {
+    ...at,
+    asking: asked && {
+      key: asked,
+      card: (
+        <CheckCard first={false} anew>
+          {children}
+        </CheckCard>
+      ),
+    },
+  });
+}
 
 type LeaveReview = (to: (rows: readonly ReviewRow<string>[]) => void) => void;
 const Leaving = createContext<LeaveReview>((to) => to([]));
@@ -269,6 +327,8 @@ export type ReviewRowQuestions<Key extends string> = {
 };
 /** The strip of what a row shows unasked (`ReviewRowQuestions.shows`). */
 const SHOWN = "shown";
+/** How many of the values asked next are named under the card. */
+const NEXT_NAMES = 3;
 /** With fewer rows to say it of, each row's own answer is as near. */
 const SAY_ALL_FROM = 2;
 /** "Other" of a question whose value has boxes of its own (`RowAsk.opens`). */
@@ -287,12 +347,15 @@ export type ReviewUpdate<Key extends string> = {
   line?: string | null;
   /** `text`: as shown ("2 → 5"); `heard`: the same in words for a screen reader. */
   changes: readonly ReviewChange<Key>[];
+  /** Under them: what stays as it is, and is to be looked at now. */
+  stays?: string | null;
   /** The values that say which record it is, beside the name: one in doubt holds Update as a changed one does. */
   by?: readonly Key[];
   /** Of those, the ones the record has: a scan that lacks one is looked at before Update. */
   needs?: readonly Key[];
   label: string;
-  addNew: string;
+  /** None where a question offered it, whose line takes back to it. */
+  addNew: string | null;
   save: () => Promise<ReviewSaved>;
   /** The primary button itself, where nothing would change and something else is worth doing; Cancel is beside it. */
   instead?: (asking: Key | null) => ReactNode;
@@ -585,6 +648,9 @@ const NARROW = "max-[22rem]:px-2.5";
 
 export type ReviewSaved = { ok: true } | { failed: string; row?: number };
 
+/** What the value that says a line is gone holds: whether the line was asked about, for its Undo. */
+const [WAS_ASKED, WAS_SURE] = ["asked", "sure"] as const;
+
 /**
  * What a scanned page held, a row an entry, before anything is saved: a tick, each value read on a line of its
  * own in one order (a missing one says "+ Add" in its place), the printed lines it came from, and why a row
@@ -767,7 +833,12 @@ export function ScanReview<Key extends string>({
     if (cards) return settle(rows.map(cardAsked));
     return settle(
       one?.questions
-        ? rows.map((row) => ({ ...row, asked: row.asked ?? [...row.unsure, ...(row.matched ?? [])] }))
+        ? rows.map((row) => ({
+            ...row,
+            asked: [
+              ...new Set([...(row.asked ?? [...row.unsure, ...(row.matched ?? [])]), ...(one.later ?? [])]),
+            ],
+          }))
         : rows,
     );
   });
@@ -821,12 +892,13 @@ export function ScanReview<Key extends string>({
         })
       : now.map((row) => ({ ...row, typed: inBoxes(row), ...(one && { order: inTurn(row) }) }));
   /** One record's way on to its full form, with the row as it stands. */
-  const toFullForm = (part?: "ingredients") => {
+  const toFullForm = () => {
     flushSync(close);
+    takeTable(true);
     const [row] = latest.current;
     if (!row || out.current) return;
     handOver();
-    one?.more?.onPress(row, part);
+    one?.more?.onPress(row);
   };
   const settled = settle(rows);
   if (settled !== rows) setRows(settled);
@@ -1195,7 +1267,12 @@ export function ScanReview<Key extends string>({
       )
       .map((row) => row.id),
   );
-  const strips = useRowStrips(rowQuestions?.pictures, () => [
+  const strips = useRowStrips(one ? one.table?.pictures : rowQuestions?.pictures, () => [
+    ...(one?.table?.printed ?? []).map(({ key, printed }) => ({
+      name: `table-${key}`,
+      printed,
+      inTable: true as const,
+    })),
     ...overs.flatMap(({ key, asked: { printed }, ids }) =>
       printed ? [{ name: `over-${key}`, printed, photo: opened[ids[0]!]?.photo }] : [],
     ),
@@ -1659,7 +1736,7 @@ export function ScanReview<Key extends string>({
       .filter((key) => !opened[0]?.matched?.includes(key)),
   );
   /** Those of them that are asked now: an update asks less than a new one does. */
-  const valueThings = doubtedValues.filter((key) => askKeys.includes(key));
+  const valueThings = askKeys.filter((key) => doubtedValues.includes(key) || one?.later?.includes(key));
   /** Those the app found by itself, which stand answered among the lines. */
   const foundValues = questions.filter(({ key }) => !valueThings.includes(key));
   /** Of one record, the one value whose card shows. */
@@ -1670,7 +1747,10 @@ export function ScanReview<Key extends string>({
   const inTurn = (row: ReviewRow<Key> | undefined) =>
     [
       // One the app had found by itself counts once it was typed over.
-      ...new Set([...doubtedValues, ...asksOf(asNew(row)).map(({ key }) => key)]),
+      ...new Set([
+        ...doubtedValues,
+        ...[row, asNew(row)].flatMap((each) => asksOf(each).map(({ key }) => key)),
+      ]),
     ]
       .filter(
         (key) => !row?.unsure.includes(key) && !row?.matched?.includes(key) && !valuesSaid.includes(key),
@@ -1688,9 +1768,26 @@ export function ScanReview<Key extends string>({
   /** An answered question opened again. */
   const [reopened, setReopened] = useState<Key | null>(
     // As an earlier look left it, with what its box held.
-    () =>
-      questions.find(({ key }) => opened[0]?.typed?.[key] && !opened[0].unsure.includes(key))?.key ?? null,
+    () => {
+      const [row] = opened;
+      if (!row) return null;
+      const left = (key: Key) => !!row.typed?.[key] && !row.unsure.includes(key);
+      return (
+        questions.find(({ key }) => left(key))?.key ??
+        (Object.keys(row.typed ?? {}) as Key[]).find((key) => left(key) && one?.table?.holds(row, key)) ??
+        null
+      );
+    },
   );
+  /** The table of one record's values is unfolded: what was answered of them stands there, not under "Checked". */
+  const [tableOpen, setTableOpen] = useState(
+    () =>
+      reopened !== null &&
+      !!opened[0] &&
+      !!one?.table?.holds(opened[0], reopened) &&
+      !askKeys.includes(reopened),
+  );
+  const inTable = (key: Key) => tableOpen && !!rows[0] && !!one?.table?.holds(rows[0], key);
   const answerTo = (key: Key, { value, pick }: StripAnswer) => {
     if (!rowClosed()) return;
     setReopened(null);
@@ -1699,6 +1796,31 @@ export function ScanReview<Key extends string>({
     setRows((now) =>
       editRow(now, now[0]!.id, key, value, rules, accept).map((row) =>
         pick === undefined ? row : { ...row, picked: { ...row.picked, [key]: pick } },
+      ),
+    );
+  };
+  /**
+   * "Not on the label": the table's line is gone, and what was asked of it with it. Its Undo stands in the check, for
+   * over a modal one no toast shows, and by the row's values, so it is there again when the check is opened again.
+   */
+  const takeOff = (key: Key) => {
+    const by = one?.table?.off?.by(key);
+    if (!by || out.current || !rowClosed()) return;
+    const [row] = latest.current;
+    if (!row) return;
+    setReopened(null);
+    holdTyped(`${row.id}-${key}`, "");
+    const was = row.unsure.includes(key) ? WAS_ASKED : WAS_SURE;
+    setRows((now) => settleRow(editRow(now, row.id, by, was, rules, accept), row.id, key, rules));
+  };
+  const putBack = (key: Key) => {
+    const by = one?.table?.off?.by(key);
+    const [row] = latest.current;
+    if (!by || !row || out.current) return;
+    const asked = row.values[by] === WAS_ASKED;
+    setRows((now) =>
+      editRow(now, row.id, by, "", rules, accept).map((each) =>
+        each.id === row.id && asked ? { ...each, unsure: [...each.unsure, key] } : each,
       ),
     );
   };
@@ -1794,6 +1916,21 @@ export function ScanReview<Key extends string>({
     });
     for (const { id, key, value } of typed) flushSync(() => answerRow(id, key, { value }));
     return typed.find(({ id }) => !latest.current.find((row) => row.id === id)?.ticked)?.id ?? null;
+  };
+  /**
+   * What a box of the table's values still holds, typed and not yet confirmed, is taken as its answer, as a row's own
+   * open box is. One that Add waits for says so itself: `all` takes it too, and any other question's, for the full
+   * form, which waits for none.
+   */
+  const takeTable = (all = false) => {
+    const boxes = scroller.current?.querySelectorAll<HTMLInputElement>("[data-scan-other-box]") ?? [];
+    for (const box of boxes) {
+      const [row] = latest.current;
+      const key = box.closest<HTMLElement>("[data-scan-ask]")?.dataset.scanAsk as Key | undefined;
+      const value = box.value.trim();
+      if (row && key && value && (all || (one?.table?.holds(row, key) && neededAsk(row) !== key)))
+        flushSync(() => answerTo(key, { value }));
+    }
   };
   const leaveOut = (id: number) => {
     if (out.current) return;
@@ -2266,6 +2403,7 @@ export function ScanReview<Key extends string>({
     flushSync(close);
     // Typed for a row that still isn't ticked (another question, the person's own tick): Save waits, so that
     // it isn't left out unsaid.
+    takeTable();
     const waiting = takeOthers();
     if (waiting !== null) {
       const at = scroller.current?.querySelector(
@@ -2343,6 +2481,7 @@ export function ScanReview<Key extends string>({
       shown && JSON.stringify([shown.note, ...shown.changes.map((change) => [change.key, change.text])]);
     const seen = saidBy(updateOf(latest.current));
     if (!rowClosed()) return;
+    takeTable();
     const now = updateOf(latest.current);
     if (out.current || !now?.changes.length) return;
     // Written only as it was seen: where what a box still held makes it another update (of another record,
@@ -2397,10 +2536,16 @@ export function ScanReview<Key extends string>({
   });
   /** `look`: the row stands where it is to be looked at, and its printed line shows without a tap. */
   /** One record's value that is asked about: its question, or once answered its line. Null: it is asked nothing. */
-  const question = (key: Key) => {
+  const question = (key: Key | null) => {
     const [row] = rows;
-    const asked = questions.find((one) => one.key === key);
-    if (!row || !asked) return null;
+    if (key === null) return null;
+    const asks =
+      questions.find((one) => one.key === key) ??
+      (row && one?.table?.holds(row, key) ? one.table.ask(row, key) : null);
+    if (!row || !asks) return null;
+    const piece = strips[`table-${key}`];
+    const printed = one?.table?.printed?.find((each) => each.key === key)?.printed;
+    const asked: StripAsk = piece && printed ? { ...asks, printed, piece, inTable: true } : asks;
     const field = fields.find((one) => one.key === key);
     const value = field ? saidIn(field, row.values) : (row.values[key] ?? "");
     const under =
@@ -2419,6 +2564,7 @@ export function ScanReview<Key extends string>({
         held={rowTyped[`${row.id}-${key}`]}
         onTyped={(text) => holdTyped(`${row.id}-${key}`, text)}
         onAnswer={(answer) => answerTo(key, answer)}
+        onLeaveOut={asked.leaveOut ? () => takeOff(key) : undefined}
         onOpen={() => {
           if (!rowClosed()) return;
           // Its box opens empty: what an earlier try left typed there is gone.
@@ -2588,7 +2734,6 @@ export function ScanReview<Key extends string>({
         compact={compact!}
         one={one}
         beside={one?.beside && <Leaving value={leaveTo}>{one.beside(row, reopened)}</Leaving>}
-        onAt={() => toFullForm("ingredients")}
         onPick={(near) => setRows((now) => editRow(now, row.id, rules.name, near, rules, accept))}
         update={rowUpdate(row, rows)}
         acted={acted}
@@ -3448,7 +3593,9 @@ export function ScanReview<Key extends string>({
   const hadCard = useRef(!!cardAt);
   useEffect(() => {
     if (hadCard.current && !cardAt && document.activeElement === document.body)
-      checkedHead.current?.focus({ preventScroll: true });
+      (
+        checkedHead.current ?? scroller.current?.querySelector<HTMLElement>("[data-scan-table] button")
+      )?.focus({ preventScroll: true });
     hadCard.current = !!cardAt;
   }, [cardAt]);
   /**
@@ -3537,6 +3684,47 @@ export function ScanReview<Key extends string>({
   };
   /** Over one record's lines: its name as far as it is sure, and how many of its values are to check. */
   const [record] = rows;
+  /** The names of what is asked after the card that shows, as many as a line takes. */
+  const nextAsked = () => {
+    const after = valueThings.filter((key) => key !== valueNow && record?.unsure.includes(key));
+    const names = after.map((key) => questions.find((one) => one.key === key)?.label ?? key);
+    const count = names.length - NEXT_NAMES;
+    if (!names.length) return null;
+    return count > 0
+      ? t("review.nextMore", { names: names.slice(0, NEXT_NAMES).join(", "), count })
+      : t("review.next", { names: names.join(", ") });
+  };
+  const checkedShown = checkedValues.filter((key) => !inTable(key));
+  /** One record's has a table of values: folded or not, it is there. */
+  const hasTable =
+    !!record &&
+    [...(Object.keys(record.values) as Key[]), ...valueThings].some((key) => one?.table?.holds(record, key));
+  /** The value asked about in its line of the table. */
+  const askedThere = reopened !== null && inTable(reopened) ? reopened : null;
+  const table = hasTable && one?.table && (
+    <TablePart
+      show={one.table.show}
+      row={record}
+      open={tableOpen}
+      onToggle={() => {
+        if (!rowClosed()) return;
+        takeTable();
+        // A line asked about there goes with it; one that waits is the card's again.
+        if (askedThere !== null) setReopened(null);
+        setTableOpen(!tableOpen);
+      }}
+      asked={askedThere}
+      onAsk={(key) => {
+        if (!rowClosed()) return;
+        takeTable();
+        if (!record.unsure.includes(key)) holdTyped(`${record.id}-${key}`, "");
+        setReopened(key);
+      }}
+      disabled={saving}
+    >
+      {question(askedThere)}
+    </TablePart>
+  );
   const recordLead = record && [
     record.unsure.includes(rules.name) ? "" : words.summary(standingValues(record)),
     toCheck > 0 && (
@@ -3758,13 +3946,15 @@ export function ScanReview<Key extends string>({
                   aside={changed !== null}
                   done={checkedValues.length}
                   left={valueThings.length - checkedValues.length}
+                  next={nextAsked()}
                 >
-                  {question(valueNow)}
+                  {/* Asked in the table, it stands there: one card for one value. */}
+                  {question(askedThere === valueNow ? null : valueNow)}
                 </CheckPart>
               )}
-              {checkedValues.length > 0 && (
+              {checkedShown.length > 0 && (
                 <CheckedPart head={checkedHead}>
-                  {checkedValues.map((key) => (
+                  {checkedShown.map((key) => (
                     <li
                       key={key}
                       className="border-base-300 border-b last:border-b-0"
@@ -3774,6 +3964,22 @@ export function ScanReview<Key extends string>({
                     </li>
                   ))}
                 </CheckedPart>
+              )}
+              {table && (
+                <div className="border-base-300 border-t" data-scan-table="">
+                  {record &&
+                    one?.table?.off
+                      ?.gone(record)
+                      .map(({ key, said }) => (
+                        <ScanRowGone
+                          key={key}
+                          said={said}
+                          onUndo={() => putBack(key)}
+                          data-scan-taken-off=""
+                        />
+                      ))}
+                  {table}
+                </div>
               )}
             </div>
           )}
@@ -3788,9 +3994,9 @@ export function ScanReview<Key extends string>({
             </p>
           )}
           {/* At the end of the fields, never in the foot: every check's foot is Cancel, Skip and the primary. */}
-          {(one?.more || update) && (
+          {(one?.more || update?.addNew) && (
             <p className="flex flex-wrap gap-2 pb-2">
-              {update && (
+              {update?.addNew && (
                 <Button disabled={saving || !taken.length} data-scan-add-new="" onClick={addNew}>
                   {update.addNew}
                 </Button>
@@ -3847,7 +4053,12 @@ export function ScanReview<Key extends string>({
             />
           )}
         </div>
-        <div className="space-y-2 px-4 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))]">
+        <div className="relative space-y-2 px-4 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))]">
+          {/* What scrolls under the foot fades there, so a list cut off reads as one that goes on. */}
+          <div
+            aria-hidden="true"
+            className="from-base-100 pointer-events-none absolute inset-x-0 bottom-full mb-0! h-5 bg-linear-to-t to-transparent"
+          />
           <Message tone="error">{refused && refused.row === undefined ? refused.message : ""}</Message>
           {/* The day comes first: said on a line of its own, where the eye goes for the button. */}
           {dayHolds && (
@@ -3860,6 +4071,12 @@ export function ScanReview<Key extends string>({
             {toLook > 0 && one && !one.questions && (
               <Badge tone="warning" className="me-auto" data-scan-need-look={String(toLook)}>
                 {t("review.needLook", { count: toLook })}
+              </Badge>
+            )}
+            {/* Said where its values are many and what was asked of them is done: the count's place, once it is at none. */}
+            {hasTable && toLook === 0 && checkedValues.length > 0 && (
+              <Badge tone="success" className="me-auto" data-scan-all-checked="">
+                {t("review.allChecked")}
               </Badge>
             )}
             {/* Too wide for one line with the count, the buttons go under it together: never one alone. */}
@@ -4010,8 +4227,6 @@ type ItemProps<Key extends string> = {
   question?: (key: Key) => ReactNode;
   /** One record's: the values to check, which stand under it on their card or under "Checked". */
   apartFrom?: readonly Key[];
-  /** One record's: a tap on the line only its full form can change (`ReviewOne.more.at`). */
-  onAt: () => void;
   /** One record's: a name picked under its own, which is on no list. */
   onPick: (name: string) => void;
   /** A list's row: what it would change in the entry the group has, where its kind says. */
@@ -4135,7 +4350,6 @@ function ReviewItem<Key extends string>({
   toLook,
   aside,
   onOpen,
-  onAt,
   onPick,
   onTick,
   question,
@@ -4293,18 +4507,24 @@ function ReviewItem<Key extends string>({
     t,
   );
   const hasActs = !one && !!listed && !!onAs && (row.as !== "new" || listed.changes.length > 0);
+  const hereLine = one && row.here && one.here(row.values, row.here);
   /** What the group already has of it: under the name that heads the record, or over its values. */
   const known = update ? (
     <div className="space-y-1 text-sm" data-scan-refill={String(update.changes.length)}>
       <p>{update.note}</p>
       <ChangeLines changes={update.changes} unsure={row.unsure} />
+      {update.stays && (
+        <p className="text-muted" data-scan-update-stays="">
+          {update.stays}
+        </p>
+      )}
       {beside}
     </div>
   ) : (
     one &&
     row.here && (
       <div className="space-y-1 text-sm">
-        <p data-scan-here-line={row.here}>{one.here(row.values, row.here)}</p>
+        {hereLine && <p data-scan-here-line={row.here}>{hereLine}</p>}
         {beside}
       </div>
     )
@@ -4312,7 +4532,6 @@ function ReviewItem<Key extends string>({
   /** Where it asks about its values, its name heads it, with what the group has right under. */
   const heading = question ? first.filter((field) => field.key === rules.name) : [];
   const lines = first.filter((field) => !heading.includes(field));
-  const at = one?.more?.at?.(row.values) ?? null;
   return (
     <li
       className={`flex items-start gap-2 ${card ? "" : "py-3"}`}
@@ -4366,21 +4585,6 @@ function ReviewItem<Key extends string>({
               )}
               {heading.map(line)}
               {question && known && <div className="pb-2">{known}</div>}
-              {at && (
-                <button
-                  type="button"
-                  className={TAP}
-                  aria-label={t("review.editValue", { label: at.label, value: at.text })}
-                  disabled={saving}
-                  data-scan-at=""
-                  onClick={onAt}
-                >
-                  <span className={`${LINE} min-w-0 grow items-start`}>
-                    <span className="text-muted text-sm wrap-anywhere">{at.label}</span>
-                    <span className="min-w-0 wrap-anywhere">{at.text}</span>
-                  </span>
-                </button>
-              )}
               {lines.map(line)}
               {read.length > 0 && (
                 <details data-scan-also="" onToggle={(e) => setUnfolded(e.currentTarget.open)}>

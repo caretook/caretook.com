@@ -24,6 +24,15 @@ export const scan = defineNamespace("scan", {
   farther: "Back a little",
   // Every needed value is read and one still has a "?": turning more has not helped.
   checkDoubt: "Read all it can. Tap Done, then check the ?",
+  // A box's facts panel, with more in it than a moving camera reads: one photo does.
+  panel: {
+    // `panel`: its heading as printed, in English on every box.
+    photo: "{{panel}}: too much to scan. Fill the box, then take a photo.",
+    label: "Ingredients",
+    soFar: "{{count}} so far",
+    unread_one: "{{all}}, {{count}} amount not read",
+    unread_other: "{{all}}, {{count}} amounts not read",
+  },
   notReadYet: "not read yet",
   isRead: "read",
   inDoubt: "read, but not sure",
@@ -292,6 +301,10 @@ export const scan = defineNamespace("scan", {
     toCheck: "{{count}} to check",
     // Over the one thing to check, and what a row is asked as a whole where the yes to it changes what the group has.
     toCheckTitle: "To check",
+    // Under it, of one record: what is asked after this. The names are joined with commas.
+    next: "Next: {{names}}",
+    nextMore: "Next: {{names}} and {{count}} more",
+    allChecked: "All checked",
     updateThis: "Update this?",
     updateYes: "Yes, update it",
     stopThis: "Stop this?",
@@ -354,6 +367,7 @@ export const scan = defineNamespace("scan", {
     ask: {
       name: "What is the medicine?",
       strength: "What is the strength?",
+      amount: "What is the amount of {{name}}?",
       prescriber: "Who prescribed it?",
       pharmacy: "Which pharmacy?",
     },
@@ -365,6 +379,38 @@ export const scan = defineNamespace("scan", {
       pharmacy: "Pharmacy not linked",
     },
     none: "Leave it empty if you don't know.",
+    // One ingredient's amount: what the scan made of it, over the answers.
+    amount: {
+      notRead: "The scan didn't read an amount for it.",
+      once: "The scan read it only once.",
+      unsure: "The scan isn't sure of it.",
+      two: "The scan read it two ways.",
+      several: "The scan read it several ways.",
+      // Under an amount to pick.
+      times_one: "read once",
+      times_other: "read {{count}} times",
+      // The same where a photo was taken of what the camera had been reading: which of the two read it.
+      photo: "read in the photo",
+      scan: "read in the scan",
+      type: "Type it",
+      leave: "Leave it empty",
+    },
+    // Beside those: the box has no such ingredient, and its line goes.
+    notThere: "Not on the label",
+    // The table of ingredients: its one line while it is folded, and what a line says under its name.
+    table: {
+      count_one: "{{count}} ingredient",
+      count_other: "{{count}} ingredients",
+      takenOff: "Taken off: {{name}}",
+      without_one: "{{count}} without an amount",
+      without_other: "{{count}} without an amount",
+      allChecked: "all checked",
+      notRead: "Not read",
+      notSure: "Not sure",
+      typed: "You typed it",
+      picked: "You picked it",
+      left: "Left empty",
+    },
     also: "Also read: {{fields}}",
     doubt: "Not read surely. Compare it with the label.",
     // Over the words as the camera read them, which may be wrong: never as if the label itself said so.
@@ -387,6 +433,16 @@ export const scan = defineNamespace("scan", {
     change: "{{from}} → {{to}}",
     changeHeard: "{{label}}: was {{from}}, now {{to}}",
     changeNewHeard: "{{label}}: now {{to}}",
+    // A label at another strength than the group's one of that name. The question says "dose", as people do; the values
+    // are strengths. `askWhich`: the group has several of that name.
+    newStrength: {
+      ask: "Update to the new dose?",
+      askWhich: "Which one has the new dose?",
+      label: "New strength",
+      change: "{{name}}: {{from}} → {{to}}",
+      read: "The label says {{strength}}.",
+      stays: "Its directions stay as they are. Check they still fit.",
+    },
   },
   // A medicine's label or a whole medication list, from Add medication.
   medication: {

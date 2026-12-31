@@ -59,8 +59,9 @@ export const ANY_SIMULATOR = ["-destination", "generic/platform=iOS Simulator", 
 /**
  * Builds the app (Release) into the folder `out`, talking to this Mac's `control`
  * port, its pages loading `script` (a file name) before the app's own code.
+ * `edit`: what a script changes in the built pages (their folder) before Xcode takes them.
  */
-export function buildApp({ out, control, script }) {
+export function buildApp({ out, control, script, edit }) {
   step("building the app's pages");
   mkdirSync(out, { recursive: true });
   writeFileSync(
@@ -74,6 +75,7 @@ export function buildApp({ out, control, script }) {
   writeFileSync(join(pages, script), "");
   const file = join(pages, entry);
   writeFileSync(file, `import "/${script}";\n${readFileSync(file, "utf8")}`);
+  edit?.(pages);
   step("building the app (Release)");
   xcode(
     ["-project", join(ios, "App.xcodeproj"), "-scheme", "App", "-configuration", "Release",
@@ -160,9 +162,10 @@ export function passOnTo(port) {
 
 /**
  * Runs in the page (write it into the page's script): signs in as member@, and
- * waits for the group's Timeline. `page` is tap-probe.js's.
+ * waits for the group's Timeline (`title`: its heading in the member's language).
+ * `page` is tap-probe.js's.
  */
-export async function signInPage(page, { group, password }) {
+export async function signInPage(page, { group, password, title = "Timeline" }) {
   await page.until(() => page.one('input[name="email"], [data-tab-bar], main a'), "the app", 60_000);
   const email = page.one('input[name="email"]');
   if (email) {
@@ -177,10 +180,10 @@ export async function signInPage(page, { group, password }) {
   await page.until(() => location.pathname.startsWith("/app"), "the app after signing in", 60_000);
   await page.until(() => window.__reactRouterDataRouter?.state.navigation.state === "idle", "the router");
   // The first sync brings the group in.
-  for (let i = 0; i < 40 && !page.screen("Timeline"); i++) {
+  for (let i = 0; i < 40 && !page.screen(title); i++) {
     await window.__reactRouterDataRouter.navigate(`${group}/timeline`);
     await page.quiet(1000);
   }
-  await page.until(() => page.screen("Timeline"), "the timeline", 60_000);
+  await page.until(() => page.screen(title), "the timeline", 60_000);
   await page.quiet(1500);
 }

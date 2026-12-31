@@ -1,10 +1,11 @@
-import { fx, medicationPass, TEST_GROUP, TEST_USER } from "../../../../../test/fixtures";
+import { fx, medicationPass, TEST_GROUP, TEST_USER, todo } from "../../../../../test/fixtures";
 import { afterEach, describe, expect, test } from "vitest";
 import { commands, page as screen } from "vitest/browser";
 import * as booklet from "./route";
 import { renderWithDevice } from "../../../../../test/device";
 import { page as logPage } from "./pages/asNeededLog";
 import { page as timelinePage } from "./pages/timeline";
+import { page as todosPage } from "./pages/todos";
 import { page as weeklyPage } from "./pages/weekly";
 
 // The wide sheets on real paper: printed to a PDF by Chromium, then each
@@ -57,11 +58,15 @@ const markedHtml = (extraCss: string, ids: readonly string[] = WIDE) => {
     const heads = [
       ...main.querySelectorAll<HTMLElement>(`[data-booklet-page="${id}"] thead tr:first-child th`),
     ];
+    const blank = main.querySelector<HTMLElement>(
+      `[data-booklet-page="${id}"] [data-booklet-write-in] td:last-child`,
+    );
     const end = [...main.querySelectorAll<HTMLElement>(`[data-booklet-page="${id}"] table tbody td`)].at(-1);
     for (const [name, head] of [
       ["first", heads[0]] as const,
       ["last", heads.at(-1)] as const,
       ["end", end] as const,
+      ...(id === todosPage.id ? [["blank", blank] as const] : []),
     ]) {
       if (!head) throw new Error(`${id} has no table`);
       const link = document.createElement("a");
@@ -73,7 +78,8 @@ const markedHtml = (extraCss: string, ids: readonly string[] = WIDE) => {
     }
   }
   const css = [...document.querySelectorAll("style")].map((s) => s.textContent).join("\n");
-  return `<!doctype html><html lang="en"><head><style>${css}\n${extraCss}</style></head><body>${main.outerHTML}</body></html>`;
+  const root = document.documentElement.style.cssText.replaceAll("&", "&amp;").replaceAll('"', "&quot;");
+  return `<!doctype html><html lang="en" style="${root}"><head><style>${css}\n${extraCss}</style></head><body>${main.outerHTML}</body></html>`;
 };
 
 describe("the wide sheets on paper", () => {
@@ -157,4 +163,66 @@ describe("the wide sheets on paper", () => {
       }
     },
   );
+});
+
+// Blank rows going over one by one spent a sheet on a single empty row (B-5156).
+test("the to-do sheet's blank rows stay together, whichever row the paper ends at", async () => {
+  await renderWithDevice({
+    route: ROUTE,
+    url: `/app/groups/${TEST_GROUP.id}/booklet?pages=${todosPage.id}`,
+    role: "owner",
+    bareDevice: true,
+    fixtures: [
+      fx.group(),
+      fx.recipient(),
+      fx.member({ userId: TEST_USER.id, role: "owner" }),
+      ...Array.from({ length: 20 }, (_, n) => todo({ title: `Example task ${n}` })),
+    ],
+  });
+  await expect.poll(() => document.querySelectorAll("[data-booklet-todo]").length).toBe(20);
+  const sheets = new Set<number>();
+  for (const count of [6, 9, 10, 11, 12, 13, 14, 15, 16, 20]) {
+    // The rows past the count, left out on paper alone.
+    const fewer = `[data-booklet-todo]:nth-child(n + ${count + 1}) { display: none; }`;
+    const pages = await commands.printedPages(markedHtml(fewer, [todosPage.id]), "Letter");
+    const pageOf = (name: string) => pages.findIndex((page) => `${todosPage.id}-${name}` in page.marks);
+    expect(pageOf("end"), `${count} todos`).toBeGreaterThanOrEqual(0);
+    expect(pageOf("blank"), `${count} todos`).toBe(pageOf("end"));
+    sheets.add(pages.length);
+  }
+  // It met the paper's end on the way.
+  expect(sheets).toEqual(new Set([1, 2]));
+});
+
+describe("the foot", () => {
+  test.each([
+    ["a short name", "Pat Example", "Pat Example"],
+    [
+      "a name too long for the line, cut",
+      `Pat "Q" ${"Longname-Example ".repeat(12)}`,
+      /Pat "Q" Longname-Example .*…/,
+    ],
+  ])("on every sheet, one that runs over and a turned one too: %s", async (_what, displayName, start) => {
+    await renderWithDevice({
+      route: ROUTE,
+      url: `/app/groups/${TEST_GROUP.id}/booklet?pages=${weeklyPage.id},${todosPage.id}`,
+      role: "owner",
+      bareDevice: true,
+      fixtures: [
+        fx.group(),
+        fx.recipient({ preferredName: displayName }),
+        fx.member({ userId: TEST_USER.id, role: "owner" }),
+        ...Array.from({ length: 40 }, (_, n) => todo({ title: `Example task ${n}` })),
+      ],
+    });
+    await expect.poll(() => document.querySelectorAll("[data-booklet-todo]").length).toBe(40);
+    for (const format of ["Letter", "A4"] as const) {
+      const pages = await commands.printedPages(markedHtml("", []), format);
+      expect(pages.length).toBeGreaterThan(2);
+      for (const [i, { text }] of pages.entries()) {
+        expect(text).toMatch(start);
+        expect(text).toContain(`Printed Jun 9, 2027 · ${i + 1} / ${pages.length}`);
+      }
+    }
+  });
 });

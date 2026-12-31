@@ -15,6 +15,16 @@ export const nutritionText = defineNamespace("nutritionText", {
     all: "Ate all",
   },
   line: "{{had}} · {{energy}}",
+  // A day's food and drink added up. A total never reads as exact.
+  day: {
+    drinks: "Drinks about {{volume}}",
+    about: "About {{energy}}",
+    atLeast: "At least {{energy}}",
+    // In brackets after "At least …".
+    missing: "calories missing on {{missing}} of {{entries}}",
+    // On its own, when no calories are known.
+    allMissing: "Calories missing on {{missing}} of {{entries}}",
+  },
   nutrient: {
     totalFat: "Total fat",
     saturatedFat: "Saturated fat",

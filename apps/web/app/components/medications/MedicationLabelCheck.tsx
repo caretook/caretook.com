@@ -1,50 +1,68 @@
-import type { ScannedMedication } from "@caretook/data/domain";
+import type { AmountRead, ScannedMedication } from "@caretook/data/domain";
 import type { MedicationForm } from "@caretook/data/schema";
 import type { ComponentProps } from "react";
 import type { RecentAction } from "~/lib/app-shell/recentActions";
 import type { PickableProvider } from "~/lib/medications/medicationProviders";
-import type { CheckField } from "~/lib/medications/labelCheck";
+import type { AmountField, CheckField } from "~/lib/medications/labelCheck";
 import type { RefillCurrent, RefillField, RefillUpdate } from "~/lib/medications/refillUpdate";
 import type { ReviewRow, ReviewRules } from "~/lib/scan/reviewRows";
+import type { ScanPicture } from "~/lib/scan/scanFound";
 
 import { labelWords, medications, scan } from "@caretook/data/i18n";
 import { medicationForm } from "@caretook/data/labels/medications";
 import { medicationType } from "@caretook/data/labels/medicationTypes";
 import { providerType } from "@caretook/data/labels/providers";
 import {
-  ingredientsText,
+  INGREDIENT_LIMITS,
+  ingredientsAfter,
+  ingredientsPerText,
   MEDICATION_FORMS,
   MEDICATION_LIMITS,
   medicationTitle,
   namedLines,
   PROVIDER_LIMITS,
 } from "@caretook/data/schema";
-import { useMemo, type ReactNode, useRef, useState } from "react";
-import { ScanReview, type ReviewOne, type ReviewSaved } from "~/components/scan";
-import { toast } from "~/components/ui";
+import { type ReactNode, useRef, useState } from "react";
+import {
+  ScanReview,
+  type ReviewOne,
+  type ReviewSaved,
+  type ReviewTable,
+  type StripAsk,
+} from "~/components/scan";
+import { Chevron, toast } from "~/components/ui";
 import { recordEdit } from "~/lib/app-shell/editUndo";
 import { recordAction } from "~/lib/app-shell/recentActions";
 import { useGroup } from "~/lib/app-shell/group";
 import { formatDate } from "~/lib/core/format";
+import { keepUnits } from "~/lib/core/keepUnits";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
 import { holds } from "~/lib/medications/addScannedMedications";
+import { offerSchedule } from "~/lib/medications/scheduleOffer";
 import {
   acceptChecked,
+  amountsRead,
   answerFrom,
+  checkLines,
+  linesOff,
   checkedInput,
   checkedMedication,
   contactAnswers,
+  isAmount,
   isNamedByIngredients,
   labelRow,
   nameAnswers,
+  NEW_STRENGTH,
   offersStrength,
+  offOf,
+  printedLines,
   ROLES,
   strengthAnswers,
   unlinked,
 } from "~/lib/medications/labelCheck";
 import { createMedication, liveMedication, updateMedication } from "~/lib/medications/medications.sync";
-import { labelMatches, refillUpdate } from "~/lib/medications/refillUpdate";
+import { labelMatches, otherStrengths, refillUpdate } from "~/lib/medications/refillUpdate";
 import {
   isMedicationHere,
   isOtherStrength,
@@ -57,6 +75,7 @@ import { useAllergyWarning } from "~/lib/medications/useAllergyWarning";
 import { getSync } from "~/lib/sync";
 import { isNativeApp } from "~/lib/native/platform";
 import { offerUndoToast } from "./usePassLog";
+import { IngredientTable } from "./IngredientTable";
 import { LabelDose, LabelDosePrimary, doseLoggedHere, offerLoggedDose } from "./LabelDose";
 
 type Review = ComponentProps<typeof ScanReview<CheckField>>;
@@ -81,7 +100,9 @@ const SCANNED = {
  * The directions are never here, and a line says so: "Directions and schedule" hands the label, as it stands, to the full form
  * (`onMore`), and Add leaves them out. A label of the one current medication of that name and strength is a refill's
  * (`refillUpdate`): the check shows what of its fill would change, Update writes only that, with the edit
- * page's Undo, and "Add as a new one" still adds a second. Who may write is who may add. Wherever a label is scanned: Add medication, a setup step, Jot (whose walk of
+ * page's Undo, and "Add as a new one" still adds a second. At another strength than the group's one of that name it
+ * asks "Update to the new dose?" first (`otherStrengths`), and which where there are several: said yes, it is that
+ * one's Update, its strength too. Who may write is who may add. Wherever a label is scanned: Add medication, a setup step, Jot (whose walk of
  * several passes `step`, `kept`, `keep` and `onSkip` through).
  *
  * In the apps, a label of a medicine the group has also offers "Log a dose" with when the last one was, to who may
@@ -123,6 +144,8 @@ export function MedicationLabelCheck({
           ...notLinked(unanswered),
         ].join(" · "),
         toastData: { "data-medications-scanned": "1" },
+        // Its schedule's strip ends this Undo at the first tap, and Jot's line finds the medication by it.
+        data: { medicationId: id },
         undo: () =>
           undoNewMedication(
             getSync(),
@@ -138,7 +161,9 @@ export function MedicationLabelCheck({
             (stays) => toast({ message: stays }),
           ),
       });
-      shown?.(action);
+      if (shown) shown(action);
+      // The page under the check opens the new row's schedule strip; Jot's line has its own.
+      else offerSchedule({ groupId, medicationId: id });
       return { ok: true };
     },
     update: async (refill, { name, strength }, unanswered) => {
@@ -156,13 +181,20 @@ export function MedicationLabelCheck({
         return { failed: said("check.changedSince") };
       const written = await updateMedication(db, refill.id, refill.patch);
       if (!written.ok) return { failed: written.error };
+      const { strength: newStrength, ...patch } = refill.patch;
+      const { strength: _was, ...before } = refill.before;
+      // A strength goes back as the ingredients it was made from: its text alone would lose what the amounts are for.
+      const made = newStrength != null && {
+        after: { ingredients: ingredientsAfter(live.ingredients, { strength: newStrength }) },
+        before: { ingredients: live.ingredients },
+      };
       // The edit page's Undo: the same columns, back to what they were.
       const action = recordEdit({
         groupId,
         name,
         key: `medication:${refill.id}`,
-        before: refill.before,
-        after: refill.patch,
+        before: { ...before, ...(made && made.before) },
+        after: { ...patch, ...(made && made.after) },
         note: notLinked(unanswered).join(" · "),
         write: (prior) => updateMedication(db, refill.id, prior, {}, !written.tookRefillBack),
         quiet: !!shown,
@@ -226,14 +258,19 @@ export function MedicationLabelCheck({
 }
 
 type ContactRole = (typeof ROLES)[number];
+
+/** Old → new as it is drawn: no amount parts from its unit, nor the new value from its arrow. */
+const keepWhole = (change: string) => keepUnits(change).replaceAll("→ ", "→\u00a0");
 type LabelCheckProps = {
   scanned: ScannedMedication;
+  /** The photo it was read from, where there is one: an ingredient's question shows its row. */
+  pictures?: readonly ScanPicture[];
   /** The group's current medications, for "Already here", each with its fill, which a refill's label updates. */
   current: readonly RefillCurrent[];
   providers: readonly PickableProvider[];
   onSaved: () => void;
-  /** On to the full form, with the label as the check leaves it: at its ingredients where their line was tapped. */
-  onMore: (checked: ScannedMedication, part?: "ingredients") => void;
+  /** On to the full form, with the label as the check leaves it. */
+  onMore: (checked: ScannedMedication) => void;
   /** `worked`: something was typed or picked in it. */
   onCancel: (worked?: boolean) => void;
 } & Pick<Review, "step" | "kept" | "held" | "keep" | "onSkip" | "readAs">;
@@ -252,7 +289,7 @@ type LabelWrites = {
   allergyTo: (name: string | undefined, ingredientNames?: readonly string[]) => string | null;
   /** `unanswered`: the contacts asked about that nobody answered, which it is saved without. */
   add: (checked: ScannedMedication, unanswered: readonly ContactRole[]) => Promise<ReviewSaved>;
-  /** `was`: the medication as the check showed it. */
+  /** `was`: the medication as the check showed it, its name as it is said once saved. */
   update: (
     refill: RefillUpdate,
     was: { name: string; strength: string | null },
@@ -266,6 +303,7 @@ type LabelWrites = {
  */
 export function LabelCheck({
   scanned,
+  pictures,
   current,
   providers,
   writes,
@@ -278,7 +316,30 @@ export function LabelCheck({
   const t = useText(medications);
   const said = useText(scan);
   const words = useWords();
-  const found = useMemo(() => [labelRow(scanned, providers)], [scanned, providers]);
+  /** The medicines the label may be a new strength of, by its values as they stand. */
+  const othersOf = (values: ReviewRow<CheckField>["values"], picked?: ReviewRow<CheckField>["picked"]) =>
+    otherStrengths(checkedMedication(scanned, { values, unsure: [], picked }), current);
+  /** The row asking about that, where there are any; a kept one is weighed again by what the group has now. */
+  const askedAnew = <Row extends Pick<ReviewRow<CheckField>, "values" | "unsure" | "picked">>(
+    row: Row,
+  ): Row => {
+    const { [NEW_STRENGTH]: said, ...values } = row.values;
+    const others = othersOf(values);
+    const of = row.picked?.[NEW_STRENGTH];
+    // Said of a medicine that is stopped or gone since, it is no answer any more.
+    const stands = !!said && others.length > 0 && (!of || others.some(({ id }) => id === of));
+    const unsure = row.unsure.filter((key) => key !== NEW_STRENGTH);
+    return {
+      ...row,
+      values: stands ? row.values : values,
+      unsure: others.length && !stands ? [...unsure, NEW_STRENGTH] : unsure,
+    };
+  };
+  const [found] = useState(() => {
+    const row = labelRow(scanned, providers);
+    return [{ ...row, reading: askedAnew(row.reading) }];
+  });
+  const [kept] = useState(() => walk.kept?.map(askedAnew));
   const checked = (row: Pick<ReviewRow<CheckField>, "values" | "unsure" | "picked">) =>
     checkedMedication(scanned, row);
   /** The refill the label is, while the person hasn't said to add it as a new one. */
@@ -290,6 +351,7 @@ export function LabelCheck({
           current,
           providers,
           !!row.picked?.pharmacy && !row.matched?.includes("pharmacy"),
+          row.values[NEW_STRENGTH] ? row.picked?.[NEW_STRENGTH] : undefined,
         );
   /**
    * The medicines a dose can be logged of: those the label may be of, once its name and strength are settled. One
@@ -307,6 +369,7 @@ export function LabelCheck({
   const formWords = (form: string) => labelWords({ medicationForm }, form as MedicationForm, words);
   const sayDay = (day: string) => formatDate(`${day}T00:00:00.000Z`, "monthDayYear", "UTC");
   const changeLabel: Record<RefillField, string> = {
+    strength: t("form.strength"),
     refillsLeft: t("form.refillsLeft"),
     lastFilledOn: t("form.lastFilled"),
     rxNumber: t("form.rxNumber"),
@@ -350,7 +413,11 @@ export function LabelCheck({
         }
       return [...new Set(all.filter(Boolean))];
     };
-    return ASKED.filter((key) => !(refill && key === "prescriber")).flatMap((key) => {
+    /** The amounts of a box's ingredients, each by its own line: an Update writes none, so it asks none. */
+    const amounts = refill
+      ? []
+      : linesOf(row).flatMap(({ key, name }) => (isAmount(key) ? [{ key, ...amountAsk(key, name) }] : []));
+    const plainly = ASKED.filter((key) => !(refill && key === "prescriber")).flatMap((key) => {
       const answers =
         key === "name"
           ? plain("name", nameAnswers(scanned))
@@ -367,7 +434,7 @@ export function LabelCheck({
           : rowsOf(key, answers);
       return [
         {
-          key,
+          key: key as CheckField,
           ask: said(`check.ask.${key}`),
           label: key === "prescriber" || key === "pharmacy" ? t(`providers.${key}.title`) : t(`form.${key}`),
           answers,
@@ -379,30 +446,192 @@ export function LabelCheck({
             ? scanned.nameRead && { read: nameAsRead(scanned) }
             : { none: said("check.none") }),
           maxLength: key === "name" || key === "strength" ? MEDICATION_LIMITS[key] : PROVIDER_LIMITS.name,
-          ...((key === "name" || key === "strength") && { needed: true as const }),
+          // With none read, none is an answer: the box holds nothing back.
+          ...((key === "name" || (key === "strength" && scanned.strength)) && { needed: true as const }),
         },
       ];
     });
+    const after = plainly.findIndex(({ key }) => key === "prescriber" || key === "pharmacy");
+    const at = after < 0 ? plainly.length : after;
+    return [...plainly.slice(0, at), ...newStrength(row), ...amounts, ...plainly.slice(at)];
+  };
+  /**
+   * Whether the label is a new strength of a medicine the group has, and of which. Asked once its name and strength are
+   * settled: a misread digit would raise it for nothing.
+   */
+  const newStrength = (row: ReviewRow<CheckField>) => {
+    const others = othersOf(row.values, row.picked);
+    if (row.as === "new" || !others.length || row.unsure.includes("name") || row.unsure.includes("strength"))
+      return [];
+    const to = row.values.strength?.trim() ?? "";
+    const [only, ...more] = others;
+    const changeOf = ({ name, strength }: RefillCurrent) =>
+      keepWhole(said("check.newStrength.change", { name, from: strength ?? "", to }));
+    return [
+      {
+        key: NEW_STRENGTH as CheckField,
+        ask: said(more.length ? "check.newStrength.askWhich" : "check.newStrength.ask"),
+        label: said("check.newStrength.label"),
+        says: more.length ? keepUnits(said("check.newStrength.read", { strength: to })) : changeOf(only!),
+        answers: [
+          ...others.map((one) => ({
+            value: changeOf(one),
+            pick: one.id,
+            label: more.length ? keepUnits(medicationTitle(one)) : said("review.updateYes"),
+            ...(more.length && one.directions && { under: one.directions }),
+          })),
+          { value: said("check.addNew"), pick: "" },
+        ],
+        only: true as const,
+        needed: true as const,
+      },
+    ];
+  };
+  const linesOf = (row: Pick<ReviewRow<CheckField>, "values">) => checkLines(scanned, row.values);
+  /** What is asked of one ingredient's amount: what was read of it and how often, or that nothing was. */
+  const amountAsk = (key: AmountField, name: string): StripAsk => {
+    const read = amountsRead(scanned, name);
+    const [most, next, third] = read;
+    const ask = {
+      ask: said("check.ask.amount", { name }),
+      label: name,
+      none: said("check.none"),
+      empty: said("check.table.left"),
+      leaveOut: said("check.notThere"),
+      maxLength: INGREDIENT_LIMITS.strength,
+    };
+    const as = scanned.ingredients?.lines[Number(key.slice("amount-".length))]?.strength;
+    if (!most && !as)
+      return {
+        ...ask,
+        says: said("check.amount.notRead"),
+        typeIt: said("check.amount.type"),
+        answers: [{ value: "", label: said("check.amount.leave") }],
+        beside: true,
+      };
+    const inDoubt = scanned.lineReads?.[name]?.doubt;
+    return {
+      ...ask,
+      ...(inDoubt && {
+        says: said(
+          third
+            ? "check.amount.several"
+            : next
+              ? "check.amount.two"
+              : most?.looks === 1
+                ? "check.amount.once"
+                : "check.amount.unsure",
+        ),
+      }),
+      answers: (most ? read.slice(0, 3) : [{ amount: as! } as AmountRead]).map(({ amount, looks, by }) => ({
+        value: amount,
+        ...(by
+          ? { under: said(`check.amount.${by}`) }
+          : looks && { under: said("check.amount.times", { count: looks }) }),
+      })),
+      beside: true,
+    };
+  };
+  /** The box's ingredients in their table, folded under how many there are and what is left to look at. */
+  const table = (row: ReviewRow<CheckField>, at: ReviewTable<CheckField>) => {
+    const lines = linesOf(row);
+    if (!lines.length) return null;
+    const refill = refillOf(row) !== null;
+    const readOnly = refill && lines.some(({ key }) => isAmount(key));
+    const opened = found[0]!.reading.values;
+    const isChanged = ({ key, amount }: (typeof lines)[number]) => amount !== (opened[key] ?? "");
+    const isOpen = (key: CheckField) => !refill && row.unsure.includes(key);
+    const left = lines.filter(({ key }) => isOpen(key)).length;
+    const without = lines.filter(({ amount }) => !amount).length;
+    const asked = lines.some(({ key }) => row.asked?.includes(key));
+    const state = left
+      ? said("review.toCheck", { count: left })
+      : asked && !refill
+        ? said("check.table.allChecked")
+        : without > 0 && said("check.table.without", { count: without });
+    /** What is said of an amount under its ingredient: nothing where the scan was sure and nobody changed it. */
+    const underOf = ({ key, name, amount }: (typeof lines)[number]) => {
+      if (row.unsure.includes(key)) return said(amount ? "check.table.notSure" : "check.table.notRead");
+      if (!row.asked?.includes(key) && amount === (opened[key] ?? ""))
+        return amount || readOnly ? undefined : said("check.table.notRead");
+      if (!amount) return said("check.table.left");
+      const isRead =
+        key === "strength" ? strengthAnswers(scanned) : amountsRead(scanned, name).map((one) => one.amount);
+      return said(isRead.includes(amount) ? "check.table.picked" : "check.table.typed");
+    };
+    return (
+      <>
+        <button
+          type="button"
+          className="motion-colors hover:bg-base-200 rounded-field flex min-h-12 w-full items-center gap-2 text-start"
+          aria-expanded={at.open}
+          disabled={at.disabled}
+          data-scan-table-fold=""
+          onClick={at.onToggle}
+        >
+          <span className="min-w-0 grow">
+            {said("check.table.count", { count: lines.length })}
+            {state && <span className="text-muted">{` · ${state}`}</span>}
+          </span>
+          <Chevron open={at.open} closed="down" />
+        </button>
+        {at.open && (
+          <IngredientTable
+            className="pb-2"
+            disabled={at.disabled}
+            // An Update writes no ingredient's amount: there they are only to read, but for one the person changed,
+            // which may be what made it an Update.
+            onTap={readOnly && !lines.some(isChanged) ? undefined : (key) => at.onAsk(key as CheckField)}
+            lines={lines.map((line) => ({
+              ...line,
+              thing: `value-${line.key}`,
+              under: underOf(line),
+              look: isOpen(line.key),
+              still: readOnly && !isChanged(line),
+              ...(at.asking?.key === line.key && { open: at.asking.card }),
+            }))}
+          />
+        )}
+      </>
+    );
   };
   /** The contacts asked about that nobody answered. */
   const unansweredOf = (row: Parameters<typeof questions>[0]) =>
     ROLES.filter((role) => row.unsure.includes(role) && questions(row).some(({ key }) => key === role));
   const rules: ReviewRules<CheckField> = {
     name: "name",
-    isHere: (values) => isMedicationHere(values, current, checked({ values, unsure: [] }).ingredients),
+    isHere: (values) => {
+      const { strength, ingredients } = checked({ values, unsure: [] });
+      return isMedicationHere({ ...values, strength: strength ?? undefined }, current, ingredients);
+    },
     same: () => "",
     // Only an answer settles what is asked: a look at the other values doesn't.
-    holds: (key) => (ASKED as readonly CheckField[]).includes(key),
+    holds: (key) => key === NEW_STRENGTH || (ASKED as readonly CheckField[]).includes(key),
+    // Another name or strength may be another medicine's new one: what was answered of it is asked again.
+    edited: (values, key) => {
+      if (key !== "name" && key !== "strength") return { values, unsure: [] };
+      const { [NEW_STRENGTH]: _said, ...rest } = values;
+      return {
+        values: rest,
+        unsure: othersOf(rest).length ? [NEW_STRENGTH] : [],
+        settles: [NEW_STRENGTH],
+      };
+    },
   };
   return (
     <ScanReview
       {...walk}
+      kept={kept}
       found={found}
       rules={rules}
       one={{
         also: (fields) => said("check.also", { fields }),
-        here: ({ name = "", strength }, here) =>
-          here === "other"
+        here: (values, here) => {
+          const { name = "" } = values;
+          const strength = checked({ values, unsure: [] }).strength ?? undefined;
+          // Asked about, that says it.
+          if (here === "other" && !values[NEW_STRENGTH] && othersOf(values).length) return null;
+          return here === "other"
             ? said("check.hereOther", { name })
             : said("check.here", {
                 // The strength is said only where the group's own entry says it too.
@@ -414,7 +643,8 @@ export function LabelCheck({
                 )
                   ? medicationTitle({ name, strength })
                   : name,
-              }),
+              });
+        },
         beside: (row, asking) => {
           const ids = dosesOf(row, asking);
           const primary = refillOf(row)?.changes.length === 0;
@@ -423,24 +653,41 @@ export function LabelCheck({
         doubt: said("check.doubt"),
         from: said("check.from"),
         questions,
+        later: [NEW_STRENGTH],
         more: {
           label: said("check.more"),
           line: (count) => said("check.onForm", { count }),
           ...(scanned.directions && { also: said("check.noDirections") }),
-          // As they would be saved, to be seen first. Lines of a name and a strength each: the form's to change.
-          at: (values) => {
-            const { name, ingredients = null } = checked({ values, unsure: [] });
-            const text = ingredientsText({ name, ingredients }, words);
-            return text ? { label: t("ingredients.title"), text } : null;
+          onPress: (row) => onMore(checked(row)),
+        },
+        table: {
+          holds: (row, key) => linesOf(row).some((one) => one.key === key),
+          ask: (row, key) => {
+            const line = linesOf(row).find((one) => one.key === key);
+            return line && isAmount(key)
+              ? amountAsk(key, line.name)
+              : (questions(row).find((one) => one.key === key) ?? null);
           },
-          onPress: (row, part) => onMore(checked(row), part),
+          show: table,
+          pictures,
+          printed: printedLines(scanned),
+          off: {
+            by: (key) => (isAmount(key) ? offOf(key) : null),
+            gone: ({ values }) =>
+              linesOff(scanned, values).map(({ key, name }) => ({
+                key,
+                said: said("check.table.takenOff", { name }),
+              })),
+          },
         },
         // Worked out from the values as they stand in the check, so a value fixed here counts.
         update: (row) => {
           const refill = refillOf(row);
           if (!refill) return null;
-          const strength = current.find((one) => one.id === refill.id)?.strength ?? null;
-          const name = medicationTitle({ ...current.find((one) => one.id === refill.id), name: refill.name });
+          const its = current.find((one) => one.id === refill.id);
+          const strength = its?.strength ?? null;
+          const name = medicationTitle({ ...its, name: refill.name });
+          const to = refill.patch.strength;
           const say = (field: RefillField, value: string) =>
             field === "lastFilledOn" ? sayDay(value) : value;
           return {
@@ -451,13 +698,14 @@ export function LabelCheck({
               return {
                 key: field,
                 label,
-                text: was === null ? now : said("check.change", { from: was, to: now }),
+                text: keepWhole(was === null ? now : said("check.change", { from: was, to: now })),
                 heard:
                   was === null
                     ? said("check.changeNewHeard", { label, to: now })
                     : said("check.changeHeard", { label, from: was, to: now }),
               };
             }),
+            stays: to && its?.directions ? said("check.newStrength.stays") : null,
             by: ["strength"],
             // A label with no strength read, for a medicine that has one: looked at before it updates.
             needs: strength && offersStrength(scanned) ? ["strength"] : [],
@@ -467,19 +715,40 @@ export function LabelCheck({
                 dosesOf(row, asking).includes(refill.id) && doses?.primary(refill.id, isOf(row)),
             }),
             label: said("check.update"),
-            addNew: said("check.addNew"),
-            save: () => writes.update(refill, { name, strength }, unansweredOf(row)),
+            // "Update to the new dose?" offered it: Change on its line goes back there.
+            addNew: row.values[NEW_STRENGTH] ? null : said("check.addNew"),
+            save: () =>
+              writes.update(
+                refill,
+                { name: to ? medicationTitle({ name: refill.name, strength: to }) : name, strength },
+                unansweredOf(row),
+              ),
           };
         },
       }}
       fields={[
         { key: "name", label: t("form.name"), maxLength: MEDICATION_LIMITS.name },
         ...(offersStrength(scanned)
-          ? [{ key: "strength" as const, label: t("form.strength"), maxLength: MEDICATION_LIMITS.strength }]
+          ? [
+              {
+                key: "strength" as const,
+                label: t("form.strength"),
+                maxLength: MEDICATION_LIMITS.strength,
+                // In the table it is its ingredient's amount.
+                shows: (values: ReviewRow<CheckField>["values"]) => !checkLines(scanned, values).length,
+              },
+            ]
           : []),
         { key: "prescriber", label: t("providers.prescriber.title"), folded: true },
         { key: "pharmacy", label: t("providers.pharmacy.title"), folded: true },
-        { key: "refillsLeft", label: t("form.refillsLeft"), input: "number", maxLength: 2 },
+        {
+          key: "refillsLeft",
+          label: t("form.refillsLeft"),
+          input: "number",
+          maxLength: 2,
+          // Only what is prescribed has refills: a supplement or a box from the shelf is asked for none.
+          shows: ({ refillsLeft }) => !!refillsLeft || !(scanned.panel || scanned.type === "supplement"),
+        },
         {
           key: "form",
           label: t("form.form"),
@@ -505,8 +774,13 @@ export function LabelCheck({
         under: (key, values) => {
           // The type it would be saved with, a guess from what was read: said under the name, to be seen first.
           if (key !== "name") return null;
-          const { type } = checked({ values, unsure: [] });
-          return type ? t("form.typeRead", { type: labelWords({ medicationType }, type, words) }) : null;
+          const { type, ingredients = null } = checked({ values, unsure: [] });
+          const per = ingredientsPerText(ingredients, words);
+          return (
+            [type && t("form.typeRead", { type: labelWords({ medicationType }, type, words) }), per]
+              .filter(Boolean)
+              .join(" · ") || null
+          );
         },
         warn: (values) =>
           writes.allergyTo(

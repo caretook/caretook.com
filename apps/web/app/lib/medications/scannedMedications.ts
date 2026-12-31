@@ -2,6 +2,7 @@ import type { ListedField, ScannedMedication, ScanRow } from "@caretook/data/dom
 import type { MedicationContentInput, MedicationIngredients } from "@caretook/data/schema";
 import type { Here } from "../scan/reviewRows";
 
+import { compareStrengths } from "@caretook/data/domain";
 import {
   MEDICATION_FORMS,
   MEDICATION_LIMITS,
@@ -14,7 +15,7 @@ import { fold } from "../providers/providerDirectory";
 // A scanned list's rows on their way to the group's medications: which are here
 // already, what a typed value may be, and what one is saved as. Pure.
 
-export { strengthKey };
+export { compareStrengths, strengthKey };
 
 type Listed = Partial<Record<ListedField, string>>;
 
@@ -79,8 +80,8 @@ type Strong = { name: string; strength: string | null; ingredients?: MedicationI
 /**
  * Whether a page's strength is another than the medication's: both say one, and the page's is none of the ways the
  * medication's is said. Those are its ingredients' together as a label prints them ("325 mg", "5-325 mg"), with or
- * without what the amounts are for ("250 mg/5 mL", "250 mg"), or the text it shows. The one rule wherever a page's
- * strength is weighed against the group's.
+ * without what the amounts are for ("250 mg/5 mL", "250 mg"), or the text it shows, each in any unit ("1000 mg" for
+ * "1 g"). The one rule wherever a page's strength is weighed against the group's.
  */
 export const isOtherStrength = (
   page: string | null | undefined,
@@ -89,9 +90,13 @@ export const isOtherStrength = (
   const together = ingredients
     ? [false, true].map((basis) => strengthsTogether({ name, ingredients }, { basis }))
     : [strength];
-  const ways = together.some(strengthKey) ? [...together, strength].map(strengthKey) : [];
-  return !!strengthKey(page) && ways.length > 0 && !ways.includes(strengthKey(page));
+  const ways = together.some(strengthKey) ? [...together, strength] : [];
+  return !!strengthKey(page) && ways.length > 0 && !ways.some((way) => isSameAmount(page, way));
 };
+
+/** Whether two strengths say the same: as text, however it is spaced or cased, or as amounts. */
+const isSameAmount = (one: string | null | undefined, other: string | null | undefined) =>
+  strengthKey(one) === strengthKey(other) || compareStrengths(one, other) === "same";
 
 /**
  * Whether a scan is as strong as a medication of the same name: no ingredient both name is at another amount
@@ -109,8 +114,10 @@ export const isSameStrength = (
     return its.length ? [{ line, its }] : [];
   });
   const differs = shared.some(({ line, its }) => {
-    const amounts = its.flatMap(({ strength }) => (strength ? [strengthKey(strength)] : []));
-    return !!line.strength && amounts.length > 0 && !amounts.includes(strengthKey(line.strength));
+    const amounts = its.flatMap(({ strength }) => (strength ? [strength] : []));
+    return (
+      !!line.strength && amounts.length > 0 && !amounts.some((amount) => isSameAmount(line.strength, amount))
+    );
   });
   if (differs) return false;
   const inPart = shared.length > 0 || (read.length > 0 && read.length < kept.length);

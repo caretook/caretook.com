@@ -12,7 +12,7 @@ import { content as features } from "../features/content";
 import { homeContent } from "../home/content";
 import { homeContentEs } from "../home/content.es";
 import {
-  DEFAULT_OG_IMAGE,
+  DEFAULT_OG_IMAGES,
   DEFAULT_SITE_URL,
   marketingMeta,
   organizationJsonLd,
@@ -80,18 +80,22 @@ describe("pageTitle", () => {
   });
 });
 
-describe("the share image", () => {
+describe.each([
+  ["en", homeContent],
+  ["es", homeContentEs],
+] as const)("the share image (%s)", (language, home) => {
   const { name, tagline } = BRAND;
-  const { descriptor } = homeContent.hero.lockup;
+  const { descriptor } = home.hero.lockup;
+  const image = DEFAULT_OG_IMAGES[language];
   const publicFile = (path: string) =>
     readFileSync(fileURLToPath(new URL(`../../../../public${path}`, import.meta.url)));
 
   it("has the lockup as its alt text", () => {
-    expect(DEFAULT_OG_IMAGE.alt).toBe(`${name}. ${tagline} ${descriptor}`);
+    expect(image.alt).toBe(`${name}. ${tagline} ${descriptor}`);
   });
 
   it("is drawn from an SVG source that says the same words", () => {
-    const svg = publicFile(DEFAULT_OG_IMAGE.path.replace(/\.png$/, ".svg")).toString("utf8");
+    const svg = publicFile(image.path.replace(/\.png$/, ".svg")).toString("utf8");
     const words = [...svg.matchAll(/<text[^>]*>([^<]*)<\/text>/g)].map((m) => m[1]);
     // The descriptor is too long for one line: it's drawn as two, between the
     // tagline and the site's address.
@@ -99,17 +103,14 @@ describe("the share image", () => {
     expect(words.slice(2, -1)).toHaveLength(2);
     expect(words.slice(2, -1).join(" ")).toBe(descriptor);
     expect(words.at(-1)).toBe("caretook.com");
-    expect(svg).toContain(`viewBox="0 0 ${DEFAULT_OG_IMAGE.width} ${DEFAULT_OG_IMAGE.height}"`);
+    expect(svg).toContain(`viewBox="0 0 ${image.width} ${image.height}"`);
   });
 
   it("is a PNG of the size the tags give", () => {
-    const png = publicFile(DEFAULT_OG_IMAGE.path);
+    const png = publicFile(image.path);
     expect(png.subarray(1, 4).toString("latin1")).toBe("PNG");
     // The IHDR chunk: width then height, big-endian, from byte 16.
-    expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([
-      DEFAULT_OG_IMAGE.width,
-      DEFAULT_OG_IMAGE.height,
-    ]);
+    expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([image.width, image.height]);
   });
 });
 
@@ -138,7 +139,7 @@ describe("marketingMeta", () => {
     expect(content(tags, "property", "og:image")).toBe("https://caretook.com/og-default.png");
     expect(content(tags, "property", "og:image:width")).toBe("1200");
     expect(content(tags, "property", "og:image:height")).toBe("630");
-    expect(content(tags, "property", "og:image:alt")).toBe(DEFAULT_OG_IMAGE.alt);
+    expect(content(tags, "property", "og:image:alt")).toBe(DEFAULT_OG_IMAGES.en.alt);
   });
 
   it("sets a large-image Twitter card", () => {
@@ -146,6 +147,22 @@ describe("marketingMeta", () => {
     expect(content(tags, "name", "twitter:title")).toBe("Features · Caretook");
     expect(content(tags, "name", "twitter:description")).toBe("What Caretook does.");
     expect(content(tags, "name", "twitter:image")).toBe("https://caretook.com/og-default.png");
+  });
+
+  it("gives a Spanish page the Spanish share image", () => {
+    const spanish = marketingMeta({
+      title: "t",
+      description: "d",
+      siteUrl: DEFAULT_SITE_URL,
+      ...pageMeta("about", "es"),
+    }) as Tag[];
+    for (const [key, name] of [
+      ["property", "og:image"],
+      ["name", "twitter:image"],
+    ] as const) {
+      expect(content(spanish, key, name)).toBe(`${DEFAULT_SITE_URL}${DEFAULT_OG_IMAGES.es.path}`);
+      expect(content(spanish, key, `${name}:alt`)).toBe(DEFAULT_OG_IMAGES.es.alt);
+    }
   });
 
   it("uses a page's own image, and emits JSON-LD", () => {
@@ -217,7 +234,7 @@ describe("home's link card", () => {
 
     it(`(${language}) says nothing twice: not between its title and description, nor the share image's words`, () => {
       expect(shared(ogTitle, ogDescription)).toEqual([]);
-      const image = [DEFAULT_OG_IMAGE.alt, BRAND.tagline, lockups[language].descriptor].join(" ");
+      const image = [DEFAULT_OG_IMAGES[language].alt, BRAND.tagline, lockups[language].descriptor].join(" ");
       for (const text of [ogTitle, ogDescription]) {
         expect(text).not.toContain(BRAND.tagline);
         expect(shared(text, image)).toEqual([]);
