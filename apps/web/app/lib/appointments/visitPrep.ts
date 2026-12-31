@@ -101,7 +101,7 @@ export type VisitPrepData = {
   /** Medication passes, deleted ones too, for schedules. */
   passes: readonly SchedulePass[];
   /** The doses (not deleted) logged in the window, for missed doses. Left out: no missed-dose section. */
-  doses?: readonly (DueDose & { createdAt?: string })[];
+  doses?: readonly (DueDose & { createdAt?: string; updatedAt?: string })[];
   /**
    * The answers before `doses` begin that a from-given interval chain goes on
    * from (`dueDoses`' `lastAnswers`). Left out: the chain is read from `doses` alone.
@@ -369,7 +369,7 @@ const currentMedicationLines = (data: VisitPrepData, words: Words) =>
  * by the end of its day, against the schedule of that day (`doseSlotsBetween`);
  * skipped and refused are as logged. Today's slots still open don't count.
  */
-const missedDoseLines = (window: VisitWindow, data: VisitPrepData, words: Words) => {
+const missedDoseLines = (window: VisitWindow, data: VisitPrepData, words: Words, total?: number) => {
   const t = say(words);
   if (!data.doses) return [];
   const slots = doseSlotsBetween({
@@ -392,7 +392,7 @@ const missedDoseLines = (window: VisitWindow, data: VisitPrepData, words: Words)
     return t("missed.line", {
       medication: medicationTitle(row.medication),
       counts: counts.join(", "),
-      slots: row.slots,
+      slots: total ?? row.slots,
     });
   });
 };
@@ -574,8 +574,19 @@ const preparedUntil = (text: string, timeZone: string, window: VisitWindow, word
   return null;
 };
 
-/** A missed-dose line without how many doses there were in all: that grows each day, with nothing missed. */
-const withoutTotal = (line: string) => line.replace(/\d+(\D*)$/, "#$1");
+/** Stands in a missed-dose line for how many doses there were in all: that grows each day, with nothing missed. */
+const ANY_TOTAL = 987_654_321;
+
+/** Whether `line` is `worded` (a missed-dose line with `ANY_TOTAL`), whatever its total. */
+const isSameButTotal = (line: string, worded: string) => {
+  const [start = "", end = ""] = worded.split(String(ANY_TOTAL));
+  return (
+    line.length > start.length + end.length &&
+    line.startsWith(start) &&
+    line.endsWith(end) &&
+    /^\d+$/.test(line.slice(start.length, line.length - end.length))
+  );
+};
 
 /**
  * Whether `text` holds a prepared section that still says all the visit's own
@@ -620,14 +631,12 @@ export const coversVisit = (
 
   const lines = text.split("\n").map((line) => line.trim());
   const held = new Set(lines);
-  const heldCounts = new Set(lines.map(withoutTotal));
-  // The doses as they stood when the last day began: what differs since came that day, or was logged later.
+  // The doses as they stood when the last day began: what differs since came that day. Not known once one of
+  // them was logged or corrected since.
   const upToDay = { ...window, to: new Date(dayStart).toISOString() };
   const isEarlier = (iso: string | undefined) => !iso || ms(iso) < dayStart;
-  const earlier = {
-    ...data,
-    doses: data.doses?.filter((dose) => isEarlier(dose.occurredAt) && isEarlier(dose.createdAt)),
-  };
+  const earlier = data.doses?.filter((dose) => isEarlier(dose.occurredAt));
+  const isKnown = earlier?.every((dose) => isEarlier(dose.createdAt) && isEarlier(dose.updatedAt));
   const until = { ...window, to: new Date(Math.min(to, after - 1)).toISOString() };
   return [words, ENGLISH].some((w) => {
     const bullets = (from: VisitPrepData) =>
@@ -635,12 +644,14 @@ export const coversVisit = (
         style === "bullet" ? [line] : [],
       );
     const without = new Set(bullets(only((...times) => !times.some(isOnDay))));
-    const missedBefore = new Set(missedDoseLines(upToDay, earlier, w).map(withoutTotal));
+    const missed = missedDoseLines(window, data, w, ANY_TOTAL);
+    const missedBefore = isKnown ? missedDoseLines(upToDay, { ...data, doses: earlier }, w, ANY_TOTAL) : [];
+    // Counted, not only found: two medications of one name and strength can have the same line.
+    const times = (all: string[], line: string) => all.filter((other) => other === line).length;
+    const heldTimes = (line: string) => lines.filter((other) => isSameButTotal(other, BULLET + line)).length;
     return (
       bullets(data).every((line) => without.has(line) || held.has(BULLET + line)) &&
-      missedDoseLines(window, data, w)
-        .map(withoutTotal)
-        .every((line) => missedBefore.has(line) || heldCounts.has(BULLET + line))
+      missed.every((line) => times(missed, line) <= Math.max(times(missedBefore, line), heldTimes(line)))
     );
   });
 };
