@@ -172,6 +172,29 @@ describe("a visit's hour under its day", () => {
   });
 });
 
+describe("a visit's hour in a line that names its own person again", () => {
+  it("is asked, and the person is no part of the place", () => {
+    for (const again of ["Dr. Ada Sample", "Dr. Sample", "Ada Sample, MD"])
+      expect(next("Dr. Ada Sample 01/05/2027", `10:30 AM at Example Clinic with ${again}`), again).toEqual([
+        {
+          part: "visit",
+          name: "Dr. Ada Sample",
+          who: "Dr. Ada Sample",
+          when: "2027-01-05T10:30",
+          where: "Example Clinic",
+          doubt: "unsure",
+          asked: ["when"],
+        },
+      ]);
+    expect(next("Dr. Ada Sample 01/05/2027", "10:30 AM at Example Clinic with Dr. Ola Fenn")[0]).toEqual({
+      part: "visit",
+      name: "Dr. Ada Sample",
+      who: "Dr. Ada Sample",
+      when: "2027-01-05",
+    });
+  });
+});
+
 describe("several visits in one sentence", () => {
   const ada = { who: "Dr. Ada Sample", when: "2027-01-05T10:30" };
   const ola = { who: "Dr. Ola Fenn", when: "2027-01-12T14:00" };

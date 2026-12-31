@@ -392,7 +392,13 @@ function nextRows(parts: readonly PaperPart[], stay: PaperStay, foreign: PaperDa
           // The hour under a visit's day is its own, with nothing beside it or with more words of that visit.
           const own = !values.when!.includes("T") && !NO_VISIT.some((no) => no.test(sentence));
           const time = own ? clock?.time : undefined;
-          const words = wordsOf(time && moments.length === 1 ? rest : sentence);
+          const named = personIn(sentence);
+          /** Named here again, the visit's own person is no part of its place; somebody else makes it another's line. */
+          const again = !!named && !!values.who && isSamePerson(named, values.who);
+          const said = time && moments.length === 1 ? rest : sentence;
+          const words = wordsOf(
+            again ? said.replace(named, " ").replace(/\s(?:with|con)\s+(?=[,.;]|$)/iu, " ") : said,
+          );
           const alone =
             !!time &&
             foldHead(wordsOf(rest))
@@ -405,8 +411,8 @@ function nextRows(parts: readonly PaperPart[], stay: PaperStay, foreign: PaperDa
           const add: { name?: string; who?: string; where?: string } | null = alone
             ? {}
             : !values.name
-              ? { name: words, ...(!values.who && personIn(sentence) && { who: personIn(sentence)! }) }
-              : !values.where && PLACE.test(sentence) && words && !(one && personIn(sentence))
+              ? { name: words, ...(!values.who && named && { who: named }) }
+              : !values.where && PLACE.test(sentence) && words && !(one && named && !again)
                 ? { where: words }
                 : null;
           if (add) {
@@ -424,8 +430,8 @@ function nextRows(parts: readonly PaperPart[], stay: PaperStay, foreign: PaperDa
             };
             continue;
           }
-          // Other words with an hour, and nobody's name: it may be this visit's.
-          if (one && !personIn(sentence) && !visit.row.doubt)
+          // Other words with an hour, and nobody else's name: it may be this visit's.
+          if (one && (!named || again) && !visit.row.doubt)
             visit.row = {
               ...visit.row,
               reading: { values, unsure: ["when"] },
