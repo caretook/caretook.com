@@ -93,10 +93,32 @@ describe("a photo of a box the scan was reading", () => {
     });
   });
 
-  it("changes nothing where it shows no panel, or neither did", () => {
+  it("keeps what the scan read off the rest of the box, and asks no strength the two agree on", () => {
+    const said = { directions: "Take 1 tablet daily", from: { directions: ["Take 1 tablet daily"] } };
+    const live = box("Example Relief", { Examplol: "160 mg" }, said);
+    const photo = box("Examplol", { Examplol: "160 mg" }, { quantity: "60", doubt: ["name", "strength"] });
+    expect(joinScans(live, photo)).toMatchObject({ ...said, strength: "160 mg", quantity: "60", doubt: [] });
+  });
+
+  it("takes a name cut short for the whole one, whichever read it", () => {
+    const [short, long] = [box("", { Magnesium: "12 mg" }), box("", { "Magnesium oxide": "120 mg" })];
+    for (const joined of [joinScans(short, long), joinScans(long, short)]) {
+      expect(Object.keys(strengths(joined))).toEqual(["Magnesium oxide"]);
+      expect(doubted(joined)).toEqual(["Magnesium oxide"]);
+    }
+    const two = box("", { "Magnesium oxide": "120 mg", "Magnesium citrate": "80 mg" });
+    expect(Object.keys(strengths(joinScans(short, two)))).toHaveLength(3);
+  });
+
+  it("only fills what the other lacks where the photo shows no panel", () => {
     const live = box("Example Daily", { Iron: "18 mg" });
-    const plain = box("Lisinopril", {});
-    expect(joinScans(live, plain)).toBe(live);
-    expect(joinScans(plain, plain)).toBe(plain);
+    const plain = box("Lisinopril", {}, { rxNumber: "123" });
+    expect(joinScans(live, plain)).toMatchObject({ name: "Example Daily", rxNumber: "123" });
+    expect(strengths(joinScans(live, plain))).toEqual({ Iron: "18 mg" });
+    expect(joinScans(box("Lisin", {}, { quantity: "30" }), plain)).toMatchObject({
+      name: "Lisinopril",
+      rxNumber: "123",
+      quantity: "30",
+    });
   });
 });

@@ -1,5 +1,7 @@
 import type { AmountRead, LineRead } from "./factsPanel";
-import type { ScannedMedication } from "./medicationTarget";
+import type { ScannedField, ScannedMedication } from "./medicationTarget";
+
+import { longer } from "./factsPanel";
 
 // A facts panel too big for the live scan is photographed: the photo and what the scan had read by then are two
 // readings of one box, joined here line by line. They are never counted together: one photo would weigh as a look
@@ -55,20 +57,101 @@ function joinLine(line: Line, photo: LineRead, had: { line: Line; read: LineRead
   };
 }
 
+/** The scan's line each of the photo's is: of the same name, else the only one whose name is the other's cut short. */
+function pairs(had: readonly Line[], seen: readonly Line[]): ReadonlyMap<Line, Line> {
+  const found = new Map<Line, Line>();
+  for (const line of seen) {
+    const same = had.find((one) => key(one.name) === key(line.name));
+    if (same) found.set(line, same);
+  }
+  const taken = new Set(found.values());
+  const rest = seen.filter((line) => !found.has(line));
+  const isCut = (one: Line, other: Line) => longer(one.name, other.name) || longer(other.name, one.name);
+  for (const one of had) {
+    if (taken.has(one)) continue;
+    const [line, ...more] = rest.filter((other) => isCut(one, other));
+    if (line && !more.length && !found.has(line)) found.set(line, one);
+  }
+  return found;
+}
+
+const isEmpty = (value: unknown) => value === null || value === undefined || value === "";
+/** What each value brings with it. */
+const WITH = {
+  name: ["nameRead"],
+  directions: ["schedule", "scheduleNear"],
+  type: ["typeSaid"],
+} as const satisfies Partial<Record<ScannedField, readonly (keyof ScannedMedication)[]>>;
+const FILLS = [
+  "name",
+  "type",
+  "strength",
+  "form",
+  "directions",
+  "quantity",
+  "refillsLeft",
+  "rxNumber",
+  "lastFilledOn",
+  "prescriberName",
+  "pharmacyName",
+] as const;
+
+/** One reading, each value it has none of filled by the other's, with what that one said of it: its rows, its doubt. */
+function filledBy(base: ScannedMedication, other: ScannedMedication, named: boolean): ScannedMedication {
+  const lacks = (field: (typeof FILLS)[number]) =>
+    field === "name" ? !named : isEmpty(base[field]) && !isEmpty(other[field]);
+  const taken = FILLS.filter(lacks);
+  const isTaken = (field: string) => (taken as readonly string[]).includes(field);
+  const said = <Value>(
+    ours: Partial<Record<ScannedField, Value>> = {},
+    theirs: Partial<Record<ScannedField, Value>> = {},
+  ) =>
+    Object.fromEntries([
+      ...Object.entries(ours).filter(([field]) => !isTaken(field)),
+      ...Object.entries(theirs).filter(([field]) => isTaken(field)),
+    ]) as Partial<Record<ScannedField, Value>>;
+  const values = taken.flatMap((field) =>
+    [field, ...(field in WITH ? WITH[field as keyof typeof WITH] : [])].map((one) => [one, other[one]]),
+  );
+  return {
+    ...base,
+    ...(Object.fromEntries(values) as Partial<ScannedMedication>),
+    doubt: [
+      ...(base.doubt ?? []).filter((field) => !isTaken(field)),
+      ...(other.doubt ?? []).filter((field) => isTaken(field)),
+    ],
+    from: said(base.from, other.from),
+    others: said(base.others, other.others),
+    othersFrom: said(base.othersFrom, other.othersFrom),
+  };
+}
+
 /**
- * A box's photo over what the live scan had read of it: the photo's rows and amounts, and the name, type and serving
- * the scan had, which saw it from every side. An amount the two read differently is in doubt, and so is a line only
- * the scan had. Where either saw no panel there is nothing to join: the one that did stands, else the photo.
+ * A box's photo with what the live scan had read of it. The scan saw it from every side, so what it read stands, and
+ * the photo fills what it lacks; but of the panel the photo's rows and amounts stand. An amount the two read
+ * differently is in doubt, and so is a line only the scan had. Of anything but a box the photo was taken of, it is
+ * the photo's that stands.
  */
 export function joinScans(live: ScannedMedication, photo: ScannedMedication): ScannedMedication {
   const [had, seen] = [linesOf(live), linesOf(photo)];
-  if (!seen.length) return had.length ? live : photo;
-  const before = new Map(had.map((line) => [key(line.name), { line, read: readIn(live, line) }]));
-  const shown = new Set(seen.map((line) => key(line.name)));
+  const named = live.name !== "" && !isJoined(live.name, had);
+  if (!seen.length)
+    return had.length ? filledBy(live, photo, named || !photo.name) : filledBy(photo, live, !!photo.name);
+  const before = pairs(had, seen);
+  const shown = new Set(before.values());
   const joined = [
-    ...seen.map((line) => joinLine(line, readIn(photo, line), before.get(key(line.name)))),
+    ...seen.map((line) => {
+      const was = before.get(line);
+      const { line: said, read } = joinLine(
+        line,
+        readIn(photo, line),
+        was && { line: was, read: readIn(live, was) },
+      );
+      // The longer name is the whole one, as in a turn.
+      return { line: was && longer(was.name, line.name) ? { ...said, name: was.name } : said, read };
+    }),
     ...had
-      .filter((line) => !shown.has(key(line.name)))
+      .filter((line) => !shown.has(line))
       .map((line) => {
         const { amounts } = readIn(live, line);
         // Its row isn't in the photo: there is none to show.
@@ -76,26 +159,14 @@ export function joinScans(live: ScannedMedication, photo: ScannedMedication): Sc
       }),
   ];
   const per = live.ingredients?.per ?? photo.ingredients?.per;
-  const named = live.name !== "" && !isJoined(live.name, had);
-  const doubt = [
-    ...(live.doubt?.includes("name") ? (["name"] as const) : []),
-    ...(photo.doubt ?? []).filter((one) => one !== "name"),
-  ];
+  const whole = filledBy(live, photo, named || !photo.name);
+  const panel = photo.panel ?? live.panel;
   return {
-    ...photo,
-    ...(named && {
-      name: live.name,
-      nameRead: live.nameRead,
-      doubt,
-      from: { ...photo.from, name: live.from?.name ?? [] },
-      others: { ...photo.others, name: live.others?.name ?? [] },
-      othersFrom: { ...photo.othersFrom, name: live.othersFrom?.name ?? {} },
-    }),
-    ...(live.type && { type: live.type, ...(live.typeSaid && { typeSaid: live.typeSaid }) }),
-    // Of one ingredient the strength is its amount.
+    ...whole,
+    ...(panel && { panel }),
+    // Of one ingredient the strength is its amount, asked about by what was read of its line alone.
     strength: joined.length === 1 ? (joined[0]!.line.strength ?? null) : photo.strength,
-    form: photo.form ?? live.form,
-    quantity: photo.quantity ?? live.quantity,
+    doubt: (whole.doubt ?? []).filter((field) => field !== "strength"),
     ingredients: { ...(per && { per }), lines: joined.map(({ line }) => line) },
     lineReads: Object.fromEntries(joined.map(({ line, read }) => [line.name, read])),
   };
