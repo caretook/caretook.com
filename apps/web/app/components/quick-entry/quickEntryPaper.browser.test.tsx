@@ -1,4 +1,6 @@
+import type { PaperToSort } from "~/lib/paperwork/paperSorted";
 import type * as PaperReading from "~/lib/paperwork/readPaper";
+import type { PaperReaders } from "~/lib/paperwork/sortPaper";
 import type { DeviceOptions } from "../../../test/device";
 
 import { GROUP_TEXT_LIMIT } from "@caretook/data/domain";
@@ -12,6 +14,7 @@ import { clearRecentActions } from "~/lib/app-shell/recentActions";
 import { closeQuickEntry } from "~/lib/assistant/quickEntryOpen";
 import { forgetUserData } from "~/lib/auth/forgetUserData";
 import { forgetDeviceFiles, waiting } from "~/lib/documents/deviceFiles";
+import { paperSorted } from "~/lib/paperwork/paperSorted";
 import { dropWaitingScans, scansNow } from "~/lib/scan/waitingScans";
 import { LIST, MEDICATION_ROUTES, world } from "~/routes/app/groups/medications/medicationWorld";
 import { drawnJpeg } from "~/routes/app/groups/profile/documentsWorld";
@@ -52,6 +55,11 @@ vi.mock("~/lib/paperwork/readPaper", async (original) => {
     },
   };
 });
+// A long paper is sorted here, not in its worker, which unbuilt loads every module anew (sortPaper's own test has it).
+vi.mock("~/lib/paperwork/sortPaper", () => ({
+  sortPaper: (still: PaperToSort["still"], { paperOf }: PaperReaders) =>
+    Promise.resolve(paperSorted(still, paperOf)),
+}));
 
 // A paper from a visit or a stay put into Jot: told as one by itself, checked and saved with its files, read
 // another way and back with none lost, chosen as several photos from the scanner's kinds, and nothing of it
@@ -264,6 +272,50 @@ describe("a paper in Jot", () => {
     expect(await filesHeld()).toBe(0);
     expect(await medicines()).toBeGreaterThan(before);
     await undo();
+  });
+
+  test("on the phone its own reader reads on, page by page, till Stop; no other reading of the paper has those pages", async () => {
+    onPhone();
+    const pages = Array.from({ length: 34 }, (_, i) =>
+      i === 0
+        ? [
+            "Discharge Instructions",
+            "Medications to take at home",
+            "Metoprolol 25 mg tablet - 1 tablet daily",
+          ]
+        : i === 20
+          ? ["Medications to take at home", "Amlodipine 5 mg tablet - 1 tablet daily"]
+          : [`A made-up page of advice, number ${i + 1}.`],
+    );
+    // Past the 20th the file has no words of its own, so the phone's reader takes those pages.
+    const file = madeUpPdf(
+      pages.map((lines, at) =>
+        at < 20 ? lines.map((text, down) => ({ x: 40, top: 40 + down * 30, text })) : [],
+      ),
+    );
+    let release = () => {};
+    capture.pdfPages = pages;
+    capture.pageWait = new Promise((done) => (release = done));
+    await open();
+    await dropFile(new File([file], "packet.pdf", { type: "application/pdf" }));
+    await expect.poll(lines).toEqual(["paperwork"]);
+    await openLine();
+    const line = () => document.querySelector("[data-paper-pages-line]")?.textContent;
+    const press = async (name: string) =>
+      userEvent.click(page.elementLocator(await found(() => document.querySelector(`[data-paper-${name}]`))));
+    await press("read-on");
+    await expect
+      .poll(() => document.querySelector<HTMLElement>("[data-paper-page]")?.dataset.paperPage)
+      .toBe("21");
+    await press("stop");
+    release();
+    // The page in hand is kept.
+    await expect.poll(() => review()?.textContent).toContain("Amlodipine");
+    expect(line()).toContain("21 of 34");
+    await readAs("Medication list");
+    await waitUntil(() => !document.querySelector("[data-paper-pages]"), "the list's check");
+    expect(scansNow()[0]?.found?.text).toContain("Metoprolol");
+    expect(scansNow()[0]?.found?.text).not.toContain("Amlodipine");
   });
 
   test("where the group's search is full, the check says so while the file is kept", async () => {

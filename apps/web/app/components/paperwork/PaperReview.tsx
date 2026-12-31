@@ -6,7 +6,7 @@ import type { MedicationReaders } from "~/components/medications/useMedicationRe
 import type { CheckField, CheckValues, PaperChecked, PaperHead } from "~/lib/paperwork/paperCheck";
 import type { ContactHere } from "~/lib/providers/scannedContacts";
 import type { PaperAct } from "~/lib/paperwork/paperRows";
-import type { ContactField, PaperField } from "@caretook/data/domain";
+import type { ContactField, PaperField, ScanRow } from "@caretook/data/domain";
 import type { ReviewRow, ReviewRules } from "~/lib/scan/reviewRows";
 import type { PaperSaid, PickedPaper } from "./PaperFiles";
 import type { ReadingOn } from "./PaperPages";
@@ -57,6 +57,7 @@ import {
   inPhotos,
   momentsOf,
   newLast,
+  strayRows,
   paperChecked,
   paperContacts,
   paperGiven,
@@ -130,6 +131,9 @@ const isDayless = (values: CheckValues) => {
   const short = momentsOf(values).filter((moment) => !isWholeMoment(moment));
   return short.length > 0 && short.every((moment) => /^\d{2}:\d{2}$/.test(moment));
 };
+
+/** The one empty list, so nothing is judged anew for it. */
+const NO_STRAYS: readonly ScanRow<CheckField>[] = [];
 
 /** What the paper says of itself. A day still to come is a slip of the reading: no paper is dated ahead. */
 const headRead = ({ read }: PaperChecked, today: string) => {
@@ -266,6 +270,9 @@ export function PaperReview({
     version: 0,
     /** After its further pages were read: the order the rows stand in, and how many of them are new. */
     on: undefined as ReturnType<typeof newLast> | undefined,
+    /** Rows the person worked on that the paper, read since, gives no more: they stand last. */
+    stray:
+      canWrite && keptRows && keptReread ? strayRows(keptRows, rowsRead(opened, same, clock)) : NO_STRAYS,
   }));
   const { checked } = now;
   const { medications, contacts, group } = checked;
@@ -301,11 +308,11 @@ export function PaperReview({
   };
 
   // Kept between draws: each row is looked for in every photo.
-  const { on } = now;
+  const { on, stray } = now;
   const found = useMemo(() => {
     const rows = canWrite ? rowsRead(checked, same, clock) : [];
-    return on ? on.turn.flatMap((at) => rows[at] ?? []) : rows;
-  }, [canWrite, checked, same, clock, on]);
+    return [...(on ? on.turn.flatMap((at) => rows[at] ?? []) : rows), ...stray];
+  }, [canWrite, checked, same, clock, on, stray]);
   /** The rows of files taken out in this check, as the person left them. */
   const gone = useRef<readonly ReviewRow<CheckField>[]>([]);
 
@@ -678,6 +685,8 @@ export function PaperReview({
       canScan === true,
     );
     const again = await paperChecked(getSync(), groupId, files.current, still, readers);
+    // Asked first too: a reading that came after this one never waits for a field on its account.
+    if (turn !== asked.current) return false;
     if (more) await fieldsLeft(left.current.signal);
     if (turn !== asked.current || (more && !here.current)) return false;
     const rows = rowsRead(again, same, clock);
@@ -694,16 +703,18 @@ export function PaperReview({
       keep?.({ rows: kept, head: filled(last.head), checked: again }, last.rows);
       return true;
     }
-    const before = [...(rowsNow.current?.() ?? []), ...gone.current];
+    const standing = rowsNow.current?.() ?? [];
+    const before = [...standing, ...gone.current];
+    const stray = more ? strayRows(standing, rows) : NO_STRAYS;
     const on = more ? newLast(before, reviewRows(rows, rules)) : undefined;
-    const fresh = reviewRows(on ? on.turn.map((at) => rows[at]!) : rows, rules);
+    const fresh = reviewRows([...(on ? on.turn.map((at) => rows[at]!) : rows), ...stray], rules);
     const kept = carriedOver(before, fresh);
     // A file taken out takes its rows along; its Undo brings them back as the person left them.
     gone.current = before.filter(
       (one) => !kept.some((row) => row.source === one.source && row.values.part === one.values.part),
     );
     rereads.current = true;
-    setNow(({ version }) => ({ checked: again, kept, version: version + 1, on }));
+    setNow(({ version }) => ({ checked: again, kept, version: version + 1, on, stray }));
     setHead(filled);
     if (!mine.current.day && read.day) {
       noDay.current = false;

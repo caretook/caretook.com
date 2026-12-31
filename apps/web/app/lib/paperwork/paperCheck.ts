@@ -16,7 +16,7 @@ import type { PaperAct, PaperMedication, PaperRow, SameMedicine } from "./paperR
 
 import { isWholeMoment, saysStop } from "@caretook/data/domain";
 import { MEDICATION_LIMITS } from "@caretook/data/schema";
-import { isSameName } from "../medications/scannedMedications";
+import { isOtherStrength, isSameName } from "../medications/scannedMedications";
 import { medicationsQuery, toMedications } from "../medications/medications.sync";
 import { checkListed } from "../medications/listQuestions";
 import { providersQuery, toProviders } from "../providers/providers.sync";
@@ -409,20 +409,34 @@ export const contactRowsOf = ({ named, read }: Pick<PaperChecked, "named" | "rea
 export const findRowsOf = ({ read, group }: Pick<PaperChecked, "read" | "group">, clock: FindClock) =>
   findRows(read?.finds ?? [], group, clock);
 
+/** A row as a reading gives it, for telling whether it stood before. */
+type ReadRow = Pick<ReviewRow<CheckField>, "values" | "source">;
+
+/** Whether these printed lines hold this value, a name's without its brands. */
+const prints = (source: string, value: string | undefined) => {
+  const words = (text: string) =>
+    ` ${text
+      .toLowerCase()
+      .replace(/[^\p{L}\p{N}.]+/gu, " ")
+      .trim()} `;
+  const own = words((value ?? "").replace(/\(.*\)/, ""));
+  return !!own.trim() && words(source).includes(own);
+};
+
 /** Each row of a paper read again as it stood before; none for one that is new. */
 function stoodAs(
   before: readonly ReviewRow<CheckField>[],
-  now: readonly ReviewRow<CheckField>[],
+  now: readonly ReadRow[],
 ): (ReviewRow<CheckField> | undefined)[] {
   const left = [...before];
   /** What a row that is no medicine is told by, wherever it is printed. */
   const keyOf = (values: CheckValues) =>
     isMedicine(values) ? "" : isFind(values) ? findKey(values) : sameContact(values);
-  const sameName = (one: ReviewRow<CheckField>, other: ReviewRow<CheckField>) =>
+  const sameName = (one: ReadRow, other: ReadRow) =>
     isMedicine(other.values)
       ? isSameName(one.values.name, other.values.name)
       : keyOf(one.values) === keyOf(other.values);
-  const linesOf = ({ source }: ReviewRow<CheckField>) =>
+  const linesOf = ({ source }: ReadRow) =>
     source
       .split("\n")
       .map((line) => line.trim())
@@ -430,7 +444,7 @@ function stoodAs(
   const found = now.map((row) => {
     // A contact is one wherever a page prints it: another page may name it first.
     const who = keyOf(row.values);
-    const alike = (one: ReviewRow<CheckField>) =>
+    const alike = (one: ReadRow) =>
       one.values.part === row.values.part &&
       (one.source === row.source || (!!who && keyOf(one.values) === who));
     // One line may name several medicines ("STOP: ibuprofen, naproxen"): then its name says which.
@@ -438,21 +452,62 @@ function stoodAs(
     const at = left.findIndex((one) => alike(one) && (!several || sameName(one, row)));
     return at < 0 ? undefined : left.splice(at, 1)[0];
   });
-  return found.map((was, i) => {
-    const row = now[i]!;
-    if (was || !isMedicine(row.values)) return was;
-    // A medicine another page prints too has that page's lines with its own, and a line may go on for longer with
-    // more pages to tell it by: it is the same row still.
-    const printed = linesOf(row);
-    const at = left.findIndex(
-      (one) =>
-        one.values.part === row.values.part &&
+  // A medicine another page prints too has that page's lines with its own, or that page's alone, and a line may go
+  // on for longer with more pages to tell it by: it is the same row still. The surest sign is asked of every row first.
+  const signs: ((one: ReviewRow<CheckField>, row: ReadRow) => boolean)[] = [
+    (one, row) => {
+      const printed = linesOf(row);
+      return (
         isSameName(one.values.name, row.values.name) &&
-        linesOf(one).every((line) => printed.some((now) => now.startsWith(line) || line.startsWith(now))),
-    );
-    return at < 0 ? undefined : left.splice(at, 1)[0];
-  });
+        linesOf(one).every((line) => printed.some((now) => now.startsWith(line) || line.startsWith(now)))
+      );
+    },
+    (one, row) => isSameName(one.values.name, row.values.name) && sameStrength(one, row),
+    // One the person renamed is told by the name its lines print.
+    (one, row) => one.edited && prints(one.source, row.values.name) && sameStrength(one, row),
+  ];
+  for (const same of signs)
+    now.forEach((row, i) => {
+      if (found[i] || !isMedicine(row.values)) return;
+      const at = left.findIndex((one) => one.values.part === row.values.part && same(one, row));
+      if (at >= 0) found[i] = left.splice(at, 1)[0];
+    });
+  return found;
 }
+
+/** Another strength is another row, unless the person typed theirs over the one its lines print. */
+const sameStrength = (one: ReviewRow<CheckField>, row: ReadRow) =>
+  !isOtherStrength(row.values.strength, { strength: one.values.strength ?? null }) ||
+  (one.edited && prints(one.source, row.values.strength));
+
+/** What the person ticked, changed or looked at. */
+const isWorked = (row: ReviewRow<CheckField>) => !!(row.edited || row.own || row.unticked);
+
+/**
+ * The rows of `before` the person worked on that no row of `now` is: a page more never takes them away, so they
+ * stand in the check as rows of their own.
+ */
+export const strayRows = (
+  before: readonly ReviewRow<CheckField>[],
+  now: readonly ScanRow<CheckField>[],
+): ScanRow<CheckField>[] => {
+  const stood = new Set(
+    stoodAs(
+      before,
+      now.map(({ reading: { values }, source }) => ({ values, source })),
+    ),
+  );
+  return before
+    .filter((row) => !stood.has(row) && (isWorked(row) || !!row.typed))
+    .map(({ values, unsure, source, photo, from, told, doubt }) => ({
+      reading: { values, unsure },
+      source,
+      ...(photo !== undefined && { photo }),
+      ...(from && { from }),
+      ...(told && { told }),
+      ...(doubt && { doubt }),
+    }));
+};
 
 /**
  * The rows of a paper read again with a page more (or less), with what the person had done to the ones that
@@ -465,7 +520,7 @@ export function carriedOver(
   const stood = stoodAs(before, now);
   return now.map((row, i) => {
     const was = stood[i];
-    const worked = was && (was.edited || was.own || was.unticked);
+    const worked = was && isWorked(was);
     // What stands half-typed in a box is nobody's answer yet: the row is the new reading's, with the box as it was.
     if (!worked) return was?.typed ? { ...row, typed: was.typed } : row;
     // What the new page puts in doubt waits for a look, unless the person has had theirs at the whole row.
@@ -478,7 +533,7 @@ export function carriedOver(
  * The order the rows of a paper read on stand in, by their places in `now`: those that stood `before` first, as they
  * are, then the new ones (`added`, how many), so each is the last of its part of the check.
  */
-export function newLast(before: readonly ReviewRow<CheckField>[], now: readonly ReviewRow<CheckField>[]) {
+export function newLast(before: readonly ReviewRow<CheckField>[], now: readonly ReadRow[]) {
   const stood = stoodAs(before, now);
   const added = now.flatMap((_, at) => (stood[at] ? [] : [at]));
   const kept = before.flatMap((row) => {

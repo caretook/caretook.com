@@ -26,6 +26,8 @@ export type PaperStill = {
 const reads = new WeakMap<Blob, Promise<Still | StillRefusal>>();
 /** The same, for what must be known at once (`pagesLeft`): only the files that gave a text. */
 const stills = new WeakMap<Blob, Still>();
+/** Each file's first reading, whatever was read of it since. */
+const firsts = new WeakMap<Blob, Still>();
 
 /**
  * A file's text, read once: the same file asked for again (to join it to a paper) is not read twice. One that was
@@ -39,6 +41,7 @@ export const stillOnce = (file: Blob, canCapture: boolean) => {
       if ("text" in still) {
         holdText(file, still);
         stills.set(file, still);
+        firsts.set(file, still);
       } else reads.delete(file);
       return still;
     },
@@ -64,6 +67,24 @@ const joined = (texts: readonly StillText[], pages: number): StillText => {
   };
 };
 
+/** Several files' readings as one paper's. */
+const asOne = (read: readonly Still[]): Still => ({
+  text: joined(
+    read.map(({ text }) => text),
+    read.reduce((all, { text }) => all + text.pages, 0),
+  ),
+  photo: read.some(({ photo }) => photo),
+});
+
+/**
+ * The words of files read already, by their first reading alone: what may be kept of them outside a paper's check,
+ * for the pages read on there are for that check only. Null where none gave words.
+ */
+export const firstStill = (files: readonly Blob[]): Still | null => {
+  const read = files.flatMap((file) => firsts.get(file) ?? []).filter(({ text }) => text.lines.length);
+  return read.length ? asOne(read) : null;
+};
+
 /** Every file of a paper read, in the order given, and joined (`paperPages`). */
 export async function readPaper(files: readonly Blob[], canCapture: boolean): Promise<PaperStill> {
   const read: Still[] = [];
@@ -80,13 +101,7 @@ export async function readPaper(files: readonly Blob[], canCapture: boolean): Pr
   if (!read.length) return { still: null, unread, failed };
   const photos = read.flatMap(({ picture }) => picture ?? []);
   return {
-    still: {
-      text: joined(
-        read.map(({ text }) => text),
-        read.reduce((all, { text }) => all + text.pages, 0),
-      ),
-      photo: read.some(({ photo }) => photo),
-    },
+    still: asOne(read),
     unread,
     failed,
     ...(photos.length && { pictures: photos }),
@@ -122,12 +137,13 @@ export async function readFurther(
   canCapture: boolean,
   { onPage, enough }: Pick<PdfRange, "onPage" | "enough"> = {},
 ): Promise<() => void> {
-  const before = new Map<Blob, Still>();
+  const before = new Map<Blob, { was: Still; now: Still }>();
   const hold = (file: Blob, still: Still) => {
     stills.set(file, still);
     reads.set(file, Promise.resolve(still));
   };
-  const takeBack = () => before.forEach((still, file) => hold(file, still));
+  // One read on since, by a check opened after this one, keeps what that one read.
+  const takeBack = () => before.forEach(({ was, now }, file) => stills.get(file) === now && hold(file, was));
   for (const file of files) {
     const { from, to } = restOf(file);
     const was = stills.get(file);
@@ -146,8 +162,9 @@ export async function readFurther(
       takeBack();
       throw new Error("A file's other pages couldn't be read");
     }
-    before.set(file, was);
-    hold(file, { ...was, text: joined([was.text, more.text], was.text.pages) });
+    const now = { ...was, text: joined([was.text, more.text], was.text.pages) };
+    before.set(file, { was, now });
+    hold(file, now);
     if (enough?.aborted) break;
   }
   return takeBack;

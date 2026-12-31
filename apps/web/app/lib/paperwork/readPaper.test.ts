@@ -3,7 +3,7 @@ import type { Still, StillRefusal } from "../scan/readStill";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { textRead } from "../documents/fileText";
 import { stillFrom } from "../scan/readStill";
-import { pagesLeft, readFurther, readPaper, stillOnce } from "./readPaper";
+import { firstStill, pagesLeft, readFurther, readPaper, stillOnce } from "./readPaper";
 
 vi.mock("../scan/readStill", () => ({ stillFrom: vi.fn() }));
 const reads = vi.mocked(stillFrom);
@@ -86,6 +86,24 @@ describe("reading on in a long file", () => {
     await readFurther([file], false);
     expect((await readPaper([file], false)).still!.text).toMatchObject({ pages: 240, pagesRead: 100 });
     expect(pagesLeft([file])).toEqual({ left: 0, beyond: true });
+  });
+
+  it("gives the first pages' words alone where they may be kept", async () => {
+    const file = await long(34);
+    await readFurther([file], false);
+    expect(firstStill([file])!.text).toMatchObject({ pages: 34, pagesRead: 20 });
+  });
+
+  it("takes back no pages another reading has gone on from", async () => {
+    const file = await long(34);
+    const stop = new AbortController();
+    const takeBack = await readFurther([file], false, {
+      onPage: (page) => page === 24 && stop.abort(),
+      enough: stop.signal,
+    });
+    await readFurther([file], false);
+    takeBack();
+    expect(await linesOf(file)).toEqual(upTo(34));
   });
 
   it("changes nothing where the pages can't be read", async () => {
