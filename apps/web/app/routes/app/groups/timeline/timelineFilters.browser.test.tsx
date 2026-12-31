@@ -129,9 +129,12 @@ describe("the kind icon", () => {
     await expect.poll(() => pressedIn("Symptom")).toEqual(["Dizzy when standing"]);
     const shownCount = () => Number(/\d+/.exec(showButton()?.textContent ?? "")?.[0]);
     await expect.poll(shownCount).toBe(1);
-    // A second kind beside the one symptom: the count is of both.
+    // A second kind beside the one symptom: the other symptoms stay out, and the count is of both.
     await userEvent.click(chip("Events"));
     await expect.poll(() => rowKinds().split(",").sort()).toEqual(["Event: ", "Symptom: "]);
+    const symptoms = () =>
+      rows().filter((li) => iconOf(li)?.getAttribute("aria-label") === "Show only symptoms");
+    expect(symptoms()).toHaveLength(1);
     await expect.poll(shownCount).toBe(rows().length);
     await userEvent.click(chip("Events"));
     await expect.poll(shownCount).toBe(1);

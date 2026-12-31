@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { at, fx, newId, TEST_USER } from "../../../../../test/fixtures";
 import { found, TEST_NOW, waitUntil } from "../../../../../test/found";
-import { shortHold } from "../../../../../test/holdTimers";
+import { SHORT_BY, shortHold } from "../../../../../test/holdTimers";
 import { cacheSettings } from "~/lib/app-shell/me";
 import { applyLanguage } from "~/lib/i18n/language";
 import {
@@ -361,8 +361,8 @@ describe("the author tooltip", () => {
       link.dispatchEvent(new PointerEvent(type, touch));
     link.click();
     await expect.poll(() => device.location()).toBe(`${TIMELINE_URL}?author=${id}`);
-    // eslint-disable-next-line caretook/no-fixed-sleep -- past the tooltip's hover delay, a tenth of it here (`shortHold`): a touch tap shows none
-    await new Promise((r) => setTimeout(r, TOOLTIP_DELAY_MS / 10 + 150));
+    // eslint-disable-next-line caretook/no-fixed-sleep -- past the tooltip's hover delay as `shortHold` leaves it: a touch tap shows none
+    await new Promise((r) => setTimeout(r, TOOLTIP_DELAY_MS / SHORT_BY + 150));
     watch.disconnect();
     expect(seen).toBe(false);
   });
