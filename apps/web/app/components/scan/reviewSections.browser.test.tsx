@@ -557,6 +557,11 @@ test("a page that names no day asks it first among what is to check, and the cou
   // Emptied again, it is asked again.
   for (const part of ["year", "month", "day"] as const) await blankPart("scan-day", part);
   await expect.poll(primary).toBe("1 to check");
+  // Said once more, it can be saved: no fault of the half day stays behind.
+  await typeDay("scan-day", DAY);
+  await expect.poll(primary).toBe("Add 5 things");
+  await press("[data-scan-save]");
+  await expect.poll(() => saved(save)?.length).toBe(5);
 });
 
 test("a row ticked off before the day is said stays off, and a look at a row says nothing of its day", async () => {
