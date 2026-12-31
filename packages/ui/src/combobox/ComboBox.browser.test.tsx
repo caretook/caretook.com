@@ -250,7 +250,7 @@ describe("left before its list shows", () => {
   test("blur: it stays closed", async () => {
     onFocus((field) => queueMicrotask(() => field.blur()));
     await renderInRouter(<Person focusOnMount />);
-    await expect.poll(() => onClose.mock.calls).toEqual([["blur"]]);
+    await expect.poll(() => onClose.mock.calls).toEqual([["blur", null]]);
     await frames();
     expect(LIST()).toBeNull();
   });

@@ -5,7 +5,7 @@ import type { ManagedRecord } from "./taggable";
 
 import { tags as tagText } from "@caretook/data/i18n";
 import { useState } from "react";
-import { FormRow, Message } from "~/components/ui";
+import { FormRow, Message, holdSheets } from "~/components/ui";
 import { recordAction } from "~/lib/app-shell/recentActions";
 import { useGroup } from "~/lib/app-shell/group";
 import { useText } from "~/lib/i18n/useText";
@@ -149,7 +149,13 @@ function QuickTagsView({
   };
   const addButton = <AddTagButton onClick={pick} />;
   const chips = (add?: ReactNode) => (
-    <TagChips tags={tags} max={max} onRemove={(tag) => void remove(tag)} onMore={pick} add={add} />
+    <TagChips
+      tags={tags}
+      max={max}
+      onRemove={(tag) => void holdSheets(remove(tag))}
+      onMore={pick}
+      add={add}
+    />
   );
   const wrapper = look === "row" ? "space-y-1" : "relative z-10 w-fit space-y-1";
   return (

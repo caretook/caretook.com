@@ -116,7 +116,7 @@ export function PassLogForm({
             )}
           </Field>
           {/* The field's own padding, so the two sit level. */}
-          <Button type="submit" variant="outlined" className="mb-1" disabled={adder.state !== "idle"}>
+          <Button type="submit" variant="outlined" className="mb-1" busy={adder.state !== "idle"}>
             {t("pass.add")}
           </Button>
         </adder.Form>

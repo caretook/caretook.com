@@ -38,6 +38,7 @@ export function TagEditor({
   const [name, setName] = useState(tag.name);
   const [error, setError] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
+  const [busy, setBusy] = useState(false);
   const canDelete = canDeleteTag(role);
   const input = useRef<HTMLInputElement>(null);
   useEffect(() => input.current?.focus(), []);
@@ -47,9 +48,11 @@ export function TagEditor({
   const uses = usesRow ? Number(usesRow.uses) : null;
 
   const save = async () => {
+    if (busy) return;
     setError(null);
     const db = getSync();
-    const res = await renameTag(db, tag.id, name);
+    setBusy(true);
+    const res = await renameTag(db, tag.id, name).finally(() => setBusy(false));
     if (!res.ok) return setError(res.issues[0]?.message ?? res.error);
     // Undo renames it back; a name another tag took since fails with the store's error.
     const saved = tagName(name);
@@ -65,7 +68,11 @@ export function TagEditor({
   };
 
   return (
-    <div className="space-y-2" data-tag-editor={tag.id}>
+    <div
+      className="space-y-2"
+      data-tag-editor={tag.id}
+      data-sheet-unsaved={name !== tag.name ? "" : undefined}
+    >
       <Field label={t("editor.name", { name: tag.name })} kind="input" error={error ?? undefined}>
         {(control) => (
           <input
@@ -91,7 +98,7 @@ export function TagEditor({
         )}
       </Field>
       <div className="flex flex-wrap gap-2">
-        <Button variant="primary" size="sm" onClick={() => void save()} data-tag-save="">
+        <Button variant="primary" size="sm" busy={busy} onClick={() => void save()} data-tag-save="">
           {t("editor.save")}
         </Button>
         <Button size="sm" onClick={onDone}>

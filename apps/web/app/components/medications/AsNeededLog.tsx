@@ -73,7 +73,7 @@ export function AsNeededLogButton({
         size="sm"
         variant={variant}
         icon={Plus}
-        disabled={logging.busy}
+        busy={logging.busy}
         aria-label={t("log.doseOf", { medication: title })}
         data-log-as-needed=""
         onClick={logging.tap}

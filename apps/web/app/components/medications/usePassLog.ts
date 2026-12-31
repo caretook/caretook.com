@@ -2,7 +2,7 @@ import type { AsNeededRound, DoseStatus, DoseSlot, DuePass } from "@caretook/dat
 
 import { createContext, useCallback, useContext, useRef, useState } from "react";
 import { dayInZone, doseSlotDay } from "@caretook/data/domain";
-import { dismissToast, toast } from "~/components/ui";
+import { dismissToast, toast, holdSheets } from "~/components/ui";
 import { activeWords } from "~/lib/i18n/useWords";
 import { messageText } from "~/lib/i18n/errorText";
 import {
@@ -151,7 +151,7 @@ export function usePassLog(groupId: string) {
       setBusy(true);
       setError(null);
       try {
-        const result = await write();
+        const result = await holdSheets(write());
         if (result.ok) written.current = pressedKey(pressed);
         else setError(result.error);
         return result.ok;

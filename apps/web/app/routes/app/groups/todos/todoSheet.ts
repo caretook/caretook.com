@@ -4,8 +4,9 @@ import type { MedicationRow } from "~/lib/medications/medications.sync";
 import type { ProviderRow } from "~/lib/providers/providers.sync";
 import type { EntryRow, MemberRow } from "~/lib/timeline/timeline.sync";
 
-import { useCallback, useMemo, useRef } from "react";
+import { useCallback, useMemo } from "react";
 import { useLocation, useNavigate } from "react-router";
+import { useCloseLatch } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { useGroup } from "~/lib/app-shell/group";
 import { useLiveQuery } from "~/lib/sync";
@@ -36,11 +37,10 @@ export function useCloseTodoSheet() {
   const state: unknown = location.state;
   const { search } = location;
   const { id } = useGroup();
-  const closed = useRef(false);
+  const isFirstClose = useCloseLatch();
   return useCallback(
     (how?: { saved?: boolean; added?: boolean }) => {
-      if (closed.current) return;
-      closed.current = true;
+      if (!isFirstClose()) return;
       const saved = how?.saved === true;
       const added = saved && how?.added === true;
       const list = added ? addedListSearch(search) : listSearch(search);
@@ -48,7 +48,7 @@ export function useCloseTodoSheet() {
       if (!toList && openedFromApp(state)) void navigate(-1);
       else void navigate(appUrls.todos(id, list), { replace: true, preventScrollReset: true });
     },
-    [navigate, state, search, id],
+    [isFirstClose, navigate, state, search, id],
   );
 }
 

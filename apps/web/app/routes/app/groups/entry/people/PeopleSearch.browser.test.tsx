@@ -110,6 +110,35 @@ describe("what it lists", () => {
     expect(await device.queued()).toEqual([]);
   });
 
+  test("a new name typed and not picked: closing asks; a name that finds someone is a search, and doesn't", async () => {
+    await open();
+    await type("Judy");
+    // Its list closes; the words stay.
+    await userEvent.keyboard("{Escape}");
+    await userEvent.click(page.getByRole("button", { name: "Close", exact: true }));
+    await expect.poll(SHEET).toBeNull();
+    await userEvent.click(await found(OPEN));
+    await type("Ivo Marsh");
+    await userEvent.keyboard("{Escape}");
+    await userEvent.click(page.getByRole("button", { name: "Close", exact: true }));
+    await userEvent.click(page.getByRole("button", { name: "Keep editing" }));
+    await expect.poll(() => BOX()?.value).toBe("Ivo Marsh");
+    // Too long to add, it is still words typed.
+    await type("a".repeat(PROVIDER_LIMITS.name + 1));
+    await userEvent.keyboard("{Escape}");
+    await userEvent.click(page.getByRole("button", { name: "Close", exact: true }));
+    await expect.element(page.getByRole("heading", { name: "Discard changes?" })).toBeVisible();
+  });
+
+  test("someone new, chosen but in no saved role yet: closing the sheet asks", async () => {
+    await open();
+    await type("Ivo Marsh");
+    await choose(asPerson("Ivo Marsh"));
+    await found(STEP);
+    await userEvent.click(page.getByRole("button", { name: "Close", exact: true }));
+    await expect.element(page.getByRole("heading", { name: "Discard changes?" })).toBeVisible();
+  });
+
   test("a name over the limit has no choice", async () => {
     await open();
     const long = "a".repeat(PROVIDER_LIMITS.name);

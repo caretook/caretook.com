@@ -1,7 +1,7 @@
 import type { LucideIcon } from "lucide-react";
 import type { FieldControl } from "../fieldIds";
 
-import type { ComponentProps, KeyboardEvent, ReactNode, Ref, RefObject } from "react";
+import type { ComponentProps, FocusEvent, KeyboardEvent, ReactNode, Ref, RefObject } from "react";
 
 import { useContext, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import {
@@ -140,8 +140,8 @@ export function ComboBox({
   emptyText?: string;
   /** The list's tallest, in px (never more than the room there is). */
   listMaxHeight?: number;
-  /** The field lost focus (`blur`, focus is elsewhere now) or Escape was pressed with the list closed (`escape`). */
-  onClose?: (reason: "blur" | "escape") => void;
+  /** The field lost focus (`blur`, focus is elsewhere now: `to`, if on a control) or Escape was pressed with the list closed (`escape`). */
+  onClose?: (reason: "blur" | "escape", to?: Element | null) => void;
   /** Put the cursor in the field when it appears (it replaced the button that opened it). */
   focusOnMount?: boolean;
   /** When the list opens: on `focus` (browse every choice), or on `typing` (nothing for an empty field). */
@@ -199,9 +199,9 @@ export function ComboBox({
     placeholder,
     ref: input,
     autoComplete: "off",
-    onBlur: () => {
+    onBlur: (e: FocusEvent) => {
       setQuiet(false);
-      onClose?.("blur");
+      onClose?.("blur", e.relatedTarget);
     },
     onPointerDown: wake,
     onKeyDown: (e: KeyboardEvent) => {

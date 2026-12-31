@@ -187,7 +187,8 @@ export function ImportList({
         </Button>
         <Button
           variant="primary"
-          disabled={ticked.length === 0 || busy}
+          busy={busy}
+          disabled={ticked.length === 0}
           onClick={submit}
           data-import-submit=""
         >
