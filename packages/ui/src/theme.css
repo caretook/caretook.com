@@ -183,6 +183,14 @@
   border-color: light-dark(var(--color-primary), var(--nav-current-ink));
   background-color: var(--color-primary);
 }
+/* Paper leaves the fill out: there the knob's side says it, in ink. */
+@media print {
+  .toggle:checked:not(:disabled) {
+    --input-color: var(--color-base-content);
+    border-color: currentColor;
+    background-color: transparent;
+  }
+}
 /* `bg-quiet-outlined` and `border-quiet-border` read them where they're used. */
 @theme inline {
   --color-quiet-outlined: var(--quiet-outlined);

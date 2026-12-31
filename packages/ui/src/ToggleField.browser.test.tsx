@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { describe, expect, test, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 
@@ -38,6 +39,40 @@ describe("ToggleField", () => {
     const described = screen.getByRole("switch", { name: "Include titles, places and contacts" });
     await expect.element(described).toHaveAttribute("aria-invalid", "true");
     await expect.element(described).toHaveAccessibleDescription("Shown in your own emails. Couldn't save.");
+  });
+
+  test("while its change is saved it keeps its look and the focus, and a tap does nothing", async () => {
+    const saves = vi.fn<(on: boolean) => void>();
+    // A save that never ends: the first change starts it.
+    function Share() {
+      const [on, setOn] = useState(false);
+      const [busy, setBusy] = useState(false);
+      return (
+        <>
+          <Button variant="primary">Save</Button>
+          <ToggleField
+            label="Share"
+            checked={on}
+            busy={busy}
+            onChange={(e) => {
+              saves(e.target.checked);
+              setOn(e.target.checked);
+              setBusy(true);
+            }}
+          />
+        </>
+      );
+    }
+    const { screen } = await renderInRouter(<Share />);
+    const share = screen.getByRole("switch", { name: "Share" });
+    await userEvent.click(share);
+    await expect.element(share).toHaveAttribute("aria-disabled", "true");
+    await expect.element(share).toHaveFocus();
+    const primary = surfaceOf(screen.getByRole("button", { name: "Save" }).element());
+    await expect.poll(() => surfaceOf(share.element())).toEqual(primary);
+    (share.element() as HTMLInputElement).click();
+    expect(saves.mock.calls).toEqual([[true]]);
+    await expect.element(share).toBeChecked();
   });
 });
 
