@@ -52,7 +52,7 @@ EVERYONE WHO HELPS
 Give each person the right access: some help keep the journal, others only follow along. Easy mode puts today's tasks and four large buttons up front for anyone who finds apps hard to use.
 
 A CARE BOOKLET
-Print the pages you need and fill them in by hand, for anyone who'd rather use paper.
+Sign in at caretook.com to print the pages you need, and fill them in by hand, for anyone who'd rather use paper.
 
 WORKS WITH NO SIGNAL
 Read the journal, log doses, and take notes offline, for up to 3 days at a time. It all syncs when you're back online.
@@ -76,17 +76,17 @@ caregiver,medication,family,elderly,parent,symptom,vitals,doses,appointment,trac
 
 ### Addresses and the rest
 
-| Field               | Value                                 | Why                                                                                          |
-| ------------------- | ------------------------------------- | -------------------------------------------------------------------------------------------- |
-| Support URL         | `https://caretook.com/terms#contact`  | Apple wants a page that shows how to reach us; `/contact` shows only a form                  |
-| Marketing URL       | `https://caretook.com`                | the site's home page                                                                         |
-| Privacy policy URL  | `https://caretook.com/privacy`        | the policy in force                                                                          |
-| Privacy choices URL | `https://caretook.com/delete-account` | how to delete an account; optional, and only once that page is live                          |
-| Copyright           | `2026 Interrobang Consulting, LLC`    | the company the Terms name; Apple adds the ©. Use the year of the first release              |
-| Primary category    | Medical                               | it keeps a person's health information: medications, symptoms, readings                      |
-| Second category     | Health & Fitness                      | the nearest other shelf for a family's care record                                           |
-| Price               | Free, no in-app purchases             | nothing is sold in the app                                                                   |
-| Availability        | United States                         | the Terms and privacy policy are written for it; more countries are the owner's choice later |
+| Field               | Value                                 | Why                                                                                                                          |
+| ------------------- | ------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| Support URL         | `https://caretook.com/terms#contact`  | Apple wants a page that shows how to reach us; `/contact` shows only a form                                                  |
+| Marketing URL       | `https://caretook.com`                | The site's home page                                                                                                         |
+| Privacy policy URL  | `https://caretook.com/privacy`        | The policy in force                                                                                                          |
+| Privacy choices URL | `https://caretook.com/delete-account` | How to delete an account; optional, and only once that page is live                                                          |
+| Copyright           | `2026 Interrobang Consulting, LLC`    | The company the Terms name; Apple adds the ©. Use the year of the first release                                              |
+| Primary category    | Medical                               | It keeps a person's health information: medications, symptoms, readings                                                      |
+| Second category     | Health & Fitness                      | The nearest other shelf for a family's care record                                                                           |
+| Price               | Free, no in-app purchases             | Nothing is sold in the app                                                                                                   |
+| Availability        | United States                         | The Terms follow North Carolina law and the privacy policy names only U.S. laws; more countries are the owner's choice later |
 
 "What's New" is asked only from the second version on.
 
@@ -107,7 +107,7 @@ This table is also the source of the app's own privacy file: after changing it, 
 | Phone Number            | Yes       | Yes    | No       | App Functionality            | Your own, the person cared for's and your contacts', if entered                                                                                               |
 | Physical Address        | Yes       | Yes    | No       | App Functionality            | Home and contacts' addresses, if entered                                                                                                                      |
 | Other User Contact Info | Yes       | Yes    | No       | App Functionality            | Contacts' websites, and how someone is related to the person cared for                                                                                        |
-| Health                  | Yes       | Yes    | No       | App Functionality            | Medications, doses, symptoms, vital readings, conditions, allergies, blood type, care periods and health insurance                                            |
+| Health                  | Yes       | Yes    | No       | App Functionality            | Medications, doses, symptoms, vital readings, lab results, conditions, allergies, blood type, care periods and health insurance                               |
 | Fitness                 | No        | -      | -        | -                            | No exercise or movement data; sleep is entered as a vital reading and counts as Health                                                                        |
 | Payment Info            | No        | -      | -        | -                            | Nothing is sold in the app. Gifts are made on the website, on Stripe's own page                                                                               |
 | Credit Info             | No        | -      | -        | -                            | Never asked                                                                                                                                                   |
@@ -152,24 +152,24 @@ Set **18+**, with "Override to Higher Age Rating": the Terms ask for 18 or older
 
 Apple's help page gives each item's definition but not the form's exact question. **On the day, read each question; if one asks something else, stop and decide it again.**
 
-| Item                                               | Answer     | Why                                                                                                                                                                         |
-| -------------------------------------------------- | ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Parental Controls                                  | No         | An app for adults; there are none                                                                                                                                           |
-| Age Assurance                                      | No         | People tick that they are 18 or older; nothing checks it                                                                                                                    |
-| Unrestricted Web Access                            | No         | No browser in the app; a link opens a chosen page                                                                                                                           |
-| User-Generated Content                             | No         | Apple means content spread widely. Entries are seen only by the care group's invited members                                                                                |
-| Social Media                                       | No         | No feed, discovery or public profiles                                                                                                                                       |
-| Messaging and Chat                                 | No         | No messages from person to person. Members can write in the same note; choose Yes if the form's words cover that. It doesn't change the rating                              |
-| Shared Location                                    | No         | Never asks for the phone's location. "At home" or "in the hospital" is typed in                                                                                             |
-| Advertising                                        | No         | No ads                                                                                                                                                                      |
-| Profanity or Crude Humor                           | None       | None of ours                                                                                                                                                                |
-| Horror/Fear Themes                                 | None       | None                                                                                                                                                                        |
-| Alcohol, Tobacco, or Drug Use or References        | None       | Only medicines a family enters; that is medical information                                                                                                                 |
-| Medical or Treatment Information                   | Infrequent | Mostly a family's own records. The app itself says when a dose is too soon or at its daily limit, by the times and limits the family entered, and when a reading is unusual |
-| Health or Wellness Topics                          | No         | No self-care or lifestyle advice                                                                                                                                            |
-| Sexual content, nudity, suggestive themes          | None       | None                                                                                                                                                                        |
-| Violence and weapons, every kind                   | None       | None                                                                                                                                                                        |
-| Gambling, simulated gambling, contests, loot boxes | None / No  | None                                                                                                                                                                        |
+| Item                                               | Answer     | Why                                                                                                                                                                                                                                          |
+| -------------------------------------------------- | ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Parental Controls                                  | No         | An app for adults; there are none                                                                                                                                                                                                            |
+| Age Assurance                                      | No         | People tick that they are 18 or older; nothing checks it                                                                                                                                                                                     |
+| Unrestricted Web Access                            | No         | No browser in the app; a link opens a chosen page                                                                                                                                                                                            |
+| User-Generated Content                             | No         | Apple means content spread widely. Entries are seen only by the care group's invited members                                                                                                                                                 |
+| Social Media                                       | No         | No feed, discovery or public profiles                                                                                                                                                                                                        |
+| Messaging and Chat                                 | No         | No messages from person to person. Members can write in the same note; choose Yes if the form's words cover that. It doesn't change the rating                                                                                               |
+| Shared Location                                    | No         | Never asks for the phone's location. "At home" or "in the hospital" is typed in                                                                                                                                                              |
+| Advertising                                        | No         | No ads                                                                                                                                                                                                                                       |
+| Profanity or Crude Humor                           | None       | None of ours                                                                                                                                                                                                                                 |
+| Horror/Fear Themes                                 | None       | None                                                                                                                                                                                                                                         |
+| Alcohol, Tobacco, or Drug Use or References        | None       | Only medicines a family enters; that is medical information                                                                                                                                                                                  |
+| Medical or Treatment Information                   | Infrequent | Mostly a family's own records. The app itself adds only comparisons of what was entered: a dose too soon or at its daily limit, an unusual reading, a lab result outside its printed range, and a medication that matches an allergy on file |
+| Health or Wellness Topics                          | No         | No self-care or lifestyle advice                                                                                                                                                                                                             |
+| Sexual content, nudity, suggestive themes          | None       | None                                                                                                                                                                                                                                         |
+| Violence and weapons, every kind                   | None       | None                                                                                                                                                                                                                                         |
+| Gambling, simulated gambling, contests, loot boxes | None / No  | None                                                                                                                                                                                                                                         |
 
 ## Regulated medical device
 
@@ -177,8 +177,15 @@ Apple's help page gives each item's definition but not the form's exact question
 
 - **What Apple means:** an app used for the diagnosis, prevention, monitoring or treatment of a disease, which may need a regulator's approval, such as the FDA's.
 - **Why no:** Caretook keeps and shares what a family writes down. It diagnoses nothing, recommends no treatment, works out no dose, and reads no medical hardware. It holds no approval or registration and claims none.
-- **What comes nearest:** three plain checks. A dose sooner than the spacing the family set, one over the daily limit the family set, and a reading outside a usual range ("Double-check it before saving"). None stops a save, and none says what to do about the person's health.
-- **This is a statement to Apple in the company's name, and no lawyer has checked it.** Look again before turning on anything that reads a device's display, interprets a result or suggests a dose.
+- **What comes nearest,** every check the app makes:
+  - A medication being added that matches an allergy on file, by its name or an ingredient ("Matches an allergy on file"). This is the nearest to the line.
+  - A dose sooner than the spacing the family set, or past the daily limit the family set.
+  - A reading outside a typical range ("That's unusual. Double-check it before saving"), and arrows on the day's summary: unusually high or low, or higher or lower than last week.
+  - A lab result typed in with its printed range, marked Low or High when it falls outside that range.
+  - "Also in": a plain note that another current medication holds the same ingredient.
+- **Why they don't change the answer:** each only compares what the family typed with something else the family typed, a printed range, a list of medicine names or a fixed typical range. None stops a save, says what is wrong with the person, or says what to do.
+- **The Terms** say it is not a medical device, and describe the reading marks and the dose warnings. They don't mention the allergy match or the lab marks.
+- **This is a statement to Apple in the company's name, and no lawyer has checked it.** The allergy match is the point to ask one about. Look again before turning on anything that reads a device's display, interprets a result or suggests a dose.
 
 ## Export compliance
 
@@ -204,7 +211,7 @@ WHAT TO TRY
 - Timeline: the first screen. Add an entry with + or with the Jot button in the middle of the bottom bar.
 - Medications: today's doses. Tap "Given all" to log a round.
 - Planner: appointments and todos.
-- Print care booklet: open the care group's name at the top left.
+- Print care booklet: open the care group's name at the top left. The app shows the pages. Printing them is done at caretook.com, with the same sign-in.
 - Offline: turn on airplane mode after signing in. Reading and adding still work, and changes sync when you are back online. Signing in, inviting people, and deleting an account need a connection.
 
 DELETING AN ACCOUNT
@@ -217,7 +224,7 @@ PRIVACY AND DATA
 - The app sends nothing to an AI service. Someone may connect their own AI assistant, such as Claude or ChatGPT. That is off until the care group's owner allows it, and each person then agrees on a screen that says what is shared and with which company.
 
 MEDICAL
-Caretook keeps records that a family enters. It is not a medical device. It does not diagnose, recommend treatment, or calculate doses, and it does not connect to medical hardware.
+Caretook keeps records that a family enters. It is not a medical device. It does not diagnose, recommend treatment, or calculate doses, and it does not connect to medical hardware. It points out a few things by comparing what was entered: a dose too soon or at its daily limit, a reading outside a typical range, a lab result outside its printed range, and a medication that matches an allergy on file. These are notes to check, and none of them stops the person or advises treatment.
 
 PAYMENT
 The app is free. Nothing is sold in it.
@@ -253,7 +260,7 @@ It fills an account's own empty group, or starts one, and stops at a group with 
 
 ## The screenshots
 
-Five, from the real app in an iPhone 17 Pro Max simulator, 1320 x 2868, light, with the fictional sample group: the Timeline, today's medications, an appointment, todos, and the care booklet. Apple takes that size for every iPhone. The command and what it needs are in the head of `scripts/browser-checks/app-store-screenshots.mjs`:
+Five, from the real app in an iPhone 17 Pro Max simulator, 1320 x 2868, light, with the fictional sample group: the Timeline, today's medications, the planner, todos, and Jot with a typed line. The care booklet isn't one while the app can't print it. Apple takes that size for every iPhone. The command and what it needs are in the head of `scripts/browser-checks/app-store-screenshots.mjs`:
 
 ```sh
 node scripts/browser-checks/app-store-screenshots.mjs
@@ -264,7 +271,8 @@ node scripts/browser-checks/app-store-screenshots.mjs
 1. **The release is live**, with `/delete-account` on it, and the store build is made from it.
 2. **Read this file against that build:** each feature named, and each answer, with the flags as they are on in production. Read Apple's limits and questions again.
 3. **Check that the signed-in app links to the privacy policy.** Apple asks for it (guideline 5.1.1(i)); on 2026-12-30 only the sign-up and terms screens did.
-4. **Take the final screenshots**, once the look has settled; the UX review sees each at full size.
-5. **Make and fill the review account** just before submitting, so its record is of today. Its address is confirmed, it has no passkey and no two-factor sign-in, and it has accepted the terms. Sign in with it once on the store build.
-6. **Paste** the listing, answers and notes, and fill in the blanks.
-7. **Submit**, on the owner's yes.
+4. **Check the care booklet in the app.** On 2026-12-30 it showed its pages but had no Print button (iPhone web views can't print), so the words above send people to caretook.com to print. Change them if that has changed.
+5. **Take the final screenshots**, once the look has settled; the UX review sees each at full size. Its asks from the trial set: two or three timeline entries that show who added them, one with a photo; the label check, if its flag is on by then; and the owner's choice of short captions.
+6. **Make and fill the review account** just before submitting, so its record is of today. Its address is confirmed, it has no passkey and no two-factor sign-in, and it has accepted the terms. Sign in with it once on the store build.
+7. **Paste** the listing, answers and notes, and fill in the blanks.
+8. **Submit**, on the owner's yes.
