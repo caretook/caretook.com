@@ -13,17 +13,29 @@ export const SITE_NAME = "Caretook";
 export const DEFAULT_SITE_URL = "https://caretook.com";
 
 /**
- * The default share image (1200×630) and the square logo, in `public/`. The
- * image is the lockup (home's hero): its source is `public/og-default.svg`,
- * rendered to the PNG by `node scripts/build/share-image.mjs`. Change the
- * words in the SVG, here and in home's content together, then render again.
+ * The default share image (1200×630) in each language, in `public/`: the lockup
+ * (home's hero) in that language. Each PNG's source is the SVG beside it, rendered
+ * by `node scripts/build/share-image.mjs`. Change the words in the SVG, here and in
+ * home's content together, then render again.
  */
-export const DEFAULT_OG_IMAGE = {
-  path: "/og-default.png",
-  width: 1200,
-  height: 630,
-  alt: "Caretook. Care, taken. A family care journal, made by caregivers who've been there.",
+export const DEFAULT_OG_IMAGES: Record<
+  Language,
+  { path: string; width: number; height: number; alt: string }
+> = {
+  en: {
+    path: "/og-default.png",
+    width: 1200,
+    height: 630,
+    alt: "Caretook. Care, taken. A family care journal, made by caregivers who've been there.",
+  },
+  es: {
+    path: "/og-default.es.png",
+    width: 1200,
+    height: 630,
+    alt: "Caretook. Care, taken. Un diario de cuidado familiar, hecho por quienes ya lo han vivido.",
+  },
 };
+/** The square logo, in `public/`. */
 export const LOGO_PATH = "/icons/icon-512.png";
 
 /** `APP_URL` → an origin with no trailing slash; anything unusable falls back to caretook.com. */
@@ -72,6 +84,7 @@ export type MarketingMetaInput = {
   language?: Language;
   /** The page's address in each language it's written in; with more than one, the `hreflang` links. */
   alternates?: readonly PageAlternate[];
+  /** The link card's picture; else the default one in the page's language. */
   image?: { path: string; width: number; height: number; alt: string };
   /** The link card's own title and description (`PageMeta.share`); else the page's. */
   share?: { title: string; description: string };
@@ -84,9 +97,9 @@ export function marketingMeta({
   description,
   path,
   siteUrl,
-  image = DEFAULT_OG_IMAGE,
-  jsonLd = [],
   language = ENGLISH,
+  image = DEFAULT_OG_IMAGES[language],
+  jsonLd = [],
   alternates = [],
   share,
 }: MarketingMetaInput): MetaDescriptor[] {
