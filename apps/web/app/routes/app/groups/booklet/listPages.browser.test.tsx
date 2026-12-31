@@ -21,7 +21,16 @@ import { page as todosPage } from "./pages/todos";
 import { renderWithDevice } from "../../../../../test/device";
 import { getByCss } from "../../../../../test/locators";
 import { activeWords } from "~/lib/i18n/useWords";
-import { addDays, clockText, localDate, zonedInstant } from "@caretook/data/domain";
+import * as Y from "yjs";
+import {
+  addDays,
+  clockText,
+  encodeNoteDoc,
+  localDate,
+  NOTE_FRAGMENT,
+  NOTE_PHOTO_NODE,
+  zonedInstant,
+} from "@caretook/data/domain";
 import { formatDate, REMOVED_PASS } from "@caretook/data/schema";
 import type { ScheduleSlot } from "@caretook/data/schema";
 import { page as visitNotesPage, visitWhen } from "./pages/visitNotes";
@@ -361,6 +370,34 @@ describe("visit notes page", () => {
       await ready();
       expect(sections().map((s) => s.dataset.visitNotes)).toEqual([quiet.id]);
       expect(section(quiet.id)?.querySelector("[data-visit-summary]")).toBeNull();
+    });
+
+    test("a summary prepared on the Event prints once, in its notes", async () => {
+      const visit = fx.event({ title: "Checkup", occurredAt: at(ahead(3 * 24)) });
+      await open([
+        visit,
+        LISINOPRIL,
+        STARTED,
+        fx.document({ ownerId: visit.id, text: `${VISIT_PREP_HEADING} · May 20 – Jun 9\n• Slept badly` }),
+      ]);
+      await ready();
+      expect(section(visit.id)?.querySelector("[data-visit-event-notes]")?.textContent).toContain(
+        "Slept badly",
+      );
+      expect(section(visit.id)?.querySelector("[data-visit-summary]")).toBeNull();
+    });
+
+    test("notes that hold only a photo print it", async () => {
+      const visit = fx.event({ title: "Checkup", occurredAt: at(ahead(3 * 24)) });
+      const doc = new Y.Doc();
+      const photo = new Y.XmlElement(NOTE_PHOTO_NODE);
+      doc.getXmlFragment(NOTE_FRAGMENT).push([photo]);
+      photo.setAttribute("id", "6c1d5f20-9b32-4d8f-8e22-1b2c3d4e5f21");
+      await open([visit, fx.document({ ownerId: visit.id, text: "", snapshot: encodeNoteDoc(doc) })]);
+      await ready();
+      expect(section(visit.id)?.querySelectorAll("[data-visit-event-notes] [data-note-photo]")).toHaveLength(
+        1,
+      );
     });
 
     test("a lab result since the last visit is enough for a summary", async () => {

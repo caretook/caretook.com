@@ -21,7 +21,7 @@ import { shownPlace } from "~/lib/appointments/entryPlace";
 import { isUpcoming, listedDay, upcomingOrderIn } from "~/lib/appointments/upcoming";
 import { upcomingQueries } from "~/lib/appointments/upcomingQueries.sync";
 import { timeRange, upcomingTitle } from "~/lib/appointments/upcomingLabels";
-import { visitPrepSection } from "~/lib/appointments/visitPrep";
+import { hasVisitPrep, visitPrepSection } from "~/lib/appointments/visitPrep";
 import { loadVisitPrepData, loadVisitWindow } from "~/lib/appointments/visitPrep.sync";
 import { localeFor } from "~/lib/i18n/locale";
 import { activeLanguage, textOf } from "~/lib/i18n/text";
@@ -53,7 +53,7 @@ export type VisitNote = {
   entry: TimedEntry & { title: string | null; place: string | null };
   /** Its live linked providers' names and addresses, in link order. */
   providers: { name: string; address: string | null }[];
-  /** "Since your last visit", or null when it has nothing beyond the heading and the current medications. */
+  /** "Since your last visit", or null when it has nothing beyond the heading and the current medications, or the notes hold one. */
   summary: NoteSectionLine[] | null;
   /** Its own notes, formatted (`blocks` null when they can't be read: `text` prints), or null when it has none. */
   notes: PrintedNotes | null;
@@ -244,6 +244,7 @@ export const page: BookletPage<VisitNotesRows> = {
           readRows<TodoRow>(db, entryTodosQuery(entry.id)),
           readRows<NoteDocRow>(db, documentPreviewQuery(entry.id)),
         ]);
+        const own = printedNotes(docRows[0]);
         const open = toTodos(todoRows).filter((t) => !t.doneAt);
         return {
           entry: {
@@ -259,8 +260,12 @@ export const page: BookletPage<VisitNotesRows> = {
           providers: contactRows
             .filter((c) => c.entry_id === entry.id && !c.deleted_at && c.name)
             .map((c) => ({ name: c.name ?? "", address: c.address ?? null })),
-          summary: filledSummary(visitPrepSection(prep, visitWindow, undefined, words), words),
-          notes: printedNotes(docRows[0]),
+          // Prepared on the Event ("Prepare for this visit"), the summary is in its notes already.
+          summary:
+            own && hasVisitPrep(own.text)
+              ? null
+              : filledSummary(visitPrepSection(prep, visitWindow, undefined, words), words),
+          notes: own,
           questions: todoOrder(open, now, prep.timeZone).map((t) => ({ id: t.id, title: t.title })),
         };
       }),
