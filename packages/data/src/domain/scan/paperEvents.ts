@@ -154,15 +154,40 @@ const personIn = (text: string) =>
   PERSON.exec(text)?.[0].replace(/(?:['’]s)?\.?$/, "") ??
   [...text.matchAll(WITH_LETTERS)].find((one) => credential(one[1]!))?.[0];
 
+/** A town and its state read as a name and its letters ("…, Silver Spring, MD 20901"): where an address stands. */
+const isTown = (before: string, after: string) =>
+  /(?:,|(?<!\p{L})(?:in|at|en))\s*$/iu.test(before) && /^\s*(?:\d{5}|[.,;)]|$)/u.test(after);
 /** Everybody these words name, in either way. */
 const peopleIn = (text: string) => [
   ...[...text.matchAll(new RegExp(PERSON, "gu"))].map(([one]) => one),
-  ...[...text.matchAll(WITH_LETTERS)].filter((one) => credential(one[1]!)).map(([one]) => one),
+  ...[...text.matchAll(WITH_LETTERS)]
+    .filter(
+      ({ 0: one, 1: letters, index }) =>
+        credential(letters!) && !isTown(text.slice(0, index), text.slice(index + one.length)),
+    )
+    .map(([one]) => one),
 ];
-const nameWords = (person: string) =>
-  foldHead(person)
-    .split(" ")
-    .filter((word) => word && !/^(?:dra?|doctora?)$/.test(word) && !credential(word));
+/** Letters after a name are capitals ("DO"): "Dr. Do" is a name. */
+const isLetters = (word: string) => /\p{Lu}.*\p{Lu}/u.test(word) && credential(word);
+const nameWords = (person: string) => {
+  const words = person
+    .replace(/^(?:Dra?|Doctora?)\.?\s+/u, "")
+    .split(/[\s,]+/u)
+    .filter(Boolean);
+  const own = words.filter((word, i) => i === 0 || !isLetters(word));
+  return own.map(foldHead).filter(Boolean);
+};
+/** A line without the visit's own person: the name, the "with" before it and the letters after it. */
+const withoutPerson = (line: string, person: string) => {
+  const at = line.indexOf(person);
+  if (at < 0) return line;
+  let after = line.slice(at + person.length);
+  for (let next = /^,?\s+([\p{L}.-]+)/u.exec(after); next && isLetters(next[1]!);) {
+    after = after.slice(next[0].length);
+    next = /^,?\s+([\p{L}.-]+)/u.exec(after);
+  }
+  return `${line.slice(0, at).replace(/(?<!\p{L})(?:with|con)\s+$/iu, "")} ${after}`;
+};
 /** Whether two names may be one person's: "Dr. Sample" and "Ada Sample, MD". */
 const isSamePerson = (one: string, other: string) => {
   const [few, many] = [nameWords(one), nameWords(other)].sort((a, b) => a.length - b.length);
@@ -396,9 +421,7 @@ function nextRows(parts: readonly PaperPart[], stay: PaperStay, foreign: PaperDa
           /** Named here again, the visit's own person is no part of its place; somebody else makes it another's line. */
           const again = !!named && !!values.who && isSamePerson(named, values.who);
           const said = time && moments.length === 1 ? rest : sentence;
-          const words = wordsOf(
-            again ? said.replace(named, " ").replace(/\s(?:with|con)\s+(?=[,.;]|$)/iu, " ") : said,
-          );
+          const words = wordsOf(again ? withoutPerson(said, named) : said);
           const alone =
             !!time &&
             foldHead(wordsOf(rest))

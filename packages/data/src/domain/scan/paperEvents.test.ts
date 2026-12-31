@@ -186,6 +186,17 @@ describe("a visit's hour in a line that names its own person again", () => {
           asked: ["when"],
         },
       ]);
+    // Wherever the name stands, with its letters.
+    for (const line of [
+      "10:30 AM with Dr. Ada Sample at Example Clinic",
+      "10:30 AM at Example Clinic with Dr. Ada Sample, MD",
+      "Dr. Ada Sample, MD, Example Clinic, 10:30 AM",
+      "With Dr. Ada Sample at Example Clinic",
+    ])
+      expect(next("Dr. Ada Sample 01/05/2027", line)[0], line).toMatchObject({ where: "Example Clinic" });
+    expect(next("Dr. Fenn 01/05/2027", "10:30 AM at Example Clinic with Dr. Do")[0]).toMatchObject({
+      when: "2027-01-05",
+    });
     expect(next("Dr. Ada Sample 01/05/2027", "10:30 AM at Example Clinic with Dr. Ola Fenn")[0]).toEqual({
       part: "visit",
       name: "Dr. Ada Sample",
@@ -250,6 +261,16 @@ describe("several visits in one sentence", () => {
       { who: "Dr. Ada Sample", when: "2027-01-05" },
       { who: "Dr. Ola Fenn", when: "2027-01-05T14:00" },
     ]);
+    // A surname that is also letters after a name.
+    expect(next("Dr. Do on 01/05/2027 and Dr. Fenn on 01/05/2027")).toMatchObject([
+      { who: "Dr. Do" },
+      { who: "Dr. Fenn" },
+    ]);
+    // A town and its state are nobody.
+    for (const town of ["Silver Spring, MD", "Silver Spring, MD 20901"])
+      expect(
+        next(`Dr. Ada Sample on Tuesday, January 5, 2027 (01/05/2027) at 10:30 AM, ${town}`)[0],
+      ).not.toHaveProperty("doubt");
     // One person said two ways, with the day said twice, is one visit.
     const once = next("Dr. Sample on January 5, 2027 (01/05/2027) at 10:30 AM with Ada Sample, MD");
     expect(once).toHaveLength(1);
