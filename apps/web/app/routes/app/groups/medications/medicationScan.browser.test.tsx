@@ -916,6 +916,26 @@ describe("Scan label", () => {
     expect(document.querySelector('[data-scan-look-field="strength"]')).toBeNull();
   });
 
+  test("a photo asked for that reads as a list opens as one, and Read as a label is the box as it was scanned", async () => {
+    await open();
+    await userEvent.click(scanButton());
+    await expect.poll(() => capture.running).toBe(true);
+    const front = {
+      lines: ["Example", "Daily", "made up"].map((text, i) => ({ text, height: i < 2 ? 15 : 6 })),
+    };
+    const sure = ["Zinc 11 mg", "Iron 18 mg", "Biotin 30 mcg", "Iodine 150 mcg", "Selenium 55 mcg"];
+    const panel = { lines: ["Supplement Facts", ...sure, "Manganese ,3 mg"].map((text) => ({ text })) };
+    clock.eachRead((read) => void capture.turn(read < 10 ? front : panel, read));
+    await expect.poll(scanCue).toBe("photo");
+    const list = MEDICATION_PAGES.find((one) => one.id === "TablePasted")!;
+    await choosePhoto(...list.lines.map(({ text }) => text));
+    await expect.poll(() => document.querySelector("[data-scan-review]")?.textContent).toContain("Warfarin");
+    await userEvent.click(page.getByRole("button", { name: /^Read (as|it another way)/ }));
+    await userEvent.click(page.getByRole("menuitemradio", { name: "Medicine label", exact: true }));
+    await tableLines();
+    expect(value("name")?.textContent).toBe("Example Daily");
+  });
+
   test("an amount mended in a scanned box's table goes on to the form, with all that was read", async () => {
     await open();
     await userEvent.click(scanButton());

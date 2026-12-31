@@ -256,28 +256,36 @@ export function useScan<Kind extends string>({
   const shot = useRef<Blob | null>(null);
   /** That photo as it was read, handed over with what it gave for the check to cut its rows from. */
   const pictures = useRef<readonly ScanPicture[]>([]);
-  /** What the live scan had read as its own camera took the photo in hand, for a target that joins the two. */
-  const before = useRef<{ draft: unknown; text: string } | null>(null);
+  /**
+   * What the live scan had read as its own camera took the photo in hand, for a target that joins the two. `known`:
+   * it was known for a label with something read of it, not a value or two picked up off a page.
+   */
+  const before = useRef<{ draft: unknown; text: string; reading: Words; known: boolean } | null>(null);
   /** There is such a reading: a photo that gave nothing leaves it for Done to hand over. */
   const [hasBefore, setHasBefore] = useState(false);
   const draftNow = () => {
     if (phase !== "live" || !followed?.target.join || !live.current.turn()) return null;
     const text = live.current.text();
     const draft = followed.target.toDraft(live.current.final(), text, live.current.turn() ?? undefined);
-    return { draft, text: scanLinesText(text) };
+    const known = (!sorts || kind?.is === "label") && Object.keys(reading.values).length > 0;
+    return { draft, text: scanLinesText(text), reading, known };
   };
-  /** A still's readings, the followed target's joined with what the scan had of the same thing. */
+  /**
+   * A still's readings, the followed target's joined with what the scan had of the same thing. Taken for something
+   * else by every reader, the photo stands as read and what the scan had goes beside it, a reading of its own.
+   */
   const readingsNow = async (...still: Parameters<typeof readingsOf<Kind>>) => {
     const had = before.current;
     const readings = await readingsOf(...still);
-    const target = followed?.target;
-    return had === null || !target?.join
-      ? readings
-      : readings.map((one) =>
-          one.rows === "one" && one.kind === followed?.kind
-            ? { ...one, draft: target.join?.(had.draft, one.draft) ?? one.draft }
-            : one,
-        );
+    if (had === null || !followed?.target.join) return readings;
+    const { kind: own, target } = followed;
+    if (!readings.some((one) => one.kind === own))
+      return had.known ? [...readings, { kind: own, rows: "one" as const, draft: had.draft }] : readings;
+    return readings.map((one) =>
+      one.rows === "one" && one.kind === own
+        ? { ...one, draft: target.join?.(had.draft, one.draft) ?? one.draft }
+        : one,
+    );
   };
   const ticks = useRef(0);
   const [cue, setCue] = useState<ScanCue | null>(null);
@@ -641,6 +649,13 @@ export function useScan<Kind extends string>({
     // Not one taken of a label being read: it gives nothing, and what was read before it waits for Done (B-5132).
     const ofLabel = before.current !== null;
     const mayBeDevice = !!picture && !!takesPicture && !ofLabel;
+    // But one whose own words name a device is that device's: it goes there, and the label shows as it was read.
+    const named = ofLabel && picture && takesPicture ? deviceKindSaid(text) : null;
+    if (named && ofDevice({ text, photo }, readers)) {
+      shot.current = null;
+      setReading(before.current!.reading);
+      return takesPicture!(picture!, named);
+    }
     if (!hasText({ text, photo })) return mayBeDevice ? toDevice() : setFileNote({ kind: "noWords" });
     const matches = whatIsIt(text, readers);
     const pages = pagesOf(text);

@@ -2,6 +2,7 @@ import type { DisplayKind } from "@caretook/data/domain";
 import type * as devicePhoto from "~/lib/scan/devicePhoto";
 import type { DisplayRead } from "~/lib/scan/displayRead";
 
+import { SCAN_LABELS } from "@caretook/data/scan-labels";
 import { MEDICATION_PAGES } from "@caretook/data/scan-pages";
 import { beforeEach, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
@@ -14,6 +15,7 @@ import { found } from "../../../test/found";
 import { getByCss } from "../../../test/locators";
 import { scanClock } from "../../../test/scanClock";
 import { capture, onPhone, textOf } from "../../../test/standInCapture";
+import { fieldsRead } from "../../../test/turnLabel";
 import { changePage, withPageChange } from "./pageChange.fixture";
 
 vi.mock("@capacitor/core", () => import("../../../test/standInCapture"));
@@ -59,6 +61,7 @@ vi.mock("~/lib/scan/displayRead", async (original) => ({
   },
 }));
 
+const BOTTLE = SCAN_LABELS.find((one) => one.id === "A")!;
 const BOTH: readonly DisplayKind[] = ["cuff", "oximeter"];
 const cuff = (values: Record<string, number>): DisplayRead => ({
   kind: "cuff",
@@ -126,9 +129,10 @@ const vitals = (device: Awaited<ReturnType<typeof open>>) =>
     "SELECT json_extract(details, '$.readings') AS readings FROM timeline_entry WHERE kind = 'vital' AND deleted_at IS NULL",
   );
 
+let clock: ReturnType<typeof scanClock>;
 beforeEach(() => {
   capture.reset();
-  scanClock();
+  clock = scanClock();
   dropWaitingScans();
   dropDisplaysAside();
   phone.reads = [];
@@ -201,6 +205,24 @@ test("a cuff's photo, its printed words and the things behind it in view, is a d
   // Nothing waits to be checked: no row opens a check, and nothing was saved.
   expect(inJot(/^Blood pressure/).elements()).toHaveLength(0);
   expect(await vitals(device)).toEqual([]);
+});
+
+test("a cuff photographed with a scanned bottle still in hand is a device's row, and the bottle stays read: Done keeps both", async () => {
+  await open(BOTH);
+  await expect.poll(() => capture.running).toBe(true);
+  clock.eachRead((read) => void capture.turn(BOTTLE, read));
+  await expect.poll(fieldsRead).toBeGreaterThan(2);
+  await photoOf(...CUFF);
+  await expect.poll(() => phone.reads.length).toBe(1);
+  expect(phone.seen).toEqual(["cuff"]);
+  await expect.poll(() => taken(SCANNER)).toBe(1);
+  expect(document.querySelector("[data-scan-screen] [role=alert]")?.textContent).toBeFalsy();
+  // What was read of it shows as it did, for Done.
+  await expect.poll(fieldsRead).toBeGreaterThan(2);
+  phone.reads[0]!(cuff({ systolic: 121, diastolic: 79, heartRate: 66 }));
+  await userEvent.click(inScan("Done"));
+  await expect.poll(() => document.querySelector(SCANNER)).toBeNull();
+  await expect.poll(() => lines().sort()).toEqual(["device", "medicationLabel"]);
 });
 
 test("a page change under a device's open check keeps the number typed there, saved by nobody", async () => {
