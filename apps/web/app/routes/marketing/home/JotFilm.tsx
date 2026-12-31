@@ -9,6 +9,13 @@ import still from "./jot-film.jpg";
 
 const FRAME = "h-auto w-full rounded-4xl border border-(--line)";
 
+/** A refusal, a stop or no network or codec leaves the browser's own controls, which say so; anything else is a fault. */
+const EXPECTED = ["NotAllowedError", "AbortError", "NotSupportedError"];
+const notPlayed = (error: unknown) => {
+  if (!(error instanceof DOMException && EXPECTED.includes(error.name)))
+    console.error("Home's film didn't play", error);
+};
+
 /**
  * Home's film on Jot, in a 4:5 place that never changes size. Nothing of it loads until it is asked
  * for, and it never plays by itself. Before that it is its still with our own Play under the jot
@@ -62,8 +69,7 @@ export function JotFilm({ content, film = HOME_FILM }: { content: JotFilmContent
               onClick={() => {
                 // Now, not at the next render: only a player with controls takes the focus.
                 flushSync(() => setAsked(true));
-                // A refusal (no network, no codec) leaves the browser's own controls, which say so.
-                void video.current?.play().catch(() => {});
+                void video.current?.play().catch(notPlayed);
                 // The button goes with its press: the player takes the keyboard's place.
                 video.current?.focus();
               }}
