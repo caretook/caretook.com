@@ -14,7 +14,7 @@ export const contentEs = {
       "Los términos para usar Caretook: tu cuenta, los registros de tu grupo de cuidado, qué es y qué no es Caretook, y el acceso anticipado.",
   },
   heading: "Términos de uso",
-  lastUpdated: "2026-12-17",
+  lastUpdated: "2026-12-31",
   draft: false,
   intro: [
     "Estos términos son el acuerdo entre tú y Caretook cuando usas el sitio web o la app. Cada sección empieza con un resumen breve en palabras sencillas, seguido del texto formal. Si los dos parecen diferir, se aplica el texto formal.",
@@ -43,9 +43,9 @@ export const contentEs = {
       id: "accounts",
       heading: "Tu cuenta",
       summary:
-        "Debes tener 18 años o más. Mantén seguros tus datos de inicio de sesión y avísanos si crees que otra persona usó tu cuenta.",
+        "Debes tener 13 años o más. Si tienes menos de 18, tu padre, tu madre o tu tutor debe aceptar estos términos por ti. Mantén seguros tus datos de inicio de sesión y avísanos si crees que otra persona usó tu cuenta.",
       formal: [
-        "Debes tener al menos 18 años y poder celebrar un contrato vinculante para usar el Servicio. Por ahora, el acceso es por invitación o con un código de acceso. Eres responsable de que la información de tu cuenta sea exacta, de mantener tus credenciales en secreto y de la actividad que ocurra en tu cuenta. Avísanos de inmediato en support@caretook.com si sospechas un uso no autorizado.",
+        "Debes tener al menos 13 años para usar el Servicio. Si tienes menos de 18 años, o todavía no eres mayor de edad donde vives, solo puedes usarlo si tu padre, tu madre o tu tutor legal ha leído estos términos y los acepta en tu nombre. Por ahora, el acceso es por invitación o con un código de acceso. Eres responsable de que la información de tu cuenta sea exacta, de mantener tus credenciales en secreto y de la actividad que ocurra en tu cuenta. Avísanos de inmediato en support@caretook.com si sospechas un uso no autorizado.",
       ],
     },
     {

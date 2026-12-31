@@ -12,7 +12,7 @@ export const LEGAL_ACCEPTANCE_SOURCES = [
 ] as const;
 export type LegalAcceptanceSource = (typeof LEGAL_ACCEPTANCE_SOURCES)[number];
 
-// A record that someone confirmed they're 18 or older and agreed to the
+// A record that someone ticked the sign-up box (its age words, legalRules.ts) and agreed to the
 // Terms, the Privacy Policy and the Consumer Health Data Privacy Policy: who,
 // when (`created_at`), which versions, which words and where. One row per
 // acceptance, append-only, written by the system through
