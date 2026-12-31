@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, onTestFinished, test, vi } from "vitest";
 import { cdp, page } from "vitest/browser";
 
 import { FullFrame } from "~/components/scan/FullFrame";
@@ -80,5 +80,18 @@ test("a photo in full screen has light marks, and what is under it its own again
   await page.getByRole("button", { name: "Enlarge" }).click();
   await marks().toBe("light light");
   await screen.unmount();
+  await marks().toBe("dark dark");
+});
+
+test("an older Android web view keeps the page clear of the marks, so they stay the phone's", async () => {
+  onPhone("android");
+  const agent = vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Android 13 Chrome/139.0.0.0 Mobile");
+  onTestFinished(() => agent.mockRestore());
+  stop = followPageTheme();
+  choose("dark");
+  await new Promise((done) => requestAnimationFrame(done));
+  await marks().toBe("null null");
+  agent.mockReturnValue("Android 13 Chrome/140.0.0.0 Mobile");
+  choose("light");
   await marks().toBe("dark dark");
 });

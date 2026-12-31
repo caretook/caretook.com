@@ -167,15 +167,6 @@
         var android = /Android (\d+)/.exec(agent);
         var chrome = android && Number(android[1]) < 10;
         document.documentElement.lang = language;
-        // The phone's clock over this page goes by the page, which an old web view leaves light on a dark phone.
-        var phone = window.Capacitor;
-        var dark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)");
-        var marks = function () {
-          if (phone && phone.nativePromise)
-            phone.nativePromise("SystemBars", "setStyle", { style: dark && dark.matches ? "DARK" : "LIGHT" });
-        };
-        marks();
-        if (dark && dark.addListener) dark.addListener(marks);
         var each = function (what, does) {
           Array.prototype.forEach.call(document.querySelectorAll(what), does);
         };

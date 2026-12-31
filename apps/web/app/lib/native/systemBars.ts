@@ -1,7 +1,7 @@
 import type { Unlisten } from "./platform";
 
 import { useEffect, useRef } from "react";
-import { isNativeApp } from "./platform";
+import { nativePlatform } from "./platform";
 
 // The phone's own marks over the page (the clock, the battery, the bottom bar) are light where what is drawn
 // behind them is dark, and dark where it is light: never by the phone's setting, which a chosen theme can differ
@@ -21,8 +21,18 @@ const pageIsDark = () => {
 };
 const isDark = (on: Over | undefined) => on?.ground === "dark" || pageIsDark() !== (on?.ground === "neutral");
 
+/**
+ * Whether the page itself is under the marks. In an Android web view before 140 it isn't: Capacitor keeps the page
+ * between them (`SystemBars.java`), on strips of the phone's own light or dark, where its own marks are right.
+ */
+function pageIsUnder() {
+  const platform = nativePlatform();
+  if (platform !== "android") return platform === "ios";
+  return Number(/Chrome\/(\d+)/.exec(navigator.userAgent)?.[1]) >= 140;
+}
+
 function setMarks() {
-  if (import.meta.env.BUILD_TARGET !== "native" || !isNativeApp()) return;
+  if (import.meta.env.BUILD_TARGET !== "native" || !pageIsUnder()) return;
   import("@capacitor/core")
     .then(async ({ SystemBars, SystemBarsStyle, SystemBarType }) => {
       // Capacitor names the background: `Dark` is light marks.
