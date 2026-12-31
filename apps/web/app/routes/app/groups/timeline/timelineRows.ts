@@ -23,7 +23,7 @@ import { PAGE_SIZE } from "~/lib/core/paging";
 import { historyCutoff } from "~/lib/appointments/upcoming";
 import { carePeriodsQuery } from "~/lib/care-periods/carePeriods.sync";
 import { aheadQueries } from "./aheadQueries";
-import { daySummaryQuery, summariesOff, summarySince } from "~/lib/timeline/daySummary.sync";
+import { daySummaryQuery, summaryScope, summarySince } from "~/lib/timeline/daySummary.sync";
 import { localTimeZone } from "~/lib/core/format";
 
 // The timeline's first screenful, read from the device's local copy
@@ -34,12 +34,17 @@ import { localTimeZone } from "~/lib/core/format";
 /**
  * The rows the first render needs: the history up to `cutoff` (and a jump's
  * `before`), and what's ahead of it (within the When choice's range, `when`).
+ * `nutritionOnly` (the filter set's) has the day summaries read food and drink.
  */
 export const loadTimelineRows = async (
   db: SyncDb,
   groupId: string,
   filters: EntryFilters,
-  { before = null, when = null }: { before?: string | null; when?: WhenRange | null } = {},
+  {
+    before = null,
+    when = null,
+    nutritionOnly = false,
+  }: { before?: string | null; when?: WhenRange | null; nutritionOnly?: boolean } = {},
   cutoff = historyCutoff(new Date()),
 ) => {
   const ahead = aheadQueries(groupId, filters, cutoff, when);
@@ -71,11 +76,11 @@ export const loadTimelineRows = async (
     readRows<GroupRoleRow>(db, groupRolesQuery(groupId)),
   ]);
   const oldest = entryRows.at(-1)?.occurred_at;
-  // The day summaries: whole days from the oldest loaded one's baseline (none while filtered).
+  // The day summaries: whole days from the oldest loaded one's baseline (`summaryScope`: which kinds, if any).
   const since = summarySince(oldest ? fromLocalTimestamp(oldest) : null, cutoff, localTimeZone());
   const summaryRows = await readRows<EntryRow>(
     db,
-    daySummaryQuery(groupId, since, cutoff, summariesOff(filters), before),
+    daySummaryQuery(groupId, since, cutoff, summaryScope(filters, nutritionOnly), before),
   );
   return {
     cutoff,

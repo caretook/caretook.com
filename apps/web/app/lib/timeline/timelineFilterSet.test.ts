@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   choicePeriod,
   clearChoices,
+  nutritionOnly,
   queryChoices,
   readChoices,
   showOnlyChoice,
@@ -18,6 +19,28 @@ const FALL = "6b2f3c4d-5e6f-4a71-8b82-a3c4d5e6f708";
 const TAG_A = "8c3a4d5e-6f70-4b82-9c93-b4d5e6f70819";
 const TAG_B = "9d4b5e6f-7081-4c93-8da4-c5e6f708192a";
 const PERIOD = "3f2b8c1e-5d1a-4c2e-9a77-0b6f3c1e0042";
+
+describe("nutritionOnly", () => {
+  const isTag = (id: string) => id === TAG_A;
+  it.each([
+    ["Nutrition", "?kind=nutrition", true],
+    ["Nutrition with a When", "?kind=nutrition&when=7d", true],
+    ["Nutrition with a care period", `?kind=nutrition&period=${PERIOD}`, true],
+    ["nothing chosen", "", false],
+    ["another kind", "?kind=symptom", false],
+    ["a second kind", "?kind=nutrition&kind=dose", false],
+    ["a logger", `?kind=nutrition&author=${SAM}`, false],
+    ["a person involved", `?kind=nutrition&with=${ALEX}`, false],
+    ["a tag", `?kind=nutrition&tag=${TAG_A}`, false],
+    ["a tag the group doesn't have", `?kind=nutrition&tag=${TAG_B}`, true],
+  ])("%s", (_name, search, only) => {
+    expect(nutritionOnly(readChoices(search), "", isTag)).toBe(only);
+  });
+
+  it("is false while searching", () => {
+    expect(nutritionOnly(readChoices("?kind=nutrition"), "soup", isTag)).toBe(false);
+  });
+});
 
 describe("readChoices and writeChoices", () => {
   it("read repeated parameters as any of, and write them back in a stable order", () => {

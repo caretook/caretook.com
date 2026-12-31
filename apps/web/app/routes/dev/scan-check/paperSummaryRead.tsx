@@ -36,6 +36,7 @@ export async function runPapers(hooks: { say(line: string): void; left(): boolea
       const done = await summarizePapers(PaperSummary, PAPER_FOLDER, {
         ...hooks,
         now: () => performance.now() / 1000,
+        build: import.meta.env.VITE_SCAN_BUILD ?? "unknown",
       });
       return papersLine(done);
     } finally {

@@ -34,7 +34,8 @@ class PaperSummary: CAPPlugin, CAPBridgedPlugin {
 
     /// The papers in the page's `folder` (made here if need be, so that it is the app's own): their ids
     /// (`papers`), the mark of the asks each one's kept answers were made by (`kept`), and the questions the Mac
-    /// sent (`asks`, absent until it has). `failed`: `backup` when the phone doesn't confirm the folder stays out
+    /// sent (`asks`, absent until it has). Also whether the phone's model can be asked (`ready`, else why not, a
+    /// fixed word) and the phone's own name and system (`phone`). `failed`: `backup` when the phone doesn't confirm the folder stays out
     /// of its backups.
     @objc func papers(_ call: CAPPluginCall) {
         let name = call.getString("folder") ?? ""
@@ -50,7 +51,12 @@ class PaperSummary: CAPPlugin, CAPBridgedPlugin {
                 let said = Self.json(folder.appendingPathComponent("\(id).summary.json"))
                 if let mark = said?["asks"] as? String { kept[id] = mark }
             }
-            var answer: [String: Any] = ["papers": ids, "kept": kept]
+            var ready = "oldSystem"
+            if #available(iOS 26, *) { ready = Summarizer.ready() }
+            var answer: [String: Any] = [
+                "papers": ids, "kept": kept, "ready": ready,
+                "phone": ["model": SheetScan.model(), "system": ProcessInfo.processInfo.operatingSystemVersionString]
+            ]
             if let asks = Self.json(folder.appendingPathComponent("asks.json")) { answer["asks"] = asks }
             call.resolve(answer)
         }
@@ -110,6 +116,17 @@ class PaperSummary: CAPPlugin, CAPBridgedPlugin {
 private enum Summarizer {
     /// The page gives up after as long; past this the model's work is stopped too.
     private static let limit: Duration = .seconds(180)
+
+    /// `ready`, or why the phone's model can't be asked.
+    nonisolated static func ready() -> String {
+        switch SystemLanguageModel.default.availability {
+        case .available: return "ready"
+        case .unavailable(.appleIntelligenceNotEnabled): return "modelOff"
+        case .unavailable(.modelNotReady): return "modelNotReady"
+        case .unavailable(.deviceNotEligible): return "modelNotSupported"
+        case .unavailable: return "unavailable"
+        }
+    }
 
     static func ask(instruction: String, request: String) async -> [String: Any] {
         guard case .available = SystemLanguageModel.default.availability else { return ["failed": "unavailable"] }
