@@ -194,6 +194,7 @@ const fieldsLeft = (left: AbortSignal) =>
  */
 export function PaperReview({
   checked: opened,
+  searchFull = false,
   readers,
   passes,
   shown,
@@ -211,6 +212,8 @@ export function PaperReview({
   ...walk
 }: {
   checked: PaperChecked;
+  /** The server took no more words for search, as a stored file was read again. */
+  searchFull?: boolean;
   readers: MedicationReaders;
   passes: readonly LocalPass[];
   /** The screen shows the save's Undo itself (a line in Jot), so there is no toast. */
@@ -819,7 +822,10 @@ export function PaperReview({
           />
         )}
         {!reading && checked.still && head.keep && picked.length > 0 && (
-          <SearchFullLine stored={picked.every((one) => one.stored) ? picked[0]!.id : undefined} />
+          <SearchFullLine
+            stored={picked.every((one) => one.stored) ? picked[0]!.id : undefined}
+            refused={searchFull}
+          />
         )}
         <p role="status" className="text-muted text-sm empty:hidden" data-paper-status="">
           {[
