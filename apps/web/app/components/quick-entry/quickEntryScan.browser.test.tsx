@@ -704,11 +704,7 @@ describe("Jot's lines", () => {
       await expect.poll(lines).toEqual(["removed"]);
       // The iPhone's box is given the focus two frames and a timer on, and once more a frame after.
       const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
-      await frame();
-      await frame();
-      await new Promise((resolve) => setTimeout(resolve));
-      await frame();
-      await frame();
+    for (let frames = 0; frames < 5; frames++) await frame();
       expect(document.activeElement).toBe(inLine("Undo").element());
     },
   );
