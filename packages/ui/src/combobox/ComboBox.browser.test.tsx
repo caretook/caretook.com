@@ -256,6 +256,23 @@ describe("left before its list shows", () => {
   });
 });
 
+test("a press that is over names nothing: a later blur is to nowhere, though the control stopped its click", async () => {
+  await renderInRouter(
+    <>
+      <div onClickCapture={(e) => e.nativeEvent.stopImmediatePropagation()}>
+        <Button>Elsewhere</Button>
+      </div>
+      <Person />
+    </>,
+  );
+  await userEvent.click(page.getByRole("button", { name: "Elsewhere" }));
+  const field = await found(() => document.querySelector<HTMLInputElement>("input[role=combobox]"));
+  field.focus();
+  await frames();
+  field.blur();
+  await expect.poll(() => onClose.mock.calls).toEqual([["blur", null]]);
+});
+
 test("staysOpen: a pick leaves the list open for the next one, and Escape closes it", async () => {
   const onSelect = vi.fn();
   /** Each pick leaves the list, as a link picker's does. */

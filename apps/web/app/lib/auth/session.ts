@@ -409,7 +409,7 @@ export const holdPage = (userId?: string) => {
 export const pageLoad = { replace: (url: string) => window.location.replace(url) };
 
 /** How long leaving the page waits for the local database to close. */
-const CLOSE_WAIT_MS = 1_000;
+export const CLOSE_WAIT_MS = 1_000;
 
 /**
  * This page shows one person (`userId`) and the session is now another's: blank it and

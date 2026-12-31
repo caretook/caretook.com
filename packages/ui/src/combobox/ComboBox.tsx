@@ -18,6 +18,7 @@ import {
 } from "react-aria-components";
 import { SURFACE } from "../styles";
 import { useKitText } from "../kitWords";
+import { usePressed } from "./usePressed";
 
 /**
  * One choice in a combo box: `description` is a second, dimmer line; `icon` says what it is (decorative).
@@ -140,7 +141,7 @@ export function ComboBox({
   emptyText?: string;
   /** The list's tallest, in px (never more than the room there is). */
   listMaxHeight?: number;
-  /** The field lost focus (`blur`, focus is elsewhere now: `to`, if on a control) or Escape was pressed with the list closed (`escape`). */
+  /** The field lost focus (`blur`, focus is elsewhere now: `to`, the control pressed or focused, if any) or Escape was pressed with the list closed (`escape`). */
   onClose?: (reason: "blur" | "escape", to?: Element | null) => void;
   /** Put the cursor in the field when it appears (it replaced the button that opened it). */
   focusOnMount?: boolean;
@@ -160,6 +161,7 @@ export function ComboBox({
   className?: string;
 }) {
   const words = useKitText();
+  const pressed = usePressed();
   const open = useRef(false);
   const input = useRef<TextField>(null);
   // Known before the field can be focused: a list that is open can't move to another container.
@@ -201,7 +203,7 @@ export function ComboBox({
     autoComplete: "off",
     onBlur: (e: FocusEvent) => {
       setQuiet(false);
-      onClose?.("blur", e.relatedTarget);
+      onClose?.("blur", pressed() ?? e.relatedTarget);
     },
     onPointerDown: wake,
     onKeyDown: (e: KeyboardEvent) => {

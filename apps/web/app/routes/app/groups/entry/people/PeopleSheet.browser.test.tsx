@@ -4,7 +4,7 @@ import type { EntryPageData } from "../loadEntry";
 
 import { entryMembers as words } from "@caretook/data/i18n";
 import { useState } from "react";
-import { beforeEach, describe, expect, test } from "vitest";
+import { beforeEach, describe, expect, onTestFinished, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { clearToasts } from "~/components/ui";
 import { HELP_PAGES, HELP_SITE } from "~/lib/app-shell/helpSite";
@@ -173,6 +173,36 @@ test("closing over a new name typed in Fill it asks, and Keep editing puts the c
   await expect.element(box).toHaveFocus();
   SHEET()?.querySelector<HTMLElement>("[role=tab]")?.focus();
   await expect.element(box).not.toBeInTheDocument();
+});
+
+/** Presses as Safari does: the field loses the focus, and the button pressed gets none. */
+function pressAsSafari() {
+  const press = (e: MouseEvent) => {
+    e.preventDefault();
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+  };
+  document.addEventListener("mousedown", press, true);
+  onTestFinished(() => document.removeEventListener("mousedown", press, true));
+}
+
+test("in Safari too, where a pressed button gets no focus: Close asks about the name typed in Fill it, and a tap on another button closes the box", async () => {
+  await openOn(needsModule, [entryNeed(VISIT.id, "driver")]);
+  await userEvent.click(page.getByRole("tab", { name: sheet.needs.title }));
+  const FILL = () => document.querySelector<HTMLElement>("[data-fill-need]");
+  await userEvent.click(await found(FILL));
+  const box = page.getByRole("combobox");
+  await userEvent.fill(box, "Ivo Marsh");
+  pressAsSafari();
+  await userEvent.click(await found(CLOSE));
+  await found(DIALOG);
+  await userEvent.click(page.getByRole("button", { name: "Keep editing" }));
+  await expect.element(box).toHaveValue("Ivo Marsh");
+  await expect.element(box).toHaveFocus();
+  await userEvent.click(
+    await found(() => SHEET()?.querySelector<HTMLElement>("[role=tab][aria-selected=true]")),
+  );
+  await expect.element(box).not.toBeInTheDocument();
+  expect(DIALOG()).toBeNull();
 });
 
 test("a new role added to someone's step but not saved yet asks too; with it unpicked, closing asks nothing", async () => {
