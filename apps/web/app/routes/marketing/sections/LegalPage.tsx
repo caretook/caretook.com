@@ -102,6 +102,8 @@ export function LegalPage({
   const words = FRAME_WORDS[language].legal;
   const onThisPage = FRAME_WORDS[language].sections.onThisPage;
   const toc = content.sections.length >= TOC_MIN_SECTIONS;
+  /** Something stands between the opening and the first section, which then keeps its distance. */
+  const opened = toc || content.intro.length > 0;
   // Only the legal texts bind the reader, so only their translations say the English one governs.
   const governed = language !== ENGLISH && MARKETING_PAGES.some((p) => p.id === id && p.area === "legal");
   return (
@@ -174,11 +176,11 @@ export function LegalPage({
           )}
 
           <div className="min-w-0 min-[1100px]:col-start-1">
-            {content.sections.map((s) => (
+            {content.sections.map((s, i) => (
               <section
                 key={s.id}
                 aria-labelledby={s.id}
-                className={`mt-12 ${s.callout ? "rounded-2xl bg-(--cream) p-6" : ""}`}
+                className={`${i === 0 && !opened ? "" : "mt-12"} ${s.callout ? "rounded-2xl bg-(--cream) p-6" : ""}`}
               >
                 <h2 id={s.id} className={`scroll-mt-20 ${H2}`}>
                   {s.heading}
