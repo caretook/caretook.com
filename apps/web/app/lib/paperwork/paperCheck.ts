@@ -435,7 +435,8 @@ export function carriedOver(
     const at = left.findIndex((one) => alike(one) && (!several || sameName(one, row)));
     const [was] = at < 0 ? [] : left.splice(at, 1);
     const worked = was && (was.edited || was.own || was.unticked);
-    if (!worked) return row;
+    // What stands half-typed in a box is nobody's answer yet: the row is the new reading's, with the box as it was.
+    if (!worked) return was?.typed ? { ...row, typed: was.typed } : row;
     // What the new page puts in doubt waits for a look, unless the person has had theirs at the whole row.
     const turned = row.doubt && !was.doubt && !was.checked && !was.own;
     return { ...was, id: row.id, photo: row.photo, ...(turned && { doubt: row.doubt, ticked: false }) };
