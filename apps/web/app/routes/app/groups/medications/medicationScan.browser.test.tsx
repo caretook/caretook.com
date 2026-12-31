@@ -38,6 +38,7 @@ import {
   MEDICATION_ROUTES,
   pickerChip,
   pickerInput,
+  SCHEDULE,
   SHEET,
   showFormTab,
   submit,
@@ -447,6 +448,33 @@ describe("Scan label", () => {
     await userEvent.click(page.getByRole("button", { name: "Undo" }));
     await expect.poll(() => added(device, before)).toEqual([]);
   });
+
+  test.each([
+    ["the list", LIST],
+    ["Schedule, which has no row for it", SCHEDULE],
+  ])(
+    "added from its check over %s, it stands in the list with its schedule to set; a tap sets it and ends the Add's Undo",
+    async (_, tab) => {
+      const device = await open({ url: `${tab}/new`, state: null });
+      const before = await saved(device, "Lisinopril");
+      await check();
+      await userEvent.click(inCheck("Add as a new one"));
+      await userEvent.click(inCheck("Add medication"));
+      await expect.poll(() => device.location()).toBe(LIST);
+      const [row] = await added(device, before);
+      const inRow = (what: string) =>
+        document.querySelector<HTMLElement>(`main li[data-medication-id="${String(row?.id)}"] ${what}`);
+      await found(() => inRow("[data-schedule-strip]"));
+      expect(document.querySelectorAll("[data-schedule-strip]")).toHaveLength(1);
+      expect(JSON.parse(String(row?.schedule))).toEqual({ type: "unknown" });
+      const undo = () => page.getByRole("button", { name: "Undo" }).query();
+      await expect.poll(undo).not.toBeNull();
+      await userEvent.click(await found(() => inRow('[data-pill="morning"]')));
+      await expect.poll(() => inRow("[data-medication-summary]")?.textContent).toContain("Morning");
+      await expect.poll(undo).toBeNull();
+      expect(await added(device, before)).toHaveLength(1);
+    },
+  );
 
   test("a refill's label of a medication here updates its fill and nothing else, with Undo, and adds no second", async () => {
     const device = await open();
