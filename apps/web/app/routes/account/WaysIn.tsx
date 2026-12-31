@@ -17,32 +17,37 @@ export function WaysIn() {
   const t = useText(auth);
   const dialog = useContext(AskToJoin);
   const [asking, setAsking] = useState(false);
-  if (!dialog) return null;
   return (
     <>
       {/* The pair keeps clear of the help link under it, which lets nobody in. */}
       <div className="mb-6 border-t border-base-300 pt-3 text-center text-sm" data-ways-in="">
-        <p>
-          <RichText
-            of={auth}
-            k="signIn.inviteOnly"
-            parts={{
-              ask: (
-                <button
-                  type="button"
-                  className={`${LINK} relative after:absolute after:-inset-x-2 after:-inset-y-3`}
-                  aria-haspopup="dialog"
-                  onClick={() => setAsking(true)}
-                />
-              ),
-            }}
-          />
-        </p>
+        {dialog && (
+          <p>
+            <RichText
+              of={auth}
+              k="signIn.inviteOnly"
+              parts={{
+                ask: (
+                  <button
+                    type="button"
+                    className={`${LINK} relative after:absolute after:-inset-x-2 after:-inset-y-3`}
+                    aria-haspopup="dialog"
+                    onClick={(event) => {
+                      // An iPhone gives a pressed button no focus, so closing the dialog couldn't return it.
+                      event.currentTarget.focus({ preventScroll: true });
+                      setAsking(true);
+                    }}
+                  />
+                ),
+              }}
+            />
+          </p>
+        )}
         <Link to={accountUrls.enterCode()} className={`${LINK} mt-2 inline-flex min-h-11 items-center`}>
           {t("signIn.haveCode")}
         </Link>
       </div>
-      {dialog({ openedHere: asking, onClosed: () => setAsking(false) })}
+      {dialog?.({ openedHere: asking, onClosed: () => setAsking(false) })}
     </>
   );
 }

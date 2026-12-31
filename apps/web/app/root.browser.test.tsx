@@ -1,9 +1,13 @@
+import type * as Root from "./root";
+
 import { createPortal } from "react-dom";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createRoutesStub } from "react-router";
-import { afterEach, describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
+import { userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
 
+import { WaysIn } from "./routes/account/WaysIn";
 import { applyLanguage } from "./lib/i18n/language";
 import { Layout, links } from "./root";
 
@@ -56,5 +60,21 @@ describe("the document's language", () => {
     await applyLanguage("es");
     await expect.poll(() => document.documentElement.lang).toBe("es");
     await screen.unmount();
+  });
+});
+
+describe("in the app's build", () => {
+  afterEach(() => void vi.unstubAllEnvs());
+
+  test("the root hands sign-in the waitlist's dialog, for Ask to join", async () => {
+    vi.stubEnv("BUILD_TARGET", "native");
+    // A copy of its own: the module reads the target as it loads.
+    const { default: App } = (await import("./root?native")) as typeof Root;
+    const Stub = createRoutesStub([
+      { path: "/", Component: App, children: [{ path: "sign-in", Component: WaysIn }] },
+    ]);
+    const screen = await render(<Stub initialEntries={["/sign-in"]} />);
+    await userEvent.click(screen.getByRole("button", { name: "Ask to join" }));
+    await expect.element(screen.getByRole("dialog")).toBeVisible();
   });
 });

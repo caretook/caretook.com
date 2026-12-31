@@ -35,6 +35,9 @@ const nextParam = (to: string | null | undefined) => {
   return next === safeRedirect(null) ? undefined : next;
 };
 
+/** Is the person signing in on their way back to an invite: do they have a way in already? */
+export const isInvited = (redirectTo: string) => redirectTo.startsWith(accountUrls.invite(""));
+
 export const accountUrls = {
   signIn: (method: SignInMethod = "password", redirectTo?: string | null) =>
     `/sign-in${searchString({ with: method === "password" ? undefined : method, redirectTo: nextParam(redirectTo) })}`,

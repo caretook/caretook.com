@@ -11,7 +11,7 @@ import { Button, Field, LINK, Message } from "~/components/ui/plain";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { HELP_PAGES, HELP_SITE } from "~/lib/app-shell/helpSite";
 import { preloadLanding } from "~/lib/app-shell/preloadRoutes";
-import { accountUrls, parseSignInMethod, parseTwoFactorEnd } from "~/lib/auth/accountUrls";
+import { accountUrls, parseSignInMethod, parseTwoFactorEnd, isInvited } from "~/lib/auth/accountUrls";
 import { authClient } from "~/lib/auth/auth-client";
 import { expireKeptCopy } from "~/lib/auth/keptCopy";
 import { passkeyAutofillSupported } from "~/lib/auth/passkeyDevice";
@@ -126,7 +126,7 @@ export async function clientLoader({ request }: Route.ClientLoaderArgs) {
     redirectTo,
     app: await app,
     // The app sent them here signed out; signing out, and the account pages' links, name nowhere in it.
-    sessionEnded: params.has("redirectTo") && !redirectTo.startsWith(accountUrls.invite("")),
+    sessionEnded: params.has("redirectTo") && !isInvited(redirectTo),
     method: parseSignInMethod(params.get("with")),
     // Better Auth sends an expired or used magic link back here.
     linkExpired: params.has("expired") || params.has("error"),
@@ -470,11 +470,7 @@ export default function SignIn({ loaderData, actionData: answer }: Route.Compone
   );
 
   return (
-    <AuthCard
-      title={t("signIn.heading")}
-      app={app ?? undefined}
-      waitlist={!redirectTo.startsWith(accountUrls.invite(""))}
-    >
+    <AuthCard title={t("signIn.heading")} app={app ?? undefined} waitlist={!isInvited(redirectTo)}>
       {offlineTooLong && <StatusMessage>{t("messages.offlineTooLong")}</StatusMessage>}
       {rateLimited && <StatusMessage>{t("messages.sessionRateLimited")}</StatusMessage>}
       {twoFactorEnded && <ErrorMessage>{t(`messages.${twoFactorEndKey[twoFactorEnded]}`)}</ErrorMessage>}
@@ -518,9 +514,7 @@ export default function SignIn({ loaderData, actionData: answer }: Route.Compone
           </Form>
           {passkeyOffered && passkeyForm("email")}
           {/* An invited person has a way in already; the website's is in its header. */}
-          {import.meta.env.BUILD_TARGET === "native" && !redirectTo.startsWith(accountUrls.invite("")) && (
-            <WaysIn />
-          )}
+          {import.meta.env.BUILD_TARGET === "native" && !isInvited(redirectTo) && <WaysIn />}
         </div>
       )}
 
