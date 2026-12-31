@@ -84,7 +84,7 @@ export function paperConditions(parts: readonly PaperPart[]): ScanRow<PaperFindF
         const ends = before ? [before.text, withoutCodes(before.text).text.trim()] : [];
         const comma = ends.some((one) => one.endsWith(","));
         const coded = !!before && hasCode(before.text) && hasCode(text);
-        const unfinished = ends.some((one) => JOINS.test(one)) || (comma && !coded);
+        const unfinished = ends.some((one) => JOINS.test(one.replace(/[\s,]+$/u, ""))) || (comma && !coded);
         const after =
           open &&
           at === 0 &&

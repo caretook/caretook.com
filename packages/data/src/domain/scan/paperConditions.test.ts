@@ -103,6 +103,8 @@ describe("a paper's conditions", () => {
       ["asthma", "unsure"],
       ["gout", "unsure"],
     ]);
+    // A joining word before the comma still goes on.
+    expect(read("eczema with, L30.9", "asthma, J45.9")).toEqual(["eczema with, asthma"]);
     // A comma with no second code still goes on.
     expect(read("fracture of the hip, S72.0,", "left side")).toEqual(["fracture of the hip, left side"]);
   });
