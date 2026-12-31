@@ -148,7 +148,7 @@ This table is also the source of the app's own privacy file: after changing it, 
 
 ## Age rating
 
-**Take the rating the answers give, and choose 13+ if they give less; set none higher than that.** By Apple's table that is 13+, since medical information appears infrequently (16+ if Apple counts it as frequent).
+**Take the rating the answers give, or 13+ if they give less. Set none higher than 13+ unless the answers give it.** By Apple's table that is 13+, since medical information appears infrequently (16+ if Apple counts it as frequent).
 
 **The Terms' own minimum age is 13** (under 18 with a parent's or guardian's permission; the owner's pick, 2026-12-30), and Apple wants a rating no lower than that. State laws on app store age checks (Texas's is in force, California's starts 2027-01-01) are an open question, not answered here (B-3168).
 
@@ -221,6 +221,7 @@ WHAT TO TRY
 THE CAMERA
 - It takes photos to add to a record or to a problem report.
 - It can scan a medicine label, a medication list, or another printed page to fill in a form. The reading happens on the phone. The scan's picture is not kept, and neither it nor the words read are sent to us.
+- A paper added as Paperwork is different: its photo or PDF is read on the phone too, and is then kept, encrypted, with the entry it belongs to.
 - On an iPhone with Apple's on-device model, it can read the numbers on the screen of a health device, such as a blood pressure cuff, from a photo. That happens on the phone too, and the photo is not kept or sent.
 - Nothing from a scan is saved until the person has checked it and saves it.
 
@@ -243,7 +244,7 @@ The app is free. Nothing is sold in it.
 
 ### The scans are described as on
 
-The notes above are for a build with every feature on (the owner, 2026-12-30: "all the features will be switched on" for the store release). The flags ending in `Scan` are off in production until then. **If one is still off in the submitted build,** take what it covers out of THE CAMERA. **With them on,** look again at the listing, the privacy table and the medical device answer, which were written with them off.
+The notes above are for a build with every feature on (the owner, 2026-12-30: "all the features will be switched on" for the store release). The flags ending in `Scan`, and `paperwork`, are off in production until then. **If one is still off in the submitted build,** take what it covers out of THE CAMERA. **With them on,** look again at the listing, the privacy table and the medical device answer, which were written with them off.
 
 ### Blanks filled in App Store Connect only
 

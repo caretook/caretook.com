@@ -211,7 +211,9 @@ try {
     try {
       undo();
     } catch (error) {
-      wrong.push(`a row of the sample group wasn't put back: ${error.message}`);
+      // Said at once: where the run itself threw, nothing after this is.
+      console.error(`The sample group wasn't put back whole: ${error.message}`);
+      process.exitCode = 1;
     }
   }
   clearTimeout(silence);
@@ -219,6 +221,6 @@ try {
   control.close();
   simctl("shutdown", udid);
 }
-if (problem) wrong.unshift(`${problem} (${join(out, "failed.png")})`);
+if (problem) fail(`${problem} (${join(out, "failed.png")})`);
 if (wrong.length) fail(wrong.join("\n"));
 console.log(`${SCREENS.length} pictures: ${pictures}`);
