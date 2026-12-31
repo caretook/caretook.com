@@ -61,7 +61,10 @@ export type PapersDone =
       failures: number;
       /** Papers that couldn't be opened, or whose every ask failed: they wait for the next read. */
       unread: number;
+      /** Papers whose answers couldn't be written: they wait too, and aren't in `read`. */
       unwritten: number;
+      /** Papers not asked about any more under these questions (`TRIES`). */
+      givenUp: number;
       seconds: number;
       stopped: boolean;
     };
@@ -145,12 +148,15 @@ export async function summarize(
   }
 }
 
-/** How often a paper the model answers nothing about is asked under one mark, by one switch. */
+/** How often a paper the model refuses, or whose answers can't be written, is asked under one mark, by one switch. */
 const TRIES = 3;
+/** The refusals that are the paper's own, the same at every ask. Any other kind may pass by itself. */
+const LASTING = new Set(["guardrail", "refusal", "language", "tooLong"]);
 
 /**
  * Reads every paper of `folder` that has no answers under the questions' mark yet. `tries`, kept by who looks
- * again and again, counts the reads that got no answer: a paper refused each time isn't asked for ever.
+ * again and again, counts the reads that came to nothing for a lasting reason: a paper refused each time isn't
+ * asked for ever, and one the model was only away for isn't given up on.
  */
 export async function summarizePapers(
   plugin: PaperSummaryPlugin,
@@ -173,6 +179,7 @@ export async function summarizePapers(
   const unanswered = first.papers.filter((id) => first.kept[id] !== asks.mark);
   const skipped = first.papers.length - unanswered.length;
   const tried = (id: string) => hooks.tries?.get(`${asks.mark} ${id}`) ?? 0;
+  const countTry = (id: string) => hooks.tries?.set(`${asks.mark} ${id}`, tried(id) + 1);
   const waiting = unanswered.filter((id) => tried(id) < TRIES);
   const done = { read: 0, inParts: 0, failures: 0, unread: 0, unwritten: 0, seconds: 0 };
   const asker: Asker = { ask: (options) => plugin.ask(options), now: () => hooks.now() };
@@ -190,7 +197,7 @@ export async function summarizePapers(
     const began = hooks.now();
     const said = await summarize(asker, asks, paper.text);
     const all = Object.values(said.answers);
-    const failures = all.flatMap((one) => one.runs).filter((one) => "failed" in one).length;
+    const failed = all.flatMap((one) => one.runs).flatMap((one) => ("failed" in one ? [one.failed] : []));
     done.seconds += hooks.now() - began;
     // Nothing answered at all (the model away, the app behind another): asked again next time.
     if (
@@ -198,7 +205,7 @@ export async function summarizePapers(
       all.every((one) => one.runs.every((each) => "failed" in each))
     ) {
       done.unread += 1;
-      hooks.tries?.set(`${asks.mark} ${id}`, tried(id) + 1);
+      if (failed.every((kind) => LASTING.has(kind))) countTry(id);
       continue;
     }
     const kept = await plugin.keep({
@@ -214,16 +221,22 @@ export async function summarizePapers(
         partChars: asks.partChars ?? PAPER_PART_CHARS,
       },
     });
+    if ("failed" in kept) {
+      done.unwritten += 1;
+      countTry(id);
+      continue;
+    }
     done.read += 1;
     done.inParts += said.parts > 1 ? 1 : 0;
-    done.failures += failures;
-    done.unwritten += "ok" in kept ? 0 : 1;
+    done.failures += failed.length;
   }
-  return { mark: asks.mark, papers: first.papers.length, skipped, ...done, stopped };
+  const givenUp = unanswered.filter((id) => tried(id) >= TRIES).length;
+  return { mark: asks.mark, papers: first.papers.length, skipped, ...done, givenUp, stopped };
 }
 
+const NO_BACKUP_WORD = "the phone couldn't confirm the papers' folder stays out of its backups";
 const FAILED: Record<string, string> = {
-  backup: "Stopped: the phone couldn't confirm the papers' folder stays out of its backups.",
+  backup: `Stopped: ${NO_BACKUP_WORD}.`,
   none: "No papers on the phone yet: send them from the Mac, then tap again.",
   asks: "The papers are here but their questions aren't, or can't be read: send them again from the Mac.",
   modelOff: "Not started: Apple Intelligence is off on this phone. Turn it on in Settings, then tap again.",
@@ -236,7 +249,7 @@ const FAILED: Record<string, string> = {
 /** What a finished read says: counts and seconds only. */
 export function papersLine(done: PapersDone): string {
   if ("failed" in done) return FAILED[done.failed] ?? `Stopped (${done.failed}).`;
-  const waits = done.papers - done.skipped - done.read;
+  const waits = done.papers - done.skipped - done.read - done.givenUp;
   return (
     (done.stopped ? "Stopped" : "Done") +
     ` in ${Math.round(done.seconds)} s: ${done.read} of ${done.papers} papers summarized now` +
@@ -245,11 +258,27 @@ export function papersLine(done: PapersDone): string {
     `, ${done.failures} asks without an answer` +
     (waits ? `, ${waits} still to read` : "") +
     (done.unwritten ? `, ${done.unwritten} not written` : "") +
+    (done.givenUp ? `, ${done.givenUp} given up on after ${TRIES} tries` : "") +
     ". Fetch them from the Mac."
   );
 }
 
+type Counts = Exclude<PapersDone, Failed>;
+/** The round's counts with the papers as a later look, which read nothing more, found them. */
+function asItStands(round: Counts, look: Counts): Counts {
+  const { papers, unread, unwritten, givenUp, stopped } = look;
+  // Those the round read are among the ones the look found answered.
+  const read = Math.min(round.read, look.skipped);
+  return { ...round, papers, read, skipped: look.skipped - read, unread, unwritten, givenUp, stopped };
+}
+
 export const WAITING = "Waiting for the Mac to send more.";
+/** What went wrong with a look that another one follows: never that reading stopped. */
+function lookFailed(done: Failed): string {
+  if (done.failed === "asks") return papersLine(done);
+  const why = done.failed === "backup" ? NO_BACKUP_WORD : done.failed;
+  return `The last look failed (${why}); trying again.`;
+}
 /** Why the phone's model can't be asked: another look in half a minute would find the same. */
 const NO_MODEL = new Set(["modelOff", "modelNotReady", "modelNotSupported", "oldSystem", "unavailable"]);
 /**
@@ -263,10 +292,14 @@ export async function keepReading(
   look: () => Promise<PapersDone>,
   hooks: { say(line: string): void; left(): boolean; wait(): Promise<void> },
 ): Promise<string> {
-  /** The last round's counts, kept while a look reads nothing more of it, and its questions' mark. */
-  let round = { line: "", mark: "" };
-  /** What is wrong as of the last look, if anything. */
-  let trouble = "";
+  /**
+   * The round's counts: the last look's that read something, or was the first under its questions. A look that
+   * reads nothing more changes only how the papers stand now.
+   */
+  let round: Counts | null = null;
+  const line = () => (round ? `Questions ${round.mark}: ${papersLine(round)}` : "");
+  /** The last look, if it failed. */
+  let failed: Failed | null = null;
   let looked = false;
   while (!hooks.left()) {
     let done: PapersDone;
@@ -277,16 +310,20 @@ export async function keepReading(
       done = { failed: "failed" };
     }
     looked = true;
-    trouble = "";
+    failed = null;
     if ("failed" in done) {
       if (NO_MODEL.has(done.failed)) return papersLine(done);
-      if (done.failed !== "none") trouble = papersLine(done);
-    } else if (done.read || done.mark !== round.mark) {
-      round = { line: `Questions ${done.mark}: ${papersLine(done)}`, mark: done.mark };
+      if (done.failed !== "none") failed = done;
+    } else if (!round || done.read || done.mark !== round.mark) {
+      round = done;
+    } else {
+      round = asItStands(round, done);
     }
     if (hooks.left()) break;
-    hooks.say(`${WAITING} ${trouble || round.line}`.trim());
+    const unwritten = "failed" in done ? 0 : done.unwritten;
+    const trouble = unwritten ? `The answers of ${unwritten} of the papers couldn't be written. ` : "";
+    hooks.say(`${WAITING} ${failed ? lookFailed(failed) : trouble + line()}`.trim());
     await hooks.wait();
   }
-  return trouble || round.line || "Stopped.";
+  return (failed ? papersLine(failed) : line()) || "Stopped.";
 }
