@@ -137,18 +137,6 @@ test("a label opened again has its answers as they stood, the newest first", asy
   await expect.poll(checked).toEqual(newest);
 });
 
-test("a name only begun in a question's box is there again when the label is", async () => {
-  const first = await open([], undefined, "Dr. Juniper Sample");
-  await press("[data-scan-add-new]");
-  await press('[data-scan-ask="prescriber"] [data-scan-other]');
-  const box = () => at('[data-scan-ask="prescriber"] input') as HTMLInputElement | null;
-  await userEvent.fill(await found(box), "Dr. Rowan Ex");
-  // The page goes with it in hand: nobody pressed Use this.
-  await first.unmount();
-  await open([], undefined, "Dr. Juniper Sample", first.keep.mock.lastCall![0]);
-  expect((await found(box)).value).toBe("Dr. Rowan Ex");
-});
-
 const SHOPS = [`${PHARMACY} Northside`, `${PHARMACY} Lakeview`];
 const tapShop = () => press(`[data-scan-ask="pharmacy"] [data-scan-answer="${SHOPS[0]}"]`);
 const changeShop = () => press('[data-scan-answered="pharmacy"] button');

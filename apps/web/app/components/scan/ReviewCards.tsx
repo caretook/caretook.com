@@ -94,15 +94,6 @@ export type CardHandle<Key extends string> = {
    * which now says why.
    */
   settle: () => Key | null;
-  /**
-   * What `settle` would take, in order, the first one refused, and what it leaves in the boxes of questions nobody
-   * answered: nothing changes by asking.
-   */
-  typed: () => {
-    taken: readonly (readonly [Key, string])[];
-    no: Key | null;
-    left: Partial<Record<Key, string>>;
-  };
 };
 
 /**
@@ -170,7 +161,7 @@ export function CardItem<Key extends string>({
   const active = reopened ?? waiting[0] ?? null;
   const isOpen = (key: Key) => key === active;
   /** What the questions' boxes hold, and those of them to be judged now (`refusal`). */
-  const [drafts, setDrafts] = useState<Partial<Record<Key, string>>>(row.typed ?? {});
+  const [drafts, setDrafts] = useState<Partial<Record<Key, string>>>({});
   const [judged, setJudged] = useState<readonly Key[]>([]);
   const photo = useRef<HTMLButtonElement>(null);
   const seen = useSyncExternalStore(watchView, inView, () => 0);
@@ -308,44 +299,29 @@ export function CardItem<Key extends string>({
   };
   /** A line's box that holds a number the row refuses. */
   const stuck = () => shown.find(({ key }) => refused[key] ?? held.current[key])?.key;
-  const typed = () => {
+  const settle = () => {
+    // Save may go to a question: they are back in place of the kinds.
+    setChanging(false);
     const values = { ...standing };
-    const taken: [Key, string][] = [];
-    let no: Key | null = null;
     for (const key of reopened === null ? waiting : [reopened, ...waiting]) {
       const value = drafts[key]?.trim();
       if (!value) continue;
       if (refusal(key, value, values)) {
-        no = key;
-        break;
+        setJudged((now) => [...now, key]);
+        // One that waited behind an answer being changed is what shows again.
+        if (key !== reopened) setReopened(null);
+        return key;
       }
-      taken.push([key, value]);
-      values[key] = value;
-    }
-    const held = waiting.filter((key) => drafts[key]?.trim() && !taken.some(([one]) => one === key));
-    const left = Object.fromEntries(held.map((key) => [key, drafts[key]])) as Partial<Record<Key, string>>;
-    return { taken, no, left };
-  };
-  const settle = () => {
-    // Save may go to a question: they are back in place of the kinds.
-    setChanging(false);
-    const { taken, no } = typed();
-    for (const [key, value] of taken) {
       take(key, value);
       drop(key);
       setReopened(null);
-    }
-    if (no) {
-      setJudged((now) => [...now, no]);
-      // One that waited behind an answer being changed is what shows again.
-      if (no !== reopened) setReopened(null);
-      return no;
+      values[key] = value;
     }
     const key = stuck();
     if (key) leave(key);
     return key ?? null;
   };
-  useImperativeHandle(ref, () => ({ settle, typed }));
+  useImperativeHandle(ref, () => ({ settle }));
   /** Back to its line: not while a box holds a number the row refuses. */
   const fold = () => {
     if (!settle()) onFold?.();

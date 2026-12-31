@@ -745,28 +745,23 @@ export function ScanReview<Key extends string>({
     cardOrder
       .flatMap((id) => now.find((row) => row.id === id) ?? [])
       .concat(now.filter(({ id }) => !cardOrder.includes(id)));
-  /** The rows were handed over as the check was left. */
-  const handed = useRef(false);
   /** The rows as they are handed to the caller, to open with again. */
-  const handOver = (now?: readonly ReviewRow<Key>[]) => {
-    handed.current = true;
-    keep?.(asLeft(now), picked || undefined);
-  };
-  /** What the "Other" boxes of a row's open questions hold, nobody's answer yet. */
-  const inBoxes = (row: ReviewRow<Key>): ReviewRow<Key>["typed"] => {
-    const typed = askedOf(row, rules).flatMap((key) => {
-      const text = typedNow.current[`${row.id}-${key}`];
-      return text ? [[key, text]] : [];
-    });
-    return typed.length ? (Object.fromEntries(typed) as typeof row.typed) : undefined;
-  };
-  const asLeft = (now: readonly ReviewRow<Key>[] = latest.current) =>
+  const handOver = () => keep?.(asLeft(), picked || undefined);
+  const asLeft = () =>
     cards
-      ? inCardOrder(now).map((row) => {
-          const hand = cardHands.current.get(row.id);
-          return hand ? { ...row, typed: hand.typed().left } : row;
-        })
-      : now.map((row) => ({ ...row, typed: inBoxes(row), ...(one && { order: inTurn(row) }) }));
+      ? inCardOrder(latest.current)
+      : one
+        ? latest.current.map((row) => ({ ...row, order: inTurn(row) }))
+        : latest.current.map((row) => {
+            const typed = askedOf(row, rules).flatMap((key) => {
+              const text = typedNow.current[`${row.id}-${key}`];
+              return text ? [[key, text]] : [];
+            });
+            return {
+              ...row,
+              typed: typed.length ? (Object.fromEntries(typed) as typeof row.typed) : undefined,
+            };
+          });
   /** One record's way on to its full form, with the row as it stands. */
   const toFullForm = (part?: "ingredients") => {
     flushSync(close);
@@ -1628,7 +1623,6 @@ export function ScanReview<Key extends string>({
   const answerTo = (key: Key, { value, pick }: StripAnswer) => {
     flushSync(close);
     setReopened(null);
-    holdTyped(`${latest.current[0]!.id}-${key}`, "");
     // What was picked before goes with the edit, the same answer tapped again too.
     setRows((now) =>
       editRow(now, now[0]!.id, key, value, rules, accept).map((row) =>
@@ -1665,7 +1659,6 @@ export function ScanReview<Key extends string>({
       ),
     ),
   );
-  const holdTyped = (name: string, text: string) => setRowTyped((now) => ({ ...now, [name]: text }));
   /** The same at once, for what hands the rows over in the act that just took a box's words. */
   const typedNow = useRef(rowTyped);
   useLayoutEffect(() => {
@@ -1687,7 +1680,7 @@ export function ScanReview<Key extends string>({
     flushSync(close);
     refocus(id);
     setTries((now) => ({ ...now, [id]: (now[id] ?? 0) + 1 }));
-    holdTyped(`${id}-${key}`, "");
+    setRowTyped((now) => ({ ...now, [`${id}-${key}`]: "" }));
     const asked = latest.current.find((each) => each.id === id);
     if (asked) answeredAt(id, key === WHOLE ? focusOf(asked) : (key as Key));
     setRows((now) => {
@@ -2019,24 +2012,6 @@ export function ScanReview<Key extends string>({
     });
     return no as { row: number; key: Key } | null;
   };
-  /**
-   * Taken away with nobody leaving it (the browser's Back under it): the rows go to the caller as Cancel hands them
-   * over, with what the boxes hold. Nothing renders any more, so it is worked out here and not set.
-   */
-  const takenAway = useEffectEvent(() => {
-    if (handed.current) return;
-    const open = openNow.current;
-    let now: readonly ReviewRow<Key>[] = open ? withBoxes(latest.current, open) : latest.current;
-    for (const [row, hand] of cardHands.current)
-      for (const [key, value] of hand.typed().taken) now = editRow(now, row, key, value, rules, accept);
-    handOver(now);
-  });
-  // Before the cards under it are gone, and what their boxes hold with them.
-  useLayoutEffect(() => {
-    // Run again at once, as React's strict mode does in development, nobody has left yet.
-    handed.current = false;
-    return () => takenAway();
-  }, []);
   /** A card's question whose box holds what the card refuses takes the focus, its picture in view over it. */
   const askCard = (to: { row: number; key: Key }) => {
     const own = scroller.current?.querySelector(`[data-scan-card-of="${to.row}"]`);
@@ -2300,8 +2275,6 @@ export function ScanReview<Key extends string>({
         matched={row.matched?.includes(key)}
         open={row.unsure.includes(key) || reopened === key}
         disabled={saving}
-        held={rowTyped[`${row.id}-${key}`]}
-        onTyped={(text) => holdTyped(`${row.id}-${key}`, text)}
         onAnswer={(answer) => answerTo(key, answer)}
         onOpen={() => {
           flushSync(close);
@@ -2382,8 +2355,6 @@ export function ScanReview<Key extends string>({
         asked={rowAsked(doubt, `${row.id}-${doubt.key}`)}
         value={row.values[doubt.key as Key] ?? ""}
         open
-        held={rowTyped[`${row.id}-${doubt.key}`]}
-        onTyped={(text) => holdTyped(`${row.id}-${doubt.key}`, text)}
         disabled={saving}
         onAnswer={(answer) => {
           answerRow(row.id, doubt.key, answer);
@@ -2622,7 +2593,7 @@ export function ScanReview<Key extends string>({
           value={row.values[asked.key as Key] ?? ""}
           open
           held={rowTyped[name]}
-          onTyped={(text) => holdTyped(name, text)}
+          onTyped={(text) => setRowTyped((now) => ({ ...now, [name]: text }))}
           disabled={saving}
           onAnswer={(answer) => answerRow(row.id, asked.key, answer)}
           onOpen={() => undefined}
@@ -2720,13 +2691,7 @@ export function ScanReview<Key extends string>({
           if (hand) cardHands.current.set(row.id, hand);
           return () => void cardHands.current.delete(row.id);
         }}
-        onEdit={(key, value) =>
-          setRows((now) =>
-            editRow(now, row.id, key, value, rules, accept).map((each) =>
-              each.id === row.id ? { ...each, typed: undefined } : each,
-            ),
-          )
-        }
+        onEdit={(key, value) => setRows((now) => editRow(now, row.id, key, value, rules, accept))}
         onGone={gone}
         onTyping={(is) => setTypedIn(is ? row.id : null)}
         onDraft={onDraft}
