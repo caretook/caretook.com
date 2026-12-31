@@ -327,8 +327,13 @@ export const onAskedCheck = (hear: () => void) => {
   return () => void askers.delete(hear);
 };
 
+let drops = 0;
+/** How many times every line was dropped (`dropWaitingScans`): a pick still being looked at adds none once it has changed. */
+export const scanDrops = () => drops;
+
 /** Every line goes. */
 export const dropWaitingScans = () => {
+  drops += 1;
   asked = answering = null;
   if (scans.length) set([]);
 };

@@ -8,6 +8,7 @@ import { page, userEvent } from "vitest/browser";
 import { clearFlagOverrides, setFlagOverride } from "~/lib/app-shell/flags";
 import { clearRecentActions } from "~/lib/app-shell/recentActions";
 import { closeQuickEntry } from "~/lib/assistant/quickEntryOpen";
+import { forgetUserData } from "~/lib/auth/forgetUserData";
 import { forgetDeviceFiles, waiting } from "~/lib/documents/deviceFiles";
 import { dropWaitingScans } from "~/lib/scan/waitingScans";
 import { LIST, MEDICATION_ROUTES, world } from "~/routes/app/groups/medications/medicationWorld";
@@ -272,6 +273,41 @@ describe("a file is a document", () => {
     expect(said()[0]).toContain("other.pdf: ");
     expect(all()[1]?.textContent).toContain("2 files");
     expect(await papers()).toEqual([]);
+  });
+
+  test("files still being looked at when the session ends add no line, their owner's waiting files kept", async () => {
+    await open();
+    let look = () => {};
+    const looked = new Promise<void>((done) => (look = done));
+    const asked = vi.fn();
+    // A phone slow to read the files' first bytes.
+    const slow = (name: string) => {
+      const file = new File([madeUpPaperPdf()], name, { type: "application/pdf" });
+      const slice = file.slice.bind(file);
+      file.slice = (...range) => {
+        const part = slice(...range);
+        const read = part.arrayBuffer.bind(part);
+        part.arrayBuffer = async () => {
+          asked();
+          await looked;
+          return read();
+        };
+        return part;
+      };
+      return file;
+    };
+    const input = await found(() => document.querySelector<HTMLInputElement>("[data-quick-file-input]"));
+    const files = [slow("one.pdf"), slow("two.pdf")];
+    Object.defineProperty(input, "files", { configurable: true, value: files });
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+    await expect.poll(() => asked.mock.calls.length).toBe(2);
+    await forgetUserData({ keepPending: true });
+    look();
+    // A file picked after is read well past the slow ones' first bytes: its line is the only one.
+    Reflect.deleteProperty(input, "files");
+    await pickPlain();
+    await expect.poll(lines).toEqual(["paperwork"]);
+    expect(all()[0]?.textContent).not.toContain("2 files");
   });
 
   test("in an app that can't read a photo, it gets its check, which says so and saves it", async () => {
