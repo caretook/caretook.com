@@ -19,7 +19,7 @@ import {
   namedLines,
   PROVIDER_LIMITS,
 } from "@caretook/data/schema";
-import { useMemo, type ReactNode, useState } from "react";
+import { useMemo, type ReactNode, useRef, useState } from "react";
 import { ScanReview, type ReviewOne, type ReviewSaved } from "~/components/scan";
 import { toast } from "~/components/ui";
 import { recordEdit } from "~/lib/app-shell/editUndo";
@@ -173,10 +173,13 @@ export function MedicationLabelCheck({
   };
   /** The medication whose dose was logged by the check's own button, and when: the check stayed for its Undo. */
   const [stayed, setStayed] = useState<{ id: string; at: number } | null>(null);
+  /** The label's row as the check is left: `keep` gets it just before `onCancel` (`ScanReview`). */
+  const left = useRef<ReviewRow<string>>(undefined);
   const onCancel: LabelCheckProps["onCancel"] = (worked) => {
-    // Its dose stands and nothing was corrected: the label has nothing left to do, and its line is done as after any
-    // save. One worked on waits with that.
-    const logged = stayed && !worked && doseLoggedHere(groupId, stayed.id, stayed.at);
+    // Its dose stands, and nothing was corrected in this look or an earlier one, nor a new entry chosen: the label
+    // has nothing left to do, and its line is done as after any save. One with that waits with it.
+    const toDo = !!left.current && (left.current.edited || left.current.as === "new");
+    const logged = stayed && !toDo && doseLoggedHere(groupId, stayed.id, stayed.at);
     if (logged) shown?.(logged);
     check.onCancel(worked);
   };
@@ -208,6 +211,13 @@ export function MedicationLabelCheck({
   return (
     <LabelCheck
       {...check}
+      keep={
+        check.keep &&
+        ((rows, day) => {
+          left.current = rows[0];
+          check.keep?.(rows, day);
+        })
+      }
       onCancel={onCancel}
       writes={writes}
       doses={isNativeApp() && canLog ? doses : undefined}
