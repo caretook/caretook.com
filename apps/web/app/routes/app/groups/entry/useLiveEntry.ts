@@ -35,6 +35,7 @@ import {
 } from "~/lib/appointments/plannerReturn";
 import { localTimeZone } from "~/lib/core/format";
 import { entryLabel } from "~/lib/timeline/entryLabels";
+import { dayKeyIn } from "~/lib/timeline/timelineDays";
 import { entryOriginFrom, entryOriginState } from "~/lib/timeline/entryOrigin";
 import { entrySql, readEntryRows } from "~/lib/timeline/entryPage.sync";
 import { materializeLiveEntry, oneSaveAtATime } from "~/lib/live-notes/liveEntry.sync";
@@ -77,6 +78,11 @@ export type LiveEntry = {
     /** Who made it (null while it's a draft): who may tag it (`canTagRecord`). */
     createdBy: string | null;
   };
+  /**
+   * Whether its day was set by a person: it isn't the one the page opened a draft on, or, of an entry stored
+   * before, the one it was added on.
+   */
+  daySet: boolean;
   /** Whether the entry is stored (false while it's a draft). */
   stored: boolean;
   /** Opened as `/entries/new` (stays true after the draft is saved). */
@@ -143,7 +149,10 @@ export type LiveEntry = {
   leaveAfter: (removal: Promise<boolean>) => Promise<void>;
   /** Being deleted here: from `leaveAfter` until the page is left, or the delete is refused. */
   removing: boolean;
-  /** Saves a draft now (to link a provider to it); resolves true once it's stored. The editor stays mounted. */
+  /**
+   * Saves a draft now (to link a provider to it); resolves true once it's stored, false where it was and has been
+   * deleted since. The editor stays mounted.
+   */
   ensureStored: () => Promise<boolean>;
   /** The last failed write's message, cleared by the next one that works. */
   saveError: string | null;
@@ -539,6 +548,13 @@ export function useLiveEntry(data: EntryPageData, groupId: string, text = ""): L
     return saving.current;
   }, [draft, groupId, firstSave]);
 
+  const ensureStored = useCallback(async (): Promise<boolean> => {
+    // Read, not this page's own word: it may be gone, and this asked as the page is left.
+    const stood = !isNew || saved.current;
+    if (stood && !(await readEntryRows(getSync(), draft.id, groupId)).length) return false;
+    return save();
+  }, [isNew, draft, groupId, save]);
+
   // Back to a draft that keeps its id, left while it was being saved: it's the stored entry.
   const storedBefore = isNew && !!live;
   useEffect(() => {
@@ -852,8 +868,12 @@ export function useLiveEntry(data: EntryPageData, groupId: string, text = ""): L
     else setRemoving(false);
   };
 
+  // What gave the entry the day it has unasked: the draft's opening, or the moment it was added.
+  const openedOn = (!isNew && live?.createdAt) || draft.occurredAt;
+
   return {
     entry,
+    daySet: dayKeyIn(entry.occurredAt, entry.timeZone) !== dayKeyIn(openedOn, entry.timeZone),
     stored: !!live,
     isNew,
     canWrite,
@@ -875,7 +895,7 @@ export function useLiveEntry(data: EntryPageData, groupId: string, text = ""): L
     leave,
     leaveAfter,
     removing,
-    ensureStored: save,
+    ensureStored,
     saveError,
     pendingProviders: live || !canSetUp ? [] : withProviders,
     providersLost: providersLost === "said" && canWrite && !canSetUp && !deleted,

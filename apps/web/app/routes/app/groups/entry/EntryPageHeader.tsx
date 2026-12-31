@@ -173,13 +173,20 @@ export function EntryPageHeader({
     />
   );
   // A draft paper's files are chosen its own way, by whoever may add them (nobody on the demo).
-  const canPickFiles = live.canWriteText && !onDemo();
+  // One whose check is open when it is deleted elsewhere stays to be saved as a new paper.
+  const canPickFiles = (live.canWriteText || deleted) && !onDemo();
   const paperFiles = (
     <EntryPaperFiles
       entryId={entry.id}
       day={dayKeyIn(entry.occurredAt, entry.timeZone)}
+      at={
+        live.daySet
+          ? { occurredAt: entry.occurredAt, allDay: entry.allDay, timeZone: entry.timeZone }
+          : undefined
+      }
       title={currentTitle ?? ""}
       summary={isPaperworkDetails(entry.details) ? entry.details.summary : ""}
+      deleted={deleted}
       stored={stored ? files : null}
       ensureStored={live.ensureStored}
     />
@@ -281,44 +288,47 @@ export function EntryPageHeader({
         via={entry.via && <ViaTag via={entry.via} />}
         repeat={<EntryRepeat live={live} />}
         sections={
-          !deleted && (
-            <PlaceFillProvider groupId={groupId} entryId={entry.id}>
-              {stored && canEditFields && <EntryReading live={live} groupId={groupId} />}
-              {providersSheet.element}
-              {peopleSheet.element}
-              {/* A paper leads with what it is: its files, its summary and what it names. */}
-              {paper && (canPickFiles ? paperFiles : files)}
-              {paper && <EntrySummary live={live} />}
-              {paper && stored && <EntryMedications entry={entry} />}
-              {paper && events}
-              {entry.kind === "labResults" && <EntryLabResults live={live} groupId={groupId} />}
-              <EntryProvidersSection
-                {...people}
-                groupId={groupId}
-                canWrite={canSetUp}
-                title={currentTitle}
-                place={entry.kind === "event" ? entry.place : null}
-                pending={pending}
-              />
-              {entry.kind === "event" && (
-                <EntryPlaceSection
-                  entryId={entry.id}
-                  place={entry.place}
-                  canWrite={canEditFields}
-                  editRevision={live.editRevision}
-                  onCommit={live.commitPlace}
+          <PlaceFillProvider groupId={groupId} entryId={entry.id}>
+            {/* A paper leads with what it is: its files, its summary and what it names. A check open on it outlives it. */}
+            {(deleted || (stored && canEditFields)) && <EntryReading live={live} groupId={groupId} />}
+            {paper && canPickFiles && paperFiles}
+            {!deleted && (
+              <>
+                {providersSheet.element}
+                {peopleSheet.element}
+                {paper && !canPickFiles && files}
+                {paper && <EntrySummary live={live} />}
+                {paper && stored && <EntryMedications entry={entry} />}
+                {paper && events}
+                {entry.kind === "labResults" && <EntryLabResults live={live} groupId={groupId} />}
+                <EntryProvidersSection
+                  {...people}
+                  groupId={groupId}
+                  canWrite={canSetUp}
+                  title={currentTitle}
+                  place={entry.kind === "event" ? entry.place : null}
+                  pending={pending}
                 />
-              )}
-              <EntryPeopleSections {...people} />
-              {/* A paper's tags come last on its page, after its to-dos (the route's). */}
-              {stored && !paper && (
-                <EntryTagsSection entryId={entry.id} createdBy={entry.createdBy} label={heading} />
-              )}
-              {/* Events before Files: the Files band stays last, right above the editor. */}
-              {!paper && events}
-              {!paper && files}
-            </PlaceFillProvider>
-          )
+                {entry.kind === "event" && (
+                  <EntryPlaceSection
+                    entryId={entry.id}
+                    place={entry.place}
+                    canWrite={canEditFields}
+                    editRevision={live.editRevision}
+                    onCommit={live.commitPlace}
+                  />
+                )}
+                <EntryPeopleSections {...people} />
+                {/* A paper's tags come last on its page, after its to-dos (the route's). */}
+                {stored && !paper && (
+                  <EntryTagsSection entryId={entry.id} createdBy={entry.createdBy} label={heading} />
+                )}
+                {/* Events before Files: the Files band stays last, right above the editor. */}
+                {!paper && events}
+                {!paper && files}
+              </>
+            )}
+          </PlaceFillProvider>
         }
         suggestion={
           canSetUp &&

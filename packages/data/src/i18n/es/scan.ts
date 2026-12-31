@@ -428,6 +428,8 @@ export default {
       medTime: "La ronda «{{name}}» sigue.",
       tag: "La etiqueta «{{name}}» sigue.",
       other: "«{{name}}» sigue.",
+      dose: "Dosis de {{name}}",
+      paper: "Papeles médicos",
       two: "{{a}} y {{b}} siguen.",
       three: "{{a}}, {{b}} y {{c}} siguen.",
       more: "{{a}}, {{b}} y {{count}} más siguen.",

@@ -1,13 +1,13 @@
 import type { DeviceRoute } from "../../../../../test/device";
 import type { GroupRole } from "../../../../../test/fixtures";
 
-import { ENGLISH, labelWords, profilePages } from "@caretook/data/i18n";
+import { ENGLISH, entrySections, labelWords, profilePages } from "@caretook/data/i18n";
 import { entryKind } from "@caretook/data/labels/timeline";
 import { beforeEach, describe, expect, onTestFinished, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { clearFlagOverrides, setFlagOverride } from "~/lib/app-shell/flags";
-import { forgetDeviceFiles } from "~/lib/documents/deviceFiles";
+import { forgetDeviceFiles, waiting } from "~/lib/documents/deviceFiles";
 import { apiCalls } from "../../../../../test/api";
 import { renderWithDevice } from "../../../../../test/device";
 import {
@@ -22,6 +22,7 @@ import {
 } from "../../../../../test/fixtures";
 import { found, waitUntil } from "../../../../../test/found";
 import { getByCss } from "../../../../../test/locators";
+import { madeUpPaperPdf } from "../../../../../test/madeUpPaperPdf";
 import * as medicationPage from "../medication/route";
 import { documentHandlers, documentRows, drawnJpeg, newDocumentStore } from "../profile/documentsWorld";
 import { QuickAddMenu } from "../timeline/QuickAddMenu";
@@ -204,6 +205,59 @@ describe("adding a paper by hand", () => {
     expect(waitingFiles()).toEqual([]);
     await userEvent.click(document.body);
   });
+});
+
+describe("a paper deleted elsewhere while its check is open", () => {
+  const deleteElsewhere = (device: Opened) =>
+    device.db.powersync.execute(
+      "UPDATE timeline_entry SET deleted_at = '2027-06-09T12:00:00.000000Z' WHERE id = ?",
+      [BARE.id],
+    );
+  const summaryField = () =>
+    found(() => document.querySelector<HTMLTextAreaElement>('[name="paper-summary"]'));
+
+  test("the check stays with what was typed, and Save makes a new paper with the file", async () => {
+    const device = await open(entryUrl(BARE.id));
+    await pick("pdf", [pdf("orders.pdf")]);
+    await inCheck();
+    await userEvent.fill(await summaryField(), "No driving for a week.");
+    await deleteElsewhere(device);
+    await waitUntil(() => !document.querySelector("[data-entry-medications]"), "the page without its paper");
+    expect((await summaryField()).value).toBe("No driving for a week.");
+    await saveCheck();
+    await waitUntil(() => waitingFiles().length === 1, "the new paper's file");
+    const made = (await papers(device)).map((one) => one.id);
+    await expect.poll(() => [device.location()]).toEqual(made.map(entryUrl));
+    expect(await summaryOf(device, made[0] ?? "")).toBe("No driving for a week.");
+  });
+
+  test("the check left, no file is kept on the deleted paper, and it is said", async () => {
+    const device = await open(entryUrl(BARE.id));
+    await pick("pdf", [pdf("orders.pdf")]);
+    await inCheck();
+    await deleteElsewhere(device);
+    await waitUntil(() => !document.querySelector("[data-entry-medications]"), "the page without its paper");
+    await userEvent.keyboard("{Escape}");
+    await expect.element(page.getByText(entrySections.text.files.paperDeleted_one)).toBeInTheDocument();
+    expect(await waiting(TEST_USER.id)).toEqual([]);
+    expect(await papers(device)).toEqual([]);
+  });
+});
+
+test("a day set by hand on a stored paper stands in its check, with its time", async () => {
+  const device = await open(entryUrl(BARE.id));
+  const day = "2027-06-01T15:30:00.000000Z";
+  await device.db.powersync.execute("UPDATE timeline_entry SET occurred_at = ?, all_day = 0 WHERE id = ?", [
+    day,
+    BARE.id,
+  ]);
+  await device.settle();
+  await pick("pdf", [new File([madeUpPaperPdf()], "orders.pdf", { type: "application/pdf" })]);
+  await saveCheck();
+  await waitUntil(() => waitingFiles().length === 1, "the paper's file");
+  expect(
+    await device.query("SELECT occurred_at, all_day FROM timeline_entry WHERE id = ?", [BARE.id]),
+  ).toEqual([{ occurred_at: day, all_day: 0 }]);
 });
 
 describe("a paper's files on the website", () => {
