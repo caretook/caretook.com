@@ -22,7 +22,7 @@ import {
   strayRows,
   type CheckField,
 } from "./paperCheck";
-import { doneRow, editRow, reviewRows, tickRow } from "../scan/reviewRows";
+import { doneRow, editRow, reviewRows, settleRow, tickRow } from "../scan/reviewRows";
 import { NO_FINDS } from "./paperFinds";
 import { logsNew, planPaper } from "./paperPlan";
 import { medicationReaders } from "../medications/medicationReaders";
@@ -535,6 +535,38 @@ describe("carriedOver", () => {
     expect(carriedOver([ticked!], [given(LINES, first, doubt)])[0]!.ticked).toBe(true);
     // The same doses in doubt on lines read anew are the ones already answered.
     expect(carriedOver([done!], [given(LINES, first, doubt)])[0]).toMatchObject({ ticked: true, unsure: [] });
+  });
+
+  it("keeps the tick of a row whose one doubt was answered, when a further page doubts it again beside clear doses", () => {
+    const doubt = { doubt: "unsure", byField: true, unsure: ["amount"], ticked: false };
+    const withAmount = (one: ReturnType<typeof given>) => ({
+      ...one,
+      values: { ...one.values, amount: "15 mg" },
+    });
+    const opened = [withAmount(given(LINE, first, doubt))];
+    const answers = [
+      settleRow(opened, 0, "amount", rules),
+      editRow(opened, 0, "amount", "30 mg", rules),
+      doneRow(opened, 0, rules),
+    ];
+    for (const [was] of answers) {
+      const amount = was!.values.amount;
+      expect(was).toMatchObject({ ticked: true, doubt: null });
+      const again = (more: object) => carriedOver([was!], [withAmount(given(LINES, both, more))])[0];
+      expect(again(doubt)).toMatchObject({
+        ticked: true,
+        doubt: null,
+        unsure: [],
+        values: { times: both, amount },
+      });
+      // The new doses in doubt themselves, or by their lines, still wait for a look.
+      expect(again({ ...doubt, unsure: ["amount", "times"] })).toMatchObject({
+        ticked: false,
+        doubt: "unsure",
+        unsure: ["times"],
+      });
+      expect(again({ doubt: "unsure", ticked: false })).toMatchObject({ ticked: false, doubt: "unsure" });
+    }
   });
 
   it("holds no old copy of a row that still stands, so its later untick outlives a file taken out", () => {
