@@ -4,8 +4,10 @@ import type { PickableProvider } from "~/lib/providers/providerPicker";
 import { describe, expect, test } from "vitest";
 import {
   checkedInput,
+  checkLines,
   checkedMedication,
   contactAnswers,
+  isAmount,
   isNamedByIngredients,
   labelRow,
   answerFrom,
@@ -151,26 +153,49 @@ describe("a box's ingredients", () => {
     checkedInput(checkedMedication(box, { values: { ...values, ...changed }, unsure: [] }), []).input;
 
   test("are saved a line each, whatever the name is made, and known again by their strengths together", () => {
-    expect(values.strength).toBe("500-65 mg");
-    expect(kept({}).ingredients).toEqual({ lines });
+    expect(values).toMatchObject({ "amount-0": "500 mg", "amount-1": "65 mg" });
+    expect(values.strength).toBeUndefined();
+    expect(kept({})).toMatchObject({ strength: "500-65 mg", ingredients: { lines } });
     expect(kept({ name: "Example Head Relief" })).toMatchObject({
       name: "Example Head Relief",
       ingredients: { lines },
     });
   });
 
-  test("give way to a strength the person gives; one taken away leaves their names", () => {
-    expect(kept({ strength: "250 mg" })).toMatchObject({ strength: "250 mg" });
-    expect(kept({ strength: "250 mg" }).ingredients).toBeUndefined();
-    expect(kept({ strength: undefined }).ingredients).toEqual({
-      lines: [{ name: "aspirin" }, { name: "caffeine" }],
+  test("have each the amount given for it, and no strength together where one has none", () => {
+    expect(kept({ "amount-1": "60 mg" })).toMatchObject({ strength: "500-60 mg" });
+    expect(kept({ "amount-1": undefined })).toMatchObject({
+      strength: null,
+      ingredients: { lines: [lines[0], { name: "caffeine" }] },
     });
+  });
+
+  test("are asked about where no amount was read or it is in doubt, whatever stands meanwhile", () => {
+    const part: ScannedMedication = {
+      ...box,
+      ingredients: { lines: [...lines, { name: "zinc" }] },
+      lineReads: {
+        aspirin: { amounts: [{ amount: "500 mg", looks: 4 }] },
+        caffeine: {
+          amounts: [
+            { amount: "65 mg", looks: 3 },
+            { amount: "6 mg", looks: 2 },
+          ],
+          doubt: true,
+        },
+        zinc: { amounts: [] },
+      },
+    };
+    const { reading } = labelRow(part, []);
+    expect(reading.unsure.filter(isAmount)).toEqual(["amount-1", "amount-2"]);
+    expect(reading.values["amount-1"]).toBe("65 mg");
+    expect(checkLines(part, reading.values).map((line) => line.amount)).toEqual(["500 mg", "65 mg", ""]);
   });
 
   test("with an amount missing give no strength as a whole, and are kept as they are", () => {
     const part = { ...box, strength: null, ingredients: { lines: [lines[0]!, { name: "caffeine" }] } };
     const row = labelRow(part, []).reading;
-    expect(row.values.strength).toBeUndefined();
+    expect(checkedMedication(part, row).strength).toBeNull();
     expect(checkedMedication(part, row).ingredients).toEqual(part.ingredients);
   });
 
@@ -184,21 +209,11 @@ describe("a box's ingredients", () => {
     expect(unread("aspirin", "caffeine").ingredients?.lines).toHaveLength(2);
   });
 
-  test("of a supplement ask for no strength as a whole, and one typed still stands alone", () => {
+  test("of a supplement ask for no strength as a whole", () => {
     const mixed: ScannedMedication = { ...box, doubt: ["strength"] };
     const row = labelRow(mixed, []).reading;
     expect([row.values.strength, row.unsure.includes("strength")]).toEqual([undefined, false]);
     expect(checkedMedication(mixed, row).ingredients).toEqual({ lines });
-    const typed = { values: { ...row.values, strength: "1 tablet" }, unsure: [] };
-    expect(checkedMedication(mixed, typed).ingredients).toBeUndefined();
-  });
-
-  test("of a Drug Facts box ask for their strength where it is in doubt, and the answer keeps the lines", () => {
-    const photo: ScannedMedication = { ...box, type: "otc", doubt: ["name", "strength"] };
-    const { reading } = labelRow(photo, []);
-    expect(reading.values.strength).toBe("500-65 mg");
-    expect(reading.unsure).toEqual(expect.arrayContaining(["name", "strength"]));
-    expect(checkedMedication(photo, { ...reading, unsure: [] }).ingredients).toEqual({ lines });
   });
 
   test("with no name of the box's own have it asked, and leave no room to type their amounts away", () => {
@@ -212,10 +227,7 @@ describe("a box's ingredients", () => {
     expect(labelRow(list, []).reading.unsure).toContain("name");
     expect(nameAnswers(list)).toEqual([]);
     expect(offersStrength(list)).toBe(false);
-    expect(offersStrength(box)).toBe(true);
-    expect(
-      offersStrength({ ...list, ingredients: { lines: [{ name: "aspirin" }, { name: "caffeine" }] } }),
-    ).toBe(true);
+    expect(offersStrength({ ...box, ingredients: { lines: [lines[0]!] } })).toBe(true);
     expect(offersStrength(scanned)).toBe(true);
   });
 
@@ -233,15 +245,14 @@ describe("a box's ingredients", () => {
   test("of a supplement are no strength together, in doubt or not", () => {
     const many = { lines: ["A", "B", "C", "D"].map((name) => ({ name, strength: "10 mg" })) };
     const read: ScannedMedication = { ...box, strength: null, ingredients: many, type: "supplement" };
-    expect(labelRow(read, []).reading.values.strength).toBeUndefined();
-    expect(offersStrength(read)).toBe(false);
+    const together = (one: ScannedMedication) => checkedMedication(one, labelRow(one, []).reading).strength;
+    expect(together(read)).toBeNull();
     // By the panel's rows, whatever the words around them made of its type.
     for (const type of [null, "otc"] as const) {
       const cropped: ScannedMedication = { ...read, type, panel: "supplement" };
-      expect(labelRow(cropped, []).reading.values.strength).toBeUndefined();
-      expect(offersStrength(cropped)).toBe(false);
+      expect(together(cropped)).toBeNull();
     }
-    expect(labelRow({ ...read, type: null, panel: "drug" }, []).reading.values.strength).toBeTruthy();
+    expect(together({ ...read, type: null, panel: "drug" })).toBeTruthy();
   });
 
   test("give a name of their own where the box has another, one alone too", () => {

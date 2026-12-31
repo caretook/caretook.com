@@ -7,6 +7,8 @@ import {
   type CountedPart,
   hasNew,
   joinedParts,
+  type LineRead,
+  lineReads,
   longer,
   NAMED_IN,
   panelIngredients,
@@ -485,6 +487,8 @@ export type TurnReading<Key extends string = string> = {
   othersFrom: Partial<Record<Key, Readonly<Record<string, readonly string[]>>>>;
   /** What a facts panel says is in it, a line for each. */
   ingredients?: MedicationIngredients;
+  /** By the name of each of those lines: how its amount was read. */
+  lineReads?: Readonly<Record<string, LineRead>>;
   /** The kind of panel they stand in, by its rows: its heading may be out of view. */
   panel?: TurnPart["kind"];
   /** Its name is only those, too many to be one: shown as the scan reads on, never handed over. */
@@ -546,7 +550,7 @@ export function turnReading<Key extends string>(
     others,
     from,
     othersFrom,
-    ...(ingredients && { ingredients }),
+    ...(ingredients && { ingredients, lineReads: lineReads(state.parts) }),
     ...(panel && { panel }),
     ...(nameless && { nameless: true as const }),
   };
@@ -566,5 +570,12 @@ export function stillReading<Key extends string>(
   if (!look.parts?.some(({ name }) => name)) return null;
   let state: TurnState<Key> = NOT_TURNED;
   for (let i = 0; i < STILL_LOOKS; i++) state = turnStep(spec, state, { at: 0, words: 1, look });
-  return turnReading(spec, state);
+  const said = turnReading(spec, state);
+  if (!said.lineReads) return said;
+  // Its looks are this function's own stand-ins: nobody is told of them.
+  const reads = Object.entries(said.lineReads).map(([name, read]) => [
+    name,
+    { ...read, amounts: read.amounts.map(({ amount }) => ({ amount })) },
+  ]);
+  return { ...said, lineReads: Object.fromEntries(reads) as typeof said.lineReads };
 }

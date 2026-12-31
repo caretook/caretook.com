@@ -387,7 +387,7 @@ describe("Scan label", () => {
     const under = [...document.querySelectorAll("[data-scan-under]")].map((line) => line.textContent ?? "");
     expect(under).toEqual(["Type: Prescription"]);
     // A plain medicine has no ingredients to look at.
-    expect(document.querySelector("[data-scan-at]")).toBeNull();
+    expect(document.querySelector("[data-scan-table]")).toBeNull();
     // The rest is folded under one line.
     const also = document.querySelector("[data-scan-also]")!;
     expect(also.querySelector("summary")?.textContent).toMatch(/^Also read: Pharmacy, Refills left, Form, /);
@@ -631,6 +631,15 @@ describe("Scan label", () => {
     await turnLabel(8, label("A"));
   });
 
+  /** The check's table of ingredients, unfolded: what each of its lines says. */
+  const tableLines = async () => {
+    await userEvent.click(await found(() => document.querySelector<HTMLElement>("[data-scan-table-fold]")));
+    await found(() => document.querySelector("[data-scan-table] [data-ingredient]"));
+    return [...document.querySelectorAll("[data-scan-table] [data-ingredient]")].map((line) =>
+      line.textContent?.replace(/\s+/g, " ").trim(),
+    );
+  };
+
   test("a box with several active ingredients is saved as one medicine, a line for each, under the name on its front", async () => {
     const clock = scanClock();
     const device = await open();
@@ -654,7 +663,7 @@ describe("Scan label", () => {
     await userEvent.click(page.getByRole("button", { name: "Done" }));
     await found(() => document.querySelector("[data-scan-more]"));
     expect(value("name")?.textContent).toBe("Example Head Relief");
-    expect(document.querySelector("[data-scan-at]")?.textContent).toContain("Aspirin 500 mg, Caffeine 65 mg");
+    expect(await tableLines()).toEqual(["Aspirin 500 mg", "Caffeine 65 mg"]);
     await userEvent.click(inCheck("Add medication"));
     await expect.poll(async () => (await saved(device, "Example Head Relief")).length).toBe(1);
     const [row] = await saved(device, "Example Head Relief");
@@ -681,8 +690,8 @@ describe("Scan label", () => {
       page.getByRole("button", { name: `Iron, Zinc ${textOf(scanText)("check.byIngredients")}` }),
     );
     await found(() => document.querySelector('[data-scan-answered="name"]'));
-    // What is in it stands on a line of its own.
-    expect(document.querySelector("[data-scan-at]")?.textContent).toContain("Iron 18 mg, Zinc 11 mg");
+    // What is in it stands in its table.
+    expect(await tableLines()).toEqual(["Iron 18 mg", "Zinc 11 mg"]);
     // A strength typed there would take the lines' own away.
     expect(document.querySelector('[data-scan-row-field="strength"]')).toBeNull();
     await userEvent.click(inCheck("Add medication"));
@@ -728,7 +737,7 @@ describe("Scan label", () => {
     expect((JSON.parse(String(row?.ingredients)) as { lines: unknown[] }).lines).toHaveLength(6);
   });
 
-  test("a tap on a scanned box's ingredients opens the form at the first of them, with all that was read", async () => {
+  test("an amount mended in a scanned box's table goes on to the form, with all that was read", async () => {
     await open();
     await userEvent.click(scanButton());
     await expect.poll(() => capture.running).toBe(true);
@@ -747,15 +756,18 @@ describe("Scan label", () => {
     clock.eachRead((read) => void capture.turn(read < 10 ? front : panel, read));
     await expect.poll(scanCue).toBe("enough");
     await userEvent.click(page.getByRole("button", { name: "Done" }));
-    await userEvent.click(
-      page.elementLocator(await found(() => document.querySelector<HTMLElement>("[data-scan-at]"))),
-    );
-    const boxes = (name: string) => [
-      ...FORM()!.querySelectorAll<HTMLInputElement>(`[name="${name}"]:not([type="hidden"])`),
-    ];
+    await tableLines();
+    const caffeine = () => document.querySelectorAll<HTMLElement>("[data-scan-table] [data-ingredient]")[1];
+    await userEvent.click(await found(() => caffeine()?.querySelector("button")));
+    await userEvent.click(await found(() => caffeine()?.querySelector("[data-scan-other]")));
+    await userEvent.fill(await found(() => caffeine()?.querySelector("input")), "60 mg");
+    await userEvent.keyboard("{Enter}");
+    await expect.poll(() => caffeine()?.querySelector("input")).toBeNull();
+    await userEvent.click(await found(() => inCheck("Directions and schedule").query()));
+    await found(FORM);
+    const boxes = (name: string) => [...FORM()!.querySelectorAll<HTMLInputElement>(`[name="${name}"]`)];
     await expect.poll(() => boxes("ingredientName").map((one) => one.value)).toEqual(["Aspirin", "Caffeine"]);
-    await expect.poll(() => document.activeElement).toBe(boxes("ingredientName")[0]);
-    expect(boxes("ingredientStrength").map((one) => one.value)).toEqual(["500 mg", "65 mg"]);
+    expect(boxes("ingredientStrength").map((one) => one.value)).toEqual(["500 mg", "60 mg"]);
     expect(boxes("name").map((one) => one.value)).toEqual(["Example Head Relief"]);
     await expect.poll(() => FORM()?.querySelector<HTMLSelectElement>('[name="form"]')?.value).toBe("tablet");
   });

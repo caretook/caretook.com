@@ -30,6 +30,8 @@ export type StripAsk = {
   printed?: string;
   /** Those words as other looks read them, each apart from the one before, where another answer comes from one. */
   printedToo?: readonly string[];
+  /** In the place of a printed row, where there is none to show: what the scan made of the value. */
+  says?: string;
   /** Over those words: what they were read off ("Read from the label:"). */
   from?: string;
   /** One of a page's rows: the words stand quoted, or as `piece` shows them in the photo. */
@@ -44,6 +46,10 @@ export type StripAsk = {
   none?: string;
   /** With no answer to offer, the box of "Other" is open at once; it takes the focus only on a tap. */
   typed?: true;
+  /** Nothing was read: "Other" is the first answer, by this name ("Type it"). */
+  typeIt?: string;
+  /** The answers are short, each with a word under it: they stand side by side. */
+  beside?: true;
   /** The answers are all there are (a unit): no "Other". */
   only?: true;
   /** The keys the box asks for. */
@@ -385,7 +391,24 @@ export function StripQuestion({
       {t("review.leaveOut")}
     </Button>
   );
-  const stacked = asked.answers.some((one) => one.under);
+  const stacked = !asked.beside && asked.answers.some((one) => one.under);
+  /** The answer that opens the box. */
+  const toType = (label: string) => (
+    <li>
+      <Button
+        variant="outlined"
+        disabled={disabled}
+        className="bg-base-100 h-auto min-h-12 py-2"
+        data-scan-other=""
+        onClick={() => {
+          tapped.current = true;
+          type(asked.read ?? "");
+        }}
+      >
+        {label}
+      </Button>
+    </li>
+  );
   const typed = other?.trim() ?? "";
   const cantUse = !typed && !asked.none;
   const says = above && (refused ?? (typing ? asked.none : undefined));
@@ -422,6 +445,11 @@ export function StripQuestion({
           </span>
         )}
       </div>
+      {asked.says && (
+        <p className="text-muted text-sm" data-scan-says="">
+          {asked.says}
+        </p>
+      )}
       {asked.quoted && asked.printed && (
         <PrintedPiece ref={row} printed={asked.printed} piece={asked.piece} />
       )}
@@ -498,6 +526,7 @@ export function StripQuestion({
         </div>
       ) : (
         <ul className="flex flex-wrap gap-2">
+          {asked.typeIt && toType(asked.typeIt)}
           {asked.answers.map((one) => (
             <li key={`${one.pick ?? ""} ${one.value}`} className={stacked ? "w-full" : "max-w-full"}>
               <Button
@@ -515,22 +544,7 @@ export function StripQuestion({
               </Button>
             </li>
           ))}
-          {!asked.only && (
-            <li>
-              <Button
-                variant="outlined"
-                disabled={disabled}
-                className="bg-base-100 h-auto min-h-12 py-2"
-                data-scan-other=""
-                onClick={() => {
-                  tapped.current = true;
-                  type(asked.read ?? "");
-                }}
-              >
-                {t("review.other")}
-              </Button>
-            </li>
-          )}
+          {!asked.only && !asked.typeIt && toType(t("review.other"))}
           {leave && <li>{leave}</li>}
         </ul>
       )}

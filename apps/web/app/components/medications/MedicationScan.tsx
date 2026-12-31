@@ -44,8 +44,7 @@ export default function MedicationScan({
   providers: readonly PickableProvider[];
   /** The form holds what the person typed: a label fills what is empty there, with no check of its own. */
   toForm?: boolean;
-  /** `part`: where in the form the person asked to go. */
-  onDone: (scanned: ScannedMedication, part?: "ingredients") => void;
+  onDone: (scanned: ScannedMedication) => void;
   /** A list's medications were added: how many. */
   onScanned: (count: number) => void;
   /** Several were scanned and wait in Jot, these lines of it: the scan is over. Left out, a scan is always one. */

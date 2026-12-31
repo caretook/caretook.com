@@ -184,7 +184,7 @@ export function MedicationForm({
    */
   essentials?: boolean;
   /** Where it opens: on the Refills tab, or at the Prescriber picker or the first ingredient, focused. Null: at its start. */
-  startAt?: MedicationSheetPart | "ingredients" | null;
+  startAt?: MedicationSheetPart | null;
   /** Adding: a label scanned elsewhere (Jot), which the form starts filled from, marked as any scan's. */
   handed?: ScannedMedication | null;
   /** After a save; adding one passes the new medication's id. The form itself never navigates, but from a scan to the Dose sheet. */
@@ -348,12 +348,9 @@ export function MedicationForm({
         setFill((now) => followDirections(now, says));
       });
   };
-  /** How many times the ingredients were asked for: as the form opened, then by a scan's check. */
-  const [toIngredients, setToIngredients] = useState(startAt === "ingredients" ? 1 : 0);
-  const scanned = (read: ScannedMedication, part?: "ingredients") => {
+  const scanned = (read: ScannedMedication) => {
     setScanning(false);
     if (!formRef.current || !readAnything(read)) return;
-    if (part) setToIngredients((n) => n + 1);
     directionsNow.current = null;
     const posted = new FormData(formRef.current);
     const turn = scans + 1;
@@ -474,11 +471,6 @@ export function MedicationForm({
     if (startAt !== "providers") return;
     return revealSoon(formRef, '[data-provider-picker="prescriber"] :is(input:not([type="hidden"]), button)');
   }, [startAt]);
-  // The same way: a sheet just opened, or the scanner just closed over this form, moves focus itself first.
-  useEffect(() => {
-    if (!toIngredients) return;
-    return revealSoon(formRef, '[data-ingredients] input:not([type="hidden"])');
-  }, [toIngredients]);
 
   const unshown = issues.filter((i) => !isFieldIssue(i.path));
   const general =

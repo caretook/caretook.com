@@ -3,7 +3,7 @@ import type { MedicationForm } from "@caretook/data/schema";
 import type { ComponentProps } from "react";
 import type { RecentAction } from "~/lib/app-shell/recentActions";
 import type { PickableProvider } from "~/lib/medications/medicationProviders";
-import type { CheckField } from "~/lib/medications/labelCheck";
+import type { AmountField, CheckField } from "~/lib/medications/labelCheck";
 import type { RefillCurrent, RefillField, RefillUpdate } from "~/lib/medications/refillUpdate";
 import type { ReviewRow, ReviewRules } from "~/lib/scan/reviewRows";
 
@@ -12,7 +12,8 @@ import { medicationForm } from "@caretook/data/labels/medications";
 import { medicationType } from "@caretook/data/labels/medicationTypes";
 import { providerType } from "@caretook/data/labels/providers";
 import {
-  ingredientsText,
+  INGREDIENT_LIMITS,
+  ingredientsPerText,
   MEDICATION_FORMS,
   MEDICATION_LIMITS,
   medicationTitle,
@@ -20,8 +21,14 @@ import {
   PROVIDER_LIMITS,
 } from "@caretook/data/schema";
 import { useMemo, type ReactNode, useRef, useState } from "react";
-import { ScanReview, type ReviewOne, type ReviewSaved } from "~/components/scan";
-import { toast } from "~/components/ui";
+import {
+  ScanReview,
+  type ReviewOne,
+  type ReviewSaved,
+  type ReviewTable,
+  type StripAsk,
+} from "~/components/scan";
+import { Chevron, toast } from "~/components/ui";
 import { recordEdit } from "~/lib/app-shell/editUndo";
 import { recordAction } from "~/lib/app-shell/recentActions";
 import { useGroup } from "~/lib/app-shell/group";
@@ -31,10 +38,13 @@ import { useWords } from "~/lib/i18n/useWords";
 import { holds } from "~/lib/medications/addScannedMedications";
 import {
   acceptChecked,
+  amountsRead,
   answerFrom,
+  checkLines,
   checkedInput,
   checkedMedication,
   contactAnswers,
+  isAmount,
   isNamedByIngredients,
   labelRow,
   nameAnswers,
@@ -57,6 +67,7 @@ import { useAllergyWarning } from "~/lib/medications/useAllergyWarning";
 import { getSync } from "~/lib/sync";
 import { isNativeApp } from "~/lib/native/platform";
 import { offerUndoToast } from "./usePassLog";
+import { IngredientTable } from "./IngredientTable";
 import { LabelDose, LabelDosePrimary, doseLoggedHere, offerLoggedDose } from "./LabelDose";
 
 type Review = ComponentProps<typeof ScanReview<CheckField>>;
@@ -232,8 +243,8 @@ type LabelCheckProps = {
   current: readonly RefillCurrent[];
   providers: readonly PickableProvider[];
   onSaved: () => void;
-  /** On to the full form, with the label as the check leaves it: at its ingredients where their line was tapped. */
-  onMore: (checked: ScannedMedication, part?: "ingredients") => void;
+  /** On to the full form, with the label as the check leaves it. */
+  onMore: (checked: ScannedMedication) => void;
   /** `worked`: something was typed or picked in it. */
   onCancel: (worked?: boolean) => void;
 } & Pick<Review, "step" | "kept" | "held" | "keep" | "onSkip" | "readAs">;
@@ -350,7 +361,11 @@ export function LabelCheck({
         }
       return [...new Set(all.filter(Boolean))];
     };
-    return ASKED.filter((key) => !(refill && key === "prescriber")).flatMap((key) => {
+    /** The amounts of a box's ingredients, each by its own line: an Update writes none, so it asks none. */
+    const amounts = refill
+      ? []
+      : linesOf(row).flatMap(({ key, name }) => (isAmount(key) ? [{ key, ...amountAsk(key, name) }] : []));
+    const plainly = ASKED.filter((key) => !(refill && key === "prescriber")).flatMap((key) => {
       const answers =
         key === "name"
           ? plain("name", nameAnswers(scanned))
@@ -367,7 +382,7 @@ export function LabelCheck({
           : rowsOf(key, answers);
       return [
         {
-          key,
+          key: key as CheckField,
           ask: said(`check.ask.${key}`),
           label: key === "prescriber" || key === "pharmacy" ? t(`providers.${key}.title`) : t(`form.${key}`),
           answers,
@@ -379,17 +394,123 @@ export function LabelCheck({
             ? scanned.nameRead && { read: nameAsRead(scanned) }
             : { none: said("check.none") }),
           maxLength: key === "name" || key === "strength" ? MEDICATION_LIMITS[key] : PROVIDER_LIMITS.name,
-          ...((key === "name" || key === "strength") && { needed: true as const }),
+          // With none read, none is an answer: the box holds nothing back.
+          ...((key === "name" || (key === "strength" && scanned.strength)) && { needed: true as const }),
         },
       ];
     });
+    const after = plainly.findIndex(({ key }) => key === "prescriber" || key === "pharmacy");
+    const at = after < 0 ? plainly.length : after;
+    return [...plainly.slice(0, at), ...amounts, ...plainly.slice(at)];
+  };
+  const linesOf = (row: Pick<ReviewRow<CheckField>, "values">) => checkLines(scanned, row.values);
+  /** What is asked of one ingredient's amount: what was read of it and how often, or that nothing was. */
+  const amountAsk = (key: AmountField, name: string): StripAsk => {
+    const read = amountsRead(scanned, name);
+    const [most, next, third] = read;
+    const ask = {
+      ask: said("check.ask.amount", { name }),
+      label: name,
+      none: said("check.none"),
+      maxLength: INGREDIENT_LIMITS.strength,
+    };
+    const as = scanned.ingredients?.lines[Number(key.slice("amount-".length))]?.strength;
+    if (!most && !as)
+      return {
+        ...ask,
+        says: said("check.amount.notRead"),
+        typeIt: said("check.amount.type"),
+        answers: [{ value: "", label: said("check.amount.leave") }],
+        beside: true,
+      };
+    const inDoubt = scanned.lineReads?.[name]?.doubt;
+    return {
+      ...ask,
+      ...(inDoubt && {
+        says: said(
+          third
+            ? "check.amount.several"
+            : next
+              ? "check.amount.two"
+              : most?.looks === 1
+                ? "check.amount.once"
+                : "check.amount.unsure",
+        ),
+      }),
+      answers: (most ? read.slice(0, 3) : [{ amount: as!, looks: undefined }]).map(({ amount, looks }) => ({
+        value: amount,
+        ...(looks && { under: said("check.amount.times", { count: looks }) }),
+      })),
+      beside: true,
+    };
+  };
+  /** The box's ingredients in their table, folded under how many there are and what is left to look at. */
+  const table = (row: ReviewRow<CheckField>, at: ReviewTable<CheckField>) => {
+    const lines = linesOf(row);
+    if (!lines.length) return null;
+    const refill = refillOf(row) !== null;
+    const opened = found[0]!.reading.values;
+    const isOpen = (key: CheckField) => !refill && row.unsure.includes(key);
+    const left = lines.filter(({ key }) => isOpen(key)).length;
+    const without = lines.filter(({ amount }) => !amount).length;
+    const asked = lines.some(({ key }) => row.asked?.includes(key));
+    const state = left
+      ? said("review.needLook", { count: left })
+      : asked && !refill
+        ? said("check.table.allChecked")
+        : without > 0 && said("check.table.without", { count: without });
+    /** What is said of an amount under its ingredient: nothing where the scan was sure and nobody changed it. */
+    const underOf = ({ key, name, amount }: (typeof lines)[number]) => {
+      if (row.unsure.includes(key)) return said(amount ? "check.table.notSure" : "check.table.notRead");
+      if (!row.asked?.includes(key) && amount === (opened[key] ?? ""))
+        return amount ? undefined : said("check.table.notRead");
+      if (!amount) return said("check.table.left");
+      const isRead =
+        key === "strength" ? strengthAnswers(scanned) : amountsRead(scanned, name).map((one) => one.amount);
+      return said(isRead.includes(amount) ? "check.table.picked" : "check.table.typed");
+    };
+    return (
+      <>
+        <button
+          type="button"
+          className="motion-colors hover:bg-base-200 rounded-field flex min-h-12 w-full items-center gap-2 text-start"
+          aria-expanded={at.open}
+          disabled={at.disabled}
+          data-scan-table-fold=""
+          onClick={at.onToggle}
+        >
+          <span className="min-w-0 grow">
+            {said("check.table.count", { count: lines.length })}
+            {state && <span className="text-muted">{` · ${state}`}</span>}
+          </span>
+          <Chevron open={at.open} closed="down" />
+        </button>
+        {at.open && (
+          <IngredientTable
+            className="pb-2"
+            disabled={at.disabled}
+            onTap={(key) => at.onAsk(key as CheckField)}
+            lines={lines.map((line) => ({
+              ...line,
+              thing: `value-${line.key}`,
+              under: underOf(line),
+              look: isOpen(line.key),
+              ...(at.asking?.key === line.key && { open: at.asking.card }),
+            }))}
+          />
+        )}
+      </>
+    );
   };
   /** The contacts asked about that nobody answered. */
   const unansweredOf = (row: Parameters<typeof questions>[0]) =>
     ROLES.filter((role) => row.unsure.includes(role) && questions(row).some(({ key }) => key === role));
   const rules: ReviewRules<CheckField> = {
     name: "name",
-    isHere: (values) => isMedicationHere(values, current, checked({ values, unsure: [] }).ingredients),
+    isHere: (values) => {
+      const { strength, ingredients } = checked({ values, unsure: [] });
+      return isMedicationHere({ ...values, strength: strength ?? undefined }, current, ingredients);
+    },
     same: () => "",
     // Only an answer settles what is asked: a look at the other values doesn't.
     holds: (key) => (ASKED as readonly CheckField[]).includes(key),
@@ -401,8 +522,10 @@ export function LabelCheck({
       rules={rules}
       one={{
         also: (fields) => said("check.also", { fields }),
-        here: ({ name = "", strength }, here) =>
-          here === "other"
+        here: (values, here) => {
+          const { name = "" } = values;
+          const strength = checked({ values, unsure: [] }).strength ?? undefined;
+          return here === "other"
             ? said("check.hereOther", { name })
             : said("check.here", {
                 // The strength is said only where the group's own entry says it too.
@@ -414,7 +537,8 @@ export function LabelCheck({
                 )
                   ? medicationTitle({ name, strength })
                   : name,
-              }),
+              });
+        },
         beside: (row, asking) => {
           const ids = dosesOf(row, asking);
           const primary = refillOf(row)?.changes.length === 0;
@@ -427,13 +551,17 @@ export function LabelCheck({
           label: said("check.more"),
           line: (count) => said("check.onForm", { count }),
           ...(scanned.directions && { also: said("check.noDirections") }),
-          // As they would be saved, to be seen first. Lines of a name and a strength each: the form's to change.
-          at: (values) => {
-            const { name, ingredients = null } = checked({ values, unsure: [] });
-            const text = ingredientsText({ name, ingredients }, words);
-            return text ? { label: t("ingredients.title"), text } : null;
+          onPress: (row) => onMore(checked(row)),
+        },
+        table: {
+          holds: (row, key) => linesOf(row).some((one) => one.key === key),
+          ask: (row, key) => {
+            const line = linesOf(row).find((one) => one.key === key);
+            return line && isAmount(key)
+              ? amountAsk(key, line.name)
+              : (questions(row).find((one) => one.key === key) ?? null);
           },
-          onPress: (row, part) => onMore(checked(row), part),
+          show: table,
         },
         // Worked out from the values as they stand in the check, so a value fixed here counts.
         update: (row) => {
@@ -475,7 +603,15 @@ export function LabelCheck({
       fields={[
         { key: "name", label: t("form.name"), maxLength: MEDICATION_LIMITS.name },
         ...(offersStrength(scanned)
-          ? [{ key: "strength" as const, label: t("form.strength"), maxLength: MEDICATION_LIMITS.strength }]
+          ? [
+              {
+                key: "strength" as const,
+                label: t("form.strength"),
+                maxLength: MEDICATION_LIMITS.strength,
+                // In the table it is its ingredient's amount.
+                shows: (values: ReviewRow<CheckField>["values"]) => !checkLines(scanned, values).length,
+              },
+            ]
           : []),
         { key: "prescriber", label: t("providers.prescriber.title"), folded: true },
         { key: "pharmacy", label: t("providers.pharmacy.title"), folded: true },
@@ -505,8 +641,13 @@ export function LabelCheck({
         under: (key, values) => {
           // The type it would be saved with, a guess from what was read: said under the name, to be seen first.
           if (key !== "name") return null;
-          const { type } = checked({ values, unsure: [] });
-          return type ? t("form.typeRead", { type: labelWords({ medicationType }, type, words) }) : null;
+          const { type, ingredients = null } = checked({ values, unsure: [] });
+          const per = ingredientsPerText(ingredients, words);
+          return (
+            [type && t("form.typeRead", { type: labelWords({ medicationType }, type, words) }), per]
+              .filter(Boolean)
+              .join(" · ") || null
+          );
         },
         warn: (values) =>
           writes.allergyTo(

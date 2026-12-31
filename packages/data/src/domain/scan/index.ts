@@ -47,6 +47,7 @@ export {
 } from "./gatherLines";
 export { guessMedicationType, type TypeEvidence } from "./guessMedicationType";
 export { type ListedField } from "./medicationListRules";
+export type { AmountRead, LineRead } from "./factsPanel";
 export { medicationListTarget, weighList } from "./medicationListTarget";
 export {
   medicationTarget,

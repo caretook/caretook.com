@@ -394,6 +394,34 @@ function amountOf({ amounts, looks, untold = 0 }: CountedPart): string | null {
     : null;
 }
 
+/** An amount read for an ingredient, and in how many looks: none said for a photo, which has only the one. */
+export type AmountRead = { amount: string; looks?: number };
+/** How one of a panel's lines was read, beside the line itself (`ScannedMedication.lineReads`). */
+export type LineRead = {
+  /** Every amount read for it, the most often read first. None: its row says no amount, or none that can be told. */
+  amounts: readonly AmountRead[];
+  /** Its amount is to be asked: no one amount has enough looks, or another was read more than half as often. */
+  doubt?: true;
+};
+
+/** What was read of one ingredient's amount, by the same counts as `amountOf`, which alone says what is filled in. */
+function readOf(part: CountedPart): LineRead {
+  const seen = Object.entries(part.amounts).filter(([amount]) => /[1-9]/.test(amount));
+  const whole = seen.filter(([amount, looks]) => amount.includes("/") && looks >= AMOUNT_IN);
+  // "160 mg" is a look that missed the rest of "160 mg/5 mL": it counts there, and is no other amount.
+  const isBare = (amount: string) => whole.some(([one]) => one.split("/")[0] === amount);
+  const amounts = seen
+    .filter(([amount]) => !isBare(amount))
+    .map(([amount, looks]) => ({
+      amount,
+      looks: looks + (whole.some(([one]) => one === amount) ? (part.amounts[amount.split("/")[0]!] ?? 0) : 0),
+    }))
+    .sort((a, b) => b.looks - a.looks);
+  const [most, next] = amounts;
+  const doubt = !!most && (amountOf(part) === null || (!!next && next.looks * 2 > most.looks));
+  return { amounts, ...(doubt && { doubt }) };
+}
+
 /**
  * Whether a supplement's name and a longer one that starts with it are two rows ("Grape", "Grape seed"): one look
  * read both, or each has its own amount. Never a salt's, nor a drug's.
@@ -448,6 +476,16 @@ export const hasNew = (counted: Readonly<Record<string, CountedPart>>) => {
       ),
   );
 };
+
+/** How each of a panel's lines was read, by the line's name as `panelIngredients` writes it. */
+export function lineReads(
+  counted: Readonly<Record<string, CountedPart>>,
+): Readonly<Record<string, LineRead>> {
+  const { parts, drug } = namedParts(counted);
+  return Object.fromEntries(
+    parts.map(({ name }) => [drug ? ingredientName(name) : name, readOf(counted[name]!)]),
+  );
+}
 
 /**
  * One medicine's name and strength of all the ingredients: "Aspirin-caffeine", "500 mg-65 mg", in the order of the

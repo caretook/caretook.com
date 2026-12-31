@@ -292,6 +292,10 @@ export const scan = defineNamespace("scan", {
     toCheck: "{{count}} to check",
     // Over the one thing to check, and what a row is asked as a whole where the yes to it changes what the group has.
     toCheckTitle: "To check",
+    // Under it, of one record: what is asked after this. The names are joined with commas.
+    next: "Next: {{names}}",
+    nextMore: "Next: {{names}} and {{count}} more",
+    allChecked: "All checked",
     updateThis: "Update this?",
     updateYes: "Yes, update it",
     stopThis: "Stop this?",
@@ -354,6 +358,7 @@ export const scan = defineNamespace("scan", {
     ask: {
       name: "What is the medicine?",
       strength: "What is the strength?",
+      amount: "What is the amount of {{name}}?",
       prescriber: "Who prescribed it?",
       pharmacy: "Which pharmacy?",
     },
@@ -365,6 +370,32 @@ export const scan = defineNamespace("scan", {
       pharmacy: "Pharmacy not linked",
     },
     none: "Leave it empty if you don't know.",
+    // One ingredient's amount: what the scan made of it, over the answers.
+    amount: {
+      notRead: "The scan didn't read an amount for it.",
+      once: "The scan read it only once.",
+      unsure: "The scan isn't sure of it.",
+      two: "The scan read it two ways.",
+      several: "The scan read it several ways.",
+      // Under an amount to pick.
+      times_one: "read once",
+      times_other: "read {{count}} times",
+      type: "Type it",
+      leave: "Leave it empty",
+    },
+    // The table of ingredients: its one line while it is folded, and what a line says under its name.
+    table: {
+      count_one: "{{count}} ingredient",
+      count_other: "{{count}} ingredients",
+      without_one: "{{count}} without an amount",
+      without_other: "{{count}} without an amount",
+      allChecked: "all checked",
+      notRead: "Not read",
+      notSure: "Not sure",
+      typed: "You typed it",
+      picked: "You picked it",
+      left: "Left empty",
+    },
     also: "Also read: {{fields}}",
     doubt: "Not read surely. Compare it with the label.",
     // Over the words as the camera read them, which may be wrong: never as if the label itself said so.

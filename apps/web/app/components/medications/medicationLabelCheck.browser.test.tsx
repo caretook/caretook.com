@@ -28,8 +28,17 @@ const SCANNED: ScannedMedication = {
   pharmacyName: PHARMACY,
 };
 type Kept = ComponentProps<typeof LabelCheck>["kept"];
-/** `written`: a prescriber on the label who is no contact. */
-const open = async (contacts: readonly string[], prescriber?: string, written?: string, kept?: Kept) => {
+/** What the medicine the group has is, where it isn't the usual one. */
+type Has = Partial<ComponentProps<typeof LabelCheck>["current"][number]>;
+/** `written`: a prescriber on the label who is no contact. `label`: another label than the usual one. */
+const open = async (
+  contacts: readonly string[],
+  prescriber?: string,
+  written?: string,
+  kept?: Kept,
+  label = SCANNED,
+  has: Has = {},
+) => {
   const keep = vi.fn<NonNullable<ComponentProps<typeof LabelCheck>["keep"]>>();
   const add = vi.fn<Writes["add"]>().mockResolvedValue({ ok: true } satisfies ReviewSaved);
   const update = vi.fn<Writes["update"]>().mockResolvedValue({ ok: true } satisfies ReviewSaved);
@@ -37,7 +46,7 @@ const open = async (contacts: readonly string[], prescriber?: string, written?: 
     <LabelCheck
       kept={kept}
       keep={keep}
-      scanned={{ ...SCANNED, prescriberName: prescriber ?? written ?? null }}
+      scanned={{ ...label, prescriberName: prescriber ?? written ?? null }}
       current={[
         {
           id: "here",
@@ -48,6 +57,7 @@ const open = async (contacts: readonly string[], prescriber?: string, written?: 
           rxNumber: null,
           quantity: null,
           pharmacyId: null,
+          ...has,
         },
       ]}
       providers={[...contacts, ...(prescriber ? [prescriber] : [])].map((name) => ({
@@ -202,4 +212,134 @@ test("a contact the app had matched, typed over before the last answer, stands u
   await first.unmount();
   await open([], DOCTOR, undefined, first.keep.mock.lastCall![0]);
   await expect.poll(checked).toEqual(["value-pharmacy", "value-prescriber"]);
+});
+
+/** A made-up supplement: one amount was read two ways, one not at all, the rest surely. */
+const NAMES = [
+  "Calcium",
+  "Chromium",
+  "Copper",
+  "Folate",
+  "Iodine",
+  "Manganese",
+  "Niacin",
+  "Selenium",
+  "Zinc",
+];
+const amountOf = (name: string) =>
+  name === "Chromium" ? undefined : name === "Manganese" ? "2.3 mg" : "11 mg";
+const DAILY: ScannedMedication = {
+  ...SCANNED,
+  name: "Example Daily",
+  strength: null,
+  refillsLeft: null,
+  type: "supplement",
+  panel: "supplement",
+  pharmacyName: null,
+  ingredients: {
+    per: "1 tablet",
+    lines: NAMES.map((name) => ({ name, ...(amountOf(name) && { strength: amountOf(name) }) })),
+  },
+  lineReads: Object.fromEntries(
+    NAMES.map((name) => {
+      if (name === "Chromium") return [name, { amounts: [] }];
+      const amounts = [{ amount: amountOf(name)!, looks: 3 }];
+      return name === "Manganese"
+        ? [name, { amounts: [...amounts, { amount: "23 mg", looks: 2 }], doubt: true as const }]
+        : [name, { amounts }];
+    }),
+  ),
+};
+const openDaily = (kept?: Kept, label = DAILY, has?: Has) => open([], undefined, undefined, kept, label, has);
+const ask = (name: string) => `[data-scan-ask="amount-${NAMES.indexOf(name)}"]`;
+const fold = () => press("[data-scan-table-fold]");
+const line = (name: string) => at(`[data-scan-table] [data-ingredient="amount-${NAMES.indexOf(name)}"]`);
+const tapLine = async (name: string) =>
+  userEvent.click(await found(() => line(name)?.querySelector("button")));
+const strengths = (label: ScannedMedication | undefined) =>
+  Object.fromEntries<string | undefined>(
+    (label?.ingredients?.lines ?? []).map(({ name = "", strength }) => [name, strength]),
+  );
+
+test("an ingredient with no amount and one read two ways are asked one at a time, and saved as answered", async () => {
+  const { add } = await openDaily();
+  expect((await found(() => at(ask("Chromium")))).querySelector("[data-scan-says]")).not.toBeNull();
+  expect(document.querySelectorAll("[data-scan-ask]")).toHaveLength(1);
+  await press(`${ask("Chromium")} [data-scan-other]`);
+  await userEvent.fill(await found(() => at("[data-scan-other-box]")), "35 mcg");
+  await press("[data-scan-use]");
+  const picks = await found(() => at(ask("Manganese")));
+  expect(
+    [...picks.querySelectorAll<HTMLElement>("[data-scan-answer]")].map((one) => one.dataset.scanAnswer),
+  ).toEqual(["2.3 mg", "23 mg"]);
+  await press(`${ask("Manganese")} [data-scan-answer="23 mg"]`);
+  await found(() => at("[data-scan-all-checked]"));
+  await press("[data-scan-save]");
+  await expect.poll(() => add.mock.calls.length).toBe(1);
+  expect(strengths(add.mock.calls[0]?.[0])).toMatchObject({
+    Calcium: "11 mg",
+    Chromium: "35 mcg",
+    Manganese: "23 mg",
+  });
+});
+
+test("Add waits for no amount: one left unanswered is saved as it was read, or with none", async () => {
+  const { add } = await openDaily();
+  await press("[data-scan-save]");
+  await expect.poll(() => add.mock.calls.length).toBe(1);
+  expect(strengths(add.mock.calls[0]?.[0])).toMatchObject({ Chromium: undefined, Manganese: "2.3 mg" });
+});
+
+test("a tap on any line of the table asks about that line where it stands, and one card shows at a time", async () => {
+  const { add } = await openDaily();
+  await fold();
+  await tapLine("Selenium");
+  const shown = () =>
+    [...document.querySelectorAll("[data-scan-ask]")].filter((one) => !one.closest("[hidden]"));
+  await expect.poll(() => shown().map((one) => one.closest("[data-ingredient]"))).toEqual([line("Selenium")]);
+  await press(`${ask("Selenium")} [data-scan-other]`);
+  await userEvent.fill(await found(() => line("Selenium")?.querySelector("input")), "55 mcg");
+  await press(`${ask("Selenium")} [data-scan-use]`);
+  await expect.poll(() => line("Selenium")?.textContent).toContain("55");
+  // The one that waited is back, and can be asked about in the table too.
+  await expect.poll(() => shown().map((one) => (one as HTMLElement).dataset.scanAsk)).toEqual(["amount-1"]);
+  await tapLine("Chromium");
+  await expect.poll(() => shown().map((one) => one.closest("[data-ingredient]"))).toEqual([line("Chromium")]);
+  await press(`${ask("Chromium")} [data-scan-answer=""]`);
+  await expect.poll(() => shown().map((one) => (one as HTMLElement).dataset.scanAsk)).toEqual(["amount-5"]);
+  await press("[data-scan-save]");
+  await expect.poll(() => strengths(add.mock.calls[0]?.[0]).Selenium).toBe("55 mcg");
+});
+
+test("what was answered stands under Checked while the table is folded, and in the table alone once it is open", async () => {
+  await openDaily();
+  await press(`${ask("Chromium")} [data-scan-answer=""]`);
+  await expect.poll(checked).toEqual(["value-amount-1"]);
+  await fold();
+  await expect.poll(checked).toEqual([]);
+  expect(line("Chromium")).not.toBeNull();
+});
+
+test("a label of a supplement the group has asks for none of its amounts", async () => {
+  const lines = NAMES.map((name) => ({ name, strength: amountOf(name) ?? "35 mcg" }));
+  const { update } = await openDaily(
+    undefined,
+    { ...DAILY, refillsLeft: 1 },
+    { name: "Example Daily", strength: null, ingredients: { lines } },
+  );
+  await found(() => at("[data-scan-table-fold]"));
+  expect(at("[data-scan-ask]")).toBeNull();
+  await press("[data-scan-save]");
+  await expect.poll(() => update.mock.calls.length).toBe(1);
+});
+
+test("what was typed for a line of the table is there again when the label is opened again", async () => {
+  const first = await openDaily();
+  await fold();
+  await tapLine("Zinc");
+  await press(`${ask("Zinc")} [data-scan-other]`);
+  await userEvent.fill(await found(() => line("Zinc")?.querySelector("input")), "8 m");
+  await first.unmount();
+  await openDaily(first.keep.mock.lastCall![0]);
+  expect((await found(() => line("Zinc")?.querySelector("input"))).value).toBe("8 m");
 });

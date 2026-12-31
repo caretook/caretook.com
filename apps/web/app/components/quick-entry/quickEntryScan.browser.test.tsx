@@ -2,7 +2,7 @@ import type { DeviceOptions } from "../../../test/device";
 
 import { SCAN_LABELS } from "@caretook/data/scan-labels";
 import { MEDICATION_PAGES, OTHER_PAGES } from "@caretook/data/scan-pages";
-import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { draftState } from "~/lib/assistant/quickEntryDraft";
 import { closeQuickEntry, openQuickEntry } from "~/lib/assistant/quickEntryOpen";
@@ -402,41 +402,6 @@ describe("Jot's lines", () => {
     await expect.poll(lines).toEqual(["added", "medicationList"]);
     expect((await lisinopril()).length).toBe(before + 1);
     expect(heldScan()).toBeNull();
-  });
-
-  test("a tap on a scanned box's ingredients opens the form at the first of them", async () => {
-    const clock = scanClock();
-    await open();
-    await userEvent.click(scanButton());
-    await expect.poll(() => capture.running).toBe(true);
-    const front = {
-      lines: ["Example Head", "Relief", "made up"].map((text, i) => ({ text, height: i < 2 ? 15 : 6 })),
-    };
-    const panel = {
-      lines: [
-        "Drug Facts",
-        "Active ingredients (in each tablet)",
-        "Aspirin 500 mg",
-        "Caffeine 65 mg",
-        "Uses",
-      ].map((text) => ({ text })),
-    };
-    clock.eachRead((read) => void capture.turn(read < 10 ? front : panel, read));
-    await expect.poll(scanCue).toBe("enough");
-    await userEvent.click(inScan("Done"));
-    await check();
-    // Jot is still closing as the form comes up over it: until it is gone the page takes no focus.
-    const { style } = document.documentElement;
-    onTestFinished(() => void style.removeProperty("--motion-exit"));
-    style.setProperty("--motion-exit", "600ms");
-    await userEvent.click(
-      page.elementLocator(await found(() => document.querySelector<HTMLElement>("[data-scan-at]"))),
-    );
-    const names = () => [
-      ...(FORM()?.querySelectorAll<HTMLInputElement>('[name="ingredientName"]:not([type="hidden"])') ?? []),
-    ];
-    await expect.poll(() => names().map((one) => one.value)).toEqual(["Aspirin", "Caffeine"]);
-    await expect.poll(() => document.activeElement).toBe(names()[0]);
   });
 
   // The save's own tags, conditions and contacts go back with it (B-3769): named to the server, never deleted here.
