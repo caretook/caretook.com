@@ -9,6 +9,9 @@ export const SIGN_IN_LINK_PATH = "/sign-in-link";
 /** The same page at an address the app doesn't open, for a sign-in headed where the app has no page. */
 export const SIGN_IN_LINK_WEB_PATH = "/sign-in-link/web";
 
+/** The reset email's page, and where a reset is asked for. */
+export const RESET_PASSWORD_PATH = "/reset-password";
+
 /**
  * The paths the app opens, the one list: exact paths, and `/*` for everything
  * under a folder. apple-app-site-association takes them as its components
@@ -23,7 +26,7 @@ export const APP_LINK_PATHS = [
   "/join",
   "/join/*",
   SIGN_IN_LINK_PATH,
-  "/reset-password",
+  RESET_PASSWORD_PATH,
 ] as const;
 
 /** Is `path` one the app opens (`/app` and under it, `/invite/…`, `/join` and under it, the two emailed links)? */

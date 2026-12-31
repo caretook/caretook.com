@@ -1,4 +1,4 @@
-import { PASSKEY_OFFER_PATH } from "@caretook/data/domain";
+import { PASSKEY_OFFER_PATH, RESET_PASSWORD_PATH } from "@caretook/data/domain";
 import { safeRedirect } from "../core/redirect";
 import { searchString } from "../core/urls";
 
@@ -52,7 +52,7 @@ export const accountUrls = {
     `/sign-in${searchString({ reason: `two-factor-${end}`, redirectTo: nextParam(redirectTo) })}`,
   /** Where an expired or used magic link lands (Better Auth adds `error=`). */
   magicLinkError: () => "/sign-in?with=email&expired=1",
-  resetPassword: () => "/reset-password",
+  resetPassword: () => RESET_PASSWORD_PATH,
   /** An invite link's page (the token is base64url, so it needs no escaping). */
   invite: (token: string) => `/invite/${encodeURIComponent(token)}`,
   /** The same page right after signing up on it; only the URL differs (B-666). */
@@ -78,7 +78,8 @@ export const accountUrls = {
     return `${PASSKEY_OFFER_PATH}${searchString({ next: nextParam(to) })}`;
   },
   /** Caretook's terms, asked before anything else of an account that owes them, then on to `redirectTo`. */
-  agree: (redirectTo?: string | null) => `/agree${searchString({ redirectTo: nextParam(redirectTo) })}`,
+  agree: (redirectTo?: string | null) =>
+    `/agree${searchString({ redirectTo: nextParam(redirectTo) })}`,
   verifyEmail: (email?: string | null, next?: string | null) =>
     `/verify-email${searchString({ email: email?.trim() || undefined, next: nextParam(next) })}`,
 };
