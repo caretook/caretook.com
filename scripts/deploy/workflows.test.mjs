@@ -606,6 +606,18 @@ esac
     expect(run("grep")).toContain('test -d "$dir" ||');
   });
 
+  it("builds the Android app in the build job, on the native build, when the plan says so", () => {
+    const { plan, build } = parseYaml(read(".github/workflows/ci.yml")).jobs;
+    expect(plan.outputs.android).toBe("${{ steps.android.outputs.android }}");
+    expect(plan.steps.find((s) => s.id === "android").run).toContain("scripts/ci/android-diff.mjs");
+    const ids = build.steps.map((s) => s.id);
+    expect(ids.indexOf("android")).toBeGreaterThan(ids.indexOf("native"));
+    const step = build.steps.find((s) => s.id === "android");
+    expect(step.if).toContain("needs.plan.outputs.android == 'true'");
+    expect(step["continue-on-error"]).toBeUndefined();
+    expect(step.run).toMatch(/cap sync android[\s\S]*gradlew .*assembleDebug assembleRelease/);
+  });
+
   it("runs the browser suite on the Docker stack, against a check build it serves itself", () => {
     const { browser } = parseYaml(read(".github/workflows/ci.yml")).jobs;
     expect(Number(browser["timeout-minutes"])).toBeLessThanOrEqual(35);
