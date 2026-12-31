@@ -7,6 +7,7 @@ import * as domain from ".";
 // The names `@caretook/data/domain` exports, frozen: a name added or lost
 // fails here. Update the list in the same change that adds or removes one.
 const DOMAIN_EXPORTS = [
+  "AGREE_PATH",
   "APP_LINK_PATHS",
   "ASSISTANT_PICTURE_MAX_BYTES",
   "CALENDAR_ITEM_KINDS",
@@ -122,11 +123,14 @@ const DOMAIN_EXPORTS = [
   "RECIPIENT_FIELDS",
   "RECIPIENT_FIELD_GROUPS",
   "RECORD_UNDO_ADD_METADATA",
+  "RECORD_UNDO_ADD_OWN_MAX",
+  "RECORD_USES",
   "REMINDER_CATCH_UP_MS",
   "REMINDER_CHANNELS",
   "REMINDER_HOURS",
   "REMINDER_LEADS",
   "REPEAT_FREQS",
+  "RESET_PASSWORD_PATH",
   "ROLLUP_METADATA",
   "ROW_FILE_KINDS",
   "SCRUB_SPECS",
@@ -451,6 +455,7 @@ const DOMAIN_EXPORTS = [
   "rollupOf",
   "rowsApart",
   "ruleText",
+  "safePath",
   "sameState",
   "savedDetails",
   "saysDevice",

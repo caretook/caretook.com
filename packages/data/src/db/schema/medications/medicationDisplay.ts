@@ -778,6 +778,30 @@ export const nextAllowedText = (
 };
 
 /**
+ * When a medication was last given, on the recipient's clock: "Last dose: today at 10:05", "yesterday at", else its
+ * day ("Dec 27 at", with the year when it isn't this one); null is "No dose logged yet".
+ */
+export const lastDoseText = (
+  givenAt: string | null,
+  due: Pick<DueDoses, "day" | "timeZone">,
+  words: Words = ENGLISH,
+): string => {
+  const t = say(words);
+  if (!givenAt) return t("dose.noneYet");
+  const time = clockAt(givenAt, due.timeZone, words);
+  const day = dayInZone(new Date(givenAt), due.timeZone);
+  if (day === due.day) return t("dose.lastToday", { time });
+  if (day === addDays(due.day, -1)) return t("dose.lastYesterday", { time });
+  const said = dateTimeFormat(words.locale ?? "en", {
+    month: "short",
+    day: "numeric",
+    ...(day.slice(0, 4) !== due.day.slice(0, 4) && { year: "numeric" }),
+    timeZone: due.timeZone,
+  }).format(new Date(givenAt));
+  return t("dose.lastOn", { day: said, time });
+};
+
+/**
  * A slot given more than once, in words, or null when it was given once:
  * "Given twice: 8:00 and 8:20" (each dose's time in the recipient's zone).
  */

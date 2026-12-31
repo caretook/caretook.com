@@ -77,6 +77,8 @@ export type WaitingFile = Stored<WaitingFileIn> & {
    * until the ready row does. Not counted as waiting: its bytes are uploaded.
    */
   confirmed?: string;
+  /** Set once the save that added it was undone with its entry: a server that no longer has the entry lets it go. */
+  undone?: true;
 };
 
 /** A kept or waiting file opened: the plain bytes. */
@@ -474,6 +476,10 @@ export const markUploaded = (userId: string, id: string) =>
 /** The server confirmed the waiting file's upload (`WaitingFile["confirmed"]`). */
 export const markConfirmed = (userId: string, id: string) =>
   changeWaiting(userId, id, { confirmed: new Date().toISOString() });
+
+/** The save that added the waiting file was undone (`WaitingFile["undone"]`): it is asked for once more, refused or not. */
+export const markUndone = (userId: string, id: string) =>
+  changeWaiting(userId, id, { undone: true, refused: undefined });
 
 /** The waiting file is about to be begun on the server, with this wrapped key (`WaitingFile["begun"]`). */
 export const markBegun = (userId: string, id: string, begun: NonNullable<WaitingFile["begun"]>) =>

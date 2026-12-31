@@ -221,20 +221,22 @@ export function watchAway({ onLeft, onBack }: { onLeft: () => void; onBack: () =
 /** The digest of the last emailed link the app opened, for its run (the web view's session storage ends with it). */
 const LAST_LINK_KEY = "caretook:last-app-link";
 
-/** Storage that can't be used counts as empty. */
+/** Storage that can't be used counts as empty, and is logged (never the link). */
 const lastLink = {
   read: () => {
     try {
       return sessionStorage.getItem(LAST_LINK_KEY);
-    } catch {
+    } catch (error) {
+      console.error("App link: couldn't read the last one opened", error);
       return null;
     }
   },
   write: (digest: string) => {
     try {
       sessionStorage.setItem(LAST_LINK_KEY, digest);
-    } catch {
+    } catch (error) {
       // A reload may then open the link again, which says it's used.
+      console.error("App link: couldn't keep it as the last one opened", error);
     }
   },
 };

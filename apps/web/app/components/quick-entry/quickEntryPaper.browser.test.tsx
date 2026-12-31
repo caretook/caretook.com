@@ -105,7 +105,8 @@ const save = async () => {
   );
   await expect.poll(lines).toEqual(["added"]);
 };
-const filesHeld = async () => (await waiting(TEST_USER.id)).length;
+/** Files waiting for a paper; one whose save was undone only waits for the server to say the paper is gone. */
+const filesHeld = async () => (await waiting(TEST_USER.id)).filter((file) => !file.undone).length;
 
 beforeEach(async () => {
   capture.reset();

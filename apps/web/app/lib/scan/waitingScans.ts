@@ -312,6 +312,8 @@ export const takeAskedCheck = () => {
   asked = null;
   return answering;
 };
+/** Whether a form's scanner asked for the check in hand: Jot closes as it is left, and shows no line of it. */
+export const checkIsAsked = () => answering !== null;
 /** The check in hand is left: what asked for it, if a form's scanner did. */
 export const endAskedCheck = () => {
   const was = answering;

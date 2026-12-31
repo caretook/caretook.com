@@ -13,6 +13,7 @@ import { useGroup } from "~/lib/app-shell/group";
 import { useText } from "~/lib/i18n/useText";
 import { readAnything } from "~/lib/medications/scanFill";
 import { pastedStill, readingsOf } from "~/lib/scan/readStill";
+import { keepRows, keepScan, startScan } from "~/lib/scan/waitingScans";
 import { MedicationLabelCheck } from "./MedicationLabelCheck";
 import { listedMedications, MedicationListReview } from "./MedicationListReview";
 import { type MedicinesKind, useMedicationScanner } from "./useMedicationScanner";
@@ -32,6 +33,7 @@ export default function MedicationScan({
   onDone,
   onScanned,
   onMany,
+  onDoseSheet,
   onCancel,
 }: {
   passes: readonly LocalPass[];
@@ -44,11 +46,16 @@ export default function MedicationScan({
   onScanned: (count: number) => void;
   /** Several were scanned and wait in Jot, these lines of it: the scan is over. Left out, a scan is always one. */
   onMany?: (lines: readonly number[]) => void;
+  /**
+   * On to the Dose sheet, for a label of a scheduled medication the group has. A label with something still to do
+   * waits in Jot, as it was left.
+   */
+  onDoseSheet: (medicationId: string) => void;
   onCancel: () => void;
 }) {
   const said = useText(scan);
   const shared = useText(common);
-  const { id: groupId } = useGroup();
+  const { id: groupId, userId } = useGroup();
   const { readers, all, words, loading } = useMedicationScanner(passes, providers);
   const [listed, setListed] = useState<{ found: ScanFound<MedicinesKind>; listed: ListedMedications } | null>(
     null,
@@ -147,6 +154,18 @@ export default function MedicationScan({
         held={holds(found, "medicationLabel")}
         onSaved={() => onScanned(1)}
         onMore={onDone}
+        onDoseSheet={(medicationId, rows) => {
+          if (rows) {
+            const id = startScan(groupId, userId);
+            const others = found.readings.filter(({ kind }) => kind !== "medicationLabel");
+            keepScan(id, {
+              ...found,
+              readings: [{ kind: "medicationLabel", rows: "one", draft: check.scanned }, ...others],
+            });
+            keepRows(id, "medicationLabel", rows);
+          }
+          onDoseSheet(medicationId);
+        }}
         onCancel={onCancel}
       />
     );
