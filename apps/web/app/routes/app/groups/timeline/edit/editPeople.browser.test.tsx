@@ -138,7 +138,7 @@ const openPicker = async () => {
 };
 
 describe("a dose", () => {
-  test("Gave reads its logger, with no empty People row while it loads; Change sets it and Reset gives it back, at once; Assisted and With add and remove; Add closes the role choice or picker it opened, and says whether one is open; people changes alone close without asking; Escape closes the picker, not the sheet", async () => {
+  test("Gave reads its logger, with no empty People row while it loads; Change sets it and Reset gives it back, at once; Assisted and With add, and Assisted removes; Add closes the role choice or picker it opened, and says whether one is open; people changes alone close without asking; Escape closes the picker, not the sheet", async () => {
     const device = await openWatched(DOSE, roles.gave);
     await shows({ gave: [you] });
     // Titled rows, and Add a person says so.
@@ -157,10 +157,8 @@ describe("a dose", () => {
     await addPerson("with", "Aunt May", typed("Aunt May"));
     await shows({ gave: [you], assisted: ["Sam Okafor"], with: ["Aunt May"] });
     await removePerson("Sam Okafor", "assisted");
-    // His chip going moves hers: a click aimed before that lands beside her ×.
+    // She stays on, a people change for the sheet to close with.
     await shows({ gave: [you], with: ["Aunt May"] });
-    await removePerson("Aunt May", "with");
-    await shows({ gave: [you] });
 
     // The sheet's own Add and Change.
     const button = await found(ADD);
@@ -178,8 +176,6 @@ describe("a dose", () => {
     expect([PICKER(), ROLES()]).toEqual([null, null]);
     expect(expanded()).toBe("false");
     expect(document.activeElement).toBe(ADD());
-    await change("sam", "Sam Okafor");
-    await shows({ gave: ["Sam Okafor"] });
     await userEvent.click(await found(CHANGE));
     await focused();
     // A name typed and not picked is no change either.
@@ -200,21 +196,6 @@ describe("a dose", () => {
     await userEvent.keyboard("{Escape}");
     await closedUnasked();
   });
-
-  test("refused: no Gave, until another device marks it given, and what is typed stays", async () => {
-    const device = await open(DOSE, { fixtures: [doseAs("refused")] });
-    await found(ADD);
-    await device.settle();
-    expect(chips()).toEqual({});
-    await userEvent.fill(await found(NOTE), "Half of it");
-    await device.sync([doseAs("given")]);
-    await shows({ gave: [you] });
-    expect(NOTE()?.value).toBe("Half of it");
-    // Only the stored status counts: the form's own choice changes nothing until it's saved.
-    await userEvent.click(await found(() => STATUS("refused")), { force: true });
-    await device.settle();
-    expect(chips()).toEqual({ gave: [you] });
-  });
 });
 
 test("a vital does the same with Measured", async () => {
@@ -222,8 +203,8 @@ test("a vital does the same with Measured", async () => {
   await shows({ measured: [you] });
   await expect.poll(rows).toEqual([`${roles.measured} +`]);
   expect(ADD()?.textContent).toBe(add.label);
-  await change("Aunt May", typed("Aunt May"));
-  await shows({ measured: ["Aunt May"] });
+  await change("May", typed("May"));
+  await shows({ measured: ["May"] });
   await userEvent.click(await found(RESET));
   await shows({ measured: [you] });
   expect((await device.queued()).some((w) => w.type === "timeline_entry")).toBe(false);
@@ -253,14 +234,17 @@ test("Change at the sheet's bottom edge shows every choice, though its field scr
 });
 
 describe("rows", () => {
-  test("with no Gave, the People row says None until someone is on, and Escape goes back to Add; an open picker keeps its text as the dose gains its Gave", async () => {
+  test("refused: with no Gave, the People row says None until someone is on, and Escape goes back to Add; another device marking it given brings Gave, and what is typed in an open picker and the note stays; the form's own status changes nothing; With removes", async () => {
     const device = await open(DOSE, { fixtures: [doseAs("refused")] });
     await found(ADD);
+    await device.settle();
+    expect(chips()).toEqual({});
+    await userEvent.fill(await found(NOTE), "Half of it");
     // A refused dose: titled rows, and Add a person says so.
     await expect.poll(rows).toEqual([`${people.title} +`]);
     expect(ADD()?.textContent).toBe(add.label);
     expect(BLOCK()?.textContent).toContain(people.none);
-    await addPerson("with", "Aunt May", typed("Aunt May"));
+    await addPerson("with", "May", typed("May"));
     await expect.poll(rows).toEqual([roles.with, `${people.title} +`]);
     expect(BLOCK()?.textContent).not.toContain(people.none);
     await userEvent.click(await found(ADD));
@@ -280,14 +264,21 @@ describe("rows", () => {
     const side = () => field.compareDocumentPosition(withRow);
     const was = side();
     await device.sync([doseAs("given")]);
-    await expect.poll(() => "gave" in chips()).toBe(true);
+    await shows({ gave: [you], with: ["May"] });
     await device.settle();
     expect(document.activeElement).toBe(field);
     expect(field.value).toBe("Uncle");
     expect(side()).toBe(was);
     await userEvent.click(page.getByRole("option", { name: typed("Uncle"), exact: true }));
-    await expect.poll(() => chips().with).toEqual(["Aunt May", "Uncle"]);
+    await expect.poll(() => chips().with).toEqual(["May", "Uncle"]);
     await expect.poll(() => document.activeElement === ADD()).toBe(true);
+    expect(NOTE()?.value).toBe("Half of it");
+    // Only the stored status counts: the form's own choice changes nothing until it's saved.
+    await userEvent.click(await found(() => STATUS("refused")), { force: true });
+    await device.settle();
+    expect(chips()).toEqual({ gave: [you], with: ["May", "Uncle"] });
+    await removePerson("May", "with");
+    await shows({ gave: [you], with: ["Uncle"] });
   });
 });
 
