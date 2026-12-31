@@ -5,13 +5,20 @@ import { createRoutesStub, Form, Link, RouterContextProvider, useRevalidator } f
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { cleanup, render } from "vitest-browser-react";
 import { page, userEvent } from "vitest/browser";
-import { cachedSessionUser, cacheSessionUser, pageLoad, sessionContext } from "~/lib/auth/session";
+import {
+  cachedSessionUser,
+  cacheSessionUser,
+  CLOSE_WAIT_MS,
+  pageLoad,
+  sessionContext,
+} from "~/lib/auth/session";
 import { sessionChanged } from "~/lib/auth/sessionEpoch";
 import { installTestDatabase } from "~/lib/sync";
 import { setTestDatabaseFile } from "~/lib/sync/client";
 import { holdCopy, OthersCopyError, releaseCopy } from "~/lib/sync/copyHold";
 import { openTestDatabase, syncDown } from "../../../../test/database";
 import { fx, flattenFixtures, TEST_GROUP, TEST_USER } from "../../../../test/fixtures";
+import { timerSoon } from "../../../../test/holdTimers";
 import * as layout from "./route";
 
 // A session check that finds another person while the frame shows the first:
@@ -270,6 +277,8 @@ test("a background check that finds another person: the page goes", async () => 
 });
 
 test("a database that won't close doesn't keep the page", async () => {
+  // How long the page waits for it.
+  timerSoon(CLOSE_WAIT_MS);
   const closing = vi.spyOn(db.powersync, "disconnect").mockReturnValue(new Promise(() => undefined));
   server = { user: SECOND, session: "s2" };
   confirmedAgo(16);

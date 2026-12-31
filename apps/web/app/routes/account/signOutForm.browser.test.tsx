@@ -7,6 +7,7 @@ import { keepReport } from "~/lib/app-shell/waitingReports";
 import { forgetDeviceFiles, wait } from "~/lib/documents/deviceFiles";
 import { closeHandle, open, setTestDatabaseFile } from "~/lib/sync/client";
 import { TEST_GROUP, TEST_RECIPIENT, TEST_USER } from "../../../test/fixtures";
+import { timerSoon } from "../../../test/holdTimers";
 import { SignOutForm } from "./SignOutForm";
 
 // Sign out on the pages outside /app (an invite, an app's invite, the terms), over a real local
@@ -154,6 +155,8 @@ describe("Sign out outside /app", () => {
   });
 
   test("asks when the copy can't be counted", async () => {
+    // PowerSync asks for its file again a second after each refusal.
+    timerSoon(1_000);
     localStorage.setItem("caretook:sync-owner", TEST_USER.id);
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     vi.spyOn(IDBFactory.prototype, "open").mockImplementation(() => {
