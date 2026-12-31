@@ -219,6 +219,7 @@ const DOMAIN_EXPORTS = [
   "columnsOf",
   "comparePeriods",
   "compareSiblings",
+  "compareStrengths",
   "completedText",
   "completionOnly",
   "contactDiffers",

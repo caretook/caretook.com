@@ -61,6 +61,17 @@ describe("a photo of a box the scan was reading", () => {
     ]);
   });
 
+  it("asks nothing of an amount the two say in other units", () => {
+    const joined = joinScans(box("Example Daily", { Calcium: "1 g" }), box("", { Calcium: "1000 mg" }));
+    expect(strengths(joined)).toEqual({ Calcium: "1000 mg" });
+    expect(doubted(joined)).toEqual([]);
+  });
+
+  it("asks about an amount whose comma is a decimal point beside one without it", () => {
+    const joined = joinScans(box("Example Daily", { Iron: "25 mg" }), box("", { Iron: "2,5 mg" }));
+    expect(doubted(joined)).toEqual(["Iron"]);
+  });
+
   it("is filled by what the scan was sure of where it shows no amount, and asks for the rest", () => {
     const zinc: Read = [
       ["11 mg", 2],
@@ -135,6 +146,7 @@ describe("a photo of a box the scan was reading", () => {
       others: { strength: ["50 mg"] },
     });
     // Said alike, there is nothing to ask.
-    expect(joinScans({ ...live, strength: "500MG" }, photo).others?.strength).toBeUndefined();
+    for (const strength of ["500MG", "0.5 g"])
+      expect(joinScans({ ...live, strength }, photo).others?.strength).toBeUndefined();
   });
 });

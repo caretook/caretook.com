@@ -51,8 +51,26 @@ export const homeContentEs = {
       "Las pastillas de las 6 de la mañana. La presión que ibas a anotar. Otra vez “¿Cómo está mamá?”.",
       "Ya lo hemos vivido. Por eso creamos Jot para pedirte lo menos posible: dilo, toma una foto o agrega un PDF, y queda anotado para todas las personas que ayudan.",
     ],
-    imageAlt:
-      "“So we made one.” (Así que creamos una). Debajo de las palabras, el botón redondo de Jot, sobre una casita en las montañas.",
+    film: {
+      stillAlt:
+        "“So we made one.” (Así que creamos una). Debajo de las palabras, el botón redondo de Jot, sobre una casita en las montañas.",
+      label: "Video: Queríamos una forma más fácil",
+      play: "Ver el video",
+      captions: "Español",
+      story: {
+        heading: "Lee lo que muestra el video",
+        body: [
+          "El video es una historia dibujada de casi dos minutos, con música de piano y sin voces. Las palabras que aparecen en pantalla están en inglés; aquí las tienes en español.",
+          "Todavía es de noche. “Nosotros también hemos cuidado a un familiar”. En su cocina, una mujer llena un pastillero para la semana. “Las pastillas de las 6 de la mañana”. Anota una presión, 128/76, en el reverso de un sobre. “Las notas en un sobre”. Mientras lava una taza, le llegan tres mensajes al teléfono: “¿Cómo está mamá?”, “¿Comió?”, “¿Qué dijo el médico?”. Después apoya los brazos en la mesa, junto a una pila alta de papeles. “Siempre estás haciendo tanto”.",
+          "Sale el sol. “Queríamos una forma más fácil. Así que creamos una”. Aparece el botón redondo de Jot.",
+          "“Dilo en voz alta”. Mientras camina con su mamá, le dice al teléfono: “Caminó hasta el buzón”, y lo guarda. “Anótalo con una foto”. Toma fotos de un monitor de presión, una lectura de oxígeno y un termómetro, y los números se llenan solos.",
+          "“¿Prefieres usar un bolígrafo? Sigue usándolo”. Escribe 8:00 junto a “Medicinas de la mañana” en una hoja de Caretook, le toma una foto y queda guardado.",
+          "“¿Y todo ese papeleo? También puedes anotarlo”. La foto de un frasco de pastillas se convierte en un medicamento con sus indicaciones. La foto de una lista de médicos se convierte en sus números de teléfono. “Arrastra tus PDF”. En una computadora, agrega los papeles del alta, las órdenes del médico y un informe de laboratorio, y Jot muestra lo que hay en cada uno.",
+          "“Anótalo una sola vez”. Dos personas, una comiendo un sándwich en una camioneta estacionada y otra viajando en tren, ven la presión y la caminata en sus propios teléfonos. “Todos están al día”. Ella deja el teléfono boca abajo, y las dos toman café y leen una carta juntas.",
+          "“Creamos Caretook para que pases menos tiempo llevando el control de los cuidados. Y más tiempo disfrutando los días buenos”. El video termina con el nombre de Caretook y “Care, taken.”",
+        ],
+      },
+    },
   },
 
   tour: {

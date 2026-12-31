@@ -63,7 +63,26 @@ export const homeContent = {
       "The 6am pills. The blood pressure you meant to write down. “How's Mom?” again.",
       "We've been there. So we built Jot to ask as little of you as we could: say it, take a photo, or add a PDF, and it's written down for everyone helping.",
     ],
-    imageAlt: "“So we made one.” Under the words, Jot's round button, over a small house in the mountains.",
+    film: {
+      stillAlt: "“So we made one.” Under the words, Jot's round button, over a small house in the mountains.",
+      label: "Film: We wanted an easier way",
+      play: "Watch the film",
+      captions: "English",
+      story: {
+        heading: "Read what the film shows",
+        // The words in quotes are the ones drawn in the film, in their order.
+        body: [
+          "The film is a drawn story, not quite two minutes long, with piano music and no talking.",
+          "It's dark out. “We've been family caregivers, too.” In her kitchen, a woman fills a pill box for the week. “The pills at 6am.” She writes a blood pressure, 128/76, on the back of an envelope. “The notes on an envelope.” While she washes a cup, three messages light up her phone: “How's Mom?” “Did she eat?” “What did the doctor say?” Then she rests her arms on the table, next to a tall stack of papers. “You're always doing so much.”",
+          "The sun comes up. “We wanted an easier way. So we made one.” Jot's round button appears.",
+          "“Jot it out loud.” Out walking with her mom, she tells her phone, “She walked to the mailbox,” and saves it. “Jot it with a photo.” She takes pictures of a blood pressure monitor, an oxygen reading and a thermometer, and the numbers are filled in for her.",
+          "“Rather use a pen? Keep using it.” She writes 8:00 next to “Morning meds” on a Caretook sheet, takes a picture of it, and it's saved.",
+          "“And all that paperwork? You can jot that, too.” A picture of a pill bottle becomes a medication with its directions. A picture of a list of doctors becomes their phone numbers. “Drag in your PDFs.” On a laptop, she drops in discharge papers, doctor's orders and a lab report, and Jot lists what's in each one.",
+          "“Jot it down once.” Two people, one eating a sandwich in a parked truck and one riding a train, see the blood pressure and the walk on their own phones. “Everyone's caught up.” She puts her phone face down, and she and her mom drink coffee and read a letter together.",
+          "“We made Caretook so you could spend less time keeping track of care. And more time enjoying the good days.” The film ends on Caretook's name and “Care, taken.”",
+        ],
+      },
+    },
   } satisfies JotContent,
 
   tour: {
