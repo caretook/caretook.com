@@ -82,7 +82,7 @@ export const contentEs = {
         {
           question: "¿Tengo que instalar una app?",
           answer: [
-            "No. Caretook funciona en el navegador de tu teléfono, y puedes agregarlo a la pantalla de inicio para que se abra como una app. Planeamos llevarlo a las tiendas de apps más adelante.",
+            "No es obligatorio. Hablarle a Jot y agregar el PDF de un informe de laboratorio funciona en cualquier dispositivo. Pero si eres quien tiene los frascos de medicinas, descarga la app para iPhone o Android: toma una foto de la etiqueta y Jot completa los datos.",
           ],
         },
         {

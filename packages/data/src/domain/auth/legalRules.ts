@@ -5,10 +5,10 @@
 // can't change unversioned. Change `wording` when the words below change.
 
 export const LEGAL_VERSIONS = {
-  terms: "2026-12-17",
-  privacy: "2026-12-27",
+  terms: "2026-12-31",
+  privacy: "2026-12-31",
   healthDataPrivacy: "2026-12-27",
-  wording: "2026-11-23",
+  wording: "2026-12-31",
 } as const;
 
 export const LEGAL_DOCUMENTS = {
@@ -21,7 +21,7 @@ export type LegalDocument = keyof typeof LEGAL_DOCUMENTS;
 
 /** The checkbox's sentence, in order: plain text, and the documents it links. */
 export const LEGAL_CHECKBOX_PARTS: readonly (string | { document: LegalDocument })[] = [
-  "I'm 18 or older and I agree to the ",
+  "I'm 13 or older, and if I'm under 18 my parent or guardian agrees too. I agree to the ",
   { document: "terms" },
   ", the ",
   { document: "privacy" },

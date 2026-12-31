@@ -14,7 +14,7 @@ export const content = {
       "The terms for using Caretook: your account, your care group's records, what Caretook is and isn't, and early access.",
   },
   heading: "Terms of use",
-  lastUpdated: "2026-12-17",
+  lastUpdated: "2026-12-31",
   draft: false,
   intro: [
     "These terms are the agreement between you and Caretook when you use the website or the app. Each section starts with a short summary in plain words, followed by the formal text. If the two ever seem to differ, the formal text applies.",
@@ -43,9 +43,9 @@ export const content = {
       id: "accounts",
       heading: "Your account",
       summary:
-        "You must be 18 or older. Keep your sign-in details safe, and tell us if you think someone else has used your account.",
+        "You must be 13 or older. If you're under 18, a parent or guardian must agree to these terms for you. Keep your sign-in details safe, and tell us if you think someone else has used your account.",
       formal: [
-        "You must be at least 18 years old and able to form a binding contract to use the Service. Access is currently by invitation or access code. You are responsible for the accuracy of your account information, for keeping your credentials confidential, and for activity under your account. Notify us promptly at support@caretook.com if you suspect unauthorized use.",
+        "You must be at least 13 years old to use the Service. If you are under 18, or not yet an adult where you live, you may use it only if your parent or legal guardian has read these terms and agrees to them on your behalf. Access is currently by invitation or access code. You are responsible for the accuracy of your account information, for keeping your credentials confidential, and for activity under your account. Notify us promptly at support@caretook.com if you suspect unauthorized use.",
       ],
     },
     {

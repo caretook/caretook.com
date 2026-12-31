@@ -15,7 +15,7 @@ export const contentEs = {
       "Cómo Caretook recopila, usa y protege tu información y la información de salud de tu familia, y las opciones que tienes.",
   },
   heading: "Política de privacidad",
-  lastUpdated: "2026-12-27",
+  lastUpdated: "2026-12-31",
   draft: false,
   intro: [
     "Caretook ayuda a una familia a llevar el registro del cuidado de alguien. Eso significa que nos confías información de salud de una persona que quieres. Esta política explica qué recopilamos, para qué, quién puede verla y qué puedes hacer al respecto.",
@@ -306,9 +306,9 @@ export const contentEs = {
       id: "children",
       heading: "Menores de edad",
       summary:
-        "Las cuentas son para personas adultas. Una familia puede llevar registros sobre un niño o una niña a su cuidado, pero los menores no deben registrarse por su cuenta.",
+        "Las cuentas son para personas de 13 años o más. Una familia puede llevar registros sobre un niño o una niña a su cuidado, pero los menores de 13 años no deben registrarse por su cuenta.",
       formal: [
-        "El Servicio no está dirigido a menores de edad, y debes tener al menos 18 años para crear una cuenta. Un padre, una madre o un tutor legal puede registrar información de cuidado de un menor a su cargo. Si crees que un menor creó una cuenta, comunícate con nosotros y la borraremos.",
+        "El Servicio no está dirigido a menores de 13 años, y debes tener al menos 13 años para crear una cuenta. Si tienes menos de 18 años, necesitas el permiso de tu padre, tu madre o tu tutor legal. Un padre, una madre o un tutor legal puede registrar información de cuidado de un menor a su cargo. Si crees que un menor de 13 años creó una cuenta, comunícate con nosotros y la borraremos.",
       ],
     },
     {

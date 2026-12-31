@@ -14,9 +14,9 @@ describe("legal versions", () => {
     expect(LEGAL_VERSIONS.healthDataPrivacy).toBe(healthData.lastUpdated);
   });
 
-  it("the checkbox names 18+ and all three documents", () => {
+  it("the checkbox names the age and all three documents", () => {
     expect(legalCheckboxText()).toBe(
-      "I'm 18 or older and I agree to the Terms, the Privacy Policy and the Consumer Health Data Privacy Policy.",
+      "I'm 13 or older, and if I'm under 18 my parent or guardian agrees too. I agree to the Terms, the Privacy Policy and the Consumer Health Data Privacy Policy.",
     );
   });
 });
