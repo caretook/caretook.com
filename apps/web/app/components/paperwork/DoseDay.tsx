@@ -37,7 +37,7 @@ export function DoseDay({ value, onValue, onBack }: OverBox) {
             label={t("paper.doseDay")}
             name="dose-day"
             // The row's own label stands beside it, as every box's does here.
-            className="p-0 [&>label]:sr-only"
+            className="p-0 [&>:first-child]:sr-only"
             onChange={(day) => {
               const next = withDoseDay(value, day, filled, dayFirst);
               setFilled(next.filled);
