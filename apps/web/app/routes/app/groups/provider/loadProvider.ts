@@ -4,7 +4,7 @@ import type { ProviderRow } from "~/lib/providers/providers.sync";
 import { data, replace } from "react-router";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { readNoteStart } from "~/lib/live-notes/notes.sync";
-import { isDeletedHere } from "~/lib/providers/deleteProvider";
+import { isDeletedHere } from "~/lib/core/deletedHere";
 import { providerQuery, toProvider } from "~/lib/providers/providers.sync";
 import { readRows } from "~/lib/timeline/timeline.sync";
 
