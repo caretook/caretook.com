@@ -183,10 +183,11 @@
   border-color: light-dark(var(--color-primary), var(--nav-current-ink));
   background-color: var(--color-primary);
 }
-/* Paper leaves the fill out: there the knob's side says it, in ink. */
+/* Paper is white and leaves the fill out: there the knob's side says it, in black whatever the theme. */
 @media print {
+  .toggle:not(:disabled),
   .toggle:checked:not(:disabled) {
-    --input-color: var(--color-base-content);
+    --input-color: black;
     border-color: currentColor;
     background-color: transparent;
   }
