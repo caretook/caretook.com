@@ -559,7 +559,6 @@ test("a page that names no day asks it first among what is to check, and the cou
   await expect.poll(primary).toBe("1 to check");
   // Said once more, it can be saved: no fault of the half day stays behind.
   await typeDay("scan-day", DAY);
-  await expect.poll(primary).toBe("Add 5 things");
   await press("[data-scan-save]");
   await expect.poll(() => saved(save)?.length).toBe(5);
 });

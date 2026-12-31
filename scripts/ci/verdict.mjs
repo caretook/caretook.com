@@ -20,7 +20,7 @@
 // runner excuses no growth and refuses none. A slow tooling test the run left out
 // (tooling-diff.mjs) counts at its table seconds, so its absence makes no room.
 //
-// The kinds, worst first: `brake` (static, lint, build, or a test on the brake list
+// The kinds, worst first: `brake` (static, the two lint jobs, build, or a test on the brake list
 // still failing after its rerun), `infra` (a job that died before any test, or
 // never ran), `file` (any other real failure), `flake` (passed on the rerun), `time`
 // (the component or unit tier over its ceiling with seconds added; never blamed on a
@@ -514,7 +514,7 @@ const parseFailures = (/** @type {string | undefined} */ text) => {
 };
 
 /** Jobs that aren't test jobs: any failure past their setup is a brake. */
-const CHECK_JOBS = new Set(["static", "lint", "build"]);
+const CHECK_JOBS = new Set(["static", "lint", "lint-2", "build"]);
 
 /**
  * @typedef {{ result?: string, outputs?: Record<string, string> }} NeededJob

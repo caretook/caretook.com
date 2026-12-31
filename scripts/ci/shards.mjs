@@ -148,44 +148,64 @@ export function readDurations(/** @type {URL | string} */ file = DURATIONS_FILE)
  * to the shard with the least time so far (so the shards end at most the longest
  * item apart); items with none go after, each to the shard with the fewest items.
  * Ties go by key, then by the lower shard, so the same items give the same shards in
- * any order. `evenCount` holds each shard to its share of the items (the counts
- * end at most one apart): for files whose logged seconds leave out a cost every file
- * pays, such as the unit files' imports, which outweigh their tests, so dealing by
- * seconds alone would pile the near-zero files onto one shard.
- * @param {{ key: string, seconds?: number }[]} items @param {number} count
- * @param {{ evenCount?: boolean }} [options]
+ * any order. `evenCount` holds each shard to its share of each `group`'s items (a group's
+ * counts end at most one apart; with no groups, all are one): for files whose logged seconds
+ * leave out a cost every file pays, such as the unit files' imports, which outweigh their tests,
+ * so dealing by seconds alone would pile the near-zero files onto one shard. That cost differs
+ * by project: with only the totals even, one shard had 351 web files and the other 103 (B-4909). `firstBusy` is the seconds
+ * the first shard's job spends on steps of its own, dealt as if it had them already.
+ * @param {{ key: string, seconds?: number, group?: string }[]} items @param {number} count
+ * @param {{ evenCount?: boolean, firstBusy?: number }} [options]
  * @returns {string[][]} each shard's keys
  */
-export function balanceShards(items, count, { evenCount = false } = {}) {
+export function balanceShards(items, count, { evenCount = false, firstBusy = 0 } = {}) {
   if (!Number.isInteger(count) || count < 1) throw new Error(`shards: a count of at least 1, not ${count}`);
-  const shards = Array.from({ length: count }, () => ({ keys: /** @type {string[]} */ ([]), seconds: 0 }));
+  const shards = Array.from({ length: count }, (_, i) => ({
+    keys: /** @type {string[]} */ ([]),
+    seconds: i === 0 ? firstBusy : 0,
+  }));
   const byKey = (/** @type {{ key: string }} */ a, /** @type {{ key: string }} */ b) =>
     a.key < b.key ? -1 : a.key > b.key ? 1 : 0;
   const timed = items
     .filter((i) => Number.isFinite(i.seconds) && Number(i.seconds) >= 0)
     .sort((a, b) => Number(b.seconds) - Number(a.seconds) || byKey(a, b));
   const untimed = items.filter((i) => !timed.includes(i)).sort(byKey);
-  // With evenCount, each shard takes floor(items / count) items, and only the
-  // remainder's worth of shards one more, so the counts end at most one apart.
-  const fewest = Math.floor(items.length / count);
-  const extra = items.length % count;
-  const hasRoom = (/** @type {{ keys: string[] }} */ s) =>
-    !evenCount ||
-    s.keys.length < fewest ||
-    (s.keys.length === fewest && shards.filter((x) => x.keys.length > fewest).length < extra);
-  const lowest = (/** @type {(s: { keys: string[], seconds: number }) => number[]} */ rank) =>
-    shards.filter(hasRoom).reduce((best, s) => {
-      const [a, b] = [rank(s), rank(best)];
-      return a[0] < b[0] || (a[0] === b[0] && a[1] < b[1]) ? s : best;
-    });
-  for (const item of timed) {
-    const s = lowest((s) => [s.seconds, s.keys.length]);
-    s.keys.push(item.key);
-    s.seconds += Number(item.seconds);
+  // With evenCount, each shard takes floor(items / count) of a group's items, and only the
+  // remainder's worth of shards one more, so its counts end at most one apart.
+  /** @type {Map<string, { size: number, taken: number[] }>} */
+  const groups = new Map();
+  for (const { group = "" } of items) {
+    const g = groups.get(group) ?? { size: 0, taken: shards.map(() => 0) };
+    g.size += 1;
+    groups.set(group, g);
   }
-  for (const item of untimed) lowest((s) => [s.keys.length, s.seconds]).keys.push(item.key);
+  const deal = (
+    /** @type {{ key: string, seconds?: number, group?: string }} */ item,
+    /** @type {(s: { keys: string[], seconds: number }) => number[]} */ rank,
+  ) => {
+    const { size, taken } = /** @type {{ size: number, taken: number[] }} */ (groups.get(item.group ?? ""));
+    const fewest = Math.floor(size / count);
+    const full = taken.filter((n) => n > fewest).length >= size % count;
+    const hasRoom = (/** @type {number} */ i) =>
+      !evenCount || taken[i] < fewest || (taken[i] === fewest && !full);
+    const best = shards
+      .map((s, i) => ({ s, i, by: rank(s) }))
+      .filter(({ i }) => hasRoom(i))
+      .reduce((a, b) => (b.by[0] < a.by[0] || (b.by[0] === a.by[0] && b.by[1] < a.by[1]) ? b : a));
+    best.s.keys.push(item.key);
+    taken[best.i] += 1;
+    return best.s;
+  };
+  for (const item of timed) deal(item, (s) => [s.seconds, s.keys.length]).seconds += Number(item.seconds);
+  for (const item of untimed) deal(item, (s) => [s.keys.length, s.seconds]);
   return shards.map((s) => s.keys);
 }
+
+/**
+ * What the first integration job runs besides its shard (the browser tooling test and the quarantined tests), in
+ * the table's seconds: about 28 s of a job in which three workers go through some 1.5 file-seconds each second.
+ */
+const FIRST_INTEGRATION_BUSY = 44;
 
 /** A spec's key: its project and its file from the project's root. */
 export const shardKey = (/** @type {string} */ project, /** @type {string} */ file) => `${project}\t${file}`;
@@ -203,7 +223,7 @@ const tableProject = (/** @type {string} */ name) => name.replace(/ \([\w-]+\)$/
 /**
  * Which of `specs` the shard `index` of `count` runs. Every project's files are dealt
  * out together, so the component tests' two zones share the shards. A run of Node
- * projects only (the unit shards) also keeps each shard's file count even: their
+ * projects only (the unit shards) also keeps each shard's count of every project's files even: their
  * imports, left out of the logged seconds, cost more than their tests.
  * @template {{ moduleId: string, project: { name: string, config: { root: string, browser?: { enabled?: boolean } } } }} S
  * @param {S[]} specs @param {{ index: number, count: number }} shard
@@ -217,10 +237,15 @@ export function shardSpecs(specs, { index, count }, table) {
     const file = relative(spec.project.config.root, spec.moduleId).split("\\").join("/");
     const key = shardKey(spec.project.name, file);
     byKey.set(key, spec);
-    return { key, seconds: durationOf(table, tableProject(spec.project.name), file) };
+    return {
+      key,
+      group: spec.project.name,
+      seconds: durationOf(table, tableProject(spec.project.name), file),
+    };
   });
   const evenCount = !specs.some((spec) => spec.project.config.browser?.enabled);
-  const keys = balanceShards(items, count, { evenCount })[index - 1] ?? [];
+  const firstBusy = specs.some((spec) => spec.project.name === "integration") ? FIRST_INTEGRATION_BUSY : 0;
+  const keys = balanceShards(items, count, { evenCount, firstBusy })[index - 1] ?? [];
   return keys.map((k) => /** @type {S} */ (byKey.get(k)));
 }
 
