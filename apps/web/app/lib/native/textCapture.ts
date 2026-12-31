@@ -10,7 +10,7 @@ import type { ScanBarcode, ScanBox, ScanLine, ScanText } from "@caretook/data/do
 import { level } from "@caretook/data/domain";
 
 import { errorKind } from "../scan/errorKind";
-import { isNativeApp } from "./platform";
+import { isNativeApp, nativePlatform } from "./platform";
 
 /** Why a capture didn't start, or ended by itself. */
 export type CaptureFailure =
@@ -66,11 +66,14 @@ const asked = () => languagesFor(globalThis.document?.documentElement.lang);
 export type SortField = { key: string; hint: string };
 export type Sorted = { values: Record<string, string> } | { failed: string };
 
+/** `light`: whether the phone has one to scan by, where it says (Android). */
+export type CaptureAbility = { camera: boolean; model: boolean; light?: boolean } & CaptureReader;
+
 type Failed = { failed: string };
 type Seen = { lines: ScanLine[]; barcodes: ScanBarcode[] };
 type Handle = { remove(): Promise<void> };
 type TextCapturePlugin = {
-  available(): Promise<{ camera: boolean; model: boolean } & CaptureReader>;
+  available(): Promise<CaptureAbility>;
   start(options: {
     window: ScanBox;
     fast: boolean;
@@ -197,7 +200,7 @@ const failureOf = (why: string): CaptureFailure =>
  * What this phone can do: read live with its camera, and sort text with a model
  * of its own. Neither on the web, or on a phone too old for its reader.
  */
-export async function captureAbility(): Promise<{ camera: boolean; model: boolean } & CaptureReader> {
+export async function captureAbility(): Promise<CaptureAbility> {
   if (!isNativeApp()) return { camera: false, model: false };
   try {
     return await (await loadCapture()).TextCapture.available();
@@ -209,6 +212,9 @@ export async function captureAbility(): Promise<{ camera: boolean; model: boolea
 
 /** Can this phone scan? */
 export const canCapture = async () => (await captureAbility()).camera;
+
+/** Has this phone a light to scan by? Every iPhone has; an Android phone says, and many a tablet has none. */
+export const hasLight = async () => nativePlatform() === "ios" || (await captureAbility()).light === true;
 
 /** Rises with each start and stop, so a start still on its way knows it is over. */
 let turn = 0;

@@ -3,7 +3,20 @@ import { Flashlight } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Button } from "~/components/ui";
 import { useText } from "~/lib/i18n/useText";
-import { setLight, watchLight } from "~/lib/native/textCapture";
+import { hasLight, setLight, watchLight } from "~/lib/native/textCapture";
+
+/** Whether this phone has a light to scan by; null until it is known. */
+export function useHasLight(): boolean | null {
+  const [has, setHas] = useState<boolean | null>(null);
+  useEffect(() => {
+    let live = true;
+    void hasLight().then((yes) => live && setHas(yes));
+    return () => {
+      live = false;
+    };
+  }, []);
+  return has;
+}
 
 /**
  * The phone's own light. It comes on by itself before a scan begins, where it is dark (`lightAtOpen`), and the

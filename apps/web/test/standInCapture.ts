@@ -37,6 +37,8 @@ export const capture = {
   buzzes: 0,
   /** The camera's picture is held still, reading nothing. */
   held: false,
+  /** Whether an Android phone says it has a light. */
+  hasLight: true,
   /** The phone's own light, and whether it comes on when asked. */
   light: false,
   lights: true,
@@ -78,6 +80,7 @@ export const capture = {
       settingsOpened: 0,
       buzzes: 0,
       held: false,
+      hasLight: true,
       light: false,
       lights: true,
       dark: true,
@@ -177,7 +180,7 @@ let wantedAtRest = false;
 /** That light is on its way back: what is in view isn't said until it is. */
 let lightReturns = false;
 const PLUGIN = {
-  available: () => Promise.resolve({ camera: capture.can, model: false }),
+  available: () => Promise.resolve({ camera: capture.can, model: false, light: capture.hasLight }),
   start: ({ window }: { window: ScanBox }) => {
     capture.starts++;
     capture.windows.push(window);
