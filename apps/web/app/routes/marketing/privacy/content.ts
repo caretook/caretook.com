@@ -16,7 +16,7 @@ export const content = {
       "How Caretook collects, uses and protects your information and your family's health information, and the choices you have.",
   },
   heading: "Privacy policy",
-  lastUpdated: "2026-12-27",
+  lastUpdated: "2026-12-31",
   draft: false,
   intro: [
     "Caretook helps a family keep track of someone's care. That means you trust us with health information about a person you love. This policy explains what we collect, why, who can see it, and what you can do about it.",
@@ -307,9 +307,9 @@ export const content = {
       id: "children",
       heading: "Children",
       summary:
-        "Accounts are for adults. A family may keep records about a child they care for, but children shouldn't sign up themselves.",
+        "Accounts are for people 13 and older. A family may keep records about a child they care for, but children under 13 shouldn't sign up themselves.",
       formal: [
-        "The Service is not directed to children, and you must be at least 18 years old to create an account. A parent or legal guardian may record care information about a child in their care. If you believe a child has created an account, contact us and we will delete it.",
+        "The Service is not directed to children under 13, and you must be at least 13 years old to create an account. If you are under 18, you need a parent's or legal guardian's permission. A parent or legal guardian may record care information about a child in their care. If you believe a child under 13 has created an account, contact us and we will delete it.",
       ],
     },
     {
