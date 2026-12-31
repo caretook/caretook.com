@@ -20,6 +20,17 @@ export const printedOn = (now: Date, timeZone: string | null | undefined, locale
   return formatDate(day, locale);
 };
 
+/** Whose the booklet is and when it was printed, as every sheet's header and foot say it. */
+export function useSheetOwner(now: Date) {
+  const group = useGroup();
+  const t = useText(booklet);
+  const { locale } = useFormat();
+  return {
+    name: group.recipient?.displayName || group.displayName,
+    printed: t("header.printed", { date: printedOn(now, group.recipient?.timeZone, locale) }),
+  };
+}
+
 export function BookletPageHeader({
   title,
   headingId,
@@ -30,8 +41,7 @@ export function BookletPageHeader({
   now: Date;
 }) {
   const group = useGroup();
-  const t = useText(booklet);
-  const { locale } = useFormat();
+  const { name, printed } = useSheetOwner(now);
   return (
     <header className="border-base-300 space-y-0.5 border-b-2 pb-2" data-booklet-header="">
       <h2 id={headingId} className="text-xl font-semibold" data-booklet-field="title">
@@ -39,12 +49,10 @@ export function BookletPageHeader({
       </h2>
       <p className="text-base-content/70 flex flex-wrap gap-x-4 text-sm">
         <span className="text-base-content font-semibold" data-booklet-field="recipient">
-          {group.recipient?.displayName || group.displayName}
+          {name}
         </span>
         <span data-booklet-field="group">{group.name}</span>
-        <span data-booklet-field="printed">
-          {t("header.printed", { date: printedOn(now, group.recipient?.timeZone, locale) })}
-        </span>
+        <span data-booklet-field="printed">{printed}</span>
       </p>
     </header>
   );

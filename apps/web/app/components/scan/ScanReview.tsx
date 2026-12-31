@@ -354,7 +354,8 @@ export type ReviewUpdate<Key extends string> = {
   /** Of those, the ones the record has: a scan that lacks one is looked at before Update. */
   needs?: readonly Key[];
   label: string;
-  addNew: string;
+  /** None where a question offered it, whose line takes back to it. */
+  addNew: string | null;
   save: () => Promise<ReviewSaved>;
   /** The primary button itself, where nothing would change and something else is worth doing; Cancel is beside it. */
   instead?: (asking: Key | null) => ReactNode;
@@ -3993,9 +3994,9 @@ export function ScanReview<Key extends string>({
             </p>
           )}
           {/* At the end of the fields, never in the foot: every check's foot is Cancel, Skip and the primary. */}
-          {(one?.more || update) && (
+          {(one?.more || update?.addNew) && (
             <p className="flex flex-wrap gap-2 pb-2">
-              {update && (
+              {update?.addNew && (
                 <Button disabled={saving || !taken.length} data-scan-add-new="" onClick={addNew}>
                   {update.addNew}
                 </Button>

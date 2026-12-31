@@ -73,6 +73,8 @@ export type PrepEntry = {
   title: string | null;
   details: TimelineEntryDetails | null;
   cancelledAt?: string | null;
+  /** When it was logged (ISO 8601), which may be long after it happened; missing or "" when unknown. */
+  createdAt?: string;
 };
 
 export type PrepMedication = {
@@ -99,7 +101,7 @@ export type VisitPrepData = {
   /** Medication passes, deleted ones too, for schedules. */
   passes: readonly SchedulePass[];
   /** The doses (not deleted) logged in the window, for missed doses. Left out: no missed-dose section. */
-  doses?: readonly DueDose[];
+  doses?: readonly (DueDose & { createdAt?: string })[];
   /**
    * The answers before `doses` begin that a from-given interval chain goes on
    * from (`dueDoses`' `lastAnswers`). Left out: the chain is read from `doses` alone.
@@ -452,6 +454,18 @@ export const visitPrepHeading = (
 export const hasVisitPrep = (text: string) =>
   text.split("\n").some((line) => HEADINGS.some((heading) => line.startsWith(`${heading} · `)));
 
+/** The section's subsections, in their order: what writes them and what finds them again both read this. */
+const SECTIONS = [
+  "changes",
+  "medications",
+  "missed",
+  "vitals",
+  "labs",
+  "symptoms",
+  "events",
+  "stays",
+] as const;
+
 /**
  * The section for `window`, as lines for `prependNoteSection`: the heading,
  * then, each under its own subheading and left out when empty, medication
@@ -476,17 +490,20 @@ export const visitPrepSection = (
   const before = data.entries.filter((e) => ms(e.occurredAt) >= beforeFrom && ms(e.occurredAt) < from);
 
   const t = say(words);
-  const sections: [string, string[]][] = [
-    [t("section.changes"), medicationChangeLines(inWindow, data, words)],
-    [t("section.medications"), currentMedicationLines(data, words)],
-    [t("section.missed"), missedDoseLines(window, data, words)],
-    [t("section.vitals"), vitalLines(inWindow, before, data.units, words)],
-    [t("section.labs"), labLines(window, data, words)],
-    [t("section.symptoms"), symptomLines(inWindow, before, words)],
-    [t("section.events"), eventLines(inWindow, data, window.lastVisit?.id ?? null, words)],
-    [t("section.stays"), periodLines(window, data, words)],
-  ];
-  const filled = sections.filter(([, lines]) => lines.length);
+  const sections: Record<(typeof SECTIONS)[number], string[]> = {
+    changes: medicationChangeLines(inWindow, data, words),
+    medications: currentMedicationLines(data, words),
+    missed: missedDoseLines(window, data, words),
+    vitals: vitalLines(inWindow, before, data.units, words),
+    labs: labLines(window, data, words),
+    symptoms: symptomLines(inWindow, before, words),
+    events: eventLines(inWindow, data, window.lastVisit?.id ?? null, words),
+    stays: periodLines(window, data, words),
+  };
+  const filled = SECTIONS.filter((id) => sections[id].length).map((id): [string, string[]] => [
+    t(`section.${id}`),
+    sections[id],
+  ]);
   return [
     { text: visitPrepHeading(window, data, rerun, words), style: "heading" },
     ...(filled.length
@@ -505,40 +522,69 @@ export const filledSummary = (lines: NoteSectionLine[], words: Words = ENGLISH) 
   return lines.some((line) => line.style === "subheading" && line.text !== alwaysThere) ? lines : null;
 };
 
-const SECTIONS = [
-  "changes",
-  "medications",
-  "missed",
-  "vitals",
-  "labs",
-  "symptoms",
-  "events",
-  "stays",
-] as const;
+/** A bullet as a document's text shows it. */
+const BULLET = "• ";
 
-/** The end dates, as their headings word them, of the prepared sections in `text` with a line prepared under them. */
-const preparedEnds = (text: string, words: Words) => {
+/**
+ * The prepared sections in `text` with a line prepared under them: their first
+ * and last days, as their headings word them. The prepared lines start right
+ * under the heading; a list after a blank line is the notes' own.
+ */
+const preparedSpans = (text: string, words: Words) => {
   const t = say(words);
   const start = `${t("heading")} · `;
   const titles = new Set<string>(SECTIONS.map((section) => t(`section.${section}`)));
   const lines = text.split("\n").map((line) => line.trim());
   return lines.flatMap((line, i) => {
-    if (!line.startsWith(start)) return [];
-    const first = lines.slice(i + 1).find((next) => next && !titles.has(next));
-    const end = line
-      .slice(start.length)
-      .split(" – ")[1]
-      ?.replace(/ \(.*\)$/, "");
-    return end && first?.startsWith("• ") ? [end] : [];
+    if (!line.startsWith(start) || !titles.has(lines[i + 1] ?? "")) return [];
+    const first = lines.slice(i + 1).find((next) => !titles.has(next));
+    const [from, to] = line.slice(start.length).split(" – ");
+    return from && to && first?.startsWith(BULLET) ? [{ from, to: to.replace(/ \(.*\)$/, "") }] : [];
   });
 };
 
+/** How far before the window a section may start and still be found, in days. */
+const EARLIER_START_DAYS = 366;
+
 /**
- * Whether `text` holds a prepared section that still says all the visit's
- * own (`window`'s) would: it has lines under its heading, it ends within the
- * window (an earlier visit's ends before it), and nothing a section counts
- * was logged after its last day. Read in `words` and in English; one in
- * another language isn't recognized, so both print.
+ * The last day of the prepared section in `text` that covers `window` up to
+ * that day, the latest there is, or null: it starts on the window's first day
+ * or before, and ends after the last visit's day (one ending there was
+ * prepared for that visit). Headings are worded as of the day they were
+ * written, so the start tells a year's section from the same days' a year ago.
+ */
+const preparedUntil = (text: string, timeZone: string, window: VisitWindow, words: Words) => {
+  const read = [words, ENGLISH].map((w) => ({ w, spans: preparedSpans(text, w) }));
+  if (!read.some(({ spans }) => spans.length)) return null;
+  const first = localDate(window.from, timeZone);
+  const noon = (date: string) => zonedInstant(date, "12:00", timeZone);
+  const covers = (day: string) =>
+    read.some(({ w, spans }) => {
+      const worded = (date: string) => dayText(noon(date).toISOString(), { timeZone, now: noon(day) }, w);
+      const last = worded(day);
+      const starts = new Set(spans.filter(({ to }) => to === last).map(({ from }) => from));
+      if (!starts.size) return false;
+      for (let back = 0; back <= EARLIER_START_DAYS; back++)
+        if (starts.has(worded(addDays(first, -back)))) return true;
+      return false;
+    });
+  const earliest = window.lastVisit ? addDays(first, 1) : first;
+  for (let day = localDate(window.to, timeZone); day >= earliest; day = addDays(day, -1))
+    if (covers(day)) return day;
+  return null;
+};
+
+/** A missed-dose line without how many doses there were in all: that grows each day, with nothing missed. */
+const withoutTotal = (line: string) => line.replace(/\d+(\D*)$/, "#$1");
+
+/**
+ * Whether `text` holds a prepared section that still says all the visit's own
+ * (`window`'s) would (`preparedUntil`): nothing a section counts happened, or
+ * was logged with an earlier date, after its last day. What came on that day
+ * itself may have come after it was prepared, a dose missed, skipped or
+ * refused too, so the section must hold its lines. Read in `words` and in English; one in another language isn't
+ * recognized. In doubt it says no: the summary then prints beside the notes,
+ * where nothing is lost.
  */
 export const coversVisit = (
   text: string,
@@ -547,24 +593,54 @@ export const coversVisit = (
   words: Words = ENGLISH,
 ): boolean => {
   const { timeZone } = data;
-  const read = [words, ENGLISH].map((w) => ({ w, ends: preparedEnds(text, w) }));
-  if (!read.some(({ ends }) => ends.length)) return false;
-  const first = localDate(window.from, timeZone);
-  // The latest day of the window a section ends on: headings are worded as of the day they were written.
-  let day = localDate(window.to, timeZone);
-  const endsOn = (date: string) => {
-    const noon = zonedInstant(date, "12:00", timeZone);
-    return read.some(({ w, ends }) => ends.includes(dayText(noon.toISOString(), { timeZone, now: noon }, w)));
-  };
-  while (!endsOn(day)) {
-    day = addDays(day, -1);
-    if (day < first) return false;
+  const day = preparedUntil(text, timeZone, window, words);
+  if (day === null) return false;
+  const dayStart = ms(startOfDay(day, timeZone).toISOString());
+  const after = ms(startOfDay(addDays(day, 1), timeZone).toISOString());
+  const to = ms(window.to);
+  const isAfter = (iso: string | null | undefined) => !!iso && ms(iso) >= after && ms(iso) <= to;
+  const isOnDay = (iso: string | null | undefined) => !!iso && ms(iso) >= dayStart && ms(iso) < after;
+
+  /** What `keep` keeps by any of its times: when it happened, when it was logged. */
+  const only = (keep: (...times: (string | null | undefined)[]) => boolean): VisitPrepData => ({
+    ...data,
+    entries: data.entries.filter((e) => keep(e.occurredAt, e.createdAt)),
+    labs: data.labs?.filter((lab) => keep(lab.occurredAt, lab.createdAt)),
+    // A stay is news on the days it starts and ends, not on each day between.
+    periods: data.periods.filter((span) => keep(span.startsAt, span.endsAt, span.period.createdAt)),
+  });
+
+  const since = only((...times) => times.some(isAfter));
+  if (filledSummary(visitPrepSection({ ...since, doses: undefined }, window, {}, words), words)) return false;
+  // Doses missed since are news too, by the days they were due.
+  if (after <= to) {
+    const later = visitPrepSection(since, { ...window, from: new Date(after).toISOString() }, {}, words);
+    if (filledSummary(later, words)) return false;
   }
-  const after = startOfDay(addDays(day, 1), timeZone).toISOString();
-  if (ms(after) > ms(window.to)) return true;
-  // A stay is news on the days it starts and ends, not on each day between.
-  const isNews = (iso: string | null) => iso !== null && ms(iso) >= ms(after) && ms(iso) <= ms(window.to);
-  const periods = data.periods.filter((span) => isNews(span.startsAt) || isNews(span.endsAt));
-  const since = visitPrepSection({ ...data, periods }, { ...window, from: after }, {}, words);
-  return filledSummary(since, words) === null;
+
+  const lines = text.split("\n").map((line) => line.trim());
+  const held = new Set(lines);
+  const heldCounts = new Set(lines.map(withoutTotal));
+  // The doses as they stood when the last day began: what differs since came that day, or was logged later.
+  const upToDay = { ...window, to: new Date(dayStart).toISOString() };
+  const isEarlier = (iso: string | undefined) => !iso || ms(iso) < dayStart;
+  const earlier = {
+    ...data,
+    doses: data.doses?.filter((dose) => isEarlier(dose.occurredAt) && isEarlier(dose.createdAt)),
+  };
+  const until = { ...window, to: new Date(Math.min(to, after - 1)).toISOString() };
+  return [words, ENGLISH].some((w) => {
+    const bullets = (from: VisitPrepData) =>
+      visitPrepSection({ ...from, doses: undefined }, until, {}, w).flatMap(({ text: line, style }) =>
+        style === "bullet" ? [line] : [],
+      );
+    const without = new Set(bullets(only((...times) => !times.some(isOnDay))));
+    const missedBefore = new Set(missedDoseLines(upToDay, earlier, w).map(withoutTotal));
+    return (
+      bullets(data).every((line) => without.has(line) || held.has(BULLET + line)) &&
+      missedDoseLines(window, data, w)
+        .map(withoutTotal)
+        .every((line) => missedBefore.has(line) || heldCounts.has(BULLET + line))
+    );
+  });
 };
