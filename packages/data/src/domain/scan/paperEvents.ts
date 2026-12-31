@@ -154,18 +154,35 @@ const personIn = (text: string) =>
   PERSON.exec(text)?.[0].replace(/(?:['’]s)?\.?$/, "") ??
   [...text.matchAll(WITH_LETTERS)].find((one) => credential(one[1]!))?.[0];
 
-/** A town and its state read as a name and its letters ("…, Silver Spring, MD 20901"): where an address stands. */
-const isTown = (before: string, after: string) =>
-  /(?:,|(?<!\p{L})(?:in|at|en))\s*$/iu.test(before) && /^\s*(?:\d{5}|[.,;)]|$)/u.test(after);
-/** Everybody these words name, in either way. */
-const peopleIn = (text: string) => [
+/** The letters after a name that are a state too. */
+const STATE = /^(?:MD|PA|D\.?C\.?)$/;
+const ZIP = /^\s*\d{5}(?!\d)/u;
+/** A town and its state read as a name and its letters ("…, Silver Spring, MD"): where an address stands. */
+const maybeTown = (before: string, letters: string, after: string) =>
+  STATE.test(letters) &&
+  /(?:,|(?<!\p{L})(?:in|at|en))\s*$/iu.test(before) &&
+  (ZIP.test(after) || /^\s*(?:[.,;)]|$)/u.test(after));
+/** Every name with a clinician's letters after it. */
+function namesWithLetters(text: string) {
+  const found: { one: string; letters: string; index: number }[] = [];
+  const names = new RegExp(WITH_LETTERS, "gu");
+  for (let name = names.exec(text); name; name = names.exec(text)) {
+    const { 0: one, 1: letters, index } = name;
+    if (credential(letters!)) found.push({ one, letters: letters!, index });
+    // "Ada Sample, Ola Fenn, MD": no letters after the first, so the next name may begin inside what was read.
+    else names.lastIndex = index + /^\S+/.exec(one)![0].length;
+  }
+  return found;
+}
+/** Everybody these words name, in either way. `towns`: with who may be a town, but for one with its ZIP code. */
+const peopleIn = (text: string, towns: boolean) => [
   ...[...text.matchAll(new RegExp(PERSON, "gu"))].map(([one]) => one),
-  ...[...text.matchAll(WITH_LETTERS)]
-    .filter(
-      ({ 0: one, 1: letters, index }) =>
-        credential(letters!) && !isTown(text.slice(0, index), text.slice(index + one.length)),
-    )
-    .map(([one]) => one),
+  ...namesWithLetters(text)
+    .filter(({ one, letters, index }) => {
+      const after = text.slice(index + one.length);
+      return !maybeTown(text.slice(0, index), letters, after) || (towns && !ZIP.test(after));
+    })
+    .map(({ one }) => one),
 ];
 /** Letters after a name are capitals ("DO"): "Dr. Do" is a name. */
 const isLetters = (word: string) => /\p{Lu}.*\p{Lu}/u.test(word) && credential(word);
@@ -175,17 +192,25 @@ const nameWords = (person: string) => {
     .split(/[\s,]+/u)
     .filter(Boolean);
   const own = words.filter((word, i) => i === 0 || !isLetters(word));
-  return own.map(foldHead).filter(Boolean);
+  // A double surname ("Sample-Fenn") is each of its halves too.
+  return own.flatMap((word) => foldHead(word).split(" ")).filter(Boolean);
+};
+/** Letters at the start of what follows a name, but not where they begin a place's own ("MD Anderson Example Center"). */
+const lettersAhead = (after: string) => {
+  const [found, word] = /^,?\s+([\p{L}.-]+)/u.exec(after) ?? [];
+  if (!found || !isLetters(word!)) return "";
+  if (word!.endsWith(".")) return found;
+  const next = /^\s+(\p{Lu}[\p{L}.-]*)/u.exec(after.slice(found.length))?.[1];
+  return !next || isLetters(next) || /^(?:at|in|en)$/iu.test(next) ? found : "";
 };
 /** A line without the visit's own person: the name, the "with" before it and the letters after it. */
 const withoutPerson = (line: string, person: string) => {
   const at = line.indexOf(person);
   if (at < 0) return line;
-  let after = line.slice(at + person.length);
-  for (let next = /^,?\s+([\p{L}.-]+)/u.exec(after); next && isLetters(next[1]!);) {
-    after = after.slice(next[0].length);
-    next = /^,?\s+([\p{L}.-]+)/u.exec(after);
-  }
+  // Named by the letters, they may be the place's first word all the same.
+  const own = PERSON.test(person) ? person : person.replace(/,?\s+[\p{L}.-]+$/u, "");
+  let after = line.slice(at + own.length);
+  for (let next = lettersAhead(after); next; next = lettersAhead(after)) after = after.slice(next.length);
   return `${line.slice(0, at).replace(/(?<!\p{L})(?:with|con)\s+$/iu, "")} ${after}`;
 };
 /** Whether two names may be one person's: "Dr. Sample" and "Ada Sample, MD". */
@@ -224,13 +249,17 @@ const wordsOf = (rest: string) => {
 const NO_VISIT = [DEADLINE, CALL_TO_BOOK, MEDICINE, RETURN_IF];
 /** Whether a sentence prints more than one visit's day: one day said twice with one hour is one, but not for two people. */
 const isSeveral = (sentence: string, how: Parameters<typeof momentsAndRest>[1]) => {
-  const { days, moments } = momentsAndRest(sentence, how);
+  const { days, moments, between } = momentsAndRest(sentence, how);
+  // With words or a comma between its two mentions the day may be a second visit's, and a town that person.
+  const towns = between.some(
+    (words) => /[,;]\s*$/.test(words) || /\p{L}/u.test(wordsOf(momentsAndRest(words, how).rest)),
+  );
   return (
     days.length > 1 &&
     (days.includes(undefined) ||
       new Set(days).size > 1 ||
       moments.filter(({ time }) => time).length > 1 ||
-      peopleIn(sentence).some((one, _, [first]) => !isSamePerson(one, first!)))
+      peopleIn(sentence, towns).some((one, _, [first]) => !isSamePerson(one, first!)))
   );
 };
 /** Words that name nothing by themselves: "and again on …". */
