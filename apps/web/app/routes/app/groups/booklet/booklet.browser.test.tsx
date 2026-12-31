@@ -215,9 +215,9 @@ describe("the care booklet", () => {
 
   test("opened by no link of the app's, on an entry with a key (as a page load leaves it): Back is the timeline, before a tick, after it and once reloaded", async () => {
     // Behind it, a page Back must not step to: on a real load that would be outside the app.
-    const openWith = async (state?: unknown) => {
+    const openWith = async (to = URL, state?: unknown) => {
       const Before = () => (
-        <Link to={URL} state={state}>
+        <Link to={to} state={state}>
           Open
         </Link>
       );
@@ -233,12 +233,17 @@ describe("the care booklet", () => {
     await expect.element(timeline).toBeVisible();
     await userEvent.click(await found(() => pick("front")));
     await expect.poll(() => ticked().front).toBe(false);
-    const left = device.locationState();
+    const others = tickedOthers();
+    const url = `${URL}?pages=${others.join(",")}`;
+    await expect.poll(device.location).toBe(url);
+    const state = device.locationState();
     await userEvent.click(timeline);
     await expect.poll(device.location).toBe(`/app/groups/${TEST_GROUP.id}/timeline`);
-    // A reload's entry carries the state the tick left.
+    // A reload's entry carries the URL and the state the tick left.
     await device.screen.unmount();
-    const reloaded = await openWith(left);
+    const reloaded = await openWith(url, state);
+    await expect.poll(tickedOthers).toEqual(others);
+    expect(ticked().front).toBe(false);
     await userEvent.click(timeline);
     await expect.poll(reloaded.location).toBe(`/app/groups/${TEST_GROUP.id}/timeline`);
   });

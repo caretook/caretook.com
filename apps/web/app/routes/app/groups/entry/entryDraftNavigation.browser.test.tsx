@@ -323,20 +323,6 @@ describe("a changed sheet over the draft, a leave asked about", () => {
 });
 
 describe("a save ending while another page loads", () => {
-  test("the page asked for shows, and stays", async () => {
-    const made = await saving();
-    const { device } = made;
-    void go(SLOW);
-    await slow.begun();
-    await saveEnds(made);
-    expect(device.location()).toBe(NEW_EVENT);
-    slow.open();
-    await at(device, SLOW);
-    await device.settle();
-    expect(device.location()).toBe(SLOW);
-    expect(await entries(device)).toMatchObject([{ title: "Haircut" }]);
-  });
-
   test("called off (sent back here): the URL is the entry's, the page as it was", async () => {
     slowTo = NEW_EVENT;
     const opened = plannerReturnState({ from: HOME, added: true, idx: null });
@@ -394,15 +380,20 @@ describe("Back to the draft's URL after such a navigation", () => {
     void go(SLOW);
     await slow.begun();
     await saveEnds(made);
+    expect(device.location()).toBe(NEW_EVENT);
     slow.open();
-    await found(() => document.querySelector("[data-slow]"));
+    await at(device, SLOW);
+    await device.settle();
+    expect(device.location()).toBe(SLOW);
+    expect(document.querySelector("[data-slow]")).not.toBeNull();
+    expect(await entries(device)).toMatchObject([{ title: title ?? "Haircut" }]);
     void go(-1);
     await found(EDITOR);
     await device.settle();
     return device;
   };
 
-  test("a plain new event: an empty one, nothing written; what was saved is kept", async () => {
+  test("a plain new event: the page asked for shows, and stays; Back is an empty one, nothing written; what was saved is kept", async () => {
     const device = await leftAndBack(null);
     expect(device.location()).toBe(NEW_EVENT);
     expect(TITLE()?.value).toBe("");
@@ -645,44 +636,40 @@ describe("a change made while the draft's first save is held", () => {
     );
   const jot = jotWith([ALVAREZ.id]);
 
-  test("a time, then an end", async () => {
+  test("several, a time, then an end, and a place twice: the last values, in one write", async () => {
     const made = await saving();
     const before = document.querySelector("main header time")?.getAttribute("datetime");
+    await place("1 Oak St");
+    await title(HELD.title);
     await later();
     await end();
+    await place(HELD.place);
     const saved = await released(made);
+    expect(saved).toMatchObject(HELD);
     const moved = new Date(saved!.occurred_at).getTime() - new Date(before!).getTime();
     expect(moved).toBe(3_600_000);
     const lasts = new Date(saved!.ends_at!).getTime() - new Date(saved!.occurred_at).getTime();
     expect(lasts).toBe(3_600_000);
-    expect(await written(made.device)).toEqual(then("ends_at", "occurred_at"));
-  });
-
-  test("all day", async () => {
-    const made = await saving();
-    await allDay();
-    expect(await released(made)).toMatchObject({ all_day: 1, ends_at: null });
-    expect(await written(made.device)).toEqual(then("all_day", "occurred_at"));
-  });
-
-  test("several, one of them twice: the last values, in one write", async () => {
-    const made = await saving();
-    await place("1 Oak St");
-    await title(HELD.title);
-    await place(HELD.place);
-    expect(await released(made)).toMatchObject(HELD);
-    expect(await written(made.device)).toEqual(then("place", "title"));
+    expect(await written(made.device)).toEqual(then("ends_at", "occurred_at", "place", "title"));
     await expect.poll(() => PLACE()?.value).toBe(HELD.place);
     await expect.poll(() => TITLE()?.value).toBe(HELD.title);
   });
 
-  test("a title cleared, a place typed and emptied again: the kind's own title, no place written", async () => {
+  test("an Easy helper's, as any change to what they made: all day, a title cleared, a place typed and emptied again: the kind's own title, no place written", async () => {
+    role = "easy_helper";
     const made = await saving();
+    await allDay();
     await title("");
     await place(HELD.place);
     await place("");
-    expect(await released(made)).toMatchObject({ title: "Event", place: null });
-    expect(await written(made.device)).toEqual(then("title"));
+    expect(await released(made)).toMatchObject({
+      title: "Event",
+      place: null,
+      all_day: 1,
+      ends_at: null,
+    });
+    expect(await written(made.device)).toEqual(then("all_day", "occurred_at", "title"));
+    expect(ERROR()).toBeNull();
   });
 
   test("the save fails: the change is on the page, and written by the next", async () => {
@@ -788,14 +775,6 @@ describe("a change made while the draft's first save is held", () => {
     await at(made.device, ON_ENTRY);
     await made.device.settle();
     expect(await rows(made.device)).toMatchObject([{ title: "Trim", place: HELD.place }]);
-  });
-
-  test("an Easy helper: theirs, as any change to what they made", async () => {
-    role = "easy_helper";
-    const made = await saving();
-    await title(HELD.title);
-    expect(await released(made)).toMatchObject({ title: HELD.title });
-    expect(ERROR()).toBeNull();
   });
 
   test("made a viewer meanwhile: it's refused, and said", async () => {

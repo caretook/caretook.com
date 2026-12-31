@@ -45,8 +45,8 @@ const touch = (type: "touchStart" | "touchMove" | "touchEnd" | "touchCancel", ..
 /** The finger stays where it is a while. */
 const holdStill = () => void (clock += 1);
 
-/** One finger down at `from`, moved by `by` in steps, and left there. */
-async function pull(from: Point, by: Partial<Point>, steps = 8) {
+/** One finger down at `from`, moved by `by` in steps (each some 30 ms of the browser's), and left there. */
+async function pull(from: Point, by: Partial<Point>, steps = 3) {
   await touch("touchStart", from);
   for (let i = 1; i <= steps; i++) {
     const part = i / steps;
@@ -144,7 +144,7 @@ describe("a full sheet on a phone", () => {
     await renderInRouter(<Counted />, { width: WIDTH, height: HEIGHT });
     await expect.poll(() => overlay() && getComputedStyle(overlay()!).opacity).toBe("1");
     const dim = getComputedStyle(await found(overlay)).backgroundColor;
-    await pull(BODY, FAR);
+    await pull(BODY, FAR, 8);
     await expect.poll(top).toBe(400);
     expect(getComputedStyle(await found(overlay)).backgroundColor).not.toBe(dim);
     holdStill();
@@ -153,7 +153,7 @@ describe("a full sheet on a phone", () => {
     expect(onOpenChange.mock.calls).toEqual([[false]]);
   });
 
-  test("springs back after a short pull, and one pulled down and up again", async () => {
+  test("springs back after a short pull, and one pulled down and up again; a flick closes it, short as it is", async () => {
     await open();
     await swipe(BODY, { y: 150 });
     await stays();
@@ -162,11 +162,8 @@ describe("a full sheet on a phone", () => {
     holdStill();
     await touch("touchEnd");
     await stays();
-  });
 
-  test("a flick closes it, short as it is", async () => {
-    await open();
-    await pull(BODY, { y: 120 }, 3);
+    await pull(BODY, { y: 120 });
     await touch("touchEnd");
     await expect.poll(panel).toBeNull();
   });
@@ -312,7 +309,7 @@ describe("a full sheet on a phone", () => {
     await expect.poll(panel).toBeNull();
   });
 
-  test("Save pressed as it springs back stands: nothing is asked, and the sheet stays for its answer", async () => {
+  test("Save pressed as it springs back stands: nothing is asked, and the sheet stays for its answer; a save under way takes no swipe", async () => {
     await open({ guardChanges: true, children: <SlowSave /> });
     await userEvent.fill(field(), "Changed");
     await pull(BODY, FAR);
@@ -325,12 +322,14 @@ describe("a full sheet on a phone", () => {
     await stays();
     expect(asked()).toBe(false);
     await expect.element(field()).toHaveValue("Changed");
-  });
 
-  test("a save under way takes no swipe", async () => {
-    await open({ children: <Button busy>Save</Button> });
-    await swipe(BODY, FAR);
+    // Under way, and the form changed: a swipe taken would ask.
+    await pull(BODY, FAR);
+    expect(top()).toBe(0);
+    holdStill();
+    await touch("touchEnd");
     await stays();
+    expect(asked()).toBe(false);
   });
 
   test.each([

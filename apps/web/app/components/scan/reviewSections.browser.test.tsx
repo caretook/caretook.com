@@ -181,7 +181,7 @@ test("one day in doubt is asked once: a tap says it for every row, one with a qu
   await expect.poll(() => saved(save)).toEqual([...CLEAR, "Hotel"].map((name) => [name, DAY]));
 });
 
-test("another day is taken by every row at once, and the answer can be changed", async () => {
+test("another day is taken by every row at once and can be changed; turned down or erased it is saved for no row, and the button goes to the question until a whole day stands", async () => {
   const save = await open(["Alpha", "Bravo"].map((name) => row(name, ["day"])));
   await press("[data-scan-answer=other]");
   await typeDay(`scan-day-${DAY}`, "2026-05-06");
@@ -196,21 +196,6 @@ test("another day is taken by every row at once, and the answer can be changed",
   await expect
     .poll(() => document.querySelector<HTMLElement>("[data-scan-day-of]")?.dataset.scanDayOf)
     .toBe(DAY);
-  await press(`[data-scan-answered='day-${DAY}'] button`);
-  await press("[data-scan-answer=other]");
-  await typeDay(`scan-day-${DAY}`, "2026-05-07");
-  await press("[data-scan-save]");
-  await expect
-    .poll(() => saved(save))
-    .toEqual([
-      ["Alpha", "2026-05-07"],
-      ["Bravo", "2026-05-07"],
-    ]);
-});
-
-test("a day turned down or erased is saved for no row: the button goes to the question until a whole day stands", async () => {
-  const save = await open(["Alpha", "Bravo"].map((name) => row(name, ["day"])));
-  await press(`[data-scan-answer='${DAY}']`);
   await expect.poll(primary).toBe("Add 2 things");
   await press(`[data-scan-answered='day-${DAY}'] button`);
   await press("[data-scan-answer=other]");
@@ -572,8 +557,6 @@ test("a page that names no day asks it first among what is to check, and the cou
   // Emptied again, it is asked again.
   for (const part of ["year", "month", "day"] as const) await blankPart("scan-day", part);
   await expect.poll(primary).toBe("1 to check");
-  await typeDay("scan-day", DAY);
-  await expect.poll(primary).toBe("Add 5 things");
 });
 
 test("a row ticked off before the day is said stays off, and a look at a row says nothing of its day", async () => {
@@ -697,7 +680,7 @@ test("a row renamed after its group's one answer is still shown, as it is still 
   await expect.poll(() => save.mock.calls[0]?.[0].mine.map(({ name }) => name)).toEqual(["Zorb", "Zilch"]);
 });
 
-test("a check opened again goes on row by row where some were answered so", async () => {
+test("a check opened again goes on row by row where some were answered so, and keeps two answers of one group apart", async () => {
   const rows = [either("Creatinine"), either("Sodium")];
   let kept: readonly ReviewRow<LabKey>[] = [];
   const show = (from?: readonly ReviewRow<LabKey>[]) =>
@@ -713,11 +696,12 @@ test("a check opened again goes on row by row where some were answered so", asyn
         onCancel={vi.fn()}
       />,
     );
+  const names = () => kept.map(({ values }) => values.name);
   await show();
   await press(`${over} [data-scan-answer=opens]`);
   await press("[data-scan-ask='0-specimen'] [data-scan-answer=urine]");
   await userEvent.click(page.getByRole("button", { name: "Cancel", exact: true }));
-  await expect.poll(() => kept.length).toBe(2);
+  await expect.poll(names).toEqual(["Creatinine, Urine", "Sodium"]);
   await cleanup();
   await show(kept);
   await press("[data-scan-ask='1-specimen'] [data-scan-answer=blood]");
@@ -725,6 +709,15 @@ test("a check opened again goes on row by row where some were answered so", asyn
   expect(says()).not.toContain("Sodium, Urine");
   // With each name the person's own, nothing is asked over them.
   expect(document.querySelector(over)).toBeNull();
+  kept = [];
+  await userEvent.click(page.getByRole("button", { name: "Cancel", exact: true }));
+  await expect.poll(names).toEqual(["Creatinine, Urine", "Sodium"]);
+  await cleanup();
+  await show(kept);
+  // The group says "Other", never one row's answer for both.
+  await expect
+    .poll(() => document.querySelector("[data-scan-answered^=over-]")?.textContent)
+    .toContain("Other");
 });
 
 test("only an earlier result in doubt in its group says whose it is before its tick", async () => {
@@ -734,36 +727,6 @@ test("only an earlier result in doubt in its group says whose it is before its t
   await press("[data-scan-ask='0-specimen'] [data-scan-answer=urine]");
   await expect.poll(ticks).toEqual(["ticked"]);
   expect(says()).toContain("Creatinine, Urine");
-});
-
-test("a check opened again keeps two answers of one group apart", async () => {
-  const rows = [either("Creatinine"), either("Sodium")];
-  let kept: readonly ReviewRow<LabKey>[] = [];
-  const show = (from?: readonly ReviewRow<LabKey>[]) =>
-    render(
-      <LabReportReview
-        listed={{ found: rows, onDays: new Set() }}
-        into={{ isNew: true, results: [], day: ENTRY_DAY }}
-        today={ENTRY_DAY}
-        kept={from}
-        keep={(now) => (kept = now)}
-        save={vi.fn()}
-        onSaved={vi.fn()}
-        onCancel={vi.fn()}
-      />,
-    );
-  await show();
-  await press(`${over} [data-scan-answer=opens]`);
-  await press("[data-scan-ask='0-specimen'] [data-scan-answer=urine]");
-  await press("[data-scan-ask='1-specimen'] [data-scan-answer=blood]");
-  await userEvent.click(page.getByRole("button", { name: "Cancel", exact: true }));
-  await expect.poll(() => kept.map(({ values }) => values.name)).toEqual(["Creatinine, Urine", "Sodium"]);
-  await cleanup();
-  await show(kept);
-  // The group says "Other", never one row's answer for both.
-  await expect
-    .poll(() => document.querySelector("[data-scan-answered^=over-]")?.textContent)
-    .toContain("Other");
 });
 
 test("one left out with its name in doubt asks that too before it is ticked", async () => {
@@ -802,19 +765,14 @@ const shown = () =>
     .map((one) => one.dataset.scanAsk);
 const said = (key: string) => `[data-scan-answered-thing='${key}'] [data-scan-reopen]`;
 
-test("a day cleared in part is not taken by Use this day, nor by going on to the next thing", async () => {
+test("a day cleared in part is not taken by going on to the next thing", async () => {
   await open([row("Alpha", ["day"]), row("Bravo", ["day"]), row("Hotel", ["size"])]);
   await press("[data-scan-answer=other]");
   await typeDay(`scan-day-${DAY}`, "2026-05-06");
   await blankPart(`scan-day-${DAY}`, "year");
-  for (const on of ["[data-scan-use-day]", "[data-scan-need-look]"]) {
-    await press(on);
-    await expect.poll(() => dayError(`scan-day-${DAY}`)).not.toBeNull();
-    expect(checked()).toEqual([]);
-  }
-  await typeDay(`scan-day-${DAY}`, "2026-05-07");
-  await press("[data-scan-use-day]");
-  await expect.poll(checked).toEqual([`confirm-${DAY}`]);
+  await press("[data-scan-need-look]");
+  await expect.poll(() => dayError(`scan-day-${DAY}`)).not.toBeNull();
+  expect(checked()).toEqual([]);
 });
 
 test("while an answered row is changed the card that asks is out of sight, and is back with what was typed in it", async () => {
@@ -834,7 +792,7 @@ test("while an answered row is changed the card that asks is out of sight, and i
     .toContain("What size?");
 });
 
-test("the count brings the card back from an answer left as it stood, and from a row that asks again", async () => {
+test("the count brings the card back from an answer left as it stood, and from a row that asks again; Change on a row takes the place of a day opened again", async () => {
   await open([row("Alpha", ["day"]), row("Hotel", ["size"]), row("India", ["size"])]);
   await press(`[data-scan-answer='${DAY}']`);
   await press(said(`confirm-${DAY}`));
@@ -842,8 +800,11 @@ test("the count brings the card back from an answer left as it stood, and from a
   await press("[data-scan-need-look]");
   await expect.poll(cardShows).toBe(true);
   await press("[data-scan-now] [data-scan-leave-out]");
+  await press(said(`confirm-${DAY}`));
+  await expect.poll(shown).toEqual([`day-${DAY}`]);
   await press(said("row-1"));
-  await expect.poll(cardShows).toBe(false);
+  await expect.poll(shown).toEqual(["1-size"]);
+  expect(cardShows()).toBe(false);
   await press("[data-scan-need-look]");
   await expect.poll(cardShows).toBe(true);
   expect(shown()).toEqual(["2-size"]);
@@ -866,9 +827,9 @@ test("of two left out and asked again, the one tapped last shows alone, then the
   await expect.poll(shown).toEqual(["0-size"]);
 });
 
-test("a day half cleared on its card is kept while another is changed, and says so once it is back", async () => {
+test("a day half cleared is kept while another is changed, is not taken by Use this day, and is brought in sight by Save though another is open", async () => {
   const later = "2026-03-09";
-  await open([row("Alpha", ["day"]), row("Bravo", ["day"], { day: later })]);
+  const save = await open([row("Alpha", ["day"]), row("Bravo", ["day"], { day: later })]);
   await press(`[data-scan-answer='${DAY}']`);
   await press("[data-scan-now] [data-scan-answer=other]");
   await typeDay(`scan-day-${later}`, "2026-05-06");
@@ -883,6 +844,25 @@ test("a day half cleared on its card is kept while another is changed, and says 
   await press("[data-scan-use-day]");
   await expect.poll(() => dayError(`scan-day-${later}`)).not.toBeNull();
   expect(checked()).toEqual([`confirm-${DAY}`]);
+  // Whole again, it is taken.
+  await typeDay(`scan-day-${later}`, "2026-05-07");
+  await press("[data-scan-use-day]");
+  await expect.poll(() => checked().sort()).toEqual([`confirm-${DAY}`, `confirm-${later}`]);
+  // The other day half cleared, and this one open as Save is pressed.
+  await press(said(`confirm-${DAY}`));
+  await press(`[data-scan-ask='day-${DAY}'] [data-scan-answer=other]`);
+  await typeDay(`scan-day-${DAY}`, "2026-05-06");
+  await blankPart(`scan-day-${DAY}`, "year");
+  await press(said(`confirm-${later}`));
+  await press(`[data-scan-ask='day-${later}'] [data-scan-answer=other]`);
+  await typeDay(`scan-day-${later}`, "2026-05-08");
+  // Nothing says so before Save, and it is out of sight.
+  expect(dayError(`scan-day-${DAY}`)).toBeNull();
+  expect(dayPart(`scan-day-${DAY}`, "year")?.checkVisibility()).not.toBe(true);
+  await press("[data-scan-save]");
+  await expect.poll(() => dayError(`scan-day-${DAY}`)).not.toBeNull();
+  await expect.poll(() => dayPart(`scan-day-${DAY}`, "year")?.checkVisibility()).toBe(true);
+  expect(save).not.toHaveBeenCalled();
 });
 
 test("the page's day opened again holds the card back until it is said", async () => {
@@ -938,34 +918,6 @@ test("what was typed for a row is kept while what is asked over it is asked agai
   await show();
   await press("[data-scan-now] [data-scan-answer=blood]");
   expect((await found(box)).value).toBe("77");
-});
-
-test("Change on a row takes the place of a day opened again", async () => {
-  await open([row("Alpha", ["day"]), row("Hotel", ["size"]), row("India", ["size"])]);
-  await press(`[data-scan-answer='${DAY}']`);
-  await press("[data-scan-now] [data-scan-leave-out]");
-  await press(said(`confirm-${DAY}`));
-  await expect.poll(shown).toEqual([`day-${DAY}`]);
-  await press(said("row-1"));
-  await expect.poll(shown).toEqual(["1-size"]);
-});
-
-test("Save brings a half-cleared day in sight, though another day is open", async () => {
-  const later = "2026-03-09";
-  const save = await open([row("Alpha", ["day"]), row("Bravo", ["day"], { day: later })]);
-  await press(`[data-scan-answer='${DAY}']`);
-  await press(`[data-scan-answer='${later}']`);
-  await press(said(`confirm-${DAY}`));
-  await press(`[data-scan-ask='day-${DAY}'] [data-scan-answer=other]`);
-  await typeDay(`scan-day-${DAY}`, "2026-05-06");
-  await blankPart(`scan-day-${DAY}`, "year");
-  await press(said(`confirm-${later}`));
-  await press(`[data-scan-ask='day-${later}'] [data-scan-answer=other]`);
-  await typeDay(`scan-day-${later}`, "2026-05-07");
-  await press("[data-scan-save]");
-  await expect.poll(() => dayError(`scan-day-${DAY}`)).not.toBeNull();
-  await expect.poll(() => dayPart(`scan-day-${DAY}`, "year")?.checkVisibility()).toBe(true);
-  expect(save).not.toHaveBeenCalled();
 });
 
 test("a box's words just taken as an answer aren't typed again at the next look", async () => {

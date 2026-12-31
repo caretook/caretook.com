@@ -56,7 +56,7 @@
 //
 // The refresh also ratchets the component tier's ceiling (ceilings.json, which the
 // verdict judges the tier's total by), and the unit tier's by the same rule, which files no
-// prune item: it lowers it to the new `web:components` total
+// prune item: it lowers it to the new total of COMPONENT_PROJECTS
 // plus 3%, rounded up to 10 s, when that is lower, and never raises it (raising it is
 // the user's word, by hand). Both totals are the table's, not a run's measured one: the
 // verdict books tabled files at table seconds too, so a refresh moves its booked total
@@ -82,6 +82,8 @@ export const DURATIONS_FILE = new URL("./component-durations.json", import.meta.
 export const CEILINGS_FILE = new URL("./ceilings.json", import.meta.url);
 /** The ceiling's tier: its project in the table (the second zone's stays outside it). */
 const CEILING_TIER = "web:components";
+/** The projects whose files count towards it: the kit's component tests run in the same shards. */
+export const COMPONENT_PROJECTS = [CEILING_TIER, "ui:components"];
 /** The unit tier's key in the ceilings file, and the projects its shards run (ci.yml). */
 export const UNIT_CEILING = "unit";
 export const UNIT_PROJECTS = [
@@ -369,7 +371,7 @@ export function refreshPace(rows, table, suite = 1) {
 }
 
 /** A tier's total in a table: the sum of its projects' files' seconds, to a tenth. */
-export function tierTotal(/** @type {Durations} */ table, projects = [CEILING_TIER]) {
+export function tierTotal(/** @type {Durations} */ table, projects = COMPONENT_PROJECTS) {
   const seconds = projects
     .flatMap((p) => Object.values(table[p] ?? {}))
     .reduce((sum, s) => sum + Number(s), 0);

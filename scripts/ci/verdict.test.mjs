@@ -753,6 +753,7 @@ describe("the component tier's ceiling", () => {
       "app/ny.browser.test.tsx": 10,
     },
     "web:components:ny": { "app/ny.browser.test.tsx": 9 },
+    "ui:components": { "src/kit.browser.test.tsx": 20 },
   };
   /** A Vitest report of files, each [path under apps/web, seconds, tests]. */
   const report = (/** @type {[string, number, number][]} */ files) => ({
@@ -833,6 +834,20 @@ describe("the component tier's ceiling", () => {
     expect(text).toContain("apps/web/app/new.browser.test.tsx");
     expect(text).toContain("7 tests");
     expect(v.failed.jobs).not.toContain("components");
+  });
+
+  it("books the kit's component tests at their own table's seconds, as files it knows", () => {
+    const { v, text } = run(
+      passed(
+        shard([
+          ["app/a.browser.test.tsx", 100, 4],
+          ["app/b.browser.test.tsx", 50, 2],
+          ["../../packages/ui/src/kit.browser.test.tsx", 20, 3],
+        ]),
+      ),
+    );
+    expect(ceilingBreach(v)).toMatchObject({ seconds: 170, verdict: "warn" });
+    expect(text).not.toContain("kit.browser.test.tsx");
   });
 
   it("only warns over the ceiling when the run added nothing", () => {
