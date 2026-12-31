@@ -61,7 +61,7 @@ const verdict = ({ read, sure }, value) => (!sure ? "asked" : read === value ? "
  * value; `seen`: they saved without changing it, which proves less.
  */
 export function score(scans) {
-  const photos = { found: 0, notFound: 0, foundThen: 0 };
+  const photos = { found: 0, notFound: 0, foundThen: 0, notReadThen: 0 };
   const groups = {};
   const wrong = [];
   let unknown = 0;
@@ -69,6 +69,8 @@ export function score(scans) {
   for (const { note, read } of scans) {
     photos["failed" in read ? "notFound" : "found"] += 1;
     if (note.failed === undefined) photos.foundThen += 1;
+    // The reading failed there, which says nothing of whether the sheet was found: most often it was.
+    else if (note.failed === "reader" || note.failed === "fault") photos.notReadThen += 1;
     const side = sheetFor(note.codes.find(({ text }) => sheetFor(text))?.text ?? "");
     const kinds = new Map(side?.boxes.map(({ id, kind }) => [id, kind]));
     const now = new Map(("failed" in read ? [] : read.boxes).map((box) => [box.id, box]));
@@ -156,11 +158,14 @@ export function showThrough(scans, flip) {
 const line = ({ right, wrong, asked }) => `right ${right}, WRONG ${wrong}, asked ${asked}`;
 const HOW = { tapped: "the person said the value", seen: "only seen, not changed" };
 
-/** The lines to read: counts and fixed words alone. */
-export function report({ photos, groups, unknown, unmapped }, through) {
+/** The lines to read: counts and fixed words alone. `leftOut`: the photos that couldn't be read here. */
+export function report({ photos, groups, unknown, unmapped }, through, leftOut = 0) {
+  const failedThen = photos.notReadThen ? `, ${photos.notReadThen} where the reading itself failed` : "";
   const lines = [
-    `photos: a sheet found in ${photos.found}, none in ${photos.notFound} (on the phone then: ${photos.foundThen} found)`,
+    `photos: a sheet found in ${photos.found}, none in ${photos.notFound} (on the phone then: ${photos.foundThen} found${failedThen})`,
   ];
+  if (leftOut)
+    lines.push(`${leftOut} ${leftOut === 1 ? "photo" : "photos"} couldn't be read here: in no count`);
   for (const [group, kinds] of Object.entries(groups)) {
     lines.push(`${group}:`);
     for (const [name, { now, then }] of Object.entries(kinds).sort(([a], [b]) => b.localeCompare(a))) {
@@ -199,6 +204,25 @@ function readNotes(dir) {
   return { notes, unread };
 }
 
+/**
+ * Every note with today's reading of its photo by `read`, and how many are `leftOut` since it failed on them, each
+ * said with why. Throws when it failed on all: that is a fault of the reader or the Mac's tool, not of the photos.
+ */
+export async function readAll(notes, read, say = console.error) {
+  const scans = [];
+  for (const [i, note] of notes.entries()) {
+    // Half a minute a photo where the Mac is busy: said as it goes.
+    say(`reading ${i + 1} of ${notes.length}`);
+    try {
+      scans.push({ note, read: await read(note) });
+    } catch (error) {
+      say(`${note.id}: left out, it couldn't be read here: ${error.message}`);
+    }
+  }
+  if (notes.length && !scans.length) throw new Error("no photo could be read here, so there is no count");
+  return { scans, leftOut: notes.length - scans.length };
+}
+
 /** One picture's reading: what is in its boxes, and what would be asked. */
 export function reading(read) {
   if ("failed" in read) return `no sheet found: ${read.failed}`;
@@ -233,24 +257,14 @@ async function main(argv) {
   if (unread) console.log(`${unread} ${unread === 1 ? "note" : "notes"} here couldn't be read: left out`);
   if (!notes.length) return console.log("no sheet scan here yet: pnpm scan:pull fetches them");
   const tool = buildSwift("sheet-eye", SOURCES);
-  const scans = await withTempDir(dir, async (temp) => {
-    const all = [];
-    for (const [i, note] of notes.entries()) {
-      // Half a minute a photo where the Mac is busy: said as it goes.
-      console.error(`reading ${i + 1} of ${notes.length}`);
-      try {
-        all.push({ note, read: await readPhoto(tool, join(dir, SHEETS_FOLDER, `${note.id}.jpg`), temp) });
-      } catch {
-        console.log(`${note.id}: its photo couldn't be read here, so it is left out`);
-      }
-    }
-    return all;
-  });
+  const { scans, leftOut } = await withTempDir(dir, (temp) =>
+    readAll(notes, ({ id }) => readPhoto(tool, join(dir, SHEETS_FOLDER, `${id}.jpg`), temp)),
+  );
   const counted = score(scans);
   if (argv.includes("--show"))
     for (const { scan, id, read, value, how } of counted.wrong)
       console.log(`${scan} ${id}: read ${read}, it is ${value} (${HOW[how]})`);
-  console.log(report(counted, showThrough(scans, flip)));
+  console.log(report(counted, showThrough(scans, flip), leftOut));
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

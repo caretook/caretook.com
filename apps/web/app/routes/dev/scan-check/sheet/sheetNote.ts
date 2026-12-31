@@ -24,8 +24,13 @@ export type Said = "answered" | "changed" | "seen";
 /** `value`: `filled` or `empty` for a square; a digit or `empty` for a digit's box. */
 export type NoteBox = BoxReading & { said?: Said; value?: string };
 
-/** Why a photo has no reading: no sheet was found in it, or the phone's text reader failed (`reader`). */
-export type ScanFailure = PlaceFailure | "reader";
+/**
+ * Why a photo has no reading: no sheet was found in it, the phone's text reader failed (`reader`), or our own code
+ * did (`fault`). Notes kept before `fault` was told apart say `reader` for both.
+ */
+export type ScanFailure = PlaceFailure | "reader" | "fault";
+/** `error`: of a `reader` or a `fault`, what failed. */
+export type ScanFailed = { failed: ScanFailure; error?: string };
 
 export type SheetNote = {
   kind: typeof SHEET_NOTE_KIND;
@@ -46,10 +51,7 @@ export type SheetNote = {
   boxes: NoteBox[];
   /** The photo as kept, by the phone: how the Mac knows that it has it whole. */
   photo?: { width: number; height: number; bytes: number; sha256: string };
-} & (
-  | { failed: ScanFailure }
-  | { failed?: never; side: SheetSideName; fit: Fit; marks: SheetCorner[]; wayUp: number }
-);
+} & (ScanFailed | { failed?: never; side: SheetSideName; fit: Fit; marks: SheetCorner[]; wayUp: number });
 
 type NoteFacts = Pick<SheetNote, "id" | "at" | "pair" | "build" | "phone" | "pen" | "surface" | "codes"> & {
   versions: { reader: number; map: number };
@@ -58,11 +60,11 @@ type NoteFacts = Pick<SheetNote, "id" | "at" | "pair" | "build" | "phone" | "pen
 /** What is kept of a scan. `said`: the values the person gave, by box id. */
 export function makeNote(
   { versions, ...facts }: NoteFacts,
-  read: { failed: ScanFailure } | (SheetReading & { side: SheetSideName }),
+  read: ScanFailed | (SheetReading & { side: SheetSideName }),
   said: Readonly<Record<string, string>> = {},
 ): SheetNote {
   const common = { kind: SHEET_NOTE_KIND, version: SHEET_NOTE_VERSION, ...facts, ...versions } as const;
-  if ("failed" in read) return { ...common, failed: read.failed, boxes: [] };
+  if ("failed" in read) return { ...common, ...read, boxes: [] };
   const { side, fit, marks, wayUp, boxes } = read;
   return {
     ...common,

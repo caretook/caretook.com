@@ -19,12 +19,15 @@ const phone = {
   digits: {} as Record<string, string>,
   /** The text reader fails. */
   readerFails: false,
+  /** The camera gives no photo, and why. */
+  noPhoto: null as string | null,
   refuses: null as string | null,
   kept: [] as SheetNote[],
 };
 vi.mock("./sheetPhone", async (original) => ({
   ...(await original<typeof SheetPhoneModule>()),
-  takeSheetPhoto: () => Promise.resolve(phone.photo ?? { failed: "cancelled" }),
+  takeSheetPhoto: () =>
+    Promise.resolve(phone.noPhoto ? { failed: phone.noPhoto } : (phone.photo ?? { failed: "cancelled" })),
   readDigitPictures: (pictures: DigitPicture[]): Promise<DigitWords[]> =>
     phone.readerFails
       ? Promise.reject(new Error("read"))
@@ -65,7 +68,14 @@ const known = (id: string) => truthOf(phone.kept.at(-1)!.boxes.find((box) => box
 
 beforeEach(() => {
   localStorage.clear();
-  Object.assign(phone, { photo: null, digits: {}, readerFails: false, refuses: null, kept: [] });
+  Object.assign(phone, {
+    photo: null,
+    digits: {},
+    readerFails: false,
+    noPhoto: null,
+    refuses: null,
+    kept: [],
+  });
 });
 
 test("an unsure tick is asked, Undo asks again, and a square and a number are mended in their rows", async () => {
@@ -167,7 +177,36 @@ test("a photo the phone's text reader fails on can be kept too", async () => {
   await open();
   await button("Keep this photo").click();
   await expect.poll(() => phone.kept.length).toBe(1);
-  expect(phone.kept[0]).toMatchObject({ failed: "reader", boxes: [] });
+  expect(phone.kept[0]).toMatchObject({ failed: "reader", error: "Error: read", boxes: [] });
+});
+
+test("a fault in our own reading is kept as that, never as the phone's text reader's", async () => {
+  show("EXAMPLE");
+  // A picture whose bytes can't be read: the placing throws before the text reader is asked.
+  const photo = phone.photo!;
+  phone.photo = {
+    ...photo,
+    grey: {
+      ...photo.grey,
+      get data(): never {
+        throw new TypeError("made up");
+      },
+    },
+  };
+  await open();
+  await button("Keep this photo").click();
+  await expect.poll(() => phone.kept.length).toBe(1);
+  expect(phone.kept[0]).toMatchObject({ failed: "fault", error: "TypeError: made up", boxes: [] });
+});
+
+test("Take Photo again that gives no photo says so on the old photo's screen", async () => {
+  show("EXAMPLE", {}, (codes) => codes.slice(0, 1));
+  await open();
+  await expect.element(page.getByRole("heading", { name: "No sheet found" })).toBeVisible();
+  phone.noPhoto = "camera";
+  await button("Take Photo again").click();
+  await expect.element(page.getByText(/No photo this time/)).toBeVisible();
+  await expect.element(page.getByRole("heading", { name: "No sheet found" })).toBeVisible();
 });
 
 test("a failed save and a tap on Throw away lose nothing", async () => {

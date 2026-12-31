@@ -6,6 +6,7 @@ import type { SheetNote } from "./sheetNote";
 
 import { toBase64 } from "@caretook/data/domain";
 import { nativePlatform } from "~/lib/native/platform";
+import { errorKind } from "~/lib/scan/errorKind";
 import { PHONE_SHEETS_FOLDER, SHEETS_PULLED_FILE } from "./sheetNames";
 
 export type PhonePhoto = { grey: Grey; codes: SheetCode[]; phone: { model: string; system: string } };
@@ -85,8 +86,10 @@ export async function keepSheet(note: SheetNote): Promise<string | null> {
 export async function dropSheetPhoto(): Promise<void> {
   try {
     await (await load()).SheetScan.drop();
-  } catch {
-    // No plugin: nothing was held.
+  } catch (error) {
+    // No plugin: nothing was held. Anything else may have left the photo in memory.
+    if ((error as { code?: unknown } | null)?.code !== "UNIMPLEMENTED")
+      console.warn("Sheet scan: the photo wasn't forgotten", errorKind(error));
   }
 }
 
