@@ -166,6 +166,7 @@ export default {
         page: "Página {{page}} de {{pages}}",
         pageFailed: "Esta página no se puede mostrar.",
         notShown: "Este PDF no se puede mostrar aquí.",
+        textLost: "Puede que aquí falte texto de este PDF.",
         remove: "Quitar",
         mismatch: "Este archivo no es del tipo con el que se guardó, así que no se abrirá.",
         failed: "No se pudo abrir el documento. Revisa tu conexión e inténtalo de nuevo.",
