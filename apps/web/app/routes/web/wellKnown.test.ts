@@ -31,6 +31,8 @@ describe("the app link files", () => {
               { "/": "/invite/*" },
               { "/": "/join" },
               { "/": "/join/*" },
+              { "/": "/sign-in-link" },
+              { "/": "/reset-password" },
             ],
           },
         ],

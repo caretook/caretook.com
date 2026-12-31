@@ -55,7 +55,7 @@ JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home" ANDROID_
 
 Email code, link and password work as on the web, against whichever server the build names. A passkey opens Apple's sign-in window (iOS 17.4 or later) or Android's browser on that server and comes back to the app; it works on a simulator against the dev server (its passkeys are `localhost`'s). There an iPhone comes back by the app's scheme; the https way back needs a deployed site serving the association file (`APPLE_TEAM_ID`) and a real iPhone.
 
-After a staging release that changes it, with a new test build on each phone: sign in with a passkey in the iPhone app and in the Android app; cancel once and try again. Universal links and App Links need a deployed site (hand-off b). How it works: [native](../docs/domain/native.md).
+After a staging release that changes it, with a new test build on each phone: sign in with a passkey in the iPhone app and in the Android app; cancel once and try again. Universal links and App Links need a deployed site (hand-off b): tap the button in a sign-in email and in a password reset email, and each opens the app (a phone may take a day to learn new paths; reinstalling the app fetches them). A build older than the paths the site lists opens on such a link and does nothing, so a new test build goes out with the first staging release that adds one. How it works: [native](../docs/domain/native.md).
 
 ## Running on a phone by cable
 

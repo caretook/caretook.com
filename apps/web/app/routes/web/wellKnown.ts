@@ -4,10 +4,11 @@
 // characters, public: it is in the file) and `ANDROID_CERT_SHA256` (the app's
 // signing keys' SHA-256 fingerprints, comma-separated; the debug key's, Play's).
 // Unset, or not their shape, there is nothing to serve (404). The paths are
-// the app's (lib/native/appLinks.ts): its screens, an invite, an access code.
+// the app's (`APP_LINK_PATHS`): its screens, an invite, an access code, the
+// emailed sign-in and reset links.
 
+import { APP_LINK_PATHS } from "@caretook/data/domain";
 import { APP_BUNDLE_ID } from "@caretook/data/push";
-import { APP_LINK_PATHS } from "~/lib/native/appLinks";
 
 export { androidFingerprints, appleTeamId } from "~/.server/deployEnv";
 

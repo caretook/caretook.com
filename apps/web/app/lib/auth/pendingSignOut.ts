@@ -93,8 +93,10 @@ export const signOutOnServer = async (
   setPending((await tellServer(userId)) === "unreached" ? { sessionId, userId } : false);
 };
 
-/** Whose session the cookie holds now: `{ id, userId }` (`null` for none), or `unknown` with no answer (or a phone's token that can't be read). */
-export const cookieSession = async (): Promise<{ id: string | null; userId: string | null } | "unknown"> => {
+/** Whose session the cookie holds now: `{ id, userId, email }` (each `null` for none), or `unknown` with no answer (or a phone's token that can't be read). */
+export const cookieSession = async (): Promise<
+  { id: string | null; userId: string | null; email: string | null } | "unknown"
+> => {
   const ask = async () =>
     (await tokenStore.readable()) ? authClient.getSession({ query: { disableCookieCache: true } }) : null;
   const answer = await withTimeout(
@@ -104,8 +106,11 @@ export const cookieSession = async (): Promise<{ id: string | null; userId: stri
   );
   if (!answer) return "unknown";
   const outcome = sessionOutcome(answer);
-  if (outcome.kind === "ok") return { id: outcome.data.session.id, userId: outcome.data.user.id };
-  return outcome.kind === "signedOut" ? { id: null, userId: null } : "unknown";
+  if (outcome.kind === "ok") {
+    const { session, user } = outcome.data;
+    return { id: session.id, userId: user.id, email: user.email };
+  }
+  return outcome.kind === "signedOut" ? { id: null, userId: null, email: null } : "unknown";
 };
 
 /**
