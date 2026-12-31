@@ -517,6 +517,22 @@ describe("carriedOver", () => {
     const [byLines] = tickRow([given(LINE, first, lines)], 0, rules);
     expect(carriedOver([byLines!], [given(LINES, both, lines)])[0]!.ticked).toBe(false);
     expect(carriedOver([byLines!], [given(LINES, first, lines)])[0]!.ticked).toBe(true);
+    // And for an amount, a route or a strength its new lines say, the times being the same.
+    for (const [key, value] of [
+      ["amount", "15 mg"],
+      ["route", "IV"],
+      ["strength", "30 mg/mL"],
+    ]) {
+      for (const [was, how] of [
+        [byLines!, lines],
+        [ticked!, doubt],
+      ] as const) {
+        const again = given(LINES, first, how);
+        const now = { ...again, values: { ...again.values, [key!]: value } };
+        expect(carriedOver([was], [now])[0]).toMatchObject({ ticked: false, values: { [key!]: value } });
+      }
+    }
+    expect(carriedOver([ticked!], [given(LINES, first, doubt)])[0]!.ticked).toBe(true);
     // The same doses in doubt on lines read anew are the ones already answered.
     expect(carriedOver([done!], [given(LINES, first, doubt)])[0]).toMatchObject({ ticked: true, unsure: [] });
   });
@@ -540,6 +556,23 @@ describe("carriedOver", () => {
     const apart = ["Losartan 50", ...Array.from({ length: 9 }, () => "advice"), "mg one tablet daily"];
     const long = { ...still, text: { ...still.text, lines: apart.map((text) => ({ text })) } };
     expect(printedIn(rows, long)).toEqual([]);
+    // A wide table's row has a line for each cell, and for each wrapped line in one.
+    const cells = [
+      "Losartan",
+      "50 mg",
+      "tablet",
+      "by",
+      "mouth",
+      "daily",
+      "—",
+      "blood",
+      "pressure",
+      "8 AM",
+      "Lark",
+    ];
+    const wide = { ...still, text: { ...still.text, lines: cells.map((text) => ({ text })) } };
+    const [one, other] = [row("Losartan", cells.join(" ")), row("Naproxen", `naproxen ${cells.join(" ")}`)];
+    expect(printedIn([one, other], wide)).toEqual([one]);
   });
 
   it("keeps what is half-typed in a row's box, which is the new reading's in all else", () => {
