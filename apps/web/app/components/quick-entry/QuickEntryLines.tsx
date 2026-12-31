@@ -568,8 +568,6 @@ function Lines({
   /** Opens a line's check, its rows weighed against what the group has at this moment. */
   const check = (line: WaitingScan, on: Walk | null) => {
     setAwaited(null);
-    // The way to the Dose sheet was called off: a later visit there ends no line that may be corrected now.
-    overOnceAt.current = null;
     const match = toCheck(line);
     if (!match) {
       // Words no reader takes have a step all the same: to read them, read them another way, or add them.
@@ -773,10 +771,13 @@ function Lines({
   const overOnceAt = useRef<{ id: number; to: string } | null>(null);
   useEffect(() => {
     const over = overOnceAt.current;
-    if (over?.to !== location.pathname + location.search) return;
-    overOnceAt.current = null;
-    endScan(over.id);
-  }, [location]);
+    // A check open again: the way there was called off, and a later visit ends no line that may be corrected now.
+    if (checking) overOnceAt.current = null;
+    else if (over?.to === location.pathname + location.search) {
+      overOnceAt.current = null;
+      endScan(over.id);
+    }
+  }, [location, checking]);
 
   const inCheck = checking && lines.find((one) => one.id === checking.id);
   const review = inCheck && {
