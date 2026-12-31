@@ -158,10 +158,11 @@ function EntryPage({ loaderData, params }: Route.ComponentProps) {
     return (field === "title" ? title.editable : canWriteText) ? field : null;
   });
 
-  const notes = (
+  const notes = (notice?: string) => (
     <LiveNotesEditor
       key={entry.id}
       ref={editor}
+      notice={notice}
       label={t(`editorLabel.${wordsKind(entry.kind)}`)}
       db={db}
       documentId={entry.id}
@@ -280,7 +281,7 @@ function EntryPage({ loaderData, params }: Route.ComponentProps) {
                 {t("earlierNotes")}
               </h2>
             )}
-            {noPhotos ? <RefusesPhotos>{notes}</RefusesPhotos> : notes}
+            {noPhotos ? <RefusesPhotos>{notes}</RefusesPhotos> : notes()}
             {/* Notes, events and lab results link todos; other kinds have no page here. */}
             {live.stored && canHaveNoteDocument(entry.kind) && (
               <EntryTodos entryId={entry.id} kind={entry.kind} />

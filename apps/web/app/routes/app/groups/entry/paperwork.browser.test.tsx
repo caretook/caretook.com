@@ -239,7 +239,9 @@ describe("a paper's files on the website", () => {
     return field.accept;
   };
   const listed = () =>
-    [...document.querySelectorAll('[data-region="files"] [data-document-name]')].map((el) => el.textContent);
+    [...document.querySelectorAll('[data-region="files"] [data-document] [data-document-name]')].map(
+      (el) => el.textContent,
+    );
   // An Easy helper's: a paper with no file is a writer's to read first, and shows the way to do that instead.
   const stored = () => open(entryUrl(PAPER.id), { role: "easy_helper" });
 
@@ -252,21 +254,31 @@ describe("a paper's files on the website", () => {
     await expect.poll(listed).toEqual(["orders.pdf"]);
     expect(document.querySelector("[data-add-photo]")).toBeNull();
     // One pasted into the text is refused the same way.
-    const clipboardData = new DataTransfer();
-    clipboardData.items.add(await photo("pasted.jpg"));
-    const text = await found(() => document.querySelector("[contenteditable=true]"));
-    text.dispatchEvent(new ClipboardEvent("paste", { clipboardData, bubbles: true, cancelable: true }));
+    const paste = async (name: string) => {
+      const clipboardData = new DataTransfer();
+      clipboardData.items.add(await photo(name));
+      const text = await found(() => document.querySelector("[contenteditable=true]"));
+      text.dispatchEvent(new ClipboardEvent("paste", { clipboardData, bubbles: true, cancelable: true }));
+    };
+    await paste("pasted.jpg");
     await onPage(refused("pasted.jpg"));
+    // Full screen it is said in the dialog, which a toast would lie under.
+    await userEvent.click(getByCss("[data-note-full-screen-toggle]"));
+    await paste("again.jpg");
+    await expect
+      .poll(() => document.querySelector("dialog[open] [data-note-notice]")?.textContent)
+      .toBe(refused("again.jpg"));
     // Of this paper's files (an earlier test's may still be going up) only the PDF was sent.
     expect(device.calls.of("documents.begin")).toMatchObject([{ name: "orders.pdf" }]);
   });
 
   test("in the app a stored paper takes a photo, in its band and its text", async () => {
     inTheApp();
-    await stored();
+    const device = await stored();
     await found(() => document.querySelector("[data-add-photo]"));
     await give([await photo("page.jpg")]);
     await expect.poll(listed).toEqual(["page.jpg"]);
+    expect(device.calls.of("documents.begin")).toMatchObject([{ name: "page.jpg", mime: "image/jpeg" }]);
   });
 });
 

@@ -12,6 +12,7 @@ import { useCanScan } from "~/components/scan";
 import { FILE_ACCEPT, filesRead } from "~/lib/scan/readStill";
 import { displaysKey, useDisplaysWaiting } from "~/lib/scan/displaysWaiting";
 import { endScan, endSitting, startScan, useWaitingScans } from "~/lib/scan/waitingScans";
+import { wipedSince, wipesBegun } from "~/lib/documents/deviceFiles";
 import { isPdf } from "~/lib/documents/documentFile";
 import { isNativeApp } from "~/lib/native/platform";
 import { papersPdfOnly } from "~/lib/paperwork/pdfOnly";
@@ -172,7 +173,10 @@ function QuickEntryForm({
   const giveFiles = async (files: readonly File[]) => {
     if (papers && files.length > 1) {
       // On the website what is no PDF, whatever it calls itself, is no page: it is refused on a line of its own.
+      const since = wipesBegun();
       const pages = papersPdfOnly() ? await Promise.all(files.map(isPdf)) : files.map(() => true);
+      // Signed out meanwhile: what they picked goes with them.
+      if (wipedSince(userId, since)) return;
       const kept = files.filter((_, at) => pages[at]);
       if (kept.length > 1)
         give({ paper: kept.map((file) => ({ id: crypto.randomUUID(), file })), perhaps: true });
