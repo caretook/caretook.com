@@ -29,3 +29,23 @@ describe("the iPhone's listener", () => {
     for (const one of rest) expect(one, one.trim().slice(0, 60)).toMatch(/^@available\(iOS 26\.0, \*\)$/m);
   });
 });
+
+describe("Android's listener", () => {
+  const kotlin = readFileSync(
+    new URL("../../apps/web/android/app/src/main/java/com/caretook/app/DictationPlugin.kt", import.meta.url),
+    "utf8",
+  ).replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, "");
+
+  it("keeps sound in memory only: no file, no recorder to a file, no network, no log", () => {
+    expect(kotlin).not.toMatch(
+      /java\.io\.(?!IOException\b)|java\.nio|java\.net|\bFile\(|File(Output|Input)Stream|MediaRecorder\(|MediaMuxer|openFileOutput|cacheDir|filesDir|okhttp|\bhttp|\bLog\.|println?\(|printStackTrace/,
+    );
+    // A failure says its kind, never the error's own words.
+    expect(kotlin).not.toMatch(/\.message\b|localizedMessage|stackTrace|CONFIDENCE_SCORES/);
+  });
+
+  it("only ever makes the on-phone listener: the plain one may send the sound away", () => {
+    expect(kotlin).toMatch(/SpeechRecognizer\.createOnDeviceSpeechRecognizer\(/);
+    expect(kotlin).not.toMatch(/createSpeechRecognizer\(|EXTRA_PREFER_OFFLINE/);
+  });
+});

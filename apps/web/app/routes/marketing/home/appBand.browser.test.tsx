@@ -94,7 +94,7 @@ describe("the same band on Features", () => {
     expect(band()?.previousElementSibling?.id).toBe("easy-entry");
     expect(scrollsSideways()).toBe(false);
     await screen.unmount();
-    resetAppOffer();
+    resetAppOffer({ appleId: null, play: false });
     const none = await openMarketing("/features", { width: 320 });
     await expect.element(none.screen.getByRole("heading", { level: 1 })).toBeVisible();
     expect(band()).toBeNull();

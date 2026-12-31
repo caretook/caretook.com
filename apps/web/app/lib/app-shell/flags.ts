@@ -50,6 +50,10 @@ export const FLAGS = {
     description: "Jot's own microphone in the iPhone app (off until a try on a phone passes)",
     production: false,
   },
+  jotMicAndroid: {
+    description: "Jot's own microphone in the Android app (off until a try on a phone passes)",
+    production: false,
+  },
   // A photo of a device's screen into a vital, on iPhones with Apple's own model: one a kind of device, so a
   // kind that fails its photos doesn't hold the others; each off until the user's own photos of it pass
   // (lib/scan/displayRead.ts).
