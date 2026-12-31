@@ -194,14 +194,16 @@ const restoreThere = async (drain: Drain, entry: WaitingFile): Promise<Outcome> 
     if (closing.aborted) return "stop";
     const code = refusalCode(error);
     if (!code) return waits(entry.id, error);
-    // One it was never known to have may not have got there: it uploads, below.
     if (entry.uploaded || code !== "documentService:notFound") {
       await markRefused(userId, entry.id, code);
       return "next";
     }
+    // One it was never known to have may not have got there, or what it's on is gone: it uploads, still to be
+    // restored until the server takes it.
+    return uploadOne(drain, entry);
   }
   await markRestored(userId, entry.id);
-  return (entry.uploaded ? finish : uploadOne)(drain, entry);
+  return (entry.uploaded ? finish : uploadOne)(drain, { ...entry, restore: undefined });
 };
 
 const uploadOne = async (drain: Drain, entry: WaitingFile): Promise<Outcome> => {
@@ -225,6 +227,8 @@ const uploadOne = async (drain: Drain, entry: WaitingFile): Promise<Outcome> => 
       },
       context,
     );
+    // The server takes it as new, so it has no removed copy to bring back.
+    if (entry.restore) await markRestored(userId, id);
     await upload(links.fileUploadUrl, links.uploadHeaders, entry.file);
     if (entry.preview && links.previewUploadUrl)
       await upload(links.previewUploadUrl, links.uploadHeaders, entry.preview);
@@ -252,7 +256,8 @@ const uploadOne = async (drain: Drain, entry: WaitingFile): Promise<Outcome> => 
     }
     const code = refusalCode(error);
     if (!code) return waits(id, error);
-    if (code === "documentService:exists") {
+    // One still to be restored is there, but removed: refused, below, and a retry asks for it back first.
+    if (code === "documentService:exists" && !entry.restore) {
       const here = await documentOnDevice(db, id);
       if (closing.aborted) return "stop";
       if (here) return finish(drain, entry);

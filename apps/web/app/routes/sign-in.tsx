@@ -11,7 +11,7 @@ import { Button, Field, LINK, Message } from "~/components/ui/plain";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { HELP_PAGES, HELP_SITE } from "~/lib/app-shell/helpSite";
 import { preloadLanding } from "~/lib/app-shell/preloadRoutes";
-import { accountUrls, parseSignInMethod, parseTwoFactorEnd } from "~/lib/auth/accountUrls";
+import { accountUrls, parseSignInMethod, parseTwoFactorEnd, isInvited } from "~/lib/auth/accountUrls";
 import { authClient } from "~/lib/auth/auth-client";
 import { expireKeptCopy } from "~/lib/auth/keptCopy";
 import { passkeyAutofillSupported } from "~/lib/auth/passkeyDevice";
@@ -40,6 +40,7 @@ import { handbackRefused } from "~/lib/native/passkeyHandback";
 import { isNativeApp } from "~/lib/native/platform";
 import { AuthCard, EmailField, ErrorMessage, StatusMessage } from "./account/AuthCard";
 import { TwoFactorStep } from "./account/TwoFactorStep";
+import { WaysIn } from "./account/WaysIn";
 import { DEMO_START, DemoStart, sendDemoStart } from "./marketing/home/DemoStart";
 import { waitlistPath } from "./marketing/site/pages";
 
@@ -67,6 +68,10 @@ import { waitlistPath } from "./marketing/site/pages";
 // session, and the page moves to its second step (`?step=two-factor`, where
 // the server also sends an emailed link): the authenticator's code or a backup
 // code. A step that has ended (10 minutes, or its tries) starts over here.
+//
+// In the app, step one also offers the ways in without an account (`WaysIn`):
+// the website has them in its header. The email box takes no focus by itself,
+// so the phone's keyboard doesn't cover them.
 //
 // The demo build shows the start page's form instead of both ways in: a
 // visitor has no password, and after a reset no account, which only
@@ -121,7 +126,7 @@ export async function clientLoader({ request }: Route.ClientLoaderArgs) {
     redirectTo,
     app: await app,
     // The app sent them here signed out; signing out, and the account pages' links, name nowhere in it.
-    sessionEnded: params.has("redirectTo") && !redirectTo.startsWith(accountUrls.invite("")),
+    sessionEnded: params.has("redirectTo") && !isInvited(redirectTo),
     method: parseSignInMethod(params.get("with")),
     // Better Auth sends an expired or used magic link back here.
     linkExpired: params.has("expired") || params.has("error"),
@@ -465,11 +470,7 @@ export default function SignIn({ loaderData, actionData: answer }: Route.Compone
   );
 
   return (
-    <AuthCard
-      title={t("signIn.heading")}
-      app={app ?? undefined}
-      waitlist={!redirectTo.startsWith(accountUrls.invite(""))}
-    >
+    <AuthCard title={t("signIn.heading")} app={app ?? undefined} waitlist={!isInvited(redirectTo)}>
       {offlineTooLong && <StatusMessage>{t("messages.offlineTooLong")}</StatusMessage>}
       {rateLimited && <StatusMessage>{t("messages.sessionRateLimited")}</StatusMessage>}
       {twoFactorEnded && <ErrorMessage>{t(`messages.${twoFactorEndKey[twoFactorEnded]}`)}</ErrorMessage>}
@@ -512,6 +513,8 @@ export default function SignIn({ loaderData, actionData: answer }: Route.Compone
             )}
           </Form>
           {passkeyOffered && passkeyForm("email")}
+          {/* An invited person has a way in already; the website's is in its header. */}
+          {import.meta.env.BUILD_TARGET === "native" && !isInvited(redirectTo) && <WaysIn />}
         </div>
       )}
 

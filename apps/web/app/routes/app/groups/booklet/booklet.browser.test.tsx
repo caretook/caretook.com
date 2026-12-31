@@ -22,7 +22,7 @@ import { allergy, condition, fx, TEST_GROUP, TEST_USER } from "../../../../../te
 import { found } from "../../../../../test/found";
 import { getByCss } from "../../../../../test/locators";
 import { PROBE } from "../../../../../test/probe";
-import { onPhone } from "../../../../../test/standInCapture";
+import { onPhone, printer } from "../../../../../test/standInCapture";
 
 vi.mock("@capacitor/core", () => import("../../../../../test/standInCapture"));
 vi.mock("@capacitor/app", () => import("../../../../../test/standInCapture"));
@@ -106,6 +106,8 @@ const unselectAll = () => page.getByRole("button", { name: "Unselect all", exact
 const selectAll = () => page.getByRole("button", { name: "Select all", exact: true });
 const pickAll = () => document.querySelector<HTMLButtonElement>("main [data-booklet-pick-all]");
 const pick = (id: string) => document.querySelector<HTMLInputElement>(`main [data-booklet-pick="${id}"]`);
+const alertText = () =>
+  document.querySelector("main [data-booklet-controls] [role=alert]")?.textContent ?? "";
 const printButton = () => page.getByRole("button", { name: "Print" });
 
 afterEach(async () => {
@@ -129,8 +131,46 @@ describe("the care booklet", () => {
     ).toEqual(tables.map(() => "auto"));
   });
 
-  test("in the app, which can't print, it is every page to read, whatever the address asks for, with where to print it and nothing to tick", async () => {
+  test("in the iPhone app it has the checklist and Print, which opens the phone's dialog once, with no page margin left to lose the last sheets, and says so when it can't open", async () => {
     onPhone();
+    const inBrowser = vi.spyOn(window, "print").mockImplementation(() => undefined);
+    let up = () => {};
+    const dialog = vi
+      .spyOn(printer, "print")
+      .mockImplementationOnce(() => new Promise((resolve) => (up = resolve)))
+      .mockImplementationOnce(() => Promise.reject(new Error("no dialog")));
+    await open({ width: 375 });
+    await expect.poll(() => ticked().front).toBe(true);
+    expect(document.querySelector("main [data-booklet-print-on-web]")).toBeNull();
+
+    await userEvent.click(printButton());
+    await expect.poll(() => dialog.mock.calls.length).toBe(1);
+    // Working until the dialog is up.
+    await expect.element(printButton()).toBeDisabled();
+    // Every kind of page the styles name (a new one too), by the margin its last rule gives it.
+    const margins = new Map<string, string>();
+    const read = (rules: CSSRuleList) => {
+      for (const rule of rules) {
+        if (rule instanceof CSSPageRule) {
+          if (rule.style.marginTop) margins.set(rule.selectorText, rule.style.marginTop);
+        } else if (rule instanceof CSSGroupingRule) read(rule.cssRules);
+      }
+    };
+    for (const sheet of document.styleSheets) read(sheet.cssRules);
+    expect(margins.has("weekly")).toBe(true);
+    expect([...margins.values()].filter((margin) => parseFloat(margin) !== 0)).toEqual([]);
+
+    up();
+    await expect.element(printButton()).toBeEnabled();
+    expect(alertText()).toBe("");
+    await userEvent.click(printButton());
+    await expect.poll(alertText).toContain("caretook.com");
+    await expect.element(printButton()).toBeEnabled();
+    expect(inBrowser).not.toHaveBeenCalled();
+  });
+
+  test("in the Android app, which can't print, it is every page to read, whatever the address asks for, with where to print it and nothing to tick", async () => {
+    onPhone("android");
     await open({ width: 375, url: `${URL}?pages=${routinePage.id}` });
     await expect.poll(() => front()).not.toBeNull();
     expect(document.querySelector(`main [data-booklet-page="${routinePage.id}"]`)).not.toBeNull();

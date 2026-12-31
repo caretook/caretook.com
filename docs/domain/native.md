@@ -10,7 +10,7 @@ Code: `apps/web/app/lib/native/`, all that knows of Capacitor. Building, console
 - **Listening** (`dictation.ts`, `Dictation.swift`): the iPhone's own dictation for Jot's microphone, the sound in memory only: [jot-microphone](jot-microphone.md).
 - **File fields that take pictures offer the camera:** on the iPhone that needs `NSCameraUsageDescription` in `Info.plist`, or iOS ends the app at the tap. Its words (`*.lproj/InfoPlist.strings` win) name photos and scans both. On Android a field that asks for the camera (`capture`) opens it only because the manifest's `<queries>` names `IMAGE_CAPTURE`: without it the photo picker opens.
 - **HEIC on Android:** the web view can't decode it, so `prepareFile` asks the phone (`photoFile.ts`, `PhotoFilePlugin.kt`: Android 9 or later). The website on Android still refuses one.
-- **No print in the app** (`canPrint()`): WKWebView's `window.print` does nothing, so print buttons hide; the share sheet's PDF covers it.
+- **Print** (`usePrint`, `print.ts`): `PagePrinter.swift` opens the iPhone's dialog, its own margins; `@page` ones lose sheets. Not Android.
 - `onResume`, `onPause`, `onAppLink`: the app's lifecycle and its links; the web follows `visibilitychange`. `watchAway`: for what the phone takes away meanwhile; an iPhone can lose its word of leaving, so coming back says it too.
 - **Android's Back** (`backButton.ts`): one layer a press (`closeTopLayer`, as its own close does), then the page before, else its `PageBack`'s. A page its tab opened (`TAB_TAP`), the groups list and sign-in leave the app. A save or delete replaces its form's address: Back skips it.
 - The top safe area pads the header (`env(safe-area-inset-top)`; `--app-header-h`).
