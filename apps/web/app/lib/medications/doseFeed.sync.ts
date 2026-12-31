@@ -1,3 +1,4 @@
+import type { DeviceRow, timelineEntries } from "../sync/schema";
 import type { LocalQuery } from "../timeline/timeline.sync";
 
 import { toLocalTimestamp } from "../timeline/timeline.sync";
@@ -131,4 +132,21 @@ export const scheduleChangesQuery = (groupId: string, from: string | Date): Loca
           WHERE nth = 1 AND occurred_at < ?)
         ORDER BY occurred_at, id`,
   params: [groupId, toLocalTimestamp(from), groupId, groupId, toLocalTimestamp(from)],
+});
+
+export type LastGivenRow = DeviceRow<typeof timelineEntries, "occurred_at">;
+
+/** When one dose was given, as it was saved. */
+export const givenAtQuery = (doseId: string): LocalQuery => ({
+  sql: "SELECT occurred_at FROM timeline_entry WHERE id = ?",
+  params: [doseId],
+});
+
+/** When a medication was last given, however long ago: one row, or none (`occurred_at`). */
+export const lastGivenQuery = (groupId: string, medicationId: string): LocalQuery => ({
+  sql: `SELECT occurred_at FROM timeline_entry
+        WHERE group_id = ? AND kind = 'dose' AND deleted_at IS NULL
+          AND json_extract(details, '$.medicationId') = ? AND json_extract(details, '$.status') = 'given'
+        ORDER BY occurred_at DESC LIMIT 1`,
+  params: [groupId, medicationId],
 });

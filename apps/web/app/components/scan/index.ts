@@ -14,4 +14,5 @@ export {
   type ReviewSaved,
   type ReviewUpdate,
   type ReviewWords,
+  useLeaveReview,
 } from "./ScanReview";

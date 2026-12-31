@@ -14,7 +14,7 @@ import {
 import { doseRecord } from "./doseRecord";
 import { duePasses, givenAllWrites, passLogIdFor, passRoundId, slotIdReach } from "./duePasses";
 import { passMoved, scheduleWithPasses } from "./medicationPass";
-import { doseWarningText, nextAllowedText } from "./medicationDisplay";
+import { doseWarningText, lastDoseText, nextAllowedText } from "./medicationDisplay";
 import { clockText } from "../../../domain/core/clockText";
 import { serverText } from "../../../i18n/server";
 import { wordsOf } from "../../../i18n/words";
@@ -3097,5 +3097,14 @@ describe("a medicine moved to a later time after today's dose", () => {
     const yesterday = dose("a", "2026-11-18T08:05:00Z", "given", "08:00");
     expect(warned(moved(["08:00"], ["13:00"], [skipped, yesterday], NOW))).toEqual([]);
     expect(warned(moved(["08:00", "20:00"], ["13:00", "20:00"], [morning], NOW))).toEqual([]);
+  });
+});
+
+describe("lastDoseText", () => {
+  it("reads the day on the recipient's clock, not in UTC", () => {
+    const due = { day: "2026-03-02", timeZone: "America/Los_Angeles" };
+    expect(lastDoseText("2026-03-03T06:30:00.000Z", due)).toContain("today");
+    expect(lastDoseText("2026-03-02T07:30:00.000Z", due)).toContain("yesterday");
+    expect(lastDoseText("2026-01-01T07:30:00.000Z", due)).toContain("Dec 31, 2025");
   });
 });

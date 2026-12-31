@@ -9,6 +9,7 @@ import type { PagesRead, ScanPicture } from "~/lib/scan/scanFound";
 import { common, scan as scanText } from "@caretook/data/i18n";
 import { Check, CheckCheck, Plus } from "lucide-react";
 import {
+  createContext,
   useCallback,
   useContext,
   useEffect,
@@ -163,12 +164,26 @@ export type ReviewOne<Key extends string> = {
    * The record as it stands is one the group has already, and this is a newer look at it (a refill's label):
    * null where it isn't. Then `note` stands over the name in place of `here`, what would change shows as lines
    * (`changes`, each a field of the row: its "?" goes with it), the primary is `label` and writes them (`save`),
-   * and `addNew` stays as a plain button at the end of the fields. With no change the primary is `addNew`.
+   * and `addNew` stays as a plain button at the end of the fields. With no change the primary only closes the
+   * check, or is `instead`.
    * `addNew` saves at once where adding asks nothing; else the row is one to add (`ReviewRow.as`), for which this
    * is null, and its questions are answered first.
    */
   update?: (row: ReviewRow<Key>) => ReviewUpdate<Key> | null;
+  /**
+   * Under what is said of the record the group has: what else can be done with it from here. `asking`: an answered
+   * question opened again, whose value is unsettled until it is answered.
+   */
+  beside?: (row: ReviewRow<Key>, asking: Key | null) => ReactNode;
 };
+
+type LeaveReview = (to: (rows: readonly ReviewRow<string>[]) => void) => void;
+const Leaving = createContext<LeaveReview>((to) => to([]));
+/**
+ * The way to another screen, for what a caller draws in a check (`beside`, `instead`): what a box still open holds is
+ * taken in, and `to` gets the rows as they stand.
+ */
+export const useLeaveReview = () => useContext(Leaving);
 
 /**
  * What a page's rows ask (`of`): each value of a row in doubt, one after the other, over the line it was read from,
@@ -256,6 +271,8 @@ export type ReviewUpdate<Key extends string> = {
   label: string;
   addNew: string;
   save: () => Promise<ReviewSaved>;
+  /** The primary button itself, where nothing would change and something else is worth doing; Cancel is beside it. */
+  instead?: (asking: Key | null) => ReactNode;
 };
 
 /**
@@ -1630,6 +1647,13 @@ export function ScanReview<Key extends string>({
       ),
     );
   };
+  const leaveTo: LeaveReview = (to) => {
+    if (out.current) return;
+    flushSync(close);
+    handOver();
+    to(asLeft());
+  };
+  const instead = update && !update.changes.length ? update.instead?.(reopened) : undefined;
   const scroller = useRef<HTMLDivElement>(null);
   /** The row last answered: the button tapped is gone, so the focus goes on to what took its place. */
   const answeredRow = useRef<number | null>(null);
@@ -2439,6 +2463,7 @@ export function ScanReview<Key extends string>({
         words={words}
         compact={compact!}
         one={one}
+        beside={one?.beside && <Leaving value={leaveTo}>{one.beside(row, reopened)}</Leaving>}
         onAt={() => toFullForm("ingredients")}
         onPick={(near) => setRows((now) => editRow(now, row.id, rules.name, near, rules, accept))}
         update={rowUpdate(row, rows)}
@@ -3711,7 +3736,7 @@ export function ScanReview<Key extends string>({
             <div className="ms-auto flex flex-wrap justify-end gap-2" data-scan-foot="">
               {/* Every row here already, or a label with nothing new: nothing to add, and the one button says so. */}
               {((!(allHere && !taken.length) && !ends) || !!saveNone) &&
-                !(update && !update.changes.length) && (
+                !(update && !update.changes.length && !instead) && (
                   <Button disabled={saving} className={NARROW} onClick={cancel}>
                     {t("cancel")}
                   </Button>
@@ -3739,50 +3764,54 @@ export function ScanReview<Key extends string>({
                   {cards.another.label}
                 </Button>
               )}
-              <Button
-                variant="primary"
-                // A page with no day of its own is added once its day is picked; rows that have theirs don't wait.
-                disabled={
-                  !leads &&
-                  !ends &&
-                  (cardsWaitIn(rows) ||
-                    (!taken.length && !allHere && !saveNone && neededAsk(rows[0]) === undefined) ||
-                    (!!day && !picked && taken.some(({ id }) => !day.settles || dayRows.has(id))))
-                }
-                data-scan-leads={leads ? "" : undefined}
-                busy={saving}
-                className={NARROW}
-                data-scan-save=""
-                data-scan-update={update?.changes.length ? "" : undefined}
-                onClick={() =>
-                  leads
-                    ? waiting
-                      ? toDay()
-                      : toNextLook()
+              {instead && !leads ? (
+                <Leaving value={leaveTo}>{instead}</Leaving>
+              ) : (
+                <Button
+                  variant="primary"
+                  // A page with no day of its own is added once its day is picked; rows that have theirs don't wait.
+                  disabled={
+                    !leads &&
+                    !ends &&
+                    (cardsWaitIn(rows) ||
+                      (!taken.length && !allHere && !saveNone && neededAsk(rows[0]) === undefined) ||
+                      (!!day && !picked && taken.some(({ id }) => !day.settles || dayRows.has(id))))
+                  }
+                  data-scan-leads={leads ? "" : undefined}
+                  busy={saving}
+                  className={NARROW}
+                  data-scan-save=""
+                  data-scan-update={update?.changes.length ? "" : undefined}
+                  onClick={() =>
+                    leads
+                      ? waiting
+                        ? toDay()
+                        : toNextLook()
+                      : update
+                        ? update.changes.length
+                          ? void saveUpdate()
+                          : cancel()
+                        : taken.length || saveNone || neededAsk(rows[0]) !== undefined
+                          ? void submit()
+                          : cancel()
+                  }
+                >
+                  {leads
+                    ? t("review.toCheck", { count: toLook })
                     : update
                       ? update.changes.length
-                        ? void saveUpdate()
-                        : cancel()
-                      : taken.length || saveNone || neededAsk(rows[0]) !== undefined
-                        ? void submit()
-                        : cancel()
-                }
-              >
-                {leads
-                  ? t("review.toCheck", { count: toLook })
-                  : update
-                    ? update.changes.length
-                      ? update.label
-                      : t("review.done")
-                    : taken.length
-                      ? words.add(
-                          taken.length,
-                          taken.filter((row) => row.as === "update").length,
-                          taken,
-                          standing,
-                        )
-                      : (saveNone ?? t(allHere || ends ? "review.done" : "review.save"))}
-              </Button>
+                        ? update.label
+                        : t("review.done")
+                      : taken.length
+                        ? words.add(
+                            taken.length,
+                            taken.filter((row) => row.as === "update").length,
+                            taken,
+                            standing,
+                          )
+                        : (saveNone ?? t(allHere || ends ? "review.done" : "review.save"))}
+                </Button>
+              )}
             </div>
           </div>
         </div>
@@ -3818,6 +3847,8 @@ type ItemProps<Key extends string> = {
   fields: readonly ReviewField<Key>[];
   rules: ReviewRules<Key>;
   words: ReviewWords<Key>;
+  /** What else can be done with the record the group has (`ReviewOne.beside`). */
+  beside?: ReactNode;
   error?: string;
   /** It is on the card that asks about it: no tick of its own. */
   card?: boolean;
@@ -3978,6 +4009,7 @@ function ReviewItem<Key extends string>({
   question,
   apartFrom = [],
   update: listed,
+  beside,
   onAs,
   note,
   rowAsk,
@@ -4134,13 +4166,15 @@ function ReviewItem<Key extends string>({
     <div className="space-y-1 text-sm" data-scan-refill={String(update.changes.length)}>
       <p>{update.note}</p>
       <ChangeLines changes={update.changes} unsure={row.unsure} />
+      {beside}
     </div>
   ) : (
     one &&
     row.here && (
-      <p className="text-sm" data-scan-here-line={row.here}>
-        {one.here(row.values, row.here)}
-      </p>
+      <div className="space-y-1 text-sm">
+        <p data-scan-here-line={row.here}>{one.here(row.values, row.here)}</p>
+        {beside}
+      </div>
     )
   );
   /** Where it asks about its values, its name heads it, with what the group has right under. */
