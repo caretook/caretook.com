@@ -1,3 +1,4 @@
+import { PASSKEY_OFFER_PATH } from "@caretook/data/domain";
 import { safeRedirect } from "../core/redirect";
 import { searchString } from "../core/urls";
 
@@ -34,8 +35,6 @@ const nextParam = (to: string | null | undefined) => {
   return next === safeRedirect(null) ? undefined : next;
 };
 
-const PASSKEY_OFFER = "/passkey-offer";
-
 export const accountUrls = {
   signIn: (method: SignInMethod = "password", redirectTo?: string | null) =>
     `/sign-in${searchString({ with: method === "password" ? undefined : method, redirectTo: nextParam(redirectTo) })}`,
@@ -68,15 +67,15 @@ export const accountUrls = {
   join: (code: string) => `/join/${encodeURIComponent(code)}`,
   /**
    * The passkey page after a sign-in without one (B-3117), then on to `next`:
-   * it asks for the account's passkey, or offers to set one up. The server
-   * writes this path too, with `ask=1` (packages/auth's demoAccount.ts).
+   * it asks for the account's passkey, or offers to set one up. The demo's
+   * email links to it too (`PASSKEY_ASK_URL`).
    * An offer already is left as it is: a link's sign-in on a two-factor
    * account carries it through the code step, and it wraps once.
    */
   passkeyOffer: (next?: string | null) => {
     const to = safeRedirect(next);
-    if (to === PASSKEY_OFFER || to.startsWith(`${PASSKEY_OFFER}?`)) return to;
-    return `${PASSKEY_OFFER}${searchString({ next: nextParam(to) })}`;
+    if (to === PASSKEY_OFFER_PATH || to.startsWith(`${PASSKEY_OFFER_PATH}?`)) return to;
+    return `${PASSKEY_OFFER_PATH}${searchString({ next: nextParam(to) })}`;
   },
   /** Caretook's terms, asked before anything else of an account that owes them, then on to `redirectTo`. */
   agree: (redirectTo?: string | null) => `/agree${searchString({ redirectTo: nextParam(redirectTo) })}`,
