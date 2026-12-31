@@ -667,6 +667,11 @@ describe("a paper's check", () => {
     await expect.poll(() => document.querySelector("[data-dose-day]")).toBeNull();
     expect(review()).not.toBeNull();
     await fix("Ketorolac");
+    // Half typed, Done says so and the row stays open.
+    await userEvent.click(field.getByRole("spinbutton", { name: /month/i }));
+    await userEvent.keyboard("12");
+    await userEvent.click(getByCss("[data-scan-open] [data-scan-done]"));
+    await expect.element(field.getByText("Finish the date, or clear it.")).toBeVisible();
     await day("12", "12");
     await expect.poll(times).toBe("Dec 12, 2026 9:15 PM, Dec 12, 2026 11:15 PM");
     await userEvent.click(

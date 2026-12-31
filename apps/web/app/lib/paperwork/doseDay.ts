@@ -4,14 +4,20 @@ import { isWholeMoment, momentsTyped } from "@caretook/data/domain";
 
 const TIME = /^\d{2}:\d{2}$/;
 const KEPT = /^(?:\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2})?|\d{2}:\d{2})$/;
+const partsOf = (value: string) => value.trim().split(/\s+/);
+/** Whether a value is as a row keeps its times, not as a person types them. */
+const isKept = (value: string) => partsOf(value).every((one) => KEPT.test(one));
+
+/**
+ * What the box holds as the row keeps it. Times kept already, one with its day, stay as they are: read as typed
+ * words, a time after a day would take that day. `stay`: a one-day visit gives a time its day.
+ */
+export const keptTimes = (value: string, stay: Parameters<typeof momentsTyped>[1], dayFirst: boolean) =>
+  isKept(value) && partsOf(value).some(isWholeMoment) ? value.trim() : momentsTyped(value, stay, dayFirst);
 
 /** The box's moments: as the row holds them, else as the person typed them. `dayFirst`: 5/12 is December 5. */
-const momentsIn = (value: string, dayFirst: boolean) => {
-  const kept = value.trim().split(/\s+/);
-  return (
-    kept.every((one) => KEPT.test(one)) ? kept : momentsTyped(value, undefined, dayFirst).split(" ")
-  ).filter(Boolean);
-};
+const momentsIn = (value: string, dayFirst: boolean) =>
+  (isKept(value) ? partsOf(value) : momentsTyped(value, undefined, dayFirst).split(" ")).filter(Boolean);
 
 /** Whether a time in the box has no day. */
 export const lacksDay = (value: string, dayFirst: boolean) =>
@@ -20,18 +26,23 @@ export const lacksDay = (value: string, dayFirst: boolean) =>
 /**
  * The times with `day` given to those that have none, and to those it gave an earlier day to (`filled`); "" takes
  * it from those again. A day the paper printed or the person typed stays. `filled`: the moments that have it now.
+ * Null where a time in the box can't be read (half typed): it stays as typed. A year still being typed ("0026") is
+ * no day yet.
  */
 export function withDoseDay(value: string, day: string, filled: readonly string[], dayFirst: boolean) {
+  const read = momentsIn(value, dayFirst);
+  if (!read.length || read.length < (value.match(/\d{1,2}:\d{0,2}/g) ?? []).length) return null;
+  const given = day >= "1900" ? day : "";
   const ours = [...filled];
   const now: string[] = [];
-  const moments = momentsIn(value, dayFirst).map((one) => {
+  const moments = read.map((one) => {
     const at = isWholeMoment(one) ? ours.indexOf(one) : -1;
     if (at >= 0) ours.splice(at, 1);
     else if (!TIME.test(one)) return one;
     const time = one.slice(-5);
-    if (!day) return time;
-    now.push(`${day}T${time}`);
-    return `${day}T${time}`;
+    if (!given) return time;
+    now.push(`${given}T${time}`);
+    return `${given}T${time}`;
   });
   return { value: moments.join(" "), filled: now };
 }

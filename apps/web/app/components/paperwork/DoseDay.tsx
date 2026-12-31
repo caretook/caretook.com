@@ -40,6 +40,7 @@ export function DoseDay({ value, onValue, onBack }: OverBox) {
             className="p-0 [&>:first-child]:sr-only"
             onChange={(day) => {
               const next = withDoseDay(value, day, filled, dayFirst);
+              if (!next) return;
               setFilled(next.filled);
               onValue(next.value);
             }}

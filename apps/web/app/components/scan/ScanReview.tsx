@@ -4822,6 +4822,10 @@ function OpenRow<Key extends string>({
 }) {
   const t = useText(scanText);
   const root = useRef<HTMLLIElement>(null);
+  /** Done, unless a day in the row is half typed: that says so, and the row stays open. */
+  const finish = () => {
+    if (!unfinishedDay(root.current)) onDone();
+  };
   const strip = useRef<HTMLDivElement>(null);
   /** The pinned line's height: a box in hand is scrolled clear of it, never left under it. */
   const [pinned, setPinned] = useState(0);
@@ -4891,7 +4895,7 @@ function OpenRow<Key extends string>({
     e.preventDefault();
     const boxes = [...(root.current?.querySelectorAll<HTMLElement>("[data-scan-box]") ?? [])];
     const next = boxes[boxes.indexOf(e.currentTarget) + 1];
-    if (!next) return onDone();
+    if (!next) return finish();
     next.focus({ preventScroll: true });
     if (next instanceof HTMLInputElement) next.select();
     next.scrollIntoView({ block: "nearest" });
@@ -5062,7 +5066,7 @@ function OpenRow<Key extends string>({
             {t(asked ? "review.back" : "review.putBack")}
           </Button>
         )}
-        <Button variant="outlined" data-scan-done="" onClick={onDone}>
+        <Button variant="outlined" data-scan-done="" onClick={finish}>
           {t(asked ? "review.useThis" : "review.done")}
         </Button>
       </div>

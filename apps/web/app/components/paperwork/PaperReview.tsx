@@ -10,7 +10,7 @@ import type { ContactField, PaperField } from "@caretook/data/domain";
 import type { ReviewRow, ReviewRules } from "~/lib/scan/reviewRows";
 import type { PaperSaid, PickedPaper } from "./PaperFiles";
 
-import { clockText, isContactKind, isWholeMoment, momentsTyped, timeInZone } from "@caretook/data/domain";
+import { clockText, isContactKind, isWholeMoment, timeInZone } from "@caretook/data/domain";
 import { labelWords, medications as medicationWords, scan } from "@caretook/data/i18n";
 import { ListTodo } from "lucide-react";
 import { medicationForm } from "@caretook/data/labels/medications";
@@ -67,6 +67,7 @@ import {
 import { type FindClock, findHere, findKey, stayPeriods } from "~/lib/paperwork/paperFinds";
 import { paperGroup } from "~/lib/paperwork/paperFinds.sync";
 import { paperQuestions } from "~/lib/paperwork/paperQuestions";
+import { keptTimes } from "~/lib/paperwork/doseDay";
 import { everyOf, routeOf } from "~/lib/paperwork/givenWords";
 import { directionsKey, NEW_ONE } from "~/lib/paperwork/paperRows";
 import { logsNew, planPaper } from "~/lib/paperwork/paperPlan";
@@ -1071,7 +1072,7 @@ export function PaperReview({
               ? value.slice(0, MEDICATION_LIMITS.doseAmount)
               : key === "times"
                 ? // "12/18 9:15 PM" as typed is the moment it says; a time alone has the day of a one-day visit.
-                  momentsTyped(value, checked.read?.stay, isDayFirst())
+                  keptTimes(value, checked.read?.stay, isDayFirst())
                 : value
       }
       compact={{
