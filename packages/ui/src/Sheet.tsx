@@ -70,8 +70,10 @@ const OVERLAY = "fixed inset-0 z-50 flex justify-center bg-(--sheet-scrim) backd
 // Below `sm` the full sheet starts at the top of the visible area (`--sheet-top`), not the layout's.
 const FULL_OVERLAY = `${OVERLAY} items-stretch pt-(--sheet-top) sm:items-center sm:p-4`;
 const CENTER_OVERLAY = `${OVERLAY} items-center pr-[max(1rem,env(safe-area-inset-right))] pl-[max(1rem,env(safe-area-inset-left))]`;
+// The strip under the phone's clock is the panel's top border: it doesn't scroll, what scrolls is cut off below it,
+// and, transparent, it shows the panel's own colour.
 const FULL_PANEL =
-  "bg-base-100 sm:rounded-box h-[calc(100dvh-var(--sheet-top))] w-full overflow-y-auto overscroll-contain pt-[max(0.75rem,env(safe-area-inset-top))] pr-[max(1rem,env(safe-area-inset-right))] pb-[max(1rem,env(safe-area-inset-bottom))] pl-[max(1rem,env(safe-area-inset-left))] shadow-xl sm:h-auto sm:max-h-[92dvh] sm:max-w-lg sm:pt-0";
+  "bg-base-100 sm:rounded-box h-[calc(100dvh-var(--sheet-top))] w-full overflow-y-auto overscroll-contain border-t-[length:env(safe-area-inset-top)] border-t-transparent pt-[max(0rem,0.75rem-env(safe-area-inset-top))] pr-[max(1rem,env(safe-area-inset-right))] pb-[max(1rem,env(safe-area-inset-bottom))] pl-[max(1rem,env(safe-area-inset-left))] shadow-xl sm:h-auto sm:max-h-[92dvh] sm:max-w-lg sm:border-t-0 sm:pt-0";
 // A card's title and Close sit in its top padding: the padding is 44px on
 // every side (`p-11`), the title row fills the top band, and Close (32px, its
 // hit area 44px) is centred in the top-right corner's 44px square, so the

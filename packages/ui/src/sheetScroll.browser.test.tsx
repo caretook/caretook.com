@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { afterEach, expect, test } from "vitest";
-import { page } from "vitest/browser";
+import { cdp, page } from "vitest/browser";
 
 import { renderInRouter } from "../test/render";
 import { found } from "../test/found";
@@ -80,4 +80,28 @@ test("a full sheet opened over a scrolled page, the visible area down inside the
   expect(panel.scrollTop).toBe(0);
   // It still reaches the bottom of the screen.
   expect(Math.round(panel.getBoundingClientRect().bottom)).toBe(FULL);
+});
+
+test("scrolled, a full sheet's content is cut off below the phone's status bar, whose strip is the sheet itself", async () => {
+  const devtools = cdp() as unknown as { send: (method: string, params: object) => Promise<unknown> };
+  const STATUS_BAR = 47;
+  await devtools.send("Emulation.setSafeAreaInsetsOverride", { insets: { top: STATUS_BAR } });
+  try {
+    await renderInRouter(<ScrolledPage />, { width: WIDTH, height: FULL });
+    (page.getByRole("button", { name: "Open" }).element() as HTMLElement).click();
+    const panel = await found(() => document.querySelector<HTMLElement>('[data-sheet="panel"]'));
+    const field = await found(() => panel.querySelector("input"));
+    // Scrolled until the field stands level with the clock.
+    panel.scrollTop = field.getBoundingClientRect().top - STATUS_BAR / 3;
+    const box = field.getBoundingClientRect();
+    expect(box.top).toBeLessThan(STATUS_BAR);
+    const [x, y] = [box.left + 5, box.top + 5];
+    // The sheet has the touch there (a swipe down begins on it), not the field that scrolled away.
+    await expect.poll(() => document.elementFromPoint(x, y)).toBe(panel);
+    // A field brought into view stops below the clock.
+    field.scrollIntoView({ block: "start" });
+    expect(Math.round(field.getBoundingClientRect().top)).toBeGreaterThanOrEqual(STATUS_BAR);
+  } finally {
+    await devtools.send("Emulation.setSafeAreaInsetsOverride", { insets: {} });
+  }
 });
