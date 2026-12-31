@@ -29,8 +29,8 @@ export const nativePlatform = (): "ios" | "android" | "web" => {
   return platform === "ios" || platform === "android" ? platform : "web";
 };
 
-/** Can this build print? Not in the app: a WebView has no print (people print from the web). */
-export const canPrint = (): boolean => !isNativeApp();
+/** Can this build print (`printPage`)? Not in the Android app yet: its web view has no print of its own (people print from the web). */
+export const canPrint = (): boolean => nativePlatform() !== "android";
 
 /** Remove a listener added by one of the `on…` functions. */
 export type Unlisten = () => void;

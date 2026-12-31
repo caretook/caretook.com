@@ -10,7 +10,7 @@ Code: `apps/web/app/lib/native/`, all that knows of Capacitor. Building, console
 - **Listening** (`dictation.ts`, `Dictation.swift`): the iPhone's own dictation for Jot's microphone, the sound in memory only: [jot-microphone](jot-microphone.md).
 - **File fields that take pictures offer the camera:** on the iPhone that needs `NSCameraUsageDescription` in `Info.plist`, or iOS ends the app at the tap. Its words (and `*.lproj/InfoPlist.strings`, which win) name the photos and the scans both. On Android a field that asks for the camera (`capture`) opens it only because the manifest's `<queries>` names `IMAGE_CAPTURE`: without it the photo picker opens.
 - **HEIC on Android:** both pickers hand the file over as it is and the web view can't decode it, so `prepareFile` asks the phone (`photoFile.ts`, `PhotoFilePlugin.kt`: Android 9 or later). The website on Android still refuses one.
-- **No print in the app** (`canPrint()`): WKWebView's `window.print` does nothing, so print buttons hide; the share sheet's PDF covers it.
+- **Print** (`print.ts`, through `usePrint`): an iPhone's web view ignores `window.print`, so `PagePrinter.swift` opens the phone's dialog (it saves a PDF too). It sets the paper's margins; the page's `@page` margins must be 0 there, or the last sheets are lost. None on Android yet (`canPrint()`: buttons hide).
 - `onResume`, `onPause`, `onAppLink`: the app's lifecycle and its links; the web follows `visibilitychange`. `watchAway`: for what the phone takes away meanwhile; an iPhone's word of leaving can be lost to its sleep, so coming back says it too.
 - The top safe area pads the header (`env(safe-area-inset-top)`; `--app-header-h`).
 

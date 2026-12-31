@@ -144,7 +144,7 @@ describe("which platform", () => {
     runAs(platform);
     expect(isNativeApp()).toBe(true);
     expect(nativePlatform()).toBe(platform);
-    expect(canPrint()).toBe(false);
+    expect(canPrint()).toBe(platform === "ios");
   });
 
   it("is the web on the web build, and for the native build in a browser", () => {

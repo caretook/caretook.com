@@ -22,8 +22,8 @@ export type NamedSheet = "front" | "routine" | "emergency" | "contacts";
  * the member's role doesn't get in the booklet is left out (the emergency
  * sheet, as its booklet page: `canReadRecipient(role, "details")`); the easy
  * roles, which get Not found on the booklet, see no Print at all. The
- * booklet's module is fetched now, so it opens offline. None in the app,
- * which can't print (people print from the web).
+ * booklet's module is fetched now, so it opens offline. None in the
+ * Android app, which can't print (people print from the web).
  */
 export function PagePrint({
   sheets,

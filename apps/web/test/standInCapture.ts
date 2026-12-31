@@ -333,7 +333,14 @@ const DICTATION = {
 export const App = { addListener: PLUGIN.addListener };
 
 /** As Capacitor's proxy does, each answers any property, `then` too: a promise resolved to it hangs. */
+/** The iPhone's print dialog: a test spies on `print`, which opens at once. */
+export const printer = { print: (_options: { title: string }): Promise<void> => Promise.resolve() };
+
 export const registerPlugin = (name?: string) =>
-  new Proxy<Record<string, unknown>>(name === "Dictation" ? DICTATION : PLUGIN, {
-    get: (plugin, method: string) => (method in plugin ? plugin[method] : () => new Promise(() => undefined)),
-  });
+  new Proxy<Record<string, unknown>>(
+    name === "PagePrinter" ? printer : name === "Dictation" ? DICTATION : PLUGIN,
+    {
+      get: (plugin, method: string) =>
+        method in plugin ? plugin[method] : () => new Promise(() => undefined),
+    },
+  );
