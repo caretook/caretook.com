@@ -2,6 +2,7 @@ package com.caretook.app
 
 import android.Manifest
 import android.content.Intent
+import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -96,6 +97,15 @@ class TextCapturePlugin : Plugin() {
 
     /** The newest `settle`: an older one still waiting is over. */
     private var settles = 0
+
+    /** Who waits for the light that is coming on: one ask of the camera for them all, since a second cancels the first. */
+    private var shining: MutableList<(Boolean) -> Unit>? = null
+
+    /** The turn that goes on once its light is back (`resume`): what is read until then was read in the dark. */
+    private var darkTurn = NO_TURN
+
+    /** How the last scan was weighed, in a debug build alone (`lastLook`). */
+    private var looked = JSObject()
 
     /** The last frame read had words. */
     private var worded = false
@@ -232,6 +242,7 @@ class TextCapturePlugin : Plugin() {
     private fun letGo(provider: ProcessCameraProvider?) {
         bound = null
         lit = false
+        shining = null
         worded = false
         provider?.unbindAll()
     }
@@ -267,6 +278,7 @@ class TextCapturePlugin : Plugin() {
                 )
             }
             worded = lines.isNotEmpty()
+            if (mine == darkTurn) return@runOnUiThread
             // A barcode in the part of the picture not shown is another package's, as a line there is: left out, and
             // so is one whose place the reader didn't give.
             val codes = page.codes.filter { it.box?.let { box -> seen.contains(box.centerX(), box.centerY()) } == true }
@@ -370,6 +382,7 @@ class TextCapturePlugin : Plugin() {
      */
     @PluginMethod
     fun settle(call: PluginCall) = activity.runOnUiThread {
+        looked = JSObject()
         val mine = ++settles
         val scan = turn
         val below = call.getFloat("darkBelow")
@@ -380,25 +393,42 @@ class TextCapturePlugin : Plugin() {
             wantsLight = below == null
         }
         val over = { mine != settles || scan != turn || !(wantsLight || onlyIfDark) }
-        // The camera may still be starting, or be a photo's for a moment.
-        until(6_000, { over() || lit || (bound != null && !shooting) }) {
-            until(if (lit) 0 else 1_500, { over() || worded }) {
-                until(if (onlyIfDark) 500 else 0, { over() || gauge.settled }) {
-                    // Said to be dark, it is looked at for half a second more: one look that says otherwise is enough.
-                    // A camera that can't say gets the light: a dark scan with none reads nothing.
-                    val bright = { onlyIfDark && below != null && (gauge.brightness ?: below - 1) >= below }
-                    until(if (onlyIfDark) 500 else 0, { over() || bright() }) {
-                        if (!over() && onlyIfDark) {
-                            wantsLight = !bright()
-                            onlyIfDark = false
-                            if (!wantsLight) notifyListeners("light", JSObject().put("on", false))
+        fun weigh() {
+            // The camera may still be starting, or be a photo's for a moment.
+            until(6_000, { over() || lit || (bound != null && !shooting) }) {
+                val by = gauge
+                until(if (lit) 0 else 1_500, { over() || worded }) {
+                    until(if (onlyIfDark) 500 else 0, { over() || by.settled }) {
+                        // Said to be dark, it is looked at for half a second more: one look that says otherwise is
+                        // enough. A camera that can't say gets the light: a dark scan with none reads nothing.
+                        val bright = { onlyIfDark && below != null && (by.brightness ?: below - 1) >= below }
+                        until(if (onlyIfDark) 500 else 0, { over() || bright() }) {
+                            // A photo had the camera meanwhile: the scan's own is weighed anew.
+                            if (!over() && onlyIfDark && (shooting || gauge !== by)) return@until weigh()
+                            if (!over() && onlyIfDark) {
+                                wantsLight = !bright()
+                                onlyIfDark = false
+                                keepWeighed(by.brightness)
+                                if (!wantsLight) notifyListeners("light", JSObject().put("on", false))
+                            }
+                            if (!over() && !lit) shine { if (it) notifyListeners("light", JSObject().put("on", true)) }
+                            seenByLight(over) { call.resolve(JSObject().put("on", lit)) }
                         }
-                        if (!over() && !lit) shine { if (it) notifyListeners("light", JSObject().put("on", true)) }
-                        seenByLight(over) { call.resolve(JSObject().put("on", lit)) }
                     }
                 }
             }
         }
+        weigh()
+    }
+
+    /** How dark the last scan was found, for the setting to say in a try: a debug build alone, in memory, sent nowhere. */
+    @PluginMethod
+    fun lastLook(call: PluginCall) = activity.runOnUiThread { call.resolve(looked) }
+
+    private fun keepWeighed(seen: Float?) {
+        if (context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE == 0) return
+        looked = JSObject().put("on", wantsLight)
+        seen?.let { looked.put("seen", it.toDouble()) }
     }
 
     /** Goes on once the light that is wanted is on and the camera has exposed for it. At once where none is. */
@@ -440,9 +470,17 @@ class TextCapturePlugin : Plugin() {
             lightOut()
             return then(false)
         }
+        shining?.let {
+            it.add(then)
+            return
+        }
+        val waiting = mutableListOf(then)
+        shining = waiting
         val coming = on.cameraControl.enableTorch(true)
         coming.addListener({
-            if (bound !== on || !wantsLight) return@addListener then(false)
+            // Put out, or its camera let go, meanwhile.
+            if (shining !== waiting) return@addListener waiting.forEach { it(false) }
+            shining = null
             try {
                 coming.get()
                 lit = true
@@ -450,7 +488,7 @@ class TextCapturePlugin : Plugin() {
                 Log.w(TAG, "the light didn't come on: ${e.javaClass.simpleName}")
                 lightOut()
             }
-            then(lit)
+            waiting.forEach { it(lit) }
         }, ContextCompat.getMainExecutor(context))
     }
 
@@ -460,6 +498,7 @@ class TextCapturePlugin : Plugin() {
         wantsLight = false
         onlyIfDark = false
         lit = false
+        shining = null
         if (!was) return
         bound?.cameraControl?.enableTorch(false)
         notifyListeners("light", JSObject().put("on", false))
@@ -516,7 +555,11 @@ class TextCapturePlugin : Plugin() {
             }
         }
         val scan = turn
-        seenByLight({ scan != turn || !wantsLight }) { call.resolve() }
+        if (wantsLight) darkTurn = scan
+        seenByLight({ scan != turn || !wantsLight }) {
+            if (darkTurn == scan) darkTurn = NO_TURN
+            call.resolve()
+        }
     }
 
     /**
@@ -557,7 +600,7 @@ class TextCapturePlugin : Plugin() {
                 call.fail("failed")
             }
         }, STILL_LIMIT_MS)
-        photo.takePicture(worker, object : ImageCapture.OnImageCapturedCallback() {
+        val taken = object : ImageCapture.OnImageCapturedCallback() {
             override fun onCaptureSuccess(image: ImageProxy) {
                 val answer = try {
                     image.use { shot(it) }
@@ -579,7 +622,13 @@ class TextCapturePlugin : Plugin() {
                 over(false)
                 answer()
             }
-        })
+        }
+        // A camera of its own has exposed for the light first; beside the reading it has already.
+        if (still === photo || !wantsLight) {
+            photo.takePicture(worker, taken)
+        } else {
+            seenByLight({ out || camera !== provider || !wantsLight }) { if (!out) photo.takePicture(worker, taken) }
+        }
     }
 
     /** The scan as it was before a photo had its camera, unless it was stopped meanwhile. */
@@ -598,12 +647,12 @@ class TextCapturePlugin : Plugin() {
         val room = image.planes[0].buffer
         val bytes = ByteArray(room.remaining()).also { room.get(it) }
         @Suppress("DEPRECATION")
-        val whole = BitmapRegionDecoder.newInstance(bytes, 0, bytes.size, false) ?: return null
+        val whole = BitmapRegionDecoder.newInstance(bytes, 0, bytes.size, false) ?: return uncut("not opened")
         val shown = try {
             whole.decodeRegion(image.cropRect, BitmapFactory.Options())
         } finally {
             whole.recycle()
-        } ?: return null
+        } ?: return uncut("no part of it read")
         val turn = Matrix().apply { postRotate(image.imageInfo.rotationDegrees.toFloat()) }
         val upright = Bitmap.createBitmap(shown, 0, 0, shown.width, shown.height, turn, true)
         if (upright !== shown) shown.recycle()
@@ -611,8 +660,11 @@ class TextCapturePlugin : Plugin() {
         val written = upright.compress(Bitmap.CompressFormat.JPEG, STILL_QUALITY, out)
         val answer = JSObject().put("width", upright.width).put("height", upright.height).put("most", true)
         upright.recycle()
-        return if (written) answer.put("data", Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)) else null
+        if (!written) return uncut("not written")
+        return answer.put("data", Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP))
     }
+
+    private fun uncut(why: String): JSObject? = null.also { Log.w(TAG, "the photo wasn't cut: $why") }
 
     @PluginMethod
     fun readPicture(call: PluginCall) = readStill(call) { bytes ->
@@ -685,5 +737,8 @@ class TextCapturePlugin : Plugin() {
         /** As the iPhone's. */
         const val STILL_QUALITY = 90
         const val TAG = "TextCapture"
+
+        /** No scan's turn: they count up from 0. */
+        const val NO_TURN = -1
     }
 }

@@ -114,22 +114,35 @@ export function PdfView({
   const box = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
   const [drawn, setDrawn] = useState(false);
+  const [noFirst, setNoFirst] = useState(false);
   const [full, setFull] = useState(false);
   const ready = pdf !== null && pdf !== "failed";
   useLayoutEffect(() => {
     if (ready && box.current) setWidth(sharp(box.current.clientWidth));
   }, [ready]);
   if (pdf === "failed") return unread;
-  const first = pdf && (
-    <Drawn
-      pdf={pdf}
-      index={0}
-      width={width}
-      look="border-base-300 bg-base-300/40 max-h-[70vh] w-full rounded-lg border object-contain"
-      onDrawn={() => setDrawn(true)}
-      onFail={fail}
-    />
-  );
+  const first =
+    pdf &&
+    (noFirst ? (
+      <span className="border-base-300 block rounded-lg border p-4 pe-14 text-start">
+        {t("documents.view.pageFailed")}
+      </span>
+    ) : (
+      <Drawn
+        pdf={pdf}
+        index={0}
+        width={width}
+        look="border-base-300 bg-base-300/40 max-h-[70vh] w-full rounded-lg border object-contain"
+        onDrawn={() => setDrawn(true)}
+        // The other pages may well be fine: the way to them stays.
+        onFail={(error) => {
+          if (pdf.count === 1) return fail(error);
+          console.error("Couldn't draw the PDF's first page", (error as Error | undefined)?.name);
+          setNoFirst(true);
+          setDrawn(true);
+        }}
+      />
+    ));
   const label = t("documents.view.enlarge", { name });
   return (
     <div ref={box} data-document-pdf={drawn ? "drawn" : "drawing"}>
@@ -245,6 +258,7 @@ function PdfFull({ pdf, name, onClose }: { pdf: PdfPages; name: string; onClose:
       <div className="size-full pt-[calc(max(env(safe-area-inset-top),0.5rem)+3.25rem)]">
         <div
           ref={scroller}
+          data-document-scroller=""
           className="flex size-full touch-pan-x touch-pan-y overflow-auto overscroll-contain pb-[env(safe-area-inset-bottom)] outline-none"
           onDoubleClick={(e) => {
             enlarge(scale.current > 1 ? 1 : DOUBLE_TAP, e.clientX, e.clientY);
@@ -291,7 +305,8 @@ function FullPage({
     const own = place.current;
     if (!own) return;
     const watch = new IntersectionObserver(([seen]) => setNear(!!seen?.isIntersecting), {
-      root: own.closest("dialog"),
+      // What clips them: with any other root the margin counts for nothing.
+      root: own.closest("[data-document-scroller]"),
       rootMargin: "100% 0px",
     });
     watch.observe(own);

@@ -1,4 +1,4 @@
-import { beforeAll, expect, onTestFinished, test } from "vitest";
+import { beforeAll, expect, onTestFinished, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import { madeUpPdf } from "../../../test/madeUpPdf";
@@ -73,4 +73,14 @@ test("a PDF that can't be drawn gives way to what the sheet shows for it", async
   await open(new Blob(["%PDF-1.4\nnothing\n%%EOF\n"], { type: "application/pdf" }), false);
   await expect.element(page.getByText("Not shown")).toBeVisible();
   expect(shown().query()).toBeNull();
+});
+
+test("a first page that can't be drawn leaves the way to the others", async () => {
+  // As on a phone out of memory for it.
+  const none = vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementationOnce(() => null);
+  onTestFinished(() => none.mockRestore());
+  await open(PLAN, false);
+  await expect.element(shown()).toHaveTextContent("This page can't be shown.");
+  await userEvent.click(shown());
+  await expect.poll(() => ink(canvasOf(2))).toBeGreaterThan(0);
 });

@@ -278,9 +278,13 @@ function ShareFile({ file, document }: { file: Blob; document: LocalDocument }) 
   const share = async () => {
     const { name, mime } = document;
     const ending = ENDINGS[mime] ?? "";
+    const ended = name
+      .toLowerCase()
+      .replace(/\.jpeg$/, ".jpg")
+      .endsWith(ending);
     setBusy(true);
     try {
-      await saveFile(name.toLowerCase().endsWith(ending) ? name : `${name}${ending}`, file);
+      await saveFile(ended ? name : `${name}${ending}`, file);
     } catch (error) {
       console.error("Couldn't hand the document to the share sheet", error);
     } finally {
