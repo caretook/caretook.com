@@ -95,7 +95,7 @@ export function AgeGate({
           <p>{t("ageCheck.why")}</p>
           {slow && (
             <div>
-              <Button variant="link" onClick={onNotNow}>
+              <Button variant="link" className="min-h-11" onClick={onNotNow}>
                 {t("passkeyOffer.notNow")}
               </Button>
             </div>

@@ -1,10 +1,10 @@
 # Native app
 
-Code: `apps/web/app/lib/native/`, all that knows of Capacitor. Building: [native-apps](../../ops/native-apps.md). First start: [age-group](age-group.md). **iPhone only**, no iPad: [store page, privacy](../../ops/app-store.md).
+Code: `apps/web/app/lib/native/`, all that knows of Capacitor. Builds: [native-apps](../../ops/native-apps.md). First start: [age-group](age-group.md). **iPhone only**, no iPad: [store page, privacy](../../ops/app-store.md).
 
 ## Platform (`platform.ts`)
 
-- `isNativeApp()`, `nativePlatform()`: from Capacitor's global. Screens never call a plugin.
+- `isNativeApp()`, `nativePlatform()`: Capacitor's global. Screens never call a plugin.
 - **Off-site links** open in the system browser (`openExternal`, `installNativeLinks`: http(s) anchors to another host; blob and download links stay); a file goes to the cache's `shared/` (each in a folder named by its time, under one safe name), then the share sheet (`saveFile`; a cancel is no error). It stays a day (`SHARED_KEPT_MS`): `tidySharedFiles` deletes older ones before each share, at start and on resume; every device wipe (`forgetUserData`) empties the folder (`forgetSharedFiles`: only the plugin's "doesn't exist" code is no failure).
 - **The camera behind the page** (`textCapture.ts`, for [scan](scan.md)): on the iPhone `CaptureHostController` is the root and holds Capacitor's controller, whose own root is the web view; on Android the preview is the web view's sibling, below it. Both make the web view see-through only while scanning, keep the picture out of the app switcher and end the scan as the app is left; back, the page starts the camera again (`useCapture`; **unproven on a phone**), silently. What was kept stays; one that can't start says so.
 - **Listening** (`dictation.ts`, `Dictation.swift`): the iPhone's own dictation for Jot's microphone, the sound in memory only: [jot-microphone](jot-microphone.md).
