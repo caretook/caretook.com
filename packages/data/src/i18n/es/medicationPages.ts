@@ -19,6 +19,10 @@ export default {
       doseOf: "Registrar una dosis de {{medication}}",
       anyway: "Registrar de todos modos",
       anywayTitle: "¿Registrar {{medication}} de todos modos?",
+      aDose: "Registrar una dosis",
+      loggedAt: "{{medication}}: dosis registrada ({{time}})",
+      noLimits:
+        "No hay límites definidos, así que Caretook no puede avisar si es muy pronto para otra dosis.",
     },
     list: {
       search: "Buscar medicamentos",

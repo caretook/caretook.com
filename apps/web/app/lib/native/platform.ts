@@ -218,31 +218,69 @@ export function watchAway({ onLeft, onBack }: { onLeft: () => void; onBack: () =
   return () => stops.forEach((stop) => stop());
 }
 
+/** The digest of the last emailed link the app opened, for its run (the web view's session storage ends with it). */
+const LAST_LINK_KEY = "caretook:last-app-link";
+
+/** Storage that can't be used counts as empty, and is logged (never the link). */
+const lastLink = {
+  read: () => {
+    try {
+      return sessionStorage.getItem(LAST_LINK_KEY);
+    } catch (error) {
+      console.error("App link: couldn't read the last one opened", error);
+      return null;
+    }
+  },
+  write: (digest: string) => {
+    try {
+      sessionStorage.setItem(LAST_LINK_KEY, digest);
+    } catch (error) {
+      // A reload may then open the link again, which says it's used.
+      console.error("App link: couldn't keep it as the last one opened", error);
+    }
+  },
+};
+
 /**
  * `fn` with each link the app is opened by (a universal link or App Link,
  * including the one it launched with). Nothing on the web: a link there is a page load.
+ * The phone goes on answering its last link as the launch's after every reload
+ * of the page, so an emailed one-time link handed on already isn't again;
+ * tapped again, it is. It is known by its digest: the link holds a token.
  */
 export function onAppLink(fn: (url: URL) => void): Unlisten {
   if (!isNativeApp()) return () => {};
   let removed = false;
   let remove: (() => Promise<void>) | undefined;
-  const deliver = (url: string | undefined) => {
-    if (removed || !url) return;
-    let parsed: URL;
+  const parse = (url: string): URL | null => {
     try {
-      parsed = new URL(url);
+      return new URL(url);
     } catch (error) {
       console.error("App link: not a URL, nothing to open", url, error);
-      return;
+      return null;
     }
-    fn(parsed);
   };
-  void import("@capacitor/app").then(async ({ App }) => {
-    const handle = await App.addListener("appUrlOpen", (event) => deliver(event.url));
-    if (removed) return void handle.remove();
-    remove = () => handle.remove();
-    deliver((await App.getLaunchUrl())?.url);
-  });
+  void Promise.all([import("@capacitor/app"), import("./appLinks"), import("@caretook/auth/pkce")]).then(
+    async ([{ App }, { isEmailedLinkPath }, { sha256 }]) => {
+      /** An emailed link's digest; null for any other link, which is neither kept nor held back. */
+      const digestOf = async (url: URL) => (isEmailedLinkPath(url.pathname) ? sha256(url.href) : null);
+      const handle = await App.addListener("appUrlOpen", (event) => {
+        const url = removed ? null : parse(event.url);
+        if (!url) return;
+        fn(url);
+        void digestOf(url).then((digest) => digest && lastLink.write(digest));
+      });
+      if (removed) return void handle.remove();
+      remove = () => handle.remove();
+      const launch = (await App.getLaunchUrl())?.url;
+      const url = launch ? parse(launch) : null;
+      if (!url) return;
+      const digest = await digestOf(url);
+      if (removed || (digest && digest === lastLink.read())) return;
+      if (digest) lastLink.write(digest);
+      fn(url);
+    },
+  );
   return () => {
     removed = true;
     void remove?.();

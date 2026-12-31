@@ -10,8 +10,8 @@ import { keepPushToken, onPushTap } from "./push";
 /**
  * In the app (the root's, native build only): each link the app is opened by.
  * The passkey handback's return (Android's; an iPhone's window answers itself) signs in and goes on where sign-in was headed;
- * a refused one goes back to sign-in, which says so. An invite, an access code
- * or an `/app` link opens that screen, and so does a tapped reminder push. A
+ * a refused one goes back to sign-in, which says so. An invite, an access code,
+ * an `/app` link or an emailed sign-in or reset link opens that screen, and so does a tapped reminder push. A
  * phone with reminders on keeps its push token saved, and old shared files are
  * deleted as the app starts and comes back.
  * Nothing on the web. The handback's
@@ -23,9 +23,9 @@ export function useAppLinks() {
   useEffect(
     () =>
       onAppLink((url) => {
-        const target = appLinkTarget(url);
-        if (target) return void navigate(target);
         const apiOrigin = import.meta.env.VITE_API_ORIGIN ?? "";
+        const target = appLinkTarget(url, apiOrigin);
+        if (target) return void navigate(target);
         if (!handbackCodeOf(url, apiOrigin)) return;
         void import("./passkeySignIn").then(async ({ finishPasskeySignIn }) => {
           const finished = await finishPasskeySignIn(url, apiOrigin);

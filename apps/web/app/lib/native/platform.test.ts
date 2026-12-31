@@ -76,6 +76,9 @@ import {
   tidySharedFiles,
   watchAway,
 } from "./platform";
+// Loaded with the app plugin for a link; here first, so their first load isn't in a test's time.
+import "./appLinks";
+import "@caretook/auth/pkce";
 
 /** Let the dynamic imports and their listeners settle. */
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -344,7 +347,7 @@ describe("onAppLink", () => {
       const logged = vi.spyOn(console, "error").mockImplementation(() => {});
       const opened: string[] = [];
       const stop = onAppLink((url) => opened.push(url.pathname));
-      await settle();
+      await vi.waitFor(() => expect(opened).toHaveLength(1));
       plugins.listeners.get("appUrlOpen")!({ url: "https://caretook.com/app/groups/g1" });
       plugins.listeners.get("appUrlOpen")!({ url: "not a url" });
       expect(opened).toEqual(["/invite/abc", "/app/groups/g1"]);
@@ -353,6 +356,97 @@ describe("onAppLink", () => {
       expect(plugins.removed).toEqual(["appUrlOpen"]);
     },
   );
+
+  describe("a link the page was opened by, after the page reloads", () => {
+    const kept = new Map<string, string>();
+    /** The page starts (again), and everything it is handed. */
+    const load = async () => {
+      const opened: string[] = [];
+      const stop = onAppLink((url) => opened.push(url.pathname + url.search));
+      await vi.waitFor(() => expect(plugins.listeners.has("appUrlOpen")).toBe(true));
+      // The digest is Web Crypto's: more than one turn of the loop.
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      return { opened, stop };
+    };
+    const SIGN_IN = "/sign-in-link?token=fictional-token&next=%2Fapp";
+    const RESET = "/reset-password?token=fictional-token";
+
+    beforeEach(() => {
+      kept.clear();
+      vi.stubGlobal("sessionStorage", {
+        getItem: (key: string) => kept.get(key) ?? null,
+        setItem: (key: string, value: string) => void kept.set(key, value),
+      });
+      runAs("ios");
+    });
+
+    it.each([SIGN_IN, RESET])(
+      "isn't handed on again when emailed (%s), and its token isn't kept",
+      async (link) => {
+        plugins.launchUrl = `https://caretook.com${link}`;
+        const first = await load();
+        expect(first.opened).toEqual([link]);
+        first.stop();
+        expect([...kept.values()].join()).not.toContain("fictional-token");
+
+        plugins.listeners.clear();
+        const again = await load();
+        expect(again.opened).toEqual([]);
+        // Tapped again in the email, it opens.
+        plugins.listeners.get("appUrlOpen")!({ url: plugins.launchUrl });
+        expect(again.opened).toEqual([link]);
+        again.stop();
+      },
+    );
+
+    it("isn't handed on again when it came while the app ran; a different one is", async () => {
+      const first = await load();
+      plugins.listeners.get("appUrlOpen")!({ url: `https://caretook.com${SIGN_IN}` });
+      expect(first.opened).toEqual([SIGN_IN]);
+      await vi.waitFor(() => expect(kept.size).toBe(1));
+      first.stop();
+
+      plugins.listeners.clear();
+      plugins.launchUrl = `https://caretook.com${SIGN_IN}`;
+      const again = await load();
+      expect(again.opened).toEqual([]);
+      again.stop();
+
+      plugins.listeners.clear();
+      plugins.launchUrl = `https://caretook.com${SIGN_IN}&other=1`;
+      const other = await load();
+      expect(other.opened).toEqual([`${SIGN_IN}&other=1`]);
+      other.stop();
+    });
+
+    it("is still handed on when storage can't be used, which is logged without the link", async () => {
+      const refuse = () => {
+        throw new Error("storage refused");
+      };
+      vi.stubGlobal("sessionStorage", { getItem: refuse, setItem: refuse });
+      const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+      plugins.launchUrl = `https://caretook.com${SIGN_IN}`;
+      const page = await load();
+      expect(page.opened).toEqual([SIGN_IN]);
+      expect(logged).toHaveBeenCalledTimes(2);
+      expect(logged.mock.calls.flat().join()).not.toContain("fictional-token");
+      page.stop();
+    });
+
+    it.each(["https://caretook.com/invite/abc", "com.caretook.app://native/return?code=x"])(
+      "is handed on as ever, and nothing kept, for %s",
+      async (link) => {
+        plugins.launchUrl = link;
+        for (let i = 0; i < 2; i++) {
+          plugins.listeners.clear();
+          const page = await load();
+          expect(page.opened).toHaveLength(1);
+          page.stop();
+        }
+        expect(kept.size).toBe(0);
+      },
+    );
+  });
 
   it("does nothing on the web", async () => {
     runAs("web");

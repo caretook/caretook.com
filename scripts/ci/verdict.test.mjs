@@ -31,6 +31,7 @@ const unitNeeds = (/** @type {object} */ unit) => ({
   plan: ok,
   static: ok,
   lint: ok,
+  "lint-2": ok,
   build: ok,
   "unit-1": unit,
   "unit-2": ok,
@@ -53,16 +54,18 @@ const unitVerdict = (/** @type {object} */ unit, extra = {}) =>
   buildVerdict({ ...base, tier: "unit", needs: unitNeeds(unit), brakes, ...extra });
 
 describe("the verdict's kinds", () => {
-  it.each(["static", "lint", "build"])("a failed %s job past its setup is a brake", (job) => {
+  it.each(["static", "lint", "lint-2", "build"])("a failed %s job past its setup is a brake", (job) => {
     const needs = {
       plan: ok,
       static: ok,
       lint: ok,
+      "lint-2": ok,
       "unit-2": ok,
       "unit-1": ok,
       "integration-1": ok,
       "integration-2": ok,
       "integration-3": ok,
+      "integration-4": ok,
       "components-1": ok,
       "components-2": ok,
       "components-3": ok,
@@ -83,7 +86,7 @@ describe("the verdict's kinds", () => {
   });
 
   it("a static job that died in its setup is infra", () => {
-    const needs = { plan: ok, build: ok, lint: ok, static: { result: "failure" } };
+    const needs = { plan: ok, build: ok, lint: ok, "lint-2": ok, static: { result: "failure" } };
     expect(buildVerdict({ ...base, tier: "static", needs })).toMatchObject({
       kind: "infra",
       infra: { jobs: ["static"] },
@@ -127,11 +130,13 @@ describe("the verdict's kinds", () => {
       build: ok,
       static: ok,
       lint: ok,
+      "lint-2": ok,
       "unit-2": ok,
       "unit-1": failing({ files: ["a.test.ts"], tests: [test("a.test.ts")] }),
       "integration-1": ok,
       "integration-2": { result: "failure" },
       "integration-3": ok,
+      "integration-4": ok,
     };
     expect(buildVerdict({ ...base, tier: "integration", needs: partial }).kind).toBe("infra");
   });
@@ -208,6 +213,7 @@ describe("the verdict's kinds", () => {
         build: ok,
         static: ok,
         lint: ok,
+        "lint-2": ok,
         "unit-2": ok,
         "unit-1": ok,
         integration: { result: "skipped" },
@@ -395,6 +401,7 @@ describe("the verdict", () => {
         build: ok,
         static: ok,
         lint: ok,
+        "lint-2": ok,
         "unit-2": ok,
         "unit-1": ok,
         integration: { result: "skipped" },
@@ -417,6 +424,7 @@ describe("the verdict", () => {
         build: ok,
         static: ok,
         lint: ok,
+        "lint-2": ok,
         "unit-2": ok,
         "unit-1": { result: "failure", outputs: { failures } },
       },
@@ -433,12 +441,20 @@ describe("the verdict", () => {
       buildVerdict({
         ...base,
         tier: "unit",
-        needs: { plan: ok, build: ok, static: ok, lint: ok, "unit-2": ok, "unit-1": { result: "skipped" } },
+        needs: {
+          plan: ok,
+          build: ok,
+          static: ok,
+          lint: ok,
+          "lint-2": ok,
+          "unit-2": ok,
+          "unit-1": { result: "skipped" },
+        },
       }).kind,
     ).toBe("infra");
     expect(
       buildVerdict({ ...base, tier: "static", needs: { plan: { result: "failure" } } }).failed.jobs,
-    ).toEqual(["plan", "static", "lint", "build"]);
+    ).toEqual(["plan", "static", "lint", "lint-2", "build"]);
   });
 
   it("waits for every job the tier ran: a full run needs its components and build", () => {
@@ -446,11 +462,13 @@ describe("the verdict", () => {
       plan: ok,
       static: ok,
       lint: ok,
+      "lint-2": ok,
       "unit-2": ok,
       "unit-1": ok,
       "integration-1": ok,
       "integration-2": ok,
       "integration-3": ok,
+      "integration-4": ok,
       "components-1": ok,
       "components-2": ok,
       "components-3": ok,
@@ -787,12 +805,14 @@ describe("the component tier's ceiling", () => {
       plan: ok,
       static: ok,
       lint: ok,
+      "lint-2": ok,
       build: ok,
       "unit-1": ok,
       "unit-2": ok,
       "integration-1": ok,
       "integration-2": ok,
       "integration-3": ok,
+      "integration-4": ok,
       ...Object.fromEntries(SHARDS.map((j) => [j, passed(shard([]))])),
       "components-1": first,
       ...more,

@@ -3,7 +3,7 @@
 # pull request, no push to dev, staging or main, no schedule.
 #
 # The tier picks the jobs, each tier including the ones before it
-# (scripts/ci/tiers.mjs): static (with the lint job, and the build job: bundle budget, native build), unit,
+# (scripts/ci/tiers.mjs): static (with the two lint jobs, and the build job: bundle budget, native build), unit,
 # integration, components, full (no job of its own), candidate (the browser suite on the
 # Docker stack), release (two more suite runs, each its own job since one job's limit holds one suite, and the component
 # tests and suite in the second zone, scripts/ci/zones.mjs). The last job writes the verdict and uploads it as the
@@ -132,7 +132,9 @@ jobs:
         if: ${{ !cancelled() }}
         run: node scripts/project/check-areas.mjs lint
 
-  # Out of the static job, whose steps ran 7 to 8 minutes one after another with it (B-4689).
+  # Out of the static job, whose steps ran 7 to 8 minutes one after another with it (B-4689), and in two
+  # halves that take about as long, since whole it ended after most test jobs (B-4909). Each half leaves out
+  # only folders the other one lints, so a new folder is in both until it is dealt to one.
   lint:
     needs:
       - plan
@@ -156,11 +158,43 @@ jobs:
         name: Setup finished
         run: echo "started=true" >> "$GITHUB_OUTPUT"
       - id: lint
-        name: Lint
+        name: Lint (the screens and the help site)
         # Type-aware ESLint outgrew 6 GB (about 6.7 GB at its peak); Node's default is about 4 GB.
         env:
           NODE_OPTIONS: --max-old-space-size=8192
-        run: pnpm lint
+        run: >-
+          pnpm lint --ignore-pattern 'packages/' --ignore-pattern 'scripts/' --ignore-pattern 'apps/web/app/lib/'
+
+  lint-2:
+    needs:
+      - plan
+    if: ${{ needs.plan.outputs.static == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      started: ${{ steps.started.outputs.started }}
+    steps:
+      - id: checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - id: setup
+        uses: ./.github/actions/setup
+      - id: env
+        name: Fictional env
+        run: node scripts/ci/env.mjs >> "$GITHUB_ENV"
+      - id: started
+        name: Setup finished
+        run: echo "started=true" >> "$GITHUB_OUTPUT"
+      - id: lint
+        name: Lint (packages, scripts and the app's lib)
+        # Type-aware ESLint outgrew 6 GB (about 6.7 GB at its peak); Node's default is about 4 GB.
+        env:
+          NODE_OPTIONS: --max-old-space-size=8192
+        run: >-
+          pnpm lint --ignore-pattern 'apps/docs/' --ignore-pattern 'apps/web/test/'
+          --ignore-pattern 'apps/web/app/components/' --ignore-pattern 'apps/web/app/routes/'
 
   # Two shards (balanced by scripts/ci/shard-sequencer.mjs), each timed as its own
   # unit measure; the first runs the quarantined tests, and a narrowed run only it.
@@ -213,15 +247,6 @@ jobs:
         name: Report the failures
         if: ${{ !cancelled() }}
         run: node scripts/ci/verdict.mjs summarize ci-results/unit-1.json >> "$GITHUB_OUTPUT"
-      - id: jot
-        name: Jot's phrase rates (can't fail the run)
-        if: ${{ !cancelled() }}
-        continue-on-error: true
-        # Past the job's own limit the job fails, so a hung fetch stops here first.
-        timeout-minutes: 4
-        env:
-          JOT_BASE: ${{ needs.plan.outputs.candidate == 'true' && 'staging' || 'dev' }}
-        run: pnpm test:jot --if-changed "$JOT_BASE"
 
   unit-2:
     needs:
@@ -263,8 +288,10 @@ jobs:
         if: ${{ !cancelled() }}
         run: node scripts/ci/verdict.mjs summarize ci-results/unit-2.json >> "$GITHUB_OUTPUT"
 
-  # Three shards, each on its own Postgres: one job took 417 to 644 s (B-4689). The first
-  # also runs the browser tooling test and the quarantined tests, and is a narrowed run's only one.
+  # Four shards, each on its own Postgres: one job took 417 to 644 s (B-4689), and one of three often
+  # ended last of a run (B-4909). The first also runs the browser tooling test and the quarantined
+  # tests, so it is dealt that much less
+  # (scripts/ci/shards.mjs), and is a narrowed run's only one.
   integration-1:
     needs:
       - plan
@@ -297,9 +324,9 @@ jobs:
           CI_PG_PASSWORD: ${{ needs.plan.outputs.pg_password }}
         run: bash scripts/ci/start-postgres.sh
       - id: test
-        name: Integration tests (shard 1 of 3)
+        name: Integration tests (shard 1 of 4)
         run: >-
-          node scripts/ci/test-job.mjs --project integration --shard=1/3 --reporter=default
+          node scripts/ci/test-job.mjs --project integration --shard=1/4 --reporter=default
           --reporter=json --outputFile.json=ci-results/integration-1.json
       # Here, not in the unit job: it launches the real Playwright runner and
       # shell scripts, and took most of that job's time.
@@ -361,9 +388,9 @@ jobs:
           CI_PG_PASSWORD: ${{ needs.plan.outputs.pg_password }}
         run: bash scripts/ci/start-postgres.sh
       - id: test
-        name: Integration tests (shard 2 of 3)
+        name: Integration tests (shard 2 of 4)
         run: >-
-          node scripts/ci/test-job.mjs --project integration --shard=2/3 --reporter=default
+          node scripts/ci/test-job.mjs --project integration --shard=2/4 --reporter=default
           --reporter=json --outputFile.json=ci-results/integration-2.json
       - id: report
         name: Report the failures
@@ -397,14 +424,50 @@ jobs:
           CI_PG_PASSWORD: ${{ needs.plan.outputs.pg_password }}
         run: bash scripts/ci/start-postgres.sh
       - id: test
-        name: Integration tests (shard 3 of 3)
+        name: Integration tests (shard 3 of 4)
         run: >-
-          node scripts/ci/test-job.mjs --project integration --shard=3/3 --reporter=default
+          node scripts/ci/test-job.mjs --project integration --shard=3/4 --reporter=default
           --reporter=json --outputFile.json=ci-results/integration-3.json
       - id: report
         name: Report the failures
         if: ${{ !cancelled() }}
         run: node scripts/ci/verdict.mjs summarize ci-results/integration-3.json >> "$GITHUB_OUTPUT"
+
+  integration-4:
+    needs:
+      - plan
+    if: ${{ needs.plan.outputs.integration2 == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    outputs:
+      failures: ${{ steps.report.outputs.failures }}
+    steps:
+      - id: checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - id: setup
+        uses: ./.github/actions/setup
+      - id: env
+        name: Fictional env
+        env:
+          CI_PG_PASSWORD: ${{ needs.plan.outputs.pg_password }}
+        run: node scripts/ci/env.mjs >> "$GITHUB_ENV"
+      - id: postgres
+        name: Start Postgres
+        env:
+          CI_PG_PASSWORD: ${{ needs.plan.outputs.pg_password }}
+        run: bash scripts/ci/start-postgres.sh
+      - id: test
+        name: Integration tests (shard 4 of 4)
+        run: >-
+          node scripts/ci/test-job.mjs --project integration --shard=4/4 --reporter=default
+          --reporter=json --outputFile.json=ci-results/integration-4.json
+      - id: report
+        name: Report the failures
+        if: ${{ !cancelled() }}
+        run: node scripts/ci/verdict.mjs summarize ci-results/integration-4.json >> "$GITHUB_OUTPUT"
 
   # Nine shards: one job took 13 minutes, past the 10-minute limit, and two ran 12–15
   # once the second zone joined them (B-372); with four, three ran past the 300-second
@@ -769,6 +832,18 @@ jobs:
               exit 1
             fi
           done
+      # Here, not in a unit job: it takes over two minutes when a phrase list or the parser changed,
+      # which made that job the run's last, and this one ends early. So only a whole run reports the
+      # rates: a narrowed one starts no build job (run `pnpm test:jot` by hand for them).
+      - id: jot
+        name: Jot's phrase rates (can't fail the run)
+        if: ${{ !cancelled() && needs.plan.outputs.unit == 'true' }}
+        continue-on-error: true
+        # Past the job's own limit the job fails, so a hung fetch stops here first.
+        timeout-minutes: 4
+        env:
+          JOT_BASE: ${{ needs.plan.outputs.candidate == 'true' && 'staging' || 'dev' }}
+        run: pnpm test:jot --if-changed "$JOT_BASE"
 
   # The browser suite on the Docker stack, against a check build this job serves
   # itself, through the plain runner (scripts/project/browser-run.sh, no lease). The checks' caps
@@ -1138,11 +1213,13 @@ jobs:
       - plan
       - static
       - lint
+      - lint-2
       - unit-1
       - unit-2
       - integration-1
       - integration-2
       - integration-3
+      - integration-4
       - components-1
       - components-2
       - components-3

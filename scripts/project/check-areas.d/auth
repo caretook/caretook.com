@@ -9,8 +9,10 @@ apps/web/app/lib/auth/sessionRules.ts    sign-in session-end
 apps/web/app/lib/auth/forgetUserData.ts  session-end sign-in
 apps/web/app/lib/auth/onForget.ts        session-end sign-in
 apps/web/app/lib/core/redirect.ts        sign-in session-end
+packages/data/src/domain/core/safePath.ts sign-in session-end
 # QR codes (component tests: the access code print page, two-factor setup).
 apps/web/app/lib/core/qrSvg.ts           -
+apps/web/app/lib/core/touchDevice.ts     -
 apps/web/app/lib/auth/auth-client.ts     sign-in session-end
 # Trusted origins and the client IP (hosting slice 8): Better Auth's sign-in
 # and limits, and the public forms' limit on /rpc.

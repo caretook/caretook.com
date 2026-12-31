@@ -10,7 +10,7 @@ import type { ScannedMedication } from "@caretook/data/domain";
 import type { ScanFill } from "~/lib/medications/scanFill";
 
 import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { useFetcher } from "react-router";
+import { useFetcher, useLocation, useNavigate } from "react-router";
 import { labelWords, medications, scan as scanText, setup as setupText } from "@caretook/data/i18n";
 import { medicationForm } from "@caretook/data/labels/medications";
 import { medicationType } from "@caretook/data/labels/medicationTypes";
@@ -33,7 +33,9 @@ import {
 import { HeldTags } from "~/components/tags";
 import { DayField } from "~/components/ui/date";
 import { FIELD_HELP, FIELD_LABEL } from "~/components/ui/styles";
+import { appUrls } from "~/lib/app-shell/appUrls";
 import { useFlag } from "~/lib/app-shell/flags";
+import { useGroup } from "~/lib/app-shell/group";
 import { useQuickEntryOpen } from "~/lib/assistant/quickEntryOpen";
 import { scansNow } from "~/lib/scan/waitingScans";
 import { useText } from "~/lib/i18n/useText";
@@ -46,6 +48,8 @@ import { FIELD, isFieldIssue, issueFor, postedSchedule } from "~/lib/medications
 import { useDrugNames } from "~/lib/medications/drugNames";
 import { draftNames, draftOf, filledFrom, sameDraft } from "~/lib/medications/ingredientDraft";
 import { fillFromScan, followDirections, readAnything } from "~/lib/medications/scanFill";
+import { openedFromApp } from "~/lib/medications/medicationSheets";
+import { SHEET_LINK_STATE } from "~/lib/timeline/timelineSheet";
 import { optionalChunk } from "~/lib/app-shell/optionalChunk";
 import { AlsoIn } from "./AlsoIn";
 import { IngredientFields } from "./IngredientFields";
@@ -183,7 +187,7 @@ export function MedicationForm({
   startAt?: MedicationSheetPart | "ingredients" | null;
   /** Adding: a label scanned elsewhere (Jot), which the form starts filled from, marked as any scan's. */
   handed?: ScannedMedication | null;
-  /** After a save; adding one passes the new medication's id. The form itself never navigates. */
+  /** After a save; adding one passes the new medication's id. The form itself never navigates, but from a scan to the Dose sheet. */
   /** `entry`: the "started" entry a new medication was saved with. `beside`: what the save made beside the two. */
   onDone: (id?: string, entry?: string, beside?: SavedBeside) => void;
   /** Adding: a scanned list's medications were saved, and the form holds nothing of the person's to keep. */
@@ -199,6 +203,9 @@ export function MedicationForm({
   const listScan = useFlag("listScan");
   const words = useWords();
   const fetcher = useFetcher<ActionResult | CreateResult>();
+  const { id: groupId } = useGroup();
+  const navigate = useNavigate();
+  const location = useLocation();
   const { submitOnce } = useSaveOnce(fetcher.state, fetcher.data);
   const formRef = useRef<HTMLFormElement>(null);
   const result = fetcher.state === "idle" ? fetcher.data : undefined;
@@ -987,6 +994,15 @@ export function MedicationForm({
             onMany={(lines) => {
               setScanning(false);
               inJot.current = lines;
+            }}
+            onDoseSheet={(medicationId) => {
+              setScanning(false);
+              // The add sheet's own place in the history goes to the Dose sheet, which closes to where that was opened
+              // from; a setup page is come back to.
+              void navigate(appUrls.medicationListDose(groupId, medicationId), {
+                replace: !essentials,
+                state: essentials || openedFromApp(location.state) ? SHEET_LINK_STATE : null,
+              });
             }}
             onCancel={() => setScanning(false)}
           />
