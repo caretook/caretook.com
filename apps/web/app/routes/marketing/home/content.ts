@@ -24,7 +24,7 @@ export const homeContent = {
     // A shared link's card: the share image already shows the name, tagline and
     // descriptor, so these say something else.
     share: {
-      title: "Log it once. Everyone helping can see it.",
+      title: "Jot it down once. Everyone helping can see it.",
       description:
         "A free, shared place for a loved one's daily notes, symptoms, vitals, medications and appointments. On any phone, even offline.",
     },
