@@ -42,8 +42,17 @@ function closePopover(popover: Element) {
  * check) says so with `data-escape-first`. The one in hand, else the last; none while it is off.
  */
 const FIRST = "[data-escape-first]:not(:disabled)";
+/** A calendar open inline (`InlineCalendars`): no layer of its own, but it closes before what it stands in. */
+const CALENDAR = '[data-escape-first="calendar"]';
+
+function closeCalendar(layer: Element | Document): boolean {
+  const calendar = [...layer.querySelectorAll(CALENDAR)].at(-1);
+  if (calendar) escape(calendar);
+  return !!calendar;
+}
 
 function closeInside(layer: Element | Document): boolean {
+  if (closeCalendar(layer)) return true;
   const inHand = document.activeElement;
   const box =
     inHand?.matches(FIRST) && layer.contains(inHand) ? inHand : [...layer.querySelectorAll(FIRST)].at(-1);
@@ -52,15 +61,15 @@ function closeInside(layer: Element | Document): boolean {
 }
 
 /**
- * Close the top layer: a menu, list or popover, else a box that takes Escape first, else a dialog, else a sheet (which may ask "Discard
- * changes?" first, and closing that question keeps editing). False when nothing is open, so the
- * press is the page's. A layer that refuses for now, or is already on its way out, still takes it.
+ * Close the top layer: a menu, list or popover, else a box that takes Escape first, else a dialog, else a sheet
+ * (which may ask "Discard changes?" first, and closing that question keeps editing). A calendar open inline in
+ * one closes before it. False when nothing is open, so the press is the page's. A layer that refuses for now, or is already on its way out, still takes it.
  */
 export function closeTopLayer(): boolean {
   const dialog = topDialog();
   const popover = [...(dialog ?? document).querySelectorAll(POPOVER)].at(-1);
   if (popover) {
-    closePopover(popover);
+    if (!closeCalendar(popover)) closePopover(popover);
     return true;
   }
   if (dialog) {

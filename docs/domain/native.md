@@ -14,7 +14,7 @@ Code: `apps/web/app/lib/native/`, all that knows of Capacitor. Building, console
 - **An export** (`keepFile`): on Android its "save as" dialog (`SaveFilePlugin`).
 - **Android's web view** is 111 or later (`minWebViewVersion`), else `public/app-cannot-open.html`.
 - `onResume`, `onPause`, `onAppLink`: the app's lifecycle and its links; the web follows `visibilitychange`. `watchAway`: for what the phone takes away meanwhile; an iPhone can lose its word of leaving, so coming back says it too.
-- **Android's Back** (`backButton.ts`): one layer a press (`closeTopLayer`, as its own close does), then the page before, else its `PageBack`'s. A page its tab opened (`TAB_TAP`), the groups list and sign-in leave the app. A save or delete replaces its form's address: Back skips it.
+- **Android's Back** (`backButton.ts`): one layer a press (`closeTopLayer`, as its own close does; an open inline calendar is one), then the page before, else its `PageBack`'s. A page its tab opened (`TAB_TAP`), the groups list and sign-in leave the app. A save or delete replaces its form's address: Back skips it.
 - The top safe area pads the header (`env(safe-area-inset-top)`; `--app-header-h`).
 
 ## Sign-in
