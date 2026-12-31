@@ -23,6 +23,8 @@ const NONE = /(?!)/;
  */
 export const SLOW_TOOLING = [
   { file: "project/check-body.test.mjs", reads: NONE },
+  { file: "project/check-body-picks.test.mjs", reads: NONE },
+  { file: "project/check-body-steps.test.mjs", reads: NONE },
   { file: "project/project-data.test.mjs", reads: NONE },
   // The real powersync.ts, and the migrations and sync config a stack reads.
   { file: "project/stack.test.mjs", reads: /^(packages\/data\/(scripts|src\/db\/migrations)|powersync)\// },
