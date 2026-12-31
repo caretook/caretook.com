@@ -7,7 +7,7 @@ import { memo, useRef, useState } from "react";
 import { frame } from "@caretook/data/i18n";
 import { useNavigation } from "react-router";
 import { ICON, navLinkClass, PRESS_OVER, PrefetchLink, useKeyboardOpen } from "~/components/ui";
-import { GROUP_SECTIONS, isTabBarHidden, sectionCurrent } from "~/lib/app-shell/groupSections";
+import { GROUP_SECTIONS, isTabBarHidden, sectionCurrent, TAB_TAP } from "~/lib/app-shell/groupSections";
 import { useInSetupFlow } from "~/lib/app-shell/setupFlow";
 import { useText } from "~/lib/i18n/useText";
 import { JotButton } from "./JotButton";
@@ -51,6 +51,7 @@ export const SectionNav = memo(function SectionNav({
             <li key={section.id}>
               <PrefetchLink
                 to={section.path(groupId)}
+                state={TAB_TAP}
                 aria-current={current}
                 title={t(`sections.${section.id}`)}
                 className={navLinkClass(!!current)}
@@ -193,6 +194,7 @@ function TabBarHalf({
           <PrefetchLink
             key={section.id}
             to={section.path(groupId)}
+            state={TAB_TAP}
             aria-current={current}
             aria-label={t(`sections.${section.id}`)}
             title={t(`sections.${section.id}`)}

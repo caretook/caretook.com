@@ -12,13 +12,10 @@
 import { pathToFileURL } from "node:url";
 
 import { parseCiRef } from "./tiers.mjs";
-import { changedSinceDev } from "./tooling-diff.mjs";
+import { changedSinceDev, WHOLE } from "./tooling-diff.mjs";
 
 const REACHES_ANDROID =
   /^(apps\/web\/(android\/|capacitor\.config\.ts$|package\.json$)|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|\.nvmrc$|scripts\/build\/native\.mjs$|scripts\/ci\/android-diff\.mjs$|\.github\/(workflows\/ci\.yml$|actions\/))/;
-
-/** The tiers a release passes through: they build it whatever the diff. */
-const WHOLE = ["candidate", "release"];
 
 /**
  * The plan job's answer for a ref, and why.
