@@ -1,12 +1,12 @@
-// Listening with the iPhone's own dictation (ios/App/App/Dictation.swift): a
-// list of names in as hints, the words said out. The sound never leaves the
+// Listening with the phone's own dictation (the iPhone's Dictation.swift,
+// Android's DictationPlugin.kt): a list of names in as hints, the words said out. The sound never leaves the
 // phone's memory and is dropped once heard. It knows nothing of what is said
 // for. Screens call this, never the plugin.
 //
 // Nothing here logs what was heard. A failure is its kind.
 
 import { errorKind } from "../scan/errorKind";
-import { isNativeApp, nativePlatform } from "./platform";
+import { isNativeApp } from "./platform";
 
 /** Where a refused microphone is turned on: the app's page in the phone's settings, the scanner's way there. */
 export { openPhoneSettings } from "./textCapture";
@@ -60,9 +60,9 @@ const heardOf = (answer: { text?: unknown; floor?: unknown }): Heard | { failed:
     ? { text: answer.text.trim(), floor: typeof answer.floor === "number" ? answer.floor : -Infinity }
     : { failed: "failed" };
 
-/** Can this phone listen? Only the iPhone app, where its plugin says so: not the web, Android or an older app. */
+/** Can this phone listen? Only in the app, where its plugin says so: not the web or an older app. */
 export async function canListen(): Promise<boolean> {
-  if (nativePlatform() !== "ios") return false;
+  if (!isNativeApp()) return false;
   try {
     return (await (await loadDictation()).Dictation.available()).able === true;
   } catch (error) {

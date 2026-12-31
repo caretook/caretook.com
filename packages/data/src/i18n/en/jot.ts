@@ -30,7 +30,7 @@ export const jot = defineNamespace("jot", {
     saveAll_one: "Save all {{count}}",
     saveAll_other: "Save all {{count}}",
   },
-  /** The box's own microphone (the iPhone app), and what it asks about a line it heard. */
+  /** The box's own microphone (the phone apps), and what it asks about a line it heard. */
   heard: {
     speak: "Speak to Jot",
     stop: "Stop listening",
