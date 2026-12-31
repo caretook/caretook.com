@@ -99,16 +99,16 @@ export function Screenshot({
   return <figure className={`mx-auto ${className}`}>{pictures}</figure>;
 }
 
+const PHONE_LOOK =
+  "h-auto w-full rounded-[1.3rem] border border-base-300 bg-base-100 shadow-[0_10px_26px_-12px_rgb(0_0_0/0.35)]";
 /** Each frame's `sizes` and its picture's look. */
 const FRAMES = {
-  phone: [
-    "(max-width: 460px) 96vw, 440px",
-    "h-auto w-full rounded-[1.3rem] border border-base-300 bg-base-100 shadow-[0_10px_26px_-12px_rgb(0_0_0/0.35)]",
-  ],
+  phone: ["(max-width: 460px) 96vw, 440px", PHONE_LOOK],
   desktop: [
     "720px",
     "block h-auto w-full rounded-[0.35rem] bg-base-100 shadow-[0_10px_26px_-12px_rgb(0_0_0/0.35)]",
   ],
+  pair: ["(max-width: 460px) 75vw, 440px", PHONE_LOOK],
 } as const;
 
 /**

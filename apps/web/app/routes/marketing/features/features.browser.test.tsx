@@ -85,6 +85,8 @@ test("at 420 an old link opens its view, below what sticks to the top", async ()
       .poll(() => Math.abs(top(group) - sticky.getBoundingClientRect().bottom), { message: id })
       .toBeLessThan(4);
   };
+  await goTo("/features#quick-entry");
+  await lands("quick-entry", "quick-entry");
   await goTo("/features#calendars");
   await lands("calendars", "planner");
   await goTo("/features#medications");

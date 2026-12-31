@@ -60,7 +60,6 @@ function HomePage() {
   return (
     <>
       <Hero content={words.hero} />
-      <AppBand content={words.app} />
       <section
         id={words.jot.id}
         aria-labelledby={`${words.jot.id}-heading`}
@@ -78,11 +77,12 @@ function HomePage() {
               </p>
             ))}
           </div>
-          <div className="mx-auto w-full max-w-110 min-[901px]:-order-1">
+          <div className="mx-auto w-full max-w-110">
             <JotFilm content={words.jot.film} />
           </div>
         </div>
       </section>
+      <AppBand content={words.app} />
       <div className="relative">
         {OLD_LINKS.map((id) => (
           <span key={id} id={id} className="absolute top-0 scroll-mt-16" />
@@ -92,6 +92,7 @@ function HomePage() {
           heading={words.tour.heading}
           views={words.tour.views}
           layout="home"
+          picturesLeft
           footer={
             <Link
               to={pagePath("features", language)}
