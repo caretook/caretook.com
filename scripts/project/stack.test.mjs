@@ -349,8 +349,8 @@ esac
 
   it("skips a PowerSync that isn't this stack's, and warns about one that stopped", async () => {
     const [none, elsewhere, stopped, gone] = await Promise.all(
-      [{ running: "" }, { running: "/elsewhere" }, { running: "", exists: "abc" }, { port: false }].map((at) =>
-        wait([READY], at),
+      [{ running: "" }, { running: "/elsewhere" }, { running: "", exists: "abc" }, { port: false }].map(
+        (at) => wait([READY], at),
       ),
     );
     expect(none.out).toMatch(/isn't running .*skipped its readiness wait/);
