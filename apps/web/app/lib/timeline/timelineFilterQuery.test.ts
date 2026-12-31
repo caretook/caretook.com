@@ -1,6 +1,6 @@
 import { DatabaseSync } from "node:sqlite";
 import { describe, expect, it } from "vitest";
-import { summariesOff } from "./daySummary.sync";
+import { summaryScope } from "./daySummary.sync";
 import { historyCutoff } from "../appointments/upcoming";
 import { entryWindow, filteredCountQuery, historyQuery } from "./timeline.sync";
 import { choicesCondition, NO_CHOICES, whenRange } from "./timelineFilterQuery.sync";
@@ -138,9 +138,10 @@ describe("narrow in the windows and the count", () => {
     expect(window.params).toEqual([GROUP, ...match.params, ...narrow.params, 31]);
   });
 
-  it("summariesOff counts narrow alone as a filter", () => {
-    expect(summariesOff({ kind: null, author: null })).toBe(false);
-    expect(summariesOff({ kind: null, author: null, narrow })).toBe(true);
+  it("summaryScope: everything unfiltered, nothing under narrow alone, food and drink for Nutrition alone", () => {
+    expect(summaryScope({ kind: null, author: null }, false)).toBe("all");
+    expect(summaryScope({ kind: null, author: null, narrow }, false)).toBe("none");
+    expect(summaryScope({ kind: null, author: null, narrow }, true)).toBe("nutrition");
   });
 });
 

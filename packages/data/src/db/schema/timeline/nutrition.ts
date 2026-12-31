@@ -106,6 +106,18 @@ export type FoodDetails = z.infer<typeof foodDetailsZSchema>;
 export type DrinkDetails = z.infer<typeof drinkDetailsZSchema>;
 export type NutritionDetails = z.infer<typeof nutritionDetailsZSchema>;
 
+/** A day's food and drink added up (`nutritionDay`), in the stored units. */
+export type NutritionDay = {
+  /** How many foods and drinks were logged. */
+  entries: number;
+  /** The drinks' volume; null when nothing was drunk. */
+  volume: number | null;
+  /** The known calories; null when some are missing and the rest add up to nothing. */
+  energy: number | null;
+  /** How many of the entries have no calories. */
+  missing: number;
+};
+
 /** A nutrition entry's details (a food or a drink), told from every other kind's. */
 export const isNutritionDetails = (d: TimelineEntryDetails | null | undefined): d is NutritionDetails =>
   !!d && "item" in d && (d.item === "food" || d.item === "drink");

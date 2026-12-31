@@ -382,6 +382,7 @@ export default {
         groupFull:
           "El almacenamiento de este grupo de cuidado está lleno. Quita un documento para hacer espacio.",
         personFull: "Usaste todo tu almacenamiento. Quita un documento que agregaste para hacer espacio.",
+        textFull: "La búsqueda está llena: no se guardaron las palabras que se acaban de leer.",
         sizeMismatch: "La subida no terminó. Intenta agregar el documento de nuevo.",
       },
       groupRoleService: {

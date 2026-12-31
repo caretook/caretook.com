@@ -1,6 +1,6 @@
 import type { ScanLine, ScanText } from "@caretook/data/domain";
 import type { FileRefusal } from "~/lib/documents/documentFile";
-import type { StillText } from "~/lib/native/textCapture";
+import type { PdfRange, StillText } from "~/lib/native/textCapture";
 import type {
   ManyReader,
   OneReader,
@@ -36,11 +36,16 @@ import { sortScan } from "./sortScan";
  * has no other; the apps try it first, since it gives a report's table as its cells where the phone's reader
  * gives lines (`stillFrom`).
  */
-export const readWebPdf = (file: Blob, stop?: AbortSignal, onPicture?: (pages: number[]) => void) =>
+export const readWebPdf = (
+  file: Blob,
+  stop?: AbortSignal,
+  onPicture?: (pages: number[]) => void,
+  range?: PdfRange,
+) =>
   // A chunk the page does without: offline before its first use, or after a release, it can't be had,
   // and the page stays as it is, with what was typed on it (no reload for it).
   optionalChunk(() => import("./webPdf")).then(
-    (reader) => reader.readWebPdf(file, stop, onPicture),
+    (reader) => reader.readWebPdf(file, stop, onPicture, range),
     (): { failed: "noReader" } => ({ failed: "noReader" }),
   );
 
@@ -80,7 +85,7 @@ export const pastedStill = (pasted: string): Still => ({
  * A PDF's own text for the apps, or the pages known to be pictures, with the reason logged: the phone's reader
  * then takes the file.
  */
-async function ownText(file: Blob): Promise<{ text: StillText } | { pictures: number[] }> {
+async function ownText(file: Blob, range?: PdfRange): Promise<{ text: StillText } | { pictures: number[] }> {
   const stop = new AbortController();
   let timer: ReturnType<typeof setTimeout> | undefined;
   const why = (reason: string, pictures: number[] = []) => {
@@ -91,13 +96,20 @@ async function ownText(file: Blob): Promise<{ text: StillText } | { pictures: nu
   let drawn: number[] = [];
   try {
     const read = await Promise.race([
-      readWebPdf(file, stop.signal, (pages) => (drawn = pages)),
+      readWebPdf(
+        file,
+        stop.signal,
+        (pages) => (drawn = pages),
+        // The phone may read them all again: only the reader that is kept says its pages.
+        range && { ...range, onPage: undefined },
+      ),
       // A reader that never answers (a worker the app's web view won't start) mustn't hold the scan.
       new Promise<"late">((done) => (timer = setTimeout(() => done("late"), OWN_TEXT_WAIT_MS))),
     ]);
     if (read === "late") return why("late", drawn);
     if ("failed" in read) return why(read.failed, "pictures" in read ? read.pictures : drawn);
-    return read.pictures.length ? why("picturePages", read.pictures) : { text: read.text };
+    if (read.pictures.length) return why("picturePages", read.pictures);
+    return read.text.lines.length ? { text: read.text } : why("noWords");
   } catch (error) {
     return why(errorKind(error), drawn);
   } finally {
@@ -107,8 +119,15 @@ async function ownText(file: Blob): Promise<{ text: StillText } | { pictures: nu
   }
 }
 
-/** A file's text, or why there is none. It never throws: whatever fails on the way is `unreadable`. */
-export const stillFrom = (picked: Blob, canCapture: boolean): Promise<Still | StillRefusal> =>
+/**
+ * A file's text, or why there is none. It never throws: whatever fails on the way is `unreadable`. `range`: of a
+ * PDF, other pages than its first ones.
+ */
+export const stillFrom = (
+  picked: Blob,
+  canCapture: boolean,
+  range?: PdfRange,
+): Promise<Still | StillRefusal> =>
   prepareFile(picked)
     .then(async (prepared): Promise<Still | StillRefusal> => {
       if ("refusal" in prepared) {
@@ -120,7 +139,7 @@ export const stillFrom = (picked: Blob, canCapture: boolean): Promise<Still | St
       if (!canCapture) {
         // The website reads a PDF's own text, and no picture.
         if (!pdf) return { kind: "notPdf" };
-        const read = await readWebPdf(file);
+        const read = await readWebPdf(file, undefined, undefined, range);
         if ("text" in read) {
           const unread = read.pictures.length;
           return { text: { ...read.text, ...(unread && { unread }) }, photo: false };
@@ -133,7 +152,7 @@ export const stillFrom = (picked: Blob, canCapture: boolean): Promise<Still | St
         // A PDF's own text first, where no page is a picture (a blank one is none): with one among them, no
         // text at all, a file it can't open, a reader that can't be had or throws, or no answer in time, the
         // phone reads the pages, pictures included. Why is logged: lines instead of cells is a worse reading.
-        const own = await ownText(file);
+        const own = await ownText(file, range);
         if ("text" in own) return { text: own.text, photo: false };
         pictures = own.pictures;
       }
@@ -141,7 +160,7 @@ export const stillFrom = (picked: Blob, canCapture: boolean): Promise<Still | St
       // stand are kept as they lie in the photo: turned level, they'd no longer say where to cut it.
       let lines: readonly ScanLine[] = [];
       const still = await (pdf
-        ? readPdf(file, false, pictures)
+        ? readPdf(file, false, pictures, range)
         : readPicture(file, false, async (first) => {
             lines = first;
             const bands = await readBands(

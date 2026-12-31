@@ -18,11 +18,27 @@ export const APPLE_APP_ID: string | null = null;
  */
 export const PLAY_LISTED: boolean = false;
 
-/** What the stores have of the app: its App Store id, or null, and whether Google Play lists it. */
-export type Listed = { appleId: string | null; play: boolean };
+/**
+ * What the stores have of the app: its App Store id, or null, and whether
+ * Google Play lists it. With `frontPages` a store without our page counts as
+ * having it, at its own front page.
+ */
+export type Listed = { appleId: string | null; play: boolean; frontPages?: boolean };
 
-/** What they have now. */
-export const LISTED: Listed = { appleId: APPLE_APP_ID, play: PLAY_LISTED };
+/**
+ * What they have, as a build for `appEnv` says it: on staging's site both
+ * stores count as listed, so what offers the app can be seen there before the
+ * app is out. Everywhere else (production, the demo, dev, check builds, the
+ * phone apps) only what is true.
+ */
+export const listedIn = (appEnv: string | undefined, target: string | undefined): Listed => ({
+  appleId: APPLE_APP_ID,
+  play: PLAY_LISTED,
+  frontPages: appEnv?.trim() === "staging" && target !== "native",
+});
+
+/** What they have now, in this build. */
+export const LISTED: Listed = listedIn(import.meta.env.APP_ENV, import.meta.env.BUILD_TARGET);
 
 /** The app's page in Google Play, once it is listed. */
 export const PLAY_URL = `https://play.google.com/store/apps/details?id=${APP_BUNDLE_ID}`;
@@ -31,10 +47,16 @@ export const PLAY_URL = `https://play.google.com/store/apps/details?id=${APP_BUN
 export const appStoreUrl = (appleId: string | null = APPLE_APP_ID): string | null =>
   appleId ? `https://apps.apple.com/app/id${appleId}` : null;
 
+/** The stores' own front pages, which staging leads to until the app has pages there. */
+const FRONT_PAGES: Record<Store, string> = {
+  ios: "https://apps.apple.com/",
+  android: "https://play.google.com/store",
+};
+
 /** A store's address for the app; null for a store that hasn't listed it. */
 export const storeUrl = (store: Store, listed: Listed = LISTED): string | null => {
-  if (store === "ios") return appStoreUrl(listed.appleId);
-  return listed.play ? PLAY_URL : null;
+  const page = store === "ios" ? appStoreUrl(listed.appleId) : listed.play ? PLAY_URL : null;
+  return page ?? (listed.frontPages ? FRONT_PAGES[store] : null);
 };
 
 /** The address that sends a phone to its own store (web only): what a computer's code holds. */

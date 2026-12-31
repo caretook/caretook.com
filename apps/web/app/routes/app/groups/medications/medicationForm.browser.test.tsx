@@ -57,6 +57,7 @@ import {
 } from "./medicationWorld";
 import { pickTime } from "../../../../../test/timeSelect";
 import { requiredLabels, saysOptional } from "../../../../../test/required";
+import { clearRecentActions, recentActions, recordAction } from "~/lib/app-shell/recentActions";
 import { currentHourTime } from "~/lib/core/timeOfDay";
 import { medicationSheetStateAt } from "~/lib/medications/medicationSheets";
 import { medicationNameSuggestions } from "~/lib/medications/medicationNames";
@@ -1003,6 +1004,36 @@ describe("the status actions", () => {
       .poll(() => document.querySelector("[data-medication-stopped]")?.textContent)
       .toBe(stoppedText({ status: "completed", stoppedOn: null, stopReason: null }));
     expect(await medication(device, LOSARTAN.id)).toMatchObject({ status: "completed", stopped_on: null });
+  });
+
+  test.each([
+    ["the edit sheet", `${LIST}/${LOSARTAN.id}/edit`],
+    ["its page", medicationUrl(LOSARTAN.id)],
+  ])("a stop from %s ends its Add's Undo, which refuses one changed since", async (where, url) => {
+    const device = await open(url);
+    onTestFinished(clearRecentActions);
+    const undo = () => Promise.resolve({ ok: true } as const);
+    recordAction({
+      groupId: TEST_GROUP.id,
+      label: "Losartan added",
+      undo,
+      quiet: true,
+      data: { medicationId: LOSARTAN.id },
+    });
+    if (where === "its page") await pageAction(TITLE, "Mark completed");
+    else
+      await userEvent.click(
+        await found(() =>
+          [...(SHEET()?.querySelectorAll<HTMLButtonElement>("[data-status-actions] button") ?? [])].find(
+            (b) => b.textContent?.trim() === "Mark completed",
+          ),
+        ),
+      );
+    await waitUntil(() => dialogButton("Mark completed")?.disabled === false, "the dialog");
+    expect(recentActions(TEST_GROUP.id)).toHaveLength(1);
+    await userEvent.click(await found(() => dialogButton("Mark completed")));
+    await expect.poll(() => medication(device, LOSARTAN.id)).toMatchObject({ status: "completed" });
+    await expect.poll(() => recentActions(TEST_GROUP.id)).toEqual([]);
   });
 
   test("a half-typed stop date is asked for, not stored as unknown: the date says so, takes focus and keeps the typed part; finishing it clears the error; the calendar opens inside the dialog, where a day can be picked and saved; Escape closes the calendar, then the dialog", async () => {

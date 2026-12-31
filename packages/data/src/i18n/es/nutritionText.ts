@@ -17,6 +17,13 @@ export default {
       all: "Comió todo",
     },
     line: "{{had}} · {{energy}}",
+    day: {
+      drinks: "Bebidas: cerca de {{volume}}",
+      about: "Cerca de {{energy}}",
+      atLeast: "Al menos {{energy}}",
+      missing: "faltan calorías en {{missing}} de {{entries}}",
+      allMissing: "Faltan calorías en {{missing}} de {{entries}}",
+    },
     nutrient: {
       totalFat: "Grasa total",
       saturatedFat: "Grasa saturada",

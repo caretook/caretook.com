@@ -12,10 +12,9 @@ export function DocumentText({ documentId }: { documentId: string }) {
   if (!read) return null;
   const { text, pages, pagesRead, cut } = read;
   const notes = [
-    pages !== null &&
-      pagesRead !== null &&
-      pagesRead < pages &&
-      t("documents.view.pagesRead", { read: pagesRead, pages }),
+    ...(pages !== null && pagesRead !== null && pagesRead < pages
+      ? [t("documents.view.pagesRead", { read: pagesRead, pages }), t("documents.view.searchPages")]
+      : []),
     cut && t("documents.view.textCut"),
   ].filter(Boolean);
   return (

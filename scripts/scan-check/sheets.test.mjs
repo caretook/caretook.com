@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it } from "vitest";
 import { sheetFor } from "../../apps/web/app/routes/dev/scan-check/sheet/sheetMap.ts";
-import { behind, forgetSheets, report, score, showThrough } from "./readSheets.mjs";
+import { behind, forgetSheets, readAll, report, score, showThrough } from "./readSheets.mjs";
 import { keepSheet, SHEETS_FOLDER } from "./recordingsDir.mjs";
 
 const CODES = { front: "EXAMPLE", back: "EXAMPLEB" };
@@ -64,11 +64,33 @@ it("counts today's reading and the phone's apart, and the values a person gave a
 it("a page no longer found has every box to ask about, not none to count", () => {
   const { note } = scan("front");
   const counted = score([{ note, read: { failed: "noFit" } }]);
-  expect(counted.photos).toEqual({ found: 0, notFound: 1, foundThen: 1 });
+  expect(counted.photos).toEqual({ found: 0, notFound: 1, foundThen: 1, notReadThen: 0 });
   expect(counted.groups.all["square seen"].now).toMatchObject({ right: 0, wrong: 0 });
   expect(counted.groups.all["square seen"].now.asked).toBe(
     sheetFor(CODES.front).boxes.filter(({ kind }) => kind === "square").length,
   );
+});
+
+it("a reading that failed on the phone is neither a sheet found there nor one not found", () => {
+  const { note, read } = scan("front");
+  const failed = (why) => ({ note: { ...note, failed: why, boxes: [] }, read });
+  expect(score([failed("reader"), failed("fault"), failed("noFit")]).photos).toEqual({
+    found: 3,
+    notFound: 0,
+    foundThen: 0,
+    notReadThen: 2,
+  });
+});
+
+it("a photo that can't be read is left out with why, and a run that reads none fails", async () => {
+  const said = [];
+  const reads = ({ id }) =>
+    id === "bad" ? Promise.reject(new Error("the tool broke")) : { failed: "noFit" };
+  const { scans, leftOut } = await readAll([{ id: "good" }, { id: "bad" }], reads, (one) => said.push(one));
+  expect(scans.map(({ note }) => note.id)).toEqual(["good"]);
+  expect(leftOut).toBe(1);
+  expect(said.join()).toContain("the tool broke");
+  await expect(readAll([{ id: "bad" }], reads, () => undefined)).rejects.toThrow();
 });
 
 it("finds the empty boxes with ink behind them, by the way the paper is turned over", () => {

@@ -1,9 +1,10 @@
 import { z } from "zod";
 import { shownIngredientName } from "../../../domain/medications/ingredientCase";
 import { firstIngredients } from "../../../domain/medications/firstIngredients";
+import { strengthKey } from "../../../domain/medications/strengthKey";
 import { foldSearchText } from "../../../domain/search/search";
 
-export { firstIngredients };
+export { firstIngredients, strengthKey };
 
 // What is in a medication and how strong: the one home of its strength, for
 // every medication alike. A plain one has a single line with no name ("10 mg",
@@ -153,20 +154,6 @@ export const splitStrength = (text: string | null | undefined, count: number): s
   });
   return strengths.every((strength) => strength !== null) ? strengths : null;
 };
-
-/**
- * A strength by what it says, however it is spaced: "10mg" is "10 MG", "1,000 mcg" is "1000 mcg". A comma before
- * one or two digits is a decimal's, as Spanish writes it: "2,5 mg" is "2.5 mg", never "25 mg". The one rule for whether
- * two strengths are the same.
- */
-export const strengthKey = (strength: string | null | undefined) =>
-  foldSearchText(strength ?? "")
-    // "1,000" is a thousand; "0,125" is a decimal, for no number of thousands starts with a nought.
-    .replace(/(?<![\d.,])([1-9]\d{0,2}),(?=\d{3}(?!\d))/g, "$1")
-    .replace(/(\d),(?=\d)/g, "$1.")
-    .replace(/[\s,]+/g, "")
-    // "20 mg/1 mL" is "20 mg/mL".
-    .replace(/\/1(?=[a-z]+$)/, "/");
 
 /**
  * Whether two medications have the same in them: the same ingredients at the

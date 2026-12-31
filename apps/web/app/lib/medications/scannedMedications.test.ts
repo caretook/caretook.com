@@ -128,6 +128,7 @@ describe("listedMedicationInput", () => {
     expect(strengthKey("2,5 mg")).toBe(strengthKey("2.5 mg"));
     expect(strengthKey("2,5 mg")).not.toBe(strengthKey("25 mg"));
     expect(strengthKey("1,000 mcg")).toBe(strengthKey("1000 mcg"));
+    expect(strengthKey("1,000,000 IU")).toBe(strengthKey("1000000 IU"));
     expect(strengthKey("0,125 mg")).toBe(strengthKey("0.125 mg"));
   });
   it("saves a row with the type its draft guessed, or none, and the schedule its directions gave, or unknown", () => {

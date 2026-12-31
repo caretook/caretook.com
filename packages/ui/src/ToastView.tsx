@@ -47,7 +47,8 @@ import { useKitText } from "./kitWords";
  * On phones the page gets room at its end for the stack (`stackRegion`), and a
  * centred sheet moves up out of its way (app.css).
  * Over an open `Sheet` it rises above it (app.css); React Aria's top-layer
- * mark on the region keeps it from being hidden, inert or an outside press,
+ * mark on the region keeps it from being hidden, inert or an outside press, and
+ * the same mark on each toast does for a region a sheet under another never saw come,
  * F6 goes to it, and a used toast gives its focus back (`leaveToast`).
  * It renders nothing on the server and while no toast is queued.
  */
@@ -189,6 +190,7 @@ function ToastItem({ toast }: { toast: QueuedToast<ToastContent> }) {
       ref={ref}
       {...data}
       data-toast=""
+      data-react-aria-top-layer=""
       data-exiting={exiting || undefined}
       className={`alert text-base-content border-(--toast-edge) bg-(--toast-fill) flex items-start gap-2 pr-2 shadow-lg outline-offset-2 ${nudge ? "py-1 text-sm" : "py-2"}`}
     >
