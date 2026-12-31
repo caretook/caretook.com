@@ -4,7 +4,7 @@ import type { MedicationRow } from "~/lib/medications/medications.sync";
 
 import { setup } from "@caretook/data/i18n";
 import { useCallback, useMemo, useState } from "react";
-import { MedicationCard, MedicationForm } from "~/components/medications";
+import { MedicationCard, MedicationForm, ScheduleStrip, useScheduleOffer } from "~/components/medications";
 import { Card } from "~/components/ui";
 import { getGroup, useGroup } from "~/lib/app-shell/group";
 import { sessionContext } from "~/lib/auth/session";
@@ -23,7 +23,7 @@ import { AddedList } from "../AddedList";
 // form on the page (only its first screen,
 // with the providers and conditions), posting here, written on the device as the list's add sheet writes it
 // (offline too), then a fresh form; above it, what's added, live, as the
-// list shows each one, past five folded (`AddedList`).
+// list shows each one, past five folded (`AddedList`), one just scanned first, with its schedule to set.
 
 export async function clientLoader({ context }: Route.ClientLoaderArgs) {
   const group = getGroup(context);
@@ -62,12 +62,29 @@ export default function SetupMedications({ loaderData }: Route.ComponentProps) {
   const zoneNote = useZoneNote(recipient?.timeZone ?? null);
   // Each save starts a new, empty form.
   const [formKey, setFormKey] = useState(0);
-  const added = useCallback(() => setFormKey((k) => k + 1), []);
+  // The one just added from a bottle's or box's check: first, with its schedule's strip, until the next add.
+  const [offered, setOffered] = useState<string | null>(null);
+  const added = useCallback(() => {
+    setFormKey((k) => k + 1);
+    setOffered(null);
+  }, []);
+  const ids = medications.map((m) => m.id);
+  useScheduleOffer(groupId, ids, setOffered);
+  const items = useMemo(
+    () => [...medications].sort((a, b) => Number(b.id === offered) - Number(a.id === offered)),
+    [medications, offered],
+  );
   return (
     <>
-      <AddedList label={t("added.medications")} items={medications}>
+      <AddedList label={t("added.medications")} items={items}>
         {(m) => (
-          <MedicationCard key={m.id} medication={m} groupId={groupId} stopped={m.status !== "current"} />
+          <MedicationCard key={m.id} medication={m} groupId={groupId} stopped={m.status !== "current"}>
+            {m.id === offered && m.status === "current" && (
+              <div className="relative z-10 my-2 empty:hidden">
+                <ScheduleStrip medication={m} passes={passes} />
+              </div>
+            )}
+          </MedicationCard>
         )}
       </AddedList>
       <Card title={t("add.medication")}>

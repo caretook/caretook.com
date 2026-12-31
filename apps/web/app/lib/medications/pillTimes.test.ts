@@ -1,9 +1,10 @@
 import type { PassLike } from "@caretook/data/schema";
+import type { Pill } from "./pillTimes";
 
 import { medications } from "@caretook/data/i18n";
 import { expect, it } from "vitest";
 import spanish from "../../../../../packages/data/src/i18n/es/medications";
-import { PILL_NAMES, PILLS, pillChoice, pillSlots } from "./pillTimes";
+import { PILL_NAMES, PILLS, pillChoice, pillSchedule, pillSlots } from "./pillTimes";
 
 const LABELS = { morning: "Morning", noon: "Noon", evening: "Evening", bedtime: "Bedtime" };
 const pass = (id: string, name: string, time: string, more: Partial<PassLike> = {}): PassLike => ({
@@ -71,6 +72,31 @@ it("shows a schedule as times of day only when they say all of it", () => {
       GROUP,
     ),
   ).toBeNull();
+});
+
+it("makes a whole schedule of what is chosen, which reads back as the same choice", () => {
+  let n = 0;
+  const made = (pills: readonly Pill[], passes: readonly PassLike[], asNeeded = false) => {
+    const choice = { pills, asNeeded };
+    const said = pillSchedule(choice, passes, LABELS, () => `new-${++n}`);
+    const all = [...passes, ...said.passes.map((p) => pass(p.id, p.name, p.time))];
+    expect(pillChoice(said.schedule, all)).toEqual(choice);
+    return said;
+  };
+  expect(made([], GROUP)).toEqual({ schedule: { type: "unknown" }, passes: [] });
+  expect(made([], GROUP, true)).toEqual({ schedule: { type: "asNeeded" }, passes: [] });
+  expect(made(["morning", "noon"], GROUP)).toEqual({
+    schedule: { type: "scheduled", slots: [{ passId: "p-morning" }, { passId: "new-1" }] },
+    passes: [{ id: "new-1", name: "Noon", time: "12:00" }],
+  });
+  // No room for a new med time, and a name one of another rhythm has: plain times.
+  const full = [...GROUP, ...[1, 2, 3, 4, 5, 6].map((i) => pass(`p-${i}`, `Time ${i}`, `1${i}:00`))];
+  const taken = [pass("p-bed", "Bedtime", "21:00", { timing: { type: "asNeeded" } })];
+  for (const passes of [full, taken])
+    expect(made(["bedtime"], passes)).toEqual({
+      schedule: { type: "scheduled", slots: [{ time: "21:00" }] },
+      passes: [],
+    });
 });
 
 it("shows no time of day for a med time it wouldn't post, where two have the name in two languages", () => {

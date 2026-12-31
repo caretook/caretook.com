@@ -12,7 +12,7 @@ import {
   medicationStatus as STATUS_LABELS,
   stopReason as STOP_REASON_LABELS,
 } from "@caretook/data/labels/medications";
-import { changeText, refillBeforeText } from "@caretook/data/schema";
+import { changeText, refillBeforeText, scheduleText } from "@caretook/data/schema";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { getSync } from "~/lib/sync";
 import * as medicationPage from "./route";
@@ -167,6 +167,24 @@ describe("the page", () => {
       const line = lines.find((text) => text.includes(changeText(details, [], undefined, saved)));
       expect(line).toContain(refillBeforeText(details, undefined, saved));
     }
+  });
+
+  test("with no schedule a writer sets it where it would be, and the strip stays under its words; a viewer reads that it is unknown", async () => {
+    const unset = fx.medication({ name: "Examplol", schedule: { type: "unknown" } });
+    const unknown = scheduleText({ type: "unknown" });
+    const strip = () => document.querySelector('[data-detail="schedule"] [data-schedule-strip]');
+    const viewer = await open(medicationUrl(unset.id), { fixtures: [world(), unset], role: "viewer" });
+    await waitUntil(onPage, "the page");
+    expect(medPage().rows.schedule).toBe(unknown);
+    expect(strip()).toBeNull();
+    await viewer.screen.unmount();
+
+    await open(medicationUrl(unset.id), { fixtures: [world(), unset] });
+    await waitUntil(() => !!strip(), "the strip");
+    expect(medPage().rows.schedule).not.toContain(unknown);
+    await userEvent.click(getByCss('[data-schedule-strip] [data-pill="evening"]'));
+    await expect.poll(() => medPage().rows.schedule).toMatch(/^Evening/);
+    expect(strip()).not.toBeNull();
   });
 
   test("with the recipient in another zone, the schedule says whose times they are", async () => {

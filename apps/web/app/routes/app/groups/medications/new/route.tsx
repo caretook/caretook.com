@@ -12,6 +12,7 @@ import { getSync } from "~/lib/sync";
 import { medicationDraftFrom } from "~/lib/assistant/quickEntryDraft";
 import { getGroup } from "~/lib/app-shell/group";
 import { medicationPageState } from "~/lib/medications/medicationOrigin";
+import { hasScheduleOffer } from "~/lib/medications/scheduleOffer";
 import { newMedicationGuard, sheetTab } from "~/lib/medications/medicationSheets";
 import { sessionContext } from "~/lib/auth/session";
 import { dropScan, heldLine, heldScan } from "~/lib/scan/scanHandover";
@@ -145,6 +146,12 @@ function NewMedicationSheet({ loaderData, params }: Route.ComponentProps) {
     },
     [navigate, groupId, pathname, search, close, jotLine],
   );
+  // What a check added is in the tab underneath: the sheet goes. A bottle's has no schedule yet, so Schedule has
+  // no row for it: that one lands on the list, whose new row offers to set it.
+  const scanned = () => {
+    if (sheetTab(groupId, pathname) !== "schedule" || !hasScheduleOffer(groupId)) return close();
+    void navigate(appUrls.medicationList(groupId), { replace: true });
+  };
   const { providers, names, passes, conditions } = useMedicationFormSources(params.groupId, loaderData);
   const deviceZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const zoneNote = useZoneNote(loaderData.recipientTimeZone);
@@ -164,8 +171,7 @@ function NewMedicationSheet({ loaderData, params }: Route.ComponentProps) {
         handed={handed}
         today={today}
         onDone={opened}
-        // A scanned list is in the tab underneath: the sheet goes.
-        onScanned={() => close()}
+        onScanned={scanned}
         onCancel={() => close()}
       />
     </Sheet>

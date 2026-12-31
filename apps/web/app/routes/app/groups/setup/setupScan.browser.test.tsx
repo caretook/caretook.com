@@ -113,6 +113,37 @@ test("a scan fills setup's form, what the short form leaves out included, and th
   ]);
 });
 
+test("a bottle added from its check is first under Added, with its schedule to set, until the next add", async () => {
+  scanClock();
+  await setup();
+  const names = () =>
+    [...document.querySelectorAll("[data-setup-added] [data-medication-name]")].map((one) => one.textContent);
+  /** One typed in. */
+  const add = async (name: string) => {
+    await userEvent.fill(await found(() => field("name")), name);
+    // The names suggested close.
+    await userEvent.keyboard("{Escape}");
+    await userEvent.click(page.getByRole("button", { name: "Add medication" }));
+    await expect.poll(names).toContain(name);
+    await expect.poll(() => field("name")?.value).toBe("");
+  };
+  await add("Examplol");
+  await userEvent.click(page.getByRole("button", { name: "Scan a label or a list", exact: true }));
+  await expect.poll(() => capture.running).toBe(true);
+  await turnLabel(8, SCAN_LABELS[0]!);
+  await userEvent.click(page.getByRole("button", { name: "Done" }));
+  const review = await found(() => document.querySelector<HTMLElement>("[data-scan-review]"));
+  await userEvent.click(
+    page.elementLocator(review).getByRole("button", { name: "Add medication", exact: true }),
+  );
+  const strip = () => document.querySelector("[data-setup-added] li:first-child [data-schedule-strip]");
+  await found(strip);
+  expect(names()).toHaveLength(2);
+  expect(names()[0]).toContain("Lisinopril");
+  await add("Samplozole");
+  expect(document.querySelector("[data-setup-added] [data-schedule-strip]")).toBeNull();
+});
+
 test("a scanned schedule the times of day can't say is shown as its words, then as what the person makes of it", async () => {
   scanClock();
   await setup();

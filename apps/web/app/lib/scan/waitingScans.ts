@@ -77,8 +77,8 @@ export type WaitingScan = {
   kept?: Partial<Record<ScanKind, KeptRows>>;
   /** The day each kind's check had picked for a page that names none. */
   keptDay?: Partial<Record<ScanKind, string>>;
-  /** It was saved: that action, with its Undo. */
-  added?: Pick<RecentAction, "id" | "label">;
+  /** It was saved: that action, with its Undo; and the medication a label's check added, whose schedule its line offers to set. */
+  added?: Pick<RecentAction, "id" | "label"> & { medicationId?: string };
   /** The person took it away: its Undo shows in its place for a while. */
   removed?: boolean;
 };
@@ -289,10 +289,19 @@ export const rereadWords = (id: number, found: ScanFound<ScanKind>) =>
   change(id, (one) => (one.reread === "all" ? { ...one, found, reread: "rows" } : one));
 
 /** It was saved, by this action; null: that was undone, and it waits again as it was checked. */
-export const markAdded = (id: number, action: Pick<RecentAction, "id" | "label"> | null) =>
-  change(id, ({ added: _, ...one }) =>
-    action ? { ...one, added: { id: action.id, label: action.label } } : one,
-  );
+export const markAdded = (
+  id: number,
+  action: (Pick<RecentAction, "id" | "label"> & { data?: unknown }) | null,
+) =>
+  change(id, ({ added: _, ...one }) => {
+    if (!action) return one;
+    const { data, label } = action;
+    const medicationId =
+      typeof data === "object" && data && "medicationId" in data && typeof data.medicationId === "string"
+        ? data.medicationId
+        : undefined;
+    return { ...one, added: { id: action.id, label, ...(medicationId && { medicationId }) } };
+  });
 
 /** Taken away by the person, or brought back. */
 export const removeScan = (id: number, removed: boolean) => change(id, (one) => ({ ...one, removed }));

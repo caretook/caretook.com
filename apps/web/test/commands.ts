@@ -42,6 +42,8 @@ const media: BrowserCommand<[type: "print" | "screen" | null]> = async (ctx, typ
 export type PrintedPage = {
   width: number;
   height: number;
+  /** Its text, in the order printed. */
+  text: string;
   marks: Record<string, { left: number; right: number; bottom: number; top: number }>;
 };
 
@@ -79,7 +81,9 @@ const printedPages: BrowserCommand<[html: string, format: "Letter" | "A4"]> = as
           const [left = NaN, bottom = NaN, right = NaN, top = NaN] = link.rect;
           marks[link.url.slice(MARK_URL.length)] = { left, right, bottom, top };
         }
-        pages.push({ width, height, marks });
+        const { items } = await sheet.getTextContent();
+        const text = items.map((item) => ("str" in item ? item.str : "")).join("");
+        pages.push({ width, height, text, marks });
       }
       return pages;
     } finally {
