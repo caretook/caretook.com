@@ -153,7 +153,7 @@ export const content = {
           question: "Does Caretook use AI on our information?",
           answer: [
             "On your own device. When you snap a photo, your phone does the reading, not a company somewhere. We don't send your family's records to an AI company, and we never let anyone train AI on them. Connecting your own assistant is up to you.",
-            "Our staff may use AI tools on a message or problem report you send us. Our [privacy policy](/privacy) says how.",
+            `Our staff may use AI tools on a message or problem report you send us. Our [privacy policy](${pagePath("privacy")}#ai) says how.`,
           ],
         },
         {
