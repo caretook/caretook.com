@@ -760,10 +760,20 @@ function Lines({
     setChecking(null);
     setWalk(null);
     // Jot closes as the page changes, never first: its sheet asks before a form under it with words in it is left.
+    overOnLeaving.current = waits ? null : { id, from: location.pathname };
     await navigate(appUrls.medicationListDose(group.id, medicationId), { state: SHEET_LINK_STATE });
-    // Only now: a form under Jot closes itself once nothing waits, and would take this way on with it.
-    if (!waits) endScan(id);
   };
+  /**
+   * A label with nothing left to do once the Dose sheet is there. Never before: "Keep editing" may call that off, and
+   * a form under Jot closes itself once nothing waits, and would take the way on with it.
+   */
+  const overOnLeaving = useRef<{ id: number; from: string } | null>(null);
+  useEffect(() => {
+    const over = overOnLeaving.current;
+    if (!over || over.from === location.pathname) return;
+    overOnLeaving.current = null;
+    endScan(over.id);
+  }, [location.pathname]);
 
   const inCheck = checking && lines.find((one) => one.id === checking.id);
   const review = inCheck && {

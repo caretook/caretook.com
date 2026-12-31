@@ -108,6 +108,15 @@ const open = async (fixtures: DeviceOptions["fixtures"], options: Partial<Device
 const one = (css: string) => document.querySelector<HTMLElement>(css);
 const press = async (css: string) => userEvent.click(await found(() => one(css)));
 const LOG = "[data-log-as-needed]";
+const correctRefills = async () => {
+  await press("[data-scan-also] summary");
+  await press('[data-scan-row-field="refillsLeft"] button');
+  await userEvent.fill(await found(() => one('[data-scan-box="refillsLeft"]')), "7");
+  await press("[data-scan-done]");
+};
+/** The refills each waiting label's check was left with. */
+const refillsKept = () =>
+  scansNow().flatMap(({ kept }) => kept?.medicationLabel?.map(({ values }) => values.refillsLeft) ?? []);
 const given = (device: Awaited<ReturnType<typeof open>>, medicationId: string) =>
   device.query<{ id: string }>(
     `SELECT id FROM timeline_entry WHERE kind = 'dose' AND deleted_at IS NULL
@@ -161,6 +170,8 @@ test("with an update waiting, the check stays after the dose with its Undo insid
   await expect.poll(() => given(device, medication.id)).toHaveLength(1);
   await press("[data-label-dose-undo]");
   await expect.poll(() => given(device, medication.id)).toHaveLength(0);
+  // Until the screen counts it gone, a second dose would be too soon.
+  await device.settle();
   await press(`[data-label-dose] ${LOG}`);
   await found(() => one("[data-label-dose-undo]"));
   expect(saved).not.toHaveBeenCalled();
@@ -242,16 +253,13 @@ test("a scheduled medicine scanned from Add medication opens the Dose sheet on i
   );
   await userEvent.click(page.getByRole("button", { name: "Done" }));
   // Corrected in the check: the label waits in Jot with it, for the update still to be made.
-  await press("[data-scan-also] summary");
-  await press('[data-scan-row-field="refillsLeft"] button');
-  await userEvent.fill(await found(() => one('[data-scan-box="refillsLeft"]')), "7");
-  await press("[data-scan-done]");
+  await correctRefills();
   await press("[data-label-dose] [data-log-dose]");
   await expect.poll(() => device.location()).toContain("/list/dose?medication=");
   await waitUntil(() => !one("[data-scan-foot]"), "the check closed");
   await userEvent.click(page.getByRole("button", { name: "Cancel" }));
   await expect.poll(() => device.location()).toBe(LIST);
-  expect(scansNow()).toMatchObject([{ kept: { medicationLabel: [{ values: { refillsLeft: "7" } }] } }]);
+  expect(refillsKept()).toEqual(["7"]);
 });
 
 test("nor of a medicine renamed on another device while the check is open", async () => {
@@ -345,16 +353,24 @@ test("a kept bottle opened from the form's scanner stays open after the dose, wi
   await expect.poll(() => given(device, medication.id)).toHaveLength(1);
   await press("[data-label-dose-undo]");
   await expect.poll(() => given(device, medication.id)).toHaveLength(0);
+  await device.settle();
+  await press(`[data-label-dose] ${LOG}`);
+  await found(() => one("[data-label-dose-undo]"));
+  // Left with its dose given, the label waits for nothing more.
+  await press("[data-scan-foot] [data-scan-save]");
+  await expect.poll(() => scansNow().filter((line) => !line.added)).toHaveLength(0);
 });
 
 test("from Jot, over a form it was scanned from, the Dose sheet is where it ends up, and the label's update still waits in Jot", async () => {
   const device = await jotOver();
+  await correctRefills();
   await press("[data-label-dose] [data-log-dose]");
   await expect.poll(() => device.location()).toContain("/list/dose?medication=");
   await waitUntil(() => !one("[data-scan-foot]"), "the check closed");
   await found(() => one("[role=dialog]"));
   expect(device.location()).toContain("/list/dose?medication=");
   expect(scansNow().filter((line) => line.found && !line.added)).toHaveLength(2);
+  expect(refillsKept()).toContain("7");
 });
 
 test("from Jot, over a form with words typed in it, the form asks before it is left, and keeps them", async () => {

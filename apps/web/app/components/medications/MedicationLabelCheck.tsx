@@ -57,7 +57,7 @@ import { useAllergyWarning } from "~/lib/medications/useAllergyWarning";
 import { getSync } from "~/lib/sync";
 import { isNativeApp } from "~/lib/native/platform";
 import { offerUndoToast } from "./usePassLog";
-import { LabelDose, LabelDosePrimary, offerDoseHere, offerLoggedDose } from "./LabelDose";
+import { LabelDose, LabelDosePrimary, doseLoggedHere, offerLoggedDose } from "./LabelDose";
 
 type Review = ComponentProps<typeof ScanReview<CheckField>>;
 
@@ -171,7 +171,14 @@ export function MedicationLabelCheck({
       return { ok: true };
     },
   };
-  const [stayed, setStayed] = useState(false);
+  /** The medication whose dose was logged by the check's own button, and the check stayed for its Undo. */
+  const [stayed, setStayed] = useState<string | null>(null);
+  const onCancel: LabelCheckProps["onCancel"] = (...left) => {
+    // Its dose stands: the label has nothing left to do, and its line is done as after any save.
+    const logged = stayed === null ? undefined : doseLoggedHere(groupId, stayed);
+    if (logged) shown?.(logged);
+    check.onCancel(...left);
+  };
   const doses: LabelDoses = {
     block: (ids, is, primary) => (
       <LabelDose
@@ -187,11 +194,8 @@ export function MedicationLabelCheck({
           id={id}
           is={is}
           onSheet={() => onDoseSheet(id, null)}
-          onLogged={(doseId, label) => {
-            if (undoStays?.()) {
-              offerDoseHere(groupId, id, label, doseId);
-              return setStayed(true);
-            }
+          onLogged={(doseId, label, offerHere) => {
+            if (undoStays?.()) return void offerHere().then(() => setStayed(id));
             if (shown) shown(offerLoggedDose(groupId, label, doseId));
             else offerUndoToast(groupId, label, [doseId]);
             check.onSaved();
@@ -199,7 +203,14 @@ export function MedicationLabelCheck({
         />
       ),
   };
-  return <LabelCheck {...check} writes={writes} doses={isNativeApp() && canLog ? doses : undefined} />;
+  return (
+    <LabelCheck
+      {...check}
+      onCancel={onCancel}
+      writes={writes}
+      doses={isNativeApp() && canLog ? doses : undefined}
+    />
+  );
 }
 
 type ContactRole = (typeof ROLES)[number];
