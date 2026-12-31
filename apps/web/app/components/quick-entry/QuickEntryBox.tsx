@@ -12,6 +12,7 @@ import { useCanScan } from "~/components/scan";
 import { FILE_ACCEPT, filesRead } from "~/lib/scan/readStill";
 import { displaysKey, useDisplaysWaiting } from "~/lib/scan/displaysWaiting";
 import { endScan, endSitting, startScan, useWaitingScans } from "~/lib/scan/waitingScans";
+import { isPdf } from "~/lib/documents/documentFile";
 import { isNativeApp } from "~/lib/native/platform";
 import { papersPdfOnly } from "~/lib/paperwork/pdfOnly";
 import { Button, Field, Message } from "~/components/ui";
@@ -168,10 +169,16 @@ function QuickEntryForm({
     setPartFailed(false);
     startScan(groupId, userId, given);
   };
-  const giveFiles = (files: readonly File[]) => {
-    if (papers && files.length > 1)
-      give({ paper: files.map((file) => ({ id: crypto.randomUUID(), file })), perhaps: true });
-    else files.forEach((file) => give({ file }));
+  const giveFiles = async (files: readonly File[]) => {
+    if (papers && files.length > 1) {
+      // On the website what is no PDF, whatever it calls itself, is no page: it is refused on a line of its own.
+      const pages = papersPdfOnly() ? await Promise.all(files.map(isPdf)) : files.map(() => true);
+      const kept = files.filter((_, at) => pages[at]);
+      if (kept.length > 1)
+        give({ paper: kept.map((file) => ({ id: crypto.randomUUID(), file })), perhaps: true });
+      else kept.forEach((file) => give({ file }));
+      files.filter((_, at) => !pages[at]).forEach((file) => give({ file }));
+    } else files.forEach((file) => give({ file }));
   };
   const takeBack = () => {
     // Jot is closing, and the box goes with it: what waits stays waiting, for the next time it opens.
@@ -271,7 +278,7 @@ function QuickEntryForm({
       onDrop={(e) => {
         if (!accept || !e.dataTransfer.files.length) return;
         e.preventDefault();
-        giveFiles([...e.dataTransfer.files]);
+        void giveFiles([...e.dataTransfer.files]);
       }}
       data-quick-entry
     >
@@ -323,7 +330,7 @@ function QuickEntryForm({
                     const files = text.trim() || !accept ? [] : [...e.clipboardData.files];
                     if (!isPage(text) && !files.length) return;
                     e.preventDefault();
-                    if (files.length) giveFiles(files);
+                    if (files.length) void giveFiles(files);
                     else give({ text });
                   }}
                   onKeyDown={(e) => {
@@ -343,7 +350,7 @@ function QuickEntryForm({
                     // Where the phone scans, its scan screen is the one way in: it takes a photo or a file too.
                     accept={camera ? null : accept}
                     camera={camera}
-                    onFiles={giveFiles}
+                    onFiles={(files) => void giveFiles(files)}
                     onScan={() => {
                       // The scan screen covers the box: a take can't go on behind it, its Stop out of reach.
                       mic.cancel();

@@ -17,6 +17,8 @@ import { ENTRY_FILE_STATE } from "~/lib/documents/entryFileLink";
 import { onDemo } from "~/lib/marketing/noindex";
 import { useWaiting } from "~/lib/documents/uploadOutbox";
 import { useText } from "~/lib/i18n/useText";
+import { storePaperFiles } from "~/lib/paperwork/storePaperFiles";
+import { getSync } from "~/lib/sync";
 import { PDF_ACCEPT } from "~/lib/scan/readStill";
 import { recall, remember } from "~/lib/sync/remembered";
 import { useLiveRows } from "~/lib/sync/useLiveRows";
@@ -156,14 +158,18 @@ function useFilePicker(
   owner: FileOwner,
   { pdfOnly, ensureOwner }: { pdfOnly: boolean; ensureOwner?: () => Promise<boolean> },
 ) {
+  const { id: groupId } = useGroup();
   const ref = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
-  const addFile = useAddEntryFile(owner, { whenOffline: "wait", ensureOwner, pdfOnly });
+  const addFile = useAddEntryFile(owner, { whenOffline: "wait", ensureOwner });
 
   const add = async (files: readonly File[]) => {
     setBusy(true);
     try {
-      for (const file of files) await addFile(file);
+      // A paper's go on as one batch, which signing out stops.
+      if (pdfOnly && "entryId" in owner)
+        await storePaperFiles(getSync(), { groupId, entryId: owner.entryId, files });
+      else if (files[0]) await addFile(files[0]);
     } finally {
       setBusy(false);
     }

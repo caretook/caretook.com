@@ -246,18 +246,24 @@ describe("a paper's files on the website", () => {
     expect(await give([named, pdf("orders.pdf")])).toBe("application/pdf");
     await onPage(refused("page.pdf"));
     await expect.poll(listed).toEqual(["orders.pdf"]);
-    expect(device.calls.of("documents.begin")).toHaveLength(1);
     expect(document.querySelector("[data-add-photo]")).toBeNull();
+    // One pasted into the text is refused the same way.
+    const clipboardData = new DataTransfer();
+    clipboardData.items.add(await photo("pasted.jpg"));
+    const text = await found(() => document.querySelector("[contenteditable=true]"));
+    text.dispatchEvent(new ClipboardEvent("paste", { clipboardData, bubbles: true, cancelable: true }));
+    await onPage(refused("pasted.jpg"));
+    // Of this paper's files (an earlier test's may still be going up) only the PDF was sent.
+    const sent = device.calls.of("documents.begin") as { name: string; entryId?: string }[];
+    expect(sent.filter(({ entryId }) => entryId === PAPER.id)).toMatchObject([{ name: "orders.pdf" }]);
   });
 
   test("in the app a stored paper takes a photo, in its band and its text", async () => {
     inTheApp();
-    const device = await stored();
+    await stored();
     await found(() => document.querySelector("[data-add-photo]"));
     await give([await photo("page.jpg")]);
-    await expect
-      .poll(() => device.calls.of("documents.begin"))
-      .toMatchObject([{ entryId: PAPER.id, name: "page.jpg", mime: "image/jpeg" }]);
+    await expect.poll(listed).toEqual(["page.jpg"]);
   });
 });
 

@@ -37,6 +37,7 @@ import { entryHeading, landingField, titleState, withEventDraft, wordsKind } fro
 import { loadEntry } from "./loadEntry";
 import { useEntryMentions } from "./useEntryMentions";
 import { useEntryPrint } from "./useEntryPrint";
+import { RefusesPhotos } from "./RefusesPhotos";
 import { useAddPhoto } from "./useAddPhoto";
 import { useLanding } from "./useLanding";
 import { useLiveEntry } from "./useLiveEntry";
@@ -157,6 +158,38 @@ function EntryPage({ loaderData, params }: Route.ComponentProps) {
     return (field === "title" ? title.editable : canWriteText) ? field : null;
   });
 
+  const notes = (
+    <LiveNotesEditor
+      key={entry.id}
+      ref={editor}
+      label={t(`editorLabel.${wordsKind(entry.kind)}`)}
+      db={db}
+      documentId={entry.id}
+      groupId={groupId}
+      // A rescheduled event's notes carried on in the new one: these stay as they were.
+      canWrite={canWriteText}
+      initial={loaderData.initial}
+      autofocus={live.isNew && !loaderData.pickDay && landing !== "title"}
+      ensureSaved={live.ensureSaved}
+      // Everyone's chips show current providers and members as current.
+      providers={mentions.providers}
+      members={mentions.members}
+      // A pick links a provider, which only writers who set up do: an Easy helper types plain text.
+      mentionPopup={live.canSetUp}
+      onMention={mentions.onMention}
+      onAdd={mentions.onAdd}
+      onImport={mentions.onImport}
+      // The easy roles can't open a provider's page.
+      linkMentions={!easyRole}
+      owner={owner}
+      onAddPhoto={canAddPhoto ? photo.onAddPhoto : undefined}
+      // B-765: the same editor full screen, for a long note; readers too.
+      fullScreen={{
+        title: heading,
+        aside: <EditorAvatars documentId={entry.id} groupId={groupId} viewerId={db.userId} />,
+      }}
+    />
+  );
   return (
     <Page width="frame" className="print:p-0">
       <PageBack
@@ -247,36 +280,7 @@ function EntryPage({ loaderData, params }: Route.ComponentProps) {
                 {t("earlierNotes")}
               </h2>
             )}
-            <LiveNotesEditor
-              key={entry.id}
-              ref={editor}
-              label={t(`editorLabel.${wordsKind(entry.kind)}`)}
-              db={db}
-              documentId={entry.id}
-              groupId={groupId}
-              // A rescheduled event's notes carried on in the new one: these stay as they were.
-              canWrite={canWriteText}
-              initial={loaderData.initial}
-              autofocus={live.isNew && !loaderData.pickDay && landing !== "title"}
-              ensureSaved={live.ensureSaved}
-              // Everyone's chips show current providers and members as current.
-              providers={mentions.providers}
-              members={mentions.members}
-              // A pick links a provider, which only writers who set up do: an Easy helper types plain text.
-              mentionPopup={live.canSetUp}
-              onMention={mentions.onMention}
-              onAdd={mentions.onAdd}
-              onImport={mentions.onImport}
-              // The easy roles can't open a provider's page.
-              linkMentions={!easyRole}
-              owner={owner}
-              onAddPhoto={canAddPhoto ? photo.onAddPhoto : undefined}
-              // B-765: the same editor full screen, for a long note; readers too.
-              fullScreen={{
-                title: heading,
-                aside: <EditorAvatars documentId={entry.id} groupId={groupId} viewerId={db.userId} />,
-              }}
-            />
+            {noPhotos ? <RefusesPhotos>{notes}</RefusesPhotos> : notes}
             {/* Notes, events and lab results link todos; other kinds have no page here. */}
             {live.stored && canHaveNoteDocument(entry.kind) && (
               <EntryTodos entryId={entry.id} kind={entry.kind} />
