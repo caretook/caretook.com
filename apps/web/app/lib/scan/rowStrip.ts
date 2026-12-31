@@ -237,7 +237,13 @@ const LINE_HIGH = 36;
  * strip's shape and its width on screen where there is room, so its place is kept and no answer moves when it
  * comes. `at`: the part of the photo they take, in the read picture's pixels.
  */
-export type PrintedPlace = { ratio: number; wide: number; at: ScanBox };
+export type PrintedPlace = { ratio: number; wide: number; at: ScanBox; least?: LeastWide };
+/**
+ * The least width a table's row is drawn at, however narrow the screen, for its amount to be read there. What has no
+ * room is cut off at the sides, never the amount: it ends at `end` of the width. A row with none read has no such
+ * width: its name and the empty place both show.
+ */
+type LeastWide = { wide: number; end: number };
 
 /** The rows of some printed words as the photo shows them; null where one isn't found. */
 const rowsIn = (lines: readonly ScanLine[], printed: string): PrintedRow[] | null => {
@@ -275,11 +281,30 @@ export function placeOf(lines: readonly ScanLine[], printed: string): PrintedPla
 const [OWN, PAST] = [0.3, 1.3];
 /** Its line is drawn this high at most, on a screen: a table's row is wide, and its neighbors show too. */
 const BAND_LINE = 24;
+/** And this high at least: as large as the words round it. */
+const LEAST_LINE = 20;
 /** What lies over the neighbors, and the marker over the row itself. */
 const [DIM, MARKER] = ["rgb(246 243 236 / 0.62)", "#fff2b0"];
 
 /** A table's row with the ones over and under it, level: its middle in the read picture, its size and its lean. */
-type Band = { x: number; y: number; width: number; height: number; line: number; tilt: number };
+type Band = {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  line: number;
+  tilt: number;
+  /** Where the row's amount ends, as a part of the width; none where none was read. */
+  end?: number;
+};
+
+/** An amount in a printed line. */
+const AMOUNT = /\d[\d.,]*\s*(?:mcg|µg|mg|g|iu|ml|cfu|units?)\b/gi;
+/** How far along its line's box an amount ends, by its letters; null for a line with none. */
+const amountEnds = (text: string) => {
+  const last = [...text.matchAll(AMOUNT)].at(-1);
+  return last ? (last.index + last[0].length) / text.length : null;
+};
 
 /**
  * The rows of one table, each as a band as wide as the table there, by name: a row whose amount wasn't read shows the
@@ -303,7 +328,11 @@ function bandsIn(lines: readonly ScanLine[], wanted: Partial<Record<string, stri
       Math.max(...pieces.map(({ box, at }) => at.down + box.height / 2)),
     ];
     const line = Math.max(...pieces.map(({ box }) => box.height));
-    return [{ name, tilt, left, right, top, bottom, line }];
+    const ends = pieces.flatMap(({ box, at }) => {
+      const part = amountEnds(lines.find((one) => one.box === box)?.text ?? "");
+      return part === null ? [] : [at.along - box.width / 2 + box.width * part];
+    });
+    return [{ name, tilt, left, right, top, bottom, line, ends }];
   });
   return all.map(({ name, tilt, line, ...own }): [string, Band] => {
     // Of a panel in two columns, the row's own.
@@ -312,6 +341,7 @@ function bandsIn(lines: readonly ScanLine[], wanted: Partial<Record<string, stri
       Math.min(...beside.map((one) => one.left)) - line * OWN,
       Math.max(...beside.map((one) => one.right)) + line * OWN,
     ];
+    const end = own.ends.length ? Math.min(right, Math.max(...own.ends) + line * OWN) : null;
     const [along, down] = [(left + right) / 2, (own.top + own.bottom) / 2];
     return [
       name,
@@ -322,6 +352,7 @@ function bandsIn(lines: readonly ScanLine[], wanted: Partial<Record<string, stri
         height: own.bottom - own.top + 2 * line * (OWN + PAST),
         line,
         tilt,
+        ...(end !== null && { end: (end - left) / (right - left) }),
       },
     ];
   });
@@ -333,13 +364,14 @@ export const bandPlaces = (
   wanted: Partial<Record<string, string>>,
 ): Partial<Record<string, PrintedPlace>> =>
   Object.fromEntries(
-    bandsIn(lines, wanted).map(([name, { x, y, width, height, line }]) => {
+    bandsIn(lines, wanted).map(([name, { x, y, width, height, line, end }]) => {
       const high = height - 2 * line * PAST;
       return [
         name,
         {
           ratio: width / height,
           wide: Math.round((width * BAND_LINE) / line),
+          ...(end !== undefined && { least: { wide: Math.round((width * LEAST_LINE) / line), end } }),
           at: { x: x - width / 2, y: y - high / 2, width, height: high },
         },
       ];

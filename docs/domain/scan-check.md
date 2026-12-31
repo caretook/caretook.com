@@ -1,6 +1,6 @@
 # What a scan's check asks
 
-✅ One way to ask, for every kind of scan: only a value the scan isn't sure of, over the line it was read from, with a few answers and "Other". What is wrong yet sure is asked by the review's own rules, one a kind. The rest of the review: [scan-pages](scan-pages.md).
+✅ One way to ask, for every kind of scan: only a value the scan isn't sure of, over the line it was read from, with a few answers and "Other". What is wrong yet sure is asked by the review's own rules, one a kind. The rest: [scan-pages](scan-pages.md).
 
 ## The question
 
@@ -8,7 +8,7 @@
 
 ## The sections
 
-✅ The shape of every check: the rows of a page (lists, contacts, lab reports, papers), a label's values, the devices' readings (the user: "see the good before the questions"; "just show one check at a time").
+✅ The shape of every check: the rows of a page (lists, contacts, lab reports, papers), a label's values, the devices' readings (the user: "just show one check at a time").
 
 1. **Read clearly:** open, a line each (`ReviewCompact.short`; at 320 px a long name puts its range under it), never folded; a paper's under their kinds' headings (`groups.whole`), a kind of one row with an icon under none. Rows that only wait for a day stand here too and show their tick, but none is saved before the person says the day (`forDay`); one ticked off stays off. What one tap says of every sure row (a list's directions) stands right under them, outside the count.
 2. **To check:** one card (`CheckCard`), the thing it is at of how many over it. The order is fixed as the check opens (`things`): the page's day, days in doubt, dates that read two ways, the question over a list, what is asked over rows, then row by row, a paper's by kind. The lines over a list that ask nothing stand over the card. A row stays on the card to its last question. One with no question for it is asked as a whole: "Add this?", "Update this?", "Stop this?" (`ReviewWords.acting`), its yes the tick, first in one group under the printed line: then "Add as a new one", "Leave out". "Fix it" is no answer: a word at the right under that line (`FixTap`). A day typed there waits for "Use this".
@@ -62,8 +62,9 @@ A kind's questions are pure and beside its rules: `labQuestions`, `contactQuesti
 
 ## The photo
 
-- `ScanFound.pictures`: each photo with its lines as they lie in it, small print's from its bands. None for a PDF, pasted text or a live scan. **In memory only:** never stored, logged, sent or kept with an entry.
+- `ScanFound.pictures`: each photo with its lines as they lie in it, small print's from its bands. None for a PDF, pasted text or live scan. **In memory only:** never stored, logged, sent or kept with an entry.
 - A row says which photo it is from (`ScanRow.photo`): a second page adds its own (`growScan`).
-- `lib/scan/rowStrip.ts` finds a printed line by its words, a table's as its pieces side by side, and cuts it with the gaps closed up. A line too long to be read at a phone's width is parted at a gap between words. Two places that fit alike, or none: the words show. Cut once, as the check opens (`useRowStrips`), its place sized from the start (`placeOf`).
-- **Cut to be read by a person:** from the photo as taken (`ScanPicture.original`), not the 2,000 px copy that was read, each line at its own height. That photo is decoded once a check, one photo at a time, and let go at once, as its reading did; one the page can't open (a HEIC on Android) is cut from the copy.
+- `lib/scan/rowStrip.ts` finds a printed line by its words, a table's as its pieces side by side, and cuts it with the gaps closed up. A line too long for a phone is parted at a gap between words. Two alike, or none: the words show. Cut once, as the check opens (`useRowStrips`), its place sized from the start (`placeOf`).
+- **Cut to be read by a person:** from the photo as taken (`ScanPicture.original`), not the 2,000 px copy that was read, each line at its own height. That photo is decoded once a check, one photo at a time, and let go at once; one the page can't open (a HEIC) is cut from the copy.
+- **A table's row is never too small to read** (`PrintedPlace.least`): a narrow phone cuts its sides, not its amount.
 - **A tap on a piece** opens the whole photo at that line, framed (`PhotoFull`, the one photo viewer of every check).

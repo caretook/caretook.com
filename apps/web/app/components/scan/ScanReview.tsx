@@ -160,7 +160,7 @@ export type ReviewOne<Key extends string> = {
   /** What heads the folded values: it is given their labels, joined. */
   also: (labels: string) => string;
   /** Over the name, when the group has it already: said as a sentence, with what adding does. */
-  here: (values: Partial<Record<Key, string>>, here: "here" | "other") => string;
+  here: (values: Partial<Record<Key, string>>, here: "here" | "other") => string | null;
   /** Under an open box whose value is in doubt: what to compare it with. */
   doubt: string;
   /** Over the printed row a value in hand was read from: what it was read off ("Read from the label:"). */
@@ -202,6 +202,8 @@ export type ReviewOne<Key extends string> = {
    * stands plainly on its line, counted over the way to the form (`more`), and holds nothing. Asked of the values that opened in doubt, for as long as the check is open.
    */
   questions?: (row: ReviewRow<Key>) => readonly (StripAsk & { key: Key; needed?: true })[];
+  /** Those of `questions` that another answer or an edit may bring (`ReviewRules.edited`), so asked whenever they come. */
+  later?: readonly Key[];
   /**
    * The record as it stands is one the group has already, and this is a newer look at it (a refill's label):
    * null where it isn't. Then `note` stands over the name in place of `here`, what would change shows as lines
@@ -345,6 +347,8 @@ export type ReviewUpdate<Key extends string> = {
   line?: string | null;
   /** `text`: as shown ("2 → 5"); `heard`: the same in words for a screen reader. */
   changes: readonly ReviewChange<Key>[];
+  /** Under them: what stays as it is, and is to be looked at now. */
+  stays?: string | null;
   /** The values that say which record it is, beside the name: one in doubt holds Update as a changed one does. */
   by?: readonly Key[];
   /** Of those, the ones the record has: a scan that lacks one is looked at before Update. */
@@ -828,7 +832,12 @@ export function ScanReview<Key extends string>({
     if (cards) return settle(rows.map(cardAsked));
     return settle(
       one?.questions
-        ? rows.map((row) => ({ ...row, asked: row.asked ?? [...row.unsure, ...(row.matched ?? [])] }))
+        ? rows.map((row) => ({
+            ...row,
+            asked: [
+              ...new Set([...(row.asked ?? [...row.unsure, ...(row.matched ?? [])]), ...(one.later ?? [])]),
+            ],
+          }))
         : rows,
     );
   });
@@ -1726,7 +1735,7 @@ export function ScanReview<Key extends string>({
       .filter((key) => !opened[0]?.matched?.includes(key)),
   );
   /** Those of them that are asked now: an update asks less than a new one does. */
-  const valueThings = doubtedValues.filter((key) => askKeys.includes(key));
+  const valueThings = askKeys.filter((key) => doubtedValues.includes(key) || one?.later?.includes(key));
   /** Those the app found by itself, which stand answered among the lines. */
   const foundValues = questions.filter(({ key }) => !valueThings.includes(key));
   /** Of one record, the one value whose card shows. */
@@ -1737,7 +1746,10 @@ export function ScanReview<Key extends string>({
   const inTurn = (row: ReviewRow<Key> | undefined) =>
     [
       // One the app had found by itself counts once it was typed over.
-      ...new Set([...doubtedValues, ...asksOf(asNew(row)).map(({ key }) => key)]),
+      ...new Set([
+        ...doubtedValues,
+        ...[row, asNew(row)].flatMap((each) => asksOf(each).map(({ key }) => key)),
+      ]),
     ]
       .filter(
         (key) => !row?.unsure.includes(key) && !row?.matched?.includes(key) && !valuesSaid.includes(key),
@@ -4040,7 +4052,12 @@ export function ScanReview<Key extends string>({
             />
           )}
         </div>
-        <div className="space-y-2 px-4 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))]">
+        <div className="relative space-y-2 px-4 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))]">
+          {/* What scrolls under the foot fades there, so a list cut off reads as one that goes on. */}
+          <div
+            aria-hidden="true"
+            className="from-base-100 pointer-events-none absolute inset-x-0 bottom-full mb-0! h-5 bg-linear-to-t to-transparent"
+          />
           <Message tone="error">{refused && refused.row === undefined ? refused.message : ""}</Message>
           {/* The day comes first: said on a line of its own, where the eye goes for the button. */}
           {dayHolds && (
@@ -4489,18 +4506,24 @@ function ReviewItem<Key extends string>({
     t,
   );
   const hasActs = !one && !!listed && !!onAs && (row.as !== "new" || listed.changes.length > 0);
+  const hereLine = one && row.here && one.here(row.values, row.here);
   /** What the group already has of it: under the name that heads the record, or over its values. */
   const known = update ? (
     <div className="space-y-1 text-sm" data-scan-refill={String(update.changes.length)}>
       <p>{update.note}</p>
       <ChangeLines changes={update.changes} unsure={row.unsure} />
+      {update.stays && (
+        <p className="text-muted" data-scan-update-stays="">
+          {update.stays}
+        </p>
+      )}
       {beside}
     </div>
   ) : (
     one &&
     row.here && (
       <div className="space-y-1 text-sm">
-        <p data-scan-here-line={row.here}>{one.here(row.values, row.here)}</p>
+        {hereLine && <p data-scan-here-line={row.here}>{hereLine}</p>}
         {beside}
       </div>
     )

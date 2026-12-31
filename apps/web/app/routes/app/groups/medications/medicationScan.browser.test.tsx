@@ -412,9 +412,14 @@ describe("Scan label", () => {
     box.focus();
     await userEvent.fill(box, "20 mg");
     await expect.poll(printed).toContain("LISINOPRIL 10 MG TABLET");
-    // At another strength it is no refill of the one here: a second is what there is to add.
+    // At another strength it is no refill of the one here: a second is added once that is said.
     await userEvent.click(
       page.elementLocator(await found(() => document.querySelector<HTMLElement>("[data-scan-done]"))),
+    );
+    await userEvent.click(
+      await found(() =>
+        document.querySelector<HTMLElement>('[data-scan-ask="newStrength"] [data-scan-answer=""]'),
+      ),
     );
     await expect.poll(() => document.querySelector("[data-scan-refill]")).toBeNull();
     expect(document.querySelector("[data-scan-here-line]")?.getAttribute("data-scan-here-line")).toBe(
@@ -484,6 +489,52 @@ describe("Scan label", () => {
     // The edit's Undo puts the fill back as it was.
     await userEvent.click(page.getByRole("button", { name: "Undo" }));
     await expect.poll(fill).toEqual(was);
+  });
+
+  test("a bottle at a new strength asks before anything: yes updates the one here, and Undo puts its strength and fill back", async () => {
+    const device = await open();
+    const before = await saved(device, "Lisinopril");
+    const now = async () =>
+      (await saved(device, "Lisinopril"))
+        .filter((one) => !one.deleted_at)
+        .map(({ id, strength, ingredients, directions, schedule, refills_left, rx_number }) => ({
+          id,
+          strength,
+          lines: (JSON.parse(String(ingredients)) as { lines: unknown }).lines,
+          directions,
+          schedule,
+          refills_left,
+          rx_number,
+        }));
+    const was = await now();
+    const { lines } = withLines("A", "DR. MIRA LARK");
+    await userEvent.click(scanButton());
+    await expect.poll(() => capture.running).toBe(true);
+    await turnLabel(9, {
+      lines: lines.map((line) => ({ ...line, text: line.text.replace("10 MG", "20 MG") })),
+    });
+    await userEvent.click(page.getByRole("button", { name: "Done" }));
+    const ask = await found(() => document.querySelector<HTMLElement>('[data-scan-ask="newStrength"]'));
+    expect(ask.textContent).toMatch(/10\smg →\s20\smg/);
+    // Nothing is written, nor added, before it is answered.
+    expect(document.querySelector("[data-scan-refill], [data-scan-update]")).toBeNull();
+    await userEvent.click(
+      await found(() => ask.querySelector<HTMLElement>(`[data-scan-answer="${String(was[0]!.id)}"]`)),
+    );
+    await expect
+      .poll(() => document.querySelector('[data-scan-change="strength"]')?.textContent)
+      .toMatch(/10\smg →\s20\smg/);
+    await userEvent.click(
+      page.elementLocator(await found(() => document.querySelector<HTMLElement>("[data-scan-update]"))),
+    );
+    await waitUntil(() => !document.querySelector("[data-scan-more]"), "the check closed");
+    expect(await added(device, before)).toEqual([]);
+    const { directions, schedule } = was[0]!;
+    await expect
+      .poll(async () => (await now())[0])
+      .toMatchObject({ id: was[0]!.id, strength: "20 mg", directions, schedule, refills_left: 2 });
+    await userEvent.click(page.getByRole("button", { name: "Undo" }));
+    await expect.poll(now).toEqual(was);
   });
 
   describe("Add as a new one beside a refill's match", () => {
@@ -827,6 +878,28 @@ describe("Scan label", () => {
     await expect.poll(() => FORM()?.querySelector<HTMLSelectElement>('[name="form"]')?.value).toBe("tablet");
   });
 
+  test.each([
+    { box: "one ingredient", rows: ["Zinc 11 mg"] },
+    { box: "several", rows: ["Zinc 11 mg", "Iron 18 mg", "Biotin 30 mcg"] },
+  ])("the scanner says as many fields read as it shows, of a box with $box", async ({ rows }) => {
+    await open();
+    await userEvent.click(scanButton());
+    await expect.poll(() => capture.running).toBe(true);
+    const front = {
+      lines: ["Example", "Daily", "made up"].map((text, i) => ({ text, height: i < 2 ? 15 : 6 })),
+    };
+    const panel = {
+      lines: ["Supplement Facts", "Serving Size 2 capsules", ...rows].map((text) => ({ text })),
+    };
+    clock.eachRead((read) => void capture.turn(read < 10 ? front : panel, read));
+    await expect.poll(scanCue).toMatch(/enough|ready/);
+    // The rows as drawn: of several ingredients, theirs is one of them.
+    expect(fieldsRead()).toBeGreaterThan(1);
+    expect(
+      [...document.querySelectorAll('[role="status"]')].map((one) => one.textContent).join(" "),
+    ).toContain(`${fieldsRead()} fields read`);
+  });
+
   test("a supplement's lines and serving go on to the full form, and the next scan's take their place", async () => {
     await open();
     const typed = (name: string) =>
@@ -920,6 +993,9 @@ describe("Scan label", () => {
     const checked = async () => {
       await userEvent.click(page.getByRole("button", { name: "Done" }));
       await found(() => at("[data-scan-more]"));
+      // It is no new strength of the one here, but a second.
+      const second = '[data-scan-ask="newStrength"] [data-scan-answer=""]';
+      if (at(second)) await press(second);
     };
     const strip = (key: string) =>
       at(`[data-scan-ask="${key}"] [data-scan-strip]`)?.getAttribute("data-scan-strip");
