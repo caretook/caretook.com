@@ -1171,9 +1171,7 @@ export function PaperReview({
             // Said once, under the first, where neither has its whole time.
             if (key === "last" && values.first && !isWholeMoment(values.first)) return null;
             if (!isDayless(values)) return t("paper.noTime");
-            return key === "times"
-              ? t("paper.noDayOpen", { example: momentTyped(`${today}T21:15`) })
-              : t("paper.noDay");
+            return key === "times" ? t("paper.noDayOpen") : t("paper.noDay");
           }
           if (key !== "directions") return null;
           const { schedule, scheduleNear } = draftOf({ values, unsure: [] }).medication;

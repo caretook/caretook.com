@@ -627,16 +627,11 @@ describe("a paper's check", () => {
     await done();
     await expect.poll(async () => (await row("Ketorolac")).textContent).toContain("Doses not logged");
     await fix("Ketorolac");
-    // The box holds the times as the row says them, and takes a moment as its example writes one.
+    // The box holds the times as the row says them, and takes whole moments as a person or a paper writes them.
     const plain = (text: string | null | undefined) => (text ?? "").replace(/\s/g, " ");
     expect(plain(document.querySelector<HTMLTextAreaElement>('[data-scan-box="times"]')?.value)).toBe(
       "9:15 PM, 11:15 PM",
     );
-    const said = plain(
-      document.querySelector('[data-scan-row-field="times"] [data-scan-under]')?.textContent,
-    );
-    const example = /like (.*), or leave/.exec(said)?.[1];
-    expect(example).toMatch(/^[A-Z][a-z]{2} \d{1,2}, \d{4} 9:15 PM$/);
     await userEvent.fill(await box(), `Dec 13, 2026 9:15 PM, 12/13/2026 11:15 PM`);
     await done();
     await expect.poll(() => ticked("Ketorolac")).toBe(true);
