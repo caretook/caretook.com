@@ -40,6 +40,7 @@ import { handbackRefused } from "~/lib/native/passkeyHandback";
 import { isNativeApp } from "~/lib/native/platform";
 import { AuthCard, EmailField, ErrorMessage, StatusMessage } from "./account/AuthCard";
 import { TwoFactorStep } from "./account/TwoFactorStep";
+import { WaysIn } from "./account/WaysIn";
 import { DEMO_START, DemoStart, sendDemoStart } from "./marketing/home/DemoStart";
 import { waitlistPath } from "./marketing/site/pages";
 
@@ -67,6 +68,10 @@ import { waitlistPath } from "./marketing/site/pages";
 // session, and the page moves to its second step (`?step=two-factor`, where
 // the server also sends an emailed link): the authenticator's code or a backup
 // code. A step that has ended (10 minutes, or its tries) starts over here.
+//
+// In the app, step one also offers the ways in without an account (`WaysIn`):
+// the website has them in its header. The email box takes no focus by itself,
+// so the phone's keyboard doesn't cover them.
 //
 // The demo build shows the start page's form instead of both ways in: a
 // visitor has no password, and after a reset no account, which only
@@ -512,6 +517,10 @@ export default function SignIn({ loaderData, actionData: answer }: Route.Compone
             )}
           </Form>
           {passkeyOffered && passkeyForm("email")}
+          {/* An invited person has a way in already; the website's is in its header. */}
+          {import.meta.env.BUILD_TARGET === "native" && !redirectTo.startsWith(accountUrls.invite("")) && (
+            <WaysIn />
+          )}
         </div>
       )}
 

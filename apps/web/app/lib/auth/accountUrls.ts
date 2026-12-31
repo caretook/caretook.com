@@ -63,6 +63,8 @@ export const accountUrls = {
   /** An app's invites page, where its admins invite people (`/accounts/<slug>/invites`). */
   appInvites: (slug: string, page?: number) =>
     `/accounts/${encodeURIComponent(slug)}/invites${searchString({ page: page && page > 1 ? String(page) : undefined })}`,
+  /** The page to type a staff access code into. */
+  enterCode: () => "/join",
   /** A staff access code's page (`/join/CARE-…`): an account and a new care group. */
   join: (code: string) => `/join/${encodeURIComponent(code)}`,
   /**
