@@ -46,7 +46,7 @@ export function ScanDialog({
       data-scan-modal={modal ? "" : undefined}
       className={
         modal
-          ? "text-base-content bg-base-100 rounded-box fixed inset-0 m-auto max-h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] max-w-lg overflow-y-auto overscroll-contain p-0 shadow-xl backdrop:bg-(--sheet-scrim) backdrop:backdrop-blur-sm"
+          ? "text-base-content bg-base-100 rounded-box fixed inset-0 m-auto max-h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] max-w-lg overflow-y-auto overscroll-contain p-0 shadow-xl backdrop:bg-(--sheet-scrim) backdrop:backdrop-blur-[var(--sheet-blur,8px)]"
           : `text-base-content outline-none fixed inset-0 m-0 h-dvh max-h-none w-screen max-w-none p-0 backdrop:bg-transparent ${
               behind ? "bg-transparent" : "bg-base-100"
             }`

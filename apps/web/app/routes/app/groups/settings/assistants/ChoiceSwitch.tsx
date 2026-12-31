@@ -59,7 +59,7 @@ export function ChoiceSwitch({
         label={label}
         help={help}
         checked={shown}
-        disabled={busy}
+        busy={busy}
         data-assistants-choice={intent}
         onChange={(event) => send(event.target.checked)}
       />
