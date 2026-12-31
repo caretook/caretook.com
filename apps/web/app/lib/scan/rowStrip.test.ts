@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { findPieces, layOut, partsAt, wordGaps } from "./rowStrip";
+import { bandPlaces, findPieces, layOut, partsAt, wordGaps } from "./rowStrip";
 
 // Which rows of a page's photo are the printed ones a question is about, and how they are laid out. All words here
 // are made up.
@@ -95,4 +95,22 @@ describe("a printed line too long for one line of a strip", () => {
     expect(partsAt([], 2)).toEqual([]);
     expect(partsAt([{ from: 0.02, to: 0.04 }], 2)).toEqual([]);
   });
+});
+
+test("a table's row says where its amount ends, for a narrow screen to keep it in view: before the daily value; one with none read shows whole", () => {
+  const line = (text: string, down: number, x = 0) => ({
+    text,
+    box: { x, y: down * 45, width: text.length * 15, height: 30 },
+  });
+  const lines = [line("Vitamin C 90 mg 100%", 0), line("Chromium", 1), line("Zinc 11 mg", 2)];
+  const places = bandPlaces(lines, { c: "Vitamin C 90 mg 100%", cr: "Chromium", zn: "Zinc 11 mg" });
+  const endOf = (name: string) => {
+    const { at, least } = places[name]!;
+    return least && at.x + at.width * least.end;
+  };
+  const [amount, whole] = ["Vitamin C 90 mg".length * 15, "Vitamin C 90 mg 100%".length * 15];
+  expect(endOf("c")).toBeGreaterThanOrEqual(amount);
+  expect(endOf("c")).toBeLessThan(whole - 15);
+  expect(endOf("zn")).toBeLessThan(amount);
+  expect(endOf("cr")).toBeUndefined();
 });

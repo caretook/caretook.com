@@ -51,7 +51,8 @@ export type ScanNote =
    * `cue`: what a live scan says of how far it is, `lacks` the fields it still looks for; a photo's or a PDF's
    * record never has one.
    */
-  | { kind: "read"; count: number; cue?: ScanCue; lacks?: readonly string[] }
+  /** `panel`: beside those fields, a box's ingredients show as a row of their own. */
+  | { kind: "read"; count: number; panel?: boolean; cue?: ScanCue; lacks?: readonly string[] }
   | { kind: "stopped"; why: CaptureFailure };
 
 const NO_PAUSE = { since: 0, stood: 0, missed: null };
@@ -816,7 +817,12 @@ export function useScan<Kind extends string>({
           ? { kind: "stopped", why: failed }
           : (fileNote ??
             (count
-              ? { kind: "read", count, ...(phase === "live" && state === "running" && cue && { cue, lacks }) }
+              ? {
+                  kind: "read",
+                  count,
+                  panel: phase === "live" && !!panel,
+                  ...(phase === "live" && state === "running" && cue && { cue, lacks }),
+                }
               : !followed
                 ? { kind: "waiting" }
                 : { kind: phase === "live" && state !== "running" ? "starting" : "looking" }));

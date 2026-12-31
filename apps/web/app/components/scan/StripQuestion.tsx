@@ -1,4 +1,4 @@
-import type { ReactNode, RefObject } from "react";
+import type { CSSProperties, ReactNode, RefObject } from "react";
 import type { RowPiece } from "./useRowStrips";
 
 import { scan as scanText } from "@caretook/data/i18n";
@@ -131,12 +131,12 @@ export function useAddress(picture: Blob | undefined) {
 export function PieceImage({
   piece,
   printed,
-  children,
+  size,
 }: {
   piece: RowPiece;
   printed: string;
-  /** What lies over it. */
-  children?: ReactNode;
+  /** Its width and place in its frame, where not its own width at most. */
+  size?: CSSProperties;
 }) {
   const t = useText(scanText);
   const address = useAddress(piece.picture);
@@ -152,8 +152,13 @@ export function PieceImage({
           data-scan-enlarge=""
           onClick={() => setFull(true)}
         >
-          <img src={address} alt="" className="max-w-full" style={{ width: piece.wide }} data-scan-piece="" />
-          {children}
+          <img
+            src={address}
+            alt=""
+            className={size ? "max-w-none" : "max-w-full"}
+            style={size ?? { width: piece.wide }}
+            data-scan-piece=""
+          />
         </button>
       )}
       {full && photo && (
@@ -223,29 +228,25 @@ function RowInTable({
 }) {
   const t = useText(scanText);
   const cut = !!piece.picture;
+  const { wide = 0, end = 1 } = piece.least ?? {};
+  // As wide as there is room, but never too small to read: then its sides are cut off, up to where its amount ends.
+  const size = { width: `max(100%, ${wide}px)`, marginLeft: `min(0px, 100% - ${Math.round(end * wide)}px)` };
   return (
     <div ref={ref} className="scroll-mt-2" data-scan-strip={cut ? "picture" : "words"}>
       <div
         className="rounded-field border-base-300 bg-base-100 grid max-w-full grid-cols-[minmax(0,1fr)] items-center overflow-hidden border *:[grid-area:1/1]"
         style={{ width: piece.wide }}
       >
-        <div aria-hidden="true" className="w-full" style={{ aspectRatio: piece.ratio }} />
+        <div aria-hidden="true" style={{ ...size, aspectRatio: piece.ratio }} />
         {cut ? (
-          <PieceImage piece={piece} printed={printed}>
-            <span
-              aria-hidden="true"
-              // Over the photo's own paper, which is light in the dark theme too.
-              className="absolute end-1 bottom-1 rounded-sm bg-white/85 px-1.5 text-xs text-black"
-            >
-              {t("review.viewTap")}
-            </span>
-          </PieceImage>
+          <PieceImage piece={piece} printed={printed} size={size} />
         ) : (
           <blockquote className="px-3 text-sm font-medium wrap-anywhere whitespace-pre-line">
             {t("review.quoted", { text: printed })}
           </blockquote>
         )}
       </div>
+      <p className={`text-muted max-w-full pt-1 text-xs ${cut ? "" : "invisible"}`}>{t("review.cutTap")}</p>
     </div>
   );
 }

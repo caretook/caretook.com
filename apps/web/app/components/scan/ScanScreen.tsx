@@ -1365,7 +1365,7 @@ export function ScanStatus({
   if (note.kind === "read")
     return (
       <p role="status" className="text-muted text-sm">
-        {t("read", { count: note.count })}
+        {t("read", { count: note.count + (note.panel ? 1 : 0) })}
       </p>
     );
   return (
