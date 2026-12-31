@@ -168,10 +168,10 @@ class DictationPlugin : Plugin() {
         waiting?.invoke()
     }
 
-    /** The app is left: a take that listens ends with nothing. One already stopped is only being written down. */
+    /** The app is left: a take that listens ends with nothing. One already stopped is written down, its tail cut. */
     private fun left() {
         val take = present ?: return
-        if (take.stopped) return
+        if (take.stopped) return take.cutTail()
         val told = take.listening
         drop()
         if (told) notifyListeners("ended", JSObject().put("take", take.id).put("why", "left"))
@@ -293,9 +293,10 @@ private object English {
     private fun fetch(context: Context, language: String, patience: Long, done: (String?) -> Unit) =
         once(context, patience, done) { listener, answer ->
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                // Android 13 fetches without a word: the next tap finds it.
+                // Android 13 fetches without a word, and drops the request with its listener if that goes at once: it
+                // stays until `patience` is over, and a later tap finds the language.
                 listener.triggerModelDownload(request(language))
-                return@once answer(null)
+                return@once
             }
             listener.triggerModelDownload(
                 request(language),
@@ -424,6 +425,13 @@ private class Take(private val context: Context, private val main: Handler, val 
 
     private val tail = Runnable { finish() }
 
+    /** The microphone still open for a stop's tail closes now. */
+    fun cutTail() {
+        if (!listening) return
+        main.removeCallbacks(tail)
+        finish()
+    }
+
     /** The microphone closes, and the listener has a while for the last words. */
     private fun finish() {
         stopped = true
@@ -520,7 +528,9 @@ private class Microphone(private val broke: () -> Unit) {
     private var recorder: AudioRecord? = null
     private val ends = ParcelFileDescriptor.createPipe()
 
+    /** Changed, and the recorder stopped or let go, only under the lock: a recorder let go can't be stopped. */
     @Volatile private var open = false
+    private val lock = Any()
 
     /** Where the listener reads the sound. */
     val sound: ParcelFileDescriptor get() = ends[0]
@@ -555,9 +565,13 @@ private class Microphone(private val broke: () -> Unit) {
             synchronized(levels) { levels.add(level(piece, size)) }
             pieces.add(piece.copyOf(size))
         }
-        one.release()
+        val gaveOut = synchronized(lock) {
+            one.release()
+            recorder = null
+            open.also { open = false }
+        }
         pieces.add(END)
-        if (open) broke()
+        if (gaveOut) broke()
     }
 
     private fun handOn() = try {
@@ -573,11 +587,9 @@ private class Microphone(private val broke: () -> Unit) {
     }
 
     /** Closes the microphone at once. The sound still held goes on to the listener, and then ends. */
-    fun close() {
-        if (!open) return
+    fun close() = synchronized(lock) {
+        if (open) recorder?.stop()
         open = false
-        recorder?.stop()
-        recorder = null
     }
 
     /** Closes it and drops the sound still held. */
