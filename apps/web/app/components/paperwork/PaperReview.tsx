@@ -52,11 +52,13 @@ import {
   checkRows,
   contactRowsOf,
   findRowsOf,
+  goneRows,
   homeAct,
   HOSPITAL_TAGS,
   inPhotos,
   momentsOf,
   newLast,
+  printedIn,
   strayRows,
   paperChecked,
   paperContacts,
@@ -275,7 +277,9 @@ export function PaperReview({
     on: undefined as ReturnType<typeof newLast> | undefined,
     /** Rows the person worked on that the paper, read since, gives no more: they stand last. */
     stray:
-      canWrite && keptRows && keptReread ? strayRows(keptRows, rowsRead(opened, same, clock)) : NO_STRAYS,
+      canWrite && keptRows && keptReread
+        ? strayRows(printedIn(keptRows, opened.still), rowsRead(opened, same, clock))
+        : NO_STRAYS,
   }));
   const { checked } = now;
   const { medications, contacts, group } = checked;
@@ -649,6 +653,8 @@ export function PaperReview({
   const [reading, setReading] = useState(false);
   const fileSaid = useState<PaperSaid | null>(null);
   const files = useRef(checked.files);
+  /** The files as the rows in the check were read from them. */
+  const readFrom = useRef(checked.files);
   const [picked, setPicked] = useState(checked.files);
   /** The latest reading asked for: an earlier one that ends after it is dropped. */
   const asked = useRef(0);
@@ -702,20 +708,31 @@ export function PaperReview({
     if (!here.current) {
       const last = leftWith.current;
       if (!last) return false;
-      const kept = carriedOver(last.rows, reviewRows(rows, rules));
-      keep?.({ rows: kept, head: filled(last.head), checked: again }, last.rows);
+      const stray = strayRows(printedIn(last.rows, again.still), rows);
+      const kept = carriedOver(last.rows, reviewRows([...rows, ...stray], rules));
+      keep?.(
+        { rows: kept, head: filled(last.head), checked: again, ...(stray.length && { reread: true }) },
+        last.rows,
+      );
       return true;
     }
     const standing = rowsNow.current?.() ?? [];
     const before = [...standing, ...gone.current];
-    const stray = more ? strayRows(standing, rows) : NO_STRAYS;
+    const isOut = readFrom.current.some(({ id }) => !files.current.some((one) => one.id === id));
+    // A file taken out takes its rows along, and one brought back has its own again; no other file moves them.
+    const stray = strayRows(
+      [
+        ...(isOut ? printedIn(standing, again.still) : standing),
+        ...(more ? [] : printedIn(gone.current, again.still)),
+      ],
+      rows,
+    );
     const on = more ? newLast(before, reviewRows(rows, rules)) : undefined;
     const fresh = reviewRows([...(on ? on.turn.map((at) => rows[at]!) : rows), ...stray], rules);
     const kept = carriedOver(before, fresh);
     // A file taken out takes its rows along; its Undo brings them back as the person left them.
-    gone.current = before.filter(
-      (one) => !kept.some((row) => row.source === one.source && row.values.part === one.values.part),
-    );
+    gone.current = goneRows(before, fresh, kept);
+    readFrom.current = files.current;
     rereads.current = true;
     setNow(({ version }) => ({ checked: again, kept, version: version + 1, on, stray }));
     setHead(filled);
@@ -1415,8 +1432,9 @@ export function PaperReview({
           // The files as they are now, a page just added too; the rows may still be those of the last reading,
           // and then a file just brought back has its own among those that went with it.
           const changed = files.current !== checked.files;
-          // New rows stood last here, and the next look has the paper's own order: the rows go over that anew.
-          const reread = changed || !!on;
+          // New rows stood last here, and the next look has the paper's own order: the rows go over that anew. So they
+          // do where some are the person's alone, no reading's.
+          const reread = changed || !!on || stray.length > 0;
           const rows = changed ? [...now, ...gone.current] : now;
           leftWith.current = { rows, head };
           keep({ rows, head, checked: { ...checked, files: files.current }, ...(reread && { reread }) });
