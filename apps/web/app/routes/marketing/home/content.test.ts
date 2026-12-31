@@ -50,7 +50,14 @@ describe("homeContent", () => {
     expect(MARKETING_LINKS.waitlist).toBe(`/#${homeContent.waitlist.id}`);
   });
 
-  const sections = [homeContent.tour, homeContent.promise, homeContent.price, homeContent.waitlist];
+  const sections = [
+    homeContent.app,
+    homeContent.jot,
+    homeContent.tour,
+    homeContent.promise,
+    homeContent.price,
+    homeContent.waitlist,
+  ];
 
   it("gives every section a unique id and a heading", () => {
     const ids = sections.map((s) => s.id);

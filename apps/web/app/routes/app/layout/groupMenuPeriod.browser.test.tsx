@@ -7,6 +7,7 @@ import { appUrls } from "~/lib/app-shell/appUrls";
 import { textOf } from "~/lib/i18n/text";
 import { found, waitUntil } from "../../../../test/found";
 import { renderWithDevice } from "../../../../test/device";
+import { framePartsIn } from "../../../../test/frameParts";
 import { PROBE } from "../../../../test/probe";
 import { at, fx, hoursAgo, TEST_GROUP, TEST_USER } from "../../../../test/fixtures";
 import { HOSPITAL, PERIOD_ROUTES, PERIODS_URL, track } from "../groups/periods/periodWorld";
@@ -31,14 +32,18 @@ const louGroup = [
   fx.member({ userId: TEST_USER.id, groupId: LOU.id, role: "owner" }),
 ];
 
-const open = (options: Partial<Parameters<typeof renderWithDevice>[0]> = {}) =>
-  renderWithDevice({
+const open = async (options: Partial<Parameters<typeof renderWithDevice>[0]> = {}) => {
+  const device = await renderWithDevice({
     route: ROUTES,
     url: timelineUrl(TEST_GROUP.id),
     frame: true,
     fixtures: [...track(), louGroup],
     ...options,
   });
+  await found(groupButton);
+  await framePartsIn(device);
+  return device;
+};
 
 const groupButton = () =>
   document.querySelector<HTMLButtonElement>('header button[aria-label$="switch care group"]');
@@ -119,7 +124,7 @@ describe("the group menu's Finish setting up", () => {
     await expect.element(finishItem()).toBeVisible();
     await userEvent.click(page.getByRole("menuitemradio", { name: /Grandpa Lou/ }));
     await expect.poll(device.location).toBe(timelineUrl(LOU.id));
-    await device.settle();
+    await framePartsIn(device);
     await openMenu();
     expect(items()).toContain("Care periods");
     expect(items()).not.toContain(finishSetup());

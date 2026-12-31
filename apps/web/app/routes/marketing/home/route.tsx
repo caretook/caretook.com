@@ -2,7 +2,7 @@ import type { Language } from "@caretook/data/language";
 import type { Route } from "./+types/route";
 
 import { Link } from "react-router";
-import { SERIF } from "../sections/look";
+import { CONTAINER, LEAD, SERIF } from "../sections/look";
 import { ProductTour } from "../sections/ProductTour";
 import { CtaPair, Hero } from "../sections/Sections";
 import { metaLanguage, useSiteLanguage } from "../site/language";
@@ -11,7 +11,9 @@ import { STORY_OPENING } from "../about/story";
 import { ENGLISH, foundersPath, pagePath } from "../site/pages";
 import { homeContent } from "./content";
 import { homeContentEs } from "./content.es";
+import { AppBand } from "./AppBand";
 import { DemoStart } from "./DemoStart";
+import jotFilm from "./jot-film.jpg";
 
 /** The page in each language; the route (`/` or `/es`) says which. */
 const CONTENT: Record<Language, typeof homeContentEs> = { en: homeContent, es: homeContentEs };
@@ -60,6 +62,36 @@ function HomePage() {
   return (
     <>
       <Hero content={words.hero} />
+      <AppBand content={words.app} />
+      <section
+        id={words.jot.id}
+        aria-labelledby={`${words.jot.id}-heading`}
+        className="scroll-mt-16 bg-(--wash)"
+      >
+        <div className={`${CONTAINER} ${PAIR} grid gap-6 py-10 min-[901px]:py-16`}>
+          <div className="min-w-0">
+            <h2
+              id={`${words.jot.id}-heading`}
+              className="text-[clamp(2rem,8.5vw,3.5rem)] leading-[1.12] font-[650] tracking-[-0.04em] text-balance"
+            >
+              {words.jot.heading}
+            </h2>
+            {words.jot.body.map((line) => (
+              <p key={line} className={`mt-3 text-pretty ${LEAD}`}>
+                {line}
+              </p>
+            ))}
+          </div>
+          <img
+            src={jotFilm}
+            alt={words.jot.imageAlt}
+            width={1080}
+            height={1350}
+            loading="lazy"
+            className="mx-auto h-auto w-full max-w-110 rounded-4xl border border-(--line) min-[901px]:-order-1"
+          />
+        </div>
+      </section>
       <div className="relative">
         {OLD_LINKS.map((id) => (
           <span key={id} id={id} className="absolute top-0 scroll-mt-16" />

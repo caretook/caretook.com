@@ -79,7 +79,7 @@ const open = (api: Api) =>
   renderWithDevice({ route: ROUTES, url: PATH, role: null, api: { ...signedOut, ...api } });
 const heading = () => page.getByRole("heading", { level: 1 });
 const field = (label: string) => page.getByLabelText(labelled(label));
-const legalBox = () => page.getByRole("checkbox", { name: /18 or older/ });
+const legalBox = () => page.getByRole("checkbox", { name: /13 or older/ });
 const form = (name: string) => document.querySelector<HTMLFormElement>(`[data-invite-form="${name}"]`);
 
 const fillSignUp = async (password = "a long fictional passphrase", confirm = password) => {
@@ -1479,7 +1479,7 @@ describe("in Spanish", () => {
     expect(es("join")).not.toBe(consents.text.join);
     expect(accept.textContent).toContain(es("attestation"));
     await userEvent.click(page.getByLabelText(labelled(es("join"))));
-    await userEvent.click(page.getByRole("checkbox", { name: /18 años o más/ }));
+    await userEvent.click(page.getByRole("checkbox", { name: /13 años o más/ }));
     await userEvent.click(page.getByRole("button", { name: "Unirme al grupo de cuidado" }));
     await expect.poll(device.location).toBe("/app");
     expect(calls.of("invite.accept")).toEqual([{ token: TOKEN, consent: true, legal: true }]);
