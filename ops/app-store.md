@@ -3,7 +3,7 @@
 What goes into App Store Connect for Caretook on the iPhone, ready to paste, each answer with its reason. English (U.S.), iPhone only. Nothing here has been sent to Apple; submitting is B-3168, on the owner's yes.
 
 - **This file is public.** The review account's login and Apple's review contact are filled in App Store Connect only, never here.
-- **It describes the app as shipped:** a feature whose flag is off in production (`apps/web/app/lib/app-shell/flags.ts`) is named only in the block marked for it. A feature or a kind of data that changes, changes this file.
+- **It describes the app as shipped:** a feature whose flag is off in production (`apps/web/app/lib/app-shell/flags.ts`) is not named, but for the scans in the notes for the reviewer. A feature or a kind of data that changes, changes this file.
 - **The limits** are Apple's, read on 2026-12-30; `scripts/build/appStore.test.mjs` measures each block under a heading that names one.
 
 ## The listing
@@ -61,7 +61,7 @@ FREE FOR FAMILIES
 What's free today stays free. No ads, and we never sell your information.
 
 GETTING IN
-Caretook is by invitation for now. You need an invitation from a family member or from us, or an access code. You can ask to join at caretook.com.
+Caretook is by invitation for now. You need an invitation from a family member or from us, or an access code. Without one, tap "Ask to join" on the app's sign-in screen. If you have a code, tap "Have an access code?" there.
 
 Caretook helps you keep records. It isn't medical advice, and it doesn't diagnose or treat anything. Check with a doctor before making medical decisions. In an emergency, call your local emergency number.
 ```
@@ -148,9 +148,9 @@ This table is also the source of the app's own privacy file: after changing it, 
 
 ## Age rating
 
-**Take the rating the answers give; set no higher one.** By Apple's table that is 13+, since medical information appears infrequently (16+ if Apple counts it as frequent).
+**Take the rating the answers give, and choose 13+ if they give less; set none higher than that.** By Apple's table that is 13+, since medical information appears infrequently (16+ if Apple counts it as frequent).
 
-**The Terms' own minimum age is 13** (under 18 with a parent's or guardian's permission; the owner's pick, 2026-12-30), and Apple wants a rating no lower than that. If the form gives less than 13+, choose 13+. State laws on app store age checks (Texas's is in force, California's starts 2027-01-01) are an open question, not answered here (B-3168).
+**The Terms' own minimum age is 13** (under 18 with a parent's or guardian's permission; the owner's pick, 2026-12-30), and Apple wants a rating no lower than that. State laws on app store age checks (Texas's is in force, California's starts 2027-01-01) are an open question, not answered here (B-3168).
 
 Apple's help page gives each item's definition but not the form's exact question. **On the day, read each question; if one asks something else, stop and decide it again.**
 
@@ -209,7 +209,7 @@ WHAT IT IS
 Caretook is a shared care journal for families looking after someone together. Members of a private care group keep a timeline of notes, symptoms, vital readings, and doses, along with medications, appointments, todos, and contacts.
 
 SIGNING IN
-Sign-up needs an invitation or an access code, so please use the demo account in the sign-in fields. Enter its email address, tap Continue, then enter the password and tap Sign in. There is no code or second step. The account has its own care group with a made-up person and made-up records. Please feel free to add, change, and delete anything in it.
+Caretook is by invitation for now: we are two people, and we let families in only as fast as we can support them. Anyone without an invitation can tap "Ask to join" on the sign-in screen, and someone with an access code can tap "Have an access code?". You need neither: please use the demo account in the sign-in fields. Enter its email address, tap Continue, then enter the password and tap Sign in. There is no code or second step. The account has its own care group with a made-up person and made-up records. Please feel free to add, change, and delete anything in it.
 
 WHAT TO TRY
 - Timeline: the first screen. Add an entry with + or with the Jot button in the middle of the bottom bar.
@@ -217,6 +217,12 @@ WHAT TO TRY
 - Planner: appointments and todos.
 - Print care booklet: open the care group's name at the top left. The app shows the pages. Printing them is done at caretook.com, with the same sign-in.
 - Offline: turn on airplane mode after signing in. Reading and adding still work, and changes sync when you are back online. Signing in, inviting people, and deleting an account need a connection.
+
+THE CAMERA
+- It takes photos to add to a record or to a problem report.
+- It can scan a medicine label, a medication list, or another printed page to fill in a form. The reading happens on the phone. The scan's picture is not kept, and neither it nor the words read are sent to us.
+- On an iPhone with Apple's on-device model, it can read the numbers on the screen of a health device, such as a blood pressure cuff, from a photo. That happens on the phone too, and the photo is not kept or sent.
+- Nothing from a scan is saved until the person has checked it and saves it.
 
 DELETING AN ACCOUNT
 Account picture at the top right > Settings > Account > Data > Delete account. It takes effect at once, in the app. If you try it, the demo account is gone, so please do it last.
@@ -235,14 +241,9 @@ PAYMENT
 The app is free. Nothing is sold in it.
 ```
 
-### Only when a scan flag is on in the build
+### The scans are described as on
 
-**Leave this out unless a flag ending in `Scan` is on in production in the submitted build** (all are off today). Then add it to the notes, within the same 4000 bytes, and look again at the listing, the privacy table and the medical device answer.
-
-```text
-SCANNING
-The camera can read a printed page or label to fill in a form. The reading happens on the phone. No picture and no words from it are sent to us or to anyone else, and nothing is saved until the person checks it and taps save.
-```
+The notes above are for a build with every feature on (the owner, 2026-12-30: "all the features will be switched on" for the store release). The flags ending in `Scan` are off in production until then. **If one is still off in the submitted build,** take what it covers out of THE CAMERA. **With them on,** look again at the listing, the privacy table and the medical device answer, which were written with them off.
 
 ### Blanks filled in App Store Connect only
 
@@ -265,7 +266,7 @@ It fills an account's own empty group, or starts one, and stops at a group with 
 
 ## The screenshots
 
-Five, from the real app in an iPhone 17 Pro Max simulator, 1320 x 2868, light, with the fictional sample group: the Timeline, today's medications, the planner, todos, and Jot with a typed line. The care booklet isn't one: it was chosen before the app could print it. Apple takes that size for every iPhone. The command and what it needs are in the head of `scripts/browser-checks/app-store-screenshots.mjs`:
+Five, from the real app in an iPhone 17 Pro Max simulator, 1320 x 2868, light, with the fictional sample group: the Timeline, today's medications, the planner, todos, and Jot with a typed line. An open event isn't one, since it opens as a form to edit: the planner shows events instead. The care booklet isn't one: it was chosen before the app could print it. Apple takes that size for every iPhone. The command and what it needs are in the head of `scripts/browser-checks/app-store-screenshots.mjs`:
 
 ```sh
 node scripts/browser-checks/app-store-screenshots.mjs
