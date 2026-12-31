@@ -104,6 +104,8 @@ export default {
       camera: "Tomar foto",
       photos: "Elegir fotos",
       pdfBetter: "Un PDF se lee mejor.",
+      websitePdfOnly: "El sitio web solo acepta archivos PDF.",
+      appPhotos: "La app también acepta fotos.",
       another: "Agregar un archivo",
       chosen: "Archivos elegidos",
       removed: "Quitado: {{name}}",

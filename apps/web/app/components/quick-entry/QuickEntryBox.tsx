@@ -13,6 +13,7 @@ import { FILE_ACCEPT, filesRead } from "~/lib/scan/readStill";
 import { displaysKey, useDisplaysWaiting } from "~/lib/scan/displaysWaiting";
 import { endScan, endSitting, startScan, useWaitingScans } from "~/lib/scan/waitingScans";
 import { isNativeApp } from "~/lib/native/platform";
+import { papersPdfOnly, saysPdf } from "~/lib/paperwork/pdfOnly";
 import { Button, Field, Message } from "~/components/ui";
 import { useFlag } from "~/lib/app-shell/flags";
 import { useGroup } from "~/lib/app-shell/group";
@@ -156,9 +157,10 @@ function QuickEntryForm({
   // Jot reads what it is given only where the list scan is on.
   const listScan = useFlag("listScan");
   const takes = canWrite && listScan;
-  // Kept as papers, files are taken that aren't read here too (the website reads no photo).
+  // Kept as papers, an app that can't scan takes the files it doesn't read too; the website takes PDFs only.
   const papers = useFlag("paperwork");
-  const accept = takes && canScan !== null ? (papers ? FILE_ACCEPT : filesRead(canScan)) : null;
+  const accept =
+    takes && canScan !== null ? (papers && !papersPdfOnly() ? FILE_ACCEPT : filesRead(canScan)) : null;
   const camera = takes && canScan === true;
   const section = useRef<HTMLElement>(null);
   const [partFailed, setPartFailed] = useState(false);
@@ -167,9 +169,12 @@ function QuickEntryForm({
     startScan(groupId, userId, given);
   };
   const giveFiles = (files: readonly File[]) => {
-    if (papers && files.length > 1)
-      give({ paper: files.map((file) => ({ id: crypto.randomUUID(), file })), perhaps: true });
-    else files.forEach((file) => give({ file }));
+    // On the website what is no PDF is no page of the paper: it is refused on a line of its own.
+    const kept = papersPdfOnly() ? files.filter(saysPdf) : files;
+    if (papers && kept.length > 1) {
+      give({ paper: kept.map((file) => ({ id: crypto.randomUUID(), file })), perhaps: true });
+      files.filter((file) => !kept.includes(file)).forEach((file) => give({ file }));
+    } else files.forEach((file) => give({ file }));
   };
   const takeBack = () => {
     // Jot is closing, and the box goes with it: what waits stays waiting, for the next time it opens.

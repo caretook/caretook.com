@@ -9,7 +9,7 @@ import {
   recordTagId,
   TAG_UNDO_ADD_METADATA,
 } from "@caretook/data/schema";
-import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { openDevice } from "../../../test/device";
 import { fx, TEST_USER } from "../../../test/fixtures";
 import {
@@ -883,10 +883,8 @@ describe("undoPaper", () => {
 
 describe("a paper saved with no connection", () => {
   let online = true;
-  let jpeg: Awaited<ReturnType<typeof drawnJpeg>>;
-  beforeAll(async () => {
-    jpeg = await drawnJpeg();
-  });
+  const pdf = (name: string) =>
+    new File([new TextEncoder().encode("%PDF-1.4\n%a made-up page\n")], name, { type: "application/pdf" });
   beforeEach(async () => {
     online = false;
     Object.defineProperty(navigator, "onLine", { configurable: true, get: () => online });
@@ -899,10 +897,7 @@ describe("a paper saved with no connection", () => {
 
   test("keeps its files to upload, sends its rows in the saved order, and its Undo drops the files", async () => {
     const { db } = await device();
-    const pages = ["page-1.jpg", "page-2.jpg"].map((name) => ({
-      id: name,
-      file: new File([jpeg], name, { type: "image/jpeg" }),
-    }));
+    const pages = ["page-1.pdf", "page-2.pdf"].map((name) => ({ id: name, file: pdf(name) }));
     const result = await savePaper(db, GROUP, plan(), pages);
     if (!result.ok) throw new Error(result.error);
     expect(result.files).toHaveLength(2);
@@ -926,9 +921,7 @@ describe("a paper saved with no connection", () => {
 
   test("signing out while its files are stored leaves none of them on the device", async () => {
     const { db } = await device();
-    const pages = ["page-1.jpg", "page-2.jpg", "page-3.jpg"].map(
-      (name) => new File([jpeg], name, { type: "image/jpeg" }),
-    );
+    const pages = ["page-1.pdf", "page-2.pdf", "page-3.pdf"].map(pdf);
     const { entry } = await saved(db);
     let stored = 0;
     let wiped: Promise<unknown> = Promise.resolve();

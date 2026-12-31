@@ -3,7 +3,7 @@ import type { GroupRole } from "../../../../../test/fixtures";
 
 import { ENGLISH, labelWords, profilePages } from "@caretook/data/i18n";
 import { entryKind } from "@caretook/data/labels/timeline";
-import { describe, expect, onTestFinished, test } from "vitest";
+import { describe, expect, onTestFinished, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { clearFlagOverrides, setFlagOverride } from "~/lib/app-shell/flags";
@@ -16,6 +16,12 @@ import * as medicationPage from "../medication/route";
 import { documentHandlers, documentRows, drawnJpeg, newDocumentStore } from "../profile/documentsWorld";
 import { QuickAddMenu } from "../timeline/QuickAddMenu";
 import * as entryRoute from "./route";
+
+// The app's SQLite: the browser's, which has the same class.
+vi.mock("@powersync/capacitor", async () => ({
+  PowerSyncDatabase: (await import("@powersync/web")).PowerSyncDatabase,
+}));
+vi.mock("capacitor-secure-storage-plugin", () => import("../../../../../test/emptyKeychain"));
 
 // A paper's page and adding one by hand: a new paper saved by its file alone
 // (a PDF, or several photos as one entry) or by its title with no file, a
@@ -100,6 +106,12 @@ const pdf = (name: string) =>
   new File([new TextEncoder().encode("%PDF-1.4\n%a made-up paper\n")], name, { type: "application/pdf" });
 const photo = async (name: string) => new File([await drawnJpeg(640, 400)], name, { type: "image/jpeg" });
 
+/** The app's build until the test ends, on a phone that can't scan. */
+const inTheApp = () => {
+  vi.stubEnv("BUILD_TARGET", "native");
+  onTestFinished(() => void vi.unstubAllEnvs());
+};
+
 /** The paper's check, open over its page once its files are read. */
 const inCheck = () => found(() => document.querySelector<HTMLElement>("[data-scan-review]"));
 const saveCheck = async () => {
@@ -147,7 +159,8 @@ describe("adding a paper by hand", () => {
     expect(device.calls.of("documents.begin")).toEqual([]);
   });
 
-  test("three photos chosen at once are one paper with three files", async () => {
+  test("in the app, three photos chosen at once are one paper with three files", async () => {
+    inTheApp();
     const device = await open(NEW_PAPER);
     await pick("photos", [await photo("page-1.jpg"), await photo("page-2.jpg"), await photo("page-3.jpg")]);
     await saveCheck();
@@ -164,18 +177,64 @@ describe("adding a paper by hand", () => {
     expect(waitingFiles()).toEqual([]);
   });
 
-  test("a file that is no PDF or photo is refused in the files' words, and the paper stays", async () => {
+  test("on the website a file that is no PDF, whatever its name says, is refused as it is stored, and the paper stays", async () => {
     const device = await open(NEW_PAPER);
     await pick("pdf", [new File(["not a paper"], "notes.pdf", { type: "application/pdf" })]);
     await saveCheck();
     await found(() =>
       [...document.querySelectorAll("[role=alertdialog], [role=alert], [role=status]")].find((el) =>
-        el.textContent?.includes(profilePages.text.documents.refused.notAllowedType),
+        el.textContent?.includes(profilePages.text.documents.refused.websitePdfOnly),
       ),
     );
     expect(await papers(device)).toHaveLength(1);
     expect(waitingFiles()).toEqual([]);
     await userEvent.click(document.body);
+  });
+});
+
+describe("a paper's files on the website", () => {
+  const onPage = (text: string) =>
+    found(() =>
+      [...document.querySelectorAll("[role=alertdialog], [role=alert], [role=status]")].find((el) =>
+        el.textContent?.includes(text),
+      ),
+    );
+  const refused = (name: string) => `${name}: ${profilePages.text.documents.refused.websitePdfOnly}`;
+
+  test("a new paper takes no photo: one is refused by name, and the PDF chosen with it goes in", async () => {
+    const device = await open(NEW_PAPER);
+    await pick("pdf", [await photo("page.jpg")]);
+    await onPage(refused("page.jpg"));
+    expect(await papers(device)).toEqual([]);
+    expect(document.querySelector('[data-paper-input="photos"], [data-paper-input="camera"]')).toBeNull();
+    await pick("pdf", [await photo("other.jpg"), pdf("orders.pdf")]);
+    await saveCheck();
+    await waitUntil(() => waitingFiles().length === 1, "the PDF alone");
+    expect(await papers(device)).toHaveLength(1);
+  });
+
+  test("a stored paper's band refuses a photo and takes a PDF", async () => {
+    // An Easy helper's: a paper with no file is a writer's to read first, and shows the way to do that instead.
+    const device = await open(entryUrl(PAPER.id), { role: "easy_helper" });
+    const give = async (file: File) => {
+      const field = await found(() =>
+        document.querySelector<HTMLInputElement>('[data-region="files"] [data-file-input]'),
+      );
+      expect(field.accept).toBe("application/pdf");
+      const chosen = new DataTransfer();
+      chosen.items.add(file);
+      field.files = chosen.files;
+      field.dispatchEvent(new Event("change", { bubbles: true }));
+    };
+    // By its bytes: a photo named as a PDF is one all the same.
+    await give(new File([await photo("page.jpg")], "page.pdf", { type: "application/pdf" }));
+    await onPage(refused("page.pdf"));
+    expect(waitingFiles()).toEqual([]);
+    await give(pdf("orders.pdf"));
+    // The photo was never sent; the PDF is.
+    await expect
+      .poll(() => device.calls.of("documents.begin"))
+      .toMatchObject([{ entryId: PAPER.id, name: "orders.pdf", mime: "application/pdf" }]);
   });
 });
 

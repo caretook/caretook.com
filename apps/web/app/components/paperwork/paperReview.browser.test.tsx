@@ -1,6 +1,6 @@
 import type { GroupRole } from "../../../test/fixtures";
 
-import { afterEach, beforeAll, beforeEach, describe, expect, test } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, onTestFinished, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { clearFlagOverrides, setFlagOverride } from "~/lib/app-shell/flags";
@@ -15,6 +15,12 @@ import { fx, tag, TEST_GROUP } from "../../../test/fixtures";
 import { found, waitUntil } from "../../../test/found";
 import { madeUpPaperPdf } from "../../../test/madeUpPaperPdf";
 import { madeUpPdf } from "../../../test/madeUpPdf";
+
+// The app's SQLite: the browser's, which has the same class.
+vi.mock("@powersync/capacitor", async () => ({
+  PowerSyncDatabase: (await import("@powersync/web")).PowerSyncDatabase,
+}));
+vi.mock("capacitor-secure-storage-plugin", () => import("../../../test/emptyKeychain"));
 
 // The check of a paper, opened from a new paper's page by the file chosen there: what opens ticked, what a stop
 // or a change waits for, a time the paper leaves out, the hospital's tag, and what each Save writes. What a
@@ -1024,7 +1030,9 @@ describe("a paper's check", () => {
     expect(await medications(device)).toHaveLength(2);
   });
 
-  test("on the website a photo is kept with the PDF without being read, and the check says so; left with Cancel, the paper keeps both files and nothing else is written", async () => {
+  test("in an app that can't read them, a photo is kept with the PDF without being read, and the check says so; left with Cancel, the paper keeps both files and nothing else is written", async () => {
+    vi.stubEnv("BUILD_TARGET", "native");
+    onTestFinished(() => void vi.unstubAllEnvs());
     const device = await open();
     await pick("photos", [new File([await drawnJpeg(320, 200)], "page.jpg", { type: "image/jpeg" }), pdf()]);
     await row("Metoprolol", HOME);

@@ -17,14 +17,15 @@ export function useAddEntryFile(
   {
     whenOffline,
     ensureOwner,
-  }: Pick<AddOptions, "whenOffline"> & { ensureOwner?: () => Promise<boolean> } = {},
+    pdfOnly,
+  }: Pick<AddOptions, "whenOffline" | "pdfOnly"> & { ensureOwner?: () => Promise<boolean> } = {},
 ) {
   const { id: groupId } = useGroup();
   return useCallback(
     async (file: File) =>
       ensureOwner && !(await ensureOwner())
         ? null
-        : addFileToEntry(getSync(), { groupId, owner, file, whenOffline }),
-    [groupId, owner, whenOffline, ensureOwner],
+        : addFileToEntry(getSync(), { groupId, owner, file, whenOffline, pdfOnly }),
+    [groupId, owner, whenOffline, ensureOwner, pdfOnly],
   );
 }
