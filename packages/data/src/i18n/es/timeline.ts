@@ -17,6 +17,8 @@ export default {
       lines: {
         vitals: "Signos vitales",
         symptoms: "Síntomas",
+        nutrition: "Comida y bebida",
+        nutritionToday: "Comida y bebida hasta ahora",
         events: "Eventos",
         loggedBy: "Registrado por",
       },
