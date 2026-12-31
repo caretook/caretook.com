@@ -277,7 +277,8 @@ export function useScan<Kind extends string>({
     if (phase !== "live" || !followed?.target.join || !live.current.turn()) return null;
     const text = live.current.text();
     const draft = followed.target.toDraft(live.current.final(), text, live.current.turn() ?? undefined);
-    const known = (!sorts || kind?.is === "label") && Object.keys(reading.values).length > 0;
+    const some = Object.keys(reading.values).length > 0 || panel !== null;
+    const known = (!sorts || kind?.is === "label") && some;
     return { draft, text: scanLinesText(text), reading, panel, known };
   };
   /**
