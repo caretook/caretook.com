@@ -69,6 +69,8 @@ export type WaitingFile = Stored<WaitingFileIn> & {
   begun?: { at: number; wrappedKey: string };
   /** How many times the store answered its upload 403 (a link that may have expired); it waits until a bound. */
   storeForbidden?: number;
+  /** Set before the server is first asked to confirm it: from then on it may have the file, whatever it answered. */
+  confirming?: true;
   /** When the server was found to have the file, its `text` not sent yet (an ISO time): the next drain sends that alone. */
   uploaded?: string;
   /**
@@ -79,15 +81,16 @@ export type WaitingFile = Stored<WaitingFileIn> & {
   confirmed?: string;
   /** Set once the save that added it was undone with its entry: a server that no longer has the entry lets it go. */
   undone?: true;
-  /** Set once it was put back after the server removed its copy: the next drain asks the server to bring that back. */
+  /** Set once it was put back after the server was asked to remove its copy: the next drain asks it to bring that back. */
   restore?: true;
 };
 
 /**
  * A waiting file taken off this device by hand, until it is put back: only `here` (one going up in any tab meets it
- * before it is confirmed), `owed` to the server, which has the file and is still to be told, or removed `there` too.
+ * before it is confirmed), `owed` to the server, which may have the file and hasn't answered yet, or over `there` too.
+ * `asked`: the server may have carried it out, its answer still to come or lost.
  */
-type Removal = { state: "here" | "owed" | "there"; at: number };
+type Removal = { state: "here" | "owed" | "there"; at: number; asked?: true };
 type Removals = Record<string, Removal>;
 
 /** A kept or waiting file opened: the plain bytes. */
@@ -434,44 +437,48 @@ const changeStanding = async (userId: string, id: string, change: (now: Standing
   return before;
 };
 
-/** `entry` as one the server has, removed: it is to be restored there, never begun again, and isn't uploaded until then. */
+/** `entry` as one the server may have removed: it is to be restored there first, and isn't confirmed (or settled) until then. */
 const toRestore = ({ confirmed, ...entry }: WaitingFile): WaitingFile => ({
   ...entry,
-  uploaded: entry.uploaded ?? confirmed ?? new Date().toISOString(),
+  ...(confirmed && !entry.uploaded && { uploaded: confirmed }),
   restore: true,
 });
+
+/** Whether the server may have `entry`'s file, so its removal is owed there. */
+export const mayBeThere = ({ confirming, uploaded, confirmed, restore }: WaitingFile) =>
+  !!(confirming || uploaded || confirmed || restore);
 
 /** Take `userId`'s waiting file `id` off the device by hand: resolves to it, or null when it was gone already. */
 export const takeWaiting = async (userId: string, id: string) => {
   const { entry } = await changeStanding(userId, id, (now) =>
-    now.entry
-      ? { removal: { state: now.entry.confirmed || now.entry.uploaded ? "owed" : "here", at: Date.now() } }
-      : now,
+    now.entry ? { removal: { state: mayBeThere(now.entry) ? "owed" : "here", at: Date.now() } } : now,
   );
   return entry ?? null;
 };
 
 /**
  * Put back a waiting file as `takeWaiting` read it, sealed key and all: the
- * Undo of a removal. One the server removed meanwhile is to be restored there.
+ * Undo of a removal. One the server was asked to remove meanwhile is to be restored there.
  * False when a wipe that takes its user's began meanwhile.
  */
 export const putBackWaiting = async (stored: WaitingFile) => {
   const since = wipes.length;
-  await ready();
-  if (wipedSince(stored.userId, since)) return false;
-  await changeStanding(stored.userId, stored.id, ({ removal }) => ({
-    entry: removal?.state === "there" ? toRestore(stored) : stored,
-  }));
-  return true;
+  let back = true;
+  await changeStanding(stored.userId, stored.id, (now) => {
+    // Asked inside the write: a wipe begun after this runs after it, and takes the file.
+    back = !wipedSince(stored.userId, since);
+    if (!back) return now;
+    return { entry: now.removal?.asked || now.removal?.state === "there" ? toRestore(stored) : stored };
+  });
+  return back;
 };
 
-/** Whether `userId`'s waiting file `id` was taken off by hand (in any tab) and not put back. */
-export const isTaken = async (userId: string, id: string) => {
-  const db = await ready();
-  const removals = (await done(db.transaction(DEVICE).objectStore(DEVICE).get(removalsKey(userId)))) as
-    Removals | undefined;
-  return !!removals?.[id];
+/** The server is about to be asked to confirm `userId`'s waiting file `id`. False when it was taken off by hand (in any tab). */
+export const markConfirming = async (userId: string, id: string) => {
+  const { entry, removal } = await changeStanding(userId, id, (now) =>
+    now.entry ? { ...now, entry: { ...now.entry, confirming: true } } : now,
+  );
+  return !!entry || !removal;
 };
 
 /**
@@ -492,15 +499,19 @@ export const owedRemovals = async (userId: string) => {
   return standing.filter(([, { state }]) => state === "owed").map(([id]) => id);
 };
 
-/** The server removed `userId`'s file `id`, taken off here: one put back meanwhile is to be restored there. */
-export const markRemovedThere = (userId: string, id: string) =>
-  changeStanding(userId, id, ({ entry, removal }) =>
-    removal ? { entry, removal: { state: "there", at: Date.now() } } : { entry: entry && toRestore(entry) },
+/** The server is about to be asked to remove `userId`'s file `id`, taken off here. False when it was put back meanwhile. */
+export const markRemovalAsked = async (userId: string, id: string) => {
+  const { removal } = await changeStanding(userId, id, (now) =>
+    now.removal ? { ...now, removal: { ...now.removal, asked: true } } : now,
   );
+  return !!removal;
+};
 
-/** The server has no file `id` to remove for `userId`: nothing is owed. */
-export const forgetRemoval = (userId: string, id: string) =>
-  changeStanding(userId, id, ({ entry }) => ({ entry }));
+/** The server removed `userId`'s file `id`, taken off here, or has none to remove: only an Undo asks it anything more. */
+export const markRemovedThere = (userId: string, id: string) =>
+  changeStanding(userId, id, (now) =>
+    now.removal ? { ...now, removal: { state: "there", at: Date.now() } } : now,
+  );
 
 /** `userId`'s waiting files (null: everyone's), oldest first. */
 export const waiting = async (userId: string | null) => {

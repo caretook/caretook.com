@@ -11,16 +11,17 @@ import { getSync, syncUserId } from "../sync/index";
 import { beginFields, ownerOf, upload, UploadFailed } from "./addDocument";
 import {
   clearRefused,
-  forgetRemoval,
-  isTaken,
   markBegun,
   markConfirmed,
+  markConfirming,
   markRefused,
+  markRemovalAsked,
   markRemovedThere,
   markRestored,
   markStoreForbidden,
   markUndone,
   markUploaded,
+  mayBeThere,
   owedRemovals,
   putBackWaiting,
   settle,
@@ -144,14 +145,16 @@ const waits = (id: string, error: unknown): Outcome => {
 
 /** Remove on the server the file `id`, taken off this device; one it can't be told of now stays owed, for the next drain. */
 const takeBack = async ({ userId, closing }: Drain, id: string) => {
+  // Put back meanwhile: it stays there too.
+  if (!(await markRemovalAsked(userId, id))) return;
   try {
     await rpc.documents.remove({ id }, { context: { forUser: userId } });
   } catch (error) {
-    // Refused: gone already, with its entry or by somebody.
-    if (refusalCode(error)) await forgetRemoval(userId, id);
-    else if (!closing.aborted)
-      console.warn(`Outbox: document ${id} was taken back; its removal waits`, error);
-    return;
+    // Refused: gone already, by an earlier ask whose answer was lost, with its entry or by somebody.
+    if (!refusalCode(error)) {
+      if (!closing.aborted) console.warn(`Outbox: document ${id} was taken back; its removal waits`, error);
+      return;
+    }
   }
   await markRemovedThere(userId, id);
 };
@@ -182,7 +185,7 @@ const finish = async (drain: Drain, entry: WaitingFile): Promise<Outcome> => {
   return "next";
 };
 
-/** Taken off here and on the server, then put back here: the server restores it. */
+/** Taken off here and maybe on the server, then put back here: the server restores it, or leaves it as it is. */
 const restoreThere = async (drain: Drain, entry: WaitingFile): Promise<Outcome> => {
   const { userId, closing } = drain;
   try {
@@ -191,11 +194,14 @@ const restoreThere = async (drain: Drain, entry: WaitingFile): Promise<Outcome> 
     if (closing.aborted) return "stop";
     const code = refusalCode(error);
     if (!code) return waits(entry.id, error);
-    await markRefused(userId, entry.id, code);
-    return "next";
+    // One it was never known to have may not have got there: it uploads, below.
+    if (entry.uploaded || code !== "documentService:notFound") {
+      await markRefused(userId, entry.id, code);
+      return "next";
+    }
   }
   await markRestored(userId, entry.id);
-  return finish(drain, entry);
+  return (entry.uploaded ? finish : uploadOne)(drain, entry);
 };
 
 const uploadOne = async (drain: Drain, entry: WaitingFile): Promise<Outcome> => {
@@ -223,7 +229,7 @@ const uploadOne = async (drain: Drain, entry: WaitingFile): Promise<Outcome> => 
     if (entry.preview && links.previewUploadUrl)
       await upload(links.previewUploadUrl, links.uploadHeaders, entry.preview);
     // Taken back while it went up: never confirmed, it is nobody's file, and the server drops it.
-    if (await isTaken(userId, id)) return "next";
+    if (!(await markConfirming(userId, id))) return "next";
     await rpc.documents.confirm({ id }, context);
     return await finish(drain, entry);
   } catch (error) {
@@ -371,7 +377,7 @@ export const discardWaiting = async (id: string): Promise<WaitingFile | null> =>
   const userId = syncUserId();
   if (!userId) return null;
   const entry = await takeWaiting(userId, id);
-  if (entry?.confirmed || entry?.uploaded) void drainOutbox(getSync(), userId);
+  if (entry && mayBeThere(entry)) void drainOutbox(getSync(), userId);
   return entry;
 };
 
