@@ -11,6 +11,7 @@ import { installListeners } from "~/lib/app-shell/installWatch";
 import { cacheSettings, forgetSettings } from "~/lib/app-shell/me";
 import { PROFILE_SHEET_STATE } from "~/lib/profiles/profileSheetLink";
 import { textOf } from "~/lib/i18n/text";
+import { installTestDatabase } from "~/lib/sync";
 import { renderWithDevice } from "../../../../test/device";
 import { TEST_GROUP, TEST_USER } from "../../../../test/fixtures";
 import { fixClock, found } from "../../../../test/found";
@@ -243,6 +244,19 @@ describe("doesn't show", () => {
     expect(localStorage.getItem(DISMISSED)).toBeNull();
     await go("timeline");
     await expect.element(tip()).toBeVisible();
+  });
+
+  // It came over "Syncing your care groups…" (B-5181).
+  test("on a new device, before the first sync is done; it comes once it is", async () => {
+    device(IPHONE);
+    const opened = await renderWithDevice({ route: PAGES, url: TIMELINE, frame: true, firstSyncDone: false });
+    await expect.poll(() => installListeners.size).toBeGreaterThan(0);
+    await opened.settle();
+    expect(tips()).toEqual([]);
+    await installTestDatabase(opened.db, { firstSyncDone: true });
+    // PowerSync's word that its status changed, as at the first sync's end.
+    opened.connect(true);
+    await expect.element(tip("ios")).toBeVisible();
   });
 
   test("once the account has said never; and it goes when never is said on another device", async () => {
