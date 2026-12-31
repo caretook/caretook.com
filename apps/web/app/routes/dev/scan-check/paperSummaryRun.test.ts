@@ -20,6 +20,8 @@ const paper = (chars: number) =>
 function phone(
   papers: Record<string, string>,
   model: (instruction: string, request: string) => string | null,
+  /** The kind of failure an ask with no answer has. */
+  refusal = { kind: "tooLong" },
 ) {
   const kept: Record<string, PaperAnswers> = {};
   const asked: { instruction: string; request: string }[] = [];
@@ -38,7 +40,7 @@ function phone(
       asked.push(options);
       clock += 1;
       const text = model(options.instruction, options.request);
-      return Promise.resolve(text === null ? { failed: "tooLong" } : { text });
+      return Promise.resolve(text === null ? { failed: refusal.kind } : { text });
     },
     keep: ({ id, said }) => {
       kept[id] = said;
@@ -261,7 +263,7 @@ it("stops after the paper in hand when told to while reading", async () => {
   expect(end).toContain("Stopped");
 });
 
-it("keeps the round's counts while a refused paper is tried again, and stops trying it", async () => {
+it("keeps the round's counts while a refused paper is tried again, stops trying it, and says so", async () => {
   // The second paper is refused whatever is asked.
   const { plugin, hooks, asked } = phone({ "v-01": paper(900), "v-02": "refused" }, (_, request) =>
     request === "refused" ? null : "said",
@@ -273,9 +275,54 @@ it("keeps the round's counts while a refused paper is tried again, and stops try
     nothing,
     nothing,
   ]);
-  expect(new Set(said).size).toBe(1);
-  expect(said[0]).toContain("1 of 2 papers");
+  for (const line of said) expect(line).toContain("1 of 2 papers");
+  expect(said.map((line) => line.includes("1 still to read"))).toEqual([true, true, false, false, false]);
+  expect(said.map((line) => line.includes("1 given up on"))).toEqual([false, false, true, true, true]);
   expect(asked.filter((one) => one.request === "refused")).toHaveLength(3 * ASKS.asks.length);
+});
+
+it("doesn't give up on a paper the model was only away for", async () => {
+  for (const kind of ["rateLimited", "timeout", "unavailable", "failed"]) {
+    let says: string | null = null;
+    const away = phone({ "v-01": paper(900) }, () => says, { kind });
+    const nothing = () => undefined;
+    await kept(away.plugin, { ...away.hooks, tries: new Map<string, number>() }, [
+      nothing,
+      nothing,
+      nothing,
+      () => void (says = "said"),
+    ]);
+    expect(away.kept["v-01"]?.asks).toBe("try-1");
+  }
+});
+
+it("stops asking about a paper whose answers can't be written, and says so meanwhile", async () => {
+  const { plugin, hooks, asked } = phone({ "v-01": paper(900) }, () => "said");
+  const full: PaperSummaryPlugin = { ...plugin, keep: () => Promise.resolve({ failed: "write" }) };
+  const nothing = () => undefined;
+  const { said, end } = await kept(full, { ...hooks, tries: new Map<string, number>() }, [
+    nothing,
+    nothing,
+    nothing,
+  ]);
+  expect(asked).toHaveLength(3 * ASKS.asks.length);
+  expect(said.map((line) => line.includes("couldn't be written"))).toEqual([true, true, true, false]);
+  expect(end).toContain("0 of 1 papers");
+  expect(end).toContain("1 given up on");
+});
+
+it("counts a paper added under the same questions that can't be read", async () => {
+  const papers: Record<string, string> = { "v-01": paper(900) };
+  const { plugin, hooks } = phone(papers, () => "said");
+  const locked: PaperSummaryPlugin = {
+    ...plugin,
+    paper: (options) =>
+      options.id === "v-02" ? Promise.resolve({ failed: "paper" }) : plugin.paper(options),
+  };
+  const { said } = await kept(locked, hooks, [() => void (papers["v-02"] = paper(900))]);
+  expect(said[0]).toContain("1 of 1 papers");
+  expect(said[1]).toContain("1 of 2 papers");
+  expect(said[1]).toContain("1 still to read");
 });
 
 it("shows a failed look's trouble until a look goes well, one that throws included", async () => {
@@ -296,8 +343,12 @@ it("shows a failed look's trouble until a look goes well, one that throws includ
     () => void (now = "well"),
   ]);
   expect(said).toHaveLength(4);
-  expect(said[1]).toContain(papersLine({ failed: "backup" }));
-  expect(said[2]).not.toBe(said[0]);
+  expect(said[1]).toContain("backups");
+  // It goes on reading, and never says that it stopped.
+  for (const line of said.slice(1, 3)) {
+    expect(line).toContain("trying again");
+    expect(line).not.toContain("Stopped");
+  }
   expect(said[3]).toBe(said[0]);
   // A build without the plugin throws at the first look: that ends it.
   now = "throws";
