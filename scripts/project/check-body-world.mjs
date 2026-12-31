@@ -20,7 +20,7 @@ import { afterAll, beforeAll, expect } from "vitest";
 export const HERE = new URL(".", import.meta.url).pathname;
 export let root, bin, calls, state;
 
-// The stub: log the arguments; fail when they contain $STUB_FAIL. A vitest run
+// The stub: log the arguments; fail when they contain $STUB_FAIL (both PNPM's, below). A vitest run
 // reads $STUB_TESTS, "<file>:<times it fails>" pairs: a listed file still failing
 // goes in the JSON report and fails the run. $STUB_TIMES, "<file>:<seconds>"
 // pairs, are the passing files a first run reports with their times, each in its
@@ -42,11 +42,8 @@ export let root, bin, calls, state;
 const STUB = `
 const fs = require("node:fs");
 const args = process.argv.slice(2);
-const line = args.filter((a) => !a.startsWith("--reporter=") && !a.startsWith("--outputFile.json=")).join(" ");
-fs.appendFileSync(process.env.STUB_CALLS, line + "\\n");
-if (process.env.STUB_FAIL && line.includes(process.env.STUB_FAIL)) process.exit(7);
 // With $STUB_ESLINT, ESLint's own script, a lint runs for real.
-if (process.env.STUB_ESLINT && args[1] === "eslint")
+if (args[1] === "eslint")
   process.exit(require("node:child_process").spawnSync(process.execPath, [process.env.STUB_ESLINT, ...args.slice(2)], { stdio: "inherit" }).status);
 // A listing of web:components:ny names the files in $STUB_NY (its include list) that
 // a filter matches, by substring as Vitest's do.
@@ -64,7 +61,7 @@ if (picks && args.includes("list") && args.includes("--changed") && args.include
   else names(process.env.STUB_DIFF.split(","));
   return;
 }
-const out = args.find((a) => a.startsWith("--outputFile.json="))?.split("=")[1];
+const { STUB_OUT: out, STUB_MESSAGES: messages } = process.env;
 if (!out) process.exit(0);
 const unhandled =
   process.env.STUB_UNHANDLED === "components" ? args.includes("web:components") : !!process.env.STUB_UNHANDLED;
@@ -96,18 +93,16 @@ for (const pair of rerun ? [] : (process.env.STUB_TIMES || "").split(",").filter
     results.push({ name: process.cwd() + "/" + file, status: "passed", startTime: 5000, endTime: 5000 + Number(secs) * 1000 });
 }
 fs.writeFileSync(out, JSON.stringify({ testResults: results }));
-if (!rerun && args.some((a) => a.startsWith("--reporter=") && a.endsWith("/check-failed.mjs")))
-  fs.writeFileSync(process.env.CARETOOK_CHECK_MESSAGES, JSON.stringify({ testResults: results }));
+if (!rerun && messages)
+  fs.writeFileSync(messages, JSON.stringify({ testResults: results }));
 process.exit(failed.length || unhandled ? (rerun ? 1 : Number(process.env.STUB_CODE || 1)) : 0);
 `;
 
-// What pnpm runs first. Each Node to start costs more than the rest of a call, so bash answers all it can:
-// a call that isn't Vitest's, a listing of what a variable names, and a run no variable says anything of.
-// The stub above takes the others.
+// What pnpm runs first: it reads and logs every call, and fails those $STUB_FAIL names. Each Node to start costs more
+// than the rest of a call, so bash answers all it can: a call that isn't Vitest's, a listing of what a variable names,
+// and a run no variable says anything of. The stub above only answers the others, told where the reports go.
 const PNPM = `#!/usr/bin/env bash
 set -f
-stub() { exec node "\${BASH_SOURCE[0]%/*}/pnpm-stub.cjs" "$@"; }
-[[ -n $STUB_ESLINT && $2 == eslint ]] && stub "$@"
 line="" out="" messages=""
 for a; do
   case $a in
@@ -117,16 +112,18 @@ for a; do
     *) line+="\${line:+ }$a" ;;
   esac
 done
+printf '%s\\n' "$line" >>"$STUB_CALLS" || exit 1
+[[ -n $STUB_FAIL && $line == *"$STUB_FAIL"* ]] && exit 7
+stub() { STUB_OUT=$out STUB_MESSAGES=$messages exec node "\${BASH_SOURCE[0]%/*}/pnpm-stub.cjs" "$@"; }
+[[ -n $STUB_ESLINT && $2 == eslint ]] && stub "$@"
 has() { [[ " $line " == *" $1 "* ]]; }
 names() { local IFS=, f; for f in $2; do [[ -z $f ]] || printf '[%s] %s\\n' "$1" "$f"; done; }
 if has list; then
   has web:components:ny && [[ -n $STUB_NY ]] && stub "$@"
   has integration && has --changed && [[ -n $STUB_PICKS ]] && stub "$@"
-elif has vitest && [[ -n $STUB_TESTS$STUB_TIMES$STUB_UNHANDLED$STUB_TITLE ]]; then
+elif [[ -n $out && -n $STUB_TESTS$STUB_TIMES$STUB_UNHANDLED$STUB_TITLE ]]; then
   stub "$@"
 fi
-printf '%s\\n' "$line" >>"$STUB_CALLS" || exit 1
-[[ -n $STUB_FAIL && $line == *"$STUB_FAIL"* ]] && exit 7
 if has list; then
   if has integration; then
     if has --changed; then names integration "$STUB_RELATED"
