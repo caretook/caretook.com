@@ -452,6 +452,8 @@ export function StripQuestion({
                 {...control}
                 ref={box}
                 data-scan-other-box=""
+                // A box that is always there has nothing to close: Back passes it by.
+                data-escape-first={asked.typed ? undefined : ""}
                 maxLength={asked.maxLength}
                 enterKeyHint="done"
                 inputMode={asked.inputMode}

@@ -35,10 +35,14 @@ const plugins = vi.hoisted(() => {
       const entries = new Map(parts.map(([name, ...more]) => [name!, more.length ? "directory" : "file"]));
       return Promise.resolve({ files: [...entries].map(([name, type]) => ({ name, type })) });
     }),
+    save: vi.fn((_options: { file: string; name: string; type: string }) =>
+      Promise.resolve({ how: "saved" }),
+    ),
     share: vi.fn((_options: { title?: string; files?: string[] }) => Promise.resolve({})),
   };
 });
 
+vi.mock("@capacitor/core", () => ({ registerPlugin: () => ({ save: plugins.save }) }));
 vi.mock("@capacitor/browser", () => ({ Browser: { open: plugins.browserOpen } }));
 vi.mock("@capacitor/filesystem", () => ({
   Directory: { Cache: "CACHE" },
@@ -61,9 +65,9 @@ vi.mock("@capacitor/app", () => ({
 }));
 
 import {
-  canPrint,
   installNativeLinks,
   isNativeApp,
+  keepFile,
   nativePlatform,
   onAppLink,
   onPause,
@@ -144,12 +148,11 @@ describe("which platform", () => {
     runAs(platform);
     expect(isNativeApp()).toBe(true);
     expect(nativePlatform()).toBe(platform);
-    expect(canPrint()).toBe(platform === "ios");
   });
 
   it("is the web on the web build, and for the native build in a browser", () => {
     runAs("web");
-    expect([isNativeApp(), nativePlatform(), canPrint()]).toEqual([false, "web", true]);
+    expect([isNativeApp(), nativePlatform()]).toEqual([false, "web"]);
     vi.stubEnv("BUILD_TARGET", "native");
     expect(isNativeApp()).toBe(false);
     // A web build never counts as the app, whatever the page holds.
@@ -263,6 +266,40 @@ describe("saveFile", () => {
     await saveFile("caretook-export.json", blob());
     expect(doc.clicked).toEqual([{ href: "blob:x", download: "caretook-export.json" }]);
     expect(plugins.writeFile).not.toHaveBeenCalled();
+  });
+});
+
+describe("keepFile", () => {
+  const blob = () => new Blob(["{}"], { type: "application/json" });
+
+  it("on Android asks where to save, keeps no copy, and takes a closed dialog as no save and no failure", async () => {
+    runAs("android");
+    plugins.deleteFile.mockImplementation(({ path }) => {
+      plugins.cache.delete(path.replace("file:///cache/", ""));
+      return Promise.resolve();
+    });
+    await expect(keepFile("export.json", blob())).resolves.toBe(true);
+    expect(plugins.save).toHaveBeenCalledWith({
+      file: expect.stringMatching(/^file:\/\/\/cache\/shared\/\d+\/export\.json$/) as string,
+      name: "export.json",
+      type: "application/json",
+    });
+    plugins.save.mockResolvedValueOnce({ how: "cancelled" });
+    await expect(keepFile("export.json", blob())).resolves.toBe(false);
+    plugins.save.mockRejectedValueOnce(new Error("The file wasn't saved"));
+    await expect(keepFile("export.json", blob())).rejects.toThrow("wasn't saved");
+    expect(plugins.cache.size).toBe(0);
+    expect(plugins.share).not.toHaveBeenCalled();
+  });
+
+  it("hands it to the share sheet on an Android phone with no such dialog, and on an iPhone", async () => {
+    runAs("android");
+    plugins.save.mockResolvedValueOnce({ how: "none" });
+    await expect(keepFile("export.json", blob())).resolves.toBe(true);
+    runAs("ios");
+    await expect(keepFile("export.json", blob())).resolves.toBe(true);
+    expect(plugins.share).toHaveBeenCalledTimes(2);
+    expect(plugins.save).toHaveBeenCalledTimes(1);
   });
 });
 

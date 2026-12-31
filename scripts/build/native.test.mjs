@@ -89,6 +89,8 @@ describe("native build", () => {
         VITE_POWERSYNC_URL: POWERSYNC,
         APP_ENV: server,
         NATIVE_SERVER: server,
+        // It keeps Android's error page out of the iPhone app.
+        NATIVE_PLATFORM: "ios",
       });
     }
     expect(SERVER_ORIGINS.production).toBe("https://caretook.com");

@@ -1205,6 +1205,15 @@ describe("a whole page", () => {
     expect(opened).not.toHaveBeenCalled();
   });
 
+  test("a small still is read at once too where it is all the camera has: the phone's own would give no more", async () => {
+    const { drafts, take } = await ready();
+    capture.photoSize = { width: 1920, height: 1440, most: true };
+    const opened = ownCamera();
+    await take().click();
+    await expect.poll(drafts).toEqual([[2, { rx: "6104427" }]]);
+    expect(opened).not.toHaveBeenCalled();
+  });
+
   test("a still smaller than a photo, or none, opens the phone's camera, then and after", async () => {
     await open("ios", TARGET, [labelReader(), rowsReader]);
     await expect.poll(() => capture.running).toBe(true);

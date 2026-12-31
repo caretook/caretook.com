@@ -2,7 +2,7 @@ import type { Shown } from "./backButton";
 
 import { describe, expect, it } from "vitest";
 import { appUrls } from "../app-shell/appUrls";
-import { backStep, isBounce } from "./backButton";
+import { backStep, isBounce, stepsBehind } from "./backButton";
 
 const GROUP = "0b7e4a52-0000-4000-8000-000000000001";
 const TIMELINE = appUrls.timeline(GROUP);
@@ -64,6 +64,16 @@ describe("Android's Back with nothing open", () => {
   it("goes back among the signed-out pages, and leaves from the first", () => {
     expect(backStep(at("/reset-password"), at("/sign-in"), null)).toBe("history");
     expect(backStep(at("/reset-password"), undefined, null)).toBe("background");
+  });
+
+  it("passes by what sent Back on, and the same page behind it, so the press shows another page", () => {
+    const pages = (...paths: string[]) => new Map(paths.map((path, i) => [i, at(path)]));
+    const none = new Set<number>();
+    expect(stepsBehind(pages(TIMELINE, CONTACT, CONTACTS), 2, none)).toBe(1);
+    // The deleted page stayed behind, or became the page it sent the person on to.
+    expect(stepsBehind(pages(TIMELINE, CONTACTS, CONTACT, CONTACTS), 3, new Set([2]), true)).toBe(3);
+    expect(stepsBehind(pages(TIMELINE, CONTACTS, CONTACTS), 2, none, true)).toBe(2);
+    expect(stepsBehind(pages(CONTACTS, CONTACT, CONTACTS), 2, new Set([1]), true)).toBe(0);
   });
 
   it("knows a step back that was sent on to where it began from one to the same page before a filter", () => {

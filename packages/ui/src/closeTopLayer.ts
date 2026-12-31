@@ -38,7 +38,21 @@ function closePopover(popover: Element) {
 }
 
 /**
- * Close the top layer: a menu, list or popover, else a dialog, else a sheet (which may ask "Discard
+ * A box that takes Escape before the layer it stands in does (a row open for editing in a scan's
+ * check) says so with `data-escape-first`. The one in hand, else the last; none while it is off.
+ */
+const FIRST = "[data-escape-first]:not(:disabled)";
+
+function closeInside(layer: Element | Document): boolean {
+  const inHand = document.activeElement;
+  const box =
+    inHand?.matches(FIRST) && layer.contains(inHand) ? inHand : [...layer.querySelectorAll(FIRST)].at(-1);
+  if (box) escape(box);
+  return !!box;
+}
+
+/**
+ * Close the top layer: a menu, list or popover, else a box that takes Escape first, else a dialog, else a sheet (which may ask "Discard
  * changes?" first, and closing that question keeps editing). False when nothing is open, so the
  * press is the page's. A layer that refuses for now, or is already on its way out, still takes it.
  */
@@ -50,11 +64,12 @@ export function closeTopLayer(): boolean {
     return true;
   }
   if (dialog) {
-    closeDialog(dialog);
+    if (!closeInside(dialog)) closeDialog(dialog);
     return true;
   }
   const sheets = [...document.querySelectorAll('[data-sheet="overlay"]')];
   const sheet = sheets.filter((one) => !one.hasAttribute("data-closing")).at(-1);
+  if (sheets.length ? sheet && closeInside(sheet) : closeInside(document)) return true;
   // React Aria hears it on the sheet itself, so no field in it can take it first.
   if (sheet) escape(sheet.querySelector('[data-sheet="panel"]') ?? sheet);
   return sheets.length > 0;
