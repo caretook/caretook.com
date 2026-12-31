@@ -131,6 +131,7 @@ beforeEach(async () => {
   await forgetDeviceFiles();
 });
 afterEach(async () => {
+  reads.wait = Promise.resolve();
   clearFlagOverrides();
   clearRecentActions();
   closeQuickEntry();
@@ -215,34 +216,47 @@ describe("a paper in Jot", () => {
     expect(says()).not.toMatch(/furosemide/i);
   });
 
-  test("a file taken out as the page changes, its paper still being read again, takes its rows along", async () => {
+  test("a file taken out, or added, as the page changes and its paper is still being read: the line has the files' own rows", async () => {
     await open();
     const sheet = (name: string, at: number) =>
       new File([madeUpPaperPdf("DischargeTable", [at])], name, { type: "application/pdf" });
+    const add = async (one: File) =>
+      give(await found(() => document.querySelector<HTMLInputElement>('[data-paper-input="pdf"]')), [one]);
+    const says = () => review()?.textContent;
+    /** The page changes with the reading of what `act` did still under way; what this gives back lets it end. */
+    const leaveReading = async (to: string, act: () => void | Promise<void>) => {
+      let go = () => {};
+      reads.wait = new Promise((done) => (go = done));
+      await act();
+      changePage(to);
+      await waitUntil(() => !document.querySelector("[data-quick-entry]"), "Jot closed");
+      reads.wait = Promise.resolve();
+      return go;
+    };
+    const back = async () => {
+      await userEvent.click(page.getByRole("button", { name: "Jot, 1 waiting", exact: true }));
+      await openLine();
+      await expect.poll(says).toContain("Kidney infection");
+    };
     give(await found(() => document.querySelector<HTMLInputElement>("[data-quick-file-input]")), [
       sheet("first.pdf", 0),
     ]);
     await expect.poll(lines).toEqual(["paperwork"]);
     await openLine();
-    give(await found(() => document.querySelector<HTMLInputElement>('[data-paper-input="pdf"]')), [
-      sheet("second.pdf", 1),
-    ]);
-    const says = () => review()?.textContent;
+    // Added, and opened again before that reading ever ends.
+    await leaveReading(LIST.replace("/list", "/schedule"), () => add(sheet("second.pdf", 1)));
+    await back();
+    await expect.poll(says).toContain("second.pdf");
     await expect.poll(says).toContain("Furosemide");
-    const remove = page
-      .elementLocator(await found(review))
-      .getByRole("button", { name: /^Remove second\.pdf/ })
-      .element() as HTMLElement;
-    let go = () => {};
-    reads.wait = new Promise((done) => (go = done));
-    remove.click();
-    changePage(LIST.replace("/list", "/schedule"));
-    await waitUntil(() => !document.querySelector("[data-quick-entry]"), "Jot closed");
+    const go = await leaveReading(LIST, async () =>
+      userEvent.click(
+        page.elementLocator(await found(review)).getByRole("button", { name: /^Remove second\.pdf/ }),
+      ),
+    );
+    // Read after the check was left, the words for its other readings are the files' own too.
     go();
-    await expect.poll(() => scansNow()[0]?.files?.length).toBe(1);
-    await userEvent.click(page.getByRole("button", { name: "Jot, 1 waiting", exact: true }));
-    await openLine();
-    await expect.poll(says).toMatch(/lisinopril/i);
+    await expect.poll(() => scansNow()[0]?.found?.text).not.toMatch(/furosemide/i);
+    await back();
     expect(says()).not.toMatch(/furosemide/i);
   });
 

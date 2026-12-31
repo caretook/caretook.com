@@ -282,6 +282,11 @@ function Lines({
   const waits = door.count + shown.filter(opens).length;
 
   const [checking, setChecking] = useState<Checking | null>(null);
+  /** The same for what ends after its check was left. */
+  const checkingNow = useRef(checking);
+  useEffect(() => {
+    checkingNow.current = checking;
+  }, [checking]);
   const [walk, setWalk] = useState<Walk | null>(null);
   /** A walk come to a photo still being read: its check opens by itself once it is, for Done asked for it. */
   const [awaited, setAwaited] = useState<Walk | null>(null);
@@ -1080,15 +1085,19 @@ function Lines({
           step={review.step}
           shown={review.shown}
           keptRows={kept()}
+          keptReread={inCheck.reread}
           keptHead={inCheck.paper}
-          keep={({ rows, head, checked: { files, still, read, pages } }, over) =>
+          keep={({ rows, head, checked: { files, still, read, pages }, reread }, over) => {
+            // Read after it was left, and open in another reading by now: that one keeps its words.
+            const up = checkingNow.current;
+            if (over && up?.id === checking.id && up.kind !== "paperwork") return;
             keepPaper(
               checking.id,
-              { rows, paper: head, files },
+              { rows, paper: head, files, reread },
               paperFound(still, read?.rows ?? [], pages),
               over,
-            )
-          }
+            );
+          }}
           mayLeave
           onSaved={next}
           onSkip={review.onSkip}
