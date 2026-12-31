@@ -30,7 +30,7 @@ class AgeSignal: CAPPlugin, CAPBridgedPlugin {
     /// what broke, nothing of the person.
     @objc func ask(_ call: CAPPluginCall) {
         guard #available(iOS 26.0, *) else {
-            call.resolve(["failed": true])
+            call.resolve(["failed": true, "why": "before iOS 26"])
             return
         }
         Task { @MainActor [weak self] in

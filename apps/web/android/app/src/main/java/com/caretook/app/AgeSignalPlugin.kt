@@ -36,8 +36,9 @@ class AgeSignalPlugin : Plugin() {
                 when (asked.result?.ageSignalsStatus()) {
                     AgeSignalsStatus.SHARED -> read(manager, call)
                     AgeSignalsStatus.NOT_SHARED -> call.say("declined")
-                    // Not verified yet (VERIFICATION_REQUIRED), or a word this library doesn't know.
-                    else -> call.say("failed")
+                    // Not verified yet: nothing broke.
+                    AgeSignalsStatus.VERIFICATION_REQUIRED -> call.say("failed")
+                    else -> call.fail(null)
                 }
             }
         } catch (error: Exception) {
@@ -62,7 +63,7 @@ class AgeSignalPlugin : Plugin() {
 
     /** Google's own error number, or the kind of error. */
     private fun PluginCall.fail(error: Exception?) {
-        val why = (error as? AgeSignalsException)?.errorCode?.toString() ?: error?.javaClass?.name ?: "no answer"
+        val why = (error as? AgeSignalsException)?.errorCode?.toString() ?: error?.javaClass?.name ?: "unknown answer"
         resolve(JSObject().put("failed", true).put("why", why))
     }
 
