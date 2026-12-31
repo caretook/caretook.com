@@ -58,11 +58,15 @@ const markedHtml = (extraCss: string, ids: readonly string[] = WIDE) => {
     const heads = [
       ...main.querySelectorAll<HTMLElement>(`[data-booklet-page="${id}"] thead tr:first-child th`),
     ];
+    const blank = main.querySelector<HTMLElement>(
+      `[data-booklet-page="${id}"] [data-booklet-write-in] td:last-child`,
+    );
     const end = [...main.querySelectorAll<HTMLElement>(`[data-booklet-page="${id}"] table tbody td`)].at(-1);
     for (const [name, head] of [
       ["first", heads[0]] as const,
       ["last", heads.at(-1)] as const,
       ["end", end] as const,
+      ...(id === todosPage.id ? [["blank", blank] as const] : []),
     ]) {
       if (!head) throw new Error(`${id} has no table`);
       const link = document.createElement("a");
@@ -159,6 +163,35 @@ describe("the wide sheets on paper", () => {
       }
     },
   );
+});
+
+// Blank rows going over one by one spent a sheet on a single empty row (B-5156).
+test("the to-do sheet's blank rows stay together, whichever row the paper ends at", async () => {
+  await renderWithDevice({
+    route: ROUTE,
+    url: `/app/groups/${TEST_GROUP.id}/booklet?pages=${todosPage.id}`,
+    role: "owner",
+    bareDevice: true,
+    fixtures: [
+      fx.group(),
+      fx.recipient(),
+      fx.member({ userId: TEST_USER.id, role: "owner" }),
+      ...Array.from({ length: 20 }, (_, n) => todo({ title: `Example task ${n}` })),
+    ],
+  });
+  await expect.poll(() => document.querySelectorAll("[data-booklet-todo]").length).toBe(20);
+  const sheets = new Set<number>();
+  for (const count of [6, 9, 10, 11, 12, 13, 14, 15, 16, 20]) {
+    // The rows past the count, left out on paper alone.
+    const fewer = `[data-booklet-todo]:nth-child(n + ${count + 1}) { display: none; }`;
+    const pages = await commands.printedPages(markedHtml(fewer, [todosPage.id]), "Letter");
+    const pageOf = (name: string) => pages.findIndex((page) => `${todosPage.id}-${name}` in page.marks);
+    expect(pageOf("end"), `${count} todos`).toBeGreaterThanOrEqual(0);
+    expect(pageOf("blank"), `${count} todos`).toBe(pageOf("end"));
+    sheets.add(pages.length);
+  }
+  // It met the paper's end on the way.
+  expect(sheets).toEqual(new Set([1, 2]));
 });
 
 describe("the foot", () => {

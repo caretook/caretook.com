@@ -1,4 +1,4 @@
-import type { DaySummary, SummaryPart } from "./daySummary";
+import type { DaySummary, SummaryLine, SummaryPart } from "./daySummary";
 
 import { timeline } from "@caretook/data/i18n";
 import { Fragment, useId, useState } from "react";
@@ -39,6 +39,25 @@ function PartText({ part }: { part: SummaryPart }) {
   );
 }
 
+/** What stands between two parts of an expanded line: food and drink's are phrases of their own, the rest a list. */
+const separator = (part: SummaryPart) => (part.kind === "nutrition" ? " · " : ", ");
+
+/** One expanded line in full: its label, then every part with its detail ("Food and drink: … At least 850 kcal (calories missing on 2 of 5)"). */
+function LineText({ line }: { line: SummaryLine }) {
+  return (
+    <>
+      <span className="text-faint">{line.label}:</span>{" "}
+      {line.parts.map((part, i) => (
+        <Fragment key={i}>
+          {i > 0 && separator(part)}
+          <PartText part={part} />
+          {part.detail && ` (${part.detail})`}
+        </Fragment>
+      ))}
+    </>
+  );
+}
+
 /**
  * One day's summary, inside its sticky header under the date (`DayHeader`'s
  * `summary`), so it stays pinned while the day scrolls by: one line, clipped
@@ -47,8 +66,10 @@ function PartText({ part }: { part: SummaryPart }) {
  * Enter/Space), the summary's lines slide open below it (`Collapse`, the
  * chevron turning), one per kind of thing.
  * Parts are bare text inside their line (no element per part), so an
- * event's title never matches on its own; a symptom's score is the exception,
- * drawn as the compact severity badge. The expanded state isn't
+ * event's title never matches on its own, but for two: a symptom's score is
+ * drawn as the compact severity badge, and a food and drink total is one
+ * inline block, so a line too short for it drops it whole and never cuts its
+ * number ("12…"). The expanded state isn't
  * remembered. The line shows only what stands out (`highlights`); the
  * expanded lines are always the full breakdown. Nothing for a day with
  * nothing that stands out (the caller renders nothing at all while the
@@ -76,7 +97,11 @@ export function DaySummaryLine({ summary }: { summary: DaySummary | undefined })
           {parts.map((part, i) => (
             <Fragment key={i}>
               {i > 0 && " · "}
-              <PartLabel part={part} />
+              {part.kind === "nutrition" ? (
+                <span className="inline-block">{part.text}</span>
+              ) : (
+                <PartLabel part={part} />
+              )}
               {part.direction && ` ${ARROW[part.direction]}`}
             </Fragment>
           ))}
@@ -86,17 +111,27 @@ export function DaySummaryLine({ summary }: { summary: DaySummary | undefined })
         <ul className="text-muted mt-1 space-y-0.5 pl-5 text-sm">
           {summary.lines.map((line) => (
             <li key={line.parts[0]?.kind}>
-              <span className="text-faint">{line.label}:</span>{" "}
-              {line.parts.map((part, i) => (
-                <Fragment key={i}>
-                  {i > 0 && ", "}
-                  <PartText part={part} />
-                </Fragment>
-              ))}
+              <LineText line={line} />
             </li>
           ))}
         </ul>
       </Collapse>
     </div>
+  );
+}
+
+/**
+ * A day's food and drink alone, in full, where the summary would be: what the
+ * timeline filtered to Nutrition shows, whatever the viewer's setting. Plain
+ * text that wraps, since it is all there with nothing to open. Nothing for a
+ * day without any.
+ */
+export function DayNutritionLine({ summary }: { summary: DaySummary | undefined }) {
+  const line = summary?.lines.find((l) => l.parts[0]?.kind === "nutrition");
+  if (!line) return null;
+  return (
+    <p className="text-muted pt-2 text-sm" data-day-summary>
+      <LineText line={line} />
+    </p>
   );
 }

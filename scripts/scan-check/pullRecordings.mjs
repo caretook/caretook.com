@@ -3,7 +3,8 @@
 // (recordingsDir.mjs), and tells the phone which it has: the check app deletes those when it next opens.
 //
 //   pnpm scan:pull                      fetch what the phone has: a recording of a printed made-up label into
-//                                       the repo's folder for the tests, every other into the recordings folder
+//                                       the repo's folder for the tests, every other into the recordings folder;
+//                                       and the filled sheets' photos with their notes (pullSheets.mjs)
 //   pnpm scan:pull --forget             delete every recording here
 //   pnpm scan:pull --forget <file>      delete one
 //
@@ -24,6 +25,7 @@ import {
   runQuiet,
 } from "./device.mjs";
 import { committedForm, madeUp } from "./madeUp.mjs";
+import { fetchSheets, sheetsLines } from "./pullSheets.mjs";
 import {
   clearStale,
   isRecordingName,
@@ -59,17 +61,20 @@ function committedPath(folder, id, text) {
  * committed form, to `committed` (the repo's folder), and, where it says how the scan went (`mode`), whole to `dir`
  * too; every other goes to `dir` whole.
  * One that can't be read as a recording is copied as it is to the folder's `unreadable`, named in `unread`, and
- * left on the phone: never named to it, so the phone never deletes what nobody could read. Answers the counts.
+ * left on the phone: never named to it, so the phone never deletes what nobody could read. The filled sheets come
+ * too, whether or not there is a recording (`sheets`, their own counts). Answers the counts.
  */
 export async function pull(run, dir, committed) {
   const phone = connectedPhone(run);
   // No app, or no folder yet, is none. A phone that doesn't answer throws: never read as none.
-  const onPhone = checkOnPhone(run, phone)
-    ? (filesOnPhone(run, phone, PHONE_FOLDER) ?? []).filter(isRecordingName)
-    : [];
+  const installed = checkOnPhone(run, phone);
+  const onPhone = installed ? (filesOnPhone(run, phone, PHONE_FOLDER) ?? []).filter(isRecordingName) : [];
   const counts = { onPhone: onPhone.length, written: 0, printed: 0, already: 0, unreadable: 0, unread: [] };
   // What a pull that was killed left: each piece can hold a label's words.
   clearStale(dir);
+  counts.sheets = installed
+    ? await withTempDir(dir, (temp) => fetchSheets(run, phone, dir, temp))
+    : { onPhone: 0, fetched: 0, left: [] };
   if (!onPhone.length) return counts;
   await withTempDir(dir, (temp) => {
     const here = [];
@@ -147,9 +152,14 @@ export async function main(
     return;
   }
   if (argv.length) throw new Error("usage: scan:pull [--forget [<file>]]");
-  const { onPhone, written, printed, already, unread } = await pull(run, dir, committed);
+  const { onPhone, written, printed, already, unread, sheets } = await pull(run, dir, committed);
+  for (const line of sheetsLines(dir, sheets)) say(line);
   if (!onPhone) {
-    say("No recordings on the phone (or Label check isn't on it: pnpm scan:install).");
+    say(
+      sheets.onPhone
+        ? "No recordings on the phone."
+        : "No recordings on the phone (or Label check isn't on it: pnpm scan:install).",
+    );
     return;
   }
   say(`Fetched ${many(written)} into ${dir}${already ? `; ${already} more were here already` : ""}.`);

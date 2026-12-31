@@ -15,14 +15,13 @@
 // scored here on the photos already kept.
 
 import { execFileSync } from "node:child_process";
-import { createHash } from "node:crypto";
-import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { buildSwift } from "./buildSwift.mjs";
 import { passes } from "./pullDisplayTry.mjs";
 import { DISPLAY_PHOTOS_FOLDER, photoNames, recordingsDir } from "./recordingsDir.mjs";
 
-const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 /** The reader's sources: the Mac's own ways, and the label check's four, the same file the phone's build has. */
 const SOURCES = ["scripts/scan-check/displayReader/main.swift", "apps/web/ios/App/App/DisplayArms.swift"];
 
@@ -291,22 +290,8 @@ function groupOf(dir, id) {
   }
 }
 
-/** Builds the reader when its sources changed, into the app's build folder (git-ignored), and says where it is. */
-export function buildReader(into = join(ROOT, "apps/web/build/display-reader")) {
-  if (process.platform !== "darwin") throw new Error("the reader is the Mac's own: it runs on a Mac only");
-  const sources = SOURCES.map((path) => join(ROOT, path));
-  const hash = createHash("sha256");
-  for (const source of sources) hash.update(readFileSync(source));
-  const tool = join(into, `display-reader-${hash.digest("hex").slice(0, 12)}`);
-  if (existsSync(tool)) return tool;
-  mkdirSync(into, { recursive: true });
-  // The label check's file is compiled only under its own flag.
-  execFileSync("xcrun", ["swiftc", "-O", "-D", "LABEL_CHECK", "-o", `${tool}.part`, ...sources], {
-    stdio: ["ignore", "ignore", "inherit"],
-  });
-  renameSync(`${tool}.part`, tool);
-  return tool;
-}
+/** Builds the reader when its sources changed, and says where it is. */
+export const buildReader = (into) => buildSwift("display-reader", SOURCES, into);
 
 /** Each file read every way: `{file, ways}` a file, or `{file, failed}`. */
 export function readPhotos(tool, files) {

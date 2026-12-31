@@ -377,6 +377,7 @@ const DOMAIN_EXPORTS = [
   "notesSnippet",
   "nutrientsAt",
   "nutrientsPortion",
+  "nutritionDay",
   "offeredRoles",
   "oneAssignee",
   "onlyPasskeySignsIn",
