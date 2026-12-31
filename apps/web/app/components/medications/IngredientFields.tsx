@@ -2,14 +2,20 @@ import type { ReactNode } from "react";
 import type { MedicationType } from "@caretook/data/schema";
 import type { DraftLine, IngredientDraft } from "~/lib/medications/ingredientDraft";
 
-import { common, medications } from "@caretook/data/i18n";
+import { common, medications, scan } from "@caretook/data/i18n";
 import { shownIngredientName } from "@caretook/data/domain";
 import { INGREDIENT_LIMITS } from "@caretook/data/schema";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ASIDE } from "~/components/scan/aside";
 import { ADD_ROW_LOOK, AddRow, Button, dismissToast, Field, toast } from "~/components/ui";
 import { useText } from "~/lib/i18n/useText";
-import { addLine, putBack, removeLine, spreadStrength } from "~/lib/medications/ingredientDraft";
+import {
+  addLine,
+  isLineInDoubt,
+  putBack,
+  removeLine,
+  spreadStrength,
+} from "~/lib/medications/ingredientDraft";
 import { useDrugNames } from "~/lib/medications/drugNames";
 import { FIELD } from "~/lib/medications/medicationFormData";
 import { ingredientNameSuggestions } from "~/lib/medications/medicationNames";
@@ -63,6 +69,7 @@ export function IngredientFields({
 }) {
   const t = useText(medications);
   const shared = useText(common);
+  const scanned = useText(scan);
   const boxRef = useRef<HTMLDivElement>(null);
   const focusNext = useRef<FocusTarget | null>(null);
   const { lines } = draft;
@@ -134,6 +141,12 @@ export function IngredientFields({
   const done = (line: DraftLine) => {
     focusNext.current = { key: line.key, control: "line" };
     setOpen(null);
+    // Looked at, whatever they left there.
+    if (isLineInDoubt(line))
+      onChange((now) => ({
+        ...now,
+        lines: now.lines.map((one) => (one.key === line.key ? { ...one, doubt: undefined } : one)),
+      }));
   };
   /** A line's values as the form sends them, where no box holds them. */
   const held = (field: keyof typeof SENT, line: DraftLine) => (
@@ -273,6 +286,11 @@ export function IngredientFields({
             key: line.key,
             name: shownIngredientName(line.name.trim()) || t("ingredients.nameLabel", { number }),
             amount: line.strength.trim(),
+            // As a scanned label's check says it.
+            ...(isLineInDoubt(line) && {
+              look: true,
+              under: scanned(line.strength.trim() ? "check.table.notSure" : "check.table.notRead"),
+            }),
             ...(line.key === open?.key
               ? { open: card(line, index, open.typing) }
               : {

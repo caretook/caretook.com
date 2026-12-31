@@ -157,3 +157,10 @@ it("writes new directions and the times that follow only once they were said rig
   });
   expect(Object.keys(updateAsSaid(change, {})?.patch ?? {})).toEqual(["strength"]);
 });
+
+it("offers no new strength for the same amount in another unit", () => {
+  const current = [{ ...HERE, strength: "1 g" }];
+  const said = (strength: string) => update(row(0, { name: "Lisinopril", strength }), { current })?.changes;
+  expect(said("1000 mg")).toEqual([]);
+  expect(said("500 mg")).toEqual([{ field: "strength", from: "1 g", to: "500 mg" }]);
+});
