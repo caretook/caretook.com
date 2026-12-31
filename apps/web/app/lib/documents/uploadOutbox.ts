@@ -7,7 +7,7 @@ import { fileOwnerKey } from "@caretook/data/domain";
 import { useMemo } from "react";
 import { asksToWait, oneAtATime, refusalCode, refuses } from "../core/outboxRules";
 import { rpc } from "../core/rpc";
-import { syncUserId } from "../sync/index";
+import { getSync, syncUserId } from "../sync/index";
 import { beginFields, ownerOf, upload, UploadFailed } from "./addDocument";
 import {
   clearRefused,
@@ -15,6 +15,7 @@ import {
   markConfirmed,
   markRefused,
   markStoreForbidden,
+  markUndone,
   markUploaded,
   restoreWaiting,
   settle,
@@ -255,7 +256,6 @@ const uploadOne = async (drain: Drain, entry: WaitingFile): Promise<Outcome> => 
     const code = refusalCode(error);
     if (!code) return waits(id, error);
     if (code === "documentService:exists") {
-      if (removedThere.has(id)) return restoreThere(drain, entry);
       const here = await documentOnDevice(db, id);
       if (closing.aborted) return "stop";
       if (here) return finish(drain, entry);
@@ -270,6 +270,11 @@ const uploadOne = async (drain: Drain, entry: WaitingFile): Promise<Outcome> => 
     // What it's on may still be on its way up.
     if (code === "documentService:notFound" && (await ownerWaits(db, entry))) return "next";
     if (closing.aborted) return "stop";
+    // Its save was undone, and the server let the entry go: so does this.
+    if (code === "documentService:notFound" && (await waitingFile(userId, id))?.undone) {
+      await settle(userId, id);
+      return "next";
+    }
     console.warn(`Outbox: document ${id} was refused (${code})`);
     await markRefused(userId, id, code);
     return "next";
@@ -289,6 +294,11 @@ const drainOnce = async (drain: Drain): Promise<boolean> => {
   for (const entry of await waiting(userId)) {
     if (closing.aborted || syncUserId() !== userId) return true;
     if (!navigator.onLine) return false;
+    if (removedThere.has(entry.id)) {
+      const outcome = await restoreThere(drain, entry);
+      if (outcome !== "next") return outcome !== "unreachable";
+      continue;
+    }
     if (entry.confirmed) {
       await settleIfArrived(drain, entry.id, entry.confirmed);
       continue;
@@ -361,7 +371,7 @@ export const useWaiting = (groupId: string, target: WaitingTarget) => {
 /**
  * Remove the open user's waiting file `id` (refused, say): resolves to what
  * was removed, for `rewait`, or null when it was gone already. One uploading at
- * that moment is taken back from the server too, as the upload ends.
+ * that moment is taken back from the server too, as the upload ends; one it has already, by a drain.
  */
 export const discardWaiting = async (id: string): Promise<WaitingFile | null> => {
   const userId = syncUserId();
@@ -370,7 +380,20 @@ export const discardWaiting = async (id: string): Promise<WaitingFile | null> =>
   if (!entry) return null;
   discarded.add(id);
   await settle(userId, id);
+  if (entry.confirmed || entry.uploaded) {
+    toRemove.set(id, userId);
+    void drainOutbox(getSync(), userId);
+  }
   return entry;
+};
+
+/**
+ * The save that added the open user's waiting files `ids` to a new entry is being undone. They wait on, for the server
+ * may keep an entry somebody changed: it takes them then, and one it let go has them dropped here.
+ */
+export const undoWaiting = async (ids: readonly string[]) => {
+  const userId = syncUserId();
+  if (userId) for (const id of ids) await markUndone(userId, id);
 };
 
 /**

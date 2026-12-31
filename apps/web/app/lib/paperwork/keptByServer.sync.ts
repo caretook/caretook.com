@@ -104,6 +104,8 @@ export const watchKept = async (
     const waits = await db.powersync.getOptional<Computed<{ id: number }>>("SELECT id FROM ps_crud LIMIT 1");
     // Another of this device's changes on its way: no sync comes in before it is sent.
     if (waits) return void (sentAt = null);
+    // Read before the rows: a sync that lands after them is looked at by its own turn.
+    const synced = db.powersync.currentStatus.lastSyncedAt?.getTime() ?? 0;
     const refused = await db.powersync.getAll<Computed<{ row_id: string }>>(
       "SELECT row_id FROM unsaved_change WHERE row_id IN (SELECT value FROM json_each(?)) ORDER BY row_id",
       [JSON.stringify(gone)],
@@ -117,7 +119,6 @@ export const watchKept = async (
       stop();
       return onKept(await namesOf(db, live));
     }
-    const synced = db.powersync.currentStatus.lastSyncedAt?.getTime() ?? 0;
     if (sentAt !== null && synced > sentAt) stop();
     sentAt ??= Date.now();
   };

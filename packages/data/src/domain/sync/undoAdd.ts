@@ -8,8 +8,8 @@ export const RECORD_UNDO_ADD_METADATA = "record:undoAdd";
 export const RECORD_UNDO_ADD_OWN_MAX = 100;
 
 /**
- * The flag, naming the rows beside the record that are the same save's (`own`): an entry's links to its contacts, its
- * tags and its files, which are no use of it, or the other of a stay's two care periods, which go or stay together.
+ * The flag, naming the rows beside the record that are the same save's (`own`): an entry's links, its tags and its
+ * files, which are no use of it and go with it on the server, or the other of a stay's two care periods, which go or stay together.
  */
 export const recordUndoAddMetadata = (own: readonly string[] = []) =>
   own.length

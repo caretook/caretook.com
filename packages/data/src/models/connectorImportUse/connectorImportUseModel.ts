@@ -417,8 +417,8 @@ export const useOf = async (
 };
 
 /**
- * Of `ids`, the rows that hang on the entry (a link to a contact, a tag, a file) and that whoever made the entry made:
- * what its own save, whose upload names them, may have written beside it.
+ * Of `ids`, the rows that hang on the entry (a link to a contact, a medication, an event or a to-do, a tag, a file) and
+ * that whoever made the entry made: what its own save, whose upload names them, may have written beside it.
  */
 export const ownRowsOf = async (
   entry: { id: string; createdBy: string | null },
@@ -427,7 +427,14 @@ export const ownRowsOf = async (
 ): Promise<string[] | AppError> => {
   if (!ids.length) return [];
   const asked = sql`${sql.param([...ids])}::uuid[]`;
-  const from = [timelineEntryProviderSchema, recordTagSchema, recipientDocumentSchema].map(
+  const from = [
+    timelineEntryProviderSchema,
+    timelineEntryMedicationSchema,
+    timelineEntryEventSchema,
+    timelineEntryTodoSchema,
+    recordTagSchema,
+    recipientDocumentSchema,
+  ].map(
     (t) => sql`SELECT ${t.id} AS id FROM ${t}
       WHERE ${t.entryId} = ${entry.id} AND ${t.id} = ANY(${asked}) AND ${t.createdBy} = ${entry.createdBy}`,
   );

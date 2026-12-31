@@ -26,6 +26,7 @@ import {
   rewait,
   settleArrived,
   STORE_FORBIDDEN_TRIES,
+  undoWaiting,
   useWaiting,
 } from "./uploadOutbox";
 
@@ -524,6 +525,43 @@ describe("the outbox", () => {
       expect(await live()).toEqual([{ id }]);
     },
   );
+
+  test("a file removed before its row arrives is removed on the server, and its Undo restores it", async () => {
+    const { device, store, server, ready } = await start();
+    const id = await addOffline(device, { kind: "other" }, "Fictional scan");
+    online = true;
+    server.holdRows = true;
+    await drainOutbox(device.db, device.user.id);
+    expect(await waitingIds()).toEqual([id]);
+    const removed = await discardWaiting(id);
+    await drainOutbox(device.db, device.user.id);
+    server.holdRows = false;
+    await device.sync(documentRows(store, ROLE));
+    const live = () =>
+      device.query("SELECT id FROM recipient_document WHERE id = ? AND deleted_at IS NULL", [id]);
+    expect(await live()).toEqual([]);
+
+    await rewait(removed!);
+    await drainOutbox(device.db, device.user.id);
+    expect(await ready(id)).toEqual([{ id }]);
+    expect(await live()).toEqual([{ id }]);
+  });
+
+  test("the files of an undone save go with an entry the server let go, and upload to one it kept", async () => {
+    const { device, server, ready } = await start();
+    const id = await addOffline(device, { kind: "other" }, "Fictional scan");
+    await undoWaiting([id]);
+    online = true;
+    await drainOutbox(device.db, device.user.id);
+    expect(await ready(id)).toEqual([{ id }]);
+
+    const gone = await addOffline(device, { kind: "other" }, "Fictional last page");
+    await undoWaiting([gone]);
+    online = true;
+    server.noEntry = true;
+    await drainOutbox(device.db, device.user.id);
+    expect(await waitingIds()).toEqual([]);
+  });
 
   test("a refusal stays with its code; removing it has Undo", async () => {
     const { device, store } = await start();

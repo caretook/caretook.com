@@ -25,7 +25,7 @@ import { refuse } from "../core/api";
 import { refusalCode } from "../core/outboxRules";
 import { rpc } from "../core/rpc";
 import { wipesBegun } from "../documents/deviceFiles";
-import { discardWaiting } from "../documents/uploadOutbox";
+import { discardWaiting, undoWaiting } from "../documents/uploadOutbox";
 import {
   claimDoseIds,
   doseRows,
@@ -596,9 +596,9 @@ const doseNames = async (db: SyncDb, doses: readonly Written[], said: readonly s
 
 /**
  * Undo `savePaper`, as one action, taking back exactly what it wrote (`saved`):
- * 1. its files still waiting to upload are dropped; its doses go, each with its tag link (one changed or used since
- *    stays with its link, and is said); the paper's links to medications, contacts, events and to-dos are deleted, for a
- *    link is a use that would keep a new one; then the to-dos, visits, conditions and care periods it made go
+ * 1. its doses go (one changed or used since stays, and is said), each delete naming its tag link, which the server
+ *    takes with a dose it lets go; the paper's links to what the save made are deleted, for a link is a use that would
+ *    keep a new one (all of the save's, on a paper that stood there already); then the to-dos, visits, conditions and care periods it made go
  *    (`undoFinds`: one changed or used since stays, and is said);
  * 2. each change and stop is put back, the fields the save changed at the values they had before, unless
  *    somebody has changed one of them since: that medication is left as it is, and said;
@@ -608,7 +608,9 @@ const doseNames = async (db: SyncDb, doses: readonly Written[], said: readonly s
  * 4. the new contacts go, with the places made for them (`removeProviders`: one changed or used since stays, and is
  *    said);
  * 5. the paper's entry goes (one changed or used since stays, and is said, with its files and its links to what the
- *    group had already; the server judges that and the doses again, as `undoFinds` says; one that stood there already gets its own fields back, and stays; one that wasn't kept has none), and last the tag, if the save made it and nothing else has used it since.
+ *    group had already; the server judges that and the doses again, as `undoFinds` says, so files still waiting to
+ *    upload wait for its answer, `undoWaiting`). One that stood there already loses the save's files, gets its own
+ *    fields back and stays; one that wasn't kept has none. And last the tag, if the save made it and nothing else has used it since.
  */
 export const undoPaper = async (db: SyncDb, groupId: string, saved: SavedPaper): Promise<PaperUndone> => {
   const beyondEntry =
@@ -636,11 +638,9 @@ export const undoPaper = async (db: SyncDb, groupId: string, saved: SavedPaper):
   const paperStays = await changedPaper();
 
   // Each leaves the list as it goes: an Undo tried again after a refusal goes on from there.
-  // A paper that stays keeps its files. A new one's are only dropped here, and stay named as its own.
-  if (paper && !paperStays) for (const id of saved.files) await discardWaiting(id);
+  // Only those put on a paper that stood there: a new one's wait for what becomes of it (below).
   for (let id = saved.onto && saved.files[0]; id; id = saved.files[0]) {
     const waited = await discardWaiting(id);
-    // A new paper's uploaded files go with its entry; one that stood there is left without them.
     if (!waited || waited.confirmed || waited.uploaded) {
       try {
         await rpc.documents.remove({ id }, { context: { forUser: db.userId } });
@@ -663,17 +663,19 @@ export const undoPaper = async (db: SyncDb, groupId: string, saved: SavedPaper):
     { metadata: (id) => recordUndoAddMetadata(tagsOn.get(id)) },
   );
   if (!removed.ok) return removed;
-  /** Of the paper's links, those to go: on a paper that stays, the ones to what this save made. */
+  /**
+   * Of the paper's links, those to go here: of a new paper, only the ones to what this save made. Its others go with it
+   * on the server, named on its delete, as a dose's tag does: deleted here, a paper the server keeps would lose them.
+   */
   const going = (
     links: readonly string[],
     linkTo: (id: string) => { id: string },
     made: readonly string[],
   ) => {
     const toMade = new Set(made.map((id) => linkTo(id).id));
-    return links.filter((link) => !paperStays || toMade.has(link));
+    return links.filter((link) => !paper || toMade.has(link));
   };
   const on = saved.entry ?? "";
-  const doseTags = doses.flatMap(({ tags }) => tags);
   const links = going(
     saved.links,
     (id) => entryMedicationRow(db, groupId, on, id),
@@ -690,9 +692,8 @@ export const undoPaper = async (db: SyncDb, groupId: string, saved: SavedPaper):
     (id) => entryTodoRow(db, groupId, on, id),
     saved.finds.todos.map(({ id }) => id),
   );
-  if ([doseTags, links, about, events, todoLinks].some((some) => some.length))
+  if ([links, about, events, todoLinks].some((some) => some.length))
     await db.drizzle.transaction(async (tx) => {
-      if (doseTags.length) await tx.delete(recordTags).where(inArray(recordTags.id, doseTags));
       if (links.length)
         await tx.delete(timelineEntryMedications).where(inArray(timelineEntryMedications.id, links));
       if (about.length)
@@ -797,7 +798,10 @@ export const undoPaper = async (db: SyncDb, groupId: string, saved: SavedPaper):
     // Judged again: an edit may have come in since.
     if (paperStays || (await changedPaper())) leftPaper.push(paperName(paper));
     else {
-      const gone = await removeEntry(db, paper.id, { metadata: recordUndoAddMetadata(saved.files) });
+      await undoWaiting(saved.files);
+      const deleted = new Set([links, about, events, todoLinks].flat());
+      const own = ownRows.filter((id) => !deleted.has(id));
+      const gone = await removeEntry(db, paper.id, { metadata: recordUndoAddMetadata(own) });
       if (!gone.ok) return gone;
     }
   }
@@ -806,7 +810,12 @@ export const undoPaper = async (db: SyncDb, groupId: string, saved: SavedPaper):
     // With no new medication, no id stands in for one: no medication has it.
     const [first = "", ...rest] = fresh;
     const beside = { contacts: [], medTimes: [], tags: [saved.tag.id] };
-    leftTags = (await takeBackBeside(db, groupId, first, beside, { medications: rest })).tags;
+    leftTags = (
+      await takeBackBeside(db, groupId, first, beside, {
+        medications: rest,
+        entries: doses.map(({ id }) => id),
+      })
+    ).tags;
   }
   const stays: UndoStays = {
     medications: left,

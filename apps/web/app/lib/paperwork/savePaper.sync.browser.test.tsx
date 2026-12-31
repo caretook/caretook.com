@@ -162,9 +162,13 @@ const rows = async (db: Db) => {
     tags: await all("SELECT id, name FROM tag ORDER BY id"),
     tagLinks: await all(
       `SELECT r.id FROM record_tag r LEFT JOIN medication m ON m.id = r.medication_id
-       WHERE r.medication_id IS NULL OR m.deleted_at IS NULL ORDER BY r.id`,
+         LEFT JOIN timeline_entry e ON e.id = r.entry_id
+       WHERE m.deleted_at IS NULL AND e.deleted_at IS NULL ORDER BY r.id`,
     ),
-    links: await all("SELECT id FROM timeline_entry_medication ORDER BY id"),
+    links: await all(
+      `SELECT l.id FROM timeline_entry_medication l JOIN timeline_entry e ON e.id = l.entry_id
+       WHERE e.deleted_at IS NULL ORDER BY l.id`,
+    ),
   };
 };
 
@@ -204,7 +208,9 @@ const VISIT = fx.event({ title: "Skin check", occurredAt: "2027-06-07T15:00:00.0
 const VISIT_ID = VISIT.id;
 const contactsOf = async (db: Db) => ({
   providers: await db.powersync.getAll("SELECT id, name FROM provider WHERE deleted_at IS NULL ORDER BY id"),
-  about: await db.powersync.getAll("SELECT id FROM timeline_entry_provider ORDER BY id"),
+  about: await db.powersync.getAll(
+    "SELECT l.id FROM timeline_entry_provider l JOIN timeline_entry e ON e.id = l.entry_id WHERE e.deleted_at IS NULL ORDER BY l.id",
+  ),
 });
 
 describe("a paper's contacts", () => {
@@ -252,7 +258,10 @@ describe("a paper's contacts", () => {
 describe("a paper's visit", () => {
   test("is linked with the paper, and Undo takes the link back and leaves the event", async () => {
     const { db } = await openDevice({ fixtures: [...world(), VISIT], role: "caretaker" });
-    const links = () => db.powersync.getAll("SELECT entry_id, event_id FROM timeline_entry_event");
+    const links = () =>
+      db.powersync.getAll(
+        "SELECT entry_id, event_id FROM timeline_entry_event l JOIN timeline_entry e ON e.id = l.entry_id WHERE e.deleted_at IS NULL",
+      );
     const result = await saved(db, plan({ events: [VISIT_ID] }));
     expect(await links()).toEqual([{ entry_id: result.entry, event_id: VISIT_ID }]);
     expect(new Set((await queued(db)).map((op) => op.tx)).size).toBe(1);
@@ -820,8 +829,15 @@ describe("undoPaper", () => {
       id: result.tag!.id,
       metadata: TAG_UNDO_ADD_METADATA,
     });
-    for (const id of result.doses.flatMap(({ tags }) => tags))
-      expect(undo.find((op) => op.id === id)).toMatchObject({ table: "record_tag", op: "DELETE" });
+    // A dose or a paper the server keeps, somebody having changed it, keeps its tag and links: named, not deleted.
+    for (const { id, tags } of result.doses)
+      expect(undo.find((op) => op.id === id)?.metadata).toBe(recordUndoAddMetadata(tags));
+    expect(undo.filter((op) => op.table === "record_tag")).toEqual([]);
+    const cut = undo.filter((op) => op.table === "timeline_entry_medication").map((op) => op.id);
+    expect(cut).toHaveLength(result.medications.length);
+    expect(undo.find((op) => op.id === result.entry)?.metadata).toBe(
+      recordUndoAddMetadata(result.links.filter((id) => !cut.includes(id))),
+    );
   });
 
   test("a strength it changed comes back with what its amounts are for", async () => {
@@ -973,7 +989,7 @@ describe("a paper saved with no connection", () => {
     await forgetDeviceFiles();
   });
 
-  test("keeps its files to upload, sends its rows in the saved order, and its Undo drops the files", async () => {
+  test("keeps its files to upload, sends its rows in the saved order, and its Undo leaves them to the server's answer", async () => {
     const { db } = await device();
     const pages = ["page-1.pdf", "page-2.pdf"].map((name) => ({ id: name, file: pdf(name) }));
     const result = await savePaper(db, GROUP, plan(), pages);
@@ -994,7 +1010,10 @@ describe("a paper saved with no connection", () => {
     expect(await queued(db)).toEqual([]);
 
     expect((await undoPaper(db, GROUP, result)).ok).toBe(true);
-    expect(await waiting(TEST_USER.id)).toEqual([]);
+    // The server may keep a paper somebody changed: its files are still here for it.
+    expect((await waiting(TEST_USER.id)).map(({ id, undone }) => ({ id, undone }))).toEqual(
+      result.files.map((id) => ({ id, undone: true })),
+    );
   });
 
   test("a paper somebody changed keeps its files at an Undo", async () => {

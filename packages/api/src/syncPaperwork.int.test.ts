@@ -29,7 +29,8 @@ const UNDONE_AT = "2026-12-22T18:01:00.000000Z";
 
 const setup = async () => {
   const owner = await createUser("owner");
-  const { group, recipient } = await createGroup(owner);
+  const other = await createUser("other");
+  const { group, recipient } = await createGroup(owner, [{ user: other.user, role: "caretaker" }]);
   const had = ok(
     await medicationService.create(owner.ctx, {
       groupId: group.id,
@@ -147,9 +148,11 @@ const setup = async () => {
   const gone = { deleted_at: UNDONE_AT, updated_at: UNDONE_AT };
   /** Its Undo, in the device's order: what used a row goes before the row. */
   const undo = [
-    ...ids.doses.map((id) => patchOp("timeline_entry", id, gone)),
-    ...ids.doses.map((id) => deleteOp("record_tag", recordTagId(ids.tag, id))),
-    ...linked.map((id) => deleteOp("timeline_entry_medication", entryMedicationId(ids.paper, id))),
+    ...ids.doses.map((id) => ({
+      ...patchOp("timeline_entry", id, gone),
+      metadata: recordUndoAddMetadata([recordTagId(ids.tag, id)]),
+    })),
+    deleteOp("timeline_entry_medication", entryMedicationId(ids.paper, ids.cefazolin)),
     patchOp("medication", had.id, {
       status: "current",
       stop_reason: null,
@@ -162,7 +165,10 @@ const setup = async () => {
       metadata: medicationUndoAddMetadata({ tagIds: [ids.tag], conditionIds: [] }),
     },
     { ...patchOp("timeline_entry", started, gone), metadata: MEDICATION_UNDO_ADD_METADATA },
-    patchOp("timeline_entry", ids.paper, gone),
+    {
+      ...patchOp("timeline_entry", ids.paper, gone),
+      metadata: recordUndoAddMetadata([entryMedicationId(ids.paper, had.id)]),
+    },
     { ...deleteOp("tag", ids.tag), metadata: TAG_UNDO_ADD_METADATA },
   ];
 
@@ -181,7 +187,14 @@ const setup = async () => {
     links: await count("SELECT count(*) AS n FROM timeline_entry_medication WHERE entry_id = $1", ids.paper),
     lisinopril: ok(await medicationService.getById(owner.ctx, had.id))?.status,
   });
-  return { api: clientFor(owner.ctx.authUser), save, undo, state };
+  return {
+    api: clientFor(owner.ctx.authUser),
+    others: clientFor(other.ctx.authUser),
+    ids,
+    save,
+    undo,
+    state,
+  };
 };
 
 const applied = (ops: readonly unknown[]) => ops.map(() => "applied");
@@ -226,6 +239,35 @@ describe("sync.upload: a read paper", () => {
       tagLinks: 0,
       links: 0,
       lisinopril: "current",
+    });
+  });
+});
+
+describe("sync.upload: an Undo after another member's change the device hadn't synced", () => {
+  it("keeps the dose and the paper they changed, with the dose's tag and the paper's link", async () => {
+    const { api, others, ids, save, undo, state } = await setup();
+    expect(await outcomes(api, save)).toEqual(applied(save));
+    const since = [
+      patchOp("timeline_entry", ids.doses[0], {
+        details: JSON.stringify({
+          medicationId: ids.cefazolin,
+          status: "given",
+          amount: "1 g",
+          note: "Late",
+        }),
+      }),
+      patchOp("timeline_entry", ids.paper, { title: "From the ward" }),
+    ];
+    expect(await outcomes(others, since)).toEqual(applied(since));
+    expect(await outcomes(api, undo)).toEqual(applied(undo));
+    // The kept dose's medication stays with it, with its own tag.
+    expect(await state()).toMatchObject({
+      paper: true,
+      cefazolin: true,
+      doses: 1,
+      tag: true,
+      tagLinks: 2,
+      links: 1,
     });
   });
 });
