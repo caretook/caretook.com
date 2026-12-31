@@ -1,5 +1,4 @@
 import type { NoteSectionLine } from "@caretook/data/domain";
-import type { Words } from "@caretook/data/i18n";
 import type { Language } from "@caretook/data/language";
 import type { BookletPage, BookletSheetProps } from "~/lib/booklet/booklet";
 import type { TimedEntry } from "~/lib/appointments/upcoming";
@@ -21,7 +20,7 @@ import { shownPlace } from "~/lib/appointments/entryPlace";
 import { isUpcoming, listedDay, upcomingOrderIn } from "~/lib/appointments/upcoming";
 import { upcomingQueries } from "~/lib/appointments/upcomingQueries.sync";
 import { timeRange, upcomingTitle } from "~/lib/appointments/upcomingLabels";
-import { hasVisitPrep, visitPrepSection } from "~/lib/appointments/visitPrep";
+import { coversVisit, filledSummary, visitPrepSection } from "~/lib/appointments/visitPrep";
 import { loadVisitPrepData, loadVisitWindow } from "~/lib/appointments/visitPrep.sync";
 import { localeFor } from "~/lib/i18n/locale";
 import { activeLanguage, textOf } from "~/lib/i18n/text";
@@ -53,7 +52,7 @@ export type VisitNote = {
   entry: TimedEntry & { title: string | null; place: string | null };
   /** Its live linked providers' names and addresses, in link order. */
   providers: { name: string; address: string | null }[];
-  /** "Since your last visit", or null when it has nothing beyond the heading and the current medications, or the notes hold one. */
+  /** "Since your last visit", or null when it has nothing beyond the heading and the current medications, or the notes hold one that still covers it. */
   summary: NoteSectionLine[] | null;
   /** Its own notes, formatted (`blocks` null when they can't be read: `text` prints), or null when it has none. */
   notes: PrintedNotes | null;
@@ -62,13 +61,6 @@ export type VisitNote = {
 };
 
 type VisitNotesRows = { notes: VisitNote[] };
-
-/** The summary when a subsection other than the current medications is filled, else null. */
-export const filledSummary = (lines: NoteSectionLine[], words: Words = activeWords()) => {
-  // The subsection every summary with a current medication has, so it alone says nothing new.
-  const alwaysThere = words.of(visitText)("section.medications");
-  return lines.some((line) => line.style === "subheading" && line.text !== alwaysThere) ? lines : null;
-};
 
 /** An Event's day and time on paper: "Tuesday, June 9 · 10:30 AM–11:15 AM", in the recipient's zone. */
 export const visitWhen = (entry: TimedEntry, timeZone: string, language: Language = activeLanguage()) => {
@@ -260,9 +252,9 @@ export const page: BookletPage<VisitNotesRows> = {
           providers: contactRows
             .filter((c) => c.entry_id === entry.id && !c.deleted_at && c.name)
             .map((c) => ({ name: c.name ?? "", address: c.address ?? null })),
-          // Prepared on the Event ("Prepare for this visit"), the summary is in its notes already.
+          // Prepared on the Event ("Prepare for this visit") with nothing logged since, the summary is in its notes already.
           summary:
-            own && hasVisitPrep(own.text)
+            own && coversVisit(own.text, prep, visitWindow, words)
               ? null
               : filledSummary(visitPrepSection(prep, visitWindow, undefined, words), words),
           notes: own,

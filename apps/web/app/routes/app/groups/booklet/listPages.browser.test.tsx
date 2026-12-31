@@ -387,6 +387,27 @@ describe("visit notes page", () => {
       expect(section(visit.id)?.querySelector("[data-visit-summary]")).toBeNull();
     });
 
+    test("a summary prepared before the latest entries prints in the notes, under the live one", async () => {
+      const visit = fx.event({ title: "Checkup", occurredAt: at(ahead(3 * 24)) });
+      const labs = fx.labResults({
+        occurredAt: hoursAgo(48),
+        details: pgJson({ results: [{ name: "Sodium", value: 131, unit: "mmol/L" }] }),
+      });
+      await open([
+        visit,
+        labs,
+        fx.document({ ownerId: visit.id, text: `${VISIT_PREP_HEADING} · May 5 – Jun 1\n• Slept badly` }),
+      ]);
+      await ready();
+      const parts = [
+        ...(section(visit.id)?.querySelectorAll("[data-visit-summary], [data-visit-event-notes]") ?? []),
+      ].map((el) => el.textContent);
+      expect(parts).toEqual([
+        expect.stringContaining("Sodium 131 mmol/L"),
+        expect.stringContaining("Slept badly"),
+      ]);
+    });
+
     test("notes that hold only a photo print it", async () => {
       const visit = fx.event({ title: "Checkup", occurredAt: at(ahead(3 * 24)) });
       const doc = new Y.Doc();
