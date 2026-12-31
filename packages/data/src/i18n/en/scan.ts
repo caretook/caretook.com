@@ -650,7 +650,6 @@ export const scan = defineNamespace("scan", {
     // Over the check's photos, where nothing reads the screen.
     typed: {
       unsupported: "This phone can't read the screen. Type the numbers from the photo.",
-      website: "The website can't read the screen. Type the numbers from the photo.",
     },
     noPhoto: "Couldn't take the photo. Try again.",
     // The live camera can't run here. Only a camera that stopped leaves the phone's own camera to open.

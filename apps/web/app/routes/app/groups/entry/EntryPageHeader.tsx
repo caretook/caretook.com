@@ -22,6 +22,7 @@ import { canReschedule } from "~/lib/appointments/eventReschedule";
 import { asksScope } from "~/lib/appointments/seriesScope";
 import { isLiveEntryKind } from "~/lib/live-notes/liveEntry";
 import { onDemo } from "~/lib/marketing/noindex";
+import { papersPdfOnly } from "~/lib/paperwork/pdfOnly";
 import { startScan } from "~/lib/scan/waitingScans";
 import { useFlag } from "~/lib/app-shell/flags";
 import { useGroup } from "~/lib/app-shell/group";
@@ -164,7 +165,12 @@ export function EntryPageHeader({
       <EntryEvents entry={entry} />
     );
   const files = stored && canHaveNoteDocument(entry.kind) && (
-    <EntryFiles owner={{ entryId: entry.id }} canAdd={live.canWriteText} startOpen={paper} />
+    <EntryFiles
+      owner={{ entryId: entry.id }}
+      canAdd={live.canWriteText}
+      startOpen={paper}
+      pdfOnly={paper && papersPdfOnly()}
+    />
   );
   // A draft paper's files are chosen its own way, by whoever may add them (nobody on the demo).
   const canPickFiles = live.canWriteText && !onDemo();

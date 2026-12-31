@@ -187,17 +187,17 @@ export function useDisplayReads(): readonly DisplayKind[] {
 
 /**
  * Why this phone reads no device's screen, where saying so helps a person: `unsupported` (it never will: Android,
- * an older iPhone) or `website` (a browser, on a computer as well), said whatever is switched on; and only where a kind is switched on, since otherwise
+ * an older iPhone), said whatever is switched on; and only where a kind is switched on, since otherwise
  * mending it would read nothing, `update` (a newer iOS has the model), `off` (Apple Intelligence is switched off)
- * or `notReady` (the phone is still fetching the model). Nothing where the model is here, in an app built without
+ * or `notReady` (the phone is still fetching the model). Nothing on the website, which takes no device's photo, where the model is here, in an app built without
  * its kit, and until the phone has answered. It is asked of the phone each time the app opens and kept nowhere.
  */
-export type DisplayMissing = "update" | "unsupported" | "website" | "off" | "notReady";
+export type DisplayMissing = "update" | "unsupported" | "off" | "notReady";
 export function useDisplayMissing(): DisplayMissing | null {
   const switched = useSwitched().length > 0;
   const model = useModel();
   if (!model || model.model || model.why === "build") return null;
-  if (model.why === "phone" || model.why === "none") return isNativeApp() ? "unsupported" : "website";
+  if (model.why === "phone" || model.why === "none") return isNativeApp() ? "unsupported" : null;
   if (!switched) return null;
   return model.why === "system" ? "update" : model.why;
 }

@@ -84,6 +84,15 @@ test("a phone that can't read a device's screen has the scan button on the vital
   expect(missingLine()?.getAttribute("data-not-on-phone")).toBe("update");
 });
 
+test("on the website the vitals form has no scan button and no line about one: its numbers are typed", async () => {
+  await openTimeline({ url: `${T}/new/vital?type=temperature`, role: "caretaker", fixtures: [] });
+  await expect
+    .poll(() => document.querySelector('[data-sheet=panel] input[name="kind"][value="vital"]'))
+    .not.toBeNull();
+  expect(button("Scan a reading").elements()).toHaveLength(0);
+  expect(document.querySelector("[data-not-on-phone]")).toBeNull();
+});
+
 test("editing a saved reading has no scan button, and no line about the phone", async () => {
   const saved = fx.vital({ readings: [{ type: "heartRate", value: 64 }] });
   // Both at once can't happen on a phone; each is what a new reading's form would show.

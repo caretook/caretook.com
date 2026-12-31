@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import type { ScanMatch } from "~/lib/scan/scanFound";
 import type { ReadAs, WaitingScan } from "~/lib/scan/waitingScans";
 
-import { common, scan } from "@caretook/data/i18n";
+import { common, profilePages, scan } from "@caretook/data/i18n";
 import { medicationTitle } from "@caretook/data/schema";
 import { Contact, PillBottle } from "lucide-react";
 import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
@@ -23,6 +23,7 @@ import { formatDate } from "~/lib/core/format";
 import { keepUnits } from "~/lib/core/keepUnits";
 import { useText } from "~/lib/i18n/useText";
 import { readAnything } from "~/lib/medications/scanFill";
+import { papersPdfOnly } from "~/lib/paperwork/pdfOnly";
 import { pagesSaid } from "~/lib/scan/scanFound";
 import { endScan, markAdded, removeScan } from "~/lib/scan/waitingScans";
 import { isMaybeLabs } from "~/lib/timeline/labScan";
@@ -59,14 +60,28 @@ export const lineLead = (line: WaitingScan) => {
   const photo = line.picture ?? (line.shot && line.given && "file" in line.given ? line.given.file : null);
   return photo ? <FileLead file={photo} reading={!line.refused} /> : lineIcon(line.as);
 };
+/** A file that is no PDF, on the website: which one, and why. */
+function NotPdf({ name }: { name?: string }) {
+  const t = useText(profilePages);
+  const why = t("documents.refused.websitePdfOnly");
+  return (
+    <Message tone="error" className="wrap-anywhere">
+      {name ? `${name}: ${why}` : why}
+    </Message>
+  );
+}
 /** What a file or a photo nothing came of says. */
 export const lineFailed = (line: WaitingScan) =>
-  line.refused && (
-    <ScanStatus
-      note={line.refused}
-      words={{ nothing: "" }}
-      given={line.shot === "taken" ? "shot" : givenAs(line.given)}
-    />
+  line.refused?.kind === "notPdf" && papersPdfOnly() ? (
+    <NotPdf name={line.refusedName} />
+  ) : (
+    line.refused && (
+      <ScanStatus
+        note={line.refused}
+        words={{ nothing: "" }}
+        given={line.shot === "taken" ? "shot" : givenAs(line.given)}
+      />
+    )
   );
 
 const holds = (reading: ScanMatch) =>

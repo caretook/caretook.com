@@ -44,6 +44,16 @@ export type PreparedFile = {
 /** Why a file can't be added: a type we don't take, a HEIC neither the page nor the phone can read, or over the size limit. */
 export type FileRefusal = "notAllowedType" | "heicUnsupported" | "tooLarge";
 
+/** Whether a file's first bytes are a PDF's, whatever it calls itself. One that can't be read is none. */
+export const isPdf = async (file: Blob) => {
+  try {
+    return sniffType(new Uint8Array(await file.slice(0, 16).arrayBuffer())) === "application/pdf";
+  } catch (error) {
+    console.error("Couldn't read a file's first bytes", error);
+    return false;
+  }
+};
+
 /** A picture's size with its longest side at most `max`: what a photo is redrawn at, and so what is read. */
 export const fitWithin = (width: number, height: number, max: number) => {
   const scale = Math.min(1, max / Math.max(width, height));

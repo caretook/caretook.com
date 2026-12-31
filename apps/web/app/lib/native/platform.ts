@@ -13,6 +13,9 @@ type CapacitorGlobal = { isNativePlatform?: () => boolean; getPlatform?: () => s
 /** Read on each call (tests stub it); the build folds it to a literal. */
 const nativeBuild = () => import.meta.env.BUILD_TARGET === "native";
 
+/** Is this the website, at any width and in a phone's browser too (never the native build)? */
+export const isWebsite = (): boolean => !nativeBuild();
+
 const capacitor = (): CapacitorGlobal | undefined =>
   (globalThis as { Capacitor?: CapacitorGlobal }).Capacitor;
 

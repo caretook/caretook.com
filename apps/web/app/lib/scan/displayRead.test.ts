@@ -260,7 +260,7 @@ describe("which devices this phone reads, and why none", () => {
   it.each([
     ["phone", true, "unsupported"],
     ["none", true, "unsupported"],
-    ["none", false, "website"],
+    ["none", false, null],
   ])("says what never will (%s, in the app: %s) so, with every switch off too", async (why, app, said) => {
     phone.app = app;
     phone.here = false;

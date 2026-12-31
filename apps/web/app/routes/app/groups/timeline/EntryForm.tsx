@@ -21,6 +21,7 @@ import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
 import { DisplayScan } from "~/components/display-scan/DisplayScan";
 import { ScanButton } from "~/components/scan/ScanButton";
+import { isWebsite } from "~/lib/native/platform";
 import { useDisplayMissing } from "~/lib/scan/displayRead";
 import { getSync } from "~/lib/sync";
 import { addScannedVitals } from "~/lib/timeline/addScannedVitals";
@@ -109,8 +110,9 @@ export function EntryForm({
   const issueFor = (...paths: string[]) => issueForIn(words, issues, ...paths);
   const scanWords = useText(scanText);
   const displayMissing = useDisplayMissing();
-  // Whatever reading the form was opened for (a tile's, the menu's), on every phone: the same camera, any device.
-  const scansDisplay = kind === "vital" && !entry;
+  // Whatever reading the form was opened for (a tile's, the menu's), in the apps, on every phone: the same camera,
+  // any device. On the website the numbers are typed.
+  const scansDisplay = kind === "vital" && !entry && !isWebsite();
   // Editing fills the form from the entry; a draft fills a new one the same way.
   const filled = entry ?? draft ?? undefined;
   const { id: groupId } = useGroup();

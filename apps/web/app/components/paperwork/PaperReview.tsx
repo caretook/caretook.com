@@ -8,7 +8,7 @@ import type { ContactHere } from "~/lib/providers/scannedContacts";
 import type { PaperAct } from "~/lib/paperwork/paperRows";
 import type { ContactField, PaperField } from "@caretook/data/domain";
 import type { ReviewRow, ReviewRules } from "~/lib/scan/reviewRows";
-import type { PaperGone, PickedPaper } from "./PaperFiles";
+import type { PaperSaid, PickedPaper } from "./PaperFiles";
 
 import { clockText, isContactKind, isWholeMoment, momentsTyped, timeInZone } from "@caretook/data/domain";
 import { labelWords, medications as medicationWords, scan } from "@caretook/data/i18n";
@@ -591,7 +591,7 @@ export function PaperReview({
   };
 
   const [reading, setReading] = useState(false);
-  const fileGone = useState<PaperGone | null>(null);
+  const fileSaid = useState<PaperSaid | null>(null);
   const files = useRef(checked.files);
   const [picked, setPicked] = useState(checked.files);
   /** The latest reading asked for: an earlier one that ends after it is dropped. */
@@ -646,7 +646,7 @@ export function PaperReview({
         <PaperFiles
           files={picked}
           onChange={change}
-          undoHere={fileGone}
+          undoHere={fileSaid}
           beside={
             mayLeave &&
             !onto && (
