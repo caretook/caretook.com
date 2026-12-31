@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { SyncState } from "~/lib/sync";
 
 import { frame } from "@caretook/data/i18n";
@@ -57,6 +58,37 @@ export function NotSavedLink({ count, onPress }: { count: number; onPress?: () =
 }
 
 /**
+ * A header mark too small for its words: a button around `badge` named by them, on hover too, which
+ * opens a panel that says them (`children`), as a phone has no hover.
+ */
+export function SyncMark({
+  label,
+  badge,
+  children,
+}: {
+  label: string;
+  badge: ReactNode;
+  children: ReactNode | ((close: () => void) => ReactNode);
+}) {
+  const t = useText(frame);
+  return (
+    <Popover
+      label={label}
+      dialogLabel={t("sync.details")}
+      className={`inline-flex rounded-field ${HIT_AREA}`}
+      // The hover name is inside the button, whose own label a screen reader says: it is heard once.
+      trigger={
+        <span title={label} className="inline-flex">
+          {badge}
+        </span>
+      }
+    >
+      {children}
+    </Popover>
+  );
+}
+
+/**
  * The narrow header's sync warning: one small badge, an icon (a warning when
  * sync is stuck, an upload fails or changes weren't saved, else the offline cloud) and the
  * count of changes waiting plus not saved, whose accessible name is the
@@ -73,11 +105,9 @@ export function SyncWarning({ state }: { state: Shown }) {
   const count = waiting + notSaved;
   const alarm = state.stalled || state.uploadFailed || notSaved > 0;
   return (
-    <Popover
+    <SyncMark
       label={label}
-      dialogLabel={t("sync.details")}
-      className={`inline-flex rounded-field ${HIT_AREA}`}
-      trigger={
+      badge={
         <Badge
           tone={alarm ? "warning" : "neutral"}
           icon={alarm ? TriangleAlert : CloudOff}
@@ -98,6 +128,6 @@ export function SyncWarning({ state }: { state: Shown }) {
           {notSaved > 0 && <NotSavedLink count={notSaved} onPress={close} />}
         </>
       )}
-    </Popover>
+    </SyncMark>
   );
 }
