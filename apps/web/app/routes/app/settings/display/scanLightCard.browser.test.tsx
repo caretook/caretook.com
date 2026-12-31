@@ -1,5 +1,6 @@
 import { settings as settingsText } from "@caretook/data/i18n";
 import { beforeEach, expect, onTestFinished, test, vi } from "vitest";
+import { cleanup } from "vitest-browser-react";
 import { page, userEvent } from "vitest/browser";
 import { lightAtOpen } from "~/lib/scan/scanLight";
 import { renderWithDevice } from "../../../../../test/device";
@@ -55,8 +56,12 @@ test("a try says what the last scan measured, beside what is set", async () => {
   await expect.element(page.getByText(/2\.1.*light on.*3\.5/)).toBeVisible();
 });
 
-test("an Android phone, whose light isn't ours, has no such setting", async () => {
+test("an Android phone has the setting only where it has a light", async () => {
   onPhone("android");
+  await open();
+  await expect.element(slider()).toBeVisible();
+  await cleanup();
+  capture.hasLight = false;
   await open();
   await expect.element(page.getByRole("heading", { name: settingsText.text.units.title })).toBeVisible();
   expect(slider().query()).toBeNull();

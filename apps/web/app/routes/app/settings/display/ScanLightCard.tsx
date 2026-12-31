@@ -1,15 +1,15 @@
 import { settings } from "@caretook/data/i18n";
 import { useEffect, useState } from "react";
+import { useHasLight } from "~/components/scan/ScanLight";
 import { SettingsCard } from "~/components/settings";
 import { Button, SliderField } from "~/components/ui";
 import { useText } from "~/lib/i18n/useText";
-import { nativePlatform } from "~/lib/native/platform";
 import { lastLightLook, type LightLook } from "~/lib/native/textCapture";
 import { DEFAULT_STEP, keepLightStep, LIGHT_STEPS, lightStep, stretchOf } from "~/lib/scan/scanLight";
 
-/** How dark it must be before the scanner's light comes on by itself: on the iPhone alone, whose light it is. */
+/** How dark it must be before the scanner's light comes on by itself, on a phone that has one. */
 export function ScanLightCard() {
-  return nativePlatform() === "ios" ? <LightSlider /> : null;
+  return useHasLight() ? <LightSlider /> : null;
 }
 
 function LightSlider() {

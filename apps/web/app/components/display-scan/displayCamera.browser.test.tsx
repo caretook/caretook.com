@@ -83,7 +83,7 @@ test("a camera that stopped is no dead end: the phone's own camera's photo is ha
   await expect.element(alert).toHaveTextContent(scanText.text.display.stopped);
 });
 
-test("a live camera that gives no still at all (Android): every tap opens the phone's own camera, and no fault is said", async () => {
+test("a live camera that gives no still at all (an older app): every tap opens the phone's own camera, and no fault is said", async () => {
   onPhone("android");
   capture.photo = null;
   const onPhoto = vi.fn();

@@ -10,6 +10,9 @@ import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 // its own, asked for only when a PDF is picked, and its worker is a file of ours. It draws nothing, so it needs
 // no font, image decoder or colour table, and it fetches none: nothing leaves the page, and nothing is kept.
 
+// A stored PDF is drawn by the same package, so by the same chunk.
+export { openPdfPages } from "~/lib/documents/pdfPages";
+
 /** The first pages that are read, as the apps read. */
 export const WEB_PDF_PAGES = 20;
 

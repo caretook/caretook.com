@@ -797,9 +797,14 @@ describe("the cue to turn it on", () => {
     },
   );
 
-  test("Android, with no light of ours, shows no button for it", async () => {
+  test("an Android phone has its light and the button; one with no light shows none, and scans", async () => {
     await open("android", NEEDS);
     await button("Start scanning").click();
+    await expect.poll(lightOn).toBe(true);
+    await cleanup();
+    capture.reset();
+    capture.hasLight = false;
+    await open("android", NEEDS);
     await expect.poll(() => capture.running).toBe(true);
     capture.show(LABEL);
     await expect.poll(() => capture.held).toBe(true);
