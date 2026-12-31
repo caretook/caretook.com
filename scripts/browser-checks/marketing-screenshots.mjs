@@ -48,6 +48,11 @@
 // little else (todos and events moved weeks out of view, two Med times added),
 // is taken on a device signed in after that, and puts every row back as it was.
 //
+// The easy- pictures are pairs (marketing-pair.mjs): what someone starts with,
+// drawn, above what Caretook makes of it: the iPhone app's own screens, taken
+// first by easy-entry-app.mjs into the folder PAIR_RESULTS names. Without it,
+// a run of every picture leaves them out.
+//
 // For the live pictures it writes one note, a routine checkup (caretaker@
 // typing in it, for the Live now banner), and one event, a family lunch
 // (caretaker@ and member@ typing in it, for the editor), then soft-deletes
@@ -70,8 +75,10 @@ import {
   languageSuffix,
   pictureFile,
   pictureFrames,
+  standInNames,
   webpSize,
 } from "../project/screenshots-upload.mjs";
+import { pairPage } from "./marketing-pair.mjs";
 import { captureUnderCap } from "./capture-under-cap.mjs";
 import { BASE, DEV_FAMILY as GROUP, PASSWORD as PW, psql, randomIp, signIn, waitFor } from "./fixtures.mjs";
 
@@ -113,6 +120,11 @@ const ALL = [
   "quick-entry",
   "easy-mode",
   "offline",
+  "easy-jot",
+  "easy-reading",
+  "easy-bottle",
+  "easy-list",
+  "easy-paper",
 ];
 const SHOTS =
   process.env.SHOTS?.split(",")
@@ -208,9 +220,11 @@ if (shotHour < 9 || shotHour >= 13) {
 const FRAMES = {
   phone: { ...SCREENSHOT_FRAMES.phone, scale: 2, mobile: true },
   desktop: { ...SCREENSHOT_FRAMES.desktop, scale: 1, mobile: false },
+  pair: { ...SCREENSHOT_FRAMES.pair, scale: 2, mobile: true },
 };
 // Each picture's frame, from site/screenshots.ts (read as text: plain Node can't load it).
 const FRAME_OF = pictureFrames(readFileSync(SCREENSHOTS_FILE, "utf8"));
+const STAND_INS = standInNames(readFileSync(SCREENSHOTS_FILE, "utf8"));
 // WebP quality: a file over the uploader's cap is taken again a step lower, down to the floor.
 const QUALITY = 78;
 const QUALITY_STEP = 6;
@@ -711,6 +725,28 @@ function fan(sheets) {
   </style></head><body>${drawn.join("")}</body></html>`;
 }
 
+// --- The pairs -------------------------------------------------------------
+
+const PAIRS = ALL.filter((name) => FRAME_OF[name] === "pair");
+/** A pair in both themes: the app's own screen (easy-entry-app.mjs) under its source. */
+async function shootPair(browser, name) {
+  const pair = await openDevice(browser, name);
+  for (const theme of ["light", "dark"]) {
+    const png = readFileSync(join(process.env.PAIR_RESULTS, `${name}-${theme}${languageSuffix(lang)}.png`));
+    await scheme(pair, theme);
+    await pair.setContent(
+      pairPage(name, {
+        result: `data:image/png;base64,${png.toString("base64")}`,
+        language: lang,
+        standIn: STAND_INS.includes(name),
+      }),
+    );
+    await pair.evaluate(() => Promise.all([...document.images].map((img) => img.decode())));
+    await shoot(pair, name, theme, { connected: false });
+  }
+  await pair.context().close();
+}
+
 const browser = await chromium.launch();
 let noteId = null;
 let eventId = null;
@@ -718,6 +754,11 @@ try {
   for (const pass of LANGS) {
     lang = pass;
     for (const id of savedPrefs.keys()) prefer(id, { language: lang });
+    // The pairs, from the app's own screens: nothing here signs in for them.
+    for (const name of PAIRS.filter((n) => wanted(n)))
+      if (process.env.PAIR_RESULTS) await shootPair(browser, name);
+      else console.log(`${name}: left out, no PAIR_RESULTS (easy-entry-app.mjs)`);
+    if (SHOTS.every((name) => PAIRS.includes(name))) continue;
     const m = await openDevice(browser, "timeline-rows");
     const c = await openDevice(browser, "timeline-rows");
     setView("rows");

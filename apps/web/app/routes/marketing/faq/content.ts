@@ -152,7 +152,7 @@ export const content = {
         {
           question: "Does Caretook use AI on our information?",
           answer: [
-            "Not on your care group's records. Our staff may use AI tools to help answer support messages, sort problem reports and handle account admin, only with AI companies that don't train on that information. If we add AI features for care records, we'll only use providers that don't keep your data or train on it. Connecting your own assistant is separate and is your choice; see the next question.",
+            "On your own device. When you snap a photo, your phone does the reading, not a company somewhere. We don't send your family's records to an AI company, and we never let anyone train AI on them. Connecting your own assistant is up to you.",
           ],
         },
         {
@@ -168,6 +168,24 @@ export const content = {
       id: "using-caretook",
       heading: "Using Caretook",
       items: [
+        {
+          question: "Do I have to type everything in?",
+          answer: [
+            "No. Tell Jot what happened while you're still helping her back to her chair. Snap the pill bottle instead of copying the label. Hand it the lab report instead of retyping it. You look it over, tap Save, and get back to your day.",
+          ],
+        },
+        {
+          question: "Can it read my blood pressure cuff?",
+          answer: [
+            "You can just say it on any phone: “Blood pressure was 128 over 76.” On newer iPhones, you can also snap a photo of the cuff, the pulse oximeter, the thermometer, or the scale, and Jot fills in the numbers.",
+          ],
+        },
+        {
+          question: "What if Jot gets something wrong?",
+          answer: [
+            "You always have the last word. Jot shows you what it got, and you can fix anything with a tap. Nothing goes in the journal until you save it.",
+          ],
+        },
         {
           question: "Does it work offline?",
           answer: [
