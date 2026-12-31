@@ -301,7 +301,6 @@ export default {
       others_many: "{{count}} líneas más, omitidas",
       others_other: "{{count}} líneas más, omitidas",
       cutTap: "De tu foto. Toca para verla completa.",
-      viewTap: "de tu foto · toca para ampliar",
       quoted: "«{{text}}»",
       other: "Otro",
       nearName: "Nombre parecido",
@@ -389,6 +388,14 @@ export default {
       change: "{{from}} → {{to}}",
       changeHeard: "{{label}}: era {{from}}, ahora {{to}}",
       changeNewHeard: "{{label}}: ahora {{to}}",
+      newStrength: {
+        ask: "¿Actualizar a la nueva dosis?",
+        askWhich: "¿Cuál tiene la nueva dosis?",
+        label: "Nueva concentración",
+        change: "{{name}}: {{from}} → {{to}}",
+        read: "La etiqueta dice {{strength}}.",
+        stays: "Sus indicaciones no cambian. Revisa que sigan siendo correctas.",
+      },
     },
     medication: {
       button: "Escanear",

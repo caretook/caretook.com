@@ -423,7 +423,7 @@ function Screen<Kind extends string>({
         <ScanRow lead={<FileLead file={inHand} reading />} name={t("jot.reading")} />
       </div>
     ) : (
-      <ScanStatus note={note} words={words} given={given} />
+      <ScanStatus note={note} words={words} given={given} besides={isPanel ? 1 : 0} />
     );
   // Where the camera may see a label or a page (`scan.kind` is told), nothing says which until one is known, and
   // no field shows before there is a label to read them from.
@@ -1309,10 +1309,13 @@ export function ScanStatus({
   note,
   words,
   given,
+  besides = 0,
 }: {
   note: ScanNote;
   words: Pick<ScanWords, "nothing" | "loading">;
   given: ScanGiven;
+  /** Rows shown as read that are no field: a box's ingredients. */
+  besides?: number;
 }) {
   const t = useText(scanText);
   const docs = useText(profilePages);
@@ -1365,7 +1368,7 @@ export function ScanStatus({
   if (note.kind === "read")
     return (
       <p role="status" className="text-muted text-sm">
-        {t("read", { count: note.count })}
+        {t("read", { count: note.count + besides })}
       </p>
     );
   return (
