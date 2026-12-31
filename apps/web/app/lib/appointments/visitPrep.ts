@@ -650,13 +650,11 @@ export const coversVisit = (
   const upToDay = { ...window, to: new Date(dayStart).toISOString() };
   const isEarlier = (iso: string | undefined) => !iso || ms(iso) < dayStart;
   const earlier = data.doses?.filter((dose) => isEarlier(dose.occurredAt));
-  const wasThen = (dose: { createdAt?: string; updatedAt?: string }) =>
-    isEarlier(dose.createdAt) && isEarlier(dose.updatedAt);
   const isKnown =
-    earlier?.every(wasThen) &&
-    // One there now for the last day or later may have been moved to it.
-    data.doses?.every((dose) => !isEarlier(dose.createdAt) || wasThen(dose)) &&
-    !data.goneDoses?.some((dose) => isEarlier(dose.createdAt) && !wasThen(dose));
+    earlier?.every((dose) => isEarlier(dose.createdAt) && isEarlier(dose.updatedAt)) &&
+    // One there now for the last day or later may have been moved to it, one logged that day too.
+    data.doses?.every((dose) => isEarlier(dose.updatedAt) || dose.updatedAt === dose.createdAt) &&
+    data.goneDoses?.every((dose) => isEarlier(dose.updatedAt)) !== false;
   const until = { ...window, to: new Date(Math.min(to, after - 1)).toISOString() };
   return [words, ENGLISH].some((w) => {
     const bullets = (from: VisitPrepData) =>

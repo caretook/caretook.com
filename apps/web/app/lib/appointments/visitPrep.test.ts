@@ -824,6 +824,11 @@ describe("coversVisit", () => {
     expect(coversVisit(section(others), deleted, window)).toBe(true);
     const moved = [...others, { ...first!, ...changed, occurredAt: "2026-11-12T20:00:00.000Z" }];
     expect(coversVisit(section(all), taking(moved), window)).toBe(false);
+    // The same for one logged on the prepared day itself, for the earlier day.
+    const sameDay = { createdAt: "2026-11-12T15:00:00Z", updatedAt: "2026-11-12T23:00:00Z" };
+    expect(coversVisit(section(all), { ...taking(others), goneDoses: [sameDay] }, window)).toBe(false);
+    const movedToo = [...others, { ...first!, ...sameDay, occurredAt: "2026-11-12T20:00:00.000Z" }];
+    expect(coversVisit(section(all), taking(movedToo), window)).toBe(false);
   });
 
   it("is undone by a second medication's missed dose worded like the first's", () => {
