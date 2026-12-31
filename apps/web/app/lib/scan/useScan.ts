@@ -924,7 +924,10 @@ export function useScan<Kind extends string>({
     note,
     /** Of a box with several ingredients, how far the live scan is with them. */
     panel: phase === "live" || leftBefore ? panel : null,
-    /** Opens the phone's own camera or files by a file input. What is in hand stays while they cover the page. */
+    /**
+     * Opens the phone's own camera or files by a file input. A label held after a photo stays in hand while they
+     * cover the page; what the running camera had read goes with the camera, which the hidden page ends.
+     */
     pick: (input: HTMLInputElement | null) => {
       if (!input) return;
       picking.current = true;
