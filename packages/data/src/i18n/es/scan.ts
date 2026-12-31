@@ -605,7 +605,6 @@ export default {
       which: "¿De qué es esta lectura?",
       typed: {
         unsupported: "Este teléfono no puede leer la pantalla. Escribe los números de la foto.",
-        website: "El sitio web no puede leer la pantalla. Escribe los números de la foto.",
       },
       noPhoto: "No se pudo tomar la foto. Inténtalo de nuevo.",
       // The live camera can't run here. Only a camera that stopped leaves the phone's own camera to open.

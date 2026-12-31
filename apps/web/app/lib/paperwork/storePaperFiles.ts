@@ -3,6 +3,7 @@ import type { SyncDb } from "../sync";
 import { addFileToEntry } from "../documents/addFileToEntry";
 import { wipedSince, wipesBegun } from "../documents/deviceFiles";
 import { textRead } from "../documents/fileText";
+import { papersPdfOnly } from "./pdfOnly";
 
 /**
  * Stores a paper's chosen files on its written entry, one after another, in
@@ -34,6 +35,7 @@ export async function storePaperFiles(
       whenOffline: "wait",
       hold: true,
       since,
+      pdfOnly: papersPdfOnly(),
     });
     if (id) stored.push(id);
   }

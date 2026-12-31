@@ -18,6 +18,7 @@ import { titleFromText } from "~/lib/live-notes/noteTitle";
 import { createNoteDoc } from "~/lib/live-notes/notes.sync";
 import { sessionContext } from "~/lib/auth/session";
 import { onDemo } from "~/lib/marketing/noindex";
+import { papersPdfOnly } from "~/lib/paperwork/pdfOnly";
 import { getSync } from "~/lib/sync";
 import { entryKind } from "@caretook/data/labels/timeline";
 import { entryPage, entryShell, labelWords } from "@caretook/data/i18n";
@@ -36,6 +37,7 @@ import { entryHeading, landingField, titleState, withEventDraft, wordsKind } fro
 import { loadEntry } from "./loadEntry";
 import { useEntryMentions } from "./useEntryMentions";
 import { useEntryPrint } from "./useEntryPrint";
+import { RefusesPhotos } from "./RefusesPhotos";
 import { useAddPhoto } from "./useAddPhoto";
 import { useLanding } from "./useLanding";
 import { useLiveEntry } from "./useLiveEntry";
@@ -129,7 +131,9 @@ function EntryPage({ loaderData, params }: Route.ComponentProps) {
   // A photo placed in the note is the stored entry's file, added by whoever may change its text (not on the demo).
   const owner = useMemo(() => ({ entryId: entry.id }), [entry.id]);
   const photo = useAddPhoto(owner);
-  const canAddPhoto = live.stored && canWriteText && !onDemo();
+  // On the website a paper takes PDFs only, so its text has no photo to add either.
+  const noPhotos = entry.kind === "paperwork" && papersPdfOnly();
+  const canAddPhoto = live.stored && canWriteText && !onDemo() && !noPhotos;
 
   const label = labelWords({ entryKind }, entry.kind, words);
   // When it was opened is enough: the heading only names an unnamed event's side of now.
@@ -154,6 +158,39 @@ function EntryPage({ loaderData, params }: Route.ComponentProps) {
     return (field === "title" ? title.editable : canWriteText) ? field : null;
   });
 
+  const notes = (notice?: string) => (
+    <LiveNotesEditor
+      key={entry.id}
+      ref={editor}
+      notice={notice}
+      label={t(`editorLabel.${wordsKind(entry.kind)}`)}
+      db={db}
+      documentId={entry.id}
+      groupId={groupId}
+      // A rescheduled event's notes carried on in the new one: these stay as they were.
+      canWrite={canWriteText}
+      initial={loaderData.initial}
+      autofocus={live.isNew && !loaderData.pickDay && landing !== "title"}
+      ensureSaved={live.ensureSaved}
+      // Everyone's chips show current providers and members as current.
+      providers={mentions.providers}
+      members={mentions.members}
+      // A pick links a provider, which only writers who set up do: an Easy helper types plain text.
+      mentionPopup={live.canSetUp}
+      onMention={mentions.onMention}
+      onAdd={mentions.onAdd}
+      onImport={mentions.onImport}
+      // The easy roles can't open a provider's page.
+      linkMentions={!easyRole}
+      owner={owner}
+      onAddPhoto={canAddPhoto ? photo.onAddPhoto : undefined}
+      // B-765: the same editor full screen, for a long note; readers too.
+      fullScreen={{
+        title: heading,
+        aside: <EditorAvatars documentId={entry.id} groupId={groupId} viewerId={db.userId} />,
+      }}
+    />
+  );
   return (
     <Page width="frame" className="print:p-0">
       <PageBack
@@ -244,36 +281,7 @@ function EntryPage({ loaderData, params }: Route.ComponentProps) {
                 {t("earlierNotes")}
               </h2>
             )}
-            <LiveNotesEditor
-              key={entry.id}
-              ref={editor}
-              label={t(`editorLabel.${wordsKind(entry.kind)}`)}
-              db={db}
-              documentId={entry.id}
-              groupId={groupId}
-              // A rescheduled event's notes carried on in the new one: these stay as they were.
-              canWrite={canWriteText}
-              initial={loaderData.initial}
-              autofocus={live.isNew && !loaderData.pickDay && landing !== "title"}
-              ensureSaved={live.ensureSaved}
-              // Everyone's chips show current providers and members as current.
-              providers={mentions.providers}
-              members={mentions.members}
-              // A pick links a provider, which only writers who set up do: an Easy helper types plain text.
-              mentionPopup={live.canSetUp}
-              onMention={mentions.onMention}
-              onAdd={mentions.onAdd}
-              onImport={mentions.onImport}
-              // The easy roles can't open a provider's page.
-              linkMentions={!easyRole}
-              owner={owner}
-              onAddPhoto={canAddPhoto ? photo.onAddPhoto : undefined}
-              // B-765: the same editor full screen, for a long note; readers too.
-              fullScreen={{
-                title: heading,
-                aside: <EditorAvatars documentId={entry.id} groupId={groupId} viewerId={db.userId} />,
-              }}
-            />
+            {noPhotos ? <RefusesPhotos>{notes}</RefusesPhotos> : notes()}
             {/* Notes, events and lab results link todos; other kinds have no page here. */}
             {live.stored && canHaveNoteDocument(entry.kind) && (
               <EntryTodos entryId={entry.id} kind={entry.kind} />

@@ -102,7 +102,6 @@ describe("the + menu", () => {
     await userEvent.click(addButton());
     await expect.element(page.getByRole("menu", { name: "Add to Today" })).toBeVisible();
     expect(menuItems().map((el) => el.textContent?.trim())).toEqual([
-      "Scan a reading",
       "Note",
       "Event",
       "Lab results",
@@ -116,7 +115,6 @@ describe("the + menu", () => {
     await expect
       .poll(() => menuItems().map((el) => el.textContent?.trim()))
       .toEqual([
-        "Scan a reading",
         "Note",
         "Event",
         "Lab results",
