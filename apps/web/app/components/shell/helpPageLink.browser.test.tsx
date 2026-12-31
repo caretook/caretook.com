@@ -1,8 +1,9 @@
 import type { DeviceRoute } from "../../../test/device";
 
 import { frame } from "@caretook/data/i18n";
-import { afterEach, describe, expect, test, vi } from "vitest";
+import { afterEach, describe, expect, onTestFinished, test, vi } from "vitest";
 import { userEvent } from "vitest/browser";
+import { resetAppOffer } from "~/lib/app-shell/appOffer";
 import { HELP_PAGES, HELP_SITE } from "~/lib/app-shell/helpSite";
 import { textOf } from "~/lib/i18n/text";
 import { renderWithDevice } from "../../../test/device";
@@ -138,6 +139,8 @@ describe("the help page links", () => {
   });
 
   test("the page that offers the app has no setup link", async () => {
+    onTestFinished(() => resetAppOffer());
+    resetAppOffer({ appleId: null, play: true });
     await openSetup("app");
     await found(() => document.querySelector("[data-app-push]"));
     expect(link("setup")).toBeNull();

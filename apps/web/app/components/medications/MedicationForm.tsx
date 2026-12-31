@@ -1,4 +1,3 @@
-import type { RefObject } from "react";
 import type { MedicationSchedule, MedicationType, NewMedicationDraft } from "@caretook/data/schema";
 import type { ActionResult, CreateResult, FieldIssue, SavedBeside } from "~/lib/core/api";
 import type { LocalPass } from "~/lib/medications/medicationPasses.sync";
@@ -55,6 +54,7 @@ import { optionalChunk } from "~/lib/app-shell/optionalChunk";
 import { AlsoIn } from "./AlsoIn";
 import { IngredientFields } from "./IngredientFields";
 import { ProviderPickerField } from "./ProviderPickerField";
+import { revealSoon } from "./revealSoon";
 import { ScheduleFields } from "./ScheduleFields";
 import { SchedulePills } from "./SchedulePills";
 import { formString } from "~/lib/core/form";
@@ -134,29 +134,6 @@ const LOOK_FIELDS = [
   { key: "quantity", tab: "refills" },
 ] as const;
 type LookKey = (typeof LOOK_FIELDS)[number]["key"];
-
-/** How long a form just opened tries to take the focus: longer than any sheet takes to close. */
-const REVEAL_FOR_MS = 1000;
-
-/**
- * Focuses the form's field at `selector`, in the middle of the screen, from the next frame on. A sheet still closing
- * over the form (Jot's, which was left for it) keeps the page from taking focus, so it is tried each frame until the
- * field has it, the person is in another field, or the time is up. Returns what calls it off.
- */
-function revealSoon(form: RefObject<HTMLFormElement | null>, selector: string) {
-  const until = performance.now() + REVEAL_FOR_MS;
-  let tried = false;
-  const reveal = () => {
-    if (tried && form.current?.contains(document.activeElement)) return;
-    tried = true;
-    const field = form.current?.querySelector(selector);
-    if (!field) return;
-    revealField(form.current, field)?.scrollIntoView({ block: "center" });
-    if (document.activeElement !== field && performance.now() < until) frame = requestAnimationFrame(reveal);
-  };
-  let frame = requestAnimationFrame(reveal);
-  return () => cancelAnimationFrame(frame);
-}
 
 /**
  * Add or edit a medication. Posts to its route's clientAction, which
