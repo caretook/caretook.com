@@ -1,4 +1,4 @@
-import type { LastGivenRow } from "~/lib/medications/doseFeed.sync";
+import type { GivenAtRow, LastGivenRow } from "~/lib/medications/doseFeed.sync";
 import type { ReviewRow } from "~/lib/scan/reviewRows";
 import type { LocalMedication } from "~/lib/medications/medications.sync";
 
@@ -52,7 +52,7 @@ function useOfferHere({ due: { timeZone } }: Doses) {
   const t = useText(medicationPages);
   const words = useWords();
   return async ({ id, groupId, name }: LocalMedication, doseId: string) => {
-    const [dose] = await readRows<LastGivenRow>(getSync(), givenAtQuery(doseId)).catch((error: unknown) => {
+    const [dose] = await readRows<GivenAtRow>(getSync(), givenAtQuery(doseId)).catch((error: unknown) => {
       console.error("Couldn't read the time of a dose just logged", error);
       return [];
     });
@@ -181,6 +181,10 @@ export function LabelDose({
   const leave = useLeaveReview();
   const { id: groupId } = useGroup();
   const doses = useDueDoses(groupId);
+  const { value: given } = useRememberedQuery<LastGivenRow>(
+    { groupId, name: "labelDose:last" },
+    lastGivenQuery(groupId),
+  );
   // Two as they stand now: one stopped or renamed since leaves the other alone.
   const alike = ids.filter((id) => currentOf(doses, id, is)).length > 1;
   return (
@@ -194,6 +198,7 @@ export function LabelDose({
           doses={doses}
           alike={alike}
           primary={primary}
+          last={given && (given.find((row) => row.medication_id === id)?.last_given ?? null)}
           onSheet={() => leave((rows) => onSheet(id, rows))}
         />
       ))}
@@ -207,6 +212,7 @@ function DoseBlock({
   doses,
   alike,
   primary,
+  last,
   onSheet,
 }: {
   id: string;
@@ -214,6 +220,8 @@ function DoseBlock({
   doses: Doses;
   alike: boolean;
   primary: boolean;
+  /** When it was last given, as saved: null for never, undefined until that is known. */
+  last: string | null | undefined;
   onSheet: () => void;
 }) {
   const t = useText(medicationPages);
@@ -224,10 +232,6 @@ function DoseBlock({
   const { due } = doses;
   const medication = currentOf(doses, id, is);
   const offerHere = useOfferHere(doses);
-  const last = useRememberedQuery<LastGivenRow>(
-    { groupId, name: `labelDose:last:${id}` },
-    lastGivenQuery(groupId, id),
-  );
   const { shown, error, busy, undo } = usePassUndo(groupId, placeOf(id));
   const box = useRef<HTMLDivElement>(null);
   // Logged by the check's own button, which went with it: the focus comes to its Undo's block.
@@ -239,7 +243,6 @@ function DoseBlock({
   if (!medication) return null;
   const asNeeded = due.asNeeded.find((one) => one.medication.id === id);
   const next = asNeeded && nextAllowedText(asNeeded, due, words);
-  const at = last.value?.[0]?.occurred_at;
   const muted = alike ? "text-muted" : "";
   return (
     <div
@@ -261,9 +264,9 @@ function DoseBlock({
           <p role="status" data-label-dose-logged={shown ? "" : undefined}>
             {shown?.label}
           </p>
-          {!shown && last.value && (
+          {!shown && last !== undefined && (
             <p className={muted} data-label-dose-last="">
-              {lastDoseText(at ? fromLocalTimestamp(at) : null, due, words)}
+              {lastDoseText(last ? fromLocalTimestamp(last) : null, due, words)}
             </p>
           )}
           {!alike && asNeeded && asNeeded.max !== null && (
