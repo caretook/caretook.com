@@ -835,7 +835,7 @@ jobs:
         timeout-minutes: 14
         run: |
           export JAVA_HOME="$JAVA_HOME_21_X64"
-          pnpm --filter @caretook/web exec cap sync android
+          NATIVE_PLATFORM=android pnpm --filter @caretook/web exec cap sync android
           cd apps/web/android
           ./gradlew --no-daemon assembleDebug assembleRelease
       # A production client must not carry the debug handles (B-341): the

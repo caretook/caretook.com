@@ -1,6 +1,6 @@
-// Printing the page: the browser's own print, or in the iPhone app the phone's
-// print dialog (ios/App/App/PagePrinter.swift), since its web view's
-// `window.print` does nothing. Screens call `usePrint` (components/print/controls), never this.
+// Printing the page: the browser's own print, or in the app the phone's print
+// dialog (ios/App/App/PagePrinter.swift, Android's PagePrinterPlugin.kt), since a web
+// view's `window.print` does nothing. Screens call `usePrint` (components/print/controls), never this.
 
 import { nativePlatform } from "./platform";
 
@@ -30,15 +30,17 @@ function dropPageMargins() {
 }
 
 /**
- * Print the page shown, its print styles on. On the iPhone it settles once the
+ * Print the page shown, its print styles on. In the app it settles once the
  * phone's dialog is up (closing it is no answer), and rejects when it can't open.
  */
 export async function printPage(): Promise<void> {
-  if (nativePlatform() !== "ios") {
+  const platform = nativePlatform();
+  if (platform === "web") {
     window.print();
     return;
   }
-  dropPageMargins();
+  // Android's dialog keeps the page's own margins.
+  if (platform === "ios") dropPageMargins();
   const { PagePrinter } = await loadPrinter();
   await PagePrinter.print({ title: document.title });
 }

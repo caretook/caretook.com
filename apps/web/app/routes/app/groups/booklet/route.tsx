@@ -17,7 +17,6 @@ import { bookletPageIn } from "~/lib/booklet/bookletLink";
 import { bookletOriginFromState } from "~/lib/booklet/bookletOrigin";
 import { textOf } from "~/lib/i18n/text";
 import { useText } from "~/lib/i18n/useText";
-import { canPrint } from "~/lib/native/platform";
 import { useWords } from "~/lib/i18n/useWords";
 import { BOOKLET_PAGES } from "./pages";
 
@@ -26,8 +25,7 @@ import { BOOKLET_PAGES } from "./pages";
 // every booklet page the member gets (`pages/`, in order), each on its own
 // sheet of paper. A checklist picks which print (`?pages=`; all with none
 // given), then Print (`usePrint`). Read from the device's copy and kept
-// live, so it opens and prints offline. In the Android app, which can't print, every
-// page to read and where to print it, with no checklist. In print only the ticked pages show:
+// live, so it opens and prints offline. In print only the ticked pages show:
 // the frame and the controls are `print:hidden`, and app.css's print block
 // makes it black on white.
 
@@ -69,13 +67,10 @@ export default function Booklet({ loaderData, params }: Route.ComponentProps) {
   const frameText = useText(frame);
   const [search] = useSearchParams();
   // Only pages loaded as it opened (a role changed since adds none).
-  const printable = canPrint();
   const { print, busy, error } = usePrint();
-  const selection = bookletSelection(
-    BOOKLET_PAGES,
-    group.role,
-    printable ? search.get(BOOKLET_PAGES_PARAM) : null,
-  ).filter((s) => s.page.id in initial);
+  const selection = bookletSelection(BOOKLET_PAGES, group.role, search.get(BOOKLET_PAGES_PARAM)).filter(
+    (s) => s.page.id in initial,
+  );
   const ticked = selection.filter((s) => s.selected);
   // What every page is told is printing (the cover lists them).
   const printed = ticked.map(({ page }) => ({ id: page.id, ...pageText(page, words) }));
@@ -123,53 +118,42 @@ export default function Booklet({ loaderData, params }: Route.ComponentProps) {
           }}
         />
         <h1 className={TITLE_PAGE}>{t("setup.title")}</h1>
-        {/* The Android app can't print (lib/native): there the booklet is every page, to read. */}
-        {printable ? (
-          <>
-            <fieldset className="space-y-3" data-booklet-checklist="">
-              <legend className={`${TITLE_SECTION} mb-2`}>{t("setup.pagesToPrint")}</legend>
-              <Button
-                variant="outlined"
-                size="sm"
-                onClick={() => ask(anyTicked ? [] : ids)}
-                data-booklet-pick-all=""
-              >
-                {anyTicked ? t("setup.unselectAll") : t("setup.selectAll")}
-              </Button>
-              {selection.map(({ page, selected }) => (
-                <CheckField
-                  key={page.id}
-                  label={pageText(page, words).title}
-                  help={pageText(page, words).purpose}
-                  checked={selected}
-                  onChange={(e) => tick(page.id, e.currentTarget.checked)}
-                  data-booklet-pick={page.id}
-                />
-              ))}
-            </fieldset>
-            <Message tone="error">{error}</Message>
-          </>
-        ) : (
-          <p className="text-muted text-sm" data-booklet-print-on-web="">
-            {t("setup.printOnWeb")}
-          </p>
-        )}
+        <fieldset className="space-y-3" data-booklet-checklist="">
+          <legend className={`${TITLE_SECTION} mb-2`}>{t("setup.pagesToPrint")}</legend>
+          <Button
+            variant="outlined"
+            size="sm"
+            onClick={() => ask(anyTicked ? [] : ids)}
+            data-booklet-pick-all=""
+          >
+            {anyTicked ? t("setup.unselectAll") : t("setup.selectAll")}
+          </Button>
+          {selection.map(({ page, selected }) => (
+            <CheckField
+              key={page.id}
+              label={pageText(page, words).title}
+              help={pageText(page, words).purpose}
+              checked={selected}
+              onChange={(e) => tick(page.id, e.currentTarget.checked)}
+              data-booklet-pick={page.id}
+            />
+          ))}
+        </fieldset>
+        <Message tone="error">{error}</Message>
         {/* The controls' foot: Print far right, the help link beside it, under it where both don't fit. */}
         <div className="flex flex-wrap-reverse items-center gap-x-4 gap-y-2">
           <HelpPageLink page="booklet" />
-          {printable && (
-            <Button
-              className="ms-auto"
-              variant="primary"
-              size="sm"
-              icon={Printer}
-              disabled={!anyTicked}
-              busy={busy}
-              onClick={print}
-            >
-              {t("setup.print")}
-            </Button>
-          )}
+          <Button
+            className="ms-auto"
+            variant="primary"
+            size="sm"
+            icon={Printer}
+            disabled={!anyTicked}
+            busy={busy}
+            onClick={print}
+          >
+            {t("setup.print")}
+          </Button>
         </div>
       </div>
       {!anyTicked && <EmptyState>{t("setup.nonePicked")}</EmptyState>}

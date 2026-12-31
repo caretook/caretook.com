@@ -29,9 +29,6 @@ export const nativePlatform = (): "ios" | "android" | "web" => {
   return platform === "ios" || platform === "android" ? platform : "web";
 };
 
-/** Can this build print (`printPage`)? Not in the Android app yet: its web view has no print of its own (people print from the web). */
-export const canPrint = (): boolean => nativePlatform() !== "android";
-
 /** Remove a listener added by one of the `on…` functions. */
 export type Unlisten = () => void;
 
@@ -129,6 +126,20 @@ export async function tidySharedFiles(now = Date.now()): Promise<void> {
   }
 }
 
+/** Write a file to the shared folder, the old ones tidied first. Answers its address. */
+async function writeShared(name: string, blob: Blob): Promise<string> {
+  const { Directory, Filesystem } = await import("@capacitor/filesystem");
+  await tidySharedFiles();
+  const { uri } = await Filesystem.writeFile({
+    // A folder of its own, so a second file of the same name leaves the first alone.
+    path: `${SHARED_FOLDER}/${Date.now()}/${cacheFileName(name)}`,
+    data: await base64Of(blob),
+    directory: Directory.Cache,
+    recursive: true,
+  });
+  return uri;
+}
+
 /**
  * Hand a file to the person: the share sheet in the app (save to Files, send,
  * open in another app), written first to the app's cache (`tidySharedFiles` says how long it stays); a download on the web.
@@ -143,23 +154,53 @@ export async function saveFile(name: string, blob: Blob): Promise<void> {
     setTimeout(() => URL.revokeObjectURL(url), URL_KEPT_MS);
     return;
   }
-  const [{ Directory, Filesystem }, { Share }] = await Promise.all([
-    import("@capacitor/filesystem"),
-    import("@capacitor/share"),
-  ]);
-  await tidySharedFiles();
-  const { uri } = await Filesystem.writeFile({
-    // A folder of its own, so a second file of the same name leaves the first alone.
-    path: `${SHARED_FOLDER}/${Date.now()}/${cacheFileName(name)}`,
-    data: await base64Of(blob),
-    directory: Directory.Cache,
-    recursive: true,
-  });
+  const { Share } = await import("@capacitor/share");
+  const uri = await writeShared(name, blob);
   try {
     await Share.share({ title: name, files: [uri] });
   } catch (error) {
     // Closing the sheet without picking anything isn't a failure.
     if (!/cancel/i.test(String((error as Error | undefined)?.message))) throw error;
+  }
+}
+
+type SaveFilePlugin = {
+  save(options: {
+    file: string;
+    name: string;
+    type: string;
+  }): Promise<{ how: "saved" | "cancelled" | "none" }>;
+};
+/** Once, and in an object, never bare: the plugin is a proxy whose `then` never answers. */
+let saver: Promise<{ SaveFile: SaveFilePlugin }> | undefined;
+const loadSaver = () =>
+  (saver ??= import("@capacitor/core").then(({ registerPlugin }) => ({
+    SaveFile: registerPlugin<SaveFilePlugin>("SaveFile"),
+  })));
+
+/**
+ * Save a file for the person to keep (an export): Android's own "save as" dialog, whose share sheet only offers apps
+ * to send to; elsewhere, and on an Android phone with no such dialog, as `saveFile`. False when they closed the
+ * dialog, which is no failure. The cache's copy goes at once.
+ */
+export async function keepFile(name: string, blob: Blob): Promise<boolean> {
+  if (nativePlatform() === "android") {
+    const how = await placeFile(name, blob);
+    if (how !== "none") return how === "saved";
+  }
+  await saveFile(name, blob);
+  return true;
+}
+
+async function placeFile(name: string, blob: Blob) {
+  const [{ Filesystem }, { SaveFile }] = await Promise.all([import("@capacitor/filesystem"), loadSaver()]);
+  const uri = await writeShared(name, blob);
+  try {
+    return (await SaveFile.save({ file: uri, name: cacheFileName(name), type: blob.type })).how;
+  } finally {
+    await Filesystem.deleteFile({ path: uri }).catch((error: unknown) =>
+      console.error("Couldn't delete the saved file's copy", error),
+    );
   }
 }
 
