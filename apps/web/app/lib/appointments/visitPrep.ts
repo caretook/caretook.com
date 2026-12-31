@@ -104,9 +104,10 @@ export type VisitPrepData = {
   doses?: readonly (DueDose & { createdAt?: string; updatedAt?: string })[];
   /**
    * The doses that aren't in `doses` now but may have been: deleted, or moved out of the window. When each
-   * was first logged and last changed.
+   * is for (where it was moved to), was first saved (by the server: later than it was logged, if that was
+   * offline) and last changed.
    */
-  goneDoses?: readonly { createdAt: string; updatedAt: string }[];
+  goneDoses?: readonly { occurredAt: string; createdAt: string; updatedAt: string }[];
   /**
    * The answers before `doses` begin that a from-given interval chain goes on
    * from (`dueDoses`' `lastAnswers`). Left out: the chain is read from `doses` alone.
@@ -649,16 +650,18 @@ export const coversVisit = (
   // them was logged, corrected, moved or deleted since.
   const upToDay = { ...window, to: new Date(dayStart).toISOString() };
   const isEarlier = (iso: string | undefined) => !iso || ms(iso) < dayStart;
-  // First logged once the last day had ended: no section up to it can have counted it, wherever it went since.
-  const isLoggedAfter = (dose: { createdAt?: string }) => !!dose.createdAt && ms(dose.createdAt) >= after;
+  // For a later day, and first saved once the last day had ended: no section up to it counted it. Saved then but
+  // for an earlier day, it may have been logged offline and counted on that phone.
+  const isNewSince = (dose: { occurredAt: string; createdAt?: string }) =>
+    ms(dose.occurredAt) >= after && !!dose.createdAt && ms(dose.createdAt) >= after;
   const earlier = data.doses?.filter((dose) => isEarlier(dose.occurredAt));
   const isKnown =
     earlier?.every((dose) => isEarlier(dose.createdAt) && isEarlier(dose.updatedAt)) &&
     // One there now for the last day or later may have been moved to it, one logged that day too.
     data.doses?.every(
-      (dose) => isEarlier(dose.updatedAt) || dose.updatedAt === dose.createdAt || isLoggedAfter(dose),
+      (dose) => isEarlier(dose.updatedAt) || dose.updatedAt === dose.createdAt || isNewSince(dose),
     ) &&
-    data.goneDoses?.every((dose) => isEarlier(dose.updatedAt) || isLoggedAfter(dose)) !== false;
+    data.goneDoses?.every((dose) => isEarlier(dose.updatedAt) || isNewSince(dose)) !== false;
   const until = { ...window, to: new Date(Math.min(to, after - 1)).toISOString() };
   return [words, ENGLISH].some((w) => {
     const bullets = (from: VisitPrepData) =>
