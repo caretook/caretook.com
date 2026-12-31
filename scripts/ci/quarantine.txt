@@ -29,3 +29,4 @@ packages/data/src/services/connectorImportUndoService.int.test.ts	connectorImpor
 apps/web/app/components/quick-entry/quickEntryUsage.browser.test.tsx	Jot's usage events Jot closed while its save's write runs tracks only jot.saved once the write finishes	B-4796
 apps/web/app/components/entry/eventLinkPicker.browser.test.tsx	two medicines of one name with the same ingredients say their strengths apart	B-4866
 apps/web/app/components/paperwork/paperReview.browser.test.tsx	a paper's check new medicines and whole doses open ticked; a stop and a change are asked about; with nothing ticked the paper alone is saved, as titled	B-4867
+apps/web/app/components/entry/eventLinkPicker.browser.test.tsx	two of one name with equally many ingredients, too many to list, are told apart	B-4883
