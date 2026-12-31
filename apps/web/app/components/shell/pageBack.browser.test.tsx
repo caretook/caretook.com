@@ -17,6 +17,7 @@ import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import { Page } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
+import { isTabTap } from "~/lib/app-shell/groupSections";
 import { rememberGroup } from "~/lib/app-shell/lastGroup";
 import { applyLanguage } from "~/lib/i18n/language";
 import { textOf } from "~/lib/i18n/text";
@@ -366,6 +367,7 @@ describe("the tightest bar", () => {
 describe("a real page's step back in history", () => {
   // In a router on the browser's own history: the to-do's Back reads its index.
   const FILTERED = `${appUrls.timeline(TEST_GROUP.id)}?kind=note`;
+  const CONTACT = `${appUrls.providers(TEST_GROUP.id)}/0b7e4a52-0000-4000-8000-000000000002`;
   const TODO = todo({ title: "Refill the pill box" });
 
   let dataRouter: ContextType<typeof UNSAFE_DataRouterContext> = null;
@@ -429,5 +431,18 @@ describe("a real page's step back in history", () => {
     await userEvent.click(inBar("Timeline"));
     await expect.poll(here).toBe(FILTERED);
     expect(historyIdx()).toBe(opened);
+  });
+
+  // Else the phone's Back, there, would reopen the page just left.
+  test("the page it opens is marked as one its tab opened", async () => {
+    window.history.replaceState(null, "", CONTACT);
+    router = createBrowserRouter([
+      { path: CONTACT, element: <PageBack to={appUrls.providers(TEST_GROUP.id)} label="Contacts" /> },
+      { path: appUrls.providers(TEST_GROUP.id), element: <p>The list</p> },
+    ]);
+    await render(<RouterProvider router={router} />);
+    await userEvent.click(page.getByRole("link", { name: "Contacts" }));
+    await expect.element(page.getByText("The list")).toBeVisible();
+    expect(isTabTap((window.history.state as { usr?: unknown }).usr)).toBe(true);
   });
 });

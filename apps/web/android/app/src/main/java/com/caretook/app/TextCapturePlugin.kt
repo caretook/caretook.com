@@ -55,6 +55,9 @@ class TextCapturePlugin : Plugin() {
     // The main thread's: a scan's camera, and the number that a start still on its way checks it is still wanted by.
     private var turn = 0
 
+    /** The turn the phone's camera question was asked in. */
+    private var asking = 0
+
     /** Frames in a row the reader threw on, counted on the worker. */
     @Volatile private var misses = 0
     private var camera: ProcessCameraProvider? = null
@@ -73,13 +76,21 @@ class TextCapturePlugin : Plugin() {
         if (getPermissionState("camera") == PermissionState.GRANTED) {
             open(call)
         } else {
-            requestPermissionForAlias("camera", call, "cameraAnswered")
+            activity.runOnUiThread {
+                asking = turn
+                requestPermissionForAlias("camera", call, "cameraAnswered")
+            }
         }
     }
 
+    /** The scan may have been closed while the phone's question was up: then the camera stays shut. */
     @PermissionCallback
-    private fun cameraAnswered(call: PluginCall) {
-        if (getPermissionState("camera") == PermissionState.GRANTED) open(call) else call.fail("cameraDenied")
+    private fun cameraAnswered(call: PluginCall) = activity.runOnUiThread {
+        when {
+            asking != turn -> call.fail("stopped")
+            getPermissionState("camera") == PermissionState.GRANTED -> open(call)
+            else -> call.fail("cameraDenied")
+        }
     }
 
     private fun open(call: PluginCall) = activity.runOnUiThread {
@@ -276,7 +287,7 @@ class TextCapturePlugin : Plugin() {
         call.resolve()
     }
 
-    /** The scan said to stop: nothing more is read, and the picture stays as it was. Not proven on a phone. */
+    /** The scan said to stop: nothing more is read, and the camera is let go. That the picture stays is not proven on a phone. */
     @PluginMethod
     fun hold(call: PluginCall) = activity.runOnUiThread {
         // A frame still on the worker belongs to no turn now.
