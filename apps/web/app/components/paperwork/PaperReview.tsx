@@ -24,7 +24,7 @@ import {
   scheduleText,
   TIMELINE_LIMITS,
 } from "@caretook/data/schema";
-import { createElement, useMemo, useRef, useState } from "react";
+import { createElement, useEffect, useMemo, useRef, useState } from "react";
 import { useDosingChanges, useNewTimes, useOneStart } from "~/components/medications/useDosingChanges";
 import { MEDICATION_GLYPH } from "~/components/medications";
 import { PROVIDER_TYPE_ICONS } from "~/components/providers";
@@ -95,6 +95,8 @@ export type PaperKept = {
   head: PaperHead;
   /** The paper as last read: a page may have been added in the check. */
   checked: PaperChecked;
+  /** The rows were read before a file was added or taken out: they go over the files' own at the next look. */
+  reread?: true;
 };
 
 const { given: GIVEN } = PAPER_KINDS;
@@ -167,6 +169,7 @@ export function PaperReview({
   passes,
   shown,
   keptRows,
+  keptReread = false,
   keptHead,
   day,
   onto,
@@ -185,6 +188,8 @@ export function PaperReview({
   shown?: (action: RecentAction) => void;
   /** The rows and the paper as an earlier look left them. */
   keptRows?: readonly ReviewRow<CheckField>[];
+  /** Those rows were read before a file was added or taken out. */
+  keptReread?: boolean;
   keptHead?: PaperHead;
   /** The day the paper was being added on, for one that says none: else today. */
   day?: string;
@@ -199,8 +204,11 @@ export function PaperReview({
     summary: string;
     at?: { occurredAt: string; allDay: boolean; timeZone: string };
   };
-  /** Left unsaved: all of it as it stands, for the caller to hold. */
-  keep?: (kept: PaperKept) => void;
+  /**
+   * Left unsaved: all of it as it stands, for the caller to hold. `over`: said once more, its files read since; only
+   * where the caller still holds these rows.
+   */
+  keep?: (kept: PaperKept, over?: readonly ReviewRow<CheckField>[]) => void;
   /** The paper came from a file put into Jot: "Keep this document" may be switched off, and only what is ticked saved. */
   mayLeave?: boolean;
   /** A file was added or taken out in the check. */
@@ -229,7 +237,7 @@ export function PaperReview({
   /** The paper as last read: `version` grows with each reading, and the review opens anew with it. */
   const [now, setNow] = useState(() => ({
     checked: opened,
-    kept: keptRows,
+    kept: undefined as readonly ReviewRow<CheckField>[] | undefined,
     version: 0,
   }));
   const { checked } = now;
@@ -270,9 +278,6 @@ export function PaperReview({
     () => (canWrite ? rowsRead(checked, same, clock) : []),
     [canWrite, checked, same, clock],
   );
-  /** The rows as they stand in the review, for a reading that keeps them. */
-  const rowsNow = useRef<readonly ReviewRow<CheckField>[]>(now.kept ?? []);
-
   /** The rows of files taken out in this check, as the person left them. */
   const gone = useRef<readonly ReviewRow<CheckField>[]>([]);
 
@@ -352,6 +357,13 @@ export function PaperReview({
       return { values, unsure: near ? [key] : [] };
     },
   };
+
+  /** The rows it opens with: those an earlier look left, over the files' own where they were read before a file came or went. */
+  const [keptFirst] = useState(() =>
+    keptRows && keptReread ? carriedOver(keptRows, reviewRows(found, rules)) : keptRows,
+  );
+  /** The rows as they stand in the review, for a reading that keeps them. */
+  const rowsNow = useRef<readonly ReviewRow<CheckField>[]>(keptFirst ?? []);
 
   /** How often and how, in the reader's language; words nobody knows stay as the paper prints them. */
   const everyWord = (printed: string | undefined) => {
@@ -602,6 +614,18 @@ export function PaperReview({
   const [picked, setPicked] = useState(checked.files);
   /** The latest reading asked for: an earlier one that ends after it is dropped. */
   const asked = useRef(0);
+  /** The files were read again: the review opens anew over the last one, which nobody left, so it keeps nothing. */
+  const rereads = useRef(false);
+  useEffect(() => {
+    rereads.current = false;
+  }, [now.version]);
+  /** On screen, and what was handed over as the check was left: files still being read then are handed over once read. */
+  const here = useRef(false);
+  useEffect(() => {
+    here.current = true;
+    return () => void (here.current = false);
+  }, []);
+  const leftWith = useRef<{ rows: readonly ReviewRow<CheckField>[]; head: PaperHead } | null>(null);
   const change = (next: (now: readonly PickedPaper[]) => PickedPaper[]) => {
     files.current = next(files.current);
     setPicked(files.current);
@@ -617,19 +641,27 @@ export function PaperReview({
         const again = await paperChecked(getSync(), groupId, files.current, still, readers.paperOf);
         if (turn !== asked.current) return;
         const fresh = reviewRows(rowsRead(again, same, clock), rules);
+        const read = headRead(again, today);
+        const filled = (was: PaperHead) => ({
+          ...was,
+          ...(!mine.current.title && read.title && { title: read.title }),
+          ...(!mine.current.day && read.day && { day: read.day }),
+        });
+        const left = leftWith.current;
+        if (!here.current) {
+          if (!left) return;
+          const rows = carriedOver([...left.rows, ...gone.current], fresh);
+          return keep?.({ rows, head: filled(left.head), checked: again }, left.rows);
+        }
         const kept = carriedOver([...rowsNow.current, ...gone.current], fresh);
         // A file taken out takes its rows along; its Undo brings them back as the person left them.
         gone.current = [...rowsNow.current, ...gone.current].filter(
           (one) => !kept.some((row) => row.source === one.source && row.values.part === one.values.part),
         );
         rowsNow.current = kept;
+        rereads.current = true;
         setNow(({ version }) => ({ checked: again, kept, version: version + 1 }));
-        const read = headRead(again, today);
-        setHead((was) => ({
-          ...was,
-          ...(!mine.current.title && read.title && { title: read.title }),
-          ...(!mine.current.day && read.day && { day: read.day }),
-        }));
+        setHead(filled);
         if (!mine.current.day && read.day) {
           noDay.current = false;
           setDayGiven(read.day);
@@ -1013,7 +1045,7 @@ export function PaperReview({
       // A paper read again with another page is a review of its own, opened with what the person had done.
       key={now.version}
       found={found}
-      kept={now.kept}
+      kept={now.version ? now.kept : keptFirst}
       held={touched || now.version > 0}
       pages={checked.pages}
       rules={rules}
@@ -1250,7 +1282,11 @@ export function PaperReview({
       keep={
         keep &&
         ((rows) => {
-          keep({ rows, head, checked: { ...checked, files: files.current } });
+          if (rereads.current) return;
+          leftWith.current = { rows, head };
+          // The files as they are now, a page just added too; the rows may still be those of the last reading.
+          const reread = files.current !== checked.files;
+          keep({ rows, head, checked: { ...checked, files: files.current }, ...(reread && { reread }) });
         })
       }
       save={async (...args) => {

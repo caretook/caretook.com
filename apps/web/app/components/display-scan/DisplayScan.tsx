@@ -215,7 +215,13 @@ export function DisplayScan({
   /** The photo taken out last, while the check that says so with its Undo stays open. */
   const [removed, setRemoved] = useState<number | null>(null);
   /** The check's rows as the person left them for one more photo. */
-  const [kept, setKept] = useState<readonly ReviewRow<CheckKey>[] | null>(held?.left.kept ?? null);
+  const [kept, showKept] = useState<readonly ReviewRow<CheckKey>[] | null>(held?.left.kept ?? null);
+  /** The same at once: a check taken away with its place hands its rows over when nothing renders any more. */
+  const keptNow = useRef(kept);
+  const setKept = (rows: typeof kept) => {
+    keptNow.current = rows;
+    showKept(rows);
+  };
   /** Opened anew each time, so it takes the rows kept. */
   const [look, setLook] = useState(0);
   const made = useRef<Map<number, string> | null>(null);
@@ -253,7 +259,7 @@ export function DisplayScan({
     }
     // With them goes what the person did so far: the photos taken out, and the numbers typed in the check
     // before "Take another" (a row is its photo's place in the queue, so no photo leaves it here).
-    setDisplaysAside(aside, { queue, urls: drawn(), left: { gone, kept } satisfies Left });
+    setDisplaysAside(aside, { queue, urls: drawn(), left: { gone, kept: keptNow.current } satisfies Left });
     // Said again here: the last count had the rows whose Undo went with the list.
     setDisplaysWaiting(aside, live.length);
   });

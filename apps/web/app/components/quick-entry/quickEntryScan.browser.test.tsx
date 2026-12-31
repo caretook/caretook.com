@@ -20,6 +20,7 @@ import { PROBE } from "../../../test/probe";
 import { scanClock } from "../../../test/scanClock";
 import { capture, onPhone } from "../../../test/standInCapture";
 import { fieldsRead, scanCue, turnLabel } from "../../../test/turnLabel";
+import { changePage, withPageChange } from "./pageChange.fixture";
 
 vi.mock("@capacitor/core", () => import("../../../test/standInCapture"));
 vi.mock("@capacitor/app", () => import("../../../test/standInCapture"));
@@ -49,7 +50,7 @@ const TEAM = [
 const open = async (options: Partial<DeviceOptions> = {}) => {
   onPhone();
   const device = await renderWithDevice({
-    route: MEDICATION_ROUTES,
+    route: withPageChange(MEDICATION_ROUTES),
     url: LIST,
     frame: true,
     role: "caretaker",
@@ -575,6 +576,47 @@ describe("Jot's lines", () => {
     expect(await device.query("SELECT id FROM medication WHERE name = 'Aspirin'", [])).toHaveLength(0);
     // One to check now: no button for several.
     expect(document.querySelector("[data-quick-check-all]")).toBeNull();
+  });
+
+  test("a check left with Cancel keeps its ticks for the next look", async () => {
+    await open();
+    await paste(TABLE.lines);
+    await expect.poll(lines).toEqual(["medicationList"]);
+    const ticked = () => document.querySelectorAll('[data-scan-row="ticked"]').length;
+    await check();
+    await expect.poll(ticked).toBe(1);
+    await userEvent.click(await found(() => aspirinTick().query()));
+    await expect.poll(ticked).toBe(0);
+    await userEvent.click(inReview("Cancel"));
+    await waitUntil(() => !review(), "back in Jot");
+    await check();
+    await waitUntil(() => !!review(), "the check again");
+    expect(ticked()).toBe(0);
+  });
+
+  test("a page change under an open check leaves its row waiting with what was ticked and typed, and saves nothing", async () => {
+    const device = await open();
+    await paste(TABLE.lines);
+    await expect.poll(lines).toEqual(["medicationList"]);
+    const ticked = () => document.querySelectorAll('[data-scan-row="ticked"]').length;
+    const medications = () => device.query("SELECT id FROM medication", []);
+    const before = (await medications()).length;
+    await check();
+    await expect.poll(ticked).toBe(1);
+    await userEvent.click(await found(() => aspirinTick().query()));
+    await expect.poll(ticked).toBe(0);
+    const name = () => document.querySelector<HTMLInputElement>('[data-scan-row-field="name"] input');
+    await userEvent.click(await found(() => document.querySelector("[data-scan-value=name]")));
+    // Typed and never left: the box still has the cursor.
+    await userEvent.fill(await found(name), "Aspirin Sample");
+    // The page changes under the check, as the browser's Back changes it.
+    changePage(LIST.replace("/list", "/schedule"));
+    await waitUntil(() => !document.querySelector("[data-quick-entry]"), "Jot closed");
+    expect((await medications()).length).toBe(before);
+    await userEvent.click(page.getByRole("button", { name: "Jot, 1 waiting", exact: true }));
+    await check();
+    await expect.poll(() => review()?.textContent).toContain("Aspirin Sample");
+    expect(ticked()).toBe(0);
   });
 
   test("one pasted line is typing; more, in words no reader knows, are a note's line, one tap from saved, and Read as tries another way", async () => {
