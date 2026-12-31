@@ -505,6 +505,30 @@ describe("Not found", () => {
     await found(() => document.querySelector(`[data-provider-deleted="${PATEL.id}"] button`));
   });
 
+  test.each([{ undone: false }, { undone: true }])(
+    "Back from the list after that delete never lands on Not found (undone: $undone)",
+    async ({ undone }) => {
+      const device = await open(providerUrl(PATEL.id));
+      await userEvent.click(await found(DETAILS_EDIT));
+      const goBack = back;
+      await userEvent.click(await found(() => formButton("Delete contact")));
+      await waitUntil(() => !SHEET(), "the sheet closed");
+      const undo = await found(() =>
+        document.querySelector<HTMLElement>(`[data-provider-deleted="${PATEL.id}"] button`),
+      );
+      if (undone) {
+        await userEvent.click(undo);
+        await waitUntil(() => !undo.isConnected, "the contact restored");
+      }
+      await device.settle();
+      // The navigation's promise settles once it's done.
+      await goBack();
+      await device.settle();
+      expect(device.location()).toMatch(undone ? providerUrl(PATEL.id) : /\/contacts$/);
+      await expect.element(notFound()).not.toBeInTheDocument();
+    },
+  );
+
   test("a deleted provider's URL is the 404, naming no one, and isn't recorded as recently viewed", async () => {
     const GONE = fx.provider({ name: "Dr. Gone Away", deletedAt: at() });
     await open(providerUrl(GONE.id), { fixtures: [directory(), GONE] });
