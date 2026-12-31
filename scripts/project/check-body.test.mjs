@@ -11,21 +11,25 @@ import {
   writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it } from "vitest";
 import { HERE, root, body, TSC, ESLINT, UNIT, ALL, lints, afterStatic } from "./check-body-world.mjs";
 
 describe("check-body.sh", () => {
+  /** A slice check of a script, with no test file of its own: run once, for each case that reads it. */
+  let plain;
+  beforeAll(() => {
+    plain = body(["slice", "base0123456789"]);
+  });
+
   it("runs alone, with no .loops/ and no file of the tool's beside it", () => {
     expect(existsSync(join(root, ".loops"))).toBe(false);
     expect(readdirSync(join(root, "scripts"))).toEqual(["project"]);
-    const r = body(["slice", "base0123456789"]);
-    expect(r.status).toBe(0);
-    expect(r.out).toMatch(/^Slice check against base012: typecheck, lint, format, every unit test/);
+    expect(plain.status).toBe(0);
+    expect(plain.out).toMatch(/^Slice check against base012: typecheck, lint, format, every unit test/);
   });
 
   it("runs one typegen", () => {
-    const r = body(["slice", "base"]);
-    expect(r.ran.filter((c) => c === "typegen")).toHaveLength(1);
+    expect(plain.ran.filter((c) => c === "typegen")).toHaveLength(1);
   });
 
   it("fails at a failing static step, names it and runs no test", () => {
@@ -42,7 +46,7 @@ describe("check-body.sh", () => {
   });
 
   it("the typecheck asks for every package, whichever fails, and names each (B-1335)", () => {
-    const tsc = body(["slice", "base"]).ran.filter((c) => c.endsWith("exec tsc"));
+    const tsc = plain.ran.filter((c) => c.endsWith("exec tsc"));
     expect(tsc).toEqual([TSC]);
     for (const flag of [
       "--filter ./apps/*",
@@ -198,9 +202,8 @@ describe("check-body.sh", () => {
   });
 
   it("a slice check with no test files of its own runs only the unit tests", () => {
-    const r = body(["slice", "base"]);
-    expect(r.status).toBe(0);
-    expect(afterStatic(r)).toEqual([UNIT, "docs:budget"]);
+    expect(plain.status).toBe(0);
+    expect(afterStatic(plain)).toEqual([UNIT, "docs:budget"]);
   });
 
   it("a quick check adds the integration tests related to the diff, and no other component test", () => {

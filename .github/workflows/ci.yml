@@ -833,7 +833,8 @@ jobs:
             fi
           done
       # Here, not in a unit job: it takes over two minutes when a phrase list or the parser changed,
-      # which made that job the run's last, and this one ends early.
+      # which made that job the run's last, and this one ends early. So only a whole run reports the
+      # rates: a narrowed one starts no build job (run `pnpm test:jot` by hand for them).
       - id: jot
         name: Jot's phrase rates (can't fail the run)
         if: ${{ !cancelled() && needs.plan.outputs.unit == 'true' }}

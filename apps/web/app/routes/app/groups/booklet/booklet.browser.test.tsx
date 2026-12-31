@@ -33,7 +33,7 @@ vi.mock("capacitor-secure-storage-plugin", () => import("../../../../../test/emp
 // each on its own sheet). The page contract and selection rules are
 // unit-tested in lib/booklet/booklet.test.ts.
 
-const URL = `/app/groups/${TEST_GROUP.id}/booklet`;
+const URL = appUrls.booklet(TEST_GROUP.id);
 const ROUTE = { path: "/app/groups/:groupId/booklet", module: booklet };
 
 // Grandma June lives where it's already tomorrow (UTC+14): the page's
@@ -188,7 +188,7 @@ describe("the care booklet", () => {
     // The other pages stay ticked; unticking them too empties ?pages= and disables Print.
     expect(tickedOthers()).toEqual(others);
     for (const id of others) await userEvent.click(getByCss(`main [data-booklet-pick="${id}"]`));
-    await expect.poll(device.location).toBe(`${URL}?pages=`);
+    await expect.poll(device.location).toBe(appUrls.booklet(TEST_GROUP.id, []));
     await expect.poll(() => picks().every((p) => p.endsWith("-"))).toBe(true);
     await expect.element(printButton()).toBeDisabled();
 
@@ -271,7 +271,7 @@ describe("the care booklet", () => {
     // Both clicks land in one task, before the first untick's navigation commits.
     document.querySelector<HTMLInputElement>('main [data-booklet-pick="front"]')?.click();
     document.querySelector<HTMLInputElement>(`main [data-booklet-pick="${others[0]}"]`)?.click();
-    await expect.poll(device.location).toBe(`${URL}?pages=${others.slice(1).join(",")}`);
+    await expect.poll(device.location).toBe(appUrls.booklet(TEST_GROUP.id, others.slice(1)));
     await expect.poll(() => ticked().front).toBe(false);
     expect(tickedOthers()).toEqual(others.slice(1));
 
@@ -279,50 +279,50 @@ describe("the care booklet", () => {
     await expect.element(unselectAll()).toBeVisible();
     const ids = Object.keys(ticked());
     await userEvent.click(unselectAll());
-    await expect.poll(device.location).toBe(`${URL}?pages=`);
+    await expect.poll(device.location).toBe(appUrls.booklet(TEST_GROUP.id, []));
     await expect.poll(() => picks().every((p) => p.endsWith("-"))).toBe(true);
     await expect.element(printButton()).toBeDisabled();
 
     await userEvent.click(selectAll());
-    await expect.poll(device.location).toBe(`${URL}?pages=${ids.join(",")}`);
+    await expect.poll(device.location).toBe(appUrls.booklet(TEST_GROUP.id, ids));
     await expect.poll(() => picks().every((p) => p.endsWith("+"))).toBe(true);
 
     await userEvent.click(unselectAll());
     await expect.element(selectAll()).toBeVisible();
     await userEvent.click(page.getByRole("checkbox", { name: /Profile/ }));
-    await expect.poll(device.location).toBe(`${URL}?pages=front`);
+    await expect.poll(device.location).toBe(appUrls.booklet(TEST_GROUP.id, ["front"]));
     // Some ticked, not all: it would untick them (the press: the test after next).
     await expect.element(unselectAll()).toBeVisible();
     await expect.element(selectAll()).not.toBeInTheDocument();
   });
 
   test("a tick before the button's navigation commits builds on it; a press right after a tick, before its navigation commits, unticks that page too", async () => {
-    const device = await open({ url: `${URL}?pages=todos` });
+    const device = await open({ url: appUrls.booklet(TEST_GROUP.id, ["todos"]) });
     await expect.poll(() => ticked().todos).toBe(true);
     const ids = Object.keys(ticked());
     // Both clicks land in one task: none, then the front page, so todos stays unticked.
     pickAll()?.click();
     pick("front")?.click();
     await expect.poll(ticked).toEqual(Object.fromEntries(ids.map((id) => [id, id === "front"])));
-    expect(device.location()).toBe(`${URL}?pages=front`);
+    expect(device.location()).toBe(appUrls.booklet(TEST_GROUP.id, ["front"]));
 
     // A press right after a tick, before its navigation commits, unticks that page too.
     await expect.element(unselectAll()).toBeVisible();
     pick("todos")?.click();
     pickAll()?.click();
-    await expect.poll(device.location).toBe(`${URL}?pages=`);
+    await expect.poll(device.location).toBe(appUrls.booklet(TEST_GROUP.id, []));
     await expect.poll(() => picks().every((p) => p.endsWith("-"))).toBe(true);
   });
 
   test("?pages=front opened directly ticks only it", async () => {
-    await open({ url: `${URL}?pages=front` });
+    await open({ url: appUrls.booklet(TEST_GROUP.id, ["front"]) });
     await expect.poll(() => ticked().front).toBe(true);
     expect(tickedOthers()).toEqual([]);
     await expect.element(getByCss("main [data-booklet-page=front]")).toBeInTheDocument();
   });
 
   test("an empty ?pages= opens with nothing ticked", async () => {
-    await open({ url: `${URL}?pages=` });
+    await open({ url: appUrls.booklet(TEST_GROUP.id, []) });
     await expect.poll(() => ticked().front).toBe(false);
     expect(picks().every((p) => p.endsWith("-"))).toBe(true);
     await expect.element(printButton()).toBeDisabled();

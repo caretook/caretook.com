@@ -101,7 +101,16 @@
     "datastoreStart": "pnpm datastore:start",
     "datastoreReset": "pnpm datastore:reset",
     "datastoreSeed": "pnpm datastore:seed",
-    "hooksInstall": "git config core.hooksPath .githooks"
+    "hooksInstall": "git config core.hooksPath .githooks",
+    "heavy": [
+      "pnpm native:ios",
+      "pnpm native:android",
+      "pnpm build:native",
+      "node scripts/build/native.mjs",
+      "node scripts/build/testflight.mjs",
+      "node scripts/browser-checks/tap-speed-app.mjs",
+      "pnpm scan:replay"
+    ]
   },
   "stack": {
     "portEnv": "apps/web/.env",

@@ -51,7 +51,7 @@ const retime = (ms: readonly number[], length: (ms: number) => number) => {
 export const SHORT_BY = 10;
 
 /**
- * The timers of exactly each `ms` at a tenth of their length for the rest of this test: for one that only
+ * The timers of exactly each `ms`, `SHORT_BY` times shorter for the rest of this test: for one that only
  * waits a hold out (a ticked todo leaving its list, then its fold) and says nothing of the time it lasts. As `fastMotion` is to
  * the motion. A test of the hold itself takes `holdTimers`.
  */
