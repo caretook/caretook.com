@@ -45,11 +45,11 @@ export function SheetDigits({
       </div>
       <div className="grid grid-cols-5 gap-2">
         {KEYS.map((key) => (
-          <Button key={key} className="min-h-12 px-0 text-xl" onClick={() => onKey(key)}>
+          <Button variant="outlined" key={key} className="min-h-12 px-0 text-xl" onClick={() => onKey(key)}>
             {key}
           </Button>
         ))}
-        <Button className="col-span-5 min-h-12" onClick={() => onKey("empty")}>
+        <Button variant="outlined" className="col-span-5 min-h-12" onClick={() => onKey("empty")}>
           Empty box
         </Button>
       </div>

@@ -14,10 +14,10 @@ export const blockName = (block: SheetBlock) => (block === "handoff" ? "Shift ha
 /** Pixels a unit of the page in the large row: two squares side by side are then a finger apart. */
 const LARGE = 0.9;
 
-/** Units of the page shown over a row. */
-const HEAD = 12;
+/** Units of the page shown under a row. */
+const FOOT = 20;
 
-/** The reading drawn on the photo: a filled square outlined, a digit over its box, and a "?" on what is unsure. */
+/** The reading drawn on the photo: a filled square outlined, a digit under its box, and a "?" on what is unsure. */
 function Marks({ boxes, part, large }: { boxes: readonly CheckedBox[]; part: SheetRect; large?: boolean }) {
   return boxes.filter(isInked).map(({ id, kind, rect, value, unsure }) => (
     <span
@@ -28,10 +28,10 @@ function Marks({ boxes, part, large }: { boxes: readonly CheckedBox[]; part: She
       className={`pointer-events-none absolute ${kind === "square" && value === "filled" ? "outline-primary rounded-xs outline-2" : ""}`}
       style={placeIn(part, rect)}
     >
-      {kind === "digit" && value !== "empty" && (
+      {kind === "digit" && value !== null && value !== "empty" && (
         // On the photo's paper, which is light in either theme: a ground of its own.
         <span
-          className={`bg-primary text-primary-content absolute bottom-full left-1/2 -translate-x-1/2 rounded-xs px-0.5 leading-none font-semibold ${large ? "text-base" : "text-[0.625rem]"}`}
+          className={`bg-primary text-primary-content absolute top-full left-1/2 -translate-x-1/2 rounded-xs px-0.5 leading-none font-semibold ${large ? "text-base" : "text-[0.625rem]"}`}
         >
           {digitShown(value)}
         </span>
@@ -65,8 +65,8 @@ export function SheetRow({
   boxes: readonly CheckedBox[];
   onValue: (box: CheckedBox, value: string) => void;
 }) {
-  // A little of the page above the row too: the digits read there stand over their boxes.
-  const part = { ...row.rect, y: row.rect.y - HEAD, height: row.rect.height + HEAD };
+  // A little of the page under the row too: the digits read there stand under their boxes.
+  const part = { ...row.rect, height: row.rect.height + FOOT };
   const [open, setOpen] = useState(false);
   const [lit, setLit] = useState<string | null>(null);
   const said = boxes
@@ -99,7 +99,7 @@ export function SheetRow({
     <section aria-label={name} className="rounded-box border-base-300 border flex flex-col gap-3 p-3">
       <div className="flex items-center justify-between gap-2">
         <h3 className="font-semibold">{row.name}</h3>
-        <Button size="sm" onClick={() => (setOpen(false), setLit(null))}>
+        <Button variant="outlined" size="sm" onClick={() => (setOpen(false), setLit(null))}>
           Close
         </Button>
       </div>

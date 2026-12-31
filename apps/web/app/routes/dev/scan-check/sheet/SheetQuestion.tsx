@@ -71,10 +71,10 @@ export function SheetQuestion({
       </div>
       {square ? (
         <div className="grid grid-cols-2 gap-2">
-          <Button className="min-h-13" onClick={() => onAnswer("filled")}>
+          <Button variant="outlined" className="min-h-13" onClick={() => onAnswer("filled")}>
             Filled
           </Button>
-          <Button className="min-h-13" onClick={() => onAnswer("empty")}>
+          <Button variant="outlined" className="min-h-13" onClick={() => onAnswer("empty")}>
             Empty
           </Button>
         </div>

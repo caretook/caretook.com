@@ -70,10 +70,12 @@ export function SheetCheck({
             <h2 className="font-semibold">This photo is hard to read</h2>
             <p className="text-sm">{doubtful.length} boxes need a look. A sharper photo may need fewer.</p>
             <div className="flex flex-wrap gap-2">
-              <Button variant="primary" onClick={onAgain}>
+              <Button variant="outlined" onClick={onAgain}>
                 Take Photo again
               </Button>
-              <Button onClick={() => setGoOn(true)}>Go on with this one</Button>
+              <Button variant="outlined" onClick={() => setGoOn(true)}>
+                Go on with this one
+              </Button>
             </div>
           </section>
         ) : asked ? (
@@ -113,7 +115,7 @@ export function SheetCheck({
             onValue={set}
           />
         ))}
-        <Button className="self-start" onClick={() => setWhole(true)}>
+        <Button variant="outlined" className="self-start" onClick={() => setWhole(true)}>
           See the whole page
         </Button>
       </div>

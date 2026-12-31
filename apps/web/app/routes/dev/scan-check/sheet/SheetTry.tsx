@@ -190,7 +190,7 @@ export function SheetTry({ onBack }: { onBack: () => void }) {
         <Button variant="primary" className="min-h-13" onClick={() => void take(scan.paper)}>
           Take Photo again
         </Button>
-        <Button busy={saving} busyLabel="Saving…" onClick={() => void save(scan)}>
+        <Button variant="outlined" busy={saving} busyLabel="Saving…" onClick={() => void save(scan)}>
           Keep this photo
         </Button>
         <p className="text-muted text-sm">
@@ -215,6 +215,7 @@ export function SheetTry({ onBack }: { onBack: () => void }) {
         <div className="flex items-center justify-between gap-2">
           <p role="status">Thrown away.</p>
           <Button
+            variant="outlined"
             onClick={() => {
               setScan(thrown);
               setThrown(null);
@@ -226,7 +227,7 @@ export function SheetTry({ onBack }: { onBack: () => void }) {
       )}
       <ChoiceGroup
         name="pen"
-        label="Pen"
+        label="Pen (optional)"
         layout="grid"
         options={PENS.map((value) => ({ value, label: PEN_NAMES[value] }))}
         value={pen}
@@ -234,7 +235,7 @@ export function SheetTry({ onBack }: { onBack: () => void }) {
       />
       <ChoiceGroup
         name="surface"
-        label="Surface"
+        label="Surface (optional)"
         layout="grid"
         options={SURFACES.map((value) => ({ value, label: SURFACE_NAMES[value] }))}
         value={surface}
@@ -246,11 +247,11 @@ export function SheetTry({ onBack }: { onBack: () => void }) {
         </Button>
       )}
       <Button
-        variant={other ? "secondary" : "primary"}
+        variant={other ? "outlined" : "primary"}
         className="min-h-13 text-lg"
         onClick={() => void take(null)}
       >
-        Take Photo
+        {other ? "Take Photo of a new sheet" : "Take Photo"}
       </Button>
       <p className="text-muted text-sm">
         Photos you save stay on this phone until your Mac fetches them. They are never sent anywhere else.
