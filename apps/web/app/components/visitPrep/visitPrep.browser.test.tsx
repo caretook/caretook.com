@@ -236,7 +236,7 @@ describe("the loader", () => {
     expect(data.entries.map((e) => e.id)).not.toContain(deleted.id);
   });
 
-  test("says when a dose since deleted, or moved out of the window, was logged and changed", async () => {
+  test("says when a dose since deleted, or moved out of the window, was for, saved and changed", async () => {
     const dose = (occurredDaysAgo: number, updatedHoursAgo: number, rest: { deletedAt?: string } = {}) =>
       fx.dose({
         medicationId: LISINOPRIL.id,
@@ -251,9 +251,13 @@ describe("the loader", () => {
     const moved = dose(30, 3);
     // Still in the window, and one outside it all along.
     const data = await load(deleted, moved, dose(5, 2), dose(30, 20 * DAY_H));
+    const ago = (iso: string) => Math.round((Date.now() - Date.parse(iso)) / 3_600_000);
     expect(
-      data.goneDoses?.map(({ updatedAt }) => Math.round((Date.now() - Date.parse(updatedAt)) / 3_600_000)),
-    ).toEqual([5, 3]);
+      data.goneDoses?.map((one) => [ago(one.occurredAt), ago(one.createdAt), ago(one.updatedAt)]),
+    ).toEqual([
+      [6 * DAY_H, 6 * DAY_H, 5],
+      [30 * DAY_H, 6 * DAY_H, 3],
+    ]);
   });
 });
 

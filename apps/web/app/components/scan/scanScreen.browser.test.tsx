@@ -118,8 +118,8 @@ const primary = () => {
   expect(all.at(-1)?.dataset.scanPrimary).toBe("");
   return all.at(-1)?.dataset.scanWay;
 };
-const pick = (file: File) => {
-  const input = document.querySelector<HTMLInputElement>("[data-scan-file]")!;
+const pick = (file: File, way = "[data-scan-file]") => {
+  const input = document.querySelector<HTMLInputElement>(way)!;
   const files = new DataTransfer();
   files.items.add(file);
   input.files = files.files;
@@ -1355,6 +1355,23 @@ describe("a whole page", () => {
     expect(onDone).not.toHaveBeenCalled();
   });
 
+  test("after a photo with no words, Take Photo is the one way on, and the note says how; the camera's own button is back once something is read", async () => {
+    await open();
+    // A photo chosen, then one just taken.
+    for (const way of ["[data-scan-file]", "[data-scan-photo]"]) {
+      capture.still = { ...textOf(), pages: 1, pagesRead: 1 };
+      pick(photo(), way);
+      await expect.poll(alert).toContain("No words found in that photo. Try again closer");
+      expect(primary()).toBe("photo");
+      expect(button("Use the camera").query()).toBeNull();
+
+      capture.still = { ...textOf(LABEL), pages: 1, pagesRead: 1 };
+      pick(photo(), way);
+      await expect.poll(() => ticked().length).toBe(2);
+      await expect.element(button("Use the camera")).toBeVisible();
+    }
+  });
+
   test("says how much of a long PDF it read, and what it couldn't", async () => {
     await open();
     capture.still = { ...textOf(LABEL), pages: 6, pagesRead: 5 };
@@ -1366,6 +1383,8 @@ describe("a whole page", () => {
     pick(pdf());
     await expect.poll(alert).toContain("No words found in that file.");
     expect(ticked()).toEqual([]);
+    // Its note names no better photo, so the camera is still offered.
+    await expect.element(button("Use the camera")).toBeVisible();
 
     pick(new File(["hello"], "notes.txt", { type: "text/plain" }));
     await expect.poll(alert).toContain("Only photos");

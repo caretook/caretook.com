@@ -105,7 +105,7 @@ const prepEntriesQuery = (groupId: string, from: string, to: string): LocalQuery
  * or now outside those times, and changed since `from`.
  */
 const goneDosesQuery = (groupId: string, from: Date, to: Date): LocalQuery => ({
-  sql: `SELECT created_at, updated_at FROM timeline_entry
+  sql: `SELECT occurred_at, created_at, updated_at FROM timeline_entry
         WHERE group_id = ? AND kind = 'dose' AND updated_at >= ? AND created_at < ?
           AND (deleted_at IS NOT NULL OR occurred_at < ? OR occurred_at >= ?)
         ORDER BY updated_at, id`,
@@ -197,7 +197,7 @@ export const loadVisitPrepData = async (
     readRows<ProviderRow>(db, providersQuery(groupId, { includeDeleted: true })),
     readRows<DeviceRow<typeof careRecipients, "time_zone">>(db, recipientQuery(groupId)),
     readRows<EntryRow>(db, groupDosesQuery(groupId, new Date(from - doseMargin), new Date(to + doseMargin))),
-    readRows<DeviceRow<typeof timelineEntries, "created_at" | "updated_at">>(
+    readRows<DeviceRow<typeof timelineEntries, "occurred_at" | "created_at" | "updated_at">>(
       db,
       goneDosesQuery(groupId, new Date(from - doseMargin), new Date(to + doseMargin)),
     ),
@@ -221,6 +221,7 @@ export const loadVisitPrepData = async (
     })),
     doses: toMedicationEntries(doseRows).filter(isDoseEntry),
     goneDoses: goneDoseRows.map((row) => ({
+      occurredAt: fromLocalTimestamp(row.occurred_at ?? ""),
       createdAt: fromLocalTimestamp(row.created_at ?? ""),
       updatedAt: fromLocalTimestamp(row.updated_at ?? ""),
     })),

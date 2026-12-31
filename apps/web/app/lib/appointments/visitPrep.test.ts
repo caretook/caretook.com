@@ -818,17 +818,69 @@ describe("coversVisit", () => {
     expect(coversVisit(section(corrected), taking(corrected), window)).toBe(true);
     // Deleted since, or moved to a later day: its own day is now missed, and the section doesn't say so.
     const [first, ...others] = all;
-    const changed = { createdAt: first!.createdAt, updatedAt: "2026-11-12T23:00:00Z" };
+    const changed = {
+      occurredAt: first!.occurredAt,
+      createdAt: first!.createdAt,
+      updatedAt: "2026-11-12T23:00:00Z",
+    };
     const deleted = { ...taking(others), goneDoses: [changed] };
     expect(coversVisit(section(all), deleted, window)).toBe(false);
     expect(coversVisit(section(others), deleted, window)).toBe(true);
     const moved = [...others, { ...first!, ...changed, occurredAt: "2026-11-12T20:00:00.000Z" }];
     expect(coversVisit(section(all), taking(moved), window)).toBe(false);
     // The same for one logged on the prepared day itself, for the earlier day.
-    const sameDay = { createdAt: "2026-11-12T15:00:00Z", updatedAt: "2026-11-12T23:00:00Z" };
+    const sameDay = { ...changed, createdAt: "2026-11-12T15:00:00Z", updatedAt: "2026-11-12T23:00:00Z" };
     expect(coversVisit(section(all), { ...taking(others), goneDoses: [sameDay] }, window)).toBe(false);
     const movedToo = [...others, { ...first!, ...sameDay, occurredAt: "2026-11-12T20:00:00.000Z" }];
     expect(coversVisit(section(all), taking(movedToo), window)).toBe(false);
+  });
+
+  // A tick undone, or put on another time, on Nov 13: the section of Nov 12 never counted it.
+  it("isn't undone by a dose first logged after its last day and deleted or moved since", () => {
+    const dose = (
+      day: string,
+      status: "given" | "refused",
+      times: { createdAt: string; updatedAt: string },
+    ) => ({
+      id: day,
+      occurredAt: `${day}T16:05:00.000Z`,
+      ...times,
+      details: { medicationId: LISINOPRIL.id, status, scheduledFor: "08:00", passId: "pass-am" },
+    });
+    const at = (createdAt: string, updatedAt = createdAt) => ({ createdAt, updatedAt });
+    const window = { ...WINDOW, from: "2026-11-09T17:00:00Z", to: "2026-11-13T20:00:00Z" };
+    const doses = [
+      dose("2026-11-10", "refused", at("2026-11-10T16:05:00.000Z")),
+      dose("2026-11-11", "given", at("2026-11-11T16:05:00.000Z")),
+      dose("2026-11-12", "given", at("2026-11-12T16:05:00.000Z")),
+    ];
+    const today = {
+      occurredAt: "2026-11-13T16:05:00.000Z",
+      ...at("2026-11-13T16:05:00.000Z", "2026-11-13T18:00:00.000Z"),
+    };
+    const taking = (own: typeof doses, goneDoses: VisitPrepData["goneDoses"] = []) => ({
+      ...data({ medications: [LISINOPRIL], passes: PASSES, doses: own, now: new Date(window.to) }),
+      goneDoses,
+    });
+    const given = dose("2026-11-13", "given", at("2026-11-13T18:00:00.000Z"));
+    const to = "2026-11-12T17:00:00Z";
+    const lines = visitPrepSection({ ...taking(doses), now: new Date(to) }, { ...window, to });
+    const missed = lines.filter(({ text }) => text.includes("refused"));
+    expect(missed).toHaveLength(1);
+    // The missed-dose line in the family's own words: only the doses as they stood tell it is old.
+    const reworded = lines
+      .map(({ text, style }) => (style !== "bullet" ? text : `• ${text}`))
+      .map((line) => (line.includes("refused") ? "• She refused one on Tuesday" : line))
+      .join("\n");
+    expect(coversVisit(reworded, taking([...doses, given]), window)).toBe(true);
+    expect(coversVisit(reworded, taking([...doses, given], [today]), window)).toBe(true);
+    expect(coversVisit(reworded, taking([...doses, { ...given, ...today }]), window)).toBe(true);
+    // One logged before that day ended may have been in it.
+    const counted = { ...today, createdAt: "2026-11-12T23:00:00.000Z" };
+    expect(coversVisit(reworded, taking([...doses, given], [counted]), window)).toBe(false);
+    // So may one for that day logged offline, that reached the server on the next.
+    const offline = { ...today, occurredAt: "2026-11-12T16:05:00.000Z" };
+    expect(coversVisit(reworded, taking([...doses, given], [offline]), window)).toBe(false);
   });
 
   it("is undone by a second medication's missed dose worded like the first's", () => {

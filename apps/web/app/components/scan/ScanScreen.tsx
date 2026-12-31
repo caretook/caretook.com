@@ -562,7 +562,14 @@ function Screen<Kind extends string>({
     ) : (
       status
     );
-  const startOver = hasCamera && !busy && (!live || note.kind === "stopped") && (
+  // After a photo with no words, the row's Take Photo is the one way on (B-5176): its note says how to take a
+  // better one, and two ways that both sound like the camera leave a person to guess.
+  const photoAgain =
+    note.kind === "noWords" &&
+    (given === "shot" || given === "photo") &&
+    !row.inHand &&
+    row.ways.at(-1) === "photo";
+  const startOver = hasCamera && !busy && !photoAgain && (!live || note.kind === "stopped") && (
     <Button className="min-h-11" onClick={() => fromTheStart()}>
       {live ? t("startOver") : t("camera")}
     </Button>
@@ -1349,13 +1356,9 @@ export function ScanStatus({
         {t(given === "photo" || given === "shot" ? "unreadablePhoto" : "unreadable")}
       </Message>
     );
-  if (note.kind === "noWords" && given === "shot") return <Message tone="error">{t("noWordsPhoto")}</Message>;
   if (note.kind === "noWords")
     return (
-      <Message tone="error">
-        {t("noWords")}
-        {given === "photo" ? hint : ""}
-      </Message>
+      <Message tone="error">{t(given === "photo" || given === "shot" ? "noWordsPhoto" : "noWords")}</Message>
     );
   if (note.kind === "nothing")
     return (
