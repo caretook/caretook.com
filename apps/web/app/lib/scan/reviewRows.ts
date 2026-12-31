@@ -34,6 +34,8 @@ export type ReviewRow<Key extends string = string> = {
   said?: true;
   /** The person changed a value, answered a question of this row's own or looked at it: a tick that earned stands. */
   edited: boolean;
+  /** The values the person changed or cleared themselves. */
+  byHand?: readonly Key[];
   /** The person took its tick off: no edit puts it back. */
   unticked?: boolean;
   /** The person said to leave it out: nothing but their own act on this row ticks it again. */
@@ -330,6 +332,7 @@ export function editRow<Key extends string>(
     );
     const { unsure, doubt } = settled;
     const now: ReviewRow<Key> = { ...own, values, unsure, doubt, edited: true };
+    if (value !== (row.values[key] ?? "")) now.byHand = [...new Set([...(row.byHand ?? []), key])];
     // A name typed over the record it was matched with, or picked for, is that record's no more.
     if (row.picked && key in row.picked) {
       const { [key]: _was, ...others } = row.picked;

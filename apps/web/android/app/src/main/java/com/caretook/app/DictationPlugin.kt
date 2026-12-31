@@ -244,6 +244,9 @@ private object Listeners {
 
 /** The English the phone's listener offers: the phone's own region where it has it, else American. */
 private object English {
+    /** How long between two looks at whether Android 13 has fetched the language. */
+    private const val AGAIN_MS = 1_500L
+
     /** What the listener has: `language` is null where it has no English, and `installed` false where it is to fetch. */
     class Offer(val language: String?, val installed: Boolean)
 
@@ -256,21 +259,25 @@ private object English {
     /** Asks the phone. `done` once, on the main thread, with null when it can't say in time. */
     @RequiresApi(Build.VERSION_CODES.TIRAMISU)
     fun ask(context: Context, patience: Long, done: (Offer?) -> Unit) =
-        once(context, patience, done) { listener, answer ->
-            listener.checkRecognitionSupport(
-                request("en-US"),
-                context.mainExecutor,
-                object : RecognitionSupportCallback {
-                    override fun onSupportResult(has: RecognitionSupport) {
-                        val here = has.installedOnDeviceLanguages.pick()
-                        val toFetch = (has.pendingOnDeviceLanguages + has.supportedOnDeviceLanguages).pick()
-                        answer(Offer(here ?: toFetch, here != null))
-                    }
-
-                    override fun onError(error: Int) = answer(null)
-                },
-            )
+        once(context, patience, done) { listener, _, answer ->
+            support(context, listener) { has ->
+                val here = has?.installedOnDeviceLanguages?.pick()
+                val toFetch = has?.run { pendingOnDeviceLanguages + supportedOnDeviceLanguages }?.pick()
+                answer(has?.let { Offer(here ?: toFetch, here != null) })
+            }
         }
+
+    /** What this listener says it hears; null when it can't say. */
+    @RequiresApi(Build.VERSION_CODES.TIRAMISU)
+    private fun support(context: Context, listener: SpeechRecognizer, told: (RecognitionSupport?) -> Unit) =
+        listener.checkRecognitionSupport(
+            request("en-US"),
+            context.mainExecutor,
+            object : RecognitionSupportCallback {
+                override fun onSupportResult(has: RecognitionSupport) = told(has)
+                override fun onError(error: Int) = told(null)
+            },
+        )
 
     /**
      * The language to listen in once it is on the phone. If it isn't, the phone is told to fetch it, and may ask the
@@ -291,11 +298,20 @@ private object English {
 
     @RequiresApi(Build.VERSION_CODES.TIRAMISU)
     private fun fetch(context: Context, language: String, patience: Long, done: (String?) -> Unit) =
-        once(context, patience, done) { listener, answer ->
+        once(context, patience, done) { listener, main, answer ->
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
                 // Android 13 fetches without a word, and drops the request with its listener if that goes at once: it
-                // stays until `patience` is over, and a later tap finds the language.
+                // stays, asked again and again, until the language is here or `patience` is over.
                 listener.triggerModelDownload(request(language))
+                val again = object : Runnable {
+                    override fun run() {
+                        main.postDelayed(this, AGAIN_MS)
+                        support(context, listener) { has ->
+                            has?.installedOnDeviceLanguages?.pick()?.let(answer)
+                        }
+                    }
+                }
+                main.postDelayed(again, AGAIN_MS)
                 return@once
             }
             listener.triggerModelDownload(
@@ -310,10 +326,14 @@ private object English {
             )
         }
 
-    /** One question to a listener of its own, which is gone after: the first answer counts, null past `patience`. */
+    /**
+     * One question to a listener of its own, which is gone after: the first answer counts, null past `patience`. What
+     * `ask` posts on the handler it is given goes with the answer.
+     */
     @RequiresApi(Build.VERSION_CODES.TIRAMISU)
     private fun <T> once(
-        context: Context, patience: Long, done: (T?) -> Unit, ask: (SpeechRecognizer, (T?) -> Unit) -> Unit,
+        context: Context, patience: Long, done: (T?) -> Unit,
+        ask: (SpeechRecognizer, Handler, (T?) -> Unit) -> Unit,
     ) {
         val main = Handler(Looper.getMainLooper())
         var listener: SpeechRecognizer? = null
@@ -329,7 +349,7 @@ private object English {
         main.postDelayed({ answer(null) }, patience)
         main.postDelayed({
             try {
-                ask(Listeners.make(context).also { listener = it }, answer)
+                ask(Listeners.make(context).also { listener = it }, main, answer)
             } catch (_: Exception) {
                 answer(null)
             }

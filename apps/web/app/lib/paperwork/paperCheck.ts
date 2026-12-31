@@ -480,12 +480,43 @@ const sameStrength = (one: ReviewRow<CheckField>, row: ReadRow) =>
   !isOtherStrength(row.values.strength, { strength: one.values.strength ?? null }) ||
   (one.edited && prints(one.source, row.values.strength));
 
+/**
+ * How many lines of a paper's text one printed line of a row may always be spread over: a table's cells, a wrapped
+ * line. A longer one may take a line for each of its words, as a wide table's row does.
+ */
+const SPREAD = 8;
+
+/**
+ * Those of these rows whose printed lines the paper's files still have, each line's words close together: with a
+ * file taken out, the rows that were its own are left out.
+ */
+export const printedIn = <Row extends Pick<ReviewRow, "source">>(
+  rows: readonly Row[],
+  still: PaperStill["still"],
+): Row[] => {
+  const words = (text: string) => text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+  const lines = still?.text.lines.map(({ text }) => words(text)).filter((line) => line.length) ?? [];
+  const near = new Map<number, Set<string>[]>();
+  /** The words of each `spread` lines that stand together. */
+  const nearBy = (spread: number) => {
+    const all = near.get(spread) ?? lines.map((_, at) => new Set(lines.slice(at, at + spread).flat()));
+    near.set(spread, all);
+    return all;
+  };
+  return rows.filter(({ source }) =>
+    source.split("\n").every((line) => {
+      const own = words(line);
+      return nearBy(Math.max(SPREAD, own.length)).some((said) => own.every((word) => said.has(word)));
+    }),
+  );
+};
+
 /** What the person ticked, changed or looked at. */
 const isWorked = (row: ReviewRow<CheckField>) => !!(row.edited || row.own || row.unticked);
 
 /**
- * The rows of `before` the person worked on that no row of `now` is: a page more never takes them away, so they
- * stand in the check as rows of their own.
+ * The rows of `before` the person worked on that no row of `now` is: a page or a file more never takes them away, so
+ * they stand in the check as rows of their own.
  */
 export const strayRows = (
   before: readonly ReviewRow<CheckField>[],
@@ -510,6 +541,53 @@ export const strayRows = (
 };
 
 /**
+ * The rows of `before` that went with a file taken out: no row of the new reading is one (`now`, or `kept` with what
+ * the person had done carried over).
+ */
+export const goneRows = (
+  before: readonly ReviewRow<CheckField>[],
+  now: readonly ReviewRow<CheckField>[],
+  kept: readonly ReviewRow<CheckField>[],
+) => {
+  const stood = new Set(stoodAs(before, now));
+  return before.filter(
+    (one) =>
+      !stood.has(one) &&
+      !kept.some((row) => row.source === one.source && row.values.part === one.values.part),
+  );
+};
+
+const isMoment = (key: string) => (MOMENTS as readonly string[]).includes(key);
+
+/**
+ * What a given row the person worked on takes of another reading that prints it on other lines: all of it where the
+ * row was only ticked; its moments alone where something else of it was edited; nothing where the moments are the
+ * person's own, or are the same.
+ */
+const dosesTaken = (
+  was: ReviewRow<CheckField>,
+  row: ReviewRow<CheckField>,
+): Pick<ReviewRow<CheckField>, "values" | "unsure"> | null => {
+  if (row.values.part !== "given" || row.source === was.source) return null;
+  if (!was.edited) return row;
+  if (was.byHand?.some(isMoment) || momentsOf(row.values).join() === momentsOf(was.values).join())
+    return null;
+  const { first: _first, last: _last, times: _times, ...own } = was.values;
+  const moments = Object.fromEntries(Object.entries(row.values).filter(([key]) => isMoment(key)));
+  return {
+    values: { ...own, ...moments },
+    unsure: [...was.unsure.filter((key) => !isMoment(key)), ...row.unsure.filter(isMoment)],
+  };
+};
+
+/** Whether these say anything the others don't, or leave out what they say. The same moments may be kept either way. */
+const isOther = (one: CheckValues, other: CheckValues) =>
+  momentsOf(one).join() !== momentsOf(other).join() ||
+  [...new Set([...Object.keys(one), ...Object.keys(other)])].some(
+    (key) => !isMoment(key) && (one[key as CheckField] ?? "") !== (other[key as CheckField] ?? ""),
+  );
+
+/**
  * The rows of a paper read again with a page more (or less), with what the person had done to the ones that
  * still stand: a row printed as it was before keeps its values, its tick and their look at it.
  */
@@ -523,16 +601,28 @@ export function carriedOver(
     const worked = was && isWorked(was);
     // What stands half-typed in a box is nobody's answer yet: the row is the new reading's, with the box as it was.
     if (!worked) return was?.typed ? { ...row, typed: was.typed } : row;
-    // Another page may print more doses of a medicine given: a row that was only ticked has them too.
-    const more = row.values.part === "given" && !was.edited && row.source !== was.source;
-    // What the new page puts in doubt waits for a look, unless the person has had theirs at the whole row.
-    const turned = row.doubt && !was.doubt && (more || (!was.checked && !was.own));
+    // Another page may print more doses of a medicine given: the row has them too.
+    const more = dosesTaken(was, row);
+    /** The new reading brings what the person hasn't looked at: another value, or a doubt in one that stood. */
+    const asks =
+      more && (isOther(more.values, was.values) || more.unsure.some((key) => !was.unsure.includes(key)));
+    // What the new page puts in doubt waits for a look, unless the person has had theirs at the whole row. One in
+    // doubt already, ticked all the same, waits again for what is newly in doubt.
+    const turned =
+      row.doubt && (was.doubt || (was.edited && more) ? asks : more || (!was.checked && !was.own));
     return {
       ...was,
       id: row.id,
       photo: row.photo,
-      ...(more && { values: row.values, unsure: row.unsure, source: row.source, from: row.from }),
-      ...(turned && { doubt: row.doubt, byField: row.byField, ticked: false }),
+      ...(more && { values: more.values, unsure: more.unsure, source: row.source, from: row.from }),
+      ...(turned && {
+        doubt: row.doubt,
+        byField: row.byField,
+        ticked: false,
+        // The look and the tick they had were not at this.
+        checked: undefined,
+        own: undefined,
+      }),
     };
   });
 }

@@ -13,8 +13,16 @@ import {
 } from "@caretook/data/domain";
 import { PAPER_DRUGS, PAPERS } from "@caretook/data/scan-papers";
 import { describe, expect, it } from "vitest";
-import { carriedOver, checkRows, newLast, strayRows, type CheckField } from "./paperCheck";
-import { reviewRows } from "../scan/reviewRows";
+import {
+  carriedOver,
+  checkRows,
+  goneRows,
+  newLast,
+  printedIn,
+  strayRows,
+  type CheckField,
+} from "./paperCheck";
+import { doneRow, editRow, reviewRows, tickRow } from "../scan/reviewRows";
 import { NO_FINDS } from "./paperFinds";
 import { logsNew, planPaper } from "./paperPlan";
 import { medicationReaders } from "../medications/medicationReaders";
@@ -475,16 +483,96 @@ describe("carriedOver", () => {
     expect(carriedOver(before, now).map(({ ticked }) => ticked)).toEqual([false, true]);
   });
 
-  it("gives a row that was only ticked the doses a further page prints, and an edited one its own", () => {
-    const given = (source: string, times: string, more: object = {}) => {
-      const made = row("Ketorolac", source, more);
-      return { ...made, values: { ...made.values, part: "given", times } };
-    };
-    const [first, both] = ["2026-12-18T21:00", "2026-12-18T21:00 2026-12-19T09:00"];
-    const now = [given("ketorolac 9:00 PM\nketorolac 9:00 AM", both)];
-    const kept = (more: object) => carriedOver([given("ketorolac 9:00 PM", first, more)], now)[0]!;
-    expect(kept({ unticked: true, ticked: false })).toMatchObject({ values: { times: both }, ticked: false });
-    expect(kept({ edited: true })).toMatchObject({ values: { times: first } });
+  const given = (source: string, times: string, more: object = {}) => {
+    const made = row("Ketorolac", source, more);
+    return { ...made, values: { ...made.values, part: "given", times } };
+  };
+  const [first, both] = ["2026-12-18T21:00", "2026-12-18T21:00 2026-12-19T09:00"];
+  const [LINE, LINES] = ["ketorolac 9:00 PM", "ketorolac 9:00 PM\nketorolac 9:00 AM"];
+  const rules: ReviewRules<CheckField> = { name: "name", isHere: () => false, same: () => "" };
+
+  it("gives a worked row the doses a further page prints, unless the person set its times", () => {
+    const now = [given(LINES, both)];
+    const [ticked] = tickRow([given(LINE, first)], 0, rules);
+    expect(carriedOver([ticked!], now)[0]).toMatchObject({ values: { times: both }, ticked: false });
+    const [done] = doneRow([given(LINE, first)], 0, rules);
+    expect(carriedOver([done!], now)[0]).toMatchObject({ values: { times: both }, ticked: true });
+    const edited = (key: CheckField, value: string) =>
+      carriedOver(editRow([given(LINE, first)], 0, key, value, rules), now)[0]!.values;
+    expect(edited("amount", "15 mg")).toMatchObject({ amount: "15 mg", times: both });
+    expect(edited("times", "2026-12-18T21:30")).toMatchObject({ times: "2026-12-18T21:30" });
+  });
+
+  it("unticks a row for further doses that are in doubt, though the person ticked or answered it in doubt", () => {
+    const doubt = { doubt: "unsure", byField: true, unsure: ["times"], ticked: false };
+    const now = [given(LINES, both, doubt)];
+    const [ticked] = tickRow([given(LINE, first, doubt)], 0, rules);
+    expect(ticked).toMatchObject({ ticked: true, doubt: "unsure" });
+    expect(carriedOver([ticked!], now)[0]).toMatchObject({ ticked: false, unsure: ["times"] });
+    const [done] = doneRow([given(LINE, first, doubt)], 0, rules);
+    expect(carriedOver([done!], now)[0]).toMatchObject({ ticked: false, unsure: ["times"], doubt: "unsure" });
+    expect(carriedOver([done!], now)[0]!.checked).toBeFalsy();
+    // In doubt by its lines alone, too.
+    const lines = { doubt: "unsure", ticked: false };
+    const [byLines] = tickRow([given(LINE, first, lines)], 0, rules);
+    expect(carriedOver([byLines!], [given(LINES, both, lines)])[0]!.ticked).toBe(false);
+    expect(carriedOver([byLines!], [given(LINES, first, lines)])[0]!.ticked).toBe(true);
+    // And for an amount, a route or a strength its new lines say, the times being the same.
+    for (const [key, value] of [
+      ["amount", "15 mg"],
+      ["route", "IV"],
+      ["strength", "30 mg/mL"],
+    ]) {
+      for (const [was, how] of [
+        [byLines!, lines],
+        [ticked!, doubt],
+      ] as const) {
+        const again = given(LINES, first, how);
+        const now = { ...again, values: { ...again.values, [key!]: value } };
+        expect(carriedOver([was], [now])[0]).toMatchObject({ ticked: false, values: { [key!]: value } });
+      }
+    }
+    expect(carriedOver([ticked!], [given(LINES, first, doubt)])[0]!.ticked).toBe(true);
+    // The same doses in doubt on lines read anew are the ones already answered.
+    expect(carriedOver([done!], [given(LINES, first, doubt)])[0]).toMatchObject({ ticked: true, unsure: [] });
+  });
+
+  it("holds no old copy of a row that still stands, so its later untick outlives a file taken out", () => {
+    const [long, short] = [[given(LINES, both)], [given(LINE, first)]];
+    const own = tickRow(tickRow(short, 0, rules), 0, rules);
+    const kept = carriedOver(own, long);
+    expect(goneRows(own, long, kept)).toEqual([]);
+    const other = row("Losartan", "losartan 50 mg");
+    expect(goneRows([...own, other], long, kept)).toEqual([other]);
+  });
+
+  it("tells the rows of a file taken out by their printed words", () => {
+    const text = { lines: [{ text: "Losartan  50 mg" }, { text: "one tablet daily" }], barcodes: [] };
+    const rows = [row("Losartan", "losartan 50 mg one\ntablet daily"), row("Naproxen", "naproxen 50 mg")];
+    const still = { text: { ...text, pages: 1, pagesRead: 1 }, photo: false };
+    expect(printedIn(rows, still)).toEqual([rows[0]]);
+    expect(printedIn(rows, null)).toEqual([]);
+    // Its words scattered over a long paper are no line of it.
+    const apart = ["Losartan 50", ...Array.from({ length: 9 }, () => "advice"), "mg one tablet daily"];
+    const long = { ...still, text: { ...still.text, lines: apart.map((text) => ({ text })) } };
+    expect(printedIn(rows, long)).toEqual([]);
+    // A wide table's row has a line for each cell, and for each wrapped line in one.
+    const cells = [
+      "Losartan",
+      "50 mg",
+      "tablet",
+      "by",
+      "mouth",
+      "daily",
+      "—",
+      "blood",
+      "pressure",
+      "8 AM",
+      "Lark",
+    ];
+    const wide = { ...still, text: { ...still.text, lines: cells.map((text) => ({ text })) } };
+    const [one, other] = [row("Losartan", cells.join(" ")), row("Naproxen", `naproxen ${cells.join(" ")}`)];
+    expect(printedIn([one, other], wide)).toEqual([one]);
   });
 
   it("keeps what is half-typed in a row's box, which is the new reading's in all else", () => {

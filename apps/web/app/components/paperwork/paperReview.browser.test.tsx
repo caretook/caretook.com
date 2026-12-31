@@ -43,6 +43,8 @@ const further = vi.hoisted(() => ({
   until: null as number | null,
   blank: false,
   fails: false,
+  /** A medicine the paper's readers give no more, though its line is printed. */
+  lost: null as string | null,
 }));
 vi.mock("~/lib/scan/webPdf", async (original) => {
   type Read = (file: Blob, stop?: AbortSignal, on?: () => void, range?: PdfRange) => Promise<WebPdf>;
@@ -71,7 +73,12 @@ vi.mock("~/lib/scan/webPdf", async (original) => {
 // anew for each paper, which on a busy machine outlasts any wait.
 vi.mock("~/lib/paperwork/sortPaper", () => ({
   sortPaper: (still: PaperToSort["still"], { paperOf }: PaperReaders) =>
-    Promise.resolve(paperSorted(still, paperOf)),
+    Promise.resolve(
+      paperSorted(still, (text) => {
+        const read = paperOf(text);
+        return { ...read, rows: read.rows.filter(({ reading }) => reading.values.name !== further.lost) };
+      }),
+    ),
 }));
 
 // The check of a paper, opened from a new paper's page by the file chosen there: what opens ticked, what a stop
@@ -242,7 +249,7 @@ const papers = (device: Device) =>
 // The PDF reader, loaded ahead: a slow machine takes most of the first test's wait for its rows to load it.
 beforeAll(async () => void (await import("~/lib/scan/webPdf")));
 beforeEach(async () => {
-  Object.assign(further, { held: null, until: null, blank: false, fails: false });
+  Object.assign(further, { held: null, until: null, blank: false, fails: false, lost: null });
   setFlagOverride("paperwork", true);
   await forgetDeviceFiles();
 });
@@ -1342,6 +1349,25 @@ describe("a long paper's other pages", () => {
     await save();
     await expect.poll(texts).toMatchObject([{ pages: 34, pagesRead: 20 }]);
     expect(JSON.stringify(await texts())).not.toContain("Amlodipine");
+  });
+
+  test("a worked row no reading gives any more stays as a file is added, and as that one is taken out", async () => {
+    await open();
+    await pick("pdf", [long()]);
+    await tick("Atorvastatin", HOME);
+    further.lost = "Atorvastatin";
+    await press("read-on");
+    await row("Amlodipine", HOME);
+    expect(await ticked("Atorvastatin", HOME)).toBe(false);
+    await pick("pdf", [typed("more.pdf", ["Diagnoses", "1. Kidney stones"])], await found(review));
+    await expect.poll(() => review()?.textContent).toContain("Kidney stones");
+    expect(names()).toContain("Atorvastatin");
+    expect(await ticked("Atorvastatin", HOME)).toBe(false);
+    await userEvent.click(
+      page.elementLocator(await found(review)).getByRole("button", { name: /^Remove more\.pdf/ }),
+    );
+    await expect.poll(() => review()?.textContent).not.toContain("Kidney stones");
+    expect(names()).toContain("Atorvastatin");
   });
 
   test("Stop keeps what was read, and the button reads on from there", async () => {

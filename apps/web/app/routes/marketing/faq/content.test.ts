@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest";
 
+import { content as privacy } from "../privacy/content";
+import { contentEs as privacyEs } from "../privacy/content.es";
+import { inlineParts } from "../sections/legal";
 import { faqPageJsonLd } from "../site/meta";
+import { pagePath } from "../site/pages";
 import { content, faqItems } from "./content";
+import { faqItemsEs } from "./content.es";
 
 const nonEmpty = (s: string | undefined) => typeof s === "string" && s.trim().length > 0;
 
@@ -34,6 +39,20 @@ describe("FAQ content", () => {
     const group = content.groups.find((g) => g.items.some((i) => /use AI on/.test(i.question)))!;
     const at = group.items.findIndex((i) => /use AI on/.test(i.question));
     expect(group.items[at + 1]?.question).toMatch(/connect my own AI/);
+  });
+
+  it.each([
+    ["English", faqItems, pagePath("privacy"), privacy],
+    ["Spanish", faqItemsEs, pagePath("privacy", "es"), privacyEs],
+  ])("links to sections the privacy policy has, in %s", (_language, items, path, policy) => {
+    const sections = items
+      .flatMap((item) => item.answer)
+      .flatMap(inlineParts)
+      .flatMap((part) => (typeof part === "string" ? [] : [part.href.split("#")]))
+      .filter(([page, section]) => page === path && section)
+      .map(([, section]) => section);
+    expect(sections).not.toEqual([]);
+    expect(policy.sections.map((s) => s.id)).toEqual(expect.arrayContaining(sections));
   });
 
   it("builds FAQPage JSON-LD with exactly the visible questions and answers, in order", () => {

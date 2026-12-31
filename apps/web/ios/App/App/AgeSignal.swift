@@ -13,12 +13,16 @@ class AgeSignal: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "ask", returnType: CAPPluginReturnPromise)
     ]
 
+    /// The label check and the Caretook try (scripts/build/native.mjs), signed without the right to ask: there
+    /// Apple's question never answers, not even with an error. Named one by one, so the store's app always asks.
+    private static let withoutTheRight = ["com.caretook.app.scancheck", "com.caretook.app.scantry"]
+
     /// `can`: Apple's question starts at iOS 26, and is documented for real phones only.
     @objc func canAsk(_ call: CAPPluginCall) {
         #if targetEnvironment(simulator)
         call.resolve(["can": false])
         #else
-        if #available(iOS 26.0, *) {
+        if #available(iOS 26.0, *), !Self.withoutTheRight.contains(Bundle.main.bundleIdentifier ?? "") {
             call.resolve(["can": true])
         } else {
             call.resolve(["can": false])
