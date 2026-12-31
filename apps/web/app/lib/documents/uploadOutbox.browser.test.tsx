@@ -102,6 +102,8 @@ const start = async () => {
     restores: 0,
     /** A confirm fails before the server takes it; a removal's answer is lost after. */
     failConfirm: false,
+    /** The server takes a confirm, and its answer is lost. */
+    loseConfirm: false,
     loseRemoval: false,
     /** Runs once a removal is carried out, before it is answered. */
     onRemoved: async () => {},
@@ -126,7 +128,7 @@ const start = async () => {
         if (server.failConfirm) return new Response("", { status: 500 });
         const answer = await handlers["documents.confirm"](input);
         await server.onConfirm();
-        return answer;
+        return server.loseConfirm ? new Response("", { status: 500 }) : answer;
       },
       "documents.begin": async (input: unknown) => {
         await server.onBegin();
@@ -136,6 +138,7 @@ const start = async () => {
       },
       "documents.restore": (input: unknown) => {
         server.restores += 1;
+        if (server.noEntry) return refusal("documentService:notFound");
         return server.refuseRestore
           ? refusal("documentService:notAllowed")
           : handlers["documents.restore"](input);
@@ -674,6 +677,33 @@ describe("the outbox", () => {
     await rewait(removed!);
     await drainOutbox(device.db, device.user.id);
     await drainOutbox(device.db, device.user.id);
+    expect(await ready(id)).toEqual([{ id }]);
+  });
+
+  test("an Undo of a file whose confirm's answer was lost, on a note deleted meanwhile, restores it once the note is back", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { device, store, server, ready } = await start();
+    const id = await addOffline(device, { kind: "other" }, "Fictional scan");
+    online = true;
+    server.holdRows = true;
+    server.loseConfirm = true;
+    await drainOutbox(device.db, device.user.id);
+    const removed = await discardWaiting(id);
+    await drainOutbox(device.db, device.user.id);
+    expect(store.documents.find((one) => one.id === id)?.deletedAt).not.toBeNull();
+    server.holdRows = false;
+    server.loseConfirm = false;
+    await device.sync(documentRows(store, ROLE));
+
+    // What it's on is gone: the server answers both a restore and a new upload that it isn't there.
+    server.noEntry = true;
+    await rewait(removed!);
+    await drainOutbox(device.db, device.user.id);
+    await expect.poll(async () => (await waiting(TEST_USER.id))[0]?.refused).toBe("documentService:notFound");
+
+    server.noEntry = false;
+    await retryWaiting(device.db, { id });
+    expect(store.documents.find((one) => one.id === id)?.deletedAt).toBeNull();
     expect(await ready(id)).toEqual([{ id }]);
   });
 
