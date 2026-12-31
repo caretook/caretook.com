@@ -39,7 +39,7 @@ export function EntryTitleRegion({
 
   if (!state.editable) {
     return (
-      <p aria-hidden="true" className="text-xl font-semibold break-words">
+      <p aria-hidden="true" data-page-title="" className="text-xl font-semibold break-words">
         {heading}
       </p>
     );

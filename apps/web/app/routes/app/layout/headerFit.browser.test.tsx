@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { page } from "vitest/browser";
+import { PageBack } from "~/components/shell";
+import { DetailHeader, Page } from "~/components/ui";
 import { APP_HEADER_HEIGHT } from "~/lib/app-shell/appHeader";
 import { applyLanguage } from "~/lib/i18n/language";
 import { renderWithDevice } from "../../../../test/device";
@@ -264,6 +266,55 @@ describe("the header's tap targets", () => {
           expect(Math.abs(top - expected / 2), "one line, centred").toBeLessThanOrEqual(2);
       }
     });
+});
+
+describe("the page's name in the bar", () => {
+  test("at 320 a long one is cut, clear of Back and the icons, which keep their places; the sync mark moves it not", async () => {
+    const NAME = "Example Regional Medical Center, Outpatient Physical Therapy";
+    const device = await renderWithDevice({
+      route: {
+        path: "/app/groups/:groupId/detail",
+        module: {
+          default: () => (
+            <Page>
+              <PageBack to="/app" label="Contacts" />
+              <DetailHeader title={NAME} />
+              <div style={{ height: 3000 }} />
+            </Page>
+          ),
+        },
+      },
+      url: `/app/groups/${TEST_GROUP.id}/detail`,
+      frame: true,
+      width: 320,
+      connected: true,
+    });
+    await expect.element(userButton()).toBeVisible();
+    const box = (selector: string) => header().querySelector(selector)!.getBoundingClientRect();
+    const fixed = () => ["search", "user"].map((region) => Math.round(box(`[data-region=${region}]`).left));
+    const atRest = fixed();
+    window.scrollTo(0, 800);
+    await expect.poll(() => header().querySelector("[data-bar-title]")?.textContent).toBe(NAME);
+    const name = header().querySelector("[data-bar-title]")!;
+    expect(name.scrollWidth, "cut").toBeGreaterThan(name.clientWidth);
+    expect(name.clientWidth, "some of it reads").toBeGreaterThan(80);
+    expect(fixed()).toEqual(atRest);
+    const place = name.getBoundingClientRect();
+    expect(place.left).toBeGreaterThanOrEqual(box("[data-page-back]").right);
+    expect(place.right).toBeLessThanOrEqual(box("[data-region=search]").left);
+    const back = header().querySelector("[data-page-back]")!;
+    expect(hitArea(back).width).toBeGreaterThanOrEqual(TAP);
+
+    device.connect(false);
+    await expect
+      .poll(() => header().querySelector("[data-region=status] [role=status]:not(.sr-only)"))
+      .not.toBeNull();
+    const beside = name.getBoundingClientRect();
+    expect([beside.left, beside.right]).toEqual([place.left, place.right]);
+    expect(beside.right).toBeLessThanOrEqual(box("[data-region=status] [role=status]").left);
+    expect(fixed()).toEqual(atRest);
+    expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(document.documentElement.clientWidth);
+  });
 });
 
 // B-1569: the sync badge ("Offline") sits right after the group menu, so its

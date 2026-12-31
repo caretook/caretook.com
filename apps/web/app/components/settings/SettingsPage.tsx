@@ -45,7 +45,7 @@ export function SettingsPage({
       className="space-y-4"
     >
       {!tabbed && (
-        <h1 id={heading} className={TITLE_PAGE}>
+        <h1 id={heading} data-page-title="" className={TITLE_PAGE}>
           {title}
         </h1>
       )}

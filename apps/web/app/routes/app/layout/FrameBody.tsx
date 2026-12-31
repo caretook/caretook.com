@@ -58,6 +58,11 @@ const loadDrugNameLoader = layoutChunk((chunks) => chunks.drugNameLoader());
  * then sees the group's name after it as plain text, on the group's own pages.
  * Its box is one line that wraps and hides what wrapped: the name goes whole
  * when it would be cut to under 6rem, and only then is Back's label cut.
+ *
+ * Once such a page's title is under the bar, its name is in `data-title-slot`
+ * (`BarTitle`), centred in the room between Back and the icons: Back is then
+ * its arrow alone, the group's name goes, and the sync mark's place keeps one
+ * width, so the name never shifts as the mark comes and goes.
  */
 export const FrameHeader = memo(function FrameHeader({
   user,
@@ -108,19 +113,26 @@ export const FrameHeader = memo(function FrameHeader({
               )}
             </Link>
           )}
-          <div className="-ml-px hidden h-11 min-w-0 flex-wrap content-start gap-x-1 overflow-y-clip group-has-[[data-page-back]]/lead:flex">
+          <div className="-ml-px hidden h-11 min-w-0 flex-wrap content-start gap-x-1 overflow-y-clip group-has-[[data-page-back]]/lead:flex group-has-[[data-bar-title]]/lead:shrink-0">
             <div data-back-slot="" className="flex h-11 min-w-0 items-center" />
             {named && (
               <span
                 data-back-group=""
-                className="text-muted h-11 max-w-max shrink-0 grow basis-24 truncate text-sm leading-11"
+                className="text-muted h-11 max-w-max group-has-[[data-bar-title]]/lead:hidden shrink-0 grow basis-24 truncate text-sm leading-11"
               >
                 {displayName(toMyGroup(group))}
               </span>
             )}
           </div>
           {groupFrame && <GroupMenu groupId={groupFrame} rows={rows} />}
-          <div data-region="status" className="flex shrink-0 items-center">
+          <div
+            data-title-slot=""
+            className="hidden min-w-0 flex-1 text-center has-[[data-bar-title]]:block"
+          />
+          <div
+            data-region="status"
+            className="flex shrink-0 items-center group-has-[[data-bar-title]]/lead:min-w-12 group-has-[[data-bar-title]]/lead:justify-end"
+          >
             <SyncIndicator />
           </div>
         </div>

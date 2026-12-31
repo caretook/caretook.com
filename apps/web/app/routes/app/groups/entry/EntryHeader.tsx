@@ -170,6 +170,7 @@ export function EntryTitle({
       {(control) => (
         <textarea
           {...control}
+          data-page-title=""
           ref={inputRef}
           rows={1}
           value={text}
