@@ -55,7 +55,7 @@ export const capture = {
   /** The still the running camera gives (a JPEG, base64), or null: it can take none. */
   photo: null as string | null,
   /** The still's size as the phone says it: a whole photo's unless a test says smaller. */
-  photoSize: { width: 4032, height: 3024 },
+  photoSize: { width: 4032, height: 3024 } as { width: number; height: number; most?: boolean },
   photos: 0,
   /** The stills handed over, each after its wait. */
   photosGiven: 0,

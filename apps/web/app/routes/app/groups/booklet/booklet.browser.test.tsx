@@ -141,7 +141,6 @@ describe("the care booklet", () => {
       .mockImplementationOnce(() => Promise.reject(new Error("no dialog")));
     await open({ width: 375 });
     await expect.poll(() => ticked().front).toBe(true);
-    expect(document.querySelector("main [data-booklet-print-on-web]")).toBeNull();
 
     await userEvent.click(printButton());
     await expect.poll(() => dialog.mock.calls.length).toBe(1);
@@ -169,14 +168,20 @@ describe("the care booklet", () => {
     expect(inBrowser).not.toHaveBeenCalled();
   });
 
-  test("in the Android app, which can't print, it is every page to read, whatever the address asks for, with where to print it and nothing to tick", async () => {
+  test("in the Android app Print opens the phone's dialog with the page's own margins kept, and says so when it can't open", async () => {
     onPhone("android");
-    await open({ width: 375, url: `${URL}?pages=${routinePage.id}` });
-    await expect.poll(() => front()).not.toBeNull();
-    expect(document.querySelector(`main [data-booklet-page="${routinePage.id}"]`)).not.toBeNull();
-    expect(document.querySelector("main [data-booklet-print-on-web]")).not.toBeNull();
-    expect(picks()).toEqual([]);
-    expect(printButton().elements()).toEqual([]);
+    const inBrowser = vi.spyOn(window, "print").mockImplementation(() => undefined);
+    const dialog = vi
+      .spyOn(printer, "print")
+      .mockImplementationOnce(() => Promise.reject(new Error("no dialog")));
+    document.getElementById("caretook-print-margins")?.remove();
+    await open({ width: 375 });
+    await expect.poll(() => ticked().front).toBe(true);
+    await userEvent.click(printButton());
+    await expect.poll(alertText).toContain("caretook.com");
+    expect(dialog).toHaveBeenCalledOnce();
+    expect(document.getElementById("caretook-print-margins")).toBeNull();
+    expect(inBrowser).not.toHaveBeenCalled();
   });
 
   test("an owner sees the checklist, all ticked, under a Back link, and the front page: the profile, allergies and conditions, the header in her zone; unticking the front page empties ?pages= and disables Print; Print prints the ticked pages; opened first, Back goes to the timeline even after ticks replaced the entry", async () => {

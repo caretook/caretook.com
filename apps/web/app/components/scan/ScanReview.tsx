@@ -5050,6 +5050,7 @@ function OpenRow<Key extends string>({
                       <select
                         {...control}
                         data-scan-box={key}
+                        data-escape-first=""
                         style={room}
                         value={value}
                         onChange={(e) => onDraft(key, e.target.value)}
@@ -5068,6 +5069,7 @@ function OpenRow<Key extends string>({
                         // As tall as its words, so the wrong part of a long value is in sight.
                         className={`${control.className ?? ""} field-sizing-content resize-none`}
                         data-scan-box={key}
+                        data-escape-first=""
                         style={room}
                         rows={1}
                         maxLength={field.maxLength}
@@ -5091,6 +5093,7 @@ function OpenRow<Key extends string>({
                         }
                         inputMode={field.input === "number" ? "numeric" : undefined}
                         data-scan-box={key}
+                        data-escape-first=""
                         style={room}
                         maxLength={field.maxLength}
                         enterKeyHint={last ? "done" : "next"}

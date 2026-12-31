@@ -8,6 +8,7 @@ import { forgetCalendarSettings } from "../calendars/calendarSettings";
 import { forgetRecentLines } from "../assistant/recentLines";
 import { forgetQuickEntryTips } from "../assistant/quickEntryTips";
 import { forgetRecentSearches } from "../search/recentSearches";
+import { forgetDeletedHere } from "../core/deletedHere";
 import { forgetRecentlyViewed } from "../core/recentlyViewed";
 import { forgetToggles } from "../assistant/easyModeToggle";
 import { clearRecentActions } from "../app-shell/recentActions";
@@ -27,7 +28,8 @@ import { forgetAdded } from "./onForget";
  * (`forgetUsageQueue`, everyone's, whatever `keepPending` says); and, in memory, the recent actions and what
  * their Undos keep (`clearRecentActions`), what modules added themselves (`onForget`: scans not yet saved), and the groups' file keys
  * (`forgetGroupKeys`); in sessionStorage and memory, the insurance plans the
- * server took ahead of the device's copy (`forgetTakenPlans`); and, in IndexedDB, the device's kept and waiting files
+ * server took ahead of the device's copy (`forgetTakenPlans`) and the ids of records deleted here
+ * (`forgetDeletedHere`); and, in IndexedDB, the device's kept and waiting files
  * (`forgetDeviceFiles`, started here, its failure logged), and in the app the files handed to the share sheet (`forgetSharedFiles`) and the phone's push token (`endNativePush`); a browser forgets only whose reminders are on there (`endPushMark`). Sign-out runs it (`wipeDevice`), and so does opening
  * the local database for a different user (`open` in lib/sync/client.ts), so
  * the next person on a shared device sees none of it (B-317).
@@ -72,6 +74,7 @@ export const forgetUserData = ({
   forgetAdded();
   forgetGroupKeys();
   forgetTakenPlans();
+  forgetDeletedHere();
   let files = forgetDeviceFiles({ keepWaiting: keepPending }).catch((e: unknown) =>
     console.error("forgetDeviceFiles failed", e),
   );

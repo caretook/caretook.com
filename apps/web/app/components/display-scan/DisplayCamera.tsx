@@ -42,7 +42,7 @@ const CORNERS = [
  * the outline in turn, once: a device with its screen filling it. Which device it is, the reader tells: nothing here asks. `missed`: the last
  * photo wasn't read, said in the band, with one line on what reads better.
  *
- * Where the live camera stopped, gave no photo or gives none on this phone (Android), Take Photo opens the
+ * Where the live camera stopped, gave no photo or gives none on this phone (an older app), Take Photo opens the
  * phone's own camera and the photo is handed on whole. Where no camera can run at all (the web) there is no
  * picture and no fault is said: the same button adds a photo. Where the phone refuses the app its camera there is no photo to take, and it says so with the
  * way to the phone's settings. Nothing here is kept: the photo lives in memory with whoever is handed it.

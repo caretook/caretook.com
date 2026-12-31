@@ -43,6 +43,7 @@ const screen = (name: string, to?: string, state?: unknown) => (
 let router: ReturnType<typeof createBrowserRouter> | undefined;
 let signedIn: boolean;
 let invited = false;
+let deleted = false;
 const start = { state: null as unknown, url: "" };
 const open = async (url: string) => {
   window.history.replaceState(null, "", url);
@@ -59,7 +60,11 @@ const open = async (url: string) => {
         { path: "/app", loader: () => redirect(signedIn ? TIMELINE : "/sign-in"), element: null },
         { path: TIMELINE, element: screen("Timeline", PLANNER) },
         { path: PLANNER, element: screen("Planner", MEDICATION) },
-        { path: MEDICATION, element: screen("Medication", MEDICATIONS, TAB_TAP) },
+        {
+          path: MEDICATION,
+          loader: () => (deleted ? redirect(MEDICATIONS) : null),
+          element: screen("Medication", MEDICATIONS, TAB_TAP),
+        },
         { path: MEDICATIONS, element: screen("Medications") },
       ],
     },
@@ -79,6 +84,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   invited = false;
+  deleted = false;
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
   router?.dispose();
@@ -130,4 +136,18 @@ test("an invite signed in for: sign-in, behind it, sends Back to the invite agai
   app.press();
   await expect.poll(() => app.minimizeApp.mock.calls.length).toBe(1);
   await shows("Invite");
+});
+
+test("a page since deleted that sends Back on to where it began is passed by: the one behind it shows", async () => {
+  signedIn = true;
+  await open(PLANNER);
+  await shows("Planner");
+  await goOn();
+  await shows("Medication");
+  await goOn();
+  await shows("Medications");
+  deleted = true;
+  app.press();
+  await shows("Planner");
+  expect(app.minimizeApp).not.toHaveBeenCalled();
 });

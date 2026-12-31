@@ -1,6 +1,6 @@
 import type { Unlisten } from "./platform";
 
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { NavigationType, useLocation, useNavigate, useNavigationType } from "react-router";
 import { closeTopLayer } from "~/components/ui";
 import { GROUP_SECTIONS, isTabTap, TAB_TAP } from "../app-shell/groupSections";
@@ -24,6 +24,26 @@ function isTabPage(path: string): boolean {
 
 /** A page shown, as Back needs to know it: `byTab` when its tab, or a page's own way back, opened it. */
 export type Shown = { pathname: string; search: string; byTab: boolean };
+
+/**
+ * How many steps behind `index` the page to go back to is, if the app has shown it: the one before,
+ * else past each that sent the person on (`sentOn`), and past this same page beyond those (or, `bounced`,
+ * at once: one of them became this page).
+ */
+export function stepsBehind(
+  shown: ReadonlyMap<number, Shown>,
+  index: number,
+  sentOn: ReadonlySet<number>,
+  bounced = false,
+) {
+  const page = shown.get(index);
+  let at = index - 1;
+  for (let one = shown.get(at); one; one = shown.get(--at)) {
+    const same = (bounced || at < index - 1) && one.pathname === page?.pathname && one.search === page.search;
+    if (!sentOn.has(at) && !same) return index - at;
+  }
+  return 0;
+}
 
 /**
  * Whether going back from `path` to the page behind gets there. `/app` sends on to the last group and
@@ -99,7 +119,30 @@ export function useBackButton() {
   const how = useNavigationType();
   // The pages shown since the app started, by their place in its history.
   const shown = useRef(new Map<number, Shown>());
-  const steppedBack = useRef<{ from: Shown; to: Shown }>(undefined);
+  /** The places in it that sent the last step back on again. */
+  const sentOn = useRef(new Set<number>());
+  const steppedBack = useRef<{ from: Shown; to: Shown; at: number }>(undefined);
+  /** Leave the page shown, as `backStep` says. */
+  const leave = useCallback(
+    (bounced = false) => {
+      const index = historyIndex();
+      const page = shown.current.get(index);
+      if (!page) return void toBackground();
+      const parent = document.querySelector("[data-page-back]")?.getAttribute("href") ?? null;
+      // None behind: 0 steps, which is no page to go back to.
+      const steps = stepsBehind(shown.current, index, sentOn.current, bounced);
+      const behind = steps > 0 ? shown.current.get(index - steps) : undefined;
+      const step = backStep(page, behind, parent);
+      if (step === "background") void toBackground();
+      else if (step === "history") {
+        if (behind) steppedBack.current = { from: page, to: behind, at: index - steps };
+        void navigate(-steps);
+      }
+      // In place of this page: Back from there must not come here again.
+      else void navigate(step.to, { replace: true, state: TAB_TAP });
+    },
+    [navigate],
+  );
   useEffect(() => {
     const { pathname, search } = location;
     const index = historyIndex();
@@ -111,26 +154,17 @@ export function useBackButton() {
     shown.current.set(index, { pathname, search, byTab });
     const step = steppedBack.current;
     steppedBack.current = undefined;
-    if (step && isBounce(step.from, step.to, { pathname, search })) void toBackground();
-  }, [location, how]);
+    sentOn.current.delete(index);
+    // Sent on to where it began: the same press goes on, past the page that did it.
+    if (!step || !isBounce(step.from, step.to, { pathname, search })) return;
+    if (step.at !== index) sentOn.current.add(step.at);
+    leave(true);
+  }, [location, how, leave]);
   useEffect(
     () =>
       onBack(() => {
-        if (closeMentions() || closeTopLayer()) return;
-        const index = historyIndex();
-        const page = shown.current.get(index);
-        if (!page) return void toBackground();
-        const parent = document.querySelector("[data-page-back]")?.getAttribute("href") ?? null;
-        const behind = shown.current.get(index - 1);
-        const step = backStep(page, behind, parent);
-        if (step === "background") void toBackground();
-        else if (step === "history") {
-          if (behind) steppedBack.current = { from: page, to: behind };
-          void navigate(-1);
-        }
-        // In place of this page: Back from there must not come here again.
-        else void navigate(step.to, { replace: true, state: TAB_TAP });
+        if (!closeMentions() && !closeTopLayer()) leave();
       }),
-    [navigate],
+    [leave],
   );
 }

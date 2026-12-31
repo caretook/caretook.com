@@ -1,5 +1,5 @@
 import { localDate } from "@caretook/data/domain";
-import { saveFile } from "~/lib/native/platform";
+import { keepFile } from "~/lib/native/platform";
 
 /** The longest the group's name part of a file name goes, in characters (code points). */
 const NAME_PART_MAX = 40;
@@ -21,6 +21,6 @@ export const exportFileName = ({ groupName, now = new Date() }: { groupName?: st
   return `caretook-export-${part ? `${part}-` : ""}${day}.json`;
 };
 
-/** Save `content` as a JSON file: the browser's download, or the share sheet in the app. */
+/** Save `content` as a JSON file (`keepFile`): a download, or in the app the phone's own way. False when they closed it. */
 export const saveJson = (name: string, content: unknown) =>
-  saveFile(name, new Blob([JSON.stringify(content, null, 2)], { type: "application/json" }));
+  keepFile(name, new Blob([JSON.stringify(content, null, 2)], { type: "application/json" }));
