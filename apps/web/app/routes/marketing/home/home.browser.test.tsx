@@ -83,8 +83,8 @@ test.each([360, 1280])(
       expect(leadBox?.left ?? 0, "lead in a second column").toBeGreaterThan(
         box(descriptor)?.right ?? Infinity,
       );
-      // Every section below starts at the hero's left edge.
-      for (const id of [homeContent.tour.id, homeContent.price.id]) {
+      // The sections below whose words lead start at the hero's left edge.
+      for (const id of [homeContent.jot.id, homeContent.price.id]) {
         const heading = document.getElementById(id)?.querySelector("h2");
         expect(box(heading)?.left, `#${id} at the hero's left edge`).toBe(box(hero)?.left);
       }
@@ -273,4 +273,67 @@ test("/es at 360: no sideways scroll, and the hero's and the story's links go to
   expect(hrefOf(section?.querySelector("aside a"))).toBe("/es/about#who");
   expect(hrefOf(section?.querySelector("h2 ~ a"))).toBe("/es/privacy");
   expect(section?.textContent).toContain(homeContentEs.promise.body);
+});
+
+// From 901 px the page zigzags: the film right of its words, the tour's pictures left of theirs. Below, words come first in both.
+test.each([390, 901, 1280])(
+  "at %i the film and the tour's pictures stand on their own sides",
+  async (width) => {
+    await openMarketing("/", { width });
+    const { jot, tour } = homeContent;
+    const words = await found(() => document.getElementById(`${jot.id}-heading`)?.parentElement);
+    const film = await found(() => words.parentElement?.querySelector("video, img"));
+    const heading = await found(() => document.getElementById(`${tour.id}-heading`));
+    const pictures = await found(() => document.querySelector(`#${tour.id} [data-pictures]`));
+    const [text, picture, title, track] = [words, film, heading, pictures].map((el) =>
+      el.getBoundingClientRect(),
+    );
+    if (!text || !picture || !title || !track) throw new Error("no boxes");
+    // The film comes after its words to a keyboard and a screen reader too.
+    expect(words.compareDocumentPosition(film) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    if (width < 901) {
+      expect(picture.top).toBeGreaterThanOrEqual(text.bottom);
+      expect(track.top).toBeGreaterThanOrEqual(title.bottom);
+    } else {
+      expect(picture.left).toBeGreaterThanOrEqual(text.right);
+      expect(track.right).toBeLessThanOrEqual(title.left);
+    }
+    expect(scrollsSideways()).toBe(false);
+  },
+);
+
+// At computer width: on a phone the hero's two buttons are drawn smaller, to share a row.
+test.each(["light", "dark"] as const)("Watch the film looks the same as Try a demo in %s", async (theme) => {
+  const { screen } = await openMarketing("/", { width: 1280, theme });
+  const { hero, jot } = homeContent;
+  const film = screen.getByRole("button", { name: jot.film.play });
+  await expect.element(film).toBeVisible();
+  const look = (el: Element) => {
+    const {
+      backgroundColor,
+      borderColor,
+      borderWidth,
+      borderRadius,
+      boxShadow,
+      color,
+      fontSize,
+      fontWeight,
+    } = getComputedStyle(el);
+    const { height } = el.getBoundingClientRect();
+    return {
+      backgroundColor,
+      borderColor,
+      borderWidth,
+      borderRadius,
+      boxShadow,
+      color,
+      fontSize,
+      fontWeight,
+      height,
+    };
+  };
+  const demo = await found(() =>
+    [...(heroSection()?.querySelectorAll("a") ?? [])].find((a) => a.textContent === hero.secondary?.label),
+  );
+  await expect.poll(() => look(film.element())).toEqual(look(demo));
 });

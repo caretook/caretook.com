@@ -1,6 +1,7 @@
 import { Play } from "lucide-react";
 import { useRef, useState } from "react";
 import { flushSync } from "react-dom";
+import { Button } from "~/components/ui/plain";
 import type { JotFilmContent } from "../sections/types";
 import { useSiteLanguage } from "../site/language";
 import { HOME_FILM } from "../site/screenshotManifest";
@@ -10,8 +11,8 @@ const FRAME = "h-auto w-full rounded-4xl border border-(--line)";
 
 /**
  * Home's film on Jot, in a 4:5 place that never changes size. Nothing of it loads until it is asked
- * for, and it never plays by itself. Before that it is its still with our own Play in the corner:
- * phones lay their own play button over the middle, where the still says "jot". From the first play
+ * for, and it never plays by itself. Before that it is its still with our own Play under the jot
+ * circle drawn on it: phones lay their own play button over the middle, on that circle. From the first play
  * the browser's own controls take over. The still alone until the film is uploaded.
  *
  * The film has music and no speech, so its captions say only that; what it shows is told in words
@@ -49,25 +50,27 @@ export function JotFilm({ content, film = HOME_FILM }: { content: JotFilmContent
           />
         </video>
         {asked ? null : (
-          // The whole still starts the film; the button drawn on it is only where the eye goes. It is the
-          // quiet one: the header's Ask to join, the page's primary, is always on screen with it.
-          <button
-            type="button"
-            className="absolute inset-0 flex cursor-pointer items-end rounded-4xl p-4"
-            onClick={() => {
-              // Now, not at the next render: only a player with controls takes the focus.
-              flushSync(() => setAsked(true));
-              // A refusal (no network, no codec) leaves the browser's own controls, which say so.
-              void video.current?.play().catch(() => {});
-              // The button goes with its press: the player takes the keyboard's place.
-              video.current?.focus();
-            }}
-          >
-            <span className="btn">
-              <Play aria-hidden className="size-5 fill-current" />
+          <div className="absolute inset-0 overflow-hidden rounded-4xl">
+            {/* Under the still's jot circle, which ends at 62% of its height. The whole still starts the film:
+                the button's `::after` reaches past every edge and is cut off here. Not `inset-0` from this box:
+                the button's lift and press are transforms, which would shrink it to the button mid-tap. */}
+            <Button
+              variant="outlined"
+              size="lg"
+              icon={Play}
+              className="absolute inset-x-0 top-[66%] mx-auto w-fit after:absolute after:-inset-160"
+              onClick={() => {
+                // Now, not at the next render: only a player with controls takes the focus.
+                flushSync(() => setAsked(true));
+                // A refusal (no network, no codec) leaves the browser's own controls, which say so.
+                void video.current?.play().catch(() => {});
+                // The button goes with its press: the player takes the keyboard's place.
+                video.current?.focus();
+              }}
+            >
               {content.play}
-            </span>
-          </button>
+            </Button>
+          </div>
         )}
       </div>
       <details className="mt-4">
