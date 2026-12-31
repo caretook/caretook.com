@@ -20,6 +20,9 @@ export type GroupSettingsPage = (typeof GROUP_SETTINGS_PAGES)[number];
 const isGroupSettingsPage = (page: unknown): page is GroupSettingsPage =>
   (GROUP_SETTINGS_PAGES as readonly unknown[]).includes(page);
 
+/** The Data tab's card of the files with the most words, which a link can land on. */
+export const MOST_WORDS_ID = "most-words";
+
 /** Members: `1` opens the Invite by email sheet. */
 export const INVITE_PARAM = "invite";
 
@@ -35,6 +38,8 @@ export const careGroupUrls = {
   /** The Members page with its Invite by email sheet open (for someone who may invite). */
   inviteMember: (groupId: string) =>
     `${groupSettings(groupId, "members")}${searchString({ [INVITE_PARAM]: "1" })}`,
+  /** The Data tab, at the files with the most words. */
+  mostWords: (groupId: string) => `${groupSettings(groupId, "data")}#${MOST_WORDS_ID}`,
   /** Start another care group: who you care for, then its timeline. */
   newGroup: () => `${HOME}/groups/new`,
 } as const;

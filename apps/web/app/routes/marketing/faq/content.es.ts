@@ -151,7 +151,7 @@ export const contentEs = {
         {
           question: "¿Usa Caretook IA con nuestra información?",
           answer: [
-            "No con los registros de tu grupo de cuidado. Nuestro personal puede apoyarse en herramientas de IA para responder los mensajes de ayuda, clasificar los informes de problemas y administrar las cuentas, solo con empresas de IA que no entrenan con esa información. Si agregamos funciones de IA para los registros de cuidado, solo usaremos proveedores que no conserven tus datos ni entrenen con ellos. Conectar tu propio asistente es aparte y es decisión tuya; mira la siguiente pregunta.",
+            "En tu propio dispositivo. Cuando tomas una foto, la lee tu teléfono, no una empresa en algún lugar. No enviamos los registros de tu familia a ninguna empresa de IA, y nunca dejamos que nadie entrene IA con ellos. Conectar tu propio asistente es decisión tuya.",
           ],
         },
         {
@@ -167,6 +167,25 @@ export const contentEs = {
       id: "using-caretook",
       heading: "Cómo usar Caretook",
       items: [
+        {
+          question: "¿Tengo que escribirlo todo?",
+          answer: [
+            "No. Cuéntale a Jot lo que pasó mientras todavía la ayudas a volver a su silla. Toma una foto del frasco en lugar de copiar la etiqueta. Dale el informe de laboratorio en lugar de volver a escribirlo. Lo revisas, tocas Guardar y sigues con tu día.",
+          ],
+        },
+        // Jot reads English, so a reading said in Spanish is saved as a note: the photo comes first here.
+        {
+          question: "¿Puede leer mi tensiómetro?",
+          answer: [
+            "En los iPhone más nuevos, sí: toma una foto del tensiómetro, el oxímetro de pulso, el termómetro o la báscula, y Jot completa los números. En cualquier teléfono también puedes decirlo, y Jot lo guarda como una nota.",
+          ],
+        },
+        {
+          question: "¿Y si Jot se equivoca?",
+          answer: [
+            "Tú siempre tienes la última palabra. Jot te muestra lo que entendió, y puedes corregir cualquier cosa con un toque. Nada entra en el diario hasta que lo guardas.",
+          ],
+        },
         {
           question: "¿Funciona sin conexión?",
           answer: [

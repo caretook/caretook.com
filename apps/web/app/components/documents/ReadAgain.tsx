@@ -41,8 +41,11 @@ export function ReadAgain({
     setState("reading");
     try {
       const result = await readAgain(document, { canCapture: canScan, forUser });
-      setState(result.ok ? "done" : null);
-      if (result.ok) onRead?.(result.file);
+      // A check that opens says itself that search is full.
+      const unsaid = result.ok && !onRead && result.full;
+      setState(result.ok && !unsaid ? "done" : null);
+      if (unsaid) setError(unsaid);
+      else if (result.ok) onRead?.(result.file);
       else setError(t(result.why === "noWords" ? "documents.view.noWords" : "documents.view.failed"));
     } catch (e) {
       setState(null);

@@ -69,6 +69,12 @@ export const capture = {
   photoFails: false,
   /** Whether each still was asked of the phone's own camera session (a device in view). */
   photosOwn: [] as boolean[],
+  /** A PDF's pages, each its lines, for a reading that asks for some of them (`from`, `to`); null: `still` alone. */
+  pdfPages: null as readonly (readonly string[])[] | null,
+  /** What each such page waits for once it is said to have started, or null. */
+  pageWait: null as Promise<void> | null,
+  /** The reading in hand ends after its page. */
+  pdfStopped: false,
   /** What a picture's reading waits for, or null. */
   readWait: null as Promise<void> | null,
   reset: () => {
@@ -99,6 +105,9 @@ export const capture = {
       photoWait: null,
       photoFails: false,
       photosOwn: [],
+      pdfPages: null,
+      pageWait: null,
+      pdfStopped: false,
       readWait: null,
     });
     Object.assign(capture, {
@@ -256,9 +265,31 @@ const PLUGIN = {
     await capture.readWait;
     return capture.still;
   },
-  readPdf: () => {
+  readPdf: async ({ from, to }: { from?: number; to?: number }) => {
     capture.read.push("pdf");
-    return Promise.resolve(capture.still);
+    if (from === undefined || !capture.pdfPages) return capture.still;
+    capture.pdfStopped = false;
+    const pages = capture.pdfPages.slice(from, to);
+    const lines: ScanText["lines"][number][] = [];
+    let pagesRead = 0;
+    for (const [page, texts] of pages.entries()) {
+      if (page && capture.pdfStopped) break;
+      tell("page", { page: from + page + 1 });
+      await capture.pageWait;
+      lines.push(
+        ...texts.map((text, i) => ({
+          text,
+          page,
+          box: { x: 0, y: i * 30, width: text.length * 10, height: 20 },
+        })),
+      );
+      pagesRead++;
+    }
+    return { lines, barcodes: [], pages: capture.pdfPages.length, pagesRead };
+  },
+  stopPdf: () => {
+    capture.pdfStopped = true;
+    return Promise.resolve();
   },
   sortText: ({ fields }: { fields: SortField[] }) => {
     capture.asked.push(fields);

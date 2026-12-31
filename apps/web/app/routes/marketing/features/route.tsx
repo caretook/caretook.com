@@ -1,6 +1,9 @@
 import type { Language } from "@caretook/data/language";
 import type { Route } from "./+types/route";
 
+import { Fragment } from "react";
+
+import { AppBand } from "../home/AppBand";
 import { FRAME_WORDS } from "../layout/frameWords";
 import { PageIntro } from "../sections/PageSections";
 import { ProductTour } from "../sections/ProductTour";
@@ -47,17 +50,19 @@ export default function Features() {
       <PageIntro content={words.intro} scene="features" />
       <GroupNav groups={words.groups} label={FRAME_WORDS[language].sections.onThisPage} />
       {words.groups.map((group, i) => (
-        <ProductTour
-          key={group.id}
-          id={group.id}
-          heading={group.heading}
-          intro={group.intro}
-          views={group.sections.map(asView)}
-          layout="features"
-          flip={i % 2 === 1}
-          anchors
-          eager={i === 0}
-        />
+        <Fragment key={group.id}>
+          <ProductTour
+            id={group.id}
+            heading={group.heading}
+            intro={group.intro}
+            views={group.sections.map(asView)}
+            layout="features"
+            flip={i % 2 === 1}
+            anchors
+            eager={i === 0}
+          />
+          {group.id === "easy-entry" && <AppBand content={words.app} />}
+        </Fragment>
       ))}
       <div className="[&>section>div]:py-12">
         <CtaBand content={words.cta} tone="accent" />

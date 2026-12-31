@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 
 import { JOT } from "~/components/quick-entry/quickEntryCopy";
 
+import { GROUP_SECTIONS } from "~/lib/app-shell/groupSections";
+
 import { MARKETING_LINKS, waitlistPath } from "../site/pages";
 import { content as faq } from "../faq/content";
 import { contentEs as faqEs } from "../faq/content.es";
@@ -48,6 +50,24 @@ describe("features content", () => {
       ...("alsoAt" in block ? (block.alsoAt ?? []) : []),
     ]);
     expect(new Set(ids).size).toBe(ids.length);
+  });
+
+  it("has the ways in second, Jot's first: the same pictures in both languages, and Jot only there", () => {
+    const pictures = ({ groups }: Pick<typeof content, "groups">) =>
+      groups[1]?.sections.map((s) => s.image?.name);
+    expect(pictures(contentEs)).toEqual(pictures(content));
+    for (const { groups } of [content, contentEs]) {
+      const [day, ways, ...rest] = groups;
+      expect(ways?.id).toBe("easy-entry");
+      expect(ways?.sections[0]?.id).toBe("quick-entry");
+      expect([day, ...rest].flatMap((g) => g?.sections.map((s) => s.id))).not.toContain("quick-entry");
+    }
+  });
+
+  // Every part of the app the phone's bottom bar opens is on the page.
+  it("has the bottom bar's parts", () => {
+    const ids = featureSections.map((s) => s.id);
+    expect(ids).toEqual(expect.arrayContaining(GROUP_SECTIONS.map((s) => s.id)));
   });
 
   // The app calls quick entry Jot, so the marketing pages do too.

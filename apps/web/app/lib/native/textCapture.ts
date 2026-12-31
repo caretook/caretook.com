@@ -29,6 +29,12 @@ export type CaptureFailure =
  * is, some or all.
  */
 export type StillText = ScanText & { pages: number; pagesRead: number; unread?: number; drawn?: boolean };
+/**
+ * The pages of a PDF to read, by their indexes: `from`, up to and without `to`. `onPage` is told each page's own
+ * number in the file, from 1, as it starts. `enough`: the person's Stop, which ends the reading after the page in
+ * hand and keeps what was read; `pagesRead` then says how many that was.
+ */
+export type PdfRange = { from: number; to: number; onPage?: (page: number) => void; enough?: AbortSignal };
 
 /**
  * Which reader read, for a recording's header: the phone's system and model, the reading's level, and the camera's
@@ -93,7 +99,11 @@ type TextCapturePlugin = {
     fast: boolean;
     languages: ReadLanguage[];
     pictures: number[];
+    from?: number;
+    to?: number;
   }): Promise<(Seen & { pages: number; pagesRead: number; drawn?: boolean }) | Failed>;
+  /** Ends the reading of a PDF's further pages (`from`) after the page in hand; it answers with what it read. */
+  stopPdf(): Promise<void>;
   openSettings(): Promise<void>;
   /** `light`: a single light tap (the iPhone's alone; Android gives its one buzz). */
   buzz(options?: { kind: "light" }): Promise<void>;
@@ -107,6 +117,7 @@ type TextCapturePlugin = {
   addListener(event: "ended", fn: (end: { why: string }) => void): Promise<Handle>;
   addListener(event: "light", fn: (light: { on: boolean }) => void): Promise<Handle>;
   addListener(event: "weighed", fn: (weighed: LightWeighed) => void): Promise<Handle>;
+  addListener(event: "page", fn: (at: { page: number }) => void): Promise<Handle>;
 };
 
 /** Once, and in an object, never bare: the plugin is a proxy whose `then` never answers. */
@@ -417,25 +428,41 @@ export async function readPicture(
 
 /**
  * A PDF's text, its first pages only, read on the phone; nothing is kept. `pictures`: the pages (their indexes)
- * known to be pictures, which are drawn and read whatever line is typed over them.
+ * known to be pictures, which are drawn and read whatever line is typed over them. `range`: other pages than the
+ * first, from which `pictures` and the lines then count (the iPhone's reader alone).
  */
 export async function readPdf(
   file: Blob,
   fast = false,
   pictures: readonly number[] = [],
+  range?: PdfRange,
 ): Promise<ReadStill> {
   if (!isNativeApp()) return { failed: true };
+  let pages: Handle | undefined;
+  let stop: (() => void) | undefined;
   try {
     const { TextCapture } = await loadCapture();
-    const read = await TextCapture.readPdf({
+    if (range?.onPage) pages = await TextCapture.addListener("page", ({ page }) => range.onPage?.(page));
+    const reading = TextCapture.readPdf({
       data: await base64Of(file),
       fast,
       languages: asked(),
       pictures: [...pictures],
+      ...(range && { from: range.from, to: range.to }),
     });
+    stop = () =>
+      void TextCapture.stopPdf().catch((error: unknown) =>
+        console.warn("A PDF's reading couldn't be stopped", errorKind(error)),
+      );
+    if (range?.enough?.aborted) stop();
+    else range?.enough?.addEventListener("abort", stop, { once: true });
+    const read = await reading;
     return "failed" in read ? { failed: true } : { text: { ...read, lines: level(read.lines) } };
   } catch {
     return { failed: true };
+  } finally {
+    if (stop) range?.enough?.removeEventListener("abort", stop);
+    void pages?.remove().catch(() => undefined);
   }
 }
 

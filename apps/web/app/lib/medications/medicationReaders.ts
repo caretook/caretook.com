@@ -11,6 +11,7 @@ import type {
   ScanText,
   SupplementList,
 } from "@caretook/data/domain";
+import type { PaperSources } from "../paperwork/paperSorted";
 import type { SameMedicine } from "../paperwork/paperRows";
 import type { FieldWords, ManyReader, OneReader, ScreenReader } from "../scan/scanFound";
 
@@ -82,6 +83,8 @@ export function medicationReaders({
   /** The paper's own target, for its check: a row's draft. */
   paperTarget: ScanListTarget<PaperField, ScannedPaperRow>;
   paperOf: (text: ScanText) => PaperRead;
+  /** What `paperOf` is built from, as a web worker can be sent it (`sortPaper`). */
+  sources: PaperSources;
   /**
    * Whether two names are one medicine's: as written, or a brand and its generic ("Lasix", "furosemide"). Two
    * salts or releases that each say which they are aren't; `akin` says that they are forms of one medicine.
@@ -142,6 +145,12 @@ export function medicationReaders({
     paper: { kind: "paperwork", target: papers, weigh: weighPaper },
     paperTarget: papers,
     paperOf: (text) => paperOf(text, listLists),
+    sources: {
+      // How a medicine is commonly sold is asked by a label's facts panel alone, and a function can't be sent.
+      names: { byFirst: names.byFirst, all: names.all, generic: names.generic },
+      passes,
+      ...(ask && { ask: true }),
+    },
     sameMedicine: Object.assign(same, { akin }),
   };
 }

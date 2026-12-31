@@ -70,7 +70,7 @@ export default function EntryPaperCheck({
         files.map(({ file }) => file),
         canScan === true,
       );
-      const now = await paperChecked(getSync(), groupId, files, still, readers.paperOf);
+      const now = await paperChecked(getSync(), groupId, files, still, readers);
       return setChecked(now);
     } catch (error) {
       // The paper is never lost to a reader's fault.

@@ -1,3 +1,8 @@
+import type { FileText } from "@caretook/data/domain";
+import type { PdfRange } from "~/lib/native/textCapture";
+import type { PaperToSort } from "~/lib/paperwork/paperSorted";
+import type { PaperReaders } from "~/lib/paperwork/sortPaper";
+import type { WebPdf } from "~/lib/scan/webPdf";
 import type { GroupRole } from "../../../test/fixtures";
 
 import { afterEach, beforeAll, beforeEach, describe, expect, onTestFinished, test, vi } from "vitest";
@@ -6,13 +11,18 @@ import { closeTopLayer } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { clearFlagOverrides, setFlagOverride } from "~/lib/app-shell/flags";
 import { clearRecentActions } from "~/lib/app-shell/recentActions";
-import { forgetDeviceFiles, waiting } from "~/lib/documents/deviceFiles";
+import { open as openSealed } from "~/lib/documents/documentFile";
+import { forgetDeviceFiles, TEXT_AAD, waiting, waitingFileKey } from "~/lib/documents/deviceFiles";
 import { PAPER_KINDS } from "~/lib/paperwork/paperKinds";
+import { GROUP_TEXT_LIMIT } from "@caretook/data/domain";
+import { handReading } from "~/lib/documents/readingHandover";
+import { paperSorted } from "~/lib/paperwork/paperSorted";
+import { pagesLeft, readPaper } from "~/lib/paperwork/readPaper";
 import * as entryRoute from "~/routes/app/groups/entry/route";
 import { drawnJpeg } from "~/routes/app/groups/profile/documentsWorld";
 import { blankPart, postedDay, typeDay } from "../../../test/dayField";
 import { renderWithDevice } from "../../../test/device";
-import { fx, tag, TEST_GROUP } from "../../../test/fixtures";
+import { fx, tag, TEST_GROUP, recipientDocument, recipientDocumentText } from "../../../test/fixtures";
 import { found, waitUntil } from "../../../test/found";
 import { getByCss } from "../../../test/locators";
 import { madeUpPaperPdf } from "../../../test/madeUpPaperPdf";
@@ -23,6 +33,46 @@ vi.mock("@powersync/capacitor", async () => ({
   PowerSyncDatabase: (await import("@powersync/web")).PowerSyncDatabase,
 }));
 vi.mock("capacitor-secure-storage-plugin", () => import("../../../test/emptyKeychain"));
+
+/**
+ * How a file's other pages are read: at once, or `held` until let go or stopped, as a slow reader's page in hand is;
+ * `until`: up to that page; `blank`: they have no words, and are not opened.
+ */
+const further = vi.hoisted(() => ({
+  held: null as Promise<void> | null,
+  until: null as number | null,
+  blank: false,
+  fails: false,
+}));
+vi.mock("~/lib/scan/webPdf", async (original) => {
+  type Read = (file: Blob, stop?: AbortSignal, on?: () => void, range?: PdfRange) => Promise<WebPdf>;
+  const real = await original<{ readWebPdf: Read }>();
+  const readWebPdf: Read = async (file, stop, on, range) => {
+    if (!range) return real.readWebPdf(file, stop, on);
+    if (further.fails) return { failed: "unreadable" };
+    if (further.blank) {
+      const pages = { pages: 103, pagesRead: range.to - range.from };
+      return { text: { lines: [], barcodes: [], ...pages }, pictures: [] };
+    }
+    const stopped = new Promise<void>((done) =>
+      range.enough?.addEventListener("abort", () => done(), { once: true }),
+    );
+    const read = await real.readWebPdf(file, stop, on, {
+      ...range,
+      enough: undefined,
+      to: further.until ?? range.to,
+    });
+    if (further.held) await Promise.race([further.held, stopped]);
+    return read;
+  };
+  return { ...real, readWebPdf };
+});
+// A long paper is sorted here, not in its worker (that is sortPaper's own test): unbuilt, a worker loads every module
+// anew for each paper, which on a busy machine outlasts any wait.
+vi.mock("~/lib/paperwork/sortPaper", () => ({
+  sortPaper: (still: PaperToSort["still"], { paperOf }: PaperReaders) =>
+    Promise.resolve(paperSorted(still, paperOf)),
+}));
 
 // The check of a paper, opened from a new paper's page by the file chosen there: what opens ticked, what a stop
 // or a change waits for, a time the paper leaves out, the hospital's tag, and what each Save writes. What a
@@ -192,6 +242,7 @@ const papers = (device: Device) =>
 // The PDF reader, loaded ahead: a slow machine takes most of the first test's wait for its rows to load it.
 beforeAll(async () => void (await import("~/lib/scan/webPdf")));
 beforeEach(async () => {
+  Object.assign(further, { held: null, until: null, blank: false, fails: false });
   setFlagOverride("paperwork", true);
   await forgetDeviceFiles();
 });
@@ -1212,5 +1263,203 @@ describe("a paper's check", () => {
       "the paper's files",
     );
     expect(await medications(device)).toHaveLength(2);
+  });
+});
+
+describe("a long paper's other pages", () => {
+  const METOPROLOL = "Metoprolol 25 mg tablet - 1 tablet twice a day";
+  /** So many pages: medicines for home on the first, and one more on the 25th, which prints the first's again. */
+  const long = (pages = 34) =>
+    new File(
+      [
+        madeUpPdf(
+          Array.from({ length: pages }, (_, i) =>
+            (i === 0
+              ? [
+                  "Discharge Instructions",
+                  "Medications to take at home",
+                  METOPROLOL,
+                  "Atorvastatin 40 mg tablet - 1 tablet daily",
+                ]
+              : i === 24
+                ? ["Medications to take at home", METOPROLOL, "Amlodipine 5 mg tablet - 1 tablet daily"]
+                : [`A made-up page of advice, number ${i + 1}.`]
+            ).map((text, down) => ({ x: 40, top: 40 + down * 30, text })),
+          ),
+        ),
+      ],
+      "packet.pdf",
+      { type: "application/pdf" },
+    );
+  const pages = () => document.querySelector<HTMLElement>("[data-paper-pages]");
+  const at = () => pages()?.dataset.paperPages;
+  const button = (name: "read-on" | "stop") => document.querySelector<HTMLElement>(`[data-paper-${name}]`);
+  const press = async (name: "read-on" | "stop") =>
+    userEvent.click(page.elementLocator(await found(() => button(name))));
+  const line = () => document.querySelector("[data-paper-pages-line]")?.textContent;
+  const hold = () => {
+    let release = () => {};
+    further.held = new Promise((done) => (release = done));
+    return () => release();
+  };
+  const names = () =>
+    [...document.querySelectorAll(`[data-scan-group="${HOME}"] [data-scan-value="name"]`)].map(
+      (one) => one.textContent,
+    );
+  /** The words that wait to be stored with each file. */
+  const texts = async () =>
+    Promise.all(
+      (await waiting(null)).map(async (one) => {
+        const words = await openSealed(await waitingFileKey(one), one.text!, TEXT_AAD(one.id));
+        return JSON.parse(new TextDecoder().decode(words)) as FileText;
+      }),
+    );
+
+  test("read on from the check, they join it as its last rows; what was ticked before and meanwhile stays, and only the first pages' words are stored", async () => {
+    await open();
+    await pick("pdf", [long()]);
+    expect(await ticked("Metoprolol", HOME)).toBe(true);
+    expect(line()).toContain("20 of 34");
+    await tick("Metoprolol", HOME);
+    const release = hold();
+    await press("read-on");
+    await expect.poll(at).toBe("reading");
+    // The bar starts at what was read before.
+    await expect.poll(() => pages()!.querySelector("progress")!.value).toBeGreaterThanOrEqual(20);
+    await tick("Atorvastatin", HOME);
+    // Nothing is saved while pages are on their way: they may add rows nobody has seen.
+    await userEvent.click(page.elementLocator(await saveButton()));
+    await expect.poll(() => review()?.textContent).toContain("tap Stop");
+    expect(await waiting(null)).toEqual([]);
+    release();
+    await row("Amlodipine", HOME);
+    expect(names()).toEqual(["Metoprolol", "Atorvastatin", "Amlodipine"]);
+    expect(await ticked("Metoprolol", HOME)).toBe(false);
+    expect(await ticked("Atorvastatin", HOME)).toBe(false);
+    expect(await ticked("Amlodipine", HOME)).toBe(true);
+    expect(line()).toContain("1 more found");
+    expect(button("read-on")).toBeNull();
+    await save();
+    await expect.poll(texts).toMatchObject([{ pages: 34, pagesRead: 20 }]);
+    expect(JSON.stringify(await texts())).not.toContain("Amlodipine");
+  });
+
+  test("Stop keeps what was read, and the button reads on from there", async () => {
+    await open();
+    await pick("pdf", [long()]);
+    hold();
+    further.until = 27;
+    await press("read-on");
+    await press("stop");
+    await row("Amlodipine", HOME);
+    expect(line()).toContain("27 of 34");
+    expect(button("read-on")?.textContent).toContain("7");
+    Object.assign(further, { held: null, until: null });
+    await press("read-on");
+    await waitUntil(() => at() === "read" && !button("read-on"), "all pages read");
+    // Those found before keep their places.
+    expect(names()).toEqual(["Metoprolol", "Atorvastatin", "Amlodipine"]);
+  });
+
+  test("a word half typed stays, and the rows come once its field is left", async () => {
+    await open();
+    await pick("pdf", [long()]);
+    await row("Metoprolol", HOME);
+    const release = hold();
+    await press("read-on");
+    const field = () => document.querySelector<HTMLTextAreaElement>('[name="paper-summary"]')!;
+    const summary = field();
+    await userEvent.click(page.elementLocator(summary));
+    await userEvent.keyboard("Rest and wa");
+    release();
+    await expect.poll(at).toBe("sorting");
+    await userEvent.keyboard("lk");
+    expect(document.activeElement).toBe(summary);
+    expect(names()).not.toContain("Amlodipine");
+    summary.blur();
+    await row("Amlodipine", HOME);
+    expect(field().value).toBe("Rest and walk");
+  });
+
+  test("pages that can't be read say so and change nothing", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    await open();
+    await pick("pdf", [long()]);
+    await tick("Metoprolol", HOME);
+    further.fails = true;
+    await press("read-on");
+    await expect.poll(() => pages()?.textContent).toContain("Try again");
+    expect(await ticked("Metoprolol", HOME)).toBe(false);
+    expect(button("read-on")?.textContent).toContain("14");
+  });
+
+  test("the check left while they are read ends the reading, and gives none of it", async () => {
+    await open();
+    const file = long();
+    await pick("pdf", [file]);
+    await row("Metoprolol", HOME);
+    hold();
+    await press("read-on");
+    await expect.poll(at).toBe("reading");
+    await userEvent.click(page.elementLocator(await found(review)).getByRole("button", { name: "Cancel" }));
+    await waitUntil(() => !review(), "the check closed");
+    await expect.poll(() => pagesLeft([file]).left).toBe(14);
+    expect(await readPaper([file], false)).toMatchObject({ still: { text: { pagesRead: 20 } } });
+  });
+
+  test("a file past the hundredth page is read to there and no further", async () => {
+    await open();
+    await pick("pdf", [long(103)]);
+    await row("Metoprolol", HOME);
+    expect(button("read-on")?.textContent).toContain("80");
+    further.blank = true;
+    await press("read-on");
+    await expect.poll(line).toContain("100 of 103");
+    expect(line()).toContain("the most it reads");
+    expect(button("read-on")).toBeNull();
+  });
+
+  test("a file read whole has no line and no button", async () => {
+    await open();
+    await pick("pdf", [long(3)]);
+    await row("Metoprolol", HOME);
+    expect(pages()).toBeNull();
+  });
+});
+
+describe("a paper's check while the group's search is full", () => {
+  const full = fx.paperwork({ title: "Long papers" });
+  const file = recipientDocument({ kind: "entry", entryId: full.id });
+  const FULL = [full, file, recipientDocumentText({ id: file.id, text: "a".repeat(GROUP_TEXT_LIMIT) })];
+  const line = () => document.querySelector("[data-search-full-line]");
+  const start = (url: string, more: readonly unknown[] = []) =>
+    renderWithDevice({
+      route: [{ path: "/app/groups/:groupId/entries/:entryId", module: entryRoute }],
+      url,
+      connected: false,
+      fixtures: [FULL, more] as never,
+    });
+
+  test("says the file's words won't be searchable", async () => {
+    await start(appUrls.newEntry(TEST_GROUP.id, "paperwork"));
+    await pick("pdf", [pdf()]);
+    await found(line);
+  });
+
+  test.each([
+    ["one with no text gets the line", false],
+    ["one that has its text gets none", true],
+  ])("a stored file read again: %s", async (_what, has) => {
+    const entry = fx.paperwork({ title: "Visit report" });
+    const stored = recipientDocument({ kind: "entry", entryId: entry.id });
+    handReading(entry.id, stored.id, pdf());
+    await start(appUrls.entry(TEST_GROUP.id, entry.id), [
+      entry,
+      stored,
+      ...(has ? [recipientDocumentText({ id: stored.id })] : []),
+    ]);
+    await row("Metoprolol", HOME);
+    if (has) expect(line()).toBeNull();
+    else await found(line);
   });
 });
