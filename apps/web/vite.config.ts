@@ -87,12 +87,16 @@ const textChunks = (): Plugin => ({
 const loadBeforePrerender = (): Plugin => ({
   name: "caretook:load-before-prerender",
   async configurePreviewServer({ config }) {
-    const server = config.environments.ssr;
     // React Router sets it only while a build prerenders.
-    if (!server || process.env.IS_RR_BUILD_REQUEST !== "yes") return;
-    const entry = resolve(config.root, server.build.outDir, "index.js");
-    // Vercel's build has a server bundle for each function, and no such file.
-    if (existsSync(entry)) await import(pathToFileURL(entry).href);
+    if (process.env.IS_RR_BUILD_REQUEST !== "yes") return;
+    // One server build, or, by Vercel's preset, a bundle for each kind of function: React Router gives
+    // each an environment of its own, and loads them all for the first page.
+    const entries = Object.entries(config.environments)
+      .filter(([name]) => name === "ssr" || name.startsWith("ssrBundle_"))
+      .map(([, { build }]) => resolve(config.root, build.outDir, "index.js"))
+      .filter((entry) => existsSync(entry));
+    if (!entries.length) config.logger.warn("no server build to load before prerendering");
+    for (const entry of entries) await import(pathToFileURL(entry).href);
   },
 });
 
