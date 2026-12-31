@@ -14,11 +14,11 @@ import { PageBack } from "./PageBack";
 // The page's name in the phone's bar, in the real /app frame: only once the
 // page's own title is under the bar, and always the title the page has now.
 
-const editable = (value: string | null): TitleState => ({
+const editable = (value: string): TitleState => ({
   editable: true,
   value,
   placeholder: "Title",
-  required: false,
+  required: true,
 });
 
 type Shown = "detail" | "other" | "none" | "field" | "blank" | "text";
@@ -33,7 +33,7 @@ function Title({ shown }: { shown: Shown }) {
       <h1 className="sr-only">For screen readers</h1>
       <EntryTitleRegion
         state={
-          shown === "text" ? { editable: false } : editable(shown === "field" ? "Visit with Dr. Lee" : null)
+          shown === "text" ? { editable: false } : editable(shown === "field" ? "Visit with Dr. Lee" : "")
         }
         heading="Read by a viewer"
         kind="note"
