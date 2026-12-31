@@ -359,8 +359,8 @@ describe("filtered to Nutrition", () => {
     await expect
       .poll(() => totals().map((el) => el.textContent))
       .toEqual([
-        "Food and drink: Drinks about 240 mL · Calories missing on 1 of 1",
-        "Food and drink: About 400 kcal",
+        "Food and drink: Drinks about 240\u00a0mL · Calories missing on 1 of 1",
+        "Food and drink: About 400\u00a0kcal",
       ]);
     expect(totals().some((el) => el.querySelector("button"))).toBe(false);
   });

@@ -63,14 +63,14 @@ describe("nutritionDayText", () => {
 
   it("says about, never a bare number", () => {
     expect(said({})).toEqual([
-      { text: "Drinks about 1200 mL", highlight: true },
-      { text: "About 600 kcal", highlight: true },
+      { text: "Drinks about 1200\u00a0mL", highlight: true },
+      { text: "About 600\u00a0kcal", highlight: true },
     ]);
   });
 
   it("says at least when calories are missing, and on how many", () => {
     expect(said({ volume: null, missing: 2 })).toEqual([
-      { text: "At least 600 kcal", detail: "calories missing on 2 of 5", highlight: true },
+      { text: "At least 600\u00a0kcal", detail: "calories missing on 2 of 5", highlight: true },
     ]);
   });
 
@@ -82,11 +82,11 @@ describe("nutritionDayText", () => {
 
   it("is in the user's units and language", () => {
     expect(said({ volume: 240 }, IMPERIAL).map((p) => p.text)).toEqual([
-      "Drinks about 8.1 fl oz",
-      "About 2510 kJ",
+      "Drinks about 8.1\u00a0fl\u00a0oz",
+      "About 2510\u00a0kJ",
     ]);
     const spanish = said({ missing: 2 }, METRIC, SPANISH);
-    expect(spanish[1]?.text).toContain("600 kcal");
+    expect(spanish[1]?.text).toContain("600\u00a0kcal");
     expect(spanish[1]?.text).not.toBe(said({ missing: 2 })[1]?.text);
     expect(spanish[1]?.detail).toMatch(/2 .* 5$/);
   });

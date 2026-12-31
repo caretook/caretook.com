@@ -205,15 +205,15 @@ describe("food and drink", () => {
     const day = [event(DAY, "Walk"), drink(DAY, 1200, 250), food(DAY, 600), symptom(DAY, "Pain", 6)];
     const summary = daySummary(day, [], context);
     expect(summaryText(summary.highlights)).toBe(
-      "Pain 6 (new) · Drinks about 1200 mL · About 850 kcal · Walk",
+      "Pain 6 (new) · Drinks about 1200\u00a0mL · About 850\u00a0kcal · Walk",
     );
     expect(summary.lines.map((l) => l.label)).toEqual(["Symptoms", "Food and drink", "Events", "Logged by"]);
   });
 
   it("give a day of nothing else a line and its author", () => {
     const summary = daySummary([food(DAY, 600, "sam")], [], context);
-    expect(summaryText(summary.highlights)).toBe("About 600 kcal");
-    expect(summaryText(summary.parts)).toBe("About 600 kcal · Sam");
+    expect(summaryText(summary.highlights)).toBe("About 600\u00a0kcal");
+    expect(summaryText(summary.parts)).toBe("About 600\u00a0kcal · Sam");
   });
 
   it("say how many calories are missing in the line only when nothing else stands out", () => {

@@ -45,6 +45,7 @@ export type NutritionDayPart = { text: string; detail?: string; highlight: boole
  * A day's food and drink in words: the drinks, then the calories. Some amounts
  * are guesses and nothing records which, so a total is always "about", or "at
  * least" when calories are missing. With none known, it says how many are missing.
+ * A number never parts from its unit where a line wraps.
  */
 export const nutritionDayText = (
   day: NutritionDay,
@@ -53,16 +54,18 @@ export const nutritionDayText = (
 ): NutritionDayPart[] => {
   const t = words.of(nutritionText);
   const { entries, volume, energy, missing } = day;
+  const unbroken = (measure: Measure, value: number) =>
+    amount(measure, value, units, words).replaceAll(" ", "\u00a0");
   const parts: NutritionDayPart[] = [];
   if (volume !== null) {
-    const drinks = t("day.drinks", { volume: amount("volume", volume, units, words) });
+    const drinks = t("day.drinks", { volume: unbroken("volume", volume) });
     parts.push({ text: drinks, highlight: true });
   }
   if (energy === null) {
     parts.push({ text: t("day.allMissing", { missing, entries }), highlight: false });
     return parts;
   }
-  const total = { energy: amount("energy", energy, units, words) };
+  const total = { energy: unbroken("energy", energy) };
   parts.push(
     missing
       ? { text: t("day.atLeast", total), detail: t("day.missing", { missing, entries }), highlight: true }

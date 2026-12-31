@@ -110,14 +110,14 @@ describe("the day summary", () => {
 
     const soup = { item: "food", portion: "all", energy: 600 } as const;
     await device.sync([fx.nutrition({ occurredAt: minutesAgo(4), title: "Soup", food: soup })]);
-    await waitUntil(() => lineOf(0).includes("About 600 kcal"), "the calories");
+    await waitUntil(() => lineOf(0).includes("About 600\u00a0kcal"), "the calories");
     const toast = { item: "food", portion: "half" } as const;
     await device.sync([fx.nutrition({ occurredAt: minutesAgo(2), title: "Toast", food: toast })]);
-    await waitUntil(() => lineOf(0).includes("At least 600 kcal"), "the missing calories");
+    await waitUntil(() => lineOf(0).includes("At least 600\u00a0kcal"), "the missing calories");
     expect(lineOf(0)).not.toContain("missing");
     await userEvent.click(button);
     await expect.poll(() => shown(details)).toBe(true);
-    expect(details.textContent).toContain("At least 600 kcal (calories missing on 1 of 2)");
+    expect(details.textContent).toContain("At least 600\u00a0kcal (calories missing on 1 of 2)");
   });
 
   // Every filter but Nutrition alone takes the same branch (`summaryScope`); a kind and a search are its two entry points.

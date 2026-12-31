@@ -133,12 +133,8 @@ export async function clientLoader({ request, params, context }: Route.ClientLoa
     tags: () => readRows<TagRow>(db, tagsQuery(params.groupId)),
     second: ([status, periods], tags) => {
       const { match } = timelineSearch(params.groupId, filters.q, status);
-      const narrow = narrowFor(
-        choices,
-        now,
-        searchPeriodRange(periods, periodId),
-        (id) => !!tags && !!activeTag(id, tags),
-      );
+      const isTag = (id: string) => !!tags && !!activeTag(id, tags);
+      const narrow = narrowFor(choices, now, searchPeriodRange(periods, periodId), isTag);
       return Promise.all([
         loadTimelineRows(
           db,
@@ -147,7 +143,7 @@ export async function clientLoader({ request, params, context }: Route.ClientLoa
           {
             before,
             when: whenFor(choices, now, searchPeriodRange(periods, periodId)),
-            nutritionOnly: nutritionOnly(choices, filters.q),
+            nutritionOnly: nutritionOnly(choices, filters.q, isTag),
           },
         ),
         loadSettings(request, db.userId),
@@ -201,12 +197,8 @@ export default function Timeline({ loaderData, params }: Route.ComponentProps) {
   // The tag filter, while it's one of the group's tags (live: a deleted one is no filter).
   const tags = useGroupTags(groupId, loaderData.tagRows);
   const tag = activeTag(loaderData.tag, tags);
-  const narrow = narrowFor(
-    loaderData.choices,
-    new Date(loaderData.choicesAt),
-    period.range,
-    (id) => !!activeTag(id, tags),
-  );
+  const isTag = (id: string) => !!activeTag(id, tags);
+  const narrow = narrowFor(loaderData.choices, new Date(loaderData.choicesAt), period.range, isTag);
   const filters = { kind: null, author: null, match: search.match, narrow };
   const when = whenFor(loaderData.choices, new Date(loaderData.choicesAt), period.range);
   const data = useTimelineData({
@@ -215,7 +207,7 @@ export default function Timeline({ loaderData, params }: Route.ComponentProps) {
     filters,
     day,
     when,
-    nutritionOnly: nutritionOnly(loaderData.choices, q),
+    nutritionOnly: nutritionOnly(loaderData.choices, q, isTag),
     initial: loaderData,
   });
   // The sheet's count: what a state of its own (ahead of the URL) shows, the search included, from
@@ -229,7 +221,7 @@ export default function Timeline({ loaderData, params }: Route.ComponentProps) {
           state,
           new Date(loaderData.choicesAt),
           findPeriodChoice(period.choices, choicePeriod(state))?.range ?? null,
-          (id) => !!activeTag(id, tags),
+          isTag,
           data.now,
         ),
       },
