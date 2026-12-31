@@ -85,14 +85,16 @@ describe("dictation", () => {
     expect(plugin.loaded).toBe(0);
   });
 
-  it("can't on Android, in an app with no listener, or where the phone says it can't", async () => {
-    expect(await dictation.canListen()).toBe(true);
-    plugin.available.mockResolvedValueOnce({ able: false });
-    expect(await dictation.canListen()).toBe(false);
-    plugin.has = false;
-    expect(await dictation.canListen()).toBe(false);
-    onPhone("android");
-    expect(await dictation.canListen()).toBe(false);
+  it("can on either phone where its plugin says so; not where it says it can't, nor in an app with no listener", async () => {
+    for (const platform of ["ios", "android"]) {
+      onPhone(platform);
+      plugin.has = true;
+      expect(await dictation.canListen()).toBe(true);
+      plugin.available.mockResolvedValueOnce({ able: false });
+      expect(await dictation.canListen()).toBe(false);
+      plugin.has = false;
+      expect(await dictation.canListen()).toBe(false);
+    }
   });
 
   it("gives the names, shows the words so far, and answers the take's own words on stop", async () => {

@@ -9,6 +9,7 @@ import { useGroup } from "~/lib/app-shell/group";
 import { dictationHints } from "~/lib/assistant/dictationHints";
 import { tooLoud } from "~/lib/assistant/heardLoud";
 import { canListen, listen } from "~/lib/native/dictation";
+import { nativePlatform } from "~/lib/native/platform";
 
 type Box = Pick<
   ReturnType<typeof useQuickEntry>,
@@ -33,7 +34,7 @@ const doubtKey = (doubt: HeardDoubt) =>
  */
 export function useQuickEntryMic(q: Box) {
   const { canLog } = useGroup();
-  const flag = useFlag("jotMic");
+  const flag = useFlag(nativePlatform() === "android" ? "jotMicAndroid" : "jotMic");
   const [phoneCan, setPhoneCan] = useState(false);
   const [state, setState] = useState<MicState>("idle");
   const [preview, setPreview] = useState("");
@@ -148,7 +149,7 @@ export function useQuickEntryMic(q: Box) {
   const doubts = all.filter((doubt) => kept.text !== q.text || !kept.keys.has(doubtKey(doubt)));
 
   return {
-    /** Whether the button shows: the iPhone app on a phone that can listen, the flag on, Jot reading English. */
+    /** Whether the button shows: the app on a phone that can listen, that phone's flag on, Jot reading English. */
     able: wanted && phoneCan,
     state,
     toggle: () => void toggle(),
