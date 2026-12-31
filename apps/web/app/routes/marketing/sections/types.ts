@@ -1,3 +1,4 @@
+import type { Store } from "~/lib/app-shell/storeLinks";
 import type { ScreenshotRef } from "../site/screenshots";
 
 /**
@@ -183,3 +184,16 @@ export type Translated<T> = T extends string
     : T extends object
       ? { [K in keyof T]: K extends "href" ? string : Translated<T[K]> }
       : T;
+
+/** Home's band that offers the app: shown only where a store has it. */
+export type AppBandContent = {
+  id: string;
+  heading: string;
+  body: string;
+  code: string;
+  codeAlt: string;
+  badges: Record<Store, string>;
+};
+
+/** Home's section on Jot, beside its picture. */
+export type JotContent = { id: string; heading: string; body: string[]; imageAlt: string };
