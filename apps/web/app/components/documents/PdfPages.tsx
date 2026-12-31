@@ -240,26 +240,28 @@ function PdfFull({ pdf, name, onClose }: { pdf: PdfPages; name: string; onClose:
       onClose={onClose}
       data-document-full={shown.toFixed(2)}
     >
-      <div
-        ref={scroller}
-        // Clear of the X above, and of the phone's own bar below.
-        className="flex size-full outline-none touch-pan-x touch-pan-y overflow-auto overscroll-contain pt-[calc(max(env(safe-area-inset-top),0.5rem)+3.25rem)] pb-[env(safe-area-inset-bottom)]"
-        onDoubleClick={(e) => {
-          enlarge(scale.current > 1 ? 1 : DOUBLE_TAP, e.clientX, e.clientY);
-          redraw();
-        }}
-      >
-        <div ref={column} className="my-auto w-full shrink-0">
-          {Array.from({ length: pdf.count }, (_, index) => (
-            <FullPage
-              key={index}
-              pdf={pdf}
-              index={index}
-              width={width}
-              label={t("documents.view.page", { page: index + 1, pages: pdf.count })}
-              failed={t("documents.view.pageFailed")}
-            />
-          ))}
+      {/* The pages scroll under a strip of their own: never behind the clock or the X. */}
+      <div className="size-full pt-[calc(max(env(safe-area-inset-top),0.5rem)+3.25rem)]">
+        <div
+          ref={scroller}
+          className="flex size-full touch-pan-x touch-pan-y overflow-auto overscroll-contain pb-[env(safe-area-inset-bottom)] outline-none"
+          onDoubleClick={(e) => {
+            enlarge(scale.current > 1 ? 1 : DOUBLE_TAP, e.clientX, e.clientY);
+            redraw();
+          }}
+        >
+          <div ref={column} className="my-auto w-full shrink-0">
+            {Array.from({ length: pdf.count }, (_, index) => (
+              <FullPage
+                key={index}
+                pdf={pdf}
+                index={index}
+                width={width}
+                label={t("documents.view.page", { page: index + 1, pages: pdf.count })}
+                failed={t("documents.view.pageFailed")}
+              />
+            ))}
+          </div>
         </div>
       </div>
     </FullFrame>
