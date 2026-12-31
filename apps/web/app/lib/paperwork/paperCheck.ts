@@ -580,6 +580,13 @@ const dosesTaken = (
   };
 };
 
+/** Whether these say anything the others don't, or leave out what they say. The same moments may be kept either way. */
+const isOther = (one: CheckValues, other: CheckValues) =>
+  momentsOf(one).join() !== momentsOf(other).join() ||
+  [...new Set([...Object.keys(one), ...Object.keys(other)])].some(
+    (key) => !isMoment(key) && (one[key as CheckField] ?? "") !== (other[key as CheckField] ?? ""),
+  );
+
 /**
  * The rows of a paper read again with a page more (or less), with what the person had done to the ones that
  * still stand: a row printed as it was before keeps its values, its tick and their look at it.
@@ -596,10 +603,10 @@ export function carriedOver(
     if (!worked) return was?.typed ? { ...row, typed: was.typed } : row;
     // Another page may print more doses of a medicine given: the row has them too.
     const more = dosesTaken(was, row);
-    /** The new doses bring a doubt the person hasn't answered: in a value, or in their lines alone. */
+    /** The new reading brings a doubt the person hasn't answered: in a value, or in its lines alone. */
     const asks =
       more &&
-      ((!row.byField && momentsOf(more.values).join() !== momentsOf(was.values).join()) ||
+      ((!row.byField && isOther(more.values, was.values)) ||
         more.unsure.some((key) => !was.unsure.includes(key) || more.values[key] !== was.values[key]));
     // What the new page puts in doubt waits for a look, unless the person has had theirs at the whole row. One in
     // doubt already, ticked all the same, waits again for what is newly in doubt.

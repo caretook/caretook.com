@@ -517,6 +517,16 @@ describe("carriedOver", () => {
     const [byLines] = tickRow([given(LINE, first, lines)], 0, rules);
     expect(carriedOver([byLines!], [given(LINES, both, lines)])[0]!.ticked).toBe(false);
     expect(carriedOver([byLines!], [given(LINES, first, lines)])[0]!.ticked).toBe(true);
+    // And for an amount, a route or a strength its new lines say, the times being the same.
+    for (const [key, value] of [
+      ["amount", "15 mg"],
+      ["route", "IV"],
+      ["strength", "30 mg/mL"],
+    ]) {
+      const again = given(LINES, first, lines);
+      const now = { ...again, values: { ...again.values, [key!]: value } };
+      expect(carriedOver([byLines!], [now])[0]).toMatchObject({ ticked: false, values: { [key!]: value } });
+    }
     // The same doses in doubt on lines read anew are the ones already answered.
     expect(carriedOver([done!], [given(LINES, first, doubt)])[0]).toMatchObject({ ticked: true, unsure: [] });
   });
