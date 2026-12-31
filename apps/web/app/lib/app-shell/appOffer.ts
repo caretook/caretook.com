@@ -23,7 +23,7 @@ export function currentAppOffer(): AppOffer | null {
 }
 
 /** Whether any store lists the app: what a page can know before it knows the device. */
-export const anyStoreLists = (): boolean => listed.appleId !== null || listed.play;
+export const anyStoreLists = (): boolean => appOffer(null, listed) !== null;
 
 const never = () => () => {};
 
