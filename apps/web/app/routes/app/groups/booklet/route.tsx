@@ -154,12 +154,11 @@ export default function Booklet({ loaderData, params }: Route.ComponentProps) {
             {t("setup.printOnWeb")}
           </p>
         )}
-        {/* The controls' foot: Print far right, the help link beside it, under it where both don't fit. */}
-        <div className="flex flex-wrap-reverse items-center gap-x-4 gap-y-2">
-          <HelpPageLink page="booklet" />
+        {/* The controls' foot: Print far right, the help link beside it, under it where both don't fit. Print is
+            first, so the order read out is the one seen where they wrap. */}
+        <div className="flex flex-row-reverse flex-wrap items-center gap-x-4 gap-y-2">
           {printable && (
             <Button
-              className="ms-auto"
               variant="primary"
               size="sm"
               icon={Printer}
@@ -170,6 +169,7 @@ export default function Booklet({ loaderData, params }: Route.ComponentProps) {
               {t("setup.print")}
             </Button>
           )}
+          <HelpPageLink page="booklet" className="me-auto" />
         </div>
       </div>
       {!anyTicked && <EmptyState>{t("setup.nonePicked")}</EmptyState>}
