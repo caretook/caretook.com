@@ -136,6 +136,21 @@ describe("reading a kept file again", () => {
       .toEqual(papers.map(({ id }) => ({ entryId: id })));
   });
 
+  test.each([
+    ["a paper", PAPER.id, () => madeUpPaperPdf()],
+    ["a lab report", LABS.id, () => madeUpLabPdf("L01TablePdf")],
+  ])(
+    "%s the server has no more room to search says so in its check, though this device doesn't know",
+    async (_what, id, pdf) => {
+      const { store } = await open(id, { bytes: await bytes(pdf()) });
+      store.textFull = true;
+      await readIt();
+      await found(review);
+      await found(() => document.querySelector("[data-search-full-line]"));
+      expect(store.texts?.size).toBe(0);
+    },
+  );
+
   test("a lab report's results are checked on its own entry", async () => {
     await open(LABS.id, { bytes: await bytes(madeUpLabPdf("L01TablePdf")) });
     await readIt();

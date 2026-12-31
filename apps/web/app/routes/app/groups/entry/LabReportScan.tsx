@@ -5,6 +5,7 @@ import { dayStart } from "@caretook/data/domain";
 import { scan } from "@caretook/data/i18n";
 import { isLabResultsDetails } from "@caretook/data/schema";
 import { useEffect, useEffectEvent, useId, useRef, useState } from "react";
+import { SearchFullLine } from "~/components/documents/SearchFullLine";
 import { LabReportReview } from "~/components/entry/LabReportReview";
 import { useScanDoor } from "~/components/quick-entry/useScanDoor";
 import { ScanDialog, ScanScreen } from "~/components/scan";
@@ -51,7 +52,7 @@ export default function LabReportScan({
   live: Pick<LiveEntry, "entry" | "isNew" | "commitResults" | "changeSchedule">;
   groupId: string;
   /** A file of this entry's to read, in place of the scan's screen: what it says is checked at once. */
-  given?: File;
+  given?: { documentId: string; file: File; searchFull: boolean };
   /** Saved or called off: the scan is over. */
   onDone: () => void;
 }) {
@@ -98,7 +99,7 @@ export default function LabReportScan({
   useEffect(() => {
     if (!given || started.current) return;
     started.current = true;
-    void readGiven(given);
+    void readGiven(given.file);
   }, [given]);
   const door = useScanDoor<"labResults">({
     // More of the same report: no day on the page that the report so far doesn't have (a second page has none).
@@ -227,6 +228,7 @@ export default function LabReportScan({
         });
         return { ok: true };
       }}
+      extra={given && <SearchFullLine stored={given.documentId} refused={given.searchFull} />}
       onSaved={onDone}
       onCancel={onDone}
     />

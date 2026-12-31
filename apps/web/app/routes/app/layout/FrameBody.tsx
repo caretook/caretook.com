@@ -43,6 +43,9 @@ const loadUsageRecorder = layoutChunk((chunks) => chunks.usageRecorder());
 /** Keeps documents on the device and uploads waiting ones (`KeptFilesRunner`), off the first load. */
 const loadKeptFilesRunner = layoutChunk((chunks) => chunks.keptFilesRunner());
 
+/** Says that a group's search is full (`SearchFullNotice`), off the first load. */
+const loadSearchFullNotice = layoutChunk((chunks) => chunks.searchFullNotice());
+
 /** Asks for the long list of medicine names (`DrugNameLoader`), off the first load. */
 const loadDrugNameLoader = layoutChunk((chunks) => chunks.drugNameLoader());
 
@@ -174,6 +177,7 @@ export const FrameAnnouncement = memo(function FrameAnnouncement({
       <DemoNotice />
       <Announcement pathname={pathname} />
       <TwoFactorNotice key={user.id} user={user} pathname={pathname} />
+      <LayoutChunk on load={loadSearchFullNotice} props={{}} />
     </div>
   );
 });

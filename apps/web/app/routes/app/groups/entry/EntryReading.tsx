@@ -26,7 +26,7 @@ export function EntryReading({ live, groupId }: { live: LiveEntry; groupId: stri
   if (entry.kind === "labResults")
     return live.deleted ? null : (
       <Suspense fallback={null}>
-        <LabReportScan live={live} groupId={groupId} given={read.file} onDone={close} />
+        <LabReportScan live={live} groupId={groupId} given={read} onDone={close} />
       </Suspense>
     );
   if (entry.kind !== "paperwork") return null;
@@ -35,6 +35,7 @@ export function EntryReading({ live, groupId }: { live: LiveEntry; groupId: stri
     <Suspense fallback={null}>
       <EntryPaperCheck
         files={[{ id: read.documentId, file: read.file, stored: true }]}
+        searchFull={read.searchFull}
         day={dayKeyIn(occurredAt, timeZone)}
         onto={{
           id: entry.id,

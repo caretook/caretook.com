@@ -11,17 +11,17 @@ import type { GroupDoseRow } from "./groupDoses.sync";
 import type { FindClock, PaperGroup } from "./paperFinds";
 import type { CheckField, CheckValues } from "./paperKinds";
 import type { PaperStill } from "./readPaper";
+import type { PaperReaders } from "./sortPaper";
 import type { PaperAct, PaperMedication, PaperRow, SameMedicine } from "./paperRows";
 
 import { isWholeMoment, saysStop } from "@caretook/data/domain";
 import { MEDICATION_LIMITS } from "@caretook/data/schema";
-import { isSameName } from "../medications/scannedMedications";
+import { isOtherStrength, isSameName } from "../medications/scannedMedications";
 import { medicationsQuery, toMedications } from "../medications/medications.sync";
 import { checkListed } from "../medications/listQuestions";
-import { contactReader } from "../providers/contactReader";
 import { providersQuery, toProviders } from "../providers/providers.sync";
 import { foldName } from "../providers/providerImport";
-import { fitContacts, sameContact } from "../providers/scannedContacts";
+import { sameContact } from "../providers/scannedContacts";
 import { pagesOf } from "../scan/readStill";
 import { findPieces } from "../scan/rowStrip";
 import { tagsQuery } from "../tags/tags.sync";
@@ -32,6 +32,7 @@ import { paperGroup } from "./paperFinds.sync";
 import { givenTimes } from "./paperPlan";
 import { isFind, isMedicine, partOf } from "./paperKinds";
 import { paperActs } from "./paperRows";
+import { sortPaper } from "./sortPaper";
 
 // A paper on its way into its check: what was read of it, and what the group has at that moment. The check's
 // own field `which` (the medication a row means, where several current ones share its name) is no value of the
@@ -118,9 +119,9 @@ export async function paperChecked(
   groupId: string,
   files: readonly PickedPaper[],
   { still, unread, failed, pictures }: PaperStill,
-  paperOf: (text: NonNullable<PaperStill["still"]>["text"]) => PaperRead,
+  readers: PaperReaders,
 ): Promise<PaperChecked> {
-  const read = still ? paperOf(still.photo ? { ...still.text, seen: true } : still.text) : null;
+  const { read, named } = still ? await sortPaper(still, readers) : { read: null, named: [] };
   const [medications, given, tags, contacts, group] = await Promise.all([
     paperMedications(db, groupId),
     paperGiven(db, groupId),
@@ -133,7 +134,7 @@ export async function paperChecked(
     files,
     still,
     read,
-    named: still ? fitContacts(contactReader.target.readRows(still.text) as ScanRow<ContactField>[]) : [],
+    named,
     ...(pages && { pages }),
     ...(pictures && { pictures }),
     unread,
@@ -408,6 +409,184 @@ export const contactRowsOf = ({ named, read }: Pick<PaperChecked, "named" | "rea
 export const findRowsOf = ({ read, group }: Pick<PaperChecked, "read" | "group">, clock: FindClock) =>
   findRows(read?.finds ?? [], group, clock);
 
+/** A row as a reading gives it, for telling whether it stood before. */
+type ReadRow = Pick<ReviewRow<CheckField>, "values" | "source">;
+
+/** Whether these printed lines hold this value, a name's without its brands. */
+const prints = (source: string, value: string | undefined) => {
+  const words = (text: string) =>
+    ` ${text
+      .toLowerCase()
+      .replace(/[^\p{L}\p{N}.]+/gu, " ")
+      .trim()} `;
+  const own = words((value ?? "").replace(/\(.*\)/, ""));
+  return !!own.trim() && words(source).includes(own);
+};
+
+/** Each row of a paper read again as it stood before; none for one that is new. */
+function stoodAs(
+  before: readonly ReviewRow<CheckField>[],
+  now: readonly ReadRow[],
+): (ReviewRow<CheckField> | undefined)[] {
+  const left = [...before];
+  /** What a row that is no medicine is told by, wherever it is printed. */
+  const keyOf = (values: CheckValues) =>
+    isMedicine(values) ? "" : isFind(values) ? findKey(values) : sameContact(values);
+  const sameName = (one: ReadRow, other: ReadRow) =>
+    isMedicine(other.values)
+      ? isSameName(one.values.name, other.values.name)
+      : keyOf(one.values) === keyOf(other.values);
+  const linesOf = ({ source }: ReadRow) =>
+    source
+      .split("\n")
+      .map((line) => line.trim())
+      .filter(Boolean);
+  const found = now.map((row) => {
+    // A contact is one wherever a page prints it: another page may name it first.
+    const who = keyOf(row.values);
+    const alike = (one: ReadRow) =>
+      one.values.part === row.values.part &&
+      (one.source === row.source || (!!who && keyOf(one.values) === who));
+    // One line may name several medicines ("STOP: ibuprofen, naproxen"): then its name says which.
+    const several = before.filter(alike).length > 1 || now.filter(alike).length > 1;
+    const at = left.findIndex((one) => alike(one) && (!several || sameName(one, row)));
+    return at < 0 ? undefined : left.splice(at, 1)[0];
+  });
+  // A medicine another page prints too has that page's lines with its own, or that page's alone, and a line may go
+  // on for longer with more pages to tell it by: it is the same row still. The surest sign is asked of every row first.
+  const signs: ((one: ReviewRow<CheckField>, row: ReadRow) => boolean)[] = [
+    (one, row) => {
+      const printed = linesOf(row);
+      return (
+        isSameName(one.values.name, row.values.name) &&
+        linesOf(one).every((line) => printed.some((now) => now.startsWith(line) || line.startsWith(now)))
+      );
+    },
+    (one, row) => isSameName(one.values.name, row.values.name) && sameStrength(one, row),
+    // One the person renamed is told by the name its lines print.
+    (one, row) => one.edited && prints(one.source, row.values.name) && sameStrength(one, row),
+  ];
+  for (const same of signs)
+    now.forEach((row, i) => {
+      if (found[i] || !isMedicine(row.values)) return;
+      const at = left.findIndex((one) => one.values.part === row.values.part && same(one, row));
+      if (at >= 0) found[i] = left.splice(at, 1)[0];
+    });
+  return found;
+}
+
+/** Another strength is another row, unless the person typed theirs over the one its lines print. */
+const sameStrength = (one: ReviewRow<CheckField>, row: ReadRow) =>
+  !isOtherStrength(row.values.strength, { strength: one.values.strength ?? null }) ||
+  (one.edited && prints(one.source, row.values.strength));
+
+/**
+ * How many lines of a paper's text one printed line of a row may always be spread over: a table's cells, a wrapped
+ * line. A longer one may take a line for each of its words, as a wide table's row does.
+ */
+const SPREAD = 8;
+
+/**
+ * Those of these rows whose printed lines the paper's files still have, each line's words close together: with a
+ * file taken out, the rows that were its own are left out.
+ */
+export const printedIn = <Row extends Pick<ReviewRow, "source">>(
+  rows: readonly Row[],
+  still: PaperStill["still"],
+): Row[] => {
+  const words = (text: string) => text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+  const lines = still?.text.lines.map(({ text }) => words(text)).filter((line) => line.length) ?? [];
+  const near = new Map<number, Set<string>[]>();
+  /** The words of each `spread` lines that stand together. */
+  const nearBy = (spread: number) => {
+    const all = near.get(spread) ?? lines.map((_, at) => new Set(lines.slice(at, at + spread).flat()));
+    near.set(spread, all);
+    return all;
+  };
+  return rows.filter(({ source }) =>
+    source.split("\n").every((line) => {
+      const own = words(line);
+      return nearBy(Math.max(SPREAD, own.length)).some((said) => own.every((word) => said.has(word)));
+    }),
+  );
+};
+
+/** What the person ticked, changed or looked at. */
+const isWorked = (row: ReviewRow<CheckField>) => !!(row.edited || row.own || row.unticked);
+
+/**
+ * The rows of `before` the person worked on that no row of `now` is: a page or a file more never takes them away, so
+ * they stand in the check as rows of their own.
+ */
+export const strayRows = (
+  before: readonly ReviewRow<CheckField>[],
+  now: readonly ScanRow<CheckField>[],
+): ScanRow<CheckField>[] => {
+  const stood = new Set(
+    stoodAs(
+      before,
+      now.map(({ reading: { values }, source }) => ({ values, source })),
+    ),
+  );
+  return before
+    .filter((row) => !stood.has(row) && (isWorked(row) || !!row.typed))
+    .map(({ values, unsure, source, photo, from, told, doubt }) => ({
+      reading: { values, unsure },
+      source,
+      ...(photo !== undefined && { photo }),
+      ...(from && { from }),
+      ...(told && { told }),
+      ...(doubt && { doubt }),
+    }));
+};
+
+/**
+ * The rows of `before` that went with a file taken out: no row of the new reading is one (`now`, or `kept` with what
+ * the person had done carried over).
+ */
+export const goneRows = (
+  before: readonly ReviewRow<CheckField>[],
+  now: readonly ReviewRow<CheckField>[],
+  kept: readonly ReviewRow<CheckField>[],
+) => {
+  const stood = new Set(stoodAs(before, now));
+  return before.filter(
+    (one) =>
+      !stood.has(one) &&
+      !kept.some((row) => row.source === one.source && row.values.part === one.values.part),
+  );
+};
+
+const isMoment = (key: string) => (MOMENTS as readonly string[]).includes(key);
+
+/**
+ * What a given row the person worked on takes of another reading that prints it on other lines: all of it where the
+ * row was only ticked; its moments alone where something else of it was edited; nothing where the moments are the
+ * person's own, or are the same.
+ */
+const dosesTaken = (
+  was: ReviewRow<CheckField>,
+  row: ReviewRow<CheckField>,
+): Pick<ReviewRow<CheckField>, "values" | "unsure"> | null => {
+  if (row.values.part !== "given" || row.source === was.source) return null;
+  if (!was.edited) return row;
+  if (was.byHand?.some(isMoment) || momentsOf(row.values).join() === momentsOf(was.values).join())
+    return null;
+  const { first: _first, last: _last, times: _times, ...own } = was.values;
+  const moments = Object.fromEntries(Object.entries(row.values).filter(([key]) => isMoment(key)));
+  return {
+    values: { ...own, ...moments },
+    unsure: [...was.unsure.filter((key) => !isMoment(key)), ...row.unsure.filter(isMoment)],
+  };
+};
+
+/** Whether these say anything the others don't, or leave out what they say. The same moments may be kept either way. */
+const isOther = (one: CheckValues, other: CheckValues) =>
+  momentsOf(one).join() !== momentsOf(other).join() ||
+  [...new Set([...Object.keys(one), ...Object.keys(other)])].some(
+    (key) => !isMoment(key) && (one[key as CheckField] ?? "") !== (other[key as CheckField] ?? ""),
+  );
+
 /**
  * The rows of a paper read again with a page more (or less), with what the person had done to the ones that
  * still stand: a row printed as it was before keeps its values, its tick and their look at it.
@@ -416,31 +595,50 @@ export function carriedOver(
   before: readonly ReviewRow<CheckField>[],
   now: readonly ReviewRow<CheckField>[],
 ): ReviewRow<CheckField>[] {
-  const left = [...before];
-  /** What a row that is no medicine is told by, wherever it is printed. */
-  const keyOf = (values: CheckValues) =>
-    isMedicine(values) ? "" : isFind(values) ? findKey(values) : sameContact(values);
-  const sameName = (one: ReviewRow<CheckField>, other: ReviewRow<CheckField>) =>
-    isMedicine(other.values)
-      ? isSameName(one.values.name, other.values.name)
-      : keyOf(one.values) === keyOf(other.values);
-  return now.map((row) => {
-    // A contact is one wherever a page prints it: another page may name it first.
-    const who = keyOf(row.values);
-    const alike = (one: ReviewRow<CheckField>) =>
-      one.values.part === row.values.part &&
-      (one.source === row.source || (!!who && keyOf(one.values) === who));
-    // One line may name several medicines ("STOP: ibuprofen, naproxen"): then its name says which.
-    const several = before.filter(alike).length > 1 || now.filter(alike).length > 1;
-    const at = left.findIndex((one) => alike(one) && (!several || sameName(one, row)));
-    const [was] = at < 0 ? [] : left.splice(at, 1);
-    const worked = was && (was.edited || was.own || was.unticked);
+  const stood = stoodAs(before, now);
+  return now.map((row, i) => {
+    const was = stood[i];
+    const worked = was && isWorked(was);
     // What stands half-typed in a box is nobody's answer yet: the row is the new reading's, with the box as it was.
     if (!worked) return was?.typed ? { ...row, typed: was.typed } : row;
-    // What the new page puts in doubt waits for a look, unless the person has had theirs at the whole row.
-    const turned = row.doubt && !was.doubt && !was.checked && !was.own;
-    return { ...was, id: row.id, photo: row.photo, ...(turned && { doubt: row.doubt, ticked: false }) };
+    // Another page may print more doses of a medicine given: the row has them too.
+    const more = dosesTaken(was, row);
+    /** The new reading brings what the person hasn't looked at: another value, or a doubt in one that stood. */
+    const asks =
+      more && (isOther(more.values, was.values) || more.unsure.some((key) => !was.unsure.includes(key)));
+    // What the new page puts in doubt waits for a look, unless the person has had theirs at the whole row. One in
+    // doubt already, ticked all the same, waits again for what is newly in doubt.
+    const turned =
+      row.doubt && (was.doubt || (was.edited && more) ? asks : more || (!was.checked && !was.own));
+    return {
+      ...was,
+      id: row.id,
+      photo: row.photo,
+      ...(more && { values: more.values, unsure: more.unsure, source: row.source, from: row.from }),
+      ...(turned && {
+        doubt: row.doubt,
+        byField: row.byField,
+        ticked: false,
+        // The look and the tick they had were not at this.
+        checked: undefined,
+        own: undefined,
+      }),
+    };
   });
+}
+
+/**
+ * The order the rows of a paper read on stand in, by their places in `now`: those that stood `before` first, as they
+ * are, then the new ones (`added`, how many), so each is the last of its part of the check.
+ */
+export function newLast(before: readonly ReviewRow<CheckField>[], now: readonly ReadRow[]) {
+  const stood = stoodAs(before, now);
+  const added = now.flatMap((_, at) => (stood[at] ? [] : [at]));
+  const kept = before.flatMap((row) => {
+    const at = stood.indexOf(row);
+    return at < 0 ? [] : [at];
+  });
+  return { turn: [...kept, ...added], added: added.length };
 }
 
 /** What a ticked row is saved by: its place among the rows, its act and its values. */

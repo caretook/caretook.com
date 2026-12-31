@@ -354,7 +354,7 @@ function Screen<Kind extends string>({
   const shoot = async () => {
     if (inShoot.current) return;
     if (!running || noStill.current) {
-      return photo.current?.click();
+      return scan.pick(photo.current);
     }
     setShooting(true);
     setAgain(false);
@@ -376,7 +376,7 @@ function Screen<Kind extends string>({
     // and at the next taps, where the tap itself opens it.
     if (!still || (!still.most && still.pixels < STILL_PIXELS)) {
       noStill.current = true;
-      return photo.current?.click();
+      return scan.pick(photo.current);
     }
     take(still.picture, { live: true, taken: true });
   };
@@ -562,7 +562,14 @@ function Screen<Kind extends string>({
     ) : (
       status
     );
-  const startOver = hasCamera && !busy && (!live || note.kind === "stopped") && (
+  // After a photo with no words, the row's Take Photo is the one way on (B-5176): its note says how to take a
+  // better one, and two ways that both sound like the camera leave a person to guess.
+  const photoAgain =
+    note.kind === "noWords" &&
+    (given === "shot" || given === "photo") &&
+    !row.inHand &&
+    row.ways.at(-1) === "photo";
+  const startOver = hasCamera && !busy && !photoAgain && (!live || note.kind === "stopped") && (
     <Button className="min-h-11" onClick={() => fromTheStart()}>
       {live ? t("startOver") : t("camera")}
     </Button>
@@ -582,14 +589,14 @@ function Screen<Kind extends string>({
       if (has || scan.taken) void scan.finish(true);
     },
     photo: () => void shoot(),
-    file: () => file.current?.click(),
-    pdf: () => file.current?.click(),
+    file: () => scan.pick(file.current),
+    pdf: () => scan.pick(file.current),
   };
   // The ways in few people need, quiet, over the row and never in it: only while nothing is in hand.
   const quietWays = !row.inHand && !row.working && (pastes || pdfFirst) && (
     <div className="-ms-3 flex flex-wrap" data-scan-quiet="">
       {pdfFirst && (
-        <Button variant="ghost" className="px-3" icon={Image} onClick={() => picture.current?.click()}>
+        <Button variant="ghost" className="px-3" icon={Image} onClick={() => scan.pick(picture.current)}>
           {t("pickPhoto")}
         </Button>
       )}
@@ -1349,13 +1356,9 @@ export function ScanStatus({
         {t(given === "photo" || given === "shot" ? "unreadablePhoto" : "unreadable")}
       </Message>
     );
-  if (note.kind === "noWords" && given === "shot") return <Message tone="error">{t("noWordsPhoto")}</Message>;
   if (note.kind === "noWords")
     return (
-      <Message tone="error">
-        {t("noWords")}
-        {given === "photo" ? hint : ""}
-      </Message>
+      <Message tone="error">{t(given === "photo" || given === "shot" ? "noWordsPhoto" : "noWords")}</Message>
     );
   if (note.kind === "nothing")
     return (

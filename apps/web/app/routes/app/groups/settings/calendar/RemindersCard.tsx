@@ -97,7 +97,8 @@ export function RemindersCard({
             <ToggleField
               label={t("calendar.reminders.push.on")}
               checked={push.state === "on"}
-              disabled={push.busy || push.state === "blocked"}
+              busy={push.busy}
+              disabled={push.state === "blocked"}
               help={t(
                 push.state === "blocked" ? "calendar.reminders.push.blocked" : "calendar.reminders.push.note",
               )}

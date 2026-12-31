@@ -3,10 +3,12 @@ import type { ReactNode, Ref } from "react";
 import type { To } from "react-router";
 import type { MessageTone } from "./Message";
 
-import { CircleAlert, CircleCheck, Info, TriangleAlert } from "lucide-react";
+import { CircleAlert, CircleCheck, Info, TriangleAlert, X } from "lucide-react";
 import { useContext, useEffect, useRef } from "react";
 import { UNSAFE_DataRouterContext, useFetchers, useLocation } from "react-router";
 import { Button } from "./Button";
+import { IconButton } from "./IconButton";
+import { useKitText } from "./kitWords";
 import { toneRole } from "./Message";
 
 /** A notice's one action: a link, or a callback. */
@@ -22,7 +24,9 @@ const TONE: Record<MessageTone, { box: string; words: string; icon: LucideIcon }
 
 /**
  * A notice box (offline, deleted, needs a connection, "Invite sent"): a soft
- * alert with an icon (the tone's, or `icon`), the text and an optional action.
+ * alert with an icon (the tone's, or `icon`), the text, an optional action and,
+ * with `onDismiss`, a close button last: the action then stands under the text, which
+ * two controls beside it would squeeze on a phone.
  * The words take the tone's ink, readable on the tint; the box and its icon keep the tone.
  * Its role follows the tone, as `Message`'s does.
  */
@@ -31,6 +35,7 @@ export function Notice({
   role,
   icon,
   action,
+  onDismiss,
   children,
   className = "",
   ref,
@@ -46,6 +51,8 @@ export function Notice({
   /** Replaces the tone's icon (decorative: the text says what it is). */
   icon?: LucideIcon;
   action?: NoticeAction;
+  /** Closes it: the caller then renders it no more. */
+  onDismiss?: () => void;
   children: ReactNode;
   /** Classes for the outer element (a margin), never its look. */
   className?: string;
@@ -54,7 +61,19 @@ export function Notice({
   /** Data hooks (`data-*`). */
   [attr: `data-${string}`]: string | undefined;
 }) {
+  const words = useKitText();
   const Icon = icon ?? TONE[tone].icon;
+  const act =
+    action &&
+    (action.to !== undefined ? (
+      <Button to={action.to} size="sm">
+        {action.label}
+      </Button>
+    ) : (
+      <Button size="sm" onClick={action.onAction}>
+        {action.label}
+      </Button>
+    ));
   return (
     <div
       {...data}
@@ -63,17 +82,12 @@ export function Notice({
       className={`alert alert-soft ${TONE[tone].box} items-start text-sm ${className}`.trim()}
     >
       <Icon aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
-      <div className={`min-w-0 grow ${TONE[tone].words}`}>{children}</div>
-      {action &&
-        (action.to !== undefined ? (
-          <Button to={action.to} size="sm">
-            {action.label}
-          </Button>
-        ) : (
-          <Button size="sm" onClick={action.onAction}>
-            {action.label}
-          </Button>
-        ))}
+      <div className={`min-w-0 grow ${TONE[tone].words}`}>
+        {children}
+        {onDismiss && act && <div className="mt-2">{act}</div>}
+      </div>
+      {!onDismiss && act}
+      {onDismiss && <IconButton icon={X} label={words.dismiss} onPress={onDismiss} />}
     </div>
   );
 }

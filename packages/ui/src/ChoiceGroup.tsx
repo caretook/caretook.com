@@ -15,12 +15,12 @@ import { useErrorText } from "./kit";
  * than truncates.
  */
 const BOX_OPTION =
-  "relative h-auto py-2 leading-snug font-normal whitespace-normal has-checked:btn-primary has-focus-visible:outline-2 has-focus-visible:outline-offset-2";
+  "choice-option relative h-auto py-2 leading-snug font-normal whitespace-normal has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-focus-ring";
 const GRID_OPTION = `${BOX_OPTION} justify-start text-start`;
 
 /** An option's classes by `layout` and `size`. */
 const OPTION = {
-  row: { md: CHOICE_BUTTON, lg: `join-item ${buttonClass({ size: "lg" })}` },
+  row: { md: CHOICE_BUTTON, lg: `choice-option join-item ${buttonClass({ size: "lg" })}` },
   grid: {
     md: `${buttonClass({ size: "sm" })} min-h-10 ${GRID_OPTION}`,
     lg: `${buttonClass({ size: "lg" })} min-h-14 ${GRID_OPTION}`,
@@ -191,7 +191,7 @@ export function ChoiceGroup<T extends string>(props: Props<T>) {
         return boxed ? (
           <label key={option.value} className={OPTION[layout][size]}>
             {radio}
-            {/* On the card's own colour, so a tinted icon reads on the chosen option's fill too. */}
+            {/* On the card's own colour, so a tinted icon reads on the chosen option's tint too. */}
             {option.icon && (
               <span aria-hidden="true" className="bg-base-100 flex shrink-0 rounded-full">
                 {option.icon}

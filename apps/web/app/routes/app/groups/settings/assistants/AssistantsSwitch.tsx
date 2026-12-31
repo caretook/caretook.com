@@ -49,7 +49,7 @@ export function AssistantsSwitch({
       <ToggleField
         label={t("assistants.switch.label")}
         checked={shown}
-        disabled={busy}
+        busy={busy}
         data-assistants-switch=""
         onChange={(event) => (event.target.checked ? send(true) : setConfirming(true))}
       />

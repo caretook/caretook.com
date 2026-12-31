@@ -101,7 +101,13 @@ export type VisitPrepData = {
   /** Medication passes, deleted ones too, for schedules. */
   passes: readonly SchedulePass[];
   /** The doses (not deleted) logged in the window, for missed doses. Left out: no missed-dose section. */
-  doses?: readonly (DueDose & { createdAt?: string })[];
+  doses?: readonly (DueDose & { createdAt?: string; updatedAt?: string })[];
+  /**
+   * The doses that aren't in `doses` now but may have been: deleted, or moved out of the window. When each
+   * is for (where it was moved to), was first saved (by the server: later than it was logged, if that was
+   * offline) and last changed.
+   */
+  goneDoses?: readonly { occurredAt: string; createdAt: string; updatedAt: string }[];
   /**
    * The answers before `doses` begin that a from-given interval chain goes on
    * from (`dueDoses`' `lastAnswers`). Left out: the chain is read from `doses` alone.
@@ -369,7 +375,7 @@ const currentMedicationLines = (data: VisitPrepData, words: Words) =>
  * by the end of its day, against the schedule of that day (`doseSlotsBetween`);
  * skipped and refused are as logged. Today's slots still open don't count.
  */
-const missedDoseLines = (window: VisitWindow, data: VisitPrepData, words: Words) => {
+const missedDoseLines = (window: VisitWindow, data: VisitPrepData, words: Words, total?: number) => {
   const t = say(words);
   if (!data.doses) return [];
   const slots = doseSlotsBetween({
@@ -392,7 +398,7 @@ const missedDoseLines = (window: VisitWindow, data: VisitPrepData, words: Words)
     return t("missed.line", {
       medication: medicationTitle(row.medication),
       counts: counts.join(", "),
-      slots: row.slots,
+      slots: total ?? row.slots,
     });
   });
 };
@@ -527,7 +533,8 @@ const BULLET = "• ";
 
 /**
  * The prepared sections in `text` with a line prepared under them: their first
- * and last days, as their headings word them. The prepared lines start right
+ * and last days, as their headings word them, and their lines, up to the next
+ * section's heading. The prepared lines start right
  * under the heading; a list after a blank line is the notes' own.
  */
 const preparedSpans = (text: string, words: Words) => {
@@ -537,9 +544,14 @@ const preparedSpans = (text: string, words: Words) => {
   const lines = text.split("\n").map((line) => line.trim());
   return lines.flatMap((line, i) => {
     if (!line.startsWith(start) || !titles.has(lines[i + 1] ?? "")) return [];
-    const first = lines.slice(i + 1).find((next) => !titles.has(next));
+    const rest = lines.slice(i + 1);
+    const next = rest.findIndex((other) => HEADINGS.some((heading) => other.startsWith(`${heading} · `)));
+    const own = next < 0 ? rest : rest.slice(0, next);
+    const first = own.find((other) => !titles.has(other));
     const [from, to] = line.slice(start.length).split(" – ");
-    return from && to && first?.startsWith(BULLET) ? [{ from, to: to.replace(/ \(.*\)$/, "") }] : [];
+    return from && to && first?.startsWith(BULLET)
+      ? [{ from, to: to.replace(/ \(.*\)$/, ""), lines: own }]
+      : [];
   });
 };
 
@@ -547,8 +559,9 @@ const preparedSpans = (text: string, words: Words) => {
 const EARLIER_START_DAYS = 366;
 
 /**
- * The last day of the prepared section in `text` that covers `window` up to
- * that day, the latest there is, or null: it starts on the window's first day
+ * The prepared section in `text` that covers `window` up to its last day, the
+ * latest there is, or null: that day, and the section's lines (each one's, when
+ * it was prepared more than once that day). It starts on the window's first day
  * or before, and ends after the last visit's day (one ending there was
  * prepared for that visit). Headings are worded as of the day they were
  * written, so the start tells a year's section from the same days' a year ago.
@@ -558,24 +571,37 @@ const preparedUntil = (text: string, timeZone: string, window: VisitWindow, word
   if (!read.some(({ spans }) => spans.length)) return null;
   const first = localDate(window.from, timeZone);
   const noon = (date: string) => zonedInstant(date, "12:00", timeZone);
-  const covers = (day: string) =>
-    read.some(({ w, spans }) => {
+  const covering = (day: string) =>
+    read.flatMap(({ w, spans }) => {
       const worded = (date: string) => dayText(noon(date).toISOString(), { timeZone, now: noon(day) }, w);
       const last = worded(day);
-      const starts = new Set(spans.filter(({ to }) => to === last).map(({ from }) => from));
-      if (!starts.size) return false;
-      for (let back = 0; back <= EARLIER_START_DAYS; back++)
-        if (starts.has(worded(addDays(first, -back)))) return true;
-      return false;
+      const ending = spans.filter(({ to }) => to === last);
+      if (!ending.length) return [];
+      const starts = new Set<string>();
+      for (let back = 0; back <= EARLIER_START_DAYS; back++) starts.add(worded(addDays(first, -back)));
+      return ending.filter(({ from }) => starts.has(from)).map(({ lines }) => lines);
     });
   const earliest = window.lastVisit ? addDays(first, 1) : first;
-  for (let day = localDate(window.to, timeZone); day >= earliest; day = addDays(day, -1))
-    if (covers(day)) return day;
+  for (let day = localDate(window.to, timeZone); day >= earliest; day = addDays(day, -1)) {
+    const sections = covering(day);
+    if (sections.length) return { day, sections };
+  }
   return null;
 };
 
-/** A missed-dose line without how many doses there were in all: that grows each day, with nothing missed. */
-const withoutTotal = (line: string) => line.replace(/\d+(\D*)$/, "#$1");
+/** Stands in a missed-dose line for how many doses there were in all: that grows each day, with nothing missed. */
+const ANY_TOTAL = 987_654_321;
+
+/** Whether `line` is `worded` (a missed-dose line with `ANY_TOTAL`), whatever its total. */
+const isSameButTotal = (line: string, worded: string) => {
+  const [start = "", end = ""] = worded.split(String(ANY_TOTAL));
+  return (
+    line.length > start.length + end.length &&
+    line.startsWith(start) &&
+    line.endsWith(end) &&
+    /^\d+$/.test(line.slice(start.length, line.length - end.length))
+  );
+};
 
 /**
  * Whether `text` holds a prepared section that still says all the visit's own
@@ -593,8 +619,9 @@ export const coversVisit = (
   words: Words = ENGLISH,
 ): boolean => {
   const { timeZone } = data;
-  const day = preparedUntil(text, timeZone, window, words);
-  if (day === null) return false;
+  const prepared = preparedUntil(text, timeZone, window, words);
+  if (!prepared) return false;
+  const { day, sections } = prepared;
   const dayStart = ms(startOfDay(day, timeZone).toISOString());
   const after = ms(startOfDay(addDays(day, 1), timeZone).toISOString());
   const to = ms(window.to);
@@ -618,16 +645,23 @@ export const coversVisit = (
     if (filledSummary(later, words)) return false;
   }
 
-  const lines = text.split("\n").map((line) => line.trim());
-  const held = new Set(lines);
-  const heldCounts = new Set(lines.map(withoutTotal));
-  // The doses as they stood when the last day began: what differs since came that day, or was logged later.
+  const held = new Set(text.split("\n").map((line) => line.trim()));
+  // The doses as they stood when the last day began: what differs since came that day. Not known once one of
+  // them was logged, corrected, moved or deleted since.
   const upToDay = { ...window, to: new Date(dayStart).toISOString() };
   const isEarlier = (iso: string | undefined) => !iso || ms(iso) < dayStart;
-  const earlier = {
-    ...data,
-    doses: data.doses?.filter((dose) => isEarlier(dose.occurredAt) && isEarlier(dose.createdAt)),
-  };
+  // For a later day, and first saved once the last day had ended: no section up to it counted it. Saved then but
+  // for an earlier day, it may have been logged offline and counted on that phone.
+  const isNewSince = (dose: { occurredAt: string; createdAt?: string }) =>
+    ms(dose.occurredAt) >= after && !!dose.createdAt && ms(dose.createdAt) >= after;
+  const earlier = data.doses?.filter((dose) => isEarlier(dose.occurredAt));
+  const isKnown =
+    earlier?.every((dose) => isEarlier(dose.createdAt) && isEarlier(dose.updatedAt)) &&
+    // One there now for the last day or later may have been moved to it, one logged that day too.
+    data.doses?.every(
+      (dose) => isEarlier(dose.updatedAt) || dose.updatedAt === dose.createdAt || isNewSince(dose),
+    ) &&
+    data.goneDoses?.every((dose) => isEarlier(dose.updatedAt) || isNewSince(dose)) !== false;
   const until = { ...window, to: new Date(Math.min(to, after - 1)).toISOString() };
   return [words, ENGLISH].some((w) => {
     const bullets = (from: VisitPrepData) =>
@@ -635,12 +669,16 @@ export const coversVisit = (
         style === "bullet" ? [line] : [],
       );
     const without = new Set(bullets(only((...times) => !times.some(isOnDay))));
-    const missedBefore = new Set(missedDoseLines(upToDay, earlier, w).map(withoutTotal));
+    const missed = missedDoseLines(window, data, w, ANY_TOTAL);
+    const missedBefore = isKnown ? missedDoseLines(upToDay, { ...data, doses: earlier }, w, ANY_TOTAL) : [];
+    // Counted, not only found: two medications of one name and strength can have the same line.
+    const times = (all: string[], line: string) => all.filter((other) => other === line).length;
+    // In one section: prepared again, a line stands in the older one too.
+    const heldTimes = (line: string) =>
+      Math.max(...sections.map((own) => own.filter((other) => isSameButTotal(other, BULLET + line)).length));
     return (
       bullets(data).every((line) => without.has(line) || held.has(BULLET + line)) &&
-      missedDoseLines(window, data, w)
-        .map(withoutTotal)
-        .every((line) => missedBefore.has(line) || heldCounts.has(BULLET + line))
+      missed.every((line) => times(missed, line) <= Math.max(times(missedBefore, line), heldTimes(line)))
     );
   });
 };

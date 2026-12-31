@@ -172,6 +172,112 @@
   --color-neutral: var(--toggle-on);
   --color-neutral-content: var(--toggle-on-content);
 }
+/* A switch (`ToggleField`): off, its edge and knob are the page's ink; on, it is
+   filled with `primary`. daisyUI's is grey both ways, so only one that can't be
+   used keeps that pale look. */
+.toggle:not(:disabled) {
+  --input-color: var(--color-base-content);
+}
+.toggle:checked:not(:disabled) {
+  --input-color: var(--color-primary-content);
+  border-color: light-dark(var(--color-primary), var(--nav-current-ink));
+  background-color: var(--color-primary);
+}
+/* Paper is white and leaves the fill out: there the knob's side says it, in black whatever the theme. */
+@media print {
+  .toggle:not(:disabled),
+  .toggle:checked:not(:disabled) {
+    --input-color: black;
+    border-color: currentColor;
+    background-color: transparent;
+  }
+}
+/* An option of a few (`ChoiceGroup`, the feelings' tiles: `choice-option`, B-5197). The chosen one has a soft tint
+   of `primary`, a 1px edge and the words in the page's ink, plus a sign that is no colour: a check at the end of a
+   `grid`'s or `list`'s box, in the start padding of a joined row's (an `input`; the padding is every segment's, so
+   no width changes on a tap), or bold words over a bar on a small tile. The unchosen keep the quiet button's fill.
+   One that can't be changed takes the ink, dimmed, for all of it. Each rule weighs one class, so an app's own wins. */
+:root,
+[data-theme] {
+  --choice-fill: light-dark(oklch(95% 0.02 277), oklch(36% 0.06 277));
+  --choice-edge: light-dark(oklch(77% 0.12 277), oklch(47% 0.17 277));
+  --choice-mark: var(--primary-ink);
+  --choice-off-fill: light-dark(oklch(90% 0 0), oklch(45% 0.02 270));
+  --choice-off-words: var(--color-base-content);
+}
+@supports (color: color-mix(in lab, red, red)) {
+  :root,
+  [data-theme] {
+    --choice-fill: light-dark(
+      color-mix(in oklab, var(--color-primary) 9%, var(--color-base-100)),
+      color-mix(in oklab, var(--color-primary) 22%, var(--color-base-100))
+    );
+    --choice-edge: light-dark(
+      color-mix(in oklab, var(--color-primary) 45%, var(--color-base-100)),
+      color-mix(in oklab, var(--color-primary) 70%, var(--color-base-100))
+    );
+    --choice-mark: light-dark(var(--color-primary), color-mix(in oklab, var(--color-primary) 45%, white));
+    --choice-off-fill: color-mix(in oklab, var(--color-base-content) 16%, var(--color-base-100));
+    --choice-off-words: color-mix(in oklab, var(--color-base-content) 78%, transparent);
+  }
+}
+.choice-option {
+  position: relative;
+}
+input.choice-option {
+  padding-inline: 1.5rem;
+}
+:where([data-layout="list"], [data-layout="grid"]) > .choice-option {
+  /* The check and 5px before it, no more: at 320px a medicine's name keeps its one line. */
+  padding-inline-end: 1.625rem;
+}
+.choice-option:where(:checked, :has(> :checked)) {
+  --mark: var(--choice-mark);
+  z-index: 1;
+  border-color: var(--choice-edge);
+  background-color: var(--choice-fill);
+  color: var(--color-base-content);
+  box-shadow: none;
+  print-color-adjust: exact;
+}
+.choice-option:where(:checked:disabled, :has(> :checked:disabled)) {
+  --mark: currentColor;
+  border-color: transparent;
+  background-color: var(--choice-off-fill);
+  color: var(--choice-off-words);
+}
+.choice-option:where(:has(> :checked):not([data-layout="list"] > *, [data-layout="grid"] > *)) {
+  box-shadow: inset 0 -3px var(--mark);
+  font-weight: 700;
+}
+input.choice-option:checked::before,
+:is([data-layout="list"], [data-layout="grid"]) > .choice-option:has(> :checked)::after {
+  content: "";
+  position: absolute;
+  top: calc(50% - 0.4375rem);
+  width: 0.875rem;
+  height: 0.875rem;
+  background-color: var(--mark);
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+  print-color-adjust: exact;
+}
+input.choice-option:checked::before {
+  inset-inline-start: 0.375rem;
+}
+:is([data-layout="list"], [data-layout="grid"]) > .choice-option:has(> :checked)::after {
+  inset-inline-end: 0.4375rem;
+}
+/* A high-contrast theme drops fills and shadows: there the chosen one takes the system's own chosen colours. */
+@media (forced-colors: active) {
+  .choice-option:where(:checked, :has(> :checked)) {
+    --mark: HighlightText;
+    forced-color-adjust: none;
+    border-color: Highlight;
+    background-color: Highlight;
+    color: HighlightText;
+  }
+}
 /* `bg-quiet-outlined` and `border-quiet-border` read them where they're used. */
 @theme inline {
   --color-quiet-outlined: var(--quiet-outlined);
@@ -403,9 +509,10 @@ fieldset:disabled :is(.input, .select, .textarea) {
    where the fills keep 3:1, and never on a second action, a ghost button), and
    focus inside it takes the same ink in dark.
 
-   Every `Sheet`'s overlay (--sheet-scrim) dims the page with a dark tint of
-   `primary` (35% of it mixed into black, at 45%) over a light blur
-   (`backdrop-blur-sm`, where supported), not plain black.
+   Every `Sheet`'s overlay and every native modal dialog (`.modal`: a question, a
+   help card) dim what is behind them with one mask: a dark tint of `primary`
+   (--sheet-scrim: 35% of it mixed into black, at 45%) over a light blur
+   (--sheet-blur, where supported), not plain black.
 
    Without `color-mix` they are plain: greys and black, readable with any `primary`.
    In dark the current link's fill is then a step off `base-300`, a bar's own surface there. */
@@ -419,6 +526,7 @@ fieldset:disabled :is(.input, .select, .textarea) {
   --toast-edge: var(--color-base-content);
   --toast-ring: light-dark(transparent, var(--nav-current-ink));
   --sheet-scrim: oklch(0% 0 0 / 45%);
+  --sheet-blur: 8px;
 }
 @supports (color: color-mix(in lab, red, red)) {
   :root {
@@ -708,6 +816,12 @@ button.btn[aria-disabled="true"]:not(:disabled) {
 .modal-box {
   scale: 1;
 }
+/* The mask of a sheet, on the dialog itself (daisyUI hides its `::backdrop`, which older WebKit gives no
+   variables). It comes and goes on the transitions below. */
+.modal[open] {
+  background-color: var(--sheet-scrim);
+  backdrop-filter: blur(var(--sheet-blur));
+}
 /* A transition, not keyframes: React Aria ends the entry at once and the
    fade runs as `data-entering` goes (an entry animation it waits on can
    strand a menu in its entering state, unfocused); it waits for the exit's
@@ -744,12 +858,14 @@ button.btn[aria-disabled="true"]:not(:disabled) {
       overlay var(--motion) allow-discrete,
       visibility var(--motion) allow-discrete,
       background-color var(--motion) var(--motion-ease),
+      backdrop-filter var(--motion) var(--motion-ease),
       opacity var(--motion) var(--motion-ease);
   }
   .modal[open] {
     transition:
       visibility 0s allow-discrete,
       background-color var(--motion) var(--motion-ease),
+      backdrop-filter var(--motion) var(--motion-ease),
       opacity var(--motion) var(--motion-ease);
   }
   .modal-box {
@@ -834,7 +950,7 @@ button.btn[aria-disabled="true"]:not(:disabled) {
 }
 /* The dimming thins as the sheet is pulled: `--sheet-pull` is how much of the way down it is (0 to 1). */
 [data-sheet="overlay"][data-swipe] {
-  backdrop-filter: blur(calc(8px * (1 - var(--sheet-pull, 0))));
+  backdrop-filter: blur(calc(var(--sheet-blur) * (1 - var(--sheet-pull, 0))));
 }
 @supports (color: color-mix(in lab, red, red)) {
   [data-sheet="overlay"][data-swipe] {

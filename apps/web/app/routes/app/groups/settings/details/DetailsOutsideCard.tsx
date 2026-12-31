@@ -58,7 +58,7 @@ export function DetailsOutsideCard({
         <ToggleField
           label={t("details.outside.label")}
           checked={shown}
-          disabled={busy}
+          busy={busy}
           data-details-allowed=""
           onChange={(event) => send(event.target.checked)}
         />

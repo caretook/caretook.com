@@ -18,7 +18,7 @@ What each part of the [kit](ui-kit.md) takes and promises; which one to use is t
 - `UserAvatar`: `look` first.
 - `Field` gives its control `id`, `aria-invalid`, `aria-describedby`; a `warning` line (not invalid) if no error. `kind` (`input`, `select`, `textarea`): `<kind> w-full`, `<kind>-error` on error (`fieldControlClass`). Resting edge: `--color-field-border` (3:1; notes' box too).
 - **Required fields pass `required`** (`Field`, `ChoiceGroup`, `CheckField`, `DateTimeField`, `DayField`, `TimeSelect`): an `aria-hidden` `*` after the label (`text-error-ink`), `aria-required`, no native `required` (`CheckField` `nativeRequired`: consent boxes). No "(optional)".
-- `SliderField`: a native range of a few `steps`; `says`: its step in words, `ends`. `CheckField`, `ToggleField`: a native checkbox (toggle: `role="switch"`). `ChoiceGroup` `help?` under its label; `labelAside` (`Field` too): a control beside it.
+- `SliderField`: a native range of a few `steps`; `says`: its step in words, `ends`. `CheckField`, `ToggleField`: a native checkbox (toggle: `role="switch"`; `busy` while it saves, `disabled` only if it can't be used). `ChoiceGroup` (a chosen option's look: `choice-option`, theme.css, the feelings' tiles' too) `help?` under its label; `labelAside` (`Field` too): a control beside it.
 - `IconSelect`: when tiles make a form scroll.
 - `Card`: titled, a `section`.
 - `List`: a `ul` box with dividers (`LIST_BOX`: for own rows). `ListRow` (`to?`, `trailing?`): with `to` one stretched link, `trailing` controls above it; for `href` or `state`, hand-write it.
@@ -28,7 +28,7 @@ What each part of the [kit](ui-kit.md) takes and promises; which one to use is t
 - `TabNav`: a `nav` of links; a tab claims its path and below (`match` replaces, `current` overrides), the first `aria-current="page"`; `count` a badge; 44px; the current tab in primary ink, over a sliding underline (`label` unique per screen).
 - `FormTabs`: hidden panels stay mounted, Save outside; a tab shows filled or errored (`error`, a bad field); `revealField(form, field?)` shows a field's tab (a fold opens on `REVEAL`) and focuses it (or the first `aria-invalid`).
 - `Message` (`tone`): `error` `role="alert"`, else `status`; stays mounted empty.
-- `Notice`: a soft alert (not daisyUI's), its words in the tone's ink, its icon and role (`role` overrides; `"none"` in a live region); `action`: `to` or `onAction`. `ref`: `useLostFocus(gone)`.
+- `Notice`: a soft alert (not daisyUI's), its words in the tone's ink, its icon and role (`role` overrides; `"none"` in a live region); `action`: `to` or `onAction`; `onDismiss`: a close button, the action under the words. `ref`: `useLostFocus(gone)`.
 - `EmptyState`: an outlined action (`name`: in full; `state`); `icon`, `accent`.
 - `toast({ message, … })` → id, `dismissToast(id)`: newest 3 (1 small `nudge`, alone); actions run once; 10 s, Undo 20 s (`null` stays), hover holds. Phones: room at the end (`--toast-height`).
 - `Loading`: `lines?` a `Skeleton`.

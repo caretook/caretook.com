@@ -47,8 +47,8 @@ const GROUP = [
   fx.medication({ name: "Lisinopril" }),
   fx.provider({ name: "Dr. Sandra Lee" }),
 ];
-const open = (options: Partial<DeviceOptions> = {}) => {
-  onPhone();
+const open = (options: Partial<DeviceOptions> = {}, platform: "ios" | "android" = "ios") => {
+  onPhone(platform);
   keyboardDictates();
   return renderWithDevice({
     route: ROUTES,
@@ -116,6 +116,18 @@ describe("Jot's microphone", () => {
     await open();
     await expect.element(speak()).toBeVisible();
     expect(rules()).not.toContain(jotText.text.box.dictationHint);
+    await cleanup();
+
+    // Android has its own flag: the iPhone's switches nothing there.
+    setFlagOverride("jotMicAndroid", false);
+    await open({}, "android");
+    await expect.element(box()).toBeVisible();
+    expect(speak().query()).toBeNull();
+    await cleanup();
+    clearFlagOverrides();
+    setFlagOverride("jotMic", false);
+    await open({}, "android");
+    await expect.element(speak()).toBeVisible();
   });
 
   test("a take: the words so far stay out of the box, Stop writes the take's own after what is typed, and only Save saves", async () => {

@@ -270,6 +270,18 @@ export const PENDING_HOLD_MINUTES = 60;
 export const DOCUMENT_TEXT_MAX = 100_000;
 
 /**
+ * The most characters of its files' read texts a group stores: every member's devices download them all. At or
+ * past it a new file is kept with no text; what is stored stays.
+ */
+export const GROUP_TEXT_LIMIT = 5_000_000;
+
+/**
+ * Whether a group whose files' texts are `length` characters stores no more. A text is taken while there is any
+ * room, so the last one may go over by its own length.
+ */
+export const isTextFull = (length: number) => length >= GROUP_TEXT_LIMIT;
+
+/**
  * The text read from a file, as it is stored beside it: its pages and how many of them were read
  * (both null for a picture), and whether the text was cut at `DOCUMENT_TEXT_MAX`. The database
  * stores no NUL, so none is kept.

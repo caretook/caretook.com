@@ -803,6 +803,113 @@ describe("coversVisit", () => {
     const late = answers("refused", ["2026-11-10"], "2026-11-12T23:00:00Z");
     const rest = [...answers("given", ["2026-11-11"]), ...morning];
     expect(coversVisit(section(rest), taking([...late, ...rest]), window)).toBe(false);
+    // Given on an earlier day, corrected to refused once the section was in.
+    const all = [...given, ...morning];
+    const corrected = all.map((dose, n) =>
+      n === 0
+        ? {
+            ...dose,
+            updatedAt: "2026-11-12T23:00:00Z",
+            details: { ...dose.details, status: "refused" as const },
+          }
+        : dose,
+    );
+    expect(coversVisit(section(all), taking(corrected), window)).toBe(false);
+    expect(coversVisit(section(corrected), taking(corrected), window)).toBe(true);
+    // Deleted since, or moved to a later day: its own day is now missed, and the section doesn't say so.
+    const [first, ...others] = all;
+    const changed = {
+      occurredAt: first!.occurredAt,
+      createdAt: first!.createdAt,
+      updatedAt: "2026-11-12T23:00:00Z",
+    };
+    const deleted = { ...taking(others), goneDoses: [changed] };
+    expect(coversVisit(section(all), deleted, window)).toBe(false);
+    expect(coversVisit(section(others), deleted, window)).toBe(true);
+    const moved = [...others, { ...first!, ...changed, occurredAt: "2026-11-12T20:00:00.000Z" }];
+    expect(coversVisit(section(all), taking(moved), window)).toBe(false);
+    // The same for one logged on the prepared day itself, for the earlier day.
+    const sameDay = { ...changed, createdAt: "2026-11-12T15:00:00Z", updatedAt: "2026-11-12T23:00:00Z" };
+    expect(coversVisit(section(all), { ...taking(others), goneDoses: [sameDay] }, window)).toBe(false);
+    const movedToo = [...others, { ...first!, ...sameDay, occurredAt: "2026-11-12T20:00:00.000Z" }];
+    expect(coversVisit(section(all), taking(movedToo), window)).toBe(false);
+  });
+
+  // A tick undone, or put on another time, on Nov 13: the section of Nov 12 never counted it.
+  it("isn't undone by a dose first logged after its last day and deleted or moved since", () => {
+    const dose = (
+      day: string,
+      status: "given" | "refused",
+      times: { createdAt: string; updatedAt: string },
+    ) => ({
+      id: day,
+      occurredAt: `${day}T16:05:00.000Z`,
+      ...times,
+      details: { medicationId: LISINOPRIL.id, status, scheduledFor: "08:00", passId: "pass-am" },
+    });
+    const at = (createdAt: string, updatedAt = createdAt) => ({ createdAt, updatedAt });
+    const window = { ...WINDOW, from: "2026-11-09T17:00:00Z", to: "2026-11-13T20:00:00Z" };
+    const doses = [
+      dose("2026-11-10", "refused", at("2026-11-10T16:05:00.000Z")),
+      dose("2026-11-11", "given", at("2026-11-11T16:05:00.000Z")),
+      dose("2026-11-12", "given", at("2026-11-12T16:05:00.000Z")),
+    ];
+    const today = {
+      occurredAt: "2026-11-13T16:05:00.000Z",
+      ...at("2026-11-13T16:05:00.000Z", "2026-11-13T18:00:00.000Z"),
+    };
+    const taking = (own: typeof doses, goneDoses: VisitPrepData["goneDoses"] = []) => ({
+      ...data({ medications: [LISINOPRIL], passes: PASSES, doses: own, now: new Date(window.to) }),
+      goneDoses,
+    });
+    const given = dose("2026-11-13", "given", at("2026-11-13T18:00:00.000Z"));
+    const to = "2026-11-12T17:00:00Z";
+    const lines = visitPrepSection({ ...taking(doses), now: new Date(to) }, { ...window, to });
+    const missed = lines.filter(({ text }) => text.includes("refused"));
+    expect(missed).toHaveLength(1);
+    // The missed-dose line in the family's own words: only the doses as they stood tell it is old.
+    const reworded = lines
+      .map(({ text, style }) => (style !== "bullet" ? text : `• ${text}`))
+      .map((line) => (line.includes("refused") ? "• She refused one on Tuesday" : line))
+      .join("\n");
+    expect(coversVisit(reworded, taking([...doses, given]), window)).toBe(true);
+    expect(coversVisit(reworded, taking([...doses, given], [today]), window)).toBe(true);
+    expect(coversVisit(reworded, taking([...doses, { ...given, ...today }]), window)).toBe(true);
+    // One logged before that day ended may have been in it.
+    const counted = { ...today, createdAt: "2026-11-12T23:00:00.000Z" };
+    expect(coversVisit(reworded, taking([...doses, given], [counted]), window)).toBe(false);
+    // So may one for that day logged offline, that reached the server on the next.
+    const offline = { ...today, occurredAt: "2026-11-12T16:05:00.000Z" };
+    expect(coversVisit(reworded, taking([...doses, given], [offline]), window)).toBe(false);
+  });
+
+  it("is undone by a second medication's missed dose worded like the first's", () => {
+    const twin = { ...LISINOPRIL, id: "lisinopril-too" };
+    const refused = (medicationId: string) => ({
+      id: `refused-${medicationId}`,
+      occurredAt: "2026-11-12T16:05:00.000Z",
+      details: { medicationId, status: "refused" as const, scheduledFor: "08:00", passId: "pass-am" },
+    });
+    const given = (medicationId: string) => ({
+      ...refused(medicationId),
+      id: `given-${medicationId}`,
+      details: { ...refused(medicationId).details, status: "given" as const },
+    });
+    const window = { ...WINDOW, from: "2026-11-11T17:00:00Z", to: "2026-11-13T06:00:00Z" };
+    const taking = (doses: VisitPrepData["doses"]) =>
+      data({ medications: [LISINOPRIL, twin], passes: PASSES, doses, now: new Date(window.to) });
+    const section = (doses: VisitPrepData["doses"]) =>
+      visitPrepSection(taking(doses), window)
+        .map(({ text, style }) => (style === "bullet" ? `• ${text}` : text))
+        .join("\n");
+    const one = [refused(LISINOPRIL.id), given(twin.id)];
+    const both = [refused(LISINOPRIL.id), refused(twin.id)];
+    expect(coversVisit(section(one), taking(one), window)).toBe(true);
+    expect(coversVisit(section(one), taking(both), window)).toBe(false);
+    expect(coversVisit(section(both), taking(both), window)).toBe(true);
+    // Prepared twice, the first one's line is there twice, once in each section.
+    expect(coversVisit(`${section(one)}\n\n${section(one)}`, taking(both), window)).toBe(false);
+    expect(coversVisit(`${section(both)}\n\n${section(one)}`, taking(both), window)).toBe(true);
   });
 
   it("is undone by what was added since with an earlier date", () => {

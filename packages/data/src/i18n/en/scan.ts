@@ -165,9 +165,9 @@ export const scan = defineNamespace("scan", {
   // A PDF's pages that are pictures (a scan), where only typed ones can be read (the website).
   picturePages_one: "{{count}} page is a picture and couldn't be read here.",
   picturePages_other: "{{count}} pages are pictures and couldn't be read here.",
-  // A photo adds `photoHint`: a PDF or pasted words are never told to be sharper.
+  // A photo's says how to take a better one: a PDF or pasted words are never told to be sharper.
   noWords: "No words found in that file.",
-  noWordsPhoto: "No words found in that photo. Try a sharper one.",
+  noWordsPhoto: "No words found in that photo. Try again closer, in good light, with the page or label flat.",
   unreadable: "Couldn't read that file. Try another.",
   unreadablePhoto: "Couldn't read that photo. Try another.",
   denied: "Caretook can't use the camera. Turn it on in your phone's settings, or use a photo or PDF.",
@@ -768,6 +768,8 @@ export const scan = defineNamespace("scan", {
   // A paper from a visit or a hospital stay (Paperwork), in its check: the paper itself over the rows read of it.
   // The one switch on every check of a file put into Jot: on, the file is kept with what it makes.
   keepDocument: "Keep this document",
+  // Under a kept file, while its group's search takes no more words.
+  searchFull: "Search is full: this file's words won't be searchable.",
   paper: {
     title: "Check this paperwork",
     lead: "Look over what is ticked, then answer what is asked.",
@@ -929,6 +931,26 @@ export const scan = defineNamespace("scan", {
     read: "Read it",
     reading: "Reading…",
     stillReading: "Still reading the files. Save when they are read.",
+    // Under its files: the pages of a long one that weren't read at first, read on from there.
+    pages: {
+      others_one: "Read the other page",
+      others_other: "Read the other {{count}} pages",
+      // Where the file goes on past the last page that can be read.
+      more_one: "Read {{count}} more page",
+      more_other: "Read {{count}} more pages",
+      started: "Reading the other pages…",
+      reading: "Reading page {{page}} of {{pages}}…",
+      sorting: "Putting it in order…",
+      stop: "Stop",
+      bar: "Pages read",
+      all_one: "Read all of it.",
+      all_other: "Read all {{count}} pages.",
+      most: "That is the most it reads.",
+      found_one: "{{count}} more found.",
+      found_other: "{{count}} more found.",
+      failed: "Couldn't read the other pages. Try again.",
+      still: "Still reading. Save when it is read, or tap Stop.",
+    },
   },
   label: {
     nameRead: "Read as “{{text}}”. Is it one of these?",

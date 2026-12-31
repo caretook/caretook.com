@@ -188,24 +188,8 @@ const typedElsewhere = (documentId: string, snapshotText: Y.Doc, words: string):
 };
 
 describe("the loader", () => {
-  test("returns the change entries from the window's start to now, a deleted one included", async () => {
-    const inWindow = fx.medicationChange({
-      medicationId: LISINOPRIL.id,
-      change: "changed",
-      occurredAt: hoursAgo(5 * DAY_H),
-    });
-    const deleted = fx.medicationChange({
-      medicationId: LISINOPRIL.id,
-      change: "changed",
-      occurredAt: hoursAgo(4 * DAY_H),
-      deletedAt: hoursAgo(DAY_H),
-    });
-    const longBefore = fx.medicationChange({
-      medicationId: LISINOPRIL.id,
-      change: "changed",
-      occurredAt: hoursAgo(40 * DAY_H),
-    });
-    // The loader reads the device database alone, so no screen is rendered.
+  /** What it loads of the world and `extra` for the last ten days. It reads the device database alone: no screen. */
+  const load = async (...extra: Fixture[]) => {
     const db = await openTestDatabase(TEST_USER.id);
     onTestFinished(() => db.powersync.close());
     await syncDown(
@@ -216,13 +200,11 @@ describe("the loader", () => {
         fx.recipient(),
         fx.member({ userId: TEST_USER.id, role: "caretaker" }),
         ...world(),
-        inWindow,
-        deleted,
-        longBefore,
+        ...extra,
       ]),
     );
     const now = new Date();
-    const data = await loadVisitPrepData(db, {
+    return loadVisitPrepData(db, {
       groupId: GROUP,
       appointmentId: APPT.id,
       window: {
@@ -233,11 +215,49 @@ describe("the loader", () => {
       units: resolveUnits(null),
       now,
     });
+  };
+
+  test("returns the change entries from the window's start to now, a deleted one included", async () => {
+    const change = (daysAgo: number, rest: { deletedAt?: string } = {}) =>
+      fx.medicationChange({
+        medicationId: LISINOPRIL.id,
+        change: "changed",
+        occurredAt: hoursAgo(daysAgo * DAY_H),
+        ...rest,
+      });
+    const inWindow = change(5);
+    const deleted = change(4, { deletedAt: hoursAgo(DAY_H) });
+    const longBefore = change(40);
+    const data = await load(inWindow, deleted, longBefore);
     const ids = data.changes?.map((c) => c.id);
     expect(ids).toEqual(expect.arrayContaining([inWindow.id, deleted.id]));
     expect(ids).not.toContain(longBefore.id);
     // The section's own entries still leave the deleted one out.
     expect(data.entries.map((e) => e.id)).not.toContain(deleted.id);
+  });
+
+  test("says when a dose since deleted, or moved out of the window, was for, saved and changed", async () => {
+    const dose = (occurredDaysAgo: number, updatedHoursAgo: number, rest: { deletedAt?: string } = {}) =>
+      fx.dose({
+        medicationId: LISINOPRIL.id,
+        status: "given",
+        scheduledFor: "08:00",
+        occurredAt: hoursAgo(occurredDaysAgo * DAY_H),
+        createdAt: hoursAgo(6 * DAY_H),
+        updatedAt: hoursAgo(updatedHoursAgo),
+        ...rest,
+      });
+    const deleted = dose(6, 5, { deletedAt: hoursAgo(5) });
+    const moved = dose(30, 3);
+    // Still in the window, and one outside it all along.
+    const data = await load(deleted, moved, dose(5, 2), dose(30, 20 * DAY_H));
+    const ago = (iso: string) => Math.round((Date.now() - Date.parse(iso)) / 3_600_000);
+    expect(
+      data.goneDoses?.map((one) => [ago(one.occurredAt), ago(one.createdAt), ago(one.updatedAt)]),
+    ).toEqual([
+      [6 * DAY_H, 6 * DAY_H, 5],
+      [30 * DAY_H, 6 * DAY_H, 3],
+    ]);
   });
 });
 

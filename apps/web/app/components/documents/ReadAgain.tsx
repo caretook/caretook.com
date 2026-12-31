@@ -13,7 +13,8 @@ import { failedSaveText } from "~/lib/profiles/profileSave";
 /**
  * "Read again" under an entry's file ("Read this file" while it has no text), for who may change the entry: the
  * device reads it and its text is replaced, online only. A picture is read on a phone alone, so the website has no
- * button for one. `onRead`: the file, once it is read, for the entry's check.
+ * button for one. `onRead`: the file, once it is read, for the entry's check, and whether the server took no more
+ * words for search.
  */
 export function ReadAgain({
   document,
@@ -24,7 +25,7 @@ export function ReadAgain({
   document: LocalDocument;
   online: boolean;
   forUser: string;
-  onRead?: (file: File) => void;
+  onRead?: (file: File, searchFull: boolean) => void;
 }) {
   const t = useText(profilePages);
   const shared = useText(profileText);
@@ -41,8 +42,11 @@ export function ReadAgain({
     setState("reading");
     try {
       const result = await readAgain(document, { canCapture: canScan, forUser });
-      setState(result.ok ? "done" : null);
-      if (result.ok) onRead?.(result.file);
+      // A check that opens says itself that search is full.
+      const unsaid = result.ok && !onRead && result.full;
+      setState(result.ok && !unsaid ? "done" : null);
+      if (unsaid) setError(unsaid);
+      else if (result.ok) onRead?.(result.file, !!result.full);
       else setError(t(result.why === "noWords" ? "documents.view.noWords" : "documents.view.failed"));
     } catch (e) {
       setState(null);

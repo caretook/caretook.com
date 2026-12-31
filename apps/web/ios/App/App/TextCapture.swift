@@ -24,6 +24,7 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "photo", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "readPicture", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "readPdf", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "stopPdf", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "sortText", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "light", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "settle", returnType: CAPPluginReturnPromise),
@@ -1097,7 +1098,10 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
     private static let pageSize: CGFloat = 2600
 
     /// A PDF's lines: a page's own text when it has any, else the page drawn and read. So is one of `pictures`
-    /// (indexes), a scan with a line typed over it. `drawn`: some page was.
+    /// (indexes), a scan with a line typed over it. `drawn`: some page was. `from` and `to` (indexes, `to` left out)
+    /// ask for other pages than the first: lines and `pictures` then count from `from`, `stopPdf` ends the reading
+    /// after the page in hand, and a page that fails ends it there with what came before. "page" says each page's
+    /// own number, from 1, as it starts.
     @objc func readPdf(_ call: CAPPluginCall) {
         let level = Self.level(of: call)
         let asked = Self.asked(by: call)
@@ -1105,34 +1109,60 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
         guard let data = Data(base64Encoded: call.getString("data") ?? ""),
             let document = PDFDocument(data: data), !document.isLocked
         else { return call.resolve(["failed": "unreadable"]) }
+        let from = max(call.getInt("from") ?? 0, 0)
+        let to = min(document.pageCount, call.getInt("to") ?? Self.pageLimit)
+        let stops = pdfStops.count
         DispatchQueue.global(qos: .userInitiated).async {
-            let pages = (0..<min(document.pageCount, Self.pageLimit)).compactMap(document.page(at:))
             var all = Page()
             var drawn = false
-            do {
-                for (index, page) in pages.enumerated() {
-                    var one = Self.ownText(of: page, below: all.bottom)
-                    if one.lines.isEmpty || pictures.contains(index) {
-                        if let image = Self.draw(page) {
-                            one = try Self.read(image, .up, level, asked, below: all.bottom)
-                            drawn = true
-                        } else if one.lines.isEmpty {
-                            continue
+            var pagesRead = 0
+            for index in from..<max(from, to) {
+                if from > 0, pagesRead > 0, self.pdfStops.count != stops { break }
+                self.notifyListeners("page", data: ["page": index + 1])
+                do {
+                    // A drawn page is tens of megabytes: each goes before the next is drawn.
+                    try autoreleasepool {
+                        guard let page = document.page(at: index) else { return }
+                        var one = Self.ownText(of: page, below: all.bottom)
+                        if one.lines.isEmpty || pictures.contains(index - from) {
+                            if let image = Self.draw(page) {
+                                one = try Self.read(image, .up, level, asked, below: all.bottom)
+                                drawn = true
+                            } else if one.lines.isEmpty {
+                                return
+                            }
                         }
+                        // Each page leans its own way: the page turns them level one by one.
+                        one.lines = one.lines.map { $0.merging(["page": index - from]) { _, new in new } }
+                        all.add(one)
                     }
-                    // Each page leans its own way: the page turns them level one by one.
-                    one.lines = one.lines.map { $0.merging(["page": index]) { _, new in new } }
-                    all.add(one)
+                } catch {
+                    if from > 0, pagesRead > 0 { break }
+                    return call.resolve(["failed": "unreadable"])
                 }
-            } catch {
-                return call.resolve(["failed": "unreadable"])
+                pagesRead += 1
             }
             var answer = all.answer
             answer["pages"] = document.pageCount
-            answer["pagesRead"] = pages.count
+            answer["pagesRead"] = pagesRead
             answer["drawn"] = drawn
             call.resolve(answer)
         }
+    }
+
+    /// How often a reading of further pages was told to stop: each compares it with what it was as it began.
+    private let pdfStops = Stops()
+    private final class Stops: @unchecked Sendable {
+        private let lock = NSLock()
+        private var told = 0
+        var count: Int { lock.withLock { told } }
+        func tell() { lock.withLock { told += 1 } }
+    }
+
+    /// Ends the reading of a PDF's further pages after the page in hand, which `readPdf` then answers with.
+    @objc func stopPdf(_ call: CAPPluginCall) {
+        pdfStops.tell()
+        call.resolve()
     }
 
     /// What one page gives. `bottom`: where the next page's lines start, so a line keeps its place.

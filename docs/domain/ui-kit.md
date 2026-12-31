@@ -19,14 +19,14 @@ Rules, tests: [components](components.md).
 
 ## Which to use
 
-- **Every labelled form control is a `Field`** (`kind` owns the control's classes; only `ChoiceGroup` callers style one); checkboxes and switches are `CheckField` and `ToggleField`; a card a `Card`, a list box a `List` of `ListRow`s; one of a few a `ChoiceGroup` (radios; `layout`, `size="lg"`: easy mode; `value` nullable); **every button a `Button`** (icon only: `icon` and `label`; `IconButton`: ghost `sm`); a form's end a `FormFooter`, add-a-row `AddRow`; a sheet's row below Save `FormRow`; a back link a `BackLink`, in `/app` a `PageBack` (one link: below `sm` in the header, styled there, else in place); expanders `Chevron`, `Collapse`. Not a `Button`: links, toggles that expand, `Menu` parts, tabs, chips, fields.
+- **Every labelled form control is a `Field`** (`kind` owns the control's classes; only `ChoiceGroup` callers style one); checkboxes and switches are `CheckField` and `ToggleField`; a card a `Card`, a list box a `List` of `ListRow`s; one of a few a `ChoiceGroup` (radios; `layout` (`scale`: a symptom's Severity, with a Clear), `size="lg"`: easy mode; `value` nullable); **every button a `Button`** (icon only: `icon` and `label`; `IconButton`: ghost `sm`); a form's end a `FormFooter`, add-a-row `AddRow`; a sheet's row below Save `FormRow`; a back link a `BackLink`, in `/app` a `PageBack` (one link: below `sm` in the header, styled there, else in place); expanders `Chevron`, `Collapse`. Not a `Button`: links, toggles that expand, `Menu` parts, tabs, chips, fields.
 - **Messages:** an error or status line `Message`, a box `Notice`, a "No … yet." line `EmptyState`, a wait `Loading` (page: `PageLoading`), a `Badge`.
 
 What each part takes and promises: [ui-kit-parts](ui-kit-parts.md).
 
 ## Page, headings and tokens (`/app` only)
 
-- `Page`: a page's one `main` (not print, error, first sync). `width`: default (640px of content), `frame` (`lg`: 1024px: **the tabs, Profile, Search, Care periods, Lab results, items**), `wide` (settings). No page caps it; **free text on a framed page takes `TEXT_CAP`** (75ch).
+- `Page`: a page's one `main` (not print, error, first sync). `width`: default (640px of content), `frame` (`lg`: 1024px: **the tabs, Profile, Search, Care periods, Lab results, items**), `wide` (settings). No page caps it; **free text on a framed page takes `TEXT_CAP`** (75ch), a Timeline row's too.
 - Section pages: `PageHeader`.
 - **Heading scale** (`ui/styles.ts`): `TITLE_PAGE`, `TITLE_DAY` (days, Todos' sections), `TITLE_SECTION` (sections, cards), `TITLE_SUB`.
 - **Tokens:** `text-muted`, `text-faint`; text on solid `primary` is white in dark. `LINK` (`link text-primary-ink`); text and icons take `text-<tone>-ink`, never `text-<tone>`. `ui/styles.ts`: `ICON_SM`/`ICON`/`ICON_LG`, `COUNT_BADGE`, `CHOICE_BUTTON`, `CHOICE_TILE`.
