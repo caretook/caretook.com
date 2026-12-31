@@ -191,10 +191,21 @@ export function xcodeMajor(run = (command, args) => spawnSync(command, args, { e
 
 /**
  * What the app's Swift is compiled with (the project's `APP_SWIFT_CONDITIONS`): `LABEL_CHECK` only for the label
- * check, `IMAGE_MODEL` only by Xcode's version, whichever build it is.
+ * check, `IMAGE_MODEL` only by Xcode's version, whichever build it is, `NO_AGE_QUESTION` only for `testApp`s.
  */
-export const swiftConditions = ({ labelCheck = false, xcode = 0 }) =>
-  [labelCheck && "LABEL_CHECK", xcode >= IMAGE_MODEL_XCODE && "IMAGE_MODEL"].filter(Boolean).join(" ");
+export const swiftConditions = ({ labelCheck = false, testApp = false, xcode = 0 }) =>
+  [labelCheck && "LABEL_CHECK", xcode >= IMAGE_MODEL_XCODE && "IMAGE_MODEL", testApp && "NO_AGE_QUESTION"]
+    .filter(Boolean)
+    .join(" ");
+
+/**
+ * How a test app is signed and compiled: without the right to ask for the age group, and so told never to ask
+ * (ios/App/App/AgeSignal.swift), as Apple's question never answers there.
+ */
+const testAppSettings = ({ labelCheck = false, xcode }) => [
+  "APP_ENTITLEMENTS=App/ScanCheck.entitlements",
+  `APP_SWIFT_CONDITIONS=${swiftConditions({ labelCheck, testApp: true, xcode })}`,
+];
 
 /** The label check's own app id, so it installs beside Caretook. */
 export const LABEL_CHECK_ID = "com.caretook.app.scancheck";
@@ -210,10 +221,10 @@ export const labelCheckStep = (platform, web, { unsigned = false, xcode = 0 } = 
           // (.github/workflows/label-check-build.yml).
           ...(unsigned ? UNSIGNED : ["-allowProvisioningUpdates"]),
           "-quiet", "build", `APP_ID=${LABEL_CHECK_ID}`,
-          "APP_ENTITLEMENTS=App/ScanCheck.entitlements", "APP_DISPLAY_NAME=Label check",
+          "APP_DISPLAY_NAME=Label check",
           // Only this build compiles what is fenced by LABEL_CHECK (ModelPicker.swift): the app's own setting, as
           // one of Xcode's on the command line would reach the packages too.
-          `APP_SWIFT_CONDITIONS=${swiftConditions({ labelCheck: true, xcode })}`],
+          ...testAppSettings({ labelCheck: true, xcode })],
         web,
       ]
     : ["./gradlew", ["assembleDebug", `-PcaretookLabelCheck=${LABEL_CHECK_ID}`], `${web}android`];
@@ -228,9 +239,9 @@ export const tryStep = (web, { unsigned = false, xcode = 0 } = {}) => [
     "-destination", "generic/platform=iOS", "-derivedDataPath", "build/scan-try",
     ...(unsigned ? UNSIGNED : ["-allowProvisioningUpdates"]),
     "-quiet", "build", `APP_ID=${TRY_ID}`,
-    "APP_ENTITLEMENTS=App/ScanCheck.entitlements", "APP_DISPLAY_NAME=Caretook try",
+    "APP_DISPLAY_NAME=Caretook try",
     // Never the label check's own Swift; the phone's own model only by Xcode's version, as in every build.
-    `APP_SWIFT_CONDITIONS=${swiftConditions({ xcode })}`],
+    ...testAppSettings({ xcode })],
   web,
 ];
 

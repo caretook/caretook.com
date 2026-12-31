@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it, vi } from "vitest";
 
-import { buildNumber, buildWebPart, capSync, DEV_PORT, LABEL_CHECK_ID, labelCheckStep, nativeEnv, onlyBuild, parseArgs, releaseSteps, SERVER_ORIGINS, xcodeMajor } from "./native.mjs";
+import { buildNumber, buildWebPart, capSync, DEV_PORT, LABEL_CHECK_ID, labelCheckStep, nativeEnv, onlyBuild, parseArgs, releaseSteps, SERVER_ORIGINS, tryStep, xcodeMajor } from "./native.mjs";
 
 const POWERSYNC = "https://fictional.powersync.journeyapps.com";
 
@@ -52,11 +52,21 @@ describe("native build", () => {
     expect(release(27)).toEqual([["APP_SWIFT_CONDITIONS=IMAGE_MODEL"], []]);
     expect(release(26)).toEqual([[], []]);
     expect(conditions(labelCheckStep("ios", "/web/", { xcode: 27 })[1])).toEqual([
-      "APP_SWIFT_CONDITIONS=LABEL_CHECK IMAGE_MODEL",
+      "APP_SWIFT_CONDITIONS=LABEL_CHECK IMAGE_MODEL NO_AGE_QUESTION",
     ]);
     // The label check alone never sets it, and never reaches a release.
-    expect(conditions(labelCheckStep("ios", "/web/", { xcode: 26 })[1])).toEqual(["APP_SWIFT_CONDITIONS=LABEL_CHECK"]);
-    expect(conditions(labelCheckStep("ios", "/web/")[1])).toEqual(["APP_SWIFT_CONDITIONS=LABEL_CHECK"]);
+    expect(conditions(labelCheckStep("ios", "/web/", { xcode: 26 })[1])).toEqual(["APP_SWIFT_CONDITIONS=LABEL_CHECK NO_AGE_QUESTION"]);
+    expect(conditions(labelCheckStep("ios", "/web/")[1])).toEqual(["APP_SWIFT_CONDITIONS=LABEL_CHECK NO_AGE_QUESTION"]);
+  });
+
+  it("tells each build signed without the right to ask for an age never to ask, and no release", () => {
+    const flagged = (args) => args.some((arg) => /^APP_SWIFT_CONDITIONS=.*\bNO_AGE_QUESTION\b/.test(arg));
+    for (const [, args] of [labelCheckStep("ios", "/web/"), tryStep("/web/")]) {
+      expect(args).toContain("APP_ENTITLEMENTS=App/ScanCheck.entitlements");
+      expect(flagged(args)).toBe(true);
+    }
+    const release = releaseSteps({ platform: "ios", number: 1, web: "/web/", env: {}, xcode: 27 });
+    expect(release.some(([, args]) => flagged(args))).toBe(false);
   });
 
   it("points a dev build at this Mac as each simulator sees it, with APP_ENV unset", () => {
