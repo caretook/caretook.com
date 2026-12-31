@@ -1,3 +1,5 @@
+import { STAFF_REFUSAL_MESSAGES } from "../constants/staffRefusals";
+
 export const ADMIN_ERRORS = {
   "staffGroupService:staffOnly": {
     message: "Only Caretook staff can do that",
@@ -81,26 +83,25 @@ export const ADMIN_ERRORS = {
   "accountAdmin:query": {
     message: "Failed to read the account",
   },
-  // The five below are staffRules' STAFF_REFUSAL_MESSAGES (a test keeps
-  // them equal). 409, not 403: the page shows the message as it is.
+  // 409, not 403: the page shows the message as it is.
   "accountAdmin:self": {
-    message: "You can't do that to your own account.",
+    message: STAFF_REFUSAL_MESSAGES.self,
     statusCode: 409,
   },
   "accountAdmin:lastAdmin": {
-    message: "There must always be at least one admin.",
+    message: STAFF_REFUSAL_MESSAGES.lastAdmin,
     statusCode: 409,
   },
   "accountAdmin:unknownRole": {
-    message: "That isn't a staff role.",
+    message: STAFF_REFUSAL_MESSAGES.unknownRole,
     statusCode: 400,
   },
   "accountAdmin:unchanged": {
-    message: "They already have that role.",
+    message: STAFF_REFUSAL_MESSAGES.unchanged,
     statusCode: 409,
   },
   "accountAdmin:noPasskey": {
-    message: "They need a passkey first: ask them to add one in Account settings, Sign-in.",
+    message: STAFF_REFUSAL_MESSAGES.noPasskey,
     statusCode: 409,
   },
   "accountAdmin:alreadyDisabled": {
