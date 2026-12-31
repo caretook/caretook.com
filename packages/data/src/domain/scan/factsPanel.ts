@@ -285,7 +285,7 @@ export function panelParts(lines: readonly ScanLine[], names: Names): TurnPart[]
     : null;
 
   const parts = new Map<string, TurnPart>();
-  const untolds = new Set<string>();
+  const untolds = new Map<string, string>();
   /** The words each name was read from. */
   const taken = new Map<string, string>();
   for (const row of rows) {
@@ -293,7 +293,7 @@ export function panelParts(lines: readonly ScanLine[], names: Names): TurnPart[]
     if (!amount) {
       const untold = drug && UNTOLD.exec(row.text)?.[1];
       const name = untold ? ingredientIn(untold, names, false) : null;
-      if (name) untolds.add(name);
+      if (name) untolds.set(name, row.text);
       continue;
     }
     const name = ingredientIn(row.text.slice(0, amount.at), names, !drug);
@@ -332,10 +332,13 @@ export function panelParts(lines: readonly ScanLine[], names: Names): TurnPart[]
         // One that can't be told still says the ingredient is there.
         amount: amount.text === null ? "" : amount.text + volume,
         kind,
+        // A name beside its amount is one row in two pieces; one above it is a row of its own.
+        row: name || !near[0] ? row.text : `${near[0].text}${beside(near[0]) ? " " : "\n"}${row.text}`,
       });
     }
   }
-  for (const name of untolds) if (!parts.has(name)) parts.set(name, { name, amount: "", kind, untold: true });
+  for (const [name, row] of untolds)
+    if (!parts.has(name)) parts.set(name, { name, amount: "", kind, untold: true, row });
   return [...parts.values()];
 }
 
@@ -355,6 +358,8 @@ export type CountedPart = {
   /** Those of them that read the ingredient and nothing of its amount: they say nothing against one that was read. */
   untold?: number;
   amounts: Readonly<Record<string, number>>;
+  /** The printed row each of those amounts was last read from; "" for one that says none. */
+  rows?: Readonly<Record<string, string>>;
   /** The names that say all of this one and more, read in one look with it: rows of their own. */
   beside?: readonly string[];
 };
@@ -395,11 +400,18 @@ function amountOf({ amounts, looks, untold = 0 }: CountedPart): string | null {
 }
 
 /** An amount read for an ingredient, and in how many looks: none said for a photo, which has only the one. */
-export type AmountRead = { amount: string; looks?: number };
+export type AmountRead = {
+  amount: string;
+  looks?: number;
+  /** Which read it, where a photo was taken of what a live scan had read (`joinScans`). */
+  by?: "photo" | "scan";
+};
 /** How one of a panel's lines was read, beside the line itself (`ScannedMedication.lineReads`). */
 export type LineRead = {
   /** Every amount read for it, the most often read first. None: its row says no amount, or none that can be told. */
   amounts: readonly AmountRead[];
+  /** Its printed row, as the words were read: of the amount most often read, else of the row that says none. */
+  row?: string;
   /** Its amount is to be asked: no one amount has enough looks, or another was read more than half as often. */
   doubt?: true;
 };
@@ -419,7 +431,8 @@ function readOf(part: CountedPart): LineRead {
     .sort((a, b) => b.looks - a.looks);
   const [most, next] = amounts;
   const doubt = !!most && (amountOf(part) === null || (!!next && next.looks * 2 > most.looks));
-  return { amounts, ...(doubt && { doubt }) };
+  const row = part.rows?.[most?.amount ?? ""];
+  return { amounts, ...(row && { row }), ...(doubt && { doubt }) };
 }
 
 /**

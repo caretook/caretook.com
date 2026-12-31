@@ -17,6 +17,7 @@ import { proposedSchedule } from "./directionsSchedule";
 import { type LineRead, listedName, nearListed, panelParts, servingIn } from "./factsPanel";
 import { bigLines } from "./frontName";
 import { guessMedicationType } from "./guessMedicationType";
+import { joinScans } from "./joinScans";
 import { findPharmacy, findPrescriber, fitsContact } from "./labelContacts";
 import { labelRules } from "./medicationRules";
 import { FILL_FIRST } from "./scanText";
@@ -459,12 +460,13 @@ export function medicationTarget({
 function readsPanels(
   target: ScanTarget<ScannedField, ScannedMedication>,
   spec: NonNullable<ScanTarget<ScannedField>["turn"]>,
-): Pick<ScanTarget<ScannedField, ScannedMedication>, "read" | "toDraft"> {
+): Pick<ScanTarget<ScannedField, ScannedMedication>, "read" | "toDraft" | "join"> {
   // No prescriber or pharmacy, its heading in view or not: a box may name its distributor's.
   const boxes = { ...spec, links: [] };
   const panelIn = (text: ScanText, read: Reading<ScannedField>) =>
     text.seen ? stillReading(boxes, spec.look(text, read)) : null;
   return {
+    join: joinScans,
     read(text) {
       const read = target.read(text);
       const said = panelIn(text, read)?.reading;

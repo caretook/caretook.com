@@ -52,6 +52,8 @@ export type TurnPart = {
   kind: "drug" | "supplement";
   /** Its amount's unit was misread: the row is there, and says no amount. */
   untold?: true;
+  /** Its printed row, as the words were read. */
+  row?: string;
 };
 
 /** One changed view, read by itself. */
@@ -361,7 +363,7 @@ function counted<Key extends string>(
 /** The ingredients with one look more. */
 const countedParts = (was: TurnState["parts"], seen: readonly TurnPart[]): TurnState["parts"] => {
   const parts = { ...was };
-  for (const { name, amount, kind, untold } of seen) {
+  for (const { name, amount, kind, untold, row } of seen) {
     const had: Omit<CountedPart, "kind"> = parts[name] ?? { looks: 0, amounts: {} };
     const beside = seen.flatMap((other) => (longer(other.name, name) ? [other.name] : []));
     parts[name] = {
@@ -369,6 +371,7 @@ const countedParts = (was: TurnState["parts"], seen: readonly TurnPart[]): TurnS
       kind,
       ...((had.beside || beside.length > 0) && { beside: [...new Set([...(had.beside ?? []), ...beside])] }),
       looks: had.looks + 1,
+      ...(row && { rows: { ...had.rows, [amount]: row } }),
       ...(untold
         ? { untold: (had.untold ?? 0) + 1 }
         : { amounts: { ...had.amounts, [amount]: (had.amounts[amount] ?? 0) + 1 } }),

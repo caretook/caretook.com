@@ -37,6 +37,14 @@ describe("a facts panel", () => {
     expect(said(...DRUG.slice(3))).toEqual([]);
   });
 
+  it("keeps each ingredient's printed row, in one piece, in two side by side, or with its name above", () => {
+    const rows = (...lines: ReturnType<typeof at>[]) =>
+      panelParts([at("Supplement Facts", 10, 10), ...lines], NAMES).map(({ row }) => row);
+    expect(rows(at("Zinc 11 mg", 10, 16))).toEqual(["Zinc 11 mg"]);
+    expect(rows(at("Zinc", 10, 16), at("11 mg", 30, 16))).toEqual(["Zinc 11 mg"]);
+    expect(rows(at("Zinc", 10, 16), at("11 mg", 11, 19))).toEqual(["Zinc\n11 mg"]);
+  });
+
   it("says what a liquid's amount is in, printed with it or once over them all", () => {
     const liquid = (heading: string, row: string) =>
       said(at("Active ingredient", 10, 10), at(heading, 10, 13), at(row, 10, 16));
@@ -71,7 +79,7 @@ describe("a facts panel", () => {
     ["Examplol ,500 mg (20 mg)", ""],
   ])("reads the amount of %j whole or not at all: %j", (row, amount) => {
     const parts = panelParts([at("Active ingredient", 10, 10), at(row, 10, 13)], NAMES);
-    expect(parts).toEqual([{ name: "Examplol", amount, kind: "drug" }]);
+    expect(parts).toEqual([{ name: "Examplol", amount, kind: "drug", row }]);
   });
 
   it("says a drug is there though its amount's unit was misread, and takes no other words with a number for one", () => {

@@ -98,6 +98,7 @@ export {
   scanTokens,
   withEdges,
 } from "./scanText";
+export { joinScans } from "./joinScans";
 export {
   fill,
   type Filled,
