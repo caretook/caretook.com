@@ -542,7 +542,8 @@ export function turnReading<Key extends string>(
       else doubt.splice(doubt.indexOf(name), 1);
   }
   const ingredients = panelIngredients(state.parts, state.servings, called || undefined);
-  const panel = ingredients && joinedParts(state.parts)?.kind;
+  // Of one ingredient too, which has no line of its own.
+  const panel = joinedParts(state.parts)?.kind;
   const lines = ingredients?.lines ?? [];
   // More ingredients than a card shows are no name: the person gives it one (the user, 2026-12-29).
   const many = firstIngredients(lines).length < lines.length;
