@@ -21,7 +21,7 @@ A row whose tick stops or changes what the group has, one its page holds, and on
 
 **The top is short:** what was found, then its day and count, each said once. **"Read as" is the last line of the scroll** (`ReadAsLine`), a quiet "Not a lab report?".
 
-**A label's things are its values asked** (`valueThings`): name and strength, which Add needs, then the contacts; answered, never back among the sure lines. "Next:" under the card names what follows. **A box's ingredients** are a folded table after the rest (`ReviewOne.table`): a tap on a line asks there; what the open table holds leaves Checked. **Devices' are the readings,** a card a photo ([scan-displays](scan-displays.md)): one with nothing to ask stands above, or below if read later.
+**A label's things are its values asked** (`valueThings`): name and strength, which Add needs, then the contacts; answered, never back among the sure lines. "Next:" under the card names what follows. **A box's ingredients** are a folded table after the rest (`ReviewOne.table`): a tap on a line asks there; what it holds, open, leaves Checked. **Devices' are the readings,** a card a photo ([scan-displays](scan-displays.md)): one with nothing to ask stands above, or below if read later.
 
 **The one primary is never dead:** while a row waits for a day, a label for its name or strength, or nothing is to add yet, it reads "n to check" and goes to the card; then it adds, "n to check" beside it; with nothing to add or ask it is Done. A paper's (`saveNone`) is always Save.
 
