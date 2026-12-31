@@ -83,8 +83,10 @@ describe("a moment as a paper prints it", () => {
       expect(paperMoments(line), line).toEqual([{ day: "2000-12-18" }]);
     }
     expect(paperMoments("Jan 5, 2027: Cardiology", { stay })).toEqual([{ day: "2027-01-05" }]);
-    // No time has 87 minutes.
-    expect(paperMoments("Dec 18, 1987: surgery", { stay })).toEqual([{ day: "1987-12-18" }]);
+    // No time has 87 minutes, and a comma or "de" before it says a year.
+    expect(paperMoments("Dec 18 1987: surgery", { stay })).toEqual([{ day: "1987-12-18" }]);
+    expect(paperMoments("Dec 18, 2010: hip surgery", { stay })).toEqual([{ day: "2010-12-18" }]);
+    expect(paperMoments("18 de diciembre de 2010: cirugía", { stay })).toEqual([{ day: "2010-12-18" }]);
   });
 
   it("reads every moment of a line", () => {

@@ -6,12 +6,16 @@ const KEY = "caretook:deletedHere";
 
 const inMemory = new Set<string>();
 
+/** A storage step that failed, by the error's name alone: a message can quote what is stored. */
+const warn = (what: string, error: unknown) =>
+  console.warn(`Records deleted here: ${what}`, error instanceof Error ? error.name : "");
+
 const stored = (): string[] => {
   try {
     const ids: unknown = JSON.parse(sessionStorage.getItem(KEY) ?? "[]");
     return Array.isArray(ids) ? ids.filter((id) => typeof id === "string") : [];
-  } catch {
-    // Storage unavailable, or not ours to read: only memory has them.
+  } catch (error) {
+    warn("storage couldn't be read, so only memory has them", error);
     return [];
   }
 };
@@ -23,8 +27,9 @@ export const keepDeletedHere = (id: string) => {
   inMemory.add(id);
   try {
     sessionStorage.setItem(KEY, JSON.stringify([...new Set([...stored(), id])]));
-  } catch {
+  } catch (error) {
     // Memory has it; a reload won't.
+    warn("storage refused the change", error);
   }
 };
 
@@ -33,7 +38,8 @@ export const forgetDeletedHere = () => {
   inMemory.clear();
   try {
     sessionStorage.removeItem(KEY);
-  } catch {
-    // Storage unavailable: nothing was kept there.
+  } catch (error) {
+    // It may still hold them, until the tab closes.
+    warn("storage couldn't be cleared", error);
   }
 };

@@ -312,10 +312,10 @@ describe("several visits in one sentence", () => {
         line,
       ).toEqual(visits.map((one) => "doubt" in one));
     }
-    // With an hour of its own it is a visit, whoever it names.
+    // With an hour of its own too.
     expect(next("Dr. Ada Sample 01/05/2027, Ola Fenn, MD, 01/05/2027 at 2:00 PM")).toMatchObject([
       { who: "Dr. Ada Sample", when: "2027-01-05" },
-      { who: "Ola Fenn, MD", when: "2027-01-05T14:00" },
+      { who: "Ola Fenn, MD", when: "2027-01-05T14:00", doubt: "unsure" },
     ]);
   });
 
@@ -324,6 +324,8 @@ describe("several visits in one sentence", () => {
       { who: "Dr. Sample-Fenn", when: "2027-01-05" },
       { who: "Dr. Fenn", when: "2027-01-05T14:00" },
     ]);
+    // With and without its hyphen it is one name.
+    expect(next("Dr. Sample-Fenn, 01/05/2027; Dr. Sample Fenn, 01/05/2027")).toHaveLength(1);
   });
 
   it("wait for a look where the words don't say whose each day is", () => {
@@ -345,6 +347,10 @@ describe("several visits in one sentence", () => {
         p("Dr. Ada Sample on January 5 and Dr. Ola Fenn on January 12, 2027"),
       ),
     ).toEqual([expect.objectContaining({ doubt: "unsure" })]);
+  });
+
+  it("ask for the day where its year is ours, the digits after it read as its hour", () => {
+    expect(next("Jan 5 2000: Cardiology")[0]).toMatchObject({ when: "2027-01-05T20:00", asked: ["when"] });
   });
 
   it("take no hour from a year with a colon after it", () => {

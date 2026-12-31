@@ -141,12 +141,14 @@ type Read = { day?: string; doubt?: true; at: number; length: number };
 
 /**
  * Whether four digits that begin as a year does are a time all the same: "Dec 18 2000: given" on a paper of a stay
- * in 2026. Only with a colon after them, where they can be a time and are no year next to the stay's.
+ * in 2026. Only right after the day (a comma or "de" says a year) and with a colon after them, where they can be a
+ * time and are no year next to the stay's.
  */
-const isTimeByStay = (digits: string, after: string, stay: PaperStay | undefined) => {
+const isTimeByStay = (date: string, digits: string, after: string, stay: PaperStay | undefined) => {
   const years = [stay?.from, stay?.to].flatMap((day) => (day ? [Number(day.slice(0, 4))] : []));
   return (
     /^\s*:/.test(after) &&
+    !/(?:,|(?<!\p{L})del?)\s*\d{4}$/iu.test(date) &&
     Number(digits.slice(2)) < 60 &&
     years.length > 0 &&
     years.every((year) => Math.abs(year - Number(digits)) > 1)
@@ -178,7 +180,7 @@ function dateIn(text: string, stay: PaperStay | undefined, foreign: boolean | "d
     // "Dec 18 2130" is a day and a time, "Dec 18 1000 mg" a day and a dose; what may be a year is one, and no time.
     const after = text.slice(word.index + word[0].length);
     const printed =
-      word[3] && /^(?:19|20)/.test(word[3]) && !isTimeByStay(word[3], after, stay)
+      word[3] && /^(?:19|20)/.test(word[3]) && !isTimeByStay(word[0], word[3], after, stay)
         ? Number(word[3])
         : undefined;
     const apart = !!word[3] && !printed;

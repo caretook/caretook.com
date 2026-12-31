@@ -217,6 +217,9 @@ const withoutPerson = (line: string, person: string) => {
 };
 /** Whether two names may be one person's: "Dr. Sample" and "Ada Sample, MD"; with `halves`, "Dr. Fenn" and "Dr. Sample-Fenn". */
 const isSamePerson = (one: string, other: string, halves = false) => {
+  const allOf = (person: string) => nameWords(person, true).sort().join(" ");
+  // "Sample-Fenn" and "Sample Fenn" are one name.
+  if (allOf(one) === allOf(other)) return true;
   const [few, many] = [nameWords(one, halves), nameWords(other, halves)].sort((a, b) => a.length - b.length);
   return few!.every((word) =>
     many!.some((full) => full === word || (Math.min(word.length, full.length) === 1 && full[0] === word[0])),
@@ -398,7 +401,10 @@ function nextRows(parts: readonly PaperPart[], stay: PaperStay, foreign: PaperDa
           const name = own || (over && wordsOf(over)) || "";
           const weekday = WEEKDAYS.findIndex((day) => day.test(sentence));
           // The year is ours where none is printed: said by the weekday, or asked.
-          const yearless = !momentsAndRest(sentence, { foreign }).moments.some(({ day }) => day);
+          const year = moment.day!.slice(0, 4);
+          const yearless = !momentsAndRest(sentence, { foreign }).moments.some(({ day }) =>
+            day?.startsWith(year),
+          );
           const told = weekday >= 0 && weekday === new Date(`${moment.day}T00:00:00Z`).getUTCDay();
           const doubt = !told && (!!moment.doubt || yearless);
           // Several days in words that don't say which is whose, or a town for who: the whole row waits for a look.

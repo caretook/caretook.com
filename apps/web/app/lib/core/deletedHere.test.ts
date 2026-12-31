@@ -16,7 +16,10 @@ beforeEach(() => {
     removeItem: (key: string) => void items.delete(key),
   });
 });
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
 
 it("knows a record deleted here after a reload, until sign-out", async () => {
   (await reload()).keepDeletedHere(ID);
@@ -31,6 +34,7 @@ it("still knows it in this page where storage is refused", async () => {
   const fail = () => {
     throw new Error("denied");
   };
+  vi.spyOn(console, "warn").mockImplementation(() => {});
   vi.stubGlobal("sessionStorage", { getItem: fail, setItem: fail, removeItem: fail });
   const here = await reload();
   here.keepDeletedHere(ID);
