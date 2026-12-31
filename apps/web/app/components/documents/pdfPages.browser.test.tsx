@@ -42,6 +42,7 @@ test("the first page is drawn, with how many there are; a tap opens every page o
   await open(PLAN, false);
   const pages = () => document.querySelector("[data-document-pages]")?.getAttribute("data-document-pages");
   await expect.poll(pages).toBe("3");
+  expect(document.querySelector("[data-document-text-lost]")).toBeNull();
   expect(ink(shown().element().querySelector("canvas"))).toBeGreaterThan(0);
 
   await userEvent.click(shown());
@@ -82,8 +83,24 @@ test("a first page that can't be drawn leaves the way to the others", async () =
   const none = vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementationOnce(() => null);
   onTestFinished(() => none.mockRestore());
   await open(PLAN, false);
-  await expect.element(shown()).toBeVisible();
+  await expect
+    .poll(() => document.querySelector("[data-document-pdf]"))
+    .toHaveAttribute("data-document-pdf", "drawn");
   expect(shown().element().querySelector("canvas")).toBeNull();
+  expect(shown().element().textContent).not.toBe("");
   await userEvent.click(shown());
   await expect.poll(() => ink(canvasOf(2))).toBeGreaterThan(0);
+});
+
+test("a PDF whose letters need a table the reader lacks says that text may be missing", async () => {
+  const lost = () => document.querySelector("[data-document-text-lost]");
+  // Japanese by a table of its own, and no font in the file.
+  const japanese = (await PLAN.text()).replace(
+    "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
+    "<< /Type /Font /Subtype /Type0 /BaseFont /Made-Up /Encoding /90ms-RKSJ-H /DescendantFonts [<< /Type /Font /Subtype /CIDFontType0 /BaseFont /Made-Up /CIDSystemInfo << /Registry (Adobe) /Ordering (Japan1) /Supplement 2 >> >>] >>",
+  );
+  await open(new Blob([japanese], { type: "application/pdf" }), false);
+  await expect.poll(lost).not.toBeNull();
+  await userEvent.click(shown());
+  await expect.poll(() => full()?.textContent).toContain(lost()!.textContent);
 });

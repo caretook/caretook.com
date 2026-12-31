@@ -1,3 +1,4 @@
+import type * as PaperReading from "~/lib/paperwork/readPaper";
 import type { DeviceOptions } from "../../../test/device";
 
 import { SCAN_LABELS } from "@caretook/data/scan-labels";
@@ -10,7 +11,7 @@ import { clearRecentActions } from "~/lib/app-shell/recentActions";
 import { closeQuickEntry } from "~/lib/assistant/quickEntryOpen";
 import { forgetUserData } from "~/lib/auth/forgetUserData";
 import { forgetDeviceFiles, waiting } from "~/lib/documents/deviceFiles";
-import { dropWaitingScans } from "~/lib/scan/waitingScans";
+import { dropWaitingScans, scansNow } from "~/lib/scan/waitingScans";
 import { LIST, MEDICATION_ROUTES, world } from "~/routes/app/groups/medications/medicationWorld";
 import { drawnJpeg } from "~/routes/app/groups/profile/documentsWorld";
 import { renderWithDevice } from "../../../test/device";
@@ -21,6 +22,7 @@ import { madeUpPaperPdf } from "../../../test/madeUpPaperPdf";
 import { madeUpPdf } from "../../../test/madeUpPdf";
 import { scanClock } from "../../../test/scanClock";
 import { capture, onPhone } from "../../../test/standInCapture";
+import { changePage, withPageChange } from "./pageChange.fixture";
 
 vi.mock("@capacitor/core", () => import("../../../test/standInCapture"));
 vi.mock("@capacitor/app", () => import("../../../test/standInCapture"));
@@ -30,13 +32,26 @@ vi.mock("@powersync/capacitor", async () => ({
   PowerSyncDatabase: (await import("@powersync/web")).PowerSyncDatabase,
 }));
 
+/** A paper's files are read once this is done. */
+const reads = vi.hoisted(() => ({ wait: Promise.resolve() }));
+vi.mock("~/lib/paperwork/readPaper", async (original) => {
+  const real = await original<typeof PaperReading>();
+  return {
+    ...real,
+    readPaper: async (...of: Parameters<typeof real.readPaper>) => {
+      await reads.wait;
+      return real.readPaper(...of);
+    },
+  };
+});
+
 // A paper from a visit or a stay put into Jot: told as one by itself, checked and saved with its files, read
 // another way and back with none lost, chosen as several photos from the scanner's kinds, and nothing of it
 // with the flag off. What a paper reads as is the rules' own tests'; its check has its own. All made up.
 
 const open = async (options: Partial<DeviceOptions> = {}) => {
   const device = await renderWithDevice({
-    route: MEDICATION_ROUTES,
+    route: withPageChange(MEDICATION_ROUTES),
     url: LIST,
     frame: true,
     role: "caretaker",
@@ -116,6 +131,7 @@ beforeEach(async () => {
   await forgetDeviceFiles();
 });
 afterEach(async () => {
+  reads.wait = Promise.resolve();
   clearFlagOverrides();
   clearRecentActions();
   closeQuickEntry();
@@ -174,6 +190,74 @@ describe("a paper in Jot", () => {
     expect(await filesHeld()).toBe(0);
     expect(await medicines()).toBeGreaterThan(before);
     await undo();
+  });
+
+  test("a file taken out of the paper is in none of its other readings", async () => {
+    await open();
+    const sheet = (name: string, at: number) =>
+      new File([madeUpPaperPdf("DischargeTable", [at])], name, { type: "application/pdf" });
+    give(await found(() => document.querySelector<HTMLInputElement>("[data-quick-file-input]")), [
+      sheet("first.pdf", 0),
+    ]);
+    await expect.poll(lines).toEqual(["paperwork"]);
+    await openLine();
+    give(await found(() => document.querySelector<HTMLInputElement>('[data-paper-input="pdf"]')), [
+      sheet("second.pdf", 1),
+    ]);
+    const says = () => review()?.textContent;
+    await expect.poll(says).toContain("Furosemide");
+    await userEvent.click(
+      page.elementLocator(await found(review)).getByRole("button", { name: /^Remove second\.pdf/ }),
+    );
+    await expect.poll(says).not.toContain("Furosemide");
+    await readAs("Medication list");
+    await waitUntil(() => !!review() && !document.querySelector("[name=paper-title]"), "the list's check");
+    await expect.poll(says).toMatch(/metoprolol/i);
+    expect(says()).not.toMatch(/furosemide/i);
+  });
+
+  test("a file taken out, or added, as the page changes and its paper is still being read: the line has the files' own rows", async () => {
+    await open();
+    const sheet = (name: string, at: number) =>
+      new File([madeUpPaperPdf("DischargeTable", [at])], name, { type: "application/pdf" });
+    const add = async (one: File) =>
+      give(await found(() => document.querySelector<HTMLInputElement>('[data-paper-input="pdf"]')), [one]);
+    const says = () => review()?.textContent;
+    /** The page changes with the reading of what `act` did still under way; what this gives back lets it end. */
+    const leaveReading = async (to: string, act: () => void | Promise<void>) => {
+      let go = () => {};
+      reads.wait = new Promise((done) => (go = done));
+      await act();
+      changePage(to);
+      await waitUntil(() => !document.querySelector("[data-quick-entry]"), "Jot closed");
+      reads.wait = Promise.resolve();
+      return go;
+    };
+    const back = async () => {
+      await userEvent.click(page.getByRole("button", { name: "Jot, 1 waiting", exact: true }));
+      await openLine();
+      await expect.poll(says).toContain("Kidney infection");
+    };
+    give(await found(() => document.querySelector<HTMLInputElement>("[data-quick-file-input]")), [
+      sheet("first.pdf", 0),
+    ]);
+    await expect.poll(lines).toEqual(["paperwork"]);
+    await openLine();
+    // Added, and opened again before that reading ever ends.
+    await leaveReading(LIST.replace("/list", "/schedule"), () => add(sheet("second.pdf", 1)));
+    await back();
+    await expect.poll(says).toContain("second.pdf");
+    await expect.poll(says).toContain("Furosemide");
+    const go = await leaveReading(LIST, async () =>
+      userEvent.click(
+        page.elementLocator(await found(review)).getByRole("button", { name: /^Remove second\.pdf/ }),
+      ),
+    );
+    // Read after the check was left, the words for its other readings are the files' own too.
+    go();
+    await expect.poll(() => scansNow()[0]?.found?.text).not.toMatch(/furosemide/i);
+    await back();
+    expect(says()).not.toMatch(/furosemide/i);
   });
 
   test("off with nothing ticked, there is nothing to save, and it says so", async () => {

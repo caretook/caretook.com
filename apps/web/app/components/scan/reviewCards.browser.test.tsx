@@ -355,6 +355,30 @@ test("a reopened number the row refuses holds Save, though the card's others wer
   await expect.poll(() => savedValues(save)).toEqual([{ kind: "trio", top: "120", low: "80", beat: "64" }]);
 });
 
+test("an answered number being changed, and a line's refused one, are back in their boxes after the page went, and hold Save", async () => {
+  const first = await open([row({ kind: "pair", top: "120", low: "80" }, ["top"])]);
+  await tapAnswer(0, "top", "120");
+  // The one question asks again at once.
+  await change(0);
+  await wait(() => ask(0, "top"));
+  await tapOther(0, "top");
+  await userEvent.fill(await wait(() => otherBox(0, "top")), "12");
+  await page.elementLocator(await wait(() => card(0).querySelector('[data-scan-value="low"]'))).click();
+  await userEvent.fill(await wait(() => box(0, "low")), "300");
+  await first.unmount();
+  const left = first.keep.mock.lastCall![0];
+  expect(left[0]).toMatchObject({ values: { top: "120", low: "80" }, typed: { top: "12", low: "300" } });
+
+  const { save } = await open([row({ kind: "pair", top: "120", low: "80" }, ["top"])], false, {}, left);
+  await expect.poll(() => otherBox(0, "top")?.value).toBe("12");
+  await expect.poll(() => box(0, "low")?.value).toBe("300");
+  await expect.element(button("Save")).toBeDisabled();
+  await userEvent.fill(await wait(() => box(0, "low")), "79");
+  await userEvent.fill(await wait(() => otherBox(0, "top")), "121");
+  await button("Save").click();
+  await expect.poll(() => savedValues(save)).toEqual([{ kind: "pair", top: "121", low: "79" }]);
+});
+
 test("a sure number typed over and refused beside another stands once the other lets it", async () => {
   const { save } = await open([row({ kind: "pair", top: "121", low: "80" })]);
   const tap = (key: Key) =>

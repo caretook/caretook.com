@@ -170,6 +170,7 @@ export const profilePages = defineNamespace("profilePages", {
       page: "Page {{page}} of {{pages}}",
       pageFailed: "This page can't be shown.",
       notShown: "This PDF can't be shown here.",
+      textLost: "Some text in this PDF may be missing here.",
       remove: "Remove",
       mismatch: "This file isn't the type it was saved as, so it won't be opened.",
       failed: "The document couldn't be opened. Check your connection and try again.",

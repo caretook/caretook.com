@@ -19,15 +19,27 @@ const FILES: Record<string, string> = {
   "FoxitSymbol.pfb": symbols,
 };
 
-class OwnFiles {
-  async fetch({ filename }: { filename: string }): Promise<Uint8Array> {
-    const url = FILES[filename];
-    if (!url) throw new Error(`The PDF reader has no ${filename}`);
-    const answer = await fetch(url);
-    if (!answer.ok) throw new Error(`${filename} answered ${answer.status}`);
-    return new Uint8Array(await answer.arrayBuffer());
-  }
-}
+/**
+ * `onTextLost`: the page asked for a letter table (a CMap) that isn't here, so pdf.js leaves out what it is needed
+ * for. They are for East Asian text whose PDF doesn't bring its own, about 1 MB in all.
+ */
+const ownFiles = (onTextLost: () => void) =>
+  class {
+    async fetch({ kind, filename }: { kind: string; filename: string }): Promise<Uint8Array> {
+      try {
+        const url = FILES[filename];
+        if (!url) throw new Error("not one of ours");
+        const answer = await fetch(url);
+        if (!answer.ok) throw new Error(`answered ${answer.status}`);
+        return new Uint8Array(await answer.arrayBuffer());
+      } catch (error) {
+        // The file is the reader's own, never the person's.
+        console.warn(`The PDF reader goes on without ${filename}`, (error as Error).message);
+        if (kind === "cMapUrl") onTextLost();
+        throw error;
+      }
+    }
+  };
 
 /** The most points a drawn page has, about 32 MB of memory: a phone's browser drops the page over many more. */
 const MOST_POINTS = 8_000_000;
@@ -41,12 +53,15 @@ export type PdfPages = {
   close: () => void;
 };
 
-/** The PDF open to be drawn. Rejects for one that is locked, broken or has no page. */
-export async function openPdfPages(file: Blob): Promise<PdfPages> {
+/**
+ * The PDF open to be drawn. Rejects for one that is locked, broken or has no page. `onTextLost`: a page was drawn
+ * that may lack some of its text.
+ */
+export async function openPdfPages(file: Blob, onTextLost: () => void): Promise<PdfPages> {
   GlobalWorkerOptions.workerSrc = workerUrl;
   const task = getDocument({
     data: new Uint8Array(await file.arrayBuffer()),
-    BinaryDataFactory: OwnFiles,
+    BinaryDataFactory: ownFiles(onTextLost),
     useWorkerFetch: false,
     // Its drawing worker would be one more file, for pages that are few.
     disableWorkerRendering: true,

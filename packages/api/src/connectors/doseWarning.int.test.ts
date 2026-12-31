@@ -182,7 +182,11 @@ describe("log_dose: the Dose sheet's warnings", () => {
   });
 
   it("a dose more than 120 minutes from a given slot isn't that slot's: no warning", async () => {
-    const [slot, givenAt, now] = slotMoments(240, 235, 0);
+    // All on one day: after midnight a dose is last night's slot's, however far (`lastNightSlotFor`).
+    const HALF_DAY = 12 * 60;
+    const dayOf = (minutes: number) => dayInZone(new Date(minutesAgo(minutes)), LA);
+    const back = dayOf(HALF_DAY) === dayOf(0) ? 0 : HALF_DAY;
+    const [slot, givenAt, now] = slotMoments(240 + back, 235 + back, back);
     const med = await medication("Amlodipine", { type: "scheduled", slots: [{ time: clockOf(slot) }] });
 
     const first = await logDose({ medicationId: med.id, status: "given", occurredAt: givenAt });
