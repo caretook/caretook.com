@@ -234,8 +234,9 @@ export async function summarizePapers(
   return { mark: asks.mark, papers: first.papers.length, skipped, ...done, givenUp, stopped };
 }
 
+const NO_BACKUP_WORD = "the phone couldn't confirm the papers' folder stays out of its backups";
 const FAILED: Record<string, string> = {
-  backup: "Stopped: the phone couldn't confirm the papers' folder stays out of its backups.",
+  backup: `Stopped: ${NO_BACKUP_WORD}.`,
   none: "No papers on the phone yet: send them from the Mac, then tap again.",
   asks: "The papers are here but their questions aren't, or can't be read: send them again from the Mac.",
   modelOff: "Not started: Apple Intelligence is off on this phone. Turn it on in Settings, then tap again.",
@@ -262,14 +263,20 @@ export function papersLine(done: PapersDone): string {
   );
 }
 
+type Counts = Exclude<PapersDone, Failed>;
+/** The round's counts with the papers as a later look, which read nothing more, found them. */
+function asItStands(round: Counts, look: Counts): Counts {
+  const { papers, unread, unwritten, givenUp, stopped } = look;
+  // Those the round read are among the ones the look found answered.
+  const read = Math.min(round.read, look.skipped);
+  return { ...round, papers, read, skipped: look.skipped - read, unread, unwritten, givenUp, stopped };
+}
+
 export const WAITING = "Waiting for the Mac to send more.";
 /** What went wrong with a look that another one follows: never that reading stopped. */
 function lookFailed(done: Failed): string {
   if (done.failed === "asks") return papersLine(done);
-  const why =
-    done.failed === "backup"
-      ? "the phone couldn't confirm the papers' folder stays out of its backups"
-      : done.failed;
+  const why = done.failed === "backup" ? NO_BACKUP_WORD : done.failed;
   return `The last look failed (${why}); trying again.`;
 }
 /** Why the phone's model can't be asked: another look in half a minute would find the same. */
@@ -289,7 +296,7 @@ export async function keepReading(
    * The round's counts: the last look's that read something, or was the first under its questions. A look that
    * reads nothing more changes only how the papers stand now.
    */
-  let round: Exclude<PapersDone, Failed> | null = null;
+  let round: Counts | null = null;
   const line = () => (round ? `Questions ${round.mark}: ${papersLine(round)}` : "");
   /** The last look, if it failed. */
   let failed: Failed | null = null;
@@ -310,10 +317,7 @@ export async function keepReading(
     } else if (!round || done.read || done.mark !== round.mark) {
       round = done;
     } else {
-      const { papers, unread, unwritten, givenUp, stopped } = done;
-      // Those the round read are among the ones this look found answered.
-      const read = Math.min(round.read, done.skipped);
-      round = { ...round, papers, read, skipped: done.skipped - read, unread, unwritten, givenUp, stopped };
+      round = asItStands(round, done);
     }
     if (hooks.left()) break;
     const unwritten = "failed" in done ? 0 : done.unwritten;
