@@ -166,7 +166,7 @@ The scan ([scan](../docs/domain/scan.md)) is in both apps, so before the first u
 
 ## The age group
 
-At its first start the app asks the phone for the person's age group ([how](../docs/domain/age-group.md)). An iPhone simulator is never asked, and an Android app that Play didn't install always gets an error, so our own Android builds show the page at every start and let you in.
+At its first start the app asks the phone for the person's age group ([how](../docs/domain/age-group.md)). An iPhone simulator is never asked, nor are the label check and the Caretook try (they have no right to ask), and an Android app that Play didn't install always gets an error, so our own Android builds show the page at every start and let you in.
 
 - **iPhone, each age:** a real iPhone on iOS 26.2 or later in Developer Mode, with a sandbox Apple Account: Settings → Developer → Sandbox Apple Account → Manage → Age Assurance, pick under 13, 13 to 15, 16 to 17 or 18 and older, then open a freshly installed app (it asks once per install).
 - **Android:** only a build from Play's internal test track gets a real answer: the age of the Google account on the phone. Google has no setting that pretends another.
