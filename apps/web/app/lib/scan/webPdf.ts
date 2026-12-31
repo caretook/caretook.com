@@ -1,5 +1,5 @@
 import type { ScanLine } from "@caretook/data/domain";
-import type { StillText } from "~/lib/native/textCapture";
+import type { PdfRange, StillText } from "~/lib/native/textCapture";
 
 import { level, shortRows } from "@caretook/data/domain";
 import { errorKind } from "./errorKind";
@@ -246,11 +246,15 @@ const isInk = (one: unknown) =>
  * file is unreadable; one with no text of its own is a picture. `onPicture` is told which pages to have drawn
  * should this reading be given up there: the pictures found, the page whose pictures are being opened, and all
  * it hasn't come to once there is either.
+ *
+ * `range`: other pages than the first ones. Lines and pictures count their pages from its `from`, and pages with
+ * no word are still read ones: only the first pages say what kind of file it is.
  */
 export async function readWebPdf(
   file: Blob,
   stop?: AbortSignal,
   onPicture?: (pages: number[]) => void,
+  { from = 0, to = WEB_PDF_PAGES, onPage, enough }: Partial<PdfRange> = {},
 ): Promise<WebPdf> {
   GlobalWorkerOptions.workerSrc = workerUrl;
   const task = getDocument({
@@ -269,15 +273,17 @@ export async function readWebPdf(
   stop?.addEventListener("abort", () => void task.destroy().catch(() => undefined), { once: true });
   try {
     const pdf = await task.promise;
-    const pagesRead = Math.min(pdf.numPages, WEB_PDF_PAGES);
+    const asked = Math.min(pdf.numPages, to) - from;
+    let pagesRead = 0;
     const lines: ScanLine[] = [];
     const pictures: number[] = [];
-    for (let index = 0; index < pagesRead; index++) {
-      const page = await pdf.getPage(index + 1);
+    for (let index = 0; index < asked && !(index && enough?.aborted); index++) {
+      onPage?.(from + index + 1);
+      const page = await pdf.getPage(from + index + 1);
       const { items } = await page.getTextContent();
       const runs = items.flatMap((item): Run[] => ("str" in item ? [item] : []));
       const own = pdfLines(runs, page.getViewport({ scale: 1 }).transform, index);
-      const rest = Array.from({ length: pagesRead - index - 1 }, (_, i) => index + 1 + i);
+      const rest = Array.from({ length: asked - index - 1 }, (_, i) => index + 1 + i);
       if (rowsOf(own) < TYPED_ROWS) onPicture?.([...pictures, index, ...rest]);
       // Asked for only where the lines leave it open: it opens every picture of the page.
       const drawn =
@@ -296,8 +302,9 @@ export async function readWebPdf(
       else lines.push(...own);
       onPicture?.(pictures.length ? [...pictures, ...rest] : []);
       page.cleanup();
+      pagesRead++;
     }
-    if (!lines.length) return { failed: "picture", pictures };
+    if (!lines.length && !from) return { failed: "picture", pictures };
     return {
       text: { lines: level(shortRows(lines)), barcodes: [], pages: pdf.numPages, pagesRead },
       pictures,

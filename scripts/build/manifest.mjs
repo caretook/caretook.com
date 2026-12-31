@@ -148,6 +148,12 @@ export const TEXT_CHUNK = /^text-[a-z]{2,3}-[^/]*\.js$/;
  */
 export const PDF_CHUNK = /^webPdf-[^/]*\.js$/;
 
+/**
+ * The worker that sorts a paper of over 20 pages (apps/web/app/lib/paperwork/paperSort.worker.ts), 0.7 MB: out of the
+ * precache list for the same reason, and kept on first use.
+ */
+export const PAPER_SORT_CHUNK = /^paperSort\.worker-[^/]*\.js$/;
+
 /** The horizon's drawing, light and dark in one file (apps/web/app/components/brand/blue-ridge.svg, B-3271, B-3431). */
 export const HORIZON = /^blue-ridge-[^/]*\.svg$/;
 
@@ -173,7 +179,9 @@ export const textList = ({ files }) =>
  * `/assets/` file on first use (`keep` in serviceWorkerRoutes.ts).
  */
 export function precacheList({ files, shell = "/app", offline = OFFLINE_PAGE }) {
-  const precached = (f) => (/\.(js|css|woff2)$/.test(f) && !TEXT_CHUNK.test(f) && !PDF_CHUNK.test(f)) || HORIZON.test(f) || SQLITE_WASM.test(f);
+  const left = [TEXT_CHUNK, PDF_CHUNK, PAPER_SORT_CHUNK];
+  const precached = (f) =>
+    (/\.(js|css|woff2)$/.test(f) && !left.some((chunk) => chunk.test(f))) || HORIZON.test(f) || SQLITE_WASM.test(f);
   const assets = files.filter(precached).map((f) => `/assets/${f}`);
   return [shell, offline, ...[...new Set(assets)].sort()];
 }

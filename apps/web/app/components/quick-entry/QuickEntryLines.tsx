@@ -20,6 +20,7 @@ import type { ScanKept } from "~/components/scan/ScanScreen";
 import type { GuideKind } from "~/components/scan/ScanStartGuide";
 
 import { DisplayScan } from "~/components/display-scan/DisplayScan";
+import { SearchFullLine } from "~/components/documents/SearchFullLine";
 import { KeepDocument } from "~/components/scan/KeepDocument";
 import { PhotoLead, ScanRow as KeptRow, ScanRowGone } from "~/components/scan/ScanRow";
 import { onDemo } from "~/lib/marketing/noindex";
@@ -55,7 +56,7 @@ import { contactReaderBesideOthers } from "~/lib/providers/contactReader";
 import { providersQuery, toProviders } from "~/lib/providers/providers.sync";
 import { paperChecked } from "~/lib/paperwork/paperCheck";
 import { papersPdfOnly } from "~/lib/paperwork/pdfOnly";
-import { readPaper, stillOnce } from "~/lib/paperwork/readPaper";
+import { firstStill, readPaper, stillOnce } from "~/lib/paperwork/readPaper";
 import { ofDevice } from "~/lib/scan/devicePhoto";
 import {
   hasText,
@@ -115,7 +116,10 @@ const isTyping = () => {
 const filesFirst = ({ reread, files }: WaitingScan, as: ReadAs) =>
   reread === "all" && as !== "paperwork" ? files : undefined;
 
-/** What was read of a paper's files, as its line holds it: a paper, with these rows or none. */
+/**
+ * What was read of a paper's files, as its line holds it: a paper, with these rows or none. `still`: the files' first
+ * reading (`firstStill`), for the line may be read as a note, whose words are stored.
+ */
 const paperFound = (
   still: PaperChecked["still"],
   rows: readonly ScanRow[],
@@ -313,10 +317,9 @@ function Lines({
 
   /** One paper's files, read: a paper whatever they hold, with the rows of all of them together. */
   const foundIn = async (files: readonly PickedPaper[]) => {
-    const { still } = await readPaper(
-      files.map(({ file }) => file),
-      canScan === true,
-    );
+    const blobs = files.map(({ file }) => file);
+    await readPaper(blobs, canScan === true);
+    const still = firstStill(blobs);
     const [reading] = still ? await readingsOf(still, [readers.paper]) : [];
     return paperFound(
       still,
@@ -616,7 +619,7 @@ function Lines({
         setChecking({
           id: line.id,
           kind: "paperwork",
-          checked: await paperChecked(getSync(), group.id, files, still, readers.paperOf),
+          checked: await paperChecked(getSync(), group.id, files, still, readers),
         });
       } else if (match.kind === "contacts")
         setChecking({
@@ -1126,7 +1129,8 @@ function Lines({
           keptRows={kept()}
           keptReread={!!inCheck.reread}
           keptHead={inCheck.paper}
-          keep={({ rows, head, checked: { files, still, read, pages }, reread }, over) => {
+          keep={({ rows, head, checked: { files, read, pages }, reread }, over) => {
+            const still = firstStill(files.map(({ file }) => file));
             keepPaper(
               checking.id,
               { rows, paper: head, files, reread },
@@ -1151,11 +1155,14 @@ function Lines({
           extra={
             canKeepPdf(inCheck) &&
             !onDemo() && (
-              <KeepDocument
-                keep={!!inCheck.keepPdf}
-                pdf={!papers}
-                onChange={(keep) => tickPdf(inCheck.id, keep)}
-              />
+              <>
+                <KeepDocument
+                  keep={!!inCheck.keepPdf}
+                  pdf={!papers}
+                  onChange={(keep) => tickPdf(inCheck.id, keep)}
+                />
+                {inCheck.keepPdf && <SearchFullLine />}
+              </>
             )
           }
           listed={checking.listed}

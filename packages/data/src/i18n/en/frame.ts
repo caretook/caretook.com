@@ -98,6 +98,10 @@ export const frame = defineNamespace("frame", {
     release: "Release to refresh",
     refreshing: "Refreshing",
   },
+  searchFull: {
+    message: "Search is full: new files' words won't be found.",
+    files: "See which files",
+  },
   announcement: {
     info: "Announcement",
     warning: "Important announcement",

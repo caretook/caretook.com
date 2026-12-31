@@ -141,29 +141,38 @@ export function markTold<Key extends string>(
         .filter((part) => (cut ? STAY_ORDERS.test(foldHead(part.heading)) : isRecord(part)))
         .flatMap((part) => part.text.lines.map((line) => foldHead(line.text)))
     : [];
-  const taken = new Set(rows.flatMap((row) => row.source.split("\n").map(foldHead)));
-  const inRow = (line: string) => taken.has(line) || rows.some((row) => foldHead(row.source).includes(line));
-  /** Whether the nearest line over a row that is no row's says its rows are not taken now. */
-  const underOld = (source: string) => {
-    const first = foldHead(source.split("\n")[0] ?? "");
+  // Folded once: a long paper has thousands of lines, and each is asked about for many rows.
+  const sources = rows.map((row) => foldHead(row.source));
+  const printed = rows.map((row) => row.source.split("\n").map(foldHead));
+  const taken = new Set(printed.flat());
+  const asked = new Map<string, boolean>();
+  const inRow = (line: string) => {
+    const known = asked.get(line);
+    if (known !== undefined) return known;
+    const is = taken.has(line) || sources.some((source) => source.includes(line));
+    asked.set(line, is);
+    return is;
+  };
+  /** Whether the nearest line over a row that is no row's says its rows are not taken now. `first`: its first line. */
+  const underOld = (first: string) => {
     let at = lines.findIndex((line) => !!line && (line === first || first.startsWith(line)));
     while (--at >= 0) if (lines[at] && !inRow(lines[at]!)) return NOT_NOW.test(lines[at]!);
     return false;
   };
-  return rows.map((row) => {
+  return rows.map((row, at) => {
     const { name, nameRead, part, said, was } = row.reading.values as Partial<Record<string, string>>;
     // A line with no name is no entry's.
     if (part === "given" || !(name || nameRead)) return row;
     const words = [name, nameRead].flatMap((one) => foldHead(one ?? "").split(" ")[0] || []);
-    const source = foldHead(row.source);
-    const under = lines.lastIndexOf(foldHead(row.source.split("\n").at(-1) ?? ""));
+    const source = sources[at]!;
+    const under = lines.lastIndexOf(printed[at]!.at(-1) ?? "");
     if (
       there.some((line) => words.some((word) => line.includes(word)) && source.includes(line)) ||
       // What became of the dose may stand on the line under it, or in the next cell.
       (under >= 0 &&
         !text.lines[under + 1]?.text.includes("?") &&
         NOT_GIVEN.test((lines[under + 1] ?? "").split(" ").slice(0, 4).join(" "))) ||
-      underOld(row.source) ||
+      underOld(printed[at]![0] ?? "") ||
       !isPlainOrder(row.source, [name, nameRead?.split(" ")[0]].join(" "), knows, {
         changed: said === "change" || !!was,
         record: records,

@@ -1,4 +1,4 @@
-import type { StillText } from "~/lib/native/textCapture";
+import type { PdfRange, StillText } from "~/lib/native/textCapture";
 import type { ScanLine, ScanText } from "@caretook/data/domain";
 import type { Still } from "./readStill";
 import type { OneReader, ScreenReader } from "./scanFound";
@@ -8,13 +8,21 @@ import { beforeEach, expect, it, vi } from "vitest";
 import { forOne, OWN_TEXT_WAIT_MS, pagesOf, readingsOf, readStill, rowsOf, stillFrom } from "./readStill";
 
 const own =
-  vi.fn<(file: Blob, stop?: AbortSignal, onPicture?: (pages: number[]) => void) => Promise<WebPdf>>();
+  vi.fn<
+    (
+      file: Blob,
+      stop?: AbortSignal,
+      onPicture?: (pages: number[]) => void,
+      range?: PdfRange,
+    ) => Promise<WebPdf>
+  >();
 const phone =
   vi.fn<
     (
       file: Blob,
       fast?: boolean,
       pictures?: readonly number[],
+      range?: PdfRange,
     ) => Promise<{ text: StillText } | { failed: true }>
   >();
 type Again = (first: readonly ScanLine[]) => Promise<readonly ScanLine[] | null>;
@@ -110,7 +118,7 @@ it("a scan too slow to open is given to the phone with the pages to draw", async
     const still = stillFrom(pdf, true);
     await vi.advanceTimersByTimeAsync(OWN_TEXT_WAIT_MS);
     await still;
-    expect(phone).toHaveBeenCalledExactlyOnceWith(expect.any(Blob), false, [0, 1, 2]);
+    expect(phone).toHaveBeenCalledExactlyOnceWith(expect.any(Blob), false, [0, 1, 2], undefined);
   } finally {
     vi.useRealTimers();
   }
@@ -123,7 +131,7 @@ it("a reading that fails part way still names the pages to draw", async () => {
   });
   phone.mockResolvedValue({ text: text("Chloride") });
   await stillFrom(pdf, true);
-  expect(phone).toHaveBeenCalledExactlyOnceWith(expect.any(Blob), false, [0, 1]);
+  expect(phone).toHaveBeenCalledExactlyOnceWith(expect.any(Blob), false, [0, 1], undefined);
 });
 
 it.each<[string, WebPdf, number[]]>([
@@ -133,7 +141,7 @@ it.each<[string, WebPdf, number[]]>([
   own.mockResolvedValue(answer);
   phone.mockResolvedValue({ text: text("Every page") });
   expect(await stillFrom(pdf, true)).toEqual({ text: text("Every page"), photo: false });
-  expect(phone).toHaveBeenCalledExactlyOnceWith(expect.any(Blob), false, pictures);
+  expect(phone).toHaveBeenCalledExactlyOnceWith(expect.any(Blob), false, pictures, undefined);
 });
 
 it("where nothing scans, the typed pages are read and the pictures counted", async () => {
@@ -183,6 +191,23 @@ it("a photo goes on with the lines that stand, as they lie in it: its bands' whe
   const found = await readStill(twice, []);
   expect(found.pictures).toEqual([twice.picture]);
   expect(found.still).toEqual({ text: text("turned level"), photo: true });
+});
+
+it("reads other pages of a PDF where asked, the phone's reader where one is a picture, which alone says its pages", async () => {
+  const range = { from: 20, to: 34, onPage: vi.fn(), enough: new AbortController().signal };
+  const typed = { text: text("Typed"), pictures: [] };
+  own.mockResolvedValue(typed);
+  // The website, whose one reader says its pages.
+  expect(await stillFrom(pdf, false, range)).toEqual({ text: typed.text, photo: false });
+  expect(own.mock.lastCall![3]).toBe(range);
+  expect(await stillFrom(pdf, true, range)).toEqual({ text: typed.text, photo: false });
+  expect(own.mock.lastCall![3]).toEqual({ ...range, onPage: undefined });
+  expect(phone).not.toHaveBeenCalled();
+
+  own.mockResolvedValue({ text: text("Typed"), pictures: [3] });
+  phone.mockResolvedValue({ text: text("Seen") });
+  expect(await stillFrom(pdf, true, range)).toEqual({ text: text("Seen"), photo: false });
+  expect(phone.mock.lastCall!.slice(2)).toEqual([[3], range]);
 });
 
 // Last: it loads the module anew, with no chunk to be had.
