@@ -7,6 +7,7 @@ import { renderWithDevice } from "../../../test/device";
 import * as about from "./about/route";
 import * as accessibility from "./accessibility/route";
 import * as contact from "./contact/route";
+import * as deleteAccount from "./delete-account/route";
 import * as faq from "./faq/route";
 import * as features from "./features/route";
 import * as healthDataPrivacy from "./health-data-privacy/route";
@@ -33,6 +34,7 @@ const PAGES: [string, RouteModule][] = [
   ["/privacy", privacy],
   ["/terms", terms],
   ["/health-data-privacy", healthDataPrivacy],
+  ["/delete-account", deleteAccount],
   ["/support", support],
 ];
 
@@ -47,6 +49,7 @@ const SPANISH: [string, string, RouteModule][] = [
   ["privacy", "/es/privacy", privacy],
   ["terms", "/es/terms", terms],
   ["health-data-privacy", "/es/health-data-privacy", healthDataPrivacy],
+  ["delete-account", "/es/delete-account", deleteAccount],
   ["support", "/es/support", support],
 ];
 
