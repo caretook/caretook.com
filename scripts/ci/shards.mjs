@@ -151,14 +151,18 @@ export function readDurations(/** @type {URL | string} */ file = DURATIONS_FILE)
  * any order. `evenCount` holds each shard to its share of the items (the counts
  * end at most one apart): for files whose logged seconds leave out a cost every file
  * pays, such as the unit files' imports, which outweigh their tests, so dealing by
- * seconds alone would pile the near-zero files onto one shard.
+ * seconds alone would pile the near-zero files onto one shard. `firstBusy` is the seconds
+ * the first shard's job spends on steps of its own, dealt as if it had them already.
  * @param {{ key: string, seconds?: number }[]} items @param {number} count
- * @param {{ evenCount?: boolean }} [options]
+ * @param {{ evenCount?: boolean, firstBusy?: number }} [options]
  * @returns {string[][]} each shard's keys
  */
-export function balanceShards(items, count, { evenCount = false } = {}) {
+export function balanceShards(items, count, { evenCount = false, firstBusy = 0 } = {}) {
   if (!Number.isInteger(count) || count < 1) throw new Error(`shards: a count of at least 1, not ${count}`);
-  const shards = Array.from({ length: count }, () => ({ keys: /** @type {string[]} */ ([]), seconds: 0 }));
+  const shards = Array.from({ length: count }, (_, i) => ({
+    keys: /** @type {string[]} */ ([]),
+    seconds: i === 0 ? firstBusy : 0,
+  }));
   const byKey = (/** @type {{ key: string }} */ a, /** @type {{ key: string }} */ b) =>
     a.key < b.key ? -1 : a.key > b.key ? 1 : 0;
   const timed = items
@@ -186,6 +190,12 @@ export function balanceShards(items, count, { evenCount = false } = {}) {
   for (const item of untimed) lowest((s) => [s.keys.length, s.seconds]).keys.push(item.key);
   return shards.map((s) => s.keys);
 }
+
+/**
+ * What the first integration job runs besides its shard (the browser tooling test and the quarantined tests), in
+ * the table's seconds: about 28 s of a job in which three workers go through some 1.5 file-seconds each second.
+ */
+const FIRST_INTEGRATION_BUSY = 44;
 
 /** A spec's key: its project and its file from the project's root. */
 export const shardKey = (/** @type {string} */ project, /** @type {string} */ file) => `${project}\t${file}`;
@@ -220,7 +230,8 @@ export function shardSpecs(specs, { index, count }, table) {
     return { key, seconds: durationOf(table, tableProject(spec.project.name), file) };
   });
   const evenCount = !specs.some((spec) => spec.project.config.browser?.enabled);
-  const keys = balanceShards(items, count, { evenCount })[index - 1] ?? [];
+  const firstBusy = specs.some((spec) => spec.project.name === "integration") ? FIRST_INTEGRATION_BUSY : 0;
+  const keys = balanceShards(items, count, { evenCount, firstBusy })[index - 1] ?? [];
   return keys.map((k) => /** @type {S} */ (byKey.get(k)));
 }
 

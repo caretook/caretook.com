@@ -22,7 +22,7 @@
 // zone, three of four past the 300-second aim and the slowest of four past 330 s,
 // and the slowest of five, then of six, past the 360 s cutoff on a slow runner
 // (B-1230), and three of eight past it with every test passing (B-1446). The integration tests are three
-// shards and lint its own job beside static, since each ran 7 to 10 minutes in one (B-4689).
+// shards and lint two jobs beside static, since each ran 7 to 10 minutes in one (B-4689, B-4909).
 // The build job (bundle budget, native build) is the lowest tier's, so any
 // landing is measured: client-safe code is in packages/ too, which lands at integration
 // (B-1370). `full` names it again and adds no job of its own, since the core's reader

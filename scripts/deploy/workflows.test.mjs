@@ -206,6 +206,7 @@ describe("the deploy workflows", () => {
     const tierOf = {
       static: "static",
       lint: "static",
+      "lint-2": "static",
       "unit-1": "unit",
       "unit-2": "unit",
       "integration-1": "integration",
@@ -540,7 +541,7 @@ esac
       "components-9",
     ])
       expect(jobs[name].steps.some((s) => s.id === "quarantine")).toBe(false);
-    for (const name of ["static", "lint", "build", "browser"])
+    for (const name of ["static", "lint", "lint-2", "build", "browser"])
       expect(jobs[name].outputs.started).toContain("steps.started");
   });
 
@@ -548,7 +549,14 @@ esac
   it("runs the format, lint, types, docs budget and check areas between the static and lint jobs", () => {
     const { jobs } = parseYaml(read(".github/workflows/ci.yml"));
     const runs = (name) => jobs[name].steps.filter((s) => s.run).map((s) => s.run);
-    expect(runs("lint")).toContain("pnpm lint");
+    // Each half leaves out folders the other one lints: what neither names is in both.
+    const leftOut = ["lint", "lint-2"].map((name) => {
+      const run = runs(name).find((r) => r.startsWith("pnpm lint"));
+      return [...run.matchAll(/--ignore-pattern '([^']+)'/g)].map((m) => m[1]);
+    });
+    expect(leftOut.map((one) => one.length > 0)).toEqual([true, true]);
+    for (const a of leftOut[0])
+      for (const b of leftOut[1]) expect(a.startsWith(b) || b.startsWith(a), `${a} and ${b}`).toBe(false);
     expect(runs("static")).toEqual(
       expect.arrayContaining([
         "pnpm format:check",
@@ -557,7 +565,7 @@ esac
         "node scripts/project/check-areas.mjs lint",
       ]),
     );
-    for (const name of ["static", "lint"])
+    for (const name of ["static", "lint", "lint-2"])
       expect(jobs[name].steps.some((s) => s["continue-on-error"])).toBe(false);
   });
 

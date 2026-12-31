@@ -70,6 +70,7 @@ const verdictOf = (/** @type {object} */ summary, result = "success") =>
       plan: ok,
       static: ok,
       lint: ok,
+      "lint-2": ok,
       "unit-1": ok,
       "unit-2": ok,
       "integration-1": ok,

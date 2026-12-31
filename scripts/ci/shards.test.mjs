@@ -101,6 +101,15 @@ describe("balanceShards", () => {
     expect(none.map((s) => s.length)).toEqual([3, 2, 2]);
   });
 
+  it("a first shard busy with steps of its own gets that much less, and no file is lost", () => {
+    const shards = balanceShards(ITEMS, 3, { evenCount: true, firstBusy: 30 });
+    const [first, ...others] = shards.map((keys) => total(keys, SECONDS));
+    for (const other of others)
+      expect(Math.abs(first + 30 - other)).toBeLessThanOrEqual(Math.max(...Object.values(SECONDS)));
+    expect(shards.flat().sort()).toEqual(Object.keys(SECONDS).sort());
+    expect(shards).not.toEqual(balanceShards(ITEMS, 3, { evenCount: true }));
+  });
+
   it("the same input gives the same shards, in any order", () => {
     const once = balanceShards(ITEMS, 3);
     expect(balanceShards([...ITEMS].reverse(), 3)).toEqual(once);
