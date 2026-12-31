@@ -272,10 +272,11 @@ describe("the tightest bar", () => {
     expect(fixed()).toEqual(before);
   });
 
-  test("Syncing, an icon alone beside Back: a button named once, a tap says the word, and Back keeps its own tap", async () => {
+  test("Syncing, an icon alone beside Back: a button named once and on hover, 44px to a tap between Back's and search's, which says the word", async () => {
     const t = textOf(frame);
     const device = await renderWithDevice({
-      route: routes(),
+      // Long enough to fill the bar: search is right after the icon.
+      route: routes("Everything about the morning medications"),
       url: DETAIL_URL,
       frame: true,
       width: 320,
@@ -294,6 +295,22 @@ describe("the tightest bar", () => {
         back.contains(document.elementFromPoint(box.right - 2, box.top + box.height / 2 + dy)),
         `a tap at Back's end, ${dy}`,
       ).toBe(true);
+
+    const icon = mark.element().getBoundingClientRect();
+    const [x, y] = [icon.left + icon.width / 2, icon.top + icon.height / 2];
+    for (const [dx, dy] of [
+      [-21, 0],
+      [-10, 0],
+      [21, 0],
+      [0, -21],
+      [0, 21],
+    ] as const) {
+      const under = document.elementFromPoint(x + dx, y + dy);
+      expect(mark.element().contains(under), `a tap at ${dx}, ${dy}`).toBe(true);
+      expect(under?.closest("[title]")?.getAttribute("title"), `hover at ${dx}, ${dy}`).toBe(
+        t("sync.syncing"),
+      );
+    }
 
     await userEvent.click(mark);
     const panel = page.getByRole("dialog", { name: t("sync.details") });

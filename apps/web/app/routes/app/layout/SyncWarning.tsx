@@ -75,10 +75,12 @@ export function SyncMark({
     <Popover
       label={label}
       dialogLabel={t("sync.details")}
-      className={`inline-flex rounded-field ${HIT_AREA}`}
+      // 4px more than the header's gap: its 44px hit area and search's, right after it on a tight bar, never overlap.
+      className="mr-1 inline-flex rounded-field"
       // The hover name is inside the button, whose own label a screen reader says: it is heard once.
+      // The hit area is the named part's, so the name shows all over it.
       trigger={
-        <span title={label} className="inline-flex">
+        <span title={label} className={`inline-flex ${HIT_AREA}`}>
           {badge}
         </span>
       }
