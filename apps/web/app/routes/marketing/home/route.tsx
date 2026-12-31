@@ -60,7 +60,6 @@ function HomePage() {
   return (
     <>
       <Hero content={words.hero} />
-      <AppBand content={words.app} />
       <section
         id={words.jot.id}
         aria-labelledby={`${words.jot.id}-heading`}
@@ -87,6 +86,7 @@ function HomePage() {
           />
         </div>
       </section>
+      <AppBand content={words.app} />
       <div className="relative">
         {OLD_LINKS.map((id) => (
           <span key={id} id={id} className="absolute top-0 scroll-mt-16" />

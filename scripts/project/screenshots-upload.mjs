@@ -3,7 +3,15 @@
 // (apps/web/app/routes/marketing/site/screenshotManifest.ts).
 //
 //   node scripts/project/screenshots-upload.mjs [--dir <folder>] [--only name,…]
+//   node scripts/project/screenshots-upload.mjs --preview [--dir <folder>] [--only name,…]
 //   node scripts/project/screenshots-upload.mjs --samples <folder>
+//
+// `--preview` shows new pictures in the real pages on this machine, before any
+// upload: it copies the files to apps/web/public/picture-preview/ (untracked)
+// and points the manifest at them there. It reads no token and sends nothing.
+// screenshots.test.ts stays red until an upload replaces every preview; an
+// upload that would leave one behind is refused, and so is a picture its entry
+// calls a stand-in (`standIn` in site/screenshots.ts).
 //
 // `--samples <folder>` uploads the sample files scripts/project/sample-files.mjs
 // drew, as `samples/<name>-<hash8>.<ext>`, and rewrites
@@ -28,7 +36,7 @@
 // ops/runbook.md, "Marketing pictures (Vercel Blob)".
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -44,6 +52,10 @@ const SITE = join(ROOT, "apps/web/app/routes/marketing/site");
 export const MANIFEST_FILE = join(SITE, "screenshotManifest.ts");
 export const SCREENSHOTS_FILE = join(SITE, "screenshots.ts");
 export const SAMPLES_MANIFEST_FILE = join(ROOT, "packages/data/src/db/seeds/sampleFiles.ts");
+
+/** Where `--preview` puts pictures, and their path on the site. */
+export const PREVIEW_PATH = "/picture-preview/";
+const PREVIEW_DIR = join(ROOT, "apps/web/public", PREVIEW_PATH);
 
 export const MAX_BYTES = 150 * 1024;
 export const THEMES = /** @type {const} */ (["light", "dark"]);
@@ -168,24 +180,64 @@ export function pictureNames(source) {
  * @returns {Record<string, string>}
  */
 export function pictureFrames(source) {
-  const body = /export const SCREENSHOTS = \{\n([\s\S]*?)\n\} as const/.exec(source)?.[1];
-  if (body === undefined)
-    throw new Error("site/screenshots.ts: no `export const SCREENSHOTS = { … } as const`");
   return Object.fromEntries(
-    body.split("\n").map((line) => {
-      const key = /^\s*(?:"([a-z0-9-]+)"|([a-z0-9]+)):/.exec(line);
-      if (!key) throw new Error(`site/screenshots.ts: not a picture line in SCREENSHOTS: ${line.trim()}`);
-      const frame = /\bframe: "([a-z]+)"/.exec(line)?.[1] ?? "phone";
-      return [key[1] ?? key[2] ?? "", frame];
-    }),
+    pictureLines(source).map(([name, line]) => [name, /\bframe: "([a-z]+)"/.exec(line)?.[1] ?? "phone"]),
   );
 }
 
 /**
- * The manifest after an upload: each uploaded picture's language set replaced
- * whole, every other picture and language kept; names in order, so the same
- * uploads give the same manifest. Refuses a picture and language without all
- * four files, and kept URLs on another host than `origin`.
+ * The pictures whose entry in site/screenshots.ts's source says `standIn`.
+ * @param {string} source
+ */
+export const standInNames = (source) =>
+  pictureLines(source)
+    .filter(([, line]) => /\bstandIn: true\b/.test(line))
+    .map(([name]) => name);
+
+/** Each `SCREENSHOTS` entry's name and line. @param {string} source @returns {[string, string][]} */
+function pictureLines(source) {
+  const body = /export const SCREENSHOTS = \{\n([\s\S]*?)\n\} as const/.exec(source)?.[1];
+  if (body === undefined)
+    throw new Error("site/screenshots.ts: no `export const SCREENSHOTS = { … } as const`");
+  return body.split("\n").map((line) => {
+    const key = /^\s*(?:"([a-z0-9-]+)"|([a-z0-9]+)):/.exec(line);
+    if (!key) throw new Error(`site/screenshots.ts: not a picture line in SCREENSHOTS: ${line.trim()}`);
+    return [key[1] ?? key[2] ?? "", line];
+  });
+}
+
+/** Whether a manifest URL is a preview's: a path on the site itself, on no host. @param {string} url */
+const isPreview = (url) => url.startsWith(PREVIEW_PATH);
+/** @param {LanguageUrls} urls */
+const urlsOf = (urls) => Object.values(urls).flatMap((sizes) => Object.values(sizes));
+
+/**
+ * Refuses an upload that shouldn't happen: of a stand-in, or one that would
+ * leave a preview in the manifest.
+ * @param {Manifest} old
+ * @param {Pick<Picture, "name" | "language">[]} pictures
+ * @param {string[]} standIns
+ */
+export function checkUpload(old, pictures, standIns) {
+  const staged = standIns.filter((name) => pictures.some((p) => p.name === name));
+  if (staged.length)
+    throw new Error(`${staged.join(", ")}: a stand-in, never uploaded (\`standIn\` in site/screenshots.ts)`);
+  const left = Object.entries(old).flatMap(([name, entry]) =>
+    LANGUAGES.filter(
+      (language) =>
+        entry[language] &&
+        urlsOf(entry[language]).some(isPreview) &&
+        !pictures.some((p) => p.name === name && p.language === language),
+    ).map((language) => `${name} (${language})`),
+  );
+  if (left.length) throw new Error(`still a preview: ${left.join(", ")}. Upload these too.`);
+}
+
+/**
+ * The manifest after an upload, or a preview (its URLs are paths on the
+ * site): each picture's language set replaced whole, every other picture and
+ * language kept; names in order, so the same uploads give the same manifest. Refuses a picture and language without all
+ * four files, and URLs on another host than `origin`.
  * @param {Manifest} old
  * @param {Uploaded[]} uploaded
  * @param {string} origin
@@ -204,7 +256,8 @@ export function mergeManifest(old, uploaded, origin) {
           const found = mine.find((u) => u.theme === theme && u.width === width);
           if (!found)
             throw new Error(`${name} (${language}): no ${theme} ${width} picture (each needs all four)`);
-          if (new URL(found.url).origin !== origin) throw new Error(`${found.url}: not on ${origin}`);
+          if (!isPreview(found.url) && new URL(found.url).origin !== origin)
+            throw new Error(`${found.url}: not on ${origin}`);
           return found.url;
         };
         entry[language] = {
@@ -213,7 +266,7 @@ export function mergeManifest(old, uploaded, origin) {
         };
       } else if (old[name]?.[language]) {
         const kept = old[name][language];
-        for (const url of Object.values(kept).flatMap((sizes) => Object.values(sizes))) {
+        for (const url of urlsOf(kept).filter((u) => !isPreview(u))) {
           if (new URL(url).origin !== origin)
             throw new Error(
               `${name} is on ${new URL(url).origin}, not ${origin}: upload every picture again`,
@@ -235,9 +288,10 @@ export function manifestSource(manifest) {
   const origins = [
     ...new Set(
       Object.values(manifest).flatMap((entry) =>
-        Object.values(entry).flatMap((themes) =>
-          Object.values(themes).flatMap((sizes) => Object.values(sizes).map((url) => new URL(url).origin)),
-        ),
+        Object.values(entry)
+          .flatMap(urlsOf)
+          .filter((url) => !isPreview(url))
+          .map((url) => new URL(url).origin),
       ),
     ),
   ];
@@ -276,6 +330,18 @@ function blobToken() {
   return existsSync(env)
     ? parseEnv(readFileSync(env, "utf8")).BLOB_STAGING_PUBLIC_READ_WRITE_TOKEN
     : undefined;
+}
+
+/** The token, or a stop that says where it goes. */
+function requireToken() {
+  const token = blobToken();
+  if (!token) {
+    console.error(
+      `No Blob token: export BLOB_READ_WRITE_TOKEN, or put the store's read-write token in the main checkout's apps/web/.env as BLOB_STAGING_PUBLIC_READ_WRITE_TOKEN (${RUNBOOK}). Usage past the Vercel plan's allowance is billed.`,
+    );
+    process.exit(1);
+  }
+  return token;
 }
 
 const SAMPLES_HEADER = `// Generated by scripts/project/screenshots-upload.mjs --samples: don't edit by hand.
@@ -383,28 +449,29 @@ async function uploadSamples(dir, token) {
 
 async function main() {
   const { values } = parseArgs({
-    options: { dir: { type: "string" }, only: { type: "string" }, samples: { type: "string" } },
+    options: {
+      dir: { type: "string" },
+      only: { type: "string" },
+      preview: { type: "boolean" },
+      samples: { type: "string" },
+    },
   });
-  if (values.samples !== undefined && (values.dir !== undefined || values.only !== undefined))
-    throw new Error("--samples can't be combined with --dir or --only");
+  if (
+    values.samples !== undefined &&
+    (values.dir !== undefined || values.only !== undefined || values.preview)
+  )
+    throw new Error("--samples can't be combined with --dir, --only or --preview");
   const dir = values.dir ?? SCREENSHOTS_DIR;
   // Names first, so a bad --only fails before the token is looked for.
-  const known = pictureNames(readFileSync(SCREENSHOTS_FILE, "utf8"));
+  const source = readFileSync(SCREENSHOTS_FILE, "utf8");
+  const known = pictureNames(source);
   const only = values.only
     ?.split(",")
     .map((n) => n.trim())
     .filter(Boolean);
   const unknown = (only ?? []).filter((n) => !known.includes(n));
   if (unknown.length) throw new Error(`--only names no picture: ${unknown.join(", ")}`);
-  const token = blobToken();
-  if (!token) {
-    console.error(
-      `No Blob token: export BLOB_READ_WRITE_TOKEN, or put the store's read-write token in the main checkout's apps/web/.env as BLOB_STAGING_PUBLIC_READ_WRITE_TOKEN (${RUNBOOK}). Usage past the Vercel plan's allowance is billed.`,
-    );
-    process.exit(1);
-  }
-
-  if (values.samples !== undefined) return uploadSamples(values.samples, token);
+  if (values.samples !== undefined) return uploadSamples(values.samples, requireToken());
 
   const files = (existsSync(dir) ? readdirSync(dir) : [])
     .filter((f) => f.endsWith(".webp"))
@@ -420,6 +487,27 @@ async function main() {
     return { ...pictureOf(f), bytes, pathname: uploadName(f, bytes) };
   });
 
+  const { SCREENSHOT_MANIFEST, SCREENSHOT_ORIGIN } = await import(pathToFileURL(MANIFEST_FILE).href);
+  /** @param {Uploaded[]} pictures @param {string} origin */
+  const writeManifest = async (pictures, origin) => {
+    const manifest = mergeManifest(SCREENSHOT_MANIFEST, pictures, origin);
+    writeFileSync(MANIFEST_FILE, await formatManifest(manifestSource(manifest)));
+    console.log(`wrote ${MANIFEST_FILE.slice(ROOT.length)}: ${Object.keys(manifest).length} pictures`);
+  };
+
+  if (values.preview) {
+    mkdirSync(PREVIEW_DIR, { recursive: true });
+    for (const f of files) copyFileSync(join(dir, f), join(PREVIEW_DIR, f));
+    await writeManifest(
+      files.map((f) => ({ ...pictureOf(f), url: PREVIEW_PATH + f })),
+      SCREENSHOT_ORIGIN,
+    );
+    console.log(`${files.length} files previewed on this machine only; nothing was uploaded`);
+    return;
+  }
+
+  checkUpload(SCREENSHOT_MANIFEST, planned, standInNames(source));
+  const token = requireToken();
   const { put } = await import("@vercel/blob");
   /** @type {Uploaded[]} */
   const uploaded = [];
@@ -436,13 +524,7 @@ async function main() {
     console.log(`uploaded ${blob.pathname} (${Math.round(bytes.byteLength / 1024)} KB)`);
   }
 
-  const origin = new URL(uploaded[0]?.url ?? "").origin;
-  const { SCREENSHOT_MANIFEST } = await import(pathToFileURL(MANIFEST_FILE).href);
-  const manifest = mergeManifest(SCREENSHOT_MANIFEST, uploaded, origin);
-  writeFileSync(MANIFEST_FILE, await formatManifest(manifestSource(manifest)));
-  console.log(
-    `wrote ${MANIFEST_FILE.slice(ROOT.length)}: ${Object.keys(manifest).length} pictures on ${origin}`,
-  );
+  await writeManifest(uploaded, new URL(uploaded[0]?.url ?? "").origin);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
