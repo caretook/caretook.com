@@ -230,6 +230,10 @@ function printedOf(part: PaperPart) {
   return rows;
 }
 
+/** What a line with words of its own and no box takes from the empty box before it: under its name (`over`), it may be that one's. */
+const emptyUnder = (empty: Item["empty"], over: string | null): Item["empty"] =>
+  empty && over ? "maybe" : false;
+
 /** What comes next, from the parts that say it: the visits with a printed day, and what is to be booked. */
 function nextRows(parts: readonly PaperPart[], stay: PaperStay, foreign: PaperDates) {
   // A day printed with no year is the first such day after the paper's own.
@@ -265,8 +269,8 @@ function nextRows(parts: readonly PaperPart[], stay: PaperStay, foreign: PaperDa
           const told = weekday >= 0 && weekday === new Date(`${moment.day}T00:00:00Z`).getUTCDay();
           const doubt = !told && (!!moment.doubt || yearless);
           const who = personIn(`${over && !own ? over : ""} ${sentence}`);
-          // With words of its own and no box it may be another's than the empty box's name over it.
-          if (box === null && own) empty = empty && over ? "maybe" : false;
+          // A day alone goes with the name over it, and is as little said.
+          if (box === null && own) empty = emptyUnder(empty, over);
           last = {
             kind: "visit",
             at: items.length,
@@ -309,8 +313,7 @@ function nextRows(parts: readonly PaperPart[], stay: PaperStay, foreign: PaperDa
           sentence.length <= LONGEST &&
           [SPAN, TO_BOOK, CALLS, CALL_TO_BOOK].some((words) => words.test(sentence))
         ) {
-          // Under an empty box's name it may be that one's, or one of its own.
-          if (box === null) empty = empty && over ? "maybe" : false;
+          if (box === null) empty = emptyUnder(empty, over);
           last = {
             kind: "todo",
             at: items.length,
