@@ -471,7 +471,13 @@ test("two medications of one name at other strengths say which is which on their
 });
 
 test("one dose button stands out: the first round's or dose's still open, then the next one's once it is given", async () => {
-  await open([ROUNDS, ROUND_2, XA, WD, DONEPEZIL]);
+  const COMFORT = medicationPass({
+    name: "Comfort kit",
+    time: "08:00",
+    timing: pgJson({ type: "asNeeded", maxPerDay: 4 }),
+    sortOrder: 2,
+  });
+  await open([ROUNDS, ROUND_2, COMFORT, XA, WD, DONEPEZIL, inPass("Kitamol", COMFORT.id)]);
   const next = () =>
     [...document.querySelectorAll("main [data-next-dose]")].map(
       (button) =>
@@ -479,6 +485,12 @@ test("one dose button stands out: the first round's or dose's still open, then t
         button.closest<HTMLElement>("[data-pass]")?.dataset.pass,
     );
   await expect.poll(next).toEqual([`pass:${ROUNDS.id}`]);
+  // An as-needed Med time is never due next: its Given all looks as a later round's does.
+  const fill = (root: Element | null | undefined) =>
+    getComputedStyle(root!.querySelector("[data-given-all]")!).backgroundColor;
+  const kit = await found(() => TODAY()?.querySelector(`[data-as-needed-pass="${COMFORT.id}"]`));
+  expect(fill(kit)).toBe(fill(card(ROUND_2.id)));
+  expect(fill(kit)).not.toBe(fill(card(ROUNDS.id)));
   // A medication's own Given in the round isn't a second one.
   await expand(ROUNDS.id);
   expect(slot(XA.id, R1, card(ROUNDS.id))?.querySelector("[data-give]")).toBeTruthy();

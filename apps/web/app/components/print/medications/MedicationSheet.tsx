@@ -49,7 +49,13 @@ function CurrentCard({ row, groupId }: { row: PrintCurrentRow; groupId: string }
     [t("list.current.started"), row.started],
   ].filter(([, value]) => value);
   return (
-    <MedicationCard medication={row.medication} groupId={groupId} open={null} data-print-card={row.id}>
+    <MedicationCard
+      medication={row.medication}
+      groupId={groupId}
+      open={null}
+      within={row.ingredients}
+      data-print-card={row.id}
+    >
       <p className="text-sm">{[row.dose, row.schedule].filter(Boolean).join(" · ")}</p>
       {[row.form, row.directions].filter(Boolean).map((line) => (
         <p key={line} className="text-muted text-sm">

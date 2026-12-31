@@ -145,8 +145,9 @@ describe("current medications", () => {
       ],
       [provider({ id: "p1", name: "Dr. Example" })],
     );
-    expect(s.current[0]).toMatchObject({
+    expect(s.current[0]).toEqual({
       id: "lis",
+      medication: expect.objectContaining({ id: "lis", name: "Lisinopril" }) as unknown,
       title: "Lisinopril 10 mg",
       ingredients: null,
       form: "Tablet",
