@@ -715,7 +715,8 @@ export function LabelCheck({
                 dosesOf(row, asking).includes(refill.id) && doses?.primary(refill.id, isOf(row)),
             }),
             label: said("check.update"),
-            addNew: said("check.addNew"),
+            // "Update to the new dose?" offered it: Change on its line goes back there.
+            addNew: row.values[NEW_STRENGTH] ? null : said("check.addNew"),
             save: () =>
               writes.update(
                 refill,
