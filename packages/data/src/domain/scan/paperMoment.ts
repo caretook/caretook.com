@@ -241,11 +241,14 @@ export function clockTimes(words: string, how: Omit<Reading, "bare"> = {}): numb
   return moments.filter(({ time }) => time).length + [...rest.matchAll(MAY_BE_TIME)].length;
 }
 
-/** … and the words without what those moments were read from: a number still in them is one nobody read. */
+/**
+ * … and the words without what those moments were read from: a number still in them is one nobody read. `days`: each
+ * date printed, in order, undefined where its year can't be told.
+ */
 export function momentsAndRest(
   words: string,
   { stay, foreign = false, bare = false }: Reading = {},
-): { moments: PaperMoment[]; rest: string } {
+): { moments: PaperMoment[]; rest: string; days: (string | undefined)[] } {
   const blank = (text: string, at: number, length: number) =>
     text.slice(0, at) + READ.repeat(length) + text.slice(at + length);
   const dates: Read[] = [];
@@ -259,6 +262,7 @@ export function momentsAndRest(
     rest = blank(rest, date.at, date.length);
   }
   dates.sort((a, b) => a.at - b.at);
+  const days = dates.map(({ day }) => day);
   const only4 = bare || ONLY_TIMES.test(words);
   const timesIn = (text: string) => {
     const found: TimeRead[] = [];
@@ -279,6 +283,7 @@ export function momentsAndRest(
       return {
         moments: [{ day: only.day, ...(only.doubt && { doubt: true as const }), time: tied.time }],
         rest: plain(blank(rest, tied.at, tied.length)),
+        days,
       };
   }
   const before = timesIn(ahead);
@@ -302,6 +307,7 @@ export function momentsAndRest(
       }),
     ],
     rest: plain([before.left, ...after.map(({ left }) => left)].join(" ")),
+    days,
   };
 }
 const plain = (text: string) => text.replaceAll(READ, " ");

@@ -392,9 +392,11 @@ describe("onAppLink", () => {
         plugins.listeners.clear();
         const again = await load();
         expect(again.opened).toEqual([]);
-        // Tapped again in the email, it opens.
+        // Tapped again in the email, it opens. It is kept a moment later: not in the next test's storage.
+        kept.clear();
         plugins.listeners.get("appUrlOpen")!({ url: plugins.launchUrl });
         expect(again.opened).toEqual([link]);
+        await vi.waitFor(() => expect(kept.size).toBe(1));
         again.stop();
       },
     );

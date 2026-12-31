@@ -379,7 +379,7 @@ export type ReviewCompact<Key extends string> = {
    * no heading (`ReviewGroups.whole`): a paper that names one of each would be all headings.
    */
   icon?: (values: Partial<Record<Key, string>>) => ReactNode;
-  /** What stands beside the value as read: its unit. */
+  /** What stands beside the value as read: its unit. On a row whose kind has no `value` it stands in its place. */
   beside: (values: Partial<Record<Key, string>>) => string;
   /** The word a reader looks for after it, in the value's weight: its flag's. */
   mark?: (values: Partial<Record<Key, string>>) => string;
@@ -4700,11 +4700,11 @@ function CompactItem<Key extends string>({
           {(beside || mark) && restKey && (
             <button
               type="button"
-              className={`${WORD} -me-1.5 max-w-[40%] shrink-0`}
+              className={`${WORD} shrink-0 ${valued ? "-me-1.5 max-w-[40%]" : "max-w-[55%]"}`}
               data-scan-beside=""
               onClick={() => onOpen(restKey)}
             >
-              <span className="min-w-0 wrap-anywhere">
+              <span className={`min-w-0 wrap-anywhere ${valued ? "" : "text-lg font-semibold"}`}>
                 {beside}
                 {mark && <span className={`font-semibold ${beside ? "ms-2" : ""}`}>{mark}</span>}
               </span>
