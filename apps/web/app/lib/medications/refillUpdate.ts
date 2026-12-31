@@ -48,6 +48,15 @@ export type RefillUpdate = {
   before: RefillPatch;
 };
 
+/** The current medications a label may be of: the same name (`isSameName`) and strength (`isSameStrength`). */
+export const labelMatches = (scanned: ScannedMedication, current: readonly RefillCurrent[]) =>
+  current.filter(
+    (one) =>
+      (one.status ?? "current") === "current" &&
+      isSameName(one.name, scanned.name) &&
+      isSameStrength(scanned, one),
+  );
+
 /**
  * The one current medication this label is a refill of, and what would change; null when the group has none of
  * that name and strength (`isSameStrength`), or two, for the scan can't tell which to change. A fact the
@@ -60,12 +69,7 @@ export function refillUpdate(
   providers: readonly PickableProvider[],
   own = false,
 ): RefillUpdate | null {
-  const same = current.filter(
-    (one) =>
-      (one.status ?? "current") === "current" &&
-      isSameName(one.name, scanned.name) &&
-      isSameStrength(scanned, one),
-  );
+  const same = labelMatches(scanned, current);
   const [match] = same;
   if (!match || same.length > 1) return null;
 

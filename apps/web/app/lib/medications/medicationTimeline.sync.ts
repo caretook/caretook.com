@@ -9,6 +9,7 @@ import { activeWords } from "../i18n/useWords";
 import { useCallback, useMemo } from "react";
 import { useLiveRows } from "../sync/useLiveRows";
 import { entryWindow, fromLocalTimestamp, historyWindow } from "../timeline/timeline.sync";
+import { lastGivenQuery } from "./doseFeed.sync";
 import { isMedicationType } from "./medicationList";
 
 // Medications as the timeline needs them: the names behind its doses and
@@ -135,24 +136,20 @@ export type DoseChoice = {
 
 /**
  * The group's current medications (not deleted) for the Dose sheet: the
- * most recently given first, then the ones never given, each by name. Each
- * medication's last given dose comes from one pass over the group's given
- * doses, never a pass per medication (B-313).
+ * most recently given first (`lastGivenQuery`), then the ones never given, each
+ * by name.
  */
-export const doseChoicesQuery = (groupId: string): LocalQuery => ({
-  sql: `SELECT m.id, m.name, m.ingredients, m.dose, m.type, g.last_given
+export const doseChoicesQuery = (groupId: string): LocalQuery => {
+  const given = lastGivenQuery(groupId);
+  return {
+    sql: `SELECT m.id, m.name, m.ingredients, m.dose, m.type, g.last_given
         FROM medication m
-        LEFT JOIN (
-          SELECT json_extract(e.details, '$.medicationId') AS medication_id, MAX(e.occurred_at) AS last_given
-          FROM timeline_entry e
-          WHERE e.group_id = ? AND e.kind = 'dose' AND e.deleted_at IS NULL
-            AND json_extract(e.details, '$.status') = 'given'
-          GROUP BY medication_id
-        ) g ON g.medication_id = m.id
+        LEFT JOIN (${given.sql}) g ON g.medication_id = m.id
         WHERE m.group_id = ? AND m.deleted_at IS NULL AND m.status = 'current' AND m.name IS NOT NULL
         ORDER BY g.last_given IS NULL, g.last_given DESC, m.name COLLATE NOCASE, m.id`,
-  params: [groupId, groupId],
-});
+    params: [...given.params, groupId],
+  };
+};
 
 export const toDoseChoices = (rows: DoseChoiceRow[]): DoseChoice[] =>
   toldApart(

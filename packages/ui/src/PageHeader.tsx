@@ -16,9 +16,10 @@ type DataHooks = { [data: `data-${string}`]: string | undefined };
  * A page's add control: its `label` (the `+`'s accessible name and tooltip,
  * "Add a contact") and one of a link (`to`, with `state`, `prefetch`,
  * `preventScrollReset`), a callback (`onPress`) or menu items (`items`, the
- * kit's menu model). `data-*` go on the control.
+ * kit's menu model). `variant`: `outlined` where the page has another solid
+ * button. `data-*` go on the control.
  */
-export type PageHeaderAdd = DataHooks & { label: string } & (
+export type PageHeaderAdd = DataHooks & { label: string; variant?: "primary" | "outlined" } & (
     | ({ to: LinkProps["to"]; state?: unknown; prefetch?: "render"; onPress?: never; items?: never } & Pick<
         LinkProps,
         "preventScrollReset"
@@ -27,16 +28,13 @@ export type PageHeaderAdd = DataHooks & { label: string } & (
     | { items: readonly MenuEntry[]; menuLabel?: string; to?: never; onPress?: never }
   );
 
-/** The `+`'s look: a primary, small, icon-only button. */
-const LOOK = { variant: "primary", size: "sm" } as const;
-
 /**
  * A section page's header: its name as the `h1` on the left and, on the
  * right, top-aligned and wrapping on narrow screens, an optional actions node
  * (a link, a button group, a menu), then the page's add control. No
  * subtitle: pages name themselves, not the recipient. `description` is the
  * one quiet line under the title (a page's purpose or a viewer note).
- * `add` is the primary, icon-only `+`, always the last control at the top
+ * `add` is the icon-only `+`, primary unless its `variant` says otherwise, always the last control at the top
  * right (`actions` sit to its left); the page passes it for writers only.
  * `icon` and `accent` are the section's soft chip before the title, on its
  * line and decorative, so the `h1` is named by the title alone.
@@ -91,10 +89,11 @@ export function PageHeader({
 
 function AddControl({ add }: { add: PageHeaderAdd }) {
   if (add.items) {
-    const { label, items, menuLabel, ...data } = add;
+    const { label, variant = "primary", items, menuLabel, ...data } = add;
     return (
       <Menu
-        {...LOOK}
+        variant={variant}
+        size="sm"
         shape="square"
         label={label}
         title={label}
@@ -107,13 +106,14 @@ function AddControl({ add }: { add: PageHeaderAdd }) {
     );
   }
   if (add.onPress) {
-    const { label, onPress, ...data } = add;
-    return <Button {...LOOK} icon={Plus} label={label} onClick={onPress} {...data} />;
+    const { label, variant = "primary", onPress, ...data } = add;
+    return <Button variant={variant} size="sm" icon={Plus} label={label} onClick={onPress} {...data} />;
   }
-  const { label, to, state, prefetch, preventScrollReset, ...data } = add;
+  const { label, variant = "primary", to, state, prefetch, preventScrollReset, ...data } = add;
   return (
     <Button
-      {...LOOK}
+      variant={variant}
+      size="sm"
       icon={Plus}
       label={label}
       to={to}

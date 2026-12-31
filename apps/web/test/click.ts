@@ -75,12 +75,19 @@ const targetOf = (target: ClickTarget): Element | "none" | "several" => {
   return more.length > 0 ? "several" : (first ?? "none");
 };
 
+/**
+ * The box a click aims at the middle of: a link that wraps is one a line, and the middle of them all may be on none.
+ * Playwright's click takes the first too.
+ */
+const boxOf = (el: Element): DOMRect | undefined =>
+  [...el.getClientRects()].find((box) => box.width > 0 && box.height > 0);
+
 /** Its box, if a click on its centre would land on it now; "scrolled" when it had to be brought on screen first, "covered" when another is hit. */
 const readyBox = (el: Element): DOMRect | "scrolled" | "covered" | null => {
   if (!el.isConnected || !el.checkVisibility({ visibilityProperty: true })) return null;
   if (el.matches(":disabled") || el.closest("[aria-disabled='true'], [inert]")) return null;
-  const box = el.getBoundingClientRect();
-  if (box.width === 0 || box.height === 0) return null;
+  const box = boxOf(el);
+  if (!box) return null;
   if (offScreen(box)) {
     // Not yet: the page hears of the scroll a frame later, and an open list closes on it.
     (el as Scrolls).scrollIntoViewIfNeeded(true);
@@ -206,8 +213,10 @@ const press = async (target: ClickTarget, box: DOMRect): Promise<boolean> => {
   } finally {
     for (const type of PRESS) window.removeEventListener(type, hear, true);
   }
-  // Gone, or still under the mouse: the press itself did something (a menu opened over it), and its click had nowhere to go.
-  if (pressed?.isConnected && !clicked && !stillUnder(box, pressed.getBoundingClientRect()))
+  // Gone (from the page, or hidden with no box left), or still under the mouse: the press itself did something (a menu
+  // opened over it), and its click had nowhere to go.
+  const stands = !!pressed?.isConnected && pressed.getClientRects().length > 0;
+  if (pressed && stands && !clicked && ![...pressed.getClientRects()].some((now) => stillUnder(box, now)))
     throw new Error("The click's target moved between its press and its release, so it was never clicked.");
   await caughtUp();
   return !!pressed;

@@ -200,6 +200,7 @@ export default function NewDoseSheet({ loaderData, params }: Route.ComponentProp
     (planned: PlannedDose) => doseSheetWarnings(due, asNeeded, planned, new Date(), words),
     [due, asNeeded, words],
   );
+  const next = shown.find((pass) => pass.open.length > 0)?.key;
   return (
     <Sheet guardChanges isOpen onOpenChange={(open) => !open && close()} title={t("titles.logDose")}>
       <PassUndoStatus groupId={params.groupId} className="mb-2" />
@@ -214,6 +215,7 @@ export default function NewDoseSheet({ loaderData, params }: Route.ComponentProp
               canWrite={group.canLog}
               nameOf={nameOf}
               defaultExpanded
+              next={pass.key === next}
               onMark={(s, status, logId) => setMarking({ slot: s, status, passLogId: logId })}
             />
           ))}

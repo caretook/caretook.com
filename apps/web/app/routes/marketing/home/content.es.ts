@@ -36,6 +36,25 @@ export const homeContentEs = {
     tertiary: { label: "¿Tienes un código de acceso?", href: MARKETING_LINKS.join },
   },
 
+  app: {
+    id: "get-the-app",
+    heading: "Descarga la app",
+    body: "Para iPhone y Android.",
+    code: "Apunta aquí la cámara de tu teléfono",
+    codeAlt: "Un código que abre la página de la app en la tienda de tu teléfono",
+  },
+
+  jot: {
+    id: "jot-it",
+    heading: "Queríamos una forma más fácil",
+    body: [
+      "Las pastillas de las 6 de la mañana. La presión que ibas a anotar. Otra vez “¿Cómo está mamá?”.",
+      "Ya lo hemos vivido. Por eso creamos Jot para pedirte lo menos posible: dilo, toma una foto o agrega un PDF, y queda anotado para todas las personas que ayudan.",
+    ],
+    imageAlt:
+      "“So we made one.” (Así que creamos una). Debajo de las palabras, el botón redondo de Jot, sobre una casita en las montañas.",
+  },
+
   tour: {
     id: "see-it",
     heading: "Conoce Caretook",

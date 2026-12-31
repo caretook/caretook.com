@@ -24,13 +24,9 @@ export async function readAgain(
       console.error(`Couldn't open document ${document.id} to read it`, opened.error);
     return { ok: false, why: "failed" };
   }
-  let file: File;
-  try {
-    const bytes = await (await fetch(opened.url)).blob();
-    file = new File([bytes], document.name, { type: document.mime });
-  } finally {
-    URL.revokeObjectURL(opened.url);
-  }
+  // The bytes themselves: the page's policy lets nothing fetch a blob's URL.
+  URL.revokeObjectURL(opened.url);
+  const file = new File([opened.file], document.name, { type: document.mime });
   await stillOnce(file, canCapture);
   const text = textRead(file);
   if (!text) return { ok: false, why: "noWords" };

@@ -8,9 +8,9 @@ import type { ContactHere } from "~/lib/providers/scannedContacts";
 import type { PaperAct } from "~/lib/paperwork/paperRows";
 import type { ContactField, PaperField } from "@caretook/data/domain";
 import type { ReviewRow, ReviewRules } from "~/lib/scan/reviewRows";
-import type { PaperGone, PickedPaper } from "./PaperFiles";
+import type { PaperSaid, PickedPaper } from "./PaperFiles";
 
-import { clockText, isContactKind, isWholeMoment, momentsTyped, timeInZone } from "@caretook/data/domain";
+import { clockText, isContactKind, isWholeMoment, timeInZone } from "@caretook/data/domain";
 import { labelWords, medications as medicationWords, scan } from "@caretook/data/i18n";
 import { ListTodo } from "lucide-react";
 import { medicationForm } from "@caretook/data/labels/medications";
@@ -24,7 +24,7 @@ import {
   scheduleText,
   TIMELINE_LIMITS,
 } from "@caretook/data/schema";
-import { createElement, useMemo, useRef, useState } from "react";
+import { createElement, useEffect, useMemo, useRef, useState } from "react";
 import { useDosingChanges, useNewTimes, useOneStart } from "~/components/medications/useDosingChanges";
 import { MEDICATION_GLYPH } from "~/components/medications";
 import { PROVIDER_TYPE_ICONS } from "~/components/providers";
@@ -67,6 +67,7 @@ import {
 import { type FindClock, findHere, findKey, stayPeriods } from "~/lib/paperwork/paperFinds";
 import { paperGroup } from "~/lib/paperwork/paperFinds.sync";
 import { paperQuestions } from "~/lib/paperwork/paperQuestions";
+import { keptTimes, lacksDay, readTimes } from "~/lib/paperwork/doseDay";
 import { everyOf, routeOf } from "~/lib/paperwork/givenWords";
 import { directionsKey, NEW_ONE } from "~/lib/paperwork/paperRows";
 import { logsNew, planPaper } from "~/lib/paperwork/paperPlan";
@@ -76,12 +77,15 @@ import { hasField, headingOf, isFind, isMedicine, PAPER_KINDS, partOf } from "~/
 import { useContactFields } from "~/lib/providers/contactFields";
 import { contactDraft } from "~/lib/providers/contactReader";
 import { acceptContact, contactHere, isContactHere, sameContact } from "~/lib/providers/scannedContacts";
+import { madeBy, watchKept } from "~/lib/paperwork/keptByServer.sync";
 import { savePaper, undoPaper } from "~/lib/paperwork/savePaper.sync";
+import { undoStaysText } from "~/lib/medications/undoStays";
 import { reviewRows } from "~/lib/scan/reviewRows";
 import { printedFor } from "~/lib/scan/rowAsks";
 import { getSync } from "~/lib/sync";
 import { KIND_META } from "~/lib/timeline/entryDisplay";
 import { dayKeyIn } from "~/lib/timeline/timelineDays";
+import { DoseDay } from "./DoseDay";
 import { PaperFiles } from "./PaperFiles";
 import { PaperLinks } from "./PaperLinks";
 
@@ -91,6 +95,8 @@ export type PaperKept = {
   head: PaperHead;
   /** The paper as last read: a page may have been added in the check. */
   checked: PaperChecked;
+  /** The rows were read before a file was added or taken out: they go over the files' own at the next look. */
+  reread?: true;
 };
 
 const { given: GIVEN } = PAPER_KINDS;
@@ -163,6 +169,7 @@ export function PaperReview({
   passes,
   shown,
   keptRows,
+  keptReread = false,
   keptHead,
   day,
   onto,
@@ -181,6 +188,8 @@ export function PaperReview({
   shown?: (action: RecentAction) => void;
   /** The rows and the paper as an earlier look left them. */
   keptRows?: readonly ReviewRow<CheckField>[];
+  /** Those rows were read before a file was added or taken out. */
+  keptReread?: boolean;
   keptHead?: PaperHead;
   /** The day the paper was being added on, for one that says none: else today. */
   day?: string;
@@ -195,8 +204,11 @@ export function PaperReview({
     summary: string;
     at?: { occurredAt: string; allDay: boolean; timeZone: string };
   };
-  /** Left unsaved: all of it as it stands, for the caller to hold. */
-  keep?: (kept: PaperKept) => void;
+  /**
+   * Left unsaved: all of it as it stands, for the caller to hold. `over`: said once more, its files read since; only
+   * where the caller still holds these rows.
+   */
+  keep?: (kept: PaperKept, over?: readonly ReviewRow<CheckField>[]) => void;
   /** The paper came from a file put into Jot: "Keep this document" may be switched off, and only what is ticked saved. */
   mayLeave?: boolean;
   /** A file was added or taken out in the check. */
@@ -225,7 +237,7 @@ export function PaperReview({
   /** The paper as last read: `version` grows with each reading, and the review opens anew with it. */
   const [now, setNow] = useState(() => ({
     checked: opened,
-    kept: keptRows,
+    kept: undefined as readonly ReviewRow<CheckField>[] | undefined,
     version: 0,
   }));
   const { checked } = now;
@@ -266,9 +278,6 @@ export function PaperReview({
     () => (canWrite ? rowsRead(checked, same, clock) : []),
     [canWrite, checked, same, clock],
   );
-  /** The rows as they stand in the review, for a reading that keeps them. */
-  const rowsNow = useRef<readonly ReviewRow<CheckField>[]>(now.kept ?? []);
-
   /** The rows of files taken out in this check, as the person left them. */
   const gone = useRef<readonly ReviewRow<CheckField>[]>([]);
 
@@ -349,6 +358,13 @@ export function PaperReview({
     },
   };
 
+  /** The rows it opens with: those an earlier look left, over the files' own where they were read before a file came or went. */
+  const [keptFirst] = useState(() =>
+    keptRows && keptReread ? carriedOver(keptRows, reviewRows(found, rules)) : keptRows,
+  );
+  /** The rows as they stand in the review, with what its boxes hold, for a reading that keeps them. */
+  const rowsNow = useRef<() => readonly ReviewRow<CheckField>[]>(null);
+
   /** How often and how, in the reader's language; words nobody knows stay as the paper prints them. */
   const everyWord = (printed: string | undefined) => {
     const often = printed && everyOf(printed);
@@ -375,8 +391,10 @@ export function PaperReview({
         .join("\n");
     const unlogged = short.length ? `\n${t("paper.someUnlogged", { at: short.join(", ") })}` : "";
     const [first, last] = [momentWord(whole[0]!), momentWord(whole.at(-1)!)];
+    // One dose given once is said once.
+    const often = values.every ? everyOf(values.every) : null;
     if (whole.length === 1)
-      return every
+      return every && !(often?.say === "once" && !often.withAsNeeded)
         ? `${[t("paper.doses", { count: 1 }), first, every].join(" · ")}${unlogged}`
         : `${t("paper.once", { at: first })}${unlogged}`;
     return `${[
@@ -591,11 +609,23 @@ export function PaperReview({
   };
 
   const [reading, setReading] = useState(false);
-  const fileGone = useState<PaperGone | null>(null);
+  const fileSaid = useState<PaperSaid | null>(null);
   const files = useRef(checked.files);
   const [picked, setPicked] = useState(checked.files);
   /** The latest reading asked for: an earlier one that ends after it is dropped. */
   const asked = useRef(0);
+  /** The files were read again: the review opens anew over the last one, which nobody left, so it keeps nothing. */
+  const rereads = useRef(false);
+  useEffect(() => {
+    rereads.current = false;
+  }, [now.version]);
+  /** On screen, and what was handed over as the check was left: files still being read then are handed over once read. */
+  const here = useRef(false);
+  useEffect(() => {
+    here.current = true;
+    return () => void (here.current = false);
+  }, []);
+  const leftWith = useRef<{ rows: readonly ReviewRow<CheckField>[]; head: PaperHead } | null>(null);
   const change = (next: (now: readonly PickedPaper[]) => PickedPaper[]) => {
     files.current = next(files.current);
     setPicked(files.current);
@@ -611,19 +641,27 @@ export function PaperReview({
         const again = await paperChecked(getSync(), groupId, files.current, still, readers.paperOf);
         if (turn !== asked.current) return;
         const fresh = reviewRows(rowsRead(again, same, clock), rules);
-        const kept = carriedOver([...rowsNow.current, ...gone.current], fresh);
-        // A file taken out takes its rows along; its Undo brings them back as the person left them.
-        gone.current = [...rowsNow.current, ...gone.current].filter(
-          (one) => !kept.some((row) => row.source === one.source && row.values.part === one.values.part),
-        );
-        rowsNow.current = kept;
-        setNow(({ version }) => ({ checked: again, kept, version: version + 1 }));
         const read = headRead(again, today);
-        setHead((was) => ({
+        const filled = (was: PaperHead) => ({
           ...was,
           ...(!mine.current.title && read.title && { title: read.title }),
           ...(!mine.current.day && read.day && { day: read.day }),
-        }));
+        });
+        const left = leftWith.current;
+        if (!here.current) {
+          if (!left) return;
+          const rows = carriedOver(left.rows, fresh);
+          return keep?.({ rows, head: filled(left.head), checked: again }, left.rows);
+        }
+        const before = [...(rowsNow.current?.() ?? []), ...gone.current];
+        const kept = carriedOver(before, fresh);
+        // A file taken out takes its rows along; its Undo brings them back as the person left them.
+        gone.current = before.filter(
+          (one) => !kept.some((row) => row.source === one.source && row.values.part === one.values.part),
+        );
+        rereads.current = true;
+        setNow(({ version }) => ({ checked: again, kept, version: version + 1 }));
+        setHead(filled);
         if (!mine.current.day && read.day) {
           noDay.current = false;
           setDayGiven(read.day);
@@ -646,7 +684,7 @@ export function PaperReview({
         <PaperFiles
           files={picked}
           onChange={change}
-          undoHere={fileGone}
+          undoHere={fileSaid}
           beside={
             mayLeave &&
             !onto && (
@@ -835,13 +873,7 @@ export function PaperReview({
       taken: { about: head.about, event: head.event },
       keep: head.keep,
     });
-    const result = await savePaper(
-      db,
-      groupId,
-      plan,
-      files.current.filter((one) => !one.stored),
-      { onto: onto?.id },
-    );
+    const result = await savePaper(db, groupId, plan, files.current, { onto: onto?.id });
     if (!result.ok) {
       const at = result.row === undefined ? -1 : rows.findIndex(({ id }) => id === all[result.row!]?.id);
       return { failed: result.error, ...(at >= 0 && { row: at }) };
@@ -862,8 +894,15 @@ export function PaperReview({
       label: [label, left && t("labs.notAdded", { count: left }), unsaid].filter(Boolean).join(" · "),
       toastData: { "data-paper-saved": result.entry ?? "" },
       undo: async () => {
+        const made = madeBy(result);
         const undone = await undoPaper(db, groupId, result);
-        if (undone.ok && undone.text) toast({ message: undone.text });
+        if (!undone.ok) return undone;
+        if (undone.text) toast({ message: undone.text });
+        // The server may keep one that somebody changed on another phone: said once it has answered.
+        void watchKept(db, made, (stays) => {
+          const text = undoStaysText(stays);
+          if (text) toast({ message: text });
+        }).catch((error: unknown) => console.warn("Couldn't watch what an Undo left", error));
         return undone;
       },
     });
@@ -943,6 +982,8 @@ export function PaperReview({
           .map((one) => momentWord(one))
           .join("; "),
       typed: (value) => value.split(/\s+/).map(momentTyped).join(", "),
+      over: (box) => <DoseDay {...box} />,
+      overWhen: (value) => lacksDay(value, isDayFirst()),
       shows: (values) => !!values.times,
     },
   ];
@@ -1004,7 +1045,7 @@ export function PaperReview({
       // A paper read again with another page is a review of its own, opened with what the person had done.
       key={now.version}
       found={found}
-      kept={now.kept}
+      kept={now.version ? now.kept : keptFirst}
       held={touched || now.version > 0}
       pages={checked.pages}
       rules={rules}
@@ -1050,9 +1091,7 @@ export function PaperReview({
         },
       }}
       saveNone={t("paper.save")}
-      onRows={(rows) => {
-        rowsNow.current = rows;
-      }}
+      rowsNow={rowsNow}
       fields={fields}
       accept={(key, value) =>
         // A name is as long as either kind's may be; the contact's other fields are its own.
@@ -1064,7 +1103,7 @@ export function PaperReview({
               ? value.slice(0, MEDICATION_LIMITS.doseAmount)
               : key === "times"
                 ? // "12/18 9:15 PM" as typed is the moment it says; a time alone has the day of a one-day visit.
-                  momentsTyped(value, checked.read?.stay, isDayFirst())
+                  keptTimes(value, checked.read?.stay, isDayFirst())
                 : value
       }
       compact={{
@@ -1149,8 +1188,11 @@ export function PaperReview({
           const strength = isGiven(values) ? values.amount : values.strength;
           return name ? medicationTitle({ name, strength }) : (values.nameRead ?? strength ?? "");
         },
-        under: (key, values) => {
-          if (!isMedicine(values)) return null;
+        under: (key, typed, { over }) => {
+          if (!isMedicine(typed)) return null;
+          // The times as the box says them, where each can be read.
+          const times = key === "times" && typed.times && readTimes(typed.times, isDayFirst());
+          const values = times ? { ...typed, times } : typed;
           if (key === "name")
             return values.nameRead && values.name && values.name !== values.nameRead
               ? t("list.printed", { text: values.nameRead })
@@ -1158,12 +1200,16 @@ export function PaperReview({
           // A moment short of its day or its time: what is missing, under its box.
           if (key === "first" || key === "last" || key === "times") {
             if (values[key]!.split(/\s+/).every(isWholeMoment)) return null;
+            // The box takes no day without its time, so it is empty: the day read is said under it.
+            if (key !== "times" && /^\d{4}-\d{2}-\d{2}$/.test(values[key]!))
+              return t("paper.noTimeDay", { day: momentWord(values[key]!) });
             // Said once, under the first, where neither has its whole time.
             if (key === "last" && values.first && !isWholeMoment(values.first)) return null;
             if (!isDayless(values)) return t("paper.noTime");
-            return key === "times"
-              ? t("paper.noDayOpen", { example: momentTyped(`${today}T21:15`) })
-              : t("paper.noDay");
+            if (key !== "times") return t("paper.noDay");
+            return over
+              ? t("paper.noDayOpen")
+              : t("paper.noDayEach", { example: momentTyped(`${today}T21:15`) });
           }
           if (key !== "directions") return null;
           const { schedule, scheduleNear } = draftOf({ values, unsure: [] }).medication;
@@ -1233,8 +1279,14 @@ export function PaperReview({
       }}
       keep={
         keep &&
-        ((rows) => {
-          keep({ rows, head, checked: { ...checked, files: files.current } });
+        ((now) => {
+          if (rereads.current) return;
+          // The files as they are now, a page just added too; the rows may still be those of the last reading,
+          // and then a file just brought back has its own among those that went with it.
+          const reread = files.current !== checked.files;
+          const rows = reread ? [...now, ...gone.current] : now;
+          leftWith.current = { rows, head };
+          keep({ rows, head, checked: { ...checked, files: files.current }, ...(reread && { reread }) });
         })
       }
       save={async (...args) => {

@@ -12,8 +12,7 @@ import { useText } from "~/lib/i18n/useText";
 export function DisplayWhy({ why, checking = false }: { why: DisplayMissing | null; checking?: boolean }) {
   const t = useText(scanText);
   if (!why) return null;
-  if (why !== "unsupported" && why !== "website")
-    return <NotOnThisPhone feature={t("display.reads")} why={why} />;
+  if (why !== "unsupported") return <NotOnThisPhone feature={t("display.reads")} why={why} />;
   return (
     <p className="text-muted text-sm text-balance" data-not-on-phone={why}>
       {t(checking ? `display.typed.${why}` : "display.add")}

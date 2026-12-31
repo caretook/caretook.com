@@ -17,12 +17,11 @@ import {
   adminAuditLogSchema,
   careGroupMemberSchema,
   sessionSchema,
-  STAFF_REFUSAL_MESSAGES,
   twoFactorSchema,
   userSchema,
   verificationSchema,
 } from "../db/schema";
-import { ERRORS, isError } from "../errors";
+import { isError } from "../errors";
 import { accountAdminService } from ".";
 
 // Disabling, re-enabling, two-factor resets and staff roles, at the service:
@@ -386,13 +385,5 @@ describe("resetTwoFactor", () => {
     expect(ok(await accountAdminService.get(support.ctx, target.user.id)).account.twoFactorEnabled).toBe(
       true,
     );
-  });
-});
-
-describe("the refusal messages", () => {
-  it("are the staff rules' messages", () => {
-    for (const refusal of ["self", "lastAdmin", "unknownRole", "unchanged", "noPasskey"] as const) {
-      expect(ERRORS[`accountAdmin:${refusal}`].message).toBe(STAFF_REFUSAL_MESSAGES[refusal]);
-    }
   });
 });

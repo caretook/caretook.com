@@ -4,4 +4,8 @@
     <string name="title_activity_main">Caretook</string>
     <string name="package_name">com.caretook.app</string>
     <string name="custom_url_scheme">com.caretook.app</string>
+    <!-- The channel reminders arrive under (ReminderChannel.kt), named as the app's Reminders page is. Its id is the
+         server's too (ANDROID_REMINDERS_CHANNEL): a phone keeps a channel by it for good, so it never changes. -->
+    <string name="reminders_channel_id" translatable="false">reminders</string>
+    <string name="reminders_channel">Reminders</string>
 </resources>

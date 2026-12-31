@@ -36,6 +36,7 @@
     "datastore:powersync": "tsx scripts/powersync.ts",
     "datastore:studio": "drizzle-kit studio",
     "admin:grant": "tsx scripts/adminGrant.ts",
+    "review:fill": "tsx scripts/reviewAccount.ts",
     "db:roles": "tsx scripts/dbRoles.ts",
     "db:access": "tsx scripts/dbAccess.ts",
     "auth:rotate-jwks": "tsx scripts/authRotateJwks.ts",

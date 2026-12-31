@@ -2,12 +2,12 @@ import type { AppOffer } from "~/lib/app-shell/storeLinks";
 
 import { setup } from "@caretook/data/i18n";
 import { Bell, ScanText, WifiOff } from "lucide-react";
+import { StoreBadge } from "~/components/brand/StoreBadge";
 import { Button, Card, IconChip, Page, TITLE_SECTION } from "~/components/ui";
 import { useGroup } from "~/lib/app-shell/group";
 import { GET_PATH } from "~/lib/app-shell/storeLinks";
 import { qrSrc, useQrSvg } from "~/lib/app-shell/useQrSvg";
-import { useText } from "~/lib/i18n/useText";
-import { StoreBadge } from "./StoreBadge";
+import { useLanguage, useText } from "~/lib/i18n/useText";
 
 const REASONS = [
   { id: "scan", icon: ScanText },
@@ -23,6 +23,7 @@ const REASONS = [
  */
 export function AppPush({ offer, after, onward }: { offer: AppOffer; after: boolean; onward: string }) {
   const t = useText(setup);
+  const language = useLanguage();
   const name = { name: useGroup().displayName };
   const computer = offer.device === "computer";
   // The code for `GET_PATH` on this site; null when its maker can't load, and the card then says so.
@@ -53,7 +54,7 @@ export function AppPush({ offer, after, onward }: { offer: AppOffer; after: bool
           </ul>
           {offer.device === "phone" && (
             <div className="flex justify-center">
-              <StoreBadge link={offer.link} size="lg" />
+              <StoreBadge link={offer.link} size="lg" language={language} />
             </div>
           )}
           <div className={`flex ${computer ? "" : "justify-end"}`}>
@@ -81,7 +82,7 @@ export function AppPush({ offer, after, onward }: { offer: AppOffer; after: bool
               {code !== null && <p className="text-muted text-sm">{t("app.code.line")}</p>}
               <div className="flex flex-wrap items-center justify-center">
                 {offer.links.map((link) => (
-                  <StoreBadge key={link.store} link={link} size="md" />
+                  <StoreBadge key={link.store} link={link} size="md" language={language} />
                 ))}
               </div>
             </div>

@@ -141,7 +141,9 @@ export const medicationPrint = defineNamespace("medicationPrint", {
   },
   controls: {
     print: "Print",
-    booklet: "Print care booklet",
+    // The phone's print dialog didn't open.
+    failed: "Couldn't open printing. Try again, or print from a web browser at caretook.com.",
+    booklet: "Care booklet",
     // A page header's Print menu: the care booklet with this page's sheets ticked.
     pageSheets: "This page's care booklet sheets",
     // A page header's Print menu, one booklet sheet each.

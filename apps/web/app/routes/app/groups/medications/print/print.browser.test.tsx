@@ -181,14 +181,39 @@ describe("the medication list sheet", () => {
 
   // The narrowest width and the dark theme at once: the hardest fit and black on white.
   test.each([[420, "dark"]] as const)(
-    "printed at %i (%s theme): no header, tab bar or buttons, the tables within the page, black on white",
+    "opened at %i (%s theme) and printed: no header, tab bar or buttons, the tables within the page, black on white",
     async (width, theme) => {
-      await open(`${MEDS}/print`, { width, theme });
+      const multi = fx.medication({
+        name: "Daily Multi",
+        type: "prescription",
+        ingredients: {
+          per: "2 gummies",
+          lines: ["zinc", "iron", "iodine", "copper"].map((name) => ({ name, strength: "1 mg" })),
+        },
+      });
+      await open(`${MEDS}/print`, { width, theme, fixtures: [world(), PENICILLIN, DIABETES, PAST, multi] });
       await waitUntil(
         () => [...document.querySelectorAll<HTMLElement>("main [data-print-medication]")].length >= 4,
         "the sheet",
       );
+      // On a phone's screen each current medication is its card; on its paper, the table's row.
+      const cards = () =>
+        [...document.querySelectorAll("main [data-print-card]")]
+          .filter(shown)
+          .map((c) => c.textContent.replaceAll("\u00a0", " "));
+      const rows = () =>
+        [...document.querySelectorAll("main tr[data-print-medication]")].filter(shown).length;
+      expect([cards().length, rows()]).toEqual([5, 0]);
+      expect(cards().find((text) => text?.includes("Lisinopril"))).toContain("Dr. Mira Lark");
+      // What is in one, with every amount, as the table says it.
+      const inside = document.querySelector(
+        `main tr[data-print-medication="${multi.id}"] [data-print-ingredients]`,
+      );
+      expect(cards().find((text) => text?.includes("Daily Multi"))).toContain(inside!.textContent);
       await commands.media("print");
+      // Letter paper's width inside its margins, whatever the screen's.
+      await page.viewport(720, 900);
+      expect([cards().length, rows()]).toEqual([0, 5]);
       const layout = printLayout("[data-print-sheet]", "td");
       expect(layout).toMatchObject({
         header: false,
@@ -426,7 +451,7 @@ describe("the weekly chart", () => {
     await open(`${MEDS}/print/week`);
     await waitUntil(onWeek, "the weekly chart");
     const link = await found(() => document.querySelector<HTMLElement>("main [data-print-link]"));
-    await expect.element(page.getByRole("link", { name: "Print care booklet" })).toBeVisible();
+    await expect.element(page.getByRole("link", { name: "Care booklet" })).toBeVisible();
     expect(link.getAttribute("href")).toBe(appUrls.booklet(GROUP));
     expect(link.closest("[class~='print:hidden']")).not.toBeNull();
     await commands.media("print");

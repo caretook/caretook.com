@@ -1,3 +1,5 @@
+import type { Computed } from "../sync/deviceRow";
+import type { DeviceRow, timelineEntries } from "../sync/schema";
 import type { LocalQuery } from "../timeline/timeline.sync";
 
 import { toLocalTimestamp } from "../timeline/timeline.sync";
@@ -132,3 +134,27 @@ export const scheduleChangesQuery = (groupId: string, from: string | Date): Loca
         ORDER BY occurred_at, id`,
   params: [groupId, toLocalTimestamp(from), groupId, groupId, toLocalTimestamp(from)],
 });
+
+export type GivenAtRow = DeviceRow<typeof timelineEntries, "occurred_at">;
+
+/** When one dose was given, as it was saved. */
+export const givenAtQuery = (doseId: string): LocalQuery => ({
+  sql: "SELECT occurred_at FROM timeline_entry WHERE id = ?",
+  params: [doseId],
+});
+
+/**
+ * When each of the group's medications was last given, however long ago (`medication_id`, `last_given`; none for one
+ * never given): one pass over the group's given doses, never a pass per medication (B-313). The Dose sheet's choices
+ * join it (`doseChoicesQuery`).
+ */
+export const lastGivenQuery = (groupId: string): LocalQuery => ({
+  sql: `SELECT json_extract(e.details, '$.medicationId') AS medication_id, MAX(e.occurred_at) AS last_given
+        FROM timeline_entry e
+        WHERE e.group_id = ? AND e.kind = 'dose' AND e.deleted_at IS NULL
+          AND json_extract(e.details, '$.status') = 'given'
+        GROUP BY medication_id
+        ORDER BY medication_id`,
+  params: [groupId],
+});
+export type LastGivenRow = Computed<{ medication_id: string; last_given: string }>;

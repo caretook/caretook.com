@@ -124,9 +124,6 @@ export const setup = defineNamespace("setup", {
       noCode: "Find Caretook in your phone's store",
       label: "A code that opens the app's page in your phone's store",
     },
-    // Each store's own words for its button.
-    appStore: "Download on the App Store",
-    googlePlay: "Get it on Google Play",
     notNow: {
       browser: "Not now, set up in the browser",
       computer: "Not now, set up on this computer",

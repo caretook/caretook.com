@@ -52,6 +52,10 @@ import { deviceTime } from "../../../../../test/zone";
 // read on a device with no screen. That the server takes it is
 // syncRestoreSeries.int.test.ts's. The clock is Upcoming's: Wed 2026-11-18, 10:00 AM in Los Angeles.
 
+/** The planner with the series and its people alone: the world's other events would only be drawn again at each write. */
+const openSeries = ({ extra = [], ...options }: Parameters<typeof openPlanner>[0] = {}) =>
+  openPlanner({ fixtures: [SAM, TRAN, extra], ...options });
+
 const ENTRY_MENU = 'main header [data-region="actions"] button[aria-label^="Actions for"]';
 const SCOPE = () => document.querySelector<HTMLDialogElement>("dialog[open][data-series-scope]");
 const SHEET = () => document.querySelector<HTMLFormElement>("[data-series-edit]");
@@ -75,6 +79,8 @@ const FRI_20 = visit(2, "2026-11-20");
 const MON_23 = visit(5, "2026-11-23");
 const WED_25 = visit(7, "2026-11-25");
 const FRI_27 = visit(9, "2026-11-27");
+/** Not in `SERIES`: one more, for a cancel of Fri 27 and later to drop. */
+const MON_30 = visit(12, "2026-11-30");
 const SERIES = [DIALYSIS, MON_16, WED_18, FRI_20, MON_23, WED_25, FRI_27];
 
 type Row = {
@@ -133,7 +139,7 @@ const plain = (text: string | null | undefined) => text?.replace(/[\u00a0\u202f]
 
 describe("the scope dialog in Upcoming", () => {
   test("a viewer's ⋯ has neither Edit nor a dialog", async () => {
-    await openPlanner({ extra: SERIES, role: "viewer" });
+    await openSeries({ extra: SERIES, role: "viewer" });
     expect(await rowMenu(FRI_20.id)).toEqual(["Remind me", "Print", "Copy link"]);
     expect(SCOPE()).toBeNull();
   });
@@ -152,7 +158,7 @@ describe("the scope dialog in Upcoming", () => {
       const style = getComputedStyle(dialogButton(text).element());
       return { background: style.backgroundColor, color: style.color };
     };
-    const device = await openPlanner({ extra: SERIES });
+    const device = await openSeries({ extra: SERIES });
     expect(await rowMenu(FRI_20.id)).toEqual([
       "Edit",
       "Manage tags",
@@ -188,8 +194,8 @@ describe("the scope dialog in Upcoming", () => {
 
   // Delete, only this visit and this and later: "Undo of a This and later delete"'s first and last tests.
 
-  test("the repeat mark sits beside the time, on its one line; Cancel, only this visit: the reason, then that visit cancelled and detached; Cancel, this and later: this visit cancelled, later ones gone, the series ended", async () => {
-    const device = await openPlanner({ extra: SERIES });
+  test("the repeat mark sits beside the time, on its one line; Reschedule, only this visit, just moving it: that visit moves a day and is detached, the rest stay; Cancel, only this visit: the reason, then that visit cancelled and detached; Cancel, this and later: this visit cancelled, later ones gone, the series ended; Reschedule, this and later, opens the series sheet", async () => {
+    const device = await openSeries({ extra: [...SERIES, MON_30] });
     const when = (await found(() => itemEl(MON_23.id))).querySelector("[data-when]")?.getBoundingClientRect();
     const mark = itemEl(MON_23.id)
       ?.querySelector("[data-when-line] [data-repeat-mark]")
@@ -198,35 +204,6 @@ describe("the scope dialog in Upcoming", () => {
     expect(mark?.top).toBeLessThan(when?.bottom ?? 0);
     expect(mark?.bottom).toBeGreaterThan(when?.top ?? Infinity);
 
-    await rowMenu(FRI_20.id);
-    await pick("Cancel event", "Only this visit");
-    await confirmReason("Clinic closed");
-    // The dialog closes before the cancel's reads and write run, so settle can go quiet first: poll the row.
-    await expect
-      .poll(() => entry(device, FRI_20.id))
-      .toMatchObject({
-        cancel_reason: "Clinic closed",
-        series_detached: 1,
-        series_id: DIALYSIS.id,
-      });
-    expect((await entry(device, MON_23.id)).cancelled_at).toBeNull();
-
-    await rowMenu(WED_25.id);
-    await pick("Cancel event", "This and later visits");
-    await confirmReason("PT finished");
-    await expect
-      .poll(async () => (await ruleOf(device, DIALYSIS.id)).rule)
-      .toBe("FREQ=WEEKLY;INTERVAL=1;BYDAY=MO,WE,FR;UNTIL=20261124");
-    expect(await entry(device, WED_25.id)).toMatchObject({
-      cancel_reason: "PT finished",
-      series_detached: 1,
-    });
-    expect((await entry(device, FRI_27.id)).deleted_at).not.toBeNull();
-    expect((await entry(device, MON_23.id)).cancelled_at).toBeNull();
-  });
-
-  test("Reschedule, only this visit, just moving it: that visit moves a day and is detached; the rest stay; this and later opens the series sheet", async () => {
-    const device = await openPlanner({ extra: SERIES });
     await rowMenu(FRI_20.id);
     await pick("Reschedule", "Only this visit");
     const sheet = await found(() => document.querySelector<HTMLFormElement>("[data-reschedule-sheet]"));
@@ -243,12 +220,41 @@ describe("the scope dialog in Upcoming", () => {
     expect((await entry(device, MON_23.id)).series_detached).not.toBe(1);
 
     await rowMenu(MON_23.id);
+    await pick("Cancel event", "Only this visit");
+    await confirmReason("Clinic closed");
+    // The dialog closes before the cancel's reads and write run, so settle can go quiet first: poll the row.
+    await expect
+      .poll(() => entry(device, MON_23.id))
+      .toMatchObject({
+        cancel_reason: "Clinic closed",
+        series_detached: 1,
+        series_id: DIALYSIS.id,
+      });
+    expect((await entry(device, WED_25.id)).cancelled_at).toBeNull();
+
+    // Stored before it's drawn: the cancelled row's redraw moves the rows below it.
+    await device.settle();
+    await rowMenu(FRI_27.id);
+    await pick("Cancel event", "This and later visits");
+    await confirmReason("PT finished");
+    await expect
+      .poll(async () => (await ruleOf(device, DIALYSIS.id)).rule)
+      .toBe("FREQ=WEEKLY;INTERVAL=1;BYDAY=MO,WE,FR;UNTIL=20261126");
+    expect(await entry(device, FRI_27.id)).toMatchObject({
+      cancel_reason: "PT finished",
+      series_detached: 1,
+    });
+    expect((await entry(device, MON_30.id)).deleted_at).not.toBeNull();
+    expect((await entry(device, WED_25.id)).cancelled_at).toBeNull();
+
+    await device.settle();
+    await rowMenu(WED_25.id);
     await pick("Reschedule", "This and later visits");
     await found(SHEET);
   });
 
   test("Edit, this and later: the sheet prefilled; a new time moves this and later visits onto a new series", async () => {
-    const device = await openPlanner({ extra: SERIES });
+    const device = await openSeries({ extra: SERIES });
     await rowMenu(FRI_20.id);
     await pick("Edit", "This and later visits");
     const sheet = await found(SHEET);
@@ -307,7 +313,7 @@ describe("the scope dialog in Upcoming", () => {
 
 describe("on the timeline", () => {
   test("an upcoming visit's ⋯ asks; one that has started doesn't (it goes at once)", async () => {
-    const device = await openPlanner({ url: TIMELINE_URL, extra: SERIES });
+    const device = await openSeries({ url: TIMELINE_URL, extra: SERIES });
     const rowActions = (id: string) =>
       getByCss(`main li:has(a[href$="/entries/${id}"]) button[aria-label^="Actions for"]`);
     await openMenu(rowActions(WED_18.id));
@@ -331,7 +337,7 @@ describe("on the timeline", () => {
 
 describe("on a visit's page", () => {
   test("renaming asks: Cancel puts the title back, only this visit renames it alone and detaches it", async () => {
-    const device = await openPlanner({ url: entryUrl(FRI_20.id), extra: SERIES });
+    const device = await openSeries({ url: entryUrl(FRI_20.id), extra: SERIES });
     const title = await found(TITLE);
     await userEvent.fill(title, "Dialysis, chair 4");
     await userEvent.keyboard("{Enter}");
@@ -358,7 +364,7 @@ describe("on a visit's page", () => {
   });
 
   test("renaming, this and later: later visits take the new title, earlier ones keep theirs; the page's ⋯: Delete, this and later ends the series and goes back to the timeline", async () => {
-    const device = await openPlanner({ url: entryUrl(MON_23.id), extra: SERIES });
+    const device = await openSeries({ url: entryUrl(MON_23.id), extra: SERIES });
     await userEvent.fill(await found(TITLE), "Dialysis, chair 4");
     await userEvent.keyboard("{Enter}");
     await found(SCOPE);
@@ -379,7 +385,7 @@ describe("on a visit's page", () => {
   });
 
   test("a viewer's page asks nothing and offers no Edit", async () => {
-    await openPlanner({ url: entryUrl(FRI_20.id), extra: SERIES, role: "viewer" });
+    await openSeries({ url: entryUrl(FRI_20.id), extra: SERIES, role: "viewer" });
     expect(await openMenu(getByCss(ENTRY_MENU))).toEqual(["Remind me", "Print"]);
   });
 });
@@ -458,7 +464,7 @@ const LABEL = "Deleted: Speech therapy and later visits";
 
 describe("Undo of a This and later delete", () => {
   test("from a middle visit: the toast, the visits scrubbed; Undo brings them, the rule and the detached visit back, skips a visit whose series day has a live visit again; a single visit's delete still has its own Undo", async () => {
-    const device = await openPlanner({ extra: [...SPEECH_WORLD, S_MON_30] });
+    const device = await openSeries({ extra: [...SPEECH_WORLD, S_MON_30] });
     await rowMenu(S_MON_23.id);
     await pick("Delete", "This and later visits");
     await device.settle();
@@ -531,7 +537,7 @@ describe("Undo of a This and later delete", () => {
   });
 
   test("from the first visit: Undo brings the series back, its restore uploading its title, place and providers", async () => {
-    const device = await openPlanner({ extra: SPEECH_WORLD });
+    const device = await openSeries({ extra: SPEECH_WORLD });
     await rowMenu(S_FRI_20.id);
     await pick("Delete", "This and later visits");
     await device.settle();
@@ -635,7 +641,7 @@ describe("Undo of a This and later cancel, move or edit", () => {
   const TUESDAYS = { action: "edit", rule: "FREQ=WEEKLY;INTERVAL=1;BYDAY=TU" } as const;
 
   test("the Planner's cancel shows the toast, whose Undo brings the visits back; one renamed since: it says it can't, with no Undo, and stays in Recent actions", async () => {
-    const device = await openPlanner({ extra: SPEECH_WORLD });
+    const device = await openSeries({ extra: SPEECH_WORLD });
     const label = frame.text.cancelledLater.replace("{{title}}", "Speech therapy");
     const CHANGED = `[data-series-changed="${SPEECH.id}"]`;
     const cancel = async () => {
@@ -650,6 +656,7 @@ describe("Undo of a This and later cancel, move or edit", () => {
     await expect.poll(() => itemEl(S_FRI_27.id)).not.toBeNull();
     expect(await stored(device, S_MON_23.id)).toMatchObject({ cancelled_at: null, series_detached: 0 });
     await expect.poll(() => document.querySelector(CHANGED)).toBeNull();
+    await device.settle();
 
     await cancel();
     await updateEntry(device.db, S_MON_23.id, { title: "Speech therapy, room 5" });

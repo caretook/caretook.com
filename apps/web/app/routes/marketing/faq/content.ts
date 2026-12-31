@@ -83,7 +83,7 @@ export const content = {
         {
           question: "Do I need to install an app?",
           answer: [
-            "No. Caretook runs in your phone's browser, and you can add it to your home screen so it opens like an app. We plan to bring it to the app stores later.",
+            "You don't have to. Talking to Jot and adding a lab report PDF work on any device. But if you're the one with the pill bottles, get the app for iPhone or Android: snap the label, and Jot fills it in.",
           ],
         },
         {

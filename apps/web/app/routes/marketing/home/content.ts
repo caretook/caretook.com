@@ -1,7 +1,14 @@
 import { BRAND } from "../../../components/brand/name";
 
 import { layoutContent } from "../layout/content";
-import type { HeroContent, PageMeta, TourContent, WaitlistDialogContent } from "../sections/types";
+import type {
+  AppBandContent,
+  HeroContent,
+  JotContent,
+  PageMeta,
+  TourContent,
+  WaitlistDialogContent,
+} from "../sections/types";
 import { MARKETING_LINKS } from "../site/pages";
 import { HOME_PRICE_PROMISE, PRICE_HEADLINE, PRICE_LINE } from "../site/price";
 
@@ -31,12 +38,33 @@ export const homeContent = {
       descriptor: "A family care journal, made by caregivers who've been there.",
       link: ["made by", "caregivers who've been there"],
     },
-    lead: "How they slept, what the doctor said, which medication changed: log it once and everyone helping can see it. Nobody has to retell the story.",
+    lead: "How they slept, what the doctor said, which medication changed: jot it down once and everyone helping can see it. Nobody has to retell the story.",
     note: PRICE_LINE,
     primary: { label: "Ask to join", href: MARKETING_LINKS.waitlist },
     secondary: { label: layoutContent.header.demo, href: MARKETING_LINKS.demo },
     tertiary: { label: "Have an access code?", href: MARKETING_LINKS.join },
   } satisfies HeroContent,
+
+  // The app's own offer, under the hero: only while a store lists the app (AppBand.tsx).
+  app: {
+    id: "get-the-app",
+    heading: "Get the app",
+    body: "For iPhone and Android.",
+    /** Beside the code, on a computer. */
+    code: "Point your phone's camera here",
+    codeAlt: "A code that opens the app's page in your phone's store",
+  } satisfies AppBandContent,
+
+  // A picture holds the film's place, in its size, until the film is in.
+  jot: {
+    id: "jot-it",
+    heading: "We wanted an easier way",
+    body: [
+      "The 6am pills. The blood pressure you meant to write down. “How's Mom?” again.",
+      "We've been there. So we built Jot to ask as little of you as we could: say it, take a photo, or add a PDF, and it's written down for everyone helping.",
+    ],
+    imageAlt: "“So we made one.” Under the words, Jot's round button, over a small house in the mountains.",
+  } satisfies JotContent,
 
   tour: {
     id: "see-it",

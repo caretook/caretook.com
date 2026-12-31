@@ -8,6 +8,7 @@ import { ScanFoot } from "~/components/scan/ScanFoot";
 import { Button, Message } from "~/components/ui";
 import { useText } from "~/lib/i18n/useText";
 import { isNativeApp } from "~/lib/native/platform";
+import { MarksOver } from "~/lib/native/systemBars";
 import { buzz, openPhoneSettings, takeStill } from "~/lib/native/textCapture";
 import type { Box } from "~/lib/scan/displayPicture";
 import { cutToOutline } from "~/lib/scan/displayPicture";
@@ -42,7 +43,7 @@ const CORNERS = [
  * the outline in turn, once: a device with its screen filling it. Which device it is, the reader tells: nothing here asks. `missed`: the last
  * photo wasn't read, said in the band, with one line on what reads better.
  *
- * Where the live camera stopped, gave no photo or gives none on this phone (Android), Take Photo opens the
+ * Where the live camera stopped, gave no photo or gives none on this phone (an older app), Take Photo opens the
  * phone's own camera and the photo is handed on whole. Where no camera can run at all (the web) there is no
  * picture and no fault is said: the same button adds a photo. Where the phone refuses the app its camera there is no photo to take, and it says so with the
  * way to the phone's settings. Nothing here is kept: the photo lives in memory with whoever is handed it.
@@ -189,6 +190,7 @@ export function DisplayCamera({
             ref={windowRef}
             className={`relative flex h-[clamp(12.5rem,100dvh-20rem-env(safe-area-inset-bottom),55dvh)] shrink-0 flex-col landscape:h-full landscape:w-1/2 ${running ? "" : "bg-neutral"}`}
           >
+            <MarksOver ground={running ? "dark" : "neutral"} />
             <div className="relative min-h-0 grow overflow-hidden">
               {running && (
                 <div

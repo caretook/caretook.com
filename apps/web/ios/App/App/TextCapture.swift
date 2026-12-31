@@ -167,21 +167,36 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
 
     /// "Keep scanning" with the light its rest put out: back first, and only then what is in view is said, once.
     /// Until it returns the page reads and times nothing. `started`: the camera only just runs, so the light waits for
-    /// it (`bring`). A newer hold, scan or scanner ends the wait, and what is in view is then theirs to say.
+    /// it (`bring`), and so it does on a scanner that takes this one's place meanwhile (after a photo, after a
+    /// silence): the wait goes on with that one. A newer hold or scan ends it, and what is in view is then theirs to say.
     @MainActor private func lightAgain(_ scanner: DataScannerViewController, started: Bool = false) async {
         let (mine, scan) = (UUID(), turn)
         awaitsLight = mine
-        // The camera is a photo's meanwhile, whose end brings the light too.
-        while shooting, awaitsLight == mine { try? await Task.sleep(for: .milliseconds(50)) }
-        guard awaitsLight == mine else { return }
-        if started {
-            await bring(scanner)
-        } else if lit == nil, wantsLight, await shine(scanner) {
-            notifyListeners("light", data: ["on": true])
+        var lighted = started ? nil : scanner
+        // After the third round, or 15 seconds in all, the scan reads on by whatever light there is: another photo, or
+        // one more fresh scanner, holds the page no longer. A photo at its slowest, every stage at its limit, takes
+        // about 13. The time is one for all the rounds, and for each wait in them: photo after photo can't draw a single
+        // wait out, and a light that comes later still comes, with nothing held for it.
+        let last = ContinuousClock.now + .seconds(15)
+        for _ in 0..<3 {
+            // The camera is a photo's meanwhile, whose end brings the light too.
+            while shooting, awaitsLight == mine, ContinuousClock.now < last {
+                try? await Task.sleep(for: .milliseconds(50))
+            }
+            guard awaitsLight == mine, ContinuousClock.now < last, let now = self.scanner else { break }
+            if now !== lighted {
+                lighted = now
+                await Self.within(last - .now, else: ()) { await self.bring(now) }
+            } else if lit == nil, wantsLight {
+                await Self.within(last - .now, else: ()) { await self.shineAgain(now) }
+            }
+            while shining > 0, awaitsLight == mine, ContinuousClock.now < last {
+                try? await Task.sleep(for: .milliseconds(50))
+            }
+            guard awaitsLight == mine else { return }
+            await Self.within(last - .now, else: ()) { await self.seenByLight(scan) }
+            if !shooting, self.scanner === lighted { break }
         }
-        while shining > 0, awaitsLight == mine { try? await Task.sleep(for: .milliseconds(50)) }
-        guard awaitsLight == mine else { return }
-        await seenByLight(scan)
         guard awaitsLight == mine else { return }
         awaitsLight = nil
         gate.drop()
@@ -239,6 +254,11 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
         guard lit === camera else { return false }
         if went { (litSince, newlyLit) = (.now, true) } else { lightOut() }
         return went
+    }
+
+    /// `shine`, and the page hears it is on, however late it comes.
+    @MainActor private func shineAgain(_ scanner: DataScannerViewController) async {
+        if await shine(scanner) { notifyListeners("light", data: ["on": true]) }
     }
 
     /// The light of this same scan, on the camera of a scanner that took another's place: after a photo, after a
@@ -602,7 +622,7 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
         // A photo asked for meanwhile puts up a fresh scanner of its own.
         guard mine == turn, !shooting, host.scanner === last else { return }
         // What the last one had in view is no part of what this one sees.
-        forget()
+        forget(replaced: true)
         let scanner = newScanner(way.quality, way.languages)
         host.show(scanner)
         if (try? scanner.startScanning()) == nil {
@@ -789,7 +809,7 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
             if self.taking === taker { self.taking = nil }
             // The scanner again, unless the scan was stopped or left meanwhile.
             if mine == self.turn {
-                self.forget()
+                self.forget(replaced: true)
                 let scanner = self.newScanner(way.quality, way.languages)
                 host.show(scanner)
                 if (try? scanner.startScanning()) == nil {
@@ -899,9 +919,10 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
         notifyListeners("ended", data: ["why": why])
     }
 
-    @MainActor private func forget() {
+    /// `replaced`: a fresh scanner of the same scan comes, and a wait for its light goes on with it (`lightAgain`).
+    @MainActor private func forget(replaced: Bool = false) {
         gate.drop()
-        awaitsLight = nil
+        if !replaced { awaitsLight = nil }
         current = []
         litWords = LitWords()
         rowsRead = [:]

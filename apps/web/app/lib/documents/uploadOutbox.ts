@@ -7,18 +7,26 @@ import { fileOwnerKey } from "@caretook/data/domain";
 import { useMemo } from "react";
 import { asksToWait, oneAtATime, refusalCode, refuses } from "../core/outboxRules";
 import { rpc } from "../core/rpc";
-import { syncUserId } from "../sync/index";
+import { getSync, syncUserId } from "../sync/index";
 import { beginFields, ownerOf, upload, UploadFailed } from "./addDocument";
 import {
   clearRefused,
   markBegun,
   markConfirmed,
+  markConfirming,
   markRefused,
+  markRemovalAsked,
+  markRemovedThere,
+  markRestored,
   markStoreForbidden,
+  markUndone,
   markUploaded,
-  restoreWaiting,
+  mayBeThere,
+  owedRemovals,
+  putBackWaiting,
   settle,
   settleConfirmed,
+  takeWaiting,
   TEXT_AAD,
   waiting,
   waitingFile,
@@ -53,7 +61,9 @@ import { isNetworkError } from "../sync/networkError";
 // server fault leave the entry for the next drain; any other
 // refusal, the store's 4xx too (`storeRefused`), stays on it (`refused`, its
 // code) until a retry (`retryWaiting`, a press: nothing retries by itself) or
-// a removal. Sign-out, and a session ended elsewhere, close
+// a removal. A removal by hand is kept on the device too (`takeWaiting`), so every
+// tab's drain meets it and one the server is still to hear of outlives a reload; so is
+// the restore its Undo asks for (`restore`). Sign-out, and a session ended elsewhere, close
 // the database under a drain: once it's closing the drain ends there, starting no
 // other entry and saying nothing; the file it was on is neither refused nor
 // settled, so it waits (or stays confirmed) for the next sign-in's drain. Logs name the document id and the error
@@ -101,12 +111,6 @@ export const settleArrived = async (userId: string, readyIds: ReadonlySet<string
   await settleConfirmed(userId, readyIds);
 };
 
-/** The server confirmed `id`: it stays, shown, until its row arrives; uploaded, it never begins again. */
-const uploaded = async (drain: Drain, id: string) => {
-  await markConfirmed(drain.userId, id);
-  await settleOnDevice(drain, id);
-};
-
 /**
  * Whether the server has `id` ready as this user's upload: `confirm` answers
  * a ready document as is. False when it refuses (not theirs, gone, or a
@@ -139,6 +143,22 @@ const waits = (id: string, error: unknown): Outcome => {
   return asksToWait(error) ? "stop" : "next";
 };
 
+/** Remove on the server the file `id`, taken off this device; one it can't be told of now stays owed, for the next drain. */
+const takeBack = async ({ userId, closing }: Drain, id: string) => {
+  // Put back meanwhile: it stays there too.
+  if (!(await markRemovalAsked(userId, id))) return;
+  try {
+    await rpc.documents.remove({ id }, { context: { forUser: userId } });
+  } catch (error) {
+    // Refused: gone already, by an earlier ask whose answer was lost, with its entry or by somebody.
+    if (!refusalCode(error)) {
+      if (!closing.aborted) console.warn(`Outbox: document ${id} was taken back; its removal waits`, error);
+      return;
+    }
+  }
+  await markRemovedThere(userId, id);
+};
+
 /** The server has the file: its text is sent where it has one, and only then is it done (`uploaded`). */
 const finish = async (drain: Drain, entry: WaitingFile): Promise<Outcome> => {
   const { userId, closing } = drain;
@@ -159,8 +179,31 @@ const finish = async (drain: Drain, entry: WaitingFile): Promise<Outcome> => {
       }
       console.warn(`Outbox: the text of document ${id} is let go (${code ?? "it failed for a day"})`);
     }
-  await uploaded(drain, id);
+  // It stays, shown, until its row arrives, and never begins again; taken off by hand meanwhile, it goes there too.
+  if (await markConfirmed(userId, id)) await settleOnDevice(drain, id);
+  else await takeBack(drain, id);
   return "next";
+};
+
+/** Taken off here and maybe on the server, then put back here: the server restores it, or leaves it as it is. */
+const restoreThere = async (drain: Drain, entry: WaitingFile): Promise<Outcome> => {
+  const { userId, closing } = drain;
+  try {
+    await rpc.documents.restore({ id: entry.id }, { context: { forUser: userId } });
+  } catch (error) {
+    if (closing.aborted) return "stop";
+    const code = refusalCode(error);
+    if (!code) return waits(entry.id, error);
+    if (entry.uploaded || code !== "documentService:notFound") {
+      await markRefused(userId, entry.id, code);
+      return "next";
+    }
+    // One it was never known to have may not have got there, or what it's on is gone: it uploads, still to be
+    // restored until the server takes it.
+    return uploadOne(drain, entry);
+  }
+  await markRestored(userId, entry.id);
+  return (entry.uploaded ? finish : uploadOne)(drain, { ...entry, restore: undefined });
 };
 
 const uploadOne = async (drain: Drain, entry: WaitingFile): Promise<Outcome> => {
@@ -184,9 +227,13 @@ const uploadOne = async (drain: Drain, entry: WaitingFile): Promise<Outcome> => 
       },
       context,
     );
+    // The server takes it as new, so it has no removed copy to bring back.
+    if (entry.restore) await markRestored(userId, id);
     await upload(links.fileUploadUrl, links.uploadHeaders, entry.file);
     if (entry.preview && links.previewUploadUrl)
       await upload(links.previewUploadUrl, links.uploadHeaders, entry.preview);
+    // Taken back while it went up: never confirmed, it is nobody's file, and the server drops it.
+    if (!(await markConfirming(userId, id))) return "next";
     await rpc.documents.confirm({ id }, context);
     return await finish(drain, entry);
   } catch (error) {
@@ -209,7 +256,8 @@ const uploadOne = async (drain: Drain, entry: WaitingFile): Promise<Outcome> => 
     }
     const code = refusalCode(error);
     if (!code) return waits(id, error);
-    if (code === "documentService:exists") {
+    // One still to be restored is there, but removed: refused, below, and a retry asks for it back first.
+    if (code === "documentService:exists" && !entry.restore) {
       const here = await documentOnDevice(db, id);
       if (closing.aborted) return "stop";
       if (here) return finish(drain, entry);
@@ -224,6 +272,12 @@ const uploadOne = async (drain: Drain, entry: WaitingFile): Promise<Outcome> => 
     // What it's on may still be on its way up.
     if (code === "documentService:notFound" && (await ownerWaits(db, entry))) return "next";
     if (closing.aborted) return "stop";
+    // Its save was undone, and the server let the entry go: so does this.
+    if (code === "documentService:notFound" && (await waitingFile(userId, id))?.undone) {
+      console.warn(`Outbox: document ${id} is let go: the save that added it was undone`);
+      await settle(userId, id);
+      return "next";
+    }
     console.warn(`Outbox: document ${id} was refused (${code})`);
     await markRefused(userId, id, code);
     return "next";
@@ -239,14 +293,22 @@ const ownerWaits = async (db: SyncDb, { target }: WaitingFile) => {
 /** One pass over the drain's waiting files; false when it ended for want of a connection. */
 const drainOnce = async (drain: Drain): Promise<boolean> => {
   const { db, userId, closing } = drain;
+  for (const id of await owedRemovals(userId))
+    if (navigator.onLine && !closing.aborted) await takeBack(drain, id);
   for (const entry of await waiting(userId)) {
     if (closing.aborted || syncUserId() !== userId) return true;
     if (!navigator.onLine) return false;
+    // Its refusal stays, and is shown, until a retry or a removal.
+    if (entry.refused) continue;
+    if (entry.restore) {
+      const outcome = await restoreThere(drain, entry);
+      if (outcome !== "next") return outcome !== "unreachable";
+      continue;
+    }
     if (entry.confirmed) {
       await settleIfArrived(drain, entry.id, entry.confirmed);
       continue;
     }
-    if (entry.refused) continue;
     if (!entry.uploaded && (await ownerWaits(db, entry))) continue;
     // Removed meanwhile (its Remove, or another tab's drain).
     const current = await waitingFile(userId, entry.id);
@@ -313,14 +375,24 @@ export const useWaiting = (groupId: string, target: WaitingTarget) => {
 
 /**
  * Remove the open user's waiting file `id` (refused, say): resolves to what
- * was removed, for `rewait`, or null when it was gone already.
+ * was removed, for `rewait`, or null when it was gone already. One uploading at
+ * that moment is taken back from the server too, as the upload ends; one it has already, by a drain.
  */
 export const discardWaiting = async (id: string): Promise<WaitingFile | null> => {
   const userId = syncUserId();
   if (!userId) return null;
-  const entry = await waitingFile(userId, id);
-  if (entry) await settle(userId, id);
+  const entry = await takeWaiting(userId, id);
+  if (entry && mayBeThere(entry)) void drainOutbox(getSync(), userId);
   return entry;
+};
+
+/**
+ * The save that added the open user's waiting files `ids` to a new entry is being undone. They wait on, for the server
+ * may keep an entry somebody changed: it takes them then, and one it let go has them dropped here.
+ */
+export const undoWaiting = async (ids: readonly string[]) => {
+  const userId = syncUserId();
+  if (userId) for (const id of ids) await markUndone(userId, id);
 };
 
 /**
@@ -336,11 +408,15 @@ export const retryWaiting = async (db: SyncDb, entry: Pick<WaitingEntry, "id">) 
   await clearRefused(userId, entry.id);
   await drainOutbox(db, userId);
   const now = await waitingFile(userId, entry.id);
-  return !!now && !now.refused && !now.confirmed && !now.uploaded;
+  return !!now && !now.refused && !now.confirmed && (!now.uploaded || !!now.restore);
 };
 
-/** The Undo of `discardWaiting`: the file waits again, as it was. False once its user's files were wiped. */
-export const rewait = (entry: WaitingFile) => restoreWaiting(entry);
+/** The Undo of `discardWaiting`: the file waits again, as it was, and the outbox drains. False once its user's files were wiped. */
+export const rewait = async (entry: WaitingFile) => {
+  const back = await putBackWaiting(entry);
+  if (back && syncUserId() === entry.userId) void drainOutbox(getSync(), entry.userId);
+  return back;
+};
 
 /** The open user's waiting file `id`'s preview, opened on this device; null when it has none or is gone. */
 export const openWaitingPreview = async (id: string): Promise<Uint8Array<ArrayBuffer> | null> => {

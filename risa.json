@@ -1,6 +1,6 @@
 {
   "name": "caretook",
-  "risaVersion": "0.64.1",
+  "risaVersion": "0.65.2",
   "pin": {
     "package": "risa"
   },
@@ -101,7 +101,26 @@
     "datastoreStart": "pnpm datastore:start",
     "datastoreReset": "pnpm datastore:reset",
     "datastoreSeed": "pnpm datastore:seed",
-    "hooksInstall": "git config core.hooksPath .githooks"
+    "hooksInstall": "git config core.hooksPath .githooks",
+    "heavy": [
+      "pnpm native:ios",
+      "pnpm native:android",
+      "pnpm build:native",
+      "node scripts/build/native.mjs",
+      "node scripts/build/testflight.mjs",
+      "node scripts/build/tryShell.mjs",
+      "node scripts/browser-checks/tap-speed-app.mjs",
+      "node scripts/browser-checks/app-store-screenshots.mjs",
+      "pnpm scan:replay",
+      "simctl boot",
+      "simctl bootstatus",
+      "open -a Simulator",
+      "open -a Simulator.app",
+      "open -g -a Simulator",
+      "open -ga Simulator",
+      "open -b com.apple.iphonesimulator",
+      "/usr/bin/open -a Simulator"
+    ]
   },
   "stack": {
     "portEnv": "apps/web/.env",

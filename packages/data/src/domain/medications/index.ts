@@ -7,3 +7,4 @@ export * from "./dosePush";
 export * from "./usualTimes";
 export { shownIngredientName } from "./ingredientCase";
 export { ingredientName, SUPPLEMENT_NAMES, supplementList, type SupplementList } from "./supplementNames";
+export { STRENGTH_UNITS } from "./medicationWords";

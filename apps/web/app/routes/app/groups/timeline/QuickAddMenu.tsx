@@ -13,6 +13,7 @@ import { ICON, Menu, PrefetchPage } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { useFlag } from "~/lib/app-shell/flags";
 import { useText } from "~/lib/i18n/useText";
+import { isWebsite } from "~/lib/native/platform";
 import { useWords } from "~/lib/i18n/useWords";
 import { KIND_META } from "~/lib/timeline/entryDisplay";
 import { localTimeZone } from "~/lib/core/format";
@@ -30,7 +31,7 @@ import { dayKeyIn, dayStartAt } from "~/lib/timeline/timelineDays";
  * and the filters, and carries `SHEET_LINK_STATE`). Today's adds start at
  * now; another day's at 12:00 that day (`dayStartAt`, passed as `?at=`).
  *
- * On `today`'s menu, on every phone and the web, "Scan a reading" stands first: it opens the
+ * On `today`'s menu, in the apps (every phone, never the website), "Scan a reading" stands first: it opens the
  * camera at once, with no reading chosen and no sheet between (`DisplayScan`), and Cancel or Save comes back to
  * the timeline where it was. Only today's: a photo is a reading of now.
  */
@@ -123,7 +124,7 @@ export function QuickAddMenu({
       <Plus className={ICON} aria-hidden="true" />
     </Menu>
   );
-  if (!today) return menu();
+  if (!today || isWebsite()) return menu();
   return (
     <DisplayScan save={(readings, left) => addScannedVitals(getSync(), groupId, readings, left)}>
       {(open) => menu(open)}

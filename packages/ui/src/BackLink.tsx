@@ -13,24 +13,27 @@ type DataHooks = { [attr: `data-${string}`]: string | undefined };
  * below. `className` is for the outer element only (`md:hidden`). `onClick`
  * may go elsewhere itself (calling `preventDefault`), such as a step back in
  * history; `to` is still the link's address. A label too long for its place is
- * cut, never the arrow.
+ * cut, never the arrow. `state` is the `Link`'s, for the page it opens.
  */
 export function BackLink({
   to,
   label,
   className = "",
   onClick,
+  state,
   ...data
 }: {
   to: To;
   label: string;
   className?: string;
   onClick?: (event: MouseEvent<HTMLAnchorElement>) => void;
+  state?: unknown;
 } & DataHooks) {
   return (
     <Link
       {...data}
       to={to}
+      state={state}
       onClick={onClick}
       className={`${buttonClass({ variant: "ghost", size: "sm" })} -ml-3 gap-1 ${className}`}
     >

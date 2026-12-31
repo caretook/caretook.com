@@ -14,7 +14,7 @@ import { StartOver } from "./reviewParts";
 import { FileLead, ScanRow, ScanRowFailed, ScanRowGone } from "./ScanRow";
 import { ScanExamples, useExampleNow } from "~/components/display-scan/ScanExamples";
 import { useText } from "~/lib/i18n/useText";
-import { nativePlatform } from "~/lib/native/platform";
+import { MarksOver } from "~/lib/native/systemBars";
 import { openPhoneSettings, takeStill } from "~/lib/native/textCapture";
 import { FILE_ACCEPT, PDF_ACCEPT, PICTURE_ACCEPT } from "~/lib/scan/readStill";
 import { pagesSaid } from "~/lib/scan/scanFound";
@@ -27,7 +27,7 @@ import { useCanScan } from "./ScanButton";
 import { BAND_LINE, ScanDialog } from "./ScanDialog";
 import { ScanFoot } from "./ScanFoot";
 import { dropKeptLight, lightAtOpen } from "~/lib/scan/scanLight";
-import { ScanLight } from "./ScanLight";
+import { ScanLight, useHasLight } from "./ScanLight";
 import { ScanOutline } from "./ScanOutline";
 import type { NotOnPhoneWhy } from "~/components/ui";
 import type { GuideKind } from "./ScanStartGuide";
@@ -38,7 +38,7 @@ import { DoubtMark } from "./ScannedMark";
  * The fewest pixels a still from the running camera may hold to stand in for the phone's own camera. Measured
  * on a phone (2026-12-25, 11 taps): the live scanner's still is 10.0 megapixels, a third of a second after the
  * tap, where the phone's camera gives 12. A page's small print is read in bands from either. Under 9, a still is
- * some smaller camera's, and the phone's own opens.
+ * some smaller camera's, and the phone's own opens (not where the still is all the camera has: `Still.most`).
  */
 export const STILL_PIXELS = 9_000_000;
 
@@ -213,8 +213,9 @@ type Props<Kind extends string> = {
  */
 export function ScanScreen<Kind extends string>(props: Props<Kind>) {
   const can = useCanScan();
+  const lit = useHasLight();
   // Known a moment after it opens: whoever opened it has asked already.
-  return can === null ? null : <Screen {...props} canCapture={can} />;
+  return can === null || lit === null ? null : <Screen {...props} canCapture={can} lit={lit} />;
 }
 
 function Screen<Kind extends string>({
@@ -234,7 +235,8 @@ function Screen<Kind extends string>({
   onCancel,
   onSaw,
   endless,
-}: Props<Kind> & { canCapture: boolean }) {
+  lit,
+}: Props<Kind> & { canCapture: boolean; /** The phone has a light to scan by. */ lit: boolean }) {
   const t = useText(scanText);
   // Android's notice is about its reader, which pasted text never meets.
   const [noticeDue, setNoticeDue] = useState(() => canCapture && readerNoticeDue());
@@ -251,7 +253,6 @@ function Screen<Kind extends string>({
   const onward = useRef(false);
   /** One was handed on in this sitting: only then is "kept" said of the newest in the list. */
   const [handed, setHanded] = useState(false);
-  const lit = nativePlatform() === "ios";
   /** The person's own word on the light, till the scanner closes. */
   const lightTapped = useRef<boolean | null>(null);
   useEffect(dropKeptLight, []);
@@ -322,7 +323,7 @@ function Screen<Kind extends string>({
   /**
    * Take Photo: one tap. The running camera's own still is read at once, with no step of the phone's camera
    * to confirm it (the user's "it slows things down"). A page's small print is read from the whole photo, so a
-   * still smaller than the phone's camera gives, or none (no camera running, an iPhone before iOS 17, Android),
+   * still smaller than the phone's camera gives, or none (no camera running, an iPhone before iOS 17),
    * opens the phone's camera as before, and so does every tap after it.
    */
   const noStill = useRef(false);
@@ -367,7 +368,7 @@ function Screen<Kind extends string>({
     if (still === "again") return setAgain(true);
     // No still on this phone at all (an older iOS or app), or one too small for a page: the phone's camera, now
     // and at the next taps, where the tap itself opens it.
-    if (!still || still.pixels < STILL_PIXELS) {
+    if (!still || (!still.most && still.pixels < STILL_PIXELS)) {
       noStill.current = true;
       return photo.current?.click();
     }
@@ -808,6 +809,7 @@ function Screen<Kind extends string>({
             data-scan-size={scan.over ? "small" : "big"}
             className={`relative flex shrink-0 flex-col justify-end motion-safe:transition-[height] motion-safe:duration-(--motion) motion-safe:ease-(--motion-ease) landscape:h-full landscape:w-1/2 ${scan.over ? SMALL[another || scan.kind !== undefined ? "another" : "one"] : BIG} ${running ? "" : "bg-neutral"}`}
           >
+            <MarksOver ground={running && !scan.resting ? "dark" : "neutral"} />
             {/* Where the phone shows its camera: always the big place, so its picture never stretches or starts again
                 as the size changes. The lower part, which nothing shows through, slides over it. */}
             <div
@@ -859,7 +861,7 @@ function Screen<Kind extends string>({
             {/* It said to stop, and has. The picture may move on under it (an iPhone's camera runs on, its light
                 out), so it is dimmed enough to read as over, and one quiet button reads on. */}
             {scan.resting && <div data-scan-resting="" className="bg-neutral/75 absolute inset-0" />}
-            {/* Android's camera has no light of ours yet: no button that does nothing. */}
+            {/* A phone with no light gets no button that does nothing. */}
             {lit && (
               <ScanLight
                 shown={running && !scan.over}

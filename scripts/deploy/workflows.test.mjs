@@ -181,19 +181,19 @@ describe("the deploy workflows", () => {
       expect(unit).not.toContain("tooling:browser");
     }
     // The real project split: a pattern Vitest ignores fails here.
-    const list = (project) =>
-      execFileSync("pnpm", ["exec", "vitest", "list", "--filesOnly", "--project", project], {
-        cwd: root,
-        encoding: "utf8",
-      });
-    expect(list("project:tooling")).not.toContain("project/browser-run.test.mjs");
-    expect(
-      list("tooling:browser")
-        .trim()
-        .split("\n")
-        .filter((l) => l.includes(".test.")),
-    ).toHaveLength(1);
-    expect(list("tooling:browser")).toContain("project/browser-run.test.mjs");
+    const projects = ["project:tooling", "tooling:browser"];
+    const out = execFileSync(
+      "pnpm",
+      ["exec", "vitest", "list", "--filesOnly", "--json", ...projects.flatMap((p) => ["--project", p])],
+      { cwd: root, encoding: "utf8" },
+    );
+    /** @type {{ file: string, projectName: string }[]} */
+    const listed = JSON.parse(out.slice(out.indexOf("[")));
+    const isRunner = ({ file }) => file.endsWith("project/browser-run.test.mjs");
+    const [tooling, browser] = projects.map((p) => listed.filter((one) => one.projectName === p));
+    expect(tooling.length).toBeGreaterThan(1);
+    expect(tooling.some(isRunner)).toBe(false);
+    expect(browser.map(isRunner)).toEqual([true]);
     const step = jobs["integration-1"].steps.find((s) => s.id === "browser-tooling");
     expect(step.run).toContain("--project tooling:browser");
     expect(step.if).toBe("${{ !cancelled() }}");
@@ -206,11 +206,13 @@ describe("the deploy workflows", () => {
     const tierOf = {
       static: "static",
       lint: "static",
+      "lint-2": "static",
       "unit-1": "unit",
       "unit-2": "unit",
       "integration-1": "integration",
       "integration-2": "integration",
       "integration-3": "integration",
+      "integration-4": "integration",
       "components-1": "components",
       "components-2": "components",
       "components-3": "components",
@@ -236,6 +238,7 @@ describe("the deploy workflows", () => {
       "unit-2": "unit2",
       "integration-2": "integration2",
       "integration-3": "integration2",
+      "integration-4": "integration2",
       "components-2": "components2",
       "components-3": "components2",
       "components-4": "components2",
@@ -252,7 +255,7 @@ describe("the deploy workflows", () => {
     const upload = jobs.verdict.steps.at(-1);
     expect(upload.uses).toMatch(/^actions\/upload-artifact@[0-9a-f]{40}$/);
     expect(upload.with).toMatchObject({ name: "verdict", "retention-days": "7" });
-    for (const n of [1, 2, 3]) {
+    for (const n of [1, 2, 3, 4]) {
       const ids = jobs[`integration-${n}`].steps.map((s) => s.id);
       expect(ids.indexOf("postgres")).toBe(ids.indexOf("test") - 1);
       expect(jobs[`integration-${n}`].steps.find((s) => s.id === "postgres").run).toBe(
@@ -504,6 +507,7 @@ esac
       "integration-1",
       "integration-2",
       "integration-3",
+      "integration-4",
       "components-1",
       "components-2",
       "components-3",
@@ -530,6 +534,7 @@ esac
       "unit-2",
       "integration-2",
       "integration-3",
+      "integration-4",
       "components-2",
       "components-3",
       "components-4",
@@ -540,7 +545,7 @@ esac
       "components-9",
     ])
       expect(jobs[name].steps.some((s) => s.id === "quarantine")).toBe(false);
-    for (const name of ["static", "lint", "build", "browser"])
+    for (const name of ["static", "lint", "lint-2", "build", "browser"])
       expect(jobs[name].outputs.started).toContain("steps.started");
   });
 
@@ -548,7 +553,14 @@ esac
   it("runs the format, lint, types, docs budget and check areas between the static and lint jobs", () => {
     const { jobs } = parseYaml(read(".github/workflows/ci.yml"));
     const runs = (name) => jobs[name].steps.filter((s) => s.run).map((s) => s.run);
-    expect(runs("lint")).toContain("pnpm lint");
+    // Each half leaves out folders the other one lints: what neither names is in both.
+    const leftOut = ["lint", "lint-2"].map((name) => {
+      const run = runs(name).find((r) => r.startsWith("pnpm lint"));
+      return [...run.matchAll(/--ignore-pattern '([^']+)'/g)].map((m) => m[1]);
+    });
+    expect(leftOut.map((one) => one.length > 0)).toEqual([true, true]);
+    for (const a of leftOut[0])
+      for (const b of leftOut[1]) expect(a.startsWith(b) || b.startsWith(a), `${a} and ${b}`).toBe(false);
     expect(runs("static")).toEqual(
       expect.arrayContaining([
         "pnpm format:check",
@@ -557,7 +569,7 @@ esac
         "node scripts/project/check-areas.mjs lint",
       ]),
     );
-    for (const name of ["static", "lint"])
+    for (const name of ["static", "lint", "lint-2"])
       expect(jobs[name].steps.some((s) => s["continue-on-error"])).toBe(false);
   });
 
@@ -592,6 +604,18 @@ esac
     expect(run("grep")).toContain("caretookSync");
     // grep on a missing directory finds nothing, which would pass.
     expect(run("grep")).toContain('test -d "$dir" ||');
+  });
+
+  it("builds the Android app in the build job, on the native build, when the plan says so", () => {
+    const { plan, build } = parseYaml(read(".github/workflows/ci.yml")).jobs;
+    expect(plan.outputs.android).toBe("${{ steps.android.outputs.android }}");
+    expect(plan.steps.find((s) => s.id === "android").run).toContain("scripts/ci/android-diff.mjs");
+    const ids = build.steps.map((s) => s.id);
+    expect(ids.indexOf("android")).toBeGreaterThan(ids.indexOf("native"));
+    const step = build.steps.find((s) => s.id === "android");
+    expect(step.if).toContain("needs.plan.outputs.android == 'true'");
+    expect(step["continue-on-error"]).toBeUndefined();
+    expect(step.run).toMatch(/cap sync android[\s\S]*gradlew .*assembleDebug assembleRelease/);
   });
 
   it("runs the browser suite on the Docker stack, against a check build it serves itself", () => {

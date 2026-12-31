@@ -18,7 +18,7 @@ export const frame = defineNamespace("frame", {
     finishSetup: "Finish setting up",
     profile: "{{name}}'s profile",
     periods: "Care periods",
-    booklet: "Print care booklet",
+    booklet: "Care booklet",
     settings: "Group settings",
     search: "Search this care group",
   },

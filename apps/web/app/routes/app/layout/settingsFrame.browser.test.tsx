@@ -14,6 +14,7 @@ import * as settingsLayout from "~/routes/app/settings/layout/route";
 import * as display from "~/routes/app/settings/display/route";
 import { renderWithDevice } from "../../../../test/device";
 import { found } from "../../../../test/found";
+import { framePartsIn } from "../../../../test/frameParts";
 import { fx, TEST_GROUP, TEST_USER } from "../../../../test/fixtures";
 import { PROBE } from "../../../../test/probe";
 
@@ -143,15 +144,16 @@ describe("a settings page, with a remembered group", () => {
   test("the group menu has every entry; Finish setting up opens the group's first unfinished step", async () => {
     // The list: a subpage has its Back in the menu's place at this width.
     const device = await open({ url: "/app/settings" });
+    await expect.element(groupButton()).toBeVisible();
+    await framePartsIn(device);
     await userEvent.click(groupButton());
-    // "Finish setting up" reads only the device, so it's here too once its chunk has loaded.
     await expect
       .poll(() => menuItems().slice(-5))
       .toEqual([
         textOf(frame)("group.finishSetup"),
         "Grandma June's profile",
         "Care periods",
-        "Print care booklet",
+        "Care booklet",
         "Group settings",
       ]);
     await userEvent.click(page.getByRole("menuitem", { name: textOf(frame)("group.finishSetup") }));

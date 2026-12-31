@@ -12,16 +12,30 @@ export type Store = "ios" | "android";
  */
 export const APPLE_APP_ID: string | null = null;
 
-/** The app's page in Google Play. */
+/**
+ * Whether Google Play has the app's page yet. Until it is listed the address
+ * answers 404, so nothing offers it.
+ */
+export const PLAY_LISTED: boolean = false;
+
+/** What the stores have of the app: its App Store id, or null, and whether Google Play lists it. */
+export type Listed = { appleId: string | null; play: boolean };
+
+/** What they have now. */
+export const LISTED: Listed = { appleId: APPLE_APP_ID, play: PLAY_LISTED };
+
+/** The app's page in Google Play, once it is listed. */
 export const PLAY_URL = `https://play.google.com/store/apps/details?id=${APP_BUNDLE_ID}`;
 
 /** The app's page in the App Store, or null without an id. */
 export const appStoreUrl = (appleId: string | null = APPLE_APP_ID): string | null =>
   appleId ? `https://apps.apple.com/app/id${appleId}` : null;
 
-/** A store's address for the app; null for the App Store without an id. */
-export const storeUrl = (store: Store, appleId: string | null = APPLE_APP_ID): string | null =>
-  store === "android" ? PLAY_URL : appStoreUrl(appleId);
+/** A store's address for the app; null for a store that hasn't listed it. */
+export const storeUrl = (store: Store, listed: Listed = LISTED): string | null => {
+  if (store === "ios") return appStoreUrl(listed.appleId);
+  return listed.play ? PLAY_URL : null;
+};
 
 /** The address that sends a phone to its own store (web only): what a computer's code holds. */
 export const GET_PATH = "/get";
@@ -46,16 +60,20 @@ export type StoreLink = { store: Store; url: string };
 /**
  * What a device on the web is offered: a phone its own store, a computer every
  * store that has the app (beside a code for `GET_PATH`). Null for a phone
- * whose store has no page of ours: nothing is offered that would lead nowhere.
+ * whose store has no page of ours, and for a computer while no store has one:
+ * nothing is offered that would lead nowhere.
  */
 export type AppOffer = { device: "phone"; link: StoreLink } | { device: "computer"; links: StoreLink[] };
 
-export const appOffer = (store: Store | null, appleId: string | null = APPLE_APP_ID): AppOffer | null => {
+export const appOffer = (store: Store | null, listed: Listed = LISTED): AppOffer | null => {
   const linkTo = (to: Store): StoreLink[] => {
-    const url = storeUrl(to, appleId);
+    const url = storeUrl(to, listed);
     return url ? [{ store: to, url }] : [];
   };
-  if (!store) return { device: "computer", links: [...linkTo("ios"), ...linkTo("android")] };
+  if (!store) {
+    const links = [...linkTo("ios"), ...linkTo("android")];
+    return links.length ? { device: "computer", links } : null;
+  }
   const [link] = linkTo(store);
   return link ? { device: "phone", link } : null;
 };

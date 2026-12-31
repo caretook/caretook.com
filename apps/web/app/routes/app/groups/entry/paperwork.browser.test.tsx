@@ -1,21 +1,38 @@
 import type { DeviceRoute } from "../../../../../test/device";
 import type { GroupRole } from "../../../../../test/fixtures";
 
-import { ENGLISH, labelWords, profilePages } from "@caretook/data/i18n";
+import { ENGLISH, entrySections, labelWords, profilePages } from "@caretook/data/i18n";
 import { entryKind } from "@caretook/data/labels/timeline";
-import { describe, expect, onTestFinished, test } from "vitest";
+import { beforeEach, describe, expect, onTestFinished, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { clearFlagOverrides, setFlagOverride } from "~/lib/app-shell/flags";
+import { forgetDeviceFiles, waiting } from "~/lib/documents/deviceFiles";
 import { apiCalls } from "../../../../../test/api";
 import { renderWithDevice } from "../../../../../test/device";
-import { at, entryMedication, fx, newId, recordTag, tag, TEST_GROUP } from "../../../../../test/fixtures";
+import {
+  at,
+  entryMedication,
+  fx,
+  newId,
+  recordTag,
+  tag,
+  TEST_GROUP,
+  TEST_USER,
+} from "../../../../../test/fixtures";
 import { found, waitUntil } from "../../../../../test/found";
 import { getByCss } from "../../../../../test/locators";
+import { madeUpPaperPdf } from "../../../../../test/madeUpPaperPdf";
 import * as medicationPage from "../medication/route";
 import { documentHandlers, documentRows, drawnJpeg, newDocumentStore } from "../profile/documentsWorld";
 import { QuickAddMenu } from "../timeline/QuickAddMenu";
 import * as entryRoute from "./route";
+
+// The app's SQLite: the browser's, which has the same class.
+vi.mock("@powersync/capacitor", async () => ({
+  PowerSyncDatabase: (await import("@powersync/web")).PowerSyncDatabase,
+}));
+vi.mock("capacitor-secure-storage-plugin", () => import("../../../../../test/emptyKeychain"));
 
 // A paper's page and adding one by hand: a new paper saved by its file alone
 // (a PDF, or several photos as one entry) or by its title with no file, a
@@ -63,6 +80,7 @@ const open = async (
   { role = "owner", connected = true }: { role?: GroupRole; connected?: boolean } = {},
 ) => {
   const store = newDocumentStore();
+  store.entries = [{ id: PAPER.id, createdBy: TEST_USER.id }];
   const calls = apiCalls();
   let push = async () => {};
   const device = await renderWithDevice({
@@ -100,6 +118,12 @@ const pdf = (name: string) =>
   new File([new TextEncoder().encode("%PDF-1.4\n%a made-up paper\n")], name, { type: "application/pdf" });
 const photo = async (name: string) => new File([await drawnJpeg(640, 400)], name, { type: "image/jpeg" });
 
+/** The app's build until the test ends, on a phone that can't scan. */
+const inTheApp = () => {
+  vi.stubEnv("BUILD_TARGET", "native");
+  onTestFinished(() => void vi.unstubAllEnvs());
+};
+
 /** The paper's check, open over its page once its files are read. */
 const inCheck = () => found(() => document.querySelector<HTMLElement>("[data-scan-review]"));
 const saveCheck = async () => {
@@ -127,6 +151,9 @@ const medicationRows = () =>
   );
 const CONTROLS = "[data-edit-summary], [data-entry-medications-link], [data-entry-medication-remove]";
 
+// No file of an earlier test still waits to go up.
+beforeEach(() => forgetDeviceFiles());
+
 describe("adding a paper by hand", () => {
   test.each([
     ["connected", true],
@@ -147,7 +174,8 @@ describe("adding a paper by hand", () => {
     expect(device.calls.of("documents.begin")).toEqual([]);
   });
 
-  test("three photos chosen at once are one paper with three files", async () => {
+  test("in the app, three photos chosen at once are one paper with three files", async () => {
+    inTheApp();
     const device = await open(NEW_PAPER);
     await pick("photos", [await photo("page-1.jpg"), await photo("page-2.jpg"), await photo("page-3.jpg")]);
     await saveCheck();
@@ -164,18 +192,165 @@ describe("adding a paper by hand", () => {
     expect(waitingFiles()).toEqual([]);
   });
 
-  test("a file that is no PDF or photo is refused in the files' words, and the paper stays", async () => {
+  test("on the website a file that is no PDF, whatever its name says, is refused as it is stored, and the paper stays", async () => {
     const device = await open(NEW_PAPER);
     await pick("pdf", [new File(["not a paper"], "notes.pdf", { type: "application/pdf" })]);
     await saveCheck();
     await found(() =>
       [...document.querySelectorAll("[role=alertdialog], [role=alert], [role=status]")].find((el) =>
-        el.textContent?.includes(profilePages.text.documents.refused.notAllowedType),
+        el.textContent?.includes(profilePages.text.documents.refused.websitePdfOnly),
       ),
     );
     expect(await papers(device)).toHaveLength(1);
     expect(waitingFiles()).toEqual([]);
     await userEvent.click(document.body);
+  });
+});
+
+describe("a paper deleted elsewhere while its check is open", () => {
+  const deleteElsewhere = (device: Opened) =>
+    device.db.powersync.execute(
+      "UPDATE timeline_entry SET deleted_at = '2027-06-09T12:00:00.000000Z' WHERE id = ?",
+      [BARE.id],
+    );
+  const summaryField = () =>
+    found(() => document.querySelector<HTMLTextAreaElement>('[name="paper-summary"]'));
+
+  test("the check stays with what was typed, and Save makes a new paper with the file", async () => {
+    const device = await open(entryUrl(BARE.id));
+    await pick("pdf", [pdf("orders.pdf")]);
+    await inCheck();
+    await userEvent.fill(await summaryField(), "No driving for a week.");
+    await deleteElsewhere(device);
+    await waitUntil(() => !document.querySelector("[data-entry-medications]"), "the page without its paper");
+    expect((await summaryField()).value).toBe("No driving for a week.");
+    await saveCheck();
+    await waitUntil(() => waitingFiles().length === 1, "the new paper's file");
+    const made = (await papers(device)).map((one) => one.id);
+    await expect.poll(() => [device.location()]).toEqual(made.map(entryUrl));
+    expect(await summaryOf(device, made[0] ?? "")).toBe("No driving for a week.");
+  });
+
+  test("the check left, no file is kept on the deleted paper, and it is said", async () => {
+    const device = await open(entryUrl(BARE.id));
+    await pick("pdf", [pdf("orders.pdf")]);
+    await inCheck();
+    await deleteElsewhere(device);
+    await waitUntil(() => !document.querySelector("[data-entry-medications]"), "the page without its paper");
+    await userEvent.keyboard("{Escape}");
+    await expect.element(page.getByText(entrySections.text.files.paperDeleted_one)).toBeInTheDocument();
+    expect(await waiting(TEST_USER.id)).toEqual([]);
+    expect(await papers(device)).toEqual([]);
+  });
+});
+
+test("a day set by hand on a stored paper stands in its check, with its time", async () => {
+  const device = await open(entryUrl(BARE.id));
+  const day = "2027-06-01T15:30:00.000000Z";
+  await device.db.powersync.execute("UPDATE timeline_entry SET occurred_at = ?, all_day = 0 WHERE id = ?", [
+    day,
+    BARE.id,
+  ]);
+  await device.settle();
+  await pick("pdf", [new File([madeUpPaperPdf()], "orders.pdf", { type: "application/pdf" })]);
+  await saveCheck();
+  await waitUntil(() => waitingFiles().length === 1, "the paper's file");
+  expect(
+    await device.query("SELECT occurred_at, all_day FROM timeline_entry WHERE id = ?", [BARE.id]),
+  ).toEqual([{ occurred_at: day, all_day: 0 }]);
+});
+
+describe("a paper's files on the website", () => {
+  const onPage = (text: string) =>
+    found(() =>
+      [...document.querySelectorAll("[role=alertdialog], [role=alert], [role=status]")].find((el) =>
+        el.textContent?.includes(text),
+      ),
+    );
+  const refused = (name: string) => `${name}: ${profilePages.text.documents.refused.websitePdfOnly}`;
+
+  test("a new paper takes no photo: one is refused by name, and the PDF chosen with it goes in", async () => {
+    const device = await open(NEW_PAPER);
+    await pick("pdf", [await photo("page.jpg")]);
+    await onPage(refused("page.jpg"));
+    expect(await papers(device)).toEqual([]);
+    expect(document.querySelector('[data-paper-input="photos"], [data-paper-input="camera"]')).toBeNull();
+    await pick("pdf", [await photo("other.jpg"), pdf("orders.pdf")]);
+    await saveCheck();
+    await waitUntil(() => waitingFiles().length === 1, "the PDF alone");
+    expect(await papers(device)).toHaveLength(1);
+  });
+
+  /** Put `files` in the stored paper's band at once. */
+  const give = async (files: File[]) => {
+    const field = await found(() =>
+      document.querySelector<HTMLInputElement>('[data-region="files"] [data-file-input]'),
+    );
+    const chosen = new DataTransfer();
+    for (const file of files) chosen.items.add(file);
+    field.files = chosen.files;
+    field.dispatchEvent(new Event("change", { bubbles: true }));
+    return field.accept;
+  };
+  const listed = () =>
+    [...document.querySelectorAll('[data-region="files"] [data-document] [data-document-name]')].map(
+      (el) => el.textContent,
+    );
+  // An Easy helper's: a paper with no file is a writer's to read first, and shows the way to do that instead.
+  const stored = () => open(entryUrl(PAPER.id), { role: "easy_helper" });
+
+  test("a stored paper's band refuses a photo and takes the PDF beside it, and its text has no photo to add", async () => {
+    const device = await stored();
+    // By its bytes: a photo named as a PDF is one all the same.
+    const named = new File([await photo("page.jpg")], "page.pdf", { type: "application/pdf" });
+    expect(await give([named, pdf("orders.pdf")])).toBe("application/pdf");
+    await onPage(refused("page.pdf"));
+    await expect.poll(listed).toEqual(["orders.pdf"]);
+    expect(document.querySelector("[data-add-photo]")).toBeNull();
+    // One pasted into the text is refused the same way.
+    const paste = async (name: string, words?: string, html?: string) => {
+      const clipboardData = new DataTransfer();
+      clipboardData.items.add(await photo(name));
+      if (words) clipboardData.setData("text/plain", words);
+      if (html) clipboardData.setData("text/html", html);
+      const text = await found(() => document.querySelector("[contenteditable=true]"));
+      text.dispatchEvent(new ClipboardEvent("paste", { clipboardData, bubbles: true, cancelable: true }));
+    };
+    await paste("pasted.jpg");
+    await onPage(refused("pasted.jpg"));
+    // Beside words, it is refused and they go in; its name alone, which a computer adds to a copied file, doesn't.
+    const written = () => document.querySelector("[contenteditable=true]")?.textContent;
+    await paste("beside.jpg", "Bring both forms");
+    await onPage(refused("beside.jpg"));
+    expect(written()).toContain("Bring both forms");
+    await paste("named.jpg", "named.jpg");
+    await onPage(refused("named.jpg"));
+    expect(written()).not.toContain("named.jpg");
+    // The picture a word processor puts beside its words isn't named: they go in, and nothing is said.
+    await paste("image.png", "From a letter", "<p>From a letter</p>");
+    await expect.poll(written).toContain("From a letter");
+    await expect.poll(() => document.querySelector("[data-note-notice]")).toBeNull();
+    // A photo file of the same name, beside plain words, is refused by name.
+    await paste("image.jpg", "Call the clinic");
+    await onPage(refused("image.jpg"));
+    expect(written()).toContain("Call the clinic");
+    // Full screen it is said in the dialog, which a toast would lie under.
+    await userEvent.click(getByCss("[data-note-full-screen-toggle]"));
+    await paste("again.jpg");
+    await expect
+      .poll(() => document.querySelector("dialog[open] [data-note-notice]")?.textContent)
+      .toBe(refused("again.jpg"));
+    // Of this paper's files (an earlier test's may still be going up) only the PDF was sent.
+    expect(device.calls.of("documents.begin")).toMatchObject([{ name: "orders.pdf" }]);
+  });
+
+  test("in the app a stored paper takes a photo, in its band and its text", async () => {
+    inTheApp();
+    const device = await stored();
+    await found(() => document.querySelector("[data-add-photo]"));
+    await give([await photo("page.jpg")]);
+    await expect.poll(listed).toEqual(["page.jpg"]);
+    expect(device.calls.of("documents.begin")).toMatchObject([{ name: "page.jpg", mime: "image/jpeg" }]);
   });
 });
 

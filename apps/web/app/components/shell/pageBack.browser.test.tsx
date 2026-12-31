@@ -2,7 +2,7 @@ import type { ContextType } from "react";
 import type { RouteObject } from "react-router";
 import type { Device, DeviceRoute } from "../../../test/device";
 
-import { providers, todoPages } from "@caretook/data/i18n";
+import { frame, providers, todoPages } from "@caretook/data/i18n";
 import { useContext, useLayoutEffect, useState } from "react";
 import {
   createBrowserRouter,
@@ -17,6 +17,7 @@ import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import { Page } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
+import { isTabTap } from "~/lib/app-shell/groupSections";
 import { rememberGroup } from "~/lib/app-shell/lastGroup";
 import { applyLanguage } from "~/lib/i18n/language";
 import { textOf } from "~/lib/i18n/text";
@@ -272,6 +273,54 @@ describe("the tightest bar", () => {
     expect(fixed()).toEqual(before);
   });
 
+  test("Syncing, an icon alone beside Back: a button named once and on hover, 44px to a tap between Back's and search's, which says the word", async () => {
+    const t = textOf(frame);
+    const device = await renderWithDevice({
+      // Long enough to fill the bar: search is right after the icon.
+      route: routes("Everything about the morning medications"),
+      url: DETAIL_URL,
+      frame: true,
+      width: 320,
+      connected: true,
+    });
+    await expect.poll(places).toEqual(["header"]);
+    setUploading(device.db);
+    const mark = page.getByRole("banner").getByRole("button", { name: t("sync.syncing") });
+    await expect.element(mark).toBeVisible();
+    const status = header().querySelector<HTMLElement>("[data-region=status]")!;
+    expect(status.innerText.trim(), "no word on screen, nor for a screen reader beside the name").toBe("");
+    const back = backs()[0]!;
+    const box = back.getBoundingClientRect();
+    for (const dy of [-21, 0, 21])
+      expect(
+        back.contains(document.elementFromPoint(box.right - 2, box.top + box.height / 2 + dy)),
+        `a tap at Back's end, ${dy}`,
+      ).toBe(true);
+
+    const icon = mark.element().getBoundingClientRect();
+    const [x, y] = [icon.left + icon.width / 2, icon.top + icon.height / 2];
+    for (const [dx, dy] of [
+      [-21, 0],
+      [-10, 0],
+      [21, 0],
+      [0, -21],
+      [0, 21],
+    ] as const) {
+      const under = document.elementFromPoint(x + dx, y + dy);
+      expect(mark.element().contains(under), `a tap at ${dx}, ${dy}`).toBe(true);
+      expect(under?.closest("[title]")?.getAttribute("title"), `hover at ${dx}, ${dy}`).toBe(
+        t("sync.syncing"),
+      );
+    }
+
+    await userEvent.click(mark);
+    const panel = page.getByRole("dialog", { name: t("sync.details") });
+    await expect.element(panel.getByText(t("sync.syncing"))).toBeVisible();
+    await userEvent.keyboard("{Escape}");
+    await expect.element(panel).not.toBeInTheDocument();
+    await expect.element(mark).toHaveFocus();
+  });
+
   // The demo's bar is the fullest: its logo and Ask to join beside the rest.
   for (const language of ["en", "es"] as const)
     test(`the demo at 320 in ${language}, a change on its way up: Back's label still reads`, async () => {
@@ -318,6 +367,7 @@ describe("the tightest bar", () => {
 describe("a real page's step back in history", () => {
   // In a router on the browser's own history: the to-do's Back reads its index.
   const FILTERED = `${appUrls.timeline(TEST_GROUP.id)}?kind=note`;
+  const CONTACT = `${appUrls.providers(TEST_GROUP.id)}/0b7e4a52-0000-4000-8000-000000000002`;
   const TODO = todo({ title: "Refill the pill box" });
 
   let dataRouter: ContextType<typeof UNSAFE_DataRouterContext> = null;
@@ -381,5 +431,18 @@ describe("a real page's step back in history", () => {
     await userEvent.click(inBar("Timeline"));
     await expect.poll(here).toBe(FILTERED);
     expect(historyIdx()).toBe(opened);
+  });
+
+  // Else the phone's Back, there, would reopen the page just left.
+  test("the page it opens is marked as one its tab opened", async () => {
+    window.history.replaceState(null, "", CONTACT);
+    router = createBrowserRouter([
+      { path: CONTACT, element: <PageBack to={appUrls.providers(TEST_GROUP.id)} label="Contacts" /> },
+      { path: appUrls.providers(TEST_GROUP.id), element: <p>The list</p> },
+    ]);
+    await render(<RouterProvider router={router} />);
+    await userEvent.click(page.getByRole("link", { name: "Contacts" }));
+    await expect.element(page.getByText("The list")).toBeVisible();
+    expect(isTabTap((window.history.state as { usr?: unknown }).usr)).toBe(true);
   });
 });

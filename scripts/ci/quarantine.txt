@@ -29,3 +29,8 @@ packages/data/src/services/connectorImportUndoService.int.test.ts	connectorImpor
 apps/web/app/components/quick-entry/quickEntryUsage.browser.test.tsx	Jot's usage events Jot closed while its save's write runs tracks only jot.saved once the write finishes	B-4796
 apps/web/app/components/entry/eventLinkPicker.browser.test.tsx	two medicines of one name with the same ingredients say their strengths apart	B-4866
 apps/web/app/components/paperwork/paperReview.browser.test.tsx	a paper's check new medicines and whole doses open ticked; a stop and a change are asked about; with nothing ticked the paper alone is saved, as titled	B-4867
+apps/web/app/components/entry/eventLinkPicker.browser.test.tsx	two of one name with equally many ingredients, too many to list, are told apart	B-4883
+packages/ui/src/sheetSwipe.browser.test.tsx	a full sheet on a phone a scrolled sheet scrolls, and a list inside it that has scrolled does	B-4897
+apps/web/app/components/quick-entry/quickEntryTypedLabs.browser.test.tsx	lab results typed into Jot a name being typed is offered from the listed tests, and picking one completes it	B-4985
+apps/web/app/components/quick-entry/quickEntryHelpLink.browser.test.tsx	the link to the cheat sheet in the sheet opened on another page, it opens a new tab, and the sheet stays with what was typed (B-3033)	B-4986
+apps/web/app/lib/native/backButton.browser.test.tsx	after signing in, Back on the Timeline leaves the app: sign-in behind it would only send the person back	B-5039

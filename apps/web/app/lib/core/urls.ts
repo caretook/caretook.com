@@ -21,6 +21,21 @@ export const searchString = (search?: Search): string => {
   return text ? `?${text}` : "";
 };
 
+/**
+ * A page of this app's as history state carries it (path and search), read back; null for anything
+ * else: not a path, or one that leads to another origin.
+ */
+export const pageUrlIn = (from: unknown): URL | null => {
+  if (typeof from !== "string" || !from.startsWith("/") || from.startsWith("//")) return null;
+  const base = "https://caretook.invalid";
+  try {
+    const url = new URL(from, base);
+    return url.origin === base ? url : null;
+  } catch {
+    return null;
+  }
+};
+
 /** `/app`, the root of every path inside the app. */
 export const HOME = "/app";
 

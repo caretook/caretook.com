@@ -1,4 +1,5 @@
 import type { PaperFindField, ScanRow } from "@caretook/data/domain";
+import type { SQLiteTable } from "drizzle-orm/sqlite-core";
 import type { Refusal } from "../core/api";
 import type { CarePeriodRow } from "../care-periods/carePeriods.sync";
 import type { ConditionRow } from "../profiles/conditions.sync";
@@ -9,8 +10,9 @@ import type { EntryRow } from "../timeline/timeline.sync";
 import type { SyncTx } from "../medications/medications.sync";
 import type { PaperFindsPlan, PaperGroup } from "./paperFinds";
 
-import { recordUndoAddMetadata } from "@caretook/data/domain";
+import { RECORD_USES, recordUndoAddMetadata } from "@caretook/data/domain";
 import { timelineEntryContentZSchema } from "@caretook/data/schema";
+import { getTableColumns } from "drizzle-orm";
 import { sameValue } from "../app-shell/editUndo";
 import {
   carePeriodsQuery,
@@ -28,10 +30,13 @@ import {
   toConditions,
 } from "../profiles/conditions.sync";
 import { localTimeZone } from "../core/format";
+import { parseJson } from "../core/json";
 import { entryProviderRows } from "../providers/providers.sync";
 import {
+  carePeriods,
   type careRecipients,
   type providers,
+  recipientConditions,
   timelineEntries,
   timelineEntryProviders,
   todos,
@@ -117,65 +122,59 @@ export async function paperGroup(
 }
 
 const TABLES = {
-  care_period: ["type", "label", "place_provider_id", "place_detail", "started_at", "date_only"],
-  recipient_condition: [
-    "name",
-    "status",
-    "since_year",
-    "since_month",
-    "end_year",
-    "end_month",
-    "note",
-    "diagnosed_by_id",
-  ],
-  timeline_entry: ["title", "body", "details", "occurred_at", "all_day", "ends_at", "place", "cancelled_at"],
-  todo: [
-    "title",
-    "due_on",
-    "due_time",
-    "done_at",
-    "assignee_id",
-    "assignee_name",
-    "contact_id",
-    "repeat_rule",
-  ],
-} as const;
+  care_period: carePeriods,
+  recipient_condition: recipientConditions,
+  timeline_entry: timelineEntries,
+  todo: todos,
+};
 type Table = keyof typeof TABLES;
 
-/** What else names a record: with any of these it has been used since, and stays. */
-const USES: Record<Table, readonly string[]> = {
-  care_period: ["recipient_document.care_period_id"],
-  recipient_condition: ["medication_condition.condition_id", "condition_manager.condition_id"],
-  timeline_entry: [
-    "timeline_entry_event.event_id",
-    "timeline_entry_todo.entry_id",
-    "timeline_entry_medication.entry_id",
-    "timeline_entry_member.entry_id",
-    "timeline_entry_need.entry_id",
-    "recipient_document.entry_id",
-    "record_tag.entry_id",
-  ],
-  // Deleting a to-do deletes its steps.
-  todo: ["todo.parent_id", "timeline_entry_todo.todo_id", "recipient_document.todo_id", "record_tag.todo_id"],
-};
+/** What isn't a record's own to change: whose it is, and who wrote it when. */
+const NOT_FIELDS = new Set([
+  "id",
+  "group_id",
+  "recipient_id",
+  "deleted_at",
+  "created_at",
+  "updated_at",
+  "created_by",
+  "updated_by",
+]);
+/** A record's fields, by the device's own schema: one added to it later is compared too. */
+const fieldNames = (table: Table) =>
+  Object.values<{ name: string }>(getTableColumns<SQLiteTable>(TABLES[table]))
+    .map(({ name }) => name)
+    .filter((name) => !NOT_FIELDS.has(name));
+/** Yes or no columns: one the device leaves empty comes back from the server as no. */
+const FLAGS = new Set(["all_day", "series_detached", "date_only", "claimed"]);
+/** Where a deleted row stays in the table, and is no use. */
+const SOFT_DELETED = new Set(["timeline_entry", "todo"]);
 
 /** A record a save made: its table, and its fields as written. */
-type Written = { table: Table; id: string; wrote: Record<string, unknown> };
+export type Written = { table: Table; id: string; wrote: Record<string, unknown> };
+
+/** A field's value as stored, for comparing: a time by its instant, JSON by value. */
+const stored = (key: string, value: unknown): unknown => {
+  if (FLAGS.has(key)) return value || 0;
+  if (typeof value !== "string") return value;
+  if (key.endsWith("_at")) return fromLocalTimestamp(value);
+  return key === "details" ? parseJson(value) : value;
+};
 
 const fieldsIn = async (tx: Pick<SyncTx, "all">, table: Table, id: string) => {
   const [row] = await readIn<Record<string, unknown>>(tx, {
-    sql: `SELECT ${TABLES[table].join(", ")} FROM ${table} WHERE id = ? AND deleted_at IS NULL`,
+    sql: `SELECT ${fieldNames(table).join(", ")} FROM ${table} WHERE id = ? AND deleted_at IS NULL`,
     params: [id],
   });
-  return (
-    row &&
-    Object.fromEntries(
-      Object.entries(row).map(([key, value]) => [
-        key,
-        /_at$/.test(key) && typeof value === "string" ? fromLocalTimestamp(value) : value,
-      ]),
-    )
-  );
+  return row && Object.fromEntries(Object.entries(row).map(([key, value]) => [key, stored(key, value)]));
+};
+
+/** A record just written, as it stands in the save's transaction. */
+export const written = async (tx: SyncTx, table: Table, id: string): Promise<Written> => {
+  const wrote = await fieldsIn(tx, table, id);
+  // Without what was written, an Undo couldn't tell a record somebody changed since.
+  if (!wrote) throw new Error(`The ${table} just written can't be read`);
+  return { table, id, wrote };
 };
 
 /** What a save wrote of these rows, for its Undo. */
@@ -246,12 +245,6 @@ export async function prepareFinds(
     if (!planned.ok) return { ...planned, row };
     made.push({ ...planned.row, id });
   }
-  const written = async (tx: SyncTx, table: Table, id: string): Promise<Written> => {
-    const wrote = await fieldsIn(tx, table, id);
-    // Without what was written, an Undo couldn't tell a record somebody changed since.
-    if (!wrote) throw new Error(`The ${table} just written can't be read`);
-    return { table, id, wrote };
-  };
   return {
     ok: true,
     saved,
@@ -285,22 +278,23 @@ export async function prepareFinds(
   };
 }
 
-/** Whether a record is as the save wrote it, and nothing else names it or was written on it. */
-const untouched = async (db: SyncDb, { table, id, wrote }: Written) => {
+/** Whether a record is as the save wrote it, and nothing names it or was written on it but the save's `own` rows. */
+export const untouched = async (db: SyncDb, { table, id, wrote }: Written, own: readonly string[] = []) => {
   const now = await fieldsIn(db.drizzle, table, id);
   if (!now || !Object.keys(wrote).every((key) => sameValue(now[key], wrote[key]))) return false;
-  const uses = [...USES[table].map((use) => use.split(".")), ["note_document", "id"]];
   const used = await Promise.all(
-    uses.map(([where, column]) =>
-      db.powersync.getOptional<Computed<{ used: number }>>(
-        `SELECT 1 AS used FROM ${where} WHERE ${column} = ? ${where === "todo" ? "AND deleted_at IS NULL" : ""} LIMIT 1`,
-        [id],
-      ),
-    ),
+    RECORD_USES[table].map((use) => {
+      const [where = "", column] = use.split(".");
+      return db.powersync.getOptional<Computed<{ used: number }>>(
+        `SELECT 1 AS used FROM ${where} WHERE ${column} = ? AND id NOT IN (SELECT value FROM json_each(?))
+         ${SOFT_DELETED.has(where) ? "AND deleted_at IS NULL" : ""} LIMIT 1`,
+        [id, JSON.stringify(own)],
+      );
+    }),
   );
   return used.every((one) => !one);
 };
-const isLive = async (db: SyncDb, { table, id }: Written) => !!(await fieldsIn(db.drizzle, table, id));
+export const isLive = async (db: SyncDb, { table, id }: Written) => !!(await fieldsIn(db.drizzle, table, id));
 
 /**
  * Undo a save's part for these rows, after the paper's own links are gone: each goes by the delete its kind has, but
@@ -324,17 +318,10 @@ export async function undoFinds(
     saved.todos.shift();
   }
   for (let one = saved.visits[0]; one; one = saved.visits[0]) {
-    const own = one.links;
-    // Its own contacts are no use of it: theirs is the link a save made.
-    const others = await db.powersync.getOptional<DeviceRow<typeof timelineEntryProviders, "id">>(
-      `SELECT id FROM timeline_entry_provider WHERE entry_id = ?
-       AND id NOT IN (SELECT value FROM json_each(?)) LIMIT 1`,
-      [one.id, JSON.stringify(own)],
-    );
-    const kept = !!others || !(await untouched(db, one));
-    if (!kept) {
-      // Its link to its contact stays, named on the flag: deleted here, it would be lost from a visit the server keeps.
-      const gone = await removeEntry(db, one.id, { metadata: recordUndoAddMetadata(own[0]) });
+    // Its own contacts are no use of it: theirs are the links the save made.
+    if (await untouched(db, one, one.links)) {
+      // Its links to them stay, named on the flag: deleted here, they would be lost from a visit the server keeps.
+      const gone = await removeEntry(db, one.id, { metadata: recordUndoAddMetadata(one.links) });
       if (!gone.ok) return gone;
     } else if (await isLive(db, one)) left.push(nameOf(one));
     saved.visits.shift();
@@ -361,7 +348,9 @@ export async function undoFinds(
     if (same)
       for (const one of [...pair].reverse()) {
         const other = pair.find(({ id }) => id !== one.id);
-        const gone = await removeCarePeriod(db, one.id, { metadata: recordUndoAddMetadata(other?.id) });
+        const gone = await removeCarePeriod(db, one.id, {
+          metadata: recordUndoAddMetadata(other ? [other.id] : []),
+        });
         if (!gone.ok) return gone;
       }
     else if (stay && (await isLive(db, stay)))

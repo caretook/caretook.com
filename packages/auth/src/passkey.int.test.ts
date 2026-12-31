@@ -1,3 +1,5 @@
+import type * as notifications from "@caretook/notifications";
+
 import { createHash, generateKeyPairSync, randomBytes, sign } from "node:crypto";
 import { hashPassword } from "better-auth/crypto";
 import { and, eq } from "drizzle-orm";
@@ -15,10 +17,21 @@ import {
 } from "@caretook/data";
 import { staffPasskeyNeed } from "@caretook/data/domain";
 import { emails } from "@caretook/data/i18n";
-import { removeStaffPasskeys, setBackgroundRunner, sharedMemorySender } from "@caretook/notifications";
+import {
+  notify,
+  removeStaffPasskeys,
+  setBackgroundRunner,
+  sharedMemorySender,
+} from "@caretook/notifications";
 import { fromBase32 } from "../../data/test/base32";
 import { createUser, givePasskeys } from "../../data/test/fixtures";
 import { getAuth, getAuthUser } from ".";
+
+// The real one, watched: a test reads what an email was told, not its words.
+vi.mock("@caretook/notifications", async (original) => {
+  const real = await original<typeof notifications>();
+  return { ...real, notify: vi.fn(real.notify) };
+});
 
 // Passkeys against Better Auth's own plugin (@better-auth/passkey 1.7.25),
 // every request through the handler as a browser sends it. A software
@@ -1063,7 +1076,7 @@ describe("the email when a passkey is added or removed", () => {
   });
 
   it("says the password signs in again only when it does", async () => {
-    /** What the last removal's email says of the password, having removed one of `passkeys`. */
+    /** Whether the removal's email is told to say the password is back, having removed one of `passkeys`. */
     const saysBack = async (
       passkeys: number,
       { twoFactorEnabled = false, password = true }: { twoFactorEnabled?: boolean; password?: boolean } = {},
@@ -1077,11 +1090,9 @@ describe("the email when a passkey is added or removed", () => {
       const [row] = await passkeysOf(id);
       expect((await device.post("/passkey/delete-passkey", { id: row?.id })).status).toBe(200);
       await settle();
-      const mail = sharedMemorySender()
-        .sent.filter((m) => m.to === email && m.name === "passkeyChanged")
-        .at(-1);
-      expect(mail?.subject).toContain("removed");
-      return mail?.text.includes(emails.text.passkeyChanged.removed.password);
+      const told = vi.mocked(notify).mock.calls.filter(([, { to }]) => to === email);
+      expect(told.at(-1)).toMatchObject(["passkeyChanged", { data: { change: "removed" } }]);
+      return (told.at(-1)?.[1].data as { passwordBack?: boolean }).passwordBack ?? false;
     };
     expect(await saysBack(1)).toBe(true);
     expect(await saysBack(2)).toBe(false);

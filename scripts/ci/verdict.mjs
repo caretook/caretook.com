@@ -20,7 +20,7 @@
 // runner excuses no growth and refuses none. A slow tooling test the run left out
 // (tooling-diff.mjs) counts at its table seconds, so its absence makes no room.
 //
-// The kinds, worst first: `brake` (static, lint, build, or a test on the brake list
+// The kinds, worst first: `brake` (static, the two lint jobs, build, or a test on the brake list
 // still failing after its rerun), `infra` (a job that died before any test, or
 // never ran), `file` (any other real failure), `flake` (passed on the rerun), `time`
 // (the component or unit tier over its ceiling with seconds added; never blamed on a
@@ -54,7 +54,14 @@ import { isBrake, isQuarantined, readLists } from "./lists.mjs";
 import { shardPace } from "./pace.mjs";
 import { hungFiles, progressFileOf } from "./progress-reporter.mjs";
 import { BROWSER_RUNS, ZONE_JOBS, combineRepeats, summarizeZone } from "./release-jobs.mjs";
-import { CEILINGS_FILE, PROJECT_ROOTS, UNIT_CEILING, UNIT_PROJECTS, readDurations } from "./shards.mjs";
+import {
+  CEILINGS_FILE,
+  COMPONENT_PROJECTS,
+  PROJECT_ROOTS,
+  UNIT_CEILING,
+  UNIT_PROJECTS,
+  readDurations,
+} from "./shards.mjs";
 import { FORCED_FLAKE_FILE, NARROWED_FILE, TIER_JOBS, jobsFor, narrowedJobs } from "./tiers.mjs";
 import { skippedTooling } from "./tooling-diff.mjs";
 import { SECOND_ZONE, SECOND_ZONE_MODE } from "./zones.mjs";
@@ -236,12 +243,10 @@ export function timeResult(result) {
   };
 }
 
-/** The ceiling's tier: its project in the durations table and the ceilings file. */
+/** The ceiling's tier: its name in the ceilings file, and its first project in the durations table. */
 export const CEILING_TIER = "web:components";
 /** The second zone's project: it runs a few of the tier's files again, which count once. */
 const SECOND_ZONE_PROJECT = "web:components:ny";
-/** The tier's project root, from the repo's: the table's files are relative to it. */
-const TIER_ROOT = "apps/web/";
 
 const tenths = (/** @type {number} */ n) => Math.round(n * 10) / 10;
 
@@ -262,41 +267,43 @@ const tenths = (/** @type {number} */ n) => Math.round(n * 10) / 10;
  * @returns {TierTime}
  */
 export function tierTime(reports, root, durations) {
-  const table = durations[CEILING_TIER] ?? {};
-  const twice = durations[SECOND_ZONE_PROJECT] ?? {};
-  /** @type {Map<string, { name: string, file: string, seconds: number, tests: number }>} */
+  const table = pathTable(durations, COMPONENT_PROJECTS);
+  const twice = pathTable(durations, [SECOND_ZONE_PROJECT]);
+  /** @type {Map<string, { name: string, seconds: number, tests: number }>} */
   const files = new Map();
   for (const report of reports)
     for (const r of report?.testResults ?? []) {
       if (!Number.isFinite(r.startTime) || !Number.isFinite(r.endTime)) continue;
-      const file = relative(root, r.name).split("\\").join("/");
-      const name = file.startsWith(TIER_ROOT) ? file.slice(TIER_ROOT.length) : file;
+      const name = relative(root, r.name).split("\\").join("/");
       if (files.has(name)) continue;
       const seconds = (Number(r.endTime) - Number(r.startTime)) / 1000;
-      files.set(name, { name, file, seconds, tests: r.assertionResults?.length ?? 0 });
+      files.set(name, { name, seconds, tests: r.assertionResults?.length ?? 0 });
     }
   const all = [...files.values()];
   const tabled = all.filter((f) => Number.isFinite(table[f.name]));
   const own = tabled.filter((f) => !(f.name in twice));
   /** @type {AddedFile[]} */ const added = all
     .filter((f) => !Number.isFinite(table[f.name]))
-    .map((f) => ({ file: f.file, seconds: tenths(f.seconds), tests: f.tests }));
+    .map((f) => ({ file: f.name, seconds: tenths(f.seconds), tests: f.tests }));
   return {
     tabled: {
       files: own.length,
       table: tenths(own.reduce((sum, f) => sum + table[f.name], 0)),
       measured: tenths(own.reduce((sum, f) => sum + f.seconds, 0)),
     },
-    shared: Object.fromEntries(tabled.filter((f) => f.name in twice).map((f) => [f.file, table[f.name]])),
+    shared: Object.fromEntries(tabled.filter((f) => f.name in twice).map((f) => [f.name, table[f.name]])),
     pace: Math.round(shardPace(all, table) * 1000) / 1000,
     added: added.slice(0, MAX_TESTS),
   };
 }
 
-/** The unit projects' tables as one, each file by its path from the repo's root. */
-function unitTable(/** @type {import("./shards.mjs").Durations} */ durations) {
+/** Some projects' tables as one, each file by its path from the repo's root. */
+function pathTable(
+  /** @type {import("./shards.mjs").Durations} */ durations,
+  /** @type {string[]} */ projects,
+) {
   /** @type {Record<string, number>} */ const out = {};
-  for (const project of UNIT_PROJECTS)
+  for (const project of projects)
     for (const [file, seconds] of Object.entries(durations[project] ?? {}))
       out[posix.join(PROJECT_ROOTS[project], file)] = seconds;
   return out;
@@ -313,7 +320,7 @@ function unitTable(/** @type {import("./shards.mjs").Durations} */ durations) {
  * @returns {TierTime}
  */
 export function unitTierTime(reports, root, durations, skipped = []) {
-  const table = unitTable(durations);
+  const table = pathTable(durations, UNIT_PROJECTS);
   const files = reports
     .flatMap((report) => report?.testResults ?? [])
     .filter((r) => Number.isFinite(r.startTime) && Number.isFinite(r.endTime))
@@ -507,7 +514,7 @@ const parseFailures = (/** @type {string | undefined} */ text) => {
 };
 
 /** Jobs that aren't test jobs: any failure past their setup is a brake. */
-const CHECK_JOBS = new Set(["static", "lint", "build"]);
+const CHECK_JOBS = new Set(["static", "lint", "lint-2", "build"]);
 
 /**
  * @typedef {{ result?: string, outputs?: Record<string, string> }} NeededJob

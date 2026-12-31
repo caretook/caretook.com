@@ -17,7 +17,7 @@ export const jot = defineNamespace("jot", {
     failed: "Jot couldn't load. Check your connection and try again.",
     dictationHint: "Tap the microphone on your keyboard to say it instead of typing.",
     scan: "Scan a label, a list or a report",
-    pdf: "PDF",
+    pdf: "Choose PDF",
     // Where a file is kept, not only read.
     file: "PDF or photo",
     scanPlaceholder: "Type, paste, or scan…",

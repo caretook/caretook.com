@@ -472,6 +472,9 @@ export const scan = defineNamespace("scan", {
     medTime: "The med time “{{name}}” stays.",
     tag: "The tag “{{name}}” stays.",
     other: "“{{name}}” stays.",
+    // Names in the lines around these: a dose of a medication, and a paper with no title.
+    dose: "Dose of {{name}}",
+    paper: "Paperwork",
     two: "{{a}} and {{b}} stay.",
     three: "{{a}}, {{b}} and {{c}} stay.",
     more: "{{a}}, {{b}} and {{count}} more stay.",
@@ -650,7 +653,6 @@ export const scan = defineNamespace("scan", {
     // Over the check's photos, where nothing reads the screen.
     typed: {
       unsupported: "This phone can't read the screen. Type the numbers from the photo.",
-      website: "The website can't read the screen. Type the numbers from the photo.",
     },
     noPhoto: "Couldn't take the photo. Try again.",
     // The live camera can't run here. Only a camera that stopped leaves the phone's own camera to open.
@@ -842,8 +844,10 @@ export const scan = defineNamespace("scan", {
     tickStop: "Tick to stop it",
     tickChange: "Tick to change it",
     noTime: "No whole time was read. Set one, or leave it empty.",
+    noTimeDay: "The paper says {{day}}, with no time. Set both, or leave it empty.",
     noDay: "The day is missing. Add it, or leave it empty.",
-    noDayOpen: "The day is missing. Add it to each time, like {{example}}, or leave it as it is.",
+    noDayOpen: "The day is missing. Set it in Day, or leave it as it is.",
+    noDayEach: "The day is missing. Add it to each time, like {{example}}, or leave it as it is.",
     lastDose: "Last dose before home",
     ontoHere: "Its doses go on {{name}}, which you have.",
     tag: "In hospital",
@@ -855,6 +859,8 @@ export const scan = defineNamespace("scan", {
     first: "First dose",
     last: "Last dose",
     times: "Times",
+    // One day for all the times that have none.
+    doseDay: "Day",
     saved: "Paperwork saved",
     savedAdded_one: "Paperwork saved, {{count}} added",
     savedAdded_other: "Paperwork saved, {{count}} added",

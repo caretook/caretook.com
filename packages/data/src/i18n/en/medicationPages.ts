@@ -19,6 +19,10 @@ export const medicationPages = defineNamespace("medicationPages", {
     doseOf: "Log a dose of {{medication}}",
     anyway: "Log anyway",
     anywayTitle: "Log {{medication}} anyway?",
+    // From a scanned label of a medicine the group has.
+    aDose: "Log a dose",
+    loggedAt: "{{medication}} logged at {{time}}",
+    noLimits: "No limits set, so Caretook can't warn about a dose too soon.",
   },
   list: {
     search: "Search medications",

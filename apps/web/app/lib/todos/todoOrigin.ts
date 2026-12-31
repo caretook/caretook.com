@@ -1,5 +1,5 @@
 import { useLocation } from "react-router";
-import { groupHome } from "../core/urls";
+import { groupHome, pageUrlIn } from "../core/urls";
 import { listSearch } from "./todoSheets";
 import { todoUrls } from "./urls";
 
@@ -68,15 +68,8 @@ export const todoOriginFromState = (groupId: string, state: unknown, easy = fals
   const opener = (state as Record<string, unknown>)[KEY];
   if (!opener || typeof opener !== "object") return fallback;
   const { from, idx } = opener as Record<string, unknown>;
-  // Only a path in this app: never another origin.
-  if (typeof from !== "string" || !from.startsWith("/") || from.startsWith("//")) return fallback;
-  let url: URL;
-  try {
-    url = new URL(from, "http://caretook.invalid");
-  } catch {
-    return fallback;
-  }
-  if (url.origin !== "http://caretook.invalid") return fallback;
+  const url = pageUrlIn(from);
+  if (!url) return fallback;
   const home = `${groupHome(groupId)}/`;
   if (!url.pathname.startsWith(home)) return fallback;
   const found = whereOf(url.pathname.slice(home.length));

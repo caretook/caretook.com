@@ -33,7 +33,7 @@
                 <data android:scheme="com.caretook.app" android:host="native" />
             </intent-filter>
 
-            <!-- App Links: the paths the app opens (lib/native/appLinks.ts; assetlinks.json, routes/web/wellKnown.ts). -->
+            <!-- App Links: the paths the app opens (APP_LINK_PATHS, packages/data/src/domain/auth/appLinks.ts; assetlinks.json, routes/web/wellKnown.ts). -->
             <intent-filter android:autoVerify="true">
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
@@ -46,6 +46,8 @@
                 <data android:pathPrefix="/invite/" />
                 <data android:path="/join" />
                 <data android:pathPrefix="/join/" />
+                <data android:path="/sign-in-link" />
+                <data android:path="/reset-password" />
             </intent-filter>
 
         </activity>
@@ -59,6 +61,17 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/file_paths"></meta-data>
         </provider>
+
+        <!-- A reminder's look: the mark in one color, and the channel made at start (ReminderChannel.kt). -->
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_icon"
+            android:resource="@drawable/ic_stat_caretook" />
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_color"
+            android:resource="@color/notification" />
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_channel_id"
+            android:value="@string/reminders_channel_id" />
 
         <!-- Google's readers would start here at every start of the app, and then send Google usage numbers: they
              start at the first scan instead, once the person has been told (LabelReader.kt). -->

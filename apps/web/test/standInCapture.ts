@@ -37,6 +37,8 @@ export const capture = {
   buzzes: 0,
   /** The camera's picture is held still, reading nothing. */
   held: false,
+  /** Whether an Android phone says it has a light. */
+  hasLight: true,
   /** The phone's own light, and whether it comes on when asked. */
   light: false,
   lights: true,
@@ -55,7 +57,7 @@ export const capture = {
   /** The still the running camera gives (a JPEG, base64), or null: it can take none. */
   photo: null as string | null,
   /** The still's size as the phone says it: a whole photo's unless a test says smaller. */
-  photoSize: { width: 4032, height: 3024 },
+  photoSize: { width: 4032, height: 3024 } as { width: number; height: number; most?: boolean },
   photos: 0,
   /** The stills handed over, each after its wait. */
   photosGiven: 0,
@@ -78,6 +80,7 @@ export const capture = {
       settingsOpened: 0,
       buzzes: 0,
       held: false,
+      hasLight: true,
       light: false,
       lights: true,
       dark: true,
@@ -177,7 +180,7 @@ let wantedAtRest = false;
 /** That light is on its way back: what is in view isn't said until it is. */
 let lightReturns = false;
 const PLUGIN = {
-  available: () => Promise.resolve({ camera: capture.can, model: false }),
+  available: () => Promise.resolve({ camera: capture.can, model: false, light: capture.hasLight }),
   start: ({ window }: { window: ScanBox }) => {
     capture.starts++;
     capture.windows.push(window);
@@ -332,8 +335,28 @@ const DICTATION = {
 /** The app's own plugin, in `@capacitor/app`'s place: `capture.leave` and `back` speak through it. */
 export const App = { addListener: PLUGIN.addListener };
 
+/** The phone's marks over the page as last set, the clock's and the bottom bar's; null for not yet. */
+export const phoneMarks = { clock: null, foot: null } as Record<"clock" | "foot", "light" | "dark" | null>;
+export const SystemBarsStyle = { Dark: "DARK", Light: "LIGHT" };
+export const SystemBarType = { StatusBar: "StatusBar", NavigationBar: "NavigationBar" };
+export const SystemBars = {
+  // The phone names the background: on a dark one the marks are light.
+  setStyle: ({ bar, style }: { bar: string; style: string }) => {
+    phoneMarks[bar === SystemBarType.StatusBar ? "clock" : "foot"] =
+      style === SystemBarsStyle.Dark ? "light" : "dark";
+    return Promise.resolve();
+  },
+};
+
+/** The iPhone's print dialog: a test spies on `print`, which opens at once. */
+export const printer = { print: (_options: { title: string }): Promise<void> => Promise.resolve() };
+
 /** As Capacitor's proxy does, each answers any property, `then` too: a promise resolved to it hangs. */
 export const registerPlugin = (name?: string) =>
-  new Proxy<Record<string, unknown>>(name === "Dictation" ? DICTATION : PLUGIN, {
-    get: (plugin, method: string) => (method in plugin ? plugin[method] : () => new Promise(() => undefined)),
-  });
+  new Proxy<Record<string, unknown>>(
+    name === "PagePrinter" ? printer : name === "Dictation" ? DICTATION : PLUGIN,
+    {
+      get: (plugin, method: string) =>
+        method in plugin ? plugin[method] : () => new Promise(() => undefined),
+    },
+  );

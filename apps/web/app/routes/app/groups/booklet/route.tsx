@@ -5,8 +5,9 @@ import { booklet, frame } from "@caretook/data/i18n";
 import { Printer } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router";
+import { usePrint } from "~/components/print/controls";
 import { HelpPageLink, PageBack } from "~/components/shell";
-import { Button, CheckField, EmptyState, TITLE_PAGE, TITLE_SECTION } from "~/components/ui";
+import { Button, CheckField, EmptyState, Message, TITLE_PAGE, TITLE_SECTION } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { getGroup, useGroup } from "~/lib/app-shell/group";
 import { sessionContext } from "~/lib/auth/session";
@@ -16,7 +17,6 @@ import { bookletPageIn } from "~/lib/booklet/bookletLink";
 import { bookletOriginFromState } from "~/lib/booklet/bookletOrigin";
 import { textOf } from "~/lib/i18n/text";
 import { useText } from "~/lib/i18n/useText";
-import { canPrint } from "~/lib/native/platform";
 import { useWords } from "~/lib/i18n/useWords";
 import { BOOKLET_PAGES } from "./pages";
 
@@ -24,7 +24,7 @@ import { BOOKLET_PAGES } from "./pages";
 // page of its own (the group menu and pages' Print open it),
 // every booklet page the member gets (`pages/`, in order), each on its own
 // sheet of paper. A checklist picks which print (`?pages=`; all with none
-// given), then Print (the browser's). Read from the device's copy and kept
+// given), then Print (`usePrint`). Read from the device's copy and kept
 // live, so it opens and prints offline. In print only the ticked pages show:
 // the frame and the controls are `print:hidden`, and app.css's print block
 // makes it black on white.
@@ -67,6 +67,7 @@ export default function Booklet({ loaderData, params }: Route.ComponentProps) {
   const frameText = useText(frame);
   const [search] = useSearchParams();
   // Only pages loaded as it opened (a role changed since adds none).
+  const { print, busy, error } = usePrint();
   const selection = bookletSelection(BOOKLET_PAGES, group.role, search.get(BOOKLET_PAGES_PARAM)).filter(
     (s) => s.page.id in initial,
   );
@@ -138,21 +139,21 @@ export default function Booklet({ loaderData, params }: Route.ComponentProps) {
             />
           ))}
         </fieldset>
-        {/* Not in the app, which can't print (lib/native). */}
-        {canPrint() && (
+        <Message tone="error">{error}</Message>
+        {/* The controls' foot: Print far right, the help link beside it, under it where both don't fit. Print is
+            first, so the order read out is the one seen where they wrap. */}
+        <div className="flex flex-row-reverse flex-wrap items-center gap-x-4 gap-y-2">
           <Button
             variant="primary"
             size="sm"
             icon={Printer}
             disabled={!anyTicked}
-            onClick={() => window.print()}
+            busy={busy}
+            onClick={print}
           >
             {t("setup.print")}
           </Button>
-        )}
-        {/* On its own line, under Print: both are inline. */}
-        <div>
-          <HelpPageLink page="booklet" />
+          <HelpPageLink page="booklet" className="me-auto" />
         </div>
       </div>
       {!anyTicked && <EmptyState>{t("setup.nonePicked")}</EmptyState>}

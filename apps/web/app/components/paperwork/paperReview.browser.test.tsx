@@ -1,7 +1,8 @@
 import type { GroupRole } from "../../../test/fixtures";
 
-import { afterEach, beforeAll, beforeEach, describe, expect, test } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, onTestFinished, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
+import { closeTopLayer } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { clearFlagOverrides, setFlagOverride } from "~/lib/app-shell/flags";
 import { clearRecentActions } from "~/lib/app-shell/recentActions";
@@ -13,8 +14,15 @@ import { blankPart, postedDay, typeDay } from "../../../test/dayField";
 import { renderWithDevice } from "../../../test/device";
 import { fx, tag, TEST_GROUP } from "../../../test/fixtures";
 import { found, waitUntil } from "../../../test/found";
+import { getByCss } from "../../../test/locators";
 import { madeUpPaperPdf } from "../../../test/madeUpPaperPdf";
 import { madeUpPdf } from "../../../test/madeUpPdf";
+
+// The app's SQLite: the browser's, which has the same class.
+vi.mock("@powersync/capacitor", async () => ({
+  PowerSyncDatabase: (await import("@powersync/web")).PowerSyncDatabase,
+}));
+vi.mock("capacitor-secure-storage-plugin", () => import("../../../test/emptyKeychain"));
 
 // The check of a paper, opened from a new paper's page by the file chosen there: what opens ticked, what a stop
 // or a change waits for, a time the paper leaves out, the hospital's tag, and what each Save writes. What a
@@ -144,6 +152,17 @@ const fix = async (name: string) => {
   const button = page.elementLocator(own).getByRole("button", { name: /Fix it/ });
   await userEvent.click(button);
 };
+/** A tap on a row's name, which opens any row. */
+const openByName = async (name: string) =>
+  userEvent.click(
+    page.elementLocator(
+      await found(() =>
+        [...document.querySelectorAll<HTMLElement>('[data-scan-value="name"]')].find(
+          (one) => one.textContent === name,
+        ),
+      ),
+    ),
+  );
 /** A tap on "Yes" under a row's directions. */
 const sayRight = async (name: string) => {
   const own = await row(name, HOME);
@@ -520,9 +539,16 @@ describe("a paper's check", () => {
     await pick("pdf", [pdf()]);
     // "Fix it" opens the row's own boxes of a day and a time, never a box of words.
     await fix("Heparin");
-    // What is missing is said under its box.
-    const said = await found(() => document.querySelector('[data-scan-row-field="first"] [data-scan-under]'));
-    expect(said.textContent).toContain("No whole time was read");
+    // The day that was read is said under its box, which holds none without a time.
+    for (const [box, day] of [
+      ["first", "Dec 18"],
+      ["last", "Dec 20"],
+    ] as const) {
+      const said = await found(() =>
+        document.querySelector(`[data-scan-row-field="${box}"] [data-scan-under]`),
+      );
+      expect(said.textContent).toContain(day);
+    }
     for (const [box, at] of [
       ["first", "2026-12-18T22:00"],
       ["last", "2026-12-20T14:00"],
@@ -539,6 +565,23 @@ describe("a paper's check", () => {
     await save();
     expect(await doses(device)).toHaveLength(7);
     expect(await device.query("SELECT id FROM tag")).toEqual([]);
+  });
+
+  test("one dose given once is said once, with no count; one given every so often keeps both", async () => {
+    await open();
+    await pick("pdf", [
+      table("slip.pdf", [
+        ["Medication", "Given", "Frequency"],
+        ["Ondansetron 4 mg IV", "12/19/2026 8:00 AM", "once"],
+        ["Ceftriaxone 1 g IV", "12/19/2026 9:00 AM", "every 24 hours"],
+      ]),
+    ]);
+    const under = async (name: string) =>
+      (await row(name, GIVEN)).querySelector("[data-scan-rest]")?.textContent ?? "";
+    const once = await under("Ondansetron");
+    expect(once.match(/once/gi)).toHaveLength(1);
+    expect(once).not.toMatch(/dose/i);
+    expect(await under("Ceftriaxone")).toMatch(/1 dose.*every 24 hours/);
   });
 
   /** A paper whose heparin prints its last dose before its first: both are whole, and both in doubt. */
@@ -596,16 +639,11 @@ describe("a paper's check", () => {
     await done();
     await expect.poll(async () => (await row("Ketorolac")).textContent).toContain("Doses not logged");
     await fix("Ketorolac");
-    // The box holds the times as the row says them, and takes a moment as its example writes one.
+    // The box holds the times as the row says them, and takes whole moments as a person or a paper writes them.
     const plain = (text: string | null | undefined) => (text ?? "").replace(/\s/g, " ");
     expect(plain(document.querySelector<HTMLTextAreaElement>('[data-scan-box="times"]')?.value)).toBe(
       "9:15 PM, 11:15 PM",
     );
-    const said = plain(
-      document.querySelector('[data-scan-row-field="times"] [data-scan-under]')?.textContent,
-    );
-    const example = /like (.*), or leave/.exec(said)?.[1];
-    expect(example).toMatch(/^[A-Z][a-z]{2} \d{1,2}, \d{4} 9:15 PM$/);
     await userEvent.fill(await box(), `Dec 13, 2026 9:15 PM, 12/13/2026 11:15 PM`);
     await done();
     await expect.poll(() => ticked("Ketorolac")).toBe(true);
@@ -613,6 +651,112 @@ describe("a paper's check", () => {
     expect((await row("Ketorolac")).textContent).toContain("Dec 13, 2026");
     await save();
     expect(await doses(device)).toHaveLength(2);
+  });
+
+  test("one day set over the times goes to those with none, clears again, and logs them", async () => {
+    const device = await open("owner", [], "2026-12-14T18:00:00.000Z");
+    await pick("pdf", [noDay()]);
+    await fix("Ketorolac");
+    await found(() => document.querySelector("[data-dose-day]"));
+    const field = getByCss("[data-dose-day]");
+    const times = () =>
+      document.querySelector<HTMLTextAreaElement>('[data-scan-box="times"]')?.value.replace(/\s/g, " ");
+    const missing = () => document.querySelector('[data-scan-row-field="times"] [data-scan-under]');
+    // Neither today's date nor the paper's stands in it.
+    expect(postedDay("dose-day")).toBe("");
+    const day = async (month: string, date: string) => {
+      await userEvent.click(field.getByRole("spinbutton", { name: /month/i }));
+      await userEvent.keyboard(`${month}${date}2026`);
+    };
+    await day("12", "13");
+    await expect.poll(times).toBe("Dec 13, 2026 9:15 PM, Dec 13, 2026 11:15 PM");
+    expect(missing()).toBeNull();
+    await userEvent.click(field.getByRole("button", { name: "Clear date" }));
+    await expect.poll(times).toBe("9:15 PM, 11:15 PM");
+    expect(missing()).not.toBeNull();
+    // The phone's Back closes Day's own calendar, and the row keeps what it holds.
+    await userEvent.click(field.getByRole("button", { name: /Pick a date/ }));
+    await expect.poll(() => document.querySelector("[data-dose-day] [role=grid]")).not.toBeNull();
+    expect(closeTopLayer()).toBe(true);
+    await expect.poll(() => document.querySelector("[data-dose-day] [role=grid]")).toBeNull();
+    expect(times()).toBe("9:15 PM, 11:15 PM");
+    // Escape puts the row back, and leaves the check open.
+    await userEvent.keyboard("{Escape}");
+    await expect.poll(() => document.querySelector("[data-dose-day]")).toBeNull();
+    expect(review()).not.toBeNull();
+    await fix("Ketorolac");
+    // Half typed, Done says so and the row stays open.
+    await userEvent.click(field.getByRole("spinbutton", { name: /month/i }));
+    await userEvent.keyboard("12");
+    await userEvent.click(getByCss("[data-scan-open] [data-scan-done]"));
+    await expect.element(field.getByText("Finish the date, or clear it.")).toBeVisible();
+    await day("12", "12");
+    await expect.poll(times).toBe("Dec 12, 2026 9:15 PM, Dec 12, 2026 11:15 PM");
+    await userEvent.click(
+      page.elementLocator(await found(() => document.querySelector("[data-scan-open] [data-scan-done]"))),
+    );
+    await expect.poll(() => ticked("Ketorolac")).toBe(true);
+    await save();
+    expect(await doses(device)).toHaveLength(2);
+  });
+
+  test("a day set beside a half-typed time waits for it, and the row stays open until both are whole", async () => {
+    await open("owner", [], "2026-12-14T18:00:00.000Z");
+    await pick("pdf", [noDay()]);
+    await fix("Ketorolac");
+    await found(() => document.querySelector("[data-dose-day]"));
+    const box = getByCss('[data-scan-open] [data-scan-box="times"]');
+    const times = () => (box.element() as HTMLTextAreaElement).value.replace(/\s/g, " ");
+    const done = getByCss("[data-scan-open] [data-scan-done]");
+    // Half a day: another row's tap doesn't close this one.
+    await userEvent.click(getByCss("[data-dose-day]").getByRole("spinbutton", { name: /month/i }));
+    await userEvent.keyboard("12");
+    await openByName("Metoprolol");
+    await expect
+      .element(getByCss("[data-dose-day]").getByText("Finish the date, or clear it."))
+      .toBeVisible();
+    await userEvent.fill(box, "9:15 PM, 11:1");
+    await typeDay("dose-day", "2026-12-13");
+    // Nor does another row's answer, which would keep the times without the day.
+    await userEvent.click(
+      getByCss("[data-scan-now] [data-scan-leave-out], [data-scan-now] [data-scan-answer]").first(),
+    );
+    await expect.element(box).toHaveFocus();
+    expect(document.querySelector('[data-scan-row-field="times"] [data-scan-under]')).not.toBeNull();
+    await userEvent.click(done);
+    // Neither is lost: the day stands in Day, the times as typed.
+    await expect.element(box).toHaveFocus();
+    expect(postedDay("dose-day")).toBe("2026-12-13");
+    expect(times()).toBe("9:15 PM, 11:1");
+    await userEvent.fill(box, "9:15 PM, 11:15 PM");
+    await userEvent.click(getByCss('[data-scan-open] [data-scan-box="name"]'));
+    await expect.poll(times).toBe("Dec 13, 2026 9:15 PM, Dec 13, 2026 11:15 PM");
+    // Done straight from the box gives the day too.
+    await userEvent.fill(box, "9:15 PM, 11:1");
+    await typeDay("dose-day", "2026-12-12");
+    await userEvent.fill(box, "9:15 PM, 11:15 PM");
+    await userEvent.click(done);
+    await expect.poll(() => ticked("Ketorolac")).toBe(true);
+    expect((await row("Ketorolac")).textContent).toContain("Dec 12, 2026");
+  });
+
+  test("a time that loses its day gets the Day box once its box is left, and is told where to add it until then", async () => {
+    await open("owner", [], "2026-12-14T18:00:00.000Z");
+    await pick("pdf", [noDay()]);
+    await fix("Ketorolac");
+    const box = getByCss('[data-scan-open] [data-scan-box="times"]');
+    await userEvent.fill(box, "Dec 13, 2026 9:15 PM");
+    await userEvent.click(getByCss("[data-scan-open] [data-scan-done]"));
+    await expect.poll(() => ticked("Ketorolac")).toBe(true);
+    await openByName("Ketorolac");
+    await userEvent.fill(box, "9:15 PM");
+    const said = () => document.querySelector('[data-scan-row-field="times"] [data-scan-under]')?.textContent;
+    const typing = said();
+    expect(typing).toBeTruthy();
+    expect(document.querySelector("[data-dose-day]")).toBeNull();
+    await userEvent.click(getByCss('[data-scan-open] [data-scan-box="name"]'));
+    await expect.poll(() => document.querySelector("[data-dose-day]")).not.toBeNull();
+    expect(said()).not.toBe(typing);
   });
 
   test("two medicines of one name: the row waits until the person says which it means", async () => {
@@ -942,6 +1086,36 @@ describe("a paper's check", () => {
     expect(await ticked("Lisinopril", HOME)).toBe(true);
   });
 
+  test("what is typed in a question's Other box outlives a page added in the check", async () => {
+    const group = ["1 in the morning", "1 at night"].map((directions) =>
+      fx.medication({ name: "Acetaminophen", strength: "325 mg", directions }),
+    );
+    await open("caretaker", group);
+    await pick("pdf", [pdf()]);
+    await card("Acetaminophen");
+    await answer("which", group[0]!.id);
+    await userEvent.click(
+      page.elementLocator(await found(() => asked("strength")?.querySelector("[data-scan-other]"))),
+    );
+    const other = () => asked("strength")?.querySelector<HTMLInputElement>("[data-scan-other-box]");
+    await userEvent.fill(page.elementLocator(await found(other)), "65");
+    await pick("pdf", [typed("more.pdf", ["Diagnoses", "1. Kidney stones"])], await found(review));
+    await expect.poll(() => review()?.textContent).toContain("Kidney stones");
+    await card("Acetaminophen");
+    await expect.poll(() => other()?.value).toBe("65");
+  });
+
+  test("what is typed in a row open to fix outlives a page added in the check", async () => {
+    await open();
+    await pick("pdf", [turned()]);
+    await answer("first", "opens");
+    const name = await found(() => document.querySelector<HTMLInputElement>('[data-scan-box="name"]'));
+    await userEvent.fill(page.elementLocator(name), "Enoxaparin");
+    await pick("pdf", [pdf([0])], await found(review));
+    await expect.poll(() => review()?.textContent).toContain("Low blood pressure");
+    await card("Enoxaparin");
+  });
+
   test("an Easy helper's paper is saved as it is: nothing is drafted", async () => {
     const device = await open("easy_helper");
     await pick("pdf", [pdf()]);
@@ -1024,7 +1198,9 @@ describe("a paper's check", () => {
     expect(await medications(device)).toHaveLength(2);
   });
 
-  test("on the website a photo is kept with the PDF without being read, and the check says so; left with Cancel, the paper keeps both files and nothing else is written", async () => {
+  test("in an app that can't read them, a photo is kept with the PDF without being read, and the check says so; left with Cancel, the paper keeps both files and nothing else is written", async () => {
+    vi.stubEnv("BUILD_TARGET", "native");
+    onTestFinished(() => void vi.unstubAllEnvs());
     const device = await open();
     await pick("photos", [new File([await drawnJpeg(320, 200)], "page.jpg", { type: "image/jpeg" }), pdf()]);
     await row("Metoprolol", HOME);

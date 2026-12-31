@@ -8,7 +8,7 @@ import { edgeFrames, SPIN_TIME, spinFrames } from "~/lib/scan/exampleSpin";
 import { DETAILED, DRAWN, FACES } from "./exampleDrawings";
 
 /** How long each side rests before the next half turn, in seconds. */
-const REST = 3;
+export const REST = 3;
 
 /** What of the drawings' units it shows, 0,0 the middle of the label: room for a box half turned. */
 const VIEW = { x: -124, y: -166, width: 248, height: 332 };

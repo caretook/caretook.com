@@ -49,10 +49,20 @@ const todayIn = ({ timeZone, now }: FindClock) =>
 /** Where somebody was when a hospital's stay was over: at neither of these. */
 const IN_CARE: readonly string[] = ["hospital", "emergency"];
 
-/** The names a condition goes by: whole, and what stands before and in its brackets. */
+/** The names a condition goes by: whole and before its brackets (`names`), and what stands in them (`inside`). */
 const conditionNames = (name: string) => {
   const [, before, inside] = /^(.*?)\s*\(([^)]+)\)/.exec(name) ?? [];
-  return [name, before, inside].map((one) => foldName(one ?? "")).filter((one) => one.length > 2);
+  const folded = (all: readonly (string | undefined)[]) =>
+    all.map((one) => foldName(one ?? "")).filter((one) => one.length > 2);
+  return { names: folded([name, before]), inside: folded([inside]) };
+};
+/** Brackets may hold another name for it, or where it is: the same ones on two names ("(left leg)") say nothing. */
+const isSameCondition = (one: string, other: string) => {
+  const [a, b] = [conditionNames(one), conditionNames(other)];
+  return (
+    [...a.names, ...a.inside].some((each) => b.names.includes(each)) ||
+    b.inside.some((each) => a.names.includes(each))
+  );
 };
 
 /** What two rows of one thing share; empty where a row says too little to tell. */
@@ -95,10 +105,7 @@ export function findHere(values: CheckValues, group: PaperGroup, timeZone: strin
   }
   if (part === "todo") return group.todos.find(({ title }) => foldName(title) === name)?.id ?? null;
   if (part !== "condition") return null;
-  const names = conditionNames(values.name ?? "");
-  return (
-    group.conditions.find((one) => conditionNames(one.name).some((each) => names.includes(each)))?.id ?? null
-  );
+  return group.conditions.find((one) => isSameCondition(one.name, values.name ?? ""))?.id ?? null;
 }
 
 /** Whether a stay ends on the day it began and at no hour after it did: none is printed, or one is misread. */

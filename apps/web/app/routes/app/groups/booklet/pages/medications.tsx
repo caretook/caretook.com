@@ -26,6 +26,7 @@ function MedicationsPage({ groupId, initial }: BookletSheetProps<MedicationRows>
   return (
     <MedicationSheet
       sheet={sheet}
+      groupId={groupId}
       allergies={
         <>
           <PrintAllergies state={allergies} />

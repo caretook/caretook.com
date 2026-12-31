@@ -9,7 +9,7 @@ import {
   recordTagId,
   TAG_UNDO_ADD_METADATA,
 } from "@caretook/data/schema";
-import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { openDevice } from "../../../test/device";
 import { fx, TEST_USER } from "../../../test/fixtures";
 import {
@@ -26,6 +26,7 @@ import { forgetDeviceFiles, waiting } from "../documents/deviceFiles";
 import { uploadQueued } from "../sync/uploader";
 import { NO_FINDS } from "./paperFinds";
 import { planPaper } from "./paperPlan";
+import { madeBy, watchKept } from "./keptByServer.sync";
 import { savePaper, undoPaper } from "./savePaper.sync";
 import { storePaperFiles } from "./storePaperFiles";
 
@@ -161,9 +162,13 @@ const rows = async (db: Db) => {
     tags: await all("SELECT id, name FROM tag ORDER BY id"),
     tagLinks: await all(
       `SELECT r.id FROM record_tag r LEFT JOIN medication m ON m.id = r.medication_id
-       WHERE r.medication_id IS NULL OR m.deleted_at IS NULL ORDER BY r.id`,
+         LEFT JOIN timeline_entry e ON e.id = r.entry_id
+       WHERE m.deleted_at IS NULL AND e.deleted_at IS NULL ORDER BY r.id`,
     ),
-    links: await all("SELECT id FROM timeline_entry_medication ORDER BY id"),
+    links: await all(
+      `SELECT l.id FROM timeline_entry_medication l JOIN timeline_entry e ON e.id = l.entry_id
+       WHERE e.deleted_at IS NULL ORDER BY l.id`,
+    ),
   };
 };
 
@@ -203,7 +208,9 @@ const VISIT = fx.event({ title: "Skin check", occurredAt: "2027-06-07T15:00:00.0
 const VISIT_ID = VISIT.id;
 const contactsOf = async (db: Db) => ({
   providers: await db.powersync.getAll("SELECT id, name FROM provider WHERE deleted_at IS NULL ORDER BY id"),
-  about: await db.powersync.getAll("SELECT id FROM timeline_entry_provider ORDER BY id"),
+  about: await db.powersync.getAll(
+    "SELECT l.id FROM timeline_entry_provider l JOIN timeline_entry e ON e.id = l.entry_id WHERE e.deleted_at IS NULL ORDER BY l.id",
+  ),
 });
 
 describe("a paper's contacts", () => {
@@ -251,7 +258,10 @@ describe("a paper's contacts", () => {
 describe("a paper's visit", () => {
   test("is linked with the paper, and Undo takes the link back and leaves the event", async () => {
     const { db } = await openDevice({ fixtures: [...world(), VISIT], role: "caretaker" });
-    const links = () => db.powersync.getAll("SELECT entry_id, event_id FROM timeline_entry_event");
+    const links = () =>
+      db.powersync.getAll(
+        "SELECT entry_id, event_id FROM timeline_entry_event l JOIN timeline_entry e ON e.id = l.entry_id WHERE e.deleted_at IS NULL",
+      );
     const result = await saved(db, plan({ events: [VISIT_ID] }));
     expect(await links()).toEqual([{ entry_id: result.entry, event_id: VISIT_ID }]);
     expect(new Set((await queued(db)).map((op) => op.tx)).size).toBe(1);
@@ -361,10 +371,10 @@ describe("a paper's stay, visits, to-dos and conditions", () => {
     const flagOf = (id?: string) => undo.find((op) => op.id === id)?.metadata;
     expect([CALL, SEEN, condition, stay, after].map(flagOf)).toEqual([
       recordUndoAddMetadata(),
-      recordUndoAddMetadata(entryProviderId(SEEN, NEW_CONTACT)),
+      recordUndoAddMetadata([entryProviderId(SEEN, NEW_CONTACT)]),
       recordUndoAddMetadata(),
-      recordUndoAddMetadata(after),
-      recordUndoAddMetadata(stay),
+      recordUndoAddMetadata([after!]),
+      recordUndoAddMetadata([stay!]),
     ]);
   });
 
@@ -400,6 +410,44 @@ describe("a paper's stay, visits, to-dos and conditions", () => {
     // Whom the visit is with is used by it, so that contact stays too.
     expect(undone).toMatchObject({ stays: { contacts: ["Ola Fenn, NP"] } });
     expect((await now(db)).conditions).not.toContainEqual({ name: "Kidney infection" });
+  });
+
+  test("Undo sees a change to any field, and none in what the server fills in", async () => {
+    const { db } = await device();
+    const result = await saved(db, finds());
+    // As the rows come back from the server: a yes or no this device left empty is a no.
+    await db.powersync.execute("UPDATE todo SET claimed = 0");
+    await db.powersync.execute("UPDATE timeline_entry SET time_zone = 'America/Denver' WHERE id = ?", [SEEN]);
+    expect(await undoPaper(db, GROUP, result)).toMatchObject({ stays: { others: ["Heart check"] } });
+  });
+
+  test("what the server kept after the Undo is said once a sync brings it back, but not a refused change", async () => {
+    const { db } = await device();
+    const result = await saved(db, finds());
+    const made = madeBy(result);
+    expect(await undoPaper(db, GROUP, result)).toMatchObject({ text: null });
+    const kept: unknown[] = [];
+    const stop = await watchKept(db, made, (stays) => kept.push(stays));
+    // The to-do and the visit are live again; the visit's delete was refused, which its own line says.
+    await db.powersync.execute(
+      "INSERT INTO unsaved_change (id, table_name, row_id) VALUES (?, 'timeline_entry', ?)",
+      [crypto.randomUUID(), SEEN],
+    );
+    await db.powersync.execute(
+      "UPDATE timeline_entry SET deleted_at = NULL, title = 'Heart check' WHERE id = ?",
+      [SEEN],
+    );
+    await db.powersync.execute("UPDATE todo SET deleted_at = NULL, title = 'Lab check' WHERE id = ?", [CALL]);
+    // This device's changes still wait: the server hasn't answered, and nothing is said.
+    await db.powersync.execute("DELETE FROM ps_crud WHERE id < (SELECT max(id) FROM ps_crud)");
+    await db.powersync.execute("UPDATE todo SET title = 'Lab check in 2 weeks' WHERE id = ?", [CALL]);
+    expect(kept).toEqual([]);
+    await db.powersync.writeTransaction(async (tx) => {
+      await tx.execute("UPDATE todo SET due_on = NULL WHERE id = ?", [CALL]);
+      await tx.execute("DELETE FROM ps_crud");
+    });
+    await expect.poll(() => kept).toMatchObject([{ others: ["Lab check in 2 weeks"] }]);
+    stop();
   });
 
   test("with the paper not kept, all are saved and none is linked to one", async () => {
@@ -469,9 +517,9 @@ describe("savePaper", () => {
       LISINOPRIL.id,
       ACETAMINOPHEN.id,
       result.entry,
-      ...result.doses,
+      ...result.doses.map(({ id }) => id),
       tag,
-      ...result.doseTags,
+      ...result.doses.flatMap(({ tags }) => tags),
       recordTagId(tag, cefazolin!.id),
       ...result.links,
     ];
@@ -599,7 +647,7 @@ describe("a dose logged while the paper's check stood open", () => {
     await logged(db, "2027-06-06T14:00:20.000Z");
     const result = await saved(db);
     expect(result.doses).toHaveLength(2);
-    expect(result.doseTags).toHaveLength(2);
+    expect(result.doses.flatMap(({ tags }) => tags)).toHaveLength(2);
     const onMetformin = await db.powersync.getAll(
       `SELECT id FROM timeline_entry WHERE kind = 'dose' AND deleted_at IS NULL
          AND json_extract(details, '$.medicationId') = ? AND substr(occurred_at, 1, 10) = '2027-06-06'
@@ -781,8 +829,15 @@ describe("undoPaper", () => {
       id: result.tag!.id,
       metadata: TAG_UNDO_ADD_METADATA,
     });
-    for (const id of result.doseTags)
-      expect(undo.find((op) => op.id === id)).toMatchObject({ table: "record_tag", op: "DELETE" });
+    // A dose or a paper the server keeps, somebody having changed it, keeps its tag and links: named, not deleted.
+    for (const { id, tags } of result.doses)
+      expect(undo.find((op) => op.id === id)?.metadata).toBe(recordUndoAddMetadata(tags));
+    expect(undo.filter((op) => op.table === "record_tag")).toEqual([]);
+    const cut = undo.filter((op) => op.table === "timeline_entry_medication").map((op) => op.id);
+    expect(cut).toHaveLength(result.medications.length);
+    expect(undo.find((op) => op.id === result.entry)?.metadata).toBe(
+      recordUndoAddMetadata(result.links.filter((id) => !cut.includes(id))),
+    );
   });
 
   test("a strength it changed comes back with what its amounts are for", async () => {
@@ -881,12 +936,49 @@ describe("undoPaper", () => {
   });
 });
 
+describe("an Undo after somebody changed what the paper's save wrote", () => {
+  test("a dose changed since stays with its tag, and is said; the others go", async () => {
+    const { db } = await device();
+    const result = await saved(db);
+    const [, dose] = result.doses;
+    await db.powersync.execute(
+      "UPDATE timeline_entry SET details = json_set(details, '$.note', 'Took it late') WHERE id = ?",
+      [dose!.id],
+    );
+    expect(await undoPaper(db, GROUP, result)).toMatchObject({
+      stays: { others: ["Dose of Metformin"], tags: ["In hospital"] },
+    });
+    const now = await rows(db);
+    const live = now.entries.map((one) => (one as { id: string }).id);
+    expect(result.doses.map(({ id }) => live.includes(id))).toEqual([false, true, false]);
+    expect(now.tagLinks).toEqual(expect.arrayContaining(dose!.tags.map((id) => ({ id }))));
+    expect(live).not.toContain(result.entry);
+  });
+
+  test("a paper changed since stays, linked to what the group had; what the save added goes", async () => {
+    const { db } = await device();
+    const result = await saved(db);
+    await db.powersync.execute(
+      `UPDATE timeline_entry SET details = '{"summary":"Home on two pills."}' WHERE id = ?`,
+      [result.entry],
+    );
+    expect(await undoPaper(db, GROUP, result)).toMatchObject({
+      stays: { medications: [], others: ["Discharge papers"] },
+    });
+    const linked = await db.powersync.getAll<{ medication_id: string }>(
+      "SELECT medication_id FROM timeline_entry_medication WHERE entry_id = ?",
+      [result.entry],
+    );
+    expect(linked.map((one) => one.medication_id).sort()).toEqual(
+      [LISINOPRIL.id, ACETAMINOPHEN.id, METFORMIN.id].sort(),
+    );
+  });
+});
+
 describe("a paper saved with no connection", () => {
   let online = true;
-  let jpeg: Awaited<ReturnType<typeof drawnJpeg>>;
-  beforeAll(async () => {
-    jpeg = await drawnJpeg();
-  });
+  const pdf = (name: string) =>
+    new File([new TextEncoder().encode("%PDF-1.4\n%a made-up page\n")], name, { type: "application/pdf" });
   beforeEach(async () => {
     online = false;
     Object.defineProperty(navigator, "onLine", { configurable: true, get: () => online });
@@ -897,12 +989,9 @@ describe("a paper saved with no connection", () => {
     await forgetDeviceFiles();
   });
 
-  test("keeps its files to upload, sends its rows in the saved order, and its Undo drops the files", async () => {
+  test("keeps its files to upload, sends its rows in the saved order, and its Undo leaves them to the server's answer", async () => {
     const { db } = await device();
-    const pages = ["page-1.jpg", "page-2.jpg"].map((name) => ({
-      id: name,
-      file: new File([jpeg], name, { type: "image/jpeg" }),
-    }));
+    const pages = ["page-1.pdf", "page-2.pdf"].map((name) => ({ id: name, file: pdf(name) }));
     const result = await savePaper(db, GROUP, plan(), pages);
     if (!result.ok) throw new Error(result.error);
     expect(result.files).toHaveLength(2);
@@ -921,14 +1010,26 @@ describe("a paper saved with no connection", () => {
     expect(await queued(db)).toEqual([]);
 
     expect((await undoPaper(db, GROUP, result)).ok).toBe(true);
-    expect(await waiting(TEST_USER.id)).toEqual([]);
+    // The server may keep a paper somebody changed: its files are still here for it.
+    expect((await waiting(TEST_USER.id)).map(({ id, undone }) => ({ id, undone }))).toEqual(
+      result.files.map((id) => ({ id, undone: true })),
+    );
+  });
+
+  test("a paper somebody changed keeps its files at an Undo", async () => {
+    const { db } = await device();
+    const result = await savePaper(db, GROUP, plan(), [{ id: "1", file: pdf("page-1.pdf") }]);
+    if (!result.ok) throw new Error(result.error);
+    await db.powersync.execute("UPDATE timeline_entry SET title = 'From the ward' WHERE id = ?", [
+      result.entry,
+    ]);
+    expect((await undoPaper(db, GROUP, result)).ok).toBe(true);
+    expect((await waiting(TEST_USER.id)).map((file) => file.id)).toEqual(result.files);
   });
 
   test("signing out while its files are stored leaves none of them on the device", async () => {
     const { db } = await device();
-    const pages = ["page-1.jpg", "page-2.jpg", "page-3.jpg"].map(
-      (name) => new File([jpeg], name, { type: "image/jpeg" }),
-    );
+    const pages = ["page-1.pdf", "page-2.pdf", "page-3.pdf"].map(pdf);
     const { entry } = await saved(db);
     let stored = 0;
     let wiped: Promise<unknown> = Promise.resolve();

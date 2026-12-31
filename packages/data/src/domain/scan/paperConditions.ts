@@ -18,26 +18,48 @@ const DENIES_AFTER = /(?::|\s[-–—])\s*(?:no|sin)\s/iu;
 /** What a condition is called by, though it looks like a code: a vitamin, a virus, a bone, a test, a gene, a stage. */
 const NAMED = "(?!A1C|B12|B19|B27|G3[AB]|T1[0-2])";
 const BARE = "[A-TV-Z]\\d[\\dAB]";
+/** Right after one of these a code is what the name ends in ("Lesion at T10.5"). */
+const LEADS_ON = /\b(?:of|at|in|on|to|from|near|between|above|below|de|del|en|al|desde|entre|sobre)\s*$/iu;
 /**
  * A diagnosis' code beside its name: after "ICD", with a dot ("E11.9"), or one with none in brackets, first or last
- * ("(I10)").
+ * ("(I10)"). `alone`: nothing but its place says that it is a code.
  */
-const CODES = [
-  /[([]?\bicd[- ]?(?:9|10)?(?:-?cm)?\s*:?\s*(?:[A-Z]\d[\dA-Z]|\d{3})(?:\.[\dA-Z]{1,4})?\b[)\]]?/giu,
-  /(?:^|\s)[([]?[A-TV-Z]\d[\dAB]\.[\dA-Z]{1,4}[)\]]?(?=\s|$|[-:,])/gu,
-  new RegExp(`[([]${NAMED}${BARE}[)\\]]`, "gu"),
-  new RegExp(`^${NAMED}${BARE}(?=\\s|[-:,])`, "gu"),
-  new RegExp(`\\s${NAMED}${BARE}$`, "gu"),
+const CODES: readonly { code: RegExp; alone?: true }[] = [
+  {
+    code: /[([]?\bicd[- ]?(?:9|10)?(?:-?cm)?\s*:?\s*(?:[A-Z]\d[\dA-Z]|\d{3})(?:\.[\dA-Z]{1,4})?\b[)\]]?/giu,
+  },
+  { code: /(?:^|\s)[([]?[A-TV-Z]\d[\dAB]\.[\dA-Z]{1,4}[)\]]?(?=\s|$|[-:,])/gu },
+  { code: new RegExp(`[([]${NAMED}${BARE}[)\\]]`, "gu") },
+  { code: new RegExp(`^${NAMED}${BARE}(?=\\s|[-:,])`, "gu"), alone: true },
+  { code: new RegExp(`\\s${NAMED}${BARE}(?=$|[,;])`, "gu"), alone: true },
 ];
+/** A line without its codes. `unsure`: what was taken, or left standing, may be a code or a part of the name. */
+const withoutCodes = (line: string) => {
+  let unsure = false;
+  const text = CODES.reduce(
+    (said, { code, alone }) =>
+      said.replace(code, (found: string, at: number) => {
+        const kept = !/[([]|icd/iu.test(found) && LEADS_ON.test(said.slice(0, at));
+        if (kept || alone) unsure = true;
+        return kept ? found : " ";
+      }),
+    line,
+  );
+  return { text, unsure };
+};
+const hasCode = (line: string) => withoutCodes(line).text !== line;
 const MARK = /^\s*(?:\d{1,2}[.)]|[-–•*·▪◦])\s*/u;
 /** A line that ends in the middle of a phrase goes on in the next. */
-const GOES_ON =
-  /(?:,|\b(?:of|the|a|an|and|or|with|without|to|in|on|by|due|from|de|del|la|el|los|las|y|o|con|sin|por|en))$/iu;
+const JOINS =
+  /\b(?:of|the|a|an|and|or|with|without|to|in|on|by|due|from|de|del|la|el|los|las|y|o|con|sin|por|en)$/iu;
+/** But "a" before a code is the last of a name ("hepatitis a, B15.9"). */
+const NAME_ENDS = /\ba$/iu;
 const HEADINGS = new Set(
   "diagnosis diagnoses code codes icd icd10 description date status problem problems condition conditions name type primary secondary principal diagnostico diagnosticos codigo descripcion fecha estado".split(
     " ",
   ),
 );
+const isDenied = (line: string) => NOT_THEIRS.test(line) || DENIED.test(line.replace(MARK, "").trim());
 /** A line of more words is a sentence about it, not its name. */
 const MOST_WORDS = 12;
 const LONGEST = 200;
@@ -59,10 +81,26 @@ export function paperConditions(parts: readonly PaperPart[]): ScanRow<PaperFindF
         const before = lines.at(-1);
         // Small letters after an unfinished line go on from it, or in a list with no capitals start the next
         // condition: only a line that can't end where it does says which, so any other waits for a look.
-        const after = open && at === 0 && ticked === null && !empty.has(own) && /^\p{Ll}/u.test(text);
-        const goesOn = after && GOES_ON.test(before!.text);
+        // Two lines with a code each are two conditions, but where the first ends in a joining word: a comma between
+        // them only parts them.
+        const ends = before ? [before.text, withoutCodes(before.text).text.trim()] : [];
+        const comma = ends.some((one) => one.endsWith(","));
+        const coded = !!before && hasCode(before.text) && hasCode(text);
+        const joins = ends
+          .map((one) => one.replace(/[\s,]+$/u, ""))
+          .some((one) => JOINS.test(one) && !(coded && NAME_ENDS.test(one)));
+        const unfinished = joins || (comma && !coded);
+        const after =
+          open &&
+          at === 0 &&
+          ticked === null &&
+          !empty.has(own) &&
+          /^\p{Ll}/u.test(text) &&
+          (unfinished || !coded || (comma && (!!before.unsure || isDenied(before.text))));
+        const goesOn = after && unfinished;
+        // What a comma follows on from something denied may be denied with it, a code of its own or not.
         const unsure = after && !goesOn && { unsure: true as const };
-        if (goesOn || (after && !/^\p{Ll}/u.test(before!.text)))
+        if (goesOn || (after && !coded && !/^\p{Ll}/u.test(before!.text)))
           Object.assign(before!, { text: `${before!.text} ${text}`, ...unsure });
         else lines.push({ text, empty: ticked === false || empty.has(own), ticks: !!part.ticks, ...unsure });
         open = !/[.;]$/.test(text);
@@ -72,10 +110,12 @@ export function paperConditions(parts: readonly PaperPart[]): ScanRow<PaperFindF
   const seen = new Set<string>();
   return lines.flatMap(({ text: line, empty, ticks, unsure }) => {
     const own = line.replace(MARK, "").trim();
-    if ((empty && ticks) || NOT_THEIRS.test(line) || DENIED.test(own)) return [];
-    const name = CODES.reduce((said, code) => said.replace(code, " "), own)
+    if ((empty && ticks) || isDenied(line)) return [];
+    const { text: bare, unsure: maybeCode } = withoutCodes(own);
+    const name = bare
       .replace(/\s+/g, " ")
       .replace(/ (?=[,;])/g, "")
+      .replace(/([,;])[,;]+/g, "$1")
       .replace(/^[\s,.;:–-]+|[\s,.;:–-]+$/g, "");
     const folded = foldHead(name);
     const words = folded.split(" ").filter(Boolean);
@@ -89,7 +129,7 @@ export function paperConditions(parts: readonly PaperPart[]): ScanRow<PaperFindF
       {
         reading: { values: { part: "condition", name }, unsure: [] },
         source: line,
-        ...((empty || unsure || DENIES_AFTER.test(own)) && { doubt: "unsure" as const }),
+        ...((empty || unsure || maybeCode || DENIES_AFTER.test(own)) && { doubt: "unsure" as const }),
       },
     ];
   });

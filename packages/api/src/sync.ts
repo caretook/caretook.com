@@ -14,7 +14,13 @@ import {
   uploadReceiptService,
   withTransaction,
 } from "@caretook/data";
-import { KEPT_SUMMARIES_MAX, KEPT_SUMMARIES_TABLES, SYNC_WRITE_LIMIT } from "@caretook/data/domain";
+import {
+  KEPT_SUMMARIES_MAX,
+  KEPT_SUMMARIES_TABLES,
+  recordUndoAddOf,
+  SYNC_BATCH_LIMIT,
+  SYNC_WRITE_LIMIT,
+} from "@caretook/data/domain";
 import { z } from "zod";
 import { unwrap } from "./errors";
 import { limitedProcedure } from "./procedures";
@@ -61,10 +67,7 @@ import { applyOp, text } from "./syncRegistry";
 // its write's transaction opens (Postgres can't store it in text or jsonb,
 // so it would fail every time).
 
-/** Ops per request, unless every op is one write (then up to `SYNC_WRITE_LIMIT`). */
-export const SYNC_BATCH_LIMIT = 100;
-
-/** An op's metadata, at most: a short flag, except a kept-summaries payload (below). */
+/** An op's metadata, at most: a short flag, except a kept-summaries payload or an Undo's own rows (below). */
 const METADATA_MAX = 64;
 
 const crudOpZSchema = z
@@ -81,11 +84,12 @@ const crudOpZSchema = z
     // The device's key for this change, the same each time it is sent.
     key: z.string().max(64).nullish(),
   })
-  // Only a PATCH of a table that keeps summaries carries the longer payload (an Undo's kept history).
+  // Only a PATCH of a table that keeps summaries carries the longer payload (an Undo's kept history), or one
+  // whose flag names the rows its save made beside it.
   .refine(
     (op) =>
       (op.metadata?.length ?? 0) <= METADATA_MAX ||
-      (op.op === "PATCH" && KEPT_SUMMARIES_TABLES.includes(op.table)),
+      (op.op === "PATCH" && (KEPT_SUMMARIES_TABLES.includes(op.table) || !!recordUndoAddOf(op.metadata))),
     { message: `Too big: expected string to have <=${METADATA_MAX} characters`, path: ["metadata"] },
   );
 export type CrudOp = z.infer<typeof crudOpZSchema>;

@@ -3,6 +3,7 @@ import type { SyncDb } from "../sync";
 
 import { providers as providersText } from "@caretook/data/i18n";
 import { recordAction } from "../app-shell/recentActions";
+import { keepDeletedHere } from "../core/deletedHere";
 import { textOf } from "../i18n/text";
 import { removeProvider, restoreProvider } from "./providers.sync";
 
@@ -15,6 +16,7 @@ import { removeProvider, restoreProvider } from "./providers.sync";
 export async function deleteProvider(db: SyncDb, id: string): Promise<ActionResult> {
   const result = await removeProvider(db, id);
   if (!result.ok) return result;
+  keepDeletedHere(id);
   const { kept } = result;
   if (kept)
     recordAction({

@@ -22,8 +22,16 @@ const config: CapacitorConfig = {
     allowMixedContent: process.env.NATIVE_SERVER === "dev",
     // Gradle's own output only; the release build signs it (ops/native-apps.md).
     buildOptions: { releaseType: "AAB" },
+    // The oldest web view the build runs in: Vite's own target (chrome111) and Tailwind's floor alike. An older one
+    // gets `errorPath`'s page, never a blank one.
+    minWebViewVersion: 111,
   },
-  server: { androidScheme: "https", hostname: "localhost" },
+  server: {
+    androidScheme: "https",
+    hostname: "localhost",
+    // Android's alone: its words are of the web view, and an iPhone would show it for any load that was cut short.
+    ...(process.env.NATIVE_PLATFORM === "android" && { errorPath: "app-cannot-open.html" }),
+  },
   plugins: {
     PushNotifications: { presentationOptions: ["alert", "sound"] },
     CapacitorSQLite: {

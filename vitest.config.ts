@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { createServer } from "node:net";
-import { availableParallelism } from "node:os";
+import { availableParallelism, tmpdir } from "node:os";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { playwright } from "@vitest/browser-playwright";
 import { configDefaults, defineConfig } from "vitest/config";
@@ -72,6 +73,7 @@ import { RERUN_CONFIGS, RERUN_PACKAGES } from "./scripts/project/rerun-triggers.
 // it doesn't, still in scripts/loops (the rest of scripts/project/ joins project:tooling
 // by its folder).
 const PROJECT_UNIT = [
+  "android-diff",
   "sync-matrix",
   "check-areas",
   "check-plan-rules",
@@ -337,6 +339,10 @@ const integrationProject = (name: string, file: string, exclude = [...configDefa
 });
 
 export default defineConfig({
+  // A component test's `page.screenshot({ path })` may write to this one folder too, so a picture for a look needs none
+  // in the worktree. Each project's browser server takes the list over and serves what is in it: never the
+  // whole temp folder, where other programs keep theirs.
+  server: { fs: { allow: [repoRoot, join(tmpdir(), "caretook-pictures")] } },
   test: {
     forceRerunTriggers,
     // `--shard` balances files by their past seconds (scripts/ci/shards.mjs), not by count.

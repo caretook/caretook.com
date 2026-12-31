@@ -35,10 +35,14 @@ const plugins = vi.hoisted(() => {
       const entries = new Map(parts.map(([name, ...more]) => [name!, more.length ? "directory" : "file"]));
       return Promise.resolve({ files: [...entries].map(([name, type]) => ({ name, type })) });
     }),
+    save: vi.fn((_options: { file: string; name: string; type: string }) =>
+      Promise.resolve({ how: "saved" }),
+    ),
     share: vi.fn((_options: { title?: string; files?: string[] }) => Promise.resolve({})),
   };
 });
 
+vi.mock("@capacitor/core", () => ({ registerPlugin: () => ({ save: plugins.save }) }));
 vi.mock("@capacitor/browser", () => ({ Browser: { open: plugins.browserOpen } }));
 vi.mock("@capacitor/filesystem", () => ({
   Directory: { Cache: "CACHE" },
@@ -61,9 +65,9 @@ vi.mock("@capacitor/app", () => ({
 }));
 
 import {
-  canPrint,
   installNativeLinks,
   isNativeApp,
+  keepFile,
   nativePlatform,
   onAppLink,
   onPause,
@@ -76,6 +80,9 @@ import {
   tidySharedFiles,
   watchAway,
 } from "./platform";
+// Loaded with the app plugin for a link; here first, so their first load isn't in a test's time.
+import "./appLinks";
+import "@caretook/auth/pkce";
 
 /** Let the dynamic imports and their listeners settle. */
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -141,12 +148,11 @@ describe("which platform", () => {
     runAs(platform);
     expect(isNativeApp()).toBe(true);
     expect(nativePlatform()).toBe(platform);
-    expect(canPrint()).toBe(false);
   });
 
   it("is the web on the web build, and for the native build in a browser", () => {
     runAs("web");
-    expect([isNativeApp(), nativePlatform(), canPrint()]).toEqual([false, "web", true]);
+    expect([isNativeApp(), nativePlatform()]).toEqual([false, "web"]);
     vi.stubEnv("BUILD_TARGET", "native");
     expect(isNativeApp()).toBe(false);
     // A web build never counts as the app, whatever the page holds.
@@ -263,6 +269,40 @@ describe("saveFile", () => {
   });
 });
 
+describe("keepFile", () => {
+  const blob = () => new Blob(["{}"], { type: "application/json" });
+
+  it("on Android asks where to save, keeps no copy, and takes a closed dialog as no save and no failure", async () => {
+    runAs("android");
+    plugins.deleteFile.mockImplementation(({ path }) => {
+      plugins.cache.delete(path.replace("file:///cache/", ""));
+      return Promise.resolve();
+    });
+    await expect(keepFile("export.json", blob())).resolves.toBe(true);
+    expect(plugins.save).toHaveBeenCalledWith({
+      file: expect.stringMatching(/^file:\/\/\/cache\/shared\/\d+\/export\.json$/) as string,
+      name: "export.json",
+      type: "application/json",
+    });
+    plugins.save.mockResolvedValueOnce({ how: "cancelled" });
+    await expect(keepFile("export.json", blob())).resolves.toBe(false);
+    plugins.save.mockRejectedValueOnce(new Error("The file wasn't saved"));
+    await expect(keepFile("export.json", blob())).rejects.toThrow("wasn't saved");
+    expect(plugins.cache.size).toBe(0);
+    expect(plugins.share).not.toHaveBeenCalled();
+  });
+
+  it("hands it to the share sheet on an Android phone with no such dialog, and on an iPhone", async () => {
+    runAs("android");
+    plugins.save.mockResolvedValueOnce({ how: "none" });
+    await expect(keepFile("export.json", blob())).resolves.toBe(true);
+    runAs("ios");
+    await expect(keepFile("export.json", blob())).resolves.toBe(true);
+    expect(plugins.share).toHaveBeenCalledTimes(2);
+    expect(plugins.save).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe("watchAway", () => {
   type Told = Record<string, (event?: object) => void>;
   const watched = async (platform: "ios" | "android" | "web") => {
@@ -344,7 +384,7 @@ describe("onAppLink", () => {
       const logged = vi.spyOn(console, "error").mockImplementation(() => {});
       const opened: string[] = [];
       const stop = onAppLink((url) => opened.push(url.pathname));
-      await settle();
+      await vi.waitFor(() => expect(opened).toHaveLength(1));
       plugins.listeners.get("appUrlOpen")!({ url: "https://caretook.com/app/groups/g1" });
       plugins.listeners.get("appUrlOpen")!({ url: "not a url" });
       expect(opened).toEqual(["/invite/abc", "/app/groups/g1"]);
@@ -353,6 +393,99 @@ describe("onAppLink", () => {
       expect(plugins.removed).toEqual(["appUrlOpen"]);
     },
   );
+
+  describe("a link the page was opened by, after the page reloads", () => {
+    const kept = new Map<string, string>();
+    /** The page starts (again), and everything it is handed. */
+    const load = async () => {
+      const opened: string[] = [];
+      const stop = onAppLink((url) => opened.push(url.pathname + url.search));
+      await vi.waitFor(() => expect(plugins.listeners.has("appUrlOpen")).toBe(true));
+      // The digest is Web Crypto's: more than one turn of the loop.
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      return { opened, stop };
+    };
+    const SIGN_IN = "/sign-in-link?token=fictional-token&next=%2Fapp";
+    const RESET = "/reset-password?token=fictional-token";
+
+    beforeEach(() => {
+      kept.clear();
+      vi.stubGlobal("sessionStorage", {
+        getItem: (key: string) => kept.get(key) ?? null,
+        setItem: (key: string, value: string) => void kept.set(key, value),
+      });
+      runAs("ios");
+    });
+
+    it.each([SIGN_IN, RESET])(
+      "isn't handed on again when emailed (%s), and its token isn't kept",
+      async (link) => {
+        plugins.launchUrl = `https://caretook.com${link}`;
+        const first = await load();
+        expect(first.opened).toEqual([link]);
+        first.stop();
+        expect([...kept.values()].join()).not.toContain("fictional-token");
+
+        plugins.listeners.clear();
+        const again = await load();
+        expect(again.opened).toEqual([]);
+        // Tapped again in the email, it opens. It is kept a moment later: not in the next test's storage.
+        kept.clear();
+        plugins.listeners.get("appUrlOpen")!({ url: plugins.launchUrl });
+        expect(again.opened).toEqual([link]);
+        await vi.waitFor(() => expect(kept.size).toBe(1));
+        again.stop();
+      },
+    );
+
+    it("isn't handed on again when it came while the app ran; a different one is", async () => {
+      const first = await load();
+      plugins.listeners.get("appUrlOpen")!({ url: `https://caretook.com${SIGN_IN}` });
+      expect(first.opened).toEqual([SIGN_IN]);
+      await vi.waitFor(() => expect(kept.size).toBe(1));
+      first.stop();
+
+      plugins.listeners.clear();
+      plugins.launchUrl = `https://caretook.com${SIGN_IN}`;
+      const again = await load();
+      expect(again.opened).toEqual([]);
+      again.stop();
+
+      plugins.listeners.clear();
+      plugins.launchUrl = `https://caretook.com${SIGN_IN}&other=1`;
+      const other = await load();
+      expect(other.opened).toEqual([`${SIGN_IN}&other=1`]);
+      other.stop();
+    });
+
+    it("is still handed on when storage can't be used, which is logged without the link", async () => {
+      const refuse = () => {
+        throw new Error("storage refused");
+      };
+      vi.stubGlobal("sessionStorage", { getItem: refuse, setItem: refuse });
+      const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+      plugins.launchUrl = `https://caretook.com${SIGN_IN}`;
+      const page = await load();
+      expect(page.opened).toEqual([SIGN_IN]);
+      expect(logged).toHaveBeenCalledTimes(2);
+      expect(logged.mock.calls.flat().join()).not.toContain("fictional-token");
+      page.stop();
+    });
+
+    it.each(["https://caretook.com/invite/abc", "com.caretook.app://native/return?code=x"])(
+      "is handed on as ever, and nothing kept, for %s",
+      async (link) => {
+        plugins.launchUrl = link;
+        for (let i = 0; i < 2; i++) {
+          plugins.listeners.clear();
+          const page = await load();
+          expect(page.opened).toHaveLength(1);
+          page.stop();
+        }
+        expect(kept.size).toBe(0);
+      },
+    );
+  });
 
   it("does nothing on the web", async () => {
     runAs("web");

@@ -142,7 +142,7 @@ describe("the emergency sheet", () => {
 
     // It links to the care booklet beside Print, never printed.
     const link = await found(() => document.querySelector<HTMLElement>("main [data-print-link]"));
-    await expect.element(page.getByRole("link", { name: "Print care booklet" })).toBeVisible();
+    await expect.element(page.getByRole("link", { name: "Care booklet" })).toBeVisible();
     expect(link.getAttribute("href")).toBe(appUrls.booklet(TEST_GROUP.id));
     expect(link.closest("[class~='print:hidden']")).not.toBeNull();
     await commands.printMedia(true);

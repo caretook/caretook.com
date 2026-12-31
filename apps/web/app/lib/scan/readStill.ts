@@ -11,7 +11,15 @@ import type {
   ScreenReader,
 } from "./scanFound";
 
-import { cutParts, FILL_FIRST, pastedText, scanLinesText, whatIsIt, withEdges } from "@caretook/data/domain";
+import {
+  cutParts,
+  FILL_FIRST,
+  pastedText,
+  scanLinesText,
+  shortRows,
+  whatIsIt,
+  withEdges,
+} from "@caretook/data/domain";
 import { optionalChunk } from "~/lib/app-shell/optionalChunk";
 import { prepareFile } from "~/lib/documents/documentFile";
 import { readPdf, readPicture, readPictureLines } from "~/lib/native/textCapture";
@@ -146,7 +154,8 @@ export const stillFrom = (picked: Blob, canCapture: boolean): Promise<Still | St
           }));
       if (!("text" in still)) return { kind: "unreadable" };
       return {
-        text: still.text,
+        // A PDF's typed pages may come with lines of any length; a photo's are as short as what it shows.
+        text: pdf ? { ...still.text, lines: shortRows(still.text.lines) } : still.text,
         photo: !pdf,
         ...(!pdf && { picture: { photo: file, original: picked, lines } }),
       };

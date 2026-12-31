@@ -383,7 +383,10 @@ const undoAdd = (kind: UndoAddKind, row: UploadEntry, ctx: Ctx, op: CrudOp): Pro
     const own = recordUndoAddOf(op.metadata)?.own;
     const used = await undoAddService.isUsedSinceAdded({ ...ctx, tx }, kind, op.id, own);
     if (isError(used)) return used;
-    return used ? applied : row.handle({ ...ctx, tx }, op);
+    if (used) return applied;
+    const unlinked =
+      kind === "event" ? await undoAddService.removeOwnLinks({ ...ctx, tx }, op.id, own ?? []) : null;
+    return isError(unlinked) ? unlinked : row.handle({ ...ctx, tx }, op);
   }, ctx);
 };
 const withUndoAdd = (kind: UndoAddKind, row: UploadEntry): UploadEntry => ({

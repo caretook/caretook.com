@@ -53,7 +53,7 @@ const ofSomebody = (text: string) =>
   !/\b(?:Today|Patient|Doctor|Women|Men|Children)['’]s\b/.test(text);
 /** A heading that only names what stands under it, whatever the paper calls it. */
 const TITLE =
-  /^(?:(?:your|the|all|other|sus|los|otros|resident|patient|interfacility|form|formulario|physician|doctor|provider|nursing|transfer|discharge|admission|medication|medications?|medicines?|prescription|new|changes?|cambios|en|a|to|and|y|of|de|orders?|ordenes|medicas|list|lista|summary|resumen|information|informacion|instructions?|treatments?|therapy|diet|activity|laboratory|consults?|indicaciones|instrucciones|medicamentos?|medicinas?|placed|made|today|hoy|visit|visita)(?: |$))+$/;
+  /^(?:(?:your|the|all|other|sus|los|otros|resident|patient|interfacility|form|formulario|physician|doctor|provider|nursing|transfer|discharge|admission|medications?|medicines?|prescription|new|changes?|cambios|en|a|to|and|y|of|de|orders?|ordenes|medicas|list|lista|summary|resumen|information|informacion|instructions?|treatments?|therapy|diet|activity|laboratory|consults?|indicaciones|instrucciones|medicamentos?|medicinas?|placed|made|today|hoy|visit|visita)(?: |$))+$/;
 /** What a line orders of the medicine it goes on to name. */
 const ORDERED = /^(?:x )?(?:start|continue|new|keep|resume|inicie|continue|continuar|nuevo)$/;
 /** Nothing at all to be swallowed, pills no more than food. */

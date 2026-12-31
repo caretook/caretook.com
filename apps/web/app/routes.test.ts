@@ -75,13 +75,11 @@ describe("the native route config", () => {
     ).toEqual([]);
   });
 
-  it("has every route in the web config too, but its own index, whose path web answers", () => {
+  it("has every route in the web config too, or a page of its own at a path web answers", () => {
     const web = new Set(WEB.map(key));
     const webPaths = new Set(WEB.filter((r) => r.leaf).map((r) => r.path));
-    const own = NATIVE.filter((r) => r.file === "routes/native-index.tsx");
-    expect(own.map((r) => r.path)).toEqual(["/"]);
-    expect(own.every((r) => webPaths.has(r.path))).toBe(true);
-    expect(NATIVE.filter((r) => !own.includes(r) && !web.has(key(r))).map(key)).toEqual([]);
+    const inWeb = (r: Flat) => web.has(key(r)) || (r.leaf && webPaths.has(r.path));
+    expect(NATIVE.filter((r) => !inWeb(r)).map(key)).toEqual([]);
   });
 });
 

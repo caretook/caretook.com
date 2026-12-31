@@ -139,6 +139,22 @@ const HALVES = /\d\/\d\s*(?:of\s|(?:a\s)?(?:tab|cap|pill|patch|pastilla|comprimi
 
 type Read = { day?: string; doubt?: true; at: number; length: number };
 
+/**
+ * Whether four digits that begin as a year does are a time all the same: "Dec 18 2000: given" on a paper of a stay
+ * in 2026. Only right after the day (a comma or "de" says a year) and with a colon after them, where they can be a
+ * time and are no year next to the stay's.
+ */
+const isTimeByStay = (date: string, digits: string, after: string, stay: PaperStay | undefined) => {
+  const years = [stay?.from, stay?.to].flatMap((day) => (day ? [Number(day.slice(0, 4))] : []));
+  return (
+    /^\s*:/.test(after) &&
+    !/(?:,|(?<!\p{L})del?)\s*\d{4}$/iu.test(date) &&
+    Number(digits.slice(2)) < 60 &&
+    years.length > 0 &&
+    years.every((year) => Math.abs(year - Number(digits)) > 1)
+  );
+};
+
 /** A date in the words, with where it stood: the day, or nothing where no year can be told. */
 function dateIn(text: string, stay: PaperStay | undefined, foreign: boolean | "dayFirst"): Read | null {
   const iso = /\b(\d{4})-(\d{1,2})-(\d{1,2})\b/u.exec(text);
@@ -148,7 +164,7 @@ function dateIn(text: string, stay: PaperStay | undefined, foreign: boolean | "d
   }
   const named =
     new RegExp(
-      `\\b(${MONTH_WORD})\\.?\\s+(\\d{1,2})(?:st|nd|rd|th)?(?:,?\\s+(\\d{4}))?(?![\\d:])`,
+      `\\b(${MONTH_WORD})\\.?\\s+(\\d{1,2})(?:st|nd|rd|th)?(?:,?\\s+(\\d{4})(?!\\d|:\\d)|(?![\\d:]))`,
       "iu",
     ).exec(text) ?? null;
   const dayFirst = new RegExp(
@@ -162,7 +178,11 @@ function dateIn(text: string, stay: PaperStay | undefined, foreign: boolean | "d
     const date = Number(dayWord);
     const inStay = month ? yearIn(month, date, stay) : undefined;
     // "Dec 18 2130" is a day and a time, "Dec 18 1000 mg" a day and a dose; what may be a year is one, and no time.
-    const printed = word[3] && /^(?:19|20)/.test(word[3]) ? Number(word[3]) : undefined;
+    const after = text.slice(word.index + word[0].length);
+    const printed =
+      word[3] && /^(?:19|20)/.test(word[3]) && !isTimeByStay(word[0], word[3], after, stay)
+        ? Number(word[3])
+        : undefined;
     const apart = !!word[3] && !printed;
     const year = printed ?? inStay;
     const day = month && year ? dayOf(year, month, date) : undefined;
@@ -241,11 +261,14 @@ export function clockTimes(words: string, how: Omit<Reading, "bare"> = {}): numb
   return moments.filter(({ time }) => time).length + [...rest.matchAll(MAY_BE_TIME)].length;
 }
 
-/** … and the words without what those moments were read from: a number still in them is one nobody read. */
+/**
+ * … and the words without what those moments were read from: a number still in them is one nobody read. `days`: each
+ * date printed, in order, undefined where its year can't be told. `between`: the words from each date to the next.
+ */
 export function momentsAndRest(
   words: string,
   { stay, foreign = false, bare = false }: Reading = {},
-): { moments: PaperMoment[]; rest: string } {
+): { moments: PaperMoment[]; rest: string; days: (string | undefined)[]; between: string[] } {
   const blank = (text: string, at: number, length: number) =>
     text.slice(0, at) + READ.repeat(length) + text.slice(at + length);
   const dates: Read[] = [];
@@ -259,6 +282,8 @@ export function momentsAndRest(
     rest = blank(rest, date.at, date.length);
   }
   dates.sort((a, b) => a.at - b.at);
+  const days = dates.map(({ day }) => day);
+  const between = dates.slice(1).map(({ at }, i) => words.slice(dates[i]!.at + dates[i]!.length, at));
   const only4 = bare || ONLY_TIMES.test(words);
   const timesIn = (text: string) => {
     const found: TimeRead[] = [];
@@ -279,6 +304,8 @@ export function momentsAndRest(
       return {
         moments: [{ day: only.day, ...(only.doubt && { doubt: true as const }), time: tied.time }],
         rest: plain(blank(rest, tied.at, tied.length)),
+        days,
+        between,
       };
   }
   const before = timesIn(ahead);
@@ -302,6 +329,8 @@ export function momentsAndRest(
       }),
     ],
     rest: plain([before.left, ...after.map(({ left }) => left)].join(" ")),
+    days,
+    between,
   };
 }
 const plain = (text: string) => text.replaceAll(READ, " ");
@@ -348,10 +377,21 @@ const OTHER_DATE =
 
 /** A line's labels, folded, each with what follows it: "Arrived: 10/03/2026 9:47 PM Discharged: 10/04/2026 1:12 AM". */
 const labelled = (text: string) => {
-  const labels = [...text.matchAll(/(?<!\p{L})(?![AaPp]\.?[Mm]\b)([\p{L}][\p{L} ]*?)\s*:\s*/gu)];
-  return labels.map((label, i) => ({
-    said: foldHead(label[1]!),
-    value: text.slice(label.index + label[0].length, labels[i + 1]?.index ?? text.length),
+  // Each run of words is looked at once, for the colon after it: never again from each of its words.
+  const labels = [...text.matchAll(/[\p{L} ]+/gu)].flatMap(({ 0: run, index }) => {
+    const end = index + run.length;
+    // The words before the colon, but for a time's "PM". Looked for in this run alone, with the three signs after it
+    // that an "A.M." cut at its dot needs; and before the colon, so blanks alone never look past themselves.
+    const word = /(?<!\p{L})(?![AaPp]\.?[Mm]\b)\p{L}/u;
+    const from = index + (word.exec(text.slice(index, end + 3))?.index ?? run.length);
+    if (from >= end) return [];
+    const colon = /\s*:\s*/y;
+    colon.lastIndex = end;
+    return colon.test(text) ? [{ from, said: text.slice(from, end), to: colon.lastIndex }] : [];
+  });
+  return labels.map(({ said, to }, i) => ({
+    said: foldHead(said),
+    value: text.slice(to, labels[i + 1]?.from ?? text.length),
   }));
 };
 

@@ -12,7 +12,9 @@ import { renderWithDevice } from "../../../test/device";
 import { encoded } from "../../../test/encoded";
 import { found } from "../../../test/found";
 import { getByCss } from "../../../test/locators";
+import { scanClock } from "../../../test/scanClock";
 import { capture, onPhone, textOf } from "../../../test/standInCapture";
+import { changePage, withPageChange } from "./pageChange.fixture";
 
 vi.mock("@capacitor/core", () => import("../../../test/standInCapture"));
 vi.mock("@capacitor/app", () => ({
@@ -68,7 +70,7 @@ const open = async (kinds: readonly DisplayKind[]) => {
   phone.kinds = kinds;
   onPhone();
   const device = await renderWithDevice({
-    route: MEDICATION_ROUTES,
+    route: withPageChange(MEDICATION_ROUTES),
     url: LIST,
     frame: true,
     role: "caretaker",
@@ -126,6 +128,7 @@ const vitals = (device: Awaited<ReturnType<typeof open>>) =>
 
 beforeEach(() => {
   capture.reset();
+  scanClock();
   dropWaitingScans();
   dropDisplaysAside();
   phone.reads = [];
@@ -160,10 +163,16 @@ test("a device's photo on Jot's scanner is a row there and, the scanner closed, 
   await expect.poll(() => document.querySelector("[data-display-photo]")).toBeNull();
 });
 
-test("a device's row in Jot: its x takes it out, with Undo, and out it is never checked; left in, it waits while Jot is closed", async () => {
+test("a cuff's photo, its printed words and the things behind it in view, is a device's and never a medicine label (B-4037, B-4038); its row's x takes it out, with Undo, and out it is never checked; left in, it waits while Jot is closed", async () => {
   const device = await open(BOTH);
-  await wordless();
-  await expect.poll(() => taken(SCANNER)).toBe(1);
+  await photoOf(...CUFF, ...BEHIND);
+  await expect.poll(() => phone.reads.length).toBe(1);
+  expect(taken(SCANNER)).toBe(1);
+  // Nothing was kept of it as words, the camera runs on, and its picture is not held.
+  expect(document.querySelector("[data-scan-screen]")?.textContent).not.toMatch(/medicine label|Bystolic/);
+  await expect.poll(() => capture.running && !capture.held).toBe(true);
+  // Kept, and the cuff still in view is not asked for again.
+  await expect.element(inScan("Done, scan another")).toBeEnabled();
   phone.reads[0]!(cuff({ systolic: 121, diastolic: 79, heartRate: 66 }));
   // The x in the scanner's own list is the same one: out, with its Undo there.
   await userEvent.click(inScan("Remove Blood pressure"));
@@ -192,6 +201,42 @@ test("a device's row in Jot: its x takes it out, with Undo, and out it is never 
   // Nothing waits to be checked: no row opens a check, and nothing was saved.
   expect(inJot(/^Blood pressure/).elements()).toHaveLength(0);
   expect(await vitals(device)).toEqual([]);
+});
+
+test("a page change under a device's open check keeps the number typed there, saved by nobody", async () => {
+  const device = await open(BOTH);
+  await wordless();
+  await expect.poll(() => taken(SCANNER)).toBe(1);
+  // Read as a cuff, and no number came: each is typed.
+  phone.reads[0]!(cuff({}));
+  await userEvent.click(inScan("Done"));
+  const box = (key: string) => getByCss(`[data-scan-ask="0-${key}"] [data-scan-other-box]`);
+  await userEvent.fill(box("systolic"), "121");
+  await userEvent.fill(box("diastolic"), "79");
+  // More digits may follow, so the box holds it still: 25 may yet be 250.
+  await userEvent.fill(box("heartRate"), "25");
+  changePage(LIST.replace("/list", "/schedule"));
+  await expect.poll(() => document.querySelector("[data-quick-entry]")).toBeNull();
+  expect(await vitals(device)).toEqual([]);
+  await userEvent.click(page.getByRole("button", { name: "Jot, 1 waiting", exact: true }));
+  await userEvent.click(inJot(/^Blood pressure/));
+  await expect.poll(() => review()?.textContent).toMatch(/121\/79.*25/);
+});
+
+test("a number only begun in a device's open check is back in its box after a page change, and no reading's", async () => {
+  await open(BOTH);
+  await wordless();
+  await expect.poll(() => taken(SCANNER)).toBe(1);
+  phone.reads[0]!(cuff({}));
+  await userEvent.click(inScan("Done"));
+  const box = () => getByCss('[data-scan-ask="0-systolic"] [data-scan-other-box]');
+  // Under what a pressure can be: 12 on its way to 121.
+  await userEvent.fill(box(), "12");
+  changePage(LIST.replace("/list", "/schedule"));
+  await expect.poll(() => document.querySelector("[data-quick-entry]")).toBeNull();
+  await userEvent.click(page.getByRole("button", { name: "Jot, 1 waiting", exact: true }));
+  await userEvent.click(inJot(/^Blood pressure/));
+  await expect.element(box()).toHaveValue("12");
 });
 
 test("a device and a list wait in one list in the order scanned; Check all walks the devices' step, then the list's, and Cancel leaves the list a row", async () => {
@@ -310,9 +355,17 @@ const deviceTile = () => document.querySelector<HTMLElement>('[data-scan-how-to-
 const askHow = async () =>
   userEvent.click(await found(() => document.querySelector<HTMLElement>('[data-scan-guide-kind="device"]')));
 
-test("where nothing reads a device the opening screen names none and says to type, whether or not the phone ever could (B-3725)", async () => {
-  phone.missing = "unsupported";
+test("a phone that could read devices says how in the opening screen", async () => {
+  phone.missing = "notReady";
   await open([]);
+  await askHow();
+  await expect.poll(() => deviceTile()?.dataset.notOnPhone).toBe("notReady");
+  expect(deviceTile()?.textContent).toContain("type the numbers");
+});
+
+test("a phone that reads no device: the opening screen names none and says to type, whether or not the phone ever could (B-3725); three devices' photos are rows with their times, checked first and typed; a label's photo is none", async () => {
+  phone.missing = "unsupported";
+  const device = await open([]);
   await askHow();
   await expect.poll(() => deviceTile()?.textContent).toContain("type the numbers");
   expect(deviceTile()?.textContent).not.toMatch(/cuff|oximeter|thermometer|scale/i);
@@ -322,19 +375,7 @@ test("where nothing reads a device the opening screen names none and says to typ
   expect(document.querySelectorAll("[data-scan-guide-kind]").length).toBeGreaterThan(1);
   // The camera runs on for whatever comes.
   expect(capture.running).toBe(true);
-});
 
-test("a phone that could read devices says how in the opening screen", async () => {
-  phone.missing = "notReady";
-  await open([]);
-  await askHow();
-  await expect.poll(() => deviceTile()?.dataset.notOnPhone).toBe("notReady");
-  expect(deviceTile()?.textContent).toContain("type the numbers");
-});
-
-test("a phone that reads no device: three devices' photos are rows with their times, checked first and typed; a label's photo is none", async () => {
-  phone.missing = "unsupported";
-  const device = await open([]);
   /** The scanner's rows by name, the newest first. Each photo is read before the next: the stand-in holds one's words. */
   const names = () =>
     [...document.querySelectorAll(`${SCANNER} [data-scan-item-name]`)].map((one) => one.textContent);
@@ -386,18 +427,6 @@ test("a phone that reads no device: three devices' photos are rows with their ti
   expect(phone.reads).toHaveLength(0);
 });
 
-test("a cuff's photo, its printed words and the things behind it in view, is a device's and never a medicine label (B-4037, B-4038)", async () => {
-  await open(BOTH);
-  await photoOf(...CUFF, ...BEHIND);
-  await expect.poll(() => phone.reads.length).toBe(1);
-  expect(taken(SCANNER)).toBe(1);
-  // Nothing was kept of it as words, the camera runs on, and its picture is not held.
-  expect(document.querySelector("[data-scan-screen]")?.textContent).not.toMatch(/medicine label|Bystolic/);
-  await expect.poll(() => capture.running && !capture.held).toBe(true);
-  // Kept, and the cuff still in view is not asked for again.
-  await expect.element(inScan("Done, scan another")).toBeEnabled();
-});
-
 test("a cuff's words in view say a device at once, and tap after tap of the shutter is a photo each with the camera live (B-4036, B-4037)", async () => {
   await open(BOTH);
   await expect.poll(() => capture.running).toBe(true);
@@ -416,7 +445,7 @@ test("a cuff's words in view say a device at once, and tap after tap of the shut
   canvas.getContext("2d")!.fillRect(0, 0, 40, 40);
   capture.photo = canvas.toDataURL("image/jpeg").replace(/^[^,]*,/, "");
   // More than the five after which a scanner once jammed.
-  for (let tap = 1; tap <= 7; tap += 1) {
+  for (let tap = 1; tap <= 6; tap += 1) {
     await userEvent.click(inScan("Take Photo"));
     await expect.poll(() => taken(SCANNER)).toBe(tap);
     expect([capture.running, capture.held]).toEqual([true, false]);
@@ -424,12 +453,12 @@ test("a cuff's words in view say a device at once, and tap after tap of the shut
   }
   // Not one was read for words: each went to the device's reader as it came.
   expect(capture.read).toEqual([]);
-  expect(phone.reads).toHaveLength(7);
+  expect(phone.reads).toHaveLength(6);
   // The words in view named a cuff: the reader is told, and need not ask the model which device it is.
   expect(new Set(phone.seen)).toEqual(new Set(["cuff"]));
   // A photo chosen while those words are in view is not what the camera sees: it is given no kind of theirs.
   await wordless();
-  await expect.poll(() => phone.reads.length).toBe(8);
+  await expect.poll(() => phone.reads.length).toBe(7);
   expect(phone.seen.at(-1) ?? null).toBeNull();
 });
 

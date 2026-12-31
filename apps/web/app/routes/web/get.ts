@@ -1,6 +1,8 @@
+import type { Listed } from "~/lib/app-shell/storeLinks";
+
 import { redirect } from "react-router";
 
-import { GET_PATH, storeFor, storeUrl } from "~/lib/app-shell/storeLinks";
+import { GET_PATH, LISTED, storeFor, storeUrl } from "~/lib/app-shell/storeLinks";
 
 export { GET_PATH };
 
@@ -9,10 +11,10 @@ export { GET_PATH };
 // anything else, and a phone whose store has no page of ours yet, to the site's
 // home. Never cached, since the answer is the device's, and nothing is recorded.
 
-/** Where a request with this user agent is sent. */
-export const getTarget = (userAgent: string | null): string => {
+/** Where a request with this user agent is sent, by what the stores have. */
+export const getTarget = (userAgent: string | null, listed: Listed = LISTED): string => {
   const store = storeFor({ userAgent: userAgent ?? "" }, true);
-  return (store && storeUrl(store)) ?? "/";
+  return (store && storeUrl(store, listed)) ?? "/";
 };
 
 export const loader = ({ request }: { request: Request }) =>

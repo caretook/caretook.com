@@ -1,6 +1,7 @@
 import type { ScannedMedication } from "@caretook/data/domain";
 import type { LocalPass } from "~/lib/medications/medicationPasses.sync";
 import type { PickableProvider } from "~/lib/medications/medicationProviders";
+import type { ReviewRow } from "~/lib/scan/reviewRows";
 import type { ScanFound, ScanMatch } from "~/lib/scan/scanFound";
 import type { ListedMedications } from "./MedicationListReview";
 
@@ -13,9 +14,13 @@ import { useGroup } from "~/lib/app-shell/group";
 import { useText } from "~/lib/i18n/useText";
 import { readAnything } from "~/lib/medications/scanFill";
 import { pastedStill, readingsOf } from "~/lib/scan/readStill";
+import { keepRows, keepScan, startScan } from "~/lib/scan/waitingScans";
 import { MedicationLabelCheck } from "./MedicationLabelCheck";
 import { listedMedications, MedicationListReview } from "./MedicationListReview";
 import { type MedicinesKind, useMedicationScanner } from "./useMedicationScanner";
+
+/** A check as "Read as" left it: the reading it was of, and its rows. */
+type LeftCheck = { reading: ScanMatch<MedicinesKind>; rows: readonly ReviewRow<string>[] };
 
 /**
  * The scan of a medicine's label or box, or of a whole medication list, for the Add medication form. A label
@@ -32,6 +37,7 @@ export default function MedicationScan({
   onDone,
   onScanned,
   onMany,
+  onDoseSheet,
   onCancel,
 }: {
   passes: readonly LocalPass[];
@@ -44,33 +50,41 @@ export default function MedicationScan({
   onScanned: (count: number) => void;
   /** Several were scanned and wait in Jot, these lines of it: the scan is over. Left out, a scan is always one. */
   onMany?: (lines: readonly number[]) => void;
+  /**
+   * On to the Dose sheet, for a label of a scheduled medication the group has. A label with something still to do
+   * waits in Jot, as it was left.
+   */
+  onDoseSheet: (medicationId: string) => void;
   onCancel: () => void;
 }) {
   const said = useText(scan);
   const shared = useText(common);
-  const { id: groupId } = useGroup();
+  const { id: groupId, userId } = useGroup();
   const { readers, all, words, loading } = useMedicationScanner(passes, providers);
-  const [listed, setListed] = useState<{ found: ScanFound<MedicinesKind>; listed: ListedMedications } | null>(
-    null,
-  );
+  const [listed, setListed] = useState<{
+    found: ScanFound<MedicinesKind>;
+    reading: ScanMatch<MedicinesKind>;
+    listed: ListedMedications;
+  } | null>(null);
   const [label, setLabel] = useState<{
     found: ScanFound<MedicinesKind>;
     scanned: ScannedMedication;
     current: ListedMedications["current"];
   } | null>(null);
   /**
-   * A check left by "Read as" with the person's work in it: its rows, by the reading they are of, for the same
-   * page read that way again. Nothing else holds them here (in Jot the line does).
+   * The checks left by "Read as" with the person's work in them: each one's reading and its rows, for the same page
+   * read that way again. Nothing else holds them here (in Jot the line does).
    */
-  const [left, setLeft] = useState<{
-    found: ScanFound<MedicinesKind>;
-    rows: Partial<Record<MedicinesKind, readonly unknown[]>>;
-  } | null>(null);
+  const [left, setLeft] = useState<{ found: ScanFound<MedicinesKind>; checks: readonly LeftCheck[] } | null>(
+    null,
+  );
+  const leftOf = (found: ScanFound<MedicinesKind>) => (left?.found === found ? left.checks : []);
   const keptOf = <Row,>(found: ScanFound<MedicinesKind>, as: MedicinesKind) =>
-    left?.found === found ? (left.rows[as] as readonly Row[] | undefined) : undefined;
-  /** Rows of this page are held from another reading of it: leaving this one for good would lose them. */
-  const holds = (found: ScanFound<MedicinesKind>, as: MedicinesKind) =>
-    left?.found === found && Object.keys(left.rows).some((kind) => kind !== as);
+    leftOf(found).find(({ reading }) => reading.kind === as)?.rows as readonly Row[] | undefined;
+  /** What is held of this page from another reading of it: leaving this one for good would lose it. */
+  const othersOf = (found: ScanFound<MedicinesKind>, as: MedicinesKind) =>
+    leftOf(found).filter(({ reading }) => reading.kind !== as);
+  const holds = (found: ScanFound<MedicinesKind>, as: MedicinesKind) => othersOf(found, as).length > 0;
   /** The device couldn't say what the group has: the scan ends, nothing is added, and that is said. */
   const failed = (error: unknown) => {
     console.error("Couldn't read the group's medications for a scan", error);
@@ -85,7 +99,7 @@ export default function MedicationScan({
         // What the group has now, read before the rows are weighed against it.
         const now = await listedMedications(groupId, reading.found, found);
         setLabel(null);
-        return setListed({ found, listed: now });
+        return setListed({ found, reading, listed: now });
       }
       const scanned = reading.draft as ScannedMedication;
       // Read this way from a check whose rows are held: they aren't dropped for a reading that holds nothing
@@ -102,8 +116,9 @@ export default function MedicationScan({
     }
   };
   /** Under a review's title, where both readings are on: the same page as a list, or as one label. */
-  const readAs = (found: ScanFound<MedicinesKind>, as: MedicinesKind) => {
+  const readAs = (found: ScanFound<MedicinesKind>, now: ScanMatch<MedicinesKind>) => {
     if (all.length < 2) return undefined;
+    const as = now.kind;
     // Told by `onLeave` just before `onChange`, in the one tap: this check's rows are held from now.
     let leaving = false;
     return {
@@ -111,7 +126,10 @@ export default function MedicationScan({
       ways: all.map(({ kind }) => ({ id: kind, label: said(`jot.kind.${kind}`) })),
       onLeave: (rows: readonly unknown[]) => {
         leaving = true;
-        setLeft((now) => ({ found, rows: { ...(now?.found === found ? now.rows : {}), [as]: rows } }));
+        setLeft({
+          found,
+          checks: [...othersOf(found, as), { reading: now, rows: rows as LeftCheck["rows"] }],
+        });
       },
       onChange: (to: string) => {
         const reader = all.find(({ kind }) => kind === to);
@@ -138,15 +156,30 @@ export default function MedicationScan({
 
   if (label) {
     const { found, ...check } = label;
+    const own: ScanMatch<MedicinesKind> = { kind: "medicationLabel", rows: "one", draft: check.scanned };
     return (
       <MedicationLabelCheck
         {...check}
         providers={providers}
-        readAs={readAs(found, "medicationLabel")}
+        readAs={readAs(found, own)}
         kept={keptOf(found, "medicationLabel")}
         held={holds(found, "medicationLabel")}
         onSaved={() => onScanned(1)}
         onMore={onDone}
+        onDoseSheet={(medicationId, rows) => {
+          const others = othersOf(found, "medicationLabel");
+          if (rows || others.length) {
+            // The first is what the line is shown as: the label while something is still to do on it.
+            const checks = [...(rows ? [{ reading: own, rows }] : []), ...others];
+            const worked = checks.map(({ reading }) => reading);
+            const all = [own, ...found.readings.filter(({ kind }) => kind !== own.kind)];
+            const rest = all.filter(({ kind }) => !worked.some((one) => one.kind === kind));
+            const id = startScan(groupId, userId);
+            keepScan(id, { ...found, readings: [...worked, ...rest] });
+            for (const { reading, rows } of checks) keepRows(id, reading.kind, rows);
+          }
+          onDoseSheet(medicationId);
+        }}
         onCancel={onCancel}
       />
     );
@@ -168,7 +201,7 @@ export default function MedicationScan({
   return (
     <MedicationListReview
       listed={listed.listed}
-      readAs={readAs(listed.found, "medicationList")}
+      readAs={readAs(listed.found, listed.reading)}
       kept={keptOf(listed.found, "medicationList")}
       held={holds(listed.found, "medicationList")}
       readers={readers}

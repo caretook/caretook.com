@@ -317,7 +317,7 @@ describe("typeface", () => {
 });
 
 describe("group menu booklet", () => {
-  // The group menu's Print care booklet: just above Group settings, opening the
+  // The group menu's Care booklet: just above Group settings, opening the
   // whole booklet, for the roles the booklet serves; the easy roles, whom the
   // booklet turns away, never see it; the booklet's Back returns to the page it
   // was opened from. The real /app frame (`frame: true`) around a probe at the
@@ -325,10 +325,15 @@ describe("group menu booklet", () => {
 
   const BOOKLET_ROUTE: DeviceRoute = { path: "/app/groups/:groupId/booklet", module: booklet };
 
+  // Filtered, and marked: only a step back in history shows this entry again.
+  const OPENER = `${appUrls.timeline(TEST_GROUP.id)}?kind=note`;
+  const MARK = { opener: true };
+
   const open = (role: "owner" | "easy_helper") =>
     renderWithDevice({
       route: [PROBE, BOOKLET_ROUTE],
-      url: appUrls.timeline(TEST_GROUP.id),
+      url: OPENER,
+      state: MARK,
       frame: true,
       role,
     });
@@ -340,13 +345,13 @@ describe("group menu booklet", () => {
       (el) => el.textContent?.trim() ?? "",
     );
 
-  describe("the group menu's Print care booklet", () => {
+  describe("the group menu's Care booklet", () => {
     test("an owner's sits just above Group settings and opens the whole booklet", async () => {
       const device = await open("owner");
       await userEvent.click(await found(groupButton));
       await expect.element(page.getByRole("menu")).toBeVisible();
-      expect(items().slice(-2)).toEqual(["Print care booklet", "Group settings"]);
-      await userEvent.click(page.getByRole("menuitem", { name: "Print care booklet" }));
+      expect(items().slice(-2)).toEqual(["Care booklet", "Group settings"]);
+      await userEvent.click(page.getByRole("menuitem", { name: "Care booklet" }));
       await expect.poll(device.location).toBe(appUrls.booklet(TEST_GROUP.id));
       await expect.element(page.getByRole("heading", { name: "Care booklet", level: 1 })).toBeVisible();
 
@@ -354,7 +359,8 @@ describe("group menu booklet", () => {
       const back = await found(() => document.querySelector<HTMLElement>("[data-page-back]"));
       expect(back.textContent).toBe("Timeline");
       await userEvent.click(back);
-      await expect.poll(device.location).toBe(appUrls.timeline(TEST_GROUP.id));
+      await expect.poll(device.location).toBe(OPENER);
+      expect(device.locationState()).toEqual(MARK);
     });
 
     test("an easy role has none", async () => {

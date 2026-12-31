@@ -28,6 +28,9 @@ const EMERGENCY = /\b(?:emergency|ed|er|urgencias?|emergencias?)\b/;
 /** A home, not a hospital: who stays there is a resident, and its paper is no hospital's. */
 const RESIDENCE =
   /(?:^|\n)\s*(?:residente?|facility)\s*:|\b(?:admitted to (?:the )?facility|nursing home|asilo)\b/iu;
+/** Where somebody came from or was sent on to, with its place: "Discharged to: nursing home" is no home's own paper. */
+const CAME_OR_WENT =
+  /\b(?:(?:discharged?|transfer(?:red)?|released?|sent|going)(?:\s+in \p{L}+ condition)?(?:\s+on)?[\s\d/:.,-]+(?:[ap]\.?m\.?\s+)?to|(?:admitted|arrived|transferred|came) from|(?:discharge )?(?:disposition|destination)|discharge location|(?:alta|egreso|trasladad[oa]|traslado|enviad[oa]) al?|destino(?: al (?:alta|egreso))?)(?!\p{L})\s*:?\s*(?!\p{L}+\s*:)[^\n]*?(?=\s{2,}|\t|\s+\p{L}+\s*:|\n|$)/giu;
 /** Where somebody goes who doesn't go home from the hospital. */
 const GOES_ON =
   /\b(?:rehab\w*|skilled nursing|nursing (?:facility|home)|snf|hospice|assisted living|long[- ]term care|asilo|residencia de)\b/iu;
@@ -59,7 +62,7 @@ function stayRow(parts: readonly PaperPart[], foreign: PaperDates): ScanRow<Pape
   const { from, to, admitted, line } = stayEnds(parts, foreign);
   if (!from) return [];
   const said = visits.flatMap(({ text }) => text.lines.map((one) => one.text)).join("\n");
-  if (RESIDENCE.test(said)) return [];
+  if (RESIDENCE.test(said.replace(CAME_OR_WENT, " "))) return [];
   const nights = to
     ? (Date.parse(to.text.slice(0, 10)) - Date.parse(from.text.slice(0, 10))) / 86_400_000
     : 0;
@@ -151,6 +154,78 @@ const personIn = (text: string) =>
   PERSON.exec(text)?.[0].replace(/(?:['’]s)?\.?$/, "") ??
   [...text.matchAll(WITH_LETTERS)].find((one) => credential(one[1]!))?.[0];
 
+/** The letters after a name that are a state too. */
+const STATE = /^(?:MD|PA|D\.?C\.?)$/;
+const ZIP = /^\s*\d{5}(?!\d)/u;
+/** A town and its state read as a name and its letters ("…, Silver Spring, MD"): where an address stands. */
+const maybeTown = (before: string, letters: string, after: string) =>
+  STATE.test(letters) &&
+  /(?:,|(?<!\p{L})(?:in|at|en))\s*$/iu.test(before) &&
+  (ZIP.test(after) || /^\s*(?:[.,;)]|$)/u.test(after));
+/** Every name with a clinician's letters after it. */
+function namesWithLetters(text: string) {
+  const found: { one: string; letters: string; index: number }[] = [];
+  const names = new RegExp(WITH_LETTERS, "gu");
+  for (let name = names.exec(text); name; name = names.exec(text)) {
+    const { 0: one, 1: letters, index } = name;
+    if (credential(letters!)) found.push({ one, letters: letters!, index });
+    // "Ada Sample, Ola Fenn, MD": no letters after the first, so the next name may begin inside what was read.
+    else names.lastIndex = index + /^\S+/.exec(one)![0].length;
+  }
+  return found;
+}
+/** Everybody these words name, in either way. `towns`: with who may be a town, but for one with its ZIP code. */
+const peopleIn = (text: string, towns: boolean) => [
+  ...[...text.matchAll(new RegExp(PERSON, "gu"))].map(([one]) => one),
+  ...namesWithLetters(text)
+    .filter(({ one, letters, index }) => {
+      const after = text.slice(index + one.length);
+      return !maybeTown(text.slice(0, index), letters, after) || (towns && !ZIP.test(after));
+    })
+    .map(({ one }) => one),
+];
+/** Letters after a name are capitals ("DO"): "Dr. Do" is a name. */
+const isLetters = (word: string) => /\p{Lu}.*\p{Lu}/u.test(word) && credential(word);
+/** `halves`: a double surname ("Sample-Fenn") is each of its halves too. */
+const nameWords = (person: string, halves: boolean) => {
+  const words = person
+    .replace(/^(?:Dra?|Doctora?)\.?\s+/u, "")
+    .split(/[\s,]+/u)
+    .filter(Boolean);
+  const own = words.filter((word, i) => i === 0 || !isLetters(word));
+  return own
+    .flatMap((word) => (halves ? foldHead(word).split(" ") : foldHead(word).replaceAll(" ", "")))
+    .filter(Boolean);
+};
+/** Letters at the start of what follows a name, but not where they begin a place's own ("MD Anderson Example Center"). */
+const lettersAhead = (after: string) => {
+  const [found, word] = /^,?\s+([\p{L}.-]+)/u.exec(after) ?? [];
+  if (!found || !isLetters(word!)) return "";
+  if (word!.endsWith(".")) return found;
+  const next = /^\s+(\p{Lu}[\p{L}.-]*)/u.exec(after.slice(found.length))?.[1];
+  return !next || isLetters(next) || /^(?:at|in|en)$/iu.test(next) ? found : "";
+};
+/** A line without the visit's own person: the name, the "with" before it and the letters after it. */
+const withoutPerson = (line: string, person: string) => {
+  const at = line.indexOf(person);
+  if (at < 0) return line;
+  // Named by the letters, they may be the place's first word all the same.
+  const own = PERSON.test(person) ? person : person.replace(/,?\s+[\p{L}.-]+$/u, "");
+  let after = line.slice(at + own.length);
+  for (let next = lettersAhead(after); next; next = lettersAhead(after)) after = after.slice(next.length);
+  return `${line.slice(0, at).replace(/(?<!\p{L})(?:with|con)\s+$/iu, "")} ${after}`;
+};
+/** Whether two names may be one person's: "Dr. Sample" and "Ada Sample, MD"; with `halves`, "Dr. Fenn" and "Dr. Sample-Fenn". */
+const isSamePerson = (one: string, other: string, halves = false) => {
+  const allOf = (person: string) => nameWords(person, true).sort().join(" ");
+  // "Sample-Fenn" and "Sample Fenn" are one name.
+  if (allOf(one) === allOf(other)) return true;
+  const [few, many] = [nameWords(one, halves), nameWords(other, halves)].sort((a, b) => a.length - b.length);
+  return few!.every((word) =>
+    many!.some((full) => full === word || (Math.min(word.length, full.length) === 1 && full[0] === word[0])),
+  );
+};
+
 /** The words of a visit without its day, its time and its phone: what it is, as printed. */
 const wordsOf = (rest: string) => {
   let text = rest.replace(PHONE, " ");
@@ -173,6 +248,67 @@ const wordsOf = (rest: string) => {
     .replace(/(?<=\p{L}{3})\.$/u, "")
     .replace(/^at\s+/i, "");
   return (text.charAt(0).toUpperCase() + text.slice(1)).slice(0, LONGEST);
+};
+
+/** Words of a sentence that give its day another meaning than a visit's. */
+const NO_VISIT = [DEADLINE, CALL_TO_BOOK, MEDICINE, RETURN_IF];
+/**
+ * Whether a sentence prints more than one visit's day: one day said twice with one hour is one, but not for two people.
+ * "maybe": only who may be a town ("Silver Spring, MD") makes them two.
+ */
+const isSeveral = (sentence: string, how: Parameters<typeof momentsAndRest>[1]) => {
+  const { days, moments, between } = momentsAndRest(sentence, how);
+  // With words or a comma between its two mentions the day may be a second visit's, and a town that person.
+  const towns = between.some(
+    (words) => /[,;]\s*$/.test(words) || /\p{L}/u.test(wordsOf(momentsAndRest(words, how).rest)),
+  );
+  const areTwo = (people: string[]) => people.some((one) => !isSamePerson(one, people[0]!));
+  if (days.length < 2) return false;
+  if (
+    days.includes(undefined) ||
+    new Set(days).size > 1 ||
+    moments.filter(({ time }) => time).length > 1 ||
+    areTwo(peopleIn(sentence, false))
+  )
+    return true;
+  return towns && areTwo(peopleIn(sentence, true)) && "maybe";
+};
+/** Words that name nothing by themselves: "and again on …". */
+const FILLER =
+  /^(?:(?:and|then|again|also|another|next|y|luego|despu[eé]s|otra|vez|de|nuevo|tambi[eé]n)\s*)*$/iu;
+/** What may stand between two visits of one sentence, the surest first. */
+const BETWEEN = [
+  /\s*;\s*/u,
+  /\s*;\s*|,?\s+(?:and|y|&)\s+/iu,
+  // A comma after a day or an hour, before the next one's words; then any, for a day that comes first.
+  /(?<=\d|[ap]\.?m\.?),\s+(?=\p{L})/iu,
+  /(?<=\d|[ap]\.?m\.?|\p{L}),\s+(?=\p{L}|\d{1,4}[/.-]\d)/iu,
+];
+/**
+ * A sentence's visits, where each has a day and words of its own; else the sentence whole. `maybe`: it is one of its
+ * own only if who it names is no town.
+ */
+const visitsIn = (
+  sentence: string,
+  how: Parameters<typeof momentsAndRest>[1],
+): { sentence: string; maybe?: boolean }[] => {
+  const several = isSeveral(sentence, how);
+  if (!several || NO_VISIT.some((words) => words.test(sentence))) return [{ sentence }];
+  const split = BETWEEN.map((mark) => sentence.split(mark).filter(Boolean)).find(
+    (pieces) =>
+      pieces.length > 1 &&
+      pieces.every((one) => {
+        const { days, rest } = momentsAndRest(one, how);
+        return days.length === 1 && !!days[0] && !FILLER.test(wordsOf(rest));
+      }),
+  );
+  if (!split) return [{ sentence }];
+  const sure = peopleIn(sentence, false);
+  const towns = peopleIn(sentence, true).filter((one) => !sure.includes(one));
+  return split.map((one) => ({
+    sentence: one,
+    maybe: several === "maybe" && towns.some((town) => one.includes(town)),
+  }));
 };
 
 /** `empty`: it stands behind an empty box, or ("maybe") under one's words and may go on from them. */
@@ -230,6 +366,10 @@ function printedOf(part: PaperPart) {
   return rows;
 }
 
+/** What a line with words of its own and no box takes from the empty box before it: under its name (`over`), it may be that one's. */
+const emptyUnder = (empty: Item["empty"], over: string | null): Item["empty"] =>
+  empty && over ? "maybe" : false;
+
 /** What comes next, from the parts that say it: the visits with a printed day, and what is to be booked. */
 function nextRows(parts: readonly PaperPart[], stay: PaperStay, foreign: PaperDates) {
   // A day printed with no year is the first such day after the paper's own.
@@ -253,20 +393,25 @@ function nextRows(parts: readonly PaperPart[], stay: PaperStay, foreign: PaperDa
       // An empty box starts anew, but for a name with none over its day, and so does a ticked one after it.
       if (box === false || (box && empty))
         [last, over, empty] = [null, overBox === false ? null : over, !box];
-      for (const sentence of sentencesOf(text)) {
+      for (const { sentence, maybe } of sentencesOf(text).flatMap((one) => visitsIn(one, how))) {
         const { moments, rest } = momentsAndRest(sentence, how);
         const [moment] = moments.filter(({ day }) => day);
-        if (moment && ![DEADLINE, CALL_TO_BOOK, MEDICINE, RETURN_IF].some((words) => words.test(sentence))) {
+        if (moment && !NO_VISIT.some((words) => words.test(sentence))) {
           const own = wordsOf(rest);
           const name = own || (over && wordsOf(over)) || "";
           const weekday = WEEKDAYS.findIndex((day) => day.test(sentence));
           // The year is ours where none is printed: said by the weekday, or asked.
-          const yearless = !momentsAndRest(sentence, { foreign }).moments.some(({ day }) => day);
+          const year = moment.day!.slice(0, 4);
+          const yearless = !momentsAndRest(sentence, { foreign }).moments.some(({ day }) =>
+            day?.startsWith(year),
+          );
           const told = weekday >= 0 && weekday === new Date(`${moment.day}T00:00:00Z`).getUTCDay();
           const doubt = !told && (!!moment.doubt || yearless);
+          // Several days in words that don't say which is whose, or a town for who: the whole row waits for a look.
+          const several = !!maybe || !!isSeveral(sentence, how);
           const who = personIn(`${over && !own ? over : ""} ${sentence}`);
-          // With words of its own and no box it may be another's than the empty box's name over it.
-          if (box === null && own) empty = empty && over ? "maybe" : false;
+          // A day alone goes with the name over it, and is as little said.
+          if (box === null && own) empty = emptyUnder(empty, over);
           last = {
             kind: "visit",
             at: items.length,
@@ -283,7 +428,8 @@ function nextRows(parts: readonly PaperPart[], stay: PaperStay, foreign: PaperDa
                 unsure: doubt ? ["when"] : [],
               },
               source: over && !own ? `${over}\n${sentence}` : sentence,
-              ...(doubt && { doubt: "unsure" as const, byField: true as const }),
+              ...((doubt || several) && { doubt: "unsure" as const }),
+              ...(doubt && !several && { byField: true as const }),
             },
           };
           items.push(last);
@@ -309,8 +455,7 @@ function nextRows(parts: readonly PaperPart[], stay: PaperStay, foreign: PaperDa
           sentence.length <= LONGEST &&
           [SPAN, TO_BOOK, CALLS, CALL_TO_BOOK].some((words) => words.test(sentence))
         ) {
-          // Under an empty box's name it may be that one's, or one of its own.
-          if (box === null) empty = empty && over ? "maybe" : false;
+          if (box === null) empty = emptyUnder(empty, over);
           last = {
             kind: "todo",
             at: items.length,
@@ -324,21 +469,55 @@ function nextRows(parts: readonly PaperPart[], stay: PaperStay, foreign: PaperDa
         const visit: Item | null = last;
         if (visit?.kind === "visit") {
           const { values } = visit.row.reading;
-          const words = wordsOf(sentence);
+          const [clock] = moments;
+          // The hour under a visit's day is its own, with nothing beside it or with more words of that visit.
+          const own = !values.when!.includes("T") && !NO_VISIT.some((no) => no.test(sentence));
+          const time = own ? clock?.time : undefined;
+          const named = personIn(sentence);
+          /** Named here again, the visit's own person is no part of its place; somebody else makes it another's line. */
+          const again = !!named && !!values.who && isSamePerson(named, values.who, true);
+          const said = time && moments.length === 1 ? rest : sentence;
+          const words = wordsOf(again ? withoutPerson(said, named) : said);
+          const alone =
+            !!time &&
+            foldHead(wordsOf(rest))
+              .split(" ")
+              .filter(Boolean)
+              .every((word) => HEADINGS.has(word));
+          // Several hours in words of their own are when a place is open, no visit's.
+          const one = alone || moments.length === 1 ? time : undefined;
           // A visit whose own line is its day alone is named by the line under it.
-          const add = !values.name
-            ? { name: words, ...(!values.who && personIn(sentence) && { who: personIn(sentence)! }) }
-            : !values.where && PLACE.test(sentence) && words
-              ? { where: words }
-              : null;
+          const add: { name?: string; who?: string; where?: string } | null = alone
+            ? {}
+            : !values.name
+              ? { name: words, ...(!values.who && named && { who: named }) }
+              : !values.where && PLACE.test(sentence) && words && !(one && named && !again)
+                ? { where: words }
+                : null;
           if (add) {
+            // An hour in a place's own line may be when it closes, and two under a place when it is open.
+            const asks =
+              !!one && (!!clock?.doubt || (!!add.where && !alone) || (moments.length > 1 && !!values.where));
             visit.row = {
               ...visit.row,
-              reading: { ...visit.row.reading, values: { ...values, ...add } },
+              reading: {
+                values: { ...values, ...(one && { when: `${values.when}T${one}` }), ...add },
+                unsure: asks ? ["when"] : visit.row.reading.unsure,
+              },
               source: `${visit.row.source}\n${sentence}`,
+              ...(asks && !visit.row.doubt && { doubt: "unsure", byField: true }),
             };
             continue;
           }
+          // Other words with an hour, and nobody else's name: it may be this visit's.
+          if (one && (!named || again) && !visit.row.doubt)
+            visit.row = {
+              ...visit.row,
+              reading: { values, unsure: ["when"] },
+              source: `${visit.row.source}\n${sentence}`,
+              doubt: "unsure",
+              byField: true,
+            };
         }
         over = RETURN_IF.test(sentence) || MEDICINE.test(sentence) ? null : sentence;
         if (over) [last, overBox] = [null, box];

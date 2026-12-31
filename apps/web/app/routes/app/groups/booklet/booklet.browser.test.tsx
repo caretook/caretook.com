@@ -14,6 +14,7 @@ import { page as routinePage } from "./pages/routine";
 import { page as timelinePage } from "./pages/timeline";
 import { page as visitNotesPage } from "./pages/visitNotes";
 import { BookletLink } from "~/components/print/controls";
+import { appUrls } from "~/lib/app-shell/appUrls";
 import { bookletPageState } from "~/lib/booklet/bookletLink";
 import { applyLanguage } from "~/lib/i18n/language";
 import { renderWithDevice } from "../../../../../test/device";
@@ -21,13 +22,18 @@ import { allergy, condition, fx, TEST_GROUP, TEST_USER } from "../../../../../te
 import { found } from "../../../../../test/found";
 import { getByCss } from "../../../../../test/locators";
 import { PROBE } from "../../../../../test/probe";
+import { onPhone, printer } from "../../../../../test/standInCapture";
+
+vi.mock("@capacitor/core", () => import("../../../../../test/standInCapture"));
+vi.mock("@capacitor/app", () => import("../../../../../test/standInCapture"));
+vi.mock("capacitor-secure-storage-plugin", () => import("../../../../../test/emptyKeychain"));
 
 // The care booklet's page: the checklist and `?pages=`, Print, the front
 // page from the device's copy, and how it prints (only the ticked pages,
 // each on its own sheet). The page contract and selection rules are
 // unit-tested in lib/booklet/booklet.test.ts.
 
-const URL = `/app/groups/${TEST_GROUP.id}/booklet`;
+const URL = appUrls.booklet(TEST_GROUP.id);
 const ROUTE = { path: "/app/groups/:groupId/booklet", module: booklet };
 
 // Grandma June lives where it's already tomorrow (UTC+14): the page's
@@ -100,6 +106,8 @@ const unselectAll = () => page.getByRole("button", { name: "Unselect all", exact
 const selectAll = () => page.getByRole("button", { name: "Select all", exact: true });
 const pickAll = () => document.querySelector<HTMLButtonElement>("main [data-booklet-pick-all]");
 const pick = (id: string) => document.querySelector<HTMLInputElement>(`main [data-booklet-pick="${id}"]`);
+const alertText = () =>
+  document.querySelector("main [data-booklet-controls] [role=alert]")?.textContent ?? "";
 const printButton = () => page.getByRole("button", { name: "Print" });
 
 afterEach(async () => {
@@ -123,12 +131,65 @@ describe("the care booklet", () => {
     ).toEqual(tables.map(() => "auto"));
   });
 
+  test("in the iPhone app it has the checklist and Print, which opens the phone's dialog once, with no page margin left to lose the last sheets, and says so when it can't open", async () => {
+    onPhone();
+    const inBrowser = vi.spyOn(window, "print").mockImplementation(() => undefined);
+    let up = () => {};
+    const dialog = vi
+      .spyOn(printer, "print")
+      .mockImplementationOnce(() => new Promise((resolve) => (up = resolve)))
+      .mockImplementationOnce(() => Promise.reject(new Error("no dialog")));
+    await open({ width: 375 });
+    await expect.poll(() => ticked().front).toBe(true);
+
+    await userEvent.click(printButton());
+    await expect.poll(() => dialog.mock.calls.length).toBe(1);
+    // Working until the dialog is up.
+    await expect.element(printButton()).toBeDisabled();
+    // Every kind of page the styles name (a new one too), by the margin its last rule gives it.
+    const margins = new Map<string, string>();
+    const read = (rules: CSSRuleList) => {
+      for (const rule of rules) {
+        if (rule instanceof CSSPageRule) {
+          if (rule.style.marginTop) margins.set(rule.selectorText, rule.style.marginTop);
+        } else if (rule instanceof CSSGroupingRule) read(rule.cssRules);
+      }
+    };
+    for (const sheet of document.styleSheets) read(sheet.cssRules);
+    expect(margins.has("weekly")).toBe(true);
+    expect([...margins.values()].filter((margin) => parseFloat(margin) !== 0)).toEqual([]);
+
+    up();
+    await expect.element(printButton()).toBeEnabled();
+    expect(alertText()).toBe("");
+    await userEvent.click(printButton());
+    await expect.poll(alertText).toContain("caretook.com");
+    await expect.element(printButton()).toBeEnabled();
+    expect(inBrowser).not.toHaveBeenCalled();
+  });
+
+  test("in the Android app Print opens the phone's dialog with the page's own margins kept, and says so when it can't open", async () => {
+    onPhone("android");
+    const inBrowser = vi.spyOn(window, "print").mockImplementation(() => undefined);
+    const dialog = vi
+      .spyOn(printer, "print")
+      .mockImplementationOnce(() => Promise.reject(new Error("no dialog")));
+    document.getElementById("caretook-print-margins")?.remove();
+    await open({ width: 375 });
+    await expect.poll(() => ticked().front).toBe(true);
+    await userEvent.click(printButton());
+    await expect.poll(alertText).toContain("caretook.com");
+    expect(dialog).toHaveBeenCalledOnce();
+    expect(document.getElementById("caretook-print-margins")).toBeNull();
+    expect(inBrowser).not.toHaveBeenCalled();
+  });
+
   test("an owner sees the checklist, all ticked, under a Back link, and the front page: the profile, allergies and conditions, the header in her zone; unticking the front page empties ?pages= and disables Print; Print prints the ticked pages; opened first, Back goes to the timeline even after ticks replaced the entry", async () => {
     const device = await open({ route: [ROUTE, PROBE] });
     await expect.poll(() => ticked().front).toBe(true);
     expect(picks().every((p) => p.endsWith("+"))).toBe(true);
     // Back, the one link above the checklist: opened first (no page before it), it goes to the timeline.
-    // The help page's link, under Print, is helpPageLink's.
+    // The help page's link, beside Print, is helpPageLink's.
     const links = [
       ...document.querySelectorAll<HTMLAnchorElement>("main [data-booklet-controls] a:not([data-help-page])"),
     ];
@@ -172,7 +233,7 @@ describe("the care booklet", () => {
     // The other pages stay ticked; unticking them too empties ?pages= and disables Print.
     expect(tickedOthers()).toEqual(others);
     for (const id of others) await userEvent.click(getByCss(`main [data-booklet-pick="${id}"]`));
-    await expect.poll(device.location).toBe(`${URL}?pages=`);
+    await expect.poll(device.location).toBe(appUrls.booklet(TEST_GROUP.id, []));
     await expect.poll(() => picks().every((p) => p.endsWith("-"))).toBe(true);
     await expect.element(printButton()).toBeDisabled();
 
@@ -213,20 +274,39 @@ describe("the care booklet", () => {
     expect(device.locationState()).toEqual(OPENER);
   });
 
-  test("opened by no link of the app's, on an entry with a key (as a page load leaves it): Back is the timeline, before a tick and after", async () => {
+  test("opened by no link of the app's, on an entry with a key (as a page load leaves it): Back is the timeline, before a tick, after it and once reloaded", async () => {
     // Behind it, a page Back must not step to: on a real load that would be outside the app.
-    const Before = () => <Link to={URL}>Open</Link>;
-    const device = await open({
-      route: [ROUTE, PROBE, { path: "/app/before", module: { default: Before } }],
-      url: "/app/before",
-    });
+    const openWith = async (to = URL, state?: unknown) => {
+      const Before = () => (
+        <Link to={to} state={state}>
+          Open
+        </Link>
+      );
+      const device = await open({
+        route: [ROUTE, PROBE, { path: "/app/before", module: { default: Before } }],
+        url: "/app/before",
+      });
+      await userEvent.click(page.getByRole("link", { name: "Open", exact: true }));
+      return device;
+    };
     const timeline = page.getByRole("link", { name: frame.text.sections.timeline, exact: true });
-    await userEvent.click(page.getByRole("link", { name: "Open", exact: true }));
+    const device = await openWith();
     await expect.element(timeline).toBeVisible();
     await userEvent.click(await found(() => pick("front")));
     await expect.poll(() => ticked().front).toBe(false);
+    const others = tickedOthers();
+    await expect.poll(device.location).toBe(appUrls.booklet(TEST_GROUP.id, others));
+    const url = device.location();
+    const state = device.locationState();
     await userEvent.click(timeline);
     await expect.poll(device.location).toBe(`/app/groups/${TEST_GROUP.id}/timeline`);
+    // A reload's entry carries the URL and the state the tick left.
+    await device.screen.unmount();
+    const reloaded = await openWith(url, state);
+    await expect.poll(tickedOthers).toEqual(others);
+    expect(ticked().front).toBe(false);
+    await userEvent.click(timeline);
+    await expect.poll(reloaded.location).toBe(`/app/groups/${TEST_GROUP.id}/timeline`);
   });
 
   test("two unticks before the URL catches up both count; Unselect all unticks every page, then reads Select all and ticks them all, and one tick turns it back", async () => {
@@ -236,7 +316,7 @@ describe("the care booklet", () => {
     // Both clicks land in one task, before the first untick's navigation commits.
     document.querySelector<HTMLInputElement>('main [data-booklet-pick="front"]')?.click();
     document.querySelector<HTMLInputElement>(`main [data-booklet-pick="${others[0]}"]`)?.click();
-    await expect.poll(device.location).toBe(`${URL}?pages=${others.slice(1).join(",")}`);
+    await expect.poll(device.location).toBe(appUrls.booklet(TEST_GROUP.id, others.slice(1)));
     await expect.poll(() => ticked().front).toBe(false);
     expect(tickedOthers()).toEqual(others.slice(1));
 
@@ -244,50 +324,50 @@ describe("the care booklet", () => {
     await expect.element(unselectAll()).toBeVisible();
     const ids = Object.keys(ticked());
     await userEvent.click(unselectAll());
-    await expect.poll(device.location).toBe(`${URL}?pages=`);
+    await expect.poll(device.location).toBe(appUrls.booklet(TEST_GROUP.id, []));
     await expect.poll(() => picks().every((p) => p.endsWith("-"))).toBe(true);
     await expect.element(printButton()).toBeDisabled();
 
     await userEvent.click(selectAll());
-    await expect.poll(device.location).toBe(`${URL}?pages=${ids.join(",")}`);
+    await expect.poll(device.location).toBe(appUrls.booklet(TEST_GROUP.id, ids));
     await expect.poll(() => picks().every((p) => p.endsWith("+"))).toBe(true);
 
     await userEvent.click(unselectAll());
     await expect.element(selectAll()).toBeVisible();
     await userEvent.click(page.getByRole("checkbox", { name: /Profile/ }));
-    await expect.poll(device.location).toBe(`${URL}?pages=front`);
+    await expect.poll(device.location).toBe(appUrls.booklet(TEST_GROUP.id, ["front"]));
     // Some ticked, not all: it would untick them (the press: the test after next).
     await expect.element(unselectAll()).toBeVisible();
     await expect.element(selectAll()).not.toBeInTheDocument();
   });
 
   test("a tick before the button's navigation commits builds on it; a press right after a tick, before its navigation commits, unticks that page too", async () => {
-    const device = await open({ url: `${URL}?pages=todos` });
+    const device = await open({ url: appUrls.booklet(TEST_GROUP.id, ["todos"]) });
     await expect.poll(() => ticked().todos).toBe(true);
     const ids = Object.keys(ticked());
     // Both clicks land in one task: none, then the front page, so todos stays unticked.
     pickAll()?.click();
     pick("front")?.click();
     await expect.poll(ticked).toEqual(Object.fromEntries(ids.map((id) => [id, id === "front"])));
-    expect(device.location()).toBe(`${URL}?pages=front`);
+    expect(device.location()).toBe(appUrls.booklet(TEST_GROUP.id, ["front"]));
 
     // A press right after a tick, before its navigation commits, unticks that page too.
     await expect.element(unselectAll()).toBeVisible();
     pick("todos")?.click();
     pickAll()?.click();
-    await expect.poll(device.location).toBe(`${URL}?pages=`);
+    await expect.poll(device.location).toBe(appUrls.booklet(TEST_GROUP.id, []));
     await expect.poll(() => picks().every((p) => p.endsWith("-"))).toBe(true);
   });
 
   test("?pages=front opened directly ticks only it", async () => {
-    await open({ url: `${URL}?pages=front` });
+    await open({ url: appUrls.booklet(TEST_GROUP.id, ["front"]) });
     await expect.poll(() => ticked().front).toBe(true);
     expect(tickedOthers()).toEqual([]);
     await expect.element(getByCss("main [data-booklet-page=front]")).toBeInTheDocument();
   });
 
   test("an empty ?pages= opens with nothing ticked", async () => {
-    await open({ url: `${URL}?pages=` });
+    await open({ url: appUrls.booklet(TEST_GROUP.id, []) });
     await expect.poll(() => ticked().front).toBe(false);
     expect(picks().every((p) => p.endsWith("-"))).toBe(true);
     await expect.element(printButton()).toBeDisabled();

@@ -95,6 +95,7 @@ import {
   mayChangeEntry,
   mayLog,
 } from "../timeline/timeline.sync";
+import { flaggedUpdate } from "../sync/flaggedUpdate";
 
 // The medication list, doses and medication changes on this device: local
 // queries for `useLiveQuery` and loaders, and local writes that validate with
@@ -1578,9 +1579,13 @@ export const liveDoses = async (db: SyncDb, ids: readonly string[]): Promise<Dos
  * Soft delete exactly these doses (Given all's Undo, a round's delete), in
  * one local transaction, scrubbed as the server scrubs them, with the typed
  * names of the people on them blanked. Ones already
- * gone, or not doses, are left alone.
+ * gone, or not doses, are left alone. `metadata` flags each one's upload.
  */
-export const removeDoses = async (db: SyncDb, ids: readonly string[]): Promise<ActionResult> => {
+export const removeDoses = async (
+  db: SyncDb,
+  ids: readonly string[],
+  { metadata }: { metadata?: (id: string) => string } = {},
+): Promise<ActionResult> => {
   const live = await liveDoses(db, ids);
   for (const entry of live) if (!(await mayChangeEntry(db, entry))) return forbidden;
   if (!live.length) return { ok: true };
@@ -1598,16 +1603,16 @@ export const removeDoses = async (db: SyncDb, ids: readonly string[]): Promise<A
       const details = scrubEntryDetails("dose", entry.details, {
         medicationLive: liveMeds.has(entry.details.medicationId),
       });
-      await tx
-        .update(timelineEntries)
-        .set({
-          ...SCRUBBED_ENTRY,
-          details: JSON.stringify(details),
-          deletedAt: now,
-          updatedAt: now,
-          updatedBy: db.userId,
-        })
-        .where(eq(timelineEntries.id, entry.id));
+      const gone = {
+        ...SCRUBBED_ENTRY,
+        details: JSON.stringify(details),
+        deletedAt: now,
+        updatedAt: now,
+        updatedBy: db.userId,
+      };
+      const own = eq(timelineEntries.id, entry.id);
+      if (metadata) await flaggedUpdate(tx, timelineEntries, gone, metadata(entry.id), own);
+      else await tx.update(timelineEntries).set(gone).where(own);
     }
     await blankNames(
       tx,

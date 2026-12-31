@@ -46,6 +46,7 @@ JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home" ANDROID_
 ```
 
 - **`-g` matters:** Android 17 (API 37) blocks an app from private addresses (the emulator's `10.0.2.2`) unless it holds `ACCESS_LOCAL_NETWORK`. The debug manifest (`app/src/debug/AndroidManifest.xml`) declares it with the cleartext config for `10.0.2.2`; `-g` grants it at install. Release builds have neither.
+- **The first scan takes 6 s** on an emulator with no front camera (CameraX looks for the one it claims), and a scan can't be pictured (`FLAG_SECURE`): `adb shell dumpsys media.camera` says whether the camera is open.
 - **Mixed content:** the app's page is `https://localhost` and the dev server is plain http, so `--server dev` sets `android.allowMixedContent` (only then).
 - **Inspecting the WebView:** debug builds expose it to `chrome://inspect`, or by hand: `adb forward tcp:9333 localabstract:webview_devtools_remote_$(adb shell pidof com.caretook.app)`, then `http://localhost:9333/json` lists the page's DevTools socket.
 - **Offline:** `adb shell svc wifi disable` and `svc data disable` (then `enable`).
@@ -55,7 +56,7 @@ JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home" ANDROID_
 
 Email code, link and password work as on the web, against whichever server the build names. A passkey opens Apple's sign-in window (iOS 17.4 or later) or Android's browser on that server and comes back to the app; it works on a simulator against the dev server (its passkeys are `localhost`'s). There an iPhone comes back by the app's scheme; the https way back needs a deployed site serving the association file (`APPLE_TEAM_ID`) and a real iPhone.
 
-After a staging release that changes it, with a new test build on each phone: sign in with a passkey in the iPhone app and in the Android app; cancel once and try again. Universal links and App Links need a deployed site (hand-off b). How it works: [native](../docs/domain/native.md).
+After a staging release that changes it, with a new test build on each phone: sign in with a passkey in the iPhone app and in the Android app; cancel once and try again. Universal links and App Links need a deployed site (hand-off b): tap the button in a sign-in email and in a password reset email, and each opens the app (a phone may take a day to learn new paths; reinstalling the app fetches them). A build older than the paths the site lists opens on such a link and does nothing, so a new test build goes out with the first staging release that adds one. How it works: [native](../docs/domain/native.md).
 
 ## Running on a phone by cable
 
@@ -100,6 +101,8 @@ The phone keeps a counted photo only once it has confirmed, by reading it back, 
 **No build goes on a phone before it has started on this Mac**: one that only compiled can open to a blank page. So an iOS `--label-check` or `--try` builds the same code for a simulator and starts it there first, and builds nothing for the phone when the app ends, logs an error, or never gets past its start-up screen; else it says where the first screen's picture is. Look at it before installing. The simulator is a new one, deleted after (a killed run's goes at the next run's start): it holds no account, so nothing of anyone's is in it or in what the check prints. GitHub's unsigned builds do the same before they are uploaded, so a shell that never started is no artifact to sign.
 
 One checkout makes one native build at a time: a second (`native.mjs`, `tryShell.mjs`, `testflight.mjs`) is refused until the first ends, and every step a killed one left running. `pnpm build:native`, the web part alone, isn't kept out: don't run it beside one.
+
+A simulator starting up can hold the whole Mac for minutes. So one started by hand waits its turn in the check queue, as the builds do: `risa job start --label "simulator" -- xcrun simctl bootstatus <its id> -b`, which starts it and ends once it is up. Never `simctl boot` or `open -a Simulator` for that: they return at once and give the turn back while it still starts. Shut it down when done.
 
 ### The Caretook try
 
@@ -155,7 +158,7 @@ The scan ([scan](../docs/domain/scan.md)) is in both apps, so before the first u
 - **No Android release with the scan, a test track's included, before the privacy page that names Google's reader is live** (`/privacy`, dated 2026-12-25 or later).
 - **Play Console → App content → Data safety**, for Google's text reader ([its list](https://developers.google.com/ml-kit/android-data-disclosure), read again before answering): _Device or other IDs_ and _App info and performance_ (diagnostics, other performance data), collected, sent to Google, encrypted in transit, not optional, for analytics. Pictures and health data: nothing more than the app's own answers, since the reader sends neither.
 - **Play Console → the camera permission:** if asked, it reads a medicine label, a list or another page to fill in the form; the picture isn't kept or sent. The camera isn't required (`uses-feature`, `required="false"`), so phones without one can install.
-- **App Store Connect → App Privacy:** the scan adds nothing: nothing it reads leaves the phone but what the person saves. The camera's reason is `NSCameraUsageDescription`, English and Spanish. Jot's microphone adds nothing either: the sound and the heard words stay on the phone; its reason is `NSMicrophoneUsageDescription` (`NSSpeechRecognitionUsageDescription` is there too, though the app doesn't ask for it), English and Spanish.
+- **App Store Connect → App Privacy** (every answer and its reason: [`app-store.md`](app-store.md#app-privacy)): the scan adds nothing: nothing it reads leaves the phone but what the person saves. The camera's reason is `NSCameraUsageDescription`, English and Spanish. Jot's microphone adds nothing either: the sound and the heard words stay on the phone; its reason is `NSMicrophoneUsageDescription` (`NSSpeechRecognitionUsageDescription` is there too, though the app doesn't ask for it), English and Spanish.
 
 ## Test tracks: TestFlight and Play internal testing
 

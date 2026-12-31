@@ -59,10 +59,17 @@ export type WaitingScan = {
   files?: readonly PickedPaper[];
   /** The paper's own title, day and summary, as its check was left. */
   paper?: PaperHead;
+  /**
+   * Read before a file was added or taken out: its kept `rows` alone, which the check then lays over the files'
+   * own, or `all` of it, the words its other readings are made of too (`rereadWords`).
+   */
+  reread?: "all" | "rows";
   /** Whether the file is kept with the entry made of it: on at first where files are documents, else the person's to switch on. */
   keepPdf?: boolean;
   /** Why a file gave no words. */
   refused?: StillRefusal;
+  /** The name of the file that was refused: the file itself is let go. */
+  refusedName?: string;
   found: ScanFound<ScanKind> | null;
   /** What it is shown as; the person's pick wins over the likeliest. */
   as: ReadAs;
@@ -213,6 +220,7 @@ export const refuseScan = (id: number, refused: StillRefusal) =>
     ...one,
     refused,
     ...(one.shot && given && "file" in given && { picture: given.file }),
+    ...(given && "file" in given && given.file instanceof File && { refusedName: given.file.name }),
   }));
 
 /** Shown another way, with that way's reading when it was only now read so. The line as it is then. */
@@ -241,25 +249,44 @@ export const keepRows = (id: number, kind: ScanKind, rows: KeptRows, day?: strin
 
 /**
  * A paper's check was left: its rows, what was typed of the paper itself, and its files with what was read of
- * them, which a page added there changed.
+ * them, which a page added there changed. `reread`: these rows and words are from before that change. `over`: for
+ * files read after the check was left, only where these rows are still the ones held, and it is neither read
+ * another way by now nor was worked on so.
  */
 export const keepPaper = (
   id: number,
-  { rows, paper, files }: { rows: KeptRows; paper: PaperHead; files: readonly PickedPaper[] },
+  {
+    rows,
+    paper,
+    files,
+    reread,
+  }: { rows: KeptRows; paper: PaperHead; files: readonly PickedPaper[]; reread?: boolean },
   found: ScanFound<ScanKind>,
+  over?: KeptRows,
 ) =>
   change(id, (one) => {
+    const moved =
+      one.as !== "paperwork" || one.kept?.paperwork !== over || Object.keys(one.kept ?? {}).length > 1;
+    if (over && moved) return one;
     const same =
-      files.length === one.files?.length && files.every((file, i) => file.id === one.files?.[i]?.id);
-    // Other files are other words: how they read as anything else goes, with what those checks held.
+      one.reread !== "all" &&
+      files.length === one.files?.length &&
+      files.every((file, i) => file.id === one.files?.[i]?.id);
+    // Other files are other words: how they read as anything else goes, with what those checks held, and it is
+    // the paper it was left as.
     return {
       ...one,
       paper,
       files,
-      ...(!same && { found }),
+      reread: reread ? "all" : undefined,
+      ...(!same && { found, as: "paperwork" as const }),
       kept: { ...(same && one.kept), paperwork: rows },
     };
   });
+
+/** The words of a paper's files as they are now, for its other readings; its kept rows are still the older ones. */
+export const rereadWords = (id: number, found: ScanFound<ScanKind>) =>
+  change(id, (one) => (one.reread === "all" ? { ...one, found, reread: "rows" } : one));
 
 /** It was saved, by this action; null: that was undone, and it waits again as it was checked. */
 export const markAdded = (id: number, action: Pick<RecentAction, "id" | "label"> | null) =>
@@ -309,6 +336,8 @@ export const takeAskedCheck = () => {
   asked = null;
   return answering;
 };
+/** Whether a form's scanner asked for the check in hand: Jot closes as it is left, and shows no line of it. */
+export const checkIsAsked = () => answering !== null;
 /** The check in hand is left: what asked for it, if a form's scanner did. */
 export const endAskedCheck = () => {
   const was = answering;
@@ -322,8 +351,13 @@ export const onAskedCheck = (hear: () => void) => {
   return () => void askers.delete(hear);
 };
 
+let drops = 0;
+/** How many times every line was dropped (`dropWaitingScans`): a pick still being looked at adds none once it has changed. */
+export const scanDrops = () => drops;
+
 /** Every line goes. */
 export const dropWaitingScans = () => {
+  drops += 1;
   asked = answering = null;
   if (scans.length) set([]);
 };

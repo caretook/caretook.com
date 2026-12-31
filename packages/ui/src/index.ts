@@ -117,6 +117,8 @@ export { BLANK_PART, hasUnfinishedPart, UNFINISHED } from "./unfinishedDay";
 export { useFittingColumns } from "./useFittingColumns";
 export { holdSheets } from "./sheetHold";
 export { onSheetKept, useCloseLatch } from "./sheetKept";
+/** The phone's Back over whatever is open. */
+export { closeTopLayer } from "./closeTopLayer";
 export { OWN_CHANGE_MS, useSheetChanges } from "./useSheetChanges";
 // The primitives with words (the kit's words: `KitProvider`).
 export { ChoiceGroup } from "./ChoiceGroup";

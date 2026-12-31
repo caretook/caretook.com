@@ -6,6 +6,7 @@ import { scan as scanText } from "@caretook/data/i18n";
 import { describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
+import { closeTopLayer } from "~/components/ui";
 import { reviewRows, settleAll } from "~/lib/scan/reviewRows";
 import { postedDay, typeDay } from "../../../test/dayField";
 import { realGuard } from "../../../test/holdTimers";
@@ -325,6 +326,19 @@ describe("the review of a scanned page", () => {
     expect(onCancel).toHaveBeenCalledOnce();
   });
 
+  test("the phone's Back closes the open row first, wherever the focus is, and only then leaves the review", async () => {
+    const { onCancel } = await open();
+    await inRow(0).getByRole("button", { name: "Edit Name, Alpha" }).click();
+    await inRow(0).getByRole("textbox", { name: "Name" }).fill("Alphas");
+    (document.activeElement as HTMLElement).blur();
+    expect(closeTopLayer()).toBe(true);
+    await expect.poll(() => document.querySelector("[data-scan-open]")).toBeNull();
+    await expect.element(inRow(0).getByRole("button", { name: "Edit Name, Alpha" })).toBeVisible();
+    expect(onCancel).not.toHaveBeenCalled();
+    expect(closeTopLayer()).toBe(true);
+    await expect.poll(() => onCancel.mock.calls.length).toBe(1);
+  });
+
   test("a tap under an open box lands where it was aimed: the box closes only once the press is over", async () => {
     const save = vi.fn<(rows: readonly ReviewRow<Key>[]) => Promise<ReviewSaved>>();
     await open(save, FOUND, true);
@@ -615,7 +629,7 @@ describe("a day for the whole page", () => {
     expect(ticks()).toEqual(["ticked", "unticked"]);
   });
 
-  test("a day the page offers is picked by one tap: every row that waits for the day takes it, and the field holds it", async () => {
+  test("a day the page offers is picked by one tap for every row that waits, and the field holds it; taken back it gives back the day typed before it, or none", async () => {
     const waits = (name: string): ScanRow<Key> => ({
       reading: { values: { name }, unsure: ["size"] },
       source: `${name} as printed`,
@@ -640,27 +654,11 @@ describe("a day for the whole page", () => {
     offer().click();
     await expect.poll(leads).toBe(true);
     await expect.poll(() => postedDay("scan-day")).toBe("");
-  });
-
-  test("the offered day taken back gives back the day typed before it, and its rows keep that day", async () => {
-    const waits = (name: string): ScanRow<Key> => ({
-      reading: { values: { name }, unsure: ["size"] },
-      source: `${name} as printed`,
-      doubt: "unsure",
-      byField: true,
-    });
-    await open(undefined, [waits("Hotel"), waits("India")], false, undefined, {
-      label: "Day of these",
-      value: null,
-      settles: "size",
-      offer: { said: "The same day as the rest?", label: "March 4", value: "2026-03-04" },
-    });
+    // With a day typed before it, that one is back, and its rows keep it.
     const ticks = () => rows().map((one) => one.getAttribute("data-scan-row"));
     await typeDay("scan-day", "2026-03-09");
     await expect.poll(ticks).toEqual(["ticked", "ticked"]);
-    const offer = () => document.querySelector<HTMLElement>("[data-scan-offer-day]")!;
     offer().click();
-    await tap("[data-scan-part=checked] [data-scan-reopen]");
     await expect.poll(() => postedDay("scan-day")).toBe("2026-03-04");
     offer().click();
     await expect.poll(() => postedDay("scan-day")).toBe("2026-03-09");
@@ -929,7 +927,7 @@ describe("a row that would update an entry the group has", () => {
   /** What it asks, on its card or, once answered, where it stands in Checked. */
   const asks = () => document.querySelector("[data-scan-act=change]");
 
-  test("a box still open at Save is never written as the update that was ticked: the new lines show, unticked, and Save waits", async () => {
+  test("a value fixed after the tick takes the tick off, closed with Done or still open at Save: the new lines show, and Save waits", async () => {
     const save = await openUpdates([row("Golf", "large"), row("Hotel", "small")]);
     await yes();
     await expect.element(tick()).toBeChecked();
@@ -939,12 +937,21 @@ describe("a row that would update an entry the group has", () => {
     await userEvent.click(page.elementLocator(await found(saveButton)));
     await expect.poll(() => asks()?.textContent ?? "").toContain("small → huge");
     expect(save).not.toHaveBeenCalled();
+    await yes();
+    await expect.element(tick()).toBeChecked();
+    // Fixed and closed with Done, it asks again too, for what it would change now.
+    await userEvent.click(page.getByRole("button", { name: "Edit Name, Golf" }));
+    await page.getByRole("textbox", { name: "Size" }).fill("vast");
+    await userEvent.click(
+      page.elementLocator(await found(() => document.querySelector<HTMLElement>("[data-scan-done]"))),
+    );
+    await expect.poll(() => asks()?.textContent ?? "").toContain("small → vast");
     // Seen, said yes to, saved: what is written is what the row says now.
     await yes();
     await userEvent.click(page.elementLocator(await found(saveButton)));
     await expect.poll(() => save.mock.calls).toHaveLength(1);
     expect(save.mock.calls[0]?.[0].map((one) => [one.values.size, one.as])).toEqual([
-      ["huge", "update"],
+      ["vast", "update"],
       ["small", undefined],
     ]);
   });
@@ -963,18 +970,6 @@ describe("a row that would update an entry the group has", () => {
     await yes();
     await userEvent.click(page.elementLocator(await found(saveButton)));
     await expect.poll(() => save.mock.calls[0]?.[0].map((one) => one.as)).toEqual(["update", undefined]);
-  });
-
-  test("a value fixed and closed with Done after the tick takes the tick off too", async () => {
-    await openUpdates([row("Golf", "large"), row("Hotel", "small")]);
-    await yes();
-    await userEvent.click(page.getByRole("button", { name: "Edit Name, Golf" }));
-    await page.getByRole("textbox", { name: "Size" }).fill("huge");
-    await userEvent.click(
-      page.elementLocator(await found(() => document.querySelector<HTMLElement>("[data-scan-done]"))),
-    );
-    // It asks again, for what it would change now.
-    await expect.poll(() => asks()?.textContent ?? "").toContain("small → huge");
   });
 
   test("a row ticked to be added that becomes an update loses that tick: it is never an update nobody ticked, nor a second entry", async () => {

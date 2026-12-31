@@ -12,7 +12,7 @@ import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
 import { allActions } from "~/lib/providers/contactActions";
 import { placesOfQuery, toProviders } from "~/lib/providers/providers.sync";
-import { PROVIDER_SHEET_STATE } from "~/lib/providers/providerSheetLink";
+import { OWN_PAGE_SHEET_STATE } from "~/lib/providers/providerSheetLink";
 import { kindSet, saysRelationship } from "~/lib/providers/providerText";
 import { useLiveQuery } from "~/lib/sync";
 import { PhoneFact, Reach } from "./Reach";
@@ -104,7 +104,7 @@ export function ProviderDetails({ provider, canEdit }: { provider: LocalProvider
         <Button
           to={appUrls.editProvider(provider.groupId, provider.id)}
           // Closing the sheet comes back here.
-          state={PROVIDER_SHEET_STATE}
+          state={OWN_PAGE_SHEET_STATE}
           variant="outlined"
           size="sm"
           icon={Pencil}

@@ -10,6 +10,7 @@ import { fileURLToPath } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
 
 import * as tiers from "./tiers.mjs";
+import { proposedTier } from "../project/proposed-tier.mjs";
 import { parseYaml } from "../../packages/data/src/db/roles/syncConfig.ts";
 import { tierData } from "risa/ci/tier-data.mjs";
 
@@ -188,7 +189,16 @@ describe("the plan job's outputs", () => {
       .flatMap((name) => jobs[name].steps)
       .filter((/** @type {{ if?: string }} */ s) => holds(s.if))
       .map((/** @type {{ run?: string }} */ s) => s.run);
-    expect(runs).toEqual(expect.arrayContaining(staticCheck.split(" && ")));
+    // A check cut in halves (the lint, by what each leaves out: workflows.test.mjs holds the two to the whole)
+    // must run every half.
+    const every = Object.values(jobs).flatMap((job) =>
+      job.steps.map((/** @type {{ run?: string }} */ s) => s.run),
+    );
+    for (const check of staticCheck.split(" && ")) {
+      const parts = every.filter((run) => run === check || run?.startsWith(`${check} --ignore-pattern `));
+      expect(parts.length, check).toBeGreaterThan(0);
+      expect(runs, check).toEqual(expect.arrayContaining(parts));
+    }
   });
 
   // The plan, the workflow's jobs and the verdict's needs name the same shards, each
@@ -239,29 +249,23 @@ describe("the plan job's outputs", () => {
 // The tier a landing proposes, by the core's check plan on this repo's rules
 // (scripts/project/check-plan-rules.json).
 describe("the proposed tier", () => {
-  const propose = (/** @type {string[]} */ files) => {
-    const cli = join(ROOT, "node_modules/risa/loops/check-plan.mjs");
-    const input = files.map((f) => `${f}\n`).join("");
-    return execFileSync("node", [cli, "--propose"], { cwd: ROOT, input, encoding: "utf8" }).split("\n")[0];
-  };
-
   // .gitattributes holds the registries' union merge, which the registry-merge
   // tooling test covers: the check's tooling step, not the suite.
   it("is the tooling tier for .gitattributes, and still a code file's tier beside it", () => {
-    expect(propose([".gitattributes"])).toBe("none");
-    expect(propose([".gitattributes", "scripts/project/check-plan-rules.json"])).toBe("none");
-    expect(propose([".gitattributes", "apps/web/app/x.ts"])).toBe("components");
-    expect(propose([".gitattributes", "packages/data/src/x.ts"])).toBe("integration");
+    expect(proposedTier([".gitattributes"])).toBe("none");
+    expect(proposedTier([".gitattributes", "scripts/project/check-plan-rules.json"])).toBe("none");
+    expect(proposedTier([".gitattributes", "apps/web/app/x.ts"])).toBe("components");
+    expect(proposedTier([".gitattributes", "packages/data/src/x.ts"])).toBe("integration");
   });
 
   // Only ci.yml, the image it runs in and its actions shape a CI run (B-2058).
   it("is the full tier for the CI workflow, its image and its actions, unit for any other workflow", () => {
-    expect(propose([".github/workflows/ci.yml"])).toBe("full");
-    expect(propose([".github/workflows/chromium-image.yml"])).toBe("full");
-    expect(propose([".github/actions/setup/action.yml"])).toBe("full");
-    expect(propose([".github/workflows/deploy.yml"])).toBe("unit");
+    expect(proposedTier([".github/workflows/ci.yml"])).toBe("full");
+    expect(proposedTier([".github/workflows/chromium-image.yml"])).toBe("full");
+    expect(proposedTier([".github/actions/setup/action.yml"])).toBe("full");
+    expect(proposedTier([".github/workflows/deploy.yml"])).toBe("unit");
     expect(
-      propose([".github/workflows/deploy.yml", "scripts/deploy/workflows.test.mjs", "ops/runbook.md"]),
+      proposedTier([".github/workflows/deploy.yml", "scripts/deploy/workflows.test.mjs", "ops/runbook.md"]),
     ).toBe("unit");
   });
 });

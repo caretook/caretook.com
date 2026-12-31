@@ -1,4 +1,5 @@
 import type { StaffRoleName } from "../../../constants/roles";
+import type { StaffRefusal } from "../../../constants/staffRefusals";
 
 import { z } from "zod";
 import { isStaff } from "../../../constants/roles";
@@ -75,7 +76,9 @@ export const staffCan = (roleNames: readonly string[] | null | undefined, capabi
 export const staffCapabilities = (roleNames: readonly string[] | null | undefined) =>
   STAFF_CAPABILITY_NAMES.filter((capability) => staffCan(roleNames, capability));
 
-export type StaffRefusal = "self" | "lastAdmin" | "unknownRole" | "unchanged" | "noPasskey";
+// Defined with the constants: the error registry, which clients load, words its errors with them.
+export { STAFF_REFUSAL_MESSAGES } from "../../../constants/staffRefusals";
+export type { StaffRefusal } from "../../../constants/staffRefusals";
 
 /**
  * Why a staff role change is refused, or null when it may go ahead. Nobody
@@ -126,15 +129,6 @@ export const disableRefusal = ({
   if (actorId !== null && actorId === targetId) return "self";
   if (targetRole === "admin" && adminCount <= 1) return "lastAdmin";
   return null;
-};
-
-/** What staff are told when a guard refuses. */
-export const STAFF_REFUSAL_MESSAGES: Record<StaffRefusal, string> = {
-  self: "You can't do that to your own account.",
-  lastAdmin: "There must always be at least one admin.",
-  unknownRole: "That isn't a staff role.",
-  unchanged: "They already have that role.",
-  noPasskey: "They need a passkey first: ask them to add one in Account settings, Sign-in.",
 };
 
 /** The longest reason staff can give for a change. */

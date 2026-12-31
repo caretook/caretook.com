@@ -8,7 +8,6 @@ import { appUrls } from "~/lib/app-shell/appUrls";
 import { useGroup } from "~/lib/app-shell/group";
 import { useBookletLinkState } from "~/lib/booklet/bookletLink";
 import { useText } from "~/lib/i18n/useText";
-import { canPrint } from "~/lib/native/platform";
 
 /** The booklet sheets a page's Print menu can list one by one, with their names. */
 export type NamedSheet = "front" | "routine" | "emergency" | "contacts";
@@ -22,8 +21,7 @@ export type NamedSheet = "front" | "routine" | "emergency" | "contacts";
  * the member's role doesn't get in the booklet is left out (the emergency
  * sheet, as its booklet page: `canReadRecipient(role, "details")`); the easy
  * roles, which get Not found on the booklet, see no Print at all. The
- * booklet's module is fetched now, so it opens offline. None in the app,
- * which can't print (people print from the web).
+ * booklet's module is fetched now, so it opens offline.
  */
 export function PagePrint({
   sheets,
@@ -37,7 +35,7 @@ export function PagePrint({
   const group = useGroup();
   const t = useText(medicationPrint);
   const state = useBookletLinkState();
-  if (group.easyRole || !canPrint()) return null;
+  if (group.easyRole) return null;
   const shown = sheets.filter((id) => id !== "emergency" || canReadRecipient(group.role, "details"));
   if (shown.length === 0 && items.length === 0) return null;
   const together = appUrls.booklet(group.id, shown);
