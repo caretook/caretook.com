@@ -201,6 +201,7 @@ export function SheetTry({ onBack }: { onBack: () => void }) {
           {scan.failed === "reader" || scan.failed === "fault" ? "Not read" : "No sheet found"}
         </h1>
         <p>{WHY[scan.failed]}</p>
+        <Message tone={said?.tone}>{said?.text}</Message>
         <Button
           variant="primary"
           className="min-h-13"
@@ -218,7 +219,14 @@ export function SheetTry({ onBack }: { onBack: () => void }) {
         {failed && (
           <Notice tone="error">Couldn't save on this phone ({failed}). Nothing is lost: try again.</Notice>
         )}
-        <Button variant="ghost" disabled={saving} onClick={() => setScan(null)}>
+        <Button
+          variant="ghost"
+          disabled={saving}
+          onClick={() => {
+            setScan(null);
+            setSaid(null);
+          }}
+        >
           Back
         </Button>
       </main>

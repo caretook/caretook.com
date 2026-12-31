@@ -199,6 +199,16 @@ test("a fault in our own reading is kept as that, never as the phone's text read
   expect(phone.kept[0]).toMatchObject({ failed: "fault", error: "TypeError: made up", boxes: [] });
 });
 
+test("Take Photo again that gives no photo says so on the old photo's screen", async () => {
+  show("EXAMPLE", {}, (codes) => codes.slice(0, 1));
+  await open();
+  await expect.element(page.getByRole("heading", { name: "No sheet found" })).toBeVisible();
+  phone.noPhoto = "camera";
+  await button("Take Photo again").click();
+  await expect.element(page.getByText(/No photo this time/)).toBeVisible();
+  await expect.element(page.getByRole("heading", { name: "No sheet found" })).toBeVisible();
+});
+
 test("a failed save and a tap on Throw away lose nothing", async () => {
   show("EXAMPLE", { "front.1.void": "tick" });
   phone.refuses = "backup";
