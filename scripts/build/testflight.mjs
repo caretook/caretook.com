@@ -77,6 +77,7 @@ export function faults({ method, info, entitlements, wanted, links, symbols, pla
     [/FoundationModels10Attachment/.test(symbols), "the device reader isn't in it"],
     [verified, "its signature doesn't verify"],
     [sorted(entitlements[key]) === sorted(wanted[key]), "its web links (associated domains) aren't the app's"],
+    [entitlements["com.apple.developer.declared-age-range"] === true, "it has no right to ask for an age group (Declared Age Range)"],
     [entitlements["aps-environment"] === (store ? "production" : "development"), `its push right is ${entitlements["aps-environment"]}`],
     [entitlements["get-task-allow"] === true ? !store : store, "it is signed for the wrong use"],
     [!store || entitlements["beta-reports-active"] === true, "its profile isn't an App Store one"],

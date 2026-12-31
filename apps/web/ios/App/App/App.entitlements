@@ -14,5 +14,8 @@
 		<string>webcredentials:caretook.com</string>
 		<string>webcredentials:staging.caretook.com</string>
 	</array>
+	<!-- Asking Apple for the person's age group (AgeSignal.swift); the App ID and the store profile need it too. -->
+	<key>com.apple.developer.declared-age-range</key>
+	<true/>
 </dict>
 </plist>

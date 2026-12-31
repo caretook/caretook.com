@@ -9,7 +9,7 @@ import type {
 
 import { dueDoses, resolveUnits } from "@caretook/data/schema";
 import { describe, expect, it } from "vitest";
-import { hasVisitPrep, visitPrepHeading, visitPrepSection, visitWindow } from "./visitPrep";
+import { coversVisit, hasVisitPrep, visitPrepHeading, visitPrepSection, visitWindow } from "./visitPrep";
 import type { PeriodSpan } from "@caretook/data/domain";
 import type { DatedLabResult } from "../timeline/labHistory.sync";
 
@@ -699,5 +699,39 @@ describe("hasVisitPrep", () => {
     expect(hasVisitPrep("Questions\nSince your last visit · Oct 20 – Nov 19\n• x")).toBe(true);
     expect(hasVisitPrep("Since your last visit we talked")).toBe(false);
     expect(hasVisitPrep("")).toBe(false);
+  });
+});
+
+describe("coversVisit", () => {
+  const prepared = (to: string, from = "Oct 20") =>
+    `Since your last visit · ${from} – ${to}\nVitals\n• x\n\nBring the log`;
+  const before = symptom("2026-11-10T17:00:00Z", "Nausea");
+  const world = data({ entries: [before], medications: [LISINOPRIL], passes: PASSES });
+
+  it("holds while nothing was logged after the prepared section's last day", () => {
+    expect(coversVisit(prepared("Nov 19"), world, WINDOW)).toBe(true);
+    expect(coversVisit(prepared("Nov 12"), world, WINDOW)).toBe(true);
+    expect(coversVisit(prepared("Nov 12").replace("Nov 12", "Nov 12 (updated Nov 12)"), world, WINDOW)).toBe(
+      true,
+    );
+    expect(coversVisit(prepared("Nov 9"), world, WINDOW)).toBe(false);
+  });
+
+  it("isn't undone by a stay that only goes on, but is by one that ended since", () => {
+    const stay = (endsAt: string | null) =>
+      data({ periods: [span("s1", "hospital", "2026-11-01T17:00:00Z", endsAt)] });
+    expect(coversVisit(prepared("Nov 12"), stay(null), WINDOW)).toBe(true);
+    expect(coversVisit(prepared("Nov 12"), stay("2026-11-15T17:00:00Z"), WINDOW)).toBe(false);
+  });
+
+  it("needs a line under the heading, not the notes' own further down", () => {
+    const heading = "Since your last visit · Oct 20 – Nov 19";
+    for (const rest of ["", "\nVitals\nSymptoms", "\nVitals\n\nBring the log\n• Park at the back"])
+      expect(coversVisit(heading + rest, world, WINDOW)).toBe(false);
+  });
+
+  it("is not an earlier visit's section, even with nothing logged since", () => {
+    expect(coversVisit(prepared("Oct 12", "Sep 1"), data(), WINDOW)).toBe(false);
+    expect(coversVisit(prepared("Nov 19, 2025"), data(), WINDOW)).toBe(false);
   });
 });
