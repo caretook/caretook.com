@@ -94,6 +94,8 @@ export type DocumentStore = {
   refusePuts?: number;
   /** The texts sent beside the documents, by id. */
   texts?: Map<string, FileText>;
+  /** The group's search takes no more words. */
+  textFull?: boolean;
   entries?: { id: string; createdBy: string }[];
   audiences: GroupFileAudiences;
 };
@@ -378,6 +380,7 @@ export const documentHandlers = (store: DocumentStore, role: GroupRole, push: ()
     "documents.setText": (input: unknown) => {
       const found = find(input);
       if (!found || found.state !== "ready") return refusal("documentService:notFound");
+      if (store.textFull) return refusal("documentService:textFull");
       const { id, first, ...text } = input as { id: string; first?: boolean } & FileText;
       store.texts ??= new Map();
       if (!first || !store.texts.has(id)) store.texts.set(id, text);

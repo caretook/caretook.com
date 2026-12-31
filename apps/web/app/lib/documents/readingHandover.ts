@@ -4,7 +4,9 @@ import { onForget } from "../auth/onForget";
 // memory only, never in history state or storage: one at a time, dropped once the page has it, when the app is
 // left, and at sign-out (`onForget`).
 
-let held: { entryId: string; documentId: string; file: File } | null = null;
+/** `searchFull`: the server took no more words for search, so the text just read wasn't stored. */
+type Held = { entryId: string; documentId: string; file: File; searchFull: boolean };
+let held: Held | null = null;
 let watching = false;
 
 /** Drop what is held. */
@@ -14,8 +16,8 @@ export const dropReading = () => {
 onForget(dropReading);
 
 /** Hold the opened file for its entry's page about to open. */
-export function handReading(entryId: string, documentId: string, file: File) {
-  held = { entryId, documentId, file };
+export function handReading(entryId: string, documentId: string, file: File, searchFull = false) {
+  held = { entryId, documentId, file, searchFull };
   if (watching || typeof document === "undefined") return;
   watching = true;
   document.addEventListener("visibilitychange", () => {

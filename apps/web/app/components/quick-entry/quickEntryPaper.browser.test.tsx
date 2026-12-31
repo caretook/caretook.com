@@ -490,6 +490,25 @@ describe("a paper in Jot", () => {
     expect(review()).toBeNull();
   });
 
+  test("a file taken out, and the page changed before the rest is read again: a row ticked in it is gone with it", async () => {
+    await openSheet();
+    await addToPaper(sheet("second.pdf", 1, 2));
+    const row = () =>
+      [...document.querySelectorAll<HTMLElement>("[data-scan-row]")].find(
+        (one) => one.querySelector('[data-scan-value="name"]')?.textContent === "Ceftriaxone",
+      );
+    await userEvent.click(await found(() => row()?.querySelector("[type=checkbox]")));
+    await leaveReading(LIST.replace("/list", "/schedule"), async () =>
+      userEvent.click(
+        page.elementLocator(await found(review)).getByRole("button", { name: /^Remove second\.pdf/ }),
+      ),
+    );
+    await userEvent.click(page.getByRole("button", { name: "Jot, 1 waiting", exact: true }));
+    await openLine();
+    await expect.poll(() => review()?.textContent).toContain("Kidney infection");
+    expect(row()).toBeUndefined();
+  });
+
   test("a file brought back, and the page changed before it is read again: its rows are as they were left", async () => {
     await openSheet();
     await addToPaper(sheet("second.pdf", 1, 2));
