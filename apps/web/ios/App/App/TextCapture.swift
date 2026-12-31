@@ -173,7 +173,9 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
         let (mine, scan) = (UUID(), turn)
         awaitsLight = mine
         var lighted = started ? nil : scanner
-        repeat {
+        // Each round ends by itself. After the third the scan reads on by whatever light there is: another photo, or
+        // one more fresh scanner, holds the page no longer.
+        for _ in 0..<3 {
             // The camera is a photo's meanwhile, whose end brings the light too.
             while shooting, awaitsLight == mine { try? await Task.sleep(for: .milliseconds(50)) }
             guard awaitsLight == mine, let now = self.scanner else { break }
@@ -186,7 +188,8 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
             while shining > 0, awaitsLight == mine { try? await Task.sleep(for: .milliseconds(50)) }
             guard awaitsLight == mine else { return }
             await seenByLight(scan)
-        } while awaitsLight == mine && (shooting || self.scanner !== lighted)
+            if !shooting, self.scanner === lighted { break }
+        }
         guard awaitsLight == mine else { return }
         awaitsLight = nil
         gate.drop()
