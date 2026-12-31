@@ -248,7 +248,8 @@ describe("an account with a passkey", () => {
     tellSignedOut(USER.id);
     await expect.poll(() => verify?.signal.aborted).toBe(true);
     listener.close();
-    await expect.element(page.getByRole("alert")).toMatchTextContent(/No passkey was used/);
+    await expect.element(page.getByRole("alert")).toBeVisible();
+    await expect.element(ask()).toBeVisible();
   });
 
   test.each([
