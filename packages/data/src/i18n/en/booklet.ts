@@ -12,6 +12,8 @@ export const booklet = defineNamespace("booklet", {
     unselectAll: "Unselect all",
     print: "Print",
     nonePicked: "No pages ticked to print.",
+    // In the app, which can't print: over the pages, there to read.
+    printOnWeb: "To print it, open Caretook in a web browser at caretook.com.",
   },
   header: {
     printed: "Printed {{date}}",

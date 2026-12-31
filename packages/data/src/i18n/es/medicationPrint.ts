@@ -134,7 +134,7 @@ export default {
     },
     controls: {
       print: "Imprimir",
-      booklet: "Imprimir la libreta de cuidado",
+      booklet: "Libreta de cuidado",
       pageSheets: "Las hojas de esta página en la libreta de cuidado",
       sheets: {
         front: "Perfil",

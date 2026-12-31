@@ -22,6 +22,11 @@ import { allergy, condition, fx, TEST_GROUP, TEST_USER } from "../../../../../te
 import { found } from "../../../../../test/found";
 import { getByCss } from "../../../../../test/locators";
 import { PROBE } from "../../../../../test/probe";
+import { onPhone } from "../../../../../test/standInCapture";
+
+vi.mock("@capacitor/core", () => import("../../../../../test/standInCapture"));
+vi.mock("@capacitor/app", () => import("../../../../../test/standInCapture"));
+vi.mock("capacitor-secure-storage-plugin", () => import("../../../../../test/emptyKeychain"));
 
 // The care booklet's page: the checklist and `?pages=`, Print, the front
 // page from the device's copy, and how it prints (only the ticked pages,
@@ -122,6 +127,16 @@ describe("the care booklet", () => {
     expect(
       tables.map((table) => table.parentElement && getComputedStyle(table.parentElement).overflowX),
     ).toEqual(tables.map(() => "auto"));
+  });
+
+  test("in the app, which can't print, it is every page to read, whatever the address asks for, with where to print it and nothing to tick", async () => {
+    onPhone();
+    await open({ width: 375, url: `${URL}?pages=${routinePage.id}` });
+    await expect.poll(() => front()).not.toBeNull();
+    expect(document.querySelector(`main [data-booklet-page="${routinePage.id}"]`)).not.toBeNull();
+    expect(document.querySelector("main [data-booklet-print-on-web]")).not.toBeNull();
+    expect(picks()).toEqual([]);
+    expect(printButton().elements()).toEqual([]);
   });
 
   test("an owner sees the checklist, all ticked, under a Back link, and the front page: the profile, allergies and conditions, the header in her zone; unticking the front page empties ?pages= and disables Print; Print prints the ticked pages; opened first, Back goes to the timeline even after ticks replaced the entry", async () => {

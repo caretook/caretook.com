@@ -14,6 +14,7 @@ export default {
       unselectAll: "Quitar la selección",
       print: "Imprimir",
       nonePicked: "No hay páginas marcadas para imprimir.",
+      printOnWeb: "Para imprimirla, abre Caretook en un navegador en caretook.com.",
     },
     header: {
       printed: "Impreso el {{date}}",

@@ -130,7 +130,7 @@ describe("the help page links", () => {
     ["the Care periods page", "carePeriods", PERIODS, `${BASE}/periods`],
     ["Group settings' Roles", "eventRoles", ROUTES, `${BASE}/settings/roles`],
     ["Group settings' Tags", "tags", ROUTES, `${BASE}/settings/tags`],
-    ["the Print care booklet page", "booklet", BOOKLET, `${BASE}/booklet`],
+    ["the Care booklet page", "booklet", BOOKLET, `${BASE}/booklet`],
     ["Recent actions, with nothing in it", "undo", ROUTES, `${BASE}/settings/recent`],
   ] as const)("%s links to its page", async (_, name, route, url) => {
     await renderWithDevice({ route, url, role: "viewer", api: ONLINE });
