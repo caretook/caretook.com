@@ -52,19 +52,23 @@ const pendingOf = (page, field) =>
     const v = JSON.parse(localStorage.getItem(k));
     return f === "temperature" ? (v.units?.temperature ?? null) : (v.timelineView ?? null);
   }, field);
-const isCards = (page) => page.evaluate(() => document.querySelector("ol")?.dataset.view === "cards");
+const isCards = (page) => page.evaluate(() => document.querySelector("main ol")?.dataset.view === "cards");
 
-const rows = (page) => page.locator("ol > li");
+const rows = (page) => page.locator("main ol > li");
 const rowsShown = (page, timeline) =>
-  waitFor(page, (path) => location.pathname === path && document.querySelectorAll("ol > li").length > 0, {
-    arg: timeline,
-    timeout: 20_000,
-  });
+  waitFor(
+    page,
+    (path) => location.pathname === path && document.querySelectorAll("main ol > li").length > 0,
+    {
+      arg: timeline,
+      timeout: 20_000,
+    },
+  );
 
 async function setView(page, view) {
   await page.getByRole("button", { name: "View options" }).click();
   await page.getByRole("menuitemradio", { name: view, exact: true }).click();
-  await waitFor(page, (cards) => (document.querySelector("ol")?.dataset.view === "cards") === cards, {
+  await waitFor(page, (cards) => (document.querySelector("main ol")?.dataset.view === "cards") === cards, {
     arg: view === "Full",
     timeout: 5000,
   });
