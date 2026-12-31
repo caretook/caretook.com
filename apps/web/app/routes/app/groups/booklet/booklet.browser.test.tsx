@@ -189,7 +189,7 @@ describe("the care booklet", () => {
     await expect.poll(() => ticked().front).toBe(true);
     expect(picks().every((p) => p.endsWith("+"))).toBe(true);
     // Back, the one link above the checklist: opened first (no page before it), it goes to the timeline.
-    // The help page's link, under Print, is helpPageLink's.
+    // The help page's link, beside Print, is helpPageLink's.
     const links = [
       ...document.querySelectorAll<HTMLAnchorElement>("main [data-booklet-controls] a:not([data-help-page])"),
     ];

@@ -67,7 +67,7 @@ import {
 import { type FindClock, findHere, findKey, stayPeriods } from "~/lib/paperwork/paperFinds";
 import { paperGroup } from "~/lib/paperwork/paperFinds.sync";
 import { paperQuestions } from "~/lib/paperwork/paperQuestions";
-import { keptTimes } from "~/lib/paperwork/doseDay";
+import { keptTimes, lacksDay, readTimes } from "~/lib/paperwork/doseDay";
 import { everyOf, routeOf } from "~/lib/paperwork/givenWords";
 import { directionsKey, NEW_ONE } from "~/lib/paperwork/paperRows";
 import { logsNew, planPaper } from "~/lib/paperwork/paperPlan";
@@ -951,6 +951,7 @@ export function PaperReview({
           .join("; "),
       typed: (value) => value.split(/\s+/).map(momentTyped).join(", "),
       over: (box) => <DoseDay {...box} />,
+      overWhen: (value) => lacksDay(value, isDayFirst()),
       shows: (values) => !!values.times,
     },
   ];
@@ -1157,8 +1158,11 @@ export function PaperReview({
           const strength = isGiven(values) ? values.amount : values.strength;
           return name ? medicationTitle({ name, strength }) : (values.nameRead ?? strength ?? "");
         },
-        under: (key, values) => {
-          if (!isMedicine(values)) return null;
+        under: (key, typed, { over }) => {
+          if (!isMedicine(typed)) return null;
+          // The times as the box says them, where each can be read.
+          const times = key === "times" && typed.times && readTimes(typed.times, isDayFirst());
+          const values = times ? { ...typed, times } : typed;
           if (key === "name")
             return values.nameRead && values.name && values.name !== values.nameRead
               ? t("list.printed", { text: values.nameRead })
@@ -1172,7 +1176,10 @@ export function PaperReview({
             // Said once, under the first, where neither has its whole time.
             if (key === "last" && values.first && !isWholeMoment(values.first)) return null;
             if (!isDayless(values)) return t("paper.noTime");
-            return key === "times" ? t("paper.noDayOpen") : t("paper.noDay");
+            if (key !== "times") return t("paper.noDay");
+            return over
+              ? t("paper.noDayOpen")
+              : t("paper.noDayEach", { example: momentTyped(`${today}T21:15`) });
           }
           if (key !== "directions") return null;
           const { schedule, scheduleNear } = draftOf({ values, unsure: [] }).medication;
