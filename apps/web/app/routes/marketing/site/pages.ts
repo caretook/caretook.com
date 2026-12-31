@@ -39,6 +39,13 @@ export const MARKETING_PAGES = [
     area: "legal",
     translations: ["es"],
   },
+  {
+    id: "delete-account",
+    path: "/delete-account",
+    label: "Delete your account",
+    area: "site",
+    translations: ["es"],
+  },
   { id: "accessibility", path: "/accessibility", label: "Accessibility", area: "site", translations: ["es"] },
   { id: "support", path: "/support", label: "Support us", area: "site", translations: ["es"] },
 ] as const satisfies readonly MarketingPage[];
