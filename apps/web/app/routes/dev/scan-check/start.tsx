@@ -7,6 +7,8 @@ import { DisplayTry } from "./displayTryScreen";
 import { ModelTry } from "./modelTryScreen";
 import { Record } from "./record";
 import { countRecordings, forgetPulled } from "./recordFiles";
+import { countSheets, readsSheets } from "./sheet/sheetPhone";
+import { SheetTry } from "./sheet/SheetTry";
 
 /**
  * The label check's first screen: the check of the made-up labels as it is, or Record. Opening it deletes the
@@ -14,9 +16,23 @@ import { countRecordings, forgetPulled } from "./recordFiles";
  * holds.
  */
 export function Start({ Check }: { Check: ComponentType }) {
-  const [mode, setMode] = useState<"choose" | "check" | "record" | "model" | "display" | "guide">("choose");
+  const [mode, setMode] = useState<"choose" | "check" | "record" | "model" | "display" | "guide" | "sheet">(
+    "choose",
+  );
   const [kept, setKept] = useState<{ here: number; cleared: number } | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
+  /** The filled sheets' scans on this phone; `unknown` when it can't say, never read as none. */
+  const [sheets, setSheets] = useState<number | "unknown" | null>(null);
+  useEffect(() => {
+    if (mode !== "choose" || !readsSheets()) return;
+    let live = true;
+    void countSheets()
+      .catch(() => "unknown" as const)
+      .then((count) => live && setSheets(count));
+    return () => {
+      live = false;
+    };
+  }, [mode]);
   // Kept here, so that it stays as set until the app is closed.
   const [free, setFree] = useState(false);
 
@@ -52,6 +68,7 @@ export function Start({ Check }: { Check: ComponentType }) {
   if (mode === "model") return <ModelTry onBack={() => setMode("choose")} />;
   if (mode === "display") return <DisplayTry onBack={() => setMode("choose")} />;
   if (mode === "guide") return <DisplayGuideTry onBack={() => setMode("choose")} />;
+  if (mode === "sheet") return <SheetTry onBack={() => setMode("choose")} />;
   return (
     <main className="flex h-dvh flex-col gap-4 bg-base-100 p-6 text-lg">
       <h1 className="text-xl font-semibold">Label check</h1>
@@ -60,6 +77,7 @@ export function Start({ Check }: { Check: ComponentType }) {
       <Button variant="primary" onClick={() => setMode("record")}>
         Record a bottle
       </Button>
+      {readsSheets() && <Button onClick={() => setMode("sheet")}>Read a filled sheet</Button>}
       <Button onClick={() => setMode("display")}>Try a device's display</Button>
       <Button onClick={() => setMode("guide")}>Try the camera guide</Button>
       <Button onClick={() => setMode("check")}>Check the made-up labels</Button>
@@ -74,6 +92,17 @@ export function Start({ Check }: { Check: ComponentType }) {
           {kept.here} {kept.here === 1 ? "recording" : "recordings"} on this phone.
           {kept.cleared > 0 && ` Cleared ${kept.cleared} that the Mac has.`}
         </p>
+      )}
+      {sheets === "unknown" ? (
+        <p role="alert" className="text-sm text-error">
+          Couldn't read or clear this phone's sheet scans, so some may still be here.
+        </p>
+      ) : (
+        sheets !== null && (
+          <p role="status" className="text-sm">
+            {sheets} {sheets === 1 ? "sheet scan" : "sheet scans"} on this phone.
+          </p>
+        )
       )}
     </main>
   );
