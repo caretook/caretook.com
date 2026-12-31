@@ -23,6 +23,7 @@ import { runKeptFiles } from "./keptFiles";
 import {
   discardWaiting,
   drainOutbox,
+  retryWaiting,
   rewait,
   settleArrived,
   STORE_FORBIDDEN_TRIES,
@@ -97,6 +98,8 @@ const start = async () => {
     holdRows: false,
     noEntry: false,
     failText: 0,
+    refuseRestore: false,
+    restores: 0,
     /** Runs as a file is begun, or as it is confirmed. */
     onBegin: async () => {},
     onConfirm: async () => {},
@@ -119,6 +122,12 @@ const start = async () => {
         begins.push((input as { id: string }).id);
         if (server.noEntry) return refusal("documentService:notFound");
         return server.slowDown ? tooManyRequests() : handlers["documents.begin"](input);
+      },
+      "documents.restore": (input: unknown) => {
+        server.restores += 1;
+        return server.refuseRestore
+          ? refusal("documentService:notAllowed")
+          : handlers["documents.restore"](input);
       },
       "documents.setText": (input: unknown) => {
         if (server.failText === 0) return handlers["documents.setText"](input);
@@ -545,6 +554,55 @@ describe("the outbox", () => {
     await drainOutbox(device.db, device.user.id);
     expect(await ready(id)).toEqual([{ id }]);
     expect(await live()).toEqual([{ id }]);
+  });
+
+  test("a removal the server couldn't hear of outlives a reload, and is told at the next start", async () => {
+    const { device, store, server } = await start();
+    const id = await addOffline(device, { kind: "other" }, "Fictional scan");
+    online = true;
+    server.holdRows = true;
+    await drainOutbox(device.db, device.user.id);
+    online = false;
+    await discardWaiting(id);
+    await drainOutbox(device.db, device.user.id);
+    expect(store.documents.find((one) => one.id === id)?.deletedAt).toBeNull();
+
+    // The page starts again: its modules hold nothing of what went before.
+    vi.resetModules();
+    const fresh = await import("./deviceFiles");
+    expect(await fresh.owedRemovals(TEST_USER.id)).toEqual([id]);
+    online = true;
+    await drainOutbox(device.db, device.user.id);
+    expect(store.documents.find((one) => one.id === id)?.deletedAt).not.toBeNull();
+    expect(await fresh.owedRemovals(TEST_USER.id)).toEqual([]);
+  });
+
+  test("an Undo asks the server by itself, and one it refuses keeps the file and its refusal until a retry", async () => {
+    const { device, store, server, ready } = await start();
+    const id = await addOffline(device, { kind: "other" }, "Fictional scan");
+    online = true;
+    server.holdRows = true;
+    await drainOutbox(device.db, device.user.id);
+    const removed = await discardWaiting(id);
+    await drainOutbox(device.db, device.user.id);
+    server.holdRows = false;
+    await device.sync(documentRows(store, ROLE));
+
+    server.refuseRestore = true;
+    await rewait(removed!);
+    await expect.poll(() => probe()?.waiting).toBe("Fictional scan:documentService:notAllowed");
+    expect(server.restores).toBe(1);
+    await drainOutbox(device.db, device.user.id);
+    await drainOutbox(device.db, device.user.id);
+    expect(server.restores).toBe(1);
+    expect((await waiting(TEST_USER.id)).map((entry) => entry.refused)).toEqual([
+      "documentService:notAllowed",
+    ]);
+
+    server.refuseRestore = false;
+    expect(await retryWaiting(device.db, { id })).toBe(false);
+    expect(await ready(id)).toEqual([{ id }]);
+    expect(store.documents.find((one) => one.id === id)?.deletedAt).toBeNull();
   });
 
   test("the files of an undone save go with an entry the server let go, and upload to one it kept", async () => {
