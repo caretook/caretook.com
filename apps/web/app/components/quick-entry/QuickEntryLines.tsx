@@ -48,6 +48,7 @@ import { holdText, textRead } from "~/lib/documents/fileText";
 import { keepPdf, pdfSaid } from "~/lib/documents/keepPdf";
 import { useText } from "~/lib/i18n/useText";
 import { useDrugNamesLoading } from "~/lib/medications/drugNames";
+import { SHEET_LINK_STATE } from "~/lib/timeline/timelineSheet";
 import { MEDICATION_SHEET_STATE } from "~/lib/medications/medicationSheets";
 import { passesQuery, toPasses } from "~/lib/medications/passRows.sync";
 import { contactReaderBesideOthers } from "~/lib/providers/contactReader";
@@ -87,6 +88,7 @@ import {
   startNamed,
   startScan,
   takeAskedCheck,
+  checkIsAsked,
   endAskedCheck,
   onAskedCheck,
 } from "~/lib/scan/waitingScans";
@@ -750,6 +752,30 @@ function Lines({
     );
   };
 
+  /** On to the Dose sheet, as to the full form. A label with nothing left to do is over; else its line waits. */
+  const toDoseSheet = async (id: number, medicationId: string, waits: boolean) => {
+    endAskedCheck()?.gone();
+    leaveDisplaysFor(devicesOf);
+    setAwaited(null);
+    setChecking(null);
+    setWalk(null);
+    // Jot closes as the page changes, never first: its sheet asks before a form under it with words in it is left.
+    const to = appUrls.medicationListDose(group.id, medicationId);
+    overOnceAt.current = waits ? null : { id, to };
+    await navigate(to, { state: SHEET_LINK_STATE });
+  };
+  /**
+   * A label with nothing left to do once the Dose sheet is there. Never before: "Keep editing" may call that off, and
+   * a form under Jot closes itself once nothing waits, and would take the way on with it.
+   */
+  const overOnceAt = useRef<{ id: number; to: string } | null>(null);
+  useEffect(() => {
+    const over = overOnceAt.current;
+    if (over?.to !== location.pathname + location.search) return;
+    overOnceAt.current = null;
+    endScan(over.id);
+  }, [location]);
+
   const inCheck = checking && lines.find((one) => one.id === checking.id);
   const review = inCheck && {
     key: `${checking.id}-${checking.kind}`,
@@ -1028,6 +1054,8 @@ function Lines({
           current={checking.current}
           providers={checking.providers}
           onMore={(checked, part) => void more(checking.id, checked, part)}
+          undoStays={checkIsAsked}
+          onDoseSheet={(medicationId, left) => void toDoseSheet(checking.id, medicationId, left !== null)}
         />
       )}
       {review && checking.kind === "medicationList" && (

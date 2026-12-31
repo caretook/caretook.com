@@ -534,6 +534,7 @@ const SCHEMA_EXPORTS = [
   "labValue",
   "languageFromCookies",
   "languageZSchema",
+  "lastDoseText",
   "lastNightSlotFor",
   "legalAcceptanceSchema",
   "linkInviteOptionsZ",

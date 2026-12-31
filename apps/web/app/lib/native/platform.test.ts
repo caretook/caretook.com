@@ -419,6 +419,20 @@ describe("onAppLink", () => {
       other.stop();
     });
 
+    it("is still handed on when storage can't be used, which is logged without the link", async () => {
+      const refuse = () => {
+        throw new Error("storage refused");
+      };
+      vi.stubGlobal("sessionStorage", { getItem: refuse, setItem: refuse });
+      const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+      plugins.launchUrl = `https://caretook.com${SIGN_IN}`;
+      const page = await load();
+      expect(page.opened).toEqual([SIGN_IN]);
+      expect(logged).toHaveBeenCalledTimes(2);
+      expect(logged.mock.calls.flat().join()).not.toContain("fictional-token");
+      page.stop();
+    });
+
     it.each(["https://caretook.com/invite/abc", "com.caretook.app://native/return?code=x"])(
       "is handed on as ever, and nothing kept, for %s",
       async (link) => {
