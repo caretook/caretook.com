@@ -161,9 +161,9 @@ export function DocumentView({
       ) : pdf ? (
         <div className="space-y-2">
           <PdfView
-            url={opened.url}
+            file={opened.file}
             name={document.name}
-            newTab={!isNativeApp()}
+            newTab={isNativeApp() ? null : opened.url}
             unread={
               <div
                 className="bg-base-300/40 flex flex-col items-center gap-3 rounded-lg p-6 text-center"
@@ -179,13 +179,13 @@ export function DocumentView({
               </div>
             }
           />
-          <ShareFile url={opened.url} document={document} />
+          <ShareFile file={opened.file} document={document} />
         </div>
       ) : (
         <ShownUnlessMarked reason={reason}>
           <div className="space-y-2">
             <Photo url={opened.url} name={document.name} />
-            <ShareFile url={opened.url} document={document} />
+            <ShareFile file={opened.file} document={document} />
           </div>
         </ShownUnlessMarked>
       )}
@@ -271,7 +271,7 @@ const ENDINGS: Record<string, string> = {
 };
 
 /** In the apps: the opened file to the phone's share sheet, under its name and its type's ending. */
-function ShareFile({ url, document }: { url: string; document: LocalDocument }) {
+function ShareFile({ file, document }: { file: Blob; document: LocalDocument }) {
   const t = useText(profilePages);
   const [busy, setBusy] = useState(false);
   if (!isNativeApp()) return null;
@@ -280,8 +280,7 @@ function ShareFile({ url, document }: { url: string; document: LocalDocument }) 
     const ending = ENDINGS[mime] ?? "";
     setBusy(true);
     try {
-      const blob = await (await fetch(url)).blob();
-      await saveFile(name.toLowerCase().endsWith(ending) ? name : `${name}${ending}`, blob);
+      await saveFile(name.toLowerCase().endsWith(ending) ? name : `${name}${ending}`, file);
     } catch (error) {
       console.error("Couldn't hand the document to the share sheet", error);
     } finally {
@@ -289,7 +288,14 @@ function ShareFile({ url, document }: { url: string; document: LocalDocument }) 
     }
   };
   return (
-    <Button variant="ghost" icon={Share2} busy={busy} onClick={() => void share()} data-share-document="">
+    <Button
+      variant="ghost"
+      className="-ml-4"
+      icon={Share2}
+      busy={busy}
+      onClick={() => void share()}
+      data-share-document=""
+    >
       {t("documents.view.share")}
     </Button>
   );

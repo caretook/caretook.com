@@ -16,7 +16,7 @@ const PLAN = madeUpPdf([
 const open = async (file: Blob, newTab: boolean) => {
   const url = URL.createObjectURL(file);
   onTestFinished(() => URL.revokeObjectURL(url));
-  await render(<PdfView url={url} name={NAME} newTab={newTab} unread={<p>Not shown</p>} />);
+  await render(<PdfView file={file} name={NAME} newTab={newTab ? url : null} unread={<p>Not shown</p>} />);
   return url;
 };
 const shown = () => page.getByLabelText(`Enlarge: ${NAME}`);
@@ -38,9 +38,9 @@ beforeAll(async () => void (await import("~/lib/scan/webPdf")));
 
 test("the first page is drawn, with how many there are; a tap opens every page over the screen, which enlarge where they are tapped", async () => {
   await open(PLAN, false);
-  await expect.element(shown()).toBeVisible();
+  const pages = () => document.querySelector("[data-document-pages]")?.getAttribute("data-document-pages");
+  await expect.poll(pages).toBe("3");
   expect(ink(shown().element().querySelector("canvas"))).toBeGreaterThan(0);
-  expect(document.querySelector("[data-document-pages]")?.getAttribute("data-document-pages")).toBe("3");
 
   await userEvent.click(shown());
   await expect.poll(() => full()?.open).toBe(true);

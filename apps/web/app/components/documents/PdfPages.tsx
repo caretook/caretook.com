@@ -58,59 +58,59 @@ function Drawn({
   return <span ref={place} className="block size-full" />;
 }
 
-/** The PDF at `url` open to be drawn: null while it opens, `failed` where it can't be. Closed with the sheet. */
-function usePdf(url: string) {
-  const [state, setState] = useState<{ url: string; pdf: PdfPages | "failed" } | null>(null);
+/** The PDF open to be drawn: null while it opens, `failed` where it can't be. Closed with the sheet. */
+function usePdf(file: Blob) {
+  const [state, setState] = useState<{ file: Blob; pdf: PdfPages | "failed" } | null>(null);
   useEffect(() => {
     let over = false;
     let open: PdfPages | null = null;
     optionalChunk(() => import("~/lib/scan/webPdf"))
-      .then(({ openPdfPages }) => openPdfPages(url))
+      .then(({ openPdfPages }) => openPdfPages(file))
       .then(
         (pdf) => {
           if (over) return pdf.close();
           open = pdf;
-          setState({ url, pdf });
+          setState({ file, pdf });
         },
         (error: unknown) => {
           if (over) return;
           console.error("Couldn't open the PDF to show it", (error as Error | undefined)?.name);
-          setState({ url, pdf: "failed" });
+          setState({ file, pdf: "failed" });
         },
       );
     return () => {
       over = true;
       open?.close();
     };
-  }, [url]);
+  }, [file]);
   const fail = useCallback(
     (error: unknown) => {
       console.error("Couldn't draw a page of the PDF", (error as Error | undefined)?.name);
-      setState({ url, pdf: "failed" });
+      setState({ file, pdf: "failed" });
     },
-    [url],
+    [file],
   );
-  return { pdf: state?.url === url ? state.pdf : null, fail };
+  return { pdf: state?.file === file ? state.pdf : null, fail };
 }
 
 /**
  * A stored PDF in its file's sheet: its first page as a photo is shown, and how many there are. A tap opens every
- * page over the whole screen, or with `newTab` (the website) the PDF in a tab. `unread`: what stands there for one
+ * page over the whole screen, or with `newTab` (the website: its URL) the PDF in a tab. `unread`: what stands there for one
  * that can't be drawn (locked, broken).
  */
 export function PdfView({
-  url,
+  file,
   name,
   newTab,
   unread,
 }: {
-  url: string;
+  file: Blob;
   name: string;
-  newTab: boolean;
+  newTab: string | null;
   unread: React.ReactNode;
 }) {
   const t = useText(profilePages);
-  const { pdf, fail } = usePdf(url);
+  const { pdf, fail } = usePdf(file);
   const box = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
   const [drawn, setDrawn] = useState(false);
@@ -125,7 +125,7 @@ export function PdfView({
       pdf={pdf}
       index={0}
       width={width}
-      look="bg-base-300/40 max-h-[70vh] w-full rounded-lg object-contain"
+      look="border-base-300 bg-base-300/40 max-h-[70vh] w-full rounded-lg border object-contain"
       onDrawn={() => setDrawn(true)}
       onFail={fail}
     />
@@ -137,7 +137,7 @@ export function PdfView({
       {/* Drawn out of sight first: the mark never stands on nothing. */}
       <div className={drawn ? undefined : "sr-only"} inert={!drawn}>
         {newTab ? (
-          <Enlarge label={label} href={url}>
+          <Enlarge label={label} href={newTab}>
             {first}
           </Enlarge>
         ) : (
@@ -243,7 +243,7 @@ function PdfFull({ pdf, name, onClose }: { pdf: PdfPages; name: string; onClose:
       <div
         ref={scroller}
         // Clear of the X above, and of the phone's own bar below.
-        className="flex size-full touch-pan-x touch-pan-y overflow-auto overscroll-contain pt-[calc(max(env(safe-area-inset-top),0.5rem)+3.25rem)] pb-[env(safe-area-inset-bottom)]"
+        className="flex size-full outline-none touch-pan-x touch-pan-y overflow-auto overscroll-contain pt-[calc(max(env(safe-area-inset-top),0.5rem)+3.25rem)] pb-[env(safe-area-inset-bottom)]"
         onDoubleClick={(e) => {
           enlarge(scale.current > 1 ? 1 : DOUBLE_TAP, e.clientX, e.clientY);
           redraw();

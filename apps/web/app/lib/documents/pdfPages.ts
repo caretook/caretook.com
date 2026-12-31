@@ -41,11 +41,11 @@ export type PdfPages = {
   close: () => void;
 };
 
-/** The PDF at `url` (a blob's), open to be drawn. Rejects for one that is locked, broken or has no page. */
-export async function openPdfPages(url: string): Promise<PdfPages> {
+/** The PDF open to be drawn. Rejects for one that is locked, broken or has no page. */
+export async function openPdfPages(file: Blob): Promise<PdfPages> {
   GlobalWorkerOptions.workerSrc = workerUrl;
   const task = getDocument({
-    data: new Uint8Array(await (await fetch(url)).arrayBuffer()),
+    data: new Uint8Array(await file.arrayBuffer()),
     BinaryDataFactory: OwnFiles,
     useWorkerFetch: false,
     // Its drawing worker would be one more file, for pages that are few.
