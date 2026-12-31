@@ -18,12 +18,12 @@ Jot's own microphone in the phone apps: speak a line, the phone's dictation writ
 
 ## Android's listener (`DictationPlugin.kt`)
 
-The iPhone's calls, events, failure kinds, tail, limits and one rule. What differs:
+The iPhone's calls, events, failure kinds, tail, limits and one rule, but:
 
 - **Where:** Android 13 or later, where the phone's on-phone listener says it has English or can fetch it. Else no button.
 - **Only `createOnDeviceSpeechRecognizer`:** the plain one may send sound to Google, and `EXTRA_PREFER_OFFLINE` promises nothing. **Google means to retire it** after Android 17 for a way that may leave the phone: then the user decides (B-5112).
 - **The app opens the microphone** and pipes the sound in memory: the listener never opens it, a pause doesn't end a take (`EXTRA_SEGMENTED_SESSION`), `floor` is measured. One hearing gives preview and answer.
-- **English to be fetched:** the phone asks the person itself, over the app (62 MB). After 15 s the take is `unready`; a later tap finds it.
+- **English to be fetched:** the phone asks the person itself, over the app (62 MB). After 15 s the take is `unready`; a later tap finds it. Android 13 fetches unasked and never says when done: asked every 1.5 s (unproven).
 - **The phone's own questions pause the app** as leaving does: a take whose microphone isn't open yet waits for the app to be back; one that listens ends.
 - **A listener made just as the last is let go fails:** the next waits 0.3 s (`Listeners`), the sound kept.
 
@@ -38,7 +38,7 @@ The iPhone's calls, events, failure kinds, tail, limits and one rule. What diffe
 5. **Does a pause end the take** if the listener opens the microphone? **Can't be told here:** the emulator's fed microphone (`injectAudio`) loses half the sound: levels, no words.
 6. **What may be said of it?** It hears with the network off: seen. What it reports of its use **isn't known**: its Play page names no data; the speech app's names app activity, device ids and diagnostics, no voice.
 
-**Chosen: the app opens the microphone** (2 and 4). **The button:** steps 1 to 4 and 6 below as they should be, a clip in place of the microphone's samples for the words; refused, Open Settings. **Not seen:** step 5; a phone too old (Android 12's web view here can't open the app).
+**Chosen: the app opens the microphone** (2 and 4). **The button:** steps 1 to 4 and 6 below are right, a clip in place of the microphone's samples; refused, Open Settings. **Not seen:** step 5; a phone too old (Android 12's web view here can't open the app).
 
 ## The box (`components/quick-entry/`)
 
@@ -55,7 +55,7 @@ The iPhone's calls, events, failure kinds, tail, limits and one rule. What diffe
 
 ## What the phone try must show
 
-Nothing here has run on a real phone. With the phone's flag on (the orange dot, Android's green one, is the phone's own; it may linger a second):
+Not yet run on a phone. With the phone's flag on (the orange dot, Android's green one, is the phone's; it may linger):
 
 1. **Start:** tap the microphone. The phone asks for it (first time); Stop in the main colour, "Listening…", the dot on; the words so far show under the box, never in it.
 2. **Stop:** the line lands in the box with its card, nothing saved until Save; the dot goes.
@@ -64,7 +64,7 @@ Nothing here has run on a real phone. With the phone's flag on (the orange dot, 
 5. **Scan while listening** (flag `listScan`): the scan opens, the dot goes, nothing said is in the box after.
 6. **Reload mid-take** (or force-quit and reopen): the dot goes (B-3765).
 
-A fail is the dot on with no Stop showing, or words that weren't the present take's. Also to read off the try:
+A fail: the dot on with no Stop showing, or words of another take. Also to read off the try:
 
 - **Permission:** a fresh install's first take shows whether the microphone prompt alone is enough. If it fails as "couldn't listen", the listener must ask for speech too (B-3756).
 - **9 in 10** medicine names right in a quiet room, the goal (Android's own list: B-4980); then `LOUD_FLOOR_DB` and the tail from real takes.
