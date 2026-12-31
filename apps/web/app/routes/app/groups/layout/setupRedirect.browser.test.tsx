@@ -105,6 +105,18 @@ afterEach(() => {
 });
 
 describe("a creator's first open, on the web", () => {
+  beforeEach(() => resetAppOffer({ appleId: null, play: true }));
+
+  test("while no store has the app, goes to the first step, and past the last to the Timeline", async () => {
+    resetAppOffer({ appleId: null, play: false });
+    knownSettings();
+    const device = await open(TIMELINE);
+    await expect.poll(device.location).toBe(appUrls.setup(TEST_GROUP.id, "providers"));
+    await leave({ web: false });
+    await expect.poll(device.location).toBe(TIMELINE);
+    expect(appPage()).toBeUndefined();
+  });
+
   test("goes to the page that offers the app, offline; Not now opens the first step; leaving opens the Timeline, and the next open stays there", async () => {
     knownSettings();
     const device = await open(TIMELINE);

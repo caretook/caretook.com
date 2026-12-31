@@ -92,6 +92,11 @@ const t = textOf(setupText);
 
 /** A made-up App Store id: the real one isn't known to the code yet. */
 const APPLE_ID = "1234567890";
+/** The app in both stores, or in Google Play alone. */
+const BOTH = { appleId: APPLE_ID, play: true };
+const PLAY_ONLY = { appleId: null, play: true };
+/** In neither. */
+const NOWHERE = { appleId: null, play: false };
 const IPHONE =
   "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1";
 const ANDROID =
@@ -107,7 +112,7 @@ const phone = (userAgent: string) => {
 /** The installed app. */
 const inApp = () => {
   vi.stubEnv("BUILD_TARGET", "native");
-  resetAppOffer();
+  resetAppOffer(BOTH);
 };
 
 beforeEach(() => {
@@ -382,7 +387,7 @@ describe("the app, offered on the web", () => {
   const notNow = () => getByCss("[data-app-not-now]");
 
   test("on a computer whose code can't be drawn, the card stops pointing at one and keeps each store's badge", async () => {
-    resetAppOffer(APPLE_ID);
+    resetAppOffer(BOTH);
     vi.mocked(qrSvg).mockRejectedValueOnce(new Error("didn't load"));
     await open(APP_PAGE, "owner");
     await expect
@@ -398,7 +403,7 @@ describe("the app, offered on the web", () => {
   });
 
   test("on a computer, before the first step: a code for the phone and each store's badge; Not now opens the first step", async () => {
-    resetAppOffer(APPLE_ID);
+    resetAppOffer(BOTH);
     const device = await open(APP_PAGE, "owner");
     await expect.poll(() => appPage()?.dataset.appPush).toBe("before");
     await expect.element(page.getByRole("heading", { name: t("app.title"), level: 1 })).toBeVisible();
@@ -422,6 +427,7 @@ describe("the app, offered on the web", () => {
   });
 
   test("on a computer with no App Store page yet, no App Store badge", async () => {
+    resetAppOffer(PLAY_ONLY);
     await open(APP_PAGE, "owner");
     await expect.poll(badges).toEqual([["android", PLAY_URL]]);
   });
@@ -433,7 +439,7 @@ describe("the app, offered on the web", () => {
     "on %s: its own store's badge, no code; Not now sets up in the browser",
     async (_, agent, store, url) => {
       phone(agent);
-      resetAppOffer(APPLE_ID);
+      resetAppOffer(BOTH);
       const device = await open(APP_PAGE, "owner", { width: 390, height: 844 });
       await expect.poll(badges).toEqual([[store, url]]);
       expect(document.querySelector("[data-app-code]")).toBeNull();
@@ -443,9 +449,13 @@ describe("the app, offered on the web", () => {
     },
   );
 
-  test("on an iPhone with no App Store page yet, it goes straight to the first step", async () => {
-    phone(IPHONE);
-    resetAppOffer();
+  test.each([
+    ["an iPhone with no App Store page yet", IPHONE, PLAY_ONLY],
+    ["an Android phone with no Google Play page yet", ANDROID, { appleId: APPLE_ID, play: false }],
+    ["a computer while no store has the app", null, NOWHERE],
+  ])("on %s, it goes straight to the first step", async (_, agent, listed) => {
+    if (agent) phone(agent);
+    resetAppOffer(listed);
     const device = await open(APP_PAGE, "owner");
     await expect.poll(device.location).toBe(SETUP);
     expect(appPage()).toBeNull();
@@ -453,14 +463,14 @@ describe("the app, offered on the web", () => {
 
   test("on the demo, it goes straight to the first step", async () => {
     vi.stubEnv("APP_ENV", "demo");
-    resetAppOffer();
+    resetAppOffer(BOTH);
     const device = await open(APP_PAGE, "owner");
     await expect.poll(device.location).toBe(SETUP);
   });
 
   test("after the last step, Done offers it once more; Not now opens the Timeline", async () => {
     phone(ANDROID);
-    resetAppOffer();
+    resetAppOffer(PLAY_ONLY);
     const device = await open(`${BASE}/setup/medications`, "owner", {
       width: 390,
       height: 844,
@@ -485,6 +495,7 @@ describe("the app, offered on the web", () => {
   });
 
   test("a skipped last step offers it too, and in the app the address opens the Timeline", async () => {
+    resetAppOffer(PLAY_ONLY);
     const device = await open(`${BASE}/setup/medications`, "owner");
     await expect.poll(foot).toEqual(SKIP);
     await pressFoot();
@@ -503,6 +514,7 @@ describe("the step's paste button, on the web", () => {
 
   test("says the app scans, with the way to the page that offers it, over a ruled 'or type one in'; all three go with the flag", async () => {
     onTestFinished(clearFlagOverrides);
+    resetAppOffer(PLAY_ONLY);
     const device = await open(SETUP, "owner");
     await expect.poll(pasteButton).not.toBeNull();
     expect(pasteButton()?.getAttribute("data-scan-button")).toBe("paste");
@@ -540,9 +552,12 @@ describe("the step's paste button, on the web", () => {
     },
   );
 
-  test("with no app to offer (an iPhone, no App Store page yet), the button and the rule stand alone", async () => {
-    phone(IPHONE);
-    resetAppOffer();
+  test.each([
+    ["an iPhone, no App Store page yet", IPHONE, PLAY_ONLY],
+    ["a computer, the app in no store", null, NOWHERE],
+  ])("with no app to offer (%s), the button and the rule stand alone", async (_, agent, listed) => {
+    if (agent) phone(agent);
+    resetAppOffer(listed);
     await open(SETUP, "owner", { width: 390, height: 844 });
     await expect.poll(rule).not.toBeNull();
     expect(getApp()).toBeNull();

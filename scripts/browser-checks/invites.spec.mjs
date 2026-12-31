@@ -1109,12 +1109,9 @@ test("13. /join: sign up with a code, confirm, the new group opens; a closed cod
     await openEmailed(p, link);
     await expect(heading(p)).toHaveText("Email confirmed", { timeout: 20_000 });
     await mainLink(p, "Continue to Caretook").click();
-    await p.waitForURL((u) => /\/setup\/app$/.test(u.pathname), { timeout: 45_000 });
-    await p.locator("[data-app-push=before] [data-app-not-now]").click();
     await p.waitForURL((url) => /\/setup\/contacts$/.test(url.pathname), { timeout: 45_000 });
     await p.locator("[data-setup-page=providers] [data-setup-next=skip]").click();
     await p.locator("[data-setup-page=medications] [data-setup-next=skip]").click();
-    await p.locator("[data-app-push=after] [data-app-not-now]").click();
     await p.waitForURL((u) => /\/timeline$/.test(u.pathname), { timeout: 45_000 });
   });
 

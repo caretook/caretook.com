@@ -1,12 +1,13 @@
 import type { DeviceRoute } from "../../../../../test/device";
 
 import { setup } from "@caretook/data/i18n";
-import { afterEach, describe, expect, test } from "vitest";
+import { afterEach, describe, expect, onTestFinished, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { apiCalls } from "../../../../../test/api";
 import { renderWithDevice } from "../../../../../test/device";
 import { fx, TEST_GROUP, TEST_USER } from "../../../../../test/fixtures";
 import { requiredLabels } from "../../../../../test/required";
+import { resetAppOffer } from "~/lib/app-shell/appOffer";
 import { textOf } from "~/lib/i18n/text";
 import * as setupLayout from "../setup/layout/route";
 import * as setupApp from "../setup/app/route";
@@ -97,6 +98,8 @@ describe("the New care group sheet", () => {
   });
 
   test("Create makes the group once, then opens it when it syncs in, on setup's page that offers the app", async () => {
+    onTestFinished(() => resetAppOffer());
+    resetAppOffer({ appleId: null, play: true });
     // This device knows the account's settings (it has opened another group before).
     localStorage.setItem(`caretook:settings:${TEST_USER.id}`, "{}");
     localStorage.setItem(`caretook:settings:${TEST_USER.id}:known`, "true");
