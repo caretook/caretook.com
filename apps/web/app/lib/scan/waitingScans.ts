@@ -272,13 +272,14 @@ export const keepPaper = (
       one.reread !== "all" &&
       files.length === one.files?.length &&
       files.every((file, i) => file.id === one.files?.[i]?.id);
-    // Other files are other words: how they read as anything else goes, with what those checks held.
+    // Other files are other words: how they read as anything else goes, with what those checks held, and it is
+    // the paper it was left as.
     return {
       ...one,
       paper,
       files,
       reread: reread ? "all" : undefined,
-      ...(!same && { found }),
+      ...(!same && { found, as: "paperwork" as const }),
       kept: { ...(same && one.kept), paperwork: rows },
     };
   });

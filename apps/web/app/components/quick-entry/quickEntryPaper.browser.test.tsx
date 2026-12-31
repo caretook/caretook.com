@@ -274,6 +274,25 @@ describe("a paper in Jot", () => {
     await expect.poll(() => review()?.textContent).toMatch(/furosemide/i);
   });
 
+  test("another line opened while a list waits for its paper's new page stays open once that is read", async () => {
+    await open();
+    await pickPlain();
+    await expect.poll(lines).toEqual(["paperwork"]);
+    await pickPdf();
+    await expect.poll(lines).toEqual(["paperwork", "paperwork"]);
+    await openLine();
+    const go = await holdReading(() => addToPaper(sheet("second.pdf", 1)));
+    await readAs("Medication list");
+    await waitUntil(() => !review(), "the check closed");
+    reads.wait = Promise.resolve();
+    await userEvent.click(await found(() => all()[1]?.querySelector("[data-scan-item-open]:enabled")));
+    await found(() => document.querySelector("[name=paper-title]"));
+    go();
+    await expect.poll(() => scansNow()[1]?.as).toBe("medicationList");
+    await expect.poll(() => scansNow()[1]?.found?.readings.length).toBe(2);
+    expect(document.querySelector("[name=paper-title]")).not.toBeNull();
+  });
+
   test("a file brought back, and the page changed before it is read again: its rows are as they were left", async () => {
     await openSheet();
     await addToPaper(sheet("second.pdf", 1, 2));

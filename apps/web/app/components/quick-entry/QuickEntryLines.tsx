@@ -283,6 +283,18 @@ function Lines({
   const waits = door.count + shown.filter(opens).length;
 
   const [checking, setChecking] = useState<Checking | null>(null);
+  /** What is on screen, for what ends after a check was left: Jot itself, and the check that is open. */
+  const [onScreen] = useState(() => new Set<Checking | "devices" | "jot">());
+  useEffect(() => {
+    onScreen.add("jot");
+    return () => void onScreen.delete("jot");
+  }, [onScreen]);
+  const openCheck = checking ?? (door.checking ? "devices" : null);
+  useEffect(() => {
+    if (!openCheck) return;
+    onScreen.add(openCheck);
+    return () => void onScreen.delete(openCheck);
+  }, [onScreen, openCheck]);
   const [walk, setWalk] = useState<Walk | null>(null);
   /** A walk come to a photo still being read: its check opens by itself once it is, for Done asked for it. */
   const [awaited, setAwaited] = useState<Walk | null>(null);
@@ -514,8 +526,12 @@ function Lines({
     // Left with a page of it still being read, its words are those before: the files' own are waited for.
     const { reread, files } = now();
     if (reread === "all" && files && as !== "paperwork") {
-      const isRead = await work(line.id, async () => rereadWords(line.id, await foundIn(files)));
-      if (!isRead) return;
+      const isRead = await work(line.id, async () => {
+        const found = await foundIn(files);
+        // Jot closed meanwhile: the line may be open in another by now, with other files.
+        if (onScreen.has("jot")) rereadWords(line.id, found);
+      });
+      if (!isRead || !onScreen.has("jot")) return;
     }
     const { found } = now();
     const reader = all.find(({ kind }) => kind === as);
@@ -712,8 +728,11 @@ function Lines({
 
   /** Read another way from inside its check: that way's check takes this one's place, or, with none, Jot is back. */
   const readOver = async (line: WaitingScan, as: ReadAs) => {
+    const was = checking;
     setChecking(null);
     const read = await readAs(line, as);
+    // Its files may have been read first: never over what was opened since, nor for a Jot that closed.
+    if (!onScreen.has("jot") || [...onScreen].some((one) => one !== "jot" && one !== was)) return;
     if (read && opens(read)) return void check(read, walk);
     leave();
   };

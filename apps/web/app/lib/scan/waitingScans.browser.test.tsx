@@ -240,6 +240,14 @@ describe("a paper whose files are read after its check was left", () => {
     expect(worked.now()).toBe(kept);
   });
 
+  it("is a paper once a check of it was left with other files, whatever it was turned to meanwhile", () => {
+    const { id, now } = left();
+    readScanAs(id, "medicationList");
+    const more = [...files, { id: "two", file: new File([], "two.pdf") }];
+    keepPaper(id, { rows: [], paper: head, files: more }, words("both"));
+    expect(now()).toMatchObject({ as: "paperwork", found: { text: "both" } });
+  });
+
   it("has the files' own words for its other readings, whose work then stays as the paper is left again", () => {
     const { id, now } = left();
     rereadWords(id, words("new"));
