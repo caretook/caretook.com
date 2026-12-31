@@ -694,7 +694,7 @@ test("a row renamed after its group's one answer is still shown, as it is still 
   await rename(1, "Zilch");
   await expect.poll(standing).toEqual(["Zorb", "Zilch"]);
   await press("[data-scan-save]");
-  await expect.poll(() => save.mock.calls[0]?.[0].added).toBe(2);
+  await expect.poll(() => save.mock.calls[0]?.[0].mine.map(({ name }) => name)).toEqual(["Zorb", "Zilch"]);
 });
 
 test("a check opened again goes on row by row where some were answered so", async () => {
