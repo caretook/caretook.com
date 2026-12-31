@@ -1,4 +1,4 @@
-import { isWholeMoment, momentsTyped } from "@caretook/data/domain";
+import { isWholeMoment, momentsTyped, STRENGTH_UNITS } from "@caretook/data/domain";
 
 // One day for a given medicine's times that have none. Pure.
 
@@ -8,13 +8,48 @@ const MONTH = String.raw`(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec|ene|
 const WEEKDAY = String.raw`(?:sun|mon|tue|wed|thu|fri|sat|dom|lun|mar|mi[eé]|jue|vie|s[aá]b)\p{L}*\.?`;
 const NAMED_DAY = String.raw`${MONTH}\s+\d{1,2}(?:st|nd|rd|th)?(?![\d:])|\d{1,2}\s+(?:de\s+)?${MONTH}`;
 const YEAR = String.raw`(?:19|20)\d{2}(?!\d)`;
-/**
- * A 24-hour time right before a dated day ("21:15 Dec 14, 2026"): joined by "on", its minutes are no day of the
- * month ("15 Dec").
- */
+const AM_PM = String.raw`\s*[ap]\.?\s?m\b\.?`;
+const DATED = String.raw`(?:\d{4}-\d{2}-\d{2}|\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}(?!\d)|(?:${NAMED_DAY})(?:(?:,?\s+|\s+de\s+)${YEAR})?)`;
+const CLOCK = String.raw`(?<![\d:.])(?:\d{1,2}(?::|\s*h\s*)\d{2}(?::\d{2})?(?!\d)(?:${AM_PM})?|\d{1,2}(?:\.\d{2})?${AM_PM})`;
+const PIECES = new RegExp(
+  String.raw`(?<day>(?<![\p{L}\d/.-])${DATED})|(?<time>${CLOCK})|(?<stop>[,;\n])`,
+  "giu",
+);
+/** A 24-hour time before a day: joined by "on", its minutes are no day of the month ("15 Dec"). */
 const TIME_THEN_DAY = new RegExp(String.raw`(?<![\d:])(\d{1,2}:\d{2})\s+(?=${MONTH}\s+\d)`, "giu");
+
+/**
+ * The words with each day before its time: a time right before a day takes it ("21:15 Dec 14, 2026, 22:15"), and
+ * no time after it does. Not where a day stands before that time already ("Dec 14, 2026 at 9 PM Dec 15, 2026 …")
+ * or another time comes right after it ("8 AM Dec 14, 2026 9 PM"): then a day is for what follows it.
+ */
+function dayFirstOf(value: string) {
+  let [out, done, dayBefore] = ["", 0, false];
+  const asIs = (to: number) => value.slice(done, to).replace(TIME_THEN_DAY, "$1 on ");
+  let last: RegExpExecArray | undefined;
+  const pieces = [...value.matchAll(PIECES)];
+  for (const [i, piece] of pieces.entries()) {
+    const { day, stop } = piece.groups!;
+    const time = last?.groups!.time;
+    const forNext = pieces[i + 1]?.groups!.time && !pieces[i + 2]?.groups!.day;
+    if (day && time && !dayBefore && !forNext) {
+      const between = value.slice(last!.index + time.length, piece.index);
+      if (/^\s+(?:(?:on|el)\s+)?$/iu.test(between)) {
+        out += `${asIs(last!.index)}, ${day} ${time}, `;
+        done = piece.index + day.length;
+        last = undefined;
+        continue;
+      }
+    }
+    // A comma ends what a day is for, but not right after the day.
+    if (day) dayBefore = true;
+    else if (stop && !last?.groups!.day) dayBefore = false;
+    last = piece;
+  }
+  return out + asIs(value.length);
+}
 const typed = (value: string, stay: Parameters<typeof momentsTyped>[1], dayFirst: boolean) =>
-  momentsTyped(value.replace(TIME_THEN_DAY, "$1 on "), stay, dayFirst);
+  momentsTyped(dayFirstOf(value), stay, dayFirst);
 const partsOf = (value: string) => value.trim().split(/\s+/);
 /** Whether a value is as a row keeps its times, not as a person types them. */
 const isKept = (value: string) => partsOf(value).every((one) => KEPT.test(one));
@@ -34,7 +69,6 @@ const hasTime = (moment: string) => /\d{2}:\d{2}$/.test(moment);
 
 /** 12/13 or 13/12. */
 const SLASHED = String.raw`(?<![\d/])(?:(?:0?[1-9]|1[0-2])/(?:0?[1-9]|[12]\d|3[01])|(?:0?[1-9]|[12]\d|3[01])/(?:0?[1-9]|1[0-2]))(?![\d/])`;
-const AM_PM = String.raw`\s*[ap]\.?\s?m\b\.?`;
 /** A day said with no year, as it may stand before its time: "Sunday", "Dec 13". */
 const DAY_ALONE = new RegExp(String.raw`^\s*(?:${WEEKDAY}|${NAMED_DAY})\s*$`, "iu");
 const SLASHED_ALONE = new RegExp(String.raw`^\s*${SLASHED}\s*$`, "u");
@@ -43,26 +77,26 @@ const BETWEEN = new RegExp(String.raw`(?<!(?:${NAMED_DAY})\s*)[,;\n]|[,;\n](?!\s
 const NOON = String.raw`(?<!\p{L})(?:noon|midnight|mediod[ií]a|medianoche)(?!\p{L})`;
 /** What may join a time to its noon: "12:00 at noon", "12 del mediodía". */
 const TO_NOON = String.raw`\s*(?:(?:at|del?(?:\s+la)?)\s+)?${NOON}`;
-/** A time as typed, one that is none ("13 PM") too. "12:00 noon" is one. */
+/** A time as typed, one that is none ("13 PM") too. "12:00 noon" is one; "13:75 at noon" is two. */
 const TYPED_TIME = new RegExp(
   [
+    String.raw`(?<!\d)(?:12|0?0)(?:\s*[:.h]?\s*[0-5]\d(?::[0-5]\d)?)?(?:${AM_PM})?${TO_NOON}`,
     String.raw`\d{1,2}:\d{2}(?::[0-5]\d)?(?!\d)(?:${AM_PM})?`,
     String.raw`\d{1,2}\s*h\s*\d{2}(?!\d)(?:${AM_PM})?`,
     String.raw`\d{1,2}(?:\.\d{2})?${AM_PM}`,
     String.raw`(?<!\d)(?:[01]\d|2[0-3])[0-5]\d(?!\d)`,
-  ]
-    .map((time) => String.raw`${time}(?:${TO_NOON})?`)
-    .concat(NOON)
-    .join("|"),
+    NOON,
+  ].join("|"),
   "giu",
 );
+const UNITS = String.raw`(?:(?:${STRENGTH_UNITS}|gr|gtt)s?(?!\p{L})|(?:gram|gr[aá]nul|gumm|gomita|gota|tab|pill|cap|past|unit|unid)\p{L}*)`;
 /**
  * What else has digits and isn't half a time: a whole day, an amount, how many, the 12 of "12 noon". An amount never
  * starts in a time ("21:15 - 2 tabs"), and a range has spaces only in brackets: "9 PM 11 - 2 tabs" may be 11 o'clock.
  */
 const OTHER = new RegExp(
   [
-    String.raw`(?:(?<=\(\s*)\d+\s*[-–]\s*\d+|(?<![\d:])\d+(?:[.,/–-]\d+)?)\s*(?:(?:mg|mcg|ml|gm?|gtt)s?(?!\p{L})|(?:gram|gota|tab|pill|cap|past|unit|unid)\p{L}*)`,
+    String.raw`(?<![\d:])(?:(?<=\([^)]*)\d+\s*[-–]\s*\d+|\d+(?:[.,/–-]\d+)?)\s*${UNITS}`,
     String.raw`\d{4}-\d{2}-\d{2}T?`,
     String.raw`\d{1,2}([/.-])\d{1,2}\1\d{2,4}(?!\d)`,
     String.raw`(?:${NAMED_DAY})(?:,?\s+|\s+de\s+)${YEAR}`,
@@ -74,12 +108,13 @@ const OTHER = new RegExp(
 );
 const NO_YEAR = new RegExp(String.raw`${NAMED_DAY}|${SLASHED}`, "giu");
 /**
- * Words in brackets, and a number in them that can't be half a time: one digit ("(2)"), a half or a part of one,
- * a strength ("(10/325)"), or what is past any hour ("(30)"). "(11)" may be 11 o'clock.
+ * Words in brackets, and a number in them that can't be half a time: one digit ("(2)") or two joined ("(2-3)"), a
+ * half or a part of one, a strength ("(10/325)", "(12.5)"), or what is past any hour ("(30)"). "(11)" may be 11
+ * o'clock and "(930)" half past nine; "(250)" is a strength, as other round numbers are.
  */
 const BRACKETS = /\([^)]*\)/g;
 const COUNT = new RegExp(
-  String.raw`(?<![\d:./-])(?:\d{1,2}[/-]\d{3}|[1-3]/[2-4]|\d(?:\.\d)?|2[4-9]|[3-9]\d{1,2})(?![\d:/-]|\.\d|\s*h\s*\d|${AM_PM})`,
+  String.raw`(?<![\d:./-])(?:\d{1,2}[/-]\d{3}|\d{1,2}\.\d{1,2}[/-]\d{2,3}|0\.\d{1,3}|[1-3]/[2-4]|[1-9][-–][1-9]|\d(?:\.\d)?|\d{1,3}\.(?:25|5|[6-9]\d?)|2[4-9]|[3-9]\d|[1-9](?:[6-9]\d|00|25|50))(?![\d:/-]|\.\d|\s*h\s*\d|${AM_PM})`,
   "giu",
 );
 
