@@ -32,15 +32,20 @@ vi.mock("@powersync/capacitor", async () => ({
   PowerSyncDatabase: (await import("@powersync/web")).PowerSyncDatabase,
 }));
 
-/** A paper's files are read once this is done. */
-const reads = vi.hoisted(() => ({ wait: Promise.resolve() }));
+/** A paper's files are read once `wait` is done; `out` is how many readings haven't ended. */
+const reads = vi.hoisted(() => ({ wait: Promise.resolve(), out: 0 }));
 vi.mock("~/lib/paperwork/readPaper", async (original) => {
   const real = await original<typeof PaperReading>();
   return {
     ...real,
     readPaper: async (...of: Parameters<typeof real.readPaper>) => {
-      await reads.wait;
-      return real.readPaper(...of);
+      reads.out++;
+      try {
+        await reads.wait;
+        return await real.readPaper(...of);
+      } finally {
+        reads.out--;
+      }
     },
   };
 });
@@ -132,6 +137,8 @@ beforeEach(async () => {
 });
 afterEach(async () => {
   reads.wait = Promise.resolve();
+  // One a test never let end is no other test's.
+  reads.out = 0;
   clearFlagOverrides();
   clearRecentActions();
   closeQuickEntry();
@@ -338,9 +345,11 @@ describe("a paper in Jot", () => {
     });
     await userEvent.click(page.getByRole("button", { name: "Jot, 1 waiting", exact: true }));
     await expect.poll(lines).toEqual(["paperwork"]);
+    expect(reads.out).toBeGreaterThan(0);
     go();
-    // The files' own words are kept as they were before the page was added: nobody waits for that reading now.
-    for (let turn = 0; turn < 20; turn++) await new Promise(requestAnimationFrame);
+    await expect.poll(() => reads.out).toBe(0);
+    // What that reading would change comes within a few frames of its end.
+    for (let frame = 0; frame < 10; frame++) await new Promise(requestAnimationFrame);
     expect(lines()).toEqual(["paperwork"]);
     expect(review()).toBeNull();
   });
