@@ -4,6 +4,7 @@ import type { ScopedEntry, SeriesAction } from "~/lib/appointments/seriesScope";
 
 import { entries } from "@caretook/data/i18n";
 import { lazy, Suspense, useEffect, useState } from "react";
+import { feltSave } from "~/lib/core/savedTap";
 import { applySeriesEdit, fullSeriesQuery, toPlanSeries } from "~/lib/appointments/series.sync";
 import { recordSeriesLater } from "~/lib/appointments/seriesLaterUndo";
 import { asksScope } from "~/lib/appointments/seriesScope";
@@ -125,9 +126,11 @@ export function useSeriesScope(enabled: boolean) {
               onSave={(change) => {
                 const current = editing;
                 setEditing({ ...current, error: null });
-                void run(current.entry, change, current.ask).then((res) =>
-                  res.ok ? setEditing(null) : setEditing({ ...current, error: res.error }),
-                );
+                void run(current.entry, change, current.ask).then((res) => {
+                  if (!res.ok) return setEditing({ ...current, error: res.error });
+                  feltSave("form");
+                  setEditing(null);
+                });
               }}
             />
           </Suspense>

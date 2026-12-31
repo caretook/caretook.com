@@ -4,7 +4,10 @@ import { afterEach, expect, test, vi } from "vitest";
 import { renderHook } from "vitest-browser-react";
 
 import { holdTimers } from "../../../test/holdTimers";
+import { feltSave } from "./savedTap";
 import { SAVED_HOLD_MS, useSaveOnce } from "./useSaveOnce";
+
+vi.mock("./savedTap", () => ({ feltSave: vi.fn() }));
 
 // When a save's answer frees the next one: a refusal at once (try again), a
 // form's success only `SAVED_HOLD_MS` later, so the rest of a double press that
@@ -16,6 +19,7 @@ type Fetcher = { state: "idle" | "submitting"; data?: { ok: boolean } };
 
 afterEach(() => {
   vi.restoreAllMocks();
+  vi.mocked(feltSave).mockClear();
 });
 
 /** A form and a button on one fetcher, pressed and answered by hand; a press says whether it saved. */
@@ -32,9 +36,9 @@ const saving = async () => {
       hook.result.current.submitOnce()(event as unknown as FormEvent<HTMLFormElement>);
       return !event.defaultPrevented;
     },
-    press: () => {
+    press: (options?: { felt: boolean }) => {
       const save = vi.fn();
-      hook.result.current.saveOnce(save);
+      hook.result.current.saveOnce(save, options);
       return save.mock.calls.length === 1;
     },
     answer: async (ok: boolean) => {
@@ -66,4 +70,21 @@ test("a button's next press saves as soon as the last is answered", async () => 
   expect(press()).toBe(false);
   await answer(true);
   expect(press()).toBe(true);
+});
+
+test("a form's save is felt once it went through, never refused; a button's only when it says so", async () => {
+  const { hold, submit, press, answer } = await saving();
+  submit();
+  await answer(false);
+  expect(feltSave).not.toHaveBeenCalled();
+  submit();
+  await answer(true);
+  expect(feltSave).toHaveBeenCalledTimes(1);
+  hold.run();
+  press();
+  await answer(true);
+  expect(feltSave).toHaveBeenCalledTimes(1);
+  press({ felt: true });
+  await answer(true);
+  expect(feltSave).toHaveBeenCalledTimes(2);
 });

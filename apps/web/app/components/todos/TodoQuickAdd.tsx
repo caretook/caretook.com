@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from "react";
 import { afterMenuCloses, Button, Field, IconButton, Message } from "~/components/ui";
 import { TickBox } from "./TickBox";
 import { useGroup } from "~/lib/app-shell/group";
+import { feltSave } from "~/lib/core/savedTap";
 import { useText } from "~/lib/i18n/useText";
 import { getSync } from "~/lib/sync";
 import { createTodo } from "~/lib/todos/todos.sync";
@@ -90,7 +91,11 @@ export function TodoQuickAdd({
     setBusy(true);
     setError(null);
     void createTodo(getSync(), group.id, { title, parentId: parent?.id, ...link })
-      .then((result) => (result.ok ? setValue("") : setError(result.error)))
+      .then((result) => {
+        if (!result.ok) return setError(result.error);
+        feltSave("form");
+        setValue("");
+      })
       .catch((err: unknown) => {
         console.error(parent ? "Couldn't add the subtask" : "Couldn't add the todo", err);
         setError(t("writeFailed"));

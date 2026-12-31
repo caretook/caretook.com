@@ -90,12 +90,16 @@ export function SyncMark({
   );
 }
 
+/** The largest count a phone's badge shows. */
+const MOST = 99;
+
 /**
  * The narrow header's sync warning: one small badge, an icon (a warning when
  * sync is stuck, an upload fails or changes weren't saved, else the offline cloud) and the
  * count of changes waiting plus not saved, whose accessible name is the
  * whole text the wide header shows. A tap opens the details: the same words
- * with their hint, and the not-saved link.
+ * with their hint, and the not-saved link. On a phone the count stops at 99+,
+ * and beside the page's name on the narrowest it goes: that place has one width (`FrameHeader`).
  */
 export function SyncWarning({ state }: { state: Shown }) {
   const t = useText(frame);
@@ -115,7 +119,18 @@ export function SyncWarning({ state }: { state: Shown }) {
           icon={alarm ? TriangleAlert : CloudOff}
           data-sync-warning=""
         >
-          {count > 0 ? count : null}
+          {count > 0 && (
+            <span className="max-[22.5rem]:group-has-[[data-bar-title]]/lead:hidden">
+              {count > MOST ? (
+                <>
+                  <span className="sm:hidden">{MOST}+</span>
+                  <span className="max-sm:hidden">{count}</span>
+                </>
+              ) : (
+                count
+              )}
+            </span>
+          )}
         </Badge>
       }
     >
