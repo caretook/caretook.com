@@ -87,6 +87,8 @@ describe("a photo of a box the scan was reading", () => {
     const joined = joinScans(box("Example Daily", { Iron: "18 mg" }, { ingredients }), photo);
     expect(joined).toMatchObject({ name: "Example Daily", ingredients: { per: "2 capsules" } });
     expect(joined.doubt).toEqual([]);
+    // One ingredient's name on a box of several may be its front's.
+    expect(joinScans(box("Zinc", lines), photo)).toMatchObject({ name: "Zinc" });
     expect(joinScans(box("Iron", { Iron: "18 mg" }), photo)).toMatchObject({
       name: "Copper, Iron, Zinc",
       doubt: ["name"],

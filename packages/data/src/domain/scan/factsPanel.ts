@@ -349,7 +349,8 @@ export const AMOUNT_IN = 2;
 const NAME_MAX: (typeof MEDICATION_LIMITS)["name"] = 200;
 const STRENGTH_MAX: (typeof MEDICATION_LIMITS)["strength"] = 60;
 const PER_MAX: (typeof INGREDIENT_LIMITS)["per"] = 40;
-const LINES_MAX: (typeof INGREDIENT_LIMITS)["lines"] = 40;
+/** The most lines a medicine keeps. */
+export const LINES_MAX: (typeof INGREDIENT_LIMITS)["lines"] = 40;
 
 /** An ingredient as a turn counted it. */
 export type CountedPart = {

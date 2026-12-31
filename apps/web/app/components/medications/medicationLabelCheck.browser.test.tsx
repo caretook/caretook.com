@@ -397,15 +397,18 @@ test("what was typed for a line of the table is there again when the label is op
   expect((await found(() => line("Zinc")?.querySelector("input"))).value).toBe("8 m");
 });
 
-test("an ingredient that isn't on the label goes with a tap, its question too, and Undo brings both back", async () => {
-  const { add } = await openDaily();
+test("an ingredient that isn't on the label goes with a tap, its question too, and Undo brings both back, the check opened again between", async () => {
+  const first = await openDaily();
   await press(`${ask("Chromium")} [data-scan-leave-out]`);
+  await found(() => at("[data-scan-taken-off]"));
+  await first.unmount();
+  const { add } = await openDaily(first.keep.mock.lastCall![0]);
   await found(() => at(ask("Manganese")));
   await fold();
   expect(line("Chromium")).toBeNull();
   await press("[data-scan-taken-off] button");
   await expect.poll(() => at("[data-scan-taken-off]")).toBeNull();
-  await expect.poll(() => line("Chromium")).not.toBeNull();
+  await expect.poll(() => at("[data-scan-to-check]")?.dataset.scanToCheck).toBe("2");
   await tapLine("Chromium");
   await press(`${ask("Chromium")} [data-scan-leave-out]`);
   await expect.poll(() => line("Chromium")).toBeNull();

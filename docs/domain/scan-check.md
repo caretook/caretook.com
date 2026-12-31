@@ -1,27 +1,27 @@
 # What a scan's check asks
 
-✅ One way to ask, for every kind of scan: only a value the scan isn't sure of, over the line it was read from, with a few answers and "Other". What is wrong yet sure is asked by the review's own rules, one a kind. Devices: [scan-displays](scan-displays.md). The rest of the review: [scan-pages](scan-pages.md).
+✅ One way to ask, for every kind of scan: only a value the scan isn't sure of, over the line it was read from, with a few answers and "Other". What is wrong yet sure is asked by the review's own rules, one a kind. The rest of the review: [scan-pages](scan-pages.md).
 
 ## The question
 
-`StripQuestion` (`components/scan/`): the question, the printed line as a picture or in words, the answers as read first, "Other" with its box. `answers` come from what exists (a number's two readings, near names, a second value printed), never a new source. An answer may set several values (`values`: a number and its range).
+`StripQuestion` (`components/scan/`): the question, the printed line as a picture or in words, the answers as read first, "Other" with its box. `answers` come from what exists (a number's two readings, near names, a second value printed), never a new source. One may set several values (`values`: a number and its range).
 
 ## The sections
 
-✅ The shape of every check: the rows of a page (lists, contacts, lab reports, papers), a label's values, the devices' readings (the user: "it feels better to see the good before the questions"; "just show one check at a time").
+✅ The shape of every check: the rows of a page (lists, contacts, lab reports, papers), a label's values, the devices' readings (the user: "see the good before the questions"; "just show one check at a time").
 
 1. **Read clearly:** open, a line each (`ReviewCompact.short`; at 320 px a long name puts its range under it), never folded; a paper's under their kinds' headings (`groups.whole`), a kind of one row with an icon under none. Rows that only wait for a day stand here too and show their tick, but none is saved before the person says the day (`forDay`); one ticked off stays off. What one tap says of every sure row (a list's directions) stands right under them, outside the count.
-2. **To check:** one card (`CheckCard`), the thing it is at of how many over it. The order is fixed as the check opens (`things`): the page's day, days in doubt, dates that read two ways, the question over a list, what is asked over rows, then row by row, a paper's by kind. The lines over a list that ask nothing stand over the card. A row stays on the card to its last question. One with no question for it is asked as a whole: "Add this?", "Update this?", "Stop this?" (`ReviewWords.acting`), its yes the tick, first in one group of answers under the printed line: then "Add as a new one", "Leave out". "Fix it" is no answer: a word at the right under that line (`FixTap`). A day typed there waits for "Use this".
+2. **To check:** one card (`CheckCard`), the thing it is at of how many over it. The order is fixed as the check opens (`things`): the page's day, days in doubt, dates that read two ways, the question over a list, what is asked over rows, then row by row, a paper's by kind. The lines over a list that ask nothing stand over the card. A row stays on the card to its last question. One with no question for it is asked as a whole: "Add this?", "Update this?", "Stop this?" (`ReviewWords.acting`), its yes the tick, first in one group under the printed line: then "Add as a new one", "Leave out". "Fix it" is no answer: a word at the right under that line (`FixTap`). A day typed there waits for "Use this".
 3. **Checked:** all answered or left out, newest on top (first, in page order, a group with every row named by hand: no line); a question over rows and its rows, one typed too, one block. No "?" or amber (`Settled`); rows are short (`CheckedItem`). "Change", at the right, is the one way back, asking again there. The card hides (`changed`) till the foot's count is tapped. Last, a paper's choice about a kind with none read clearly.
 4. **Other lines, left out:** closed and unticked: past results, a test the page says twice, and lines that may be no result (`doubt: "missed"`). They ask nothing and never hold Save; a tap adds one. Open only where the page has nothing else.
 
 A row whose tick stops or changes what the group has, one its page holds, and one the group has but the page says otherwise (`seen`; a list's at another strength, with nothing to say which of the group's it is) are to check, never other lines.
 
-**The next card takes the last one's place:** the focus goes to its question, not an answer, and for a moment no tap counts (`tapGuard`).
+**The next card takes the last one's place:** the focus goes to its question, not an answer, and no tap counts for a moment (`tapGuard`).
 
-**The top is short:** what was found, then its day and count, each said once. **"Read as" is the last line of the scroll** (`ReadAsLine`), a quiet "Not a lab report?".
+**The top is short:** what was found, its day and count, each once. **"Read as" is the last line of the scroll** (`ReadAsLine`): "Not a lab report?".
 
-**A label's things are its values asked** (`valueThings`): name and strength, which Add needs, then the contacts; answered, never back among the sure lines. "Next:" under the card names what follows. **A box's ingredients** are a folded table after the rest (`ReviewOne.table`): a tap on a line asks there; what it holds, open, leaves Checked. **Devices' are the readings,** a card a photo ([scan-displays](scan-displays.md)): one with nothing to ask stands above, or below if read later.
+**A label's things are its values asked** (`valueThings`): name and strength, which Add needs, then the contacts; answered, never back among the sure lines. "Next:" under the card names what follows. **A box's ingredients** are a folded table after the rest (`ReviewOne.table`): a tap on a line asks there, with its row cut from the photo (`pictures`); what it holds, open, leaves Checked. "Not on the label" takes it off, Undo in the check. **Devices' are the readings,** a card a photo ([scan-displays](scan-displays.md)): one with nothing to ask stands above, or below if read later.
 
 **The one primary is never dead:** while a row waits for a day, a label for its name or strength, or nothing is to add yet, it reads "n to check" and goes to the card; then it adds, "n to check" beside it; with nothing to add or ask it is Done. A paper's (`saveNone`) is always Save.
 

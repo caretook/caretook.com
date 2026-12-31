@@ -113,6 +113,10 @@ export function checkLines(scanned: ScannedMedication, values: Checked): CheckLi
   return only?.name ? [{ key: "strength", name: only.name, amount: values.strength?.trim() ?? "" }] : [];
 }
 
+/** The table's lines the person took off. */
+export const linesOff = (scanned: ScannedMedication, values: Checked) =>
+  amountLines(scanned).filter(({ key }) => !!values[offOf(key)]);
+
 /** What was read of the amount on one of the table's lines, the most often first. */
 export const amountsRead = (scanned: ScannedMedication, name: string): readonly AmountRead[] =>
   scanned.lineReads?.[name]?.amounts ?? [];

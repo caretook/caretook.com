@@ -742,8 +742,10 @@ export function useScan<Kind extends string>({
       runOn();
       return takesPhoto(picked, taken);
     }
-    // A photo taken again after one that gave nothing is still this scan's.
-    const had = live ? draftNow() : taken ? before.current : null;
+    // A photo the scan asked for may be the phone's own camera's; one taken again after one that gave nothing is
+    // still this scan's.
+    const asked = live || (taken && turnSaid.current === "photo");
+    const had = (asked ? draftNow() : null) ?? (taken ? before.current : null);
     forget();
     before.current = had;
     setStopped(null);

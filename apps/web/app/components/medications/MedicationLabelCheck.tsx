@@ -42,6 +42,7 @@ import {
   amountsRead,
   answerFrom,
   checkLines,
+  linesOff,
   checkedInput,
   checkedMedication,
   contactAnswers,
@@ -581,10 +582,11 @@ export function LabelCheck({
           printed: printedLines(scanned),
           off: {
             by: (key) => (isAmount(key) ? offOf(key) : null),
-            said: (row, key) =>
-              said("check.table.takenOff", {
-                name: linesOf(row).find((line) => line.key === key)?.name ?? "",
-              }),
+            gone: ({ values }) =>
+              linesOff(scanned, values).map(({ key, name }) => ({
+                key,
+                said: said("check.table.takenOff", { name }),
+              })),
           },
         },
         // Worked out from the values as they stand in the check, so a value fixed here counts.

@@ -1,7 +1,7 @@
 import type { AmountRead, LineRead } from "./factsPanel";
 import type { ScannedField, ScannedMedication } from "./medicationTarget";
 
-import { longer } from "./factsPanel";
+import { LINES_MAX, longer } from "./factsPanel";
 
 // A facts panel too big for the live scan is photographed: the photo and what the scan had read by then are two
 // readings of one box, joined here line by line. They are never counted together: one photo would weigh as a look
@@ -16,17 +16,29 @@ const isSame = (one: string, other: string) => {
   return a === b || a.startsWith(`${b}/`) || b.startsWith(`${a}/`);
 };
 
-/** Whether a name is only its ingredients', joined: the box's own wasn't read. */
+/** Whether a name is its ingredients', all of them joined: the box's own wasn't read. "Zinc" may be a front's. */
 const isJoined = (name: string, lines: readonly Line[]) => {
-  const words = (text: string) => text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+  const words = (text: string): readonly string[] => text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
   const all = lines.flatMap((line) => words(line.name));
-  return words(name).every((word) => all.includes(word));
+  const said = words(name);
+  return said.every((word) => all.includes(word)) && all.every((word) => said.includes(word));
 };
 
 const linesOf = ({ ingredients }: ScannedMedication) =>
   (ingredients?.lines ?? []).flatMap(({ name, strength }): Line[] =>
     name ? [{ name, ...(strength && { strength }) }] : [],
   );
+/** Whether one name is the other, or that cut short. */
+const isCut = (one: Line, other: Line) => longer(one.name, other.name) || longer(other.name, one.name);
+/**
+ * A panel's one ingredient is told as the medicine itself where no name was read off its front (`panelIngredients`):
+ * it is a line where the other reading has that ingredient (`among`).
+ */
+const loneOf = ({ name, strength }: ScannedMedication, among: readonly Line[]): Line[] => {
+  const line = { name, ...(strength && { strength }) };
+  return name && among.some((one) => key(one.name) === key(name) || isCut(one, line)) ? [line] : [];
+};
+const hasName = ({ name, nameRead }: ScannedMedication) => name !== "" || !!nameRead;
 const readIn = ({ lineReads = {} }: ScannedMedication, { name, strength }: Line): LineRead =>
   lineReads[name] ?? { amounts: strength ? [{ amount: strength }] : [] };
 const as =
@@ -66,7 +78,6 @@ function pairs(had: readonly Line[], seen: readonly Line[]): ReadonlyMap<Line, L
   }
   const taken = new Set(found.values());
   const rest = seen.filter((line) => !found.has(line));
-  const isCut = (one: Line, other: Line) => longer(one.name, other.name) || longer(other.name, one.name);
   for (const one of had) {
     if (taken.has(one)) continue;
     const [line, ...more] = rest.filter((other) => isCut(one, other));
@@ -133,10 +144,14 @@ function filledBy(base: ScannedMedication, other: ScannedMedication, named: bool
  * the photo's that stands.
  */
 export function joinScans(live: ScannedMedication, photo: ScannedMedication): ScannedMedication {
-  const [had, seen] = [linesOf(live), linesOf(photo)];
-  const named = live.name !== "" && !isJoined(live.name, had);
+  const [lines, others] = [linesOf(live), linesOf(photo)];
+  const had = lines.length || !others.length ? lines : loneOf(live, others);
+  const seen = others.length || !lines.length ? others : loneOf(photo, lines);
+  const named = (live.name !== "" && !isJoined(live.name, had)) || !hasName(photo);
   if (!seen.length)
-    return had.length ? filledBy(live, photo, named || !photo.name) : filledBy(photo, live, !!photo.name);
+    return had.length
+      ? filledBy(live, photo, named)
+      : filledBy(photo, live, hasName(photo) || !hasName(live));
   const before = pairs(had, seen);
   const shown = new Set(before.values());
   const joined = [
@@ -157,9 +172,9 @@ export function joinScans(live: ScannedMedication, photo: ScannedMedication): Sc
         // Its row isn't in the photo: there is none to show.
         return { line, read: reading(undefined, amounts.map(as("scan")), amounts.length > 0) };
       }),
-  ];
+  ].slice(0, LINES_MAX);
   const per = live.ingredients?.per ?? photo.ingredients?.per;
-  const whole = filledBy(live, photo, named || !photo.name);
+  const whole = filledBy(live, photo, named);
   const panel = photo.panel ?? live.panel;
   return {
     ...whole,

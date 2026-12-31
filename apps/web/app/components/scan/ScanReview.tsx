@@ -188,9 +188,13 @@ export type ReviewOne<Key extends string> = {
     pictures?: readonly ScanPicture[];
     /**
      * A line the person says isn't there goes with its value, with an Undo: `by` is the value that says it is gone,
-     * kept with the row's others (null: that line can't go), and `said` what the Undo stands beside.
+     * kept with the row's others (null: that line can't go), and `gone` the lines gone so far, each with what its
+     * Undo stands beside.
      */
-    off?: { by: (key: Key) => Key | null; said: (row: ReviewRow<Key>, key: Key) => string };
+    off?: {
+      by: (key: Key) => Key | null;
+      gone: (row: ReviewRow<Key>) => readonly { key: Key; said: string }[];
+    };
   };
   /**
    * What is asked of its values in doubt, in order, one at a time under the values, with the row it was read from and
@@ -638,6 +642,9 @@ const isMissed = <Key extends string>(row: Pick<ReviewRow<Key>, "doubt">) => row
 const NARROW = "max-[22rem]:px-2.5";
 
 export type ReviewSaved = { ok: true } | { failed: string; row?: number };
+
+/** What the value that says a line is gone holds: whether the line was asked about, for its Undo. */
+const [WAS_ASKED, WAS_SURE] = ["asked", "sure"] as const;
 
 /**
  * What a scanned page held, a row an entry, before anything is saved: a tick, each value read on a line of its
@@ -1779,30 +1786,30 @@ export function ScanReview<Key extends string>({
       ),
     );
   };
-  /** The table's lines taken off, each with its Undo here: over a modal check no toast shows. */
-  const [offs, setOffs] = useState<readonly { key: Key; said: string; undo: () => void }[]>([]);
-  /** "Not on the label": the table's line is gone, and what was asked of it with it. */
+  /**
+   * "Not on the label": the table's line is gone, and what was asked of it with it. Its Undo stands in the check, for
+   * over a modal one no toast shows, and by the row's values, so it is there again when the check is opened again.
+   */
   const takeOff = (key: Key) => {
-    const off = one?.table?.off;
-    const by = off?.by(key);
-    if (!off || !by || out.current || !rowClosed()) return;
+    const by = one?.table?.off?.by(key);
+    if (!by || out.current || !rowClosed()) return;
     const [row] = latest.current;
     if (!row) return;
-    const { id, doubt, byField } = row;
-    const asked = row.unsure.includes(key);
     setReopened(null);
-    holdTyped(`${id}-${key}`, "");
-    setRows((now) => settleRow(editRow(now, id, by, "1", rules, accept), id, key, rules));
-    const undo = () => {
-      if (out.current) return;
-      setOffs((now) => now.filter((each) => each.key !== key));
-      setRows((now) =>
-        editRow(now, id, by, "", rules, accept).map((each) =>
-          each.id === id && asked ? { ...each, unsure: [...each.unsure, key], doubt, byField } : each,
-        ),
-      );
-    };
-    setOffs((now) => [...now, { key, said: off.said(row, key), undo }]);
+    holdTyped(`${row.id}-${key}`, "");
+    const was = row.unsure.includes(key) ? WAS_ASKED : WAS_SURE;
+    setRows((now) => settleRow(editRow(now, row.id, by, was, rules, accept), row.id, key, rules));
+  };
+  const putBack = (key: Key) => {
+    const by = one?.table?.off?.by(key);
+    const [row] = latest.current;
+    if (!by || !row || out.current) return;
+    const asked = row.values[by] === WAS_ASKED;
+    setRows((now) =>
+      editRow(now, row.id, by, "", rules, accept).map((each) =>
+        each.id === row.id && asked ? { ...each, unsure: [...each.unsure, key] } : each,
+      ),
+    );
   };
   const leaveTo: LeaveReview = (to) => {
     if (out.current) return;
@@ -3947,9 +3954,17 @@ export function ScanReview<Key extends string>({
               )}
               {table && (
                 <div className="border-base-300 border-t" data-scan-table="">
-                  {offs.map(({ key, said, undo }) => (
-                    <ScanRowGone key={key} said={said} onUndo={undo} data-scan-taken-off="" />
-                  ))}
+                  {record &&
+                    one?.table?.off
+                      ?.gone(record)
+                      .map(({ key, said }) => (
+                        <ScanRowGone
+                          key={key}
+                          said={said}
+                          onUndo={() => putBack(key)}
+                          data-scan-taken-off=""
+                        />
+                      ))}
                   {table}
                 </div>
               )}
