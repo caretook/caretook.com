@@ -7,6 +7,7 @@ import { useBackButton } from "./backButton";
 import { handbackCodeOf, HANDBACK_REFUSED } from "./passkeyHandback";
 import { isNativeApp, onAppLink, onResume, tidySharedFiles } from "./platform";
 import { keepPushToken, onPushTap } from "./push";
+import { followPageTheme } from "./systemBars";
 
 /**
  * In the app (the root's, native build only): each link the app is opened by.
@@ -76,9 +77,10 @@ const whoSignsIn: SignedIn = (fn) => {
   };
 };
 
-/** `useAppLinks` and Android's Back, as the root's component (loaded lazily there: root.tsx). */
+/** `useAppLinks`, Android's Back and the marks over the page, as the root's component (loaded lazily there: root.tsx). */
 export function AppLinks() {
   useAppLinks();
   useBackButton();
+  useEffect(followPageTheme, []);
   return null;
 }

@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { X } from "lucide-react";
 import { useLayoutEffect, useRef } from "react";
 import { Button } from "~/components/ui";
+import { MarksOver } from "~/lib/native/systemBars";
 
 type DataHooks = { [attr: `data-${string}`]: string | undefined };
 
@@ -49,6 +50,7 @@ export function FullFrame({
       }}
       onClick={tapCloses ? onClose : undefined}
     >
+      <MarksOver ground="dark" />
       {children}
       <Button
         variant="ghost"

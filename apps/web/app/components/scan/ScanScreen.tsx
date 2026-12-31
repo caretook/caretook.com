@@ -15,6 +15,7 @@ import { FileLead, ScanRow, ScanRowFailed, ScanRowGone } from "./ScanRow";
 import { ScanExamples, useExampleNow } from "~/components/display-scan/ScanExamples";
 import { useText } from "~/lib/i18n/useText";
 import { nativePlatform } from "~/lib/native/platform";
+import { MarksOver } from "~/lib/native/systemBars";
 import { openPhoneSettings, takeStill } from "~/lib/native/textCapture";
 import { FILE_ACCEPT, PDF_ACCEPT, PICTURE_ACCEPT } from "~/lib/scan/readStill";
 import { pagesSaid } from "~/lib/scan/scanFound";
@@ -808,6 +809,7 @@ function Screen<Kind extends string>({
             data-scan-size={scan.over ? "small" : "big"}
             className={`relative flex shrink-0 flex-col justify-end motion-safe:transition-[height] motion-safe:duration-(--motion) motion-safe:ease-(--motion-ease) landscape:h-full landscape:w-1/2 ${scan.over ? SMALL[another || scan.kind !== undefined ? "another" : "one"] : BIG} ${running ? "" : "bg-neutral"}`}
           >
+            <MarksOver ground={running && !scan.resting ? "dark" : "neutral"} />
             {/* Where the phone shows its camera: always the big place, so its picture never stretches or starts again
                 as the size changes. The lower part, which nothing shows through, slides over it. */}
             <div
