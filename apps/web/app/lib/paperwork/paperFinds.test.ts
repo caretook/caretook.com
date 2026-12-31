@@ -68,6 +68,11 @@ describe("what the group has already", () => {
     expect(
       findHere({ ...CONDITION, name: "Pulmonary hypertension" }, group({ conditions }), ZONE),
     ).toBeNull();
+    // The same brackets on two names say where, not what.
+    const leg = [{ id: "leg", name: "Cellulitis (left leg)" }];
+    const inLeg = (name: string) => findHere({ ...CONDITION, name }, group({ conditions: leg }), ZONE);
+    expect(inLeg("Deep vein thrombosis (left leg)")).toBeNull();
+    expect(inLeg("Skin infection (cellulitis)")).toBe("leg");
     expect(findHere(TODO, group({ todos: [{ id: "lab", title: "lab check in 2 weeks." }] }), ZONE)).toBe(
       "lab",
     );
