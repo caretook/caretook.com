@@ -69,6 +69,7 @@ describe("in the app's build", () => {
   test("the root hands sign-in the waitlist's dialog, for Ask to join", async () => {
     vi.stubEnv("BUILD_TARGET", "native");
     // A copy of its own: the module reads the target as it loads.
+    // @ts-expect-error TypeScript finds no file by a name with a query.
     const { default: App } = (await import("./root?native")) as typeof Root;
     const Stub = createRoutesStub([
       { path: "/", Component: App, children: [{ path: "sign-in", Component: WaysIn }] },
