@@ -52,7 +52,7 @@ export default function LabReportScan({
   live: Pick<LiveEntry, "entry" | "isNew" | "commitResults" | "changeSchedule">;
   groupId: string;
   /** A file of this entry's to read, in place of the scan's screen: what it says is checked at once. */
-  given?: { documentId: string; file: File };
+  given?: { documentId: string; file: File; searchFull: boolean };
   /** Saved or called off: the scan is over. */
   onDone: () => void;
 }) {
@@ -228,7 +228,7 @@ export default function LabReportScan({
         });
         return { ok: true };
       }}
-      extra={given && <SearchFullLine stored={given.documentId} />}
+      extra={given && <SearchFullLine stored={given.documentId} refused={given.searchFull} />}
       onSaved={onDone}
       onCancel={onDone}
     />

@@ -189,9 +189,9 @@ export default function OwnerFileSheet({ loaderData, params }: Route.ComponentPr
                 forUser={loaderData.userId}
                 onRead={
                   checks
-                    ? (file) => {
+                    ? (file, searchFull) => {
                         // Its entry's page checks what was read.
-                        handReading(owner.entryId, document.id, file);
+                        handReading(owner.entryId, document.id, file, searchFull);
                         close();
                       }
                     : undefined
