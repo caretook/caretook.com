@@ -15,9 +15,6 @@ const REASONS = [
   { id: "offline", icon: WifiOff },
 ] as const;
 
-/** Each store's own words for its badge. */
-const BADGE_WORDS = { ios: "app.appStore", android: "app.googlePlay" } as const;
-
 /**
  * The app, offered on the web to the person setting up a group: before the
  * first step (`after` false) and after the last. A phone gets its own store's
@@ -57,12 +54,7 @@ export function AppPush({ offer, after, onward }: { offer: AppOffer; after: bool
           </ul>
           {offer.device === "phone" && (
             <div className="flex justify-center">
-              <StoreBadge
-                link={offer.link}
-                size="lg"
-                language={language}
-                label={t(BADGE_WORDS[offer.link.store])}
-              />
+              <StoreBadge link={offer.link} size="lg" language={language} />
             </div>
           )}
           <div className={`flex ${computer ? "" : "justify-end"}`}>
@@ -90,13 +82,7 @@ export function AppPush({ offer, after, onward }: { offer: AppOffer; after: bool
               {code !== null && <p className="text-muted text-sm">{t("app.code.line")}</p>}
               <div className="flex flex-wrap items-center justify-center">
                 {offer.links.map((link) => (
-                  <StoreBadge
-                    key={link.store}
-                    link={link}
-                    size="md"
-                    language={language}
-                    label={t(BADGE_WORDS[link.store])}
-                  />
+                  <StoreBadge key={link.store} link={link} size="md" language={language} />
                 ))}
               </div>
             </div>
