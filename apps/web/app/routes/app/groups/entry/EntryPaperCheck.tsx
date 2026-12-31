@@ -29,6 +29,7 @@ const NO_CONTACTS: readonly never[] = [];
  */
 export default function EntryPaperCheck({
   files,
+  searchFull,
   day,
   onto,
   onFiles,
@@ -37,6 +38,8 @@ export default function EntryPaperCheck({
   onSaved,
 }: {
   files: readonly PickedPaper[];
+  /** The server took no more words for search, as a stored file was read again. */
+  searchFull?: boolean;
   /** The draft's day, for a paper that says none. */
   day: string;
   /** The paper's own page: what stands there already, its files read before or again. */
@@ -100,6 +103,7 @@ export default function EntryPaperCheck({
   return (
     <PaperReview
       checked={checked}
+      searchFull={searchFull}
       readers={readers}
       passes={passes}
       day={day}

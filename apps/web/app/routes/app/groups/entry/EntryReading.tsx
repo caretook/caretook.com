@@ -35,6 +35,7 @@ export function EntryReading({ live, groupId }: { live: LiveEntry; groupId: stri
     <Suspense fallback={null}>
       <EntryPaperCheck
         files={[{ id: read.documentId, file: read.file, stored: true }]}
+        searchFull={read.searchFull}
         day={dayKeyIn(occurredAt, timeZone)}
         onto={{
           id: entry.id,

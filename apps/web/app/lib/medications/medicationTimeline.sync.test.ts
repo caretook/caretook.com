@@ -6,6 +6,7 @@ import {
   toDoseChoices,
   toEntryMedication,
 } from "./medicationTimeline.sync";
+import { lastGivenQuery } from "./doseFeed.sync";
 import { entryWindow } from "../timeline/timeline.sync";
 
 const one = (sql: string) => sql.replace(/\s+/g, " ").trim();
@@ -65,10 +66,7 @@ describe("doseChoicesQuery", () => {
 
   it("reads each medication's last given dose in one pass over the doses, not one per medication", () => {
     const { sql } = doseChoicesQuery("g1");
-    expect(one(sql)).toContain(
-      "LEFT JOIN (SELECT json_extract(e.details, '$.medicationId') AS medication_id",
-    );
-    expect(one(sql)).toContain("GROUP BY medication_id ORDER BY medication_id) g ON g.medication_id = m.id");
+    expect(sql).toContain(`LEFT JOIN (${lastGivenQuery("g1").sql}) g ON g.medication_id = m.id`);
     expect(sql).not.toContain("= m.id) AS last_given");
   });
 

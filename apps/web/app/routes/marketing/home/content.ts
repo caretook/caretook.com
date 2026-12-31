@@ -45,7 +45,7 @@ export const homeContent = {
     tertiary: { label: "Have an access code?", href: MARKETING_LINKS.join },
   } satisfies HeroContent,
 
-  // The app's own offer, under the hero: only while a store lists the app (AppBand.tsx).
+  // The app's own offer, after Jot's section: only while a store lists the app (AppBand.tsx).
   app: {
     id: "get-the-app",
     heading: "Get the app",
