@@ -64,7 +64,7 @@ function HomePage() {
       <section
         id={words.jot.id}
         aria-labelledby={`${words.jot.id}-heading`}
-        className="scroll-mt-16 bg-(--wash)"
+        className="scroll-mt-16 bg-(--cream)"
       >
         <div className={`${CONTAINER} ${PAIR} grid gap-6 py-10 min-[901px]:py-16`}>
           <div className="min-w-0">
