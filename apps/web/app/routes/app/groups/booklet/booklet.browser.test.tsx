@@ -9,7 +9,6 @@ import { LIST, MEDICATION_ROUTES } from "../medications/medicationWorld";
 import * as booklet from "./route";
 import { page as frontPage } from "./pages/front";
 import { page as asNeededLogPage } from "./pages/asNeededLog";
-import { page as medicationChangesPage } from "./pages/medicationChanges";
 import { page as routinePage } from "./pages/routine";
 import { page as timelinePage } from "./pages/timeline";
 import { page as visitNotesPage } from "./pages/visitNotes";
@@ -366,6 +365,13 @@ describe("the care booklet", () => {
     await expect.element(getByCss("main [data-booklet-page=front]")).toBeInTheDocument();
   });
 
+  test("a kept link that names a page the booklet no longer has opens with its other pages ticked", async () => {
+    await open({ url: `${URL}?pages=front,medication-changes` });
+    await expect.poll(() => ticked().front).toBe(true);
+    expect(tickedOthers()).toEqual([]);
+    await expect.element(printButton()).toBeEnabled();
+  });
+
   test("an empty ?pages= opens with nothing ticked", async () => {
     await open({ url: appUrls.booklet(TEST_GROUP.id, []) });
     await expect.poll(() => ticked().front).toBe(false);
@@ -406,15 +412,13 @@ describe("the care booklet", () => {
     });
   });
 
-  // Every role that opens the booklet (the easy roles never reach it) gets the write-in pages, ticked.
+  // Every role that opens the booklet (the easy roles never reach it) gets these pages, ticked.
   // The owner's is the first test's (every page ticked); the pages ask nothing of the role, so a viewer stands for the rest.
-  const writeIns = () =>
-    [asNeededLogPage, medicationChangesPage, routinePage, timelinePage, visitNotesPage].every(
-      (p) => ticked()[p.id] === true,
-    );
-  test("a viewer gets the front page and the write-in pages in the checklist", async () => {
+  const sharedPages = () =>
+    [asNeededLogPage, routinePage, timelinePage, visitNotesPage].every((p) => ticked()[p.id] === true);
+  test("a viewer gets the front page, the log pages, the daily routine and the visit notes in the checklist", async () => {
     await open({ role: "viewer" });
-    await expect.poll(writeIns).toBe(true);
+    await expect.poll(sharedPages).toBe(true);
     await expect.poll(() => ticked().front).toBe(true);
     await expect.poll(() => lines().codeStatus).toBe("DNR");
     expect(texts("[data-print-allergy]")).toHaveLength(3);

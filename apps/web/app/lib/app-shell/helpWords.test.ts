@@ -479,7 +479,6 @@ const QUOTED: Record<string, readonly string[]> = {
       "pages.providers.title",
       "pages.contacts.title",
       "pages.weekly.title",
-      "pages.medicationChanges.title",
       "cover.photosTitle",
     ),
     ...keys("profilePages", "title"),
