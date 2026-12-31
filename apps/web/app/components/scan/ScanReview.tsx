@@ -98,8 +98,22 @@ import {
 
 type ReviewOptions = readonly { value: string; label: string }[];
 
-/** The box a control stands over: its value, a way to set it, and Escape's way out of the row. */
-export type OverBox = { value: string; onValue: (value: string) => void; onBack: () => void };
+/** What a control over a box still has to do to its words: them as they are to be kept, or null while it can't. */
+type Late = (typed: string) => string | null;
+/**
+ * The box a control stands over: its value, a way to set it, and Escape's way out of the row. `typing`: the person is
+ * in the box. `onLate`: what the row does to the words as it is kept (null: nothing more); while that can't be done
+ * the row stays open.
+ */
+export type OverBox = {
+  value: string;
+  typing: boolean;
+  onValue: (value: string) => void;
+  onLate: (late: Late | null) => void;
+  onBack: () => void;
+};
+/** From leaving a box to what that brings: a press on a button under it lands before anything moves. */
+const LEFT_MS = 300;
 
 /** One of a row's fields, as the review shows it to fix. */
 export type ReviewField<Key extends string> = {
@@ -127,6 +141,8 @@ export type ReviewField<Key extends string> = {
   typed?: (value: string) => string;
   /** A control on a line of its own over the box in an open row; a value it sets stands in the box as `typed` says. */
   over?: (box: OverBox) => ReactNode;
+  /** The values that bring `over`: as the row opens, or as the box is left. Come, it stays until the row closes. */
+  overWhen?: (value: string) => boolean;
   /** With a value, it stands under one folded line with the others like it ("Also read: …"). One record's only. */
   folded?: boolean;
 };
@@ -318,12 +334,13 @@ export type ReviewWords<Key extends string> = {
   /**
    * A line under one of a row's values: what follows from it, said so it is checked with it. `asUpdate`: the
    * row stands as an update of an entry the group has, which says what it writes in its own lines. `doubt`:
-   * the row's own (`ReviewRow.doubt`), for one the page says was stopped.
+   * the row's own (`ReviewRow.doubt`), for one the page says was stopped. `over`: the field's own control stands
+   * over its box.
    */
   under?: (
     key: Key,
     values: Partial<Record<Key, string>>,
-    row: { asUpdate: boolean; doubt: ReviewRow<Key>["doubt"] },
+    row: { asUpdate: boolean; doubt: ReviewRow<Key>["doubt"]; over?: boolean },
   ) => string | null;
   /** The badge on a row the group has under the same name, with something else said. */
   hereOther?: string;
@@ -1575,7 +1592,9 @@ export function ScanReview<Key extends string>({
   const withBoxes = (now: readonly ReviewRow<Key>[], held: Open<Key>) => {
     const row = now.find((one) => one.id === held.id);
     return fields.reduce<readonly ReviewRow<Key>[]>((next, { key }) => {
-      const typed = held.draft[key];
+      const late = held.late?.[key];
+      const box = held.draft[key] ?? (late && row?.values[key]);
+      const typed = (box !== undefined && late?.(box)) || box;
       return typed === undefined || !row || typed.trim() === (row.values[key] ?? "")
         ? next
         : editRow(next, held.id, key, typed, rules, accept);
@@ -1877,8 +1896,23 @@ export function ScanReview<Key extends string>({
     setAgain((now) => (now === key ? null : now));
     return true;
   };
+  /** Whether the open row can't close: a day in it is half typed, or one waits on words that can't be read. */
+  const rowStays = () => {
+    const held = openNow.current;
+    const at = held && scroller.current?.querySelector("[data-scan-open]");
+    if (!at) return false;
+    if (unfinishedDay(at)) return true;
+    const values = latest.current.find(({ id }) => id === held.id)?.values;
+    const stuck = fields.find(
+      ({ key }) => held.late?.[key]?.(held.draft[key] ?? values?.[key] ?? "") === null,
+    );
+    if (!stuck) return false;
+    at.querySelector<HTMLElement>(`[data-scan-box="${stuck.key}"]`)?.focus();
+    return true;
+  };
   /** An answer over the page or rows opens again, or none (null): the one open before folds, but on half a day. */
   const goAgain = (key: string | null) => {
+    if (rowStays()) return false;
     if (again !== null && again !== key && unfinishedDay(dayIn(again))) return false;
     if (key) close();
     setAgain(key);
@@ -1903,7 +1937,7 @@ export function ScanReview<Key extends string>({
   };
   /** The foot's count: on to the next thing that needs a look, from the last back to the first. */
   const toNextLook = () => {
-    if (out.current) return;
+    if (out.current || rowStays()) return;
     // A number typed in a card and not taken yet is its answer; one the card refuses is mended first.
     const no = takeBoxes();
     if (no) return askCard(no);
@@ -2056,6 +2090,11 @@ export function ScanReview<Key extends string>({
     openNow.current = next;
     setOpen(next);
   };
+  /** The open row holds this too, whatever it was given since it was drawn. */
+  const holdMore = (more: (held: Open<Key>) => Partial<Open<Key>>) => {
+    const held = openNow.current;
+    if (held) hold({ ...held, ...more(held) });
+  };
   /** The open row closes, keeping what its boxes hold. */
   const close = () => {
     const held = openNow.current;
@@ -2085,11 +2124,11 @@ export function ScanReview<Key extends string>({
       ? rules.name
       : (fields.find(({ key }) => row.unsure.includes(key))?.key ?? rules.name);
   /**
-   * Done: the row closes with its boxes kept, as checked.
+   * Done: the row closes with its boxes kept, as checked, unless a day in it isn't whole.
    */
   const done = () => {
     const held = openNow.current;
-    if (!held) return;
+    if (!held || rowStays()) return;
     const boxed = withBoxes(latest.current, held);
     // Typed into another act on what the group has: the row closes on what it says now, and waits for the
     // person's tick. A choice picked from a list said it at once, in the open row.
@@ -2148,7 +2187,7 @@ export function ScanReview<Key extends string>({
   };
   const submit = async () => {
     // A day left half typed is no day: it says so, and nothing is saved on another.
-    if (out.current || halfDay()) return;
+    if (out.current || halfDay() || rowStays()) return;
     const updating = latest.current.filter((row) => row.ticked).map((row) => row.id);
     const [box, before] = [openNow.current, latest.current];
     // A box still open keeps what it holds first, and at once.
@@ -2363,7 +2402,8 @@ export function ScanReview<Key extends string>({
           tag={tag}
           error={error}
           note={boxed && words.note?.(boxed, boxedRows)}
-          onDraft={(key, value) => hold({ ...open, draft: { ...open.draft, [key]: value } })}
+          onDraft={(key, value) => holdMore((held) => ({ draft: { ...held.draft, [key]: value } }))}
+          onLate={(key, late) => holdMore((held) => ({ late: { ...held.late, [key]: late ?? undefined } }))}
           onDone={done}
           onBack={() => hold(null)}
         />
@@ -3845,6 +3885,8 @@ type Open<Key extends string> = {
   focus: Key;
   /** What each box holds, where it differs from the row. */
   draft: Partial<Record<Key, string>>;
+  /** What a control over a box still has to do to its words. */
+  late?: Partial<Record<Key, Late>>;
 };
 
 /** What either form of a row at rest is given. */
@@ -4806,6 +4848,7 @@ function OpenRow<Key extends string>({
   error,
   note,
   onDraft,
+  onLate,
   onDone,
   onBack,
 }: Pick<ItemProps<Key>, "row" | "fields" | "rules" | "words" | "one" | "tag" | "error" | "note"> & {
@@ -4817,15 +4860,18 @@ function OpenRow<Key extends string>({
   /** Its printed line as the photo shows it, where it was found there: once cut it stands for the words. */
   piece?: RowPiece;
   onDraft: (key: Key, value: string) => void;
+  onLate: (key: Key, late: Late | null) => void;
   onDone: () => void;
   onBack: () => void;
 }) {
   const t = useText(scanText);
   const root = useRef<HTMLLIElement>(null);
-  /** Done, unless a day in the row is half typed: that says so, and the row stays open. */
-  const finish = () => {
-    if (!unfinishedDay(root.current)) onDone();
-  };
+  /** The box the person is in, and for a moment after. */
+  const [typing, setTyping] = useState<Key | null>(null);
+  const leaving = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(leaving.current), []);
+  /** The fields whose control has come. */
+  const [offered, setOffered] = useState<readonly Key[]>([]);
   const strip = useRef<HTMLDivElement>(null);
   /** The pinned line's height: a box in hand is scrolled clear of it, never left under it. */
   const [pinned, setPinned] = useState(0);
@@ -4848,6 +4894,11 @@ function OpenRow<Key extends string>({
   const room = { scrollMarginTop: pinned + 8, scrollMarginBottom: 8 };
   const values: Partial<Record<Key, string>> = { ...row.values, ...held.draft };
   const shown = fields.filter((field) => field.shows?.(values) ?? true);
+  const coming = shown.filter(
+    ({ key, over, overWhen }) =>
+      over && key !== typing && !offered.includes(key) && (overWhen?.(values[key] ?? "") ?? true),
+  );
+  if (coming.length) setOffered([...offered, ...coming.map(({ key }) => key)]);
   const labelOf = (field: ReviewField<Key>) =>
     typeof field.label === "string" ? field.label : field.label(values);
   const changed = fields.some(
@@ -4895,7 +4946,7 @@ function OpenRow<Key extends string>({
     e.preventDefault();
     const boxes = [...(root.current?.querySelectorAll<HTMLElement>("[data-scan-box]") ?? [])];
     const next = boxes[boxes.indexOf(e.currentTarget) + 1];
-    if (!next) return finish();
+    if (!next) return onDone();
     next.focus({ preventScroll: true });
     if (next instanceof HTMLInputElement) next.select();
     next.scrollIntoView({ block: "nearest" });
@@ -4928,7 +4979,14 @@ function OpenRow<Key extends string>({
         className="space-y-2 pt-3"
         onFocus={(e) => {
           const key = (e.target as HTMLElement).dataset.scanBox as Key | undefined;
-          if (key) setInHand(key);
+          if (!key) return;
+          clearTimeout(leaving.current);
+          setTyping(key);
+          setInHand(key);
+        }}
+        onBlur={() => {
+          clearTimeout(leaving.current);
+          leaving.current = setTimeout(() => setTyping(null), LEFT_MS);
         }}
       >
         {shown.map((field, at) => {
@@ -4945,16 +5003,23 @@ function OpenRow<Key extends string>({
             key === rules.name && (one || !canTick(row, rules))
               ? words.picks?.(one ? { ...row, values } : row)
               : null;
-          const under = value ? words.under?.(key, values, { asUpdate, doubt: row.doubt }) : null;
+          const overIt = !!field.over && offered.includes(key);
+          const under = value
+            ? words.under?.(key, values, { asUpdate, doubt: row.doubt, over: overIt })
+            : null;
           const last = at === shown.length - 1;
-          const over = field.over?.({
-            value,
-            onValue: (next) => {
-              setPut(next);
-              onDraft(key, next);
-            },
-            onBack,
-          });
+          const over =
+            overIt &&
+            field.over?.({
+              value,
+              typing: typing === key,
+              onLate: (late) => onLate(key, late),
+              onValue: (next) => {
+                setPut(next);
+                onDraft(key, next);
+              },
+              onBack,
+            });
           const box = (
             <div key={key} className={`${LINE} items-start`} data-scan-row-field={key}>
               <span aria-hidden="true" className="text-muted pt-2.5 text-sm wrap-anywhere">
@@ -5066,7 +5131,7 @@ function OpenRow<Key extends string>({
             {t(asked ? "review.back" : "review.putBack")}
           </Button>
         )}
-        <Button variant="outlined" data-scan-done="" onClick={finish}>
+        <Button variant="outlined" data-scan-done="" onClick={onDone}>
           {t(asked ? "review.useThis" : "review.done")}
         </Button>
       </div>

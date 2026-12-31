@@ -1,23 +1,39 @@
 import type { OverBox } from "~/components/scan/ScanReview";
 
 import { scan } from "@caretook/data/i18n";
-import { useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 import { LINE } from "~/components/scan/reviewParts";
 import { DayField, InlineCalendars } from "~/components/ui/date";
 import { isDayFirst } from "~/lib/core/format";
 import { useText } from "~/lib/i18n/useText";
-import { lacksDay, withDoseDay } from "~/lib/paperwork/doseDay";
+import { withDoseDay } from "~/lib/paperwork/doseDay";
 
 /**
  * Over a given medicine's open times, where one has no day: a day for all of those at once. It opens empty (never
- * today's date or the paper's), and stays until the row closes, so the day can be put right or taken out.
+ * today's date or the paper's). Set while a time is half typed, it waits, and goes on the times once the box is left
+ * and each can be read.
  */
-export function DoseDay({ value, onValue, onBack }: OverBox) {
+export function DoseDay({ value, typing, onValue, onLate, onBack }: OverBox) {
   const t = useText(scan);
   const dayFirst = isDayFirst();
-  const [offered] = useState(() => lacksDay(value, dayFirst));
   const [filled, setFilled] = useState<readonly string[]>([]);
-  if (!offered) return null;
+  const [waiting, setWaiting] = useState<string | null>(null);
+  const give = (day: string) => {
+    const next = withDoseDay(value, day, filled, dayFirst);
+    setWaiting(next ? null : day);
+    onLate(next ? null : (typed) => withDoseDay(typed, day, filled, dayFirst)?.value ?? null);
+    if (!next) return;
+    setFilled(next.filled);
+    onValue(next.value);
+  };
+  const left = useEffectEvent(() => {
+    if (waiting !== null && withDoseDay(value, waiting, filled, dayFirst)) give(waiting);
+  });
+  useEffect(() => {
+    if (typing) return;
+    const soon = setTimeout(left);
+    return () => clearTimeout(soon);
+  }, [typing]);
   return (
     <div className={`${LINE} items-start`} data-dose-day="">
       <span aria-hidden="true" className="text-muted pt-2.5 text-sm wrap-anywhere">
@@ -38,12 +54,7 @@ export function DoseDay({ value, onValue, onBack }: OverBox) {
             name="dose-day"
             // The row's own label stands beside it, as every box's does here.
             className="p-0 [&>:first-child]:sr-only"
-            onChange={(day) => {
-              const next = withDoseDay(value, day, filled, dayFirst);
-              if (!next) return;
-              setFilled(next.filled);
-              onValue(next.value);
-            }}
+            onChange={give}
           />
         </div>
       </InlineCalendars>

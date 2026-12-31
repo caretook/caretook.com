@@ -151,6 +151,17 @@ const fix = async (name: string) => {
   const button = page.elementLocator(own).getByRole("button", { name: /Fix it/ });
   await userEvent.click(button);
 };
+/** A tap on a row's name, which opens any row. */
+const openByName = async (name: string) =>
+  userEvent.click(
+    page.elementLocator(
+      await found(() =>
+        [...document.querySelectorAll<HTMLElement>('[data-scan-value="name"]')].find(
+          (one) => one.textContent === name,
+        ),
+      ),
+    ),
+  );
 /** A tap on "Yes" under a row's directions. */
 const sayRight = async (name: string) => {
   const own = await row(name, HOME);
@@ -680,6 +691,59 @@ describe("a paper's check", () => {
     await expect.poll(() => ticked("Ketorolac")).toBe(true);
     await save();
     expect(await doses(device)).toHaveLength(2);
+  });
+
+  test("a day set beside a half-typed time waits for it, and the row stays open until both are whole", async () => {
+    await open("owner", [], "2026-12-14T18:00:00.000Z");
+    await pick("pdf", [noDay()]);
+    await fix("Ketorolac");
+    await found(() => document.querySelector("[data-dose-day]"));
+    const box = getByCss('[data-scan-open] [data-scan-box="times"]');
+    const times = () => (box.element() as HTMLTextAreaElement).value.replace(/\s/g, " ");
+    const done = getByCss("[data-scan-open] [data-scan-done]");
+    // Half a day: another row's tap doesn't close this one.
+    await userEvent.click(getByCss("[data-dose-day]").getByRole("spinbutton", { name: /month/i }));
+    await userEvent.keyboard("12");
+    await openByName("Metoprolol");
+    await expect
+      .element(getByCss("[data-dose-day]").getByText("Finish the date, or clear it."))
+      .toBeVisible();
+    await userEvent.fill(box, "9:15 PM, 11:1");
+    await typeDay("dose-day", "2026-12-13");
+    await userEvent.click(done);
+    // Neither is lost: the day stands in Day, the times as typed.
+    await expect.element(box).toHaveFocus();
+    expect(postedDay("dose-day")).toBe("2026-12-13");
+    expect(times()).toBe("9:15 PM, 11:1");
+    await userEvent.fill(box, "9:15 PM, 11:15 PM");
+    await userEvent.click(getByCss('[data-scan-open] [data-scan-box="name"]'));
+    await expect.poll(times).toBe("Dec 13, 2026 9:15 PM, Dec 13, 2026 11:15 PM");
+    // Done straight from the box gives the day too.
+    await userEvent.fill(box, "9:15 PM, 11:1");
+    await typeDay("dose-day", "2026-12-12");
+    await userEvent.fill(box, "9:15 PM, 11:15 PM");
+    await userEvent.click(done);
+    await expect.poll(() => ticked("Ketorolac")).toBe(true);
+    expect((await row("Ketorolac")).textContent).toContain("Dec 12, 2026");
+  });
+
+  test("a time that loses its day gets the Day box once its box is left, and is told where to add it until then", async () => {
+    await open("owner", [], "2026-12-14T18:00:00.000Z");
+    await pick("pdf", [noDay()]);
+    await fix("Ketorolac");
+    const box = getByCss('[data-scan-open] [data-scan-box="times"]');
+    await userEvent.fill(box, "Dec 13, 2026 9:15 PM");
+    await userEvent.click(getByCss("[data-scan-open] [data-scan-done]"));
+    await expect.poll(() => ticked("Ketorolac")).toBe(true);
+    await openByName("Ketorolac");
+    await userEvent.fill(box, "9:15 PM");
+    const said = () => document.querySelector('[data-scan-row-field="times"] [data-scan-under]')?.textContent;
+    const typing = said();
+    expect(typing).toBeTruthy();
+    expect(document.querySelector("[data-dose-day]")).toBeNull();
+    await userEvent.click(getByCss('[data-scan-open] [data-scan-box="name"]'));
+    await expect.poll(() => document.querySelector("[data-dose-day]")).not.toBeNull();
+    expect(said()).not.toBe(typing);
   });
 
   test("two medicines of one name: the row waits until the person says which it means", async () => {
