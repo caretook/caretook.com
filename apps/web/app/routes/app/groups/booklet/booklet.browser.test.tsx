@@ -213,20 +213,34 @@ describe("the care booklet", () => {
     expect(device.locationState()).toEqual(OPENER);
   });
 
-  test("opened by no link of the app's, on an entry with a key (as a page load leaves it): Back is the timeline, before a tick and after", async () => {
+  test("opened by no link of the app's, on an entry with a key (as a page load leaves it): Back is the timeline, before a tick, after it and once reloaded", async () => {
     // Behind it, a page Back must not step to: on a real load that would be outside the app.
-    const Before = () => <Link to={URL}>Open</Link>;
-    const device = await open({
-      route: [ROUTE, PROBE, { path: "/app/before", module: { default: Before } }],
-      url: "/app/before",
-    });
+    const openWith = async (state?: unknown) => {
+      const Before = () => (
+        <Link to={URL} state={state}>
+          Open
+        </Link>
+      );
+      const device = await open({
+        route: [ROUTE, PROBE, { path: "/app/before", module: { default: Before } }],
+        url: "/app/before",
+      });
+      await userEvent.click(page.getByRole("link", { name: "Open", exact: true }));
+      return device;
+    };
     const timeline = page.getByRole("link", { name: frame.text.sections.timeline, exact: true });
-    await userEvent.click(page.getByRole("link", { name: "Open", exact: true }));
+    const device = await openWith();
     await expect.element(timeline).toBeVisible();
     await userEvent.click(await found(() => pick("front")));
     await expect.poll(() => ticked().front).toBe(false);
+    const left = device.locationState();
     await userEvent.click(timeline);
     await expect.poll(device.location).toBe(`/app/groups/${TEST_GROUP.id}/timeline`);
+    // A reload's entry carries the state the tick left.
+    await device.screen.unmount();
+    const reloaded = await openWith(left);
+    await userEvent.click(timeline);
+    await expect.poll(reloaded.location).toBe(`/app/groups/${TEST_GROUP.id}/timeline`);
   });
 
   test("two unticks before the URL catches up both count; Unselect all unticks every page, then reads Select all and ticks them all, and one tick turns it back", async () => {
