@@ -84,7 +84,7 @@ const webRoutes = [
   ...marketingRoutes,
   route("api/auth/*", "routes/api/auth.ts"),
   // The sign-in email's link: a button, so a link preview can't use it up (B-3109).
-  // Web only, as emailed links open the site and the endpoint it goes on to is here.
+  // The app has a page of its own at the same path (`nativeLinkRoutes`): this one's form needs the site's cookies.
   route("sign-in-link", "routes/account/sign-in-link/route.tsx"),
   // The same page where the app doesn't open it, for a sign-in headed where the app has no page (`signInLinkPath`).
   route("sign-in-link/web", "routes/account/sign-in-link/route.tsx", { id: "sign-in-link-web" }),
@@ -110,6 +110,9 @@ const webRoutes = [
 // Native-only: the bundled app has no marketing site, so "/" goes straight to /app.
 const nativeRoutes = [index("routes/native-index.tsx")];
 
+// The sign-in email's link in the app: the website's page at this path sends a form the app can't.
+const nativeLinkRoutes = [route("sign-in-link", "routes/account/sign-in-link/app/route.tsx")];
+
 // A check build (scripts/build/native.mjs --label-check) opens on the scan's own check; no other build has it.
 const checkRoutes = [index("routes/dev/scan-check/route.tsx")];
 
@@ -119,9 +122,7 @@ const checkRoutes = [index("routes/dev/scan-check/route.tsx")];
 export const composeRoutes = (native: boolean, labelCheck = false) =>
   [
     ...(native
-      ? labelCheck
-        ? checkRoutes
-        : nativeRoutes
+      ? [...(labelCheck ? checkRoutes : nativeRoutes), ...nativeLinkRoutes]
       : [layout("routes/web/route.ts", { id: "web" }, webRoutes)]),
     ...appRoutes,
   ] satisfies RouteConfig;

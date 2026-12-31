@@ -160,12 +160,14 @@ export const joining = defineNamespace("joining", {
       "If your account has a passkey, a new password alone won't sign you in. Use your passkey, or an emailed link or code.",
     send: "Email me a link",
     sendAnother: "Send another link",
+    inTheApp: "Using the Caretook app? Open it and sign in there.",
   },
   link: {
     title: "Sign in · Caretook",
     heading: "Sign in to Caretook",
     tap: "Tap Continue to use your link.",
     continue: "Continue",
+    signOutFirst: "To use this link for another account, sign out first.",
   },
   verify: {
     title: "Confirm your email · Caretook",
