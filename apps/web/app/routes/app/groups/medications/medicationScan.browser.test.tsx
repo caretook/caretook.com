@@ -450,12 +450,14 @@ describe("Scan label", () => {
   });
 
   test.each([
-    ["the list", LIST],
-    ["Schedule, which has no row for it", SCHEDULE],
+    ["the list", LIST, ""],
+    ["Schedule, which has no row for it", SCHEDULE, ""],
+    ["a searched list that hides it", LIST, "?q=metformin"],
+    ["a filtered list that hides it", LIST, "?status=discontinued"],
   ])(
     "added from its check over %s, it stands in the list with its schedule to set; a tap sets it and ends the Add's Undo",
-    async (_, tab) => {
-      const device = await open({ url: `${tab}/new`, state: null });
+    async (_, tab, search) => {
+      const device = await open({ url: `${tab}/new${search}`, state: null });
       const before = await saved(device, "Lisinopril");
       await check();
       await userEvent.click(inCheck("Add as a new one"));
