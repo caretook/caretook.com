@@ -168,7 +168,8 @@ async function timeUntil(page, expr, ms = 20_000) {
 }
 async function signIn(page, email) {
   await fixtureSignIn(page, email);
-  await wf(page, `document.querySelectorAll("main ol > li").length > 0`, 30_000);
+  // The whole first sync, on a machine that may be busy: against a hang alone.
+  await wf(page, `document.querySelectorAll("main ol > li").length > 0`, 120_000);
 }
 
 // The device's local database (window.caretookSync on a check build): reads,
