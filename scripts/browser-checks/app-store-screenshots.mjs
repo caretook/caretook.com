@@ -80,7 +80,7 @@ const PHONE = {
 /**
  * The pictures, in the store's order. `path`: the group's page. `ready`: what
  * shows once its data is there. `jot`: the line typed into Jot, opened there.
- * The care booklet isn't one: the app can't print it yet (ops/app-store.md).
+ * The care booklet isn't one (ops/app-store.md).
  */
 const SCREENS = [
   { name: "1-timeline", path: "/timeline", ready: "main ol > li" },
