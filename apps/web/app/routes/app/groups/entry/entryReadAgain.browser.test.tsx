@@ -128,7 +128,9 @@ describe("reading a kept file again", () => {
     const papers = await device.query<{ id: string }>(
       "SELECT id FROM timeline_entry WHERE kind = 'paperwork' AND deleted_at IS NULL",
     );
-    expect(papers.map(({ id }) => appUrls.entry(TEST_GROUP.id, id))).toEqual([device.location()]);
+    await expect
+      .poll(() => [device.location()])
+      .toEqual(papers.map(({ id }) => appUrls.entry(TEST_GROUP.id, id)));
     await expect
       .poll(async () => (await waiting(TEST_USER.id)).map((file) => file.target))
       .toEqual(papers.map(({ id }) => ({ entryId: id })));

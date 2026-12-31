@@ -272,6 +272,7 @@ const uploadOne = async (drain: Drain, entry: WaitingFile): Promise<Outcome> => 
     if (closing.aborted) return "stop";
     // Its save was undone, and the server let the entry go: so does this.
     if (code === "documentService:notFound" && (await waitingFile(userId, id))?.undone) {
+      console.warn(`Outbox: document ${id} is let go: the save that added it was undone`);
       await settle(userId, id);
       return "next";
     }
@@ -294,7 +295,7 @@ const drainOnce = async (drain: Drain): Promise<boolean> => {
   for (const entry of await waiting(userId)) {
     if (closing.aborted || syncUserId() !== userId) return true;
     if (!navigator.onLine) return false;
-    if (removedThere.has(entry.id)) {
+    if (removedThere.has(entry.id) && !entry.refused) {
       const outcome = await restoreThere(drain, entry);
       if (outcome !== "next") return outcome !== "unreachable";
       continue;

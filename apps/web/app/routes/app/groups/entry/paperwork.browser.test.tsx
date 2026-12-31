@@ -227,7 +227,7 @@ describe("a paper deleted elsewhere while its check is open", () => {
     await saveCheck();
     await waitUntil(() => waitingFiles().length === 1, "the new paper's file");
     const made = (await papers(device)).map((one) => one.id);
-    expect(made.map(entryUrl)).toEqual([device.location()]);
+    await expect.poll(() => [device.location()]).toEqual(made.map(entryUrl));
     expect(await summaryOf(device, made[0] ?? "")).toBe("No driving for a week.");
   });
 
