@@ -24,7 +24,7 @@ import {
   scheduleText,
   TIMELINE_LIMITS,
 } from "@caretook/data/schema";
-import { createElement, useMemo, useRef, useState } from "react";
+import { createElement, useEffect, useMemo, useRef, useState } from "react";
 import { useDosingChanges, useNewTimes, useOneStart } from "~/components/medications/useDosingChanges";
 import { MEDICATION_GLYPH } from "~/components/medications";
 import { PROVIDER_TYPE_ICONS } from "~/components/providers";
@@ -596,6 +596,11 @@ export function PaperReview({
   const [picked, setPicked] = useState(checked.files);
   /** The latest reading asked for: an earlier one that ends after it is dropped. */
   const asked = useRef(0);
+  /** The files were read again: the review opens anew over the last one, which nobody left, so it keeps nothing. */
+  const rereads = useRef(false);
+  useEffect(() => {
+    rereads.current = false;
+  }, [now.version]);
   const change = (next: (now: readonly PickedPaper[]) => PickedPaper[]) => {
     files.current = next(files.current);
     setPicked(files.current);
@@ -617,6 +622,7 @@ export function PaperReview({
           (one) => !kept.some((row) => row.source === one.source && row.values.part === one.values.part),
         );
         rowsNow.current = kept;
+        rereads.current = true;
         setNow(({ version }) => ({ checked: again, kept, version: version + 1 }));
         const read = headRead(again, today);
         setHead((was) => ({
@@ -1234,6 +1240,7 @@ export function PaperReview({
       keep={
         keep &&
         ((rows) => {
+          if (rereads.current) return;
           keep({ rows, head, checked: { ...checked, files: files.current } });
         })
       }

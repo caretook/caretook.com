@@ -215,6 +215,22 @@ test("a page change under a device's open check keeps the number typed there, sa
   await expect.poll(() => review()?.textContent).toMatch(/121\/79.*25/);
 });
 
+test("a number only begun in a device's open check is back in its box after a page change, and no reading's", async () => {
+  await open(BOTH);
+  await wordless();
+  await expect.poll(() => taken(SCANNER)).toBe(1);
+  phone.reads[0]!(cuff({}));
+  await userEvent.click(inScan("Done"));
+  const box = () => getByCss('[data-scan-ask="0-systolic"] [data-scan-other-box]');
+  // Under what a pressure can be: 12 on its way to 121.
+  await userEvent.fill(box(), "12");
+  changePage(LIST.replace("/list", "/schedule"));
+  await expect.poll(() => document.querySelector("[data-quick-entry]")).toBeNull();
+  await userEvent.click(page.getByRole("button", { name: "Jot, 1 waiting", exact: true }));
+  await userEvent.click(inJot(/^Blood pressure/));
+  await expect.element(box()).toHaveValue("12");
+});
+
 test("a device and a list wait in one list in the order scanned; Check all walks the devices' step, then the list's, and Cancel leaves the list a row", async () => {
   const device = await open(BOTH);
   await wordless();

@@ -174,6 +174,30 @@ describe("a paper in Jot", () => {
     await undo();
   });
 
+  test("a file taken out of the paper is in none of its other readings", async () => {
+    await open();
+    const sheet = (name: string, at: number) =>
+      new File([madeUpPaperPdf("DischargeTable", [at])], name, { type: "application/pdf" });
+    give(await found(() => document.querySelector<HTMLInputElement>("[data-quick-file-input]")), [
+      sheet("first.pdf", 0),
+    ]);
+    await expect.poll(lines).toEqual(["paperwork"]);
+    await openLine();
+    give(await found(() => document.querySelector<HTMLInputElement>('[data-paper-input="pdf"]')), [
+      sheet("second.pdf", 1),
+    ]);
+    const says = () => review()?.textContent;
+    await expect.poll(says).toContain("Furosemide");
+    await userEvent.click(
+      page.elementLocator(await found(review)).getByRole("button", { name: /^Remove second\.pdf/ }),
+    );
+    await expect.poll(says).not.toContain("Furosemide");
+    await readAs("Medication list");
+    await waitUntil(() => !!review() && !document.querySelector("[name=paper-title]"), "the list's check");
+    await expect.poll(says).toMatch(/metoprolol/i);
+    expect(says()).not.toMatch(/furosemide/i);
+  });
+
   test("off with nothing ticked, there is nothing to save, and it says so", async () => {
     await open();
     await pickPlain();
