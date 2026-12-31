@@ -1,8 +1,8 @@
 import type { Route } from "./+types/route";
 
 import { joining } from "@caretook/data/i18n";
-import { Form, redirect, useNavigation } from "react-router";
-import { Button, Field } from "~/components/ui/plain";
+import { Form, Link, redirect, useNavigation } from "react-router";
+import { Button, Field, LINK } from "~/components/ui/plain";
 import { accountUrls } from "~/lib/auth/accountUrls";
 import { useSubmitOnce } from "~/lib/auth/useSubmitOnce";
 import { formString } from "~/lib/core/form";
@@ -51,6 +51,14 @@ export default function JoinCode({ actionData }: Route.ComponentProps) {
           {t("join.continue")}
         </Button>
       </Form>
+      {/* The website's header has it; the app has no header here. */}
+      {import.meta.env.BUILD_TARGET === "native" && (
+        <p className="text-center text-sm">
+          <Link to={accountUrls.signIn()} className={`${LINK} inline-flex min-h-11 items-center`}>
+            {t("form.backToSignIn")}
+          </Link>
+        </p>
+      )}
     </AuthCard>
   );
 }

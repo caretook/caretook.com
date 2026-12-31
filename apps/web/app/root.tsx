@@ -14,6 +14,7 @@ import type { Route } from "./+types/root";
 
 import stylesheet from "./app.css?url";
 import fontSans from "./fonts/AtkinsonHyperlegibleNext-Variable.woff2?url";
+import { AskToJoin, type AskToJoinDialog } from "./lib/auth/askToJoin";
 import { useDocumentCsp } from "./lib/security-headers/csp";
 import { BUILD_APP_ENV, robotsMeta } from "./lib/marketing/noindex";
 import { APP_VERSION_META, useAppVersion } from "./lib/app-shell/appVersion";
@@ -99,6 +100,19 @@ const AppLinks =
     ? lazy(() => import("./lib/native/useAppLinks").then(({ AppLinks }) => ({ default: AppLinks })))
     : null;
 
+/** The website's waitlist dialog, for the app's sign-in (`WaysIn`): on the web the site's header opens it. */
+const Waitlist =
+  import.meta.env.BUILD_TARGET === "native"
+    ? lazy(() =>
+        import("./routes/marketing/home/WaitlistDialog").then(({ WaitlistDialog }) => ({
+          default: WaitlistDialog,
+        })),
+      )
+    : null;
+const askToJoin: AskToJoinDialog = (page) => (
+  <Suspense fallback={null}>{Waitlist && <Waitlist {...page} />}</Suspense>
+);
+
 export default function App() {
   if (import.meta.env.BUILD_TARGET !== "native" || !AppLinks) return <Outlet />;
   return (
@@ -106,7 +120,9 @@ export default function App() {
       <Suspense fallback={null}>
         <AppLinks />
       </Suspense>
-      <Outlet />
+      <AskToJoin value={askToJoin}>
+        <Outlet />
+      </AskToJoin>
     </>
   );
 }
