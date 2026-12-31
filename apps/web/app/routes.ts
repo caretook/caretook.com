@@ -86,6 +86,8 @@ const webRoutes = [
   // The sign-in email's link: a button, so a link preview can't use it up (B-3109).
   // Web only, as emailed links open the site and the endpoint it goes on to is here.
   route("sign-in-link", "routes/account/sign-in-link/route.tsx"),
+  // The same page where the app doesn't open it, for a sign-in headed where the app has no page (`signInLinkPath`).
+  route("sign-in-link/web", "routes/account/sign-in-link/route.tsx", { id: "sign-in-link-web" }),
   // The app's passkey sign-in, in the phone's browser on this origin: web only,
   // as the app's own origin can't use passkeys.
   route("native/passkey", "routes/account/native-passkey/route.tsx"),

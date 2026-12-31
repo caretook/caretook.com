@@ -213,6 +213,18 @@ describe("the registry", () => {
     expect(`${url.origin}${url.pathname}`).toBe(`${APP_URL}/sign-in-link`);
     expect(url.searchParams.get("token")).toBe("magicTokenABC");
     expect(url.searchParams.get("next")).toBe("/app/groups/x/timeline");
+    // Headed where the app has no page, it links to the address that stays in the browser.
+    const staff = await renderNotification(
+      "signInEmail",
+      { ...SAMPLES.signInEmail, next: "/passkey-offer?next=%2Fadmin" },
+      ctx,
+    );
+    const inBrowser = new URL(extractLinks("html" in staff ? staff.html : "")[0] ?? "");
+    expect(`${inBrowser.origin}${inBrowser.pathname}`).toBe(`${APP_URL}/sign-in-link/web`);
+    expect(Object.fromEntries(inBrowser.searchParams)).toEqual({
+      token: "magicTokenABC",
+      next: "/passkey-offer?next=%2Fadmin",
+    });
     // One email, both ways in: the link and the code, in HTML and plain text.
     expect(signIn.html).toContain("135790");
     expect(signIn.text).toContain("135790");
