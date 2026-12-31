@@ -150,6 +150,9 @@ function TodosSheet({ groupId, initial, now }: BookletSheetProps<TodosRows>) {
                 </td>
               </tr>
             ))}
+          </tbody>
+          {/* Together on one sheet: one that runs over takes them all, never a sheet for one empty row. */}
+          <tbody className="print:break-inside-avoid">
             {Array.from({ length: TODO_WRITE_IN_ROWS }, (_, n) => (
               <tr key={`write-in-${n}`} className="h-12" data-booklet-write-in="">
                 <td className={CELL}>

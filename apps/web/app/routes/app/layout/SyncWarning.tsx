@@ -99,7 +99,7 @@ const MOST = 99;
  * count of changes waiting plus not saved, whose accessible name is the
  * whole text the wide header shows. A tap opens the details: the same words
  * with their hint, and the not-saved link. On a phone the count stops at 99+,
- * and beside the page's name on the narrowest it goes: that place has one width (`FrameHeader`).
+ * and under 22.5rem it goes, so Back's word keeps its room: the details say it.
  */
 export function SyncWarning({ state }: { state: Shown }) {
   const t = useText(frame);
@@ -120,7 +120,7 @@ export function SyncWarning({ state }: { state: Shown }) {
           data-sync-warning=""
         >
           {count > 0 && (
-            <span className="max-[22.5rem]:group-has-[[data-bar-title]]/lead:hidden">
+            <span className="max-[22.5rem]:hidden">
               {count > MOST ? (
                 <>
                   <span className="sm:hidden">{MOST}+</span>

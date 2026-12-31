@@ -24,7 +24,7 @@ import { textOf } from "~/lib/i18n/text";
 import { useTodoLinkState } from "~/lib/todos/todoOrigin";
 import * as todoRoute from "~/routes/app/groups/todo/route";
 import { renderWithDevice } from "../../../test/device";
-import { fx, TEST_GROUP, TEST_USER, todo } from "../../../test/fixtures";
+import { fx, TEST_GROUP, TEST_RECIPIENT, TEST_USER, todo } from "../../../test/fixtures";
 import { PROBE } from "../../../test/probe";
 import { PageBack } from "./PageBack";
 
@@ -343,6 +343,29 @@ describe("the tightest bar", () => {
       expect((label()?.clientWidth ?? 0) / free).toBeGreaterThan(0.5);
       expectFits();
     });
+
+  test("the demo at 320, offline with changes waiting: Back's label still reads", async () => {
+    vi.stubEnv("DEMO_BUILD", "true");
+    const device = await renderWithDevice({
+      route: routes(textOf(providers)("title")),
+      url: DETAIL_URL,
+      frame: true,
+      width: 320,
+      connected: true,
+    });
+    for (let n = 0; n < 3; n++)
+      await device.db.powersync.execute(
+        `INSERT INTO timeline_entry (id, group_id, recipient_id, kind, occurred_at, title)
+         VALUES (uuid(), ?, ?, 'note', '2027-06-09T12:00:00.000000Z', 'Fictional note')`,
+        [TEST_GROUP.id, TEST_RECIPIENT.id],
+      );
+    device.connect(false);
+    await expect.poll(() => header().querySelector("[data-sync-warning]")?.textContent).toBe("3");
+    const label = backs()[0]?.querySelector("span");
+    // Most of the word, as with a change on its way up.
+    expect((label?.clientWidth ?? 0) / (label?.scrollWidth ?? 1)).toBeGreaterThan(0.5);
+    expectFits();
+  });
 
   test("the demo at 320: its logo, Back and the rest fit", async () => {
     vi.stubEnv("DEMO_BUILD", "true");

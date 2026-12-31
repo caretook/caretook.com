@@ -87,7 +87,7 @@ describe("stuck notice", () => {
 
 describe("sync warning", () => {
   // On a phone the header's sync warnings are one small badge with the count of
-  // changes waiting and not saved, named by the whole text, that opens the
+  // changes waiting and not saved (its icon alone at 320), named by the whole text, that opens the
   // details and the not-saved link; the wide header's words are
   // settings/not-saved's tests. The first failed upload shows a toast, once.
 
@@ -133,7 +133,7 @@ describe("sync warning", () => {
   });
 
   describe("the header's sync warning on a phone", () => {
-    for (const width of [320])
+    for (const width of [320, 360])
       test(`at ${width}: failing with changes waiting and not saved, one badge counts them, clear of search, and opens the details`, async () => {
         const device = await open(width);
         await queueAndRefuse(device);
@@ -141,9 +141,11 @@ describe("sync warning", () => {
         await device.settle();
         const warning = page.getByRole("button", { name: "Can't sync, retrying · 2 waiting · 1 not saved" });
         await expect.element(warning).toBeVisible();
-        // One control, the badge with the count: no words, no separate link.
+        // One control, the badge with the count where it has room: no words, no separate link.
         expect(status().querySelectorAll("button, a")).toHaveLength(1);
-        expect(status().querySelector("[data-sync-warning]")?.textContent).toBe("3");
+        expect(status().querySelector<HTMLElement>("[data-sync-warning]")?.innerText.trim()).toBe(
+          width < 360 ? "" : "3",
+        );
 
         const shown = warning.element().getBoundingClientRect();
         const search = searchLink().element().getBoundingClientRect();
