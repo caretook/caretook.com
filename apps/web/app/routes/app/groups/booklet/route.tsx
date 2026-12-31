@@ -5,8 +5,9 @@ import { booklet, frame } from "@caretook/data/i18n";
 import { Printer } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router";
+import { usePrint } from "~/components/print/controls";
 import { HelpPageLink, PageBack } from "~/components/shell";
-import { Button, CheckField, EmptyState, TITLE_PAGE, TITLE_SECTION } from "~/components/ui";
+import { Button, CheckField, EmptyState, Message, TITLE_PAGE, TITLE_SECTION } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { getGroup, useGroup } from "~/lib/app-shell/group";
 import { sessionContext } from "~/lib/auth/session";
@@ -24,8 +25,8 @@ import { BOOKLET_PAGES } from "./pages";
 // page of its own (the group menu and pages' Print open it),
 // every booklet page the member gets (`pages/`, in order), each on its own
 // sheet of paper. A checklist picks which print (`?pages=`; all with none
-// given), then Print (the browser's). Read from the device's copy and kept
-// live, so it opens and prints offline. In the app, which can't print, every
+// given), then Print (`usePrint`). Read from the device's copy and kept
+// live, so it opens and prints offline. In the Android app, which can't print, every
 // page to read and where to print it, with no checklist. In print only the ticked pages show:
 // the frame and the controls are `print:hidden`, and app.css's print block
 // makes it black on white.
@@ -69,6 +70,7 @@ export default function Booklet({ loaderData, params }: Route.ComponentProps) {
   const [search] = useSearchParams();
   // Only pages loaded as it opened (a role changed since adds none).
   const printable = canPrint();
+  const { print, busy, error } = usePrint();
   const selection = bookletSelection(
     BOOKLET_PAGES,
     group.role,
@@ -121,7 +123,7 @@ export default function Booklet({ loaderData, params }: Route.ComponentProps) {
           }}
         />
         <h1 className={TITLE_PAGE}>{t("setup.title")}</h1>
-        {/* The app can't print (lib/native): there the booklet is every page, to read. */}
+        {/* The Android app can't print (lib/native): there the booklet is every page, to read. */}
         {printable ? (
           <>
             <fieldset className="space-y-3" data-booklet-checklist="">
@@ -150,10 +152,12 @@ export default function Booklet({ loaderData, params }: Route.ComponentProps) {
               size="sm"
               icon={Printer}
               disabled={!anyTicked}
-              onClick={() => window.print()}
+              busy={busy}
+              onClick={print}
             >
               {t("setup.print")}
             </Button>
+            <Message tone="error">{error}</Message>
           </>
         ) : (
           <p className="text-muted text-sm" data-booklet-print-on-web="">

@@ -93,9 +93,9 @@ export default function EditProviderSheet({ loaderData }: Route.ComponentProps) 
   const close = useCloseProviderSheet();
   const remover = useFetcher<ActionResult>();
 
-  // Deleted: the list no longer has it, so close the sheet.
+  // Deleted: nothing has it any more, its own page least of all, so close the sheet.
   useEffect(() => {
-    if (remover.state === "idle" && remover.data?.ok) close();
+    if (remover.state === "idle" && remover.data?.ok) close(true);
   }, [remover.state, remover.data, close]);
   const refusal = remover.state === "idle" && remover.data && !remover.data.ok ? remover.data.error : null;
 
@@ -110,8 +110,8 @@ export default function EditProviderSheet({ loaderData }: Route.ComponentProps) 
         key={provider.id}
         provider={provider}
         providers={providers}
-        onDone={close}
-        onCancel={close}
+        onDone={() => close()}
+        onCancel={() => close()}
       />
       <div className="mt-4" data-provider-edit-tags="">
         <QuickTags

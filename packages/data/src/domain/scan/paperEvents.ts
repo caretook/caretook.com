@@ -154,6 +154,73 @@ const personIn = (text: string) =>
   PERSON.exec(text)?.[0].replace(/(?:['’]s)?\.?$/, "") ??
   [...text.matchAll(WITH_LETTERS)].find((one) => credential(one[1]!))?.[0];
 
+/** The letters after a name that are a state too. */
+const STATE = /^(?:MD|PA|D\.?C\.?)$/;
+const ZIP = /^\s*\d{5}(?!\d)/u;
+/** A town and its state read as a name and its letters ("…, Silver Spring, MD"): where an address stands. */
+const maybeTown = (before: string, letters: string, after: string) =>
+  STATE.test(letters) &&
+  /(?:,|(?<!\p{L})(?:in|at|en))\s*$/iu.test(before) &&
+  (ZIP.test(after) || /^\s*(?:[.,;)]|$)/u.test(after));
+/** Every name with a clinician's letters after it. */
+function namesWithLetters(text: string) {
+  const found: { one: string; letters: string; index: number }[] = [];
+  const names = new RegExp(WITH_LETTERS, "gu");
+  for (let name = names.exec(text); name; name = names.exec(text)) {
+    const { 0: one, 1: letters, index } = name;
+    if (credential(letters!)) found.push({ one, letters: letters!, index });
+    // "Ada Sample, Ola Fenn, MD": no letters after the first, so the next name may begin inside what was read.
+    else names.lastIndex = index + /^\S+/.exec(one)![0].length;
+  }
+  return found;
+}
+/** Everybody these words name, in either way. `towns`: with who may be a town, but for one with its ZIP code. */
+const peopleIn = (text: string, towns: boolean) => [
+  ...[...text.matchAll(new RegExp(PERSON, "gu"))].map(([one]) => one),
+  ...namesWithLetters(text)
+    .filter(({ one, letters, index }) => {
+      const after = text.slice(index + one.length);
+      return !maybeTown(text.slice(0, index), letters, after) || (towns && !ZIP.test(after));
+    })
+    .map(({ one }) => one),
+];
+/** Letters after a name are capitals ("DO"): "Dr. Do" is a name. */
+const isLetters = (word: string) => /\p{Lu}.*\p{Lu}/u.test(word) && credential(word);
+const nameWords = (person: string) => {
+  const words = person
+    .replace(/^(?:Dra?|Doctora?)\.?\s+/u, "")
+    .split(/[\s,]+/u)
+    .filter(Boolean);
+  const own = words.filter((word, i) => i === 0 || !isLetters(word));
+  // A double surname ("Sample-Fenn") is each of its halves too.
+  return own.flatMap((word) => foldHead(word).split(" ")).filter(Boolean);
+};
+/** Letters at the start of what follows a name, but not where they begin a place's own ("MD Anderson Example Center"). */
+const lettersAhead = (after: string) => {
+  const [found, word] = /^,?\s+([\p{L}.-]+)/u.exec(after) ?? [];
+  if (!found || !isLetters(word!)) return "";
+  if (word!.endsWith(".")) return found;
+  const next = /^\s+(\p{Lu}[\p{L}.-]*)/u.exec(after.slice(found.length))?.[1];
+  return !next || isLetters(next) || /^(?:at|in|en)$/iu.test(next) ? found : "";
+};
+/** A line without the visit's own person: the name, the "with" before it and the letters after it. */
+const withoutPerson = (line: string, person: string) => {
+  const at = line.indexOf(person);
+  if (at < 0) return line;
+  // Named by the letters, they may be the place's first word all the same.
+  const own = PERSON.test(person) ? person : person.replace(/,?\s+[\p{L}.-]+$/u, "");
+  let after = line.slice(at + own.length);
+  for (let next = lettersAhead(after); next; next = lettersAhead(after)) after = after.slice(next.length);
+  return `${line.slice(0, at).replace(/(?<!\p{L})(?:with|con)\s+$/iu, "")} ${after}`;
+};
+/** Whether two names may be one person's: "Dr. Sample" and "Ada Sample, MD". */
+const isSamePerson = (one: string, other: string) => {
+  const [few, many] = [nameWords(one), nameWords(other)].sort((a, b) => a.length - b.length);
+  return few!.every((word) =>
+    many!.some((full) => full === word || (Math.min(word.length, full.length) === 1 && full[0] === word[0])),
+  );
+};
+
 /** The words of a visit without its day, its time and its phone: what it is, as printed. */
 const wordsOf = (rest: string) => {
   let text = rest.replace(PHONE, " ");
@@ -180,12 +247,19 @@ const wordsOf = (rest: string) => {
 
 /** Words of a sentence that give its day another meaning than a visit's. */
 const NO_VISIT = [DEADLINE, CALL_TO_BOOK, MEDICINE, RETURN_IF];
-/** Whether a sentence prints more than one visit's day: one day said twice with one hour is one. */
+/** Whether a sentence prints more than one visit's day: one day said twice with one hour is one, but not for two people. */
 const isSeveral = (sentence: string, how: Parameters<typeof momentsAndRest>[1]) => {
-  const { days, moments } = momentsAndRest(sentence, how);
+  const { days, moments, between } = momentsAndRest(sentence, how);
+  // With words or a comma between its two mentions the day may be a second visit's, and a town that person.
+  const towns = between.some(
+    (words) => /[,;]\s*$/.test(words) || /\p{L}/u.test(wordsOf(momentsAndRest(words, how).rest)),
+  );
   return (
     days.length > 1 &&
-    (days.includes(undefined) || new Set(days).size > 1 || moments.filter(({ time }) => time).length > 1)
+    (days.includes(undefined) ||
+      new Set(days).size > 1 ||
+      moments.filter(({ time }) => time).length > 1 ||
+      peopleIn(sentence, towns).some((one, _, [first]) => !isSamePerson(one, first!)))
   );
 };
 /** Words that name nothing by themselves: "and again on …". */
@@ -195,6 +269,8 @@ const FILLER =
 const BETWEEN = [
   /\s*;\s*/u,
   /\s*;\s*|,?\s+(?:and|y|&)\s+/iu,
+  // A comma after a day or an hour, before the next one's words; then any, for a day that comes first.
+  /(?<=\d|[ap]\.?m\.?),\s+(?=\p{L})/iu,
   /(?<=\d|[ap]\.?m\.?|\p{L}),\s+(?=\p{L}|\d{1,4}[/.-]\d)/iu,
 ];
 /** A sentence's visits, where each has a day and words of its own; else the sentence whole. */
@@ -370,7 +446,11 @@ function nextRows(parts: readonly PaperPart[], stay: PaperStay, foreign: PaperDa
           // The hour under a visit's day is its own, with nothing beside it or with more words of that visit.
           const own = !values.when!.includes("T") && !NO_VISIT.some((no) => no.test(sentence));
           const time = own ? clock?.time : undefined;
-          const words = wordsOf(time && moments.length === 1 ? rest : sentence);
+          const named = personIn(sentence);
+          /** Named here again, the visit's own person is no part of its place; somebody else makes it another's line. */
+          const again = !!named && !!values.who && isSamePerson(named, values.who);
+          const said = time && moments.length === 1 ? rest : sentence;
+          const words = wordsOf(again ? withoutPerson(said, named) : said);
           const alone =
             !!time &&
             foldHead(wordsOf(rest))
@@ -383,8 +463,8 @@ function nextRows(parts: readonly PaperPart[], stay: PaperStay, foreign: PaperDa
           const add: { name?: string; who?: string; where?: string } | null = alone
             ? {}
             : !values.name
-              ? { name: words, ...(!values.who && personIn(sentence) && { who: personIn(sentence)! }) }
-              : !values.where && PLACE.test(sentence) && words && !(one && personIn(sentence))
+              ? { name: words, ...(!values.who && named && { who: named }) }
+              : !values.where && PLACE.test(sentence) && words && !(one && named && !again)
                 ? { where: words }
                 : null;
           if (add) {
@@ -402,8 +482,8 @@ function nextRows(parts: readonly PaperPart[], stay: PaperStay, foreign: PaperDa
             };
             continue;
           }
-          // Other words with an hour, and nobody's name: it may be this visit's.
-          if (one && !personIn(sentence) && !visit.row.doubt)
+          // Other words with an hour, and nobody else's name: it may be this visit's.
+          if (one && (!named || again) && !visit.row.doubt)
             visit.row = {
               ...visit.row,
               reading: { values, unsure: ["when"] },

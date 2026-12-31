@@ -50,12 +50,12 @@ export function useEntryPrint(entryId: string, initial: NoteDocParts) {
 export const PRINT_WAIT_MS = 5_000;
 
 /**
- * Prints once when the page was opened to print (`?print=1`, the ⋯ menu's
+ * Prints (`print`, `usePrint`'s) once when the page was opened to print (`?print=1`, the ⋯ menu's
  * Print on a row), then drops the parameter so Back or a reload doesn't
  * print again. It waits for `ready` (the print view's photos drawn, or known
  * not to come), or `PRINT_WAIT_MS` at most.
  */
-export function usePrintOnOpen(ready: boolean) {
+export function usePrintOnOpen(ready: boolean, print: () => void) {
   const location = useLocation();
   const navigate = useNavigate();
   const asked = new URLSearchParams(location.search).has(PRINT_PARAM);
@@ -72,12 +72,12 @@ export function usePrintOnOpen(ready: boolean) {
     // After the page has laid out its print view.
     const timer = setTimeout(() => {
       done.current = true;
-      if (canPrint()) window.print();
+      if (canPrint()) print();
       const search = new URLSearchParams(location.search);
       search.delete(PRINT_PARAM);
       const rest = search.toString();
       void navigate({ pathname: location.pathname, search: rest ? `?${rest}` : "" }, { replace: true });
     }, 50);
     return () => clearTimeout(timer);
-  }, [asked, go, location.pathname, location.search, navigate]);
+  }, [asked, go, location.pathname, location.search, navigate, print]);
 }

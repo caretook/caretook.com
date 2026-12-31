@@ -83,6 +83,7 @@ export function EntryPageHeader({
   pickDay,
   onPickTitle,
   editors,
+  printing,
 }: {
   live: LiveEntry;
   /** The entry's words, live. */
@@ -97,6 +98,8 @@ export function EntryPageHeader({
   /** A suggested title was chosen. */
   onPickTitle: (title: string) => void;
   editors: ReactNode;
+  /** The page's `usePrint`. Not its `busy`: the menu has closed, and one entry's dialog is up at once. */
+  printing: { print: () => void; error: string | null };
 }) {
   const { entry, canWrite, canEditFields, canSetUp, deleted, stored } = live;
   const now = useNow(TICK_MS);
@@ -266,7 +269,7 @@ export function EntryPageHeader({
                     : undefined
                 }
                 // Everyone can print; writers delete any entry, an Easy helper their own.
-                onPrint={stored ? () => window.print() : undefined}
+                onPrint={stored ? printing.print : undefined}
                 onDelete={
                   stored && canWrite
                     ? () => {
@@ -364,7 +367,7 @@ export function EntryPageHeader({
         onChoose={live.chooseScope}
         onClose={() => live.chooseScope(null)}
       />
-      {(scope.error ?? removal.error) && <Message tone="error">{scope.error ?? removal.error}</Message>}
+      <Message tone="error">{scope.error ?? removal.error ?? printing.error}</Message>
     </>
   );
 }

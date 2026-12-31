@@ -172,6 +172,54 @@ describe("a visit's hour under its day", () => {
   });
 });
 
+describe("a visit's hour in a line that names its own person again", () => {
+  it("is asked, and the person is no part of the place", () => {
+    for (const again of ["Dr. Ada Sample", "Dr. Sample", "Ada Sample, MD"])
+      expect(next("Dr. Ada Sample 01/05/2027", `10:30 AM at Example Clinic with ${again}`), again).toEqual([
+        {
+          part: "visit",
+          name: "Dr. Ada Sample",
+          who: "Dr. Ada Sample",
+          when: "2027-01-05T10:30",
+          where: "Example Clinic",
+          doubt: "unsure",
+          asked: ["when"],
+        },
+      ]);
+    // Wherever the name stands, with its letters.
+    for (const line of [
+      "10:30 AM with Dr. Ada Sample at Example Clinic",
+      "10:30 AM at Example Clinic with Dr. Ada Sample, MD",
+      "Dr. Ada Sample, MD, Example Clinic, 10:30 AM",
+      "With Dr. Ada Sample at Example Clinic",
+    ])
+      expect(next("Dr. Ada Sample 01/05/2027", line)[0], line).toMatchObject({ where: "Example Clinic" });
+    // Letters that begin the place's own name stay with it.
+    for (const [line, where] of [
+      ["10:30 AM, Dr. Ada Sample, MD Anderson Example Center", "MD Anderson Example Center"],
+      ["10:30 AM, Ada Sample, MD Anderson Example Center", "MD Anderson Example Center"],
+      ["10:30 AM, Dr. Ada Sample, MD, PT Center of Example", "PT Center of Example"],
+      ["10:30 AM, Dr. Ada Sample, M.D. Example Clinic", "Example Clinic"],
+    ] as const)
+      expect(next("Dr. Ada Sample 01/05/2027", line)[0], line).toMatchObject({ where });
+    // Half of a double surname is the same person.
+    expect(next("Dr. Sample-Fenn 01/05/2027", "10:30 AM at Example Clinic with Dr. Fenn")[0]).toMatchObject({
+      when: "2027-01-05T10:30",
+      where: "Example Clinic",
+      asked: ["when"],
+    });
+    expect(next("Dr. Fenn 01/05/2027", "10:30 AM at Example Clinic with Dr. Do")[0]).toMatchObject({
+      when: "2027-01-05",
+    });
+    expect(next("Dr. Ada Sample 01/05/2027", "10:30 AM at Example Clinic with Dr. Ola Fenn")[0]).toEqual({
+      part: "visit",
+      name: "Dr. Ada Sample",
+      who: "Dr. Ada Sample",
+      when: "2027-01-05",
+    });
+  });
+});
+
 describe("several visits in one sentence", () => {
   const ada = { who: "Dr. Ada Sample", when: "2027-01-05T10:30" };
   const ola = { who: "Dr. Ola Fenn", when: "2027-01-12T14:00" };
@@ -186,6 +234,94 @@ describe("several visits in one sentence", () => {
         line,
       ).toBe(false);
     }
+  });
+
+  it("are parted at the comma between them, whatever commas each has of its own", () => {
+    const [first, second] = ["2027-01-05T10:30", "2027-01-12T14:00"];
+    const DAYS = [
+      ["on Tuesday, January 5, 2027 at 10:30 AM", "on Tuesday, January 12, 2027 at 2:00 PM"],
+      ["on 01/05/2027 at 10:30 AM", "on 01/12/2027 at 2:00 PM"],
+      [", 01/05/2027 at 10:30 AM", ", 01/12/2027 at 2:00 PM"],
+      [", January 5, 2027, 10:30 AM", ", January 12, 2027, 2:00 PM"],
+    ] as const;
+    const WHO = [
+      ["Cardiology", "Neurology"],
+      ["Dr. Ada Sample, Cardiology", "Dr. Ola Fenn, Neurology"],
+      ["Ada Sample, MD", "Ola Fenn, MD"],
+    ] as const;
+    for (const [one, other] of DAYS)
+      for (const [ada, ola] of WHO)
+        for (const between of [", ", "; ", " and ", ", and "]) {
+          const line = `${ada} ${one}${between}${ola} ${other}`.replaceAll(" ,", ",");
+          const visits = next(line);
+          expect(visits, line).toMatchObject([
+            { name: ada, when: first },
+            { name: ola, when: second },
+          ]);
+          expect(
+            visits.some((visit) => "doubt" in visit),
+            line,
+          ).toBe(false);
+        }
+  });
+
+  it("are two where two people have one day, with an hour or none", () => {
+    const line = "Dr. Ada Sample on 01/05/2027 and Dr. Ola Fenn on 01/05/2027";
+    expect(next(line)).toMatchObject([
+      { who: "Dr. Ada Sample", when: "2027-01-05" },
+      { who: "Dr. Ola Fenn", when: "2027-01-05" },
+    ]);
+    expect(next(`${line} at 2:00 PM`)).toMatchObject([
+      { who: "Dr. Ada Sample", when: "2027-01-05" },
+      { who: "Dr. Ola Fenn", when: "2027-01-05T14:00" },
+    ]);
+    // A surname that is also letters after a name.
+    expect(next("Dr. Do on 01/05/2027 and Dr. Fenn on 01/05/2027")).toMatchObject([
+      { who: "Dr. Do" },
+      { who: "Dr. Fenn" },
+    ]);
+    // A town and its state are nobody.
+    for (const town of ["Silver Spring, MD", "Silver Spring, MD 20901"])
+      expect(
+        next(`Dr. Ada Sample on Tuesday, January 5, 2027 (01/05/2027) at 10:30 AM, ${town}`)[0],
+      ).not.toHaveProperty("doubt");
+    // One person said two ways, with the day said twice, is one visit.
+    const once = next("Dr. Sample on January 5, 2027 (01/05/2027) at 10:30 AM with Ada Sample, MD");
+    expect(once).toHaveLength(1);
+    expect(once[0]).not.toHaveProperty("doubt");
+  });
+
+  it("are two on one day where the second's letters are a state too, however each is laid out", () => {
+    const DAY = "01/05/2027";
+    const layouts = [
+      (who: string, day: string) => `${who}, ${day}`,
+      (who: string, day: string) => `${who} ${day}`,
+      (who: string, day: string) => `${who} on ${day}`,
+      (who: string, day: string) => `${day} with ${who}`,
+      (who: string, day: string) => `${day}, ${who}`,
+    ];
+    for (const ada of ["Ada Sample, MD", "Dr. Ada Sample"])
+      for (const letters of ["MD", "PA", "DO"])
+        for (const first of layouts)
+          for (const second of layouts)
+            for (const between of ["; ", ", "])
+              for (const hour of ["", " at 2:00 PM"]) {
+                const line = first(ada, DAY) + between + second(`Ola Fenn, ${letters}`, DAY + hour);
+                const visits = next(line);
+                // Where the commas don't say which day is whose, one row waits for a look: none is lost unsaid.
+                if (visits.length === 1) expect(visits[0], line).toHaveProperty("doubt", "unsure");
+                else
+                  expect(visits, line).toMatchObject([
+                    { who: ada, when: "2027-01-05" },
+                    { who: `Ola Fenn, ${letters}`, when: hour ? "2027-01-05T14:00" : "2027-01-05" },
+                  ]);
+              }
+    for (const line of [
+      "Ada Sample, MD, 01/05/2027, Ola Fenn, MD, 01/05/2027",
+      "Dr. Ada Sample 01/05/2027, Ola Fenn, MD, 01/05/2027",
+      "01/05/2027 with Ada Sample, MD; 01/05/2027, Ola Fenn, MD",
+    ])
+      expect(next(line), line).toHaveLength(2);
   });
 
   it("wait for a look where the words don't say whose each day is", () => {
@@ -207,6 +343,13 @@ describe("several visits in one sentence", () => {
         p("Dr. Ada Sample on January 5 and Dr. Ola Fenn on January 12, 2027"),
       ),
     ).toEqual([expect.objectContaining({ doubt: "unsure" })]);
+  });
+
+  it("take no hour from a year with a colon after it", () => {
+    expect(next("Tuesday, January 5, 2027: Cardiology")).toEqual([
+      { part: "visit", name: "Cardiology", when: "2027-01-05" },
+    ]);
+    expect(next("January 5, 2027: Cardiology at 10:30 AM")[0]).toMatchObject({ when: "2027-01-05T10:30" });
   });
 
   it("are two on one day, and two whose days come first", () => {
