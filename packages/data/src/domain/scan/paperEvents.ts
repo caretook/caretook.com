@@ -195,6 +195,8 @@ const FILLER =
 const BETWEEN = [
   /\s*;\s*/u,
   /\s*;\s*|,?\s+(?:and|y|&)\s+/iu,
+  // A comma after a day or an hour, before the next one's words; then any, for a day that comes first.
+  /(?<=\d|[ap]\.?m\.?),\s+(?=\p{L})/iu,
   /(?<=\d|[ap]\.?m\.?|\p{L}),\s+(?=\p{L}|\d{1,4}[/.-]\d)/iu,
 ];
 /** A sentence's visits, where each has a day and words of its own; else the sentence whole. */

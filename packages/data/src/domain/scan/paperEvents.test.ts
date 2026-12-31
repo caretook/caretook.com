@@ -188,6 +188,35 @@ describe("several visits in one sentence", () => {
     }
   });
 
+  it("are parted at the comma between them, whatever commas each has of its own", () => {
+    const [first, second] = ["2027-01-05T10:30", "2027-01-12T14:00"];
+    const DAYS = [
+      ["on Tuesday, January 5, 2027 at 10:30 AM", "on Tuesday, January 12, 2027 at 2:00 PM"],
+      ["on 01/05/2027 at 10:30 AM", "on 01/12/2027 at 2:00 PM"],
+      [", 01/05/2027 at 10:30 AM", ", 01/12/2027 at 2:00 PM"],
+      [", January 5, 2027, 10:30 AM", ", January 12, 2027, 2:00 PM"],
+    ] as const;
+    const WHO = [
+      ["Cardiology", "Neurology"],
+      ["Dr. Ada Sample, Cardiology", "Dr. Ola Fenn, Neurology"],
+      ["Ada Sample, MD", "Ola Fenn, MD"],
+    ] as const;
+    for (const [one, other] of DAYS)
+      for (const [ada, ola] of WHO)
+        for (const between of [", ", "; ", " and ", ", and "]) {
+          const line = `${ada} ${one}${between}${ola} ${other}`.replaceAll(" ,", ",");
+          const visits = next(line);
+          expect(visits, line).toMatchObject([
+            { name: ada, when: first },
+            { name: ola, when: second },
+          ]);
+          expect(
+            visits.some((visit) => "doubt" in visit),
+            line,
+          ).toBe(false);
+        }
+  });
+
   it("wait for a look where the words don't say whose each day is", () => {
     for (const line of [
       "Dr. Ada Sample on 01/05/2027 and 01/12/2027",
