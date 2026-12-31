@@ -1,9 +1,10 @@
-import type { StillText } from "../native/textCapture";
+import type { PdfRange, StillText } from "../native/textCapture";
 import type { Still, StillRefusal } from "../scan/readStill";
 import type { ScanPicture } from "../scan/scanFound";
 
 import { paperPages } from "@caretook/data/domain";
 import { holdText } from "../documents/fileText";
+import { nativePlatform } from "../native/platform";
 import { stillFrom } from "../scan/readStill";
 
 // A paper's files as one text to read: a PDF, or several photos kept as one paper. Nothing here is sent or
@@ -23,6 +24,8 @@ export type PaperStill = {
 };
 
 const reads = new WeakMap<Blob, Promise<Still | StillRefusal>>();
+/** The same, for what must be known at once (`pagesLeft`): only the files that gave a text. */
+const stills = new WeakMap<Blob, Still>();
 
 /**
  * A file's text, read once: the same file asked for again (to join it to a paper) is not read twice. One that was
@@ -33,8 +36,10 @@ export const stillOnce = (file: Blob, canCapture: boolean) => {
   if (held) return held;
   const read = stillFrom(file, canCapture).then(
     (still) => {
-      if ("text" in still) holdText(file, still);
-      else reads.delete(file);
+      if ("text" in still) {
+        holdText(file, still);
+        stills.set(file, still);
+      } else reads.delete(file);
       return still;
     },
     (error: unknown) => {
@@ -46,36 +51,94 @@ export const stillOnce = (file: Blob, canCapture: boolean) => {
   return read;
 };
 
+/** Several readings as one text of `pages` pages: the pages of each numbered on from the one before. */
+const joined = (texts: readonly StillText[], pages: number): StillText => {
+  const sum = (of: (text: StillText) => number) => texts.reduce((all, text) => all + of(text), 0);
+  const pictures = sum((text) => text.unread ?? 0);
+  return {
+    ...paperPages(texts),
+    pages,
+    pagesRead: sum((text) => text.pagesRead),
+    ...(pictures > 0 && { unread: pictures }),
+    ...(texts.some((text) => text.drawn) && { drawn: true }),
+  };
+};
+
 /** Every file of a paper read, in the order given, and joined (`paperPages`). */
 export async function readPaper(files: readonly Blob[], canCapture: boolean): Promise<PaperStill> {
-  const stills: Still[] = [];
+  const read: Still[] = [];
   let unread = 0;
   let failed = 0;
   for (const file of files) {
     const still = await stillOnce(file, canCapture);
     if ("text" in still) {
-      if (still.text.lines.length) stills.push(still);
+      if (still.text.lines.length) read.push(still);
       else failed++;
     } else if (!canCapture && file.type.startsWith("image/")) unread++;
     else failed++;
   }
-  if (!stills.length) return { still: null, unread, failed };
-  const sum = (of: (text: StillText) => number) => stills.reduce((all, { text }) => all + of(text), 0);
-  const photos = stills.flatMap(({ picture }) => picture ?? []);
-  const pictures = sum((text) => text.unread ?? 0);
+  if (!read.length) return { still: null, unread, failed };
+  const photos = read.flatMap(({ picture }) => picture ?? []);
   return {
     still: {
-      text: {
-        ...paperPages(stills.map(({ text }) => text)),
-        pages: sum((text) => text.pages),
-        pagesRead: sum((text) => text.pagesRead),
-        ...(pictures > 0 && { unread: pictures }),
-        ...(stills.some(({ text }) => text.drawn) && { drawn: true }),
-      },
-      photo: stills.some(({ photo }) => photo),
+      text: joined(
+        read.map(({ text }) => text),
+        read.reduce((all, { text }) => all + text.pages, 0),
+      ),
+      photo: read.some(({ photo }) => photo),
     },
     unread,
     failed,
     ...(photos.length && { pictures: photos }),
   };
+}
+
+/** The furthest page of a file that is read for a check. */
+export const FURTHER_PAGES = 100;
+
+/** The pages of a file that can still be read, by their indexes; none on Android, whose reader takes no range. */
+const restOf = (file: Blob) => {
+  const still = stills.get(file);
+  if (!still || still.photo || nativePlatform() === "android") return { from: 0, to: 0 };
+  const { pages, pagesRead: from } = still.text;
+  return { from, to: Math.max(from, Math.min(pages, FURTHER_PAGES)) };
+};
+
+/** How many more pages of these files can be read, and whether one goes on past the last that is (`beyond`). */
+export const pagesLeft = (files: readonly Blob[]) => ({
+  left: files.reduce((all, file) => all + restOf(file).to - restOf(file).from, 0),
+  beyond: files.some((file) => (stills.get(file)?.text.pages ?? 0) > FURTHER_PAGES),
+});
+
+/**
+ * Read on in a paper's files, each from where it stands: what they say joins the file's earlier reading, so every
+ * later look at the file (`readPaper`) has it. The words stored with the file stay the first reading's. `onPage`:
+ * the page that starts, counted over all the files' read ones. `enough`: the person's Stop, after which what was
+ * read stays. A file that can't be read on stays as it was, and the reading rejects.
+ */
+export async function readFurther(
+  files: readonly Blob[],
+  canCapture: boolean,
+  { onPage, enough }: Pick<PdfRange, "onPage" | "enough"> = {},
+): Promise<void> {
+  for (const file of files) {
+    const { from, to } = restOf(file);
+    const was = stills.get(file);
+    if (!was || from >= to) continue;
+    const others = files.reduce(
+      (all, one) => all + (one === file ? 0 : (stills.get(one)?.text.pagesRead ?? 0)),
+      0,
+    );
+    const more = await stillFrom(file, canCapture, {
+      from,
+      to,
+      onPage: (page) => onPage?.(others + page),
+      enough,
+    });
+    if (!("text" in more)) throw new Error("A file's other pages couldn't be read");
+    const now: Still = { ...was, text: joined([was.text, more.text], was.text.pages) };
+    stills.set(file, now);
+    reads.set(file, Promise.resolve(now));
+    if (enough?.aborted) return;
+  }
 }
