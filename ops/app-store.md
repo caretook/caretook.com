@@ -148,14 +148,16 @@ This table is also the source of the app's own privacy file: after changing it, 
 
 ## Age rating
 
-Set **18+**, with "Override to Higher Age Rating": the Terms ask for 18 or older, and Apple requires a rating no lower than an app's own minimum age. The answers alone would give a lower one.
+**Take the rating the answers give; set no higher one.** By Apple's table that is 13+, since medical information appears infrequently (16+ if Apple counts it as frequent).
+
+**The app's own minimum age isn't settled (B-4956), and this can't be submitted until it is.** Apple wants a rating no lower than the minimum age in an app's terms. Caretook's Terms ask for 18 or older today, and the owner wants that changed rather than the app rated for it.
 
 Apple's help page gives each item's definition but not the form's exact question. **On the day, read each question; if one asks something else, stop and decide it again.**
 
 | Item                                               | Answer     | Why                                                                                                                                                                                                                                          |
 | -------------------------------------------------- | ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Parental Controls                                  | No         | An app for adults; there are none                                                                                                                                                                                                            |
-| Age Assurance                                      | No         | People tick that they are 18 or older; nothing checks it                                                                                                                                                                                     |
+| Parental Controls                                  | No         | There are none                                                                                                                                                                                                                               |
+| Age Assurance                                      | No         | Signing up asks people to tick a box about their age; nothing checks it                                                                                                                                                                      |
 | Unrestricted Web Access                            | No         | No browser in the app; a link opens a chosen page                                                                                                                                                                                            |
 | User-Generated Content                             | No         | Apple means content spread widely. Entries are seen only by the care group's invited members                                                                                                                                                 |
 | Social Media                                       | No         | No feed, discovery or public profiles                                                                                                                                                                                                        |
@@ -271,8 +273,9 @@ node scripts/browser-checks/app-store-screenshots.mjs
 
 1. **The release is live**, with `/delete-account` on it, and the store build is made from it.
 2. **Read this file against that build:** each feature named, and each answer, with the flags as they are on in production. Read Apple's limits and questions again.
-3. **Check the care booklet in the app.** On 2026-12-30 it showed its pages but had no Print button (iPhone web views can't print), so the words above send people to caretook.com to print. Change them if that has changed.
-4. **Take the final screenshots**, once the look has settled; the UX review sees each at full size. Its asks from the trial set: two or three timeline entries that show who added them, one with a photo; the label check, if its flag is on by then; and the owner's choice of short captions.
-5. **Make and fill the review account** just before submitting, so its record is of today. Its address is confirmed, it has no passkey and no two-factor sign-in, and it has accepted the terms. Sign in with it once on the store build.
-6. **Paste** the listing, answers and notes, and fill in the blanks.
-7. **Submit**, on the owner's yes.
+3. **The app's minimum age is settled** (B-4956), the Terms say so on the live site, and the rating is no lower.
+4. **Check the care booklet in the app** (B-3874, printing from the iPhone app). On 2026-12-30 it showed its pages but had no Print button (iPhone web views can't print), so the words above send people to caretook.com to print. Change them if that has changed.
+5. **Take the final screenshots**, once the look has settled; the UX review sees each at full size. Its asks from the trial set: two or three timeline entries that show who added them, one with a photo; the label check, if its flag is on by then; and the owner's choice of short captions.
+6. **Make and fill the review account** just before submitting, so its record is of today. Its address is confirmed, it has no passkey and no two-factor sign-in, and it has accepted the terms. Sign in with it once on the store build.
+7. **Paste** the listing, answers and notes, and fill in the blanks.
+8. **Submit**, on the owner's yes.
