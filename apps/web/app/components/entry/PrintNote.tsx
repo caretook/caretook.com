@@ -1,0 +1,133 @@
+import type { ReactNode } from "react";
+import type { DocumentRow, LocalDocument } from "~/lib/documents/documents.sync";
+import type { NoteBlock } from "~/lib/live-notes/noteRichText";
+
+import { profilePages } from "@caretook/data/i18n";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { usePreviewState } from "~/components/documents";
+import { ownerFilesQuery, toDocuments } from "~/lib/documents/documents.sync";
+import { useText } from "~/lib/i18n/useText";
+import { useLiveRows } from "~/lib/sync/useLiveRows";
+import { NotePhotoLine, NoteRichText } from "./NoteRichText";
+
+const NO_MARKS = () => undefined;
+
+/**
+ * A note's or event's text on paper, formatted, each photo as `photo` draws
+ * it (`usePrintPhotos`): the entry's own print and the booklet's visit notes.
+ * `blocks` is null when the document can't be read; then `text` prints.
+ */
+export function PrintNote({
+  text,
+  blocks,
+  photo,
+}: {
+  text: string;
+  blocks: readonly NoteBlock[] | null;
+  photo: (id: string | null) => ReactNode;
+}) {
+  if (!blocks) return <PrintText text={text} />;
+  return (
+    <div data-print="text">
+      <NoteRichText blocks={blocks} marks={NO_MARKS} photo={photo} />
+    </div>
+  );
+}
+
+const NO_ROWS: DocumentRow[] = [];
+
+/** The ids of the photos placed in a note's blocks. */
+export const photoIds = (blocks: readonly NoteBlock[] | null): string[] =>
+  (blocks ?? []).flatMap((block) => {
+    if (block.kind === "photo") return block.id ? [block.id] : [];
+    return "children" in block ? photoIds(block.children) : [];
+  });
+
+/**
+ * The note's photos on paper, from the entry's own files only (a photo
+ * copied into another note doesn't print there), and whether they have all
+ * settled: the entry's files are read, and each photo there has drawn its
+ * preview or is known to have none. A photo with no file, or a picture
+ * marked disturbing (paper has no Show), prints as its photo-icon line and
+ * is settled at once.
+ */
+export function usePrintPhotos(entryId: string, blocks: readonly NoteBlock[] | null) {
+  const query = ownerFilesQuery({ entryId });
+  const { rows, fresh } = useLiveRows<DocumentRow>(query.sql, query.params, NO_ROWS);
+  const files = useMemo(() => new Map(toDocuments(rows).map((d) => [d.id, d])), [rows]);
+  const [done, setDone] = useState<ReadonlySet<string>>(() => new Set());
+  const onSettled = useCallback(
+    (id: string) => setDone((ids) => (ids.has(id) ? ids : new Set(ids).add(id))),
+    [],
+  );
+  const settled =
+    fresh &&
+    photoIds(blocks).every((id) => {
+      const file = files.get(id);
+      return !file || !!file.disturbingReason || done.has(id);
+    });
+  const photo = useCallback(
+    (id: string | null) => {
+      const file = id ? files.get(id) : undefined;
+      return file && !file.disturbingReason ? (
+        <PrintPhoto document={file} onSettled={onSettled} />
+      ) : (
+        <NotePhotoLine id={id} />
+      );
+    },
+    [files, onSettled],
+  );
+  return { settled, photo };
+}
+
+/** A photo's decrypted preview on its own line, no wider than the page nor taller than a sheet (it never splits over two); the photo-icon line when it has none or can't be read. */
+function PrintPhoto({ document, onSettled }: { document: LocalDocument; onSettled: (id: string) => void }) {
+  const t = useText(profilePages);
+  const { url, settled } = usePreviewState(document);
+  const { id } = document;
+  useEffect(() => {
+    if (settled && !url) onSettled(id);
+  }, [settled, url, id, onSettled]);
+  if (!url) return <NotePhotoLine id={id} />;
+  return (
+    <img
+      src={url}
+      alt={t("documents.preview", { name: document.name })}
+      className="max-h-[9in] max-w-full break-inside-avoid"
+      data-note-photo={id}
+      onLoad={() => onSettled(id)}
+      onError={() => onSettled(id)}
+    />
+  );
+}
+
+/** The document's text, when its blocks can't be read: a paragraph per line, runs of "• " lines as a list. */
+function PrintText({ text }: { text: string }) {
+  const blocks: { key: number; para?: string; bullets?: string[] }[] = [];
+  for (const [i, line] of text.split("\n").entries()) {
+    const last = blocks.at(-1);
+    if (line.startsWith("• ")) {
+      if (last?.bullets) last.bullets.push(line.slice(2));
+      else blocks.push({ key: i, bullets: [line.slice(2)] });
+    } else if (line.startsWith("  ") && last?.bullets) {
+      last.bullets[last.bullets.length - 1] += `\n${line.trim()}`;
+    } else blocks.push({ key: i, para: line });
+  }
+  return (
+    <div className="space-y-2 whitespace-pre-wrap" data-print="text">
+      {blocks.map((b) =>
+        b.bullets ? (
+          <ul key={b.key} className="list-disc ps-6">
+            {b.bullets.map((item, i) => (
+              <li key={i}>{item}</li>
+            ))}
+          </ul>
+        ) : (
+          <p key={b.key} className="min-h-[1em]">
+            {b.para}
+          </p>
+        ),
+      )}
+    </div>
+  );
+}
