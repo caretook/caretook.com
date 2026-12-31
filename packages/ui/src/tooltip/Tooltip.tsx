@@ -2,6 +2,7 @@ import type { ReactElement, ReactNode } from "react";
 
 import { Focusable, Tooltip as AriaTooltip, TooltipTrigger } from "react-aria-components";
 import { SURFACE } from "../styles";
+import { TOOLTIP_DELAY_MS } from "./delay";
 
 /**
  * A hint beside a control (React Aria): it opens on hover and on keyboard
@@ -25,7 +26,7 @@ export function Tooltip({
   children: ReactElement;
 }) {
   return (
-    <TooltipTrigger delay={500} closeDelay={150}>
+    <TooltipTrigger delay={TOOLTIP_DELAY_MS} closeDelay={150}>
       {/* Focusable types its child as a DOM element; a component that forwards its ref works the same. */}
       <Focusable>{children as ReactElement<object, string>}</Focusable>
       <AriaTooltip

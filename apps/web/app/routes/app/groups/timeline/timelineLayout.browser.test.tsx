@@ -1,3 +1,4 @@
+import { TOOLTIP_DELAY_MS } from "@caretook/ui/tooltip";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { at, fx, newId, TEST_USER } from "../../../../../test/fixtures";
@@ -310,13 +311,12 @@ describe("a narrow phone", () => {
 
 describe("the author tooltip", () => {
   const TIP = () => document.querySelector<HTMLElement>('[role="tooltip"]');
-  const TIP_DELAY = 500;
   const firstLink = () =>
     document.querySelector<HTMLAnchorElement>("section > ol > li:not([data-marker]) a[data-author]")!;
 
   test("hover shows the avatar and full name as the link's description, above the sticky heading; moving away hides it; a touch tap filters by the author, and shows no tooltip", async () => {
-    // The tooltip's hover delay (`ui/Tooltip`) is waited out twice here, and says nothing of its length.
-    shortHold(TIP_DELAY);
+    // The tooltip's hover delay is waited out twice here, and says nothing of its length.
+    shortHold(TOOLTIP_DELAY_MS);
     const device = await openTimeline({ width: 1280 });
     await ready();
     const link = firstLink();
@@ -361,8 +361,8 @@ describe("the author tooltip", () => {
       link.dispatchEvent(new PointerEvent(type, touch));
     link.click();
     await expect.poll(() => device.location()).toBe(`${TIMELINE_URL}?author=${id}`);
-    // eslint-disable-next-line caretook/no-fixed-sleep -- well past the tooltip's hover delay, 50 ms here: a touch tap shows none
-    await new Promise((r) => setTimeout(r, 200));
+    // eslint-disable-next-line caretook/no-fixed-sleep -- past the tooltip's hover delay, a tenth of it here (`shortHold`): a touch tap shows none
+    await new Promise((r) => setTimeout(r, TOOLTIP_DELAY_MS / 10 + 150));
     watch.disconnect();
     expect(seen).toBe(false);
   });
