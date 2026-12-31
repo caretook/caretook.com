@@ -106,6 +106,14 @@ import { lineDoubt, lineFailed, lineLead, QuickEntryLine, toCheck, useLineWords 
 /** Until the device has answered. */
 const NOT_YET: PassRow[] = [];
 const NO_CONTACTS: ProviderRow[] = [];
+/** Whether the cursor is in a box with words in it. */
+const isTyping = () => {
+  const at = document.activeElement;
+  return (at instanceof HTMLTextAreaElement || at instanceof HTMLInputElement) && !!at.value;
+};
+/** Left with a page of it still being read, a paper's words are those before: another reading waits for its files. */
+const filesFirst = ({ reread, files }: WaitingScan, as: ReadAs) =>
+  reread === "all" && as !== "paperwork" ? files : undefined;
 
 /** What was read of a paper's files, as its line holds it: a paper, with these rows or none. */
 const paperFound = (
@@ -283,18 +291,6 @@ function Lines({
   const waits = door.count + shown.filter(opens).length;
 
   const [checking, setChecking] = useState<Checking | null>(null);
-  /** What is on screen, for what ends after a check was left: Jot itself, and the check that is open. */
-  const [onScreen] = useState(() => new Set<Checking | "devices" | "jot">());
-  useEffect(() => {
-    onScreen.add("jot");
-    return () => void onScreen.delete("jot");
-  }, [onScreen]);
-  const openCheck = checking ?? (door.checking ? "devices" : null);
-  useEffect(() => {
-    if (!openCheck) return;
-    onScreen.add(openCheck);
-    return () => void onScreen.delete(openCheck);
-  }, [onScreen, openCheck]);
   const [walk, setWalk] = useState<Walk | null>(null);
   /** A walk come to a photo still being read: its check opens by itself once it is, for Done asked for it. */
   const [awaited, setAwaited] = useState<Walk | null>(null);
@@ -369,13 +365,12 @@ function Lines({
     (kind !== "refused" && kind !== "notPdf") ||
     (canScan !== true && !papersPdfOnly() && file.type.startsWith("image/"));
   /** Whether Jot's list is up: read on past its end, a device's photo would go to a list nobody sees. */
-  const here = useRef(false);
+  const [up] = useState(() => new Set<"jot">());
   useEffect(() => {
-    here.current = true;
-    return () => {
-      here.current = false;
-    };
-  }, []);
+    up.add("jot");
+    return () => void up.delete("jot");
+  }, [up]);
+  const isUp = () => up.has("jot");
   const reading = useRef(new Set<number>());
   /** Whether a photo's words are a device's. A reader's fault says no: its words are kept, as anything's are. */
   const isDevice = (still: Still) => {
@@ -388,7 +383,7 @@ function Lines({
   };
   const read = async ({ id, given, shot, at }: WaitingScan & { given: Given }) => {
     // Jot closed on a scanner's photo: its line waits as it was given, and is read when Jot is back.
-    if (shot && !here.current) return;
+    if (shot && !isUp()) return;
     if ("paper" in given && given.perhaps && (await areReports(given.paper))) {
       const line = scansNow().find((one) => one.id === id);
       if (!line) return;
@@ -406,7 +401,7 @@ function Lines({
       });
     // Read once: a paper's check reads its files again, all as one.
     const still = "text" in given ? pastedStill(given.text) : await stillOnce(given.file, canScan === true);
-    if (shot && !here.current) return;
+    if (shot && !isUp()) return;
     // Taken away meanwhile: nothing more is made of it.
     if (!scansNow().some((one) => one.id === id)) return;
     // A picked file is a document to keep, words or none.
@@ -523,15 +518,14 @@ function Lines({
   const readAs = async (line: WaitingScan, as: ReadAs): Promise<WaitingScan | undefined> => {
     // As it stands now: a paper's check, just left, may have read a page more.
     const now = () => scansNow().find(({ id }) => id === line.id) ?? line;
-    // Left with a page of it still being read, its words are those before: the files' own are waited for.
-    const { reread, files } = now();
-    if (reread === "all" && files && as !== "paperwork") {
+    const files = filesFirst(now(), as);
+    if (files) {
       const isRead = await work(line.id, async () => {
         const found = await foundIn(files);
         // Jot closed meanwhile: the line may be open in another by now, with other files.
-        if (onScreen.has("jot")) rereadWords(line.id, found);
+        if (isUp()) rereadWords(line.id, found);
       });
-      if (!isRead || !onScreen.has("jot")) return;
+      if (!isRead || !isUp()) return;
     }
     const { found } = now();
     const reader = all.find(({ kind }) => kind === as);
@@ -542,7 +536,7 @@ function Lines({
     let read: WaitingScan | undefined;
     await work(line.id, async () => {
       const [one] = await readingsOf(found.still ?? pastedStill(found.text), [reader]);
-      read = readScanAs(line.id, as, one);
+      if (isUp()) read = readScanAs(line.id, as, one);
     });
     return read;
   };
@@ -707,9 +701,7 @@ function Lines({
   const goOn = useEffectEvent(() => {
     if (!awaited) return;
     // Never over something the person has opened since, or is typing: the row waits then as any other.
-    const at = document.activeElement;
-    const typing = (at instanceof HTMLTextAreaElement || at instanceof HTMLInputElement) && !!at.value;
-    if (checking || door.checking || camera || typing) return setAwaited(null);
+    if (checking || door.checking || camera || isTyping()) return setAwaited(null);
     go(awaited);
   });
   const waitsFor = awaited?.steps[awaited.at];
@@ -726,23 +718,47 @@ function Lines({
     else onBack();
   };
 
-  /** Read another way from inside its check: that way's check takes this one's place, or, with none, Jot is back. */
-  const readOver = async (line: WaitingScan, as: ReadAs) => {
-    const was = checking;
-    setChecking(null);
-    const read = await readAs(line, as);
-    // Its files may have been read first: never over what was opened since, nor for a Jot that closed.
-    if (!onScreen.has("jot") || [...onScreen].some((one) => one !== "jot" && one !== was)) return;
-    if (read && opens(read)) return void check(read, walk);
-    leave();
-  };
-
   /** The files being chosen for a paper, from the scanner's kinds: over it, and back to it when called off. */
   const [choosing, setChoosing] = useState<readonly PickedPaper[] | null>(null);
-  const fileSaid = useState<PaperSaid | null>(null);
-  const choosingId = useId();
   /** The paper just chosen: its check opens by itself once it is read, as a PDF's does from the scanner. */
   const opensNext = useRef<number | null>(null);
+  /** A line read another way from inside its check, once it is: what it was read as, and how it came to it. */
+  const [readAnew, setReadAnew] = useState<{
+    line?: WaitingScan;
+    on: Walk | null;
+    /** Its files were read first: the person may have gone on meanwhile, and typed. */
+    waited: boolean;
+    typed: boolean;
+  } | null>(null);
+  /** Read another way from inside its check: that way's check takes this one's place, or, with none, Jot is back. */
+  const readOver = async (line: WaitingScan, as: ReadAs) => {
+    setChecking(null);
+    const waited = !!filesFirst(scansNow().find(({ id }) => id === line.id) ?? line, as);
+    // What is typed meanwhile is told from words that stood in Jot's box before.
+    let typed = false;
+    const onInput = () => void (typed = true);
+    document.addEventListener("input", onInput);
+    const read = await readAs(line, as);
+    document.removeEventListener("input", onInput);
+    setReadAnew({ line: read, on: walk, waited, typed });
+  };
+  const openAnew = useEffectEvent(() => {
+    if (!readAnew) return;
+    setReadAnew(null);
+    const { line, on, waited, typed } = readAnew;
+    // Never over what the person has opened since, is opening or is typing: the line waits then as any other.
+    if (checking || door.checking || choosing || awaited || atWork.size > 0) return;
+    // A paper just chosen opens by itself once it is read.
+    if (opensNext.current !== null) return;
+    if (waited && (camera || (typed && isTyping()))) return;
+    if (line && opens(line)) return void check(line, on);
+    leave();
+  });
+  useEffect(() => {
+    if (readAnew) queueMicrotask(openAnew);
+  }, [readAnew]);
+  const fileSaid = useState<PaperSaid | null>(null);
+  const choosingId = useId();
   const readChosen = (files: readonly PickedPaper[]) => {
     // Its line first: Jot never finds itself with none.
     opensNext.current = startScan(group.id, userId, { paper: files });

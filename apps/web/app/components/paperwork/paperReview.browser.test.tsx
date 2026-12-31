@@ -1086,6 +1086,36 @@ describe("a paper's check", () => {
     expect(await ticked("Lisinopril", HOME)).toBe(true);
   });
 
+  test("what is typed in a question's Other box outlives a page added in the check", async () => {
+    const group = ["1 in the morning", "1 at night"].map((directions) =>
+      fx.medication({ name: "Acetaminophen", strength: "325 mg", directions }),
+    );
+    await open("caretaker", group);
+    await pick("pdf", [pdf()]);
+    await card("Acetaminophen");
+    await answer("which", group[0]!.id);
+    await userEvent.click(
+      page.elementLocator(await found(() => asked("strength")?.querySelector("[data-scan-other]"))),
+    );
+    const other = () => asked("strength")?.querySelector<HTMLInputElement>("[data-scan-other-box]");
+    await userEvent.fill(page.elementLocator(await found(other)), "65");
+    await pick("pdf", [typed("more.pdf", ["Diagnoses", "1. Kidney stones"])], await found(review));
+    await expect.poll(() => review()?.textContent).toContain("Kidney stones");
+    await card("Acetaminophen");
+    await expect.poll(() => other()?.value).toBe("65");
+  });
+
+  test("what is typed in a row open to fix outlives a page added in the check", async () => {
+    await open();
+    await pick("pdf", [turned()]);
+    await answer("first", "opens");
+    const name = await found(() => document.querySelector<HTMLInputElement>('[data-scan-box="name"]'));
+    await userEvent.fill(page.elementLocator(name), "Enoxaparin");
+    await pick("pdf", [pdf([0])], await found(review));
+    await expect.poll(() => review()?.textContent).toContain("Low blood pressure");
+    await card("Enoxaparin");
+  });
+
   test("an Easy helper's paper is saved as it is: nothing is drafted", async () => {
     const device = await open("easy_helper");
     await pick("pdf", [pdf()]);

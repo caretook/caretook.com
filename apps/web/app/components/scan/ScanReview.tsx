@@ -1,6 +1,6 @@
 import type { ReadAsChoice } from "./ReadAsMenu";
 import type { ScanRow } from "@caretook/data/domain";
-import type { ReactNode } from "react";
+import type { ReactNode, Ref } from "react";
 import type { Waved } from "~/lib/scan/asideRows";
 import type { Here, ReviewRow, ReviewRules } from "~/lib/scan/reviewRows";
 import type { RowAsk } from "~/lib/scan/rowAsks";
@@ -16,6 +16,7 @@ import {
   useEffect,
   useEffectEvent,
   useId,
+  useImperativeHandle,
   useLayoutEffect,
   useRef,
   useState,
@@ -623,6 +624,7 @@ export function ScanReview<Key extends string>({
   about,
   saveNone,
   onRows,
+  rowsNow,
 }: {
   found: readonly ScanRow<Key>[];
   fields: readonly ReviewField<Key>[];
@@ -677,8 +679,13 @@ export function ScanReview<Key extends string>({
    * paper kept with none of its rows). `save` is given no rows.
    */
   saveNone?: string;
-  /** Told the rows as they stand after each change: for a caller that may read the page again meanwhile. */
+  /** Told the rows as they stand after each change. */
   onRows?: (rows: readonly ReviewRow<Key>[]) => void;
+  /**
+   * What gives the rows as leaving now would hand them over, with all that is typed in a box: for a caller that may
+   * read the page again meanwhile.
+   */
+  rowsNow?: Ref<() => readonly ReviewRow<Key>[]>;
 }) {
   const t = useText(scanText);
   const kit = useText(common);
@@ -2119,17 +2126,21 @@ export function ScanReview<Key extends string>({
     });
     return no as { row: number; key: Key } | null;
   };
-  /**
-   * Taken away with nobody leaving it (the browser's Back under it): the rows go to the caller as Cancel hands them
-   * over, with what the boxes hold. Nothing renders any more, so it is worked out here and not set.
-   */
-  const takenAway = useEffectEvent(() => {
-    if (handed.current) return;
+  /** The rows with what the boxes hold, worked out and not set: whoever asks may render nothing any more. */
+  const withAllBoxes = () => {
     const open = openNow.current;
     let now: readonly ReviewRow<Key>[] = open ? withBoxes(latest.current, open) : latest.current;
     for (const [row, hand] of cardHands.current)
       for (const [key, value] of hand.typed().taken) now = editRow(now, row, key, value, rules, accept);
-    handOver(now);
+    return now;
+  };
+  useImperativeHandle(rowsNow, () => () => asLeft(withAllBoxes()));
+  /**
+   * Taken away with nobody leaving it (the browser's Back under it): the rows go to the caller as Cancel hands them
+   * over.
+   */
+  const takenAway = useEffectEvent(() => {
+    if (!handed.current) handOver(withAllBoxes());
   });
   // Before the cards under it are gone, and what their boxes hold with them.
   useLayoutEffect(() => {

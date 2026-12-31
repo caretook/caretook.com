@@ -32,15 +32,20 @@ vi.mock("@powersync/capacitor", async () => ({
   PowerSyncDatabase: (await import("@powersync/web")).PowerSyncDatabase,
 }));
 
-/** A paper's files are read once this is done. */
-const reads = vi.hoisted(() => ({ wait: Promise.resolve() }));
+/** A paper's files are read once `wait` is done; `out` is how many readings haven't ended. */
+const reads = vi.hoisted(() => ({ wait: Promise.resolve(), out: 0 }));
 vi.mock("~/lib/paperwork/readPaper", async (original) => {
   const real = await original<typeof PaperReading>();
   return {
     ...real,
     readPaper: async (...of: Parameters<typeof real.readPaper>) => {
-      await reads.wait;
-      return real.readPaper(...of);
+      reads.out++;
+      try {
+        await reads.wait;
+        return await real.readPaper(...of);
+      } finally {
+        reads.out--;
+      }
     },
   };
 });
@@ -132,6 +137,8 @@ beforeEach(async () => {
 });
 afterEach(async () => {
   reads.wait = Promise.resolve();
+  // One a test never let end is no other test's.
+  reads.out = 0;
   clearFlagOverrides();
   clearRecentActions();
   closeQuickEntry();
@@ -274,7 +281,8 @@ describe("a paper in Jot", () => {
     await expect.poll(() => review()?.textContent).toMatch(/furosemide/i);
   });
 
-  test("another line opened while a list waits for its paper's new page stays open once that is read", async () => {
+  /** Two papers' lines, the newer one's check left for its list while a page added to it is still being read. */
+  const listWaits = async () => {
     await open();
     await pickPlain();
     await expect.poll(lines).toEqual(["paperwork"]);
@@ -285,12 +293,65 @@ describe("a paper in Jot", () => {
     await readAs("Medication list");
     await waitUntil(() => !review(), "the check closed");
     reads.wait = Promise.resolve();
-    await userEvent.click(await found(() => all()[1]?.querySelector("[data-scan-item-open]:enabled")));
-    await found(() => document.querySelector("[name=paper-title]"));
-    go();
+    return go;
+  };
+  /** That list is read, and any check it would open has had the time to. */
+  const listIsRead = async () => {
     await expect.poll(() => scansNow()[1]?.as).toBe("medicationList");
     await expect.poll(() => scansNow()[1]?.found?.readings.length).toBe(2);
-    expect(document.querySelector("[name=paper-title]")).not.toBeNull();
+    // What it opens starts within a frame of that, and has its line at work until it is there.
+    for (let frame = 0; frame < 3; frame++) await new Promise(requestAnimationFrame);
+    await found(() => all()[0]?.querySelector("[data-scan-item-open]:enabled"));
+  };
+  const paperTitle = () => document.querySelector("[name=paper-title]");
+  const openPlain = async () =>
+    userEvent.click(await found(() => all()[1]?.querySelector("[data-scan-item-open]:enabled")));
+
+  test("another line opened while a list waits for its paper's new page stays open once that is read", async () => {
+    const go = await listWaits();
+    await openPlain();
+    await found(paperTitle);
+    go();
+    await listIsRead();
+    expect(paperTitle()).not.toBeNull();
+  });
+
+  test("another line whose check is still on its way there has its turn: the list waits as a line", async () => {
+    const go = await listWaits();
+    const goPlain = await holdReading(openPlain);
+    go();
+    await listIsRead();
+    expect(review()).toBeNull();
+    goPlain();
+    await found(paperTitle);
+  });
+
+  test("words being typed in Jot as the list is read are not covered: the list waits as a line", async () => {
+    const go = await listWaits();
+    const box = await found(() => document.querySelector<HTMLTextAreaElement>("[data-quick-entry] textarea"));
+    await userEvent.fill(page.elementLocator(box), "Slept well");
+    go();
+    await listIsRead();
+    expect(review()).toBeNull();
+    expect(document.activeElement).toBe(box);
+  });
+
+  test("the page changed while a list waits for its paper's new page: the line stays a paper, and Jot opened again shows no check", async () => {
+    await openSheet();
+    const go = await leaveReading(LIST.replace("/list", "/schedule"), async () => {
+      await addToPaper(sheet("second.pdf", 1));
+      await readAs("Medication list");
+      await waitUntil(() => !review(), "the check closed");
+    });
+    await userEvent.click(page.getByRole("button", { name: "Jot, 1 waiting", exact: true }));
+    await expect.poll(lines).toEqual(["paperwork"]);
+    expect(reads.out).toBeGreaterThan(0);
+    go();
+    await expect.poll(() => reads.out).toBe(0);
+    // What that reading would change comes within a few frames of its end.
+    for (let frame = 0; frame < 10; frame++) await new Promise(requestAnimationFrame);
+    expect(lines()).toEqual(["paperwork"]);
+    expect(review()).toBeNull();
   });
 
   test("a file brought back, and the page changed before it is read again: its rows are as they were left", async () => {
