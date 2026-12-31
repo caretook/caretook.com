@@ -88,14 +88,14 @@ export function ConditionDetails({
               variant="dangerQuiet"
               className="mr-auto"
               onClick={() => setConfirming(true)}
-              disabled={busy}
+              busy={busy}
               data-delete-condition=""
             >
               {kit("actions.delete")}
             </Button>
             <Button
               onClick={() => onAction(active ? "resolve" : "reactivate")}
-              disabled={busy}
+              busy={busy}
               data-condition-status-action={active ? "resolve" : "reactivate"}
             >
               {active ? t("conditions.view.markResolved") : t("conditions.view.markActive")}

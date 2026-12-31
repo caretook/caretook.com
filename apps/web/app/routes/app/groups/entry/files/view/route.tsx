@@ -152,7 +152,7 @@ export default function OwnerFileSheet({ loaderData, params }: Route.ComponentPr
   const ownerRows = useLiveQuery<OwnerRow>(live.sql, live.params, loaderData.ownerRows);
   const canRemove = mayRemoveFile(group.role, group.userId, owner, ownerRows);
   const document = useOwnerFiles(owner, loaderData.rows).find((d) => d.id === documentId);
-  const { remove, removedHere, busy, refusal } = useDocumentRemoval(close, loaderData.userId);
+  const { remove, removedHere, removed, busy, refusal } = useDocumentRemoval(close, loaderData.userId);
   const rename = useDocumentRename(loaderData.userId);
   const papers = useFlag("paperwork");
   const labs = useFlag("labScan");
@@ -173,6 +173,7 @@ export default function OwnerFileSheet({ loaderData, params }: Route.ComponentPr
           online={online}
           busy={busy}
           refusal={refusal}
+          removed={removed}
           onRemove={remove}
           rename={rename}
           onMark={(reason) => markDocument(document, reason, loaderData.userId)}

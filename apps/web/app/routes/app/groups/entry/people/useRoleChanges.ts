@@ -182,6 +182,8 @@ export function useRoleChanges({
     picked,
     busy,
     error,
+    /** Words typed here and stored nowhere yet: someone new's name, or a new role's that is pressed. */
+    unsaved: "newPerson" in who || pending.some(({ role }) => picked.includes(role)),
     /** A role's words, a pending one's name too. */
     roleWord,
     /** The question which visits the roles are for. */

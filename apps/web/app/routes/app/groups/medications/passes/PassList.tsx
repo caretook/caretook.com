@@ -15,7 +15,17 @@ import {
   PassUndoStatus,
   usePassLog,
 } from "~/components/medications";
-import { Badge, Button, EmptyState, List, ListRow, Menu, Message, SEPARATOR } from "~/components/ui";
+import {
+  Badge,
+  Button,
+  EmptyState,
+  List,
+  ListRow,
+  Menu,
+  Message,
+  SEPARATOR,
+  holdSheets,
+} from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { useGroup } from "~/lib/app-shell/group";
 import { sectionAccent } from "~/lib/app-shell/sectionAccents";
@@ -73,7 +83,8 @@ export function PassList({
   onEdit: (pass: LocalPass) => void;
 }) {
   const fetcher = useFetcher();
-  const post = (fields: Record<string, string>) => void fetcher.submit(fields, { method: "post" });
+  const post = (fields: Record<string, string>) =>
+    void holdSheets(fetcher.submit(fields, { method: "post" }));
   const { easyRole } = useGroup();
   const t = useText(medicationPages);
 

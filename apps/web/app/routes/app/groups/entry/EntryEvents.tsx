@@ -7,7 +7,7 @@ import { DEFAULT_UNITS } from "@caretook/data/schema";
 import { Link2, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useGroupRecordTags } from "~/components/tags";
-import { Button, IconButton, List, Message } from "~/components/ui";
+import { Button, IconButton, List, Message, holdSheets } from "~/components/ui";
 import { recordAction } from "~/lib/app-shell/recentActions";
 import { useGroup } from "~/lib/app-shell/group";
 import { useText } from "~/lib/i18n/useText";
@@ -83,10 +83,10 @@ export function EntryEvents({
   const nameOf = (id: string) => people.find((m) => m.userId === id)?.name ?? t("todos.former");
   const imageOf = (id: string) => people.find((m) => m.userId === id)?.image ?? null;
   const report = (res: { ok: boolean; error?: string }) => setError(res.ok ? null : (res.error ?? null));
-  const link = async (eventId: string) => report(await linkToEvent(getSync(), entry.id, eventId));
+  const link = async (eventId: string) => report(await holdSheets(linkToEvent(getSync(), entry.id, eventId)));
   const remove = async (event: TimelineEntry) => {
     const db = getSync();
-    const res = await unlinkFromEvent(db, entry.id, event.id);
+    const res = await holdSheets(unlinkFromEvent(db, entry.id, event.id));
     report(res);
     if (!res.ok) return;
     setRefocus((n) => n + 1);

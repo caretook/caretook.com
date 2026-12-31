@@ -817,6 +817,32 @@ button.btn[aria-disabled="true"]:not(:disabled) {
   [data-placement="full"] > [data-sheet="panel"] {
     transition-property: none;
   }
+  /* Swiped down (`useSheetSwipe`): let go, the panel alone slides, back to its place or on off the screen. */
+  [data-placement="full"] > [data-sheet="panel"]:is([data-swipe="back"], [data-swipe="out"]) {
+    transition: translate var(--motion) var(--motion-ease);
+  }
+  [data-placement="full"] > [data-sheet="panel"][data-swipe="out"] {
+    transition-duration: var(--motion-exit);
+  }
+  [data-sheet="overlay"][data-swipe="back"] {
+    transition:
+      opacity var(--motion) var(--motion-ease),
+      background-color var(--motion) var(--motion-ease),
+      backdrop-filter var(--motion) var(--motion-ease);
+  }
+}
+/* The dimming thins as the sheet is pulled: `--sheet-pull` is how much of the way down it is (0 to 1). */
+[data-sheet="overlay"][data-swipe] {
+  backdrop-filter: blur(calc(8px * (1 - var(--sheet-pull, 0))));
+}
+@supports (color: color-mix(in lab, red, red)) {
+  [data-sheet="overlay"][data-swipe] {
+    background-color: color-mix(
+      in oklab,
+      var(--sheet-scrim) calc(100% * (1 - var(--sheet-pull, 0))),
+      transparent
+    );
+  }
 }
 
 /*

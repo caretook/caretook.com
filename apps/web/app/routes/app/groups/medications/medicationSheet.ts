@@ -1,5 +1,6 @@
-import { useCallback, useRef } from "react";
+import { useCallback } from "react";
 import { useLocation, useNavigate } from "react-router";
+import { useCloseLatch } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { useGroup } from "~/lib/app-shell/group";
 import { openedFromApp, sheetTab } from "~/lib/medications/medicationSheets";
@@ -23,11 +24,10 @@ export function useCloseMedicationSheet() {
   const state: unknown = location.state;
   const { pathname, search } = location;
   const { id } = useGroup();
-  const closed = useRef(false);
+  const isFirstClose = useCloseLatch();
   return useCallback(
     (toTab = false) => {
-      if (closed.current) return;
-      closed.current = true;
+      if (!isFirstClose()) return;
       if (!toTab && openedFromApp(state)) void navigate(-1);
       else
         void navigate(appUrls.medicationTab(id, sheetTab(id, pathname), search), {
@@ -35,6 +35,6 @@ export function useCloseMedicationSheet() {
           preventScrollReset: true,
         });
     },
-    [navigate, state, pathname, search, id],
+    [isFirstClose, navigate, state, pathname, search, id],
   );
 }

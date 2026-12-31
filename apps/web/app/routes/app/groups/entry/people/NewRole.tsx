@@ -65,6 +65,7 @@ export function NewRole({
       aria-labelledby={titleId}
       className="space-y-3"
       data-new-role=""
+      data-sheet-unsaved={typed !== roleName(initial) ? "" : undefined}
       onSubmit={(e) => {
         e.preventDefault();
         if (!typed || busy) return;

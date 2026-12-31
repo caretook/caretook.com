@@ -150,7 +150,7 @@ function MergeSheet({
   };
   return (
     <Sheet isOpen onOpenChange={(next) => !next && onClose()} title={t("member.mergeTitle", { name })}>
-      <div className="space-y-3" data-merge-sheet="">
+      <div className="space-y-3" data-merge-sheet="" aria-busy={linking.busy || undefined}>
         <p className="text-muted text-sm">{t("member.mergeHint")}</p>
         <AssignBox
           label={t(contact ? "member.findMember" : "member.findSaved")}

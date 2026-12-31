@@ -7,7 +7,7 @@ import type { FillQuestion, NeedScope } from "./NeedScopeDialog";
 
 import { entryMembers as entryMembersText } from "@caretook/data/i18n";
 import { useRef, useState } from "react";
-import { toast } from "~/components/ui";
+import { toast, holdSheets } from "~/components/ui";
 import { useGroup } from "~/lib/app-shell/group";
 import { nameOfHolder } from "~/lib/appointments/standingHolder";
 import { refuse } from "~/lib/core/api";
@@ -104,7 +104,7 @@ export function useFillScope({
     const { seriesId, seriesDetached } = entry;
     const typedName = "name" in person && !("contactId" in person);
     if (!seriesId || seriesDetached || typedName) return [];
-    const read = await readHolders(seriesId, roles);
+    const read = await holdSheets(readHolders(seriesId, roles));
     if (!read) return null;
     const { asked, holders, isSameHolder } = read;
     if (!asked.length) return [];
@@ -127,12 +127,12 @@ export function useFillScope({
 
   /** Without a move, an Undo's refusal has nowhere to show but a toast. */
   const plain: Move = async (on, write) => {
-    const res = await write();
+    const res = await holdSheets(write());
     if (!res.ok && !on) toast({ message: res.error });
     return res.ok;
   };
   const put = async ({ roles, person, name, move = plain, saved = null }: Put): Promise<PutAnswer> => {
-    const { putOnEveryVisit, undoEveryVisit } = await everyVisit();
+    const { putOnEveryVisit, undoEveryVisit } = await holdSheets(everyVisit());
     const db = getSync();
     const done: { role: EntryRole; change: EveryVisitChange }[] = [];
     let count = 0;

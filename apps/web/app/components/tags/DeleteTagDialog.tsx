@@ -1,7 +1,7 @@
 import type { Words } from "@caretook/data/i18n";
 
 import { ENGLISH, tags as tagText, tallyText } from "@caretook/data/i18n";
-import { ConfirmDialog } from "~/components/ui";
+import { ConfirmDialog, holdSheets } from "~/components/ui";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
 import { getSync } from "~/lib/sync";
@@ -46,7 +46,7 @@ export function DeleteTagDialog({
       title={t("delete.title", { name: tag.name })}
       message={deleteTagMessage(uses, words)}
       confirmLabel={t("delete.confirm")}
-      onConfirm={() => void remove()}
+      onConfirm={() => void holdSheets(remove())}
       onClose={onClose}
     />
   );
