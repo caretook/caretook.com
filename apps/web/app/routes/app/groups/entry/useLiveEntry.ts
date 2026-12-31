@@ -773,9 +773,10 @@ export function useLiveEntry(data: EntryPageData, groupId: string, text = ""): L
     // Saved already (a title or text came first): it becomes the series' first visit now.
     if (rule && live && !live.seriesId) {
       const schedule = { occurredAt: live.occurredAt, endsAt: live.endsAt ?? null, allDay: !!live.allDay };
-      void startSeries(rule, { schedule, title: live.title, place: live.place ?? null }).then((made) =>
-        setSaveError(made.ok ? null : made.error),
-      );
+      void startSeries(rule, { schedule, title: live.title, place: live.place ?? null }).then((made) => {
+        if (made.ok) feltSave("form");
+        setSaveError(made.ok ? null : made.error);
+      });
       return;
     }
     repeatRef.current = rule;
