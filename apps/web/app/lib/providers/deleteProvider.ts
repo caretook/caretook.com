@@ -6,6 +6,12 @@ import { recordAction } from "../app-shell/recentActions";
 import { textOf } from "../i18n/text";
 import { removeProvider, restoreProvider } from "./providers.sync";
 
+/** The contacts deleted here since the app was opened: their own pages may still stand behind the list. */
+const deletedHere = new Set<string>();
+
+/** Whether this device deleted the contact since the app was opened. */
+export const isDeletedHere = (id: string) => deletedHere.has(id);
+
 /**
  * Delete a provider at once and record the action ("Deleted: Dr. Brooks"),
  * whose Undo brings it back as it was, with its notes (`restoreProvider`).
@@ -15,6 +21,7 @@ import { removeProvider, restoreProvider } from "./providers.sync";
 export async function deleteProvider(db: SyncDb, id: string): Promise<ActionResult> {
   const result = await removeProvider(db, id);
   if (!result.ok) return result;
+  deletedHere.add(id);
   const { kept } = result;
   if (kept)
     recordAction({

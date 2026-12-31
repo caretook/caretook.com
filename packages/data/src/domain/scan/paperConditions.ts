@@ -52,6 +52,8 @@ const MARK = /^\s*(?:\d{1,2}[.)]|[-–•*·▪◦])\s*/u;
 /** A line that ends in the middle of a phrase goes on in the next. */
 const JOINS =
   /\b(?:of|the|a|an|and|or|with|without|to|in|on|by|due|from|de|del|la|el|los|las|y|o|con|sin|por|en)$/iu;
+/** But "a" before a code is the last of a name ("hepatitis a, B15.9"). */
+const NAME_ENDS = /\ba$/iu;
 const HEADINGS = new Set(
   "diagnosis diagnoses code codes icd icd10 description date status problem problems condition conditions name type primary secondary principal diagnostico diagnosticos codigo descripcion fecha estado".split(
     " ",
@@ -84,7 +86,10 @@ export function paperConditions(parts: readonly PaperPart[]): ScanRow<PaperFindF
         const ends = before ? [before.text, withoutCodes(before.text).text.trim()] : [];
         const comma = ends.some((one) => one.endsWith(","));
         const coded = !!before && hasCode(before.text) && hasCode(text);
-        const unfinished = ends.some((one) => JOINS.test(one.replace(/[\s,]+$/u, ""))) || (comma && !coded);
+        const joins = ends
+          .map((one) => one.replace(/[\s,]+$/u, ""))
+          .some((one) => JOINS.test(one) && !(coded && NAME_ENDS.test(one)));
+        const unfinished = joins || (comma && !coded);
         const after =
           open &&
           at === 0 &&

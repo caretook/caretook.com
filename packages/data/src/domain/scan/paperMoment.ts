@@ -148,7 +148,7 @@ function dateIn(text: string, stay: PaperStay | undefined, foreign: boolean | "d
   }
   const named =
     new RegExp(
-      `\\b(${MONTH_WORD})\\.?\\s+(\\d{1,2})(?:st|nd|rd|th)?(?:,?\\s+(\\d{4}))?(?![\\d:])`,
+      `\\b(${MONTH_WORD})\\.?\\s+(\\d{1,2})(?:st|nd|rd|th)?(?:,?\\s+(\\d{4})(?!\\d|:\\d)|(?![\\d:]))`,
       "iu",
     ).exec(text) ?? null;
   const dayFirst = new RegExp(
@@ -243,12 +243,12 @@ export function clockTimes(words: string, how: Omit<Reading, "bare"> = {}): numb
 
 /**
  * … and the words without what those moments were read from: a number still in them is one nobody read. `days`: each
- * date printed, in order, undefined where its year can't be told.
+ * date printed, in order, undefined where its year can't be told. `between`: the words from each date to the next.
  */
 export function momentsAndRest(
   words: string,
   { stay, foreign = false, bare = false }: Reading = {},
-): { moments: PaperMoment[]; rest: string; days: (string | undefined)[] } {
+): { moments: PaperMoment[]; rest: string; days: (string | undefined)[]; between: string[] } {
   const blank = (text: string, at: number, length: number) =>
     text.slice(0, at) + READ.repeat(length) + text.slice(at + length);
   const dates: Read[] = [];
@@ -263,6 +263,7 @@ export function momentsAndRest(
   }
   dates.sort((a, b) => a.at - b.at);
   const days = dates.map(({ day }) => day);
+  const between = dates.slice(1).map(({ at }, i) => words.slice(dates[i]!.at + dates[i]!.length, at));
   const only4 = bare || ONLY_TIMES.test(words);
   const timesIn = (text: string) => {
     const found: TimeRead[] = [];
@@ -284,6 +285,7 @@ export function momentsAndRest(
         moments: [{ day: only.day, ...(only.doubt && { doubt: true as const }), time: tied.time }],
         rest: plain(blank(rest, tied.at, tied.length)),
         days,
+        between,
       };
   }
   const before = timesIn(ahead);
@@ -308,6 +310,7 @@ export function momentsAndRest(
     ],
     rest: plain([before.left, ...after.map(({ left }) => left)].join(" ")),
     days,
+    between,
   };
 }
 const plain = (text: string) => text.replaceAll(READ, " ");
