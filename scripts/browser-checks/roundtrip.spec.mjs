@@ -138,18 +138,24 @@ async function holdUploads(page, text) {
   let asked = 0;
   let release = () => {};
   const released = new Promise((done) => (release = done));
+  const going = [];
   await page.route(url, async (route) => {
     // Another queued write may go up first: only the one with this text counts.
     if (route.request().postData()?.includes(text)) asked++;
-    await released;
     // One the device gave up on meanwhile is sent again by it, so this fails nothing here; said, because a
     // real failure to let it go would otherwise show only as the other member's row never coming.
-    await route.continue().catch((e) => console.log(`WARN: a held upload didn't go on: ${e.message}`));
+    const on = released
+      .then(() => route.continue())
+      .catch((e) => console.log(`WARN: a held upload didn't go on: ${e.message}`));
+    going.push(on);
+    await on;
   });
   return {
     asked: () => asked,
     release: async () => {
       release();
+      // Before the hold is taken off: that lets the held ones go by itself, and their own way on then fails.
+      await Promise.all(going);
       await page.unroute(url);
     },
   };
