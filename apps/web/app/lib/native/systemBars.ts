@@ -9,29 +9,29 @@ import { isNativeApp } from "./platform";
 
 const DARK = "(prefers-color-scheme: dark)";
 
-/** What is under the clock: dark in either theme, or the neutral fill, dark on the light page and light on the dark. */
+/** Dark in either theme, or the neutral fill, dark on the light page and light on the dark. */
 type Ground = "dark" | "neutral";
+type Over = { ground: Ground; atFoot: boolean };
 /** What stands over the page now, the last on top: each until it is let go. */
-const over: { ground: Ground }[] = [];
+const over: Over[] = [];
 
 const pageIsDark = () => {
   const { theme } = document.documentElement.dataset;
   return theme ? theme === "dark" : window.matchMedia(DARK).matches;
 };
-const isDark = () => {
-  const ground = over.at(-1)?.ground;
-  return ground === "dark" || pageIsDark() !== (ground === "neutral");
-};
+const isDark = (on: Over | undefined) => on?.ground === "dark" || pageIsDark() !== (on?.ground === "neutral");
 
 function setMarks() {
   if (import.meta.env.BUILD_TARGET !== "native" || !isNativeApp()) return;
   import("@capacitor/core")
-    .then(({ SystemBars, SystemBarsStyle }) =>
+    .then(async ({ SystemBars, SystemBarsStyle, SystemBarType }) => {
       // Capacitor names the background: `Dark` is light marks.
-      SystemBars.setStyle({
-        style: isDark() ? SystemBarsStyle.Dark : SystemBarsStyle.Light,
-      }),
-    )
+      const style = (on: Over | undefined) => (isDark(on) ? SystemBarsStyle.Dark : SystemBarsStyle.Light);
+      const foot = over.filter(({ atFoot }) => atFoot).at(-1);
+      // The clock last: an iPhone has only its marks, and sets them whichever bar is named.
+      await SystemBars.setStyle({ bar: SystemBarType.NavigationBar, style: style(foot) });
+      await SystemBars.setStyle({ bar: SystemBarType.StatusBar, style: style(over.at(-1)) });
+    })
     .catch((error: unknown) => console.error("System bars: couldn't set their marks", error));
 }
 
@@ -48,9 +48,12 @@ export function followPageTheme(): Unlisten {
   };
 }
 
-/** In what fills the screen under the clock in place of the page (a photo, the camera): the marks are its own while it stands. */
-export function MarksOver({ ground }: { ground: Ground }) {
-  const own = useRef<{ ground: Ground }>({ ground });
+/**
+ * In what stands under the clock in place of the page (a photo, the camera): the marks are its own while it does.
+ * `atFoot`: it fills the screen, so it is under the bottom bar too.
+ */
+export function MarksOver({ ground, atFoot = false }: { ground: Ground; atFoot?: boolean }) {
+  const own = useRef<Over>({ ground, atFoot });
   useEffect(() => {
     const one = own.current;
     over.push(one);
@@ -61,8 +64,8 @@ export function MarksOver({ ground }: { ground: Ground }) {
   }, []);
   // Another ground keeps its place: what opened over it stays on top.
   useEffect(() => {
-    own.current.ground = ground;
+    Object.assign(own.current, { ground, atFoot });
     setMarks();
-  }, [ground]);
+  }, [ground, atFoot]);
   return null;
 }

@@ -13,12 +13,13 @@ const devtools = () => cdp() as unknown as { send: (method: string, params: obje
 const phoneIs = (value: "dark" | "light") =>
   devtools().send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value }] });
 const choose = (theme: string) => (document.documentElement.dataset.theme = theme);
-const marks = () => expect.poll(() => phoneMarks.are);
+/** The clock's marks and the bottom bar's. */
+const marks = () => expect.poll(() => `${phoneMarks.clock} ${phoneMarks.foot}`);
 
 let stop = () => {};
 beforeEach(async () => {
   await phoneIs("light");
-  phoneMarks.are = null;
+  Object.assign(phoneMarks, { clock: null, foot: null });
 });
 afterEach(async () => {
   stop();
@@ -29,16 +30,16 @@ afterEach(async () => {
 test("the marks follow the phone while no theme is chosen, else the chosen one", async () => {
   onPhone("android");
   stop = followPageTheme();
-  await marks().toBe("dark");
+  await marks().toBe("dark dark");
   await phoneIs("dark");
-  await marks().toBe("light");
+  await marks().toBe("light light");
   choose("light");
-  await marks().toBe("dark");
+  await marks().toBe("dark dark");
   choose("dark");
-  await marks().toBe("light");
+  await marks().toBe("light light");
   await phoneIs("light");
   delete document.documentElement.dataset.theme;
-  await marks().toBe("dark");
+  await marks().toBe("dark dark");
 });
 
 function Screen() {
@@ -63,15 +64,21 @@ test("a photo in full screen has light marks, and what is under it its own again
   stop = followPageTheme();
   choose("dark");
   const { screen } = await renderInRouter(<Screen />);
-  // The neutral fill is light on the dark page.
-  await marks().toBe("dark");
+  // The neutral fill is light on the dark page, and the foot is the page's.
+  await marks().toBe("dark light");
   await page.getByRole("button", { name: "Enlarge" }).click();
-  await marks().toBe("light");
+  await marks().toBe("light light");
   await page.getByRole("button", { name: "Close" }).click();
-  await marks().toBe("dark");
-  await page.getByRole("button", { name: "Camera" }).click();
-  await marks().toBe("light");
+  await marks().toBe("dark light");
   choose("light");
+  await marks().toBe("light dark");
+  choose("dark");
+  await page.getByRole("button", { name: "Camera" }).click();
+  await marks().toBe("light light");
+  choose("light");
+  await marks().toBe("light dark");
+  await page.getByRole("button", { name: "Enlarge" }).click();
+  await marks().toBe("light light");
   await screen.unmount();
-  await marks().toBe("dark");
+  await marks().toBe("dark dark");
 });

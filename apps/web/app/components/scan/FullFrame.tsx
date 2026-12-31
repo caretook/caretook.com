@@ -50,7 +50,7 @@ export function FullFrame({
       }}
       onClick={tapCloses ? onClose : undefined}
     >
-      <MarksOver ground="dark" />
+      <MarksOver ground="dark" atFoot />
       {children}
       <Button
         variant="ghost"
