@@ -710,6 +710,12 @@ describe("a paper's check", () => {
       .toBeVisible();
     await userEvent.fill(box, "9:15 PM, 11:1");
     await typeDay("dose-day", "2026-12-13");
+    // Nor does another row's answer, which would keep the times without the day.
+    await userEvent.click(
+      getByCss("[data-scan-now] [data-scan-leave-out], [data-scan-now] [data-scan-answer]").first(),
+    );
+    await expect.element(box).toHaveFocus();
+    expect(document.querySelector('[data-scan-row-field="times"] [data-scan-under]')).not.toBeNull();
     await userEvent.click(done);
     // Neither is lost: the day stands in Day, the times as typed.
     await expect.element(box).toHaveFocus();

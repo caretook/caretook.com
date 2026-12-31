@@ -21,23 +21,32 @@ const momentsIn = (value: string, dayFirst: boolean) =>
 
 const hasTime = (moment: string) => /\d{2}:\d{2}$/.test(moment);
 
+const MONTH = String.raw`(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec|ene|abr|ago|dic)\p{L}*\.?`;
+/** Every way a whole day or a whole time is typed: a digit left over is one half typed. */
+const WHOLE = new RegExp(
+  [
+    String.raw`\d{4}-\d{2}-\d{2}T?`,
+    String.raw`\d{1,2}[/.-]\d{1,2}(?:[/.-]\d{2,4})?(?!\d)`,
+    String.raw`${MONTH}\s+\d{1,2}(?:st|nd|rd|th)?(?![\d:])(?:,?\s+\d{4}(?!\d))?`,
+    String.raw`\d{1,2}\s+(?:de\s+)?${MONTH}(?:,?\s+(?:de\s+)?\d{4}(?!\d))?`,
+    String.raw`\d{1,2}:\d{2}(?!\d)`,
+    String.raw`\d{1,2}\s*[ap]\.?\s?m\b\.?`,
+    String.raw`(?<!\d)\d{4}(?!\d)`,
+  ].join("|"),
+  "giu",
+);
+
 /**
- * The box's moments, or null where a time in it can't be read (half typed). Each piece between commas has its time,
- * or is a whole day right before one that has ("Dec 13, 2026, 9:15 PM").
+ * The box's moments, or null where a time in it can't be read (half typed): a digit is left over, a time is no time
+ * of day, or a day has no time to go with.
  */
 function readIn(value: string, dayFirst: boolean) {
   const all = momentsIn(value, dayFirst);
   if (!all.length || isKept(value)) return all.length ? all : null;
-  if (all.filter(hasTime).length < (value.match(/\d{1,2}:\d{0,2}/g) ?? []).length) return null;
-  // A comma before a year is the day's own.
-  const pieces = value
-    .split(/[,;\n](?!\s*\d{4}\b)/)
-    .filter((piece) => piece.trim())
-    .map((piece) => momentsIn(piece, dayFirst));
-  const timed = (piece: string[] | undefined) => !!piece?.some(hasTime);
-  return pieces.every((piece, at) => timed(piece) || (piece.length > 0 && timed(pieces[at + 1])))
-    ? all
-    : null;
+  if (/\d/.test(value.replace(WHOLE, " "))) return null;
+  if (all.filter(hasTime).length < (value.match(/\d{1,2}:\d{2}/g) ?? []).length) return null;
+  const bare = all.filter((one) => !hasTime(one)).length;
+  return bare > all.filter((one) => TIME.test(one)).length ? null : all;
 }
 
 /** What the box says as a row keeps it; null where a time in it can't be read. */

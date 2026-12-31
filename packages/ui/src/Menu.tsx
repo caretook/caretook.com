@@ -362,7 +362,7 @@ function groupEntries(group: NormalizedGroup, isExpanded: boolean, onToggle: () 
     >
       <ItemIcon icon={group.icon} chip={group.chip} top={top} />
       <span className={LABEL}>{group.label}</span>
-      <Chevron open={isExpanded} />
+      <Chevron open={isExpanded} className={`size-4 ${top ? "mt-0.5" : ""}`} />
     </AriaMenuItem>
   );
   if (!isExpanded) return [toggle];

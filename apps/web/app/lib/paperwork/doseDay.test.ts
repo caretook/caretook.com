@@ -32,14 +32,26 @@ describe("one day for a medicine's times", () => {
     expect(set("in the evening", "2026-12-13")).toBeNull();
   });
 
-  test("any piece with no time leaves the box alone, and a day a comma apart from its time is no such piece", () => {
-    const { filled } = set("21:15 23:15", "2026-12-13")!;
-    expect(set("9:15 PM, 11", "2026-12-13")).toBeNull();
-    expect(set("Dec 13, 2026 9:15 PM, Dec 13, 2026 11:1", "", filled)).toBeNull();
-    expect(set("Dec 13, 2026 9:15 PM, Dec 13, 2026", "", filled)).toBeNull();
-    expect(set("Dec 14, 2026, 9:15 PM, 11 PM", "2026-12-13")?.value).toBe(
-      "2026-12-14T21:15 2026-12-13T23:00",
-    );
+  test.each([
+    "9:15 PM, 11",
+    "9:15 PM 11",
+    "9:15 PM and 11",
+    "9:15 PM, 11:75",
+    "Dec 13, 2026 9:15 PM, Dec 13, 2026 11:1",
+    "Dec 13, 2026 9:15 PM, Dec 13, 2026",
+  ])("%s is half typed: the box is left alone", (value) => {
+    expect(set(value, "2026-12-13")).toBeNull();
+  });
+
+  test.each([
+    ["Dec 14, 2026, 9:15 PM, 11 PM", "2026-12-14T21:15 2026-12-13T23:00"],
+    ["Sunday, Dec 14, 2026 9:15 PM", "2026-12-14T21:15"],
+    ["14 dic 2026 9:15 p. m., 11:15 p. m.", "2026-12-14T21:15 2026-12-13T23:15"],
+    ["12/14/2026 9:15 PM, 11:15 PM", "2026-12-14T21:15 2026-12-13T23:15"],
+    ["Sunday, 9:15 PM", "2026-12-13T21:15"],
+    ["Dec 13, 9:15 PM, 11:15 PM", "2026-12-13T21:15 2026-12-13T23:15"],
+  ])("%s is whole", (value, now) => {
+    expect(set(value, "2026-12-13")?.value).toBe(now);
   });
 
   test("cleared, the times it filled have no day again, and the same moment printed keeps its own", () => {

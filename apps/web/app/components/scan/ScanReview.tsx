@@ -1509,7 +1509,7 @@ export function ScanReview<Key extends string>({
    */
   const answer = (group: Doubted, pick: ReviewQuestion["picks"][number]) => {
     if (!by || !groups?.ask || out.current) return;
-    flushSync(close);
+    if (!rowClosed()) return;
     setNudged(null);
     const follows = (other: Doubted) =>
       other !== group &&
@@ -1537,19 +1537,21 @@ export function ScanReview<Key extends string>({
   /** The day asked about over the page, said right or another for all its rows. */
   const sayDay = (group: Doubted, value: string) => {
     if (!by) return;
-    flushSync(close);
+    // Never in the way of a day being typed: a row that can't close stays as it is.
+    if (!stuckIn()) flushSync(close);
     setRows((now) => settleAll(now, new Set(under(group)), by, value, rules));
   };
   /** The day said for its rows is turned down or erased: they wait for one as they opened, and none is saved before. */
   const unsayDay = (group: Doubted) => {
     if (!by) return;
-    flushSync(close);
+    // Never in the way of a day being typed: a row that can't close stays as it is.
+    if (!stuckIn()) flushSync(close);
     setRows((now) => takeBackAll(now, new Set(under(group)), by, rules, group.key));
   };
   /** What is asked over rows, answered for them all; or each is to ask its own, which takes an answer back. */
   const answerOver = (group: { key: string; ids: readonly number[] }, value: string) => {
     if (!over || out.current) return;
-    flushSync(close);
+    if (!rowClosed()) return;
     setAgain(null);
     const each = value === OPENS;
     setApiece(
@@ -1663,7 +1665,7 @@ export function ScanReview<Key extends string>({
   /** An answered question opened again. */
   const [reopened, setReopened] = useState<Key | null>(null);
   const answerTo = (key: Key, { value, pick }: StripAnswer) => {
-    flushSync(close);
+    if (!rowClosed()) return;
     setReopened(null);
     // What was picked before goes with the edit, the same answer tapped again too.
     setRows((now) =>
@@ -1726,7 +1728,7 @@ export function ScanReview<Key extends string>({
       const row = latest.current.find((each) => each.id === id);
       return row && openRow(id, focusOf(row));
     }
-    flushSync(close);
+    if (!rowClosed()) return;
     refocus(id);
     setTries((now) => ({ ...now, [id]: (now[id] ?? 0) + 1 }));
     setRowTyped((now) => ({ ...now, [`${id}-${key}`]: "" }));
@@ -1766,7 +1768,7 @@ export function ScanReview<Key extends string>({
   };
   const leaveOut = (id: number) => {
     if (out.current) return;
-    flushSync(close);
+    if (!rowClosed()) return;
     refocus(id);
     setRows((now) => leaveRow(now, id, true));
   };
@@ -1896,18 +1898,29 @@ export function ScanReview<Key extends string>({
     setAgain((now) => (now === key ? null : now));
     return true;
   };
-  /** Whether the open row can't close: a day in it is half typed, or one waits on words that can't be read. */
-  const rowStays = () => {
+  /** What keeps the open row from closing: a day half typed, or the box whose words a control waits to read. */
+  const stuckIn = () => {
     const held = openNow.current;
     const at = held && scroller.current?.querySelector("[data-scan-open]");
-    if (!at) return false;
-    if (unfinishedDay(at)) return true;
-    const values = latest.current.find(({ id }) => id === held.id)?.values;
-    const stuck = fields.find(
-      ({ key }) => held.late?.[key]?.(held.draft[key] ?? values?.[key] ?? "") === null,
-    );
-    if (!stuck) return false;
-    at.querySelector<HTMLElement>(`[data-scan-box="${stuck.key}"]`)?.focus();
+    if (!at) return null;
+    if (hasUnfinishedPart(at)) return { day: at };
+    const values = { ...latest.current.find(({ id }) => id === held.id)?.values, ...held.draft };
+    // Emptied, a box has nothing left to wait for.
+    const stuck = fields.find(({ key }) => values[key]?.trim() && held.late?.[key]?.(values[key]) === null);
+    const box = stuck && at.querySelector<HTMLElement>(`[data-scan-box="${stuck.key}"]`);
+    return box ? { box } : null;
+  };
+  /** Whether the open row can't close: it says so, or takes the focus where the line under its box does. */
+  const rowStays = () => {
+    const stuck = stuckIn();
+    if (stuck?.day) unfinishedDay(stuck.day);
+    stuck?.box?.focus();
+    return stuck !== null;
+  };
+  /** The open row closes, its boxes kept, before something else is answered; false where it can't. */
+  const rowClosed = () => {
+    if (rowStays()) return false;
+    flushSync(close);
     return true;
   };
   /** An answer over the page or rows opens again, or none (null): the one open before folds, but on half a day. */
@@ -2023,14 +2036,14 @@ export function ScanReview<Key extends string>({
   const answerApart = (id: number, { value }: StripAnswer) => {
     if (out.current || !rules.apart) return;
     if (value === "fix") return openRow(id, rules.apart);
-    flushSync(close);
+    if (!rowClosed()) return;
     refocus(id);
     setRows((now) => agree(now, [id]));
   };
   /** One tap for the rows with no mark, or the same taken back. */
   const sayAll = () => {
     if (out.current) return;
-    flushSync(close);
+    if (!rowClosed()) return;
     if (allSaid) {
       setRows((now) =>
         sayRight(
@@ -2257,7 +2270,7 @@ export function ScanReview<Key extends string>({
 
   /** "Add as a new one": what only a new one is asked is asked first, and the check is then a plain add's. */
   const addNew = () => {
-    flushSync(close);
+    if (!rowClosed()) return;
     const now = asNew(latest.current[0]);
     const [first] = openAsks(now);
     if (!now || !first || out.current) return void submit();
@@ -2270,7 +2283,7 @@ export function ScanReview<Key extends string>({
     const saidBy = (shown: ReviewUpdate<Key> | null) =>
       shown && JSON.stringify([shown.note, ...shown.changes.map((change) => [change.key, change.text])]);
     const seen = saidBy(updateOf(latest.current));
-    flushSync(close);
+    if (!rowClosed()) return;
     const now = updateOf(latest.current);
     if (out.current || !now?.changes.length) return;
     // Written only as it was seen: where what a box still held makes it another update (of another record,
@@ -2346,7 +2359,7 @@ export function ScanReview<Key extends string>({
         disabled={saving}
         onAnswer={(answer) => answerTo(key, answer)}
         onOpen={() => {
-          flushSync(close);
+          if (!rowClosed()) return;
           setReopened(key);
         }}
       >
@@ -2474,7 +2487,7 @@ export function ScanReview<Key extends string>({
           says={apart.label}
           disabled={saving}
           onPress={() => {
-            flushSync(close);
+            if (!rowClosed()) return;
             openRow(row.id, rules.apart!);
           }}
         />
@@ -2516,7 +2529,7 @@ export function ScanReview<Key extends string>({
         acted={acted}
         note={acted ? null : words.note?.(row, standing)}
         onAs={() => {
-          flushSync(close);
+          if (!rowClosed()) return;
           const now = latest.current.find((each) => each.id === row.id);
           if (!now) return;
           // What a box still open held made this row say something else: it is drawn anew, and the tap waits.
@@ -2547,7 +2560,7 @@ export function ScanReview<Key extends string>({
   /** A row's tick tapped, or the yes to it on its card: what it means is what the row said as it was drawn. */
   const tickOf = (row: ReviewRow<Key>) => {
     const drawn = updateSaid(row, rows);
-    flushSync(close);
+    if (!rowClosed()) return;
     // The tap is the look its line asked for.
     setRefused((was) => (was?.row === row.id ? null : was));
     // Under a question nobody answered yet the row has no day: the tick says to answer first.
@@ -3047,13 +3060,13 @@ export function ScanReview<Key extends string>({
         disabled={saving}
         onNone={() => {
           // The open row keeps its boxes first.
-          flushSync(close);
+          if (!rowClosed()) return;
           const next = waveAside(found, latest.current, rules);
           setRows(next.rows);
           setWaved(next.waved);
         }}
         onUndo={() => {
-          flushSync(close);
+          if (!rowClosed()) return;
           if (waved) {
             setRows((now) => unwaveAside(now, waved));
             askAnew(waved.ids);
@@ -3073,7 +3086,7 @@ export function ScanReview<Key extends string>({
         disabled={saving}
         onAnswer={(answer) => {
           // The open row keeps its boxes first.
-          flushSync(close);
+          if (!rowClosed()) return;
           setOneByOne(answer === "one");
           setRows(answerAsk(latest.current, rules, ask, answer));
         }}
@@ -3134,7 +3147,7 @@ export function ScanReview<Key extends string>({
           disabled={saving}
           data-scan-leave-out=""
           onClick={() => {
-            flushSync(close);
+            if (!rowClosed()) return;
             setRows((now) => own.reduce((all, { id }) => leaveRow(all, id, true), [...now]));
           }}
         >

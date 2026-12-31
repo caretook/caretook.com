@@ -20,8 +20,10 @@ export function DoseDay({ value, typing, onValue, onLate, onBack }: OverBox) {
   const [waiting, setWaiting] = useState<string | null>(null);
   const give = (day: string) => {
     const next = withDoseDay(value, day, filled, dayFirst);
-    setWaiting(next ? null : day);
-    onLate(next ? null : (typed) => withDoseDay(typed, day, filled, dayFirst)?.value ?? null);
+    // Taken out again before it went on any time, it leaves nothing to do.
+    const waits = !next && (!!day || filled.length > 0);
+    setWaiting(waits ? day : null);
+    onLate(waits ? (typed) => withDoseDay(typed, day, filled, dayFirst)?.value ?? null : null);
     if (!next) return;
     setFilled(next.filled);
     onValue(next.value);
