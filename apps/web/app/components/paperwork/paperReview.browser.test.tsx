@@ -526,9 +526,16 @@ describe("a paper's check", () => {
     await pick("pdf", [pdf()]);
     // "Fix it" opens the row's own boxes of a day and a time, never a box of words.
     await fix("Heparin");
-    // What is missing is said under its box.
-    const said = await found(() => document.querySelector('[data-scan-row-field="first"] [data-scan-under]'));
-    expect(said.textContent).toContain("No whole time was read");
+    // The day that was read is said under its box, which holds none without a time.
+    for (const [box, day] of [
+      ["first", "Dec 18"],
+      ["last", "Dec 20"],
+    ] as const) {
+      const said = await found(() =>
+        document.querySelector(`[data-scan-row-field="${box}"] [data-scan-under]`),
+      );
+      expect(said.textContent).toContain(day);
+    }
     for (const [box, at] of [
       ["first", "2026-12-18T22:00"],
       ["last", "2026-12-20T14:00"],
@@ -545,6 +552,23 @@ describe("a paper's check", () => {
     await save();
     expect(await doses(device)).toHaveLength(7);
     expect(await device.query("SELECT id FROM tag")).toEqual([]);
+  });
+
+  test("one dose given once is said once, with no count; one given every so often keeps both", async () => {
+    await open();
+    await pick("pdf", [
+      table("slip.pdf", [
+        ["Medication", "Given", "Frequency"],
+        ["Ondansetron 4 mg IV", "12/19/2026 8:00 AM", "once"],
+        ["Ceftriaxone 1 g IV", "12/19/2026 9:00 AM", "every 24 hours"],
+      ]),
+    ]);
+    const under = async (name: string) =>
+      (await row(name, GIVEN)).querySelector("[data-scan-rest]")?.textContent ?? "";
+    const once = await under("Ondansetron");
+    expect(once.match(/once/gi)).toHaveLength(1);
+    expect(once).not.toMatch(/dose/i);
+    expect(await under("Ceftriaxone")).toMatch(/1 dose.*every 24 hours/);
   });
 
   /** A paper whose heparin prints its last dose before its first: both are whole, and both in doubt. */

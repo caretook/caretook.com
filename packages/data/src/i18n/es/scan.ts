@@ -802,6 +802,7 @@ export default {
       tickStop: "Márcalo para suspenderlo",
       tickChange: "Márcalo para cambiarlo",
       noTime: "No se leyó una hora completa. Elige una o déjala vacía.",
+      noTimeDay: "El papel dice {{day}}, sin hora. Elige el día y la hora, o déjalo vacío.",
       noDay: "Falta el día. Agrégalo o déjalo vacío.",
       noDayOpen: "Falta el día. Agrégalo a cada hora, como {{example}}, o déjalo como está.",
       lastDose: "Última dosis antes de ir a casa",
