@@ -91,7 +91,15 @@ const start = async () => {
   const store = newDocumentStore();
   const synced: { device?: Device } = {};
   const begins: string[] = [];
-  const server = { slowDown: false, holdRows: false, noEntry: false, failText: 0 };
+  const server = {
+    slowDown: false,
+    holdRows: false,
+    noEntry: false,
+    failText: 0,
+    /** Runs as a file is begun, or as it is confirmed. */
+    onBegin: async () => {},
+    onConfirm: async () => {},
+  };
   const handlers = documentHandlers(store, ROLE, async () => {
     if (!server.holdRows) await synced.device?.sync(documentRows(store, ROLE));
   });
@@ -100,7 +108,13 @@ const start = async () => {
     role: ROLE,
     api: {
       ...handlers,
-      "documents.begin": (input: unknown) => {
+      "documents.confirm": async (input: unknown) => {
+        const answer = await handlers["documents.confirm"](input);
+        await server.onConfirm();
+        return answer;
+      },
+      "documents.begin": async (input: unknown) => {
+        await server.onBegin();
         begins.push((input as { id: string }).id);
         if (server.noEntry) return refusal("documentService:notFound");
         return server.slowDown ? tooManyRequests() : handlers["documents.begin"](input);
@@ -486,6 +500,30 @@ describe("the outbox", () => {
     await expect.poll(() => ready(id)).toEqual([{ id }]);
     expect(begins).toEqual([id]);
   });
+
+  test.each(["onBegin", "onConfirm"] as const)(
+    "a file taken back while it uploads (%s) doesn't come back, and its Undo brings it",
+    async (moment) => {
+      const { device, server, ready } = await start();
+      const id = await addOffline(device, { kind: "other" }, "Fictional scan");
+      online = true;
+      let removed: Awaited<ReturnType<typeof discardWaiting>> = null;
+      server[moment] = async () => {
+        removed ??= await discardWaiting(id);
+      };
+      await drainOutbox(device.db, device.user.id);
+      const live = () =>
+        device.query("SELECT id FROM recipient_document WHERE id = ? AND deleted_at IS NULL", [id]);
+      expect(removed).not.toBeNull();
+      expect(await live()).toEqual([]);
+
+      server[moment] = async () => {};
+      await rewait(removed!);
+      await drainOutbox(device.db, device.user.id);
+      expect(await ready(id)).toEqual([{ id }]);
+      expect(await live()).toEqual([{ id }]);
+    },
+  );
 
   test("a refusal stays with its code; removing it has Undo", async () => {
     const { device, store } = await start();
