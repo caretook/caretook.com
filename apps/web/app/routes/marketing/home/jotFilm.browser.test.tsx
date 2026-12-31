@@ -38,17 +38,23 @@ test("nothing of the film loads or plays until it is asked for; the press starts
 
 // The circle is drawn in the still, so its place is a share of the picture: it ends at 62.4% of the height.
 test.each([288, 440])("on a still %i px wide, Play is centered under the jot circle", async (width) => {
+  await page.viewport(500, 900);
   const { container } = await open(FILM);
   container.style.width = `${width}px`;
   const still = (await found(player)).getBoundingClientRect();
-  const label = await found(() => container.querySelector("button > span"));
+  const label = await found(() => container.querySelector("button"));
   const play = label.getBoundingClientRect();
   expect(Math.abs(play.left + play.right - still.left - still.right)).toBeLessThan(2);
   expect(play.top).toBeGreaterThan(still.top + still.height * 0.624 + 4);
   expect(play.bottom).toBeLessThan(still.bottom - 16);
-  // The whole still starts the film.
-  const button = await found(() => container.querySelector("button"));
-  expect(button.getBoundingClientRect().height).toBeCloseTo(still.height, 0);
+  // The whole still starts the film, and nothing past it does.
+  const pressed = (x: number, y: number) => document.elementFromPoint(x, y)?.closest("button") === label;
+  const middle = still.left + still.width / 2;
+  expect(pressed(middle, still.top + 4)).toBe(true);
+  expect(pressed(middle, still.bottom - 4)).toBe(true);
+  expect(pressed(still.left + 4, still.top + still.height / 2)).toBe(true);
+  expect(pressed(still.right - 4, still.top + still.height / 2)).toBe(true);
+  expect(pressed(middle, still.bottom + 8)).toBe(false);
 });
 
 test("with no film uploaded, its still stands alone, with nothing to press", async () => {

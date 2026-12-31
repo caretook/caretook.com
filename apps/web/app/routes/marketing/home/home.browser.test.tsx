@@ -301,3 +301,39 @@ test.each([390, 901, 1280])(
     expect(scrollsSideways()).toBe(false);
   },
 );
+
+// At computer width: on a phone the hero's two buttons are drawn smaller, to share a row.
+test.each(["light", "dark"] as const)("Watch the film looks the same as Try a demo in %s", async (theme) => {
+  const { screen } = await openMarketing("/", { width: 1280, theme });
+  const { hero, jot } = homeContent;
+  const film = screen.getByRole("button", { name: jot.film.play });
+  await expect.element(film).toBeVisible();
+  const look = (el: Element) => {
+    const {
+      backgroundColor,
+      borderColor,
+      borderWidth,
+      borderRadius,
+      boxShadow,
+      color,
+      fontSize,
+      fontWeight,
+    } = getComputedStyle(el);
+    const { height } = el.getBoundingClientRect();
+    return {
+      backgroundColor,
+      borderColor,
+      borderWidth,
+      borderRadius,
+      boxShadow,
+      color,
+      fontSize,
+      fontWeight,
+      height,
+    };
+  };
+  const demo = await found(() =>
+    [...(heroSection()?.querySelectorAll("a") ?? [])].find((a) => a.textContent === hero.secondary?.label),
+  );
+  await expect.poll(() => look(film.element())).toEqual(look(demo));
+});

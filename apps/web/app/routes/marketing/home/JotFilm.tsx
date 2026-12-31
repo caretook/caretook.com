@@ -1,6 +1,7 @@
 import { Play } from "lucide-react";
 import { useRef, useState } from "react";
 import { flushSync } from "react-dom";
+import { Button } from "~/components/ui/plain";
 import type { JotFilmContent } from "../sections/types";
 import { useSiteLanguage } from "../site/language";
 import { HOME_FILM } from "../site/screenshotManifest";
@@ -49,26 +50,27 @@ export function JotFilm({ content, film = HOME_FILM }: { content: JotFilmContent
           />
         </video>
         {asked ? null : (
-          // The whole still starts the film; the button drawn on it is only where the eye goes. It is the
-          // quiet one: the header's Ask to join, the page's primary, is always on screen with it.
-          <button
-            type="button"
-            className="absolute inset-0 cursor-pointer rounded-4xl"
-            onClick={() => {
-              // Now, not at the next render: only a player with controls takes the focus.
-              flushSync(() => setAsked(true));
-              // A refusal (no network, no codec) leaves the browser's own controls, which say so.
-              void video.current?.play().catch(() => {});
-              // The button goes with its press: the player takes the keyboard's place.
-              video.current?.focus();
-            }}
-          >
-            {/* The still's circle ends at 62% of its height. */}
-            <span className="absolute inset-x-0 top-[66%] mx-auto btn w-fit">
-              <Play aria-hidden className="size-5 fill-current" />
+          <div className="absolute inset-0 overflow-hidden rounded-4xl">
+            {/* Under the still's jot circle, which ends at 62% of its height. The whole still starts the film:
+                the button's `::after` reaches past every edge and is cut off here. Not `inset-0` from this box:
+                the button's lift and press are transforms, which would shrink it to the button mid-tap. */}
+            <Button
+              variant="outlined"
+              size="lg"
+              icon={Play}
+              className="absolute inset-x-0 top-[66%] mx-auto w-fit after:absolute after:-inset-160"
+              onClick={() => {
+                // Now, not at the next render: only a player with controls takes the focus.
+                flushSync(() => setAsked(true));
+                // A refusal (no network, no codec) leaves the browser's own controls, which say so.
+                void video.current?.play().catch(() => {});
+                // The button goes with its press: the player takes the keyboard's place.
+                video.current?.focus();
+              }}
+            >
               {content.play}
-            </span>
-          </button>
+            </Button>
+          </div>
         )}
       </div>
       <details className="mt-4">
