@@ -58,6 +58,7 @@ import {
 import { pickTime } from "../../../../../test/timeSelect";
 import { requiredLabels, saysOptional } from "../../../../../test/required";
 import { currentHourTime } from "~/lib/core/timeOfDay";
+import { medicationSheetStateAt } from "~/lib/medications/medicationSheets";
 import { medicationNameSuggestions } from "~/lib/medications/medicationNames";
 import { medicationNamesQuery, medicationQuery } from "~/lib/medications/medications.sync";
 import * as medicationPage from "../medication/route";
@@ -774,6 +775,18 @@ describe("the type", () => {
   const openWith = (url: string) => open(url, { fixtures: [world(), FOLIC, ZINC] });
   const typeRadio = (value: string) =>
     FORM()!.querySelector<HTMLInputElement>(`input[name="type"][value="${value}"]`)!;
+
+  test("opened at its schedule, the form has that in view with the focus on what is chosen", async () => {
+    await renderWithDevice({
+      route: MEDICATION_ROUTES,
+      url: `${LIST}/${LISINOPRIL.id}/edit`,
+      state: medicationSheetStateAt("schedule"),
+      fixtures: world(),
+    });
+    await expect
+      .poll(() => document.activeElement)
+      .toBe(await found(() => FORM()?.querySelector('[name="scheduleType"]:checked')));
+  });
 
   test("a type cleared in an edit is stored as none; an unknown schedule opens on Unknown, and the save keeps it", async () => {
     const device = await openWith(`${LIST}/${ZINC.id}/edit`);

@@ -161,6 +161,8 @@ export default {
       help: "Elige las que correspondan. Las horas exactas se pueden fijar después.",
       inDetails: "Del escaneo. Cámbialo en Más detalles.",
       changedInDetails: "Indicado en Más detalles.",
+      more: "Más opciones",
+      set: "Fijar horario",
     },
     schedule: {
       title: "Horario",
