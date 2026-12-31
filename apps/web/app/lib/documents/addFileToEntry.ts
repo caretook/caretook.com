@@ -9,6 +9,8 @@ import { errorText } from "../i18n/errorText";
 import { textOf } from "../i18n/text";
 import { addDocument } from "./addDocument";
 import { addEntryFile } from "./addEntryFile";
+import { wipesBegun } from "./deviceFiles";
+import { isPdf } from "./documentFile";
 
 /** Why a file was refused (`AddDocumentResult`). */
 export type EntryFileRefusal = Extract<AddDocumentResult, { ok: false }>["refusal"];
@@ -22,6 +24,8 @@ export type AddOptions = {
   onRefused?: (refusal: EntryFileRefusal, message: string) => void;
   /** With `whenOffline`: `wipesBegun` when the add started (`addDocument`'s `since`). */
   since?: number;
+  /** A paper's file on the website (`papersPdfOnly`): anything but a PDF, by its bytes, is refused. */
+  pdfOnly?: boolean;
 };
 
 /**
@@ -42,17 +46,25 @@ export async function addFileToEntry(
     hold,
     onRefused,
     since,
+    pdfOnly,
   }: { groupId: string; owner: FileOwner; file: File; text?: FileText } & AddOptions,
 ): Promise<string | null> {
   const t = textOf(profilePages);
   const name = file.name.trim().slice(0, DOCUMENT_NAME_MAX).trim() || t("documents.kinds.other");
   const add = { groupId, name, file, text, forUser: db.userId };
+  const begun = since ?? wipesBegun();
+  if (pdfOnly && !(await isPdf(file))) {
+    const message = `${name}: ${t("documents.refused.websitePdfOnly")}`;
+    toast({ message });
+    onRefused?.("notAllowedType", message);
+    return null;
+  }
   const added = whenOffline
     ? await addEntryFile(db, {
         ...add,
         owner,
         hold,
-        since,
+        since: begun,
         // Connected, it uploads by itself shortly; its row in the band says it waits.
         onUnreachable: () => toast({ message: t("documents.waiting.saved") }),
       }).catch((error: unknown): AddDocumentResult => {

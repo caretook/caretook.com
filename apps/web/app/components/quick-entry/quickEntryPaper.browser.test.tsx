@@ -3,7 +3,7 @@ import type { DeviceOptions } from "../../../test/device";
 import { SCAN_LABELS } from "@caretook/data/scan-labels";
 import { LAB_PAGES } from "@caretook/data/scan-lab-pages";
 import { PAPERS } from "@caretook/data/scan-papers";
-import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { clearFlagOverrides, setFlagOverride } from "~/lib/app-shell/flags";
 import { clearRecentActions } from "~/lib/app-shell/recentActions";
@@ -252,7 +252,30 @@ describe("a file is a document", () => {
     await expect.poll(lines).toEqual(["refused"]);
   });
 
-  test("a photo the website can't read gets its check, which says so and saves it", async () => {
+  test("on the website a photo is refused by name, alone or beside PDFs, which are one paper", async () => {
+    const { papers } = await open();
+    const photo = async (name: string) => new File([await drawnJpeg(320, 200)], name, { type: "image/jpeg" });
+    const said = () => all().map((one) => (one.dataset.quickLine === "refused" ? one.textContent : null));
+    const input = await found(() => document.querySelector<HTMLInputElement>("[data-quick-file-input]"));
+    expect(input.accept).toBe("application/pdf");
+    await pick(await photo("page.jpg"));
+    await expect.poll(lines).toEqual(["refused"]);
+    expect(said()[0]).toContain("page.jpg: ");
+    give(input, [
+      typed("Rest and drink water."),
+      // By its bytes: a photo named as a PDF is one all the same.
+      new File([await photo("other")], "other.pdf", { type: "application/pdf" }),
+      typed("Call the clinic."),
+    ]);
+    await expect.poll(lines).toEqual(["refused", "paperwork", "refused"]);
+    expect(said()[0]).toContain("other.pdf: ");
+    expect(all()[1]?.textContent).toContain("2 files");
+    expect(await papers()).toEqual([]);
+  });
+
+  test("in an app that can't read a photo, it gets its check, which says so and saves it", async () => {
+    vi.stubEnv("BUILD_TARGET", "native");
+    onTestFinished(() => void vi.unstubAllEnvs());
     const { papers } = await open();
     await pick(new File([await drawnJpeg(320, 200)], "page.jpg", { type: "image/jpeg" }));
     await expect.poll(lines).toEqual(["paperwork"]);

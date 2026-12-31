@@ -152,6 +152,8 @@ export const profilePages = defineNamespace("profilePages", {
     refused: {
       chooseFile: "Choose a photo or a PDF.",
       notAllowedType: "Only photos (JPEG, PNG, WebP, HEIC) and PDFs can be added.",
+      // A paper's file, on the website; after the file's name.
+      websitePdfOnly: "Only PDFs can be added on the website.",
       heicUnsupported: "This phone can't read that HEIC photo. Take it again as a JPEG, or choose another.",
       tooLarge: "This file is over {{maxFileSize}}.",
       uploadFailed: "The file didn't reach storage. Check your connection and try again.",

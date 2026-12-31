@@ -150,6 +150,7 @@ export default {
       refused: {
         chooseFile: "Elige una foto o un PDF.",
         notAllowedType: "Solo se pueden agregar fotos (JPEG, PNG, WebP, HEIC) y PDF.",
+        websitePdfOnly: "En el sitio web solo se pueden agregar PDF.",
         heicUnsupported: "Este teléfono no puede leer esa foto HEIC. Tómala de nuevo como JPEG o elige otra.",
         tooLarge: "Este archivo pesa más de {{maxFileSize}}.",
         uploadFailed: "El archivo no llegó al almacenamiento. Revisa tu conexión e inténtalo de nuevo.",

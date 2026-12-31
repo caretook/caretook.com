@@ -344,7 +344,7 @@ describe("Paste a list, on the website", () => {
       fixtures: [world()],
     });
     await userEvent.click(page.getByRole("button", { name: "Jot", exact: true }));
-    await expect.element(page.getByRole("button", { name: "PDF or photo", exact: true })).toBeVisible();
+    await expect.element(page.getByRole("button", { name: "Choose PDF", exact: true })).toBeVisible();
     setFlagOverride("listScan", false);
     await expect.poll(() => document.querySelectorAll("[data-quick-file]").length).toBe(0);
     // And a list pasted is typing again.
