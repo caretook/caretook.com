@@ -65,7 +65,8 @@ export function MedicationListItem({
   const s = useText(medications);
   const schedules = canWrite && medication.status === "current";
   const stripOpen = schedules && strip;
-  const unset = schedules && !strip && medication.schedule.type === "unknown";
+  // The button says it, then the strip: the words would say it twice.
+  const unset = schedules && medication.schedule.type === "unknown";
   const summary = medicationSummaryLine(medication, passes, words, { schedule: !unset });
   const log = useMedicationLog({ medication, passes, canWrite, due, dueReady, search });
 
@@ -84,7 +85,7 @@ export function MedicationListItem({
           {keepUnits(summary)}
         </p>
       )}
-      {unset && (
+      {unset && !strip && (
         <Button
           size="sm"
           shape="pill"

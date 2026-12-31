@@ -112,7 +112,7 @@ export function ScheduleStrip({
     <div
       role="group"
       aria-labelledby={id}
-      className="rounded-box bg-base-200 space-y-2 p-3"
+      className="rounded-box bg-base-300/40 flex flex-col gap-2 p-3"
       data-schedule-strip={medication.id}
     >
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
