@@ -67,10 +67,11 @@ function useOfferHere({ due: { timeZone } }: Doses) {
   };
 }
 
-/** The dose logged in this medication's block and not taken back: its action, if there is one. */
-export const doseLoggedHere = (groupId: string, id: string): RecentAction | undefined =>
+/** The dose logged in this medication's block `since` then and not taken back: its action, if there is one. */
+export const doseLoggedHere = (groupId: string, id: string, since: number): RecentAction | undefined =>
   recentActionsSnapshot().find(
-    ({ groupId: of, data }) => of === groupId && (data as PassUndo | undefined)?.place === placeOf(id),
+    ({ groupId: of, data, at }) =>
+      of === groupId && at >= since && (data as PassUndo | undefined)?.place === placeOf(id),
   );
 
 /** A dose just logged, its Undo kept for the caller to show: the action that takes it back. */

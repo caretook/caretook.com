@@ -320,7 +320,8 @@ const jotOver = async (typed?: string) => {
   return device;
 };
 
-test("a kept bottle opened from the form's scanner stays open after the dose, with its Undo in it", async () => {
+/** A bottle the group has all of, kept in Add medication's scanner and opened from its list. */
+const keptBottle = async () => {
   onPhone();
   scanClock();
   onTestFinished(dropWaitingScans);
@@ -349,6 +350,11 @@ test("a kept bottle opened from the form's scanner stays open after the dose, wi
   );
   await userEvent.click(page.getByRole("button", { name: "Done, scan another", exact: true }));
   await press("[data-scan-kept]");
+  return { device, medication };
+};
+
+test("a kept bottle opened from the form's scanner stays open after the dose, with its Undo in it", async () => {
+  const { device, medication } = await keptBottle();
   await press(`[data-scan-foot] ${LOG}`);
   await expect.poll(() => given(device, medication.id)).toHaveLength(1);
   await press("[data-label-dose-undo]");
@@ -359,6 +365,19 @@ test("a kept bottle opened from the form's scanner stays open after the dose, wi
   // Left with its dose given, the label waits for nothing more.
   await press("[data-scan-foot] [data-scan-save]");
   await expect.poll(() => scansNow().filter((line) => !line.added)).toHaveLength(0);
+});
+
+test("one corrected after its dose waits with the correction", async () => {
+  const { device, medication } = await keptBottle();
+  await press(`[data-scan-foot] ${LOG}`);
+  await expect.poll(() => given(device, medication.id)).toHaveLength(1);
+  await found(() => one("[data-label-dose-undo]"));
+  await press('[data-scan-row-field="refillsLeft"] button');
+  await userEvent.fill(await found(() => one('[data-scan-box="refillsLeft"]')), "7");
+  await press("[data-scan-done]");
+  await press("[data-scan-foot] button");
+  await expect.poll(refillsKept).toEqual(["7"]);
+  expect(scansNow().filter((line) => !line.added)).toHaveLength(1);
 });
 
 test("from Jot, over a form it was scanned from, the Dose sheet is where it ends up, and the label's update still waits in Jot", async () => {

@@ -171,13 +171,14 @@ export function MedicationLabelCheck({
       return { ok: true };
     },
   };
-  /** The medication whose dose was logged by the check's own button, and the check stayed for its Undo. */
-  const [stayed, setStayed] = useState<string | null>(null);
-  const onCancel: LabelCheckProps["onCancel"] = (...left) => {
-    // Its dose stands: the label has nothing left to do, and its line is done as after any save.
-    const logged = stayed === null ? undefined : doseLoggedHere(groupId, stayed);
+  /** The medication whose dose was logged by the check's own button, and when: the check stayed for its Undo. */
+  const [stayed, setStayed] = useState<{ id: string; at: number } | null>(null);
+  const onCancel: LabelCheckProps["onCancel"] = (worked) => {
+    // Its dose stands and nothing was corrected: the label has nothing left to do, and its line is done as after any
+    // save. One worked on waits with that.
+    const logged = stayed && !worked && doseLoggedHere(groupId, stayed.id, stayed.at);
     if (logged) shown?.(logged);
-    check.onCancel(...left);
+    check.onCancel(worked);
   };
   const doses: LabelDoses = {
     block: (ids, is, primary) => (
@@ -195,7 +196,8 @@ export function MedicationLabelCheck({
           is={is}
           onSheet={() => onDoseSheet(id, null)}
           onLogged={(doseId, label, offerHere) => {
-            if (undoStays?.()) return void offerHere().then(() => setStayed(id));
+            const at = Date.now();
+            if (undoStays?.()) return void offerHere().then(() => setStayed({ id, at }));
             if (shown) shown(offerLoggedDose(groupId, label, doseId));
             else offerUndoToast(groupId, label, [doseId]);
             check.onSaved();
@@ -222,7 +224,8 @@ type LabelCheckProps = {
   onSaved: () => void;
   /** On to the full form, with the label as the check leaves it: at its ingredients where their line was tapped. */
   onMore: (checked: ScannedMedication, part?: "ingredients") => void;
-  onCancel: () => void;
+  /** `worked`: something was typed or picked in it. */
+  onCancel: (worked?: boolean) => void;
 } & Pick<Review, "step" | "kept" | "held" | "keep" | "onSkip" | "readAs">;
 
 /** The doses of the medicines a label is of; none where they aren't offered. */
