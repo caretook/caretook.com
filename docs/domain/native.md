@@ -15,7 +15,7 @@ Code: `apps/web/app/lib/native/`, all that knows of Capacitor. Building, console
 - **Android's web view** is 111 or later (`minWebViewVersion`), else `public/app-cannot-open.html`.
 - `onResume`, `onPause`, `onAppLink`: the web follows `visibilitychange`. `watchAway`: for what the phone takes away meanwhile; an iPhone can lose its word of leaving, so coming back says it too.
 - **Android's Back** (`backButton.ts`): one layer a press (`closeTopLayer`; an open calendar too), then the page before, else its `PageBack`'s. A page its tab opened (`TAB_TAP`), the groups list and sign-in leave the app. A save or delete replaces its form's address: Back skips it.
-- The top safe area pads the header (`--app-header-h`). **The clock's marks** go by what is under them, not the phone's setting (`systemBars.ts`): the page's theme, or a `MarksOver` (photo, camera).
+- The top safe area pads the header (`--app-header-h`). **The clock's marks** go by what is under them, not by the phone (`systemBars.ts`): the page's theme, or a `MarksOver` (photo, camera).
 
 ## Sign-in
 
