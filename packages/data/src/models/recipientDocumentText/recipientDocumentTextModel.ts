@@ -6,7 +6,7 @@ import type { AuthUser } from "../../permissions";
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { QueryBuilder } from "drizzle-orm/pg-core";
 import { dbMayFail } from "../../db";
-import { recipientDocumentSchema, recipientDocumentTextSchema } from "../../db/schema";
+import { recipientDocumentSchema, recipientDocumentTextSchema, timelineEntrySchema } from "../../db/schema";
 import { isError } from "../../errors";
 import { isSystemUser } from "../../permissions";
 import * as baseModel from "../base";
@@ -36,6 +36,35 @@ export const readWhere = (authUser: AuthUser | null): SQL | undefined => {
 };
 
 export const { get, getById, list } = baseModel.getFunctions({ schemaName, dbToModel, readWhere });
+
+/**
+ * How many characters of files' texts the group stores as search reads them, of live, ready files on an entry that
+ * isn't deleted: `own`, the file `of`'s, and `others`, all but its. Internal: no permission scope (the service
+ * checks the actor).
+ */
+export const groupTextLength = async (groupId: string, { of, tx }: { of: string; tx: Tx }) => {
+  const length = (which: SQL) =>
+    sql<number>`coalesce(sum(char_length(${t.text})) FILTER (WHERE ${which}), 0)`.mapWith(Number);
+  const res = await dbMayFail(
+    () =>
+      tx
+        .select({ own: length(sql`${t.id} = ${of}`), others: length(sql`${t.id} <> ${of}`) })
+        .from(t)
+        .innerJoin(file, eq(file.id, t.id))
+        .innerJoin(timelineEntrySchema, eq(timelineEntrySchema.id, file.entryId))
+        .where(
+          and(
+            eq(t.groupId, groupId),
+            eq(file.state, "ready"),
+            isNull(file.deletedAt),
+            isNull(timelineEntrySchema.deletedAt),
+          ),
+        ),
+    "baseModel:list",
+    { schemaName },
+  );
+  return isError(res) ? res : (res[0] ?? { own: 0, others: 0 });
+};
 
 /**
  * Write or replace the text of the live, ready file `id` as `actorId`

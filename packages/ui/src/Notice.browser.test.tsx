@@ -58,6 +58,32 @@ describe("Notice", () => {
     await expect.poll(location).toBe("/settings");
   });
 
+  test("one that can be closed has a close button, which tells its caller", async () => {
+    const onDismiss = vi.fn();
+    const { screen } = await renderInRouter(<Notice onDismiss={onDismiss}>Search is full.</Notice>);
+    await userEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+    expect(onDismiss).toHaveBeenCalledOnce();
+  });
+
+  test("with a close button too, the action stands under the text, which keeps its room on a narrow phone", async () => {
+    const action = { label: "See which files", onAction: () => undefined };
+    const { screen } = await renderInRouter(
+      <div className="p-4">
+        <Notice data-notice="" action={action} onDismiss={() => undefined}>
+          <p>Search is full: new files' words won't be found.</p>
+        </Notice>
+      </div>,
+      { width: 320 },
+    );
+    const box = (el: { element: () => Element }) => el.element().getBoundingClientRect();
+    const words = screen.getByText("Search is full: new files' words won't be found.");
+    await expect.element(words).toBeVisible();
+    const press = box(screen.getByRole("button", { name: "See which files" }));
+    expect(press.top).toBeGreaterThanOrEqual(box(words).bottom);
+    expect(box(screen.getByRole("button", { name: "Dismiss" })).top).toBeLessThan(press.top);
+    expect(box(words).width).toBeGreaterThan(150);
+  });
+
   test("icon, text and action keep their places on one row, on narrow phones too, however long the text", async () => {
     const long = "Changes wait for a connection, and go to everyone in the group once there is one again.";
     const action = { label: "Try again", onAction: () => undefined };

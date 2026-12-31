@@ -555,9 +555,11 @@ export function useScan<Kind extends string>({
     if (litAgain) goesOnLit(litAgain);
   }, [litAgain]);
 
+  /** The phone's own camera or files are open over the page, by a tap here: the page hidden by them isn't left. */
+  const picking = useRef(false);
   // The live camera ends by itself; a file's text and a pass under way have only this.
   const leave = useEffectEvent(() => {
-    if (!canCapture) return;
+    if (!canCapture || picking.current) return;
     if (phase === "live" || (phase === "file" && !hasFile && !fileNote && !holding && !hasBefore)) return;
     forget();
     setStaying(false);
@@ -567,7 +569,12 @@ export function useScan<Kind extends string>({
   });
   useEffect(() => {
     // Leaving the app: the answers kept by scanned text go at once, whatever the scan does next.
-    const hidden = () => document.visibilityState === "hidden" && (forgetScanText(), leave());
+    const hidden = () => {
+      // Back in front: whatever was open over the page is closed, and the next time it hides it is left.
+      if (document.visibilityState !== "hidden") return void (picking.current = false);
+      forgetScanText();
+      leave();
+    };
     document.addEventListener("visibilitychange", hidden);
     return () => document.removeEventListener("visibilitychange", hidden);
   }, []);
@@ -760,6 +767,7 @@ export function useScan<Kind extends string>({
     picked: Blob,
     { live = false, taken = false }: { live?: boolean; taken?: boolean } = {},
   ) => {
+    picking.current = false;
     // A device by the person's own say: its picture is not read for words at all.
     if (kind?.is === "device" && takesPicture && picked.type.startsWith("image/")) {
       // The phone's own camera may have ended the live one meanwhile (Android pauses the app): on again.
@@ -916,6 +924,13 @@ export function useScan<Kind extends string>({
     note,
     /** Of a box with several ingredients, how far the live scan is with them. */
     panel: phase === "live" || leftBefore ? panel : null,
+    /** Opens the phone's own camera or files by a file input. What is in hand stays while they cover the page. */
+    pick: (input: HTMLInputElement | null) => {
+      if (!input) return;
+      picking.current = true;
+      input.addEventListener("cancel", () => void (picking.current = false), { once: true });
+      input.click();
+    },
     readFile,
     readPasted,
     finish,

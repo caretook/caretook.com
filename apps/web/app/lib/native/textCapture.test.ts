@@ -13,6 +13,7 @@ const plugin = vi.hoisted(() => ({
   photo: vi.fn((): Promise<Record<string, unknown>> => Promise.resolve({ failed: "none" })),
   buzz: vi.fn((_options?: object) => Promise.resolve()),
   readPdf: vi.fn((_asked: object): Promise<object> => Promise.resolve({ failed: "unreadable" })),
+  stopPdf: vi.fn(() => Promise.resolve()),
   listeners: new Map<string, Set<(data: unknown) => void>>(),
 }));
 // As Capacitor's proxy does, the plugin answers any property, `then` too, so resolving a promise to it hangs.
@@ -27,6 +28,7 @@ vi.mock("@capacitor/core", () => ({
       sortText: plugin.sortText,
       photo: plugin.photo,
       readPdf: plugin.readPdf,
+      stopPdf: plugin.stopPdf,
       buzz: plugin.buzz,
       addListener: (event: string, fn: (data: unknown) => void) => {
         const set = plugin.listeners.get(event) ?? new Set();
@@ -235,6 +237,40 @@ describe("text capture", () => {
     expect(await capture.readPdf(new Blob(["x"]), false, [1])).toEqual({ text: seen });
     expect(plugin.readPdf).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ pictures: [1] }));
   });
+
+  it.each([{ lines: [], barcodes: [], pages: 34, pagesRead: 3 }, { failed: "unreadable" }])(
+    "says a PDF's further pages as they start, stops when told, and listens no longer: %j",
+    async (answer) => {
+      vi.stubGlobal(
+        "FileReader",
+        class {
+          result = "data:,eA==";
+          onload = () => undefined;
+          readAsDataURL = () => this.onload();
+        },
+      );
+      let done: (with_: object) => void = () => undefined;
+      plugin.readPdf.mockReturnValueOnce(new Promise((resolve) => (done = resolve)));
+      const onPage = vi.fn();
+      const stop = new AbortController();
+      const reading = capture.readPdf(new Blob(["x"]), false, [], {
+        from: 20,
+        to: 34,
+        onPage,
+        enough: stop.signal,
+      });
+      await vi.waitFor(() => expect(plugin.readPdf).toHaveBeenCalledOnce());
+      expect(plugin.readPdf).toHaveBeenCalledWith(expect.objectContaining({ from: 20, to: 34 }));
+      emit("page", { page: 21 });
+      expect(onPage).toHaveBeenCalledExactlyOnceWith(21);
+      expect(plugin.stopPdf).not.toHaveBeenCalled();
+      stop.abort();
+      expect(plugin.stopPdf).toHaveBeenCalledOnce();
+      done(answer);
+      expect(await reading).toEqual("failed" in answer ? { failed: true } : { text: answer });
+      expect(listening()).toBe(0);
+    },
+  );
 
   it("gives up on a model that never answers", async () => {
     vi.useFakeTimers();

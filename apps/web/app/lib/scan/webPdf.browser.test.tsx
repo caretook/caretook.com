@@ -131,13 +131,50 @@ test("a scan among typed pages is said by its place, its footer left out; a blan
   expect(told.slice(0, 4)).toEqual([[0, 1, 2, 3, 4], [], [1, 2, 3, 4], [1, 2, 3, 4]]);
 });
 
+const long = () =>
+  madeUpPdf(Array.from({ length: 25 }, (_, i) => [{ x: 0, top: 0, text: `Made-up page ${i + 1}` }]));
+
 test("a long PDF is read to its twentieth page, and says how many it has", async () => {
-  const read = await readWebPdf(
-    madeUpPdf(Array.from({ length: 25 }, (_, i) => [{ x: 0, top: 0, text: `Made-up page ${i + 1}` }])),
-  );
+  const read = await readWebPdf(long());
   if (!("text" in read)) throw new Error(`not read: ${read.failed}`);
   expect(read.text).toMatchObject({ pages: 25, pagesRead: 20 });
   expect(read.text.lines.map((line) => line.text)).toEqual(
     Array.from({ length: 20 }, (_, i) => `Made-up page ${i + 1}`),
   );
+});
+
+test("read on from a page, it gives the others, counted from there, and says each as it starts", async () => {
+  const started: number[] = [];
+  const read = await readWebPdf(long(), undefined, undefined, {
+    from: 20,
+    to: 100,
+    onPage: (page) => started.push(page),
+  });
+  if (!("text" in read)) throw new Error(`not read: ${read.failed}`);
+  expect(read.text).toMatchObject({ pages: 25, pagesRead: 5 });
+  expect(read.text.lines.map(({ text, page }) => [text, page])).toEqual(
+    [21, 22, 23, 24, 25].map((page) => [`Made-up page ${page}`, page - 21]),
+  );
+  expect(started).toEqual([21, 22, 23, 24, 25]);
+});
+
+test("told that it is enough, it ends after the page in hand and keeps what was read", async () => {
+  const enough = new AbortController();
+  const read = await readWebPdf(long(), undefined, undefined, {
+    from: 20,
+    to: 25,
+    onPage: (page) => page === 22 && enough.abort(),
+    enough: enough.signal,
+  });
+  if (!("text" in read)) throw new Error(`not read: ${read.failed}`);
+  expect(read.text.pagesRead).toBe(2);
+  expect(read.text.lines.map(({ text }) => text)).toEqual(["Made-up page 21", "Made-up page 22"]);
+});
+
+test("further pages that are pictures, or blank, are read ones all the same", async () => {
+  const read = await readWebPdf(madeUpPdf([typed, [wholePage()], []]), undefined, undefined, {
+    from: 1,
+    to: 3,
+  });
+  expect(read).toMatchObject({ pictures: [0], text: { lines: [], pages: 3, pagesRead: 2 } });
 });
