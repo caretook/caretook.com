@@ -14,6 +14,7 @@ import {
   pgJson,
 } from "../../../../../test/fixtures";
 import type { Fixtures, GroupRole, Fixture } from "../../../../../test/fixtures";
+import { flushSync } from "react-dom";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { commands, page as browserPage, userEvent } from "vitest/browser";
 import * as booklet from "./route";
@@ -22,6 +23,7 @@ import { renderWithDevice } from "../../../../../test/device";
 import { found } from "../../../../../test/found";
 import { documentHandlers, documentRows, newDocumentStore, sealDocument } from "../profile/documentsWorld";
 import { getByCss } from "../../../../../test/locators";
+import { PRINT_WAIT_MS } from "~/components/print/controls";
 import { activeWords } from "~/lib/i18n/useWords";
 import * as Y from "yjs";
 import {
@@ -380,7 +382,10 @@ describe("visit notes page", () => {
         visit,
         LISINOPRIL,
         STARTED,
-        fx.document({ ownerId: visit.id, text: `${VISIT_PREP_HEADING} · May 20 – Jun 9\n• Slept badly` }),
+        fx.document({
+          ownerId: visit.id,
+          text: `${VISIT_PREP_HEADING} · May 10 – Jun 9\nSymptoms\n• Slept badly`,
+        }),
       ]);
       await ready();
       expect(section(visit.id)?.querySelector("[data-visit-event-notes]")?.textContent).toContain(
@@ -411,7 +416,6 @@ describe("visit notes page", () => {
     });
 
     describe("notes that hold only a photo", () => {
-      const PHOTO = "6c1d5f20-9b32-4d8f-8e22-1b2c3d4e5f21";
       const picture = (id: string) =>
         section(id)?.querySelector<HTMLImageElement>("[data-visit-event-notes] img[data-note-photo]");
       const printButton = () =>
@@ -423,15 +427,18 @@ describe("visit notes page", () => {
       const openPhoto = async () => {
         const visit = fx.event({ title: "Checkup", occurredAt: at(ahead(3 * 24)) });
         const doc = new Y.Doc();
+        // Its own each time: a preview once read is kept, by the photo's id.
+        const photoId = crypto.randomUUID();
         const photo = new Y.XmlElement(NOTE_PHOTO_NODE);
         doc.getXmlFragment(NOTE_FRAGMENT).push([photo]);
-        photo.setAttribute("id", PHOTO);
+        photo.setAttribute("id", photoId);
         const store = newDocumentStore();
         store.documents.push(
-          await sealDocument(store, { id: PHOTO, kind: "entry", entryId: visit.id, name: "Rash" }),
+          await sealDocument(store, { id: photoId, kind: "entry", entryId: visit.id, name: "Rash" }),
         );
         const api = documentHandlers(store, "owner", () => Promise.resolve());
         let release = () => undefined as void;
+        const asked = vi.fn();
         const up = new Promise<void>((resolve) => (release = resolve));
         await renderWithDevice({
           route: ROUTE,
@@ -440,7 +447,10 @@ describe("visit notes page", () => {
           connected: true,
           api: {
             ...api,
-            "documents.previewLinks": (input: unknown) => up.then(() => api["documents.previewLinks"](input)),
+            "documents.previewLinks": (input: unknown) => {
+              asked();
+              return up.then(() => api["documents.previewLinks"](input));
+            },
           },
           fixtures: [
             ...base("owner"),
@@ -450,9 +460,14 @@ describe("visit notes page", () => {
           ],
         });
         await ready();
+        // Its preview is on its way, so Print is held.
+        await expect.poll(() => asked.mock.calls.length).toBeGreaterThan(0);
         return { visit, release: () => release() };
       };
-      afterEach(() => vi.restoreAllMocks());
+      afterEach(() => {
+        vi.useRealTimers();
+        vi.restoreAllMocks();
+      });
 
       test("print its picture, and Print pressed before it is read waits for it", async () => {
         const { visit, release } = await openPhoto();
@@ -468,6 +483,35 @@ describe("visit notes page", () => {
         // Ready now: the next press prints at once.
         await userEvent.click(await found(printButton));
         await expect.poll(() => drawn).toEqual([true, true]);
+      });
+
+      /** Print pressed while the photo is held, on a clock the test turns. */
+      const pressed = async () => {
+        await openPhoto();
+        const print = vi.spyOn(window, "print").mockImplementation(() => undefined);
+        const button = await found(printButton);
+        vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+        flushSync(() => button.click());
+        expect(button.getAttribute("aria-busy")).toBe("true");
+        return print;
+      };
+
+      test("print without a picture that never comes, once the limit is up", async () => {
+        const print = await pressed();
+        vi.advanceTimersByTime(PRINT_WAIT_MS - 100);
+        expect(print).not.toHaveBeenCalled();
+        vi.advanceTimersByTime(200);
+        expect(print).toHaveBeenCalledOnce();
+      });
+
+      test("print nothing once the last page is unticked, the wait dropped", async () => {
+        const print = await pressed();
+        const tick = await found(() =>
+          document.querySelector<HTMLInputElement>("[data-booklet-controls] input[type=checkbox]:checked"),
+        );
+        flushSync(() => tick.click());
+        vi.advanceTimersByTime(PRINT_WAIT_MS * 2);
+        expect(print).not.toHaveBeenCalled();
       });
     });
 
