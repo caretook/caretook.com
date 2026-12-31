@@ -287,7 +287,8 @@ export function nearDrug(text: string, names: DrugNames, type?: PanelType): stri
   const most = type && names.mayBe ? Infinity : 1;
   const near = new Set<string>();
   for (const { folded } of names.all) {
-    if (folded.includes(" ") || lettersApart(word, folded, slips) > slips) continue;
+    // The cheap test first: this goes through the whole list.
+    if (lettersApart(word, folded, slips) > slips || folded.includes(" ")) continue;
     near.add(folded);
     if (near.size > most) return null;
   }
@@ -295,8 +296,10 @@ export function nearDrug(text: string, names: DrugNames, type?: PanelType): stri
   if (!near.size && word.length >= 6 && !/\d/.test(word)) {
     const off = word.length >= 8 ? 1 : 0;
     for (const { folded } of names.all) {
-      if (folded.includes(" ") || folded.length <= word.length) continue;
-      if (lettersApart(word, folded.slice(0, word.length), off) > off) continue;
+      if (folded.length <= word.length) continue;
+      if (off ? lettersApart(word, folded.slice(0, word.length), off) > off : !folded.startsWith(word))
+        continue;
+      if (folded.includes(" ")) continue;
       near.add(folded);
       if (near.size > most) return null;
     }
