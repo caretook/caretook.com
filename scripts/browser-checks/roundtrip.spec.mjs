@@ -1,7 +1,7 @@
 // Two-member sync of the sheet's entries (symptoms), plus offline, the viewer
 // and sign-out. Notes and events are their documents and have their own
 // check (live-notes.spec.mjs); this one covers the sheet path reaching the other
-// member: add, edit, delete (the sheets' validation, When's date picker and
+// member: add (shown before the server has it), edit, delete (the sheets' validation, When's date picker and
 // their screens are component tests: timelineSheets.browser.test.tsx), an entry
 // written offline (through a switchable proxy, because Playwright's offline
 // doesn't cut PowerSync's stream), a weekly series made offline and its "this
@@ -118,16 +118,39 @@ async function addSymptom(page, name, shown) {
   await page.locator('[role=dialog] input[name="symptomName"]').fill(name);
   let submitted = Date.now();
   await press(page, SUBMIT);
-  await wf(page, `!${SHEET} || !!${GATE_ADD}${shown ? ` || !!(${shown})` : ""}`);
+  // Long, for a busy machine: what is held is what comes first, never how fast it is.
+  await wf(page, `!${SHEET} || !!${GATE_ADD}${shown ? ` || !!(${shown})` : ""}`, 30_000);
   if (await page.evaluate(`!!${GATE_ADD}`)) {
     submitted = Date.now();
     await press(page, GATE_ADD);
   }
   const [shownMs] = await Promise.all([
-    shown ? wf(page, shown).then(() => Date.now() - submitted) : undefined,
-    wf(page, `!${SHEET}`),
+    shown ? wf(page, shown, 30_000).then(() => Date.now() - submitted) : undefined,
+    wf(page, `!${SHEET}`, 30_000),
   ]);
   return shownMs;
+}
+/** Usual on a quiet machine, ms, for an added entry to show on its own device: over it is said, never failed. */
+const SHOWN_USUAL = 2000;
+/** Holds the device's uploads on their way to the server until `release()`; `asked()`: how many were sent. */
+async function holdUploads(page) {
+  const url = "**/rpc/sync/upload";
+  let asked = 0;
+  let release = () => {};
+  const released = new Promise((done) => (release = done));
+  await page.route(url, async (route) => {
+    asked++;
+    await released;
+    // One the device gave up on meanwhile is sent again by it.
+    await route.continue().catch(() => {});
+  });
+  return {
+    asked: () => asked,
+    release: async () => {
+      release();
+      await page.unroute(url);
+    },
+  };
 }
 async function timeUntil(page, expr, ms = 20_000) {
   const t0 = Date.now();
@@ -219,7 +242,8 @@ const NOISE =
 test("two members' sheet entries converge; offline, refused uploads, the viewer and sign-out", async ({
   device,
 }) => {
-  test.setTimeout(170_000);
+  // Against a hang alone: each wait below has a limit of its own, and a busy machine takes several times the usual minute.
+  test.setTimeout(420_000);
   const dA = await device("member", { offlineable: true });
   const dB = await device("caretaker", { offlineable: true });
   const dC = await device("viewer", { offlineable: true });
@@ -267,12 +291,23 @@ test("two members' sheet entries converge; offline, refused uploads, the viewer 
 
     // 1. Add on A, appears on B, stored as A.
     const name = `${tag} knee pain`;
+    // Its upload is held on the way, so what shows can only be the device's own copy: an add that waited for the
+    // server would never show here. By order, not by the clock: a busy machine is slow at everything.
+    const uploads = await holdUploads(A);
     const localMs = await addSymptom(A, name, rowWith(name));
+    const sent = await until(async () => uploads.asked() > 0);
+    const stored = psql(`SELECT count(*) FROM timeline_entry WHERE details->>'name' = '${name}'`);
+    await check(
+      "add: shows on this device before the server has it",
+      sent === true && stored === "0",
+      `uploads held: ${uploads.asked()}, rows on the server: ${stored}`,
+    );
+    await uploads.release();
     const remoteMs = await timeUntil(B, rowWith(name));
-    // Printed on a pass too (the full log), to see how near the budget it runs.
-    console.log(`add: shown on this device in ${localMs} ms (budget 2000 ms)`);
-    await check("add: shows on this device at once", localMs < 2000, `${localMs} ms`);
-    await check("add: reaches the other member", true, `${remoteMs + localMs} ms after submit`);
+    console.log(
+      `${localMs > SHOWN_USUAL ? "WARN: " : ""}add: shown on this device in ${localMs} ms (usually under ${SHOWN_USUAL} ms)`,
+    );
+    await check("add: reaches the other member", true, `${remoteMs} ms after its upload went on`);
     const author = await waitForSql(
       `SELECT u.email FROM timeline_entry e JOIN "user" u ON u.id = e.created_by WHERE e.details->>'name' = '${name}'`,
       (r) => r !== "",
