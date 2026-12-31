@@ -355,8 +355,8 @@ class TextCapturePlugin : Plugin() {
 
     /**
      * One photo of what the live view shows, as a JPEG (base64) with its size as it stands upright: the page's drawing
-     * over the view aims it. In memory only. `most`: it is all this camera has, so the phone's own camera would give
-     * no more. `failed`: `none` when no scan runs or this camera takes none, else `failed`.
+     * over the view aims it. In memory only. `most`: it is as fine as this camera takes one, so the phone's own
+     * camera would give nothing sharper. `failed`: `none` when no scan runs or this camera takes none, else `failed`.
      */
     @PluginMethod
     fun photo(call: PluginCall) = activity.runOnUiThread {
@@ -374,9 +374,23 @@ class TextCapturePlugin : Plugin() {
         }
         view.display?.let { photo.targetRotation = it.rotation }
         shooting = true
+        // Once: the camera's answer, or the limit where it never gives one.
+        var out = false
+        val over = {
+            if (!out) {
+                out = true
+                shooting = false
+                if (still !== photo) goOn(provider, view)
+            }
+        }
+        view.postDelayed({
+            if (!out) {
+                over()
+                call.fail("failed")
+            }
+        }, STILL_LIMIT_MS)
         photo.takePicture(worker, object : ImageCapture.OnImageCapturedCallback() {
             override fun onCaptureSuccess(image: ImageProxy) {
-                over()
                 val answer = try {
                     image.use { shot(it) }
                 } catch (_: Exception) {
@@ -384,17 +398,15 @@ class TextCapturePlugin : Plugin() {
                 } catch (_: OutOfMemoryError) {
                     null
                 }
-                if (answer == null) call.fail("failed") else call.resolve(answer)
+                tell { if (answer == null) call.fail("failed") else call.resolve(answer) }
             }
 
-            override fun onError(exception: ImageCaptureException) {
+            override fun onError(exception: ImageCaptureException) = tell { call.fail("failed") }
+
+            private fun tell(answer: () -> Unit) = activity.runOnUiThread {
+                if (out) return@runOnUiThread
                 over()
-                call.fail("failed")
-            }
-
-            private fun over() = activity.runOnUiThread {
-                shooting = false
-                if (still !== photo) goOn(provider, view)
+                answer()
             }
         })
     }
@@ -495,6 +507,9 @@ class TextCapturePlugin : Plugin() {
 
         /** About a second of frames: the reader isn't coming back. */
         const val MOST_MISSES = 10
+
+        /** Sooner than the page gives up (`STILL_LIMIT_MS`, textCapture.ts), so its next tap is taken. */
+        const val STILL_LIMIT_MS = 12_000L
 
         /** As the iPhone's. */
         const val STILL_QUALITY = 90

@@ -12,7 +12,6 @@ export const booklet = defineNamespace("booklet", {
     unselectAll: "Unselect all",
     print: "Print",
     nonePicked: "No pages ticked to print.",
-    // In the Android app, which can't print: over the pages, there to read.
   },
   header: {
     printed: "Printed {{date}}",

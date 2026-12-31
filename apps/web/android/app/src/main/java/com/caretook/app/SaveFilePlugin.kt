@@ -5,6 +5,7 @@ import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
 import android.provider.DocumentsContract
+import android.util.Log
 import androidx.activity.result.ActivityResult
 import com.getcapacitor.JSObject
 import com.getcapacitor.Plugin
@@ -51,14 +52,16 @@ class SaveFilePlugin : Plugin() {
                 val out = context.contentResolver.openOutputStream(place, "wt") ?: throw IOException("no place")
                 out.use { to -> file.inputStream().use { it.copyTo(to) } }
                 call.say("saved")
-            } catch (_: Exception) {
+            } catch (e: Exception) {
+                Log.w(TAG, "a file wasn't saved: ${e.javaClass.simpleName}")
                 // Half a file, or an empty one, would look saved.
                 try {
                     DocumentsContract.deleteDocument(context.contentResolver, place)
-                } catch (_: Exception) {
+                } catch (left: Exception) {
                     // Not every place can take one away.
+                    Log.w(TAG, "and what was written stays: ${left.javaClass.simpleName}")
                 }
-                call.reject("The file wasn't saved")
+                call.reject("The file wasn't saved", e)
             }
         }
     }
@@ -73,5 +76,9 @@ class SaveFilePlugin : Plugin() {
 
     override fun handleOnDestroy() {
         worker.shutdown()
+    }
+
+    private companion object {
+        const val TAG = "SaveFile"
     }
 }

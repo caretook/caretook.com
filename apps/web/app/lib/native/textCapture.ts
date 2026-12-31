@@ -310,7 +310,8 @@ export const STILL_LIMIT_MS = 15_000;
 const jpegOf = (data: string) =>
   new Blob([Uint8Array.from(atob(data), (char) => char.charCodeAt(0))], { type: "image/jpeg" });
 
-/** A still: the photo and how many pixels it holds. `most`: all its camera has, so no other way here gives more. */
+/** A still: the photo and how many pixels it holds. `most`: taken as fine as its
+ * camera takes one (and cut to what the view showed), so the phone's own camera would give nothing sharper. */
 export type Still = { picture: Blob; pixels: number; most?: boolean };
 
 /**

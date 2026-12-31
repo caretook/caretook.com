@@ -168,6 +168,22 @@ describe("the care booklet", () => {
     expect(inBrowser).not.toHaveBeenCalled();
   });
 
+  test("in the Android app Print opens the phone's dialog with the page's own margins kept, and says so when it can't open", async () => {
+    onPhone("android");
+    const inBrowser = vi.spyOn(window, "print").mockImplementation(() => undefined);
+    const dialog = vi
+      .spyOn(printer, "print")
+      .mockImplementationOnce(() => Promise.reject(new Error("no dialog")));
+    document.getElementById("caretook-print-margins")?.remove();
+    await open({ width: 375 });
+    await expect.poll(() => ticked().front).toBe(true);
+    await userEvent.click(printButton());
+    await expect.poll(alertText).toContain("caretook.com");
+    expect(dialog).toHaveBeenCalledOnce();
+    expect(document.getElementById("caretook-print-margins")).toBeNull();
+    expect(inBrowser).not.toHaveBeenCalled();
+  });
+
   test("an owner sees the checklist, all ticked, under a Back link, and the front page: the profile, allergies and conditions, the header in her zone; unticking the front page empties ?pages= and disables Print; Print prints the ticked pages; opened first, Back goes to the timeline even after ticks replaced the entry", async () => {
     const device = await open({ route: [ROUTE, PROBE] });
     await expect.poll(() => ticked().front).toBe(true);

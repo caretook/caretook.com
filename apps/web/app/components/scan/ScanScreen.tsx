@@ -322,7 +322,7 @@ function Screen<Kind extends string>({
   /**
    * Take Photo: one tap. The running camera's own still is read at once, with no step of the phone's camera
    * to confirm it (the user's "it slows things down"). A page's small print is read from the whole photo, so a
-   * still smaller than the phone's camera gives, or none (no camera running, an iPhone before iOS 17, Android),
+   * still smaller than the phone's camera gives, or none (no camera running, an iPhone before iOS 17),
    * opens the phone's camera as before, and so does every tap after it.
    */
   const noStill = useRef(false);

@@ -32,8 +32,8 @@ class PagePrinterPlugin : Plugin() {
             opening = call
             // The dialog pauses the app as it comes up. One that somehow doesn't still lets the page go on.
             main.postDelayed({ if (opening === call) answer() }, MOST_WAIT_MS)
-        } catch (_: Exception) {
-            call.reject("The print dialog didn't open")
+        } catch (e: Exception) {
+            call.reject("The print dialog didn't open", e)
         }
     }
 
