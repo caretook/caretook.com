@@ -70,7 +70,7 @@ export function Start({ Check }: { Check: ComponentType }) {
   if (mode === "guide") return <DisplayGuideTry onBack={() => setMode("choose")} />;
   if (mode === "sheet") return <SheetTry onBack={() => setMode("choose")} />;
   return (
-    <main className="flex h-dvh flex-col gap-4 bg-base-100 p-6 text-lg">
+    <main className="flex h-dvh flex-col gap-4 overflow-y-auto bg-base-100 px-6 pt-[max(1.5rem,env(safe-area-inset-top))] pb-[max(1.5rem,env(safe-area-inset-bottom))] text-lg">
       <h1 className="text-xl font-semibold">Label check</h1>
       <p className="text-muted text-sm">Build {import.meta.env.VITE_SCAN_BUILD ?? "unknown"}</p>
       {unmade && <p role="status">{unmade}</p>}

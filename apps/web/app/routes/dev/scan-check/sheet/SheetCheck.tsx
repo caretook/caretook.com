@@ -62,7 +62,7 @@ export function SheetCheck({
   const blocks = [...new Set(side.rows.map(({ block }) => block))];
   return (
     <main className="bg-base-100 flex h-dvh flex-col">
-      <div className="flex min-h-0 grow flex-col gap-4 overflow-y-auto p-4">
+      <div className="flex min-h-0 grow flex-col gap-4 overflow-y-auto px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-4">
         <h1 className="text-xl font-semibold">Check the {side.side}</h1>
         {notice && <Notice>{notice}</Notice>}
         {!goOn ? (

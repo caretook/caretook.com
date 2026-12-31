@@ -189,7 +189,7 @@ export function SheetTry({ onBack }: { onBack: () => void }) {
 
   if (scan)
     return (
-      <main className="bg-base-100 flex h-dvh flex-col gap-4 overflow-y-auto p-4">
+      <main className="bg-base-100 flex h-dvh flex-col gap-4 overflow-y-auto px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))]">
         <h1 className="text-xl font-semibold">{scan.failed === "reader" ? "Not read" : "No sheet found"}</h1>
         <p>{WHY[scan.failed]}</p>
         <Button
@@ -217,7 +217,7 @@ export function SheetTry({ onBack }: { onBack: () => void }) {
 
   const other = paper && paper.sides.length === 1 ? paper : null;
   return (
-    <main className="bg-base-100 flex h-dvh flex-col gap-4 overflow-y-auto p-4">
+    <main className="bg-base-100 flex h-dvh flex-col gap-4 overflow-y-auto px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))]">
       <h1 className="text-xl font-semibold">Read a filled sheet</h1>
       <p>One side at a time: the whole page, both square codes in view.</p>
       <Message tone={said?.tone}>{said?.text}</Message>
