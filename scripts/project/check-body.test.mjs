@@ -127,7 +127,7 @@ process.exit(failed.length || unhandled ? (rerun ? 1 : Number(process.env.STUB_C
 // What pnpm runs first: a call that isn't Vitest's only logs its line, with no Node to start (most calls, some 1,000 in all).
 const PNPM = `#!/usr/bin/env bash
 if [[ "$*" != *vitest* && -z $STUB_ESLINT ]]; then
-  printf '%s\\n' "$*" >>"$STUB_CALLS"
+  printf '%s\\n' "$*" >>"$STUB_CALLS" || exit 1
   [[ -n $STUB_FAIL && "$*" == *"$STUB_FAIL"* ]] && exit 7
   exit 0
 fi

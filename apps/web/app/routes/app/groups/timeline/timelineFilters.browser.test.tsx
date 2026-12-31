@@ -129,6 +129,12 @@ describe("the kind icon", () => {
     await expect.poll(() => pressedIn("Symptom")).toEqual(["Dizzy when standing"]);
     const shownCount = () => Number(/\d+/.exec(showButton()?.textContent ?? "")?.[0]);
     await expect.poll(shownCount).toBe(1);
+    // A second kind beside the one symptom: the count is of both.
+    await userEvent.click(chip("Events"));
+    await expect.poll(() => rowKinds().split(",").sort()).toEqual(["Event: ", "Symptom: "]);
+    await expect.poll(shownCount).toBe(rows().length);
+    await userEvent.click(chip("Events"));
+    await expect.poll(shownCount).toBe(1);
     await userEvent.click(await found(() => sheetChip("Symptom", "Dizzy when standing")));
     await expect.poll(() => device.location()).toBe(`${TIMELINE_URL}?kind=symptom`);
     await expect.poll(() => rows().length).toBeGreaterThan(1);
