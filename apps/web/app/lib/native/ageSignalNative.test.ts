@@ -22,6 +22,16 @@ it("the iPhone app has the right to ask: without it every answer is an error", (
   );
 });
 
+it("the test apps, signed without that right, never ask: Apple's question would hang there; the store's app asks", () => {
+  expect(source("ios/App/App/ScanCheck.entitlements")).not.toContain("declared-age-range");
+  const testApps = [...source("../../scripts/build/native.mjs").matchAll(/_ID = ("[\w.]+")/g)].map(
+    ([, id]) => id,
+  );
+  expect(testApps).toHaveLength(2);
+  expect(swift).toContain(`withoutTheRight = [${testApps.join(", ")}]`);
+  expect(swift).toMatch(/#available\(iOS 26\.0, \*\), !Self\.withoutTheRight\.contains\(/);
+});
+
 it("Apple's notAvailable is a no: as an error, that person would be asked again at every start", () => {
   expect(swift).toMatch(/catch AgeRangeService\.Error\.notAvailable \{[^}]*"declined": true/);
 });
