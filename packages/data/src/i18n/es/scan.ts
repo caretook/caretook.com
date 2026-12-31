@@ -816,6 +816,7 @@ export default {
       first: "Primera dosis",
       last: "Última dosis",
       times: "Horas",
+      doseDay: "Día",
       saved: "Papeles guardados",
       savedAdded_one: "Papeles guardados, {{count}} agregado",
       savedAdded_other: "Papeles guardados, {{count}} agregados",

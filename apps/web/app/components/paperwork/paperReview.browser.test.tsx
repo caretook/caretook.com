@@ -13,6 +13,7 @@ import { blankPart, postedDay, typeDay } from "../../../test/dayField";
 import { renderWithDevice } from "../../../test/device";
 import { fx, tag, TEST_GROUP } from "../../../test/fixtures";
 import { found, waitUntil } from "../../../test/found";
+import { getByCss } from "../../../test/locators";
 import { madeUpPaperPdf } from "../../../test/madeUpPaperPdf";
 import { madeUpPdf } from "../../../test/madeUpPdf";
 
@@ -641,6 +642,42 @@ describe("a paper's check", () => {
     await expect.poll(() => ticked("Ketorolac")).toBe(true);
     // Another year than this one is said.
     expect((await row("Ketorolac")).textContent).toContain("Dec 13, 2026");
+    await save();
+    expect(await doses(device)).toHaveLength(2);
+  });
+
+  test("one day set over the times goes to those with none, clears again, and logs them", async () => {
+    const device = await open("owner", [], "2026-12-14T18:00:00.000Z");
+    await pick("pdf", [noDay()]);
+    await fix("Ketorolac");
+    await found(() => document.querySelector("[data-dose-day]"));
+    const field = getByCss("[data-dose-day]");
+    const times = () =>
+      document.querySelector<HTMLTextAreaElement>('[data-scan-box="times"]')?.value.replace(/\s/g, " ");
+    const missing = () => document.querySelector('[data-scan-row-field="times"] [data-scan-under]');
+    // Neither today's date nor the paper's stands in it.
+    expect(postedDay("dose-day")).toBe("");
+    const day = async (month: string, date: string) => {
+      await userEvent.click(field.getByRole("spinbutton", { name: /month/i }));
+      await userEvent.keyboard(`${month}${date}2026`);
+    };
+    await day("12", "13");
+    await expect.poll(times).toBe("Dec 13, 2026 9:15 PM, Dec 13, 2026 11:15 PM");
+    expect(missing()).toBeNull();
+    await userEvent.click(field.getByRole("button", { name: "Clear date" }));
+    await expect.poll(times).toBe("9:15 PM, 11:15 PM");
+    expect(missing()).not.toBeNull();
+    // Escape puts the row back, and leaves the check open.
+    await userEvent.keyboard("{Escape}");
+    await expect.poll(() => document.querySelector("[data-dose-day]")).toBeNull();
+    expect(review()).not.toBeNull();
+    await fix("Ketorolac");
+    await day("12", "12");
+    await expect.poll(times).toBe("Dec 12, 2026 9:15 PM, Dec 12, 2026 11:15 PM");
+    await userEvent.click(
+      page.elementLocator(await found(() => document.querySelector("[data-scan-open] [data-scan-done]"))),
+    );
+    await expect.poll(() => ticked("Ketorolac")).toBe(true);
     await save();
     expect(await doses(device)).toHaveLength(2);
   });

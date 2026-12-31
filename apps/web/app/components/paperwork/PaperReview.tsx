@@ -84,6 +84,7 @@ import { printedFor } from "~/lib/scan/rowAsks";
 import { getSync } from "~/lib/sync";
 import { KIND_META } from "~/lib/timeline/entryDisplay";
 import { dayKeyIn } from "~/lib/timeline/timelineDays";
+import { DoseDay } from "./DoseDay";
 import { PaperFiles } from "./PaperFiles";
 import { PaperLinks } from "./PaperLinks";
 
@@ -948,6 +949,7 @@ export function PaperReview({
           .map((one) => momentWord(one))
           .join("; "),
       typed: (value) => value.split(/\s+/).map(momentTyped).join(", "),
+      over: (box) => <DoseDay {...box} />,
       shows: (values) => !!values.times,
     },
   ];

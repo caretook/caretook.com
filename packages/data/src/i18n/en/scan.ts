@@ -858,6 +858,8 @@ export const scan = defineNamespace("scan", {
     first: "First dose",
     last: "Last dose",
     times: "Times",
+    // One day for all the times that have none.
+    doseDay: "Day",
     saved: "Paperwork saved",
     savedAdded_one: "Paperwork saved, {{count}} added",
     savedAdded_other: "Paperwork saved, {{count}} added",
