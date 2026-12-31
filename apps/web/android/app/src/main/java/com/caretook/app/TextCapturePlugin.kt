@@ -627,7 +627,17 @@ class TextCapturePlugin : Plugin() {
         if (still === photo || !wantsLight) {
             photo.takePicture(worker, taken)
         } else {
-            seenByLight({ out || camera !== provider || !wantsLight }) { if (!out) photo.takePicture(worker, taken) }
+            seenByLight({ out || preview !== view || !wantsLight }) {
+                when {
+                    out -> Unit
+                    preview === view -> photo.takePicture(worker, taken)
+                    // The scan is over, and `shooting` may be the next one's by now.
+                    else -> {
+                        out = true
+                        call.fail("failed")
+                    }
+                }
+            }
         }
     }
 

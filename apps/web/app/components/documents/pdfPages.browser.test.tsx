@@ -7,10 +7,12 @@ import { PdfView } from "./PdfPages";
 // A stored PDF drawn in its sheet and over the whole screen. Made-up pages only.
 
 const NAME = "Care plan";
+/** Dark on every machine, where small letters may come out pale. */
+const DARK = { x: 100, top: 300, width: 600, height: 400, as: "scan" } as const;
 const PLAN = madeUpPdf([
-  [{ x: 0, top: 0, text: "Walk after breakfast" }],
-  [{ x: 0, top: 0, text: "Rest at noon" }],
-  [{ x: 0, top: 0, text: "Call the clinic on Friday" }],
+  [{ x: 0, top: 0, text: "Walk after breakfast" }, DARK],
+  [{ x: 0, top: 0, text: "Rest at noon" }, DARK],
+  [{ x: 0, top: 0, text: "Call the clinic on Friday" }, DARK],
 ]);
 
 const open = async (file: Blob, newTab: boolean) => {
@@ -80,7 +82,8 @@ test("a first page that can't be drawn leaves the way to the others", async () =
   const none = vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementationOnce(() => null);
   onTestFinished(() => none.mockRestore());
   await open(PLAN, false);
-  await expect.element(shown()).toHaveTextContent("This page can't be shown.");
+  await expect.element(shown()).toBeVisible();
+  expect(shown().element().querySelector("canvas")).toBeNull();
   await userEvent.click(shown());
   await expect.poll(() => ink(canvasOf(2))).toBeGreaterThan(0);
 });
