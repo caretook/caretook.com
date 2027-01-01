@@ -4,16 +4,16 @@ import type { Strong } from "./scannedMedications";
 
 import { stopPrinted } from "@caretook/data/domain";
 import { strengthKey } from "@caretook/data/schema";
-import { isMedicationHere, isOtherStrength, isSameName } from "./scannedMedications";
+import { isMedicationHere, isOtherStrength, isSameName, keptStopDay } from "./scannedMedications";
 
 // A scanned list's line that says a medicine was stopped, where the group has that medicine: the current one its
 // tick would stop, or the stopped one it already is. Pure.
 
-type One = Strong & { id: string };
+type One = Strong & { id: string; startedOn?: string | null };
 type Row = Pick<ReviewRow<ListedField>, "id" | "values" | "doubt" | "source">;
 
 /**
- * - `stop`: the one current medication the line means, which its tick stops. `day`: when, if the list prints it.
+ * - `stop`: the one current medication the line means, which its tick stops. `day`: when, if the list prints it and it can be kept.
  *   `other`: the line's strength, where it isn't the medication's.
  * - `here`: the group has it as stopped already. Nothing to do.
  * - `several`: more than one current medication of its name, and nothing says which.
@@ -88,7 +88,7 @@ export function listedStop(
     id: one.id,
     name: one.name,
     strength: one.strength,
-    day: printed.day ?? null,
+    day: keptStopDay(printed.day, one.startedOn),
     other: isOther ? strength!.trim() : null,
   };
 }

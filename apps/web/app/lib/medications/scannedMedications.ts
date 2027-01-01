@@ -140,6 +140,13 @@ export function isMedicationHere(
   return named.some((one) => isSameStrength({ ...values, ingredients }, one)) ? "here" : "other";
 }
 
+/**
+ * The day a scan says a medication stopped, as it can be kept: none where it is before the day the medication says it
+ * started (the day it was added, often), for then nobody knows.
+ */
+export const keptStopDay = (day: string | null | undefined, startedOn: string | null | undefined) =>
+  !day || (!!startedOn && day < startedOn) ? null : day;
+
 /** What two rows of one medicine share: its name and strength. */
 export const sameMedication = (values: Listed) =>
   nameKey(values.name) && `${nameKey(values.name)}|${strengthKey(values.strength)}`;

@@ -46,7 +46,7 @@ import { useDosingChanges, useNewTimes, useOneStart } from "./useDosingChanges";
  * A current medication of the group: what tells it from a scanned one, its fill, which a refill's label
  * updates, and what a list's row may update.
  */
-type Current = RefillCurrent & ListedCurrent;
+type Current = RefillCurrent & ListedCurrent & { startedOn?: string | null };
 /** A scanned list's rows as the review takes them, with what the group has now. */
 export type ListedMedications = ScanFrom & {
   found: ScanRow<ListedField>[];
@@ -86,6 +86,7 @@ export const listedMedications = async (
           rxNumber,
           quantity,
           pharmacyId,
+          startedOn,
         }) => ({
           id,
           name,
@@ -99,6 +100,7 @@ export const listedMedications = async (
           rxNumber,
           quantity,
           pharmacyId,
+          startedOn,
         }),
       ),
     pages,
@@ -385,9 +387,10 @@ function ListCheck({
           const stop = row.as ? null : stops(row, all);
           if (stop) {
             const { id, name, strength, day } = stop;
-            // Two lines of the one medicine stop it once.
-            if (!updates.some((one) => one.id === id))
-              updates.push({ at, id, name, strength, ...stoppedByList(day) });
+            // Two lines of the one medicine stop it once, on the day either prints.
+            const twin = updates.find((one) => one.id === id);
+            if (!twin) updates.push({ at, id, name, strength, ...stoppedByList(day) });
+            else if (day && !twin.patch.stoppedOn) twin.patch = { ...twin.patch, stoppedOn: day };
             continue;
           }
           if (row.as !== "update") {

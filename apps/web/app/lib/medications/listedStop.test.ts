@@ -28,6 +28,12 @@ test("the one current medicine of its name is stopped, on the day printed, its o
   });
 });
 
+test("a day printed before the medicine started is no day it stopped", () => {
+  const current = [{ ...LISINOPRIL, startedOn: "2026-05-01" }];
+  const line = row(0, "Lisinopril", "10 mg", "stopped", "stopped 03/02/2026");
+  expect(act([line], { current, past: [] })).toMatchObject({ act: "stop", day: null });
+});
+
 test("nothing is stopped by a plain line, one on hold, or one of a medicine the group lacks", () => {
   expect(act([row(0, "Lisinopril", "10 mg", null)])).toBeNull();
   expect(act([row(0, "Lisinopril", "10 mg", "stopped", "- ON HOLD")])).toBeNull();

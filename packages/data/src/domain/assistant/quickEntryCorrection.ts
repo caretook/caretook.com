@@ -927,8 +927,10 @@ const correctAt = (
   const isName = (w: string) => w.length >= 3 && isMedication(w);
   // "No wait" puts a medication right; only one of several said before is that one again, and no other's.
   const doseName = dose.find(isName);
+  // Said again whole ("no wait, I gave lisinopril"), it puts right what was given.
   const isOneOfSeveral =
     marker.words.includes("wait") &&
+    !plain.slice(0, doseEnd).includes("gave") &&
     beforeRun.words.includes(doseName ?? "") &&
     beforeRun.words.some((w) => isName(w) && w !== doseName);
   if (doseName && (marker.setOff || isOneOfSeveral)) {

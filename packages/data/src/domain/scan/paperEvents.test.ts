@@ -982,9 +982,9 @@ describe("a visit's day, its place and what it is for, each from its own line", 
       ["Seen 11/3/2030 ahead of the drainage", "3/9/2031", check],
       ["3/9/2031", check],
     ])
-      expect(chart(...lines), lines[0]).toContainEqual(
+      expect(chart(...lines), lines[0]).toEqual([
         expect.objectContaining({ when: "2031-03-09", name: "Check after the stent change" }),
-      );
+      ]);
     expect(chart("3/9/2031", "Seen 11/3/2030 for knee pain")[0]).not.toHaveProperty("name");
     // Under a heading that may hold other things too, a day gone by is nobody's visit to come.
     expect(under("Plan", "Seen 2/3/2026 for a cast check", "Thursday, April 2, 2026")).toEqual([
@@ -994,6 +994,15 @@ describe("a visit's day, its place and what it is for, each from its own line", 
 
   const under = (heading: string, ...lines: string[]) =>
     read(title("Example Family Clinic"), p("Sent: 03/12/2026"), h(heading), p(...lines));
+
+  it("is still asked for by a sentence that says who saw them, or whom they met", () => {
+    for (const line of [
+      "See the cardiologist you met in the hospital in 2 weeks",
+      "Follow up with Dr. Ada Sample, who saw you in the ED, in 2 weeks",
+    ])
+      expect(under("Plan", line), line).toHaveLength(1);
+    expect(under("Plan", "Saw the cardiologist, back in 2 weeks")).toEqual([]);
+  });
 
   it("is no name for its place, wherever the line that says it stands", () => {
     const where = "Northside Clinic West";
@@ -1041,6 +1050,10 @@ describe("a visit's hour and place at the top and what it was for over its text"
     const named = { when: "2031-03-09T14:15", name: "Cast check", where: "Northside Clinic West" };
     expect(visits(...top, "3/9/2031", "Cast check")).toEqual([named]);
     expect(visits(...top, "3/9/2031", "Cast check", "3/9/2031", "Hearing test")).toHaveLength(3);
+    // The hour stays, whichever of the two says it, in either order.
+    const heart = expect.objectContaining({ when: "2031-03-20T09:00", name: "Cardiology" }) as unknown;
+    expect(visits("3/20/2031", "3/20/2031 9:00 AM Cardiology")).toEqual([heart]);
+    expect(visits("3/20/2031 9:00 AM Cardiology", "3/20/2031")).toEqual([heart]);
     // Another day's is another visit, and so is one at another hour.
     expect(visits(...top, "3/19/2031", "Cast check")).toHaveLength(2);
     expect(visits(...top, "3/9/2031 4:00 PM", "Cast check")).toHaveLength(2);

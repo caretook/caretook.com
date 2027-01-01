@@ -23,6 +23,7 @@ import {
   planMedicationUpdate,
   removeMedications,
 } from "./medications.sync";
+import { keptStopDay } from "./scannedMedications";
 
 /**
  * What a list's row writes to the medication the group has: its strength, directions and dose times, or that it was
@@ -171,12 +172,9 @@ export async function addScannedMedications(
   const added = await planMedications(db, groupId, inputs);
   if (!added.ok) return added;
   const writes: ((tx: SyncTx) => Promise<void>)[] = [added.write];
-  // A day before the medication started (often the day it was added) can't be when it stopped: nobody knows then.
   const patches = updates.map(({ patch }, update) => {
-    const { startedOn } = checked[update]!;
-    return patch.stoppedOn && startedOn && patch.stoppedOn < startedOn
-      ? { ...patch, stoppedOn: null }
-      : patch;
+    if (!patch.stoppedOn) return patch;
+    return { ...patch, stoppedOn: keptStopDay(patch.stoppedOn, checked[update]!.startedOn) };
   });
   for (const [update, { id }] of updates.entries()) {
     const planned = await planMedicationUpdate(db, id, patches[update]!);

@@ -332,7 +332,7 @@ const TO_KEEP =
   /\b(?:appointments?|visits?|check[- ]?ups?|re-?checks?|checks?|exams?|evaluations?|assessments?|tests?|blood (?:work|draw)|labs?|scans?|ultrasound|x-?rays?|mri|ct|ekg|ecg|echocardiogram|mammogram|colonoscopy|biopsy|mapping|(?:yearly|annual) physical|sessions?|fitting|surgery|operation|procedure|therapy|shots?|vaccines?|vacunas?|booked|scheduled|^see|see (?:you|him|her|them)|(?:eye|heart|family|own) doctor|dentist|citas?|consultas?|controles|control|ex[aá]men(?:es)?|an[aá]lisis|pruebas?|cirug[ií]a|ecograf[ií]a|radiograf[ií]a)(?!\p{L})|(?<!\p{L})(?:Dra?)\.\s/iu;
 /** A sentence of what was, or of what a paper tells everybody. */
 const WAS =
-  /\b(?:was|were|had|saw|met|visited|underwent|showed|did|ago|since|last|dated|expires?|valid|nothing by mouth|(?:most|some|many) (?:people|patients)|doctors often|goes away|results? (?:of|will)|for example|for everyone|fue|fueron|hace|desde|pasad[oa])\b/iu;
+  /\b(?:was|were|had|(?<!(?:\S\s+you|\bwho|\bthat)\s+)(?:saw|met|visited)|underwent|showed|did|ago|since|last|dated|expires?|valid|nothing by mouth|(?:most|some|many) (?:people|patients)|doctors often|goes away|results? (?:of|will)|for example|for everyone|fue|fueron|hace|desde|pasad[oa])\b/iu;
 /** A visit called off, a result's day, or what is paid for until a day: a day to come, and no visit on it. */
 const NO_VISIT_THEN = new RegExp(
   [
@@ -1151,7 +1151,9 @@ function namedByOther(rows: readonly ScanRow<PaperFindField>[]) {
     // Of two names nobody knows whose the hour is.
     if (!other || named.length > 1 || gone.has(other)) return row;
     gone.add(other);
-    const values = { ...other.reading.values, ...row.reading.values };
+    // Whichever says the hour: a day alone never takes the other's away.
+    const when = [row, other].map((one) => one.reading.values.when).find((one) => one?.includes("T"));
+    const values = { ...other.reading.values, ...row.reading.values, ...(when && { when }) };
     return { ...row, reading: { ...row.reading, values }, source: `${row.source}\n${other.source}` };
   });
   return whole.filter((_, at) => !gone.has(rows[at]!));
