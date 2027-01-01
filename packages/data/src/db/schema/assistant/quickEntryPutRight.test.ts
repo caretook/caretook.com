@@ -85,6 +85,32 @@ describe("a value put right in speech", () => {
   });
 });
 
+/** Every vital a line reads, by what it is: the upper number, or the value. */
+const vitals = (line: string) =>
+  parseQuickEntry(line, context).parts.flatMap((part) =>
+    part.readings[0]!.actions.flatMap((action) =>
+      action.type === "logVital"
+        ? action.readings.map((one) =>
+            one.type === "bloodPressure"
+              ? `bp ${one.systolic}/${one.diastolic}`
+              : `${one.type} ${Math.round(one.value)}`,
+          )
+        : [],
+    ),
+  );
+
+describe("a blood pressure put right leaves every other vital as said", () => {
+  test.each([
+    ["Blood pressure 130 over 80, pulse 72, no, 138 over 82", ["bp 138/82", "heartRate 72"]],
+    ["BP 130 over 80, oxygen 97, sorry, 138 over 80", ["bp 138/80", "spo2 97"]],
+    ["BP 130/80 pulse 72, sorry, 138/82", ["bp 138/82", "heartRate 72"]],
+    ["Pulse 72. Wait, 138 over 82", ["heartRate 72"]],
+    ["Oxygen 97, wait, 138 over 82", ["spo2 97"]],
+  ])("%s", (line, said) => {
+    expect(vitals(line)).toEqual(said);
+  });
+});
+
 describe("the same words that take nothing back", () => {
   test.each([
     ["Gave metformin, no pain", ["dose 0 1 tablet 2:00 PM", "No pain null"]],
@@ -96,6 +122,14 @@ describe("the same words that take nothing back", () => {
     ["bp 130/80 at 8, 138/82 at 9", ["bp 130/80", "bp 138/82"]],
     ["Her weight is 130, no, bp 138 over 80", ["weight", "note", "bp 138/80"]],
     ["She ate 100 calories, no, 138 over 80", ["note"]],
+    [
+      "Gave metformin. Hold on, lisinopril given",
+      ["dose 0 1 tablet 2:00 PM", "note", "dose 1 1 tablet 2:00 PM"],
+    ],
+    [
+      "Gave metformin. Hold on, gave lisinopril",
+      ["dose 0 1 tablet 2:00 PM", "note", "dose 1 1 tablet 2:00 PM"],
+    ],
   ])("%s", (line, records) => {
     expect(said(line)).toEqual(records);
   });

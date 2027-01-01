@@ -291,6 +291,8 @@ const numberAt = (words: readonly string[], i: number) => {
 /** Whether two numbers can be a blood pressure's, the upper first; not a strength's ("10/325"). */
 const isPressure = (upper: number, lower: number) =>
   isUpper(upper) && lower >= 30 && lower < upper && Number.isInteger(lower);
+/** The word a blood pressure's upper number is said after. */
+const PRESSURE_WORDS = new Set(["pressure", "bp", "b/p", "systolic"]);
 const isUpper = (n: number) => Number.isInteger(n) && n >= 60 && n <= 260;
 
 /** How many words from `i` are a whole blood pressure ("130/80", "130 over 80"); 0 for none. */
@@ -323,6 +325,13 @@ const runOf = (text: string, words: readonly Word[]): Run => ({
     words.flatMap((w, k) => (/[,.;:!?]/.test(text.slice(w.end, words[k + 1]?.start ?? w.end)) ? [k] : [])),
   ),
 });
+
+/** Where the clause word `i` stands in ends: past its mark of punctuation, or at an "and". */
+const clauseEndOf = ({ words, stops }: Run, i: number) => {
+  let end = i;
+  while (end < words.length && !BREAKS.includes(words[end]!)) if (stops.has(end++)) break;
+  return end;
+};
 
 /**
  * The value that starts at word `i`, if any. A number beside a medication's
@@ -809,6 +818,13 @@ const correctAt = (
     const to = value.to + 1 + (plain[value.to + 1] === "hours" ? 1 : 0);
     value = { kind: "time", from: value.from, to, clock: true, hour24: true };
   }
+  // "Gave metformin. Hold on, lisinopril given", "…, wait, gave lisinopril": a medication with a status of its
+  // own after a pause is another dose, and the one before stays.
+  if (marker.setOff) {
+    const clause = plain.slice(value.from, clauseEndOf(afterRun, value.from));
+    if (clause.some((w) => w.length >= 3 && isMedication(w)) && clause.some((_, k) => statusAt(clause, k)))
+      return null;
+  }
   const beforeRun = runOf(text, before);
   const values = valuesIn(beforeRun, isMedication, isSymptom);
   // "at three, no, two thirty": an hour and its minutes in words, which are a time only after one.
@@ -822,13 +838,19 @@ const correctAt = (
   }
   const found = value;
   const isLast = (v: Value) => beforeRun.words.slice(v.to).every((w) => FILLERS.has(w));
+  // A pulse, oxygen or weight is never a pressure's upper number: only one said alone, or as a blood pressure.
+  const standsAsPressure = (v: Value) => {
+    const label = beforeRun.words.slice(0, v.from).findLast((w) => !FILLERS.has(w));
+    return isLast(v) && (label === undefined || PRESSURE_WORDS.has(label));
+  };
+  const hasPressure = values.some((v) => v.kind === "pressure");
   const fitting = values.filter(
     (v) =>
       fits(v, found) &&
       // "at 8, no, just one": a count, never the hour.
       !(hedged && found.kind === "number" && v.kind === "time") &&
-      // A lone number is a pressure's only when nothing was said after it ("100 calories, no, 138 over 80").
-      !(found.kind === "pressure" && v.kind === "number" && !isLast(v)),
+      // "bp 130/80, pulse 72, no, 138/82": the pressure said before, never the pulse.
+      !(found.kind === "pressure" && v.kind === "number" && (hasPressure || !standsAsPressure(v))),
   );
   // "at 1300, sorry 1200": four digits put right a time, when there is one.
   const candidates =
