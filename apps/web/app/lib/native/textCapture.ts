@@ -429,7 +429,7 @@ export async function readPicture(
 /**
  * A PDF's text, its first pages only, read on the phone; nothing is kept. `pictures`: the pages (their indexes)
  * known to be pictures, which are drawn and read whatever line is typed over them. `range`: other pages than the
- * first, from which `pictures` and the lines then count (the iPhone's reader alone).
+ * first, from which `pictures` and the lines then count.
  */
 export async function readPdf(
   file: Blob,

@@ -50,6 +50,7 @@ import com.getcapacitor.annotation.PermissionCallback
 import com.google.mlkit.vision.common.InputImage
 import java.io.ByteArrayOutputStream
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Reads printed text with the phone (lib/native/textCapture.ts; the iPhone's is TextCapture.swift): the live camera
@@ -63,6 +64,9 @@ import java.util.concurrent.Executors
 class TextCapturePlugin : Plugin() {
     private val worker = Executors.newSingleThreadExecutor()
     private var reader: LabelReader? = null
+
+    /** How often a reading of further pages was told to stop: each compares it with what it was as it was asked for. */
+    private val pdfStops = AtomicInteger()
 
     // The main thread's: a scan's camera, and the number that a start still on its way checks it is still wanted by.
     private var turn = 0
@@ -684,14 +688,36 @@ class TextCapturePlugin : Plugin() {
         theReader().readPicture(bytes)?.let { page -> said(page.lines.map { it to RectF(it.box) }, page.codes) }
     }
 
-    /** Every page is drawn and read here (`drawn`), so the pages the app names as pictures are too. */
+    /**
+     * Every page is drawn and read here (`drawn`), so the pages the app names as pictures are too. `from` and `to`
+     * (indexes, `to` left out) ask for other pages than the first: lines then count from `from`, and `stopPdf` ends the
+     * reading after the page in hand. "page" says each page's own number, from 1, as it starts.
+     */
     @PluginMethod
-    fun readPdf(call: PluginCall) = readStill(call) { bytes ->
-        val (page, pages) = theReader().readPdf(bytes, MOST_PAGES)
-        said(page.lines.map { it to RectF(it.box) }, page.codes)
-            .put("pages", pages)
-            .put("pagesRead", minOf(pages, MOST_PAGES))
-            .put("drawn", true)
+    fun readPdf(call: PluginCall) {
+        val from = maxOf(call.getInt("from") ?: 0, 0)
+        val to = call.getInt("to") ?: MOST_PAGES
+        val stops = pdfStops.get()
+        readStill(call) { bytes ->
+            val read = theReader().readPdf(
+                bytes,
+                from,
+                to,
+                starts = { notifyListeners("page", JSObject().put("page", it + 1)) },
+                stopped = { pdfStops.get() != stops },
+            )
+            said(read.page.lines.map { it to RectF(it.box) }, read.page.codes)
+                .put("pages", read.pages)
+                .put("pagesRead", read.pagesRead)
+                .put("drawn", true)
+        }
+    }
+
+    /** Ends the reading of a PDF's further pages after the page in hand, which `readPdf` then answers with. */
+    @PluginMethod
+    fun stopPdf(call: PluginCall) {
+        pdfStops.incrementAndGet()
+        call.resolve()
     }
 
     private fun readStill(call: PluginCall, read: (ByteArray) -> JSObject?) {

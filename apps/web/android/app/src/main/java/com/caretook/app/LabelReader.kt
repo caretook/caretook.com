@@ -51,6 +51,9 @@ class ReadCode(val value: String, val kind: String, val box: Rect? = null)
 /** What a picture says, its lines top to bottom. */
 class ReadPage(val lines: List<ReadLine>, val codes: List<ReadCode>)
 
+/** Some of a PDF's pages as one, how many were read, and how many it has. */
+class ReadPdf(val page: ReadPage, val pagesRead: Int, val pages: Int)
+
 /**
  * Google's text and barcode readers over a picture, on the phone. Making one starts them, and they then send Google
  * usage numbers (never the picture or its words), so none is made before the person has been told (ReaderNotice.tsx).
@@ -103,8 +106,12 @@ class LabelReader(private val context: Context) : Closeable {
         }
     }
 
-    /** A PDF's first pages as one, each below the last, and how many it has. Throws when it isn't one. */
-    fun readPdf(bytes: ByteArray, most: Int): Pair<ReadPage, Int> {
+    /**
+     * A PDF's pages `from` until `to` (indexes) as one, each below the last; a line's page counts from `from`. Throws
+     * when it isn't one, or a page fails; but pages further on (`from` past 0) end at one that fails, or once `stopped`,
+     * with what came before, the first of them always tried. `starts` hears each page's index as it starts.
+     */
+    fun readPdf(bytes: ByteArray, from: Int, to: Int, starts: (Int) -> Unit, stopped: () -> Boolean): ReadPdf {
         val thread = HandlerThread("pdf").apply { start() }
         try {
             val file = inMemory(bytes, Handler(thread.looper))
@@ -112,22 +119,41 @@ class LabelReader(private val context: Context) : Closeable {
                 val lines = mutableListOf<ReadLine>()
                 val found = mutableListOf<ReadCode>()
                 var top = 0
-                for (i in 0 until minOf(pdf.pageCount, most)) {
-                    val picture = pdf.openPage(i).use { page -> draw(page) }
-                    val height = picture.height
-                    val read = try {
-                        read(InputImage.fromBitmap(picture, 0))
-                    } finally {
-                        picture.recycle()
+                var pagesRead = 0
+                for (i in from until minOf(pdf.pageCount, to)) {
+                    val keeps = from > 0 && pagesRead > 0
+                    if (keeps && stopped()) break
+                    starts(i)
+                    val (read, height) = try {
+                        readPage(pdf, i)
+                    } catch (error: Exception) {
+                        if (keeps) break
+                        throw error
+                    } catch (error: OutOfMemoryError) {
+                        if (keeps) break
+                        throw error
                     }
-                    read.lines.mapTo(lines) { ReadLine(it.text, Rect(it.box).apply { offset(0, top) }, it.tilt, i) }
+                    read.lines.mapTo(lines) {
+                        ReadLine(it.text, Rect(it.box).apply { offset(0, top) }, it.tilt, i - from)
+                    }
                     found += read.codes
                     top += height
+                    pagesRead++
                 }
-                return ReadPage(lines, found) to pdf.pageCount
+                return ReadPdf(ReadPage(lines, found), pagesRead, pdf.pageCount)
             }
         } finally {
             thread.quitSafely()
+        }
+    }
+
+    /** One page drawn and read, and how tall it was drawn. */
+    private fun readPage(pdf: PdfRenderer, index: Int): Pair<ReadPage, Int> {
+        val picture = pdf.openPage(index).use { page -> draw(page) }
+        try {
+            return read(InputImage.fromBitmap(picture, 0)) to picture.height
+        } finally {
+            picture.recycle()
         }
     }
 
