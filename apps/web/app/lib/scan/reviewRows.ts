@@ -45,7 +45,10 @@ export type ReviewRow<Key extends string = string> = {
    * took that tick off: it is asked about all the same, and their look at it gives the tick back.
    */
   again?: true;
-  /** The app's tick on it went with its page's value, taken back (`takeBackAll`): one said again gives it back. */
+  /**
+   * The app's tick on it went with its page's value, taken back (`takeBackAll`), or to an earlier row still wanted
+   * that became the same entry: the value said again, or that row another entry again, gives it back.
+   */
   waits?: true;
   /** The person said to leave it out: nothing but their own act on this row ticks it again. */
   left?: true;
@@ -206,6 +209,20 @@ export const keepsTick = <Key extends string>(
 /** A row as an act leaves it: a tick the app took away was nobody's own any more. */
 export const settledAs = <Key extends string>(row: ReviewRow<Key>): ReviewRow<Key> =>
   row.ticked || !row.own ? row : { ...row, own: undefined };
+
+/**
+ * A row a value wasn't said for, as it is weighed again beside those it was (`was`, before): the app's own tick,
+ * lost to an earlier row now wanted as the same entry (`isSecond`), waits for that row to be another again.
+ */
+export const besideAs = <Key extends string>(
+  was: ReviewRow<Key>,
+  now: ReviewRow<Key>,
+  isSecond: boolean,
+): ReviewRow<Key> => {
+  const { waits, ...row } = now;
+  const isWaiting = !row.ticked && (waits || (isSecond && was.ticked && !was.own));
+  return settledAs(isWaiting ? { ...row, waits: true } : row);
+};
 
 /**
  * The rows as the review opens. One starts ticked only when it has its name, nothing in it is unsure or in
@@ -378,8 +395,10 @@ export function settleAll<Key extends string>(
       // The first of the two wanted after all, the app's own tick on this one goes; the person's own stays, but
       // in a row it is said for, which is weighed as if that value were typed.
       const isBoth = second[i]! && row.ticked && !row.own;
-      if (now.twice === row.twice && now.here === row.here && !isBoth) return row;
-      return settledAs({ ...now, ticked: !now.unticked && (isClear || keepsTick(row, now, isTwin)) });
+      const isBack = !second[i]! && !row.ticked && row.waits;
+      if (now.twice === row.twice && now.here === row.here && !isBoth && !isBack) return row;
+      const ticked = !now.unticked && (isClear || keepsTick(row, now, isTwin));
+      return besideAs(row, { ...now, ticked }, second[i]!);
     }
     const { waits: _, ...one } = now;
     return settledAs({ ...one, ticked: !now.unticked && (isClear || (now.ticked && !now.here && !isTwin)) });
