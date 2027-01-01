@@ -4,12 +4,14 @@ import type { ContactHere } from "../providers/scannedContacts";
 import type { CheckField, CheckValues } from "./paperKinds";
 
 import { bareContactName, PAPER_STAY_KINDS, zonedInstant } from "@caretook/data/domain";
+import { scan } from "@caretook/data/i18n";
+import { textOf } from "../i18n/text";
 import { foldName } from "../providers/providerImport";
 import { contactHere } from "../providers/scannedContacts";
 import { dayKeyIn, shiftDayKey } from "../timeline/timelineDays";
 import { partOf } from "./paperKinds";
 
-// A paper's stay, visits, things to book and conditions, against what the group has: which are here already, how each
+// A paper's stay, visits and conditions, against what the group has: which are here already, how each
 // row opens, and what a save of the ticked ones writes. Pure; `paperFinds.sync.ts` reads the group and writes.
 
 /** What the group has that such a row may already be. */
@@ -26,13 +28,11 @@ export type PaperGroup = {
   }[];
   /** Its events on the days the paper prints, none that was cancelled. `day`: in the care recipient's zone. */
   events: readonly { id: string; title: string; day: string; people: readonly string[] }[];
-  /** Its to-dos not done yet. */
-  todos: readonly { id: string; title: string }[];
   /** The conditions somebody has now. */
   conditions: readonly { id: string; name: string }[];
 };
 
-export const EMPTY_GROUP: PaperGroup = { periods: [], events: [], todos: [], conditions: [] };
+export const EMPTY_GROUP: PaperGroup = { periods: [], events: [], conditions: [] };
 
 export type FindClock = { timeZone: string; now: Date };
 
@@ -67,7 +67,11 @@ export const findKey = (values: CheckValues) => {
   const name = foldName(values.name ?? "");
   const part = partOf(values);
   if (part === "stay") return `stay ${values.name} ${dayOf(values.from ?? "")}`;
-  if (part === "visit") return `visit ${values.when} ${bareContactName(values.who ?? "") || name}`;
+  if (part === "visit") {
+    const who = bareContactName(values.who ?? "") || name;
+    // With no day, the paper's own timing words tell two visits with one person apart.
+    return values.when || who ? `visit ${values.when ?? values.soon ?? ""} ${who}` : "";
+  }
   return name && `${part} ${name}`;
 };
 
@@ -100,7 +104,6 @@ export function findHere(values: CheckValues, group: PaperGroup, timeZone: strin
       )?.id ?? null
     );
   }
-  if (part === "todo") return group.todos.find(({ title }) => foldName(title) === name)?.id ?? null;
   if (part !== "condition") return null;
   return group.conditions.find((one) => isSameCondition(one.name, values.name ?? ""))?.id ?? null;
 }
@@ -120,7 +123,7 @@ const goesOn = ({ from, to }: CheckValues, { periods }: PaperGroup, timeZone: st
 };
 
 /**
- * The rows as the check opens with them, the visits by day and before what is to be booked. A visit already past asks
+ * The rows as the check opens with them, the visits by day, those with none last. A visit already past asks
  * nothing and is left out; a stay still to come, or in the middle of which the group has another period starting, waits
  * for a look.
  */
@@ -131,7 +134,7 @@ export function findRows(
 ): ScanRow<CheckField>[] {
   const today = dayKeyIn(clock.now.toISOString(), clock.timeZone);
   const rank = ({ reading: { values } }: ScanRow<PaperFindField>) =>
-    values.part === "visit" ? `1${values.when}` : values.part === "todo" ? "2" : "0";
+    values.part !== "visit" ? "0" : values.when ? `1${values.when}` : "2";
   return [...finds]
     .sort((a, b) => (rank(a) < rank(b) ? -1 : rank(a) > rank(b) ? 1 : 0))
     .map((row): ScanRow<CheckField> => {
@@ -139,6 +142,11 @@ export function findRows(
       const { byField: _, ...rest } = row;
       if (values.part === "visit" && values.when && dayOf(values.when) < today)
         return { ...rest, reading: { ...row.reading, unsure: [] }, doubt: "past" };
+      // With no day there is nothing to ask: whether they want it, and which day, is theirs to say.
+      if (values.part === "visit" && !values.when) {
+        const name = values.name || textOf(scan)("paper.followUp");
+        return { ...rest, reading: { values: { ...values, name }, unsure: [] }, doubt: "choice" };
+      }
       if (values.part !== "stay" || !values.from) return row;
       const inside = values.to
         ? group.periods.some(
@@ -155,7 +163,7 @@ export function findRows(
     });
 }
 
-/** What a save writes of these rows, in its order: periods and conditions, then each visit, then what is to be booked. */
+/** What a save writes of these rows, in its order: periods and conditions, then each visit. */
 export type PaperFindsPlan = {
   /** A row's stay, then where they went after it, where the group has nothing on record. */
   periods: readonly { row: number; content: CarePeriodContentInput }[];
@@ -167,9 +175,8 @@ export type PaperFindsPlan = {
     content: { title: string; occurredAt: string; timeZone: string; allDay: boolean; place: string | null };
     people: readonly string[];
   }[];
-  todos: readonly { row: number; id: string; title: string }[];
 };
-export const NO_FINDS: PaperFindsPlan = { periods: [], conditions: [], visits: [], todos: [] };
+export const NO_FINDS: PaperFindsPlan = { periods: [], conditions: [], visits: [] };
 
 /** A ticked row: its place among the paper's rows and its values. */
 export type FindTicked = { key: number; values: CheckValues };
@@ -237,22 +244,20 @@ export function stayPeriods(
 }
 
 /**
- * The plan of the ticked rows. One the group has is written no second time: a visit or a to-do is linked to the paper
- * (`events`, `todoLinks`), a stay or a condition is left as it stands. `contacts`: the group's own and those the same
+ * The plan of the ticked rows. One the group has is written no second time: a visit is linked to the paper
+ * (`events`), a stay or a condition is left as it stands. `contacts`: the group's own and those the same
  * save adds, for a visit's person and a stay's hospital.
  */
 export function planFinds(
   ticked: readonly FindTicked[],
   { group, contacts, clock }: { group: PaperGroup; contacts: readonly ContactHere[]; clock: FindClock },
   newId: () => string = () => crypto.randomUUID(),
-): { finds: PaperFindsPlan; events: string[]; todoLinks: string[] } {
+): { finds: PaperFindsPlan; events: string[] } {
   const { timeZone } = clock;
   const periods: PaperFindsPlan["periods"][number][] = [];
   const conditions: PaperFindsPlan["conditions"][number][] = [];
   const visits: PaperFindsPlan["visits"][number][] = [];
-  const todos: PaperFindsPlan["todos"][number][] = [];
   const events: string[] = [];
-  const todoLinks: string[] = [];
   for (const { key: row, values } of ticked) {
     const part = partOf(values);
     const here = findHere(values, group, timeZone);
@@ -278,11 +283,6 @@ export function planFinds(
         people: who ? [who.id] : [],
       });
     }
-    if (part === "todo") {
-      const id = here ?? newId();
-      todoLinks.push(id);
-      if (!here) todos.push({ row, id, title: name });
-    }
   }
-  return { finds: { periods, conditions, visits, todos }, events, todoLinks };
+  return { finds: { periods, conditions, visits }, events };
 }

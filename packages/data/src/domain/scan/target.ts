@@ -123,8 +123,11 @@ export type ScanRow<Key extends string = string> = {
   source: string;
   /** Which of the scan's photos it was read from: the only one where it isn't said, none below 0. */
   photo?: number;
-  /** `past`: the page lists it as an earlier result, so it is for a look whatever its values. */
-  doubt?: "stopped" | "unsure" | "page" | "past" | "missed";
+  /**
+   * `past`: the page lists it as an earlier result, so it is for a look whatever its values. `choice`: nothing in it
+   * is in doubt, but taking it is the person's to choose: it stands unticked among its kind and asks nothing.
+   */
+  doubt?: "stopped" | "unsure" | "page" | "past" | "missed" | "choice";
   /** The `unsure` doubt is all in the values `reading.unsure` names: those answered, the row is as read. */
   byField?: true;
   /**

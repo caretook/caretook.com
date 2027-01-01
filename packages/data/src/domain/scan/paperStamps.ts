@@ -31,6 +31,13 @@ const SIGNER = new RegExp(String.raw`\s+(${NAME}),\s+([\p{Lu}][\p{L}.-]{1,7})(?:
 const isCredential = (word: string) =>
   /\p{Lu}.*\p{Lu}/u.test(word) && CREDENTIAL.has(word.toLowerCase().replace(/[^a-z]/g, ""));
 
+/** A provider column's cell alone on its line, as a name: "Okafor, MD Lena" is "Lena Okafor, MD". */
+export function providerCell(line: string): string | undefined {
+  const [, last, letters, first] = SIGNER.exec(` ${line.trim()}`) ?? [];
+  if (!letters || !isCredential(letters) || !line.trim().startsWith(last!)) return undefined;
+  return `${first ? `${first} ` : ""}${last}, ${letters}`;
+}
+
 /** A line without the provider printed after it, and that provider's first name where it is printed. */
 export function withoutSigner(line: string): { text: string; first?: string } {
   const found = SIGNER.exec(line);

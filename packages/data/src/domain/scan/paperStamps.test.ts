@@ -9,13 +9,17 @@ test.each([
   "5/6/31, 10:15 AM Portal Name - Home",
 ])("%s is the paper's own stamp", (line) => expect(isStamp(line)).toBe(true));
 
-test.each(["Dr. Okafor, 3/14/2031 9:45 AM", "MRI ordered for 3/14/2031", "Cast check (bring your boot) 3/14/2031 2:05 PM"])(
-  "%s is no stamp",
-  (line) => expect(isStamp(line)).toBe(false),
-);
+test.each([
+  "Dr. Okafor, 3/14/2031 9:45 AM",
+  "MRI ordered for 3/14/2031",
+  "Cast check (bring your boot) 3/14/2031 2:05 PM",
+])("%s is no stamp", (line) => expect(isStamp(line)).toBe(false));
 
 test("a condition loses the provider printed after it, and no word of its own", () => {
-  expect(withoutSigner("Knee sprain (S83.9) Okafor, MD Lena")).toEqual({ text: "Knee sprain (S83.9)", first: "Lena" });
+  expect(withoutSigner("Knee sprain (S83.9) Okafor, MD Lena")).toEqual({
+    text: "Knee sprain (S83.9)",
+    first: "Lena",
+  });
   expect(withoutSigner("High blood pressure Varga, ARNP").text).toBe("High blood pressure");
   expect(withoutSigner("Anemia, chronic").text).toBe("Anemia, chronic");
 });

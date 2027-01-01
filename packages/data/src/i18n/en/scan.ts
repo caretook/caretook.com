@@ -808,14 +808,13 @@ export const scan = defineNamespace("scan", {
     stay: "Hospital stay",
     conditions: "Conditions",
     home: "Medications",
-    next: "Visits and to-dos",
+    next: "Visits",
     contacts: "Contacts",
     given: "Given in the hospital",
-    // What a stay, a visit, a to-do and a condition hold, by the names of their boxes.
+    // What a stay, a visit and a condition hold, by the names of their boxes.
     find: {
       stay: "Kind of stay",
       visit: "Visit",
-      todo: "To-do",
       condition: "Condition",
       from: "Arrived",
       to: "Left",
@@ -851,6 +850,10 @@ export const scan = defineNamespace("scan", {
     notKept: "The file and its text aren't saved. Only what you tick is.",
     // The same with nothing to tick.
     notKeptFile: "The file and its text aren't saved.",
+    // Where the day of a visit would stand, when the paper gives none and no words for it.
+    noDayGiven: "No day given",
+    // Names a visit the paper gives neither a day nor a name ("Return to clinic in 3 months").
+    followUp: "Follow-up visit",
     hereNothing: "You have this one. Nothing to add.",
     nothingTicked: "Nothing is ticked to add. Tick something, or keep the document.",
     // On the demo, which keeps no documents.

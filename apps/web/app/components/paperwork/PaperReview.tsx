@@ -13,7 +13,6 @@ import type { ReadingOn } from "./PaperPages";
 
 import { clockText, isContactKind, isWholeMoment, PAPER_STAY_KINDS, timeInZone } from "@caretook/data/domain";
 import { labelWords, medications as medicationWords, scan } from "@caretook/data/i18n";
-import { ListTodo } from "lucide-react";
 import { medicationForm } from "@caretook/data/labels/medications";
 import {
   CARE_PERIOD_LIMITS,
@@ -124,7 +123,6 @@ const glyphOf = (values: CheckValues) => {
   if (part === "stay") return periodTypeMeta(values.name ?? "").icon;
   if (part === "condition") return KIND_META.conditionChange.Icon;
   if (part === "visit") return KIND_META.event.Icon;
-  if (part === "todo") return ListTodo;
   return part === "contact"
     ? PROVIDER_TYPE_ICONS[isContactKind(values.kind) ? values.kind : "other"]
     : MEDICATION_GLYPH;
@@ -163,7 +161,7 @@ type Save = ComponentProps<typeof ScanReview<CheckField>>["save"];
 
 /**
  * A paper's check, before anything is saved: what is asked first, then the hospital stay, the conditions, the
- * medicines it lists for home, the visits and what is to be booked, the medicines given in the hospital, then the
+ * medicines it lists for home, the visits, the medicines given in the hospital, then the
  * contacts it names, each kind under its heading (`ScanReview`), and under
  * them the paper itself (its title, day, summary and files). A contact the group has is linked to the paper by its tick
  * and never added again. A new medicine opens ticked where it read clearly; one that would stop or change
@@ -572,7 +570,7 @@ export function PaperReview({
     }
     return act.act === "addStopped" ? t("paper.stoppedNew") : null;
   };
-  /** What a stay, a visit, a to-do or a condition does by its tick beyond adding it. */
+  /** What a stay, a visit or a condition does by its tick beyond adding it. */
   const findNote = (
     values: CheckValues,
     has = group,
@@ -581,7 +579,7 @@ export function PaperReview({
   ) => {
     const part = partOf(values);
     if (findHere(values, has, timeZone))
-      return t(head.keep && (part === "visit" || part === "todo") ? "paper.hereLine" : "paper.hereNothing");
+      return t(head.keep && part === "visit" ? "paper.hereLine" : "paper.hereNothing");
     // Where they went after it is written with a stay: said before the tick is.
     const [, after] = part === "stay" ? stayPeriods(values, has, people, at) : [];
     return after
@@ -925,7 +923,10 @@ export function PaperReview({
       const part = partOf(values);
       return (part === "stay" && !values.from) || (part === "visit" && !values.when);
     });
-    if (dayless >= 0) return { failed: t("review.pickDay"), row: dayless };
+    if (dayless >= 0) {
+      const field = partOf(rows[dayless]!.values) === "stay" ? "from" : "when";
+      return { failed: t("review.pickDay"), row: dayless, field };
+    }
     const db = getSync();
     const at: FindClock = { timeZone, now: new Date() };
     // Written only as it was shown: where the group's medications have changed since the paper was read and
@@ -1156,6 +1157,7 @@ export function PaperReview({
       label: t(`paper.find.${key}`),
       input: "dayOrMoment" as const,
       say: momentWord,
+      emptyUnder: true as const,
     })),
     { key: "who", label: t("paper.find.who"), maxLength: PROVIDER_LIMITS.name },
     { key: "where", label: t("paper.find.where"), maxLength: CARE_PERIOD_LIMITS.placeDetail },
@@ -1167,12 +1169,13 @@ export function PaperReview({
     shows: (values: CheckValues) => hasField(values, field.key) && (field.shows?.(values) ?? true),
   }));
   /** A stay's or a visit's own values in a line: when, then whom it is with and where. */
-  const findUnder = ({ name, from, to, when, who, where }: CheckValues) =>
+  const findUnder = ({ part, name, from, to, when, soon, who, where }: CheckValues) =>
     [
       from && to
         ? t("paper.fromTo", { from: momentWord(from), to: momentWord(to) })
         : from && momentWord(from),
-      when && momentWord(when),
+      // With no day, when it is in the paper's own words.
+      when ? momentWord(when) : part === "visit" && (soon ?? t("paper.noDayGiven")),
       who && !name?.includes(who) && who,
       where,
     ]
@@ -1352,6 +1355,7 @@ export function PaperReview({
           return name ? medicationTitle({ name, strength }) : (values.nameRead ?? strength ?? "");
         },
         under: (key, typed, { over }) => {
+          if (key === "when" && !typed.when && typed.soon) return t("list.printed", { text: typed.soon });
           if (!isMedicine(typed)) return null;
           // The times as the box says them, where each can be read.
           const times = key === "times" && typed.times && readTimes(typed.times, isDayFirst());

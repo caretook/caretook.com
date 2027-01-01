@@ -39,9 +39,7 @@ import {
   recipientConditions,
   timelineEntries,
   timelineEntryProviders,
-  todos,
 } from "../sync/schema";
-import { plannedTodo, removeTodo } from "../todos/todos.sync";
 import { dayKeyIn } from "../timeline/timelineDays";
 import {
   fromLocalTimestamp,
@@ -54,7 +52,7 @@ import {
   toTimelineEntries,
 } from "../timeline/timeline.sync";
 
-// A paper's stay, visits, to-dos and conditions on this device: what the group has beside them, their part of a
+// A paper's stay, visits and conditions on this device: what the group has beside them, their part of a
 // paper's save (inside its one transaction, `savePaper`), and their part of its Undo.
 
 const DAY = 86_400_000;
@@ -75,7 +73,7 @@ export async function paperGroup(
   const near = days.length
     ? [Date.parse(days[0]!) - DAY, Date.parse(days.at(-1)!) + 2 * DAY].map((at) => new Date(at).toISOString())
     : null;
-  const [periods, events, open, conditions] = await Promise.all([
+  const [periods, events, conditions] = await Promise.all([
     readRows<CarePeriodRow>(db, carePeriodsQuery(groupId)),
     near
       ? readRows<EntryRow>(db, {
@@ -84,11 +82,6 @@ export async function paperGroup(
           params: [groupId, near[0]!, near[1]!],
         })
       : [],
-    readRows<DeviceRow<typeof todos, "id" | "title">>(db, {
-      sql: `SELECT id, title FROM todo WHERE group_id = ? AND deleted_at IS NULL AND done_at IS NULL
-            ORDER BY created_at, id`,
-      params: [groupId],
-    }),
     readRows<ConditionRow>(db, conditionsQuery(groupId)),
   ]);
   const people = await readRows<
@@ -114,7 +107,6 @@ export async function paperGroup(
       day: dayKeyIn(event.occurredAt, event.allDay ? event.timeZone : timeZone),
       people: people.flatMap((one) => (one.entry_id === event.id && one.name ? [one.name] : [])),
     })),
-    todos: open.map(({ id, title }) => ({ id, title: title ?? "" })),
     conditions: toConditions(conditions)
       .filter(({ status }) => status === "active")
       .map(({ id, name }) => ({ id, name })),
@@ -125,7 +117,6 @@ const TABLES = {
   care_period: carePeriods,
   recipient_condition: recipientConditions,
   timeline_entry: timelineEntries,
-  todo: todos,
 };
 type Table = keyof typeof TABLES;
 
@@ -184,7 +175,6 @@ export type SavedFinds = {
   conditions: (Written & { entry: string | null })[];
   /** `links`: the event's own links to its contacts. */
   visits: (Written & { links: string[] })[];
-  todos: Written[];
   /** "No known conditions" was on record, and the save took it off. */
   noKnown: boolean;
 };
@@ -192,7 +182,6 @@ export const noFindsSaved = (): SavedFinds => ({
   periods: [],
   conditions: [],
   visits: [],
-  todos: [],
   noKnown: false,
 });
 
@@ -201,7 +190,7 @@ export type PreparedFinds = {
   ok: true;
   /** Before the paper's entry: what it doesn't name. */
   write: (tx: SyncTx) => Promise<void>;
-  /** After it: the visits and to-dos it is linked to. */
+  /** After it: the visits it is linked to. */
   writeNext: (tx: SyncTx) => Promise<void>;
   saved: SavedFinds;
 };
@@ -239,12 +228,6 @@ export async function prepareFinds(
       links: await entryProviderRows(db, groupId, id, people),
     });
   }
-  const made: (typeof todos.$inferInsert)[] = [];
-  for (const { row, id, title } of plan.todos) {
-    const planned = await plannedTodo(db, groupId, { title });
-    if (!planned.ok) return { ...planned, row };
-    made.push({ ...planned.row, id });
-  }
   return {
     ok: true,
     saved,
@@ -269,10 +252,6 @@ export async function prepareFinds(
           ...(await written(tx, "timeline_entry", row.id)),
           links: links.map((link) => link.id),
         });
-      }
-      for (const row of made) {
-        await tx.insert(todos).values(row);
-        saved.todos.push(await written(tx, "todo", row.id));
       }
     },
   };
@@ -310,13 +289,6 @@ export async function undoFinds(
   const left: string[] = [];
   const nameOf = ({ wrote: { title, name } }: Written) =>
     typeof title === "string" ? title : typeof name === "string" ? name : "";
-  for (let one = saved.todos[0]; one; one = saved.todos[0]) {
-    if (await untouched(db, one)) {
-      const gone = await removeTodo(db, one.id, { metadata: recordUndoAddMetadata() });
-      if (!gone.ok) return gone;
-    } else if (await isLive(db, one)) left.push(nameOf(one));
-    saved.todos.shift();
-  }
   for (let one = saved.visits[0]; one; one = saved.visits[0]) {
     // Its own contacts are no use of it: theirs are the links the save made.
     if (await untouched(db, one, one.links)) {

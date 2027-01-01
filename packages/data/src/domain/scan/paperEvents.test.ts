@@ -150,7 +150,7 @@ describe("a visit's hour under its day", () => {
 
   it("is asked where other words stand with it, and is never taken from another's line", () => {
     expect(next(...lines, "Arrive at 10:15 AM")).toEqual([
-      { ...ada, when: "2027-01-05", doubt: "unsure", asked: ["when"] },
+      { ...ada, when: "2027-01-05T10:15", doubt: "unsure", asked: ["when"] },
     ]);
     expect(next(...lines, "Example Clinic, 10:30 AM")).toEqual([
       { ...ada, when: "2027-01-05T10:30", where: "Example Clinic", doubt: "unsure", asked: ["when"] },
@@ -371,6 +371,7 @@ describe("several visits in one sentence", () => {
 });
 
 describe("what a paper leaves unticked", () => {
+  const eyes = { part: "visit", name: "Eye exam", soon: "in 3 months", doubt: "unsure" };
   const ADA = "Dr. Ada Sample on 01/05/2027 at 10:30 AM";
   const OLA = "Dr. Ola Fenn on 01/06/2027 at 2:00 PM";
 
@@ -379,9 +380,7 @@ describe("what a paper leaves unticked", () => {
     expect(next(`☑ ${ADA}`, `☐ ${OLA}`)).toEqual([ada]);
     expect(next(`☐ ${OLA}`, `☑ ${ADA}`)).toEqual([ada]);
     expect(next(`[x] ${ADA} [ ] ${OLA}`)).toEqual([ada]);
-    expect(next("☐ Lab work in 2 weeks", "☑ Eye exam in 3 months")).toEqual([
-      { part: "todo", name: "Eye exam in 3 months" },
-    ]);
+    expect(next("☐ Lab work in 2 weeks", "☑ Eye exam in 3 months")).toEqual([eyes]);
   });
 
   it("takes what stands under it along", () => {
@@ -389,7 +388,7 @@ describe("what a paper leaves unticked", () => {
     expect(next("☐ Dr. Ola Fenn", `☑ ${ADA}`)[0]).toMatchObject({ who: "Dr. Ada Sample" });
     // With words of its own it may be the unticked one's or another's: it waits for a look.
     expect(next("☑ Eye exam in 3 months", "☐ Dr. Ola Fenn", "Cardiology on 01/06/2027 at 2:00 PM")).toEqual([
-      { part: "todo", name: "Eye exam in 3 months" },
+      eyes,
       expect.objectContaining({ part: "visit", when: "2027-01-06T14:00", doubt: "unsure" }),
     ]);
     expect(next(`☑ ${ADA}`, "☐ Dr. Ola Fenn", "14 Sample Street", "01/06/2027 at 2:00 PM")[1]).toMatchObject({
@@ -400,20 +399,20 @@ describe("what a paper leaves unticked", () => {
     expect(
       next("☑ Eye exam in 3 months", "☐ Dr. Ola Fenn", "Lab work in 2 weeks", "Repeat the scan in 6 months"),
     ).toEqual([
-      { part: "todo", name: "Eye exam in 3 months" },
-      { part: "todo", name: "Lab work in 2 weeks", doubt: "unsure" },
-      { part: "todo", name: "Repeat the scan in 6 months" },
+      eyes,
+      { part: "visit", name: "Lab work", soon: "in 2 weeks", doubt: "unsure" },
+      { part: "visit", name: "Scan", soon: "in 6 months", doubt: "unsure" },
     ]);
     // A name with no box over a ticked day is that visit's, as with no box at all.
     expect(next("Dr. Ada Sample", "☑ 01/05/2027 at 10:30 AM")).toEqual([
       expect.objectContaining({ name: "Dr. Ada Sample", who: "Dr. Ada Sample", when: "2027-01-05T10:30" }),
     ]);
     expect(next("☑ See Cardiology in 2 weeks.", "☑ Call 555-0100 to schedule.")).toEqual([
-      { part: "todo", name: "See Cardiology in 2 weeks. Call 555-0100 to schedule." },
+      { part: "visit", name: "Cardiology", soon: "in 2 weeks", doubt: "unsure" },
     ]);
     // Ticked itself, it is its own.
     expect(next("☐ See Cardiology in 2 weeks", "☑ Call Dr. Ada Sample to schedule")).toEqual([
-      { part: "todo", name: "Call Dr. Ada Sample to schedule" },
+      { part: "visit", name: "Dr. Ada Sample", who: "Dr. Ada Sample", doubt: "unsure" },
     ]);
   });
 
@@ -444,25 +443,95 @@ describe("what a paper leaves unticked", () => {
   });
 });
 
-describe("what a paper says to book", () => {
-  it("is a to-do in the paper's own words, with no day made up", () => {
-    expect(next("See Cardiology in 1 to 2 weeks. Call (555) 010-0142 to schedule.")).toEqual([
-      { part: "todo", name: "See Cardiology in 1 to 2 weeks. Call (555) 010-0142 to schedule." },
+describe("a visit with no day", () => {
+  const visit = (name: string | undefined, soon?: string, who?: string) => ({
+    part: "visit",
+    ...(name && { name }),
+    ...(soon && { soon }),
+    ...(who && { who }),
+    doubt: "unsure",
+  });
+
+  it("is who or what it is with, and when in the paper's words, with no day made up", () => {
+    for (const [line, ...says] of [
+      ["See Cardiology in 1 to 2 weeks. Call (555) 010-0142 to schedule.", "Cardiology", "in 1 to 2 weeks"],
+      ["Return to see Dr. Fenn in 4 weeks to recheck blood pressure.", "Dr. Fenn", "in 4 weeks", "Dr. Fenn"],
+      [
+        "Physical therapy will call you to start next week.",
+        "Physical therapy",
+        "will call you to start next week",
+      ],
+      ["Physical therapy 2 times a week for 6 weeks.", "Physical therapy 2 times a week", "for 6 weeks"],
+      ["Call 555-0100 to schedule an eye exam.", "Eye exam"],
+      ["Return to clinic in 3 months", undefined, "in 3 months"],
+      [
+        "Lab: blood count 1 to 2 weeks after the change.",
+        "Lab: blood count",
+        "1 to 2 weeks after the change",
+      ],
+      ["Comments: Set the usual follow-up in 6 weeks.", "Usual follow-up", "in 6 weeks"],
+    ] as const)
+      expect(next(line), line).toEqual([visit(...(says as [string, string?, string?]))]);
+    expect(fixture("ResumenVisita")).toEqual([visit("Revisar el colesterol", "en 3 meses")]);
+  });
+
+  it("is as soon as the paper says, whatever may bring it sooner, and one for each that is to be booked", () => {
+    expect(
+      next(
+        "See the wound clinic within the next two to three weeks or sooner if the dressing comes off.",
+        "See Cardiology in 1 to 2 weeks. Call 555-0100 to schedule your appointment.",
+        "Call 555-0100 to schedule an eye exam.",
+      ),
+    ).toEqual([
+      visit("Wound clinic", "within the next two to three weeks"),
+      visit("Cardiology", "in 1 to 2 weeks"),
+      visit("Eye exam"),
     ]);
-    expect(fixture("ResumenVisita")).toEqual([
-      { part: "todo", name: "Regrese en 3 meses para revisar el colesterol." },
+    expect(next("Return to the clinic if the wound opens.", "Come back sooner if you have a fever.")).toEqual(
+      [],
+    );
+  });
+
+  it("is no other thing to do, and nothing somebody has or had", () => {
+    expect(
+      next(
+        "Keep the wound dry for 3 days.",
+        "No heavy lifting for 6 weeks.",
+        "Call your clinic on Monday to choose another medicine.",
+        "Reports swelling most evenings for two weeks.",
+        "The patient is a 64 year old woman seen in clinic for two years.",
+      ),
+    ).toEqual([]);
+  });
+
+  it("is a table's row whose own cell says when", () => {
+    expect(
+      read(
+        title("After Visit Summary"),
+        p("Date of visit: 12/21/2026"),
+        h("Appointments and tests"),
+        t(
+          ["When", "What", "Where"],
+          ["01/05/2027 10:30 AM", "Heart visit", "Example Heart Clinic"],
+          ["Within 2 weeks", "Dr. Ola Fenn (you call)", "Example Clinic"],
+          ["They will call you", "Sleep study", "Example Sleep Center"],
+        ),
+      ).slice(1),
+    ).toEqual([
+      { ...visit("Dr. Ola Fenn", "Within 2 weeks", "Dr. Ola Fenn"), where: "Example Clinic" },
+      { ...visit("Sleep study", "They will call you"), where: "Example Sleep Center" },
     ]);
   });
 
   it("with a last day to do it by is no visit on that day", () => {
     expect(next("Lab work in 2 weeks, no later than 01/04/2027")).toEqual([
-      { part: "todo", name: "Lab work in 2 weeks, no later than 01/04/2027" },
+      visit("Lab work", "in 2 weeks, no later than 01/04/2027"),
     ]);
   });
 
   it("with a day to call and book on is no visit on that day", () => {
     const call = "Call Dr. Ada Sample on 01/05/2027 to schedule an appointment";
-    expect(next(call)).toEqual([{ part: "todo", name: call }]);
+    expect(next(call)).toEqual([visit("Dr. Ada Sample", undefined, "Dr. Ada Sample")]);
   });
 
   it("is no call to change a visit, whose day stands", () => {
@@ -471,7 +540,7 @@ describe("what a paper says to book", () => {
     ]);
     for (const what of ["make an appointment", "make appointments", "set up follow-up"]) {
       const call = `Call the clinic on 01/05/2027 to ${what}`;
-      expect(next(call)).toEqual([{ part: "todo", name: call }]);
+      expect(next(call)[0], call).not.toHaveProperty("when");
     }
   });
 
@@ -488,7 +557,7 @@ describe("what a paper says to book", () => {
 
   it("puts a sentence that wraps together again", () => {
     expect(next("Repeat the blood test for potassium at", "any lab in 2 weeks.")).toEqual([
-      { part: "todo", name: "Repeat the blood test for potassium at any lab in 2 weeks." },
+      visit("Blood test for potassium at any lab", "in 2 weeks"),
     ]);
   });
 });
@@ -524,7 +593,7 @@ describe("what comes next under a heading nobody knows, or none", () => {
           when: "2026-04-02T09:20",
           doubt: "unsure",
         },
-        { part: "todo", name: "Bone scan again in 2 years.", doubt: "unsure" },
+        { part: "visit", name: "Bone scan", soon: "in 2 years", doubt: "unsure" },
       ]);
   });
 
@@ -552,7 +621,7 @@ describe("what comes next under a heading nobody knows, or none", () => {
       ),
     ).toEqual([
       expect.objectContaining({ part: "visit", when: "2026-03-24T13:00", doubt: "unsure" }),
-      { part: "todo", name: "We would like to see him again in about 3 months.", doubt: "unsure" },
+      { part: "visit", soon: "in about 3 months", doubt: "unsure" },
     ]);
     // "It is booked for …" is named by the sentence before it.
     expect(
@@ -713,5 +782,55 @@ describe("what comes next under a heading nobody knows, or none", () => {
     expect(visits).toEqual([
       { part: "visit", name: "Dr. Ada Sample", who: "Dr. Ada Sample", when: "2027-01-05T10:30" },
     ]);
+  });
+});
+
+describe("a visit whose own words are only a label", () => {
+  it("is named by what stands over it, with the time to be there", () => {
+    expect(
+      read(
+        title("Orders"),
+        p("Order date: 03/03/2031", "Scheduled: see below"),
+        h("Ultrasound of the thyroid"),
+        t(["Scheduled", "Friday 03/14/2031, check in 8:45 AM, exam 9:00 AM"]),
+      ),
+    ).toMatchObject([{ name: "Ultrasound of the thyroid", when: "2031-03-14T08:45", doubt: "unsure" }]);
+    expect(
+      read(
+        title("Orders"),
+        p("Order date: 03/03/2031"),
+        h("Imaging"),
+        p("MRI of the left knee", "Appointment: Tuesday, March 18, 2031 at 2:30 PM; arrive 2:00 PM"),
+      ),
+    ).toMatchObject([{ name: "MRI of the left knee (arrive 2:00 PM)", when: "2031-03-18T14:30" }]);
+    expect(
+      read(
+        title("Getting Ready for Your Colonoscopy"),
+        p("Instructions given: March 3, 2031", "PROCEDURE DATE: Friday, March 14, 2031. ARRIVE AT 9:00 AM"),
+        p("Friday, March 14, 2031, 5:00 AM drink the second half."),
+      ),
+    ).toMatchObject([{ name: "Colonoscopy", when: "2031-03-14T09:00", doubt: "unsure" }]);
+  });
+});
+
+describe("a paper's own stamps and days gone by", () => {
+  it("are no visits, and open none", () => {
+    expect(
+      read(
+        title("After Visit Summary"),
+        p("Date of visit: 02/25/2031"),
+        h("History (Lena Okafor MD; 3/7/2031 6:10 AM)"),
+        p("Cast check done 12/4/2030.", "Vitals (Sam Reyes; 3/7/2031 2:05 PM)"),
+        h("Follow-up"),
+        p(
+          "Seen 12/4/2030 for knee pain",
+          "Dr. Ola Fenn 12/4/2030 9:00 AM",
+          "Performed: 3/6/2031",
+          "Activation code: AB12 (expires 04/01/2031)",
+          "Signed electronically by Okafor, Lena (3/7/2031 3:12 PM)",
+          "Dr. Ada Sample 03/14/2031 9:45 AM",
+        ),
+      ),
+    ).toEqual([{ part: "visit", name: "Dr. Ada Sample", who: "Dr. Ada Sample", when: "2031-03-14T09:45" }]);
   });
 });

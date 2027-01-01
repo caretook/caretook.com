@@ -156,7 +156,7 @@ const KNOWN: readonly (readonly [PaperPartKind, RegExp, PaperSaid?])[] = [
   ],
   [
     "followUp",
-    /^(?:follow up(?: appointments?| visits?| care| instructions)?|(?:next|upcoming|future|scheduled) (?:appointment|visit)s?|appointments?(?: to (?:make|schedule)| and follow up)?|what s next|next steps|seguimiento|citas?(?: de seguimiento| programadas| proximas| y controles)?|proximas citas|controles(?: y citas)?|proximos pasos)$/,
+    /^(?:follow up(?: appointments?| visits?| care| instructions)?|(?:next|upcoming|future|scheduled) (?:appointment|visit)s?|appointments?(?: to (?:make|schedule)| and (?:follow up|tests?|visits|referrals))?|(?:tests?|visits) and appointments|what s next|next steps|seguimiento|citas?(?: de seguimiento| programadas| proximas| y controles)?|proximas citas|controles(?: y citas)?|proximos pasos)$/,
   ],
   [
     "careTeam",
@@ -484,6 +484,7 @@ function overMedicines(row: Row, next: Row | undefined): boolean {
   return (!!next.placed && !!medicineTable(next.placed)) || DOSE.test(next.text);
 }
 
+const ONLY_DAY = /^\d{1,4}[-/.\s](?:\d{1,2}|\p{L}{3,9})[-/.\s]\d{2,4}(?:\s+(?:intent|request|order)\w*)?$/iu;
 /** A known heading with its part's first words after a colon ("Follow-up: see Dr. Reyes in a week"). */
 function headed(row: Row): (Known & { heading: string; rest: ScanLine | null }) | null {
   if (row.lines.length !== 1) return null;
@@ -493,7 +494,8 @@ function headed(row: Row): (Known & { heading: string; rest: ScanLine | null }) 
   if (at < 0) return null;
   const [head, rest] = [row.text.slice(0, at), row.text.slice(at + 1).trim()];
   const first = known(head);
-  if (!first || !rest || first.loose) return null;
+  // "Start: 14-Mar-2031" is a day something begins on, over no medicine.
+  if (!first || !rest || first.loose || (first.said && ONLY_DAY.test(rest))) return null;
   if (NOT_TO_TAKE.test(asHeading(head)) && REACTED.test(rest))
     return { kind: "allergies", heading: head.trim(), rest: { ...row.lines[0]!, text: rest } };
   return { ...first, heading: head.trim(), rest: { ...row.lines[0]!, text: rest } };

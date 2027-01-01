@@ -5,7 +5,7 @@ import type { CheckValues } from "./paperKinds";
 import { describe, expect, it } from "vitest";
 import { reviewRows } from "../scan/reviewRows";
 import { carriedOver } from "./paperCheck";
-import { EMPTY_GROUP, findHere, findRows, planFinds, stayPeriods } from "./paperFinds";
+import { EMPTY_GROUP, findHere, findKey, findRows, planFinds, stayPeriods } from "./paperFinds";
 
 // A paper's stay, visits, things to book and conditions, against what a made-up group has. Nobody here is real.
 
@@ -23,7 +23,7 @@ const VISIT: CheckValues = {
   when: "2027-01-05T10:30",
   who: "Dr. Ada Sample",
 };
-const TODO: CheckValues = { part: "todo", name: "Lab check in 2 weeks." };
+const DAYLESS: CheckValues = { part: "visit", name: "Lab check", soon: "in 2 weeks" };
 const CONDITION: CheckValues = { part: "condition", name: "High blood pressure (hypertension)" };
 
 const row = (values: CheckValues, unsure: PaperFindField[] = []): ScanRow<PaperFindField> => ({
@@ -62,7 +62,7 @@ describe("what the group has already", () => {
     expect(at({ day: "2027-01-06" })).toBeNull();
   });
 
-  it("is a condition by any of its names, and a to-do by its words", () => {
+  it("is a condition by any of its names, and never a visit with no day", () => {
     const conditions = [{ id: "bp", name: "Hypertension" }];
     expect(findHere(CONDITION, group({ conditions }), ZONE)).toBe("bp");
     expect(
@@ -73,21 +73,25 @@ describe("what the group has already", () => {
     const inLeg = (name: string) => findHere({ ...CONDITION, name }, group({ conditions: leg }), ZONE);
     expect(inLeg("Deep vein thrombosis (left leg)")).toBeNull();
     expect(inLeg("Skin infection (cellulitis)")).toBe("leg");
-    expect(findHere(TODO, group({ todos: [{ id: "lab", title: "lab check in 2 weeks." }] }), ZONE)).toBe(
-      "lab",
-    );
+    const events = [{ id: "lab", title: "Lab check", day: "2027-01-05", people: [] }];
+    expect(findHere(DAYLESS, group({ events }), ZONE)).toBeNull();
   });
 });
 
 describe("how the rows open", () => {
-  it("puts the visits by day before what is to be booked, and one already past aside, asking nothing", () => {
+  it("puts the visits by day, one with none last, and one already past aside, asking nothing", () => {
     const past = row({ ...VISIT, name: "Wound check", when: "2026-12-22" }, ["when"]);
-    const rows = findRows([row(TODO), row(VISIT), past], EMPTY_GROUP, clock);
+    const rows = findRows([row(DAYLESS), row(VISIT), past], EMPTY_GROUP, clock);
     expect(rows.map(({ reading }) => reading.values.name)).toEqual(
-      [past, row(VISIT), row(TODO)].map(({ reading }) => reading.values.name),
+      [past, row(VISIT), row(DAYLESS)].map(({ reading }) => reading.values.name),
     );
     expect(rows[0]).toMatchObject({ doubt: "past", reading: { unsure: [] } });
     expect(rows[1]).not.toHaveProperty("doubt");
+    // With no day it is theirs to take, asking nothing, and has a name where the paper gives none.
+    expect(rows[2]).toMatchObject({ doubt: "choice", reading: { unsure: [] } });
+    expect(
+      findRows([row({ part: "visit", soon: "in 3 months" })], EMPTY_GROUP, clock)[0]!.reading.values.name,
+    ).toBe("Follow-up visit");
     // Today's is still to come.
     expect(findRows([row({ ...VISIT, when: "2026-12-23" })], EMPTY_GROUP, clock)[0]).not.toHaveProperty(
       "doubt",
@@ -177,8 +181,16 @@ describe("the periods of a stay", () => {
   });
 });
 
+describe("two rows of one visit", () => {
+  it("are told by the day and the person, with no day by the paper's words for when", () => {
+    expect(findKey(DAYLESS)).toBe(findKey({ ...DAYLESS, where: "Suite 2" }));
+    expect(findKey(DAYLESS)).not.toBe(findKey({ ...DAYLESS, soon: "in 3 months" }));
+    expect(findKey({ part: "visit", soon: "in 3 months" })).toBe("");
+  });
+});
+
 describe("the plan", () => {
-  const ticked = [STAY, VISIT, TODO, CONDITION].map((values, key) => ({ key, values }));
+  const ticked = [STAY, VISIT, CONDITION].map((values, key) => ({ key, values }));
   let made = 0;
   const plan = (has: PaperGroup) =>
     planFinds(
@@ -191,10 +203,10 @@ describe("the plan", () => {
       () => `new-${made++}`,
     );
 
-  it("adds each, the visit with its contact, and links the visit and the to-do", () => {
-    const { finds, events, todoLinks } = plan(EMPTY_GROUP);
+  it("adds each, the visit with its contact, and links the visit", () => {
+    const { finds, events } = plan(EMPTY_GROUP);
     expect(finds.periods.map(({ row }) => row)).toEqual([0, 0]);
-    expect(finds.conditions).toEqual([{ row: 3, name: CONDITION.name }]);
+    expect(finds.conditions).toEqual([{ row: 2, name: CONDITION.name }]);
     expect(finds.visits).toMatchObject([
       {
         row: 1,
@@ -202,20 +214,17 @@ describe("the plan", () => {
         people: ["ada"],
       },
     ]);
-    expect(finds.todos).toMatchObject([{ row: 2, title: TODO.name }]);
     expect(events).toEqual([finds.visits[0]!.id]);
-    expect(todoLinks).toEqual([finds.todos[0]!.id]);
   });
 
-  it("writes none a second time: the group's own visit and to-do are linked", () => {
-    const { finds, events, todoLinks } = plan({
+  it("writes none a second time: the group's own visit is linked", () => {
+    const { finds, events } = plan({
       periods: [period("hospital", "2026-12-18T21:40:00.000Z", "2026-12-21T17:15:00.000Z")],
       events: [{ id: "seen", title: VISIT.name!, day: "2027-01-05", people: [] }],
-      todos: [{ id: "lab", title: TODO.name! }],
       conditions: [{ id: "bp", name: "High blood pressure" }],
     });
     expect(Object.values(finds).flat()).toEqual([]);
-    expect([events, todoLinks]).toEqual([["seen"], ["lab"]]);
+    expect(events).toEqual(["seen"]);
   });
 });
 

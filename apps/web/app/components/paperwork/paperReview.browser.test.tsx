@@ -410,7 +410,7 @@ describe("a paper's check", () => {
       "Wound check 12/22/2026 9:00 AM",
     ]);
 
-  test("its stay, condition, visits and to-dos stand by kind, a past visit apart; one Save adds them and Undo takes them back", async () => {
+  test("its stay, condition and visits stand by kind, a past visit apart; one Save adds them and Undo takes them back", async () => {
     const device = await open();
     await pick("pdf", [wholeStay()]);
     const count = async (table: string, more = "") =>
@@ -423,6 +423,10 @@ describe("a paper's check", () => {
     ];
     const before = await tables();
     await row("Hospital", STAY);
+    // No day is printed: it says when in the paper's words, last of the visits, and waits for a tick.
+    const dayless = await row("Cardiology", NEXT);
+    expect(dayless.dataset.scanRow).toBe("unticked");
+    expect(dayless.querySelector("[data-scan-rest]")?.textContent).toContain("in 1 to 2 weeks");
     const order = [...document.querySelectorAll<HTMLElement>("[data-scan-group]")]
       .filter((one) => !one.closest('[data-scan-part="to-check"], [data-scan-part="others"]'))
       .map((one) => one.dataset.scanGroup);
@@ -442,11 +446,46 @@ describe("a paper's check", () => {
     expect((await row("Hospital", STAY)).querySelector("[data-scan-note]")?.textContent).toContain("Home");
     await save();
     await expect.poll(async () => (await papers(device)).length).toBe(1);
-    expect(await tables()).toEqual([before[0]! + 2, before[1]! + 1, before[2]! + 1, before[3]! + 1]);
+    expect(await tables()).toEqual([before[0]! + 2, before[1]! + 1, before[2]!, before[3]! + 1]);
     expect(await device.query("SELECT id FROM timeline_entry_event")).toHaveLength(1);
-    expect(await device.query("SELECT id FROM timeline_entry_todo")).toHaveLength(1);
     await userEvent.click(page.getByRole("button", { name: "Undo" }));
     await expect.poll(tables).toEqual(before);
+  });
+
+  test("a visit with no day, once ticked, opens at Save on its empty day, which says so, and is saved with the one given", async () => {
+    const device = await open();
+    await pick("pdf", [
+      typed("visit.pdf", [
+        "Discharge Instructions",
+        "Discharged: 12/21/2026",
+        "Follow-up appointments",
+        "See Cardiology in 1 to 2 weeks.",
+        "Return to clinic in 3 months.",
+      ]),
+    ]);
+    await row("Cardiology", NEXT);
+    // One with no name either is still a visit, and neither is a question.
+    expect((await row("Follow-up visit", NEXT)).textContent).toContain("in 3 months");
+    expect(document.querySelector("[data-scan-need-look]")).toBeNull();
+    await tick("Cardiology", NEXT);
+    await userEvent.click(page.elementLocator(await saveButton()));
+    const box = await found(() =>
+      document.querySelector<HTMLInputElement>('[data-scan-open] [data-scan-box="when"]'),
+    );
+    expect(box.value).toBe("");
+    const line = () => box.closest("[data-scan-row-field]")?.textContent;
+    expect(line()).toContain("It says: in 1 to 2 weeks");
+    await expect.poll(line).toContain("Pick the day first");
+    expect(await papers(device)).toHaveLength(0);
+    await userEvent.fill(page.elementLocator(box), "2027-01-12");
+    await expect.poll(line).not.toContain("Pick the day first");
+    await save();
+    await expect.poll(async () => (await papers(device)).length).toBe(1);
+    expect(
+      await device.query(
+        "SELECT title, all_day FROM timeline_entry WHERE kind = 'event' AND title = 'Cardiology'",
+      ),
+    ).toEqual([{ title: "Cardiology", all_day: 1 }]);
   });
 
   test("a stay of one day alone asks when it ended, and is saved with its end", async () => {

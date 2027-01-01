@@ -168,7 +168,7 @@ function dateIn(text: string, stay: PaperStay | undefined, foreign: boolean | "d
       "iu",
     ).exec(text) ?? null;
   const dayFirst = new RegExp(
-    `\\b(\\d{1,2})\\s+(?:de\\s+)?(${MONTH_WORD})\\.?(?:,?\\s+(?:de\\s+|del\\s+)?(\\d{4}))?\\b`,
+    `\\b(\\d{1,2})(?:\\s+(?:de\\s+)?|-)(${MONTH_WORD})\\.?(?:(?:,?\\s+(?:de\\s+|del\\s+)?|-)(\\d{4}))?\\b`,
     "iu",
   ).exec(text);
   const word = dayFirst && (!named || dayFirst.index <= named.index) ? dayFirst : named;

@@ -839,7 +839,6 @@ describe("planPaper", () => {
       about: [],
       events: [],
       finds: NO_FINDS,
-      todoLinks: [],
     });
   });
 
@@ -882,7 +881,7 @@ describe("planPaper", () => {
     expect(off!.medications.length).toBeGreaterThan(0);
   });
 
-  it("makes a visit with the contact the same save adds, and links it and the to-do only where the paper is kept", () => {
+  it("makes a visit with the contact the same save adds, and links it only where the paper is kept", () => {
     const draft = contactDraft({ values: { name: "Ola Fenn, NP", kind: "clinician" }, unsure: [] });
     const planOf = (keep: boolean) =>
       planPaper(
@@ -900,22 +899,18 @@ describe("planPaper", () => {
               key: 9,
               values: { part: "visit", name: "Heart check", when: "2027-01-05T10:30", who: "Ola Fenn, NP" },
             },
-            { key: 10, values: { part: "todo", name: "Lab check in 2 weeks" } },
           ],
         }),
       );
     for (const keep of [true, false]) {
-      const { contacts, finds, events, todoLinks } = planOf(keep);
+      const { contacts, finds, events } = planOf(keep);
       const [visit] = finds.visits;
-      const [todo] = finds.todos;
       expect(visit).toMatchObject({ row: 9, people: [contacts.rows[0]!.id] });
       expect(finds.periods.map(({ row, content }) => [row, content.type])).toEqual([
         [7, "hospital"],
         [7, "home"],
       ]);
-      expect({ events, todoLinks }).toEqual(
-        keep ? { events: [visit!.id], todoLinks: [todo!.id] } : { events: [], todoLinks: [] },
-      );
+      expect(events).toEqual(keep ? [visit!.id] : []);
     }
   });
 
