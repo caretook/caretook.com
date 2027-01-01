@@ -138,18 +138,35 @@ export function unused(devices, phone, isAlive) {
   return { kept: kept?.udid ?? null, old: free.filter((one) => one !== kept).map(({ udid }) => udid) };
 }
 
+/** The lock on this Mac's kept simulator, opened once no other run has it: closing it ends the turn. */
+async function myTurn() {
+  const folder = join(homedir(), "Library/Caches");
+  mkdirSync(folder, { recursive: true });
+  const file = join(folder, "caretook-start-check.lock");
+  const { O_CREAT, O_NONBLOCK, O_RDWR } = constants;
+  // macOS, the only system with simulators, locks as it opens (O_EXLOCK, which Node doesn't name).
+  const lock = process.platform === "darwin" ? 0x20 | O_NONBLOCK : 0;
+  const end = Date.now() + limits().setup;
+  for (let told = false; ; told = true) {
+    try {
+      return openSync(file, O_RDWR | O_CREAT | lock);
+    } catch (error) {
+      if (error.code !== "EAGAIN") throw error;
+    }
+    if (Date.now() >= end)
+      throw new Error(`another start check still has the kept simulator's lock (lsof ${file} names it): end it, try again`);
+    if (!told) console.log(`waiting for another start check to choose its simulator (${file})`);
+    await pause(500);
+  }
+}
+
 /**
  * Takes over the kept simulator, now named `name`, and deletes this check's other unused ones. Its id, or null for
  * none. One run at a time, whichever checkout it is in: of two that read the same list, both would take the same one.
- * The system frees the lock when a run ends, killed or not.
+ * The system frees the lock when a run ends, killed or not; a run that waits for it says so, and not for ever.
  */
-function takeKept(phone, name) {
-  const folder = join(homedir(), "Library/Caches");
-  mkdirSync(folder, { recursive: true });
-  const { O_CREAT, O_RDWR } = constants;
-  // macOS, the only system with simulators, locks as it opens, and waits for its turn (O_EXLOCK, which Node doesn't name).
-  const lock = process.platform === "darwin" ? 0x20 : 0;
-  const turn = openSync(join(folder, "caretook-start-check.lock"), O_RDWR | O_CREAT | lock);
+async function takeKept(phone, name) {
+  const turn = await myTurn();
   try {
     const { devices } = JSON.parse(answer("xcrun", ["simctl", "list", "devices", "-j"]));
     const { kept, old } = unused(devices, phone, isAlive);
@@ -219,7 +236,7 @@ export async function untilFirstScreen({ app, look, within, wait = pause, now = 
 export async function startFirst({ app, id, picture }) {
   const phone = newestPhone(JSON.parse(answer("xcrun", ["simctl", "list", "runtimes", "-j"])).runtimes);
   const name = `${NAME} ${process.pid}`;
-  const kept = takeKept(phone, name);
+  const kept = await takeKept(phone, name);
   console.log(`starting it in ${kept ? "the kept" : "a new"} simulator first (${phone.name})`);
   const failed = (kind) => picture.replace(/\.png$/, `-failed.${kind}`);
   for (const kind of ["log", "png"]) rmSync(failed(kind), { force: true });

@@ -125,9 +125,10 @@ describe("a build is started before it goes on a phone", () => {
 
 /**
  * Runs `startFirst` in a process of its own, with a stand-in for Xcode's `xcrun`: its `launch` and `io` (a picture) are
- * the shell lines given. `kept`: whether a simulator is there from an earlier run. `asked`: what it asked of `xcrun`.
+ * the shell lines given, and `listed` runs once the devices are read. `kept`: whether a simulator is there from an
+ * earlier run. `asked`: what was asked of `xcrun`. `another` starts one more run on the same Mac.
  */
-function startWith({ launch, io, kept = false }) {
+function startWith({ launch, io, listed = ":", kept = false }) {
   const dir = mkdtempSync(join(tmpdir(), "start-first-test-"));
   onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
   const app = join(dir, "App.app");
@@ -138,12 +139,13 @@ function startWith({ launch, io, kept = false }) {
   const supportedDeviceTypes = [{ name: "iPhone 17", identifier: "phone" }];
   const runtimes = [{ isAvailable: true, identifier, version: "27.2", supportedDeviceTypes }];
   const left = {
-    // No process has this number.
-    name: "Caretook start check 99999999",
+    name: "NAME",
     udid: "kept",
     isAvailable: true,
     deviceTypeIdentifier: "phone",
   };
+  // No process has this number.
+  writeFileSync(join(dir, "name"), "Caretook start check 99999999");
   writeFileSync(
     join(dir, "xcrun"),
     `#!/bin/sh
@@ -154,7 +156,8 @@ case "$2" in
   *) echo "$2" ;;
 esac >> "$here/asked"
 case "$2 $3" in
-  "list devices") echo '${JSON.stringify({ devices: { [identifier]: kept ? [left] : [] } })}' ;;
+  "list devices") echo '${JSON.stringify({ devices: { [identifier]: kept ? [left] : [] } })}' | sed "s/NAME/$(cat "$here/name")/"; ${listed} ;;
+  "rename "*) printf %s "$4" > "$here/name" ;;
   "list runtimes") echo '${JSON.stringify({ runtimes })}' ;;
   "create "*) echo new ;;
   "launch "*) ${launch} ;;
@@ -165,7 +168,13 @@ esac
   );
   // Makes the small picture (its last argument).
   writeFileSync(join(dir, "sips"), `#!/bin/sh\nfor to; do :; done\ncp "\${0%/*}/shown.bmp" "$to"\n`, { mode: 0o755 });
-  const picture = join(dir, "first-screen.png");
+  const asked = () => readFileSync(join(dir, "asked"), "utf8").trim().split("\n");
+  const another = (shot) => startRun({ dir, app, picture: join(dir, `${shot}.png`) });
+  return { ...another("first-screen"), another, asked, log: join(dir, "first-screen-failed.log") };
+}
+
+/** One run of `startFirst`, its home and its `xcrun` in `dir`. */
+function startRun({ dir, app, picture }) {
   const script = `import { startFirst } from ${JSON.stringify(new URL("./startFirst.mjs", import.meta.url).href)};
     await startFirst(${JSON.stringify({ app, id: "made.up", picture })});`;
   const run = spawn(process.execPath, ["--input-type=module", "-e", script], {
@@ -183,8 +192,7 @@ esac
     }
   };
   onTestFinished(kill);
-  const asked = () => readFileSync(join(dir, "asked"), "utf8").trim().split("\n");
-  return { kill, ended, asked, picture, log: join(dir, "first-screen-failed.log") };
+  return { kill, ended, picture };
 }
 
 const STARTS = 'echo "To Native ->  App getLaunchUrl 1"; exec sleep 30';
@@ -214,6 +222,16 @@ it("takes the kept simulator, clears it of a killed run's app, and puts it away 
   );
   expect(ours.slice(-2)).toEqual(["uninstall kept made.up", "shutdown kept"]);
 }, 30_000);
+
+// Only macOS has the lock, and simulators.
+it.runIf(process.platform === "darwin")("gives two runs that start together a simulator each", async () => {
+  // Without the lock, the second run reads the list before the first has renamed the one in it.
+  const first = startWith({ launch: STARTS, io: TAKES_PICTURE, listed: "sleep 2", kept: true });
+  const second = first.another("second-screen");
+  expect(await Promise.all([first.ended, second.ended])).toEqual([0, 0]);
+  const count = (what) => first.asked().filter((one) => one === what).length;
+  expect({ took: count("rename"), made: count("create") }).toEqual({ took: 1, made: 1 });
+}, 40_000);
 
 it("deletes the simulator an app didn't start in", async () => {
   const { ended, asked } = startWith({ launch: "exit 1", io: TAKES_PICTURE });
