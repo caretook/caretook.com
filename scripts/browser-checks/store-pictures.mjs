@@ -333,6 +333,11 @@ export function stage(putBack, { language = "en", timeZone, short = false }) {
   ])
     if (!patch(putBack, "note_document", entry(title), { text: quoted(text), snapshot: "NULL" }))
       throw new Error(`the sample group has no entry "${title}"`);
+  // The iPhone's timeline shows one note, the one with the photo: the other goes to a day not shown.
+  if (!short)
+    patch(putBack, "timeline_entry", `${LIVE} AND title = 'Plan for today'`, {
+      occurred_at: `occurred_at - interval '${AWAY_DAYS} days'`,
+    });
   // The full look, as only it says that a note has a photo.
   patch(putBack, "user", "email = 'member@example.com'", {
     preferences: `preferences || '{"authorAvatars": "show", "timelineView": "cards"}'`,
