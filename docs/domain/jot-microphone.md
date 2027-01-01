@@ -14,8 +14,8 @@ Jot's own microphone in the phone apps: speak a line, the phone's dictation writ
 - **Failures are kinds:** `denied` (the box offers the phone's Settings, `openPhoneSettings`), `unready` (Apple's speech files aren't on the phone: the box says to try again in a minute), `failed`, `unsupported`.
 - **A start has an end:** the phone waits 15 s (`readyPatience`) for Apple's speech files, then answers `unready` and leaves the fetch running for the next tap (unproven on a phone: that a second tap joins it). The page gives a start up through `listen`'s `signal` (the box closed, the scan opened): it answers at once and the phone is told, so no microphone opens for a take nobody holds.
 - **`floor`:** the level a tenth of the microphone's buffers were under, dBFS, on the raw input, the tail and any wait before speaking included.
-- **Checked:** the hearing on made-up clips in a simulator; the microphone only on a phone.
-- **Spanish, measured** (1 Jan 2027, iOS 26.3 simulator, made-up lines, two Mac voices, es-US, names as hints): 34 of 46 medicine names right, near a Mac voice's English (16 of 21). es-ES did worse over all (20 of 40 to 30): it is last. No person's voice yet. Apple's files took 34 to 62 s: a first take is `unready`, a later tap works.
+- **Checked:** the hearing in a simulator; the microphone only on a phone.
+- **Spanish, measured** (1 Jan 2027, iOS 26.3 simulator, made-up lines, two Mac voices, es-US, names as hints): 34 of 46 medicine names right, near a Mac voice's English (16 of 21). es-ES did worse (20 of 40 to 30). No person's voice yet. Apple's files took 34 to 62 s: a first take is `unready`, a later tap works.
 
 ## Android's listener (`DictationPlugin.kt`)
 
