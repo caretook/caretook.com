@@ -6,6 +6,7 @@
 // timeline says who added each entry, and its newest note, which has a photo, is
 // another member's. In Spanish the words these screens show are Spanish too.
 // Rows are changed in SQL, and each change says how to undo it (`putBack`).
+// The group must be seeded today: its days count from the seed's.
 import { createServer } from "node:http";
 
 import {
@@ -33,8 +34,21 @@ export const familyTimeZone = () =>
   psql(`SELECT time_zone FROM care_recipient WHERE group_id = '${DEV_FAMILY}' LIMIT 1`);
 
 // `SHOTS_CLOCK=18:27`: the clock of the set a picture is taken again for. The day on the screen stays the real one.
-const clock = process.env.SHOTS_CLOCK;
+const clock = process.env.SHOTS_CLOCK || undefined;
+if (clock && !/^([01]\d|2[0-3]):[0-5]\d$/.test(clock))
+  fail("SHOTS_CLOCK: a time of day as HH:MM, 24-hour (18:27)");
 const startedAt = new Date();
+const HOUR_MINUTE = { hour: "2-digit", minute: "2-digit", hourCycle: "h23" };
+/** How many minutes on `SHOTS_CLOCK` is from `now` ("HH:MM") the same day: 0 without one, less than 0 for earlier. */
+export const clockShift = (now) => {
+  const minutes = (text) => text.split(":").reduce((sum, part) => sum * 60 + Number(part), 0);
+  return clock ? minutes(clock) - minutes(now) : 0;
+};
+/** The same in the family's own time, from when the run began. */
+const familyShift = (timeZone) =>
+  clockShift(startedAt.toLocaleTimeString("en-US", { timeZone, ...HOUR_MINUTE }));
+/** The picture's now, as SQL: the database's own, by the clock asked for. */
+const nowSql = (timeZone) => `(now() + interval '${familyShift(timeZone)} minutes')`;
 /** The family's own time as the run began, for the clock at the top of the picture: 24-hour when asked. */
 export const familyTime = (timeZone, options = { hour: "numeric", minute: "2-digit" }) =>
   (clock ? new Date(`2000-01-01T${clock}:00Z`) : startedAt)
@@ -47,16 +61,9 @@ export const familyTime = (timeZone, options = { hour: "numeric", minute: "2-dig
  */
 export function pageClock(timeZone) {
   if (!clock) return "";
-  const minutes = (text) => text.split(":").reduce((sum, part) => sum * 60 + Number(part), 0);
-  const now = startedAt.toLocaleTimeString("en-US", {
-    timeZone,
-    hour: "2-digit",
-    minute: "2-digit",
-    hourCycle: "h23",
-  });
   return `{
     const Real = Date;
-    const by = ${60_000 * (minutes(clock) - minutes(now))};
+    const by = ${60_000 * familyShift(timeZone)};
     window.Date = new Proxy(Real, {
       construct: (_, given, as) => Reflect.construct(Real, given.length ? given : [Real.now() + by], as),
       apply: () => String(new Real(Real.now() + by)),
@@ -323,7 +330,8 @@ function inSpanish(putBack) {
 /** The day as a store's picture shows it. `putBack` takes how to undo each change made. */
 export function stage(putBack, { language = "en", timeZone, short = false }) {
   const words = WORDS[language];
-  const local = `(now() AT TIME ZONE '${timeZone}')`;
+  const now = nowSql(timeZone);
+  const local = `(${now} AT TIME ZONE '${timeZone}')`;
   patch(putBack, "care_group", `id = '${DEV_FAMILY}'`, { name: quoted(words.family) });
   patch(
     putBack,
@@ -354,7 +362,7 @@ export function stage(putBack, { language = "en", timeZone, short = false }) {
   const group = `'${DEV_FAMILY}'`;
   const recipient = `(SELECT id FROM care_recipient WHERE group_id = ${group} LIMIT 1)`;
   // A little before now, and before the family leaves for dinner.
-  const at = `date_trunc('hour', least(now(), (${local}::date + time '17:30') AT TIME ZONE '${timeZone}') - interval '30 minutes') + interval '10 minutes'`;
+  const at = `date_trunc('hour', least(${now}, (${local}::date + time '17:30') AT TIME ZONE '${timeZone}') - interval '30 minutes') + interval '10 minutes'`;
   // The row says it has a photo; nothing here opens it, so the file has no bytes.
   psql(`BEGIN;
     DELETE FROM timeline_entry WHERE id = '${PHOTO_NOTE}';
@@ -382,9 +390,11 @@ export function stage(putBack, { language = "en", timeZone, short = false }) {
 
 /** Who goes along, where the seed has nobody yet. */
 const GOING = [
-  ["0b6f3c1e-5d1a-4c2e-9a77-3f1d2b9f0001", "Walking group", "caretaker@example.com"],
-  ["0b6f3c1e-5d1a-4c2e-9a77-3f1d2b9f0002", "Library trip", "easyhelper@example.com"],
+  ["Walking group", "caretaker@example.com"],
+  ["Library trip", "easyhelper@example.com"],
 ];
+/** The start of their rows' ids, one for each visit. */
+const GOING_ID = "0b6f3c1e-5d1a-4c2e-9a77-3f1d2b9f";
 
 /** The planner's todos near now, each with who does it: the seed's own name for them, when, and who. */
 const EVERYONE = {
@@ -398,7 +408,8 @@ const EVERYONE = {
 /** Nothing near now waits for a taker: the events get their people, and the todos of the next weeks but `EVERYONE` go. */
 function giveEveryone(putBack, { short }) {
   const timeZone = familyTimeZone();
-  const today = `(now() AT TIME ZONE '${timeZone}')::date`;
+  const now = nowSql(timeZone);
+  const today = `(${now} AT TIME ZONE '${timeZone}')::date`;
   const user = (email) => `(SELECT id FROM "user" WHERE email = ${quoted(email)})`;
   const spanish = SPANISH["todo.title"];
   const called = (title) => `t.title IN (${quoted(title)}, ${quoted(spanish[title] ?? title)})`;
@@ -417,35 +428,30 @@ function giveEveryone(putBack, { short }) {
       })
     )
       throw new Error(`the sample group has no todo "${title}"`);
-  const soon = (title) =>
-    `(SELECT id FROM timeline_entry WHERE ${LIVE} AND title IN (${quoted(title)}, ${quoted(SPANISH["timeline_entry.title"][title])}) AND occurred_at BETWEEN now() - interval '1 day' AND now() + interval '2 days' ORDER BY occurred_at LIMIT 1)`;
+  // Every visit near now: of one that comes again in two days, the last is over and the next is on the screen too.
+  const soon = (title) => {
+    const ids = psql(
+      `SELECT id FROM timeline_entry WHERE ${LIVE} AND title IN (${quoted(title)}, ${quoted(SPANISH["timeline_entry.title"][title])}) AND occurred_at BETWEEN ${now} - interval '1 day' AND ${now} + interval '2 days' ORDER BY occurred_at`,
+    );
+    if (!ids) throw new Error(`the sample group has no upcoming "${title}": seed it again`);
+    return ids.split("\n").map(quoted);
+  };
+  const dinner = `entry_id IN (${soon("Dinner at Aunt June's")})`;
   // A line less, so a short screen shows two todos whole.
   if (short)
-    patch(
-      putBack,
-      "note_document",
-      `entry_id = ${soon("Dinner at Aunt June's")} AND text = ${quoted(WORDS.en.dinner)}`,
-      {
-        text: quoted("June is making the lemon chicken."),
-        snapshot: "NULL",
-      },
-    );
+    patch(putBack, "note_document", `${dinner} AND text = ${quoted(WORDS.en.dinner)}`, {
+      text: quoted("June is making the lemon chicken."),
+      snapshot: "NULL",
+    });
   const maya = user("member@example.com");
-  patch(
-    putBack,
-    "timeline_entry_member",
-    `entry_id = ${soon("Dinner at Aunt June's")} AND user_id = ${maya}`,
-    {
-      role: "'driver'",
-    },
-  );
-  putBack.push(() =>
-    psql(`DELETE FROM timeline_entry_member WHERE id IN (${GOING.map(([id]) => quoted(id))})`),
-  );
-  for (const [id, title, email] of GOING)
-    psql(`DELETE FROM timeline_entry_member WHERE id = '${id}';
-      INSERT INTO timeline_entry_member (id, group_id, entry_id, role, user_id, created_by, updated_by)
-      VALUES ('${id}', '${DEV_FAMILY}', ${soon(title)}, 'going', ${user(email)}, ${maya}, ${maya})`);
+  patch(putBack, "timeline_entry_member", `${dinner} AND user_id = ${maya}`, { role: "'driver'" });
+  const visits = GOING.flatMap(([title, email]) => soon(title).map((entry) => [entry, email]));
+  const gone = () => psql(`DELETE FROM timeline_entry_member WHERE id::text LIKE '${GOING_ID}%'`);
+  gone();
+  putBack.push(gone);
+  for (const [at, [entry, email]] of visits.entries())
+    psql(`INSERT INTO timeline_entry_member (id, group_id, entry_id, role, user_id, created_by, updated_by)
+      VALUES ('${GOING_ID}${String(at + 1).padStart(4, "0")}', '${DEV_FAMILY}', ${entry}, 'going', ${user(email)}, ${maya}, ${maya})`);
 }
 
 /** Undoes what `stage` did, newest first, each on its own: one that fails leaves the others to go on. */
@@ -554,6 +560,7 @@ function pageDriver(signIn, { control, group, password, screens, title, cards, h
       `${name} to be read`,
       60_000,
     );
+    if (rows()[0].dataset.quickLine === "refused") throw new Error(`Jot refused ${name}`);
     await page.quiet(2500);
     if (readAs === undefined) return;
     page.all("button", rows()[0]).find(page.shown).click();

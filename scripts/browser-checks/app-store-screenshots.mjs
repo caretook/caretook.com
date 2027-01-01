@@ -12,7 +12,7 @@
 // app's own router and says when each is still; this script then takes the
 // picture (JPEG, which has no transparency: Apple refuses it). The screens and the
 // sample group's day, changed for the run and put back at its end, are
-// store-pictures.mjs's. `--no-build` uses the last build. Everything goes to a
+// store-pictures.mjs's. The group must be seeded today (`pnpm datastore:reset`). `--no-build` uses the last build. Everything goes to a
 // folder in the OS temp folder, whose path it prints; no picture is ever
 // committed. It fails when a picture isn't Apple's size.
 import { mkdirSync, rmSync } from "node:fs";

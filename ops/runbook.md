@@ -371,7 +371,7 @@ The public site's app pictures live on one public Vercel Blob store, shared by s
 
    **Jot's picture (`quick-entry`) and the `easy-` pairs need the iPhone app's own screens first.** Without their folders the generator leaves them out with one log line, and the uploader keeps the old ones. For Jot, on a Mac with Xcode:
 
-   1. Take the screen per language with `scripts/browser-checks/app-store-screenshots.mjs` (its header has the command), `SHOTS_ONLY=jot`, and `SHOTS_LANG=es` for Spanish. The papers Jot has read and `SHOTS_LANG` come with `prd/android-catch-up`, where the screen is `3-jot`; before it lands the script takes a typed line alone, in English.
+   1. Take the screen per language with `scripts/browser-checks/app-store-screenshots.mjs` (its header has the command), `SHOTS_ONLY=jot`, and `SHOTS_LANG=es` for Spanish.
    2. It shoots light only. For dark, change `"light"` to `"dark"` in its `simctl("ui", udid, "appearance", …)` line for one more run per language, and put it back.
    3. Each run overwrites the last one's theme, so copy its JPEG out of the folder it prints, into one folder of your own, as `quick-entry-light.jpg`, `quick-entry-dark.jpg`, `quick-entry-light.es.jpg` and `quick-entry-dark.es.jpg`. All four are read, or only the two of the one language in `LANGS`.
    4. Run the generator with `JOT_RESULTS=<that folder>`. The pairs' folder is `PAIR_RESULTS` (`easy-entry-app.mjs`).
