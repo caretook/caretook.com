@@ -323,14 +323,14 @@ const MONTH_NAMES =
 /** A sentence of what was, or of what a paper tells everybody. */
 const WAS =
   /\b(?:was|were|had|showed|did|ago|since|last|dated|expires?|valid|nothing by mouth|(?:most|some|many) (?:people|patients)|doctors often|goes away|results? (?:of|will)|for example|for everyone|fue|fueron|hace|desde|pasad[oa])\b/iu;
-/** A visit called off, a result's day, or a deadline: a day to come, and no visit on it. */
+/** A visit called off, a result's day, or what is paid for until a day: a day to come, and no visit on it. */
 const NO_VISIT_THEN = new RegExp(
   [
-    String.raw`\b(?:cancell?ed|called off|postponed|cancelad[oa]s?|suspendid[oa]s?)\b`,
-    String.raw`\b(?:rescheduled(?! (?:to|for|on))|reprogramad[oa]s?(?! (?:para|al?|el)))\b`,
-    String.raw`\b(?:not|no longer) cover\w*|\bno cubr\w*`,
+    // Not what to do should it be: "If it must be cancelled, call us".
+    String.raw`(?<!\b(?:if|si)\b[^.;,]{0,30}|\b(?:be|ser)\s)\b(?:cancell?ed|called off|postponed|cancelad[oa]s?|suspendid[oa]s?)\b`,
+    String.raw`\b(?:rescheduled(?!:| (?:to|for|on))|reprogramad[oa]s?(?!:| (?:para|al?|el)))\b`,
+    String.raw`\b(?:not|no longer) cover\w*\b.*\b(?:after|past|beyond)\b|\bno cubr\w*.*\b(?:despu[eé]s|a partir)\b`,
     String.raw`\bresults? (?:(?:is|are) )?(?:due|expected|ready)\b`,
-    String.raw`\b(?:after|until|through|despu[eé]s del?|hasta)\s+(?:el\s+)?(?:\p{L}+,?\s+)?(?:\d{1,4}[/.-]\d|\d{1,2}\s+de\s|(?:${MONTH_NAMES})\s+\d)`,
   ].join("|"),
   "iu",
 );
@@ -366,11 +366,11 @@ const BULLET = /^\s*[>•*·▪◦–-]+\s+/u;
 const POINTS_BACK = /^(?:it|this|that|these|they)\b/iu;
 /** A printed line this long was wrapped (one behind a list's mark may be whole), and so was one cut at a comma before a number: the next goes on with it. */
 const WRAPPED = 60;
-/** A line that ends in its hour or its year is whole, and two with a time or a year each are two of a list. */
-const ENDS_IN_TIME = /(?:\d\s?[ap]\.?\s?m\.?|\d:\d{2}|\b20\d{2})$/iu;
-const HAS_TIME = /\b\d{1,2}:\d{2}\b|\b20\d{2}\b/;
+/** A line that ends in its hour is whole, and two with a day each are two of a list. */
+const ENDS_IN_HOUR = /\d(?:\s?[ap]\.?\s?m\.?|:\d{2})$/iu;
+const HAS_DAY = new RegExp(String.raw`\b20\d{2}\b|\b\d{1,2}/\d{1,2}\b|\b(?:${MONTH_NAMES})\s+\d`, "iu");
 const isListed = (line: string, next: string) =>
-  BULLET.test(line) || ENDS_IN_TIME.test(line) || (HAS_TIME.test(line) && HAS_TIME.test(next));
+  BULLET.test(line) || ENDS_IN_HOUR.test(line) || (HAS_DAY.test(line) && HAS_DAY.test(next));
 const goesOnIn = (line: string, next: string) =>
   line.length >= WRAPPED && !/[.!?:]$/.test(line)
     ? /^[\p{Ll}\d(]/u.test(next) || (/^\p{L}/u.test(next) && !isListed(line, next))
@@ -731,14 +731,16 @@ function toldRows(
 const isLoose = ({ loose }: PaperPart) => !!loose;
 /** Words that don't tell one visit from another. */
 const ANY_VISIT =
-  /^(?:appointments?|appt|visits?|follow|next|tests?|exams?|checks?|checkup|booked|scheduled|with|for|and|the|your|you|our|see|clinic|office|doctor|citas?|consultas?|pruebas?|examen|control|con|para|una?|del?|los|las|proxim[oa])$/;
+  /^(?:appointments?|appt|visits?|follow|next|tests?|exams?|checks?|checkup|booked|scheduled|with|for|and|the|your|you|our|see|citas?|consultas?|pruebas?|examen|control|con|para|una?|del?|los|las|proxim[oa])$/;
+/** … nor its place, after an "at" or a comma. */
+const AT_PLACE = /\s(?:at|en)\s.*$|,[^,]*/giu;
 const tellingWords = ({ name = "", who = "" }: { name?: string; who?: string }) =>
-  foldHead(`${name} ${who}`)
+  foldHead(`${name.replace(AT_PLACE, (words) => (PLACE.test(words) ? " " : words))} ${who}`)
     .split(" ")
     .filter((word) => /^\p{L}{3,}$/u.test(word) && !ANY_VISIT.test(word));
 /**
- * Whether two rows are one thing said twice. Visits: on one day, at no two hours, and told by a word they share, or
- * one by none. Two visits of one day are two, for one dropped here is never seen.
+ * Whether two rows are one thing said twice. Visits: on one day, at no two hours, and what tells one is all in the
+ * other. Two visits of one day are two, for one dropped here is never seen.
  */
 function isSaidTwice(
   { reading: { values: one } }: ScanRow<PaperFindField>,
@@ -749,7 +751,8 @@ function isSaidTwice(
   const [[day, hour], [otherDay, otherHour]] = [one.when!.split("T"), other.when!.split("T")];
   if (day !== otherDay || (hour && otherHour && hour !== otherHour)) return false;
   const [words, others] = [tellingWords(one), tellingWords(other)];
-  return !words.length || !others.length || words.some((word) => others.includes(word));
+  const isIn = (some: readonly string[], all: readonly string[]) => some.every((word) => all.includes(word));
+  return isIn(words, others) || isIn(others, words);
 }
 /**
  * The stay a paper is about, the visits it prints a day for and what it says to book, in the paper's order. Then what

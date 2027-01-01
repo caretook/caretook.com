@@ -630,6 +630,48 @@ describe("what comes next under a heading nobody knows, or none", () => {
     ]);
   });
 
+  it("keeps a visit beside another of its day at the same place, or told by one word of it", () => {
+    const visits = read(
+      title("Mailed: March 12, 2026"),
+      h("Follow-up"),
+      p("Dr. Ada Sample, Example Clinic, Thursday, April 2, 2026 at 9:20 AM"),
+      h("What happens next"),
+      p(
+        "MRI scan, Example Clinic, Thursday, April 2, 2026",
+        "Heart scan, Thursday, April 2, 2026 at 1:00 PM",
+        "Heart doctor, Thursday, April 2, 2026",
+      ),
+    );
+    expect(visits).toHaveLength(4);
+  });
+
+  it("is a visit after an operation, one moved, one to a last day, and one that says what to do if it is called off", () => {
+    const rows = [
+      "First visit after surgery, April 9, 2026 at 9:20 AM",
+      "Follow-up after discharge, April 9, 2026 at 9:20 AM with Dr. Ada Sample",
+      "Chequeo después de cirugía, 9 de abril de 2026 a las 9:20 AM",
+      "Surgery check, rescheduled: April 9, 2026 at 9:20 AM",
+      "Eye exam, April 9, 2026 at 9:20 AM, which can be cancelled up to a day before",
+    ];
+    for (const row of rows) {
+      const visits = read(title("Mailed: March 12, 2026"), h("What happens next"), p(row));
+      expect(visits, row).toEqual([expect.objectContaining({ when: "2026-04-09T09:20", doubt: "unsure" })]);
+    }
+    expect(
+      letter("Your visit after surgery, April 9, 2026 at 9:20 AM, is with Dr. Ada Sample."),
+    ).toHaveLength(1);
+    expect(letter("You have physical therapy from April 9, 2026 through May 9, 2026.")).toHaveLength(1);
+  });
+
+  it("gives a letter's day the hour its next line says", () => {
+    expect(
+      letter(
+        "We have booked you for an eye exam on Thursday, April 2, 2026",
+        "Dr. Ada Sample will see you at 9:20 AM.",
+      ),
+    ).toEqual([expect.objectContaining({ when: "2026-04-02T09:20", who: "Dr. Ada Sample" })]);
+  });
+
   it("takes long lines of a list for a visit each, not for one that wraps", () => {
     const visits = read(
       title("Mailed: March 12, 2026"),
