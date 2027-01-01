@@ -8,6 +8,7 @@ import { defineConfig, loadEnv, type Plugin, type Rolldown } from "vite";
 
 import { awakeWorker } from "../../scripts/build/awakeWorker.mjs";
 import { clientChunks as lucideChunks } from "../../scripts/build/chunks.mjs";
+import { leaveOut } from "../../scripts/build/leftOut.mjs";
 import { TEXT_CHUNK, textImportersOf } from "../../scripts/build/manifest.mjs";
 
 // Server-side env for dev and builds: apps/web/.env (auth), then
@@ -167,6 +168,7 @@ export default defineConfig({
     loadBeforePrerender(),
     dropMarketing(),
     demoStart(),
+    leaveOut<Plugin>(),
     ...clientChunks.plugins,
   ],
   // The bundle budget reads .vite/manifest.json from the web client build.

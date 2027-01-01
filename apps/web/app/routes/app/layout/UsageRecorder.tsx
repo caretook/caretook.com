@@ -9,6 +9,7 @@ import { startUsage, track } from "~/lib/usage-analytics/usage";
  * group if it has one. Renders nothing.
  */
 export function UsageRecorder({ userId }: { userId: string }) {
+  // store-build:
   // Before the effect below: nothing is recorded until the recorder has started.
   useEffect(() => startUsage(userId), [userId]);
 
@@ -25,6 +26,7 @@ export function UsageRecorder({ userId }: { userId: string }) {
     last.current = key;
     opened();
   }, [userId, routeId]);
+  // store-build end
 
   return null;
 }

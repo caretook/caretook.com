@@ -167,7 +167,9 @@ function ReadySheet({ shown, field }: { shown: boolean; field: RefObject<HTMLTex
       was.startedAt === null || was.counted ? was : { ...was, counted: true },
     );
     if (startedAt === null || counted) return;
+    // store-build:
     track("jot.abandoned", jotAbandoned({ plain: !tips, startedAt, now: Date.now() }), group.id);
+    // store-build end
   });
   useEffect(() => {
     if (!shown) leave();

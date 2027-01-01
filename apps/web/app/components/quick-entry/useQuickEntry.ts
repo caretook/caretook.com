@@ -287,7 +287,9 @@ export function useQuickEntry({
     const line = typing.current;
     return () => {
       if (line.startedAt === null || line.counted || line.handedOn) return;
+      // store-build:
       track("jot.abandoned", jotAbandoned({ ...line, startedAt: line.startedAt, now: Date.now() }), groupId);
+      // store-build end
       line.counted = true;
     };
   }, [groupId]);
@@ -398,7 +400,9 @@ export function useQuickEntry({
   const go = async () => {
     const target = readCommand(text, { now: new Date(), timeZone: localTimeZone() });
     if (!target || (target.kind === "day" && target.ahead)) return;
+    // store-build:
     track("jot.command", { command: target.kind }, groupId);
+    // store-build end
     reset();
     setStatus("");
     await runCommand(target, { groupId, pathname, search, navigate });
@@ -433,11 +437,13 @@ export function useQuickEntry({
         // A lone draft wrote nothing: it is saved, if at all, on its own page.
         if (rest.length) {
           const now = Date.now();
+          // store-build:
           track(
             "jot.saved",
             jotSaved({ plain, cards: rest, chosen, startedAt: startedAt ?? now, now }),
             groupId,
           );
+          // store-build end
         }
         recordLine(
           group.userId,
@@ -489,7 +495,9 @@ export function useQuickEntry({
   /** The card's editor is opening. */
   const editOpened = (card: QuickEntryCard) => {
     handOn(card);
+    // store-build:
     track("jot.editOpened", { kind: card.reading.kind }, groupId);
+    // store-build end
   };
 
   const edit = async (card: QuickEntryCard) => {
