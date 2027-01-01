@@ -4,7 +4,7 @@ Jot's own microphone in the phone apps: speak a line, the phone's dictation writ
 
 ## The listener (`lib/native/dictation.ts`; the iPhone's `ios/App/App/Dictation.swift`)
 
-**The one rule:** with no take in hand, the microphone is off and the session given back. Every take has the id the page gave it: each event carries it, a stop or cancel names it, and both sides drop what isn't the present take's; a page that loads anew (after a crash, a reload) ends whatever take the phone held (`test/standInCapture.ts` keeps the same rule for the box's tests).
+**The one rule:** with no take in hand, the microphone is off and the session given back. Every take has the id the page gave it: each event carries it, a stop or cancel names it, and both sides drop what isn't the present take's; a page that loads anew ends whatever take the phone held (`test/standInCapture.ts` keeps the same rule for the box's tests).
 
 - **Where:** iOS 26 or later with English dictation (`canListen`: the plugin's answer; false on the web, an older app). The plugin is registered beside `TextCapture`; everything from Apple's newer speech classes sits behind `@available(iOS 26.0, *)`.
 - **A take:** `listen({ names, onPreview, onEnded })` gives a `Take`: `stop` answers `{ text, floor }`, `cancel` drops it. `onEnded`: the phone ended it, at 60 s with the words, or `left` (the app went to the background, a call came) with none.
@@ -46,7 +46,7 @@ The iPhone's calls, events, failure kinds, tail, limits and one rule, but:
 - **Hints** (`lib/assistant/dictationHints.ts`): current medicines, then providers, as written, two words each, no doubles, 100 at most. No change to them helped in the trial.
 - **The words:** the preview shows under the box (`QuickEntryHeard`), never in it. After Stop the take's words go after what the box holds, on a new line, through `q.setText`: read as typed, saved only by Save.
 - **Heard doubts** (`domain/assistant/heardDoubts.ts`, pure, English; only while the box's text came from a take, until it empties): questions, never changes, and none blocks Save or uses the phone's confidence.
-  - `otherMedicine`: a run of one to three words that is no group medicine or provider and is within a third of a medicine's letters (five letters or more); or has its consonant sounds (one sound off for a name of five sounds or more; exact for a shorter one, or when the line names a medicine; never small words alone; only on a line read as doses and notes); or is one of `LOOK_ALIKES` (theirs within half its letters offered). A known medicine said right gets no near name. Shown as "Did you say …?" with the group's names (`ChipGroup`): a pick replaces the run, "Keep" drops the question until the text changes. **One named that isn't the group's** (`LOOK_ALIKES`, or the app's lists', by its generic: `whoseMedicine`) is said to be none of theirs, none offered, beside a dose of theirs too; not as an aside ("for iron"), nor where a name of theirs is on no list.
+  - `otherMedicine`: a run of one to three words that is no group medicine or provider and is within a third of a medicine's letters (five letters or more); or has its consonant sounds (one sound off for a name of five sounds or more; exact for a shorter one, or when the line names a medicine; never small words alone; only on a line read as doses and notes); or is one of `LOOK_ALIKES` (theirs within half its letters offered). A known medicine said right gets no near name. Shown as "Did you say …?" with the group's names (`ChipGroup`): a pick replaces the run, "Keep" drops the question until the text changes. **One named that isn't the group's** (`LOOK_ALIKES`, or the app's lists', by its generic: `whoseMedicine`) is said to be none of theirs, none offered, beside a dose of theirs too; not as an aside, nor where a name of theirs is on no list.
   - `noMedicine`: a dose's shape, no dose read and nothing named (`namesWhat`: any word not a dose's own, nor the recipient's or a member's name): the group's medicines (six at most, the strength said first), a pick joins the dose's own line (`at`). Each heard line is doubted by itself, lines typed before the first take never.
   - `half`: a whole number with a half after it ("172 and a half", "172 1/2"), where the line with .5 written in gives a reading it doesn't give as heard: "Did you say 172.5?", no Keep (the reader would drop the half). Never a dose's half; typed lines aren't asked.
   - `cutOff`: the line ends on a word that can't end it (at, of, the, in, on, point…).
@@ -60,7 +60,7 @@ Not yet run on a phone. With the phone's flag on (the orange dot, Android's gree
 1. **Start:** tap the microphone. The phone asks for it (first time); Stop in the main colour, "Listening…", the dot on; the words so far show under the box, never in it.
 2. **Stop:** the line lands in the box with its card, nothing saved until Save; the dot goes.
 3. **Cancel, then start at once:** close the box mid-take, open it, tap again. Only the second take's line lands.
-4. **Another app over it:** the dot goes at once; back, the box is as before, with no error line.
+4. **Another app over it:** the dot goes at once; back, the box is as before, no error.
 5. **Scan while listening** (flag `listScan`): the dot goes, nothing said is in the box after.
 6. **Reload mid-take** (or force-quit and reopen): the dot goes (B-3765).
 
