@@ -33,7 +33,8 @@ const LOOK_EVERY_MS = 3_000;
 /** What an app's end, or its last words, take to arrive. */
 const SETTLE_MS = 500;
 
-const answer = (command, args, timeout = limits().setup) => {
+/** What `command` prints; an error when it fails, or isn't done within `timeout`. */
+export const answer = (command, args, timeout = limits().setup) => {
   // Killed outright: `spawnSync` waits for the end of one that is only asked to stop, past its time.
   const { status, stdout, stderr, error } = spawnSync(command, args, {
     encoding: "utf8",
