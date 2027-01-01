@@ -94,7 +94,9 @@ describe.each(["en", "es"] as const)("in %s", (language) => {
     const names = ["Ann", "Bo", "Olga"];
     expect([0, 1, 2, 3].map((n) => formatOrList(names.slice(0, n), language))).toEqual(want.or);
     const symptoms = ["Pain", "Cough", "Nausea"];
-    expect(emptyTimelineText("symptom", null, null, null, symptoms, null, language)).toContain(want.symptoms);
+    expect(emptyTimelineText({ kinds: ["symptom"], symptomNames: symptoms }, language)).toContain(
+      want.symptoms,
+    );
   });
 
   it("is what they write without a language, in the one in use", async () => {
@@ -106,7 +108,7 @@ describe.each(["en", "es"] as const)("in %s", (language) => {
     expect(rowDayLabel(SUNDAY, LA, NOW)).toBe(want.row[3]);
     expect(jumpNotice({ day: "2026-11-03", shownDay: null, filtered: false })).toContain(want.jump);
     expect(plain(entryLabel(note))).toContain(want.time);
-    expect(emptyTimelineText("symptom", null, null, null, ["Pain", "Cough", "Nausea"])).toContain(
+    expect(emptyTimelineText({ kinds: ["symptom"], symptomNames: ["Pain", "Cough", "Nausea"] })).toContain(
       want.symptoms,
     );
   });

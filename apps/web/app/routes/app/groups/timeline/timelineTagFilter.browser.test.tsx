@@ -124,7 +124,7 @@ describe("the tag filter", () => {
 
     await open(`?q=walked&tag=${KNEE.id}`, { search: true });
     await expect.poll(shown).toBe("");
-    await expect.poll(emptyLine).toBe(emptyTimelineText(null, null, "walked", null, null, "Knee"));
+    await expect.poll(emptyLine).toBe(emptyTimelineText({ q: "walked", tags: ["Knee"] }));
   });
 
   test("live: an entry tagged here or on another device comes in, untagged goes out", async () => {

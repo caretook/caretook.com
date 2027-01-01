@@ -78,34 +78,47 @@ export const actionsLabel = (entry: Labelled, language = activeLanguage()) => {
   return words.of(entryWords)(`actions.${entry.kind}`, { time: formatTime(entry.occurredAt, language) });
 };
 
+/** What is on over an empty timeline, as its line names it: each list any of, empty for none. */
+export type EmptyTimelineFilters = {
+  kinds?: readonly TimelineEntryKind[];
+  /** Vital types, named only under the vital kind alone. */
+  vitals?: readonly VitalType[];
+  /** The chosen catalog names, named only under the symptom kind alone. */
+  symptomNames?: readonly string[];
+  /** Who logged them, by name. */
+  authors?: readonly string[];
+  tags?: readonly string[];
+  /** The search's text. */
+  q?: string;
+};
+
 /**
  * What an empty timeline says, naming the filters that are on: "No symptoms
- * by Alex Rivera yet." (`author` is the author filter's name.) With a
- * search (`q`): "No symptoms by Alex Rivera match “fall”." With a vital
- * type (`vital`, under the vital kind): "No blood pressure readings yet."
- * With symptom types (`symptomNames`, the chosen catalog names, under the
- * symptom kind): "No pain or nausea on the timeline yet." With a tag
- * (`tag`): "No notes tagged “Knee” on the timeline yet."
+ * by Alex Rivera yet.", "No notes or doses on the timeline yet." With a
+ * search: "No symptoms by Alex Rivera match “fall”." With vital types: "No
+ * blood pressure readings yet." With symptom types: "No pain or nausea on the
+ * timeline yet." With a tag: "No notes tagged “Knee” on the timeline yet."
  */
 export const emptyTimelineText = (
-  kind: TimelineEntryKind | null,
-  author?: string | null,
-  q?: string | null,
-  vital?: VitalType | null,
-  symptomNames?: readonly string[] | null,
-  tag?: string | null,
+  { kinds = [], vitals = [], symptomNames = [], authors = [], tags = [], q }: EmptyTimelineFilters = {},
   language = activeLanguage(),
 ) => {
   const words = activeWords(language);
   const t = words.of(entryWords);
+  const anyOf = (names: readonly string[]) => formatOrList(names, language);
+  const only = kinds.length === 1 ? kinds[0] : null;
   const what =
-    vital && kind === "vital"
-      ? t("empty.readings", { vital: lowerFirst(labelWords({ vital: vitalLabel }, vital, words)) })
-      : symptomNames?.length && kind === "symptom"
-        ? formatOrList(symptomNames.map(lowerFirst), language)
-        : kind
-          ? labelWords({ entryKinds }, kind, words).toLowerCase()
+    only === "vital" && vitals.length
+      ? t("empty.readings", {
+          vital: anyOf(vitals.map((vital) => lowerFirst(labelWords({ vital: vitalLabel }, vital, words)))),
+        })
+      : only === "symptom" && symptomNames.length
+        ? anyOf(symptomNames.map(lowerFirst))
+        : kinds.length
+          ? anyOf(kinds.map((kind) => labelWords({ entryKinds }, kind, words).toLowerCase()))
           : t("empty.entries");
+  const author = anyOf(authors);
+  const tag = anyOf(tags);
   if (q) {
     if (tag)
       return author
@@ -115,7 +128,7 @@ export const emptyTimelineText = (
   }
   if (tag) return author ? t("empty.taggedBy", { what, tag, author }) : t("empty.tagged", { what, tag });
   if (author) return t("empty.by", { what, author });
-  return kind ? t("empty.all", { what }) : t("empty.nothing");
+  return kinds.length ? t("empty.all", { what }) : t("empty.nothing");
 };
 
 /** A label as a sentence's middle has it: "Knee pain" is "knee pain". */

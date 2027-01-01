@@ -411,7 +411,7 @@ describe("the empty Today", () => {
   test("a viewer's timeline with no entries shows its empty line and mark, with no Add an entry", async () => {
     await openTimeline({ role: "viewer", fixtures: [] });
     const empty = await found(() => document.querySelector("main [data-empty]"));
-    expect(empty.textContent).toBe(emptyTimelineText(null));
+    expect(empty.textContent).toBe(emptyTimelineText());
     await found(() => document.querySelector("main [data-empty] [data-icon-chip]"));
     expect(emptyToday()).toBeNull();
     expect(page.getByRole("button", { name: "Add an entry" }).query()).toBeNull();

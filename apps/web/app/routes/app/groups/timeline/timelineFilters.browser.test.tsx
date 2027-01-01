@@ -241,7 +241,9 @@ describe("the author filter", () => {
   test("a filter with no matches says so, and the chips stay", async () => {
     // The signed-in user wrote no symptoms.
     const device = await openTimeline({ query: `?kind=symptom&author=${TEST_USER.id}` });
-    await expect.element(device.screen.getByText(emptyTimelineText("symptom", TEST_USER.name))).toBeVisible();
+    await expect
+      .element(device.screen.getByText(emptyTimelineText({ kinds: ["symptom"], authors: [TEST_USER.name] })))
+      .toBeVisible();
     expect(rows().length).toBe(0);
     expect(currentChips()).toBe(`${SYMPTOMS},Logged by: ${TEST_USER.name}: clear this filter`);
   });
