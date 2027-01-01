@@ -9,14 +9,20 @@ import { SearchFullLine } from "~/components/documents/SearchFullLine";
 import { LabReportReview } from "~/components/entry/LabReportReview";
 import { useScanDoor } from "~/components/quick-entry/useScanDoor";
 import { ScanDialog, ScanScreen } from "~/components/scan";
+import { KeepDocument } from "~/components/scan/KeepDocument";
 import { toast } from "~/components/ui";
+import { useFlag } from "~/lib/app-shell/flags";
 import { recordAction } from "~/lib/app-shell/recentActions";
 import { removeEntries } from "~/lib/assistant/quickEntry.sync";
+import { textRead } from "~/lib/documents/fileText";
+import { keepPdf, pdfSaid } from "~/lib/documents/keepPdf";
 import { useText } from "~/lib/i18n/useText";
+import { onDemo } from "~/lib/marketing/noindex";
 import { canCapture } from "~/lib/native/textCapture";
 import { stillOnce } from "~/lib/paperwork/readPaper";
 import { pagesOf, readingsOf } from "~/lib/scan/readStill";
 import { scanFrom } from "~/lib/scan/scanFound";
+import { isPdf } from "~/lib/scan/waitingScans";
 import { getSync } from "~/lib/sync";
 import { addLabReports, labsAddedText, labsHere } from "~/lib/timeline/labReports.sync";
 import { labReader, labReportGrows, withoutScanned } from "~/lib/timeline/labScan";
@@ -39,7 +45,8 @@ const storedNow = async (id: string) => {
  * values the entry has, and a new entry takes the report's day. A page with several dates is a report a date:
  * the entry in hand takes one, and each other date becomes a Lab results entry of its own. Save adds to the
  * values the entry has by then, and one Undo takes out those it added, where nobody changed them since, and
- * removes the entries made; the entry in hand stays. Nothing is saved before Save.
+ * removes the entries made; the entry in hand stays. Nothing is saved before Save. The file picked for it can go to
+ * this entry's Files with them, by Jot's own switch, and that Undo takes it back; a picture just taken never does.
  * One page can follow another ("Done, scan another", `useScanDoor`): a page with no other day than the report's
  * grows the one report, which still goes into this entry; a report of another day is a second one, and then
  * they wait in Jot, which opens over the entry and makes each its own. Loaded only when it opens.
@@ -68,6 +75,12 @@ export default function LabReportScan({
   const [listed, setListed] = useState<ListedLabs | null>(null);
   // The page is read, what the group has not yet: the review's rows are ticked once, as it opens, so it waits.
   const [waiting, setWaiting] = useState(false);
+  // The file picked on the scan's screen, which may be kept on this entry, and whether it is: as in Jot, a photo only
+  // where files are documents, and on at first there.
+  const papers = useFlag("paperwork");
+  const [picked, setPicked] = useState<File>();
+  const [chosen, setChosen] = useState<boolean>();
+  const keep = chosen ?? papers;
   const waitId = useId();
   const weigh = (read: Omit<ListedLabs, "onDays">) => {
     setWaiting(true);
@@ -109,6 +122,7 @@ export default function LabReportScan({
     onOne: (found) => {
       const first = found.readings[0];
       if (first?.rows !== "many") return onDone();
+      if (found.file && (papers || isPdf(found)) && !onDemo()) setPicked(found.file);
       weigh({ found: first.found, ...scanFrom(found, first) });
     },
     onMany: onDone,
@@ -193,11 +207,27 @@ export default function LabReportScan({
           }
         }
         const entries = reports.length + (plan.mineAdded ? 1 : 0);
+        // A new entry none of the rows went into isn't there to keep it: the first report made is.
+        const keeper = plan.mineAdded || !into.isNew ? entry.id : reports[0]?.id;
+        const kept =
+          picked && keep && keeper
+            ? await keepPdf(getSync(), {
+                groupId,
+                entryId: keeper,
+                file: picked,
+                text: papers ? textRead(picked) : undefined,
+              })
+            : undefined;
         recordAction({
           groupId,
-          label: labsAddedText({ added: plan.added, reports: reports.length ? entries : undefined, left }),
+          label: [
+            labsAddedText({ added: plan.added, reports: reports.length ? entries : undefined, left }),
+            ...pdfSaid(kept),
+          ].join(" · "),
           toastData: { "data-labs-scanned": String(plan.added), "data-lab-reports": String(entries) },
           undo: async () => {
+            const back = await kept?.takeBack();
+            if (back && !back.ok) return back;
             // An entry made for another date goes whole, unless somebody changed its values since: then the
             // scan's own go, and theirs stay on it.
             const made = await Promise.all(
@@ -230,7 +260,18 @@ export default function LabReportScan({
         });
         return { ok: true };
       }}
-      extra={given && <SearchFullLine stored={given.documentId} refused={given.searchFull} />}
+      extra={
+        given ? (
+          <SearchFullLine stored={given.documentId} refused={given.searchFull} />
+        ) : (
+          picked && (
+            <>
+              <KeepDocument keep={keep} pdf={!papers} onChange={setChosen} />
+              {keep && <SearchFullLine />}
+            </>
+          )
+        )
+      }
       onSaved={onDone}
       onCancel={onDone}
     />
