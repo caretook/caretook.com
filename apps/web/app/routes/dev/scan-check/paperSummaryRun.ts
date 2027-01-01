@@ -189,13 +189,14 @@ export async function summarizePapers(
   const asker: Asker = { ask: (options) => plugin.ask(options), now: () => hooks.now() };
   let stopped = false;
   let changed = false;
-  const isChanged = async () => {
+  /** The mark of the questions the phone holds now; none where it couldn't say. */
+  const markNow = async () => {
     const now = await plugin.papers({ folder });
-    const mark = "failed" in now ? undefined : paperAsks(now.asks)?.mark;
-    return mark !== undefined && mark !== asks.mark;
+    return "failed" in now ? undefined : paperAsks(now.asks)?.mark;
   };
   for (const [index, id] of waiting.entries()) {
-    if ((stopped = hooks.left()) || (changed = index > 0 && (await isChanged()))) break;
+    if ((stopped = hooks.left()) || (changed = index > 0 && ((await markNow()) ?? asks.mark) !== asks.mark))
+      break;
     hooks.say(`Paper ${skipped + index + 1} of ${first.papers.length}`);
     const paper = await plugin.paper({ folder, id });
     if ("failed" in paper) {
@@ -218,7 +219,13 @@ export async function summarizePapers(
       if (failed.every((kind) => LASTING.has(kind))) countTry(id);
       continue;
     }
-    if ((changed = await isChanged())) break;
+    const mark = await markNow();
+    // Whose questions these answers are can't be told: not kept, and asked again next time.
+    if (mark === undefined) {
+      done.unwritten += 1;
+      continue;
+    }
+    if ((changed = mark !== asks.mark)) break;
     const kept = await plugin.keep({
       folder,
       id,
