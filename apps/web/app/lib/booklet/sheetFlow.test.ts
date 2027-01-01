@@ -139,6 +139,15 @@ describe("a page that runs over", () => {
     expect(placed(true).map(([index]) => index)).toEqual([0, 2, 3, 1]);
   });
 
+  it("a list that goes with one all on the first sheet stands before what only starts on the next", () => {
+    const sides = [
+      [side(40), side(6)],
+      [side(20), { ...side(40), joins: true }],
+    ];
+    const next = pageSheets({ sides }, 1, 20, 8).flatMap((sheet) => sheet.across.map((part) => part.band));
+    expect(next).toEqual([0, 3, 1]);
+  });
+
   it("stands a few lines too many under a short last side, and not under a full one", () => {
     const spilled = (last: number) =>
       pageSheets({ sides: [[side(38)], [side(last)]], spill: true }, 1, 20, 8);

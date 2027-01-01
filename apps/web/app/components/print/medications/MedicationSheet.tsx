@@ -165,7 +165,9 @@ function CurrentTable({
             {group.rows.slice(from, to).map((m) => (
               <tr key={m.id} className="print:break-inside-avoid" data-print-medication={m.id}>
                 <th scope="row" className={`${TD} font-semibold`} data-print-title>
-                  {m.title}
+                  <span>
+                    <PaperText>{m.title}</PaperText>
+                  </span>
                   {m.form && (
                     <>
                       {" "}
@@ -343,7 +345,7 @@ export function MedicationSheet({
                   {sheet.stopped.map((m) => (
                     <tr key={m.id} data-print-stopped={m.id}>
                       <th scope="row" className={`${TD} font-semibold`} data-print-title>
-                        {m.title}
+                        <PaperText>{m.title}</PaperText>
                         {m.ingredients && <Ingredients>{m.ingredients}</Ingredients>}
                       </th>
                       <td className={TD} data-print-when>

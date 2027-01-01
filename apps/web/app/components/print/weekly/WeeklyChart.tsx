@@ -254,7 +254,7 @@ function GroupPart({ group, part }: { group: Group; part: WeeklyPart }) {
         const name = (
           <>
             <span className="print:hyphens-none" data-week-title>
-              {breakable(block.title)}
+              <PaperText>{breakable(block.title)}</PaperText>
             </span>{" "}
             {block.words.map((words) => (
               <Muted key={words} beside={beside}>

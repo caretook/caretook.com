@@ -160,7 +160,11 @@ function FrontSheet({ groupId, initial, now }: BookletSheetProps<FrontRows>) {
       </section>
     ),
     screen: "",
-    render: (from, to) => <p className="whitespace-pre-line">{joinPieces(pieces.slice(from, to))}</p>,
+    render: (from, to) => (
+      <p className="whitespace-pre-line">
+        <PaperText>{joinPieces(pieces.slice(from, to))}</PaperText>
+      </p>
+    ),
   };
   const sides = [[facts], [boxes], [noteBand]].filter(([band]) => band!.items.length > 0);
   const step = typeStep([sides.map(bandsLoad)]);

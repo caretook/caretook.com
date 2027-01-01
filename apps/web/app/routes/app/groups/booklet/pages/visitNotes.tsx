@@ -30,6 +30,7 @@ import { localeFor } from "~/lib/i18n/locale";
 import { activeLanguage, textOf } from "~/lib/i18n/text";
 import { useFormat } from "~/lib/i18n/useFormat";
 import { useLanguage, useText } from "~/lib/i18n/useText";
+import { PaperText } from "~/components/print/PaperText";
 import { AGAIN, SheetFlow } from "~/components/print/SheetFlow";
 import { sheetType } from "~/components/print/sheetType";
 import { bandsLoad, joinPieces, textPieces } from "~/lib/booklet/sheetFlow";
@@ -129,7 +130,7 @@ const UNDRAWN_MM = 62;
 const notesParts = (
   notes: PrintedNotes | null,
   width: number,
-  sizes: ReadonlyMap<string, PhotoSize>,
+  { sizes, isLine }: { sizes: ReadonlyMap<string, PhotoSize>; isLine: (id: string | null) => boolean },
   photo: (id: string | null) => ReactNode,
 ) => {
   if (!notes) return { items: [], render: () => null };
@@ -146,7 +147,7 @@ const notesParts = (
   const pieces = notePieces(blocks);
   const heightOf = (id: string | null) => {
     const size = id ? sizes.get(id) : undefined;
-    if (!size) return UNDRAWN_MM;
+    if (!size) return isLine(id) ? null : UNDRAWN_MM;
     return Math.min(TALLEST_MM, (Math.min(width, size.width * MM_PER_PIXEL) * size.height) / size.width);
   };
   return {
@@ -238,7 +239,7 @@ function VisitSheet({
       </Heading>
     );
   };
-  const { photo, settled, sizes } = usePrintPhotos(
+  const { photo, settled, sizes, isLine } = usePrintPhotos(
     note.entry.id,
     note.notes?.blocks ?? null,
     "print:max-h-[6in]",
@@ -257,7 +258,7 @@ function VisitSheet({
       <ul className="list-disc space-y-0.5 ps-6 print:space-y-0 print:ps-[1.3em]">
         {note.questions.slice(from, to).map((todo) => (
           <li key={todo.id} className="break-inside-avoid" data-visit-question={todo.id}>
-            {todo.title}
+            <PaperText>{todo.title}</PaperText>
           </li>
         ))}
       </ul>
@@ -275,7 +276,7 @@ function VisitSheet({
       </div>
     ),
     screen: "",
-    ...notesParts(note.notes, ownWidth, sizes, photo),
+    ...notesParts(note.notes, ownWidth, { sizes, isLine }, photo),
   };
   const sides = [
     lines.length ? [summary] : [],
@@ -303,7 +304,9 @@ function VisitSheet({
           {upcomingTitle({ kind: EVENT_KIND, title: note.entry.title }, language)}
         </h3>
         <div className={`print:flex print:flex-wrap print:gap-x-[4mm] ${sheetType.small}`}>
-          <p data-visit-field="when">{when}</p>
+          <p data-visit-field="when">
+            <PaperText>{when}</PaperText>
+          </p>
           {place && <p data-visit-field="place">{place.text}</p>}
           {withText && <p data-visit-field="providers">{withText}</p>}
         </div>
@@ -311,7 +314,7 @@ function VisitSheet({
       <SheetFlow
         sides={sides}
         // Until a photo is drawn its height isn't known, so nothing is counted on to fit under it.
-        spill={photoIds(note.notes?.blocks ?? null).every((id) => sizes.has(id))}
+        spill={photoIds(note.notes?.blocks ?? null).every((id) => sizes.has(id) || isLine(id))}
         step={step}
         title={t("visitNotes.title")}
         whose={`${upcomingTitle({ kind: EVENT_KIND, title: note.entry.title }, language)} · ${visitDay(note.entry, timeZone, language)}`}

@@ -54,7 +54,7 @@ function MedicationItem({
   return (
     <li className={wide ? "print:pb-[0.6mm]" : undefined} data-sheet-medication={m.id}>
       <span className="font-semibold" data-sheet-name="">
-        {m.title}
+        <PaperText>{m.title}</PaperText>
       </span>
       <span className="block">
         <PaperText>{m.howTaken}</PaperText>
@@ -94,7 +94,11 @@ function SectionBody({ section, wide = false }: { section: EmergencySection; wid
         </dl>
       );
     case "note":
-      return <p className="whitespace-pre-line">{section.text}</p>;
+      return (
+        <p className="whitespace-pre-line">
+          <PaperText>{section.text}</PaperText>
+        </p>
+      );
     case "contact":
       return (
         <div className="space-y-0.5">

@@ -249,7 +249,7 @@ function MedicationLines({
       {rows.map((row) => (
         <li key={row.id} data-schedule-medication={row.id}>
           <span className="font-semibold" data-schedule-field="medication">
-            {row.title}
+            <PaperText>{row.title}</PaperText>
           </span>
           {row.amount && (
             <span data-schedule-field="amount">
@@ -449,7 +449,7 @@ function ScheduleSheetView({ groupId, initial, now }: BookletSheetProps<Schedule
                       </span>
                       {" · "}
                       <span className="font-semibold" data-schedule-field="title">
-                        {event.title}
+                        <PaperText>{event.title}</PaperText>
                       </span>
                     </p>
                     {(event.place || event.providers.length > 0) && (

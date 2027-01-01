@@ -1,5 +1,5 @@
 // What a printed line never parts: a date ("May 20, 2027"), a number and the word or unit after it ("6 hours"), a range
-// ("8.6 to 10.2 mg/dL") and a count out of another ("(of 30)"), in English and Spanish. A date may part from its time,
+// ("8.6 to 10.2 mg/dL", "4-6 hours") and a count out of another ("(of 30)"), in English and Spanish. A date may part from its time,
 // and from the day of the week before it. Pure.
 
 const monthNames = (locale: string) =>
@@ -12,19 +12,22 @@ const names = (locale: string) =>
     .sort((a, b) => b.length - a.length)
     .join("|");
 
-const NUMBER = String.raw`\d+(?:[.,:/]\d+)*%?`;
+/** A number with its sign and its fraction: "6.25", "1 1/2", "½", "<0.5", "97%". */
+const NUMBER = String.raw`(?:[<>≤≥] ?)?(?:\d+ \d+/\d+(?![\d/])|(?:\d+ ?)?[½¼¾⅓⅔⅛⅜⅝⅞]|\d+(?:[.,:/]\d+)*)%?`;
+const RANGE = String.raw`${NUMBER}(?:(?: (?:to|a) | ?[-–—] ?)${NUMBER})+`;
 /** A unit or a short word; a longer one is a name, and may need the next line. */
 const UNIT = String.raw`(?:%|[\p{L}°µ][\p{L}\d°µ²³/.%]{0,15}(?![\p{L}\d]))`;
 const DATES = [
-  String.raw`(?:${names("en")})\.? \d{1,2}(?!\d)(?:, \d{4})?`,
-  String.raw`\d{1,2} (?:de )?(?:${names("es")})(?!\p{L})\.?(?: (?:de )?\d{4})?`,
+  String.raw`(?:${names("en")})\.? (?:\d{1,2}(?: ?[-–] ?\d{1,2})?(?!\d)(?:, \d{4})?|\d{4}(?!\d))`,
+  String.raw`\d{1,2}(?: ?[-–] ?\d{1,2})? (?:de )?(?:${names("es")})(?!\p{L})\.?(?: (?:de )?\d{4})?`,
+  String.raw`(?:${names("es")})\.? (?:de )?\d{4}(?!\d)`,
 ];
 const WHOLE = new RegExp(
   [
     String.raw`\((?:of|de) ${NUMBER}\)`,
     ...DATES.map((date) => String.raw`(?<![\p{L}\d])${date}`),
-    String.raw`(?<![\p{L}\d.,:/])${NUMBER} (?:to|a|-|–) ${NUMBER}(?: ${UNIT}(?: m²)?)?`,
-    String.raw`(?<![\p{L}\d.,:/])${NUMBER} ${UNIT}(?: m²)?`,
+    String.raw`(?<![\p{L}\d.,:/])${RANGE}(?:[ -]${UNIT}(?: m²)?)?`,
+    String.raw`(?<![\p{L}\d.,:/])${NUMBER}[ -]${UNIT}(?: m²)?`,
   ].join("|"),
   "giu",
 );

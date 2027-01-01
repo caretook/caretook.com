@@ -22,6 +22,16 @@ describe("wholeParts", () => {
     ["12 doses (of 30)", ["12 doses", "(of 30)"]],
     ["12 dosis (de 30)", ["12 dosis", "(de 30)"]],
     ["97 %", ["97 %"]],
+    ["Take 1-2 tablets every 4-6 hours", ["1-2 tablets", "4-6 hours"]],
+    ["8.6–10.2 mg/dL", ["8.6–10.2 mg/dL"]],
+    ["Example tablet 5-325 mg", ["5-325 mg"]],
+    ["A 24-hour limit", ["24-hour"]],
+    ["½ tablet, then 1 1/2 tablets", ["½ tablet,", "1 1/2 tablets"]],
+    ["<0.5 mg/L", ["<0.5 mg/L"]],
+    ["Since Mar 2026", ["Mar 2026"]],
+    ["Desde marzo de 2026", ["marzo de 2026"]],
+    ["Jun 7 – 13, 2027", ["Jun 7 – 13, 2027"]],
+    ["7 – 13 jun 2027", ["7 – 13 jun 2027"]],
   ])("keeps the numbers of %j with what they count", (text, kept) => {
     expect(whole(text)).toEqual(kept);
   });

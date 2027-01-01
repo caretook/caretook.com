@@ -5,12 +5,14 @@ import type { NoteBlock } from "~/lib/live-notes/noteRichText";
 import { profilePages } from "@caretook/data/i18n";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { usePreviewState } from "~/components/documents";
+import { PaperText } from "~/components/print/PaperText";
 import { ownerFilesQuery, toDocuments } from "~/lib/documents/documents.sync";
 import { useText } from "~/lib/i18n/useText";
 import { useLiveRows } from "~/lib/sync/useLiveRows";
 import { NotePhotoLine, NoteRichText } from "./NoteRichText";
 
 const NO_MARKS = () => undefined;
+const onPaper = (text: string) => <PaperText>{text}</PaperText>;
 
 /**
  * A note's or event's text on paper, formatted, each photo as `photo` draws
@@ -29,7 +31,7 @@ export function PrintNote({
   if (!blocks) return <PrintText text={text} />;
   return (
     <div data-print="text">
-      <NoteRichText blocks={blocks} marks={NO_MARKS} photo={photo} />
+      <NoteRichText blocks={blocks} marks={NO_MARKS} photo={photo} words={onPaper} />
     </div>
   );
 }
@@ -51,7 +53,7 @@ export const photoIds = (blocks: readonly NoteBlock[] | null): string[] =>
  * settled: the entry's files are read, and each photo there has drawn its
  * preview or is known to have none. A photo with no file, or a picture
  * marked disturbing (paper has no Show), prints as its photo-icon line and
- * is settled at once. `sizes` has each drawn one's. `tallest` keeps one inside its sheet: an upright one's
+ * is settled at once. `sizes` has each drawn one's; `isLine`: one known to print as that line. `tallest` keeps one inside its sheet: an upright one's
  * unless told a landscape one's.
  */
 export function usePrintPhotos(
@@ -85,7 +87,15 @@ export function usePrintPhotos(
     },
     [files, onSettled, tallest],
   );
-  return { settled, photo, sizes };
+  const isLine = useCallback(
+    (id: string | null) => {
+      if (!id) return true;
+      const file = files.get(id);
+      return fresh && (!file || !!file.disturbingReason || (done.has(id) && !sizes.has(id)));
+    },
+    [files, fresh, done, sizes],
+  );
+  return { settled, photo, sizes, isLine };
 }
 
 /** A photo's decrypted preview on its own line, no wider than the page nor taller than `tallest` (it never splits over two sheets); the photo-icon line when it has none or can't be read. */
@@ -137,12 +147,14 @@ function PrintText({ text }: { text: string }) {
         b.bullets ? (
           <ul key={b.key} className="list-disc ps-6">
             {b.bullets.map((item, i) => (
-              <li key={i}>{item}</li>
+              <li key={i}>
+                <PaperText>{item}</PaperText>
+              </li>
             ))}
           </ul>
         ) : (
           <p key={b.key} className="min-h-[1em]">
-            {b.para}
+            {b.para && <PaperText>{b.para}</PaperText>}
           </p>
         ),
       )}

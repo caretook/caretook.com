@@ -423,6 +423,22 @@ describe("the booklet on paper", () => {
     }
   });
 
+  test("a medicine's strength is never parted from its unit, whichever sheet names it", async () => {
+    await openWorld("short", ["medications", "emergency", "schedule", "routine", weeklyPage.id, logPage.id]);
+    await commands.media("print");
+    const parted = [...document.querySelectorAll("main [data-booklet-page]")].flatMap((page) => {
+      const walker = document.createTreeWalker(page, NodeFilter.SHOW_TEXT);
+      const found: string[] = [];
+      while (walker.nextNode()) {
+        const { data, parentElement } = walker.currentNode as Text;
+        if (/\d (?:mg|mcg|IU)\b/.test(data) && getComputedStyle(parentElement!).display !== "inline-block")
+          found.push(`${(page as HTMLElement).dataset.bookletPage}: ${data}`);
+      }
+      return found;
+    });
+    expect(parted).toEqual([]);
+  });
+
   // Turned in the PDF: across the sheet is up the page. Letter's ten inches, on A4 in its middle.
   test("a landscape sheet is as wide on A4 as on Letter, in the paper's middle", async () => {
     await openWorld("short", ["front", weeklyPage.id]);

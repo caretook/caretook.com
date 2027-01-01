@@ -186,8 +186,9 @@ export const pageSheets = (
     rest = leftOver();
   }
   // What goes on stands before what only starts there, or it would read as part of that.
-  let begun = false;
-  const goesOn = rest.map(({ band }) => (begun = band.joins ? begun : band.start > 0));
+  const begun = (index: number): boolean =>
+    first.flat().some((part) => part.band === index) || (!!bands[index]?.joins && begun(index - 1));
+  const goesOn = rest.map(({ index }) => begun(index));
   rest = [...rest.filter((_, i) => goesOn[i]), ...rest.filter((_, i) => !goesOn[i])];
   const across = [
     ...foot.map((band, i) => ({ index: bands.length - foot.length + i, band })),

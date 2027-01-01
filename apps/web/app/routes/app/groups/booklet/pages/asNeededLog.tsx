@@ -124,7 +124,7 @@ function AsNeededLogSheet({ groupId, initial, now }: BookletSheetProps<AsNeededR
             {key.map((line) => (
               <li key={line.id} data-as-needed-med={line.id}>
                 <span className="font-semibold" data-as-needed-field="medication">
-                  {line.title}
+                  <PaperText>{line.title}</PaperText>
                 </span>
                 {line.amount && (
                   <span data-as-needed-field="amount">
