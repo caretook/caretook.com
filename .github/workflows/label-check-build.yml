@@ -13,8 +13,9 @@
 # (ops/native-apps.md, "The Caretook try"). `try-commit.txt` beside the app says which commit the shell is.
 #
 # Each app is started in the simulator before it is packed (scripts/build/startFirst.mjs). One that doesn't start is no
-# artifact, and leaves its log and last picture in `did-not-start`. The two apps are built each on its own: the try
-# still is when the label check fails, and the run is red all the same.
+# artifact, and leaves its log and last picture in `did-not-start`; a run cut off at its time limit leaves what the
+# app had logged by then. The two apps are built each on its own: the try still is when the label check fails, and
+# the run is red all the same.
 #
 # Secrets: none.
 name: Label check build
@@ -81,7 +82,7 @@ jobs:
           path: ${{ runner.temp }}/try
           retention-days: 3
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: ${{ failure() }}
+        if: ${{ failure() || cancelled() }}
         with:
           name: did-not-start
           path: apps/web/build/*-simulator/first-screen-failed.*
