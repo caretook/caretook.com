@@ -130,12 +130,15 @@ const AsNeededCell = () => (
 );
 
 /**
- * A name with the places a long word may break marked (soft hyphens, after a vowel): on a phone its column is
+ * A name with the places a long word may break marked (soft hyphens, before a syllable): on a phone its column is
  * narrower than "Hydrochlorothiazide", and browsers don't hyphenate a word with a capital by themselves.
  */
 const breakable = (name: string) =>
   name.replace(/\p{L}{10,}/gu, (word) =>
-    word.replace(/(?<=\p{L}{2}[aeiouyáéíóú])(?=[^aeiouyáéíóú]+[aeiouyáéíóú]\p{L})/giu, "\u00ad"),
+    word.replace(
+      /(?<=\p{L}{3})(?<![pbtdcgkf](?=[lr])|[ptcs](?=h)|[ptcs]h(?=[lr]))(?=(?:[pbtdcgkf][lr]|[ptcs]h[lr]?|[^aeiouyáéíóú])[aeiouyáéíóú]\p{L})/giu,
+      "\u00ad",
+    ),
   );
 
 /** Words under a name; `beside`: on paper beside it. */

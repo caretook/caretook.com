@@ -461,7 +461,7 @@ describe("the weekly chart", () => {
   });
 
   test.each([320])(
-    "at %i wide, Back, the booklet's link and Print fit without sideways scroll",
+    "at %i wide, Back, the booklet's link and Print fit without sideways scroll, and each word to write a time by stays in its cell",
     async (width) => {
       await open(`${MEDS}/print/week`, { width });
       await waitUntil(onWeek, "the weekly chart");
@@ -474,6 +474,15 @@ describe("the weekly chart", () => {
       expect(ends).toHaveLength(3);
       expect(ends.every((r) => r.width > 0 && r.left >= 0 && r.right <= width)).toBe(true);
       expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(width);
+      const room = [...document.querySelectorAll("main tr[data-week-as-needed] td[data-week-cell]")].map(
+        (cell) => {
+          const word = document.createRange();
+          word.selectNodeContents(cell.querySelector("span > span")!);
+          return cell.getBoundingClientRect().right - word.getBoundingClientRect().right;
+        },
+      );
+      expect(room.length).toBeGreaterThan(0);
+      expect(Math.min(...room)).toBeGreaterThan(0);
     },
   );
 
