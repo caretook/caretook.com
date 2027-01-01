@@ -97,7 +97,8 @@ class DictationPlugin : Plugin() {
 
     /**
      * Answers once the microphone is open, or rejects with the kind: `denied`, `unready`, `failed`, `unsupported`.
-     * `take` is the id the page gives this take, `language` what will be spoken.
+     * `take` is the id the page gives this take, `language` what will be spoken. The answer's `spare` is the region
+     * listened in where the one wanted isn't on the phone.
      */
     @PluginMethod
     fun start(call: PluginCall) = onMain {
@@ -128,24 +129,24 @@ class DictationPlugin : Plugin() {
 
     private fun begin(take: Take, call: PluginCall) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return call.fail("unsupported")
-        take.speech.ready(context, READY_MS) { region ->
+        take.speech.ready(context, READY_MS) { region, spare ->
             if (region == null && present === take) {
                 drop()
                 return@ready call.fail("unready")
             }
-            val go = { listen(take, region, call) }
+            val go = { listen(take, region, spare, call) }
             if (inFront || present !== take) go() else whenBack = go
         }
     }
 
     @RequiresApi(Build.VERSION_CODES.TIRAMISU)
-    private fun listen(take: Take, region: String?, call: PluginCall) {
+    private fun listen(take: Take, region: String?, spare: Boolean, call: PluginCall) {
         if (present !== take || region == null) return call.fail("failed")
         take.onPreview = { notifyListeners("preview", JSObject().put("take", take.id).put("text", it)) }
         take.onEnded = { notifyListeners("ended", it.said().put("take", take.id)) }
         try {
             take.listen(region)
-            call.resolve()
+            call.resolve(JSObject().apply { if (spare) put("spare", region) })
         } catch (_: Exception) {
             drop()
             call.fail("failed")
@@ -312,20 +313,19 @@ private class Speech private constructor(private val language: String, private v
      * The region to listen in once its speech files are on the phone. If they aren't, the phone is told to fetch them,
      * and may ask the person first, over the app. Declined, failed or past `patience` (the fetch going on), it is the
      * spare, or null without one. With a spare the phone is told once while the app runs: a no isn't asked again at
-     * every take, and a fetch that gets there later is found as installed.
+     * every take, and a fetch that gets there later is found as installed. `done` also says whether it is the spare.
      */
     @RequiresApi(Build.VERSION_CODES.TIRAMISU)
-    fun ready(context: Context, patience: Long, done: (String?) -> Unit) {
+    fun ready(context: Context, patience: Long, done: (region: String?, spare: Boolean) -> Unit) {
         val until = SystemClock.elapsedRealtime() + patience
         ask(context, patience) { offer ->
             val region = offer?.region
             when {
-                region == null -> done(null)
-                offer.installed -> done(region)
-                offer.spare != null && region in toldToFetch -> done(offer.spare)
-                else -> {
-                    toldToFetch += region
-                    fetch(context, region, until - SystemClock.elapsedRealtime()) { done(it ?: offer.spare) }
+                region == null -> done(null, false)
+                offer.installed -> done(region, false)
+                offer.spare != null && region in toldToFetch -> done(offer.spare, true)
+                else -> fetch(context, region, until - SystemClock.elapsedRealtime()) {
+                    done(it ?: offer.spare, it == null && offer.spare != null)
                 }
             }
         }
@@ -338,6 +338,7 @@ private class Speech private constructor(private val language: String, private v
                 // Android 13 fetches without a word, and drops the request with its listener if that goes at once: it
                 // stays, asked again and again, until the language is here or `patience` is over.
                 listener.triggerModelDownload(request(region))
+                toldToFetch += region
                 val again = object : Runnable {
                     override fun run() {
                         main.postDelayed(this, AGAIN_MS)
@@ -359,6 +360,7 @@ private class Speech private constructor(private val language: String, private v
                     override fun onError(error: Int) = answer(null)
                 },
             )
+            toldToFetch += region
         }
 
     /**

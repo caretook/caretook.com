@@ -6,7 +6,9 @@ const plugin = vi.hoisted(() => ({
   loaded: 0,
   has: true,
   available: vi.fn(() => Promise.resolve({ able: true })),
-  start: vi.fn((_: { take: string; names: string[] }) => Promise.resolve()),
+  start: vi.fn((_: { take: string; names: string[] }) =>
+    Promise.resolve<{ spare?: string } | undefined>(undefined),
+  ),
   stop: vi.fn((_: { take: string }) => Promise.resolve({ text: "Gave metformin at 8", floor: -44 })),
   cancel: vi.fn((_: { take: string }) => Promise.resolve()),
   listeners: new Map<string, Set<(data: unknown) => void>>(),
@@ -120,6 +122,16 @@ describe("dictation", () => {
     emit("ended", { why: "left" });
     expect(onPreview).toHaveBeenCalledOnce();
     expect(onEnded).not.toHaveBeenCalled();
+  });
+
+  it("listens in the spare region as in any, and leaves a trace of it", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    plugin.start.mockResolvedValueOnce({ spare: "en-US" });
+    const { take } = await begin();
+    expect(warn).toHaveBeenCalledExactlyOnceWith(expect.any(String), "en-US");
+    expect(plugin.cancel).not.toHaveBeenCalled();
+    expect(await take.stop()).toEqual({ text: "Gave metformin at 8", floor: -44 });
+    warn.mockRestore();
   });
 
   it("answers why it didn't start, an unknown reason as failed, and listens to nothing after", async () => {
