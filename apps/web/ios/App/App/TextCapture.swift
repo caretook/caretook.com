@@ -716,6 +716,7 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
     @objc func stop(_ call: CAPPluginCall) {
         Task { @MainActor in
             self.turn += 1
+            self.renewing = false
             self.wantedAtRest = false
             self.lightOut()
             self.way = nil
@@ -752,9 +753,10 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
                 return Int(gone.seconds) * 1000 + Int(gone.attoseconds / 1_000_000_000_000_000)
             }
             guard let way = self.way else { return call.resolve(["failed": "none"]) }
-            // No scanner just now, in a scan that runs: a fresh one is on its way, and the next tap has it.
+            // No scanner just now, in a scan that runs: a fresh one is on its way, and the next tap has it. None on its
+            // way: the scan ended by itself.
             guard let host = self.host, host.scanner != nil, !self.shooting else {
-                return call.resolve(["failed": "failed"])
+                return call.resolve(["failed": self.renewing || self.shooting ? "failed" : "none"])
             }
             self.shooting = true
             defer {
@@ -944,6 +946,7 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
     @MainActor private func ended(_ why: String) {
         CameraLog.note("ended", ["why": why])
         turn += 1
+        renewing = false
         lightOut()
         forget()
         notifyListeners("ended", data: ["why": why])
