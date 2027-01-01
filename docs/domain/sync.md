@@ -1,6 +1,6 @@
 # Sync: PowerSync
 
-- Devices keep SQLite copies, upload through **our** API (permissions, audits). Last write wins.
+- Devices keep SQLite, upload through **our** API (permissions, audits). Last write wins.
 - **Hosting:** PowerSync Cloud, local `powersync-service:1.28.3`.
 - **Sync Streams** (`powersync/sync-config.yaml`, edition 3). **Queries name columns**: add, restart `powersync`.
   - `care_groups`: a bucket per member's group: the care tables (most soft-deleted), link tables `medication_condition`, `condition_manager`, `timeline_entry_todo`, `_event`, `_medication`, `provider_place` (hard deletes), `printed_sheet` (create only), `sheet_choice` (online).

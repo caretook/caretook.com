@@ -23,6 +23,9 @@ const PAIN = "pain";
 const rowNamed = (catalog: readonly CatalogSymptom[], name: string) =>
   catalog.find((row) => symptomKey(row.name) === symptomKey(name))?.id ?? null;
 
+/** Whether a symptom is pain, whatever the case of its name. */
+export const isPain = (name: string) => symptomKey(name) === PAIN;
+
 /** The catalog row the sheet's pain strip stands for. */
 export const painRow = (catalog: readonly CatalogSymptom[]) => rowNamed(catalog, PAIN);
 
@@ -39,7 +42,7 @@ export const sheetSymptoms = (
   const logged = counts
     .flatMap(({ typeId, count, latest }) => {
       const type = byId.get(typeId.toLowerCase());
-      return type && !type.archived && symptomKey(type.name) !== PAIN
+      return type && !type.archived && !isPain(type.name)
         ? [{ typeId: type.id, name: type.name, count, latest }]
         : [];
     })

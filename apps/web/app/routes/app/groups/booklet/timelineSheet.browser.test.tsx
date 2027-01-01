@@ -113,13 +113,12 @@ describe("the Timeline sheet", () => {
     await expect.poll(printedSymptoms).toEqual(onEvery(DRAWN));
   });
 
-  test("a name too long for its room is cut there and moves no square", async () => {
+  test("a name too long for its room is shortened to fit and moves no square", async () => {
     const long = "Tingling and numbness in the left hand and all of its fingers after waking";
     await open([symptomType(long), fx.symptom({ name: long, occurredAt: hoursAgo(1) })]);
     await commands.media("print");
-    await expect.poll(() => printedSymptoms()[0]?.[0]).toBe(long);
+    await expect.poll(() => printedSymptoms()[0]?.[0]).toMatch(/^Tingling and .*…$/);
     const name = sideOf("front")!.querySelector<HTMLElement>("[data-sheet-symptom='1']")!;
-    expect(name.scrollHeight).toBeGreaterThan(name.clientHeight);
     const next = sideOf("front")!.querySelector("[data-sheet-box='front.1.symptom.2']")!;
     expect(name.getBoundingClientRect().right).toBeLessThan(next.getBoundingClientRect().left);
     expect(misplaced("front")).toEqual([]);
@@ -129,7 +128,10 @@ describe("the Timeline sheet", () => {
     cacheSettings(TEST_USER.id, { units: { temperature: "c" } });
     await open();
     await expect
-      .poll(() => new Set(all(document, "main [data-timeline-unit]").map((unit) => unit.textContent)))
+      .poll(
+        () =>
+          new Set(all(document, "main [data-timeline-unit='temperature']").map((unit) => unit.textContent)),
+      )
       .toEqual(new Set(["°C"]));
   });
 });

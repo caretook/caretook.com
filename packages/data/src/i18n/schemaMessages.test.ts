@@ -52,6 +52,8 @@ const UNSEEN: Record<string, string> = {
   "A tag goes on exactly one record": "the app makes the link",
   "The unit must be one the vital is printed in": "a print makes the record",
   "Each may be there once": "a print makes the record",
+  "Each symptom may be there once": "the app makes the choice",
+  "Each vital may be there once": "the app makes the choice",
   "The sheet holds too much": "a print makes the record",
   "The text holds half a character": "a print makes the record",
   "Duplicate id": "the app makes the ids",

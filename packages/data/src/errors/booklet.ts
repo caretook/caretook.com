@@ -13,7 +13,7 @@ export const BOOKLET_ERRORS = {
     statusCode: 400,
   },
   "sheetChoiceService:invalid": {
-    message: "What the Timeline sheet shows is invalid",
+    message: "That choice for the Timeline sheet is invalid",
     statusCode: 400,
   },
   "sheetChoiceService:notFound": {

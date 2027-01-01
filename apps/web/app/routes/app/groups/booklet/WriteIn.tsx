@@ -151,12 +151,13 @@ export function WriteBox({ style, ...data }: DataAttributes & { style?: CSSPrope
 }
 
 /**
- * Boxes for new to-dos, numbered, each with its Due beside it. `small`: the Timeline sheet's, headed once; else each
- * line has its own headings, over taller boxes.
+ * Boxes for new to-dos, numbered, each with its Due beside it. `height`: the Timeline sheet's, headed once, its boxes
+ * as high as its map has them; else each line has its own headings, over taller boxes.
  */
-export function NewTodoBoxes({ small = false }: { small?: boolean }) {
+export function NewTodoBoxes({ height }: { height?: number }) {
   const t = useText(bookletLogs);
-  const size = small ? { box: 60.47, head: 20.9 } : { box: 79.37, head: 17.4 };
+  const small = height !== undefined;
+  const size = small ? { box: height, head: 20.9 } : { box: 79.37, head: 17.4 };
   const head = (
     <>
       <span />
