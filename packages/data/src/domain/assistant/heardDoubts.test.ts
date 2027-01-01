@@ -92,12 +92,27 @@ describe("another medicine", () => {
     expect(doubts("Gave Lispro at 8")).toEqual([
       { kind: "otherMedicine", heard: "Lispro", start: 5, end: 11, names: ["Lisinopril"] },
     ]);
-    // With nothing alike in the group, the group's medicines are offered for the dose instead.
-    expect(doubts("Gave Lispro at 8", brands)).toMatchObject([
-      { kind: "otherMedicine", heard: "Lispro", names: [] },
-      { kind: "noMedicine", names: ["Lasix", "Lipitor"] },
+    // With nothing alike in the group, it is said to be none of the group's, and no other is offered for it.
+    expect(doubts("Gave Lispro at 8", brands)).toEqual([
+      { kind: "otherMedicine", heard: "Lispro", start: 5, end: 11, names: [] },
     ]);
   });
+
+  test.each([
+    ["Gave her Tylenol at eight", "Tylenol"],
+    ["Took 500 mg of Vitamin C", "Vitamin C"],
+    ["Tylenol, 2 tablets at 8", "Tylenol"],
+  ])(
+    "a medicine the app knows and the group doesn't have is said to be none of theirs: %s",
+    (line, heard) => {
+      const group = context();
+      const isOther = (name: string) => ["Tylenol", "Vitamin C"].includes(name);
+      const start = line.indexOf(heard);
+      expect(heardDoubts(line, (one) => parseQuickEntry(one, group).parts, group, 0, isOther)).toEqual([
+        { kind: "otherMedicine", heard, start, end: start + heard.length, names: [] },
+      ]);
+    },
+  );
 });
 
 describe("a dose with no medicine", () => {
@@ -139,6 +154,30 @@ describe("a dose with no medicine", () => {
     expect(doubts("Gave 2 tablets", { medications: many })).toMatchObject([
       { kind: "noMedicine", names: many.slice(0, MOST_OFFERED).map((one) => one.name) },
     ]);
+  });
+
+  test.each([
+    "Gave her Zyrbolo at eight",
+    "Gave Zyrbolo 10 mg",
+    "Zyrbolo, 2 tablets at 8",
+    "Took 2 tablets of Zyrbolo",
+    "She skipped her morning Zyrbolo",
+    "She took a walk",
+    "Took her temperature",
+    "She refused lunch",
+  ])("offers no other medicine where the line names something: %s", (line) => {
+    expect(doubts(line)).toEqual([]);
+  });
+
+  test.each([
+    "Gave 2 tablets",
+    "Gave Mom 2 pills",
+    "She took 10 mg with breakfast",
+    "Gave her 10 mg at eight thirty for her headache",
+    "She had a headache so I gave 10 mg",
+    "Gave 10 mg at 8 and she slept",
+  ])("offers the group's medicines where the line names none: %s", (line) => {
+    expect(doubts(line)).toMatchObject([{ kind: "noMedicine" }]);
   });
 
   test.each(["Gave metformin 500 mg at 8", "Gave evening meds"])(

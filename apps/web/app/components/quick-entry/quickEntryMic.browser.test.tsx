@@ -196,6 +196,17 @@ describe("Jot's microphone", () => {
     await clear();
     expect(page.getByText(words.loud).query()).toBeNull();
 
+    // A medicine the group doesn't have is said to be none of theirs, and no other is offered for it.
+    await say("Gave her Tylenol at eight");
+    await expect.element(page.getByText(words.notOurs.replace("{{heard}}", "Tylenol"))).toBeVisible();
+    expect(doubts()).toEqual(["otherMedicine"]);
+    expect(button("Lisinopril").query()).toBeNull();
+    await clear();
+    // A brand of one they have isn't said to be none of theirs: nothing is asked. The cut-off end shows it was read.
+    await say("Gave her Zestril at");
+    await expect.poll(doubts).toEqual(["cutOff"]);
+    await clear();
+
     // A half said after a reading: the answer writes it into the number, and there is no keeping it unread.
     await say("She weighs 172 and a half");
     await expect.poll(doubts).toEqual(["half"]);

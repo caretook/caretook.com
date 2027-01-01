@@ -1,6 +1,8 @@
 import type { QuickEntryContext, QuickEntryPart } from "../../db/schema/assistant/quickEntry";
 
+import { AMOUNT_UNITS, COMPLETION_SUBJECTS } from "./quickEntryDoseWords";
 import { AFTER_AMOUNT } from "./quickEntryFractions";
+import { spelledNumber } from "./quickEntryNumberWords";
 import { SUGAR_PER_VOLUME, UNIT_WORDS } from "./quickEntryVitalWords";
 
 // What to doubt in a line the phone heard, before it is saved: words that may
@@ -65,6 +67,23 @@ const SOUND_FLOOR = 5;
 
 const DOSE_SHAPE =
   /\b(gave|give|took|skipped|skip|refused|administered|tablets?|drops? of)\b|\b\d+\s*(mg|ml|milligrams?|milliliters?)\b/i;
+const DOSE_VERB = /\b(?:gave|give|took|skipped|skip|refused|administered)\b/i;
+/** Words of a dose that name nothing given: who gave or got it, when, how much, and "her pills". */
+const NAMES_NOTHING = new Set([
+  ...COMPLETION_SUBJECTS,
+  ...(
+    "gave give took skipped skip refused administered him them my our your me us mother father mum mama papa " +
+    "grandma grandpa wife husband medicine medicines medication medications med meds pill pills everything all " +
+    "some something one both each half quarter whole full single another other usual regular normal next first " +
+    "second third extra late early scheduled morning mornings noon midday afternoon evening night nightly " +
+    "midnight bedtime daily am pm m p oclock ago minute minutes hour hours only also still earlier later prn " +
+    "please ok okay um uh no not"
+  ).split(" "),
+]);
+/** What follows one of these says why, how or to whom, up to a mark or a number: "for her headache". */
+const ASIDE = new Set(
+  "for with because before after when while since during until in by to from on as per".split(" "),
+);
 // "point": a reading whose decimals were lost ("Her temperature is 101 point").
 const CANT_END = new Set(["at", "of", "the", "and", "to", "a", "an", "with", "for", "in", "on", "point"]);
 /** Words too common to be a medicine misheard when a run holds nothing else: "from the" is one sound off furosemide. */
@@ -144,17 +163,52 @@ const soundsOf = (letters: string) => {
   return sounds;
 };
 
+/**
+ * Whether a line with a dose's shape names what was given, the group's or not: a word after the dose's verb (in
+ * all of it with no verb) that is none of a dose's own. Any such word counts, as another medicine offered for
+ * the one said is the worse error.
+ */
+const namesWhat = (line: string) => {
+  const verb = DOSE_VERB.exec(line);
+  // "Gave 10 mg at 8, pulse 72", "gave 10 mg and she slept": what comes next is no part of the dose.
+  const clauses = verb
+    ? line.slice(verb.index).split(/[,.;!?](?=\s|$)|\band\s+(?=(?:she|he|they|i|we)\b)/i)
+    : [line];
+  return clauses.some((clause) => {
+    if (!DOSE_SHAPE.test(clause)) return false;
+    const plain = plainWords(clause);
+    let aside = false;
+    for (let at = 0; at < plain.length; at++) {
+      const word = plain[at]!;
+      const number = /^\d/.test(word) ? 1 : (spelledNumber(plain, at)?.length ?? 0);
+      if (number || ASIDE.has(word)) {
+        aside = !number;
+        at += Math.max(number - 1, 0);
+      } else if (!aside && ![SMALL_WORDS, AFTER_AMOUNT, NAMES_NOTHING].some((set) => set.has(word))) {
+        if (!AMOUNT_UNITS.test(word)) return true;
+      }
+    }
+    return false;
+  });
+};
+
 type Found = { start: number; end: number; names: string[]; off: number; words: number };
 
 /**
  * The doubts about heard text. `read` is the parser's reading of a line with the same context. Call it only
  * for text that came from the microphone: `from` is where the heard words begin, and no line before it is
- * doubted.
+ * doubted. `isOther` knows a medicine by a name that is none of the group's: one said for a dose is told.
  *
  * Each line is an entry of its own, read and doubted by itself: a medicine named in one line says nothing of
  * a dose in another. Any heard line may be cut off, each take ending one; it is said once.
  */
-export const heardDoubts = (text: string, read: Read, context: QuickEntryContext, from = 0): HeardDoubt[] => {
+export const heardDoubts = (
+  text: string,
+  read: Read,
+  context: QuickEntryContext,
+  from = 0,
+  isOther: IsOther = () => false,
+): HeardDoubt[] => {
   const doubts: HeardDoubt[] = [];
   let cutOff = false;
   let at = 0;
@@ -162,7 +216,7 @@ export const heardDoubts = (text: string, read: Read, context: QuickEntryContext
     const start = at;
     at += line.length + 1;
     if (start < from || !line.trim()) continue;
-    for (const doubt of lineDoubts(line, read, context)) {
+    for (const doubt of lineDoubts(line, read, context, isOther)) {
       if (doubt.kind === "cutOff") cutOff = true;
       else if (doubt.kind === "noMedicine") doubts.push({ ...doubt, at: doubt.at + start });
       else doubts.push({ ...doubt, start: doubt.start + start, end: doubt.end + start });
@@ -173,6 +227,7 @@ export const heardDoubts = (text: string, read: Read, context: QuickEntryContext
 };
 
 type Read = (line: string) => readonly QuickEntryPart[];
+type IsOther = (name: string) => boolean;
 
 /** The readings and the dose amounts a line is read as, each as one string to compare. */
 const valuesOf = (parts: readonly QuickEntryPart[]) => {
@@ -210,7 +265,7 @@ const halfDoubts = (text: string, parts: readonly QuickEntryPart[], read: Read):
   });
 };
 
-const lineDoubts = (text: string, read: Read, context: QuickEntryContext): HeardDoubt[] => {
+const lineDoubts = (text: string, read: Read, context: QuickEntryContext, isOther: IsOther): HeardDoubt[] => {
   const parts = read(text);
   const words = wordsIn(text);
   if (!words.length) return [];
@@ -290,6 +345,18 @@ const lineDoubts = (text: string, read: Read, context: QuickEntryContext): Heard
     names.forEach((name) => asked.add(name));
     kept.push({ ...one, names });
   }
+  // A sugar reading's unit ("126 mg/dL") has a dose's shape and is none.
+  const doseText = text.replace(SUGAR_PER_VOLUME, "");
+  const unnamedDose = DOSE_SHAPE.test(doseText) && !inLine.size && !kinds.includes("dose") && !kept.length;
+  // A medicine the app knows and the group doesn't have: the longest run of words that is one.
+  const other = unnamedDose
+    ? [3, 2, 1]
+        .flatMap((length) =>
+          words.slice(length - 1).map((last, at) => ({ start: words[at]!.start, end: last.end })),
+        )
+        .find(({ start, end }) => isOther(text.slice(start, end).replace(/['’]s$/i, "")))
+    : undefined;
+  if (other) kept.push({ ...other, names: [], off: 0, words: 1 });
   const doubts: HeardDoubt[] = kept
     .sort((a, b) => a.start - b.start)
     .map(({ start, end, names }) => ({
@@ -310,14 +377,8 @@ const lineDoubts = (text: string, read: Read, context: QuickEntryContext): Heard
   ]
     .map((medication) => medication.name)
     .slice(0, MOST_OFFERED);
-  if (
-    names.length &&
-    // A sugar reading's unit ("126 mg/dL") has a dose's shape and is none.
-    DOSE_SHAPE.test(text.replace(SUGAR_PER_VOLUME, "")) &&
-    !inLine.size &&
-    !kinds.includes("dose") &&
-    !kept.some((one) => one.names.length)
-  )
+  // Never where the line names something: the group's others are no answer to it.
+  if (names.length && unnamedDose && !other && !namesWhat(doseText))
     doubts.push({ kind: "noMedicine", at: text.trimEnd().length, names });
   doubts.push(...halfDoubts(text, parts, read));
   if (CANT_END.has(words.at(-1)!.plain)) doubts.push({ kind: "cutOff" });
