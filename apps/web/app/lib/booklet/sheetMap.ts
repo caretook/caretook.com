@@ -1,14 +1,16 @@
-// Where every box of the printed Timeline sheet is, so that a photo of a filled one can be read (sheetReader.ts):
-// the front and the back of the accepted sheet (version 4 of 31 December 2026), and no other. The places were
-// measured once off the drawing. All are in its own units, 2112 across the paper's long edge, from its top left.
+// Where every box of the printed Timeline sheet is: the booklet prints the sheet from it, and a photo of a filled
+// one is read by it (the label check's sheetReader.ts). The front and the back of the accepted sheet (version 4 of
+// 31 December 2026), and no other. The places were measured once off the drawing. All are in its own units, 2112
+// across the paper's long edge, from its top left.
 //
 // A box's id is its name for good (`front.1.pain.7`, `back.4.void`): kept scans are scored by it across builds.
-// When a place or an id changes, `SHEET_MAP_VERSION` changes with it. The boxes for words (other symptom, other
-// vital, food or drink, notes, what the next person needs to know, new to-dos) are left out: nothing reads them.
+// When a place or an id changes, `SHEET_MAP_VERSION` changes with it, and `boxIdNow` knows the old id. The boxes
+// for words (other symptom, other vital, food or drink, notes, what the next person needs to know, new to-dos) are
+// left out: nothing reads them.
 //
 // Nothing is imported here, so Node can read it.
 
-export const SHEET_MAP_VERSION = 1;
+export const SHEET_MAP_VERSION = 2;
 
 /** Units a millimetre: a Letter page, 279.4 mm across. */
 const UNITS_PER_MM = 2112 / 279.4;
@@ -91,10 +93,11 @@ const CHECK_IN: readonly Field[] = [
     y: 9.53,
     xs: [559.09, 732.94, 906.78, 1080.63],
     options: [
-      ["dizziness", "Dizziness"],
-      ["nausea", "Nausea"],
-      ["breath", "Shortness of breath"],
-      ["swelling", "Swelling"],
+      // By their places: each sheet prints its own person's symptoms there.
+      ["1", "Symptom 1"],
+      ["2", "Symptom 2"],
+      ["3", "Symptom 3"],
+      ["4", "Symptom 4"],
     ],
   },
   {
@@ -220,6 +223,20 @@ const SIDES = [
   makeSide("front", ["7KQ4M2XP", "EXAMPLE"], 3),
   makeSide("back", ["7KQ4M2XP-B", "EXAMPLEB"], 4),
 ];
+
+/** The front or the back, by name. */
+export const sheetSide = (name: SheetSideName): SheetSide => SIDES[name === "front" ? 0 : 1] as SheetSide;
+
+/** The places of the four symptoms version 1 named its squares by, in the drawn order. */
+const DRAWN_SYMPTOMS = ["dizziness", "nausea", "breath", "swelling"];
+
+/** What a box kept under `mapVersion` is called now. */
+export const boxIdNow = (id: string, mapVersion: number): string => {
+  if (mapVersion !== 1) return id;
+  const [, start, name = ""] = /^(.+\.symptom\.)(\w+)$/.exec(id) ?? [];
+  const place = DRAWN_SYMPTOMS.indexOf(name);
+  return start && place >= 0 ? `${start}${place + 1}` : id;
+};
 
 /** The side of the sheet a code names; null for a code this build doesn't know. */
 export const sheetFor = (code: string): SheetSide | null =>

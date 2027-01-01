@@ -1,4 +1,4 @@
-import type { SheetBlock, SheetRect, SheetRow as Row, SheetSide } from "./sheetMap";
+import type { SheetBlock, SheetRect, SheetRow as Row, SheetSide } from "../../../../lib/booklet/sheetMap";
 import type { CheckedBox } from "./sheetValues";
 
 import { useState } from "react";

@@ -1,0 +1,61 @@
+import { describe, expect, it } from "vitest";
+import { LANDSCAPE_LIST, medicationListLayout, UPRIGHT_LIST } from "./medicationListStep";
+
+const row = (n: number) =>
+  n % 2
+    ? [`Medicine ${n} 10 mg Tablet`, "1 tablet · Morning", "Swelling", "Dr. Lark", "Mar 2, 2021"]
+    : [
+        `Medicine ${n} 25 mg Tablet`,
+        "1 tablet · Morning and Evening · Take with food",
+        "Diabetes",
+        "Dr. Lark",
+        "Mar 2, 2021",
+      ];
+const load = (count: number, kinds = 1) => ({
+  groups: Array.from({ length: kinds }, (_, k) => ({
+    rows: Array.from({ length: Math.ceil((count - k) / kinds) }, (_row, n) => row(n)),
+  })),
+  boxLines: 3,
+  tables: [2, 3] as const,
+});
+
+describe.each([
+  ["landscape", LANDSCAPE_LIST],
+  ["upright", UPRIGHT_LIST],
+])("medicationListLayout, %s", (_way, paper) => {
+  it("prints every medicine once, in order, whichever sheet it is on", () => {
+    for (const count of [0, 1, 16, 30, 60]) {
+      const list = load(count, 3);
+      const { sheets, step } = medicationListLayout(list, paper);
+      expect([2, 3]).toContain(step);
+      const printed = sheets
+        .flat()
+        .flatMap(({ group, from, to }) =>
+          Array.from({ length: to - from }, (_, i) => `${group}.${from + i}`),
+        );
+      expect(printed).toEqual(list.groups.flatMap(({ rows }, g) => rows.map((_row, i) => `${g}.${i}`)));
+      // No sheet is empty, and no kind is named over nothing.
+      if (count)
+        expect(sheets.every((parts) => parts.length && parts.every((part) => part.to > part.from))).toBe(
+          true,
+        );
+    }
+  });
+});
+
+describe("how large the booklet's list prints", () => {
+  const sheetsOf = (count: number) => {
+    const { step, sheets, tablesApart } = medicationListLayout(load(count), LANDSCAPE_LIST);
+    return { step, sheets: sheets.length + (tablesApart ? 1 : 0) };
+  };
+
+  it("is 14 points on up to two sheets, and on three when 12 points would need three too", () => {
+    expect(sheetsOf(3).step).toBe(3);
+    expect(sheetsOf(16)).toEqual({ step: 3, sheets: 2 });
+    expect(sheetsOf(30)).toEqual({ step: 3, sheets: 3 });
+  });
+
+  it("is 12 points where that saves a sheet", () => {
+    expect(sheetsOf(36)).toEqual({ step: 2, sheets: 3 });
+  });
+});

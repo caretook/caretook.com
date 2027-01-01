@@ -1,4 +1,4 @@
-import type { SheetBlock, SheetSide } from "./sheetMap";
+import type { SheetBlock, SheetSide } from "../../../../lib/booklet/sheetMap";
 import type { BoxReading } from "./sheetReader";
 import type { CheckedBox, SaidValues } from "./sheetValues";
 

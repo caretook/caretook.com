@@ -13,7 +13,6 @@ const page = (id: string, order: number, visible: BookletPage<null>["visible"] =
     title: id,
     purpose: `The ${id} page.`,
     marks: null,
-    orientation: "portrait",
     visible,
     load: () => Promise.resolve(null),
     Sheet: () => null,

@@ -38,13 +38,13 @@ const media: BrowserCommand<[type: "print" | "screen" | null]> = async (ctx, typ
   });
 };
 
-/** A printed page in points, and where each `https://print.test/<name>` link in the HTML landed on it. */
+/** A printed page in points, and where each `https://print.test/<name>` link in the HTML landed on it (`pieces`: more than one for a link cut in two there). */
 export type PrintedPage = {
   width: number;
   height: number;
   /** Its text, in the order printed. */
   text: string;
-  marks: Record<string, { left: number; right: number; bottom: number; top: number }>;
+  marks: Record<string, { left: number; right: number; bottom: number; top: number; pieces: number }>;
 };
 
 /** What `printedPages` uses of a Playwright page. */
@@ -79,7 +79,15 @@ const printedPages: BrowserCommand<[html: string, format: "Letter" | "A4"]> = as
         for (const link of (await sheet.getAnnotations()) as { url?: string; rect: number[] }[]) {
           if (!link.url?.startsWith(MARK_URL)) continue;
           const [left = NaN, bottom = NaN, right = NaN, top = NaN] = link.rect;
-          marks[link.url.slice(MARK_URL.length)] = { left, right, bottom, top };
+          const name = link.url.slice(MARK_URL.length);
+          const had = marks[name];
+          marks[name] = {
+            left: Math.min(left, had?.left ?? left),
+            right: Math.max(right, had?.right ?? right),
+            bottom: Math.min(bottom, had?.bottom ?? bottom),
+            top: Math.max(top, had?.top ?? top),
+            pieces: (had?.pieces ?? 0) + 1,
+          };
         }
         const { items } = await sheet.getTextContent();
         const text = items.map((item) => ("str" in item ? item.str : "")).join("");

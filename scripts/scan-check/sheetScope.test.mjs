@@ -50,7 +50,7 @@ describe("the filled sheets' reader", () => {
       .split("\n")
       .filter((path) => /\.tsx?$/.test(path))
       .filter((path) =>
-        /["'][^"']*\/(scan-check\/sheet\/|sheet\/sheet(Map|Reader|Note|Names|Phone|Try)\b)/.test(read(path)),
+        /["'][^"']*\/(scan-check\/sheet\/|sheet\/sheet(Reader|Note|Names|Phone|Try)\b)/.test(read(path)),
       );
     expect(users.filter((path) => !path.startsWith(route))).toEqual([]);
   });
