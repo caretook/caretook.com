@@ -52,9 +52,6 @@ export function useCloseTodoSheet() {
   );
 }
 
-/** The group's members as the sheet's loader reads them, so the first render has them. */
-export const loadMembers = (db: SyncDb, groupId: string) => readRows<MemberRow>(db, membersQuery(groupId));
-
 /** Who a todo can be assigned to, live: the group's members. */
 export function useAssigneeMembers(groupId: string, initial: MemberRow[]): AssignMember[] {
   const q = membersQuery(groupId);

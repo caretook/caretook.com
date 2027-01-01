@@ -15,6 +15,7 @@ import {
 } from "../../../../../test/fixtures";
 import type { GroupRole } from "../../../../../test/fixtures";
 import { waitUntil, found } from "../../../../../test/found";
+import { holdAnswers } from "../../../../../test/holdAnswers";
 import { getByCss } from "../../../../../test/locators";
 import * as search from "./route";
 import * as searchRoute from "./route";
@@ -308,6 +309,14 @@ describe("search rows", () => {
   };
 
   describe("search's rows are the shared ones", () => {
+    test("an author has their name from the first render, before the members' live rows answer", async () => {
+      const release = holdAnswers("SELECT m.user_id, m.role, u.name");
+      await open("wrist");
+      const author = (await found(() => row(WRIST.id))).querySelector(`[data-author="${SAM.id}"]`);
+      expect(author?.textContent).toContain("Sam Okafor");
+      expect(release()).toBeGreaterThan(0);
+    });
+
     test("an entry: kind icon, day over time, the author's avatar, no filter links, a ⋯ with Copy link and no Delete; a todo: due line, assignee chip, repeat mark, its match marked and a line from its notes, its tick; a writer's symptom opens its edit sheet; each group's heading starts at the box's left edge, its count and links end at the right", async () => {
       const device = await open("wrist");
       const wrist = await found(() => row(WRIST.id));
