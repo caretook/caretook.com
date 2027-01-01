@@ -27,12 +27,6 @@ describe("one day for a medicine's times", () => {
     expect(keptTimes("9:15 PM", { from: "2026-12-18", to: "2026-12-18" }, false)).toBe("2026-12-18T21:15");
   });
 
-  test("a time that may be either day's stays as typed when the box is left", () => {
-    const typed = "21:15 Dec 14, 2026 22:15";
-    expect(keptTimes(typed, undefined, false)).toBe(typed);
-    expect(set(keptTimes(typed, undefined, false), "2026-12-13")).toBeNull();
-  });
-
   test("a year not typed out is no day yet, and a time half typed leaves the box alone", () => {
     expect(set("21:15", "0026-12-13")).toEqual({ value: "21:15", filled: [] });
     expect(set("9:15 PM, 11:1", "2026-12-13")).toBeNull();

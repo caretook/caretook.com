@@ -90,12 +90,10 @@ const isKept = (value: string) => {
 
 /**
  * What the box holds as the row keeps it. Times kept already, one with its day, stay as they are: read as typed
- * words, a time after a day would take that day. A time that may be either day's stays as typed. `stay`: a one-day visit gives a time its day.
+ * words, a time after a day would take that day. `stay`: a one-day visit gives a time its day.
  */
 export const keptTimes = (value: string, stay: Parameters<typeof momentsTyped>[1], dayFirst: boolean) =>
-  (isKept(value) && partsOf(value).some(isWholeMoment)) || (!isKept(value) && eitherDay(value))
-    ? value.trim()
-    : typed(value, stay, dayFirst);
+  isKept(value) && partsOf(value).some(isWholeMoment) ? value.trim() : typed(value, stay, dayFirst);
 
 /** The box's moments: as the row holds them, else as the person typed them. `dayFirst`: 5/12 is December 5. */
 const momentsIn = (value: string, dayFirst: boolean) =>
