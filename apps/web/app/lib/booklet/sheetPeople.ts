@@ -8,9 +8,20 @@ export const SHEET_PEOPLE = 3;
 
 export type SheetPerson = { id: string; name: string; initials: string };
 
+/** Initials that would read as a half of the day beside the Timeline sheet's AM and PM squares. */
+const HALVES = new Set(["AM", "PM"]);
+/** One letter more than someone's two initials: "AMo" for Alex Moreno, "PiM" for Pia M. */
+const longer = (name: string) => {
+  const own = initials(name);
+  const [first = "", last = ""] = name.split(/\s+/);
+  const [, more] = [...last];
+  return more ? `${own}${more.toLowerCase()}` : `${[...first].slice(0, 2).join("")}${own[1]}`;
+};
+
 /**
- * Who the sheets' squares are for, by name: the first members who can add entries. Two with the same initials are
- * told apart by a number ("AL1", "AL2"). Anyone else leaves the squares empty, as the sheets say.
+ * Who the sheets' squares are for, by name: the first members who can add entries. Those with the same initials are
+ * told apart by a number, each of them ("AL1", "AL2"); AM and PM by a letter more ("AMo") where that tells them all
+ * apart. Anyone else leaves the squares empty, as the sheets say.
  */
 export const sheetPeople = (members: readonly MemberRow[], locale?: string): SheetPerson[] => {
   const people = members
@@ -21,10 +32,12 @@ export const sheetPeople = (members: readonly MemberRow[], locale?: string): She
     )
     .sort((a, b) => a.name.localeCompare(b.name, locale, { sensitivity: "base" }) || (a.id < b.id ? -1 : 1))
     .slice(0, SHEET_PEOPLE);
-  return people.map((person, i) => {
-    const same = (one: SheetPerson) => one.initials === person.initials;
-    return people.filter(same).length > 1
-      ? { ...person, initials: `${person.initials}${people.slice(0, i + 1).filter(same).length}` }
+  return people.map((person) => {
+    const alike = people.filter((one) => one.initials === person.initials);
+    if (HALVES.has(person.initials) && new Set(alike.map(({ name }) => longer(name))).size === alike.length)
+      return { ...person, initials: longer(person.name) };
+    return alike.length > 1
+      ? { ...person, initials: `${person.initials}${alike.indexOf(person) + 1}` }
       : person;
   });
 };
