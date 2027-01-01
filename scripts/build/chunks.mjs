@@ -38,6 +38,10 @@
 // file each. One joins only when all it imports, however far down, is such a module or React, so the chunk can't be
 // in a cycle (B-3336). Not the root route's: it reaches whole barrels (the UI kit's), most of which it doesn't use.
 //
+// What the root route alone brings to every page is in `root-helpers`: its own small modules, by name
+// (`ROOT_HELPERS`), and its parts of React Router and react-i18next (`ROOT_LIBS`). React Router's core, which the
+// entry loads, is in `router`. In a file each, gzip began again in every one, 4 KB over the lot (B-5464).
+//
 // Each area's label maps (packages/data/src/i18n/en/labels/<area>.ts) are leaf
 // modules read by screens and by the lazy Spanish chunk, whose dependencies the
 // entry lists: alone they'd be a chunk each, so they share two, `labels` (what
@@ -73,11 +77,55 @@ const ROUTE_OR_QUERY = /[\\/]routes[\\/](.*[\\/])?route\.tsx|\?/;
 /** Text, and what brings it along: never in a helper group (the labels have their own, below). */
 const TEXT =
   /[\\/](packages[\\/]data[\\/]src[\\/]i18n[\\/]|apps[\\/]web[\\/]app[\\/]lib[\\/](i18n[\\/](RichText\.tsx|useWords\.ts)|timeline[\\/]entryDisplay\.ts|providers[\\/]specialties\.ts)(\?|$))/;
-/** The translator with the app's text and the common words, which the entry always loads: one chunk, `i18n`, however the rest of the app splits (B-5358). */
+/**
+ * The translator with its React provider, the app's text and the common words, which the entry always loads: one chunk,
+ * `i18n`, however the rest of the app splits (B-5358).
+ */
 const I18N =
-  /node_modules[\\/]i18next[\\/]|[\\/]packages[\\/]data[\\/]src[\\/]i18n[\\/](create|en[\\/]common)\.ts$|[\\/]apps[\\/]web[\\/]app[\\/]lib[\\/]i18n[\\/]text\.ts$/;
+  /node_modules[\\/]i18next[\\/]|node_modules[\\/]react-i18next[\\/]dist[\\/]es[\\/](I18nextProvider|context)\.js$|[\\/]packages[\\/]data[\\/]src[\\/]i18n[\\/](create|namespace|en[\\/]common)\.ts$|[\\/]apps[\\/]web[\\/]app[\\/]lib[\\/]i18n[\\/]text\.ts$/;
 /** React's own group. */
 const REACT = /node_modules[\\/](react|react-dom|scheduler)[\\/]/;
+/** React Router's core: the client entry loads it. */
+const ROUTER = /node_modules[\\/]react-router[\\/](?!.*[\\/]lib[\\/]dom[\\/](dom|lib)\.js$)/;
+/**
+ * What the root route loads of the libraries and the entry doesn't: React Router's links, forms and scrolling, and
+ * react-i18next's hook. Not its `Trans`, which comes with `RichText`.
+ */
+const ROOT_LIBS =
+  /node_modules[\\/]react-router[\\/].*[\\/]lib[\\/]dom[\\/](dom|lib)\.js$|node_modules[\\/]react-i18next[\\/]dist[\\/]es[\\/](useTranslation|utils|unescape|defaults|i18nInstance)\.js$/;
+/**
+ * What root.tsx itself loads, each module named: its barrels (the UI kit's, the brand's) reach far more than it uses,
+ * and the module graph can't tell. What these import is here too, or loads with the entry. A module left off is a file
+ * of its own, which only costs bytes; one that moved fails chunks.test.mjs.
+ */
+export const ROOT_HELPERS = [
+  "apps/web/app/components/brand/AppLoading.tsx",
+  // Empty but in the demo build; out of the group, its chunk and this one would import each other.
+  "apps/web/app/components/brand/DemoRibbon.tsx",
+  "apps/web/app/components/brand/LoadingMark.tsx",
+  "apps/web/app/components/brand/LogoMark.tsx",
+  "apps/web/app/components/support/SupportHelp.tsx",
+  "apps/web/app/components/support/index.ts",
+  "apps/web/app/components/ui/AppKit.tsx",
+  "apps/web/app/lib/app-shell/appVersion.ts",
+  "apps/web/app/lib/app-shell/supportEmail.ts",
+  "apps/web/app/lib/app-shell/theme.ts",
+  "apps/web/app/lib/auth/askToJoin.ts",
+  "apps/web/app/lib/i18n/documentLanguage.ts",
+  "apps/web/app/lib/i18n/locale.ts",
+  "apps/web/app/lib/i18n/messageText.ts",
+  "apps/web/app/lib/i18n/useText.tsx",
+  "apps/web/app/lib/marketing/noindex.ts",
+  "apps/web/app/lib/security-headers/csp.ts",
+  "apps/web/app/lib/sync/startup.ts",
+  "packages/data/src/i18n/plainLimit.ts",
+  "packages/data/src/utils/deployedEnvs.ts",
+  "packages/ui/src/LoadingMark.tsx",
+  "packages/ui/src/LogoTile.tsx",
+  "packages/ui/src/kit.tsx",
+];
+const isRootHelper = (id) =>
+  ROOT_LIBS.test(id) || ROOT_HELPERS.some((path) => id.replaceAll("\\", "/").endsWith(`/${path}`));
 /** The client entry: every page loads what it imports. */
 const ENTRY = /[\\/]apps[\\/]web[\\/]app[\\/]entry\.client\.tsx(\?|$)/;
 /** What the entry and the root route load, before any route. */
@@ -343,7 +391,14 @@ export function clientChunks() {
   const codeSplitting = {
     groups: [
       { name: "react", test: REACT, priority: 3 },
+      { name: "router", test: ROUTER, includeDependenciesRecursively: false, priority: 0 },
       { name: "i18n", test: I18N, includeDependenciesRecursively: false, priority: 0 },
+      {
+        name: (id) => (isRootHelper(id) ? "root-helpers" : null),
+        debugName: "root-helpers",
+        includeDependenciesRecursively: false,
+        priority: 0,
+      },
       iconsGroup("icons-public", 2),
       iconsGroup("icons-marketing", 1),
       iconsGroup("icons", 0),

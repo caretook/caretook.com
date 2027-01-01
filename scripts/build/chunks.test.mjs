@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -12,6 +13,7 @@ import {
   pageKinds,
   routeKind,
   isEntryHelper,
+  ROOT_HELPERS,
 } from "./chunks.mjs";
 
 const LUCIDE = "/r/node_modules/.pnpm/l/node_modules/lucide-react/dist/esm";
@@ -187,7 +189,27 @@ describe("clientChunks (B-966)", () => {
     before("icons-marketing", "icons");
     // A helper group would take the text and the labels into its own chunk.
     for (const helpers of ["entry-helpers", "app-helpers", "group-helpers", "landing-helpers"])
-      for (const text of ["i18n", "labels", "labels-pages"]) before(text, helpers);
+      for (const text of ["router", "i18n", "root-helpers", "labels", "labels-pages"]) before(text, helpers);
+  });
+
+  it("groups what the root route loads, and only that: not the barrels' other modules", () => {
+    for (const path of ROOT_HELPERS) {
+      // A module that moved would be a file of its own again, quietly.
+      expect(existsSync(new URL(`../../${path}`, import.meta.url)), path).toBe(true);
+      expect(groupOf(`/r/${path}`), path).toBe("root-helpers");
+    }
+    expect(groupOf("/r/packages/ui/src/Button.tsx")).toBeNull();
+    expect(groupOf(app("components/brand/Logo.tsx"))).toBeNull();
+    const router = "/r/node_modules/.pnpm/r/node_modules/react-router/dist/production/lib";
+    expect(groupOf(`${router}/dom/lib.js`)).toBe("root-helpers");
+    // The entry loads these, so they stay out of what only the root needs.
+    expect(groupOf(`${router}/dom/ssr/components.js`)).toBe("router");
+    expect(groupOf(`${router}/hooks.js`)).toBe("router");
+    const i18n = "/r/node_modules/.pnpm/r/node_modules/react-i18next/dist/es";
+    expect(groupOf(`${i18n}/context.js`)).toBe("i18n");
+    expect(groupOf(`${i18n}/useTranslation.js`)).toBe("root-helpers");
+    // It comes with RichText, which few pages load.
+    expect(groupOf(`${i18n}/TransWithoutContext.js`)).toBeNull();
   });
 
   it("leaves everything else to the automatic split", () => {
