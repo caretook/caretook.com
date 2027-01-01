@@ -472,6 +472,10 @@ describe("medications of unknown schedule", () => {
       ).unknown.map(({ title }) => title);
     expect(titles("1 mg")).toEqual(["Daily Multi"]);
     expect(new Set(titles("1 mg", "2 mg")).size).toBe(2);
+    const one = { lines: [{ name: "acetaminophen", strength: "500 mg" }] };
+    expect(sheet([med({ name: "Tylenol", ingredients: one })]).asNeeded[0]?.title).toBe(
+      "Tylenol (Acetaminophen 500 mg)",
+    );
   });
 
   it("get blank rows of their own, with no limit, and none of the as-needed or timed ones", () => {

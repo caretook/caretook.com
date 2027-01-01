@@ -7,6 +7,8 @@ import {
   doseSlotsBetween,
   intervalText,
   chosenMedicationName,
+  medicationTitle,
+  namedLines,
   passLabel,
   scheduleHistory,
   toldApart,
@@ -87,6 +89,14 @@ export type WeeklyIntervalRow = {
   rule: string;
   lines: (string | null)[][];
 };
+
+/**
+ * A row's name. One with several ingredients its name doesn't say goes by the short name dose rows use: paper can't
+ * open a list, which the medication list has in full. With a single one its strength stays ("Tylenol (Acetaminophen
+ * 500 mg)"): a dosing sheet says it where it can.
+ */
+const rowTitle = (m: PrintMedicationInput & { apart?: string | null }) =>
+  namedLines(m.ingredients).length === 1 ? medicationTitle(m) : chosenMedicationName(m);
 
 /** An as-needed medication: blank rows to write the time and initials in. */
 const asNeededLimit = (maxPerDay: number | undefined, minMinutes: number | undefined, words: Words) => {
@@ -284,7 +294,7 @@ const intervalRows = (
         {
           key: k === 0 ? m.id : `${m.id}:${k}`,
           medicationId: m.id,
-          title: chosenMedicationName(m),
+          title: rowTitle(m),
           form: m.form ? labelWords({ medicationForm }, m.form, words) : null,
           amount: slotAmount({ dose }, rule),
           rule: capitalized(intervalText(rule, words)),
@@ -360,7 +370,6 @@ export const weeklySheet = ({
   });
 
   const byName = byNameIn(collatorOf(words));
-  // By the short names dose rows use: paper can't open a list of ingredients, which the medication list has in full.
   const live = toldApart(
     medications.filter((m) => !m.deletedAt && m.status === "current").sort(byName),
     words,
@@ -418,7 +427,7 @@ export const weeklySheet = ({
           row = {
             key: mine.length ? `${key}:${m.id}:${mine.length}` : `${key}:${m.id}`,
             medicationId: m.id,
-            title: chosenMedicationName(m),
+            title: rowTitle(m),
             form: m.form ? labelWords({ medicationForm }, m.form, words) : null,
             amount,
             days: days.map(() => false),
@@ -435,7 +444,7 @@ export const weeklySheet = ({
 
   const blankRows = (m: WeeklyMedicationInput, limit: string | null): WeeklyAsNeeded => ({
     medicationId: m.id,
-    title: chosenMedicationName(m),
+    title: rowTitle(m),
     form: m.form ? labelWords({ medicationForm }, m.form, words) : null,
     amount: blank(m.dose),
     limit,
