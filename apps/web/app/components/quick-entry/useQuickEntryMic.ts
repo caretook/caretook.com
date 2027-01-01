@@ -34,7 +34,9 @@ const doubtKey = (doubt: HeardDoubt) =>
  */
 export function useQuickEntryMic(q: Box) {
   const { canLog } = useGroup();
+  // store-build(ios): const flag = useFlag("jotMic");
   const flag = useFlag(nativePlatform() === "android" ? "jotMicAndroid" : "jotMic");
+  // store-build end
   const [phoneCan, setPhoneCan] = useState(false);
   const [state, setState] = useState<MicState>("idle");
   const [preview, setPreview] = useState("");
