@@ -1,7 +1,7 @@
 /** The units a facts panel's serving comes in, as a pattern of their stems ("gumm" for gummy and gummies). */
 export const SERVING_UNITS = "tablet|capsule|softgel|gumm|lozenge|scoop|teaspoon|tablespoon|packet";
 
-const WORDS = ["one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"];
+const WORDS = "one two three four five six seven eight nine ten".split(" ");
 const WORDED = new RegExp(
   String.raw`(^|/)\s*(${WORDS.join("|")})(?=\s+(?:${SERVING_UNITS}|caplet)(?:s|y|ies)?\b)`,
   "gi",

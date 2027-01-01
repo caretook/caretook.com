@@ -5,7 +5,7 @@ import type { TodayStatus } from "./todayStatus";
 import { timelineToday } from "@caretook/data/i18n";
 import { BellRing, ChevronRight, OctagonAlert, TriangleAlert } from "lucide-react";
 import { Link } from "react-router";
-import { ICON, ICON_SM, Skeleton } from "~/components/ui";
+import { HIT_AREA, ICON, ICON_SM, Skeleton } from "~/components/ui";
 import { useText } from "~/lib/i18n/useText";
 import { STALE } from "./layout";
 
@@ -31,10 +31,9 @@ const END_LOOK = "link-hover text-muted inline-flex shrink-0 items-center text-x
 
 /**
  * See all beside a button, on a phone: its chevron alone, where the other rows' are, so the row's words keep the
- * width. Its 44px tap area runs to the card's edge, and ends short of the button.
+ * width. Its 44px tap area (`HIT_AREA`) runs to the card's edge, and ends short of the button.
  */
-const END_BESIDE_ACTION =
-  "max-sm:relative max-sm:-me-3 max-sm:w-11 max-sm:justify-end max-sm:self-stretch max-sm:pe-3 max-sm:before:absolute max-sm:before:inset-x-0 max-sm:before:top-1/2 max-sm:before:h-11 max-sm:before:-translate-y-1/2";
+const END_BESIDE_ACTION = `${HIT_AREA} max-sm:-me-3 max-sm:w-11 max-sm:justify-end max-sm:pe-3`;
 
 /** The least width a row's words keep beside a button: with less (the narrowest phones), the button goes under them. */
 const WORDS_BESIDE_ACTION = "min-w-40";
