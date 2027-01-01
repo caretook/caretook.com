@@ -8,7 +8,7 @@ import { page, userEvent } from "vitest/browser";
 import { clearToasts } from "~/components/ui";
 import { renderWithDevice } from "../../../../../test/device";
 import { fx, providerPlace, series, tag, TEST_USER } from "../../../../../test/fixtures";
-import { offered } from "../../../../../test/locators";
+import { getByCss, offered } from "../../../../../test/locators";
 import { fixClock, found } from "../../../../../test/found";
 import { entryUrl, laTime, NOW, PLANNER_ROUTES } from "../planner/plannerWorld";
 import { option, PICKER, SECOND_GROUP, secondGroup, suggestion } from "../providers/providerWorld";
@@ -73,8 +73,11 @@ const entryWrites = async (device: Device) =>
     .map((op) => [op.op, op.data?.place ?? null, op.metadata ?? null]);
 const fillOf = (place: string) => [["PATCH", place, ENTRY_PLACE_FILL_METADATA]];
 const SCOPE = () => document.querySelector("dialog[open][data-series-scope]");
-const TITLE = () => document.querySelector<HTMLTextAreaElement>('main [data-region="title"] textarea');
-const PLACE = () => document.querySelector<HTMLTextAreaElement>('main [data-region="place"] textarea');
+// Filled by selector, not as an element: `userEvent` names an element by its placeholder, and a draft's
+// fields change theirs when its save, which a place typed first may start, lands.
+const TITLE_FIELD = 'main [data-region="title"] textarea';
+const PLACE_FIELD = 'main [data-region="place"] textarea';
+const PLACE = () => document.querySelector<HTMLTextAreaElement>(PLACE_FIELD);
 
 beforeEach(() => {
   clearToasts();
@@ -143,12 +146,12 @@ describe("a new event opened with a provider", () => {
       fixtures: [CLINIC],
     });
   const title = async () => {
-    await userEvent.fill(await found(TITLE), "Knee check");
+    await userEvent.fill(getByCss(TITLE_FIELD), "Knee check");
     await userEvent.keyboard("{Tab}");
   };
   const typePlace = async (place: string) => {
     await openSection("place");
-    await userEvent.fill(await found(PLACE), place);
+    await userEvent.fill(getByCss(PLACE_FIELD), place);
     await userEvent.keyboard("{Tab}");
   };
   const repeatWeekly = async () => {
@@ -206,7 +209,7 @@ test("a new event opened with a provider and tagged before its first save gets t
   await userEvent.click(page.getByCss('[data-region="tags"]').getByRole("button", { name: "Add tag" }));
   await userEvent.click(page.getByRole("checkbox", { name: "Knee" }));
   await userEvent.click(page.getByRole("button", { name: "Done", exact: true }));
-  await userEvent.fill(await found(TITLE), "Knee check");
+  await userEvent.fill(getByCss(TITLE_FIELD), "Knee check");
   await userEvent.keyboard("{Tab}");
   const stored = () =>
     device.query<{ place: string | null; tag: string | null }>(
@@ -283,7 +286,7 @@ describe("the other way: a place chosen suggests who works there", () => {
   const SEEING_OPEN = () => sectionToggle("with")?.getAttribute("aria-expanded") === "true";
   const choose = async (name: string) => {
     await openSection("place");
-    await userEvent.click(await found(PLACE));
+    await userEvent.click(getByCss(PLACE_FIELD));
     await userEvent.click(await found(() => option(name)));
   };
 
