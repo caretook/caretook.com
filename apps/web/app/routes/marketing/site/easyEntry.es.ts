@@ -57,7 +57,7 @@ export const easyEntryWaysEs: EasyEntryWay[] = [
     id: "lab-report",
     label: "Documentos",
     heading: "Documentos sin volver a escribirlos",
-    text: "Agrega el PDF de un documento médico o de un informe de laboratorio. Jot extrae lo que puede y permite buscarlo después.",
+    text: "Agrega el PDF de un documento médico o de un informe de laboratorio. Jot escribe un resumen, extrae lo que puede y permite buscarlo después.",
     image: {
       name: "easy-paper",
       alt: "Un resumen impreso de una visita de fisioterapia, y debajo su registro: el papel guardado como archivo y un resumen breve, que su equilibrio ha mejorado y qué hacer cada día.",

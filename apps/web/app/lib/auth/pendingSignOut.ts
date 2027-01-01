@@ -5,8 +5,9 @@ import { PENDING_KEY, signOutPending } from "./signOutMarks";
 import { writeItem } from "./storedItem";
 
 // A sign-out the server hasn't heard about yet (B-290).
-// Sign out wipes the device first and then tells the server; offline that
-// second step fails, so a marker is left and the app finishes it the next
+// Sign out wipes the device first and then tells the server. A marker is left
+// before it asks, and cleared on the answer: offline, with no answer in time, or with the
+// app quit meanwhile (B-5389), it stays, and the app finishes the sign-out the next
 // time it reaches the server, before any session check (`requireSession`,
 // and the sign-in page's loader and action): until then the session cookie
 // could still open the app. Light: the sign-in page imports it; the session
@@ -52,24 +53,32 @@ const setPending = (pending: false | Whose) =>
  * Ask the server to end this device's session. `ended` once the server has
  * answered with anything but a server error (a 4xx means there's no session
  * left to end); `kept` when the session isn't `userId`'s, whom the call names
- * (a 401: a sign-out with no session isn't one); `unreached` offline or on a 5xx.
+ * (a 401: a sign-out with no session isn't one); `unreached` offline, on a 5xx, or with no answer in `NETWORK_ANSWER_MS`.
  * Once ended, the native app forgets its bearer token; until then (offline) it
  * keeps it, which finishing the sign-out later needs. A token that can't be read
  * just now is `unreached` too: the call would go without it, and end nothing.
  */
 const tellServer = async (userId: string | null): Promise<"ended" | "kept" | "unreached"> => {
-  const told = await askServer(userId);
+  const late = new AbortController();
+  // Called off at its limit: an answer after it must not clear the token of someone who signed in since.
+  const told = await withTimeout(askServer(userId, late.signal), NETWORK_ANSWER_MS, () => {
+    late.abort();
+    return "unreached" as const;
+  });
   if (told === "ended") await tokenStore.clear();
   return told;
 };
 
-const askServer = async (userId: string | null): Promise<"ended" | "kept" | "unreached"> => {
-  if (!(await tokenStore.readable())) return "unreached";
+const askServer = async (
+  userId: string | null,
+  signal: AbortSignal,
+): Promise<"ended" | "kept" | "unreached"> => {
+  if (!(await tokenStore.readable()) || signal.aborted) return "unreached";
   try {
-    const { error } = await authClient.signOut(
+    const { error } = await authClient.signOut({
       // forUser.ts's header: importing it would add a chunk to the app shell's list.
-      userId === null ? {} : { fetchOptions: { headers: { "x-caretook-user": userId } } },
-    );
+      fetchOptions: { signal, ...(userId !== null && { headers: { "x-caretook-user": userId } }) },
+    });
     if (!error) return "ended";
     if (userId !== null && error.status === 401) return "kept";
     return typeof error.status === "number" && error.status >= 400 && error.status < 500
@@ -82,7 +91,7 @@ const askServer = async (userId: string | null): Promise<"ended" | "kept" | "unr
 };
 
 /**
- * Sign-out's server half: tell the server, or leave the marker to finish it
+ * Sign-out's server half: leave the marker, tell the server, and clear it on the answer; without one it is finished
  * later, naming `sessionId` (`confirmedSessionId()`, read before the wipe) and
  * the user, when known. Someone else's session is left alone, and nothing is owed.
  */
@@ -90,7 +99,8 @@ export const signOutOnServer = async (
   sessionId: string | null,
   userId: string | null = null,
 ): Promise<void> => {
-  setPending((await tellServer(userId)) === "unreached" ? { sessionId, userId } : false);
+  setPending({ sessionId, userId });
+  if ((await tellServer(userId)) !== "unreached") setPending(false);
 };
 
 /** Whose session the cookie holds now: `{ id, userId, email }` (each `null` for none), or `unknown` with no answer (or a phone's token that can't be read). */

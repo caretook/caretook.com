@@ -388,7 +388,7 @@ describe("Jot's lines", () => {
     await expect.poll(() => field("name")?.value).toBe("Lisinopril");
     expect(FORM()?.querySelector('[data-scanned] [name="name"]')).not.toBeNull();
     expect(kept()).not.toMatch(/lisinopril/i);
-    expect(lines()).toEqual([]);
+    await expect.poll(lines).toEqual([]);
     // Left unsaved, the label's line is as it was.
     await userEvent.click(
       page.elementLocator(await found(FORM)).getByRole("button", { name: "Cancel", exact: true }),
@@ -450,6 +450,8 @@ describe("Jot's lines", () => {
         .poll(() => document.querySelector("[data-scan-screen] [role=alert]")?.textContent)
         .toBeTruthy();
       expect(document.querySelector("[data-scan-kept]")).toBeNull();
+      // The camera runs on, and the panel's photo is still asked for.
+      expect([capture.running, scanCue()]).toEqual([true, "photo"]);
       await userEvent.click(inScan("Done"));
       await found(review);
       expect(review()?.textContent).toContain("Example Daily");

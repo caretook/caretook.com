@@ -1,6 +1,7 @@
 import { profilePages } from "@caretook/data/i18n";
 import { useMemo } from "react";
-import { refusedWords, useRetryWaiting } from "~/components/documents/WaitingRow";
+import { useRetryWaiting } from "~/components/documents/WaitingRow";
+import { refusedWords } from "~/lib/documents/refusedWords";
 import { useGroup } from "~/lib/app-shell/group";
 import { refusalWhileRetried } from "~/lib/documents/refusalWhileRetried";
 import { removeWaiting } from "~/lib/documents/removeDocument";

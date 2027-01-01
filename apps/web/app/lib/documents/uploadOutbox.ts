@@ -35,6 +35,7 @@ import {
 import { open, PREVIEW_AAD, wrapFileKey } from "./documentFile";
 import { documentOnDevice, ownerOnItsWay } from "./documents.sync";
 import { groupKeyFor } from "./groupKey";
+import { inTime } from "./inTime";
 import { useAllWaiting } from "./waitingFiles";
 import { isNetworkError } from "../sync/networkError";
 
@@ -86,7 +87,13 @@ const CONFIRMED_KEEP_MS = 24 * 60 * 60 * 1000;
 const overADay = (at: string) => Date.now() - Date.parse(at) > CONFIRMED_KEEP_MS;
 
 /** What a drain runs on: whose files, their open database, and `closing`, aborted as that database closes. */
-type Drain = { db: SyncDb; userId: string; closing: AbortSignal };
+type Drain = {
+  db: SyncDb;
+  userId: string;
+  closing: AbortSignal;
+  /** A file was left to wait by a fault that may pass by itself (`tryAgain`). */
+  left?: boolean;
+};
 
 /** Settle the entry `id` if its row is on the device; not once the database is closing. Says whether it did. */
 const settleOnDevice = async ({ db, userId, closing }: Drain, id: string) => {
@@ -118,7 +125,7 @@ export const settleArrived = async (userId: string, readyIds: ReadonlySet<string
  */
 const readyOnServer = async ({ userId, closing }: Drain, id: string): Promise<boolean | null> => {
   try {
-    await rpc.documents.confirm({ id }, { context: { forUser: userId } });
+    await inTime((signal) => rpc.documents.confirm({ id }, { context: { forUser: userId }, signal }));
     return true;
   } catch (error) {
     if (refusalCode(error)) return false;
@@ -129,18 +136,19 @@ const readyOnServer = async ({ userId, closing }: Drain, id: string): Promise<bo
 };
 
 /**
- * What became of one entry: `next` goes on to the next entry; `unreachable`
- * (no connection) and `stop` (no session, a "slow down", the database
- * closing) end the drain.
+ * What became of one entry: `next` goes on to the next entry, and so does `later`, this one waiting on a fault that
+ * may pass; `unreachable` (no connection), `slow` (a "slow down") and `stop` (no session, the database closing) end
+ * the drain.
  */
-type Outcome = "unreachable" | "stop" | "next";
+type Outcome = "unreachable" | "stop" | "slow" | "next" | "later";
 
 /** A failed send that is no refusal: the file waits as it is, and the drain goes on or ends. */
 const waits = (id: string, error: unknown): Outcome => {
   console.warn(`Outbox: document ${id} waits for the next drain`, error);
   // No connection, no session or a "slow down": nothing else gets through either.
   if (isNetworkError(error)) return "unreachable";
-  return asksToWait(error) ? "stop" : "next";
+  if (!asksToWait(error)) return "later";
+  return (error as { code?: unknown }).code === "UNAUTHORIZED" ? "stop" : "slow";
 };
 
 /** Remove on the server the file `id`, taken off this device; one it can't be told of now stays owed, for the next drain. */
@@ -148,7 +156,7 @@ const takeBack = async ({ userId, closing }: Drain, id: string) => {
   // Put back meanwhile: it stays there too.
   if (!(await markRemovalAsked(userId, id))) return;
   try {
-    await rpc.documents.remove({ id }, { context: { forUser: userId } });
+    await inTime((signal) => rpc.documents.remove({ id }, { context: { forUser: userId }, signal }));
   } catch (error) {
     // Refused: gone already, by an earlier ask whose answer was lost, with its entry or by somebody.
     if (!refusalCode(error)) {
@@ -168,14 +176,16 @@ const finish = async (drain: Drain, entry: WaitingFile): Promise<Outcome> => {
       if (!entry.uploaded) await markUploaded(userId, id);
       const opened = await open(await waitingFileKey(entry), entry.text, TEXT_AAD(id));
       const text = JSON.parse(new TextDecoder().decode(opened)) as FileText;
-      await rpc.documents.setText({ id, ...text, first: true }, { context: { forUser: userId } });
+      await inTime((signal) =>
+        rpc.documents.setText({ id, ...text, first: true }, { context: { forUser: userId }, signal }),
+      );
     } catch (error) {
       if (closing.aborted) return "stop";
       const code = refusalCode(error);
       if (!code) {
         const outcome = waits(id, error);
         // Only a fault of the server's own ends the wait: with no connection it was never really tried.
-        if (outcome !== "next" || !entry.uploaded || !overADay(entry.uploaded)) return outcome;
+        if (outcome !== "later" || !entry.uploaded || !overADay(entry.uploaded)) return outcome;
       }
       console.warn(`Outbox: the text of document ${id} is let go (${code ?? "it failed for a day"})`);
     }
@@ -189,7 +199,9 @@ const finish = async (drain: Drain, entry: WaitingFile): Promise<Outcome> => {
 const restoreThere = async (drain: Drain, entry: WaitingFile): Promise<Outcome> => {
   const { userId, closing } = drain;
   try {
-    await rpc.documents.restore({ id: entry.id }, { context: { forUser: userId } });
+    await inTime((signal) =>
+      rpc.documents.restore({ id: entry.id }, { context: { forUser: userId }, signal }),
+    );
   } catch (error) {
     if (closing.aborted) return "stop";
     const code = refusalCode(error);
@@ -217,15 +229,17 @@ const uploadOne = async (drain: Drain, entry: WaitingFile): Promise<Outcome> => 
       begun = { at: Date.now(), wrappedKey: await wrapFileKey(groupKey, await waitingFileKey(entry), id) };
       await markBegun(userId, id, begun);
     }
-    const links = await rpc.documents.begin(
-      {
-        ...beginFields(entry),
-        mime: entry.mime,
-        fileBytes: entry.file.byteLength,
-        previewBytes: entry.preview?.byteLength ?? null,
-        wrappedKey: begun.wrappedKey,
-      },
-      context,
+    const links = await inTime((signal) =>
+      rpc.documents.begin(
+        {
+          ...beginFields(entry),
+          mime: entry.mime,
+          fileBytes: entry.file.byteLength,
+          previewBytes: entry.preview?.byteLength ?? null,
+          wrappedKey: begun.wrappedKey,
+        },
+        { ...context, signal },
+      ),
     );
     // The server takes it as new, so it has no removed copy to bring back.
     if (entry.restore) await markRestored(userId, id);
@@ -234,7 +248,7 @@ const uploadOne = async (drain: Drain, entry: WaitingFile): Promise<Outcome> => 
       await upload(links.previewUploadUrl, links.uploadHeaders, entry.preview);
     // Taken back while it went up: never confirmed, it is nobody's file, and the server drops it.
     if (!(await markConfirming(userId, id))) return "next";
-    await rpc.documents.confirm({ id }, context);
+    await inTime((signal) => rpc.documents.confirm({ id }, { ...context, signal }));
     return await finish(drain, entry);
   } catch (error) {
     // Whatever failed, the file waits as it is; a refusal is answered again next time.
@@ -244,7 +258,7 @@ const uploadOne = async (drain: Drain, entry: WaitingFile): Promise<Outcome> => 
       if (forbidden > 0 && forbidden < STORE_FORBIDDEN_TRIES) {
         console.warn(`Outbox: the store answered 403 for document ${id}; it waits for fresh links`, error);
         await markStoreForbidden(userId, id, forbidden);
-        return "next";
+        return "later";
       }
       if (refuses(error.status)) {
         console.warn(`Outbox: the store refused document ${id}`, error);
@@ -252,7 +266,7 @@ const uploadOne = async (drain: Drain, entry: WaitingFile): Promise<Outcome> => 
         return "next";
       }
       console.warn(`Outbox: the store answered ${error.status} for document ${id}; it waits`, error);
-      return "next";
+      return "later";
     }
     const code = refusalCode(error);
     if (!code) return waits(id, error);
@@ -263,12 +277,12 @@ const uploadOne = async (drain: Drain, entry: WaitingFile): Promise<Outcome> => 
       if (here) return finish(drain, entry);
       // The server may have it ready: a confirm that went through, its mark failing after.
       const ready = await readyOnServer(drain, id);
-      if (ready === null) return "next";
+      if (ready === null) return "later";
       if (ready) return finish(drain, entry);
       // Removed there, or not this upload's: refused, below.
     }
     // A partial upload the server dropped: the next `begin` starts it afresh.
-    if (code === "documentService:sizeMismatch") return "next";
+    if (code === "documentService:sizeMismatch") return "later";
     // What it's on may still be on its way up.
     if (code === "documentService:notFound" && (await ownerWaits(db, entry))) return "next";
     if (closing.aborted) return "stop";
@@ -302,7 +316,8 @@ const drainOnce = async (drain: Drain): Promise<boolean> => {
     if (entry.refused) continue;
     if (entry.restore) {
       const outcome = await restoreThere(drain, entry);
-      if (outcome !== "next") return outcome !== "unreachable";
+      if (outcome === "later" || outcome === "slow") drain.left = true;
+      if (outcome !== "later" && outcome !== "next") return outcome !== "unreachable";
       continue;
     }
     if (entry.confirmed) {
@@ -315,9 +330,31 @@ const drainOnce = async (drain: Drain): Promise<boolean> => {
     if (!current || current.refused || current.confirmed) continue;
     if (closing.aborted) return true;
     const outcome = await (current.uploaded ? finish : uploadOne)(drain, current);
-    if (outcome !== "next") return outcome !== "unreachable";
+    if (outcome === "later" || outcome === "slow") drain.left = true;
+    if (outcome !== "later" && outcome !== "next") return outcome !== "unreachable";
   }
   return true;
+};
+
+/** The first wait before a drain that left files is tried again, and the longest: each one after doubles. */
+export const AGAIN_MS = { first: 30_000, longest: 10 * 60_000 };
+let again: ReturnType<typeof setTimeout> | undefined;
+let pause = AGAIN_MS.first;
+
+/**
+ * After a drain: where it `left` a file to a fault that may pass, one more by itself after a while, as a connection
+ * that is weak rather than gone may bring no event to start one. Offline, its return does.
+ */
+const tryAgain = (db: SyncDb, userId: string, left: boolean) => {
+  clearTimeout(again);
+  if (!left) {
+    pause = AGAIN_MS.first;
+    return;
+  }
+  again = setTimeout(() => {
+    if (navigator.onLine && !db.powersync.closed && syncUserId() === userId) void drainOutbox(db, userId);
+  }, pause);
+  pause = Math.min(pause * 2, AGAIN_MS.longest);
 };
 
 /** `drainOnce` in its turn, ending quietly if `db` closes; it listens for that only while it runs. */
@@ -328,7 +365,10 @@ const drainWhileOpen = async (db: SyncDb, userId: string): Promise<boolean> => {
   // Asked for before it closed, its turn come after.
   if (db.powersync.closed) controller.abort();
   try {
-    return await oneAtATime("caretook-outbox", () => drainOnce({ db, userId, closing }));
+    const drain: Drain = { db, userId, closing };
+    const reached = await oneAtATime("caretook-outbox", () => drainOnce(drain));
+    if (!closing.aborted) tryAgain(db, userId, !reached || !!drain.left);
+    return reached;
   } catch (error) {
     if (closing.aborted) return true;
     throw error;

@@ -5,6 +5,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
 import android.media.AudioFormat
+import android.media.AudioManager
 import android.media.AudioRecord
 import android.media.MediaRecorder
 import android.os.Build
@@ -19,6 +20,7 @@ import android.speech.RecognitionSupport
 import android.speech.RecognitionSupportCallback
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
+import android.view.View
 import android.webkit.WebView
 import androidx.annotation.RequiresApi
 import com.getcapacitor.JSObject
@@ -65,6 +67,9 @@ class DictationPlugin : Plugin() {
      */
     private var inFront = true
 
+    /** What holds the page: on the page's own view the browser sets the same switch for itself. */
+    private val around get() = bridge.webView.parent as? View
+
     /** What waits for the app to be in front again; run at once when its take is dropped, to say so. */
     private var whenBack: (() -> Unit)? = null
 
@@ -95,7 +100,7 @@ class DictationPlugin : Plugin() {
         val id = call.getString("take") ?: return@onMain call.fail("failed")
         val names = call.getArray("names")?.toList<Any>().orEmpty().filterIsInstance<String>()
         drop()
-        val take = Take(context, main, id, names)
+        val take = Take(context, main, id, names) { around?.keepScreenOn = it }
         present = take
         if (getPermissionState("microphone") == PermissionState.GRANTED) return@onMain begin(take, call)
         requestPermissionForAlias("microphone", call, "microphoneAnswered")
@@ -182,9 +187,14 @@ class DictationPlugin : Plugin() {
         goOn()
     }
 
+    /**
+     * A call over the app is nobody's choice: the take is heard as at its limit. So is one left by hand while a call
+     * rings, which looks the same from here.
+     */
     override fun handleOnPause() {
         inFront = false
-        if (present?.listening == true) left()
+        val take = present?.takeIf { it.listening } ?: return
+        if (take.called()) take.end() else left()
     }
 
     /** Out of sight: a take still starting is over too, and a late answer finds none. */
@@ -361,10 +371,14 @@ private object English {
  * One take: the microphone's sound goes through memory to the phone's listener as it is spoken. Its words so far are
  * the preview, and once the sound ends they are the take's.
  */
-private class Take(private val context: Context, private val main: Handler, val id: String, private val names: List<String>) {
+private class Take(
+    private val context: Context, private val main: Handler, val id: String, private val names: List<String>,
+    /** Keeps the screen on, or lets it go: a phone that locks itself would end the take and lose what was said. */
+    private val awake: (Boolean) -> Unit,
+) {
     var onPreview: ((String) -> Unit)? = null
 
-    /** The phone ended the take by itself: at its limit, or as its listener gave up. Null: with no words. */
+    /** The phone ended the take by itself: at its limit, for a call, or as its listener gave up. Null: with no words. */
     var onEnded: ((Heard?) -> Unit)? = null
 
     /** The microphone is open and nobody has ended the take. */
@@ -390,6 +404,14 @@ private class Take(private val context: Context, private val main: Handler, val 
 
     private val words get() = "$finished $unfinished".trim()
 
+    private val audio = context.getSystemService(AudioManager::class.java)
+
+    /** What the phone's sound was for as the take began: a call under way then is no call that came. */
+    private var before = AudioManager.MODE_NORMAL
+
+    /** Ends the wait for a call. */
+    private var unwatch: (() -> Unit)? = null
+
     /** Opens the microphone, and hands its sound to the phone's listener from the first piece. */
     @RequiresApi(Build.VERSION_CODES.TIRAMISU)
     fun listen(language: String) {
@@ -397,7 +419,13 @@ private class Take(private val context: Context, private val main: Handler, val 
         microphone = opened
         opened.open()
         listening = true
+        awake(true)
         main.postDelayed(limit, LIMIT_MS)
+        before = audio.mode
+        // One answered without leaving the app takes the microphone too. While it only rings, the take goes on.
+        val calls = AudioManager.OnModeChangedListener { if (it != AudioManager.MODE_RINGTONE && called()) end() }
+        audio.addOnModeChangedListener(context.mainExecutor, calls)
+        unwatch = { audio.removeOnModeChangedListener(calls) }
         // What is said before the listener is there waits in memory.
         val hear = Runnable {
             try {
@@ -428,8 +456,17 @@ private class Take(private val context: Context, private val main: Handler, val 
         }
     }
 
-    /** At the limit the take ends as after a stop, with no tail. */
-    private val limit = Runnable { if (!stopped) finish() }
+    /** A call has come since the take began: it rings, or is under way. */
+    fun called() = audio.mode.let { it != AudioManager.MODE_NORMAL && it != before }
+
+    /** The phone ends the take, as after a stop but with no tail. */
+    fun end() {
+        if (stopped || !listening) return
+        main.removeCallbacks(limit)
+        finish()
+    }
+
+    private val limit = Runnable { end() }
 
     /** Ends the take after the tail and answers its words, null for none. After the limit, the limit's answer. */
     fun stop(done: (Heard?) -> Unit) {
@@ -480,6 +517,9 @@ private class Take(private val context: Context, private val main: Handler, val 
         closed = true
         listOfNotNull(limit, tail, late, starting).forEach(main::removeCallbacks)
         listening = false
+        awake(false)
+        unwatch?.invoke()
+        unwatch = null
         microphone?.drop()
         microphone = null
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) listener?.let(Listeners::end)

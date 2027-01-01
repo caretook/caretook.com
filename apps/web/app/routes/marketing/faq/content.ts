@@ -6,7 +6,7 @@ import { PRICE_PROMISE } from "../site/price";
  * FAQ copy. The words are the user's (2026-12-11; an event is an "appointment"
  * here, 2026-12-17): don't reword them. The page
  * and its `FAQPage` JSON-LD are both built from `groups`, so they always match.
- * Keep answers true to what the app does today; anything that changes a
+ * Answers describe the launch version (docs/domain/marketing.md's Claims rule); anything that changes a
  * privacy promise also changes the privacy policy.
  */
 export const content = {

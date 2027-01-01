@@ -54,7 +54,8 @@ export async function printPage({ foot, landscape }: PrintOptions = {}): Promise
   await PagePrinter.print({
     title: document.title,
     ...(platform === "ios" && foot ? { foot } : {}),
-    // Android's plugin doesn't read it.
+    // Android's plugin doesn't read it: its print turns the page itself (app.css's `page-orientation`), and on
+    // sideways paper the sheet comes out small and on its side.
     ...(landscape ? { landscape } : {}),
   });
 }
