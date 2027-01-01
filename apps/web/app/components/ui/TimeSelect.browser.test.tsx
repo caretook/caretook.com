@@ -2,9 +2,8 @@ import { useState } from "react";
 import { afterEach, describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { renderInRouter } from "../../../test/device";
-import { currentHourTime } from "~/lib/core/timeOfDay";
 import { applyLanguage } from "~/lib/i18n/language";
-import { TimeSelect } from "./TimeSelect";
+import { currentHourTime, TimeSelect } from "./index";
 
 // The hour-first picker: a new time is this hour at :00 in the zone it's given,
 // a saved off-grid time survives until changed, and what it submits is "HH:MM".

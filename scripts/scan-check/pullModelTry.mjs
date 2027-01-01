@@ -2,12 +2,12 @@
 // Fetches the counts of the phone's own model's try from the label check (routes/dev/scan-check/modelTryScreen.tsx)
 // and prints them: numbers and fixed words, which is all the phone keeps of it.
 //
-//   pnpm scan:model-try
+//   pnpm scan:model-try [--phone "<name>"]
 
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { connectedPhone, copyFromPhone, runQuiet } from "./device.mjs";
+import { connectedPhone, copyFromPhone, phoneArg, runQuiet } from "./device.mjs";
 import { recordingsDir, withTempDir } from "./recordingsDir.mjs";
 
 const PHONE_FILE = "Library/Caches/model-try/result.json";
@@ -40,7 +40,7 @@ export function report(result) {
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   try {
-    const phone = connectedPhone(runQuiet);
+    const phone = connectedPhone(runQuiet, phoneArg(process.argv.slice(2)).wanted);
     await withTempDir(recordingsDir(), (temp) => {
       const file = join(temp, "model-try.json");
       try {

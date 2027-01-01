@@ -124,6 +124,9 @@ export { OWN_CHANGE_MS, useSheetChanges } from "./useSheetChanges";
 export { ChoiceGroup } from "./ChoiceGroup";
 export { ConfirmDialog } from "./ConfirmDialog";
 export { Field } from "./Field";
+// The hour-first time picker, and the hour a new time starts at.
+export { TimeSelect } from "./TimeSelect";
+export { currentHourIn, currentHourTime } from "./timeOfDay";
 export { Sheet } from "./Sheet";
 export { ChipList } from "./ChipList";
 export type { ListChip } from "./ChipList";

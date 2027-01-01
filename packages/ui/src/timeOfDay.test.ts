@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { currentHourIn, currentHourTime, minuteOptions, steppedMinute } from "./timeOfDay";
+import { currentHourIn, currentHourTime, hourFormat, minuteOptions, steppedMinute } from "./timeOfDay";
 
 const AT = new Date("2027-06-09T19:40:00Z");
 
@@ -14,6 +14,12 @@ describe("currentHourTime", () => {
     expect(currentHourIn("UTC", new Date("2027-06-09T00:05:00Z"))).toBe(0);
     expect(currentHourTime("UTC", new Date("2027-06-09T00:05:00Z"))).toBe("00:00");
   });
+});
+
+test("an hour reads as the locale writes it, whatever the device's zone", () => {
+  const plain = (text: string) => text.replace(/\s/g, " ");
+  expect([0, 8, 12].map((hour) => plain(hourFormat("en-US")(hour)))).toEqual(["12 AM", "8 AM", "12 PM"]);
+  expect(plain(hourFormat("es-US")(8))).toBe("8 a.m.");
 });
 
 describe("minuteOptions", () => {

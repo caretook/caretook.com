@@ -28,9 +28,8 @@ describe("in English", () => {
     expect(f.formatDay(at(-24 * 60), "en")).toBe("Yesterday");
     expect(f.formatDay("2027-06-01T19:00:00Z", "en")).toBe("Tuesday, June 1");
   });
-  it("writes a time and an hour", () => {
+  it("writes a time", () => {
     expect(plain(f.formatTime(at(0), "en"))).toBe("12:00 PM");
-    expect(plain(f.formatHour(8, "en"))).toBe("8 AM");
   });
   it("notes the recipient's time and place only when their zone isn't the device's", () => {
     const home = { timeZone: "America/New_York", place: "Springfield, MA" };
@@ -63,11 +62,10 @@ describe("in Spanish", () => {
     expect(f.formatDay(at(-24 * 60), "es")).toBe("Ayer");
     expect(f.formatDay("2027-06-01T19:00:00Z", "es")).toBe("martes, 1 de junio");
   });
-  it("writes a time, here and where the recipient lives, and an hour", () => {
+  it("writes a time, here and where the recipient lives", () => {
     expect(plain(f.formatTime(at(0), "es"))).toBe("12:00 p.m.");
     const home = { timeZone: "America/New_York", place: null };
     expect(plain(f.formatTimeInZone(at(0), home, "es"))).toBe("3:00 p.m. en New York");
-    expect(plain(f.formatHour(8, "es"))).toBe("8 a.m.");
   });
   it("writes how long ago", () => {
     expect(plain(f.formatAgo(at(-25), undefined, "es"))).toBe("hace 25 min");

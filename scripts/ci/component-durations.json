@@ -1426,7 +1426,6 @@
     "app/lib/core/rpcUser.test.ts": 0.1,
     "app/lib/core/savedTap.test.ts": 0,
     "app/lib/core/textFilter.test.ts": 0,
-    "app/lib/core/timeOfDay.test.ts": 0,
     "app/lib/core/urls.test.ts": 0,
     "app/lib/documents/documents.sync.test.ts": 0,
     "app/lib/documents/fileText.test.ts": 0,

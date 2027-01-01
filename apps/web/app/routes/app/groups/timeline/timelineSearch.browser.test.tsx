@@ -176,7 +176,7 @@ describe("searching the timeline", () => {
     const empty = await open("?kind=vital&q=quince");
     await expect
       .poll(() => document.querySelector("[data-empty]")?.textContent)
-      .toBe(emptyTimelineText("vital", null, "quince"));
+      .toBe(emptyTimelineText({ kinds: ["vital"], q: "quince" }));
     await userEvent.clear(await found(field));
     await expect.poll(() => params(empty.location()).has("q")).toBe(false);
     expect(params(empty.location()).get("kind")).toBe("vital");

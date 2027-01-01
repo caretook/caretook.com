@@ -4,7 +4,7 @@
 // private folder beside the recordings (docs/domain/scan-recordings.md): kept there to be read again, never
 // committed. It deletes nothing, here or on the phone.
 //
-//   pnpm scan:display-try
+//   pnpm scan:display-try [--phone "<name>"]
 
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -15,7 +15,7 @@ import {
   RESULT_FILE,
   RESULT_FOLDER,
 } from "../../apps/web/app/routes/dev/scan-check/displayTryNames.ts";
-import { connectedPhone, copyFromPhone, filesOnPhone, runQuiet } from "./device.mjs";
+import { connectedPhone, copyFromPhone, filesOnPhone, phoneArg, runQuiet } from "./device.mjs";
 import {
   DISPLAY_PHOTOS_FOLDER,
   isModelName,
@@ -77,7 +77,7 @@ export function fetchPhotos(run, phone, dir, temp) {
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   try {
-    const phone = connectedPhone(runQuiet);
+    const phone = connectedPhone(runQuiet, phoneArg(process.argv.slice(2)).wanted);
     await withTempDir(recordingsDir(), (temp) => {
       const file = join(temp, "display-try.json");
       try {

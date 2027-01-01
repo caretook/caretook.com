@@ -65,14 +65,14 @@ export default {
       readings: "lecturas de {{vital}}",
       nothing: "Todavía no hay nada en la cronología.",
       all: "Todavía no hay {{what}} en la cronología.",
-      tagged: "Todavía no hay {{what}} con la etiqueta “{{tag}}” en la cronología.",
+      tagged: "Todavía no hay {{what}} con la etiqueta {{tag}} en la cronología.",
       by: "{{author}} todavía no ha registrado {{what}}.",
-      taggedBy: "{{author}} todavía no ha registrado {{what}} con la etiqueta “{{tag}}”.",
+      taggedBy: "{{author}} todavía no ha registrado {{what}} con la etiqueta {{tag}}.",
       match: "Sin resultados de {{what}} para “{{q}}”.",
-      matchTagged: "Sin resultados de {{what}} con la etiqueta “{{tag}}” para “{{q}}”.",
+      matchTagged: "Sin resultados de {{what}} con la etiqueta {{tag}} para “{{q}}”.",
       matchBy: "Sin resultados para “{{q}}” en lo que ha registrado {{author}}: {{what}}.",
       matchTaggedBy:
-        "Sin resultados para “{{q}}” en lo que ha registrado {{author}} con la etiqueta “{{tag}}”: {{what}}.",
+        "Sin resultados para “{{q}}” en lo que ha registrado {{author}} con la etiqueta {{tag}}: {{what}}.",
     },
     jump: {
       none: "No hay registros hasta el {{day}}.",
