@@ -41,16 +41,18 @@ describe("a build is started before it goes on a phone", () => {
       isAvailable,
       supportedDeviceTypes: names.map((name) => ({ name, identifier: `type ${name}` })),
     });
-    const old = runtime("iOS-9-0", "9.0", ["iPhone old"]);
+    const old = runtime("iOS-9-0", "9.0", ["iPhone 7"]);
     expect(
       newestPhone([
         old,
-        runtime("iOS-26-1", "26.1", ["iPad", "iPhone new"]),
-        runtime("iOS-27-0", "27.0", ["iPhone gone"], false),
-        runtime("watchOS-30-0", "30.0", ["iPhone watch"]),
+        runtime("iOS-26-1", "26.1", ["iPad", "iPhone Duo", "iPhone 9 Pro", "iPhone 17 Pro Max", "iPhone 17", "iPhone 17 Pro"]),
+        runtime("iOS-27-0", "27.0", ["iPhone 18 Pro"], false),
+        runtime("watchOS-30-0", "30.0", ["iPhone 19 Pro"]),
       ]),
-    ).toEqual({ name: "iPhone new", type: "type iPhone new", runtime: "com.apple.CoreSimulator.SimRuntime.iOS-26-1" });
-    expect(newestPhone([old]).name).toBe("iPhone old");
+    ).toEqual({ name: "iPhone 17 Pro", type: "type iPhone 17 Pro", runtime: "com.apple.CoreSimulator.SimRuntime.iOS-26-1" });
+    expect(newestPhone([old]).name).toBe("iPhone 7");
+    // The folding one has two displays, which no screenshot is taken of.
+    expect(() => newestPhone([runtime("iOS-27-2", "27.2", ["iPhone Duo"])])).toThrow(/no iPhone simulator/);
     expect(() => newestPhone([])).toThrow(/no iPhone simulator/);
   });
 

@@ -47,12 +47,18 @@ const remove = (udid) => {
   }
 };
 
-/** The newest iOS here, and an iPhone it runs on, to make a simulator of (`simctl list runtimes -j`). */
+/**
+ * The newest iOS here, and an iPhone it runs on, to make a simulator of (`simctl list runtimes -j`): the newest plain
+ * Pro, else the newest with a number. Never one named otherwise: the folding iPhone Duo has two displays, and
+ * `simctl io screenshot` refuses to choose between them.
+ */
 export function newestPhone(runtimes) {
   const [runtime] = runtimes
     .filter((one) => one.isAvailable && /\.iOS-/.test(one.identifier))
     .sort((a, b) => b.version.localeCompare(a.version, "en", { numeric: true }));
-  const phone = runtime?.supportedDeviceTypes.find(({ name }) => /^iPhone/.test(name));
+  const number = ({ name }) => Number(/^iPhone (\d+)/.exec(name)?.[1] ?? 0);
+  const numbered = (runtime?.supportedDeviceTypes ?? []).filter(number).sort((a, b) => number(b) - number(a));
+  const phone = numbered.find(({ name }) => /^iPhone \d+ Pro$/.test(name)) ?? numbered[0];
   if (!phone) throw new Error("no iPhone simulator on this Mac: add an iOS in Xcode (Settings → Components)");
   return { name: phone.name, type: phone.identifier, runtime: runtime.identifier };
 }
