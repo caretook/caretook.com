@@ -14,9 +14,14 @@ const names = (locale: string) =>
 
 /** A number with its sign and its fraction: "6.25", "1 1/2", "½", "<0.5", "97%". */
 const NUMBER = String.raw`(?:[<>≤≥] ?)?(?:\d+ \d+/\d+(?![\d/])|(?:\d+ ?)?[½¼¾⅓⅔⅛⅜⅝⅞]|\d+(?:[.,:/]\d+)*)%?`;
-const RANGE = String.raw`${NUMBER}(?:(?: (?:to|a) | ?[-–—] ?)${NUMBER})+`;
-/** A unit or a short word; a longer one is a name, and may need the next line. */
-const UNIT = String.raw`(?:%|[\p{L}°µ][\p{L}\d°µ²³/.%]{0,15}(?![\p{L}\d]))`;
+/** A space a clock's format may hold: the plain one, or one that doesn't break. */
+const SPACE = String.raw`[ \u00a0\u202f]`;
+const WORD = String.raw`[\p{L}°µ][\p{L}\d°µ²³/.%]{0,15}(?![\p{L}\d])`;
+/** A unit or a short word, and what it is per ("mg/5 mL", "mL/min/1.73 m²"); a longer word is a name, and may need the next line. */
+const UNIT = String.raw`(?:%|[ap]\.?${SPACE}?m(?!\p{L})\.?|${WORD}(?:(?<=/\d+(?:[.,]\d+)?) ${WORD}| / ${NUMBER} ${WORD})?)`;
+const AMOUNT = String.raw`${NUMBER}(?:${SPACE}|-)${UNIT}`;
+/** Each end with its unit or none: "4-6 hours", "10:30 AM–11:15 AM". */
+const RANGE = String.raw`(?:${AMOUNT}|${NUMBER})(?:(?: (?:to|a) | ?[-–—] ?)(?:${AMOUNT}|${NUMBER})){1,3}`;
 const DATES = [
   String.raw`(?:${names("en")})\.? (?:\d{1,2}(?: ?[-–] ?\d{1,2})?(?!\d)(?:, \d{4})?|\d{4}(?!\d))`,
   String.raw`\d{1,2}(?: ?[-–] ?\d{1,2})? (?:de )?(?:${names("es")})(?!\p{L})\.?(?: (?:de )?\d{4})?`,
@@ -26,8 +31,8 @@ const WHOLE = new RegExp(
   [
     String.raw`\((?:of|de) ${NUMBER}\)`,
     ...DATES.map((date) => String.raw`(?<![\p{L}\d])${date}`),
-    String.raw`(?<![\p{L}\d.,:/])${RANGE}(?:[ -]${UNIT}(?: m²)?)?`,
-    String.raw`(?<![\p{L}\d.,:/])${NUMBER}[ -]${UNIT}(?: m²)?`,
+    String.raw`(?<![\p{L}\d.,:/])${RANGE}`,
+    String.raw`(?<![\p{L}\d.,:/])${AMOUNT}`,
   ].join("|"),
   "giu",
 );

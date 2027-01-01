@@ -50,6 +50,7 @@ const openWorld = async (
   size: PaperGroup,
   pages?: readonly string[],
   over?: Parameters<typeof paperWorld>[1],
+  extra: ReturnType<typeof paperWorld> = [],
 ) => {
   const ticks = pages ? `?pages=${pages.join(",")}` : "";
   const device = await renderWithDevice({
@@ -57,7 +58,7 @@ const openWorld = async (
     url: `/app/groups/${TEST_GROUP.id}/booklet${ticks}`,
     role: "owner",
     bareDevice: true,
-    fixtures: paperWorld(size, over),
+    fixtures: [...paperWorld(size, over), ...extra],
   });
   await expect
     .poll(() => document.querySelectorAll("main [data-booklet-page]").length)
@@ -424,15 +425,57 @@ describe("the booklet on paper", () => {
     }
   });
 
+  test("an amount crossed out in a note is crossed out on paper: no block inside the line's own element", async () => {
+    const visit = fx.event({ title: "Checkup", occurredAt: fromNow(72) });
+    const doc = new Y.Doc();
+    const text = new Y.XmlText();
+    const paragraph = new Y.XmlElement("paragraph");
+    paragraph.insert(0, [text]);
+    doc.getXmlFragment(NOTE_FRAGMENT).push([paragraph]);
+    text.insert(0, "20 mg at night", { strike: true });
+    await renderWithDevice({
+      route: ROUTE,
+      url: `/app/groups/${TEST_GROUP.id}/booklet?pages=${visitNotesPage.id}`,
+      role: "owner",
+      bareDevice: true,
+      fixtures: [
+        fx.group(),
+        fx.recipient(),
+        fx.member({ userId: TEST_USER.id, role: "owner" }),
+        visit,
+        fx.document({ ownerId: visit.id, text: "20 mg at night", snapshot: encodeNoteDoc(doc) }),
+      ],
+    });
+    const struck = () => document.querySelector("[data-visit-event-notes] s");
+    await expect.poll(() => struck()?.textContent).toBe("20 mg at night");
+    await commands.media("print");
+    // CSS draws the line through what is inline in it, never into a block there.
+    await expect
+      .poll(() => [...(struck()?.querySelectorAll("*") ?? [])].map((el) => getComputedStyle(el).display))
+      .toEqual(["inline"]);
+  });
+
   test("a medicine's strength is never parted from its unit, whichever sheet names it", async () => {
-    await openWorld("short", ["medications", "emergency", "schedule", "routine", weeklyPage.id, logPage.id]);
+    await openWorld(
+      "short",
+      ["medications", "emergency", "schedule", "routine", weeklyPage.id, logPage.id],
+      undefined,
+      [
+        fx.medication({
+          name: "Example syrup",
+          strength: "400 mg/5 mL",
+          schedule: { type: "asNeeded", maxPerDay: 4, minMinutes: 360 },
+        }),
+      ],
+    );
+    await expect.poll(() => document.body.textContent).toContain("400 mg/5 mL");
     await commands.media("print");
     const parted = [...document.querySelectorAll("main [data-booklet-page]")].flatMap((page) => {
       const walker = document.createTreeWalker(page, NodeFilter.SHOW_TEXT);
       const found: string[] = [];
       while (walker.nextNode()) {
         const { data, parentElement } = walker.currentNode as Text;
-        if (/\d (?:mg|mcg|IU)\b/.test(data) && getComputedStyle(parentElement!).display !== "inline-block")
+        if (/\d (?:mg|mcg|IU|mL)\b/.test(data) && getComputedStyle(parentElement!).display !== "inline-block")
           found.push(`${(page as HTMLElement).dataset.bookletPage}: ${data}`);
       }
       return found;

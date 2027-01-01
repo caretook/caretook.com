@@ -10,8 +10,8 @@ import type { HighlightRange } from "@caretook/data/domain";
 type Marks = (text: string) => HighlightRange[] | undefined;
 /** What stands in a photo block's place (by default its photo-icon line). */
 type Photo = (id: string | null) => ReactNode;
-/** How a run of text is drawn, with no matches marked in it (on paper: what a line's end never parts). */
-type Words = (text: string) => ReactNode;
+/** How a run of text is drawn, with no matches marked in it (on paper: what a line's end never parts). `lined`: it is crossed out or underlined. */
+type Words = (text: string, lined: boolean) => ReactNode;
 
 const HEADING_CLASS = "font-semibold";
 const HEADING_SIZE = ["text-lg", "text-lg", "text-base", "text-base", "text-base", "text-base"];
@@ -140,7 +140,11 @@ function Inlines({
     }
     return (
       <Marked key={i} marks={inline.marks}>
-        {words ? words(inline.text) : <Highlight text={inline.text} ranges={marks(inline.text)} />}
+        {words ? (
+          words(inline.text, inline.marks.includes("strike") || inline.marks.includes("underline"))
+        ) : (
+          <Highlight text={inline.text} ranges={marks(inline.text)} />
+        )}
       </Marked>
     );
   });

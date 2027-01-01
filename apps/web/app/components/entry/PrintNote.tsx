@@ -12,7 +12,7 @@ import { useLiveRows } from "~/lib/sync/useLiveRows";
 import { NotePhotoLine, NoteRichText } from "./NoteRichText";
 
 const NO_MARKS = () => undefined;
-const onPaper = (text: string) => <PaperText>{text}</PaperText>;
+const onPaper = (text: string, lined: boolean) => <PaperText lined={lined}>{text}</PaperText>;
 
 /**
  * A note's or event's text on paper, formatted, each photo as `photo` draws
