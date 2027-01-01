@@ -98,13 +98,7 @@ export function EasyTimeline({
         units={units}
         groupId={group.id}
         canWrite={group.canWrite}
-        kind={filters?.kind ?? null}
-        author={filters?.author ?? null}
-        vital={filters?.vital}
-        symptoms={filters?.symptoms}
-        tag={filters?.tag}
-        choices={filters?.choices}
-        search={filters?.search}
+        filters={filters}
         easy
         summaryMode={summaryMode}
       />

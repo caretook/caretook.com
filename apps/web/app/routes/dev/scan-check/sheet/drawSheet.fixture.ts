@@ -1,7 +1,7 @@
 // A made-up photo of the Timeline sheet for the tests: the page is drawn from the map with made-up marks, then
 // seen as a phone might see it. No real sheet and nobody's writing is in it.
 
-import type { SheetRect, SheetSide } from "./sheetMap";
+import type { SheetRect, SheetSide } from "../../../../lib/booklet/sheetMap";
 import { applyFit, fitPoints, type Fit, type Grey, type Point, type SheetCode } from "./sheetReader";
 
 /** What is in a box: filled in, a thin or a thick pen's tick, a stroke showing through from the back, or a digit's. */

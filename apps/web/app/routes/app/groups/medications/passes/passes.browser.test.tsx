@@ -8,7 +8,7 @@ import { renderWithDevice } from "../../../../../../test/device";
 import { fx, medicationPass, recipientHome, TEST_TIME_ZONE } from "../../../../../../test/fixtures";
 import { pickTime } from "../../../../../../test/timeSelect";
 import { requiredLabels } from "../../../../../../test/required";
-import { currentHourTime } from "~/lib/core/timeOfDay";
+import { currentHourTime } from "@caretook/ui";
 import { FIELD } from "~/lib/medications/medicationFormData";
 import { clearUndo } from "~/lib/medications/passUndo";
 import {

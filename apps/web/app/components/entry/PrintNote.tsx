@@ -49,9 +49,14 @@ export const photoIds = (blocks: readonly NoteBlock[] | null): string[] =>
  * settled: the entry's files are read, and each photo there has drawn its
  * preview or is known to have none. A photo with no file, or a picture
  * marked disturbing (paper has no Show), prints as its photo-icon line and
- * is settled at once.
+ * is settled at once. `tallest` keeps one inside its sheet: an upright one's
+ * unless told a landscape one's.
  */
-export function usePrintPhotos(entryId: string, blocks: readonly NoteBlock[] | null) {
+export function usePrintPhotos(
+  entryId: string,
+  blocks: readonly NoteBlock[] | null,
+  tallest: "max-h-[9in]" | "print:max-h-[6in]" = "max-h-[9in]",
+) {
   const query = ownerFilesQuery({ entryId });
   const { rows, fresh } = useLiveRows<DocumentRow>(query.sql, query.params, NO_ROWS);
   const files = useMemo(() => new Map(toDocuments(rows).map((d) => [d.id, d])), [rows]);
@@ -70,18 +75,26 @@ export function usePrintPhotos(entryId: string, blocks: readonly NoteBlock[] | n
     (id: string | null) => {
       const file = id ? files.get(id) : undefined;
       return file && !file.disturbingReason ? (
-        <PrintPhoto document={file} onSettled={onSettled} />
+        <PrintPhoto document={file} tallest={tallest} onSettled={onSettled} />
       ) : (
         <NotePhotoLine id={id} />
       );
     },
-    [files, onSettled],
+    [files, onSettled, tallest],
   );
   return { settled, photo };
 }
 
-/** A photo's decrypted preview on its own line, no wider than the page nor taller than a sheet (it never splits over two); the photo-icon line when it has none or can't be read. */
-function PrintPhoto({ document, onSettled }: { document: LocalDocument; onSettled: (id: string) => void }) {
+/** A photo's decrypted preview on its own line, no wider than the page nor taller than `tallest` (it never splits over two sheets); the photo-icon line when it has none or can't be read. */
+function PrintPhoto({
+  document,
+  tallest,
+  onSettled,
+}: {
+  document: LocalDocument;
+  tallest: string;
+  onSettled: (id: string) => void;
+}) {
   const t = useText(profilePages);
   const { url, settled } = usePreviewState(document);
   const { id } = document;
@@ -93,7 +106,7 @@ function PrintPhoto({ document, onSettled }: { document: LocalDocument; onSettle
     <img
       src={url}
       alt={t("documents.preview", { name: document.name })}
-      className="max-h-[9in] max-w-full break-inside-avoid"
+      className={`max-w-full break-inside-avoid ${tallest}`}
       data-note-photo={id}
       onLoad={() => onSettled(id)}
       onError={() => onSettled(id)}

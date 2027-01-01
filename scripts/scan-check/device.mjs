@@ -50,26 +50,50 @@ const container = (phone) => [
   LABEL_CHECK_ID,
 ];
 
+/** A command's arguments without its `--phone <name>`, and that name (an iPhone's, or its id): null when not given. */
+export function phoneArg(argv) {
+  const at = argv.indexOf("--phone");
+  if (at < 0) return { wanted: null, args: argv };
+  const wanted = argv[at + 1];
+  if (!wanted || wanted.startsWith("--")) throw new Error("--phone needs the iPhone's name");
+  return { wanted, args: argv.toSpliced(at, 2) };
+}
+
+/** A phone's name as typed: iOS writes "Lee’s iPhone" with a curly mark. */
+const asTyped = (name) => name.replaceAll("’", "'").trim().toLowerCase();
+
 /**
- * The one iPhone in reach: the one on a cable, else the one this Mac reaches over the network (a phone paired
- * once stays in reach when unplugged). None, or several of a kind, is an error that names them.
+ * The one iPhone in reach: the one `wanted` names (`phoneArg`), else the one on a cable, else the one this Mac
+ * reaches over the network (a phone paired once stays in reach when unplugged). None, or several of a kind, is an
+ * error that names them.
  */
-export function connectedPhone(run) {
+export function connectedPhone(run, wanted = null) {
   const result = ask(run, ["list", "devices"]);
   if (!result) throw new Error("xcrun devicectl failed: is Xcode installed?");
   const inReach = (result.devices ?? []).filter(
     ({ hardwareProperties: hardware, connectionProperties: connection }) =>
       hardware?.platform === "iOS" && ["connected", "disconnected"].includes(connection?.tunnelState),
   );
+  const named = (devices) =>
+    devices.map((device) => ({
+      id: device.identifier,
+      name: device.deviceProperties?.name ?? device.identifier,
+    }));
+  if (wanted) {
+    const all = named(inReach);
+    const meant = all.filter(({ id, name }) => id === wanted || asTyped(name) === asTyped(wanted));
+    if (meant.length === 1) return meant[0];
+    const there = all.map(({ id, name }) => `${name} (${id})`).join(", ") || "none";
+    throw new Error(
+      `${meant.length ? "more than one iPhone" : "no iPhone"} called ${wanted} in reach (in reach: ${there})`,
+    );
+  }
   const wired = inReach.filter(({ connectionProperties }) => connectionProperties.transportType === "wired");
-  const phones = (wired.length ? wired : inReach).map((device) => ({
-    id: device.identifier,
-    name: device.deviceProperties?.name ?? device.identifier,
-  }));
+  const phones = named(wired.length ? wired : inReach);
   if (phones.length === 1) return phones[0];
   if (!phones.length) throw new Error("no iPhone in reach: plug it in, unlock it and trust this Mac");
   throw new Error(
-    `more than one iPhone in reach (${phones.map(({ name }) => name).join(", ")}): plug in the one meant, alone`,
+    `more than one iPhone in reach (${phones.map(({ name }) => name).join(", ")}): name the one meant (--phone "<name>"), or plug it in alone`,
   );
 }
 

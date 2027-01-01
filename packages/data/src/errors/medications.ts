@@ -55,4 +55,16 @@ export const MEDICATIONS_ERRORS = {
     message: "This care group already has as many med times as it can",
     statusCode: 409,
   },
+  "medicationModel:remove": {
+    message: "Failed to delete the medication",
+  },
+  "medicationModel:stampAddedAt": {
+    message: "Failed to date the medication's creation",
+  },
+  "medicationPassModel:remove": {
+    message: "Failed to delete the med time",
+  },
+  "medicationPassModel:lock": {
+    message: "Failed to lock the med time",
+  },
 } as const;

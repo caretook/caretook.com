@@ -18,7 +18,7 @@ export default {
       },
       calendar: {
         label: "Calendario y recordatorios",
-        description: "Tus correos de recordatorio, el feed del calendario y lo que dicen",
+        description: "Tus correos de recordatorio, tu suscripción de calendario y lo que dicen",
       },
       tags: {
         label: "Etiquetas, síntomas y roles",
@@ -72,13 +72,13 @@ export default {
       outside: {
         title: "Lo que los miembros pueden enviar fuera de Caretook",
         explained:
-          "Los miembros pueden elegir incluir títulos, lugares y nombres de contactos en sus propios correos de recordatorio, feeds de calendario y Google Calendar. Desactiva esto para que lo que sale de Caretook sea genérico para todos.",
+          "Los miembros pueden elegir incluir títulos, lugares y nombres de contactos en sus propios correos de recordatorio, suscripciones de calendario y Google Calendar. Desactiva esto para que lo que sale de Caretook sea genérico para todos.",
         // store-build:
         explainedGoogleSoon:
-          "Los miembros pueden elegir incluir títulos, lugares y nombres de contactos en sus propios correos de recordatorio, feeds de calendario y Google Calendar (próximamente). Desactiva esto para que lo que sale de Caretook sea genérico para todos.",
+          "Los miembros pueden elegir incluir títulos, lugares y nombres de contactos en sus propios correos de recordatorio, suscripciones de calendario y Google Calendar (próximamente). Desactiva esto para que lo que sale de Caretook sea genérico para todos.",
         // store-build end
         explainedNoGoogle:
-          "Los miembros pueden elegir incluir títulos, lugares y nombres de contactos en sus propios correos de recordatorio y feeds de calendario. Desactiva esto para que lo que sale de Caretook sea genérico para todos.",
+          "Los miembros pueden elegir incluir títulos, lugares y nombres de contactos en sus propios correos de recordatorio y suscripciones de calendario. Desactiva esto para que lo que sale de Caretook sea genérico para todos.",
         label: "Permitir que los miembros incluyan detalles",
         on: "Los miembros pueden incluir detalles.",
         off: "Los detalles se mantienen privados para todos.",

@@ -7,6 +7,7 @@
 //   pnpm scan:paper-summaries --send <folder> --asks <file> [id …]
 //                                                      the same with that file's questions, as they stand
 //   pnpm scan:paper-summaries --fetch                  the answers, into the private recordings folder
+//   … --phone "<name>"                                with either, when more than one iPhone is in reach
 //   pnpm scan:paper-summaries --report                 counts and seconds of what was fetched, no text
 //
 // The questions travel as a file, so their wording is tuned with no new build: change it here, change `mark`,
@@ -39,6 +40,7 @@ import {
   copyToPhone,
   filesOnPhone,
   folderOnPhone,
+  phoneArg,
   runQuiet,
 } from "./device.mjs";
 import { recordingsDir, withTempDir } from "./recordingsDir.mjs";
@@ -278,14 +280,15 @@ export function reportPapers(dir) {
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const [mode, ...args] = process.argv.slice(2);
-  const send = mode === "--send" ? sendArgs(args) : null;
   try {
+    const asked = phoneArg(process.argv.slice(2));
+    const [mode, ...args] = asked.args;
+    const send = mode === "--send" ? sendArgs(args) : null;
     const dir = recordingsDir();
     if (send) {
       // Read before the phone is asked for: a file it wouldn't take sends nothing.
       const own = send.asks ? asksOf(send.asks) : null;
-      const phone = connectedPhone(runQuiet);
+      const phone = connectedPhone(runQuiet, asked.wanted);
       await withTempDir(dir, (temp) => {
         const { papers, sent, onPhone, asks } = sendPapers(
           runQuiet,
@@ -301,7 +304,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
         );
       });
     } else if (mode === "--fetch") {
-      const phone = connectedPhone(runQuiet);
+      const phone = connectedPhone(runQuiet, asked.wanted);
       await withTempDir(dir, (temp) => {
         const { answers } = fetchPapers(runQuiet, phone, dir, temp);
         console.log(
@@ -310,7 +313,8 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       });
       console.log(reportPapers(dir));
     } else if (mode === "--report") console.log(reportPapers(dir));
-    else throw new Error("usage: --send <folder> [--asks <file>] [id …] | --fetch | --report");
+    else
+      throw new Error("usage: --send <folder> [--asks <file>] [id …] | --fetch | --report, --phone <name>");
   } catch (error) {
     console.error(error.message);
     process.exit(1);

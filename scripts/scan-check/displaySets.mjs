@@ -10,6 +10,7 @@
 //   pnpm scan:display-sets --send <set>    (copies what the phone lacks)
 //   pnpm scan:display-sets --fetch <set>   (the answers, always again)
 //   pnpm scan:display-sets --score <set>   (counts only)
+//   --phone "<name>" with either of the first two, when more than one iPhone is in reach
 //
 // The same send and fetch serve the sets of MADE-UP pages (`pages` names them all: `page-sets/` and `text-sets/` here, any
 // `<name>.jpg` or `.png`) that the label check reads with the app's still reader: `--fetch` brings each page's
@@ -61,6 +62,7 @@ import {
   copyToPhone,
   filesOnPhone,
   folderOnPhone,
+  phoneArg,
   runQuiet,
 } from "./device.mjs";
 import { isModelName, isPhotoName, recordingsDir, withTempDir } from "./recordingsDir.mjs";
@@ -369,11 +371,12 @@ export function reportSet(dir, set) {
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const [mode, set] = process.argv.slice(2);
   try {
+    const { wanted, args } = phoneArg(process.argv.slice(2));
+    const [mode, set] = args;
     const dir = recordingsDir();
     if (set === TEXT_SETS_ALL && mode !== "--score") {
-      const phone = connectedPhone(runQuiet);
+      const phone = connectedPhone(runQuiet, wanted);
       for (const one of TEXT_SET_NAMES) {
         try {
           if (mode === "--send") {
@@ -390,7 +393,10 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
                   : `${one}: ${answers} answers fetched`,
               );
             });
-          } else throw new Error("usage: --send <set> | --fetch <set> | --score <set>");
+          } else
+            throw new Error(
+              'usage: --send <set> | --fetch <set> | --score <set>, with --phone "<name>" when two are in reach',
+            );
         } catch (error) {
           console.error(error.message);
           process.exitCode = 1;
@@ -400,12 +406,17 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       if (isText(set)) throw new Error(`${set} is a set of pages: its answers are fetched, not scored here`);
       console.log(reportSet(dir, set));
     } else if (mode === "--send") {
-      const { pictures, files, sent, onPhone } = sendSet(runQuiet, connectedPhone(runQuiet), dir, set);
+      const { pictures, files, sent, onPhone } = sendSet(
+        runQuiet,
+        connectedPhone(runQuiet, wanted),
+        dir,
+        set,
+      );
       console.log(
         `${set}: ${pictures} pictures here, ${sent} files sent, ${onPhone} of ${files} files on the phone by its own list`,
       );
     } else if (mode === "--fetch") {
-      const phone = connectedPhone(runQuiet);
+      const phone = connectedPhone(runQuiet, wanted);
       known(set);
       await withTempDir(dir, (temp) => {
         const { answers } = fetchSet(runQuiet, phone, dir, set, temp);
@@ -413,7 +424,10 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
           answers === null ? `${set}: no such folder on the phone yet` : `${set}: ${answers} answers fetched`,
         );
       });
-    } else throw new Error("usage: --send <set> | --fetch <set> | --score <set>");
+    } else
+      throw new Error(
+        'usage: --send <set> | --fetch <set> | --score <set>, with --phone "<name>" when two are in reach',
+      );
   } catch (error) {
     console.error(error.message);
     process.exit(1);

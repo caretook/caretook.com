@@ -2,12 +2,12 @@ import type { PrintFoot } from "~/lib/native/print";
 
 import { useEffect } from "react";
 
-/** The narrowest sheet's room between its margins (upright A4), in CSS pixels. */
-const ROOM = 697;
+/** The narrowest sheet's room between its margins (landscape Letter), in CSS pixels. */
+const ROOM = 960;
 /** Kept between the two ends, the page numbers ("12 / 34") beside `end` included. */
 const GAP = 80;
-/** app.css's foot, 9pt. */
-const FONT_PX = 12;
+/** app.css's foot, 10pt. */
+const FONT_PX = 40 / 3;
 
 /** `text` cut to `room` pixels with an ellipsis, as `width` measures it. */
 export const cutToRoom = (text: string, room: number, width: (text: string) => number) => {
@@ -25,7 +25,7 @@ const cssString = (text: string) => `"${text.replace(/\s+/g, " ").replace(/["\\]
  * `start` on the left, cut to fit on one line, `end` and the sheet's number
  * on the right. app.css's `@page` boxes print it from these properties.
  * Safari repeats nothing on a sheet and leaves it out; the iPhone app draws
- * its own (`usePrint(foot)`).
+ * its own (`usePrint({ foot })`).
  */
 export function usePrintFoot({ start, end }: PrintFoot) {
   useEffect(() => {

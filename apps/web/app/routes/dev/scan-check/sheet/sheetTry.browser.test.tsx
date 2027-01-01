@@ -8,7 +8,7 @@ import { beforeEach, expect, test, vi } from "vitest";
 import { page } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import { drawSheet } from "./drawSheet.fixture";
-import { sheetFor } from "./sheetMap";
+import { sheetFor } from "../../../../lib/booklet/sheetMap";
 import { truthOf } from "./sheetNote";
 import { LIMITS } from "./sheetReader";
 import { SheetTry } from "./SheetTry";
@@ -81,7 +81,7 @@ beforeEach(() => {
 test("an unsure tick is asked, Undo asks again, and a square and a number are mended in their rows", async () => {
   show("EXAMPLE", {
     "front.1.pain.7": "filled",
-    "front.1.symptom.nausea": "tick",
+    "front.1.symptom.2": "tick",
     "front.2.void": "tick",
     "front.1.date.1": "digit",
     "front.1.date.2": "digit",
@@ -114,7 +114,7 @@ test("an unsure tick is asked, Undo asks again, and a square and a number are me
   await exactly("Save").click();
 
   await expect.element(page.getByText("Saved. 1 on this phone.")).toBeVisible();
-  expect(known("front.1.symptom.nausea")).toEqual({ value: "empty", how: "answered" });
+  expect(known("front.1.symptom.2")).toEqual({ value: "empty", how: "answered" });
   expect(known("front.2.void")).toEqual({ value: "filled", how: "answered" });
   expect(known("front.1.pain.7")).toEqual({ value: "empty", how: "changed" });
   expect(known("front.1.pain.8")).toEqual({ value: "filled", how: "changed" });

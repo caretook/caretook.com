@@ -1,6 +1,6 @@
 // What a reading and the person's taps together say of each box, while a scan is checked.
 
-import type { SheetBlock, SheetBox, SheetSide } from "./sheetMap";
+import type { SheetBlock, SheetBox, SheetSide } from "../../../../lib/booklet/sheetMap";
 import type { BoxReading } from "./sheetReader";
 
 import { fieldOf } from "./sheetReader";

@@ -127,6 +127,10 @@ describe("toggleChoice, showOnlyChoice and clearChoices", () => {
     expect(toggleChoice(`?kind=symptom&symptom=${NAUSEA}`, "kind", "symptom")).toBe("");
     expect(toggleChoice("?kind=note", "vital", "weight")).toBe("?kind=note&kind=vital&vital=weight");
     expect(clearChoices(`?kind=symptom&symptom=${NAUSEA}&tag=${TAG_A}`, "kind")).toBe(`?tag=${TAG_A}`);
+    expect(clearChoices(`?kind=symptom&symptom=${NAUSEA}&tag=${TAG_A}`, "symptom")).toBe(
+      `?kind=symptom&tag=${TAG_A}`,
+    );
+    expect(showOnlyChoice("", "symptom", NAUSEA)).toBe(`?kind=symptom&symptom=${NAUSEA}`);
   });
 
   it("When is pick one: a preset replaces a period, a second tap turns it off", () => {

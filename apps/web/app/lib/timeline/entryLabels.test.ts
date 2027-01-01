@@ -116,59 +116,88 @@ describe("actionsLabel", () => {
 
 describe("emptyTimelineText", () => {
   it("names a tag beside the other filters", () => {
-    expect(emptyTimelineText(null, null, null, null, null, "Knee")).toBe(
-      "No entries tagged “Knee” on the timeline yet.",
-    );
-    expect(emptyTimelineText("note", "Sam Lee", null, null, null, "Knee")).toBe(
+    expect(emptyTimelineText({ tags: ["Knee"] })).toBe("No entries tagged “Knee” on the timeline yet.");
+    expect(emptyTimelineText({ kinds: ["note"], authors: ["Sam Lee"], tags: ["Knee"] })).toBe(
       "No notes tagged “Knee” by Sam Lee yet.",
     );
-    expect(emptyTimelineText(null, null, "walk", null, null, "Knee")).toBe(
-      "No entries tagged “Knee” match “walk”.",
+    expect(emptyTimelineText({ q: "walk", tags: ["Knee"] })).toBe("No entries tagged “Knee” match “walk”.");
+  });
+
+  it("quotes each of several tags on its own", () => {
+    expect(emptyTimelineText({ tags: ["Knee", "Hip"] })).toBe(
+      "No entries tagged “Knee” or “Hip” on the timeline yet.",
     );
   });
 
   it("with and without a filter", () => {
-    expect(emptyTimelineText(null)).toBe("Nothing on the timeline yet.");
-    expect(emptyTimelineText("symptom")).toBe("No symptoms on the timeline yet.");
-    expect(emptyTimelineText("vital")).toBe("No vitals on the timeline yet.");
+    expect(emptyTimelineText()).toBe("Nothing on the timeline yet.");
+    expect(emptyTimelineText({ kinds: ["symptom"] })).toBe("No symptoms on the timeline yet.");
+    expect(emptyTimelineText({ kinds: ["vital"] })).toBe("No vitals on the timeline yet.");
   });
   it("names the author filter, alone and with a kind", () => {
-    expect(emptyTimelineText(null, "Alex Rivera")).toBe("No entries by Alex Rivera yet.");
-    expect(emptyTimelineText("symptom", "Alex Rivera")).toBe("No symptoms by Alex Rivera yet.");
-    expect(emptyTimelineText("note", "Former member")).toBe("No notes by Former member yet.");
+    expect(emptyTimelineText({ authors: ["Alex Rivera"] })).toBe("No entries by Alex Rivera yet.");
+    expect(emptyTimelineText({ kinds: ["symptom"], authors: ["Alex Rivera"] })).toBe(
+      "No symptoms by Alex Rivera yet.",
+    );
+    expect(emptyTimelineText({ kinds: ["note"], authors: ["Former member"] })).toBe(
+      "No notes by Former member yet.",
+    );
   });
   it("names the search, with the other filters", () => {
-    expect(emptyTimelineText(null, null, "fall")).toBe("No entries match “fall”.");
-    expect(emptyTimelineText("symptom", "Alex Rivera", "pain")).toBe(
+    expect(emptyTimelineText({ q: "fall" })).toBe("No entries match “fall”.");
+    expect(emptyTimelineText({ kinds: ["symptom"], authors: ["Alex Rivera"], q: "pain" })).toBe(
       "No symptoms by Alex Rivera match “pain”.",
     );
-    expect(emptyTimelineText("note", undefined, "")).toBe("No notes on the timeline yet.");
+    expect(emptyTimelineText({ kinds: ["note"] })).toBe("No notes on the timeline yet.");
   });
   it("names the vital type", () => {
-    expect(emptyTimelineText("vital", null, null, "bloodPressure")).toBe(
+    expect(emptyTimelineText({ kinds: ["vital"], vitals: ["bloodPressure"] })).toBe(
       "No blood pressure readings on the timeline yet.",
     );
-    expect(emptyTimelineText("vital", "Alex Rivera", null, "spo2")).toBe(
+    expect(emptyTimelineText({ kinds: ["vital"], authors: ["Alex Rivera"], vitals: ["spo2"] })).toBe(
       "No oxygen (SpO₂) readings by Alex Rivera yet.",
     );
-    expect(emptyTimelineText("vital", null, "low", "weight")).toBe("No weight readings match “low”.");
-    expect(emptyTimelineText("symptom", null, null, "weight")).toBe("No symptoms on the timeline yet.");
+    expect(emptyTimelineText({ kinds: ["vital"], q: "low", vitals: ["weight"] })).toBe(
+      "No weight readings match “low”.",
+    );
+    expect(emptyTimelineText({ kinds: ["symptom"], vitals: ["weight"] })).toBe(
+      "No symptoms on the timeline yet.",
+    );
   });
   it("names the chosen symptom types", () => {
-    expect(emptyTimelineText("symptom", null, null, null, ["Pain"])).toBe("No pain on the timeline yet.");
-    expect(emptyTimelineText("symptom", null, null, null, ["Pain", "Nausea"])).toBe(
+    expect(emptyTimelineText({ kinds: ["symptom"], symptomNames: ["Pain"] })).toBe(
+      "No pain on the timeline yet.",
+    );
+    expect(emptyTimelineText({ kinds: ["symptom"], symptomNames: ["Pain", "Nausea"] })).toBe(
       "No pain or nausea on the timeline yet.",
     );
-    expect(emptyTimelineText("symptom", "Alex Rivera", null, null, ["Fall", "Knee pain", "Nausea"])).toBe(
-      "No fall, knee pain or nausea by Alex Rivera yet.",
+    expect(
+      emptyTimelineText({
+        kinds: ["symptom"],
+        authors: ["Alex Rivera"],
+        symptomNames: ["Fall", "Knee pain", "Nausea"],
+      }),
+    ).toBe("No fall, knee pain or nausea by Alex Rivera yet.");
+    expect(emptyTimelineText({ kinds: ["symptom"], q: "night", symptomNames: ["Nausea"] })).toBe(
+      "No nausea match “night”.",
     );
-    expect(emptyTimelineText("symptom", null, "night", null, ["Nausea"])).toBe("No nausea match “night”.");
-    expect(emptyTimelineText("symptom", null, null, null, [])).toBe("No symptoms on the timeline yet.");
-    expect(emptyTimelineText("note", null, null, null, ["Nausea"])).toBe("No notes on the timeline yet.");
+    expect(emptyTimelineText({ kinds: ["symptom"], symptomNames: [] })).toBe(
+      "No symptoms on the timeline yet.",
+    );
+    expect(emptyTimelineText({ kinds: ["note"], symptomNames: ["Nausea"] })).toBe(
+      "No notes on the timeline yet.",
+    );
   });
-  it("no author name is no author filter", () => {
-    expect(emptyTimelineText("event", null)).toBe("No events on the timeline yet.");
-    expect(emptyTimelineText(null, null)).toBe("Nothing on the timeline yet.");
+  it("names every kind, person and type chosen, and a type only beside its one kind", () => {
+    expect(emptyTimelineText({ kinds: ["note", "dose"], authors: ["Alex Rivera", "Sam Lee"] })).toBe(
+      "No notes or doses by Alex Rivera or Sam Lee yet.",
+    );
+    expect(emptyTimelineText({ kinds: ["vital"], vitals: ["bloodPressure", "weight"] })).toBe(
+      "No blood pressure or weight readings on the timeline yet.",
+    );
+    expect(emptyTimelineText({ kinds: ["note", "vital"], vitals: ["weight"] })).toBe(
+      "No notes or vitals on the timeline yet.",
+    );
   });
 });
 
@@ -211,11 +240,11 @@ describe("in Spanish", () => {
   });
 
   it("says what an empty list and a jump found", () => {
-    expect(emptyTimelineText(null)).toBe("Todavía no hay nada en la cronología.");
-    expect(emptyTimelineText("vital", null, null, "bloodPressure")).toBe(
+    expect(emptyTimelineText()).toBe("Todavía no hay nada en la cronología.");
+    expect(emptyTimelineText({ kinds: ["vital"], vitals: ["bloodPressure"] })).toBe(
       "Todavía no hay lecturas de presión arterial en la cronología.",
     );
-    expect(emptyTimelineText("symptom", "Alex Rivera")).toBe(
+    expect(emptyTimelineText({ kinds: ["symptom"], authors: ["Alex Rivera"] })).toBe(
       "Alex Rivera todavía no ha registrado síntomas.",
     );
     expect(jumpNotice({ day: "2026-11-03", shownDay: null, filtered: false })).toBe(

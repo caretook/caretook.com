@@ -29,7 +29,6 @@ export const page: BookletPage<WeeklyRows> = {
       marks: t("pages.weekly.marks"),
     };
   }),
-  orientation: "landscape",
   visible: () => true,
   load: (db, groupId) => loadWeeklyData(db, groupId),
   Sheet: WeeklyPage,

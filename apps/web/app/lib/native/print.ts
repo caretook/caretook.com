@@ -7,7 +7,12 @@ import { nativePlatform } from "./platform";
 /** A line at the foot of every sheet: `start` on the left, `end` and the sheet's number on the right. */
 export type PrintFoot = { start: string; end: string };
 
-type PagePrinterPlugin = { print(options: { title: string; foot?: PrintFoot }): Promise<void> };
+/** How a page prints: `foot` is for the iPhone, which draws it (elsewhere app.css's `@page` boxes do); `landscape` turns the paper there, whose print ignores a page's own size. */
+export type PrintOptions = { foot?: PrintFoot; landscape?: boolean };
+
+type PagePrinterPlugin = {
+  print(options: { title: string; foot?: PrintFoot; landscape?: true }): Promise<void>;
+};
 
 /** Once, and in an object, never bare: the plugin is a proxy whose `then` never answers. */
 let plugin: Promise<{ PagePrinter: PagePrinterPlugin }> | undefined;
@@ -35,9 +40,8 @@ function dropPageMargins() {
 /**
  * Print the page shown, its print styles on. In the app it settles once the
  * phone's dialog is up (closing it is no answer), and rejects when it can't open.
- * `foot` is for the iPhone, which draws it; elsewhere app.css's `@page` boxes do.
  */
-export async function printPage(foot?: PrintFoot): Promise<void> {
+export async function printPage({ foot, landscape }: PrintOptions = {}): Promise<void> {
   const platform = nativePlatform();
   if (platform === "web") {
     window.print();
@@ -46,5 +50,10 @@ export async function printPage(foot?: PrintFoot): Promise<void> {
   // Android's dialog keeps the page's own margins.
   if (platform === "ios") dropPageMargins();
   const { PagePrinter } = await loadPrinter();
-  await PagePrinter.print({ title: document.title, ...(platform === "ios" && foot ? { foot } : {}) });
+  await PagePrinter.print({
+    title: document.title,
+    ...(platform === "ios" && foot ? { foot } : {}),
+    // Android's plugin doesn't read it.
+    ...(landscape ? { landscape } : {}),
+  });
 }

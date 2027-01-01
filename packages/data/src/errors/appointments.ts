@@ -111,4 +111,13 @@ export const APPOINTMENTS_ERRORS = {
     message: "Couldn't stop taking the role on every visit",
     statusCode: 500,
   },
+  "appointmentSeriesModel:remove": {
+    message: "Failed to delete the repeating series",
+  },
+  "appointmentSeriesModel:topUpZones": {
+    message: "Failed to read the repeating series' time zones",
+  },
+  "appointmentSeriesModel:listDueForTopUp": {
+    message: "Failed to read the repeating series due a top-up",
+  },
 } as const;

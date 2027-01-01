@@ -135,4 +135,16 @@ export const PROFILES_ERRORS = {
     message: "A condition and the contacts who manage it must be in one care group",
     statusCode: 400,
   },
+  "careRecipientDetailsModel:lockForGroup": {
+    message: "Failed to lock the care recipient's details",
+  },
+  "recipientAllergyModel:remove": {
+    message: "Failed to delete the allergy",
+  },
+  "recipientAllergyModel:restore": {
+    message: "Failed to restore the allergy",
+  },
+  "recipientConditionModel:restore": {
+    message: "Failed to restore the condition",
+  },
 } as const;

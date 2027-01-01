@@ -14,6 +14,8 @@ export default {
       unselectAll: "Quitar la selección",
       print: "Imprimir",
       nonePicked: "No hay páginas marcadas para imprimir.",
+      landscapeHint:
+        "Si la vista previa muestra páginas verticales, elige Horizontal en el cuadro de impresión.",
     },
     header: {
       printed: "Impreso el {{date}}",
