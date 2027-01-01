@@ -442,7 +442,7 @@ function Screen<Kind extends string>({
     scan.canFinish &&
     (!live ||
       !!scan.step ||
-      ((note.kind === "read" || scan.photoFailed) && (scan.kind === undefined || scan.kind === "label")));
+      ((note.kind === "read" || scan.readUnderNote) && (scan.kind === undefined || scan.kind === "label")));
   const kindId = useId();
   // The example drawings: two rounds as the camera opens, gone for the sitting at the first photo or once
   // words are in view, so nothing lies over a thing being lined up. Back at the next opening.

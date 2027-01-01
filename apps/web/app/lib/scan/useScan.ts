@@ -1048,8 +1048,8 @@ export function useScan<Kind extends string>({
     /** Whether Done has a record to hand over: not while the person is asked about a page. */
     canFinish:
       taken || (!!shown && (phase === "file" ? hasFile || leftBefore : phase === "live" && page !== "asked")),
-    /** The live view's own photo gave nothing, and it says so: what was read before still counts. */
-    photoFailed: phase === "live" && !!fileNote,
+    /** The live view's own photo gave nothing, and the note says so in the place of what the scan had read. */
+    readUnderNote: phase === "live" && !!fileNote && count > 0,
     /** The photo the scan asked for gave nothing: another is asked for still, or Done hands over what was read. */
     leftBefore,
     /** A page a still gave, read and waiting for Done or "Done, scan another". */
