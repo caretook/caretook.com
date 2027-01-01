@@ -115,7 +115,7 @@ export const homeContent = {
         id: "jot",
         label: "Jot",
         body: [
-          "Type it, snap a photo, or add a PDF. Jot sorts out the medications, readings, and lab results, and you check it all before it’s saved.",
+          "Say it, type it, snap a photo, or add a PDF. Jot sorts out the medications, appointments, readings, and lab results.",
         ],
         image: {
           name: "quick-entry",
