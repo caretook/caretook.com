@@ -39,7 +39,7 @@ export const labTestPicks = (
     if (!known) mine.set(key, { name, ...(unit && { unit }), place: mine.size });
     else if (!known.unit && unit) known.unit = unit;
   }
-  const listed = searchLabTests(query).map(({ test, name: found, rank }) => {
+  const listed = searchLabTests(query, { spanish: language === "es" }).map(({ test, name: found, rank }) => {
     const theirs = mine.get(keyOf(test.name, test.name));
     const name = theirs?.name ?? (language === "es" ? test.es : undefined) ?? test.name;
     const unit = theirs?.unit ?? labUnitsOf(test)[0];
