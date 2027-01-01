@@ -141,7 +141,11 @@ export async function listen({
     });
     const starting = Dictation.start({ take, names: [...names] });
     if (await Promise.race([starting, givenUp])) {
-      starting.catch(() => undefined);
+      // `failed` is how the phone answers a start it was told to drop; anything else leaves a trace.
+      starting.catch((error: unknown) => {
+        if ((error as { code?: unknown } | null)?.code !== "failed")
+          console.warn("A given-up take didn't start", errorKind(error));
+      });
       if (live()) end();
     }
     if (!live()) {
