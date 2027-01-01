@@ -7,9 +7,16 @@ import { useId, useState } from "react";
 import { clockText } from "@caretook/data/domain";
 import { medications } from "@caretook/data/i18n";
 import { MEDICATION_LIMITS, MEDICATION_PASS_LIMITS, passLabel, passTimingText } from "@caretook/data/schema";
-import { ADD_ROW_LOOK, AddRow, Button, CheckField, EmptyState, Field } from "~/components/ui";
+import {
+  ADD_ROW_LOOK,
+  AddRow,
+  Button,
+  CheckField,
+  EmptyState,
+  Field,
+  currentHourTime,
+} from "~/components/ui";
 import { FIELD_HELP } from "~/components/ui/styles";
-import { currentHourTime } from "~/lib/core/timeOfDay";
 import { useMessageText } from "~/lib/i18n/errorText";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";

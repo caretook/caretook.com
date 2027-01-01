@@ -1,5 +1,5 @@
-import { TimeSelect } from "~/components/ui";
-import { Example } from "@caretook/ui/gallery";
+import { TimeSelect } from "../../index";
+import { Example } from "../Example";
 
 export function TimeSelectSection() {
   return (

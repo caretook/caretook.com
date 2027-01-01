@@ -3,11 +3,10 @@ import type { LiveEntryKind } from "~/lib/live-notes/liveEntry";
 
 import { events } from "@caretook/data/i18n";
 import { useState } from "react";
-import { Button, ToggleField } from "~/components/ui";
+import { Button, ToggleField, currentHourIn } from "~/components/ui";
 import { DateTimeField } from "~/components/ui/date";
 import { useText } from "~/lib/i18n/useText";
 import { localTimeZone } from "~/lib/core/format";
-import { currentHourIn } from "~/lib/core/timeOfDay";
 import {
   defaultEnd,
   endError,

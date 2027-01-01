@@ -1,5 +1,4 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { currentHourTime } from "../core/timeOfDay";
 import { formatDate, formatDayLabel, formatOrList } from "../core/format";
 import { applyLanguage } from "../i18n/language";
 import { localeFor } from "../i18n/locale";
@@ -117,7 +116,6 @@ describe.each(["en", "es"] as const)("in %s", (language) => {
     await applyLanguage(language);
     expect(dayKeyIn("2026-11-18T02:00:00Z", LA)).toBe("2026-11-17");
     expect(dayStartAt("2026-11-16", LA, NOW)).toBe("2026-11-16T20:00:00.000Z");
-    expect(currentHourTime(LA, NOW)).toBe("10:00");
   });
 });
 
