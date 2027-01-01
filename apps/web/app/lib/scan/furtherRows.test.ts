@@ -1,9 +1,9 @@
 import type { ScanRow } from "@caretook/data/domain";
-import type { ReviewRules } from "./reviewRows";
+import type { ReviewRow, ReviewRules } from "./reviewRows";
 
 import { describe, expect, it } from "vitest";
 import { furtherRows, standingOver, workedRows } from "./furtherRows";
-import { editRow, holdsOf, reviewRows, tickRow } from "./reviewRows";
+import { asksLook, doneRow, editRow, holdsOf, reviewRows, settleRow, tickRow } from "./reviewRows";
 
 // A file's rows with more of its pages read, over those the check opened with. Every name is made up or common.
 
@@ -109,6 +109,47 @@ describe("the rows a check opens with again", () => {
     // Left unticked, it has no tick to ask about again.
     const off = again(now, (rows) => tickRow(rows, 0, RULES));
     expect(off).toMatchObject({ ticked: false, unticked: true, doubt: null });
+  });
+
+  it("asks again about a row ticked over what stood against it, keeps saying that, and a look ticks it", () => {
+    const now = row(`${ASPIRIN.source}\nAspirin 325 mg`, { name: "Aspirin", strength: "325 mg" });
+    const over: [Partial<ReviewRow<Key>>, Partial<ReviewRow<Key>>][] = [
+      [{ doubt: "stopped" }, { doubt: "stopped" }],
+      [{ doubt: "past" }, { doubt: "past" }],
+      [{ doubt: "missed" }, { doubt: "unsure" }],
+      [{ twice: true }, { twice: true }],
+      [
+        { here: "other", as: "new" },
+        { here: "other", as: "new" },
+      ],
+    ];
+    for (const [stood, stays] of over) {
+      const asked = again(now, (rows) =>
+        rows.map((one) => ({ ...one, ...stood, ticked: true, own: true as const })),
+      )!;
+      expect(asked).toMatchObject({ ...stays, values: { strength: "325 mg" }, ticked: false });
+      expect(asksLook(asked, RULES)).toBe(true);
+      const [looked] = doneRow([asked], 0, RULES);
+      expect(looked).toMatchObject({ ticked: true, again: undefined });
+    }
+  });
+
+  it("asks about a value they said was right that now reads otherwise, while another is still asked", () => {
+    const before = row("Asprin 81 mg?", ASPIRIN.reading.values, {
+      unsure: ["name", "strength"],
+      doubt: "unsure",
+      byField: true,
+    });
+    const now = row(
+      `${before.source}\nAspirin 325 mg`,
+      { name: "Aspirin", strength: "325 mg" },
+      { unsure: ["name"], doubt: "unsure", byField: true },
+    );
+    const settled = again(now, (rows) => settleRow(rows, 0, "strength", RULES), before)!;
+    expect(settled).toMatchObject({ values: { strength: "325 mg" }, unsure: ["name"], ticked: false });
+    const [named] = settleRow([settled], 0, "name", RULES);
+    expect(named?.ticked).toBe(false);
+    expect(asksLook(named!, RULES)).toBe(true);
   });
 
   it("asks for the directions again where they read otherwise, and leaves the tick", () => {

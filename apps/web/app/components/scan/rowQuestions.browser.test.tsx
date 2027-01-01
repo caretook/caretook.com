@@ -140,6 +140,25 @@ test("rows in doubt ask a question at a time; the last answer ticks the row and 
   expect(save.mock.calls[0]?.[1]).toBe(1);
 });
 
+test("a stopped, a past and a second row whose tick a later page took off are asked about, and a yes ticks them", async () => {
+  const rows = [
+    row("Alpha"),
+    row("Bravo", [], { doubt: "stopped" }),
+    row("Charlie", [], { doubt: "past" }),
+    row("Alpha"),
+  ];
+  const kept = reviewRows(rows, RULES).map((one) => (one.id ? { ...one, again: true as const } : one));
+  const save = await open(rows, { kept });
+  expect(count()).toBe(3);
+  for (const id of [1, 2, 3]) {
+    await expect.poll(asks).toEqual([`${id}-row`]);
+    await press(`[data-scan-ask="${id}-row"] [data-scan-answer="yes"]`);
+  }
+  await expect.poll(asks).toEqual([]);
+  await press("[data-scan-save]");
+  await expect.poll(() => saved(save)?.map(([name]) => name)).toEqual(["Alpha", "Bravo", "Charlie", "Alpha"]);
+});
+
 test("a row left out stays out through an edit beside it; its own tick asks it again", async () => {
   const why = { kind: "ask", lines: ["Bring this page"] } as const;
   await open([row("Bravo", ["size"]), row("Alpha", [], { doubt: "page", why })]);

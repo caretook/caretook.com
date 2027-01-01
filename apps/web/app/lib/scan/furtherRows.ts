@@ -64,7 +64,8 @@ export function furtherRows<Key extends string>(
 
 /**
  * A row the person worked on, over a later reading of it: what they said stays. A new doubt asks for a look, and so
- * does a value that now reads otherwise in a row that stood ticked or looked at: that was given on the old one.
+ * does a value that now reads otherwise in a row that stood ticked or looked at, or that they said was right: that was
+ * given on the old one.
  */
 const overLater = <Key extends string>(
   was: ReviewRow<Key>,
@@ -89,12 +90,17 @@ const overLater = <Key extends string>(
   const isTurned = isHeld || (!!now.doubt && now.doubt !== before.doubt);
   // A doubt that is all in values they gave, or in the one the tick doesn't stand for, is none of the tick's.
   // One that is in doubt as it now reads is asked about by itself.
-  const isMoved =
-    (was.ticked || !!was.checked) &&
-    keysOf(was.values, values).some(
-      (key) => key !== apart && !isTheirs(key) && !isSame(key) && !read.unsure.includes(key),
-    );
+  const isSeen = (key: Key) =>
+    was.ticked || !!was.checked || (!was.unticked && old.unsure.includes(key) && !was.unsure.includes(key));
+  const isMoved = keysOf(was.values, values).some(
+    (key) => key !== apart && isSeen(key) && !isTheirs(key) && !isSame(key) && !read.unsure.includes(key),
+  );
   const asks = isMoved || anew.some((key) => key !== apart) || (isTurned && !now.byField);
+  // What they ticked though it was stopped, past, in the group or a twin would else lose its tick unasked. An update
+  // asks by itself, and a line they added as a row is a row like any other now.
+  const doubt = now.doubt ?? was.doubt ?? "unsure";
+  const isOver = was.here || was.twice || doubt === "stopped" || doubt === "past";
+  const isAgain = was.ticked && was.as !== "update" && !!isOver;
   const isApartNew = !!apart && (anew.includes(apart) || !isSame(apart));
   return {
     ...was,
@@ -103,7 +109,8 @@ const overLater = <Key extends string>(
     source: now.source,
     from: now.from,
     ...(asks && {
-      doubt: now.doubt ?? was.doubt ?? "unsure",
+      doubt: was.ticked && doubt === "missed" ? "unsure" : doubt,
+      ...(isAgain && { again: true as const }),
       // A value that moved is asked about by the row's lines: no answer to another value settles it.
       byField: !isMoved && (now.doubt ? now.byField : was.doubt ? was.byField : true),
       ticked: false,
@@ -156,6 +163,8 @@ export const workedRows = <Key extends string>(
       const isSame = WORK.every(
         (key) => JSON.stringify(row[key] ?? null) === JSON.stringify(was?.[key] ?? null),
       );
-      return !isSame || row.edited || row.own || row.unticked || row.left || row.checked ? [row.id] : [];
+      return !isSame || row.edited || row.own || row.unticked || row.left || row.checked || row.again
+        ? [row.id]
+        : [];
     }),
   );

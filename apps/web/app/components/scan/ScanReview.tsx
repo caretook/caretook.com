@@ -769,9 +769,9 @@ export function ScanReview<Key extends string>({
   rowsNow?: Ref<() => readonly ReviewRow<Key>[]>;
   /**
    * More pages of the file were read since (`ReadOn`): `kept` are the rows as they stood, without those that open as
-   * they now read. `worked`: the person had done something to them.
+   * they now read. `worked`: the person had done something to them. `before`: how many rows there were.
    */
-  grown?: { worked: boolean };
+  grown?: { worked: boolean; before: number };
   /** As `rowsNow`, with the page's day as picked and which of the rows the person worked on. */
   standNow?: Ref<() => ReviewStand<Key>>;
 }) {
@@ -859,7 +859,7 @@ export function ScanReview<Key extends string>({
   /** The rows kept, with those more pages gave or changed as they now read: the day picked for the page is theirs too. */
   const withGrown = (stood: readonly ReviewRow<Key>[]) => {
     const ids = new Set(stood.map(({ id }) => id));
-    const weighed = rowsOver(found, stood, rules);
+    const weighed = rowsOver(found, stood, rules, grown?.before);
     if (!day?.settles || !day.value) return weighed;
     const waiting = weighed.filter((row) => !ids.has(row.id) && waitsForDay(found[row.id]!));
     return settleAll(weighed, new Set(waiting.map(({ id }) => id)), day.settles, day.value, rules);
@@ -1239,6 +1239,7 @@ export function ScanReview<Key extends string>({
   const folds = (row: ReviewRow<Key>) =>
     !!words.hereMore &&
     !!opened[row.id]?.here &&
+    !opened[row.id]?.again &&
     (!groupOf(row.id) || (!!groupOf(row.id)?.here.includes(row.id) && !cameBack(row))) &&
     !inSight.has(row.id) &&
     (!words.update || stood.get(row.id) === 0);
@@ -1259,14 +1260,15 @@ export function ScanReview<Key extends string>({
     // One that stands as an update asks its values in doubt under its lines; its tick is still the person's.
     if (row.here && stood.get(row.id) && row.as !== "new")
       return rowQuestions.of({ ...row, unsure: doubtsOf(row, rules) });
-    if (row.here || row.twice || row.doubt === "past" || row.doubt === "stopped") return [];
+    if (!row.again && (row.here || row.twice || row.doubt === "past" || row.doubt === "stopped")) return [];
     // The page's day is asked once, over the rows that wait for it.
     const unsure = doubtsOf(row, rules).filter((key) => key !== by && key !== day?.settles);
     const doubts = askedOf(row, rules, unsure);
     const asks = rowQuestions.of({ ...row, unsure: doubts });
     const whole =
       (rowQuestions.whole?.(row, rows) ?? true) &&
-      ((row.doubt === "unsure" && !(row.byField && row.unsure.length)) ||
+      (row.again ||
+        (row.doubt === "unsure" && !(row.byField && row.unsure.length)) ||
         doubts.some((key) => !asks.some((asked) => asked.key === key)));
     return whole
       ? [
@@ -4352,7 +4354,10 @@ function badgesOf<Key extends string>(
   // A tick that does more than add the row says what, whatever its doubt.
   if (settled) {
     if (says) badges.push({ id: "does", tone: "neutral", text: says });
-  } else if (says || (tickable && row.doubt === "unsure" && !pointed && !row.ticked && !aside && !row.here))
+  } else if (
+    says ||
+    (tickable && (row.again || (row.doubt === "unsure" && !row.here)) && !pointed && !row.ticked && !aside)
+  )
     badges.push({ id: "check", tone: "warning", text: says ?? t("review.checkRow") });
   if (row.left) badges.push({ id: "left", tone: "neutral", text: t("review.leftOut") });
   if (row.checked) badges.push({ id: "checked", tone: "neutral", text: t("review.checked") });

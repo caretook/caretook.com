@@ -38,6 +38,11 @@ export type ReviewRow<Key extends string = string> = {
   byHand?: readonly Key[];
   /** The person took its tick off: no edit puts it back. */
   unticked?: boolean;
+  /**
+   * The person ticked it over what stands against it (stopped, past, in the group, a twin), and a later page then
+   * took that tick off: it is asked about all the same, and their look at it gives the tick back.
+   */
+  again?: true;
   /** The person said to leave it out: nothing but their own act on this row ticks it again. */
   left?: true;
   /** The person opened it and said Done: their look at all of it. */
@@ -155,7 +160,9 @@ export const holdsOf = <Key extends string>(row: ReviewRow<Key>, rules: ReviewRu
   ...(named(row, rules) ? [] : (["name"] as const)),
   ...doubtsOf(row, rules).map((key) => `value:${key}` as const),
   // A doubt all in the row's named values is those values': it goes with the last of them.
-  ...(row.doubt === "unsure" && !(row.byField && row.unsure.length) ? (["lines"] as const) : []),
+  ...(row.again || (row.doubt === "unsure" && !(row.byField && row.unsure.length))
+    ? (["lines"] as const)
+    : []),
   ...(row.doubt && row.doubt !== "unsure" ? [row.doubt] : []),
   ...(row.under && row.doubt !== "page" ? (["page"] as const) : []),
   ...(row.here ? (["here"] as const) : []),
@@ -212,23 +219,36 @@ export function reviewRows<Key extends string>(
 /**
  * The rows as `found` gives them, but those that stood (`stood`) as they stand, each twin mark worked out over all of
  * them: a value read on a later page can make two rows one entry. A row that stood keeps its tick unless it is a
- * twin now; one that is a twin no more is weighed again (the person's own untick stands).
+ * twin now; one that is a twin no more is weighed again (the person's own untick stands). A twin of none but rows the
+ * person turned down keeps its tick, or the entry would be saved by neither. `before`: how many rows there were
+ * before these pages, for one that opens anew as it now reads.
  */
 export function rowsOver<Key extends string>(
   found: readonly ScanRow<Key>[],
   stood: readonly ReviewRow<Key>[],
   rules: ReviewRules<Key>,
+  before = 0,
 ): ReviewRow<Key>[] {
   const byId = new Map(stood.map((row) => [row.id, row]));
   const all = reviewRows(found, rules).map((row) => byId.get(row.id) ?? row);
   const twice = twins(all, rules);
+  const wanted = new Set<string>();
+  /** Those that are the twin of a row the person didn't turn down. */
+  const second = all.map((row) => {
+    const key = rules.same(row.values);
+    const isSecond = key !== "" && wanted.has(key);
+    if (row.ticked || !(row.unticked || row.left)) wanted.add(key);
+    return isSecond;
+  });
   return all.map((row, at) => {
     const marked = { ...row, twice: twice[at]! };
-    if (!byId.has(row.id)) return { ...marked, ticked: clear(marked, rules) };
+    const weighed = { ...marked, twice: second[at]! };
+    if (!byId.has(row.id)) return { ...marked, ticked: clear(row.id < before ? weighed : marked, rules) };
     if (marked.twice === row.twice) return row;
+    if (second[at]) return settledAs({ ...marked, ticked: false, again: undefined });
     return settledAs({
       ...marked,
-      ticked: !marked.twice && (row.ticked || (!row.unticked && clear(marked, rules))),
+      ticked: row.ticked || (!marked.twice && !row.unticked && clear(marked, rules)),
     });
   });
 }
@@ -245,7 +265,7 @@ export const weighAgain = <Key extends string>(
     const here = rules.isHere(row.values, kept);
     if (here === row.here) return row;
     // A tick it takes away is the person's own no more: one given later is the app's.
-    return { ...row, here, ticked: row.ticked && !here, ...(here && { own: undefined }) };
+    return { ...row, here, ticked: row.ticked && !here, ...(here && { own: undefined, again: undefined }) };
   });
 
 /** A row's doubts once one field's is answered: a doubt that was all in its named fields goes with the last. */
@@ -390,7 +410,7 @@ export function editRow<Key extends string>(
 /**
  * The rows after the person closes one with Done: their look at all of it, beside the page's line. What was
  * doubted in its reading (a "?", lines in doubt) is settled, it says it was checked, and it is ticked when it has
- * its name and is neither in the group already nor a twin. What the page itself says of it stays: stopped, or
+ * its name and is neither in the group already nor a twin, unless it was ticked over that before (`again`). What the page itself says of it stays: stopped, or
  * from a list of past results.
  */
 export function doneRow<Key extends string>(
@@ -404,13 +424,13 @@ export function doneRow<Key extends string>(
     // Nor does a look at the row say the value its tick doesn't stand for is right: that is asked by itself.
     const unsure = row.unsure.filter((key) => key === rules.apart || rules.holds?.(key, row.values));
     const holding = doubtsOf({ unsure }, rules).length > 0;
-    const fit = named(row, rules) && !row.here && !row.twice && !holding;
+    const fit = named(row, rules) && (!!row.again || (!row.here && !row.twice)) && !holding;
     return {
       ...row,
       left: undefined,
       unsure,
       doubt: row.doubt === "unsure" ? (holding ? "unsure" : null) : row.doubt,
-      ...(holding && { byField: true }),
+      ...(holding ? { byField: true } : { again: undefined }),
       checked: true,
       edited: true,
       ticked: fit || (row.ticked && named(row, rules) && !holding),
@@ -422,17 +442,18 @@ export function doneRow<Key extends string>(
 /**
  * Whether a row is still a question nobody answered: a value or its lines in doubt, or no name; unticked, and
  * not in the group or twice on the page. One the page lists as a past result, or one the person unticked, is
- * nobody's question.
+ * nobody's question. One they had ticked over any of these is (`again`).
  */
 export const asksLook = <Key extends string>(row: ReviewRow<Key>, rules: ReviewRules<Key>) =>
   !row.ticked &&
   !row.unticked &&
-  row.doubt !== "past" &&
-  !row.here &&
-  !row.twice &&
-  (!named(row, rules) ||
-    doubtsOf(row, rules).length > 0 ||
-    (row.doubt === "unsure" && holdsOf(row, rules).includes("lines")));
+  (!!row.again ||
+    (row.doubt !== "past" &&
+      !row.here &&
+      !row.twice &&
+      (!named(row, rules) ||
+        doubtsOf(row, rules).length > 0 ||
+        (row.doubt === "unsure" && holdsOf(row, rules).includes("lines")))));
 
 /** The rows with one's tick turned. A row without its name can't be ticked. */
 export const tickRow = <Key extends string>(
