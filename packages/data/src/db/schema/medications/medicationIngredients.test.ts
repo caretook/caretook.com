@@ -159,7 +159,15 @@ describe("medicationStrength", () => {
     for (const same of ["210 mg/One tablet", "210 mg/1 tablet"])
       expect(withStrength(worded, same)).toEqual(worded);
     expect(strength("Calcium", { ...worded, per: "Two gummies (5 g)" })[0]).toBe("210 mg/2 gummies (5 g)");
-    for (const printed of ["One half tablet", "One and a half tablets", "Each tablet"])
+    for (const printed of [
+      "One half",
+      "One half-tablet",
+      "One half tablet",
+      "Two halves",
+      "One fourth",
+      "One and a half tablets",
+      "Each tablet",
+    ])
       expect(strength("Calcium", { ...worded, per: printed })[0]).toBe(`210 mg/${printed}`);
   });
 

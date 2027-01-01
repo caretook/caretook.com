@@ -290,8 +290,14 @@ function EntryPage({ loaderData, params }: Route.ComponentProps) {
               <EntryTodos entryId={entry.id} kind={entry.kind} />
             )}
             {/* A paper's tags stand last, after its to-dos; every other kind's are in the header. */}
-            {live.stored && entry.kind === "paperwork" && (
-              <EntryTagsSection entryId={entry.id} createdBy={entry.createdBy} label={heading} />
+            {entry.kind === "paperwork" && (
+              <EntryTagsSection
+                entryId={entry.id}
+                createdBy={entry.createdBy}
+                label={heading}
+                stored={live.stored}
+                draft={live.draftTags}
+              />
             )}
             {/* An event lists the vitals, doses, symptoms, notes and lab results linked to it. */}
             {live.stored && entry.kind === "event" && <EventLinkedEntries event={entry} name={heading} />}

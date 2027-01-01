@@ -32,7 +32,7 @@ export function EntryLabResults({
 }: {
   live: Pick<
     LiveEntry,
-    "entry" | "canEditFields" | "commitResults" | "saveError" | "isNew" | "changeSchedule"
+    "entry" | "canEditFields" | "commitResults" | "saveError" | "isNew" | "stored" | "changeSchedule"
   >;
   groupId: string;
 }) {

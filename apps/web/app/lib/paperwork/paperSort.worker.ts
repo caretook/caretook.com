@@ -1,22 +1,19 @@
-import type { PaperSorted, PaperToSort } from "./paperSorted";
+import type { PagesToSort } from "./pagesSorted";
+import type { PaperToSort } from "./paperSorted";
 
-import { medicationReaders } from "../medications/medicationReaders";
+import { pagesSorted, readersFrom } from "./pagesSorted";
 import { paperSorted } from "./paperSorted";
 
-// Sorts one long paper beside the screen (`sortPaper`): it is sent the words and what the readers are built from,
-// answers once, and is ended. Nothing is kept, sent on or logged.
+// Sorts one long paper, or a long file's rows of one kind, beside the screen (`sortPaper`, `sortPages`): it is sent
+// the words and what the readers are built from, answers once, and is ended. Nothing is kept, sent on or logged.
 
 type Scope = {
-  onmessage: ((event: MessageEvent<PaperToSort>) => void) | null;
-  postMessage: (answer: PaperSorted) => void;
+  onmessage: ((event: MessageEvent<PaperToSort | PagesToSort>) => void) | null;
+  postMessage: (answer: unknown) => void;
 };
 const scope = globalThis as unknown as Scope;
 
-scope.onmessage = ({ data: { still, sources } }) => {
-  const { paperOf } = medicationReaders({
-    ...sources,
-    // A label's words alone, and no label is read here.
-    labelWords: { label: (key) => key, value: (_, value) => value },
-  });
-  scope.postMessage(paperSorted(still, paperOf));
-};
+scope.onmessage = ({ data }) =>
+  scope.postMessage(
+    "kind" in data ? pagesSorted(data) : paperSorted(data.still, readersFrom(data.sources).paperOf),
+  );

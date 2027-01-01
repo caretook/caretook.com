@@ -93,10 +93,14 @@ export type WeeklyIntervalRow = {
 /**
  * A row's name. One with several ingredients its name doesn't say goes by the short name dose rows use: paper can't
  * open a list, which the medication list has in full. With a single one its strength stays ("Tylenol (Acetaminophen
- * 500 mg)"): a dosing sheet says it where it can.
+ * 500 mg)"): a dosing sheet says it where it can. With no strength to say, what tells it from another of its name follows.
  */
-const rowTitle = (m: PrintMedicationInput & { apart?: string | null }) =>
-  namedLines(m.ingredients).length === 1 ? medicationTitle(m) : chosenMedicationName(m);
+const rowTitle = (m: PrintMedicationInput & { apart?: string | null }) => {
+  const [single, ...more] = namedLines(m.ingredients);
+  if (!single || more.length) return chosenMedicationName(m);
+  const title = medicationTitle(m);
+  return !m.apart || single.strength || title.includes(m.apart) ? title : `${title} (${m.apart})`;
+};
 
 /** An as-needed medication: blank rows to write the time and initials in. */
 const asNeededLimit = (maxPerDay: number | undefined, minMinutes: number | undefined, words: Words) => {

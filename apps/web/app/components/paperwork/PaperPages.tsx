@@ -26,7 +26,7 @@ export function PaperPages({
   onStop,
 }: {
   /** All that was read of the files. */
-  text: StillText;
+  text: Pick<StillText, "pages" | "pagesRead" | "unread">;
   /** How many more pages can be read, and whether a file goes on past the last that is (`pagesLeft`). */
   left: number;
   beyond: boolean;

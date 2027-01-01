@@ -791,6 +791,7 @@ export default {
       aboutFind: "Buscar un contacto",
       aboutNone: "No hay ningún contacto con ese nombre",
       notKept: "No se guardan el archivo ni su texto. Solo se guarda lo que marques.",
+      notKeptFile: "No se guardan el archivo ni su texto.",
       hereNothing: "Ya lo tienes. No hay nada que agregar.",
       nothingTicked: "No hay nada marcado para agregar. Marca algo o guarda el documento.",
       nothingToTick: "No hay nada marcado para agregar.",
