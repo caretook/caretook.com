@@ -18,8 +18,8 @@ import { PRICE_LINE } from "../site/price";
  * in `site/easyEntry.ts` (theirs, 2026-12-30). Change them here; the layout is in the section components and `route.tsx`. Screenshots are named
  * from `site/screenshots.ts`, with alt text saying what each one shows.
  *
- * Every block says only what the app does today, written from its area doc
- * (docs/domain/). Nothing is listed as coming.
+ * Copy describes the launch version (the user, 2027-01-01; docs/domain/marketing.md's Claims rule): a block whose
+ * part isn't built yet stays as it is, without a "coming soon".
  */
 export const content = {
   /** The app's own offer, right under Easy entry: Home's band, with a line of its own. */
