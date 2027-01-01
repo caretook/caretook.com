@@ -118,11 +118,8 @@ describe("a build is started before it goes on a phone", () => {
       ],
     };
     const isAlive = (pid) => pid === 22;
-    const claim = () => true;
-    expect(unused(devices, phone, isAlive, claim)).toEqual({ kept: ids(11)[0], old: ids(33, 44, 55, 66) });
-    expect(unused({ "iOS-26-3": [check(22)] }, phone, isAlive, claim)).toEqual({ kept: null, old: [] });
-    // Another run read the same list and was first at one: neither used nor deleted here.
-    expect(unused(devices, phone, isAlive, (_, pid) => pid !== "11")).toEqual({ kept: ids(66)[0], old: ids(33, 44, 55) });
+    expect(unused(devices, phone, isAlive)).toEqual({ kept: ids(11)[0], old: ids(33, 44, 55, 66) });
+    expect(unused({ "iOS-26-3": [check(22)] }, phone, isAlive)).toEqual({ kept: null, old: [] });
   });
 });
 
@@ -135,7 +132,6 @@ function startWith({ launch, io, kept = false }) {
   onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
   const app = join(dir, "App.app");
   mkdirSync(app);
-  mkdirSync(join(dir, "kept"));
   writeFileSync(join(app, "capacitor.config.json"), "{}");
   writeFileSync(join(dir, "shown.bmp"), bmp((x) => x * 20));
   const identifier = "com.apple.CoreSimulator.SimRuntime.iOS-27-2";
@@ -145,7 +141,6 @@ function startWith({ launch, io, kept = false }) {
     // No process has this number.
     name: "Caretook start check 99999999",
     udid: "kept",
-    dataPath: join(dir, "kept", "data"),
     isAvailable: true,
     deviceTypeIdentifier: "phone",
   };
@@ -174,7 +169,7 @@ esac
   const script = `import { startFirst } from ${JSON.stringify(new URL("./startFirst.mjs", import.meta.url).href)};
     await startFirst(${JSON.stringify({ app, id: "made.up", picture })});`;
   const run = spawn(process.execPath, ["--input-type=module", "-e", script], {
-    env: { ...process.env, PATH: `${dir}:${process.env.PATH}`, TMPDIR: dir },
+    env: { ...process.env, PATH: `${dir}:${process.env.PATH}`, TMPDIR: dir, HOME: dir },
     stdio: "ignore",
     detached: true,
   });

@@ -2,9 +2,21 @@
 // (ops/native-apps.md, _Start it first_): `native.mjs ios --label-check|--try` and `tryShell.mjs` do it. A build that only
 // compiled can still open to a blank page, or stay on its start-up screen.
 import { execFile, spawn, spawnSync } from "node:child_process";
-import { appendFileSync, copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import {
+  appendFileSync,
+  closeSync,
+  constants,
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  openSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { homedir, tmpdir } from "node:os";
+import { join } from "node:path";
 import { promisify } from "node:util";
 import { LABEL_CHECK_ID, TRY_ID } from "./appIds.mjs";
 
@@ -108,16 +120,15 @@ const OWN = new RegExp(`^${NAME} (\\d+)$`);
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /**
- * This check's simulators no run has (`simctl list devices -j`), now this run's: each is named for its run's process,
- * now gone, and is another run's when `claim` says so. `kept`: one to use again, an iPhone of `phone`'s kind and iOS
- * (`newestPhone`), or null; `old`: the rest.
+ * This check's simulators no run has (`simctl list devices -j`): each is named for its run's process, now gone. `kept`:
+ * one to use again, an iPhone of `phone`'s kind and iOS (`newestPhone`), or null; `old`: the rest.
  */
-export function unused(devices, phone, isAlive, claim) {
+export function unused(devices, phone, isAlive) {
   const free = Object.entries(devices).flatMap(([runtime, all]) =>
     all
-      .filter((device) => {
-        const pid = OWN.exec(device.name)?.[1];
-        return pid && !isAlive(Number(pid)) && claim(device, pid);
+      .filter(({ name }) => {
+        const pid = OWN.exec(name)?.[1];
+        return pid && !isAlive(Number(pid));
       })
       .map((device) => ({ ...device, runtime })),
   );
@@ -128,17 +139,27 @@ export function unused(devices, phone, isAlive, claim) {
 }
 
 /**
- * Takes a simulator over from the run `pid`, which one run alone can: two may have read the same list. The mark is
- * in the simulator's own folder, so it goes with it.
+ * Takes over the kept simulator, now named `name`, and deletes this check's other unused ones. Its id, or null for
+ * none. One run at a time, whichever checkout it is in: of two that read the same list, both would take the same one.
+ * The system frees the lock when a run ends, killed or not.
  */
-const claim = ({ dataPath }, pid) => {
+function takeKept(phone, name) {
+  const folder = join(homedir(), "Library/Caches");
+  mkdirSync(folder, { recursive: true });
+  const { O_CREAT, O_RDWR } = constants;
+  // macOS, the only system with simulators, locks as it opens, and waits for its turn (O_EXLOCK, which Node doesn't name).
+  const lock = process.platform === "darwin" ? 0x20 : 0;
+  const turn = openSync(join(folder, "caretook-start-check.lock"), O_RDWR | O_CREAT | lock);
   try {
-    writeFileSync(join(dirname(dataPath), `taken-over-from-${pid}`), "", { flag: "wx" });
-    return true;
-  } catch {
-    return false;
+    const { devices } = JSON.parse(answer("xcrun", ["simctl", "list", "devices", "-j"]));
+    const { kept, old } = unused(devices, phone, isAlive);
+    if (kept) answer("xcrun", ["simctl", "rename", kept, name]);
+    for (const udid of old) remove(udid);
+    return kept;
+  } finally {
+    closeSync(turn);
   }
-};
+}
 
 const isAlive = (pid) => {
   try {
@@ -197,24 +218,18 @@ export async function untilFirstScreen({ app, look, within, wait = pause, now = 
  */
 export async function startFirst({ app, id, picture }) {
   const phone = newestPhone(JSON.parse(answer("xcrun", ["simctl", "list", "runtimes", "-j"])).runtimes);
-  const devices = JSON.parse(answer("xcrun", ["simctl", "list", "devices", "-j"])).devices;
-  const { kept, old } = unused(devices, phone, isAlive, claim);
-  for (const udid of old) remove(udid);
+  const name = `${NAME} ${process.pid}`;
+  const kept = takeKept(phone, name);
   console.log(`starting it in ${kept ? "the kept" : "a new"} simulator first (${phone.name})`);
   const failed = (kind) => picture.replace(/\.png$/, `-failed.${kind}`);
   for (const kind of ["log", "png"]) rmSync(failed(kind), { force: true });
-  let device;
+  let device = kept;
   let work;
   let running;
   let log = "";
   let started = false;
   try {
-    const name = `${NAME} ${process.pid}`;
-    if (kept) {
-      // Its name says whose it is from here on.
-      answer("xcrun", ["simctl", "rename", kept, name]);
-      device = kept;
-    } else device = answer("xcrun", ["simctl", "create", name, phone.type, phone.runtime]).trim();
+    device ??= answer("xcrun", ["simctl", "create", name, phone.type, phone.runtime]).trim();
     work = mkdtempSync(join(tmpdir(), "start-first-"));
     // The app's log is off in every build (capacitor.config.ts); here it is on, in this copy alone.
     const config = join(app, "capacitor.config.json");
