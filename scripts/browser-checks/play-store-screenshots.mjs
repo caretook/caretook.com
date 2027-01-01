@@ -1,7 +1,8 @@
 // Google Play's pictures (ops/play-store.md, _Pictures_): the real app, built for
 // Android, in an emulator, 1080 x 1920, light, with the fictional sample group.
 // Run by hand, not in the manifest: it needs Android Studio, and an emulator
-// that is already up (it refuses a real phone).
+// that is already up (it refuses a real phone), started with `-gpu host`: with
+// software drawing (swiftshader) the planner came out with a torn strip.
 //
 //   NATIVE_APP_ORIGINS=1 risa serve --restart --built    the worktree's server, open to the app
 //   PORT=<WEB_PORT> PG_CONTAINER=<container> [SHOTS_LANG=es] [SHOTS_ONLY=<pattern>] \
@@ -89,7 +90,8 @@ const shoot = (name) => {
   if (`${width} x ${height}` !== SIZE) wrong.push(`${name}: ${width} x ${height}, not ${SIZE}`);
   step(`${name}: ${width} x ${height}`);
 };
-const server = await pictureServer({ port, controlPort: CONTROL_PORT, shoot });
+const putBack = [];
+const server = await pictureServer({ port, controlPort: CONTROL_PORT, shoot, putBack });
 
 const timeZone = familyTimeZone();
 /** The status bar's own pretend mode: full signal, a full battery, no notifications. */
@@ -97,7 +99,6 @@ const bar = (command, extras = "") =>
   shell(`am broadcast -a com.android.systemui.demo -e command ${command} ${extras}`);
 let browser;
 let problem;
-const putBack = [];
 try {
   stage(putBack, { language, timeZone });
   shell("wm size 1080x1920");
@@ -113,8 +114,9 @@ try {
   // Without it the app's requests to this Mac hang, with no error (Android 17 on).
   shell(`pm grant ${APP_ID} android.permission.ACCESS_LOCAL_NETWORK`);
   shell(`cmd locale set-app-locales ${APP_ID} --locales ${LOCALES[language]}`);
-  // Its "set a screen lock" has an icon of its own, which the pretend mode leaves.
-  shell("device_config put privacy safety_center_is_enabled false");
+  // The system's own ("Set a screen lock", "Your time zone changed"): the pretend mode leaves their icons.
+  for (const key of shell("cmd notification list").split("\n").filter(Boolean))
+    shell(`cmd notification snooze --for 3600000 '${key.trim()}'`);
   shell("settings put global sysui_demo_allowed 1");
   bar("enter");
   bar(

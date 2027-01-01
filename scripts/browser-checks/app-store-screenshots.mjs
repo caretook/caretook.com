@@ -70,12 +70,12 @@ const shoot = (name) => {
   if (`${width} x ${height}` !== SIZE) wrong.push(`${name}: ${width} x ${height}, not ${SIZE}`);
   step(`${name}: ${width} x ${height}`);
 };
-const server = await pictureServer({ port, controlPort: CONTROL_PORT, shoot });
+const putBack = [];
+const server = await pictureServer({ port, controlPort: CONTROL_PORT, shoot, putBack });
 
 const udid = simulator(PHONE);
 step("simulator ready");
 let problem;
-const putBack = [];
 try {
   stage(putBack, { timeZone: PHONE.timeZone });
   simctl("ui", udid, "appearance", "light");

@@ -97,7 +97,7 @@ Caretook helps you keep records. It is not a medical device and does not diagnos
 | Phone screenshots | 2 to 8, PNG or JPEG, at most 8 MB each, sides 320 to 3840 pixels, the long one at most 2.3 times the short. For a chance at promotion: at least four, 9:16, at least 1080 x 1920 | The iPhone's five: Timeline, today's medications, planner, todos, Jot with a typed line. From the Android app, 1080 x 1920, light, the fictional sample group; the Spanish page has its own five in Spanish |
 | Tablets           | Not required                                                                                                                                                                     | None                                                                                                                                                                                                        |
 
-The files aren't in the repo: the owner's Mac has them, in `~/.caretook/store-pictures-2026-12-31/google-play/`. The screenshots are taken again with one command, which needs an emulator that is up; the head of the script says the rest:
+The files aren't in the repo: the owner's Mac has them, in `~/.caretook/store-pictures-2026-12-31/google-play/`. The screenshots are taken again with one command, which needs an emulator that is up, started with `-gpu host`; the head of the script says the rest:
 
 ```sh
 node scripts/browser-checks/play-store-screenshots.mjs
