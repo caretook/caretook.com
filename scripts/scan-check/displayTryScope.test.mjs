@@ -45,6 +45,17 @@ describe("the display try", () => {
     expect(screen).toMatch(/from "\.\/displaySetRead"/);
   });
 
+  it("keeps a photo with no words in a test build alone, in one file of the caches", () => {
+    const log = read("apps/web/ios/App/App/CameraLog.swift");
+    const keep = log.slice(log.indexOf("static func read(words"), log.indexOf("private static let queue"));
+    expect(keep).toMatch(/^static func read\(words: Bool\) \{\n\s*#if DEBUG\n[\s\S]*#endif\n\s*\}/);
+    expect(keep.match(/\.write\(/g)).toHaveLength(1);
+    expect(keep).toMatch(/\.cachesDirectory[\s\S]*completeFileProtection/);
+    expect(log).not.toMatch(
+      /URLSession|http|PHPhotoLibrary|UIImageWriteToSavedPhotosAlbum|documentDirectory/,
+    );
+  });
+
   it("asks the phone's model about a sheet in the label check alone, writing and sending nothing", () => {
     const sheet = read("apps/web/ios/App/App/SheetRead.swift");
     expect(sheet.trimStart().startsWith("#if LABEL_CHECK\n")).toBe(true);
@@ -93,7 +104,10 @@ describe("the display try", () => {
     expect(live).toContain("guard let folder = DisplayTry.guarded(name) else");
     // The shipped plugin hands its still to the page alone: it keeps none, in a file or in the phone's photos.
     const capture = read("apps/web/ios/App/App/TextCapture.swift");
-    expect(capture).toMatch(/capturePhoto\(\)/);
+    // Nor does it ever ask Apple's scanner for a photo, which can hang and keep the camera (B-4491): the one
+    // `capturePhoto` is our own session's.
+    expect(capture.match(/(?<!`)capturePhoto\(/g)).toHaveLength(1);
+    expect(capture).toContain("self.output.capturePhoto(with:");
     expect(capture).not.toMatch(
       /\.write\(|FileManager|UserDefaults|PHPhotoLibrary|UIImageWriteToSavedPhotosAlbum|URLSession/,
     );

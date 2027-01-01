@@ -102,7 +102,7 @@ export const homeContentEs = {
         id: "jot",
         label: "Jot",
         body: [
-          "Escribe una línea y Jot la guarda como una nota. Con una foto o un PDF, encuentra los medicamentos y los resultados de laboratorio, y tú los revisas antes de guardar.",
+          "Dilo, escríbelo, toma una foto o agrega un PDF. Jot organiza los medicamentos, las citas, las mediciones y los resultados de laboratorio.",
         ],
         image: {
           name: "quick-entry",

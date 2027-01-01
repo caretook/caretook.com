@@ -384,13 +384,21 @@ export const wait = async (
     begun,
     since = wipes.length,
     uploaded,
-  }: { addedAt?: number; begun?: WaitingFile["begun"]; since?: number; uploaded?: true } = {},
+    confirming,
+  }: {
+    addedAt?: number;
+    begun?: WaitingFile["begun"];
+    since?: number;
+    uploaded?: true;
+    confirming?: true;
+  } = {},
 ) => {
   const db = await ready();
   const stored: WaitingFile = {
     ...(await toStored(db, entry)),
     addedAt,
     ...(begun && { begun }),
+    ...(confirming && { confirming }),
     ...(uploaded && { uploaded: new Date().toISOString() }),
   };
   return putWaiting(stored, since);

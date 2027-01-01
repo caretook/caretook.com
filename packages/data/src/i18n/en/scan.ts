@@ -28,6 +28,10 @@ export const scan = defineNamespace("scan", {
   panel: {
     // `panel`: its heading as printed, in English on every box.
     photo: "{{panel}}: too much to scan. Fill the box, then take a photo.",
+    // One too long to read by camera goes by steps: its front, then its photo.
+    frontFirst: "This {{panel}} panel is long. First turn to the front for the name.",
+    photoNow: "Now the {{panel}} panel: fill the box, then take a photo.",
+    front: "{{panel}} read. Now turn to the front for the name.",
     label: "Ingredients",
     soFar: "{{count}} so far",
     unread_one: "{{all}}, {{count}} amount not read",
@@ -168,6 +172,8 @@ export const scan = defineNamespace("scan", {
   // A photo's says how to take a better one: a PDF or pasted words are never told to be sharper.
   noWords: "No words found in that file.",
   noWordsPhoto: "No words found in that photo. Try again closer, in good light, with the page or label flat.",
+  // The same where the phone says the lens was too close: never "closer" then (app-ux-review, B-4491).
+  noWordsNear: "No words found in that photo. Hold the phone a little farther away, then try again.",
   unreadable: "Couldn't read that file. Try another.",
   unreadablePhoto: "Couldn't read that photo. Try another.",
   denied: "Caretook can't use the camera. Turn it on in your phone's settings, or use a photo or PDF.",

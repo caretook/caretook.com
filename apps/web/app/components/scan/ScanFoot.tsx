@@ -16,12 +16,14 @@ const WORKS = "disabled:bg-primary disabled:text-primary-content disabled:opacit
 /**
  * Every scanner's one row of buttons, as `scanRow` decides it: the last is the one primary, always at the same
  * place at the bottom right. While `working` the row stands still, and the primary says it is reading. `waits`:
- * the primary can't be tapped for a moment (the camera starts).
+ * the primary can't be tapped for a moment (the camera starts). `plain`: none is the primary, for what is asked for
+ * is no tap (to turn the box), and a filled button would call the person away from it.
  */
 export function ScanFoot({
   ways,
   working = false,
   waits = false,
+  plain = false,
   says,
   photoHint = 0,
   onWay,
@@ -29,6 +31,7 @@ export function ScanFoot({
   ways: readonly ScanWay[];
   working?: boolean;
   waits?: boolean;
+  plain?: boolean;
   /** What it is at work on, where that isn't reading. */
   says?: string;
   /** Rises with each example drawing that wants a photo, 0 for none: the photo button is seen pressed. */
@@ -56,7 +59,7 @@ export function ScanFoot({
     if (!had.current || shown.split(",").includes(had.current)) return;
     had.current = null;
     if (document.activeElement === document.body || !document.activeElement)
-      row.current?.querySelector<HTMLElement>("[data-scan-primary]")?.focus();
+      row.current?.querySelector<HTMLElement>("[data-scan-way]:last-of-type")?.focus();
   }, [shown]);
   return (
     <div
@@ -70,7 +73,7 @@ export function ScanFoot({
       }}
     >
       {ways.map((way, at) => {
-        const primary = at === ways.length - 1 && way !== "cancel";
+        const primary = at === ways.length - 1 && way !== "cancel" && (!plain || working);
         // By its own name, never its place: a tap begun on one button never lands on the one that took its place.
         return (
           <Button

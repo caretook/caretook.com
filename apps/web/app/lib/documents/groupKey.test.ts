@@ -1,4 +1,5 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import { ANSWER_MS } from "./inTime";
 
 // The group key is asked of the server once per group, and sign-out (or a
 // different user opening the device's copy) forgets it. The API is a stand-in.
@@ -26,6 +27,16 @@ describe("groupKeyFor", () => {
     expect(api.groupKey).toHaveBeenCalledTimes(1);
     expect([...a]).toEqual([1, 2, 3]);
     expect(b).toBe(a);
+  });
+
+  it("asks again after an ask that never got an answer", async () => {
+    vi.useFakeTimers();
+    onTestFinished(() => void vi.useRealTimers());
+    api.groupKey.mockReturnValueOnce(new Promise(() => {}));
+    const hung = groupKeyFor(GROUP).catch((error: unknown) => error);
+    await vi.advanceTimersByTimeAsync(ANSWER_MS);
+    expect(await hung).toBeInstanceOf(TypeError);
+    expect([...(await groupKeyFor(GROUP))]).toEqual([1, 2, 3]);
   });
 
   it("asks again after forgetGroupKeys", async () => {

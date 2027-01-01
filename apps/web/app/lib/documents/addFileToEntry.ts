@@ -11,6 +11,7 @@ import { addDocument } from "./addDocument";
 import { addEntryFile } from "./addEntryFile";
 import { wipesBegun } from "./deviceFiles";
 import { isPdf } from "./documentFile";
+import { refusedWords } from "./refusedWords";
 
 /** Why a file was refused (`AddDocumentResult`). */
 export type EntryFileRefusal = Extract<AddDocumentResult, { ok: false }>["refusal"];
@@ -20,6 +21,8 @@ export type AddOptions = {
   whenOffline?: "wait";
   /** With `whenOffline`: store it on the device first, online too, for an entry logged a moment ago. */
   hold?: boolean;
+  /** With `hold`: a toast where the server refuses it, for a screen whose list of files may be closed. */
+  sayRefused?: boolean;
   /** Called when it was refused, with why and the words the toast says. */
   onRefused?: (refusal: EntryFileRefusal, message: string) => void;
   /** With `whenOffline`: `wipesBegun` when the add started (`addDocument`'s `since`). */
@@ -44,6 +47,7 @@ export async function addFileToEntry(
     text,
     whenOffline,
     hold,
+    sayRefused,
     onRefused,
     since,
     pdfOnly,
@@ -67,6 +71,10 @@ export async function addFileToEntry(
         since: begun,
         // Connected, it uploads by itself shortly; its row in the band says it waits.
         onUnreachable: () => toast({ message: t("documents.waiting.saved") }),
+        onRefused: (code) => {
+          const reason = t(refusedWords(code, { target: owner }));
+          if (sayRefused) toast({ message: t("documents.waiting.refusedFile", { name, reason }) });
+        },
       }).catch((error: unknown): AddDocumentResult => {
         // The device couldn't store it (its storage full or blocked).
         console.error("Couldn't store a file to upload later", error);

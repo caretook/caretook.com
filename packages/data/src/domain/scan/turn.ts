@@ -501,6 +501,8 @@ export type TurnReading<Key extends string = string> = {
    * every amount is sure, or the turn's time is up with an amount still to read.
    */
   photo?: true;
+  /** A facts panel was seen, and no name on the box's front yet: the name given, if any, is another word's. */
+  frontUnread?: true;
 };
 
 /** What of a turn goes on to its draft beside the values (`ScanTarget.toDraft`). */
@@ -568,6 +570,7 @@ export function turnReading<Key extends string>(
     ...(panel && { panel }),
     ...(nameless && { nameless: true as const }),
     ...(photo && { photo: true as const }),
+    ...(state.panel && spec.lists && !called && { frontUnread: true as const }),
   };
 }
 

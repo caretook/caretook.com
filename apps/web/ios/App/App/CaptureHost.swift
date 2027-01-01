@@ -12,6 +12,8 @@ class CaptureHostController: UIViewController {
     private var window = CGRect.zero
     private let cover = UIView()
     private var stand: UIView?
+    /// The page is see-through: a scan is on, its camera here or about to be.
+    private var through = false
     /// The scanner's last picture, held still over every camera while they change hands (`holdFrame`).
     private var frame: UIView?
 
@@ -79,6 +81,18 @@ class CaptureHostController: UIViewController {
         stand = nil
     }
 
+    /// The scanner goes altogether, as it does when a scan is closed, and the same scan goes on: the next one is made
+    /// only once nothing of this one is left. Black stands in its place for the moment between.
+    func clearScanner() {
+        guard let scanner else { return }
+        removeStand()
+        let stand = UIView(frame: scanner.view.frame)
+        stand.backgroundColor = .black
+        view.insertSubview(stand, aboveSubview: scanner.view)
+        self.stand = stand
+        takeOut()
+    }
+
     /// The picture on show stands still from here on, whatever camera runs under it: a photo by our own camera
     /// changes cameras twice, each with its own view of the thing, dark as it starts (the user, 2026-12-27: "it
     /// jumps around and is confusing"). iOS hands over the scanner's picture only as a view, which can't be looked
@@ -126,6 +140,13 @@ class CaptureHostController: UIViewController {
     func removeScanner(keepingFrame: Bool = false) {
         removeStand()
         if !keepingFrame { dropFrame() }
+        takeOut()
+        guard through else { return }
+        seeThrough(false)
+        UIApplication.shared.isIdleTimerDisabled = false
+    }
+
+    private func takeOut() {
         guard let scanner else { return }
         self.scanner = nil
         scanner.stopScanning()
@@ -133,11 +154,10 @@ class CaptureHostController: UIViewController {
         scanner.willMove(toParent: nil)
         scanner.view.removeFromSuperview()
         scanner.removeFromParent()
-        seeThrough(false)
-        UIApplication.shared.isIdleTimerDisabled = false
     }
 
     private func seeThrough(_ on: Bool) {
+        through = on
         guard let page = web.webView else { return }
         let color: UIColor = on ? .clear : .systemBackground
         page.isOpaque = !on
@@ -147,13 +167,13 @@ class CaptureHostController: UIViewController {
 
     // iOS photographs the app for its switcher as it leaves: no label may be in it.
     @objc private func leaving() {
-        guard scanner != nil else { return }
+        guard through else { return }
         cover.frame = view.bounds
         view.addSubview(cover)
     }
 
     @objc private func left() {
-        guard scanner != nil else { return }
+        guard through else { return }
         removeScanner()
         onLeft?()
     }

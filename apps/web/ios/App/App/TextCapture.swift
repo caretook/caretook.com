@@ -6,8 +6,8 @@ import Vision
 import VisionKit
 
 /// Reads printed text for the page (app/lib/native/textCapture.ts): Apple's live scanner, a photo, a PDF. It
-/// knows nothing of what is read for. It never logs, and a failure answers its kind only: a message could hold
-/// what was read.
+/// knows nothing of what is read for. It never logs what it reads (a test build notes its camera's troubles,
+/// `CameraLog`), and a failure answers its kind only: a message could hold what was read.
 @objc(TextCapture)
 class TextCapture: CAPPlugin, CAPBridgedPlugin {
     let identifier = "TextCapture"
@@ -50,6 +50,8 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
     @MainActor private var shooting = false
     /// Our own session while it has, or may still take, the camera: a scan that starts meanwhile ends it first.
     @MainActor private var taking: StillTaker?
+    /// The cameras let go that the phone may not have back yet.
+    @MainActor private let returns = CameraReturns()
     /// Each item's printed rows, kept while it says the same.
     @MainActor private var rowsRead: [UUID: (said: String, rows: [Row]?)] = [:]
 
@@ -392,10 +394,13 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
         }
     }
 
-    @MainActor private static func session(in layer: CALayer) -> AVCaptureSession? {
-        if let found = (layer as? AVCaptureVideoPreviewLayer)?.session { return found }
+    @MainActor private static func session(in layer: CALayer) -> AVCaptureSession? { preview(in: layer)?.session }
+
+    /// The layer with the scanner's picture, where it has a session.
+    @MainActor private static func preview(in layer: CALayer) -> AVCaptureVideoPreviewLayer? {
+        if let found = layer as? AVCaptureVideoPreviewLayer, found.session != nil { return found }
         for one in layer.sublayers ?? [] {
-            if let found = session(in: one) { return found }
+            if let found = preview(in: one) { return found }
         }
         return nil
     }
@@ -429,6 +434,7 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
             }
             self.turn += 1
             let mine = self.turn
+            self.renewing = false
             self.holding = false
             self.wantedAtRest = false
             self.lightOut()
@@ -436,6 +442,9 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
             guard DataScannerViewController.isSupported, let host = self.host else {
                 return fail("unsupported")
             }
+            #if DEBUG
+            CameraLog.listening
+            #endif
             // Before anything is waited for: a `place` that comes meanwhile is the newer word, and stays.
             host.place(in: window)
             guard await AVCaptureDevice.requestAccess(for: .video) else {
@@ -445,8 +454,9 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
             guard mine == self.turn else { return fail("stopped") }
             // A still's own camera from the scan before (the phone was locked mid-shot): it ends first, or the
             // two would hold one camera.
-            if let taking = self.taking {
-                _ = await Self.within(.seconds(2), else: false) { await taking.stop(); return true }
+            if let taking = self.taking { self.returns.giveBack { await taking.stop() } }
+            if self.returns.out > 0 {
+                _ = await self.returns.allBack(within: .seconds(3))
                 guard mine == self.turn else { return fail("stopped") }
             }
 
@@ -467,7 +477,8 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
                     return fail(Self.kind(of: error))
                 }
             }
-            self.mind(for: Self.firstSilence)
+            self.pulse = ScanPulse(at: .now)
+            CameraLog.note("start", ["cameras": self.returns.out])
             self.watch(scanner)
             // For a recording's header: nothing of what is read.
             var reader = Self.phone()
@@ -555,6 +566,11 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
             self.wantedAtRest = false
             // Stopped meanwhile, on purpose: a hand-over lets go of a hold as its screen closes, and nothing failed.
             guard self.way != nil else { return call.resolve() }
+            // A fresh one is on its way, which says what it sees, by the light, once it runs.
+            if self.renewing {
+                if again { self.wantsLight = true }
+                return call.resolve()
+            }
             // A scanner already gone can't start: that is told as a failure too, not left unsaid.
             guard let scanner = self.scanner else {
                 self.ended("failed")
@@ -563,7 +579,8 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
             if again { self.wantsLight = true }
             // It ran all along: what is in view now is said at once, nothing too, so the page never waits on a change.
             if scanner.isScanning {
-                self.mind(for: self.current.isEmpty ? Self.firstSilence : Self.stillSilence)
+                self.pulse.goesOn(
+                    at: .now, for: self.current.isEmpty ? ScanPulse.firstSilence : ScanPulse.stillSilence)
                 // But not what was read in the dark while it rested: that waits for the light, had or not.
                 if again { await self.lightAgain(scanner) } else { self.send() }
                 return call.resolve()
@@ -574,7 +591,7 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
             self.dim()
             do {
                 try scanner.startScanning()
-                self.mind(for: Self.silence)
+                self.pulse.goesOn(at: .now, for: ScanPulse.silence)
                 if again { await self.lightAgain(scanner, started: true) } else { self.send() }
             } catch {
                 self.host?.removeScanner()
@@ -584,24 +601,36 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
         }
     }
 
-    /// A scanner whose place another camera takes: it says no more and gives its camera back. One stuck on a still
-    /// may keep its session running past its own stop, and the next picture would stay black: stopped by hand then.
-    @MainActor private func letGo(_ scanner: DataScannerViewController?) async {
-        guard let scanner else { return }
+    /// A scanner whose place another camera takes: it says no more and gives its camera back. One that is stuck
+    /// may keep its session running past its own stop, and the next picture would stay black: stopped by hand then,
+    /// and remembered while it hasn't (`returns`).
+    /// Answers whether the camera is back `within` that time.
+    @MainActor @discardableResult private func letGo(
+        _ scanner: DataScannerViewController?, within limit: Duration = .seconds(1)
+    ) async -> Bool {
+        guard let scanner else { return true }
         let session = Self.session(in: scanner.view.layer)
         scanner.delegate = nil
         scanner.stopScanning()
-        guard let session else { return }
+        guard let session else {
+            // Nothing tells that it stopped: a moment for it, and a word for the log.
+            CameraLog.note("noSession")
+            try? await Task.sleep(for: .milliseconds(300))
+            return await returns.allBack(within: limit)
+        }
         let kept = Kept(session: session)
-        _ = await Self.within(.seconds(1), else: false) { await kept.stop(); return true }
+        returns.giveBack { await kept.stop() }
+        return await returns.allBack(within: limit)
     }
 
     /// A scanner's session, stopped off the main thread: it may keep whoever asks waiting.
     private struct Kept: @unchecked Sendable {
+        /// Not the light's: one that never stops would keep every light after it waiting too.
+        private static let queue = DispatchQueue(label: "com.caretook.let-go", attributes: .concurrent)
         let session: AVCaptureSession
         func stop() async {
             await withCheckedContinuation { said in
-                TextCapture.lightQueue.async {
+                Self.queue.async {
                     if session.isRunning { session.stopRunning() }
                     said.resume()
                 }
@@ -609,24 +638,41 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
         }
     }
 
-    /// Whether the scanner on show has no camera running: its picture is black, however it says it scans. One the
-    /// phone interrupted is not: that ends, or the scan does.
-    @MainActor private func isDead(_ scanner: DataScannerViewController) -> Bool {
-        guard scanner.isScanning else { return true }
-        guard let session = Self.session(in: scanner.view.layer) else { return false }
-        return !session.isRunning && !session.isInterrupted
+    /// The scanner's picture, as far as it can be seen from outside. A session that doesn't run, or that the phone
+    /// interrupted (another camera session of ours counts as one), shows nothing, however the scanner says it scans.
+    /// One whose picture stands is `none` only where this phone's scanners have said before that theirs moves.
+    @MainActor private func picture(of scanner: DataScannerViewController) -> ScanPulse.Picture {
+        guard scanner.isScanning else { return .none }
+        guard let layer = Self.preview(in: scanner.view.layer), let session = layer.session else { return .unknown }
+        guard session.isRunning, !session.isInterrupted else { return .none }
+        if layer.isPreviewing {
+            saysItMoves = true
+            return .moving
+        }
+        return saysItMoves ? .none : .unknown
     }
+    @MainActor private var saysItMoves = false
 
-    /// A new scanner in the place of the one on show, which is let go: made as the first was, and run.
+    /// A fresh scanner is on its way, and the one before it is gone.
+    @MainActor private var renewing = false
+
+    /// A new scanner in the place of the one on show, by the same way as a scan closed and opened again, which brought
+    /// the picture back where one laid over the other didn't (B-4491): the old one gone first, every camera back, and
+    /// only then the next, made as the first was, and run.
     @MainActor private func runFresh(
         in host: CaptureHostController, _ way: (quality: DataScannerViewController.QualityLevel, languages: [String])
     ) async {
         let mine = turn
         dim()
-        let last = host.scanner
-        await letGo(last)
+        renewing = true
+        defer { if mine == turn { renewing = false } }
+        await letGo(host.scanner)
         // A photo asked for meanwhile puts up a fresh scanner of its own.
-        guard mine == turn, !shooting, host.scanner === last else { return }
+        guard mine == turn, !shooting else { return }
+        host.clearScanner()
+        // One camera, one user: started while another still has it, this one would be as black as the last.
+        _ = await returns.allBack(within: .seconds(3))
+        guard mine == turn else { return }
         // What the last one had in view is no part of what this one sees.
         forget(replaced: true)
         let scanner = newScanner(way.quality, way.languages)
@@ -640,61 +686,37 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
                 return ended("failed")
             }
         }
-        mind(for: Self.firstSilence, mayFresh: false)
+        pulse.replaced(at: .now)
+        CameraLog.note("fresh", ["cameras": returns.out])
         watch(scanner)
         relight(scanner)
         send()
     }
 
-    /// How long a scanner may say nothing before a fresh one takes its place: it may be dead without a word. One
-    /// run again; one just started, which is slower to its first word (up to 6.4 seconds on a phone), or one that
-    /// last said nothing is in view; and one that has things in view, which says so many times a second while it lives.
-    private static let silence: Duration = .seconds(3)
-    private static let firstSilence: Duration = .seconds(8)
-    private static let stillSilence: Duration = .seconds(4)
+    /// Whether the scanner on show is alive, for as long as it is there (`watch`).
+    @MainActor private var pulse = ScanPulse(at: .now)
 
-    /// The scanner on show is minded for as long as it is there (`watch`): since when it says nothing, how long it
-    /// may, and whether a fresh one may still come. One fresh one a silence: the next only once words have come
-    /// again, so a phone laid down doesn't start its camera over and over.
-    @MainActor private var quietSince = ContinuousClock.now
-    @MainActor private var quietFor = TextCapture.firstSilence
-    @MainActor private var mayFresh = true
-
-    @MainActor private func mind(for silence: Duration, mayFresh: Bool = true) {
-        quietSince = .now
-        quietFor = silence
-        self.mayFresh = mayFresh
-    }
-
+    /// Never a black picture that says nothing: a silent scanner gets a fresh one in its place, and where that one
+    /// gives no sign of life either the page is told, which says so with the way to start it again.
     @MainActor private func watch(_ scanner: DataScannerViewController) {
         let mine = turn
         Task { @MainActor in
-            var deadSince: ContinuousClock.Instant?
             while true {
                 try? await Task.sleep(for: .milliseconds(250))
                 guard mine == turn, self.scanner === scanner else { return }
-                // Nobody waits on it, or a photo has the camera (ours, or the phone's own camera screen over the page):
-                // its silence counts from when somebody does.
-                if holding || shooting || host?.presentedViewController != nil
-                    || host?.web.presentedViewController != nil {
-                    quietSince = .now
-                    deadSince = nil
-                    continue
+                // Nobody waits on it, or a photo has the camera (ours, or the phone's own camera screen over the page).
+                let resting = holding || shooting || host?.presentedViewController != nil
+                    || host?.web.presentedViewController != nil
+                let picture = picture(of: scanner)
+                let next = pulse.look(at: .now, picture, resting: resting)
+                if next == .wait { continue }
+                CameraLog.note(
+                    "silent", ["picture": picture.rawValue, "over": next == .over, "afterPhoto": pulse.inDoubt])
+                if next == .fresh, let host, host.scanner === scanner, let way {
+                    return await runFresh(in: host, way)
                 }
-                // No camera behind the picture: a fresh scanner sooner, and where that one has none either the page
-                // is told, which says so with the way to start it again. Never a black picture that says nothing.
-                deadSince = isDead(scanner) ? (deadSince ?? .now) : nil
-                if let since = deadSince,
-                    ContinuousClock.now - since >= (mayFresh ? Self.stillSilence : Self.firstSilence) {
-                    if mayFresh, let host, host.scanner === scanner, let way {
-                        return await runFresh(in: host, way)
-                    }
-                    host?.removeScanner()
-                    return ended("failed")
-                }
-                let quiet = ContinuousClock.now - quietSince
-                guard mayFresh, quiet >= quietFor, let host, host.scanner === scanner, let way else { continue }
-                return await runFresh(in: host, way)
+                host?.removeScanner()
+                return ended("failed")
             }
         }
     }
@@ -702,6 +724,7 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
     @objc func stop(_ call: CAPPluginCall) {
         Task { @MainActor in
             self.turn += 1
+            self.renewing = false
             self.wantedAtRest = false
             self.lightOut()
             self.way = nil
@@ -715,168 +738,174 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
     /// page draws over the live view, so a photo taken here is aimed by what the page shows. In memory only,
     /// handed to the page and dropped.
     ///
-    /// The scanner's own `capturePhoto()` is asked first and given a moment (`quick`): on a phone it answered
-    /// in a fifth of a second over a page, and over a device's lit screen held close it stopped the picture and
-    /// never answered (B-4037; the cause is not known). When it hasn't answered, the scanner rests, a camera
-    /// session of our own takes the photo with its picture shown in the scanner's place (`StillTaker`: the photo
-    /// output every camera app uses), and a fresh scanner starts, made as the first was, whether or not a photo
-    /// came. Each stage ends by itself, so this always answers. `failed`: `none` when no scan runs, `camera` when
-    /// our session would not start, or not show the live view's picture, `failed` when it gave no photo: a kind,
-    /// never an error's words. `times`: the milliseconds from the call to each stage's end (`scanner`: its own
-    /// still or its moment over; then `started`, `settled`, `taken`, `back`). `by`: `scanner` or `own`. `camera`: our session's lens, whether
-    /// it was still focusing, its zoom and its focus place in hundredths; `before`: the same as the tap came.
+    /// The scanner's own `capturePhoto()` is never asked, for anything: it may never answer, over a device held close
+    /// (B-4037) and over a supplement's list (B-4491), and then keeps the camera until the phone resets it, so that no
+    /// camera after it starts either. The scanner stops first, its camera really back, and a session of our own takes
+    /// the photo with its picture shown in the scanner's place (`StillTaker`: the photo output every camera app uses);
+    /// a fresh scanner starts, made as the first was, whether or not a photo came. Each stage ends by itself, so this
+    /// always answers. `failed`: `none` when no scan runs, `camera` when the scanner kept its camera, or our session
+    /// would not start, or not show the live view's picture, `failed` when it gave no photo: a kind, never an error's
+    /// words. `times`: the milliseconds from the call to each stage's end (`stopped`: the scanner; then `started`,
+    /// `settled`, `taken`, `released`, `back`). `camera`: our session's lens, whether it was still focusing, its zoom
+    /// and its focus place in hundredths, and `why` it gave no photo, a kind; `before`: the same as the tap came.
+    /// `words` asks for a photo of print: one with no words in it is taken once more, closer up where the phone can.
+    /// `near`: the lens stood at its nearest, so the thing was closer than it can see sharply.
     @objc func photo(_ call: CAPPluginCall) {
-        // `own`: a device is in view, held close as its guide asks, where the scanner's own still hangs: our own
-        // session at once, with no moment lost on a call that won't answer.
-        let ownFirst = call.getBool("own") == true
+        let words = call.getBool("words") ?? false
         Task { @MainActor in
-            let clock = ContinuousClock()
-            let began = clock.now
-            let passed: () -> Int = {
-                let gone = (clock.now - began).components
-                return Int(gone.seconds) * 1000 + Int(gone.attoseconds / 1_000_000_000_000_000)
+            // One the page dropped unread is not the next picture's.
+            CameraLog.shot = nil
+            let (photo, said) = await self.shoot(words: words)
+            guard let photo else { return call.resolve(said) }
+            guard let jpeg = photo.jpegData(compressionQuality: 0.9) else {
+                return call.resolve(said.merging(["failed": "failed"]) { _, new in new })
             }
-            guard let host = self.host, host.scanner != nil, let way = self.way else {
-                return call.resolve(["failed": "none"])
-            }
-            guard !self.shooting else {
-                return call.resolve(["failed": "failed"])
-            }
-            self.shooting = true
-            defer {
-                self.shooting = false
-                // The light back on the scanner there is now, and one tapped, or due, while the photo was taken.
-                if self.lit == nil, let scanner = self.scanner { self.relight(scanner) }
-            }
-            let mine = self.turn
-            var times: [String: Int] = [:]
-            // As the tap comes, while the scanner has the camera: what the lens is doing (see `StillTaker.look`).
-            let before = StillTaker.look()
-            let quick = ownFirst ? nil : await self.quickStill()
-            if !ownFirst { times["scanner"] = passed() }
-            if let quick, let jpeg = quick.jpegData(compressionQuality: 0.9) {
-                return call.resolve([
-                    "data": jpeg.base64EncodedString(),
-                    "width": Int((quick.size.width * quick.scale).rounded()),
-                    "height": Int((quick.size.height * quick.scale).rounded()),
-                    "times": times,
-                    "by": "scanner",
-                    "before": before
-                ])
-            }
-            guard mine == self.turn, host.scanner != nil else {
-                return call.resolve(["failed": "failed", "times": times, "before": before])
-            }
-            // From the tap until the scanner is back nothing moves on the screen (`holdFrame`).
-            host.holdFrame()
-            // One camera, one user: the scanner lets it go first, and says no more (a camera it lost would
-            // otherwise end the scan under the photo).
-            self.gate.drop()
-            // The photo is lit as the scan would be: weighed now, if it wasn't yet.
-            if let scanner = host.scanner { self.weigh(scanner, [Self.brightness(before: scanner)]) }
-            await self.letGo(host.scanner)
-            // Stopped or left while the camera was let go: nothing takes it again.
-            guard mine == self.turn else {
-                host.dropFrame()
-                return call.resolve(["failed": "failed", "times": times, "before": before])
-            }
-            self.dim()
-            // The app may lie on its side: the photo and the picture shown stand as the screen does.
-            let angle: CGFloat
-            switch host.view.window?.windowScene?.interfaceOrientation {
-            case .landscapeRight: angle = 0
-            case .landscapeLeft: angle = 180
-            case .portraitUpsideDown: angle = 270
-            default: angle = 90
-            }
-            let taker = StillTaker(angle: angle)
-            self.taking = taker
-            // Made before the session runs: a layer joined to a running session stalls it a moment.
-            let picture = taker.preview
-            // Every wait on the camera has its limit here, outside the camera's own queue: a camera that
-            // blocks there can't hold this call.
-            let ready = await Self.within(.seconds(3), else: false) { await taker.start() }
-            times["started"] = passed()
-            var data: Data?
-            var camera: [String: Any] = [:]
-            if ready, mine == self.turn {
-                host.showStand(picture)
-                // Before it settles: the photo is weighed for the light it is taken in.
-                if self.wantsLight {
-                    _ = await Self.within(.seconds(1), else: false) { await taker.light(); return true }
-                }
-                await taker.settled()
-                times["settled"] = passed()
-                camera = taker.said()
-                data = await Self.within(.seconds(4), else: nil) { await taker.take() }
-                times["taken"] = passed()
-            }
-            _ = await Self.within(.seconds(2), else: false) { await taker.stop(); return true }
-            if self.taking === taker { self.taking = nil }
-            // The scanner again, unless the scan was stopped or left meanwhile.
-            if mine == self.turn {
-                self.forget(replaced: true)
-                let scanner = self.newScanner(way.quality, way.languages)
-                host.show(scanner)
-                if (try? scanner.startScanning()) == nil {
-                    try? await Task.sleep(for: .milliseconds(300))
-                    if mine == self.turn, (try? scanner.startScanning()) == nil {
-                        host.removeScanner()
-                        self.ended("failed")
-                    }
-                }
-                if mine == self.turn {
-                    // No photo came: the camera may be stuck, and the scanner on show black.
-                    self.mind(for: data == nil ? Self.stillSilence : Self.firstSilence)
-                    self.watch(scanner)
-                    self.send()
-                }
-            } else {
-                host.removeStand()
-                host.dropFrame()
-            }
-            // The light comes back under it too, where it was on.
-            host.letFrameGo { [weak self] in
-                guard let self else { return true }
-                return !self.wantsLight || self.lit?.isTorchActive == true
-            }
-            times["back"] = passed()
-            guard let data, let photo = UIImage(data: data), let jpeg = photo.jpegData(compressionQuality: 0.9)
-            else {
-                return call.resolve([
-                    "failed": ready ? "failed" : "camera", "times": times, "camera": camera, "before": before
-                ])
-            }
-            call.resolve([
+            if words { CameraLog.shot = jpeg }
+            call.resolve(said.merging([
                 "data": jpeg.base64EncodedString(),
                 "width": Int((photo.size.width * photo.scale).rounded()),
-                "height": Int((photo.size.height * photo.scale).rounded()),
-                "times": times,
-                "by": "own",
-                "camera": camera,
-                "before": before
-            ])
+                "height": Int((photo.size.height * photo.scale).rounded())
+            ]) { _, new in new })
         }
     }
 
-    /// How long the scanner's own still may take: it comes in about 0.2 s when it comes at all.
-    private static let quick: Duration = .milliseconds(700)
-
-    /// The scanner's own still, or nil when it failed, there is none (before iOS 17) or it hasn't come in time.
-    /// A still that comes later is dropped.
-    @MainActor private func quickStill() async -> UIImage? {
-        guard #available(iOS 17, *), let scanner else { return nil }
-        let once = Once()
-        return await withCheckedContinuation { (said: CheckedContinuation<UIImage?, Never>) in
-            Task { @MainActor in
-                let photo = try? await scanner.capturePhoto()
-                if once.first() { said.resume(returning: photo) }
+    /// `photo`'s work: the still, or nil with why in `said`.
+    @MainActor func shoot(words: Bool = false) async -> (photo: UIImage?, said: [String: Any]) {
+        let clock = ContinuousClock()
+        let began = clock.now
+        let passed: () -> Int = {
+            let gone = (clock.now - began).components
+            return Int(gone.seconds) * 1000 + Int(gone.attoseconds / 1_000_000_000_000_000)
+        }
+        guard let way = self.way else { return (nil, ["failed": "none"]) }
+        // No scanner just now, in a scan that runs: a fresh one is on its way, and the next tap has it. None on its
+        // way: the scan ended by itself.
+        guard let host = self.host, host.scanner != nil, !self.shooting else {
+            return (nil, ["failed": self.renewing || self.shooting ? "failed" : "none"])
+        }
+        self.shooting = true
+        defer {
+            self.shooting = false
+            // The light back on the scanner there is now, and one tapped, or due, while the photo was taken.
+            if self.lit == nil, let scanner = self.scanner { self.relight(scanner) }
+        }
+        let mine = self.turn
+        var times: [String: Int] = [:]
+        // As the tap comes, while the scanner has the camera: what the lens is doing (see `StillTaker.look`).
+        let before = StillTaker.look()
+        // At the tap, so that a photo that never ends leaves a line too.
+        CameraLog.note("tap", ["before": before, "resting": self.holding, "lit": self.lit != nil])
+        // From the tap until the scanner is back nothing moves on the screen (`holdFrame`).
+        host.holdFrame()
+        // One camera, one user: the scanner lets it go first, and says no more (a camera it lost would
+        // otherwise end the scan under the photo).
+        self.gate.drop()
+        // The photo is lit as the scan would be: weighed now, if it wasn't yet.
+        if let scanner = host.scanner { self.weigh(scanner, [Self.brightness(before: scanner)]) }
+        let free = await self.letGo(host.scanner, within: .seconds(2))
+        times["stopped"] = passed()
+        // Stopped or left while the camera was let go: nothing takes it again.
+        guard mine == self.turn else {
+            host.dropFrame()
+            return (nil, ["failed": "failed", "times": times, "before": before])
+        }
+        self.dim()
+        // The app may lie on its side: the photo and the picture shown stand as the screen does.
+        let angle: CGFloat
+        switch host.view.window?.windowScene?.interfaceOrientation {
+        case .landscapeRight: angle = 0
+        case .landscapeLeft: angle = 180
+        case .portraitUpsideDown: angle = 270
+        default: angle = 90
+        }
+        let taker = StillTaker(angle: angle)
+        // A scanner that won't stop still has the camera: a second session over it gets none, and may jam both.
+        self.taking = free ? taker : nil
+        // Made before the session runs: a layer joined to a running session stalls it a moment.
+        let picture = taker.preview
+        // Every wait on the camera has its limit here, outside the camera's own queue: a camera that
+        // blocks there can't hold this call.
+        let ready = free ? await Self.within(.seconds(3), else: false) { await taker.start() } : false
+        times["started"] = passed()
+        var data: Data?
+        var camera: [String: Any] = [:]
+        var shots = 0
+        if ready, mine == self.turn {
+            host.showStand(picture)
+            // Before it settles: the photo is weighed for the light it is taken in.
+            if self.wantsLight {
+                _ = await Self.within(.seconds(1), else: false) { await taker.light(); return true }
             }
-            Task { @MainActor in
-                try? await Task.sleep(for: Self.quick)
-                if once.first() { said.resume(returning: nil) }
+            await taker.settled()
+            await Self.within(.seconds(2), else: ()) { await taker.focus() }
+            times["settled"] = passed()
+            camera = taker.said()
+            data = await Self.within(.seconds(4), else: nil) { await taker.take() }
+            shots = 1
+            times["taken"] = passed()
+            // Nothing in it reads: most likely blurred (B-4491). Once more, its focus found anew, before anyone is told;
+            // not where the phone was slow already, so that the call still ends well within the page's limit.
+            if words, let first = data, passed() < 4000, mine == self.turn,
+                await !Self.within(.seconds(1), else: true, { await StillTaker.hasWords(first) }),
+                mine == self.turn {
+                camera["firstLens"] = camera["lens"]
+                camera["firstFocus"] = camera["focus"]
+                await Self.within(.seconds(2), else: ()) { await taker.focus() }
+                camera.merge(taker.said()) { _, new in new }
+                // A second that fails takes nothing away: the first is handed on.
+                if let second = await Self.within(.seconds(3), else: nil, { await taker.take() }) {
+                    data = second
+                    shots = 2
+                }
+                times["again"] = passed()
             }
         }
+        let near = (camera["focus"] as? Int).map { $0 <= StillTaker.nearest } ?? false
+        if free { self.returns.giveBack { await taker.stop() } }
+        let released = await self.returns.allBack(within: .seconds(2))
+        if self.taking === taker { self.taking = nil }
+        if data == nil, let why = free ? taker.why : "kept" { camera["why"] = why }
+        times["released"] = passed()
+        CameraLog.note("photo", [
+            "by": "own", "times": times, "camera": camera, "before": before, "came": data != nil,
+            "shots": shots, "near": near, "stopped": free, "ready": ready, "released": released
+        ])
+        // The scanner again, unless the scan was stopped or left meanwhile.
+        if mine == self.turn {
+            self.forget(replaced: true)
+            // The one before it goes first, as when a scan is closed (`runFresh`).
+            host.clearScanner()
+            let scanner = self.newScanner(way.quality, way.languages)
+            host.show(scanner)
+            if (try? scanner.startScanning()) == nil {
+                try? await Task.sleep(for: .milliseconds(300))
+                if mine == self.turn, (try? scanner.startScanning()) == nil {
+                    host.removeScanner()
+                    self.ended("failed")
+                }
+            }
+            if mine == self.turn {
+                // No photo came: the camera may be stuck, and the scanner on show black.
+                self.pulse.photoTaken(data != nil, at: .now)
+                self.watch(scanner)
+                self.send()
+            }
+        } else {
+            host.removeStand()
+            host.dropFrame()
+        }
+        // The light comes back under it too, where it was on.
+        host.letFrameGo { [weak self] in
+            guard let self else { return true }
+            return !self.wantsLight || self.lit?.isTorchActive == true
+        }
+        times["back"] = passed()
+        CameraLog.note("back", ["ms": passed()])
+        let said: [String: Any] = ["times": times, "camera": camera, "before": before]
+        guard let data, let photo = UIImage(data: data) else {
+            return (nil, said.merging(["failed": ready ? "failed" : "camera"]) { _, new in new })
+        }
+        return (photo, said.merging(["by": "own", "near": near]) { _, new in new })
     }
 
     /// `work`'s answer, or `late` when it hasn't come within `limit`: what comes later is dropped.
@@ -906,20 +935,11 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
         }
     }
 
-    /// The live scanner's still, or nil when none runs or the iOS is before 17; a capture that fails throws.
-    @MainActor func liveStill() async throws -> UIImage? {
-        guard #available(iOS 17, *), let scanner else { return nil }
-        return try await scanner.capturePhoto()
-    }
-
-    /// The same, a failed capture as nil too.
-    @MainActor func livePhoto() async -> UIImage? {
-        try? await liveStill()
-    }
-
     /// The scan ended by itself: the app left, or the camera went away.
     @MainActor private func ended(_ why: String) {
+        CameraLog.note("ended", ["why": why])
         turn += 1
+        renewing = false
         lightOut()
         forget()
         notifyListeners("ended", data: ["why": why])
@@ -937,7 +957,8 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
     /// Everything in view, at most ten times a second, the last change always sent.
     @MainActor private func changed(_ items: [RecognizedItem]) {
         current = items
-        mind(for: items.isEmpty ? Self.firstSilence : Self.stillSilence, mayFresh: mayFresh || !items.isEmpty)
+        if pulse.silent, !items.isEmpty { CameraLog.note("words") }
+        pulse.said(empty: items.isEmpty, at: .now)
         if !holding { gate.changed() }
     }
 
@@ -1085,7 +1106,9 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
         let way = CGImagePropertyOrientation(photo.imageOrientation)
         DispatchQueue.global(qos: .userInitiated).async {
             do {
-                call.resolve(try Self.read(image, way, level, asked, below: 0).answer)
+                let page = try Self.read(image, way, level, asked, below: 0)
+                CameraLog.read(words: !page.lines.isEmpty)
+                call.resolve(page.answer)
             } catch {
                 call.resolve(["failed": "unreadable"])
             }
@@ -1413,6 +1436,15 @@ final class StillTaker: NSObject, AVCapturePhotoCaptureDelegate, @unchecked Send
     private var answer: ((Data?) -> Void)?
     /// Stopped: a start still waiting its turn on `queue` takes no camera. Only on `queue`.
     private var over = false
+    /// Why no photo came, as a kind: the first thing that went wrong.
+    private let wrong = Wrong()
+    var why: String? { wrong.kind }
+    private final class Wrong: @unchecked Sendable {
+        private let lock = NSLock()
+        private var first: String?
+        var kind: String? { lock.withLock { first } }
+        func say(_ kind: String) { lock.withLock { first = first ?? kind } }
+    }
     /// How far the photo is turned to stand as the screen does: 90 upright.
     private let angle: CGFloat
 
@@ -1441,11 +1473,15 @@ final class StillTaker: NSObject, AVCapturePhotoCaptureDelegate, @unchecked Send
                 // Named in this order on purpose; a phone with one back camera gives that one.
                 guard !self.over, let camera = Self.backCamera(),
                     let input = try? AVCaptureDeviceInput(device: camera)
-                else { return said.resume(returning: false) }
+                else {
+                    self.wrong.say(self.over ? "stopped" : "noCamera")
+                    return said.resume(returning: false)
+                }
                 self.session.beginConfiguration()
                 self.session.sessionPreset = .photo
                 guard self.session.canAddInput(input), self.session.canAddOutput(self.output) else {
                     self.session.commitConfiguration()
+                    self.wrong.say("refused")
                     return said.resume(returning: false)
                 }
                 self.session.addInput(input)
@@ -1457,18 +1493,23 @@ final class StillTaker: NSObject, AVCapturePhotoCaptureDelegate, @unchecked Send
                 self.camera = camera
                 guard !self.over else { return said.resume(returning: false) }
                 self.session.startRunning()
-                // The scanner may not have let the camera go yet: once more, a moment later.
-                if !self.session.isRunning, !self.over {
+                // The scanner may not have let the camera go yet: again, for as long as `photo` waits for this.
+                for _ in 0..<6 where !self.runs {
                     Thread.sleep(forTimeInterval: 0.3)
-                    self.session.startRunning()
+                    if !self.session.isRunning { self.session.startRunning() }
                 }
                 // Starting may choose the camera's format anew: the zoom is said again. Without it the photo would
                 // hold more than the live view showed, and the page would cut out the wrong part: no photo then.
                 let framed = self.zoomToWide(camera)
-                said.resume(returning: framed && self.session.isRunning)
+                if !self.runs { self.wrong.say(self.session.isInterrupted ? "interrupted" : "notRunning") }
+                if !framed { self.wrong.say("notFramed") }
+                said.resume(returning: framed && self.runs)
             }
         }
     }
+
+    /// The camera is ours: running, and not taken from us.
+    private var runs: Bool { session.isRunning && !session.isInterrupted }
 
     /// Cameras as one start at their widest lens: the wide lens's own view, which the live view showed, is the
     /// first step up. Whether the camera shows that view: a phone's one lens does, and one whose settings can't be
@@ -1521,6 +1562,76 @@ final class StillTaker: NSObject, AVCapturePhotoCaptureDelegate, @unchecked Send
         }
     }
 
+    /// A lens whose focus stands here, in hundredths, is at its nearest: what it looks at may be closer still.
+    static let nearest = 5
+
+    /// Focuses once more on the middle, where the thing is held, and waits for it: about a third of a second, two at
+    /// most. Held too close for the wide lens, it goes over to the ultra-wide here: left to itself, the phone did so
+    /// only after the photo, which came out with no words (B-4491).
+    func focus() async {
+        guard let camera else { return }
+        if isNear(camera), await goCloser() { try? await Task.sleep(for: .milliseconds(200)) }
+        await withCheckedContinuation { (said: CheckedContinuation<Void, Never>) in
+            queue.async {
+                defer { said.resume() }
+                guard !self.over, (try? camera.lockForConfiguration()) != nil else { return }
+                if camera.isFocusPointOfInterestSupported { camera.focusPointOfInterest = CGPoint(x: 0.5, y: 0.5) }
+                if camera.isFocusModeSupported(.autoFocus) { camera.focusMode = .autoFocus }
+                camera.unlockForConfiguration()
+            }
+        }
+        // It says that it focuses a moment after it was asked to.
+        try? await Task.sleep(for: .milliseconds(150))
+        for _ in 0..<10 where camera.isAdjustingFocus || camera.isAdjustingExposure {
+            try? await Task.sleep(for: .milliseconds(100))
+        }
+    }
+
+    private func isNear(_ camera: AVCaptureDevice) -> Bool {
+        Int((camera.lensPosition * 100).rounded()) <= Self.nearest
+    }
+
+    /// The ultra-wide lens, where it can focus close up: a hair under the zoom at which the phone goes over to the wide
+    /// one, so the photo holds what the live view showed. Whether it went. An ultra-wide that can't focus (older
+    /// phones) sees nothing close any sharper.
+    private func goCloser() async -> Bool {
+        await withCheckedContinuation { said in
+            queue.async {
+                guard !self.over, let camera = self.camera,
+                    let wide = camera.virtualDeviceSwitchOverVideoZoomFactors.first,
+                    camera.activePrimaryConstituent?.deviceType == .builtInWideAngleCamera,
+                    camera.constituentDevices.contains(where: {
+                        $0.deviceType == .builtInUltraWideCamera && $0.isFocusModeSupported(.autoFocus)
+                    }),
+                    (try? camera.lockForConfiguration()) != nil
+                else { return said.resume(returning: false) }
+                camera.videoZoomFactor = max(CGFloat(truncating: wide) * 0.99, camera.minAvailableVideoZoomFactor)
+                camera.unlockForConfiguration()
+                said.resume(returning: true)
+            }
+        }
+    }
+
+    /// Whether any words can be made out in a photo: a quick, rough look at a smaller copy. What they say is dropped
+    /// here. One that can't be looked at counts as having some.
+    static func hasWords(_ data: Data) async -> Bool {
+        await Task.detached(priority: .userInitiated) {
+            let small: [CFString: Any] = [
+                kCGImageSourceCreateThumbnailFromImageAlways: true,
+                kCGImageSourceCreateThumbnailWithTransform: true,
+                kCGImageSourceThumbnailMaxPixelSize: 2000
+            ]
+            guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+                let image = CGImageSourceCreateThumbnailAtIndex(source, 0, small as CFDictionary)
+            else { return true }
+            let words = VNRecognizeTextRequest()
+            words.recognitionLevel = .fast
+            words.usesLanguageCorrection = false
+            guard (try? VNImageRequestHandler(cgImage: image).perform([words])) != nil else { return true }
+            return (words.results ?? []).contains { ($0.topCandidates(1).first?.string.count ?? 0) > 2 }
+        }.value
+    }
+
     /// The back cameras as one, where the phone has them so, else its one back camera.
     private static func backCamera() -> AVCaptureDevice? {
         let kinds: [AVCaptureDevice.DeviceType] = [
@@ -1564,10 +1675,17 @@ final class StillTaker: NSObject, AVCapturePhotoCaptureDelegate, @unchecked Send
                 // A session an interruption stopped has no camera to ask: asking would be the app's end.
                 guard !self.over, self.session.isRunning, let link = self.output.connection(with: .video),
                     link.isActive, link.isEnabled
-                else { return said.resume(returning: nil) }
+                else {
+                    self.wrong.say("lost")
+                    return said.resume(returning: nil)
+                }
                 self.answer = { said.resume(returning: $0) }
                 self.output.capturePhoto(with: AVCapturePhotoSettings(), delegate: self)
-                self.queue.asyncAfter(deadline: .now() + Self.limit) { [weak self] in self?.end(nil) }
+                self.queue.asyncAfter(deadline: .now() + Self.limit) { [weak self] in
+                    guard let self, self.answer != nil else { return }
+                    self.wrong.say("late")
+                    self.end(nil)
+                }
             }
         }
     }
@@ -1592,6 +1710,7 @@ final class StillTaker: NSObject, AVCapturePhotoCaptureDelegate, @unchecked Send
 
     func photoOutput(_ output: AVCapturePhotoOutput, didFinishProcessingPhoto photo: AVCapturePhoto, error: Error?) {
         let data = error == nil ? photo.fileDataRepresentation() : nil
+        if data == nil { wrong.say("error \((error as NSError?)?.code ?? 0)") }
         queue.async { self.end(data) }
     }
 
@@ -1600,6 +1719,8 @@ final class StillTaker: NSObject, AVCapturePhotoCaptureDelegate, @unchecked Send
         _ output: AVCapturePhotoOutput, didFinishCaptureFor resolvedSettings: AVCaptureResolvedPhotoSettings,
         error: Error?
     ) {
-        if error != nil { queue.async { self.end(nil) } }
+        guard let error else { return }
+        wrong.say("error \((error as NSError).code)")
+        queue.async { self.end(nil) }
     }
 }
