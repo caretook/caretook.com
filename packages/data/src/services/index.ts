@@ -342,6 +342,9 @@ export { entryEventService };
 import * as entryMedicationService from "./entryMedicationService";
 export { entryMedicationService };
 
+import * as printedSheetService from "./printedSheetService";
+export { printedSheetService };
+
 import * as contactMemberService from "./contactMemberService";
 export { contactMemberService };
 import * as providerPlaceService from "./providerPlaceService";

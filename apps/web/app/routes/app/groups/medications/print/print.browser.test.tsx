@@ -460,6 +460,19 @@ describe("the weekly chart", () => {
     expect(link.getClientRects()).toHaveLength(0);
   });
 
+  // The booklet's tests have the browsers; here, which of the print pages say it.
+  test.each([
+    ["the chart's page", `${MEDS}/print/week`, "main tr[data-week-row]", true],
+    ["the list's, upright", `${MEDS}/print`, "main tr[data-print-medication]", false],
+  ])("the line about choosing landscape in an iPhone's browser: %s", async (_page, url, row, said) => {
+    vi.spyOn(navigator, "userAgent", "get").mockReturnValue(
+      "Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.6 Mobile/15E148 Safari/604.1",
+    );
+    await open(url);
+    await waitUntil(() => !!document.querySelector(row), "the sheet");
+    expect(document.querySelector("[data-landscape-hint]") !== null).toBe(said);
+  });
+
   test.each([320])(
     "at %i wide, Back, the booklet's link and Print fit without sideways scroll, and each word to write a time by stays in its cell",
     async (width) => {

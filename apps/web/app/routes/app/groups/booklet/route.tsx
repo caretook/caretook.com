@@ -3,9 +3,15 @@ import type { ShouldRevalidateFunctionArgs } from "react-router";
 
 import { booklet, frame } from "@caretook/data/i18n";
 import { Printer } from "lucide-react";
-import { useEffect, useRef, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router";
-import { HoldPrintProvider, usePrint, usePrintFoot, usePrintWhenReady } from "~/components/print/controls";
+import {
+  HoldPrintProvider,
+  LandscapeHint,
+  usePrint,
+  usePrintFoot,
+  usePrintWhenReady,
+} from "~/components/print/controls";
 import { HelpPageLink, PageBack } from "~/components/shell";
 import { Button, CheckField, EmptyState, Message, TITLE_PAGE, TITLE_SECTION } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
@@ -15,13 +21,12 @@ import { pageTitle } from "~/lib/app-shell/pageTitle";
 import { BOOKLET_PAGES_PARAM, bookletSelection, pageText, pagesParam } from "~/lib/booklet/booklet";
 import { bookletPageIn } from "~/lib/booklet/bookletLink";
 import { bookletOriginFromState } from "~/lib/booklet/bookletOrigin";
-import { needsLandscapeHint } from "~/lib/booklet/landscapeHint";
 import { textOf } from "~/lib/i18n/text";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
-import { nativePlatform } from "~/lib/native/platform";
 import { useSheetOwner } from "./BookletPageHeader";
 import { BOOKLET_PAGES } from "./pages";
+import { SheetCodesProvider, useSheetCodes } from "./useSheetCodes";
 
 // Shared by web + native. `…/booklet`: the group's printable care booklet, a
 // page of its own (the group menu and pages' Print open it),
@@ -74,12 +79,24 @@ export default function Booklet({ loaderData, params }: Route.ComponentProps) {
   const foot = { start: name, end: printedDay };
   usePrintFoot(foot);
   const { print: printNow, busy, error } = usePrint({ foot, landscape: true });
-  const { hold, print, waiting, cancel } = usePrintWhenReady(printNow);
-  const landscapeHint = useSyncExternalStore(
-    () => () => undefined,
-    () => needsLandscapeHint(navigator.userAgent, navigator.maxTouchPoints, nativePlatform()),
-    () => false,
-  );
+  const codes = useSheetCodes(params.groupId);
+  const { check: checkCodes } = codes;
+  const printChecked = useCallback(() => {
+    checkCodes();
+    printNow();
+  }, [checkCodes, printNow]);
+  const { hold, print: printReady, waiting, cancel: cancelReady } = usePrintWhenReady(printChecked);
+  const print = () => {
+    // With no sheet that has one, straight from the tap, which a phone's browser may ask of a print.
+    if (!codes.wanted()) return printReady();
+    void codes.prepare().then((ready) => {
+      if (ready) printReady();
+    });
+  };
+  const cancel = () => {
+    codes.cancel();
+    cancelReady();
+  };
   // Only pages loaded as it opened (a role changed since adds none).
   const selection = bookletSelection(BOOKLET_PAGES, group.role, search.get(BOOKLET_PAGES_PARAM)).filter(
     (s) => s.page.id in initial,
@@ -156,12 +173,9 @@ export default function Booklet({ loaderData, params }: Route.ComponentProps) {
             />
           ))}
         </fieldset>
-        {landscapeHint && (
-          <p className="text-muted text-sm" data-booklet-landscape-hint="">
-            {t("setup.landscapeHint")}
-          </p>
-        )}
+        <LandscapeHint />
         <Message tone="error">{error}</Message>
+        <Message tone="warning">{codes.failed ? t("setup.noCodes") : null}</Message>
         {/* The controls' foot: Print far right, the help link beside it, under it where both don't fit. Print is
             first, so the order read out is the one seen where they wrap. */}
         <div className="flex flex-row-reverse flex-wrap items-center gap-x-4 gap-y-2">
@@ -170,7 +184,7 @@ export default function Booklet({ loaderData, params }: Route.ComponentProps) {
             size="sm"
             icon={Printer}
             disabled={!anyTicked}
-            busy={busy || waiting}
+            busy={busy || waiting || codes.preparing}
             onClick={print}
           >
             {t("setup.print")}
@@ -179,17 +193,19 @@ export default function Booklet({ loaderData, params }: Route.ComponentProps) {
         </div>
       </div>
       {!anyTicked && <EmptyState>{t("setup.nonePicked")}</EmptyState>}
-      <HoldPrintProvider value={hold}>
-        {ticked.map(({ page }, i) => (
-          <div
-            key={page.id}
-            className={`[page:weekly] print:min-w-[254mm] ${i > 0 ? "print:break-before-page" : ""}`.trim()}
-            data-booklet-page={page.id}
-          >
-            <page.Sheet groupId={params.groupId} initial={initial[page.id]} now={now} pages={printed} />
-          </div>
-        ))}
-      </HoldPrintProvider>
+      <SheetCodesProvider value={codes.pages}>
+        <HoldPrintProvider value={hold}>
+          {ticked.map(({ page }, i) => (
+            <div
+              key={page.id}
+              className={`[page:weekly] print:min-w-[254mm] ${i > 0 ? "print:break-before-page" : ""}`.trim()}
+              data-booklet-page={page.id}
+            >
+              <page.Sheet groupId={params.groupId} initial={initial[page.id]} now={now} pages={printed} />
+            </div>
+          ))}
+        </HoldPrintProvider>
+      </SheetCodesProvider>
     </main>
   );
 }

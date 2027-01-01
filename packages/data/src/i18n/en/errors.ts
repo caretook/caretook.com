@@ -338,6 +338,10 @@ export const errors = defineNamespace("errors", {
       eventNotFound: "That event is gone. It may have been deleted.",
       wrongKind: "Only vitals, doses, symptoms, notes, lab results and paperwork can be linked to an event",
     },
+    printedSheetService: {
+      invalid: "The printed sheet's record is invalid",
+      codeTaken: "The group already has a printed sheet with that code",
+    },
     entryMedicationService: {
       invalid: "The link to the medication is invalid",
       entryNotFound: "That entry is gone. It may have been deleted.",

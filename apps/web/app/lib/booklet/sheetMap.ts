@@ -238,6 +238,16 @@ export const boxIdNow = (id: string, mapVersion: number): string => {
   return start && place >= 0 ? `${start}${place + 1}` : id;
 };
 
-/** The side of the sheet a code names; null for a code this build doesn't know. */
-export const sheetFor = (code: string): SheetSide | null =>
-  SIDES.find(({ texts }) => texts.includes(code)) ?? null;
+/** A print's own code (`newSheetCode`'s shape, written again here since this file imports nothing), `-B` on the back. */
+const PRINTED = /^[23456789A-HJKMNP-Z]{8}(-B)?$/;
+
+/**
+ * The side of the sheet a code names; null for a code of no Timeline sheet. A to-do list's first sheet has a code of
+ * the same shape and would be taken for a Timeline's front: only the print's record tells them apart.
+ */
+export const sheetFor = (code: string): SheetSide | null => {
+  const known = SIDES.find(({ texts }) => texts.includes(code));
+  if (known) return known;
+  const printed = PRINTED.exec(code);
+  return printed && { ...sheetSide(printed[1] ? "back" : "front"), texts: [code] };
+};

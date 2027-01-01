@@ -126,7 +126,8 @@ const pick = <T>(list: readonly T[], n: number): [T, string] => [
   n < list.length ? "" : ` ${Math.floor(n / list.length) + 1}`,
 ];
 const times = <T>(count: number, make: (n: number) => T) => Array.from({ length: count }, (_, n) => make(n));
-const fromNow = (hours: number) => at(new Date(Date.now() + hours * 3_600_000));
+/** A moment this many hours on. */
+export const fromNow = (hours: number) => at(new Date(Date.now() + hours * 3_600_000));
 
 /** The group's rows. `over` changes a count: the medication list's own rule is tried at several. */
 export const paperWorld = (

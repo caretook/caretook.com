@@ -9,3 +9,7 @@ apps/web/app/routes/app/groups/booklet/routes.ts first-sync layout-offline
 # component tests (booklet/medicationPages, medications/print/print and
 # profile/print/emergency*Sheet* .browser.test.tsx).
 apps/web/app/components/print/          -
+# What each printed sheet showed: a synced table.
+packages/data/src/db/schema/booklet/printedSheet.ts roundtrip
+apps/web/app/lib/booklet/printedSheets.sync.ts roundtrip
+packages/data/src/services/printedSheetService.ts roundtrip

@@ -1,6 +1,6 @@
 import type { AppError, AuthUser, ErrorCode, Tx, UndoAddKind, Upserted } from "@caretook/data";
 import type { EntryRole } from "@caretook/data/domain";
-import type { HideableBuiltInRole, TagColor } from "@caretook/data/schema";
+import type { HideableBuiltInRole, PrintedSheetCreateInput, TagColor } from "@caretook/data/schema";
 import type { CrudOp } from "./sync";
 
 import {
@@ -25,6 +25,7 @@ import {
   PASS_UNDO_ADD_METADATA,
   recordTagService,
   undoAddService,
+  printedSheetService,
   providerPlaceService,
   providerService,
   recipientAllergyService,
@@ -912,6 +913,23 @@ const symptomType: UploadEntry = {
   },
 };
 
+// printed_sheet: what a printed sheet showed (its print made the row). Only
+// ever added, by anyone who can open the booklet; `shown` is JSON.
+const PRINTED_SHEET: ColumnMap = {
+  ...each("group_id kind code", text),
+  layout_version: int,
+  shown: json,
+};
+const printedSheet: UploadEntry = {
+  columns: columnsOf({ fixed: Object.keys(PRINTED_SHEET) }),
+  handle: async (ctx, op) => {
+    if (op.op !== "PUT") return readOnly("printed_sheet", op.op);
+    // Unchecked here on purpose: the service validates the whole shape.
+    const input = { id: op.id, ...mapped(PRINTED_SHEET, op.data ?? {}) };
+    return outcome(await printedSheetService.upsert(ctx, input as PrintedSheetCreateInput));
+  },
+};
+
 // tag: a group's shared tags (tags). A device adds one (PUT) under the id it
 // derives from the group, the name and a counter; a replay, or another
 // device's PUT of that id, returns the one tag, even renamed. A name another
@@ -1171,6 +1189,7 @@ export const UPLOAD_REGISTRY: ReadonlyMap<string, UploadEntry> = new Map([
   ["appointment_series_role", seriesRole],
   ["timeline_entry_event", entryEvent],
   ["timeline_entry_medication", entryMedication],
+  ["printed_sheet", printedSheet],
 ]);
 
 /** One op through its table's handler; any other table is read-only. */

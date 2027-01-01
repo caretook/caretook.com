@@ -145,7 +145,7 @@ describe("the care booklet", () => {
     await expect.poll(() => dialog.mock.calls.length).toBe(1);
     // The phone ignores a page's own size: the app asks for landscape paper, and nobody is told to choose it.
     expect(dialog.mock.calls[0]?.[0]).toMatchObject({ landscape: true });
-    expect(document.querySelector("[data-booklet-landscape-hint]")).toBeNull();
+    expect(document.querySelector("[data-landscape-hint]")).toBeNull();
     // Working until the dialog is up.
     await expect.element(printButton()).toBeDisabled();
     // Every kind of page the styles name (a new one too), by the margin its last rule gives it.
@@ -158,7 +158,7 @@ describe("the care booklet", () => {
       }
     };
     for (const sheet of document.styleSheets) read(sheet.cssRules);
-    expect(margins.has("weekly")).toBe(true);
+    expect([...margins.keys()]).toEqual(expect.arrayContaining(["weekly", "sheet"]));
     expect([...margins.values()].filter((margin) => parseFloat(margin) !== 0)).toEqual([]);
 
     up();
@@ -185,7 +185,7 @@ describe("the care booklet", () => {
     vi.spyOn(navigator, "userAgent", "get").mockReturnValue(agent);
     await open();
     await expect.poll(() => ticked().front).toBe(true);
-    expect(document.querySelector("[data-booklet-landscape-hint]") !== null).toBe(shown);
+    expect(document.querySelector("[data-landscape-hint]") !== null).toBe(shown);
   });
 
   test("in the Android app Print opens the phone's dialog with the page's own margins kept, and says so when it can't open", async () => {
@@ -244,7 +244,8 @@ describe("the care booklet", () => {
 
     const print = vi.spyOn(window, "print").mockImplementation(() => undefined);
     await userEvent.click(printButton());
-    expect(print).toHaveBeenCalledTimes(1);
+    // Once the sheets that carry a code have theirs.
+    await expect.poll(() => print.mock.calls.length).toBe(1);
 
     const others = tickedOthers();
     await userEvent.click(page.getByRole("checkbox", { name: /Profile/ }));

@@ -33,6 +33,7 @@ export default {
       guide: {
         done: "¿Hiciste una? <strong>Rellena su cuadro Hecho</strong> y luego el cuadro bajo tus iniciales. Si no está hecha, déjalo vacío.",
         new: "Una tarea nueva: escríbela en una casilla Tarea al final, y cuándo vence en la casilla Vence de al lado.",
+        newLater: "Una tarea nueva: escríbela en la última hoja.",
       },
       columns: { todo: "Tarea", due: "Vence", done: "Hecho", doneBy: "Lo hizo" },
       doneByLegend: "Lo hizo:",
@@ -42,6 +43,10 @@ export default {
     },
     sheet: {
       someoneElse: "Otra persona: déjalo vacío",
+      front: "Hoja · frente",
+      back: "Hoja · reverso",
+      only: "Hoja",
+      of: "Hoja · {{n}} de {{count}}",
     },
     newTodos: {
       title: "Tareas nuevas",

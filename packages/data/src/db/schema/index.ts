@@ -11,6 +11,7 @@ export * from "./apps";
 export * from "./appointments";
 export * from "./assistant";
 export * from "./auth";
+export * from "./booklet";
 export * from "./calendars";
 export * from "./care-groups";
 export * from "./care-periods";

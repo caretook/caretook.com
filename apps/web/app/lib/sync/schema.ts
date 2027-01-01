@@ -693,6 +693,27 @@ export const timelineEntryMedications = sqliteTable(
 );
 
 /**
+ * What each printed sheet showed, by the code on it (lib/booklet/printedSheets.sync.ts). `shown` is JSON text.
+ * Rows are added, never changed or removed.
+ */
+export const printedSheets = sqliteTable(
+  "printed_sheet",
+  {
+    id: text("id").primaryKey(),
+    groupId: text("group_id"),
+    kind: text("kind"),
+    code: text("code"),
+    layoutVersion: integer("layout_version"),
+    shown: text("shown"),
+    createdAt: text("created_at"),
+    updatedAt: text("updated_at"),
+    createdBy: text("created_by"),
+    updatedBy: text("updated_by"),
+  },
+  (t) => [index("printed_sheet_group_code").on(t.groupId, t.code)],
+);
+
+/**
  * A care group's shared tags (tags). The id comes from the group, the folded
  * name and a counter (`tagId`); `name_key` is the folded name. Hard deletes.
  */
@@ -982,6 +1003,7 @@ export const drizzleSchema = {
   recipientDocumentTexts,
   timelineEntryEvents,
   timelineEntryMedications,
+  printedSheets,
   providerPlaces,
   unsavedChanges,
 };
