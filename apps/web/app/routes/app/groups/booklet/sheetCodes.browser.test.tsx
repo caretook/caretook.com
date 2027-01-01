@@ -223,7 +223,7 @@ describe("the codes of a print", () => {
     await expect.poll(() => saving.mock.calls.length).toBe(1);
     await device.screen.unmount();
     save();
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await device.settle();
     expect(print).not.toHaveBeenCalled();
   });
 
