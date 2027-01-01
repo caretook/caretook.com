@@ -5,6 +5,7 @@ import { ENTRY_PLACE_FILL_METADATA } from "@caretook/data/domain";
 import { entries } from "@caretook/data/i18n";
 import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
+import { cleanup } from "vitest-browser-react";
 import { clearToasts } from "~/components/ui";
 import { renderWithDevice } from "../../../../../test/device";
 import { fx, providerPlace, series, TEST_USER } from "../../../../../test/fixtures";
@@ -73,6 +74,7 @@ const entryWrites = async (device: Device) =>
     .map((op) => [op.op, op.data?.place ?? null, op.metadata ?? null]);
 const fillOf = (place: string) => [["PATCH", place, ENTRY_PLACE_FILL_METADATA]];
 const SCOPE = () => document.querySelector("dialog[open][data-series-scope]");
+const TITLE = () => document.querySelector<HTMLTextAreaElement>('main [data-region="title"] textarea');
 const PLACE = () => document.querySelector<HTMLTextAreaElement>('main [data-region="place"] textarea');
 
 beforeEach(() => {
@@ -132,6 +134,29 @@ test("a practice fills an empty place with its name and address, as one flagged 
   await pick("maple", "Maplewood Family Clinic");
   await expect.poll(() => entryWrites(device)).toEqual(fillOf(CLINIC_PLACE));
   await expect.poll(() => PLACE()?.value).toBe(CLINIC_PLACE);
+});
+
+test("a new event opened with a provider is saved at their office, and one given a place keeps it", async () => {
+  const draft = (place = "") =>
+    renderWithDevice({
+      route: PLANNER_ROUTES,
+      url: `${entryUrl("new?kind=event")}&provider=${CLINIC.id}`,
+      fixtures: [CLINIC],
+    }).then(async (device) => {
+      if (place) {
+        await openSection("place");
+        await userEvent.fill(await found(PLACE), place);
+        await userEvent.keyboard("{Tab}");
+      }
+      await userEvent.fill(await found(TITLE), "Knee check");
+      await userEvent.keyboard("{Tab}");
+      await expect.poll(() => links(device)).toBe(1);
+      await device.settle();
+      return device.query<{ place: string | null }>("SELECT place FROM timeline_entry", []);
+    });
+  expect(await draft()).toEqual([{ place: CLINIC_PLACE }]);
+  await cleanup();
+  expect(await draft("Annex B")).toEqual([{ place: "Annex B" }]);
 });
 
 test("a doctor at two offices fills nothing, and the place offers both", async () => {

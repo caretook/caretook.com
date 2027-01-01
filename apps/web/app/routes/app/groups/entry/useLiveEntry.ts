@@ -45,6 +45,7 @@ import { linkProvider, unlinkProvider } from "~/lib/providers/providers.sync";
 import { canWrite as writesIn, forbidden, toTimelineEntry, updateEntry } from "~/lib/timeline/timeline.sync";
 import { canChangeEntry, canChangeEntryText, canLogEntry, noteHasContent } from "@caretook/data/domain";
 import { wordsKind } from "./entryPage";
+import { fillPlaceFrom } from "./usePlaceFill";
 
 /** Where the page was opened from: the screen Back names, and the deleted notice says. */
 export type BackWhere = "timeline" | "planner" | "provider" | "todo";
@@ -525,7 +526,7 @@ export function useLiveEntry(data: EntryPageData, groupId: string, text = ""): L
       setRepeat(null);
       setRepeatLost((lost) => (lost === "no" ? "said" : lost));
     }
-    // A new appointment from a provider's page (or quick entry) is with them.
+    // A new appointment from a provider's page (or quick entry) is with them, at their office while it has no place.
     for (const providerId of providersRef.current) {
       // The role first: a provider deleted meanwhile is nothing to tell someone who can't link one.
       const mayLink = await writesIn(getSync(), groupId);
@@ -537,7 +538,8 @@ export function useLiveEntry(data: EntryPageData, groupId: string, text = ""): L
         setProvidersLost((lost) => (lost === "no" ? "said" : lost));
         break;
       }
-      if (!linked.ok) setSaveError(linked.error);
+      if (linked.ok) await fillPlaceFrom(groupId, draft.id, providerId);
+      else setSaveError(linked.error);
     }
     return written();
   }, [draft, groupId, isNew, adopt, startSeries, writing, written]);
