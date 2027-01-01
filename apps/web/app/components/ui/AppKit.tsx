@@ -15,6 +15,35 @@ import { useMessageText } from "~/lib/i18n/messageText";
 import { localeFor } from "~/lib/i18n/locale";
 import { useLanguage, useText } from "~/lib/i18n/useText";
 
+/**
+ * The words the catalog holds under the same name, as they are. A list, since the root's budget is down to its last
+ * bytes; a word of the kit's missing here is a type error below.
+ */
+const PLAIN = [
+  "close",
+  "cancel",
+  "dismiss",
+  "undo",
+  "discard",
+  "discardTitle",
+  "discardMessage",
+  "keepEditing",
+  "noMatches",
+  "chooseDate",
+  "clearDate",
+  "dateMissing",
+  "dayUnfinished",
+  "dateTimeUnfinished",
+  "dateUnfinished",
+  "previousMonth",
+  "nextMonth",
+  "noTime",
+  "tabFilled",
+  "tabCheck",
+  "tabError",
+] as const;
+type Plain = (typeof PLAIN)[number];
+
 /** The kit's settings where a kit component renders, in the language there (a page may set its own). */
 function useAppKit(): KitSettings {
   const t = useText(common);
@@ -23,31 +52,11 @@ function useAppKit(): KitSettings {
   const locale = localeFor(useLanguage());
   const words = useMemo<KitWords>(
     () => ({
-      close: t("kit.close"),
-      cancel: t("kit.cancel"),
+      ...(Object.fromEntries(PLAIN.map((word) => [word, t(`kit.${word}`)])) as Record<Plain, string>),
       done: t("actions.done"),
-      dismiss: t("kit.dismiss"),
-      undo: t("kit.undo"),
       remove: (label) => t("kit.remove", { label }),
-      discard: t("kit.discard"),
-      discardTitle: t("kit.discardTitle"),
-      discardMessage: t("kit.discardMessage"),
-      keepEditing: t("kit.keepEditing"),
-      noMatches: t("kit.noMatches"),
-      chooseDate: t("kit.chooseDate"),
-      clearDate: t("kit.clearDate"),
-      dateMissing: t("kit.dateMissing"),
-      dayUnfinished: t("kit.dayUnfinished"),
-      dateTimeUnfinished: t("kit.dateTimeUnfinished"),
-      dateUnfinished: t("kit.dateUnfinished"),
-      previousMonth: t("kit.previousMonth"),
-      nextMonth: t("kit.nextMonth"),
       hourOf: (label) => t("kit.hourOf", { label }),
       minuteOf: (label) => t("kit.minuteOf", { label }),
-      noTime: t("kit.noTime"),
-      tabFilled: t("kit.tabFilled"),
-      tabCheck: t("kit.tabCheck"),
-      tabError: t("kit.tabError"),
     }),
     [t],
   );
