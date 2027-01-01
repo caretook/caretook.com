@@ -26,20 +26,19 @@ export const FLAGS = {
     description: "Record usage counts (pages opened, Jot's funnel) for the /admin Usage page",
     production: false,
   },
-  // The scan switches (these three and the four screen scans below; a new one's name ends in "Scan" too): before any is on in production, the user
-  // is asked whether it is time to retire the rule "No data migration for rows that don't exist" (B-4742).
+  // The scan switches (these three and the four screen scans below; a new one's name ends in "Scan" too) are on for the
+  // store release. It isn't promoted before the user has answered B-4742 (ops/runbook.md, "The main gate").
   labScan: {
     description: "Scan a lab report into a Lab results entry's values (Scan report on the entry)",
-    production: false,
+    production: true,
   },
   labelScan: {
-    description: "Scan one medicine's label into the Add medication form (off until directions read right)",
-    production: false,
+    description: "Scan one medicine's label into the Add medication form",
+    production: true,
   },
   listScan: {
-    description:
-      "Scan, paste or open a whole medication list or care team page, and Jot's Scan button (off until a missed row shows)",
-    production: false,
+    description: "Scan, paste or open a whole medication list or care team page, and Jot's Scan button",
+    production: true,
   },
   listAsk: {
     description:
@@ -47,36 +46,35 @@ export const FLAGS = {
     production: false,
   },
   jotMic: {
-    description: "Jot's own microphone in the iPhone app (off until a try on a phone passes)",
-    production: false,
+    description: "Jot's own microphone in the iPhone app",
+    production: true,
   },
   jotMicAndroid: {
     description: "Jot's own microphone in the Android app (off until a try on a phone passes)",
     production: false,
   },
   // A photo of a device's screen into a vital, on iPhones with Apple's own model: one a kind of device, so a
-  // kind that fails its photos doesn't hold the others; each off until the user's own photos of it pass
-  // (lib/scan/displayRead.ts).
+  // kind that fails its photos can be switched off without the others (lib/scan/displayRead.ts).
   cuffScan: {
     description: "Scan a blood pressure cuff's screen",
-    production: false,
+    production: true,
   },
   oximeterScan: {
     description: "Scan a pulse oximeter's screen",
-    production: false,
+    production: true,
   },
   thermometerScan: {
     description: "Scan a thermometer's screen",
-    production: false,
+    production: true,
   },
   scaleScan: {
     description: "Scan a scale's screen",
-    production: false,
+    production: true,
   },
   // Every way to add a paper; one that exists always shows.
   paperwork: {
     description: "Add Paperwork (discharge papers, a doctor's orders) from the timeline's add menu",
-    production: false,
+    production: true,
   },
 } satisfies Record<string, FlagSpec>;
 export type FlagName = keyof typeof FLAGS;

@@ -204,6 +204,7 @@
   --choice-mark: var(--primary-ink);
   --choice-off-fill: light-dark(oklch(90% 0 0), oklch(45% 0.02 270));
   --choice-off-words: var(--color-base-content);
+  --choice-off-rest: light-dark(oklch(50% 0 0), oklch(72% 0.02 270));
 }
 @supports (color: color-mix(in lab, red, red)) {
   :root,
@@ -219,6 +220,7 @@
     --choice-mark: light-dark(var(--color-primary), color-mix(in oklab, var(--color-primary) 45%, white));
     --choice-off-fill: color-mix(in oklab, var(--color-base-content) 16%, var(--color-base-100));
     --choice-off-words: color-mix(in oklab, var(--color-base-content) 78%, transparent);
+    --choice-off-rest: color-mix(in oklab, var(--color-base-content) 55%, transparent);
   }
 }
 .choice-option {
@@ -239,6 +241,21 @@ input.choice-option {
   color: var(--color-base-content);
   box-shadow: none;
   print-color-adjust: exact;
+}
+/* Can't be changed: the unchosen ones are flat and quieter than the chosen one, words, icons and faces alike (a
+   face is drawn in the words' colour), and none takes a hover, a press or a hand cursor. */
+.choice-option:where(:disabled, :has(> :disabled)) {
+  pointer-events: none;
+}
+.choice-option:where(:disabled:not(:checked), :has(> :disabled:not(:checked))) {
+  border-color: transparent;
+  background-color: var(--color-quiet-btn);
+  box-shadow: none;
+  color: var(--choice-off-rest);
+}
+.choice-option:where(:has(> :disabled:not(:checked))) > [data-choice-icon] {
+  /* Dimmed, its glyph still 3:1 on its circle in every accent. */
+  opacity: 0.7;
 }
 .choice-option:where(:checked:disabled, :has(> :checked:disabled)) {
   --mark: currentColor;
@@ -267,6 +284,22 @@ input.choice-option:checked::before {
 }
 :is([data-layout="list"], [data-layout="grid"]) > .choice-option:has(> :checked)::after {
   inset-inline-end: 0.4375rem;
+}
+/* A large joined row that doesn't fit on one line (`useFittingRow`): a box a row, laid out as a `list`'s. */
+[data-layout="row"][data-stacked] {
+  flex-direction: column;
+  gap: 0.5rem;
+  width: 100%;
+}
+:where([data-stacked]) > input.choice-option {
+  justify-content: flex-start;
+  width: 100%;
+  margin: 0;
+  border-radius: var(--radius-field);
+  padding-inline: 1.25rem 1.625rem;
+}
+:where([data-stacked]) > input.choice-option:checked::before {
+  inset-inline: auto 0.4375rem;
 }
 /* A high-contrast theme drops fills and shadows: there the chosen one takes the system's own chosen colours. */
 @media (forced-colors: active) {

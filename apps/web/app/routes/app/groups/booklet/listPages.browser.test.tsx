@@ -158,7 +158,7 @@ describe("todos page", () => {
       },
     );
 
-    test("open todos only, overdue and today first, then by due, undated last, each with its boxes; a subtask under its parent; eight blank write-in rows follow, each with a tick box, under the marks line", async () => {
+    test("open todos only, overdue and today first, then by due, undated last, each with its boxes; a subtask under its parent; eight blank write-in rows follow, each with its boxes, under the marks line", async () => {
       await open();
       await expect.element(getByCss("main [data-booklet-page=todos]")).toBeInTheDocument();
       await expect.poll(rows).toEqual([
@@ -191,10 +191,11 @@ describe("todos page", () => {
       const indent = (n: number) => parseFloat(getComputedStyle(left(n)).paddingLeft);
       expect(indent(5)).toBeGreaterThan(indent(4));
 
-      // Eight blank write-in rows follow, each with a tick box, and the header shows the marks line.
+      // Eight blank write-in rows follow, each with a tick box and an initials box, and the header shows the marks line.
       expect(writeIns()).toHaveLength(8);
       for (const row of writeIns()) {
         expect(row.querySelector("[data-todo-box]")).not.toBeNull();
+        expect(row.querySelector("[data-todo-initials]")).not.toBeNull();
         expect(row.textContent?.trim()).toBe("");
       }
       // The write-ins come after the last todo.

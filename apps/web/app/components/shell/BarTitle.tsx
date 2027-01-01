@@ -5,8 +5,11 @@ import { appHeaderCover } from "~/lib/app-shell/appHeader";
 /** The header's place for it (`FrameHeader`). */
 const findSlot = () => document.querySelector<HTMLElement>("[data-title-slot]");
 
-/** The least room a name is shown in, in rem: the group's name goes under it too (`FrameHeader`). */
-const LEAST = 6;
+/** The least room a name is shown in, in px: app.css's `--bar-name-least`, which the group's name has too. */
+const leastRoom = () => {
+  const root = getComputedStyle(document.documentElement);
+  return parseFloat(root.getPropertyValue("--bar-name-least")) * parseFloat(root.fontSize);
+};
 
 /** The page's visible title: a heading, or the field it is typed in. */
 const TITLE = "[data-page-title]";
@@ -21,7 +24,7 @@ const nameIn = (title: Element) =>
  * (`data-page-title`) is under the bar: never both at once. `PageBack` mounts
  * it beside the Back it puts there. It follows the page: a title that comes
  * late, is replaced or renamed, or goes. A page with no marked title, or an
- * empty one, shows none; nor does a bar with too little room for it (`LEAST`),
+ * empty one, shows none; nor does a bar with too little room for it (`leastRoom`),
  * which stays as it is at the top of the page. Hidden from screen readers: the heading names the page.
  */
 export function BarTitle() {
@@ -29,7 +32,8 @@ export function BarTitle() {
   // `leaving`: it fades out, then goes.
   const [name, setName] = useState<{ text: string; leaving: boolean } | null>(null);
   const shown = useRef<HTMLSpanElement>(null);
-  // The width of the bar's own part, and the one a name had too little room in: any other is tried anew.
+  // The width of the bar's own part (its neighbours are sized in rem, so the text size changes it too), and the one
+  // a name had too little room in. Any other is tried anew, and so is the same one once the name has gone.
   const bar = slot?.parentElement;
   const [width, setWidth] = useState(() => bar?.clientWidth ?? 0);
   const [tight, setTight] = useState<number | null>(null);
@@ -44,10 +48,10 @@ export function BarTitle() {
 
   // Before the paint, so a name that doesn't fit never shows.
   useLayoutEffect(() => {
-    if (!slot || !named || tight === width) return;
-    const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- the room is known only once the bar is laid out with a name
-    if (slot.clientWidth < LEAST * rem) setTight(width);
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- forgotten once the name has gone, however it went
+    if (!named) return setTight(null);
+    if (!slot || tight === width) return;
+    if (slot.clientWidth < leastRoom()) setTight(width);
   }, [slot, named, tight, width]);
 
   useEffect(() => {

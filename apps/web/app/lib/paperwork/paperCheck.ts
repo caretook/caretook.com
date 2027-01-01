@@ -603,9 +603,18 @@ export function carriedOver(
     if (!worked) return was?.typed ? { ...row, typed: was.typed } : row;
     // Another page may print more doses of a medicine given: the row has them too.
     const more = dosesTaken(was, row);
-    /** The new reading brings what the person hasn't looked at: another value, or a doubt in one that stood. */
+    /**
+     * The new reading brings what the person hasn't looked at: another value, or a doubt in one that stood. An
+     * edited row takes new moments alone, so it asks only where those are in doubt, by themselves or by their
+     * lines: a value they answered isn't asked about again.
+     * One whose own moments were still in doubt keeps that doubt, as one of its lines, though the new moments are
+     * clear: nobody has looked at any of them, so it waits for a look on purpose.
+     */
     const asks =
-      more && (isOther(more.values, was.values) || more.unsure.some((key) => !was.unsure.includes(key)));
+      more &&
+      (was.edited
+        ? !row.byField || more.unsure.some(isMoment)
+        : isOther(more.values, was.values) || more.unsure.some((key) => !was.unsure.includes(key)));
     // What the new page puts in doubt waits for a look, unless the person has had theirs at the whole row. One in
     // doubt already, ticked all the same, waits again for what is newly in doubt.
     const turned =

@@ -76,7 +76,7 @@ export function QuickAddMenu({
     kind("note", () => void navigate(appUrls.newEntry(groupId, "note", { at: startAt() }))),
     kind("event", () => void navigate(appUrls.newEntry(groupId, "event", { at: startAt() }))),
     kind("labResults", () => void navigate(appUrls.newEntry(groupId, "labResults", { at: startAt() }))),
-    // Unready until it has been tried: off in production (docs/domain/feature-flags.md).
+    // Behind a switch of its own (docs/domain/feature-flags.md).
     ...(paperworkOn
       ? [kind("paperwork", () => void navigate(appUrls.newEntry(groupId, "paperwork", { at: startAt() })))]
       : []),

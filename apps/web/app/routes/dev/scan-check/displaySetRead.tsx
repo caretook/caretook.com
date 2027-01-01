@@ -1,7 +1,7 @@
 import type { DisplaySetsPlugin, SetDone, SheetAsker } from "./displaySetRun";
 
 import { useEffect, useRef, useState } from "react";
-import { runPapers } from "./paperSummaryRead";
+import { reading, runPapers, STILL_READING } from "./paperSummaryRead";
 import { Button } from "~/components/ui";
 import { prepareFile } from "~/lib/documents/documentFile";
 import { askPicture, displayModel, dropPicture, holdPicture } from "~/lib/native/displayPhoto";
@@ -132,12 +132,6 @@ const addDone = (a: Counts, b: Counts): Counts => ({
   stopped: b.stopped,
 });
 
-/**
- * One read at a time, whichever mount of this screen began it: a read goes on to the end of its picture after
- * the screen is left, and the phone holds one picture.
- */
-const reading = { current: false };
-
 export function DisplaySetRead() {
   const [said, setSaid] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -157,7 +151,7 @@ export function DisplaySetRead() {
    */
   /** One read to its end: the line to show after it. */
   async function run(folder: string | null, sheets?: "model" | "text" | "doc"): Promise<string> {
-    if (reading.current) return "A read is still finishing its picture. Try again in a moment.";
+    if (reading.current) return STILL_READING;
     reading.current = true;
     try {
       const now = () => performance.now() / 1000;

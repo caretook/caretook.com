@@ -362,6 +362,20 @@ test("a slide that pauses on a slow machine, as long as a stop, still ends on it
   }
 });
 
+test("a track that never reaches the place asked for is moved again only so often, then left alone", async () => {
+  const views: TourView[] = ["a", "b", "c"].map((id) => ({ id, label: id, heading: id, body: [id] }));
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+  try {
+    await renderInRouter(<ProductTour id="stuck" heading="Stuck" views={views} layout="home" />);
+    await expect.poll(() => copies("stuck")).toHaveLength(2);
+    vi.spyOn(track("stuck"), "scrollTo").mockImplementation(() => undefined);
+    switches("stuck")[1]?.click();
+    await expect.poll(() => warn.mock.calls.length).toBe(1);
+  } finally {
+    warn.mockRestore();
+  }
+});
+
 test("a trackpad's move on a copy puts the track on the real view at once, not only once it stops", async () => {
   const views: TourView[] = ["a", "b", "c"].map((id) => ({ id, label: id, heading: id, body: [id] }));
   // Its stop never comes, so only the trackpad can move it: a poll would move this clock on, hence the frames below.

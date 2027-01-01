@@ -1,9 +1,12 @@
+import type { Rgba } from "../test/contrast";
+
+import { Pill } from "lucide-react";
 import { afterEach, describe, expect, test } from "vitest";
 import { cdp, userEvent } from "vitest/browser";
 
-import { ratio, rgba, surfaceOf, textContrast } from "../test/contrast";
+import { over, ratio, rgba, surfaceOf, textContrast, textOf } from "../test/contrast";
 import { renderInRouter } from "../test/render";
-import { CHOICE_TILE, ChoiceGroup } from "./index";
+import { ACCENTS, CHOICE_TILE, ChoiceGroup, IconChip } from "./index";
 
 // A chosen option's look (`choice-option`, theme.css; B-5197): readable, told apart by more than its colour, and
 // nothing moves as it is tapped.
@@ -98,8 +101,51 @@ describe.each(["light", "dark"] as const)("a chosen option in %s", (theme) => {
       // A step darker than the ones not chosen, in dark a step lighter.
       expect.soft(ratio(surfaceOf(chosen), surfaceOf(other)), layout).toBeGreaterThanOrEqual(1.1);
       expect.soft(sign(chosen), layout).not.toBeNull();
+      // The unchosen ones are quieter, still readable, one flat fill in every layout, and take no hover or press.
+      expect.soft(textContrast(other), layout).toBeGreaterThanOrEqual(3);
+      expect.soft(textContrast(other), layout).toBeLessThan(textContrast(chosen));
+      expect.soft(surfaceOf(other), layout).toEqual(surfaceOf(options("row").other));
+      expect.soft(edge(other)[3], layout).toBe(0);
+      expect.soft(getComputedStyle(other).pointerEvents, layout).toBe("none");
     }
   });
+
+  test.each(["grid", "list"] as const)(
+    "that can't be changed: a %s's dimmed icons still read",
+    async (layout) => {
+      const accents = [...ACCENTS, "neutral"] as const;
+      await renderInRouter(
+        <div className="bg-base-100">
+          <ChoiceGroup
+            name="icons"
+            label="Icons"
+            layout={layout}
+            options={accents.map((accent) => ({
+              value: accent,
+              label: accent,
+              icon: <IconChip icon={Pill} accent={accent} />,
+            }))}
+            value={null}
+            onChange={() => {}}
+            disabled
+          />
+        </div>,
+        { theme },
+      );
+      const chips = [...document.querySelectorAll("[data-choice-icon] > [data-icon-chip]")];
+      expect(chips).toHaveLength(accents.length);
+      for (const [i, chip] of chips.entries()) {
+        const circle = chip.parentElement!;
+        const opacity = Number(getComputedStyle(circle).opacity);
+        expect.soft(opacity, accents[i]).toBeLessThan(1);
+        // The glyph and its circle fade together into the option's own fill.
+        const box = surfaceOf(circle.parentElement!);
+        const dimmed = ([r, g, b]: Rgba) => over([r, g, b, opacity], box);
+        const contrast = ratio(dimmed(textOf(chip)), dimmed(surfaceOf(chip)));
+        expect.soft(contrast, accents[i]).toBeGreaterThanOrEqual(3);
+      }
+    },
+  );
 });
 
 test("a tap moves nothing in a joined row, and its words stay centred", async () => {
@@ -118,6 +164,33 @@ test("a tap moves nothing in a joined row, and its words stay centred", async ()
   const check = getComputedStyle(chosen, "::before");
   const end = parseFloat(check.left) + parseFloat(check.width);
   expect(parseFloat(getComputedStyle(chosen).paddingLeft) - end).toBeGreaterThanOrEqual(4);
+});
+
+test("a large row stacks all its options once they don't fit on one line, and only then", async () => {
+  const statuses = ["Given", "Skipped", "Refused"].map((label) => ({ value: label, label }));
+  await renderInRouter(
+    <div data-room="" style={{ width: 288 }}>
+      <ChoiceGroup name="row" label="Status" size="lg" options={statuses} defaultValue="Given" />
+    </div>,
+  );
+  const { all, chosen } = options("row");
+  const boxes = () => all.map((el) => el.getBoundingClientRect().toJSON() as DOMRect);
+  const lines = () => new Set(boxes().map(({ top }) => top)).size;
+  expect(lines()).toBe(3);
+  const before = boxes();
+  for (const { width, height } of before) {
+    expect(width).toBeCloseTo(288, 0);
+    expect(height).toBeCloseTo(48, 0);
+  }
+  await userEvent.click(chosen);
+  expect((chosen as HTMLInputElement).checked).toBe(true);
+  expect(boxes()).toEqual(before);
+  // The phone turned on its side, then upright again.
+  const room = document.querySelector<HTMLElement>("[data-room]")!;
+  room.style.width = "600px";
+  await expect.poll(lines).toBe(1);
+  room.style.width = "288px";
+  await expect.poll(lines).toBe(3);
 });
 
 test("a tap changes no box's size in a list, on a narrow phone and with a long name", async () => {
@@ -153,6 +226,13 @@ test("a tap changes no small tile's size, its words bold then and close to the e
   await userEvent.click(chosen);
   await expect.poll(() => getComputedStyle(chosen).fontWeight).toBe("700");
   expect(sizes()).toEqual(before);
+  // The tile keeps its width whatever its word needs, so the bold word's own is measured.
+  const word = document.createRange();
+  word.selectNodeContents(chosen.querySelector("[data-choice-text]")!);
+  const [text, tile] = [word.getBoundingClientRect(), chosen.getBoundingClientRect()];
+  expect(text.width).toBeGreaterThan(0);
+  expect(text.left).toBeGreaterThanOrEqual(tile.left);
+  expect(text.right).toBeLessThanOrEqual(tile.right);
   // Focus from the keys has the kit's own ring.
   await userEvent.keyboard("{ArrowRight}");
   const ring = getComputedStyle(all[2]!);

@@ -650,8 +650,9 @@ export const coversVisit = (
   // them was logged, corrected, moved or deleted since.
   const upToDay = { ...window, to: new Date(dayStart).toISOString() };
   const isEarlier = (iso: string | undefined) => !iso || ms(iso) < dayStart;
-  // For a later day, and first saved once the last day had ended: no section up to it counted it. Saved then but
-  // for an earlier day, it may have been logged offline and counted on that phone.
+  // For a later day, and first saved once the last day had ended: taken as counted by no section up to it. Saved
+  // then but for an earlier day, it may have been logged offline and counted on that phone. One logged so and then
+  // moved to a later day can't be told from a new one that was corrected, which is far more common, so it passes too.
   const isNewSince = (dose: { occurredAt: string; createdAt?: string }) =>
     ms(dose.occurredAt) >= after && !!dose.createdAt && ms(dose.createdAt) >= after;
   const earlier = data.doses?.filter((dose) => isEarlier(dose.occurredAt));
