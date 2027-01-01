@@ -200,6 +200,14 @@ describe("one native build at a time", () => {
     ]);
   });
 
+  it("refuses a store build that holds what the store apps leave out, and reads no other build", () => {
+    const build = (env, found) => () => buildWebPart({ web: "/web/", env, run: () => {}, read: () => found });
+    const store = { BUILD_TARGET: "native", APP_ENV: "production" };
+    expect(build(store, ["a.js: listAsk"])).toThrow(/must leave out.*\na\.js: listAsk/);
+    expect(build(store, [])()).toBe("/web/build/native/client");
+    expect(build({ ...store, APP_ENV: "staging" }, ["a.js: listAsk"])()).toBe("/web/build/native/client");
+  });
+
   it("keeps a second out of the checkout until the first and the step it runs have ended, even killed", async () => {
     const web = `${mkdtempSync(join(tmpdir(), "native-build-"))}/`;
     const first = spawn("node", [

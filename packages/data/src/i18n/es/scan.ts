@@ -222,6 +222,7 @@ export default {
       aside_many: "Estas líneas no se leyeron:",
       aside_other: "Estas líneas no se leyeron:",
       asideNone: "No cambia estos medicamentos",
+      // store-build:
       askAlso: "También dice:",
       ask_one:
         "Esta línea no es parte de un medicamento. ¿Indica que un medicamento se suspendió, se cambió o es de otra persona?",
@@ -240,6 +241,7 @@ export default {
       askHeld_other:
         "Estas líneas pueden indicar que un medicamento se suspendió o se cambió. Di cuáles se toman aún.",
       askMark: "Puede indicar que un medicamento se suspendió o se cambió",
+      // store-build end
       heldState_one:
         "Esta línea puede decir que un medicamento se suspendió o cambió. Di cuáles se toman aún:",
       heldState_many:

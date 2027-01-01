@@ -22,10 +22,12 @@ import { useSyncExternalStore } from "react";
 export type FlagSpec = { description: string; production: boolean };
 
 export const FLAGS = {
+  // store-build:
   usageCounts: {
     description: "Record usage counts (pages opened, Jot's funnel) for the /admin Usage page",
     production: false,
   },
+  // store-build end
   // The scan switches (these three and the four screen scans below; a new one's name ends in "Scan" too) are on for the
   // store release. It isn't promoted before the user has answered B-4742 (ops/runbook.md, "The main gate").
   labScan: {
@@ -40,11 +42,13 @@ export const FLAGS = {
     description: "Scan, paste or open a whole medication list or care team page, and Jot's Scan button",
     production: true,
   },
+  // store-build:
   listAsk: {
     description:
       "One question for a scanned medication list: the lines nothing read, and whether any stops or changes a medication (a try)",
     production: false,
   },
+  // store-build end
   jotMic: {
     description: "Jot's own microphone in the iPhone app",
     production: true,

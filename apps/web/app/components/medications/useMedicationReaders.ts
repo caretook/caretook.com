@@ -35,7 +35,9 @@ export function useMedicationReaders(
   useEffect(() => {
     void loadDrugNames();
   }, []);
+  // store-build: const ask = false;
   const ask = useFlag("listAsk");
+  // store-build end
   const contacts = useMemo(
     () =>
       providers.flatMap(({ name, type, deletedAt }) =>

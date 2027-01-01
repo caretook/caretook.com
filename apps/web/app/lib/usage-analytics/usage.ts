@@ -281,6 +281,7 @@ let started: Recorder | null = null;
  * the page is hidden. Returns the stop.
  */
 export function startUsage(userId: string): () => void {
+  // store-build: return () => {};
   const recorder = createRecorder({
     userId,
     send: sendUsage(userId),
@@ -305,13 +306,17 @@ export function startUsage(userId: string): () => void {
     document.removeEventListener("visibilitychange", onVisibility);
     if (started === recorder) started = null;
   };
+  // store-build end
 }
 
 /** Records an event for the started user; nothing before `startUsage`. Returns at once, never throws. */
+// store-build: export const track = () => {};
 export const track: Recorder["track"] = (name, fields, groupId) => started?.track(name, fields, groupId);
+// store-build end
 
 /** Forgets every user's queue on this device, and the started recorder's. */
 export function forgetUsageQueue() {
+  // store-build:
   started?.forget();
   // No storage (a server render): nothing was kept there.
   const storage = browserStorage();
@@ -322,4 +327,5 @@ export function forgetUsageQueue() {
     // Storage refusing: the stored queues may stay.
     warner()("forget", "couldn't remove the stored usage queues", error);
   }
+  // store-build end
 }
