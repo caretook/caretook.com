@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   DEFAULT_SYMPTOMS,
   resolveSymptom,
+  resolveSymptomId,
   SIMILAR_SYMPTOMS_MAX,
   SYMPTOM_NAME_MAX,
   similarSymptoms,
@@ -167,6 +168,15 @@ describe("resolveSymptom", () => {
     expect(resolveSymptom("Ill", chained)?.name).toBe("Unwell");
     const unsynced = [row("Nauseous", "Nausea")];
     expect(resolveSymptom("Nauseous", unsynced)).toBe(unsynced[0]);
+  });
+
+  it("does the same from a row's id, in any case", () => {
+    const id = (name: string) => symptomTypeId(GROUP, name);
+    expect(resolveSymptomId(id("Fever").toUpperCase(), catalog)?.name).toBe("Fever");
+    expect(resolveSymptomId(id("Queasy"), catalog)).toBe(catalog[0]);
+    const unsynced = [row("Nauseous", "Nausea")];
+    expect(resolveSymptomId(id("Nauseous"), unsynced)).toBe(unsynced[0]);
+    expect(resolveSymptomId(id("Sore heel"), catalog)).toBeNull();
   });
 
   it("returns null for an unknown or empty name", () => {

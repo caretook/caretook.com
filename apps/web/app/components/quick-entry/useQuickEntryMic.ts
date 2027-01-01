@@ -9,13 +9,14 @@ import { useGroup } from "~/lib/app-shell/group";
 import { dictationHints } from "~/lib/assistant/dictationHints";
 import { tooLoud } from "~/lib/assistant/heardLoud";
 import { whoseMedicine } from "~/lib/assistant/whoseMedicine";
+import { useLanguage } from "~/lib/i18n/useText";
 import { useDrugNames } from "~/lib/medications/drugNames";
 import { canListen, listen } from "~/lib/native/dictation";
 import { nativePlatform } from "~/lib/native/platform";
 
 type Box = Pick<
   ReturnType<typeof useQuickEntry>,
-  "plain" | "text" | "setText" | "context" | "read" | "medications" | "providers"
+  "text" | "setText" | "context" | "read" | "medications" | "providers"
 >;
 
 /** Where a take is: nothing, the phone getting ready, listening, or the words being written after Stop. */
@@ -32,14 +33,17 @@ const doubtKey = (doubt: HeardDoubt) =>
  * The box's own microphone: one take at a time, heard by the phone with the group's names as hints. While it
  * listens the words so far are a `preview` only; after Stop the take's own words go into the box after what it
  * holds, by the box's own setter, so they are read as typed words are and nothing is saved. Then it says what
- * to doubt in them (`doubts`, `loud`) until the box empties.
+ * to doubt in them (`doubts`, `loud`) until the box empties. It listens in the app's language; where the box is
+ * the plain one, Jot reads nothing, so only a loud room is said.
  */
 export function useQuickEntryMic(q: Box) {
   const { canLog } = useGroup();
   // store-build(ios): const flag = useFlag("jotMic");
   const flag = useFlag(nativePlatform() === "android" ? "jotMicAndroid" : "jotMic");
   // store-build end
-  const [phoneCan, setPhoneCan] = useState(false);
+  const language = useLanguage();
+  /** The language the phone said it can listen in: an answer for another one doesn't count. */
+  const [phoneCan, setPhoneCan] = useState<typeof language | null>(null);
   const [state, setState] = useState<MicState>("idle");
   const [preview, setPreview] = useState("");
   const [heard, setHeard] = useState(false);
@@ -62,15 +66,15 @@ export function useQuickEntryMic(q: Box) {
     box.current = q;
   });
 
-  const wanted = flag && canLog && !q.plain;
+  const wanted = flag && canLog;
   useEffect(() => {
     if (!wanted) return;
     let asked = true;
-    void canListen().then((can) => asked && setPhoneCan(can));
+    void canListen(language).then((can) => asked && setPhoneCan(can ? language : null));
     return () => {
       asked = false;
     };
-  }, [wanted]);
+  }, [wanted, language]);
 
   // The box emptied (cleared, or saved): what it holds next isn't heard words.
   if (heard && !q.text.trim()) {
@@ -114,6 +118,7 @@ export function useQuickEntryMic(q: Box) {
       const mine = turn.current;
       const giveUp = (starting.current = new AbortController());
       const started = await listen({
+        language,
         names: dictationHints(box.current.medications, box.current.providers),
         onPreview: (text) => mounted.current && setPreview(text),
         onEnded: land,
@@ -129,7 +134,7 @@ export function useQuickEntryMic(q: Box) {
       setState("finishing");
       land(await take.current.stop());
     }
-  }, [state, land]);
+  }, [state, land, language]);
 
   const cancel = useCallback(() => {
     if (state === "idle" || state === "finishing") return;
@@ -155,8 +160,8 @@ export function useQuickEntryMic(q: Box) {
   const doubts = all.filter((doubt) => kept.text !== q.text || !kept.keys.has(doubtKey(doubt)));
 
   return {
-    /** Whether the button shows: the app on a phone that can listen, that phone's flag on, Jot reading English. */
-    able: wanted && phoneCan,
+    /** Whether the button shows: the app on a phone that can listen, in the app's language, that phone's flag on. */
+    able: wanted && phoneCan === language,
     state,
     toggle: () => void toggle(),
     preview,

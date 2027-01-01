@@ -1,4 +1,5 @@
-import { fx, TEST_GROUP, TEST_USER, todo } from "../../../../../test/fixtures";
+import { VITAL_TYPES } from "@caretook/data/schema";
+import { fx, sheetChoice, TEST_GROUP, TEST_USER, todo } from "../../../../../test/fixtures";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { commands, page as screen, userEvent } from "vitest/browser";
 import type { PaperGroup } from "./paperWorld";
@@ -448,8 +449,8 @@ describe("the booklet on paper", () => {
     },
   );
 
-  test("the Timeline sheet is one paper: a front and a back, each part whole", async () => {
-    await openWorld("family", [timelinePage.id]);
+  // `each`: the check-ins, the front's foot and the people's line.
+  const expectOnePaper = async (each: { front: number; back: number }) => {
     const parts = "[data-timeline-checkin], [data-timeline-handoff], [data-sheet-legend]";
     const html = markedHtml((main) =>
       [...main.querySelectorAll<HTMLElement>("[data-timeline-side]")].flatMap((side) =>
@@ -461,11 +462,24 @@ describe("the booklet on paper", () => {
     for (const pages of await Promise.all(FORMATS.map((format) => commands.printedPages(html, format)))) {
       expectInside(pages);
       const on = pages.map((page) => Object.keys(page.marks).map((name) => name.split("-")[0]));
-      expect(on).toEqual([Array.from({ length: 5 }, () => "front"), Array.from({ length: 5 }, () => "back")]);
+      expect(on).toEqual([
+        Array.from({ length: each.front }, () => "front"),
+        Array.from({ length: each.back }, () => "back"),
+      ]);
       expect(pages.flatMap((page) => Object.values(page.marks)).every((mark) => mark.pieces === 1)).toBe(
         true,
       );
     }
+  };
+  test("the Timeline sheet is one paper: a front and a back, each part whole", async () => {
+    await openWorld("family", [timelinePage.id]);
+    await expectOnePaper({ front: 5, back: 5 });
+  });
+  test("a chosen Timeline sheet that is full is one paper too", async () => {
+    const device = await openWorld("family", [timelinePage.id]);
+    await device.sync(sheetChoice({ pain: true, vitals: [...VITAL_TYPES] }));
+    await expect.poll(() => document.querySelectorAll("main [data-timeline-checkin]").length).toBe(5);
+    await expectOnePaper({ front: 4, back: 4 });
   });
 
   // Safari repeats no column heads on a second page and cuts a row in two there (B-3855), so the log's heads and

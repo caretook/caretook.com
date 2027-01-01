@@ -342,6 +342,10 @@ export const errors = defineNamespace("errors", {
       invalid: "The printed sheet's record is invalid",
       codeTaken: "The group already has a printed sheet with that code",
     },
+    sheetChoiceService: {
+      invalid: "That choice for the Timeline sheet is invalid",
+      notFound: "Group not found",
+    },
     entryMedicationService: {
       invalid: "The link to the medication is invalid",
       entryNotFound: "That entry is gone. It may have been deleted.",

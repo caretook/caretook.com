@@ -311,8 +311,9 @@ export const dictation = {
   can: true,
   /** The kind a start is rejected with, or null. */
   refuses: null as string | null,
-  /** The names each start was given. */
+  /** The names each start was given, and the language. */
   names: [] as string[][],
+  languages: [] as string[],
   says: { text: "", floor: -44 },
   cancelled: 0,
   /** The take whose microphone is open, by the id the page gave it, or null: closed. */
@@ -328,6 +329,7 @@ export const dictation = {
       can: true,
       refuses: null,
       names: [],
+      languages: [],
       says: { text: "", floor: -44 },
       cancelled: 0,
       ready: null,
@@ -344,8 +346,9 @@ export const dictation = {
 };
 const DICTATION = {
   available: () => Promise.resolve({ able: dictation.can }),
-  start: ({ take, names }: { take: string; names: string[] }) => {
+  start: ({ take, names, language }: { take: string; names: string[]; language: string }) => {
     dictation.names.push(names);
+    dictation.languages.push(language);
     openTake.id = null;
     openTake.starting = take;
     const { refuses } = dictation;

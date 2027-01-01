@@ -2,6 +2,7 @@ import { account } from "./app-shell/account";
 import { app } from "./apps/apps";
 import { admin } from "./admin/admin";
 import { announcement } from "./admin/announcement";
+import { booklet } from "./booklet/booklet";
 import { calendars } from "./calendars/calendars";
 import { accessCode } from "./care-groups/groups";
 import { careGroup } from "./care-groups/careGroup";
@@ -35,6 +36,7 @@ export const router = {
   search,
   connector,
   calendars,
+  booklet,
   documents,
   problemReports,
   push: { device: pushDevices },

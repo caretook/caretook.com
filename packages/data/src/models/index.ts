@@ -244,6 +244,10 @@ import * as printedSheetModel from "./printedSheet";
 export { printedSheetModel };
 export type * from "./printedSheet/types";
 
+import * as sheetChoiceModel from "./sheetChoice";
+export { sheetChoiceModel };
+export type * from "./sheetChoice/types";
+
 import * as providerPlaceModel from "./providerPlace";
 export { providerPlaceModel };
 export type * from "./providerPlace/types";
