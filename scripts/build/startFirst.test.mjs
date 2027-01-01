@@ -1,4 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { spawn } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { abandoned, isBlank, limits, newestPhone, startedIn, untilFirstScreen } from "./startFirst.mjs";
 
 /** A 24-bit BMP, 8 by 16, whose pixels `at(x, y)` gives as grey. */
@@ -107,3 +111,56 @@ describe("a build is started before it goes on a phone", () => {
     ]);
   });
 });
+
+// A CI job past its time limit is killed: nothing in the script runs after.
+it("leaves what the app had logged when its run is killed", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "start-first-test-"));
+  onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
+  const app = join(dir, "App.app");
+  mkdirSync(app);
+  writeFileSync(join(app, "capacitor.config.json"), "{}");
+  const runtimes = [
+    {
+      isAvailable: true,
+      identifier: "com.apple.CoreSimulator.SimRuntime.iOS-27-2",
+      version: "27.2",
+      supportedDeviceTypes: [{ name: "iPhone 17", identifier: "phone" }],
+    },
+  ];
+  // Stands in for Xcode's own: an app that logs one line and then hangs, never at its first screen.
+  writeFileSync(
+    join(dir, "xcrun"),
+    `#!/bin/sh
+case "$2 $3" in
+  "list devices") echo '{"devices":{}}' ;;
+  "list runtimes") echo '${JSON.stringify({ runtimes })}' ;;
+  "create "*) echo made-up-device ;;
+  "launch "*) echo "a line of its log"; exec sleep 20 ;;
+  "io "*) exec sleep 20 ;;
+esac
+`,
+    { mode: 0o755 },
+  );
+  const script = `import { startFirst } from ${JSON.stringify(new URL("./startFirst.mjs", import.meta.url).href)};
+    await startFirst(${JSON.stringify({ app, id: "made.up", picture: join(dir, "first-screen.png") })});`;
+  const run = spawn(process.execPath, ["--input-type=module", "-e", script], {
+    env: { ...process.env, PATH: `${dir}:${process.env.PATH}`, TMPDIR: dir },
+    stdio: "ignore",
+    detached: true,
+  });
+  const gone = new Promise((done) => run.on("exit", done));
+  // The app's stand-in with it: the whole group.
+  const kill = () => {
+    try {
+      process.kill(-run.pid, "SIGKILL");
+    } catch {
+      // It has ended.
+    }
+  };
+  onTestFinished(kill);
+  const log = join(dir, "first-screen-failed.log");
+  await vi.waitUntil(() => existsSync(log) && readFileSync(log, "utf8").includes("\n"), { timeout: 10_000 });
+  kill();
+  await gone;
+  expect(readFileSync(log, "utf8")).toContain("a line of its log");
+}, 15_000);

@@ -811,7 +811,10 @@ export function PaperReview({
   const first = (
     <div className="space-y-3 pb-2">
       <section aria-label={t("paper.files")} className="space-y-1.5" data-paper-kept={String(picked.length)}>
-        {!onDemo() && (
+        {onDemo() ? (
+          // No switch to say it beside: files are never kept there.
+          !head.keep && <p className="text-muted text-sm">{t("paper.notKept")}</p>
+        ) : (
           <PaperFiles
             files={picked}
             onChange={change}
@@ -851,8 +854,12 @@ export function PaperReview({
         <p role="status" className="text-muted text-sm empty:hidden" data-paper-status="">
           {[
             reading && t("paper.reading"),
-            !reading && checked.unread > 0 && t("paper.photosKept", { count: checked.unread }),
-            !reading && checked.failed > 0 && t("paper.notRead", { count: checked.failed }),
+            !reading &&
+              checked.unread > 0 &&
+              t(head.keep ? "paper.photosKept" : "paper.photosOff", { count: checked.unread }),
+            !reading &&
+              checked.failed > 0 &&
+              t(head.keep ? "paper.notRead" : "paper.notReadOff", { count: checked.failed }),
           ]
             .filter(Boolean)
             .join(" ")}
@@ -992,7 +999,13 @@ export function PaperReview({
       draft: draftOf(isGiven(row.values) ? row : { ...row, values: { ...listedAsSaid(row) } }),
     }));
     const { added, updated } = tally(rows, all, logged);
-    if (!head.keep && !added && !updated) return { failed: t("paper.nothingTicked") };
+    if (!head.keep && !added && !updated)
+      return {
+        // The demo has no switch to keep the document with.
+        failed: t(
+          !onDemo() ? "paper.nothingTicked" : all.length ? "paper.nothingTickedDemo" : "paper.nothingToTick",
+        ),
+      };
     const title = head.title.trim();
     const plan = planPaper(ticked, {
       canWrite,
@@ -1309,7 +1322,7 @@ export function PaperReview({
       words={{
         title: t("paper.title"),
         hereMore: (count) => t("list.hereMore", { count }),
-        lead: t(found.length ? "paper.lead" : "paper.leadNone"),
+        lead: t(found.length ? "paper.lead" : head.keep ? "paper.leadNone" : "paper.leadNoneOff"),
         add: (_count, _updates, chosen = [], rows = []) => {
           const { added, updated, stopped } = tally(chosen, rows);
           if (stopped) {

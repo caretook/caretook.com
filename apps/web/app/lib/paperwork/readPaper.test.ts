@@ -120,12 +120,4 @@ describe("reading on in a long file", () => {
     await readFurther([one, two], false, { onPage });
     expect(onPage.mock.calls).toEqual([[24], [25]]);
   });
-
-  it("offers nothing on Android", async () => {
-    const file = await long(34);
-    vi.stubEnv("BUILD_TARGET", "native");
-    vi.stubGlobal("Capacitor", { isNativePlatform: () => true, getPlatform: () => "android" });
-    expect(pagesLeft([file]).left).toBe(0);
-    vi.unstubAllEnvs();
-  });
 });

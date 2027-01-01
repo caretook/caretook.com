@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  A release asks for no microphone (app/build.gradle), unless it is built for staging: Jot's button is off in
+  production (`jotMicAndroid`), and Google Play wants no permission a health app doesn't use. It goes, with its
+  lines in build.gradle, native.mjs and ci.yml, once the button is on there (B-5110).
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <uses-permission android:name="android.permission.RECORD_AUDIO" tools:node="remove" />
+</manifest>

@@ -104,6 +104,9 @@ export const setup = defineNamespace("setup", {
   // The app, offered on the web before the first step, on each step and after the last.
   app: {
     title: "Get the Caretook app first",
+    // On an Android phone that has the app already.
+    haveTitle: "You have the Caretook app",
+    open: "Open the app",
     line: "Setting up {{name}}'s group is quicker there, and so is every day after. Your account is the same.",
     lineComputer:
       "Setting up {{name}}'s group is quicker on your phone, and so is every day after. Your account is the same.",

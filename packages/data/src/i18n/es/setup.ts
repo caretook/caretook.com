@@ -104,6 +104,8 @@ export default {
     },
     app: {
       title: "Primero descarga la app de Caretook",
+      haveTitle: "Ya tienes la app de Caretook",
+      open: "Abrir la app",
       line: "Configurar el grupo de {{name}} es más rápido ahí, y también cada día después. Tu cuenta es la misma.",
       lineComputer:
         "Configurar el grupo de {{name}} es más rápido en tu teléfono, y también cada día después. Tu cuenta es la misma.",
