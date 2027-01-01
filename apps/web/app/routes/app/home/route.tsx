@@ -2,7 +2,7 @@ import { EmptyState, List, ListRow, Loading, Notice, Page, PageHeader } from "~/
 import type { MouseEvent } from "react";
 import type { Route } from "./+types/route";
 
-import type { GroupRow } from "~/lib/timeline/timeline.sync";
+import type { GroupRow } from "~/lib/care-groups/myGroups.sync";
 
 import { groupPages } from "@caretook/data/i18n";
 import { redirect, useLocation, useNavigation } from "react-router";
@@ -17,7 +17,8 @@ import { sessionContext } from "~/lib/auth/session";
 import { textOf } from "~/lib/i18n/text";
 import { useText } from "~/lib/i18n/useText";
 import { useLiveQuery, waitForFirstSync } from "~/lib/sync";
-import { myGroupsQuery, readRows, toMyGroup } from "~/lib/timeline/timeline.sync";
+import { myGroupsQuery, toMyGroup } from "~/lib/care-groups/myGroups.sync";
+import { readRows } from "~/lib/timeline/readRows.sync";
 import { loadMyRequests, PendingRequests, WITHDRAW_INTENT, withdrawRequest } from "./PendingRequests";
 import { FOR_USER_FIELD } from "~/lib/auth/refusedFor";
 import { NewGroupLink } from "./NewGroupLink";
