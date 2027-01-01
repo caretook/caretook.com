@@ -324,6 +324,7 @@ function Screen<Kind extends string>({
     const one = input.files?.[0];
     input.value = "";
     if (!one) return;
+    setNear(false);
     take(one, { taken: input === photo.current });
   };
   /**
@@ -333,6 +334,8 @@ function Screen<Kind extends string>({
    * opens the phone's camera as before, and so does every tap after it.
    */
   const noStill = useRef(false);
+  /** The last of the running camera's photos was taken from too close for its lens. */
+  const [near, setNear] = useState(false);
   const [shooting, setShooting] = useState(false);
   /** The last tap gave no photo: the band says so until the next tap. */
   const [again, setAgain] = useState(false);
@@ -361,7 +364,7 @@ function Screen<Kind extends string>({
     const mine = ++turn.current;
     inShoot.current = mine;
     // It always answers: the still, that this one failed or never came ("again"), or that this phone has none.
-    const still = await takeStill();
+    const still = await takeStill({ words: true });
     if (inShoot.current === mine) inShoot.current = 0;
     if (mine !== turn.current) return;
     setShooting(false);
@@ -376,6 +379,7 @@ function Screen<Kind extends string>({
       noStill.current = true;
       return scan.pick(photo.current);
     }
+    setNear(!!still.near);
     take(still.picture, { live: true, taken: true });
   };
   // While the camera still reads and hasn't said to stop, a value in doubt is only not settled yet: the "?" means
@@ -424,7 +428,7 @@ function Screen<Kind extends string>({
         <ScanRow lead={<FileLead file={inHand} reading />} name={t("jot.reading")} />
       </div>
     ) : (
-      <ScanStatus note={note} words={words} given={given} besides={isPanel ? 1 : 0} />
+      <ScanStatus note={note} words={words} given={given} near={near} besides={isPanel ? 1 : 0} />
     );
   // Where the camera may see a label or a page (`scan.kind` is told), nothing says which until one is known, and
   // no field shows before there is a label to read them from.
@@ -436,7 +440,9 @@ function Screen<Kind extends string>({
   const has =
     !scan.taken &&
     scan.canFinish &&
-    (!live || !!scan.step || (note.kind === "read" && (scan.kind === undefined || scan.kind === "label")));
+    (!live ||
+      !!scan.step ||
+      ((note.kind === "read" || scan.photoFailed) && (scan.kind === undefined || scan.kind === "label")));
   const kindId = useId();
   // The example drawings: two rounds as the camera opens, gone for the sitting at the first photo or once
   // words are in view, so nothing lies over a thing being lined up. Back at the next opening.
@@ -1355,11 +1361,14 @@ export function ScanStatus({
   note,
   words,
   given,
+  near = false,
   besides = 0,
 }: {
   note: ScanNote;
   words: Pick<ScanWords, "nothing" | "loading">;
   given: ScanGiven;
+  /** The photo was taken from too close. */
+  near?: boolean;
   /** Rows shown as read that are no field: a box's ingredients. */
   besides?: number;
 }) {
@@ -1396,7 +1405,9 @@ export function ScanStatus({
     );
   if (note.kind === "noWords")
     return (
-      <Message tone="error">{t(given === "photo" || given === "shot" ? "noWordsPhoto" : "noWords")}</Message>
+      <Message tone="error">
+        {t(near ? "noWordsNear" : given === "photo" || given === "shot" ? "noWordsPhoto" : "noWords")}
+      </Message>
     );
   if (note.kind === "nothing")
     return (

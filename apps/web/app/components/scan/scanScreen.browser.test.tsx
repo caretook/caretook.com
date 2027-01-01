@@ -1297,6 +1297,33 @@ describe("a whole page", () => {
     expect(onDone).not.toHaveBeenCalled();
   });
 
+  test.each([
+    { how: "from too close", near: true, says: "Hold the phone a little farther away" },
+    { how: "otherwise", near: false, says: "Try again closer" },
+  ])(
+    "a photo of the running camera with no words, taken $how: the camera stays on, the note says what to do, and it reads on",
+    async ({ near, says }) => {
+      const { drafts } = await open();
+      await expect.poll(() => capture.running).toBe(true);
+      // A still with no words in it.
+      capture.photo = btoa(String.fromCharCode(...new Uint8Array(await photo().arrayBuffer())));
+      capture.photoSize = { width: 4032, height: 3024, near };
+      capture.still = { ...textOf(), pages: 1, pagesRead: 1 };
+      const starts = capture.starts;
+      await button("Take Photo").click();
+      await expect.poll(alert).toContain(says);
+      expect(primary()).toBe("photo");
+      expect([capture.running, capture.starts]).toEqual([true, starts]);
+      expect(document.querySelector("[data-scan-size]")?.getAttribute("data-scan-size")).toBe("big");
+      expect(button("Use the camera").query()).toBeNull();
+      // The same camera goes on reading, with no tap.
+      capture.show(LABEL);
+      await expect.poll(() => ticked().length).toBe(2);
+      await button("Done").click();
+      await expect.poll(drafts).toEqual([[expect.objectContaining({ rx: "6104421" })]]);
+    },
+  );
+
   test("after a photo with no words, Take Photo is the one way on, and the note says how; the camera's own button is back once something is read", async () => {
     await open();
     // A photo chosen, then one just taken.

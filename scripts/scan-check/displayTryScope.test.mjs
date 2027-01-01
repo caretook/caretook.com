@@ -45,6 +45,17 @@ describe("the display try", () => {
     expect(screen).toMatch(/from "\.\/displaySetRead"/);
   });
 
+  it("keeps a photo with no words in a test build alone, in one file of the caches", () => {
+    const log = read("apps/web/ios/App/App/CameraLog.swift");
+    const keep = log.slice(log.indexOf("static func keep("), log.indexOf("private static let queue"));
+    expect(keep).toMatch(/^static func keep\([^)]*\) \{\n\s*#if DEBUG\n[\s\S]*#endif\n\s*\}/);
+    expect(keep.match(/\.write\(/g)).toHaveLength(1);
+    expect(keep).toMatch(/\.cachesDirectory[\s\S]*completeFileProtection/);
+    expect(log).not.toMatch(
+      /URLSession|http|PHPhotoLibrary|UIImageWriteToSavedPhotosAlbum|documentDirectory/,
+    );
+  });
+
   it("asks the phone's model about a sheet in the label check alone, writing and sending nothing", () => {
     const sheet = read("apps/web/ios/App/App/SheetRead.swift");
     expect(sheet.trimStart().startsWith("#if LABEL_CHECK\n")).toBe(true);

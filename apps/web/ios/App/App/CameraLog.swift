@@ -16,6 +16,27 @@ enum CameraLog {
         #endif
     }
 
+    /// The size of the last photo our camera took, by which its reading is known from a chosen picture's.
+    @MainActor static var shot = 0
+
+    /// A test build keeps the last photo of our camera in which no words were read, to see what was wrong with it: one
+    /// file in the app's caches, locked with the phone, in no backup and sent nowhere. The next one takes its place,
+    /// and a photo that reads takes it away. A released app keeps none.
+    static func keep(_ photo: Data, read: Bool) {
+        #if DEBUG
+        Task { @MainActor in
+            guard photo.count == shot else { return }
+            queue.async {
+                guard let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first
+                else { return }
+                let file = caches.appendingPathComponent("scan-failed-photo.jpg")
+                if read { return (try? FileManager.default.removeItem(at: file)) ?? () }
+                try? photo.write(to: file, options: [.atomic, .completeFileProtection])
+            }
+        }
+        #endif
+    }
+
     #if DEBUG
     private static let queue = DispatchQueue(label: "com.caretook.camera-log")
     private static let most = 256 * 1024

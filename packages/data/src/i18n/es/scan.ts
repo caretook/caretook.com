@@ -150,6 +150,7 @@ export default {
     noWords: "No se encontraron palabras en ese archivo.",
     noWordsPhoto:
       "No se encontraron palabras en esa foto. Prueba más cerca, con buena luz y con la hoja o la etiqueta plana.",
+    noWordsNear: "No se encontraron palabras en esa foto. Aleja un poco el teléfono e inténtalo de nuevo.",
     unreadable: "No se pudo leer ese archivo. Prueba con otro.",
     unreadablePhoto: "No se pudo leer esa foto. Prueba con otra.",
     denied:

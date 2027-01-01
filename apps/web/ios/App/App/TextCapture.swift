@@ -601,7 +601,7 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
         }
     }
 
-    /// A scanner whose place another camera takes: it says no more and gives its camera back. One stuck on a still
+    /// A scanner whose place another camera takes: it says no more and gives its camera back. One that is stuck
     /// may keep its session running past its own stop, and the next picture would stay black: stopped by hand then,
     /// and remembered while it hasn't (`returns`).
     /// Answers whether the camera is back `within` that time.
@@ -743,13 +743,17 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
     /// words. `times`: the milliseconds from the call to each stage's end (`stopped`: the scanner; then `started`,
     /// `settled`, `taken`, `released`, `back`). `camera`: our session's lens, whether it was still focusing, its zoom
     /// and its focus place in hundredths, and `why` it gave no photo, a kind; `before`: the same as the tap came.
+    /// `words` asks for a photo of print: one with no words in it is taken once more, closer up where the phone can.
+    /// `near`: the lens stood at its nearest, so the thing was closer than it can see sharply.
     @objc func photo(_ call: CAPPluginCall) {
+        let words = call.getBool("words") ?? false
         Task { @MainActor in
-            let (photo, said) = await self.shoot()
+            let (photo, said) = await self.shoot(words: words)
             guard let photo else { return call.resolve(said) }
             guard let jpeg = photo.jpegData(compressionQuality: 0.9) else {
                 return call.resolve(said.merging(["failed": "failed"]) { _, new in new })
             }
+            CameraLog.shot = jpeg.count
             call.resolve(said.merging([
                 "data": jpeg.base64EncodedString(),
                 "width": Int((photo.size.width * photo.scale).rounded()),
@@ -759,7 +763,7 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
     }
 
     /// `photo`'s work: the still, or nil with why in `said`.
-    @MainActor func shoot() async -> (photo: UIImage?, said: [String: Any]) {
+    @MainActor func shoot(words: Bool = false) async -> (photo: UIImage?, said: [String: Any]) {
         let clock = ContinuousClock()
         let began = clock.now
         let passed: () -> Int = {
@@ -818,6 +822,7 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
         times["started"] = passed()
         var data: Data?
         var camera: [String: Any] = [:]
+        var shots = 0
         if ready, mine == self.turn {
             host.showStand(picture)
             // Before it settles: the photo is weighed for the light it is taken in.
@@ -825,11 +830,30 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
                 _ = await Self.within(.seconds(1), else: false) { await taker.light(); return true }
             }
             await taker.settled()
+            await Self.within(.seconds(2), else: ()) { await taker.focus() }
             times["settled"] = passed()
             camera = taker.said()
             data = await Self.within(.seconds(4), else: nil) { await taker.take() }
+            shots = 1
             times["taken"] = passed()
+            // Nothing in it reads: most likely blurred (B-4491). Once more, its focus found anew, before anyone is told;
+            // not where the phone was slow already, so that the call still ends well within the page's limit.
+            if words, let first = data, passed() < 4000, mine == self.turn,
+                await !Self.within(.seconds(1), else: true, { await StillTaker.hasWords(first) }),
+                mine == self.turn {
+                camera["firstLens"] = camera["lens"]
+                camera["firstFocus"] = camera["focus"]
+                await Self.within(.seconds(2), else: ()) { await taker.focus() }
+                camera.merge(taker.said()) { _, new in new }
+                // A second that fails takes nothing away: the first is handed on.
+                if let second = await Self.within(.seconds(3), else: nil, { await taker.take() }) {
+                    data = second
+                    shots = 2
+                }
+                times["again"] = passed()
+            }
         }
+        let near = (camera["focus"] as? Int).map { $0 <= StillTaker.nearest } ?? false
         if free { self.returns.giveBack { await taker.stop() } }
         let released = await self.returns.allBack(within: .seconds(2))
         if self.taking === taker { self.taking = nil }
@@ -837,7 +861,7 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
         times["released"] = passed()
         CameraLog.note("photo", [
             "by": "own", "times": times, "camera": camera, "before": before, "came": data != nil,
-            "stopped": free, "ready": ready, "released": released
+            "shots": shots, "near": near, "stopped": free, "ready": ready, "released": released
         ])
         // The scanner again, unless the scan was stopped or left meanwhile.
         if mine == self.turn {
@@ -874,7 +898,7 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
         guard let data, let photo = UIImage(data: data) else {
             return (nil, said.merging(["failed": ready ? "failed" : "camera"]) { _, new in new })
         }
-        return (photo, said.merging(["by": "own"]) { _, new in new })
+        return (photo, said.merging(["by": "own", "near": near]) { _, new in new })
     }
 
     /// `work`'s answer, or `late` when it hasn't come within `limit`: what comes later is dropped.
@@ -1075,7 +1099,9 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
         let way = CGImagePropertyOrientation(photo.imageOrientation)
         DispatchQueue.global(qos: .userInitiated).async {
             do {
-                call.resolve(try Self.read(image, way, level, asked, below: 0).answer)
+                let page = try Self.read(image, way, level, asked, below: 0)
+                CameraLog.keep(data, read: !page.lines.isEmpty)
+                call.resolve(page.answer)
             } catch {
                 call.resolve(["failed": "unreadable"])
             }
@@ -1527,6 +1553,76 @@ final class StillTaker: NSObject, AVCapturePhotoCaptureDelegate, @unchecked Send
             guard let camera, camera.isAdjustingFocus || camera.isAdjustingExposure else { return }
             try? await Task.sleep(for: .milliseconds(100))
         }
+    }
+
+    /// A lens whose focus stands here, in hundredths, is at its nearest: what it looks at may be closer still.
+    static let nearest = 5
+
+    /// Focuses once more on the middle, where the thing is held, and waits for it: about a third of a second, two at
+    /// most. Held too close for the wide lens, it goes over to the ultra-wide here: left to itself, the phone did so
+    /// only after the photo, which came out with no words (B-4491).
+    func focus() async {
+        guard let camera else { return }
+        if isNear(camera), await goCloser() { try? await Task.sleep(for: .milliseconds(200)) }
+        await withCheckedContinuation { (said: CheckedContinuation<Void, Never>) in
+            queue.async {
+                defer { said.resume() }
+                guard !self.over, (try? camera.lockForConfiguration()) != nil else { return }
+                if camera.isFocusPointOfInterestSupported { camera.focusPointOfInterest = CGPoint(x: 0.5, y: 0.5) }
+                if camera.isFocusModeSupported(.autoFocus) { camera.focusMode = .autoFocus }
+                camera.unlockForConfiguration()
+            }
+        }
+        // It says that it focuses a moment after it was asked to.
+        try? await Task.sleep(for: .milliseconds(150))
+        for _ in 0..<10 where camera.isAdjustingFocus || camera.isAdjustingExposure {
+            try? await Task.sleep(for: .milliseconds(100))
+        }
+    }
+
+    private func isNear(_ camera: AVCaptureDevice) -> Bool {
+        Int((camera.lensPosition * 100).rounded()) <= Self.nearest
+    }
+
+    /// The ultra-wide lens, where it can focus close up: a hair under the zoom at which the phone goes over to the wide
+    /// one, so the photo holds what the live view showed. Whether it went. An ultra-wide that can't focus (older
+    /// phones) sees nothing close any sharper.
+    private func goCloser() async -> Bool {
+        await withCheckedContinuation { said in
+            queue.async {
+                guard !self.over, let camera = self.camera,
+                    let wide = camera.virtualDeviceSwitchOverVideoZoomFactors.first,
+                    camera.activePrimaryConstituent?.deviceType == .builtInWideAngleCamera,
+                    camera.constituentDevices.contains(where: {
+                        $0.deviceType == .builtInUltraWideCamera && $0.isFocusModeSupported(.autoFocus)
+                    }),
+                    (try? camera.lockForConfiguration()) != nil
+                else { return said.resume(returning: false) }
+                camera.videoZoomFactor = max(CGFloat(truncating: wide) * 0.99, camera.minAvailableVideoZoomFactor)
+                camera.unlockForConfiguration()
+                said.resume(returning: true)
+            }
+        }
+    }
+
+    /// Whether any words can be made out in a photo: a quick, rough look at a smaller copy. What they say is dropped
+    /// here. One that can't be looked at counts as having some.
+    static func hasWords(_ data: Data) async -> Bool {
+        await Task.detached(priority: .userInitiated) {
+            let small: [CFString: Any] = [
+                kCGImageSourceCreateThumbnailFromImageAlways: true,
+                kCGImageSourceCreateThumbnailWithTransform: true,
+                kCGImageSourceThumbnailMaxPixelSize: 2000
+            ]
+            guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+                let image = CGImageSourceCreateThumbnailAtIndex(source, 0, small as CFDictionary)
+            else { return true }
+            let words = VNRecognizeTextRequest()
+            words.recognitionLevel = .fast
+            words.usesLanguageCorrection = false
+            guard (try? VNImageRequestHandler(cgImage: image).perform([words])) != nil else { return true }
+            return (words.results ?? []).contains { ($0.topCandidates(1).first?.string.count ?? 0) > 2 }
+        }.value
     }
 
     /// The back cameras as one, where the phone has them so, else its one back camera.
