@@ -612,7 +612,12 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
         let session = Self.session(in: scanner.view.layer)
         scanner.delegate = nil
         scanner.stopScanning()
-        guard let session else { return await returns.allBack(within: limit) }
+        guard let session else {
+            // Nothing tells that it stopped: a moment for it, and a word for the log.
+            CameraLog.note("noSession")
+            try? await Task.sleep(for: .milliseconds(300))
+            return await returns.allBack(within: limit)
+        }
         let kept = Kept(session: session)
         returns.giveBack { await kept.stop() }
         return await returns.allBack(within: limit)
@@ -753,7 +758,7 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
             guard let jpeg = photo.jpegData(compressionQuality: 0.9) else {
                 return call.resolve(said.merging(["failed": "failed"]) { _, new in new })
             }
-            CameraLog.shot = jpeg.count
+            CameraLog.shot = jpeg
             call.resolve(said.merging([
                 "data": jpeg.base64EncodedString(),
                 "width": Int((photo.size.width * photo.scale).rounded()),
@@ -1100,7 +1105,7 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
         DispatchQueue.global(qos: .userInitiated).async {
             do {
                 let page = try Self.read(image, way, level, asked, below: 0)
-                CameraLog.keep(data, read: !page.lines.isEmpty)
+                CameraLog.read(words: !page.lines.isEmpty)
                 call.resolve(page.answer)
             } catch {
                 call.resolve(["failed": "unreadable"])

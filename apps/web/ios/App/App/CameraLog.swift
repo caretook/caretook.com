@@ -16,21 +16,28 @@ enum CameraLog {
         #endif
     }
 
-    /// The size of the last photo our camera took, by which its reading is known from a chosen picture's.
-    @MainActor static var shot = 0
+    /// The last photo our camera took, in a test build, until the page has had it read.
+    @MainActor static var shot: Data? {
+        didSet {
+            #if !DEBUG
+            if shot != nil { shot = nil }
+            #endif
+        }
+    }
 
-    /// A test build keeps the last photo of our camera in which no words were read, to see what was wrong with it: one
-    /// file in the app's caches, locked with the phone, in no backup and sent nowhere. The next one takes its place,
-    /// and a photo that reads takes it away. A released app keeps none.
-    static func keep(_ photo: Data, read: Bool) {
+    /// The photo just taken was read, with words or none. A test build keeps the last one of our camera without, to see
+    /// what was wrong with it: one file in the app's caches, locked with the phone, in no backup and sent nowhere. The
+    /// next one takes its place, and a photo that reads takes it away. A released app keeps none.
+    static func read(words: Bool) {
         #if DEBUG
         Task { @MainActor in
-            guard photo.count == shot else { return }
+            guard let photo = shot else { return }
+            shot = nil
             queue.async {
                 guard let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first
                 else { return }
                 let file = caches.appendingPathComponent("scan-failed-photo.jpg")
-                if read { return (try? FileManager.default.removeItem(at: file)) ?? () }
+                if words { return (try? FileManager.default.removeItem(at: file)) ?? () }
                 try? photo.write(to: file, options: [.atomic, .completeFileProtection])
             }
         }

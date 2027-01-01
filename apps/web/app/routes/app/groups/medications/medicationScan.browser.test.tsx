@@ -895,6 +895,11 @@ describe("Scan label", () => {
     const whole = ["Supplement Facts", ...sure, "Manganese 2.3 mg"];
     return { device, shoot, whole, turnToFront: () => void (side = front) };
   };
+  /** The row's one filled button, and the ingredients' names where a box's own belongs. */
+  const filled = () =>
+    document.querySelector("[data-scan-screen] [data-scan-primary]")?.getAttribute("data-scan-way");
+  const namedByIngredients = () =>
+    /Biotin/.test(document.querySelector("[data-scan-fields]")?.textContent ?? "");
   const isResting = () => !!document.querySelector("[data-scan-resting]");
   const inReview = () => !!document.querySelector("[data-scan-review]");
 
@@ -903,10 +908,13 @@ describe("Scan label", () => {
     // Past the limit of a turn: it neither ends nor asks for something else.
     await clock.passes(10_000);
     expect([scanCue(), isResting()]).toEqual(["frontFirst", false]);
+    // To turn the box is no tap: no button calls for one.
+    expect([filled(), namedByIngredients()]).toEqual([undefined, false]);
     turnToFront();
     await expect.poll(scanCue).toBe("photoNow");
     await clock.passes(10_000);
     expect([scanCue(), isResting()]).toEqual(["photoNow", false]);
+    expect(filled()).toBe("photo");
 
     // A photo with no words is said, and the same step waits on.
     await shoot();
@@ -925,8 +933,10 @@ describe("Scan label", () => {
     await expect.poll(scanCue).toBe("front");
     await clock.passes(10_000);
     expect([scanCue(), isResting(), inReview()]).toEqual(["front", false, false]);
+    expect([filled(), namedByIngredients()]).toEqual([undefined, false]);
     turnToFront();
     await expect.poll(scanCue).toBe("enough");
+    expect(filled()).toBe("done");
     await userEvent.click(page.getByRole("button", { name: "Done" }));
     expect(await tableLines()).toContain("Manganese 2.3 mg");
     expect(value("name")?.textContent).toBe("Example Daily");

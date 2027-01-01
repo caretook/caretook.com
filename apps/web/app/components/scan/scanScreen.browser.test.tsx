@@ -1320,9 +1320,21 @@ describe("a whole page", () => {
       capture.show(LABEL);
       await expect.poll(() => ticked().length).toBe(2);
       await button("Done").click();
-      await expect.poll(drafts).toEqual([[expect.objectContaining({ rx: "6104421" })]]);
+      await expect.poll(drafts).toEqual([[{ rx: "6104427", count: "30" }]]);
     },
   );
+
+  test("a photo of the running camera whose words are nothing it reads says so, the camera on", async () => {
+    await open();
+    await expect.poll(() => capture.running).toBe(true);
+    capture.photo = btoa(String.fromCharCode(...new Uint8Array(await photo().arrayBuffer())));
+    capture.still = { ...textOf({ lines: [{ text: "MADE UP POSTER" }] }), pages: 1, pagesRead: 1 };
+    await button("Take Photo").click();
+    await expect.poll(alert).toBeTruthy();
+    expect(button("Use the camera").query()).toBeNull();
+    capture.show(LABEL);
+    await expect.poll(() => ticked().length).toBe(2);
+  });
 
   test("after a photo with no words, Take Photo is the one way on, and the note says how; the camera's own button is back once something is read", async () => {
     await open();

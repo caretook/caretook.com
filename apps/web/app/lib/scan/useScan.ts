@@ -308,9 +308,17 @@ export function useScan<Kind extends string>({
     if (phase !== "live" || !followed?.target.join || !live.current.turn()) return null;
     const text = live.current.text();
     const { target } = followed;
+    const turned = live.current.turn()!;
+    const final = live.current.final();
+    // The front was photographed, and the camera never read it: what it has for a name is a word beside the panel.
+    const nameKey = target.turn?.vital[0];
+    const strays = turned.frontUnread && !!steps.current?.photos.some((one) => !one.panel);
+    const values = Object.fromEntries(
+      Object.entries(final.values).filter(([key]) => !strays || key !== nameKey),
+    );
     const draft = photos.reduce<unknown>(
       (had, one) => target.join?.(had, one.draft) ?? had,
-      target.toDraft(live.current.final(), text, live.current.turn() ?? undefined),
+      target.toDraft({ ...final, values }, text, turned),
     );
     const some = Object.keys(reading.values).length > 0 || panel !== null;
     const known = (!sorts || kind?.is === "label") && some;
@@ -919,33 +927,63 @@ export function useScan<Kind extends string>({
     if (mine !== turn.current) return;
     setReadingStill(false);
     const failed = (why: FileNote) => {
-      // A scan that had said to stop goes on: the camera is what the next photo needs.
+      // A scan that had said to stop goes on: the camera is what the next photo needs. Any other gets its time anew,
+      // for it ran on while the photo was read: over at once, it would take the note away unread.
       if (wasResting) goOnScanning();
+      else live.current.goOn();
       setFileNote(why);
     };
     if (!("text" in read)) return failed(read);
     // A photo with no words may be a device's, where the place reads those and no label is in hand.
     const mayBeDevice = !stepWaits() && !!takesPicture && draftNow() === null;
     if (!hasText(read) && !mayBeDevice) return failed({ kind: "noWords" });
-    if (!stepWaits()) return readFile(picked, how, read);
-    const { target } = followed;
-    const text = forOne(followed, read);
+    if (!stepWaits()) {
+      // Words that are nothing this place reads: said over the live view too.
+      const found = whatIsIt(read.text, readers);
+      const goesOn =
+        found.length > 0 || (mayBeDevice ? ofDevice(read, readers, found) : !!deviceKindSaid(read.text));
+      if (!goesOn && (!takesWords || draftNow() !== null)) return failed({ kind: "nothing" });
+      return readFile(picked, how, read);
+    }
+    try {
+      await readStep(followed, { picked, how, read, failed });
+    } catch (error) {
+      console.warn("Scan: reading a step's photo failed", errorKind(error));
+      if (mine === turn.current) failed({ kind: "unreadable" });
+    }
+  };
+  /** A photo taken while a long panel's step waits: kept for it, or read as the scan's last. */
+  const readStep = async (
+    reader: OneReader<Kind>,
+    {
+      picked,
+      how,
+      read,
+      failed,
+    }: {
+      picked: Blob;
+      how: { live: boolean; taken: boolean };
+      read: Still;
+      failed: (why: FileNote) => void;
+    },
+  ) => {
+    const mine = turn.current;
+    const long = steps.current;
+    if (!long) return;
+    const { target } = reader;
+    const text = forOne(reader, read);
     const reading = target.read(text);
     const parts = target.turn?.look(text, reading).parts?.filter((one) => one.name) ?? [];
     const matches = whatIsIt(read.text, readers);
-    if (!parts.length && !matches.length && !deviceKindSaid(read.text))
-      return setFileNote({ kind: "nothing" });
-    const long = steps.current;
-    if (!long) return;
-    const step = stepOf(long);
+    if (!parts.length && !matches.length && !deviceKindSaid(read.text)) return failed({ kind: "nothing" });
+    const asksFront = ["frontFirst", "front"].includes(stepOf(long) ?? "");
     // The last that was asked for, or a photo of something else: as any photo.
-    const isLast = parts.length > 0 && step !== "frontFirst" && step !== "front";
-    if (isLast || (!parts.length && matches[0] !== followed)) return readFile(picked, how, read);
-    // One of the box's front gives its name, and the panel's is still asked for.
+    if (parts.length ? !asksFront : matches[0] !== reader) return readFile(picked, how, read);
+    // One of the box's front gives its name; where the panel's is asked for it is no answer.
     const name = target.turn?.vital[0];
-    if (!parts.length && (!name || reading.values[name] === undefined))
-      return setFileNote({ kind: "nothing" });
-    const [one] = await readingsOf(read, [followed]);
+    if (!parts.length && (!asksFront || !name || reading.values[name] === undefined))
+      return failed({ kind: "nothing" });
+    const [one] = await readingsOf(read, [reader]);
     if (mine !== turn.current || !steps.current || one?.rows !== "one") return;
     const { picture, ...still } = read;
     const panel: PanelSeen | null = parts[0]

@@ -47,8 +47,8 @@ describe("the display try", () => {
 
   it("keeps a photo with no words in a test build alone, in one file of the caches", () => {
     const log = read("apps/web/ios/App/App/CameraLog.swift");
-    const keep = log.slice(log.indexOf("static func keep("), log.indexOf("private static let queue"));
-    expect(keep).toMatch(/^static func keep\([^)]*\) \{\n\s*#if DEBUG\n[\s\S]*#endif\n\s*\}/);
+    const keep = log.slice(log.indexOf("static func read(words"), log.indexOf("private static let queue"));
+    expect(keep).toMatch(/^static func read\(words: Bool\) \{\n\s*#if DEBUG\n[\s\S]*#endif\n\s*\}/);
     expect(keep.match(/\.write\(/g)).toHaveLength(1);
     expect(keep).toMatch(/\.cachesDirectory[\s\S]*completeFileProtection/);
     expect(log).not.toMatch(

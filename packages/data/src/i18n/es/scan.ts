@@ -21,9 +21,9 @@ export default {
     farther: "Un poco más lejos",
     checkDoubt: "Leyó todo lo que pudo. Toca Listo y revisa el ?",
     panel: {
-      photo: "{{panel}}: es demasiado para escanear. Llena el cuadro y toma una foto.",
+      photo: "{{panel}}: es demasiado para escanear. Llena el recuadro y toma una foto.",
       frontFirst: "Este panel {{panel}} es largo. Primero gira al frente para ver el nombre.",
-      photoNow: "Ahora el panel {{panel}}: llena el cuadro y toma una foto.",
+      photoNow: "Ahora el panel {{panel}}: llena el recuadro y toma una foto.",
       front: "{{panel}} leído. Ahora gira al frente para ver el nombre.",
       label: "Ingredientes",
       soFar: "{{count}} hasta ahora",
