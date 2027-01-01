@@ -10,9 +10,19 @@ const NAMED_DAY = String.raw`${MONTH}\s+\d{1,2}(?:st|nd|rd|th)?(?![\d:])|\d{1,2}
 const YEAR = String.raw`(?:19|20)\d{2}(?!\d)`;
 const AM_PM = String.raw`\s*[ap]\.?\s?m\b\.?`;
 const DATED = String.raw`(?:\d{4}-\d{2}-\d{2}|\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}(?!\d)|(?:${NAMED_DAY})(?:(?:,?\s+|\s+de\s+)${YEAR})?)`;
-const CLOCK = String.raw`(?<![\d:.])(?:\d{1,2}(?::|\s*h\s*)\d{2}(?::\d{2})?(?!\d)(?:${AM_PM})?|\d{1,2}(?:\.\d{2})?${AM_PM})`;
+const NOON = String.raw`(?<!\p{L})(?:noon|midnight|mediod[ií]a|medianoche)(?!\p{L})`;
+/** What may join a time to its noon: "12:00 at noon", "12 del mediodía". */
+const TO_NOON = String.raw`\s*(?:(?:at|del?(?:\s+la)?)\s+)?${NOON}`;
+const UNITS = String.raw`(?:(?:${STRENGTH_UNITS}|gr|gtt)s?(?!\p{L})|(?:gram|gr[aá]nul|gumm|gomita|gota|tab|pill|cap|past|unit|unid)\p{L}*)`;
+const CLOCK = [
+  // Noon first: the 12 before it is its own.
+  String.raw`(?<![\d:.])(?:(?:12|0?0)(?::00)?(?:${AM_PM})?${TO_NOON}|${NOON})`,
+  String.raw`(?<![\d:.])(?:\d{1,2}(?::|\s*h\s*)\d{2}(?::\d{2})?(?!\d)(?:${AM_PM})?|\d{1,2}(?:\.\d{2})?${AM_PM})`,
+  // Four digits, but no amount ("1000 mg") and no part of a number.
+  String.raw`(?<![\d:./-])(?:[01]\d|2[0-3])[0-5]\d(?![\d:/-]|[.,]\d|\s*${UNITS})`,
+].join("|");
 const PIECES = new RegExp(
-  String.raw`(?<day>(?<![\p{L}\d/.-])${DATED})|(?<time>${CLOCK})|(?<stop>[,;\n])`,
+  String.raw`(?<day>(?<![\p{L}\d/.-])(?:${WEEKDAY},?\s+)?${DATED})|(?<time>${CLOCK})|(?<stop>[,;\n])`,
   "giu",
 );
 /** A 24-hour time before a day: joined by "on", its minutes are no day of the month ("15 Dec"). */
@@ -48,11 +58,35 @@ function dayFirstOf(value: string) {
   }
   return out + asIs(value.length);
 }
+/**
+ * Whether a time may be either day's: between commas a run that opens and ends with a time has a day in the middle
+ * ("21:15 Dec 14, 2026 22:15"), or the list opens with a day and its comma, and a later time stands right before a
+ * day whose own comma a time follows ("Dec 14, 2026, 8 AM, 2 PM Dec 15, 2026, 8 AM").
+ */
+function eitherDay(value: string) {
+  const runs: ("day" | "time")[][] = [[]];
+  for (const { groups } of value.matchAll(PIECES))
+    if (groups!.stop) runs.push([]);
+    else runs.at(-1)!.push(groups!.day ? "day" : "time");
+  const said = runs.filter((run) => run.length);
+  const opensWithDay = said[0]?.length === 1 && said[0][0] === "day";
+  return said.some(
+    (run, i) =>
+      run[0] === "time" &&
+      run.includes("day") &&
+      (run.at(-1) === "time" || (opensWithDay && said[i + 1]?.[0] === "time")),
+  );
+}
 const typed = (value: string, stay: Parameters<typeof momentsTyped>[1], dayFirst: boolean) =>
   momentsTyped(dayFirstOf(value), stay, dayFirst);
 const partsOf = (value: string) => value.trim().split(/\s+/);
 /** Whether a value is as a row keeps its times, not as a person types them. */
-const isKept = (value: string) => partsOf(value).every((one) => KEPT.test(one));
+const isKept = (value: string) => {
+  const parts = partsOf(value);
+  // A time alone beside a day alone is typed: no row keeps a day's time apart from it ("21:15 2026-12-14").
+  const apart = parts.some((one) => TIME.test(one)) && parts.some((one) => /^\d{4}-\d{2}-\d{2}$/.test(one));
+  return !apart && parts.every((one) => KEPT.test(one));
+};
 
 /**
  * What the box holds as the row keeps it. Times kept already, one with its day, stay as they are: read as typed
@@ -74,9 +108,6 @@ const DAY_ALONE = new RegExp(String.raw`^\s*(?:${WEEKDAY}|${NAMED_DAY})\s*$`, "i
 const SLASHED_ALONE = new RegExp(String.raw`^\s*${SLASHED}\s*$`, "u");
 /** Between pieces: a comma, but not the one in "Dec 13, 2026". */
 const BETWEEN = new RegExp(String.raw`(?<!(?:${NAMED_DAY})\s*)[,;\n]|[,;\n](?!\s*${YEAR})`, "iu");
-const NOON = String.raw`(?<!\p{L})(?:noon|midnight|mediod[ií]a|medianoche)(?!\p{L})`;
-/** What may join a time to its noon: "12:00 at noon", "12 del mediodía". */
-const TO_NOON = String.raw`\s*(?:(?:at|del?(?:\s+la)?)\s+)?${NOON}`;
 /** A time as typed, one that is none ("13 PM") too. "12:00 noon" is one; "13:75 at noon" is two. */
 const TYPED_TIME = new RegExp(
   [
@@ -89,7 +120,6 @@ const TYPED_TIME = new RegExp(
   ].join("|"),
   "giu",
 );
-const UNITS = String.raw`(?:(?:${STRENGTH_UNITS}|gr|gtt)s?(?!\p{L})|(?:gram|gr[aá]nul|gumm|gomita|gota|tab|pill|cap|past|unit|unid)\p{L}*)`;
 /**
  * What else has digits and isn't half a time: a whole day, an amount, how many, the 12 of "12 noon". An amount never
  * starts in a time ("21:15 - 2 tabs"), and a range has spaces only in brackets: "9 PM 11 - 2 tabs" may be 11 o'clock.
@@ -109,12 +139,12 @@ const OTHER = new RegExp(
 const NO_YEAR = new RegExp(String.raw`${NAMED_DAY}|${SLASHED}`, "giu");
 /**
  * Words in brackets, and a number in them that can't be half a time: one digit ("(2)") or two joined ("(2-3)"), a
- * half or a part of one, a strength ("(10/325)", "(12.5)"), or what is past any hour ("(30)"). "(11)" may be 11
+ * half or a part of one, a strength ("(10/325)", "(12.5)", and "(6.25)", but "(11.25)" may be 11:25), or what is past any hour ("(30)"). "(11)" may be 11
  * o'clock and "(930)" half past nine; "(250)" is a strength, as other round numbers are.
  */
 const BRACKETS = /\([^)]*\)/g;
 const COUNT = new RegExp(
-  String.raw`(?<![\d:./-])(?:\d{1,2}[/-]\d{3}|\d{1,2}\.\d{1,2}[/-]\d{2,3}|0\.\d{1,3}|[1-3]/[2-4]|[1-9][-–][1-9]|\d(?:\.\d)?|\d{1,3}\.(?:25|5|[6-9]\d?)|2[4-9]|[3-9]\d|[1-9](?:[6-9]\d|00|25|50))(?![\d:/-]|\.\d|\s*h\s*\d|${AM_PM})`,
+  String.raw`(?<![\d:./-])(?:\d{1,2}[/-]\d{3}|\d{1,2}\.(?:5|[6-9]\d?)[/-]\d{2,3}|0\.\d{1,3}|[1-3]/[2-4]|[1-9][-–][1-9]|\d(?:\.\d)?|\d{1,3}\.(?:5|[6-9]\d?)|(?:0|6|31|62)\.25|2[4-9]|[3-9]\d|[1-9](?:[6-9]\d|00|25|50))(?![\d:/-]|\.\d|\s*h\s*\d|${AM_PM})`,
   "giu",
 );
 
@@ -135,6 +165,7 @@ function isHalf(piece: string, dayFirst: boolean) {
 function readIn(value: string, dayFirst: boolean) {
   const all = momentsIn(value, dayFirst);
   if (!all.length || isKept(value)) return all.length ? all : null;
+  if (eitherDay(value)) return null;
   let last: "time" | "day" | null = null;
   let timed = false;
   for (const piece of value.split(BETWEEN).filter((one) => one.trim())) {
