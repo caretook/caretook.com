@@ -24,7 +24,8 @@ export type PaperPartKind =
   | "other";
 
 /** What a paper says to do with a medicine. */
-export type PaperSaid = "new" | "continue" | "change" | "stop";
+/** `hold`: not taken for now, and not stopped for good. */
+export type PaperSaid = "new" | "continue" | "change" | "stop" | "hold";
 
 /**
  * One part: its heading as printed (none for what stands before the first), and its lines, the heading's own

@@ -469,14 +469,21 @@ describe("a paper's check", () => {
     expect(document.querySelector("[data-scan-need-look]")).toBeNull();
     await tick("Cardiology", NEXT);
     await userEvent.click(page.elementLocator(await saveButton()));
-    const box = await found(() =>
-      document.querySelector<HTMLInputElement>('[data-scan-open] [data-scan-box="when"]'),
-    );
+    const dayBox = () =>
+      found(() => document.querySelector<HTMLInputElement>('[data-scan-open] [data-scan-box="when"]'));
+    let box = await dayBox();
     expect(box.value).toBe("");
     const line = () => box.closest("[data-scan-row-field]")?.textContent;
     expect(line()).toContain("It says: in 1 to 2 weeks");
     await expect.poll(line).toContain("Pick the day first");
     expect(await papers(device)).toHaveLength(0);
+    // With no day to give, Done leaves it out in one step, its words back.
+    await userEvent.click(getByCss("[data-scan-done]"));
+    expect(await ticked("Cardiology", NEXT)).toBe(false);
+    expect((await row("Cardiology", NEXT)).textContent).toContain("in 1 to 2 weeks");
+    await tick("Cardiology", NEXT);
+    await userEvent.click(page.elementLocator(await saveButton()));
+    box = await dayBox();
     await userEvent.fill(page.elementLocator(box), "2027-01-12");
     await expect.poll(line).not.toContain("Pick the day first");
     await save();
@@ -486,6 +493,31 @@ describe("a paper's check", () => {
         "SELECT title, all_day FROM timeline_entry WHERE kind = 'event' AND title = 'Cardiology'",
       ),
     ).toEqual([{ title: "Cardiology", all_day: 1 }]);
+  });
+
+  test("a medicine on hold says so on the one the group has, and a save changes nothing of it", async () => {
+    const device = await open();
+    await pick("pdf", [
+      typed("hold.pdf", [
+        "After Visit Summary",
+        "Medications",
+        "HOLD furosemide 20 mg tablet once a day",
+        "Lisinopril 10 mg tablet once a day",
+      ]),
+    ]);
+    const held = await row("Furosemide");
+    expect(held.dataset.scanRow).toBe("unticked");
+    expect(held.textContent).toContain("On hold");
+    expect(held.textContent).toContain("The paper says to hold it for now");
+    expect(held.querySelector("[type=checkbox]")).toBeNull();
+    // It is in sight, never folded away with the one the paper says nothing new of.
+    expect(held.closest("details:not([open])")).toBeNull();
+    expect((await row("Lisinopril")).closest("[data-scan-here]")).not.toBeNull();
+    await save();
+    await expect.poll(async () => (await papers(device)).length).toBe(1);
+    expect(await device.query("SELECT status FROM medication WHERE name = 'Furosemide'")).toEqual([
+      { status: "current" },
+    ]);
   });
 
   test("a stay of one day alone asks when it ended, and is saved with its end", async () => {

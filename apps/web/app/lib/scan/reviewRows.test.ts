@@ -354,6 +354,21 @@ describe("Done on an opened row", () => {
     expect(doneRow(rows, 4, RULES)[4]).toMatchObject({ ticked: true, doubt: "past" });
   });
 
+  it("leaves one unticked that lacks what its tick needs, ticked before or not, and ticks it once it has it", () => {
+    const rules: ReviewRules<Key> = { ...RULES, lacks: ({ strength }) => !strength };
+    const theirs = (strength?: string): ScanRow<Key> => ({
+      reading: { values: { name: "Lisinopril", ...(strength && { strength }) }, unsure: [] },
+      source: "Lisinopril",
+      doubt: "choice",
+    });
+    const [row] = reviewRows([theirs()], rules);
+    expect(row).toMatchObject({ ticked: false });
+    expect(asksLook(row!, rules)).toBe(false);
+    for (const ticked of [false, true])
+      expect(doneRow([{ ...row!, ticked }], 0, rules)[0]).toMatchObject({ ticked: false });
+    expect(doneRow(reviewRows([theirs("10 mg")], rules), 0, rules)[0]).toMatchObject({ ticked: true });
+  });
+
   it("ticks neither a row the group already has nor one with no name", () => {
     const rows = opened();
     expect(doneRow(rows, 2, RULES)[2]).toMatchObject({ ticked: false, here: "here", checked: true });

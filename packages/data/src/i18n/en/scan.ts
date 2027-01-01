@@ -863,7 +863,8 @@ export const scan = defineNamespace("scan", {
     onlyAdded: "{{count}} added",
     onlyUpdated: "{{count}} updated",
     // What a row does, under it.
-    said: { new: "New", continue: "Continue", change: "Changed", stop: "Stop" },
+    said: { new: "New", continue: "Continue", change: "Changed", stop: "Stop", hold: "On hold" },
+    onHold: "The paper says to hold it for now",
     here: "Already here",
     hereLine: "Linked to this paper when ticked.",
     hereStays: "Linked to this paper when ticked. Yours stays as it is: change it from Medications.",

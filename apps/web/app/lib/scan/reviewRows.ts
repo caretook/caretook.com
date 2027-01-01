@@ -93,6 +93,8 @@ export type ReviewRules<Key extends string> = {
   ) => Here;
   /** A doubt on this value that no look settles, only an answer (a number that may be two): Done leaves it. */
   holds?: (key: Key, values: Partial<Record<Key, string>>) => boolean;
+  /** Whether a row lacks what its tick would save it with (a visit its day): Done closes it unticked. */
+  lacks?: (values: Partial<Record<Key, string>>) => boolean;
   /**
    * What an edit of one value says of the row's others, for a kind where it says something: the values as they
    * stand then, and those now in doubt (the typed one may be among them), which take the row's tick off.
@@ -462,7 +464,8 @@ export function doneRow<Key extends string>(
     // Nor does a look at the row say the value its tick doesn't stand for is right: that is asked by itself.
     const unsure = row.unsure.filter((key) => key === rules.apart || rules.holds?.(key, row.values));
     const holding = doubtsOf({ unsure }, rules).length > 0;
-    const fit = named(row, rules) && (!!row.again || (!row.here && !row.twice)) && !holding;
+    const lacks = !!rules.lacks?.(row.values);
+    const fit = !lacks && named(row, rules) && (!!row.again || (!row.here && !row.twice)) && !holding;
     return {
       ...row,
       left: undefined,
@@ -471,7 +474,7 @@ export function doneRow<Key extends string>(
       ...(holding ? { byField: true } : { again: undefined }),
       checked: true,
       edited: true,
-      ticked: fit || (row.ticked && named(row, rules) && !holding),
+      ticked: fit || (row.ticked && named(row, rules) && !holding && !lacks),
       ...(fit && { unticked: undefined, own: true as const }),
     };
   });

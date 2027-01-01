@@ -806,7 +806,8 @@ export default {
       onlyAdded: "Agregados: {{count}}",
       onlyUpdated: "Actualizados: {{count}}",
       // What a row does, under it.
-      said: { new: "Nuevo", continue: "Continuar", change: "Cambiado", stop: "Suspender" },
+      said: { new: "Nuevo", continue: "Continuar", change: "Cambiado", stop: "Suspender", hold: "En pausa" },
+      onHold: "El papel dice que no lo tome por ahora",
       here: "Ya está aquí",
       hereLine: "Se vincula a este papel si lo marcas.",
       hereStays:

@@ -346,6 +346,7 @@ export function PaperReview({
   const rules: ReviewRules<CheckField> = {
     name: "name",
     apart: "directions",
+    lacks: (values) => partOf(values) === "visit" && !values.when,
     isHere: (values) =>
       isMedicine(values)
         ? homeAct(values, medications, same)?.act === "here"
@@ -498,7 +499,8 @@ export function PaperReview({
   /** What a paper says otherwise of a medicine the group has. */
   const differsFrom = (id: string, values: CheckValues) => {
     const was = medications.find((one) => one.id === id);
-    return (["strength", "directions"] as const).flatMap((key) => {
+    const hold = values.said === "hold" ? [t("paper.onHold")] : [];
+    const other = (["strength", "directions"] as const).flatMap((key) => {
       const [paper, yours] = [values[key], was?.[key]];
       const differs =
         key === "strength"
@@ -506,6 +508,7 @@ export function PaperReview({
           : !!directionsKey(paper) && !!directionsKey(yours) && directionsKey(paper) !== directionsKey(yours);
       return differs ? [t("paper.stopOther", { paper: paper!, was: yours! })] : [];
     });
+    return [...hold, ...other];
   };
   /** The paper may mean another one than the group has to stop: its dose is said beside theirs. */
   const otherStrength = (act: Extract<PaperAct, { act: "stop" }>, { strength }: CheckValues) =>
@@ -1391,7 +1394,9 @@ export function PaperReview({
         },
         // What is stopped or was given is taken no more: only a medicine to take is held up to the allergies.
         warn: (values) =>
-          partOf(values) !== "home" || values.said === "stop" ? null : allergyTo(values.name),
+          partOf(values) !== "home" || values.said === "stop" || values.said === "hold"
+            ? null
+            : allergyTo(values.name),
         picks: ({ values: { nameRead } }) =>
           nameRead
             ? {
