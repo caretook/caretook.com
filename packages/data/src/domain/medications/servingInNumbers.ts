@@ -1,18 +1,12 @@
-/** The units a facts panel's serving comes in, as a pattern of their stems ("gumm" for gummy and gummies). */
-export const SERVING_UNITS = "tablet|capsule|softgel|gumm|lozenge|scoop|teaspoon|tablespoon|packet";
-
 const WORDS = "one two three four five six seven eight nine ten".split(" ");
-const WORDED = new RegExp(
-  String.raw`(^|/)\s*(${WORDS.join("|")})(?=\s+(?:${SERVING_UNITS}|caplet)(?:s|y|ies)?\b)`,
-  "gi",
-);
 
 /**
  * What amounts are for, with a label's number word as its number: "One tablet" is "1 tablet", and so after a slash
- * ("210 mg/One tablet"). Only a plain number right before a unit we know; any other text stays as printed.
+ * ("210 mg/One tablet"). Only a plain number with one word after it; any other text stays as printed ("One and a half
+ * tablets"). No list of units here: this is in every group page's first load (`pnpm build:budget`).
  */
 export const servingInNumbers = (text: string) =>
-  text.replace(
-    WORDED,
-    (_, before: string, word: string) => `${before}${WORDS.indexOf(word.toLowerCase()) + 1}`,
-  );
+  text.replace(/(^|\/)\s*([a-z]+)(?=\s+[a-z]+\b(?!\s+[a-z]))/gi, (printed, before: string, word: string) => {
+    const number = WORDS.indexOf(word.toLowerCase()) + 1;
+    return number ? before + number : printed;
+  });
