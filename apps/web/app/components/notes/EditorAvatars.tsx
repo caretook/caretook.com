@@ -9,6 +9,10 @@ import { useLiveQuery } from "~/lib/sync";
 import { membersQuery } from "~/lib/timeline/timeline.sync";
 import { AvatarStack } from "~/components/ui";
 
+const GROUND = {
+  page: "[--stack-ground:var(--color-base-200)]",
+  bar: "[--stack-ground:var(--color-field)]",
+} as const;
 const NO_MEMBERS: MemberRow[] = [];
 
 /**
@@ -21,10 +25,13 @@ export function EditorAvatars({
   documentId,
   groupId,
   viewerId,
+  ground = "page",
 }: {
   documentId: string;
   groupId: string;
   viewerId: string;
+  /** What they sit on, for their rings: the page, or the full-screen note's bar. */
+  ground?: keyof typeof GROUND;
 }) {
   const editors = useRecentEditors(documentId, viewerId);
   const query = membersQuery(groupId);
@@ -46,5 +53,5 @@ export function EditorAvatars({
   );
 
   // Up to 3, then "+N".
-  return <AvatarStack label={label} people={people} max={3} />;
+  return <AvatarStack label={label} people={people} max={3} className={GROUND[ground]} />;
 }

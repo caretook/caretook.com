@@ -189,7 +189,7 @@ function EntryPage({ loaderData, params }: Route.ComponentProps) {
       // B-765: the same editor full screen, for a long note; readers too.
       fullScreen={{
         title: heading,
-        aside: <EditorAvatars documentId={entry.id} groupId={groupId} viewerId={db.userId} />,
+        aside: <EditorAvatars documentId={entry.id} groupId={groupId} viewerId={db.userId} ground="bar" />,
       }}
     />
   );
