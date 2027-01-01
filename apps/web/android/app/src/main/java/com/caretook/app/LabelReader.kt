@@ -129,7 +129,7 @@ class LabelReader(private val context: Context) : Closeable {
                     } catch (error: Throwable) {
                         if (!keeps || (error !is Exception && error !is OutOfMemoryError)) throw error
                         // Said, never what was read: the app sees only fewer pages, as after a stop.
-                        Log.w("LabelReader", "page $i couldn't be read: ${error.javaClass.simpleName}")
+                        Log.w("LabelReader", "page ${i + 1} couldn't be read: ${error.javaClass.simpleName}")
                         break
                     }
                     read.lines.mapTo(lines) {

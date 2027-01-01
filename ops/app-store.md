@@ -1,6 +1,6 @@
 # The iPhone's App Store page: every word and answer
 
-What goes into App Store Connect for Caretook on the iPhone, ready to paste, each answer with its reason. English (U.S.), iPhone only. Nothing here has been sent to Apple; submitting is B-3168, on the owner's yes. Google's page: [`play-store.md`](play-store.md); a change here often changes it too.
+What goes into App Store Connect for Caretook on the iPhone, ready to paste, each answer with its reason. English (U.S.), iPhone only. Nothing here has been sent to Apple; submitting is B-3168, on the owner's yes.
 
 - **This file is public.** The review account's login and Apple's review contact are filled in App Store Connect only, never here.
 - **It describes the app as shipped:** a feature whose flag is off in production (`apps/web/app/lib/app-shell/flags.ts`) is not named, but for the scans in the notes for the reviewer. A feature or a kind of data that changes, changes this file.
