@@ -13,12 +13,14 @@ import { IconChip } from "~/components/ui";
  * `mark` is a record's own mark in the chip's place (a provider's kind in its color).
  * In a run of links, `comma` puts one right after the name's last word, on its
  * line however the name wraps, outside the link's name and its underline.
+ * `oneLine`: a long name is cut with an ellipsis, in a flex row, instead of wrapping.
  */
 export function RecordLink({
   icon,
   mark,
   accent,
   comma = false,
+  oneLine = false,
   children,
   ...link
 }: {
@@ -26,6 +28,7 @@ export function RecordLink({
   mark?: ReactNode;
   accent?: AccentOrNeutral;
   comma?: boolean;
+  oneLine?: boolean;
   children: ReactNode;
   "aria-label"?: string;
   [data: `data-${string}`]: string | undefined;
@@ -33,7 +36,7 @@ export function RecordLink({
   return (
     <Link
       {...link}
-      className="group text-base-content inline-flex max-w-full items-center gap-1.5 align-middle"
+      className={`group text-base-content inline-flex max-w-full items-center gap-1.5 align-middle ${oneLine ? "min-w-0" : ""}`}
     >
       {mark}
       {icon && <IconChip icon={icon} accent={accent} size="sm" look="soft" />}
@@ -43,7 +46,11 @@ export function RecordLink({
           <span aria-hidden="true" className="font-normal after:content-[',']" data-comma />
         </span>
       ) : (
-        <span className="min-w-0 font-medium wrap-break-word group-hover:underline">{children}</span>
+        <span
+          className={`min-w-0 font-medium group-hover:underline ${oneLine ? "truncate" : "wrap-break-word"}`}
+        >
+          {children}
+        </span>
       )}
     </Link>
   );

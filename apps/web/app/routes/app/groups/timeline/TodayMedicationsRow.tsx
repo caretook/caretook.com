@@ -96,14 +96,17 @@ export function TodayMedicationsRow({
         </>
       }
     >
+      {/* The name is what the row is for: the time and count are cut first, and only then a long name. */}
       <span
+        className="flex min-w-0 items-center"
         data-med-pass={tomorrow ? undefined : pass.key}
         data-med-state={state}
         title={zoneNote ? `${text} · ${zoneNote}` : text}
       >
-        <span className={dueNow ? "font-semibold" : "text-muted"}>{lead}:</span>{" "}
+        <span className={`me-1 shrink-0 ${dueNow ? "font-semibold" : "text-muted"}`}>{lead}:</span>{" "}
         {canWrite && !tomorrow ? (
           <RecordLink
+            oneLine
             to={appUrls.newDose(
               groupId,
               pass.passId
@@ -125,10 +128,13 @@ export function TodayMedicationsRow({
             {title}
           </RecordLink>
         ) : (
-          <span className="font-medium">{title}</span>
+          <span className="min-w-0 truncate font-medium">{title}</span>
         )}
-        <span> · {rest}</span>
-        {zoneNote && <span className="text-faint"> · {zoneNote}</span>}
+        <span className="ms-1 min-w-0 flex-1 truncate">
+          {" "}
+          · {rest}
+          {zoneNote && <span className="text-faint"> · {zoneNote}</span>}
+        </span>
       </span>
     </TodayRow>
   );

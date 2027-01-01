@@ -29,6 +29,13 @@ const ROW_HEIGHT = "min-h-9";
 /** The row's end, See all: a quiet link. */
 const END_LOOK = "link-hover text-muted inline-flex shrink-0 items-center text-xs whitespace-nowrap";
 
+/**
+ * See all beside a button, on a phone: its chevron alone, where the other rows' are, so the row's words keep the
+ * width. Its 44px tap area runs to the card's edge, and ends short of the button.
+ */
+const END_BESIDE_ACTION =
+  "max-sm:relative max-sm:-me-3 max-sm:w-11 max-sm:justify-end max-sm:self-stretch max-sm:pe-3 max-sm:before:absolute max-sm:before:inset-x-0 max-sm:before:top-1/2 max-sm:before:h-11 max-sm:before:-translate-y-1/2";
+
 /** A row's place while nothing is known yet (a first visit this session). */
 export function TodayRowSkeleton({ row }: { row: string }) {
   return (
@@ -43,7 +50,7 @@ export function TodayRowSkeleton({ row }: { row: string }) {
 /**
  * One row of the Today card: the row's icon (its status's icon while it has
  * one, else the row's own in `iconClass`), the content, an optional action,
- * and "See all ›" to the row's full view. A row with See all keeps its content
+ * and "See all ›" to the row's full view (on a phone the chevron alone beside an action). A row with See all keeps its content
  * on one cut-off line; without it (vitals) the content may be any height, the
  * icon level with its first line. `stale` dims it (remembered, not yet
  * confirmed: `data-stale`), and `below` sits under the line (a status or an
@@ -113,8 +120,13 @@ export function TodayRow({
         </div>
         {action}
         {end.seeAll !== undefined && (
-          <Link to={end.seeAll} className={END_LOOK} aria-label={end.seeAllLabel} data-see-all>
-            {t("row.seeAll")}
+          <Link
+            to={end.seeAll}
+            className={`${END_LOOK} ${action ? END_BESIDE_ACTION : ""}`}
+            aria-label={end.seeAllLabel}
+            data-see-all
+          >
+            <span className={action ? "max-sm:hidden" : undefined}>{t("row.seeAll")}</span>
             <ChevronRight className={ICON_SM} aria-hidden="true" />
           </Link>
         )}

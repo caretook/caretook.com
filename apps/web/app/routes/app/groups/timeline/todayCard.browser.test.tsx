@@ -414,6 +414,25 @@ describe("the medications row", () => {
     expect(givenAll()).toBeNull();
   });
 
+  test("on a narrow phone the pass's name still shows beside Given all, a long one cut at its end", async () => {
+    await page.viewport(320, 900);
+    const LONG = medicationPass({
+      name: "Breakfast with the big glass of water",
+      time: clockAt(-65),
+      sortOrder: 0,
+    });
+    await open([DAY_NOTE, LONG, med("Sa", LONG.id)]);
+    await openCard();
+    const line = (
+      await found(() => row("medications")?.querySelector("[data-today-line]"))
+    ).getBoundingClientRect();
+    const name = (
+      await found(() => row("medications")?.querySelector("[data-med-open]"))
+    ).getBoundingClientRect();
+    expect(name.right).toBeLessThanOrEqual(line.right + 1);
+    expect(name.width).toBeGreaterThan(40);
+  });
+
   test("a viewer sees the row as text with See all: no Dose sheet link, no Given all", async () => {
     await open([DAY_NOTE, ...PASSES], "viewer");
     await expect.poll(medState).toEqual(["overdue", `pass:${LATE.id}`]);
