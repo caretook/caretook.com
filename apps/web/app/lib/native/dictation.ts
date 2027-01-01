@@ -89,7 +89,8 @@ const dropListeners = () => {
 /**
  * Start a take, the phone told `names` as words it may hear. Answers once it listens, or with why not.
  * `onPreview`: the words so far, to show only; the take's own words come from `stop`. `onEnded`: the phone
- * ended the take by itself: at its time limit, with what was heard, or as the app was left, with nothing.
+ * ended the take by itself: at its time limit, or on an iPhone as a call came, with what was heard, or as the
+ * app was left, with nothing.
  */
 export async function listen({
   names,

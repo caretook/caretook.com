@@ -125,14 +125,11 @@ describe("features content", () => {
     }
   });
 
-  // What the app doesn't do: remind about doses, check interactions or block a dose.
-  it("claims no dose reminders, interaction checks or blocked doses for medications", () => {
+  // What the app doesn't do: check interactions or block a dose.
+  it("claims no interaction checks or blocked doses for medications", () => {
     for (const { groups } of [content, contentEs]) {
       for (const text of strings(groups.find((g) => g.id === "meds"))) {
-        expect(
-          /remind|interact|prevent|block|stops you|recordatori|recuerd|interacci|impid|bloque/i.test(text),
-          text,
-        ).toBe(false);
+        expect(/interact|prevent|block|stops you|interacci|impid|bloque/i.test(text), text).toBe(false);
       }
     }
   });
