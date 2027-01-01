@@ -958,6 +958,7 @@ describe("Scan report, in the phone app", () => {
     id: string,
     said: (text: string) => string = (text) => text,
     input = "[data-scan-photo]",
+    pdf?: string,
   ) => {
     const printed = LAB_PAGES.find((one) => one.id === id)!.lines;
     capture.still = {
@@ -970,7 +971,11 @@ describe("Scan report, in the phone app", () => {
     canvas.width = canvas.height = 40;
     canvas.getContext("2d")!.fillRect(0, 0, 40, 40);
     const files = new DataTransfer();
-    files.items.add(new File([encoded(canvas)], "photo.png", { type: "image/png" }));
+    files.items.add(
+      pdf
+        ? new File([madeUpLabPdf(id)], pdf, { type: "application/pdf" })
+        : new File([encoded(canvas)], "photo.png", { type: "image/png" }),
+    );
     const field = await found(() => document.querySelector<HTMLInputElement>(input));
     field.files = files.files;
     field.dispatchEvent(new Event("change", { bubbles: true }));
@@ -990,8 +995,9 @@ describe("Scan report, in the phone app", () => {
     onTestFinished(dropWaitingScans);
     onTestFinished(closeQuickEntry);
     onPhone();
-    await renderWithDevice({ route: ROUTE, url: NEW, role: "caretaker", fixtures: [] });
+    const device = await renderWithDevice({ route: ROUTE, url: NEW, role: "caretaker", fixtures: [] });
     await userEvent.click(page.getByRole("button", { name: "Scan", exact: true }));
+    return device;
   };
 
   // The user, 2026-12-24: "realistically done, scan another should work no matter where it is opened from".
@@ -1016,6 +1022,25 @@ describe("Scan report, in the phone app", () => {
     await expect.poll(() => rows().length).toBeGreaterThan(6);
     expect(inJot()).toEqual([]);
     expect(quickEntryIsOpen()).toBe(false);
+  });
+
+  test("a report scanned in two PDFs keeps both in this entry's Files by the one switch, and the one Undo takes both off", async () => {
+    await forgetDeviceFiles();
+    onTestFinished(forgetDeviceFiles);
+    const device = await openOffered();
+    await photoOf(TABLE, undefined, "[data-scan-file]", "first.pdf");
+    await userEvent.click(inScan("Done, scan another"));
+    await photoOf("L03OtherOrderPdf", undefined, "[data-scan-file]", "second.pdf");
+    await userEvent.click(inScan("Done"));
+    await expect.poll(() => rows().length).toBeGreaterThan(6);
+    expect((await found(keepSwitch)).checked).toBe(true);
+    await userEvent.click(page.elementLocator(await found(() => document.querySelector("[data-scan-save]"))));
+    const held = async () => (await waiting(TEST_USER.id)).map(({ name }) => name);
+    await expect.poll(held).toEqual(["first.pdf", "second.pdf"]);
+    expect(await reports(device)).toHaveLength(1);
+    await toldOfSave();
+    await userEvent.click(page.getByRole("button", { name: common.text.kit.undo, exact: true }));
+    await expect.poll(held).toEqual([]);
   });
 
   // The whole-diff review, 2026-12-24: a kept report looked at and worked on in Jot lost that work to the next

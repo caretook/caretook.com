@@ -862,7 +862,14 @@ export function ScanReview<Key extends string>({
     const weighed = rowsOver(found, stood, rules, grown?.before);
     if (!day?.settles || !day.value) return weighed;
     const waiting = weighed.filter((row) => !ids.has(row.id) && waitsForDay(found[row.id]!));
-    return settleAll(weighed, new Set(waiting.map(({ id }) => id)), day.settles, day.value, rules, grown?.before);
+    return settleAll(
+      weighed,
+      new Set(waiting.map(({ id }) => id)),
+      day.settles,
+      day.value,
+      rules,
+      grown?.before,
+    );
   };
   const [opened] = useState(() => {
     // Cards are handed over in the order they stood (`cardOrder`); a row's id is its place here all the same.
