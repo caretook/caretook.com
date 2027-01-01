@@ -177,7 +177,9 @@ export function releaseSteps({ platform, number, web, env, hasGoogleServices, xc
   if (missing.length) throw new Error(`an Android release needs the upload key: ${missing.join(", ")} (ops/native-apps.md)`);
   if (!hasGoogleServices)
     throw new Error("an Android release needs apps/web/android/app/google-services.json, or it gets no push (ops/native-apps.md)");
-  return [["./gradlew", ["bundleRelease", `-PcaretookVersionCode=${number}`], `${web}android`]];
+  // Jot's microphone is off in production, so only staging's release asks for it (app/build.gradle; B-5110).
+  const microphone = env.APP_ENV === "staging" ? ["-PcaretookMicrophone"] : [];
+  return [["./gradlew", ["bundleRelease", `-PcaretookVersionCode=${number}`, ...microphone], `${web}android`]];
 }
 
 /** The first Xcode whose kit has the phone's own model reading a picture. */

@@ -838,6 +838,14 @@ jobs:
           NATIVE_PLATFORM=android pnpm --filter @caretook/web exec cap sync android
           cd apps/web/android
           ./gradlew --no-daemon assembleDebug assembleRelease
+          # What Google Play gets asks for no microphone while Jot's button is off there (B-5110).
+          merged="$(find app/build/intermediates/merged_manifest/release -name AndroidManifest.xml)"
+          test -f "$merged" || { echo "no merged release manifest"; exit 1; }
+          grep -q android.permission.CAMERA "$merged" || { echo "not the app's manifest: $merged"; exit 1; }
+          if grep -n android.permission.RECORD_AUDIO "$merged"; then
+            echo "the production build asks for the microphone"
+            exit 1
+          fi
       # A production client must not carry the debug handles (B-341): the
       # local database and the module hook (lib/sync/index.ts). The web client is
       # the one `build:budget` built above, in its own directory.
