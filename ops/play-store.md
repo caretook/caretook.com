@@ -41,7 +41,7 @@ SCAN IT INSTEAD OF TYPING IT
 Point the camera at a medicine label to fill in the medication, or to log a dose of one you already track. Bring in a medication list, a page of contacts, or a lab report from a photo or a PDF. Your phone does the reading, and nothing is saved until you've checked it.
 
 PAPERWORK
-Keep discharge papers and other documents with the day they belong to. Caretook picks out medications for you to check.
+Keep discharge papers and other documents with the day they belong to. Caretook picks out medications and appointments for you to check.
 
 MEDICATIONS
 See what's due, what's been given, and who gave it. Mark a whole round given with one tap. Keep the reason, the prescriber, the pharmacy, and the refills left together.
