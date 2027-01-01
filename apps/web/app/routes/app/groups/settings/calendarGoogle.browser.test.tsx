@@ -130,7 +130,7 @@ describe("the Google Calendar card", () => {
     async (search) => {
       const server = googleServer("caretaker", { connected: false, configured: false });
       const device = await open({ url: `${CALENDAR}${search}`, api: server.api });
-      await expect.poll(explanation).toBe(detailsExplained("Grandma June", true));
+      await expect.poll(explanation).toBe(detailsExplained("Grandma June", "soon"));
       await device.settle();
       expect(card()?.textContent.split(GOOGLE_UNAVAILABLE)).toHaveLength(2);
       expect(card()?.querySelector("a")).toBeNull();

@@ -4,7 +4,7 @@ import type { CalendarSettings } from "~/lib/calendars/calendarSettings";
 
 import { connections, groupSettings, settings } from "@caretook/data/i18n";
 import { DETAILS_CONSENT_TEXT, DETAILS_CONSENT_VERSION } from "@caretook/data/schema";
-import { beforeEach, describe, expect, test } from "vitest";
+import { beforeEach, describe, expect, onTestFinished, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { forgetCalendarSettings } from "~/lib/calendars/calendarSettings";
 import { applyLanguage } from "~/lib/i18n/language";
@@ -403,6 +403,23 @@ describe("group settings → Sharing: the owners' switch", () => {
       await expect
         .poll(() => section("details-outside-allowed")?.querySelector("p")?.textContent)
         .toBe(configured ? explained : explainedGoogleSoon);
+    },
+  );
+
+  test.each([true, false])(
+    "in the phone apps names Google Calendar only where the server has it set up (set up: %s)",
+    async (configured) => {
+      onTestFinished(() => void vi.unstubAllEnvs());
+      vi.stubEnv("BUILD_TARGET", "native");
+      const { api, calls } = calendarServer("owner");
+      const status = calls.record({ "calendars.google.status": () => ({ connected: false, configured }) });
+      const device = await open({ url: SHARING, role: "owner", api: { ...api, ...status } });
+      await expect.poll(() => calls.of("calendars.google.status")).toEqual([{ groupId: TEST_GROUP.id }]);
+      await device.settle();
+      const { explained, explainedNoGoogle } = groupSettings.text.details.outside;
+      await expect
+        .poll(() => section("details-outside-allowed")?.querySelector("p")?.textContent)
+        .toBe(configured ? explained : explainedNoGoogle);
     },
   );
 

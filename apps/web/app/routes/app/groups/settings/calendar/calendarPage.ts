@@ -1,6 +1,7 @@
 import type { Words } from "@caretook/data/i18n";
 import type { ActionResult } from "~/lib/core/api";
 import type { CalendarSettings } from "~/lib/calendars/calendarSettings";
+import type { GoogleNamed } from "~/lib/calendars/useGoogleStatus";
 
 import { connections } from "@caretook/data/i18n";
 import { activeWords } from "~/lib/i18n/useWords";
@@ -25,11 +26,18 @@ export type CalendarCardProps = {
  */
 export type CardAction = (args: { groupId: string; form: FormData }) => Promise<ActionResult>;
 
-/** The generic default, said before the switch; `googleSoon` (`googleComingSoon`) marks Google Calendar as coming soon. */
-export const detailsExplained = (recipient: string, googleSoon = false, words: Words = activeWords()) =>
-  words.of(connections)(googleSoon ? "calendar.details.explainedGoogleSoon" : "calendar.details.explained", {
-    recipient,
-  });
+const EXPLAINED = {
+  named: "calendar.details.explained",
+  soon: "calendar.details.explainedGoogleSoon",
+  unnamed: "calendar.details.explainedNoGoogle",
+} as const;
+
+/** The generic default, said before the switch; `google` (`googleNamed`) is how it names Google Calendar. */
+export const detailsExplained = (
+  recipient: string,
+  google: GoogleNamed = "named",
+  words: Words = activeWords(),
+) => words.of(connections)(EXPLAINED[google], { recipient });
 
 /** Under the switch when the member agreed to an older wording; `agreedOn` is the day, already written. */
 export const detailsStaleNote = (agreedOn: string, words: Words = activeWords()) =>

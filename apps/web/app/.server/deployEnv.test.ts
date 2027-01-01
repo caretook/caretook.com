@@ -187,19 +187,24 @@ describe("checkDeployEnv", () => {
       expect(variables(target, { ADMIN_PASSKEY_ONLY: bad }), bad).toEqual(["ADMIN_PASSKEY_ONLY"]);
   });
 
-  it.each(TARGETS)("takes the app link group both or neither, each its shape (%s)", (target) => {
-    // Fictional: a made-up team id and fingerprint.
-    const print = Array.from({ length: 32 }, () => "AB").join(":");
-    expect(
-      variables(target, { APPLE_TEAM_ID: "AB12CD34EF", ANDROID_CERT_SHA256: `${print}, ${print}` }),
-    ).toEqual([]);
-    expect(variables(target, { APPLE_TEAM_ID: "AB12CD34EF" })).toEqual(["ANDROID_CERT_SHA256"]);
-    expect(variables(target, { ANDROID_CERT_SHA256: print })).toEqual(["APPLE_TEAM_ID"]);
-    expect(variables(target, { APPLE_TEAM_ID: "ab12", ANDROID_CERT_SHA256: "AB:CD" })).toEqual([
-      "APPLE_TEAM_ID",
-      "ANDROID_CERT_SHA256",
-    ]);
-  });
+  it.each(TARGETS)(
+    "takes either app link variable, alone or with the other, each its shape (%s)",
+    (target) => {
+      // Fictional: a made-up team id and fingerprint.
+      const print = Array.from({ length: 32 }, () => "AB").join(":");
+      expect(
+        variables(target, { APPLE_TEAM_ID: "AB12CD34EF", ANDROID_CERT_SHA256: `${print}, ${print}` }),
+      ).toEqual([]);
+      expect(variables(target, { APPLE_TEAM_ID: "AB12CD34EF" })).toEqual([]);
+      expect(variables(target, { ANDROID_CERT_SHA256: print })).toEqual([]);
+      expect(variables(target, { APPLE_TEAM_ID: "ab12" })).toEqual(["APPLE_TEAM_ID"]);
+      expect(variables(target, { ANDROID_CERT_SHA256: "AB:CD" })).toEqual(["ANDROID_CERT_SHA256"]);
+      expect(variables(target, { APPLE_TEAM_ID: "ab12", ANDROID_CERT_SHA256: "AB:CD" })).toEqual([
+        "APPLE_TEAM_ID",
+        "ANDROID_CERT_SHA256",
+      ]);
+    },
+  );
 
   describe("the phones' push keys", () => {
     // Fictional: a made-up key, ids and account.
