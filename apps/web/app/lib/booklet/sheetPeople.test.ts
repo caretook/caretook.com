@@ -32,4 +32,5 @@ it("gives initials that read as AM or PM a letter more, or all a number where tw
   expect(initialsOf("Alex Moreno", "Amy Moss")).toEqual(["AM1", "AM2"]);
   // A number and a small letter side by side are too easily mixed up: all of them get one.
   expect(initialsOf("Alex Moreno", "Amy Moss", "Ava Mills")).toEqual(["AM1", "AM2", "AM3"]);
+  expect(initialsOf("A M", "Ben Ortiz")).toEqual(["AM1", "BO"]);
 });

@@ -34,9 +34,12 @@ export const sheetPeople = (members: readonly MemberRow[], locale?: string): She
     .slice(0, SHEET_PEOPLE);
   return people.map((person) => {
     const alike = people.filter((one) => one.initials === person.initials);
-    if (HALVES.has(person.initials) && new Set(alike.map(({ name }) => longer(name))).size === alike.length)
+    const half = HALVES.has(person.initials);
+    const letters = new Set(alike.map(({ name }) => longer(name)));
+    // "A M" has no letter more to give.
+    if (half && letters.size === alike.length && !letters.has(person.initials))
       return { ...person, initials: longer(person.name) };
-    return alike.length > 1
+    return half || alike.length > 1
       ? { ...person, initials: `${person.initials}${alike.indexOf(person) + 1}` }
       : person;
   });
