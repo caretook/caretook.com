@@ -98,6 +98,7 @@ it.each([
   ["macrolides", ["fidaxomicin"]],
   ["ARBs", ["sparsentan", "eprosartan"]],
   ["sulfonylureas", ["glibenclamide", "tolbutamide"]],
+  ["opioids", ["butorphanol", "nalbuphine", "pentazocine"]],
 ])("%j holds %j", (line, members) => {
   expect([...allergyClassMembers(line)]).toEqual(expect.arrayContaining(members));
 });

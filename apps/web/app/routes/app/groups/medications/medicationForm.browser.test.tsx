@@ -58,7 +58,7 @@ import {
 import { pickTime } from "../../../../../test/timeSelect";
 import { requiredLabels, saysOptional } from "../../../../../test/required";
 import { clearRecentActions, recentActions, recordAction } from "~/lib/app-shell/recentActions";
-import { currentHourTime } from "~/lib/core/timeOfDay";
+import { currentHourTime } from "@caretook/ui";
 import { medicationSheetStateAt } from "~/lib/medications/medicationSheets";
 import { medicationNameSuggestions } from "~/lib/medications/medicationNames";
 import { medicationNamesQuery, medicationQuery } from "~/lib/medications/medications.sync";

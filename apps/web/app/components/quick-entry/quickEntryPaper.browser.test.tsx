@@ -313,7 +313,7 @@ describe("a paper in Jot", () => {
     await expect.poll(() => review()?.textContent).toContain("Amlodipine");
     expect(line()).toContain("21 of 34");
     await readAs("Medication list");
-    await waitUntil(() => !document.querySelector("[data-paper-pages]"), "the list's check");
+    await waitUntil(() => !document.querySelector("[data-paper-kept]"), "the list's check");
     expect(scansNow()[0]?.found?.text).toContain("Metoprolol");
     expect(scansNow()[0]?.found?.text).not.toContain("Amlodipine");
   });
@@ -551,7 +551,7 @@ describe("a paper in Jot", () => {
     expect(await filesHeld()).toBe(0);
   });
 
-  test("on the demo a paper with nothing to add is never said to be kept, and Save with nothing ticked offers no switch", async () => {
+  test("on the demo a paper with nothing to add is never said to be kept, and asks no day and offers no Save: Close ends it", async () => {
     vi.stubEnv("APP_ENV", "demo");
     onTestFinished(() => void vi.unstubAllEnvs());
     await open();
@@ -560,9 +560,11 @@ describe("a paper in Jot", () => {
     await openLine();
     const check = await found(review);
     expect(check.textContent).toContain("The file and its text aren't saved.");
-    await userEvent.click(page.elementLocator(await found(() => check.querySelector("[data-scan-save]"))));
-    await expect.element(page.getByText("Nothing is ticked to add", { exact: false })).toBeVisible();
     expect(check.textContent).not.toMatch(/\bkept\b|keep the document/i);
+    expect(check.textContent).not.toMatch(/\btick\b/i);
+    expect(check.querySelector("[data-scan-save], [name^=paper-day]")).toBeNull();
+    await userEvent.click(page.elementLocator(check).getByRole("button", { name: "Close", exact: true }));
+    await expect.poll(review).toBeNull();
   });
 
   test("on the demo, Save with rows to tick and none ticked says to tick something", async () => {
@@ -583,6 +585,28 @@ describe("a paper in Jot", () => {
     }
     await userEvent.click(await found(() => document.querySelector("[data-scan-save]")));
     await expect.element(page.getByText("Tick something", { exact: false })).toBeVisible();
+  });
+
+  test.each([
+    ["nothing new says nothing of ticking", "Twice a day with meals.", false],
+    ["new directions says to tick something", "Three times a day", true],
+  ])("on the demo, a paper with a medicine the group has and %s", async (_, directions, says) => {
+    vi.stubEnv("APP_ENV", "demo");
+    onTestFinished(() => void vi.unstubAllEnvs());
+    await open();
+    const words = ["CONTINUE taking these medications", "metformin 500 mg tablet", directions];
+    const paper = madeUpPdf([words.map((text, line) => ({ x: 0, top: line * 24, text }))]);
+    give(await found(() => document.querySelector<HTMLInputElement>("[data-quick-file-input]")), [
+      new File([paper], "list.pdf", { type: "application/pdf" }),
+    ]);
+    await expect.poll(lines).toEqual(["paperwork"]);
+    await openLine();
+    const check = await found(review);
+    expect(check.querySelectorAll("[data-scan-row]")).toHaveLength(1);
+    expect(check.querySelector('[data-scan-row="ticked"]')).toBeNull();
+    await userEvent.click(page.elementLocator(await found(() => check.querySelector("[data-scan-save]"))));
+    await expect.element(page.getByText("Nothing is ticked to add", { exact: false })).toBeVisible();
+    expect(check.textContent?.includes("Tick something")).toBe(says);
   });
 
   test("off with nothing ticked, there is nothing to save, and it says so", async () => {

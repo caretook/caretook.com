@@ -10,6 +10,8 @@ type LinesProps = {
   onBack: () => void;
   /** Closes Jot, where a note was all it held. */
   onClose?: () => void;
+  /** The box has a typed line to save: its button is the filled one, so Check all is outlined (only ever one). */
+  typed: boolean;
 };
 let loaded: ComponentType<LinesProps> | null = null;
 

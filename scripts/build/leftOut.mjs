@@ -17,10 +17,14 @@ import { fileURLToPath } from "node:url";
 const NAMES = ["listAsk", "usageCounts", "page.opened", "jot.saved", "jot.editOpened", "jot.command", "jot.abandoned"];
 /** The same, of one phone's app alone. */
 const NAMES_ON = { ios: ["jotMicAndroid"], android: [] };
+/** Throws for no phone or another: nothing could say what to leave out of it. */
+const known = (platform) => {
+  if (!Object.hasOwn(NAMES_ON, platform ?? "")) throw new Error(`a store build is for ios or android, not ${platform} (NATIVE_PLATFORM)`);
+};
 /** Words beside the ones left out, in each language: not finding these means the check looked in the wrong place. */
 const BESIDE = ["Doesn't change these medications", "No cambia estos medicamentos"];
 /** Where the marked words and switches are. */
-const SAID = ["packages/data/src/i18n/en/scan.ts", "packages/data/src/i18n/es/scan.ts", "apps/web/app/lib/app-shell/flags.ts"];
+export const SAID = ["packages/data/src/i18n/en/scan.ts", "packages/data/src/i18n/es/scan.ts", "packages/data/src/i18n/en/connections.ts", "packages/data/src/i18n/es/connections.ts", "packages/data/src/i18n/en/groupSettings.ts", "packages/data/src/i18n/es/groupSettings.ts", "apps/web/app/lib/app-shell/flags.ts"];
 
 const START = /^\s*(?:\/\/|\{?\/\*) store-build(?:\((ios|android)\))?:(.*?)(?:\*\/\}?)?\s*$/;
 const END = /^\s*(?:\/\/|\{?\/\*) store-build end\s*(?:\*\/\}?)?\s*$/;
@@ -38,6 +42,7 @@ export function withoutMarked(code, file, platform) {
     const starts = START.exec(line);
     if (starts ? inside : END.test(line) && !inside) throw new Error(`${file}:${at + 1}: a store-build mark out of place`);
     if (starts) {
+      if (starts[1]) known(platform);
       inside = true;
       stays = !!starts[1] && starts[1] !== platform;
       return stays ? "" : starts[2].trim();
@@ -62,18 +67,21 @@ export const leaveOut = () => ({
   },
 });
 
-/** The text of every string in some lines of code, from 12 letters. */
+/** The text of every string in some lines of code, in double or single quotes, from 12 letters. */
 const sentences = (code) =>
-  [...code.matchAll(/"(?:[^"\\\n]|\\.)*"/g)].map(([text]) => JSON.parse(text)).filter((text) => text.length >= 12);
+  [...code.matchAll(/"((?:[^"\\\n]|\\.)*)"|'((?:[^'\\\n]|\\.)*)'/g)]
+    .map(([, double, single]) => (double ?? single).replace(/\\(["'])/g, "$1"))
+    .filter((text) => text.length >= 12);
 
 /** All that may not be in this phone's store build. */
 export function leftOutWords(platform, root = fileURLToPath(new URL("../../", import.meta.url))) {
+  known(platform);
   const said = SAID.flatMap((file) => {
     const found = sentences(withoutMarked(readFileSync(join(root, file), "utf8"), file, platform).out);
     if (!found.length) throw new Error(`${file}: nothing is marked to be left out of the store build (scripts/build/leftOut.mjs)`);
     return found;
   });
-  return [...NAMES, ...(NAMES_ON[platform] ?? []), ...said];
+  return [...NAMES, ...NAMES_ON[platform], ...said];
 }
 
 /** What of it a finished web part still holds, a line each; throws where it holds none of the words beside it. */

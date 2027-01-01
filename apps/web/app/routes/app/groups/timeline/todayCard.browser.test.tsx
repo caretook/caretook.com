@@ -414,6 +414,40 @@ describe("the medications row", () => {
     expect(givenAll()).toBeNull();
   });
 
+  test("on a narrow phone the pass's name still shows beside Given all, a long one cut at its end", async () => {
+    await page.viewport(320, 900);
+    const LONG = medicationPass({
+      name: "Breakfast with the big glass of water",
+      time: clockAt(-65),
+      sortOrder: 0,
+    });
+    await open([DAY_NOTE, LONG, med("Sa", LONG.id)]);
+    await openCard();
+    const line = (
+      await found(() => row("medications")?.querySelector("[data-today-line]"))
+    ).getBoundingClientRect();
+    const name = (
+      await found(() => row("medications")?.querySelector("[data-med-open]"))
+    ).getBoundingClientRect();
+    expect(name.right).toBeLessThanOrEqual(line.right + 1);
+    // Well past its icon: its words show.
+    expect(name.width).toBeGreaterThan(100);
+    // Beside the words or under them, Given all and See all stay on one line, See all at the card's right edge.
+    for (const width of [320, 350, 390]) {
+      await page.viewport(width, 900);
+      const meds = row("medications")!;
+      const given = meds.querySelector("[data-given-all]")!.getBoundingClientRect();
+      const see = meds.querySelector("[data-see-all]")!.getBoundingClientRect();
+      const apart = Math.abs(given.top + given.height / 2 - (see.top + see.height / 2));
+      expect(apart, `one line at ${width}`).toBeLessThanOrEqual(2);
+      expect(see.left, `beside it at ${width}`).toBeGreaterThanOrEqual(given.right);
+      expect(
+        Math.abs(see.right - meds.getBoundingClientRect().right),
+        `edge at ${width}`,
+      ).toBeLessThanOrEqual(1);
+    }
+  });
+
   test("a viewer sees the row as text with See all: no Dose sheet link, no Given all", async () => {
     await open([DAY_NOTE, ...PASSES], "viewer");
     await expect.poll(medState).toEqual(["overdue", `pass:${LATE.id}`]);

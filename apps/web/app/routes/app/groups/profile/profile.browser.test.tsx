@@ -46,7 +46,7 @@ const WRITER_SECTIONS = [
   "insurance",
   "emergency",
 ];
-/** Where the profile's Print menu goes: the care booklet (the emergency sheet's own page is PRINT_URL). */
+/** Where the profile's Print menu goes: the care booklet, but for the emergency sheet's own page, PRINT_URL. */
 const BOOKLET_URL = `/app/groups/${TEST_GROUP.id}/booklet`;
 const BOOKLET_ROUTE = { path: "/app/groups/:groupId/booklet", module: booklet };
 
@@ -92,7 +92,7 @@ describe("the ways in", () => {
   );
 });
 
-// Print is a menu of the booklet's profile sheets, each opening the booklet with it alone ticked.
+// Print is a menu of the profile's sheets, each opening the booklet with it alone ticked, but for the emergency sheet.
 const picks = () =>
   [...document.querySelectorAll<HTMLInputElement>("main [data-booklet-pick]")].map(
     (box) => box.dataset.bookletPick,
@@ -103,11 +103,15 @@ const ticked = () =>
     .map((box) => box.dataset.bookletPick);
 const menuItems = () =>
   [...document.querySelectorAll<HTMLElement>("[role=menuitem]")].map((m) => m.textContent?.trim());
-const follow = async (device: Awaited<ReturnType<typeof openProfile>>, item: string, id: string) => {
+const choose = async (item: string) => {
   await userEvent.click(page.getByRole("button", { name: "Print", exact: true }));
   await expect.poll(menuItems).toContain(item);
   const items = menuItems();
   await userEvent.click(page.getByRole("menuitem", { name: item }));
+  return items;
+};
+const follow = async (device: Awaited<ReturnType<typeof openProfile>>, item: string, id: string) => {
+  const items = await choose(item);
   await expect.poll(device.location).toBe(`${BOOKLET_URL}?pages=${id}`);
   await expect.poll(picks).toContain("front");
   expect(ticked()).toEqual([id]);
@@ -185,7 +189,7 @@ describe("the page by role", () => {
     });
   });
 
-  test("a caretaker: the same page, with Edit, Print and the writers' cards; Print's menu has the four sheets, and the emergency sheet opens alone, with the emergency contacts", async () => {
+  test("a caretaker: the same page, with Edit, Print and the writers' cards; Print's menu has the four sheets, and the emergency sheet opens on its own page, with the emergency contacts", async () => {
     const device = await openProfile({ role: "caretaker", routes: [BOOKLET_ROUTE] });
     await expect.poll(h1).toBe("Grandma June");
     expect(sections()).toEqual(WRITER_SECTIONS);
@@ -193,16 +197,17 @@ describe("the page by role", () => {
     expect(printMenu()).not.toBeNull();
     await expect.element(getByCss("main [data-viewer-more]")).not.toBeInTheDocument();
 
-    expect(await follow(device, "Emergency sheet", "emergency")).toEqual([
+    expect(await choose("Emergency sheet")).toEqual([
       "Profile",
       "Daily routine",
       "Emergency sheet",
       "Care team contacts",
     ]);
+    await expect.poll(device.location).toBe(PRINT_URL);
     const contacts = () =>
       [
         ...document.querySelectorAll(
-          "main [data-booklet-page=emergency] [data-emergency-sheet] [data-sheet-contact] [data-sheet-name]",
+          "main[data-print-page] [data-emergency-sheet] [data-sheet-contact] [data-sheet-name]",
         ),
       ].map((el) => el.textContent?.trim());
     await expect.poll(contacts).toContain(SAM.name);

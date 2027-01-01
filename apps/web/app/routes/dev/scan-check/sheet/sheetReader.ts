@@ -9,7 +9,7 @@
 //
 // Types alone are imported, so Node can run it.
 
-import type { SheetBox, SheetCorner, SheetRect, SheetSide } from "./sheetMap";
+import type { SheetBox, SheetCorner, SheetRect, SheetSide } from "../../../../lib/booklet/sheetMap";
 
 /** Changed with any change to what a photo is read as. */
 export const SHEET_READER_VERSION = 1;

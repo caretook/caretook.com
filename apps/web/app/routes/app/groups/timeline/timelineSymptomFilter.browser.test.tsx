@@ -120,7 +120,7 @@ describe("the symptom-type filter", () => {
     });
     await expect
       .poll(() => empty()?.querySelector("p")?.textContent)
-      .toBe(emptyTimelineText("symptom", null, null, null, ["Knee pain", "Cough"]));
+      .toBe(emptyTimelineText({ kinds: ["symptom"], symptomNames: ["Knee pain", "Cough"] }));
     expect(rows()).toEqual([]);
 
     await userEvent.click(device.screen.getByRole("link", { name: "Show all symptoms" }));
@@ -133,7 +133,7 @@ describe("the symptom-type filter", () => {
     const device = await openTimeline({ query: "?kind=symptom", fixtures: [KNEE, COUGH] });
     await expect
       .poll(() => document.querySelector("[data-empty] p")?.textContent)
-      .toBe(emptyTimelineText("symptom"));
+      .toBe(emptyTimelineText({ kinds: ["symptom"] }));
     expect(device.screen.getByRole("link", { name: "Show all symptoms" }).query()).toBeNull();
   });
 });

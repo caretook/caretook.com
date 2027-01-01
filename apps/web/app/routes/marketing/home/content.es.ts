@@ -41,7 +41,7 @@ export const homeContentEs = {
     heading: "Descarga la app",
     haveHeading: "Ya tienes la app",
     open: "Abrir la app",
-    body: "Para iPhone y Android.",
+    body: "Dilo o tómale una foto, y Jot lo completa.",
     code: "Apunta aquí la cámara de tu teléfono",
     codeAlt: "Un código que abre la página de la app en la tienda de tu teléfono",
   },
@@ -101,10 +101,12 @@ export const homeContentEs = {
       {
         id: "jot",
         label: "Jot",
-        body: ["Dilo como lo escribirías en un mensaje. Jot lo guarda como una nota."],
+        body: [
+          "Escribe una línea y Jot la guarda como una nota. Con una foto o un PDF, encuentra los medicamentos y los resultados de laboratorio, y tú los revisas antes de guardar.",
+        ],
         image: {
           name: "quick-entry",
-          alt: "Jot con una línea escrita sobre caminar hasta el buzón con el andador y una presión arterial de 128/76, lista para guardarse como una nota.",
+          alt: "Jot con una línea escrita sobre caminar hasta el buzón con el andador y una presión arterial de 128/76, lista para guardarse como una nota. Debajo, cinco papeles que ya leyó, por revisar: un informe de laboratorio, una lista de medicamentos, una etiqueta de omeprazole, un PDF de papeles médicos y una página de contactos.",
         },
       },
       {

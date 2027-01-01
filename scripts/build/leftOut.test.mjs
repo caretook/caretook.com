@@ -1,8 +1,8 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { isStoreBuild, leftOutWords, stillThere, withoutMarked } from "./leftOut.mjs";
+import { isStoreBuild, leftOutWords, SAID, stillThere, withoutMarked } from "./leftOut.mjs";
 
 // What the store apps leave out (B-5300): the marks in the sources, and the check of the finished files.
 
@@ -26,6 +26,14 @@ describe("the marks", () => {
     const code = "// store-build(ios): b\na\n// store-build end";
     expect(withoutMarked(code, "x.ts", "ios")).toEqual({ code: "b\n\n", out: "a" });
     expect(withoutMarked(code, "x.ts", "android")).toEqual({ code: "\na\n", out: "" });
+  });
+
+  it("made for one phone's app stop a build that doesn't say which phone it is for", () => {
+    const code = "// store-build(ios): b\na\n// store-build end";
+    for (const platform of [undefined, "web"]) {
+      expect(() => withoutMarked(code, "x.ts", platform)).toThrow(/ios or android/);
+      expect(() => leftOutWords(platform)).toThrow(/ios or android/);
+    }
   });
 
   it.each([
@@ -59,10 +67,19 @@ describe("the check of the finished files", () => {
   };
   const BESIDE = `"Doesn't change these medications","No cambia estos medicamentos"`;
 
-  it("knows the switches, the counts' events and the question's words in both languages", () => {
-    expect(words).toEqual(
-      expect.arrayContaining(["listAsk", "usageCounts", "page.opened", "No, tick the medications", "También dice:"]),
-    );
+  it("knows the switches, the counts' events and words of each marked file", () => {
+    expect(words).toEqual(expect.arrayContaining(["listAsk", "usageCounts", "page.opened"]));
+    for (const file of SAID) {
+      const marked = withoutMarked(readFileSync(new URL(`../../${file}`, import.meta.url), "utf8"), file, "ios").out;
+      expect(words.filter((word) => word.includes(" ") && marked.includes(word)), file).not.toEqual([]);
+    }
+  });
+
+  it("knows each sentence that says Google Calendar is coming, whole, whichever quotes it is in", () => {
+    const soon = words.filter((word) => /Google Calendar.*(?:coming soon|próximamente)/.test(word));
+    for (const language of [/coming soon/, /próximamente/]) expect(soon.some((word) => language.test(word))).toBe(true);
+    expect(soon.filter((word) => word.includes('"Event for {{recipient}}"'))).toHaveLength(1);
+    expect(words).not.toContain("Event for {{recipient}}");
   });
 
   it("knows Android's microphone switch and its description in the iPhone app alone", () => {
@@ -72,9 +89,10 @@ describe("the check of the finished files", () => {
 
   it("names the file and what it holds, written with escapes too", () => {
     expect(stillThere(built(BESIDE), words)).toEqual([]);
-    expect(stillThere(built(`${BESIDE},"Tambi\\u00e9n dice:",{listAsk:1}`), words)).toEqual([
-      "assets/scan.js: listAsk",
-      "assets/scan.js: También dice:",
+    const madeUp = ["madeUpSwitch", "Una frase añadida"];
+    expect(stillThere(built(`${BESIDE},"Una frase a\\u00f1adida",{madeUpSwitch:1}`), madeUp)).toEqual([
+      "assets/scan.js: madeUpSwitch",
+      "assets/scan.js: Una frase añadida",
     ]);
   });
 

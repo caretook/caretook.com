@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import type { GroupContext } from "./groupContext";
 import type { SyncDb } from "../sync";
-import type { GroupRow } from "../timeline/timeline.sync";
+import type { GroupRow } from "../care-groups/myGroups.sync";
 
 import { createContext as createReactContext, useContext, useEffect, useMemo, useState } from "react";
 import type { RouterContextProvider } from "react-router";
@@ -11,7 +11,8 @@ import { notOnDevice } from "../sync/firstSync";
 import { toGroupContext } from "./groupContext";
 import { appUrls } from "./appUrls";
 import { syncUserId, useLiveQuery, waitForFirstSync } from "../sync";
-import { myGroupQuery, readRows } from "../timeline/timeline.sync";
+import { myGroupQuery } from "../care-groups/myGroups.sync";
+import { readRows } from "../sync/readRows";
 
 export type { GroupContext } from "./groupContext";
 

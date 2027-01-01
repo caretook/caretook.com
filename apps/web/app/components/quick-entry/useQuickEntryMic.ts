@@ -8,6 +8,8 @@ import { useFlag } from "~/lib/app-shell/flags";
 import { useGroup } from "~/lib/app-shell/group";
 import { dictationHints } from "~/lib/assistant/dictationHints";
 import { tooLoud } from "~/lib/assistant/heardLoud";
+import { whoseMedicine } from "~/lib/assistant/whoseMedicine";
+import { useDrugNames } from "~/lib/medications/drugNames";
 import { canListen, listen } from "~/lib/native/dictation";
 import { nativePlatform } from "~/lib/native/platform";
 
@@ -139,14 +141,16 @@ export function useQuickEntryMic(q: Box) {
     setPreview("");
   }, [state]);
 
+  const lists = useDrugNames();
+  const whose = useMemo(() => whoseMedicine(lists, q.medications), [lists, q.medications]);
   const all = useMemo(
     () =>
       heard && q.context && q.read
         ? // The typed part rewritten, the place is lost: the whole box is doubted, a question too many
           // being the milder error than one withheld.
-          heardDoubts(q.text, q.read, q.context, typed && q.text.startsWith(typed) ? typed.length : 0)
+          heardDoubts(q.text, q.read, q.context, typed && q.text.startsWith(typed) ? typed.length : 0, whose)
         : [],
-    [heard, typed, q.text, q.read, q.context],
+    [heard, typed, q.text, q.read, q.context, whose],
   );
   const doubts = all.filter((doubt) => kept.text !== q.text || !kept.keys.has(doubtKey(doubt)));
 

@@ -823,6 +823,7 @@ describe("a medication's ingredients beside its name", () => {
     const es = wordsOf(serverText("es", { throwOnMissing: true }), "es");
     const said = (per: string) => ingredientsPerText({ per, lines: [] }, es);
     expect(said("1 tablet")).toBe("Cantidades por 1 tableta");
+    expect(said("One tablet")).toBe("Cantidades por 1 tableta");
     expect(said("2 Gummies")).toBe("Cantidades por 2 gomitas");
     expect(said("1/2 teaspoon")).toBe("Cantidades por 1/2 cucharadita");
     expect(said("1 tablet (5 g)")).toBe("Cantidades por 1 tablet (5 g)");

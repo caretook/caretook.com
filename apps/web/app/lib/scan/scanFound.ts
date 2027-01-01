@@ -56,7 +56,14 @@ export type ScanPicture = { photo: Blob; original?: Blob; lines: readonly ScanLi
 
 /** One reading of what was scanned: a record's draft, or a page's rows. */
 export type ScanMatch<Kind extends string = ScanKind> =
-  { kind: Kind; rows: "one"; draft: unknown } | { kind: Kind; rows: "many"; found: readonly ScanRow[] };
+  | { kind: Kind; rows: "one"; draft: unknown }
+  | {
+      kind: Kind;
+      rows: "many";
+      found: readonly ScanRow[];
+      /** Read on in its check (`ReadOn`): how much of the file these rows are from, null for all of it. */
+      pages?: PagesRead | null;
+    };
 
 /**
  * What a scan found: every reading the text bears, the surest first, and the words themselves. None when no
@@ -77,3 +84,23 @@ export type ScanFound<Kind extends string = ScanKind> = {
    */
   file?: File;
 };
+
+/** What a page's check is opened with beside its rows. */
+export type ScanFrom = {
+  /** A PDF that wasn't read whole. */
+  pages?: PagesRead;
+  /** The photos its rows were read from, for the check's questions. In memory only. */
+  pictures?: readonly ScanPicture[];
+  /** The files it was read from, whose other pages the check can read (`ReadOn`). In memory only. */
+  files?: readonly File[];
+};
+/** That of a scan, or of a line of Jot's with the `files` it holds, for one of its readings. */
+export const scanFrom = (
+  { pages, pictures, file }: Pick<ScanFound, "pages" | "pictures" | "file">,
+  reading: ScanMatch,
+  files: readonly File[] | undefined = file && [file],
+): ScanFrom => ({
+  pages: reading.rows === "many" && reading.pages !== undefined ? (reading.pages ?? undefined) : pages,
+  pictures,
+  files,
+});

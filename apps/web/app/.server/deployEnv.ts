@@ -87,14 +87,6 @@ export const STORAGE_VARIABLES = [
 ] as const;
 
 /**
- * The app link group (routes/web/wellKnown.ts), set in Vercel
- * only, read at run time: the Apple team id and the Android signing keys'
- * fingerprints. All or none: none serves no app link files, one alone opens
- * links on one platform only.
- */
-export const APP_LINK_VARIABLES = ["APPLE_TEAM_ID", "ANDROID_CERT_SHA256"] as const;
-
-/**
  * The Apple push group (packages/notifications push/apns.ts), set in Vercel
  * only, read at run time: the `.p8` key in base64, its id and the team's. All
  * or none: some of them reads as "off", with reminders silently unsent.
@@ -344,11 +336,8 @@ export function checkDeployEnv(
     for (const name of STORAGE_VARIABLES)
       if (!has(name)) problem(name, "is not set (documents storage needs all of them or none)");
 
-  // The app link files: both or neither, each its shape.
-  const appLinksSet = APP_LINK_VARIABLES.filter(has);
-  if (appLinksSet.length === 1)
-    for (const name of APP_LINK_VARIABLES)
-      if (!has(name)) problem(name, "is not set (the app link files need both or neither)");
+  // The app link files (routes/web/wellKnown.ts), each its shape. Either may stand alone, and then only that phone's
+  // file is served: Google's fingerprints exist only after the first upload to Play (B-5328).
   if (has("APPLE_TEAM_ID") && appleTeamId(env) === null)
     problem("APPLE_TEAM_ID", "must be the ten-character Apple team id");
   if (has("ANDROID_CERT_SHA256") && androidFingerprints(env) === null)

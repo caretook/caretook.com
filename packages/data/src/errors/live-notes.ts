@@ -35,4 +35,13 @@ export const LIVE_NOTES_ERRORS = {
     message: "That todo is gone. It may have been deleted.",
     statusCode: 404,
   },
+  "noteDocumentModel:lock": {
+    message: "Failed to lock the live document",
+  },
+  "noteDocumentModel:lockOwner": {
+    message: "Failed to lock the live document's owner",
+  },
+  "noteDocumentModel:pending": {
+    message: "Failed to count the live document's pending updates",
+  },
 } as const;

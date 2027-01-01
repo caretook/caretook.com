@@ -3,7 +3,7 @@ import { mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it } from "vitest";
-import { sheetFor } from "../../apps/web/app/routes/dev/scan-check/sheet/sheetMap.ts";
+import { sheetFor } from "../../apps/web/app/lib/booklet/sheetMap.ts";
 import { behind, forgetSheets, readAll, report, score, showThrough } from "./readSheets.mjs";
 import { keepSheet, SHEETS_FOLDER } from "./recordingsDir.mjs";
 
@@ -59,6 +59,20 @@ it("counts today's reading and the phone's apart, and the values a person gave a
   ]);
   // The lines hold counts alone: no box and no value.
   expect(report(counted, showThrough([one], "short"))).not.toMatch(/front\.1|is 1\b/);
+});
+
+it("a note kept when the symptom squares had symptoms' names is still scored on them", () => {
+  const named = { "front.1.symptom.2": "front.1.symptom.nausea" };
+  const one = scan(
+    "front",
+    { "front.1.symptom.2": { read: "filled", said: "changed", value: "filled" } },
+    { "front.1.symptom.2": { read: "filled" } },
+    { map: 1 },
+  );
+  one.note.boxes = one.note.boxes.map((box) => ({ ...box, id: named[box.id] ?? box.id }));
+  const counted = score([one]);
+  expect(counted.groups.all["square tapped"].now).toEqual({ ...none, right: 1 });
+  expect(counted.unmapped).toBe(0);
 });
 
 it("a page no longer found has every box to ask about, not none to count", () => {

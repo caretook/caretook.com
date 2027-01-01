@@ -21,9 +21,6 @@ export const easyEntry = {
   lead: "Meet Jot. It fills in the details, and you check them before anything is saved.",
 };
 
-/** The line of the app's band under the group (Home's `AppBand`, shown only while a store lists the app). */
-export const easyEntryAppLine = "Say it or snap it, and Jot fills it in.";
-
 export const easyEntryWays: EasyEntryWay[] = [
   {
     id: "jot",
@@ -71,7 +68,7 @@ export const easyEntryWays: EasyEntryWay[] = [
     id: "lab-report",
     label: "Documents",
     heading: "Documents without the retyping",
-    text: "Add a PDF of a medical document or lab report. Jot writes a summary, pulls out what it can, and keeps it searchable.",
+    text: "Add a PDF of a medical document or lab report. Jot pulls out what it can, and keeps it searchable.",
     image: {
       name: "easy-paper",
       alt: "A printed after-visit summary from physical therapy, and under it its entry: the paper kept as a file and a short summary, that her balance is better and what to do each day.",

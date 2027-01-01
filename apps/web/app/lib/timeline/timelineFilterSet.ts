@@ -6,6 +6,7 @@ import type {
   WhenPreset,
   WhenRange,
 } from "./timelineFilterQuery.sync";
+import type { VitalType } from "@caretook/data/schema";
 
 import { TAG_PARAM, VITAL_TYPES } from "@caretook/data/schema";
 import { clearAll, clearSection, showOnly, toggle } from "~/components/ui/filterModel";
@@ -360,6 +361,18 @@ export const choiceWhen = (state: FilterState): TimelineWhen | null => {
   return { period: id };
 };
 
+/** The ids chosen in each section that names what an entry is or who logged it; empty for none. */
+export const chosenIds = (state: FilterState) => {
+  const { chosen } = clean(state);
+  const ids = (section: string) => chosen[section] ?? [];
+  return {
+    kinds: ids(KIND_SECTION) as TimelineChoices["kinds"][number][],
+    vitals: ids(VITAL_SECTION) as VitalType[],
+    symptoms: ids(SYMPTOM_SECTION),
+    loggedBy: ids(LOGGED_BY_SECTION),
+  };
+};
+
 /**
  * The choices as the query takes them (`choicesCondition`), When resolved
  * from `now` (presets, ending at `until`; null for no end: `whenRange`) or
@@ -375,10 +388,7 @@ export const queryChoices = (
   const { chosen } = clean(state);
   const ids = (section: string) => chosen[section] ?? [];
   return {
-    kinds: ids(KIND_SECTION) as TimelineChoices["kinds"][number][],
-    vitals: ids(VITAL_SECTION),
-    symptoms: ids(SYMPTOM_SECTION),
-    loggedBy: ids(LOGGED_BY_SECTION),
+    ...chosenIds(state),
     involved: ids(INVOLVED_SECTION).flatMap((id) => involvedChoice(id) ?? []),
     tags: ids(TAG_SECTION),
     when: whenRange(choiceWhen(state), now, periodRange, until),

@@ -20,7 +20,8 @@
 // An iOS build made here by Xcode 27 or later (the label check, a release) also
 // compiles the phone's own model reading a photo of a device's screen
 // (IMAGE_MODEL, ios/App/App/DisplayPhoto.swift): an older Xcode can't compile that
-// call, and its build is the same app without it.
+// call, and its build is the same app without it. So it makes a --try or a release
+// only when told to, with --without-device-reader, and any build without it ends by saying so.
 //
 // --release makes a test-track or store build after the sync: iOS archives and
 // uploads to App Store Connect (Xcode's signed-in account, automatic signing);
@@ -53,6 +54,7 @@ import { spawnSync } from "node:child_process";
 import { closeSync, constants, cpSync, existsSync, mkdirSync, mkdtempSync, openSync, rmSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { isStoreBuild, leftOutWords, stillThere } from "./leftOut.mjs";
+import { LABEL_CHECK_ID, TRY_ID } from "./appIds.mjs";
 import { startFirst } from "./startFirst.mjs";
 
 export const PLATFORMS = ["ios", "android"];
@@ -106,6 +108,10 @@ export function parseArgs(argv) {
     }
     if (flag === "--try") {
       options.try = true;
+      continue;
+    }
+    if (flag === "--without-device-reader") {
+      options.withoutDeviceReader = true;
       continue;
     }
     const value = rest[++i];
@@ -192,6 +198,23 @@ export function xcodeMajor(run = (command, args) => spawnSync(command, args, { e
   return result?.status === 0 ? Number(/^Xcode (\d+)/m.exec(result.stdout ?? "")?.[1] ?? 0) : 0;
 }
 
+/** What a build says last when it was made without the phone's own model: whoever installs it reads it there. */
+export const NO_DEVICE_READER =
+  "NO DEVICE READER in this build: it can't read a thermometer, cuff, oximeter, scale or meter. Say so to whoever tries it.";
+
+/**
+ * Whether this iPhone build goes without the device reader (`lacks`), and why it isn't made so (`refusal`, else
+ * null): the whole app, a try or a release, only when asked for that way.
+ */
+export function deviceReader({ platform, labelCheck, release, try: tried, withoutDeviceReader }, xcode) {
+  const lacks = platform === "ios" && Boolean(labelCheck || release || tried) && xcode < IMAGE_MODEL_XCODE;
+  const refusal =
+    lacks && !labelCheck && !withoutDeviceReader
+      ? `Xcode ${xcode || "(none found)"} can't make the device reader, which takes Xcode ${IMAGE_MODEL_XCODE}: build on GitHub, or pass --without-device-reader and say so to whoever tries it (ops/native-apps.md)`
+      : null;
+  return { lacks, refusal };
+}
+
 /**
  * What the app's Swift is compiled with (the project's `APP_SWIFT_CONDITIONS`): `LABEL_CHECK` only for the label
  * check, `IMAGE_MODEL` only by Xcode's version, whichever build it is, `NO_AGE_QUESTION` only for `testApp`s.
@@ -210,8 +233,7 @@ const testAppSettings = ({ labelCheck = false, xcode }) => [
   `APP_SWIFT_CONDITIONS=${swiftConditions({ labelCheck, testApp: true, xcode })}`,
 ];
 
-/** The label check's own app id, so it installs beside Caretook. */
-export const LABEL_CHECK_ID = "com.caretook.app.scancheck";
+export { LABEL_CHECK_ID, TRY_ID };
 
 /** The command that builds the label check's app after the sync, as `releaseSteps`' are. */
 export const labelCheckStep = (platform, web, { unsigned = false, xcode = 0 } = {}) =>
@@ -231,9 +253,6 @@ export const labelCheckStep = (platform, web, { unsigned = false, xcode = 0 } = 
         web,
       ]
     : ["./gradlew", ["assembleDebug", `-PcaretookLabelCheck=${LABEL_CHECK_ID}`], `${web}android`];
-
-/** The try's own app id, so it installs beside Caretook and the label check. */
-export const TRY_ID = "com.caretook.app.scantry";
 
 /** The command that builds the try's app after the sync: the whole app, under its own id and name. */
 export const tryStep = (web, { unsigned = false, xcode = 0 } = {}) => [
@@ -283,7 +302,8 @@ export async function startInSimulator({ phone, id, web, env, run, use = () => {
  */
 export function nativeEnv({ platform, server, port, release, labelCheck }, env = process.env) {
   // NATIVE_SERVER: for capacitor.config.ts (`cap sync` reads it), which lets only a dev build call plain http.
-  // NATIVE_PLATFORM: for it too, whose error page is Android's alone.
+  // NATIVE_PLATFORM: for it too, whose error page is Android's alone; and what a store build leaves out goes by it
+  // (leftOut.mjs: the Vite plugin and the check of the finished files).
   const build = { ...env, BUILD_TARGET: "native", NATIVE_SERVER: server, NATIVE_PLATFORM: platform };
   // Only a release says production (below): a stray one would send Xcode's tokens to the wrong host.
   delete build.VITE_APNS_ENVIRONMENT;
@@ -393,6 +413,12 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     console.error(error.message);
     process.exit(64);
   }
+  const xcode = options.platform === "ios" ? xcodeMajor() : 0;
+  const reader = deviceReader(options, xcode);
+  if (reader.refusal) {
+    console.error(reader.refusal);
+    process.exit(64);
+  }
   console.log(`native ${options.platform}: API ${env.VITE_API_ORIGIN}, APP_ENV ${env.APP_ENV ?? "(unset)"}`);
   const web = fileURLToPath(new URL("../../apps/web/", import.meta.url));
   try {
@@ -408,7 +434,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   if (options.labelCheck || options.try) {
     const how = {
       unsigned: env.LABEL_CHECK_UNSIGNED === "1",
-      xcode: options.platform === "ios" ? xcodeMajor() : 0,
+      xcode,
     };
     const phone = options.try ? tryStep(web, how) : labelCheckStep(options.platform, web, how);
     if (startsFirst(options)) {
@@ -432,7 +458,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
         web,
         env,
         hasGoogleServices: existsSync(`${web}android/app/google-services.json`),
-        xcode: options.platform === "ios" ? xcodeMajor() : 0,
+        xcode,
         unsignedArchive: options.unsignedArchive,
       });
     } catch (error) {
@@ -442,4 +468,5 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     for (const [command, args, cwd] of steps) run(command, args, { cwd, env: toolEnv });
     console.log(`native ${options.platform}: release build ${number} (${options.server})`);
   }
+  if (reader.lacks) console.log(NO_DEVICE_READER);
 }

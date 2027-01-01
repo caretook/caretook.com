@@ -3,14 +3,14 @@ import { describe, expect, it } from "vitest";
 
 import { ERRORS, ERROR_KEYS } from "./constants";
 
-// The service errors live in one part per area (`<area>.ts`, beside constants.ts).
+// The errors live in one part per area (`<area>.ts`, beside constants.ts).
 // ERRORS spreads them, so a code in two parts would silently overwrite itself.
 const PARTS = readdirSync(import.meta.dirname).filter(
   (f) =>
     f.endsWith(".ts") && !f.endsWith(".test.ts") && !["constants.ts", "errors.ts", "index.ts"].includes(f),
 );
 
-describe("service error parts", () => {
+describe("error parts", () => {
   it("finds the area parts", () => {
     expect(PARTS.length).toBeGreaterThan(5);
   });

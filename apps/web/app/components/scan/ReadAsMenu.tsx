@@ -37,7 +37,7 @@ export function ReadAsMenu({
       placement="bottom start"
       width="md"
       // The kind is cut short before what stands beside it leaves the row.
-      className={quiet ? "text-primary min-h-11 px-1.5" : "max-w-full min-w-0 shrink"}
+      className={quiet ? "text-primary-ink min-h-11 px-1.5" : "max-w-full min-w-0 shrink"}
       isDisabled={disabled}
       menuLabel={t("jot.readAs")}
       data-quick-read-as=""

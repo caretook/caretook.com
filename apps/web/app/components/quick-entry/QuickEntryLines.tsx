@@ -5,7 +5,7 @@ import type { ListedContacts } from "~/components/providers/ContactsReview";
 import type { PassRow } from "~/lib/medications/passRows.sync";
 import type { LocalProvider, ProviderRow } from "~/lib/providers/providers.sync";
 import type { ReviewRow } from "~/lib/scan/reviewRows";
-import type { ScanFound, ScreenReader } from "~/lib/scan/scanFound";
+import type { PagesRead, ScanFound, ScreenReader } from "~/lib/scan/scanFound";
 import type { Given, ReadAs, WaitingScan } from "~/lib/scan/waitingScans";
 
 import { deviceKindSaid, fileKind } from "@caretook/data/domain";
@@ -68,7 +68,7 @@ import {
   type Still,
   type StillRefusal,
 } from "~/lib/scan/readStill";
-import { isOne } from "~/lib/scan/scanFound";
+import { isOne, scanFrom } from "~/lib/scan/scanFound";
 import { useDisplayMissing, useDisplayReads } from "~/lib/scan/displayRead";
 import { handScan } from "~/lib/scan/scanHandover";
 import {
@@ -87,6 +87,7 @@ import {
   pickedFile,
   readScanAs,
   refuseScan,
+  readOnIn,
   startNamed,
   startScan,
   takeAskedCheck,
@@ -169,6 +170,8 @@ type Props = {
   onBack: () => void;
   /** Closes Jot, where a note was all it held: a pasted note is a paste and one tap. */
   onClose?: () => void;
+  /** The box has a typed line to save: its button is the filled one, so Check all is outlined (only ever one). */
+  typed: boolean;
 };
 
 /**
@@ -198,6 +201,7 @@ function Lines({
   lines: oldestFirst,
   onBack,
   onClose,
+  typed,
   door,
   reads,
 }: Props & { door: DisplayDoor; reads: readonly DisplayKind[] }) {
@@ -596,7 +600,11 @@ function Lines({
       setChecking({ id: line.id, kind: "note" });
       return setWalk(on);
     }
-    const from = { pages: line.found?.pages, pictures: line.found?.pictures };
+    const from = scanFrom(
+      line.found ?? {},
+      match,
+      line.files?.map(({ file }) => file),
+    );
     return work(line.id, async () => {
       const contacts = async () =>
         toProviders(await readRows<ProviderRow>(getSync(), providersQuery(group.id)));
@@ -831,6 +839,8 @@ function Lines({
     step: walk && walk.steps.length > 1 ? { at: walk.at + 1, of: walk.steps.length } : undefined,
     keep: (rows: readonly ReviewRow<string>[], day?: string) =>
       checking.kind !== "note" && keepRows(checking.id, checking.kind, rows, day),
+    onGrown: (found: readonly ScanRow[], pages: PagesRead | undefined) =>
+      checking.kind !== "note" && readOnIn(checking.id, checking.kind, found, pages),
     shown: (action: { id: string; label: string }) => {
       offered.current = null;
       markAdded(checking.id, action);
@@ -904,7 +914,12 @@ function Lines({
           <p id={headingId} className="text-sm font-semibold">
             {t("jot.waiting", { count: waits })}
           </p>
-          <Button variant="primary" busy={busy.length > 0} data-quick-check-all="" onClick={checkAll}>
+          <Button
+            variant={typed ? "outlined" : "primary"}
+            busy={busy.length > 0}
+            data-quick-check-all=""
+            onClick={checkAll}
+          >
             {t("jot.checkAll")}
           </Button>
         </div>

@@ -33,7 +33,7 @@ import { saveHeldTags } from "~/lib/tags/saveHeldTags";
 import { refuse } from "~/lib/core/api";
 import { formString } from "~/lib/core/form";
 import { doseChoicesQuery, toDoseChoices } from "~/lib/medications/medicationTimeline.sync";
-import { useMemberNames } from "~/lib/care-groups/memberNames.sync";
+import { loadMemberRows, useMemberNames } from "~/lib/care-groups/memberNames.sync";
 import { readRows } from "~/lib/timeline/timeline.sync";
 import {
   asNeededDosesFromForm,
@@ -76,10 +76,11 @@ import { asNeededRounds, isAsNeededRound } from "@caretook/data/schema";
 export async function clientLoader({ request, params, context }: Route.ClientLoaderArgs) {
   const group = getGroup(context);
   const { db } = context.get(sessionContext);
-  const [choiceRows, due, names] = await Promise.all([
+  const [choiceRows, due, names, memberRows] = await Promise.all([
     readRows<DoseChoiceRow>(db, doseChoicesQuery(params.groupId)),
     loadDueDoses(db, params.groupId),
     readRows<MedicationNameRow>(db, medicationNamesQuery(params.groupId)),
+    loadMemberRows(db, params.groupId),
   ]);
   const choices = toDoseChoices(choiceRows);
   const url = new URL(request.url);
@@ -91,7 +92,7 @@ export async function clientLoader({ request, params, context }: Route.ClientLoa
     home: doseSheetHome(group.id, url.pathname, url.search),
   });
   if ("redirect" in decision) throw redirect(decision.redirect);
-  return { choices, due, names, ...decision.sheet };
+  return { choices, due, names, memberRows, ...decision.sheet };
 }
 
 /**
@@ -170,7 +171,7 @@ export default function NewDoseSheet({ loaderData, params }: Route.ComponentProp
   const location = useLocation();
   const close = useCloseSheet(doseSheetHome(params.groupId, location.pathname, location.search));
   const draft = doseDraftFrom(location.state);
-  const nameOf = useMemberNames(params.groupId, group.userId);
+  const nameOf = useMemberNames(params.groupId, group.userId, loaderData.memberRows);
   const [marking, setMarking] = useState<Marking | null>(null);
   const { due, timeZone, passes } = useDueDoses(params.groupId, loaderData.due);
   // The asked Med time's round (any state), then the other named rounds due now, as cards;

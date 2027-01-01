@@ -332,7 +332,13 @@ export function LiveNotesEditor({
       open={full}
       title={fullScreen.title}
       onOpen={() => {
-        if (canWriteRef.current) editor?.commands.focus();
+        if (!editor || !canWriteRef.current) return;
+        // At once: the focus command waits for a frame, and could take the focus back after a quick close.
+        editor.view.focus();
+        // A frame later: the lines of the note's photos and mentions are there by then (a preview may still load).
+        requestAnimationFrame(() => {
+          if (!editor.isDestroyed && editor.view.hasFocus()) editor.commands.scrollIntoView();
+        });
       }}
       onClose={() => setFull(false)}
     >

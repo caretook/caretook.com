@@ -37,6 +37,5 @@ Lint can't see these. Each waits for its own plan; add nothing to them.
 - `careRecipient.ts` holds health details (the core is the name, preferred name and time zone).
 - `careGroup.ts`, `careGroupMember.ts` and `userPreferences.ts` hold product columns.
 - `constants/roles.ts` holds the product's lower roles and what they may do.
-- `errors/constants.ts` defines product messages of its own; a new message goes in `errors/<area>.ts`.
 
 Shared code that uses the caller and permission types (`AuthUser`, scopes) waits on a decision about roles: don't clear those entries by moving types or roles.

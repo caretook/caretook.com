@@ -1,11 +1,15 @@
 import type { WeeklyDay, WeeklySheet } from "./weeklySheet";
 import type { ReactNode } from "react";
+import type { WeeklyBlock, WeeklyLine, WeeklyPart } from "./weeklyPaper";
 
 import { labelWords, medicationPrint } from "@caretook/data/i18n";
 import { doseStatus } from "@caretook/data/labels/medications";
 import { scheduleText } from "@caretook/data/schema";
+import { ContinuedLine } from "~/components/print/ContinuedLine";
+import { sheetType } from "~/components/print/sheetType";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
+import { amountBeside, weeklyPaper } from "./weeklyPaper";
 import { DOSE_MARKS } from "./weeklySheet";
 
 // The weekly sheet itself: a header that says whose chart it is and which
@@ -15,12 +19,15 @@ import { DOSE_MARKS } from "./weeklySheet";
 // hours (its time printed, or room to write it), and blank rows with room for
 // the time for as-needed medications and those whose schedule is unknown. A day
 // a dose wasn't on the schedule (a change mid-week) has an empty cell. Fixed
-// column widths, so it fits the page at any width; rows never split across
-// printed pages (app.css).
+// column widths, so it fits the page at any width. On paper each sheet it takes
+// is a table of its own, with the days again (`weeklyPaper.ts` says where each
+// ends); on screen they stand as one.
 
-const TABLE = "w-full table-fixed border-collapse text-left text-xs";
-const CELL = "border-base-content/40 border px-1 py-1 align-top wrap-break-word sm:px-1.5";
-const GROUP = "bg-base-200 border-base-content/40 border px-1.5 py-1 text-left font-semibold print:bg-white";
+const TABLE = "w-full table-fixed border-collapse text-left text-xs print:text-[10pt] print:leading-[1.15]";
+const CELL =
+  "border-base-content/40 border px-1 py-1 align-top wrap-break-word sm:px-1.5 print:border-base-content/55 print:px-[1.3mm] print:py-[0.65mm]";
+const GROUP =
+  "bg-base-200 border-base-content/40 border px-1.5 py-1 text-left font-semibold print:border-base-content/55 print:bg-white print:px-[1.3mm] print:py-[0.45mm] print:leading-[1.32] print:font-bold";
 
 /**
  * One mark's box, its letter inside: separate and square, so a photo reads it.
@@ -30,7 +37,7 @@ const Mark = ({ mark }: { mark: (typeof DOSE_MARKS)[number] }) => {
   const t = useText(medicationPrint);
   return (
     <span
-      className="border-base-content grid size-3.5 shrink-0 place-items-center border text-[0.6rem] leading-none font-semibold sm:size-4"
+      className="border-base-content grid size-3.5 shrink-0 place-items-center border text-[0.6rem] leading-none font-semibold sm:size-4 print:size-[5mm] print:text-[8pt] print:font-normal"
       data-week-mark={mark.mark}
     >
       {t(`week.marks.${mark.state}`)}
@@ -42,9 +49,14 @@ const Mark = ({ mark }: { mark: (typeof DOSE_MARKS)[number] }) => {
 const TimeLine = ({ className = "" }: { className?: string }) => {
   const t = useText(medicationPrint);
   return (
-    <span className={`text-base-content/70 flex items-end gap-1 text-[0.65rem] leading-none ${className}`}>
+    <span
+      className={`text-base-content/70 flex items-end gap-1 text-[0.65rem] leading-none print:gap-[1mm] print:text-[8pt] ${className}`}
+    >
       <span aria-hidden="true">{t("week.time")}</span>
-      <span className="border-base-content/50 h-4 min-w-0 flex-1 border-b border-dotted" aria-hidden="true" />
+      <span
+        className="border-base-content/50 h-4 print:h-[3.4mm] min-w-0 flex-1 border-b border-dotted"
+        aria-hidden="true"
+      />
     </span>
   );
 };
@@ -58,17 +70,23 @@ const DoseCell = ({ time }: { time?: string }) => (
   <td className={CELL} data-week-cell>
     {time !== undefined &&
       (time ? (
-        <span className="mb-1 block text-[0.65rem] leading-none font-semibold" data-week-time>
+        <span
+          className="mb-1 block text-[0.65rem] leading-none font-semibold print:mb-[0.8mm] print:h-[3.4mm] print:text-[9pt]"
+          data-week-time
+        >
           {time}
         </span>
       ) : (
-        <TimeLine className="mb-1.5" />
+        <TimeLine className="mb-1.5 print:mb-[0.8mm]" />
       ))}
-    <span className="flex flex-wrap items-end gap-0.5 sm:gap-1" aria-hidden="true">
+    <span className="flex flex-wrap items-end gap-0.5 sm:gap-1 print:gap-[1mm]" aria-hidden="true">
       {DOSE_MARKS.map((m) => (
         <Mark key={m.mark} mark={m} />
       ))}
-      <span className="border-base-content/50 h-4 min-w-6 flex-1 border-b border-dotted" data-week-initials />
+      <span
+        className="border-base-content/50 h-4 min-w-6 flex-1 print:h-[5mm] print:min-w-[5mm] border-b border-dotted"
+        data-week-initials
+      />
     </span>
   </td>
 );
@@ -78,10 +96,17 @@ const Legend = () => {
   const t = useText(medicationPrint);
   const words = useWords();
   return (
-    <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs" data-week-legend>
+    <p
+      className={`flex flex-wrap items-center gap-x-3 gap-y-1 text-xs print:gap-x-[2.5mm] ${sheetType.small}`}
+      data-week-legend
+    >
       <span className="font-semibold">{t("week.legend")}</span>
       {DOSE_MARKS.map((m) => (
-        <span key={m.mark} className="flex items-center gap-1" data-week-legend-mark={m.mark}>
+        <span
+          key={m.mark}
+          className="flex items-center gap-1 print:gap-[1.5mm]"
+          data-week-legend-mark={m.mark}
+        >
           <Mark mark={m} />
           <span>{labelWords({ doseStatus }, m.state, words)}</span>
         </span>
@@ -95,182 +120,237 @@ const Legend = () => {
 const AsNeededCell = () => (
   <td className={CELL} data-week-cell>
     <TimeLine />
-    <span className="mt-1.5 flex items-end gap-1 text-[0.65rem] leading-none">
-      <span className="border-base-content/50 h-4 min-w-0 flex-1 border-b border-dotted" aria-hidden="true" />
+    <span className="mt-1.5 flex items-end gap-1 text-[0.65rem] leading-none print:mt-[0.8mm]">
+      <span
+        className="border-base-content/50 h-4 print:h-[3.4mm] min-w-0 flex-1 border-b border-dotted"
+        aria-hidden="true"
+      />
     </span>
   </td>
 );
 
-const Muted = ({ children }: { children: ReactNode }) => (
-  <span className="text-base-content/70 block font-normal">{children}</span>
+/** Words under a name; `beside`: on paper beside it. */
+const Muted = ({ children, beside = false }: { children: ReactNode; beside?: boolean }) => (
+  <span
+    className={`text-base-content/70 block font-normal print:text-[9pt] ${beside ? "print:inline-block print:before:content-['·_']" : ""}`}
+  >
+    {children}
+  </span>
 );
 
 const DayHeads = ({ days }: { days: WeeklyDay[] }) =>
   days.map((d) => (
     <th key={d.day} scope="col" className={`${CELL} text-center font-semibold`} data-week-day={d.day}>
-      <span className="block">{d.weekday}</span>
+      <span className="block print:font-bold">{d.weekday}</span>
       <span className="block font-normal">{d.date}</span>
     </th>
   ));
 
-/** A body of blank rows, a group per medication, under its own heading. */
-const BlankRows = ({
-  kind,
-  heading,
-  medications,
-  days,
-}: {
-  kind: "asNeeded" | "unknown";
-  heading: string;
-  medications: WeeklySheet["asNeeded"];
-  days: WeeklyDay[];
-}) =>
-  medications.length > 0 && (
-    <tbody data-week-group={kind}>
-      <tr>
+/** A group of the chart: its heading, and each medicine's rows with the cells of a row. */
+type Group = { key: string; heading: string; blocks: Block[] };
+type Block = {
+  key: string;
+  kind: WeeklyLine;
+  title: string;
+  /** Under the name: the amount, the limit, the rule. */
+  words: string[];
+  /** What marks its rows for the tests: `data-week-row` and the like. */
+  mark: Record<`data-week-${string}`, string>;
+  rows: ReactNode[][];
+};
+
+const present = (words: (string | null)[]) => words.filter((word): word is string => !!word);
+
+const groupsOf = (sheet: WeeklySheet, t: ReturnType<typeof useText<"medicationPrint">>, unknown: string) => {
+  const blank = (
+    key: string,
+    mark: string,
+    heading: string,
+    medications: WeeklySheet["asNeeded"],
+  ): Group => ({
+    key,
+    heading,
+    blocks: medications.map((m) => ({
+      key: m.medicationId,
+      kind: "written",
+      title: m.title,
+      words: present([m.amount, m.limit]),
+      mark: { [mark]: m.medicationId },
+      rows: Array.from({ length: m.lines }, () => sheet.days.map((d) => <AsNeededCell key={d.day} />)),
+    })),
+  });
+  const noDose = (key: string) => <td key={key} className={CELL} data-week-no-dose />;
+  const groups: Group[] = [
+    ...sheet.groups.map((group): Group => ({
+      key: group.key,
+      heading: group.name ? t("week.pass", { name: group.name, time: group.time }) : group.time,
+      blocks: group.rows.map((row) => ({
+        key: row.key,
+        kind: "dose",
+        title: row.title,
+        words: present([row.amount]),
+        mark: { "data-week-row": row.medicationId },
+        rows: [sheet.days.map((d, i) => (row.days[i] ? <DoseCell key={d.day} /> : noDose(d.day)))],
+      })),
+    })),
+    {
+      key: "interval",
+      heading: t("week.everyFewHours"),
+      blocks: sheet.intervals.map((m) => ({
+        key: m.key,
+        kind: "timed",
+        title: m.title,
+        words: present([m.amount, m.rule]),
+        mark: { "data-week-interval": m.medicationId },
+        rows: m.lines.map((line) =>
+          sheet.days.map((d, i) => {
+            const time = line[i] ?? null;
+            return time === null ? noDose(d.day) : <DoseCell key={d.day} time={time} />;
+          }),
+        ),
+      })),
+    },
+    blank("asNeeded", "data-week-as-needed", t("week.asNeeded"), sheet.asNeeded),
+    blank("unknown", "data-week-unknown", unknown, sheet.unknown),
+  ];
+  return groups.filter((group) => group.blocks.length > 0);
+};
+
+/** What is only on a next sheet: on screen, where the tables stand as one, it was said above. */
+const PAPER_ONLY = "hidden print:contents";
+
+/** One sheet's part of a group. */
+function GroupPart({ group, part }: { group: Group; part: WeeklyPart }) {
+  const t = useText(medicationPrint);
+  return (
+    <tbody data-week-group={group.key}>
+      <tr className={`print:break-after-avoid ${part.continued ? "hidden print:table-row" : ""}`}>
         <th scope="colgroup" colSpan={8} className={GROUP} data-week-group-name>
-          {heading}
+          {part.continued ? t("list.continued", { title: group.heading }) : group.heading}
         </th>
       </tr>
-      {medications.flatMap((m) =>
-        Array.from({ length: m.lines }, (_, line) => (
-          <tr
-            key={`${m.medicationId}:${line}`}
-            data-week-as-needed={kind === "asNeeded" ? m.medicationId : undefined}
-            data-week-unknown={kind === "unknown" ? m.medicationId : undefined}
-          >
-            {line === 0 && (
-              <th scope="row" rowSpan={m.lines} className={`${CELL} font-semibold`}>
-                <span data-week-title>{m.title}</span>
-                {m.amount && <Muted>{m.amount}</Muted>}
-                {m.limit && <Muted>{m.limit}</Muted>}
+      {part.pieces.flatMap(({ block: index, from, to }) => {
+        const block = group.blocks[index];
+        if (!block) return [];
+        const beside = amountBeside({ kind: block.kind, title: block.title, lines: block.words });
+        const name = (
+          <>
+            <span data-week-title>{block.title}</span>{" "}
+            {block.words.map((words) => (
+              <Muted key={words} beside={beside}>
+                {words}
+              </Muted>
+            ))}
+          </>
+        );
+        return block.rows.slice(from, to).map((cells, i) => (
+          <tr key={`${block.key}:${from + i}`} {...block.mark}>
+            {i === 0 && (
+              <th
+                scope="row"
+                rowSpan={to - from}
+                className={`${CELL} font-semibold ${block.kind === "dose" ? "print:align-middle" : ""}`}
+              >
+                {from ? <span className={PAPER_ONLY}>{name}</span> : name}
               </th>
             )}
-            {days.map((d) => (
-              <AsNeededCell key={d.day} />
-            ))}
+            {cells}
           </tr>
-        )),
-      )}
+        ));
+      })}
     </tbody>
   );
+}
 
 export function WeeklyChart({ sheet }: { sheet: WeeklySheet }) {
   const t = useText(medicationPrint);
   const words = useWords();
-  const empty = [sheet.groups, sheet.intervals, sheet.asNeeded, sheet.unknown].every(
-    (rows) => rows.length === 0,
+  const facts = [
+    { id: "name", label: t("sheet.name"), value: sheet.recipient.name || t("sheet.notRecorded") },
+    {
+      id: "dateOfBirth",
+      label: t("sheet.dateOfBirth"),
+      value: sheet.recipient.dateOfBirth ?? t("sheet.notRecorded"),
+    },
+    { id: "group", label: t("sheet.careGroup"), value: sheet.groupName },
+  ];
+  const groups = groupsOf(sheet, t, scheduleText({ type: "unknown" }, [], null, words));
+  const title = `${t("week.title")} ${t("week.of", { week: sheet.label })}`;
+  const whose = sheet.recipient.name || t("sheet.notRecorded");
+  const sheets = weeklyPaper(
+    groups.map((group) =>
+      group.blocks.map((block): WeeklyBlock => ({
+        kind: block.kind,
+        rows: block.rows.length,
+        title: block.title,
+        lines: block.words,
+      })),
+    ),
+    facts.map(({ label, value }) => `${label} ${value}`).join("   "),
+    `${t("list.continued", { title })} · ${whose}`,
   );
   return (
     <article
-      className="rounded-box border-base-300 bg-base-100 space-y-4 border p-4 sm:p-6 print:space-y-3 print:rounded-none print:border-0 print:p-0"
+      className="rounded-box border-base-300 bg-base-100 space-y-4 border p-4 sm:p-6 print:space-y-[2.5mm] print:rounded-none print:border-0 print:p-0"
       aria-labelledby="week-title"
       data-print-sheet
       data-week-sheet
     >
-      <header className="space-y-2">
-        <h1 id="week-title" className="text-xl font-semibold">
+      <header className="space-y-2 print:space-y-[0.8mm]">
+        <h1 id="week-title" className={`text-xl font-semibold ${sheetType.title}`}>
           {t("week.title")} <span className="font-normal">{t("week.of", { week: sheet.label })}</span>
         </h1>
-        <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-sm sm:grid-cols-[auto_1fr_auto_1fr_auto_1fr]">
-          <dt className="font-semibold">{t("sheet.name")}</dt>
-          <dd data-print-field="name">{sheet.recipient.name || t("sheet.notRecorded")}</dd>
-          <dt className="font-semibold">{t("sheet.dateOfBirth")}</dt>
-          <dd data-print-field="dateOfBirth">{sheet.recipient.dateOfBirth ?? t("sheet.notRecorded")}</dd>
-          <dt className="font-semibold">{t("sheet.careGroup")}</dt>
-          <dd data-print-field="group">{sheet.groupName}</dd>
+        <dl
+          className={`grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-sm sm:grid-cols-[auto_1fr_auto_1fr_auto_1fr] print:flex print:flex-wrap print:gap-x-[4mm] print:gap-y-0 ${sheetType.small}`}
+        >
+          {facts.map(({ id, label, value }) => (
+            <div key={id} className="contents print:flex print:gap-x-[1.2mm]">
+              <dt className="print:text-base-content/75 font-semibold print:font-normal">{label}</dt>
+              <dd className="print:font-semibold" data-print-field={id}>
+                {value}
+              </dd>
+            </div>
+          ))}
         </dl>
       </header>
 
-      {empty ? (
-        <p className="text-base-content/70 text-sm">{t("week.none")}</p>
+      {groups.length === 0 ? (
+        <p className={`text-base-content/70 text-sm ${sheetType.body}`}>{t("week.none")}</p>
       ) : (
         <>
           <Legend />
-          <table className={TABLE} data-week-table>
-            <caption className="text-base-content/70 caption-bottom pt-1.5 text-left text-xs">
-              {t("week.caption", { date: sheet.printedOn })}
-            </caption>
-            <colgroup>
-              <col className="w-[23%]" />
-              {sheet.days.map((d) => (
-                <col key={d.day} className="w-[11%]" />
-              ))}
-            </colgroup>
-            <thead>
-              <tr>
-                <th scope="col" className={`${CELL} font-semibold`}>
-                  {t("week.medication")}
-                </th>
-                <DayHeads days={sheet.days} />
-              </tr>
-            </thead>
-            {sheet.groups.map((group) => (
-              <tbody key={group.key} data-week-group={group.key}>
-                <tr>
-                  <th scope="colgroup" colSpan={8} className={GROUP} data-week-group-name>
-                    {group.name ? t("week.pass", { name: group.name, time: group.time }) : group.time}
-                  </th>
-                </tr>
-                {group.rows.map((row) => (
-                  <tr key={row.key} data-week-row={row.medicationId}>
-                    <th scope="row" className={`${CELL} font-semibold`}>
-                      <span data-week-title>{row.title}</span>
-                      {row.amount && <Muted>{row.amount}</Muted>}
-                    </th>
-                    {sheet.days.map((d, i) =>
-                      row.days[i] ? (
-                        <DoseCell key={d.day} />
-                      ) : (
-                        <td key={d.day} className={CELL} data-week-no-dose />
-                      ),
-                    )}
-                  </tr>
-                ))}
-              </tbody>
-            ))}
-            {sheet.intervals.length > 0 && (
-              <tbody data-week-group="interval">
-                <tr>
-                  <th scope="colgroup" colSpan={8} className={GROUP} data-week-group-name>
-                    {t("week.everyFewHours")}
-                  </th>
-                </tr>
-                {sheet.intervals.flatMap((m) =>
-                  m.lines.map((line, i) => (
-                    <tr key={`${m.key}:${i}`} data-week-interval={m.medicationId}>
-                      {i === 0 && (
-                        <th scope="row" rowSpan={m.lines.length} className={`${CELL} font-semibold`}>
-                          <span data-week-title>{m.title}</span>
-                          {m.amount && <Muted>{m.amount}</Muted>}
-                          <Muted>{m.rule}</Muted>
-                        </th>
-                      )}
-                      {line.map((time, d) =>
-                        time === null ? (
-                          <td key={sheet.days[d]?.day ?? d} className={CELL} data-week-no-dose />
-                        ) : (
-                          <DoseCell key={sheet.days[d]?.day ?? d} time={time} />
-                        ),
-                      )}
+          <div>
+            {sheets.map((parts, n) => (
+              <div key={n} className={n ? "-mt-px print:mt-0 print:break-before-page" : undefined}>
+                {n > 0 && <ContinuedLine title={title}>{whose}</ContinuedLine>}
+                <table className={TABLE} data-week-table>
+                  {n === sheets.length - 1 && (
+                    <caption className="text-base-content/70 caption-bottom pt-1.5 text-left text-xs print:pt-[1mm] print:text-[8.5pt]">
+                      {t("week.caption", { date: sheet.printedOn })}
+                    </caption>
+                  )}
+                  <colgroup>
+                    <col className="w-[23%]" />
+                    {sheet.days.map((d) => (
+                      <col key={d.day} className="w-[11%]" />
+                    ))}
+                  </colgroup>
+                  <thead className={n ? "hidden print:table-header-group" : undefined}>
+                    <tr>
+                      <th scope="col" className={`${CELL} font-semibold print:align-middle`}>
+                        {t("week.medication")}
+                      </th>
+                      <DayHeads days={sheet.days} />
                     </tr>
-                  )),
-                )}
-              </tbody>
-            )}
-            <BlankRows
-              kind="asNeeded"
-              heading={t("week.asNeeded")}
-              medications={sheet.asNeeded}
-              days={sheet.days}
-            />
-            <BlankRows
-              kind="unknown"
-              heading={scheduleText({ type: "unknown" }, [], null, words)}
-              medications={sheet.unknown}
-              days={sheet.days}
-            />
-          </table>
+                  </thead>
+                  {parts.map((part) => {
+                    const group = groups[part.group];
+                    return group && <GroupPart key={group.key} group={group} part={part} />;
+                  })}
+                </table>
+              </div>
+            ))}
+          </div>
         </>
       )}
     </article>

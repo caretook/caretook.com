@@ -1,6 +1,8 @@
 import type { QuickEntryContext, QuickEntryPart } from "../../db/schema/assistant/quickEntry";
 
+import { AMOUNT_UNITS, COMPLETION_SUBJECTS, GETTING_WORDS } from "./quickEntryDoseWords";
 import { AFTER_AMOUNT } from "./quickEntryFractions";
+import { spelledNumber } from "./quickEntryNumberWords";
 import { SUGAR_PER_VOLUME, UNIT_WORDS } from "./quickEntryVitalWords";
 
 // What to doubt in a line the phone heard, before it is saved: words that may
@@ -56,6 +58,8 @@ export const LOOK_ALIKES: readonly string[] = [
 
 /** How far off by letters a run may be from a medicine and still be asked about, by the name's length. */
 const NEAR = 0.34;
+/** The same for a look-alike of the list below: "Lispro" may be their Lisinopril, "Methotrexate" is no Metformin. */
+const LOOKS_ALIKE = 0.5;
 /** The fewest letters a run needs to be compared by letters. */
 const NEAR_FLOOR = 5;
 /** The most medicines offered for a dose with none. */
@@ -65,6 +69,34 @@ const SOUND_FLOOR = 5;
 
 const DOSE_SHAPE =
   /\b(gave|give|took|skipped|skip|refused|administered|tablets?|drops? of)\b|\b\d+\s*(mg|ml|milligrams?|milliliters?)\b/i;
+const DOSE_VERB = /\b(?:gave|give|took|skipped|skip|refused|administered)\b/i;
+/** Words of a dose that name nothing given: who gave or got it, when, how much, and "her pills". */
+const NAMES_NOTHING = new Set([
+  ...COMPLETION_SUBJECTS,
+  ...GETTING_WORDS,
+  ...(
+    "gave give took skipped skip refused administered him them my our your me us mother father mum mama papa " +
+    "grandma grandpa wife husband medicine medicines medication medications med meds pill pills everything all " +
+    "some something one both each half quarter whole full single another other usual regular normal next first " +
+    "second third extra late early scheduled morning mornings noon midday afternoon evening night nightly " +
+    "midnight bedtime daily am pm m p oclock ago minute minutes hour hours only also still earlier later prn " +
+    "please ok okay um uh no not past orally monday tuesday wednesday thursday friday saturday sunday think " +
+    "thanks thank you well tablet tablets strength"
+  ).split(" "),
+]);
+/** Whether a word of a dose names nothing given: a small word, who, when, or how much. */
+export const isDoseWord = (word: string) =>
+  [SMALL_WORDS, AFTER_AMOUNT, NAMES_NOTHING].some((set) => set.has(word)) || AMOUNT_UNITS.test(word);
+/** What follows one of these says why, how or to whom, up to a mark or a number: "for her headache". */
+const ASIDE = new Set(
+  "for with because before after when while since during until in by to from on as per".split(" "),
+);
+/** Words before a name that say nothing of it: "um, Zyrbolo", "the Zyrbolo", "I think it was Zyrbolo". */
+const LEADS_NAME =
+  /^(?:[\s,]*(?:um+|uh+|er+|so|ok|okay|well|like|maybe|i think|i guess|it was|that was|the|an?|some|her|his|my)(?![\p{L}\p{N}'’]))+/iu;
+/** A word or two after a dose that tell of something else, or nothing: "thanks", "slept well", "no problems", "ate lunch". */
+const TELLS_ELSE =
+  /^(?:thanks?|thx|problems?|issues?|complaints?|good|great|fine|well|better|lunch|dinner|breakfast|slept|ate|drank|went|felt|threw|woke|left|came|sat|sleeping|eating|resting|all|\p{L}{2,}ed)$/u;
 // "point": a reading whose decimals were lost ("Her temperature is 101 point").
 const CANT_END = new Set(["at", "of", "the", "and", "to", "a", "an", "with", "for", "in", "on", "point"]);
 /** Words too common to be a medicine misheard when a run holds nothing else: "from the" is one sound off furosemide. */
@@ -144,17 +176,77 @@ const soundsOf = (letters: string) => {
   return sounds;
 };
 
+/**
+ * The parts of a line that say a dose, from its verb on (all of it with no verb), and a word or two alone right
+ * after one: "gave 2 tablets, Tylenol". Any other part is none of the dose: "gave 10 mg at 8, pulse 72", "gave
+ * 10 mg and she slept".
+ */
+const doseParts = (line: string) => {
+  const verb = DOSE_VERB.exec(line);
+  const parts = verb
+    ? line.slice(verb.index).split(/[,.;:!?](?=\s|$)|\band\s+(?=(?:she|he|they|i|we)\b)/i)
+    : [line];
+  // "gave 2 tablets, um, Zyrbolo": a filler between them parts nothing.
+  const said = parts.filter((part, at) => !at || plainWords(part.replace(LEADS_NAME, "")).length > 0);
+  return said.filter((part, at) => {
+    if (DOSE_SHAPE.test(part)) return true;
+    const words = plainWords(part.replace(LEADS_NAME, ""));
+    const alone =
+      words.length <= 2 &&
+      !/\d/.test(part) &&
+      !COMPLETION_SUBJECTS.has(words[0] ?? "") &&
+      !words.some((word) => TELLS_ELSE.test(word));
+    return alone && at > 0 && DOSE_SHAPE.test(said[at - 1]!);
+  });
+};
+
+/** Whether the words just before a name lead aside, or the one after it says it is still to come: "for iron", "Tylenol later". */
+const isAside = (words: readonly Word[], at: number, end: number, line: string) => {
+  if (/^(?:later|due|tomorrow)$/.test(words[end]?.plain ?? "")) return true;
+  for (let k = at - 1; k >= Math.max(0, at - 3); k--) {
+    const { plain } = words[k]!;
+    if (/[,.;:!?]/.test(line.slice(words[k]!.end, words[k + 1]!.start)) || /\d/.test(plain)) return false;
+    if (DOSE_VERB.test(plain)) return false;
+    if (ASIDE.has(plain)) return true;
+  }
+  return false;
+};
+
+/**
+ * Whether a dose's words name what was given, the group's or not: a word that is none of a dose's own. Any such
+ * word counts, as another medicine offered for the one said is the worse error.
+ */
+const namesWhat = (said: string, people: ReadonlySet<string>) => {
+  const plain = plainWords(said);
+  let aside = false;
+  for (let at = 0; at < plain.length; at++) {
+    const word = plain[at]!;
+    const number = /^\d/.test(word) ? 1 : (spelledNumber(plain, at)?.length ?? 0);
+    if (number || ASIDE.has(word)) {
+      aside = !number;
+      at += Math.max(number - 1, 0);
+    } else if (!aside && !isDoseWord(word) && !people.has(word)) return true;
+  }
+  return false;
+};
+
 type Found = { start: number; end: number; names: string[]; off: number; words: number };
 
 /**
  * The doubts about heard text. `read` is the parser's reading of a line with the same context. Call it only
  * for text that came from the microphone: `from` is where the heard words begin, and no line before it is
- * doubted.
+ * doubted. `whose` knows a medicine by any of its names: another's, said for a dose, is told.
  *
  * Each line is an entry of its own, read and doubted by itself: a medicine named in one line says nothing of
  * a dose in another. Any heard line may be cut off, each take ending one; it is said once.
  */
-export const heardDoubts = (text: string, read: Read, context: QuickEntryContext, from = 0): HeardDoubt[] => {
+export const heardDoubts = (
+  text: string,
+  read: Read,
+  context: QuickEntryContext,
+  from = 0,
+  whose: Whose = () => undefined,
+): HeardDoubt[] => {
   const doubts: HeardDoubt[] = [];
   let cutOff = false;
   let at = 0;
@@ -162,7 +254,7 @@ export const heardDoubts = (text: string, read: Read, context: QuickEntryContext
     const start = at;
     at += line.length + 1;
     if (start < from || !line.trim()) continue;
-    for (const doubt of lineDoubts(line, read, context)) {
+    for (const doubt of lineDoubts(line, read, context, whose)) {
       if (doubt.kind === "cutOff") cutOff = true;
       else if (doubt.kind === "noMedicine") doubts.push({ ...doubt, at: doubt.at + start });
       else doubts.push({ ...doubt, start: doubt.start + start, end: doubt.end + start });
@@ -173,6 +265,11 @@ export const heardDoubts = (text: string, read: Read, context: QuickEntryContext
 };
 
 type Read = (line: string) => readonly QuickEntryPart[];
+/**
+ * What a name is, by its generic: one of the group's medicines, another the app knows, one it knows that may be
+ * theirs under a name it doesn't ("known"), or nothing known.
+ */
+export type Whose = (name: string) => "ours" | "other" | "known" | undefined;
 
 /** The readings and the dose amounts a line is read as, each as one string to compare. */
 const valuesOf = (parts: readonly QuickEntryPart[]) => {
@@ -210,7 +307,7 @@ const halfDoubts = (text: string, parts: readonly QuickEntryPart[], read: Read):
   });
 };
 
-const lineDoubts = (text: string, read: Read, context: QuickEntryContext): HeardDoubt[] => {
+const lineDoubts = (text: string, read: Read, context: QuickEntryContext, whose: Whose): HeardDoubt[] => {
   const parts = read(text);
   const words = wordsIn(text);
   if (!words.length) return [];
@@ -222,6 +319,8 @@ const lineDoubts = (text: string, read: Read, context: QuickEntryContext): Heard
     ...medicines.map((medicine) => medicine.letters),
     ...context.medications.flatMap((medication) => plainWords(medication.name)),
     ...context.providers.flatMap((provider) => plainWords(provider.name)),
+    // One of theirs by its other name: "Lanoxin" is the group's digoxin.
+    ...words.flatMap((word) => (whose(word.plain) === "ours" ? [word.plain] : [])),
   ]);
   const said = (letters: string) =>
     words.some((_, at) =>
@@ -248,10 +347,17 @@ const lineDoubts = (text: string, read: Read, context: QuickEntryContext): Heard
       const others = medicines.filter((medicine) => !inLine.has(medicine.name));
 
       if (length === 1 && LOOK_ALIKES.some((name) => fold(name) === letters)) {
-        const alike = medicines.filter((medicine) => medicine.letters.startsWith(letters.slice(0, 3)));
+        const alike = medicines.filter(
+          (medicine) =>
+            medicine.letters.startsWith(letters.slice(0, 3)) &&
+            distance(letters, medicine.letters) / medicine.letters.length <= LOOKS_ALIKE,
+        );
         found.push({ ...place, names: alike.map((medicine) => medicine.name), off: 0 });
         continue;
       }
+      // A medicine the app knows, said right, is that one: no other is offered for it.
+      const is = whose(text.slice(place.start, place.end).replace(/['’]s$/i, ""));
+      if (is === "other" || is === "known") continue;
       const sounds = soundsOf(letters);
       const soundAlike = (name: string) => {
         if (!bySound || !sounds) return undefined;
@@ -290,6 +396,31 @@ const lineDoubts = (text: string, read: Read, context: QuickEntryContext): Heard
     names.forEach((name) => asked.add(name));
     kept.push({ ...one, names });
   }
+  // A sugar reading's unit ("126 mg/dL") has a dose's shape and is none.
+  const doses = doseParts(text.replace(SUGAR_PER_VOLUME, ""));
+  const unnamedDose = doses.length > 0 && !inLine.size && !kinds.includes("dose") && !kept.length;
+  // Beside a dose of theirs, the notes that say another was given: "She took her metoprolol and lisinopril".
+  const beside =
+    !kept.length && kinds.includes("dose")
+      ? parts.flatMap((part, at) =>
+          kinds[at] === "note" && doseParts(part.text).length ? [fold(part.text)] : [],
+        )
+      : [];
+  // The medicines the app knows by name, the longest runs of words first: theirs, or one the group doesn't have.
+  const named =
+    unnamedDose || beside.length
+      ? [3, 2, 1].flatMap((length) =>
+          words.slice(length - 1).flatMap((last, at) => {
+            const place = { start: words[at]!.start, end: last.end };
+            const said = text.slice(place.start, place.end);
+            if (!unnamedDose && !beside.some((note) => note.includes(fold(said)))) return [];
+            const is = whose(said.replace(/['’]s$/i, ""));
+            return is ? [{ ...place, is, aside: isAside(words, at, at + length, text) }] : [];
+          }),
+        )
+      : [];
+  const other = named.find(({ is, aside }) => is === "other" && !aside);
+  if (other) kept.push({ start: other.start, end: other.end, names: [], off: 0, words: 1 });
   const doubts: HeardDoubt[] = kept
     .sort((a, b) => a.start - b.start)
     .map(({ start, end, names }) => ({
@@ -310,14 +441,11 @@ const lineDoubts = (text: string, read: Read, context: QuickEntryContext): Heard
   ]
     .map((medication) => medication.name)
     .slice(0, MOST_OFFERED);
-  if (
-    names.length &&
-    // A sugar reading's unit ("126 mg/dL") has a dose's shape and is none.
-    DOSE_SHAPE.test(text.replace(SUGAR_PER_VOLUME, "")) &&
-    !inLine.size &&
-    !kinds.includes("dose") &&
-    !kept.some((one) => one.names.length)
-  )
+  // Never where the line names something: the group's others are no answer to it.
+  const people = new Set(
+    [context.recipient ?? "", ...(context.members ?? []).map((member) => member.name)].flatMap(plainWords),
+  );
+  if (names.length && unnamedDose && !named.length && !doses.some((said) => namesWhat(said, people)))
     doubts.push({ kind: "noMedicine", at: text.trimEnd().length, names });
   doubts.push(...halfDoubts(text, parts, read));
   if (CANT_END.has(words.at(-1)!.plain)) doubts.push({ kind: "cutOff" });

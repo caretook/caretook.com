@@ -219,15 +219,24 @@ export const labNameRank = (query: string, name: string): LabNameRank | null => 
 /** A test a typed text finds, by the best of its names. */
 type LabTestFound = { test: LabTest; name: string; rank: LabNameRank };
 
-/** The tests a typed text finds by any of their names, the best found first, each once. */
-export const searchLabTests = (query: string): LabTestFound[] => {
+/**
+ * The tests a typed text finds by any of their names, the best found first, each once. A test's main Spanish name
+ * (`es`) finds it only where no other name does, unless the reader's own language is Spanish (`spanish`).
+ */
+export const searchLabTests = (query: string, { spanish = false } = {}): LabTestFound[] => {
   if (!foldLabName(query)) return [];
-  const found = LAB_TESTS.flatMap((test) => {
+  const bestOf = (test: LabTest, names: readonly string[]) => {
     let best: LabTestFound | undefined;
-    for (const name of namesOf(test)) {
+    for (const name of names) {
       const rank = labNameRank(query, name);
       if (rank !== null && (!best || rank < best.rank)) best = { test, name, rank };
     }
+    return best;
+  };
+  const found = LAB_TESTS.flatMap((test) => {
+    const best = spanish
+      ? bestOf(test, namesOf(test))
+      : (bestOf(test, [test.name, ...test.others]) ?? bestOf(test, test.es ? [test.es] : []));
     return best ? [best] : [];
   });
   return found.sort((a, b) => a.rank - b.rank);

@@ -1,4 +1,5 @@
 import type { LabResult } from "@caretook/data/schema";
+import type { PagesToSort } from "~/lib/paperwork/pagesSorted";
 import type * as LabHistory from "~/lib/timeline/labHistory.sync";
 import type { Device } from "../../../../../test/device";
 
@@ -8,6 +9,7 @@ import { photographed } from "@caretook/data/scan-pages";
 import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { closeQuickEntry, offerQuickEntry, quickEntryIsOpen } from "~/lib/assistant/quickEntryOpen";
+import { forgetDeviceFiles, waiting } from "~/lib/documents/deviceFiles";
 import { dropWaitingScans, scansNow } from "~/lib/scan/waitingScans";
 import { clearToasts } from "~/components/ui";
 import { clearRecentActions } from "~/lib/app-shell/recentActions";
@@ -15,7 +17,7 @@ import { encoded } from "../../../../../test/encoded";
 import { postedDay, typeDay } from "../../../../../test/dayField";
 import { renderWithDevice } from "../../../../../test/device";
 import { pasteText } from "../../../../../test/pasteText";
-import { fx, pgJson, TEST_GROUP, TEST_TIME_ZONE } from "../../../../../test/fixtures";
+import { fx, pgJson, TEST_GROUP, TEST_USER } from "../../../../../test/fixtures";
 import { found, waitUntil } from "../../../../../test/found";
 import { madeUpLabPdf, madeUpLongLabPdf } from "../../../../../test/madeUpLabPdf";
 import { madeUpPdf, wholePage } from "../../../../../test/madeUpPdf";
@@ -47,6 +49,14 @@ vi.mock("~/lib/timeline/labHistory.sync", async (original) => {
   };
 });
 
+// A long file is sorted here, not in its worker (that is sortPaper's own test): unbuilt, a worker loads every module anew.
+vi.mock("~/lib/paperwork/askWorker", () => ({
+  askWorker: async (worker: Worker, question: PagesToSort) => {
+    worker.terminate();
+    return (await import("~/lib/paperwork/pagesSorted")).pagesSorted(question);
+  },
+}));
+
 // A lab report scanned into a Lab results entry on the website: the PDF or the pasted text, the review, the
 // save and its one Undo. What each page reads as is the rules' own tests' (packages/data/src/domain/scan).
 // Every report is made up.
@@ -75,8 +85,13 @@ const opened = async (row: number) => {
   return found(() => rows()[row]?.querySelector<HTMLElement>("[data-scan-source]"));
 };
 const primary = () => document.querySelector("[data-scan-save]")?.textContent;
+/** A save's toast comes after its rows: a test that ends before it leaves it, and its Undo, to the next one. */
+const toldOfSave = () => found(() => document.querySelector("[data-labs-scanned]"));
 const save = (count: number) =>
   page.getByRole("button", { name: `Add ${count} result${count === 1 ? "" : "s"}`, exact: true });
+
+/** "Keep this document", in the check. */
+const keepSwitch = () => document.querySelector<HTMLInputElement>("[data-keep-document]");
 
 /** Leaves the review by its Cancel: nothing is saved, and the entry can be scanned into again. */
 const cancelReview = async () => {
@@ -99,13 +114,20 @@ const HEAD = ["Test", "Result", "Units", "Reference Range"];
 /** The group's Lab results entries as stored: their values, day and whether all day. */
 const reports = async (device: Device) =>
   (
-    await device.query<{ details: string | null; occurred_at: string; all_day: number | null }>(
-      "SELECT details, occurred_at, all_day FROM timeline_entry WHERE kind = 'labResults' AND deleted_at IS NULL",
+    await device.query<{
+      details: string | null;
+      occurred_at: string;
+      time_zone: string;
+      all_day: number | null;
+    }>(
+      "SELECT details, occurred_at, time_zone, all_day FROM timeline_entry WHERE kind = 'labResults' AND deleted_at IS NULL",
       [],
     )
   ).map((row) => ({
     results: row.details ? (JSON.parse(row.details) as { results: LabResult[] }).results : null,
     at: row.occurred_at,
+    // An all-day entry's day is read in its own zone, the one it was saved in, as every screen does.
+    day: new Date(row.occurred_at).toLocaleDateString("en-CA", { timeZone: row.time_zone }),
     allDay: !!row.all_day,
   }));
 
@@ -150,8 +172,7 @@ describe("Scan report, on the website", () => {
       flag: "low",
     });
     expect(report?.allDay).toBe(true);
-    const day = new Date(report?.at ?? 0).toLocaleDateString("en-CA", { timeZone: TEST_TIME_ZONE });
-    expect(day).toBe("2026-12-03");
+    expect(report?.day).toBe("2026-12-03");
     await expect.poll(() => shown().length).toBe(6);
 
     const undo = page.getByRole("button", { name: common.text.kit.undo, exact: true });
@@ -161,21 +182,13 @@ describe("Scan report, on the website", () => {
     await expect.poll(async () => (await reports(device)).map((one) => one.results)).toEqual([null]);
     await expect.poll(async () => (await reports(device))[0]?.allDay).toBe(false);
     const [back] = await reports(device);
-    expect(new Date(back?.at ?? 0).toLocaleDateString("en-CA", { timeZone: TEST_TIME_ZONE })).not.toBe(
-      "2026-12-03",
-    );
+    expect(back?.day).not.toBe("2026-12-03");
   });
 
   test("a page with three dates: a new entry takes the newest, each other date is an entry of its own, a second scan finds them all here, and one Undo removes what the save made", async () => {
     const device = await renderWithDevice({ route: ROUTE, url: NEW, role: "caretaker", fixtures: [] });
     const days = async () =>
-      (await reports(device))
-        .map((one) => [
-          new Date(one.at).toLocaleDateString("en-CA", { timeZone: TEST_TIME_ZONE }),
-          one.results?.length ?? 0,
-          one.allDay,
-        ])
-        .sort();
+      (await reports(device)).map((one) => [one.day, one.results?.length ?? 0, one.allDay]).sort();
     await userEvent.click(scanButton());
     // Four tests over three dates, two cells empty: ten values.
     await pickPdf(madeUpLabPdf("L32DatesPdf"));
@@ -315,10 +328,7 @@ describe("Scan report, on the website", () => {
     await expect.poll(ticks).toEqual(["ticked", "ticked", "ticked", "ticked"]);
     await userEvent.click(save(4));
     await expect.poll(async () => (await reports(device)).length).toBe(2);
-    const days = (await reports(device)).map((one) => [
-      new Date(one.at ?? 0).toLocaleDateString("en-CA", { timeZone: TEST_TIME_ZONE }),
-      one.results?.map((result) => result.name),
-    ]);
+    const days = (await reports(device)).map((one) => [one.day, one.results?.map((result) => result.name)]);
     expect(days.sort()).toEqual([
       ["2026-02-01", ["Hemoglobin", "Platelets"]],
       ["2026-03-04", ["Sodium", "Potassium"]],
@@ -351,9 +361,7 @@ describe("Scan report, on the website", () => {
     const made = async () => (await reports(device)).find((one) => one.results?.length === 2);
     await expect.poll(made).toBeDefined();
     const report = await made();
-    expect(new Date(report?.at ?? 0).toLocaleDateString("en-CA", { timeZone: TEST_TIME_ZONE })).toBe(
-      "2026-03-04",
-    );
+    expect(report?.day).toBe("2026-03-04");
     expect(report?.allDay).toBe(true);
   });
 
@@ -466,6 +474,7 @@ describe("Scan report, on the website", () => {
     const [after] = await reports(device);
     expect(after?.results?.slice(0, 2)).toMatchObject([SODIUM, { name: "Potassium", value: 4.1 }]);
     expect(after?.at).toBe(before?.at);
+    await toldOfSave();
   });
 
   test("values that sync in while the review is open, or are changed after the save, outlive the save and its Undo", async () => {
@@ -803,6 +812,95 @@ describe("a long report", () => {
     expect(lines().at(-1)).toMatch(/Analyte 20.*29.*mg\/dL/);
     expect(document.querySelector("[data-scan-review]")?.textContent).toContain("of 25 pages");
   });
+
+  test("its other pages are read from the check: their rows come last, each tick and the day stay, and all are saved", async () => {
+    const device = await renderWithDevice({ route: ROUTE, url: NEW, role: "caretaker", fixtures: [] });
+    await userEvent.click(scanButton());
+    await pickPdf(madeUpLongLabPdf(23));
+    await expect.poll(() => rows().length).toBe(20);
+    await typeDay("scan-day", "2026-12-03");
+    await expect.poll(ticks).toEqual(Array(20).fill("ticked"));
+    const tick = await found(() => rows()[1]?.querySelector<HTMLElement>("input[type=checkbox]"));
+    await userEvent.click(page.elementLocator(tick));
+    await expect.poll(() => ticks()[1]).toBe("unticked");
+    const button = await found(() => document.querySelector<HTMLElement>("[data-paper-read-on]"));
+    expect(button.textContent).toContain("Read the other 3 pages");
+    await userEvent.click(page.elementLocator(button));
+    await expect.poll(() => rows().length).toBe(23);
+    expect(ticks()).toEqual(["ticked", "unticked", ...Array<string>(21).fill("ticked")]);
+    expect(rows().at(-1)?.textContent).toContain("Analyte 23");
+    const line = document.querySelector("[data-paper-pages-line]")?.textContent;
+    expect(line).toBe("Read all 23 pages. 3 more found.");
+    expect(document.querySelector("[data-paper-read-on]")).toBeNull();
+    await userEvent.click(save(22));
+    await expect
+      .poll(async () => (await reports(device)).map(({ results, day }) => [results?.length, day]))
+      .toEqual([[22, "2026-12-03"]]);
+    await toldOfSave();
+  });
+});
+
+describe("the file a report was picked from", () => {
+  beforeEach(forgetDeviceFiles);
+  afterEach(async () => {
+    vi.unstubAllEnvs();
+    await forgetDeviceFiles();
+  });
+  const held = async () => (await waiting(TEST_USER.id)).map(({ name, target }) => [name, target]);
+  const entryIds = async (device: Device) =>
+    (
+      await device.query<{ id: string }>(
+        "SELECT id FROM timeline_entry WHERE kind = 'labResults' AND deleted_at IS NULL",
+        [],
+      )
+    ).map(({ id }) => id);
+
+  test("is kept in this entry's Files with the results, as in Jot, and the one Undo takes both off the entry, which stays", async () => {
+    const device = await renderWithDevice({ route: ROUTE, url: NEW, role: "caretaker", fixtures: [] });
+    await userEvent.click(scanButton());
+    await pickPdf(madeUpLabPdf(TABLE));
+    await expect.poll(() => rows().length).toBe(6);
+    expect((await found(keepSwitch)).checked).toBe(true);
+    expect(await held()).toEqual([]);
+    await userEvent.click(save(6));
+    await expect.poll(held).toHaveLength(1);
+    const ids = await entryIds(device);
+    expect(ids).toHaveLength(1);
+    expect(await held()).toEqual([["report.pdf", { entryId: ids[0] }]]);
+    const line = await found(() => document.querySelector<HTMLElement>("[data-labs-scanned]"));
+    expect(line.textContent).toContain("Document kept in Files");
+    await userEvent.click(page.getByRole("button", { name: common.text.kit.undo, exact: true }));
+    await expect.poll(held).toEqual([]);
+    await expect.poll(async () => (await reports(device)).map(({ results }) => results)).toEqual([null]);
+  });
+
+  test("isn't kept once switched off; pasted words and the demo have no switch", async () => {
+    const device = await renderWithDevice({ route: ROUTE, url: NEW, role: "caretaker", fixtures: [] });
+    await userEvent.click(scanButton());
+    await paste(PASTED);
+    await expect.poll(() => rows().length).toBeGreaterThan(0);
+    expect(keepSwitch()).toBeNull();
+    await cancelReview();
+
+    vi.stubEnv("APP_ENV", "demo");
+    await userEvent.click(scanButton());
+    await pickPdf(madeUpLabPdf(TABLE));
+    await expect.poll(() => rows().length).toBe(6);
+    expect(keepSwitch()).toBeNull();
+    await cancelReview();
+    vi.unstubAllEnvs();
+
+    await userEvent.click(scanButton());
+    await pickPdf(madeUpLabPdf(TABLE));
+    await expect.poll(() => rows().length).toBe(6);
+    await userEvent.click(await found(keepSwitch));
+    await expect.poll(() => keepSwitch()?.checked).toBe(false);
+    await userEvent.click(save(6));
+    await expect.poll(async () => (await reports(device))[0]?.results?.length).toBe(6);
+    const line = await found(() => document.querySelector<HTMLElement>("[data-labs-scanned]"));
+    expect(line.textContent).not.toContain("Files");
+    expect(await held()).toEqual([]);
+  });
 });
 
 describe("a report with a page that is a picture", () => {
@@ -859,7 +957,7 @@ describe("Scan report, in the phone app", () => {
     page
       .elementLocator(document.querySelector("[data-scan-screen]")!)
       .getByRole("button", { name, exact: true });
-  const waiting = () =>
+  const inJot = () =>
     scansNow()
       .filter((one) => one.found)
       .map((one) => one.as);
@@ -887,13 +985,13 @@ describe("Scan report, in the phone app", () => {
     await userEvent.click(inScan("Done, scan another"));
     await expect.element(inScan("Choose PDF")).toBeVisible();
     await expect.poll(() => document.querySelectorAll("[data-scan-kept]").length).toBe(1);
-    expect(waiting()).toEqual(["labResults"]);
+    expect(inJot()).toEqual(["labResults"]);
     await photoOf("L03OtherOrderPdf");
     // Still one, with both pages' results.
     expect(document.querySelectorAll("[data-scan-kept]").length).toBe(0);
     await userEvent.click(inScan("Done"));
     await expect.poll(() => rows().length).toBeGreaterThan(6);
-    expect(waiting()).toEqual([]);
+    expect(inJot()).toEqual([]);
     expect(quickEntryIsOpen()).toBe(false);
   });
 
@@ -925,7 +1023,7 @@ describe("Scan report, in the phone app", () => {
     await photoOf("L03OtherOrderPdf");
     await userEvent.click(inScan("Done, scan another"));
     expect(keptRows()).toEqual(before);
-    expect(waiting()).toEqual(["labResults", "labResults"]);
+    expect(inJot()).toEqual(["labResults", "labResults"]);
   });
 
   test("Done with one kept report that was worked on opens it in Jot as it was left, never afresh here", async () => {
@@ -937,7 +1035,7 @@ describe("Scan report, in the phone app", () => {
     await userEvent.click(inScan("Done"));
     await waitUntil(() => !document.querySelector("[data-scan-screen]"), "the scan to close");
     expect(quickEntryIsOpen()).toBe(true);
-    expect(waiting()).toEqual(["labResults"]);
+    expect(inJot()).toEqual(["labResults"]);
     expect(keptRows()).toEqual(before);
   });
 
@@ -952,7 +1050,7 @@ describe("Scan report, in the phone app", () => {
     await userEvent.click(inScan("Done"));
     await waitUntil(() => !document.querySelector("[data-scan-screen]"), "the scan to close");
     expect(rows()).toEqual([]);
-    expect(waiting()).toEqual(["labResults", "labResults"]);
+    expect(inJot()).toEqual(["labResults", "labResults"]);
     expect(quickEntryIsOpen()).toBe(true);
   });
 
@@ -978,6 +1076,8 @@ describe("Scan report, in the phone app", () => {
     input.dispatchEvent(new Event("change", { bubbles: true }));
 
     await expect.poll(ticks).toEqual(Array.from({ length: 6 }, () => "ticked"));
+    // Just taken, it was only to read: nothing offers to keep it.
+    expect(keepSwitch()).toBeNull();
     expect(capture.read).toEqual(["picture"]);
     // The camera never started: a report is a whole page, read from a photo.
     expect(capture.starts).toBe(0);

@@ -70,8 +70,13 @@ export const groupSettings = defineNamespace("groupSettings", {
       explained:
         "Members can choose to include titles, places and contacts' names in their own reminder emails, calendar feeds and Google Calendar. Turn this off to keep what leaves Caretook generic for everyone.",
       // Where this server has no Google set up.
+      // store-build:
       explainedGoogleSoon:
         "Members can choose to include titles, places and contacts' names in their own reminder emails, calendar feeds and Google Calendar (coming soon). Turn this off to keep what leaves Caretook generic for everyone.",
+      // store-build end
+      // In the phone apps there (B-5326).
+      explainedNoGoogle:
+        "Members can choose to include titles, places and contacts' names in their own reminder emails and calendar feeds. Turn this off to keep what leaves Caretook generic for everyone.",
       label: "Let members include details",
       on: "Members may include details.",
       off: "Details stay private for everyone.",

@@ -659,6 +659,19 @@ describe("Jot's lines", () => {
     expect(document.querySelector("[data-quick-check-all]")).toBeNull();
   });
 
+  test("one filled button at a time: Check all, and the typed line's Save while there is one", async () => {
+    await open();
+    await paste(TEAM);
+    await paste(TABLE.lines);
+    const filled = () =>
+      [...document.querySelectorAll("[data-quick-entry] .btn-primary")].map((button) => button.textContent);
+    await expect.poll(filled).toEqual(["Check all"]);
+    await userEvent.fill(box(), "walked to the park");
+    await expect.poll(filled).toEqual(["Save"]);
+    await userEvent.click(sheet().getByRole("button", { name: "Clear", exact: true }));
+    await expect.poll(filled).toEqual(["Check all"]);
+  });
+
   test("a check left with Cancel keeps its ticks for the next look", async () => {
     await open();
     await paste(TABLE.lines);
