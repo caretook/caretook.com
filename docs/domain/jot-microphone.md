@@ -39,7 +39,7 @@ The iPhone's calls, events, failure kinds, tail, limits and one rule, but:
 4. **Who holds the microphone? Only the app,** closed at every end of a take.
 5. **What may be said of it?** It hears with the network off: seen.
 
-**Chosen: the app opens the microphone.** Steps 1 to 4 and 6 below are right with a clip for it; 5 wasn't tried.
+**Chosen: the app opens the microphone.** Steps 1 to 4 and 6 below are right with a clip; 5 untried.
 
 **Spanish** (1 Jan 2027, 15 made-up lines, two Mac voices, es-US, names as hints): 26 of 30 medicine names right; 3 lines lost their first words, 2 of them not with a second more silence first. Fetched in 26 s: the first tap was `unready`.
 
