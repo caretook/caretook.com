@@ -9,6 +9,8 @@ import type { TourView } from "./types";
 const STOPPED_MS = 200;
 /** The longest a track at rest on a copy waits for the real view's picture. */
 const PICTURE_MS = 1000;
+/** How many times a stopped track is moved again to the place asked for. */
+const MOST_JUMPS = 3;
 
 /**
  * A swipeable track of `count` views, each as wide as the track, that goes
@@ -35,6 +37,8 @@ export function useTrack(count: number) {
    * press counts from it. Forgotten at once when the visitor moves the track.
    */
   const asked = useRef<number>(undefined);
+  /** The jumps made to the place asked for since it was asked. */
+  const jumps = useRef(0);
   const stopped = useRef<ReturnType<typeof setTimeout>>(undefined);
   const drawn = useRef(0);
   /** Whether a finger is on the track. */
@@ -102,8 +106,8 @@ export function useTrack(count: number) {
    * draw nothing for as long as a stop, so two frames are waited for: a slide
    * begins after one and scrolls in the next, which starts the wait again. A
    * jump during a slide lands past its place by what was left of it: so the
-   * place is forgotten only once the track is there. Under a finger it only
-   * rests: lifting it asks again.
+   * place is forgotten only once the track is there, or after `MOST_JUMPS`.
+   * Under a finger it only rests: lifting it asks again.
    */
   const awaitStop = () => {
     cancelStop();
@@ -115,10 +119,14 @@ export function useTrack(count: number) {
     if (!el || held.current) return;
     const place = asked.current;
     if (place !== undefined && !isAt(el, place)) {
-      asked.current = viewAt(place);
-      jump(el, leftOf(el, asked.current));
-      awaitStop();
-      return;
+      if (jumps.current < MOST_JUMPS) {
+        jumps.current++;
+        asked.current = viewAt(place);
+        jump(el, leftOf(el, asked.current));
+        awaitStop();
+        return;
+      }
+      console.warn(`The tour's track stopped at ${el.scrollLeft} px, not at ${leftOf(el, place)}`);
     }
     forget();
     leaveCopy(el);
@@ -162,6 +170,7 @@ export function useTrack(count: number) {
     const place = slides ? to(at) : viewAt(to(at));
     const far = !sliding && Math.abs(place - at) > 1;
     asked.current = place;
+    jumps.current = 0;
     el.scrollTo({ left: leftOf(el, place), behavior: behavior ?? (far ? "instant" : "auto") });
     awaitStop();
   };
