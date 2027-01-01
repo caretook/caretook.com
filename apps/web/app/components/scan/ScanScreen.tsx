@@ -573,7 +573,7 @@ function Screen<Kind extends string>({
       onPress={() => {
         fromTheStart();
         // It goes with what it emptied: the focus goes where Keep scanning puts it.
-        foot.current?.querySelector<HTMLElement>("[data-scan-primary]")?.focus();
+        foot.current?.querySelector<HTMLElement>("[data-scan-way]:last-of-type")?.focus();
       }}
     />
   );
@@ -947,7 +947,7 @@ function Screen<Kind extends string>({
                       data-scan-on=""
                       onClick={() => {
                         scan.readOn();
-                        foot.current?.querySelector<HTMLElement>("[data-scan-primary]")?.focus();
+                        foot.current?.querySelector<HTMLElement>("[data-scan-way]:last-of-type")?.focus();
                       }}
                     >
                       {t("page.keep")}

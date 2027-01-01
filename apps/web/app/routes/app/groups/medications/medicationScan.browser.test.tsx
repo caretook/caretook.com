@@ -942,6 +942,22 @@ describe("Scan label", () => {
     expect(value("name")?.textContent).toBe("Example Daily");
   });
 
+  test("a photo of a long panel's front gives its name, and the panel is asked for next", async () => {
+    const { shoot, whole } = await longPanel();
+    await shoot("Metformin", "500 mg tablets");
+    await expect.poll(scanCue).toBe("photoNow");
+    const shown = () => document.querySelector("[data-scan-fields]")?.textContent ?? "";
+    await expect.poll(shown).toContain("Metformin");
+    expect(namedByIngredients()).toBe(false);
+    // The front again is no answer to the panel's turn: it says so, and waits on.
+    await shoot("Metformin", "500 mg tablets");
+    await expect.poll(() => document.querySelector('[role="alert"]')?.textContent).toBeTruthy();
+    expect(scanCue()).toBe("photoNow");
+    await shoot(...whole);
+    await expect.poll(inReview).toBe(true);
+    expect(value("name")?.textContent).toBe("Metformin");
+  });
+
   test("Done leaves a long panel's step, and keeps what was read, a camera the phone took away between", async () => {
     await longPanel();
     // Nothing is in view as it comes back: only what was kept says the step.

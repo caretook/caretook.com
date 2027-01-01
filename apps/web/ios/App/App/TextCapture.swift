@@ -753,12 +753,14 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
     @objc func photo(_ call: CAPPluginCall) {
         let words = call.getBool("words") ?? false
         Task { @MainActor in
+            // One the page dropped unread is not the next picture's.
+            CameraLog.shot = nil
             let (photo, said) = await self.shoot(words: words)
             guard let photo else { return call.resolve(said) }
             guard let jpeg = photo.jpegData(compressionQuality: 0.9) else {
                 return call.resolve(said.merging(["failed": "failed"]) { _, new in new })
             }
-            CameraLog.shot = jpeg
+            if words { CameraLog.shot = jpeg }
             call.resolve(said.merging([
                 "data": jpeg.base64EncodedString(),
                 "width": Int((photo.size.width * photo.scale).rounded()),
