@@ -32,6 +32,8 @@ export const bookletLogs = defineNamespace("bookletLogs", {
     guide: {
       done: "Did one? <strong>Fill in its Done square</strong>, then the square under your initials. Not done: leave it empty.",
       new: "A new to-do: write it in a To-do box at the foot, and when it is due in the Due box beside it.",
+      // Instead of `new`, on a sheet whose list goes on.
+      newLater: "A new to-do: write it on the last sheet.",
     },
     columns: { todo: "To-do", due: "Due", done: "Done", doneBy: "Done by" },
     doneByLegend: "Done by:",
@@ -43,6 +45,11 @@ export const bookletLogs = defineNamespace("bookletLogs", {
   // Said by every sheet to fill in with squares.
   sheet: {
     someoneElse: "Someone else: leave it empty",
+    // Over the sheet's two scan codes, in small: which side of the paper, or which of a list's sheets.
+    front: "Sheet · front",
+    back: "Sheet · back",
+    only: "Sheet",
+    of: "Sheet · {{n}} of {{count}}",
   },
   // Boxes for new to-dos, on the to-do list and the Timeline sheet.
   newTodos: {

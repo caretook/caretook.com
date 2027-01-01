@@ -25,7 +25,7 @@ import { DOSE_MARKS } from "./weeklySheet";
 
 const TABLE = "w-full table-fixed border-collapse text-left text-xs print:text-[10pt] print:leading-[1.15]";
 const CELL =
-  "border-base-content/40 border px-1 py-1 align-top wrap-break-word sm:px-1.5 print:border-base-content/55 print:px-[1.3mm] print:py-[0.65mm]";
+  "border-base-content/40 border px-1 py-1 align-top wrap-break-word max-[22rem]:px-0.5 sm:px-1.5 print:border-base-content/55 print:px-[1.3mm] print:py-[0.65mm]";
 const GROUP =
   "bg-base-200 border-base-content/40 border px-1.5 py-1 text-left font-semibold print:border-base-content/55 print:bg-white print:px-[1.3mm] print:py-[0.45mm] print:leading-[1.32] print:font-bold";
 
@@ -84,7 +84,7 @@ const DoseCell = ({ time }: { time?: string }) => (
         <Mark key={m.mark} mark={m} />
       ))}
       <span
-        className="border-base-content/50 h-4 min-w-6 flex-1 print:h-[5mm] print:min-w-[5mm] border-b border-dotted"
+        className="border-base-content/50 h-4 min-w-6 flex-1 max-[22rem]:min-w-0 max-[22rem]:basis-full print:h-[5mm] print:min-w-[5mm] border-b border-dotted"
         data-week-initials
       />
     </span>
@@ -140,8 +140,13 @@ const Muted = ({ children, beside = false }: { children: ReactNode; beside?: boo
 
 const DayHeads = ({ days }: { days: WeeklyDay[] }) =>
   days.map((d) => (
-    <th key={d.day} scope="col" className={`${CELL} text-center font-semibold`} data-week-day={d.day}>
-      <span className="block print:font-bold">{d.weekday}</span>
+    <th
+      key={d.day}
+      scope="col"
+      className={`${CELL} text-center font-semibold max-[22rem]:px-0!`}
+      data-week-day={d.day}
+    >
+      <span className="block max-[22rem]:text-[0.7rem] print:font-bold">{d.weekday}</span>
       <span className="block font-normal">{d.date}</span>
     </th>
   ));
@@ -330,9 +335,13 @@ export function WeeklyChart({ sheet }: { sheet: WeeklySheet }) {
                     </caption>
                   )}
                   <colgroup>
-                    <col className="w-[23%]" />
+                    {/* On a phone, room for "Medicamento" whole; on the narrowest, for "dom" too. */}
+                    <col className="w-[26%] max-[22rem]:w-[32%] sm:w-[23%] print:w-[23%]" />
                     {sheet.days.map((d) => (
-                      <col key={d.day} className="w-[11%]" />
+                      <col
+                        key={d.day}
+                        className="w-[10.57%] max-[22rem]:w-[9.71%] sm:w-[11%] print:w-[11%]"
+                      />
                     ))}
                   </colgroup>
                   <thead className={n ? "hidden print:table-header-group" : undefined}>

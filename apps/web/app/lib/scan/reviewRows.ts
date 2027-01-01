@@ -45,6 +45,8 @@ export type ReviewRow<Key extends string = string> = {
    * took that tick off: it is asked about all the same, and their look at it gives the tick back.
    */
   again?: true;
+  /** The app's tick on it went with its page's value, taken back (`takeBackAll`): one said again gives it back. */
+  waits?: true;
   /** The person said to leave it out: nothing but their own act on this row ticks it again. */
   left?: true;
   /** The person opened it and said Done: their look at all of it. */
@@ -149,7 +151,7 @@ export const twins = <Key extends string>(rows: readonly ReviewRow<Key>[], rules
 };
 
 /** Each row that is the twin of one before it the person didn't turn down: a twin of none but those is saved by no other. */
-const secondsOf = <Key extends string>(rows: readonly ReviewRow<Key>[], rules: ReviewRules<Key>) => {
+export const secondsOf = <Key extends string>(rows: readonly ReviewRow<Key>[], rules: ReviewRules<Key>) => {
   const wanted = new Set<string>();
   return rows.map((row) => {
     const key = rules.same(row.values);
@@ -190,8 +192,19 @@ export const holdsOf = <Key extends string>(row: ReviewRow<Key>, rules: ReviewRu
 export const clear = <Key extends string>(row: ReviewRow<Key>, rules: ReviewRules<Key>) =>
   !holdsOf(row, rules).length;
 
+/**
+ * Whether a ticked row (`was`) keeps its tick as it is weighed again (`now`): not where it is newly in the group, or
+ * the twin of a row still wanted (`isSecond`). One ticked over what the group has keeps it while that stays the same:
+ * as the entry itself now, or only its namesake, it is another question than the one that tick answered.
+ */
+export const keepsTick = <Key extends string>(
+  was: Pick<ReviewRow<Key>, "here">,
+  now: Pick<ReviewRow<Key>, "ticked" | "here">,
+  isSecond: boolean,
+) => now.ticked && !(now.here && now.here !== was.here) && !isSecond;
+
 /** A row as an act leaves it: a tick the app took away was nobody's own any more. */
-const settledAs = <Key extends string>(row: ReviewRow<Key>): ReviewRow<Key> =>
+export const settledAs = <Key extends string>(row: ReviewRow<Key>): ReviewRow<Key> =>
   row.ticked || !row.own ? row : { ...row, own: undefined };
 
 /**
@@ -359,18 +372,17 @@ export function settleAll<Key extends string>(
     // more is weighed again as it opened (the person's own untick stands).
     const now = { ...row, twice: twice[i]!, here: rules.isHere(row.values, said) };
     // A twin already, unticked, or one new on a later page is ticked by nothing said for the page.
-    const isTwin = second[i]! || (now.twice && !row.ticked && (row.twice || row.id >= before));
+    const isTwin = second[i]! || (now.twice && !row.ticked && !row.waits && (row.twice || row.id >= before));
     const isClear = clear({ ...now, twice: isTwin }, rules);
     if (!ids.has(row.id)) {
       // The first of the two wanted after all, the app's own tick on this one goes; the person's own stays, but
       // in a row it is said for, which is weighed as if that value were typed.
       const isBoth = second[i]! && row.ticked && !row.own;
       if (now.twice === row.twice && now.here === row.here && !isBoth) return row;
+      return settledAs({ ...now, ticked: !now.unticked && (isClear || keepsTick(row, now, isTwin)) });
     }
-    return settledAs({
-      ...now,
-      ticked: !now.unticked && (isClear || (now.ticked && !now.here && !isTwin)),
-    });
+    const { waits: _, ...one } = now;
+    return settledAs({ ...one, ticked: !now.unticked && (isClear || (now.ticked && !now.here && !isTwin)) });
   });
 }
 

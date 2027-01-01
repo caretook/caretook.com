@@ -691,6 +691,8 @@ export const scan = defineNamespace("scan", {
     keepPdf: "Keep the PDF",
     pdfKept: "Document kept in Files",
     pdfNotKept: "The document couldn't be kept",
+    // Of several PDFs, some couldn't be kept.
+    pdfsPartKept: "{{kept}} of {{total}} documents kept in Files",
     addNote: "Add note",
     addAsNote: "Add as a note",
     noteAdded: "Note added",

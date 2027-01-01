@@ -98,6 +98,10 @@ export const WRITERS: readonly GroupRoleName[] = WRITER_ROLES;
 export const LOGGERS: readonly GroupRoleName[] = LOGGER_ROLES;
 /** The roles that always get the easy view. */
 export const EASY_ROLES: readonly GroupRoleName[] = EASY_ROLE_NAMES;
+/** May open the care booklet, and so print it: every role but the easy ones. */
+export const BOOKLET_READERS: readonly GroupRoleName[] = ANY_GROUP_ROLE.filter(
+  (role) => !EASY_ROLES.includes(role),
+);
 /** Loggers who aren't writers (an Easy helper): they change only the rows they created. */
 export const OWN_ROW_LOGGERS: readonly GroupRoleName[] = LOGGERS.filter((role) => !WRITERS.includes(role));
 

@@ -240,6 +240,10 @@ import * as timelineEntryMedicationModel from "./timelineEntryMedication";
 export { timelineEntryMedicationModel };
 export type * from "./timelineEntryMedication/types";
 
+import * as printedSheetModel from "./printedSheet";
+export { printedSheetModel };
+export type * from "./printedSheet/types";
+
 import * as providerPlaceModel from "./providerPlace";
 export { providerPlaceModel };
 export type * from "./providerPlace/types";

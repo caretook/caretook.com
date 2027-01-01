@@ -16,6 +16,7 @@ export default {
       nonePicked: "No hay páginas marcadas para imprimir.",
       landscapeHint:
         "Si la vista previa muestra páginas verticales, elige Horizontal en el cuadro de impresión.",
+      noCodes: "Estas hojas se imprimieron sin sus códigos para escanear.",
     },
     header: {
       printed: "Impreso el {{date}}",

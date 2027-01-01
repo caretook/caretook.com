@@ -848,6 +848,26 @@ export const entryMedication = (
   });
 };
 
+// --- Printed sheets ----------------------------------------------------------
+
+/** A to-do sheet printed an hour ago, with no to-dos on it. */
+export const printedSheet = (v: Partial<Values<"printedSheets">> = {}) => {
+  const created = hoursAgo(1);
+  return row("printedSheets", {
+    id: newId(),
+    groupId,
+    kind: "todos",
+    code: "7KQ4M2XP",
+    layoutVersion: 1,
+    shown: JSON.stringify({ locale: "en", people: [], sheets: [{ rows: [], newTodosTop: 300 }] }),
+    createdAt: created,
+    updatedAt: created,
+    createdBy: TEST_USER.id,
+    updatedBy: TEST_USER.id,
+    ...v,
+  });
+};
+
 // --- Provider places ---------------------------------------------------------
 
 /** A person (or a lab) works at a place. */

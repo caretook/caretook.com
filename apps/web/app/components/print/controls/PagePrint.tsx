@@ -89,6 +89,7 @@ export function PagePrint({
         <Printer className="size-4" aria-hidden="true" />
       </Menu>
       <PrefetchPage page={appUrls.booklet(group.id)} />
+      {each && shown.includes("emergency") && <PrefetchPage page={appUrls.profilePrint(group.id)} />}
     </>
   );
 }

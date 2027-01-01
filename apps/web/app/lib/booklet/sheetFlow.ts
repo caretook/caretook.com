@@ -204,8 +204,10 @@ export const pageSheets = (
   return next.map((parts, n) => (n ? { sides: [], across: parts } : { sides: first, across: parts }));
 };
 
+/** A piece of a long text; `opens`: it starts one of the text's own lines, not the rest of the piece before. */
+export type TextPiece = { text: string; opens: boolean };
 /** Long text as its own lines, one past `most` letters in pieces: what may go over to a next column between them. */
-export const textPieces = (text: string, most = 400): string[] =>
+export const textPieces = (text: string, most = 400): TextPiece[] =>
   text.split("\n").flatMap((line) => {
     const pieces: string[] = [];
     let piece = "";
@@ -215,26 +217,8 @@ export const textPieces = (text: string, most = 400): string[] =>
         piece = word;
       } else piece = piece ? `${piece} ${word}` : word;
     }
-    return [...pieces, piece];
+    return [...pieces, piece].map((one, i) => ({ text: one, opens: i === 0 }));
   });
-
-/**
- * The sheets of a table whose rows are `heights` millimeters high: the first sheet has `top` used above it, each has
- * its own column headings (`head`), a next one under its `again` millimeters. `footApart`: what follows, `foot` high and kept whole, has no room after the last.
- */
-export const rowSheets = (
-  heights: readonly number[],
-  { top, head, foot, again = 0 }: { top: number; head: number; foot: number; again?: number },
-): { sheets: { from: number; to: number }[]; footApart: boolean } => {
-  const sheets = [{ from: 0, to: 0 }];
-  let left = SHEET_ROOM_MM - top - head;
-  for (const [i, height] of heights.entries()) {
-    const sheet = sheets.at(-1)!;
-    if (!fitsColumns(height, left) && sheet.to > sheet.from) {
-      sheets.push({ from: i, to: i + 1 });
-      left = SHEET_ROOM_MM - again - head;
-    } else sheet.to = i + 1;
-    left -= height;
-  }
-  return { sheets, footApart: !fitsColumns(foot, left) };
-};
+/** Pieces standing together, with the line breaks the text had and no others. */
+export const joinPieces = (pieces: readonly TextPiece[]) =>
+  pieces.map(({ text, opens }, i) => (i === 0 ? "" : opens ? "\n" : " ") + text).join("");

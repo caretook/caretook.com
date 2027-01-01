@@ -1,4 +1,4 @@
-// Whether the booklet tells a person to pick landscape in the print dialog. Pure; unit-tested in web:unit.
+// Whether a landscape sheet's page tells a person to pick landscape in the print dialog. Pure; unit-tested in web:unit.
 
 /**
  * True in a browser whose print is Safari's: it ignores a page's own size, so the wide pages lose columns on
