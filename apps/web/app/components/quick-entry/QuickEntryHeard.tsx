@@ -1,4 +1,3 @@
-import type { QuickEntrySize } from "./QuickEntryBox";
 import type { QuickEntryMic } from "./useQuickEntryMic";
 
 import { jot } from "@caretook/data/i18n";
@@ -11,7 +10,14 @@ import { openPhoneSettings } from "~/lib/native/dictation";
  * then each doubt about the heard line as a question with the group's own names to pick, a loud room, or why
  * it couldn't listen. Nothing here stops Save: every answer only changes the line's text.
  */
-export function QuickEntryHeard({ mic, size }: { mic: QuickEntryMic; size: QuickEntrySize }) {
+export function QuickEntryHeard({
+  mic,
+  large,
+}: {
+  mic: QuickEntryMic;
+  /** Easy mode's: every line as large as the help above it. */
+  large: boolean;
+}) {
   const t = useText(jot);
   const { state, preview, doubts, loud, failure } = mic;
   const waiting =
@@ -24,7 +30,7 @@ export function QuickEntryHeard({ mic, size }: { mic: QuickEntryMic; size: Quick
           : "";
   if (state === "idle" && !doubts.length && !loud && !failure) return null;
   return (
-    <div className={`space-y-2 ${size === "lg" ? "text-base" : "text-sm"}`} data-quick-heard="">
+    <div className={`space-y-2 ${large ? "text-base [&_p]:text-base" : "text-sm"}`} data-quick-heard="">
       {state === "listening" && preview && (
         // It changes with every word: shown, not announced.
         <p className="text-muted" aria-hidden="true" data-quick-heard-preview="">
