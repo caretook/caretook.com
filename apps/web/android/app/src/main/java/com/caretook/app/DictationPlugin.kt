@@ -263,15 +263,18 @@ private object Listeners {
  * and the listener offers that, else in the first of `regions`.
  */
 private class Speech private constructor(private val language: String, private val regions: List<String>) {
-    /** What the listener has: `region` is null where it has none, and `installed` false where it is to fetch. */
-    class Offer(val region: String?, val installed: Boolean)
+    /**
+     * What the listener has: `region` is null where it has none, and `installed` false where it is to fetch. `spare` is
+     * one already here, to listen in where that fetch gives nothing.
+     */
+    class Offer(val region: String?, val installed: Boolean, val spare: String? = null)
 
     /** The phone's own region is worth a fetch; without it, one already here comes before one to fetch. */
     private fun offer(here: List<String>, toFetch: List<String>): Offer {
         val own = Locale.getDefault().stripExtensions().takeIf { it.language == language }?.toLanguageTag()
         for (wanted in listOf(listOfNotNull(own), regions)) {
             here.firstOf(wanted)?.let { return Offer(it, true) }
-            toFetch.firstOf(wanted)?.let { return Offer(it, false) }
+            toFetch.firstOf(wanted)?.let { return Offer(it, false, here.firstOf(regions)) }
         }
         return Offer(null, false)
     }
@@ -306,8 +309,10 @@ private class Speech private constructor(private val language: String, private v
         )
 
     /**
-     * The region to listen in once its speech files are on the phone. If they aren't, the phone is told to fetch them, and may ask the
-     * person first, over the app; null past `patience`, the fetch going on.
+     * The region to listen in once its speech files are on the phone. If they aren't, the phone is told to fetch them,
+     * and may ask the person first, over the app. Declined, failed or past `patience` (the fetch going on), it is the
+     * spare, or null without one. With a spare the phone is told once while the app runs: a no isn't asked again at
+     * every take, and a fetch that gets there later is found as installed.
      */
     @RequiresApi(Build.VERSION_CODES.TIRAMISU)
     fun ready(context: Context, patience: Long, done: (String?) -> Unit) {
@@ -317,7 +322,11 @@ private class Speech private constructor(private val language: String, private v
             when {
                 region == null -> done(null)
                 offer.installed -> done(region)
-                else -> fetch(context, region, until - SystemClock.elapsedRealtime(), done)
+                offer.spare != null && region in toldToFetch -> done(offer.spare)
+                else -> {
+                    toldToFetch += region
+                    fetch(context, region, until - SystemClock.elapsedRealtime()) { done(it ?: offer.spare) }
+                }
             }
         }
     }
@@ -385,6 +394,9 @@ private class Speech private constructor(private val language: String, private v
     companion object {
         /** How long between two looks at whether Android 13 has fetched the language. */
         private const val AGAIN_MS = 1_500L
+
+        /** The regions the phone has been told to fetch since the app started. Only the main thread's. */
+        private val toldToFetch = mutableSetOf<String>()
 
         /** The regions tried for each language the page speaks. */
         private val REGIONS = mapOf("en" to listOf("en-US"), "es" to listOf("es-US", "es-MX", "es-ES"))
