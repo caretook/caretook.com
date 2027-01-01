@@ -52,9 +52,9 @@ const answerMeanwhile = async (command, args, timeout) => {
 };
 
 /** Deletes a simulator, or says it is still there: never a reason to fail. */
-const remove = (udid) => {
+const remove = (udid, timeout) => {
   try {
-    answer("xcrun", ["simctl", "delete", udid]);
+    answer("xcrun", ["simctl", "delete", udid], timeout);
   } catch (error) {
     console.error(`a simulator is still there (xcrun simctl delete ${udid}): ${error.message}`);
   }
@@ -172,7 +172,27 @@ export function unused(devices, phone, isAlive) {
   return { kept: kept?.udid ?? null, old: free.filter((one) => one !== kept).map(({ udid }) => udid) };
 }
 
-/** The lock on this Mac's kept simulator, opened once no other run has it: closing it ends the turn. */
+/**
+ * What a turn with the kept simulator may still take, in all `setup`: each call is given what is left (`left`), and
+ * the old ones it has no time to delete (`clear`) wait for the next run. So a run waiting for it knows when it ends.
+ */
+export function turnOf(within, now = Date.now) {
+  const end = now() + within;
+  // At least 1 ms: none at all would be no limit.
+  const left = () => Math.max(1, end - now());
+  const clear = (old, take) => {
+    for (const udid of old) {
+      if (now() >= end) return;
+      take(udid, left());
+    }
+  };
+  return { left, clear };
+}
+
+/**
+ * The lock on this Mac's kept simulator, opened once no other run has it: closing it ends the turn. It waits out two
+ * turns (`turnOf`), the one under way and that of another run already waiting.
+ */
 async function myTurn() {
   const folder = join(homedir(), "Library/Caches");
   mkdirSync(folder, { recursive: true });
@@ -180,7 +200,7 @@ async function myTurn() {
   const { O_CREAT, O_NONBLOCK, O_RDWR } = constants;
   // macOS, the only system with simulators, locks as it opens (O_EXLOCK, which Node doesn't name).
   const lock = process.platform === "darwin" ? 0x20 | O_NONBLOCK : 0;
-  const end = Date.now() + limits().setup;
+  const end = Date.now() + 2 * limits().setup;
   for (let told = false; ; told = true) {
     try {
       return openSync(file, O_RDWR | O_CREAT | lock);
@@ -200,15 +220,16 @@ async function myTurn() {
  * The system frees the lock when a run ends, killed or not; a run that waits for it says so, and not for ever.
  */
 async function takeKept(phone, name) {
-  const turn = await myTurn();
+  const lock = await myTurn();
+  const turn = turnOf(limits().setup);
   try {
-    const { devices } = JSON.parse(answer("xcrun", ["simctl", "list", "devices", "-j"]));
+    const { devices } = JSON.parse(answer("xcrun", ["simctl", "list", "devices", "-j"], turn.left()));
     const { kept, old } = unused(devices, phone, isAlive);
-    if (kept) answer("xcrun", ["simctl", "rename", kept, name]);
-    for (const udid of old) remove(udid);
+    if (kept) answer("xcrun", ["simctl", "rename", kept, name], turn.left());
+    turn.clear(old, remove);
     return kept;
   } finally {
-    closeSync(turn);
+    closeSync(lock);
   }
 }
 
