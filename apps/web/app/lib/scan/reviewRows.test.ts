@@ -8,6 +8,7 @@ import {
   asksLook,
   doneRow,
   editRow,
+  leaveRow,
   lookOrder,
   reviewRows,
   rowsOver,
@@ -60,6 +61,21 @@ describe("rowsOver", () => {
     expect(rowsOver(found, freed, RULES)[1]).toMatchObject({ twice: false, ticked: true });
     const both = tickRow(opened, 1, RULES);
     expect(rowsOver([row("Senna", "8.6 mg"), row("Senna", "8.6 mg")], both, RULES)).toEqual(both);
+  });
+
+  it("leaves the tick of a twin whose other row the person turned down, or neither would be saved", () => {
+    const found = [row("Senna", "8.6 mg"), row("Senna", "8.6 mg"), row("Senna", "8.6 mg")];
+    const opened = reviewRows([row("Senna"), row("Senna", "8.6 mg")], RULES);
+    for (const down of [tickRow(opened, 0, RULES), leaveRow(opened, 0, true)]) {
+      const filled = [{ ...down[0]!, values: found[0]!.reading.values }, down[1]!];
+      // One new on a later page is a second of the row that stands.
+      const rows = rowsOver(found, filled, RULES, 2);
+      expect(rows.map(({ twice }) => twice)).toEqual([false, true, true]);
+      expect(ticks(rows)).toEqual([false, true, false]);
+      // The same where the value went into the other row, which opens anew.
+      const other = [{ ...down[0]!, values: found[0]!.reading.values }];
+      expect(ticks(rowsOver(found.slice(0, 2), other, RULES, 2))).toEqual([false, true]);
+    }
   });
 });
 

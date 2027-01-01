@@ -64,6 +64,13 @@ test("a tag swapped for one that was deleted elsewhere comes off all the same", 
   expect(await on()).toEqual([]);
 });
 
+test("a tag swapped for a new name that is refused comes off all the same, and the refusal is told", async () => {
+  const { on } = await openTagged();
+  await hold({ name: "x".repeat(500) });
+  expect(await on()).toEqual([]);
+  await expect.poll(told).toHaveLength(1);
+});
+
 test("a removal that is refused is told, and the tag stays", async () => {
   const { device, on } = await openTagged();
   const [me] = await device.query<{ id: string }>("SELECT id FROM care_group_member");
