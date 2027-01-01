@@ -874,6 +874,29 @@ describe("the file a report was picked from", () => {
     await expect.poll(async () => (await reports(device)).map(({ results }) => results)).toEqual([null]);
   });
 
+  test("is kept on the entry in hand, stored while its page is open, where every row goes to another date's report", async () => {
+    const device = await renderWithDevice({ route: ROUTE, url: NEW, role: "caretaker", fixtures: [] });
+    await userEvent.click(scanButton());
+    await pickPdf(madeUpLabPdf(TABLE));
+    await expect.poll(() => rows().length).toBe(6);
+    await userEvent.click(await found(keepSwitch));
+    await userEvent.click(save(6));
+    await expect.poll(() => shown().length).toBe(6);
+    const [mine] = await entryIds(device);
+    await toldOfSave();
+    clearToasts();
+
+    // Three other dates: a report each, and nothing for the entry in hand.
+    await userEvent.click(scanButton());
+    await pickPdf(madeUpLabPdf("L32DatesPdf"));
+    await expect.poll(() => rows().length).toBe(10);
+    await userEvent.click(save(10));
+    await expect.poll(held).toHaveLength(1);
+    expect(await entryIds(device)).toHaveLength(4);
+    expect(await held()).toEqual([["report.pdf", { entryId: mine }]]);
+    await toldOfSave();
+  });
+
   test("isn't kept once switched off; pasted words and the demo have no switch", async () => {
     const device = await renderWithDevice({ route: ROUTE, url: NEW, role: "caretaker", fixtures: [] });
     await userEvent.click(scanButton());
