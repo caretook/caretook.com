@@ -65,21 +65,33 @@ export async function keepPdf(
   }
 }
 
-/** Each of an entry's PDFs kept, in their order: `kept` only where every one is. None for no files. */
+/** What became of several PDFs: how many went to Files, of how many. `kept` only where every one did. */
+type KeptPdfs = Pick<KeptPdf, "kept" | "drop"> & { count: number; total: number };
+
+/** Each of an entry's PDFs kept, in their order. None for no files. */
 export async function keepPdfs(
   db: SyncDb,
   { files, textOf, ...to }: { groupId: string; entryId: string } & PdfsToKeep,
-): Promise<Pick<KeptPdf, "kept" | "drop"> | undefined> {
+): Promise<KeptPdfs | undefined> {
   if (!files.length) return undefined;
   const all: KeptPdf[] = [];
   // One after the other: each stands in Files in the order it was scanned.
   for (const file of files) all.push(await keepPdf(db, { ...to, file, text: textOf?.(file) }));
   return {
     kept: all.every(({ kept }) => kept),
+    count: all.filter(({ kept }) => kept).length,
+    total: all.length,
     drop: async () => void (await Promise.all(all.map(({ drop }) => drop()))),
   };
 }
 
 /** What the save's line says of the files. */
-export const pdfSaid = (file: Pick<KeptPdf, "kept"> | undefined) =>
-  file ? [textOf(scan)(file.kept ? "jot.pdfKept" : "jot.pdfNotKept")] : [];
+export const pdfSaid = (
+  file: (Pick<KeptPdf, "kept"> & Partial<Pick<KeptPdfs, "count" | "total">>) | undefined,
+) => {
+  if (!file) return [];
+  const said = textOf(scan);
+  const { kept, count = 0, total = 0 } = file;
+  if (!kept && count) return [said("jot.pdfsPartKept", { kept: count, total })];
+  return [said(kept ? "jot.pdfKept" : "jot.pdfNotKept")];
+};
