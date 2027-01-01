@@ -20,7 +20,7 @@ const NAMES_ON = { ios: ["jotMicAndroid"], android: [] };
 /** Words beside the ones left out, in each language: not finding these means the check looked in the wrong place. */
 const BESIDE = ["Doesn't change these medications", "No cambia estos medicamentos"];
 /** Where the marked words and switches are. */
-const SAID = ["packages/data/src/i18n/en/scan.ts", "packages/data/src/i18n/es/scan.ts", "apps/web/app/lib/app-shell/flags.ts"];
+const SAID = ["packages/data/src/i18n/en/scan.ts", "packages/data/src/i18n/es/scan.ts", "packages/data/src/i18n/en/connections.ts", "packages/data/src/i18n/es/connections.ts", "packages/data/src/i18n/en/groupSettings.ts", "packages/data/src/i18n/es/groupSettings.ts", "apps/web/app/lib/app-shell/flags.ts"];
 
 const START = /^\s*(?:\/\/|\{?\/\*) store-build(?:\((ios|android)\))?:(.*?)(?:\*\/\}?)?\s*$/;
 const END = /^\s*(?:\/\/|\{?\/\*) store-build end\s*(?:\*\/\}?)?\s*$/;
@@ -62,9 +62,11 @@ export const leaveOut = () => ({
   },
 });
 
-/** The text of every string in some lines of code, from 12 letters. */
+/** The text of every string in some lines of code, in double or single quotes, from 12 letters. */
 const sentences = (code) =>
-  [...code.matchAll(/"(?:[^"\\\n]|\\.)*"/g)].map(([text]) => JSON.parse(text)).filter((text) => text.length >= 12);
+  [...code.matchAll(/"((?:[^"\\\n]|\\.)*)"|'((?:[^'\\\n]|\\.)*)'/g)]
+    .map(([, double, single]) => (double ?? single).replace(/\\(["'])/g, "$1"))
+    .filter((text) => text.length >= 12);
 
 /** All that may not be in this phone's store build. */
 export function leftOutWords(platform, root = fileURLToPath(new URL("../../", import.meta.url))) {
