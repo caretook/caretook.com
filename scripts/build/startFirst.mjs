@@ -47,20 +47,48 @@ const remove = (udid) => {
   }
 };
 
+const number = ({ name }) => Number(/^iPhone (\d+)/.exec(name)?.[1] ?? 0);
+
 /**
- * The newest iOS here, and an iPhone it runs on, to make a simulator of (`simctl list runtimes -j`): the newest plain
- * Pro, else the newest with a number. Never one named otherwise: the folding iPhone Duo has two displays, and
- * `simctl io screenshot` refuses to choose between them.
+ * The iPhones a simulator can be made of (`simctl list runtimes -j`), one for each iOS here, the newest iOS first: its
+ * newest plain Pro, else its newest with a number. Never one named otherwise: the folding iPhone Duo has two displays,
+ * and `simctl io screenshot` refuses to choose between them. GitHub's machine has an iOS with the Duo alone beside
+ * one of the same version with the others, in either order.
  */
-export function newestPhone(runtimes) {
-  const [runtime] = runtimes
+export const phonesHere = (runtimes) =>
+  runtimes
     .filter((one) => one.isAvailable && /\.iOS-/.test(one.identifier))
-    .sort((a, b) => b.version.localeCompare(a.version, "en", { numeric: true }));
-  const number = ({ name }) => Number(/^iPhone (\d+)/.exec(name)?.[1] ?? 0);
-  const numbered = (runtime?.supportedDeviceTypes ?? []).filter(number).sort((a, b) => number(b) - number(a));
-  const phone = numbered.find(({ name }) => /^iPhone \d+ Pro$/.test(name)) ?? numbered[0];
-  if (!phone) throw new Error("no iPhone simulator on this Mac: add an iOS in Xcode (Settings → Components)");
-  return { name: phone.name, type: phone.identifier, runtime: runtime.identifier };
+    .sort((a, b) => b.version.localeCompare(a.version, "en", { numeric: true }))
+    .flatMap((runtime) => {
+      const numbered = runtime.supportedDeviceTypes.filter(number).sort((a, b) => number(b) - number(a));
+      const phone = numbered.find(({ name }) => /^iPhone \d+ Pro$/.test(name)) ?? numbered[0];
+      return phone ? [{ name: phone.name, type: phone.identifier, runtime: runtime.identifier }] : [];
+    });
+
+/**
+ * A simulator made by `create` of the first of `phonesHere` that it takes: two runtimes of one version may share an
+ * identifier, and the one it then picks may not run that phone. Gives the phone and what `create` answered.
+ */
+export function makePhone(runtimes, create) {
+  const refused = [];
+  for (const phone of phonesHere(runtimes))
+    try {
+      return { phone, device: create(phone) };
+    } catch (error) {
+      refused.push(`${phone.name} on ${phone.runtime}: ${error.message}`);
+    }
+  const here = runtimes.map(({ identifier, version, isAvailable, supportedDeviceTypes }) => {
+    const phones = supportedDeviceTypes.filter(({ name }) => /^iPhone/.test(name)).map(({ name }) => name);
+    return `${identifier} (${version}${isAvailable ? "" : ", not available"}): ${phones.join(", ") || "no iPhone"}`;
+  });
+  throw new Error(
+    [
+      "no iPhone simulator could be made on this Mac: add an iOS in Xcode (Settings → Components)",
+      ...refused,
+      "the runtimes here:",
+      ...here,
+    ].join("\n"),
+  );
 }
 
 /**
@@ -166,8 +194,7 @@ export async function untilFirstScreen({ app, look, within, wait = pause, now = 
 export async function startFirst({ app, id, picture }) {
   const left = JSON.parse(answer("xcrun", ["simctl", "list", "devices", "-j"])).devices;
   for (const udid of abandoned(left, isAlive)) remove(udid);
-  const phone = newestPhone(JSON.parse(answer("xcrun", ["simctl", "list", "runtimes", "-j"])).runtimes);
-  console.log(`starting it in a new simulator first (${phone.name})`);
+  const { runtimes } = JSON.parse(answer("xcrun", ["simctl", "list", "runtimes", "-j"]));
   const failed = (kind) => picture.replace(/\.png$/, `-failed.${kind}`);
   for (const kind of ["log", "png"]) rmSync(failed(kind), { force: true });
   let device;
@@ -176,7 +203,11 @@ export async function startFirst({ app, id, picture }) {
   let log = "";
   let started = false;
   try {
-    device = answer("xcrun", ["simctl", "create", `${NAME} ${process.pid}`, phone.type, phone.runtime]).trim();
+    const made = makePhone(runtimes, ({ type, runtime }) =>
+      answer("xcrun", ["simctl", "create", `${NAME} ${process.pid}`, type, runtime]).trim(),
+    );
+    device = made.device;
+    console.log(`starting it in a new simulator first (${made.phone.name}, ${made.phone.runtime})`);
     work = mkdtempSync(join(tmpdir(), "start-first-"));
     // The app's log is off in every build (capacitor.config.ts); here it is on, in this copy alone.
     const config = join(app, "capacitor.config.json");

@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
-import { abandoned, isBlank, limits, newestPhone, startedIn, untilFirstScreen } from "./startFirst.mjs";
+import { abandoned, isBlank, limits, makePhone, startedIn, untilFirstScreen } from "./startFirst.mjs";
 
 /** A 24-bit BMP, 8 by 16, whose pixels `at(x, y)` gives as grey. */
 const bmp = (at) => {
@@ -34,26 +34,55 @@ describe("a build is started before it goes on a phone", () => {
     });
   });
 
-  it("makes its simulator an iPhone on the newest iOS that is there", () => {
-    const runtime = (identifier, version, names, isAvailable = true) => ({
-      identifier: `com.apple.CoreSimulator.SimRuntime.${identifier}`,
-      version,
-      isAvailable,
-      supportedDeviceTypes: names.map((name) => ({ name, identifier: `type ${name}` })),
+  const runtime = (identifier, version, names, isAvailable = true) => ({
+    identifier: `com.apple.CoreSimulator.SimRuntime.${identifier}`,
+    version,
+    isAvailable,
+    supportedDeviceTypes: names.map((name) => ({ name, identifier: `type ${name}` })),
+  });
+  /** What is tried, in turn, where `create` takes only what `takes` says. */
+  const tried = (runtimes, takes = () => true) => {
+    const asked = [];
+    const made = makePhone(runtimes, (phone) => {
+      asked.push(`${phone.name}, ${phone.runtime.split(".").at(-1)}`);
+      if (!takes(phone)) throw new Error("Incompatible device");
+      return "made";
     });
+    expect(made.device).toBe("made");
+    return asked;
+  };
+
+  it("makes its simulator a numbered iPhone, a plain Pro first, on the newest iOS that has one", () => {
     const old = runtime("iOS-9-0", "9.0", ["iPhone 7"]);
     expect(
-      newestPhone([
+      tried([
         old,
         runtime("iOS-26-1", "26.1", ["iPad", "iPhone Duo", "iPhone 9 Pro", "iPhone 17 Pro Max", "iPhone 17", "iPhone 17 Pro"]),
         runtime("iOS-27-0", "27.0", ["iPhone 18 Pro"], false),
         runtime("watchOS-30-0", "30.0", ["iPhone 19 Pro"]),
       ]),
-    ).toEqual({ name: "iPhone 17 Pro", type: "type iPhone 17 Pro", runtime: "com.apple.CoreSimulator.SimRuntime.iOS-26-1" });
-    expect(newestPhone([old]).name).toBe("iPhone 7");
-    // The folding one has two displays, which no screenshot is taken of.
-    expect(() => newestPhone([runtime("iOS-27-2", "27.2", ["iPhone Duo"])])).toThrow(/no iPhone simulator/);
-    expect(() => newestPhone([])).toThrow(/no iPhone simulator/);
+    ).toEqual(["iPhone 17 Pro, iOS-26-1"]);
+    expect(tried([old])).toEqual(["iPhone 7, iOS-9-0"]);
+  });
+
+  // GitHub's machine, whose list comes in either order: the folding iPhone has two displays, which no screenshot is taken of.
+  it("passes over an iOS with the folding iPhone alone, and goes to the next one when a simulator is refused", () => {
+    const numbered = ["iPhone 17", "iPhone 18 Pro", "iPhone 18 Pro Max"];
+    const github = [
+      runtime("iOS-27-2", "27.2", ["iPhone Duo"]),
+      runtime("iOS-27-2", "27.2", numbered),
+      runtime("iOS-27-1", "27.1", ["iPhone Duo"]),
+      runtime("iOS-27-0", "27.0", numbered),
+    ];
+    for (const runtimes of [github, github.toReversed()]) {
+      expect(tried(runtimes)).toEqual(["iPhone 18 Pro, iOS-27-2"]);
+      expect(tried(runtimes, (phone) => !phone.runtime.endsWith("27-2"))).toEqual([
+        "iPhone 18 Pro, iOS-27-2",
+        "iPhone 18 Pro, iOS-27-0",
+      ]);
+      expect(() => tried(runtimes, () => false)).toThrow(/Incompatible device[^]*iOS-27-1 \(27\.1\): iPhone Duo/);
+    }
+    expect(() => tried([])).toThrow(/no iPhone simulator/);
   });
 
   // Time is the fake's own: each wait and each picture moves it on.
