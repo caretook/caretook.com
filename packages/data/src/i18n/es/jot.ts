@@ -9,6 +9,7 @@ export default {
     plainBox: {
       placeholder: "Escribe una nota",
       help: "Lo que escribas se guarda como una nota, tal como lo escribiste.",
+      helpSpoken: "Lo que escribas o digas se guarda como una nota.",
     },
     box: {
       placeholder: "Anota lo que pasó…",
@@ -46,7 +47,8 @@ export default {
       denied: "Caretook no puede usar el micrófono.",
       settings: "Abrir Ajustes",
       failed: "No se pudo escuchar. Inténtalo de nuevo.",
-      unready: "Aún no está listo para escuchar. Inténtalo en un minuto.",
+      unready:
+        "Tu teléfono aún no está listo para escuchar en español. Revisa tu conexión e inténtalo en un minuto.",
     },
     reader: {
       refusal: "Puedes ver este grupo de cuidado, así que nada de lo que escribas aquí se guarda.",

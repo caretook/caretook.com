@@ -8,6 +8,8 @@ export const jot = defineNamespace("jot", {
   plainBox: {
     placeholder: "Write a note",
     help: "What you write is saved as a note, just as you wrote it.",
+    /** Where the box has its own microphone. */
+    helpSpoken: "What you write or say is saved as a note.",
   },
   /** The box: the field, its buttons and what screen readers hear. */
   box: {
@@ -48,7 +50,8 @@ export const jot = defineNamespace("jot", {
     denied: "Caretook can't use the microphone.",
     settings: "Open Settings",
     failed: "Couldn't listen. Try again.",
-    unready: "Not ready to listen yet. Try again in a minute.",
+    /** The phone is still fetching its speech files for the app's language, or can't: it may be offline. */
+    unready: "Your phone isn't ready to listen yet. Check your connection and try again in a minute.",
   },
   /** What a reader's line says instead of cards. */
   reader: {
