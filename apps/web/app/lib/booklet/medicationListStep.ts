@@ -1,6 +1,6 @@
 import type { TypeStep } from "./typeStep";
 
-import { scaleOf, wrappedLines } from "./typeStep";
+import { MM_PER_POINT, scaleOf, SHEET_MM, SHEET_ROOM_MM, wrappedLines } from "./typeStep";
 
 // The Medication list prints larger than the other pages, over as many sheets as it needs, so its steps and where its
 // sheets end are worked out here, by counting lines from the data: each sheet then has its own column headings (Safari
@@ -16,8 +16,8 @@ export type ListPaper = {
   columns: readonly number[];
 };
 export const LANDSCAPE_LIST: ListPaper = {
-  width: 254,
-  height: 181.5,
+  width: SHEET_MM.width,
+  height: SHEET_ROOM_MM,
   tablesBeside: true,
   columns: [0.26, 0.33, 0.13, 0.15, 0.13],
 };
@@ -41,11 +41,11 @@ export type ListLoad = {
 export type ListPart = { group: number; from: number; to: number };
 export type ListLayout = {
   step: TypeStep;
+  /** The first is empty when the boxes leave no room for a medicine: the list starts on the next. */
   sheets: ListPart[][];
   /** The short tables start a sheet of their own. */ tablesApart: boolean;
 };
 
-const MM_PER_POINT = 25.4 / 72;
 /** A line of the table, of its headings, and of running text, at the smallest step. */
 const ROW_LINE = 9.5 * 1.32 * MM_PER_POINT;
 const HEAD_LINE = 8.5 * 1.32 * MM_PER_POINT;
@@ -77,15 +77,19 @@ const laidOut = ({ groups, boxLines, tables }: ListLoad, paper: ListPaper, step:
     (boxLines ? 10.5 * 1.15 * scale * MM_PER_POINT + boxLines * TEXT_LINE * scale + 8.5 : 0) +
     6.5;
   const continued = 10.5 * 1.3 * scale * MM_PER_POINT + 2;
+  const fresh = paper.height - continued - headings;
+  /** On a sheet the list starts on, under its own heading. */
+  const opening = fresh - 10.5 * 1.15 * scale * MM_PER_POINT - 1;
   const sheets: ListPart[][] = [[]];
   let left = paper.height - top - headings;
   for (const [group, { rows }] of groups.entries()) {
     let part: ListPart | null = null;
     for (const [i, cells] of rows.entries()) {
       const height = rowHeight(cells, paper, scale);
-      if (height + (part ? 0 : kind) > left && (sheets.length > 1 || sheets[0]!.length)) {
+      const begun = sheets.length > 1 || sheets[0]!.length > 0;
+      if (height + (part ? 0 : kind) > left && (begun || opening > left)) {
         sheets.push([]);
-        left = paper.height - continued - headings;
+        left = begun ? fresh : opening;
         part = null;
       }
       if (!part) {

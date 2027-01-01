@@ -1,4 +1,5 @@
 import type { SheetRect } from "./sheetMap";
+import { newSheetCode } from "@caretook/data/domain";
 import { describe, expect, it } from "vitest";
 import { boxIdNow, SHEET_MAP_VERSION, sheetFor, sheetSide } from "./sheetMap";
 
@@ -13,6 +14,20 @@ describe("the sheet's map", () => {
     expect(["7KQ4M2XP", "EXAMPLE"].map((code) => sheetFor(code)?.side)).toEqual(["front", "front"]);
     expect(["7KQ4M2XP-B", "EXAMPLEB"].map((code) => sheetFor(code)?.side)).toEqual(["back", "back"]);
     expect(sheetFor("https://example.com")).toBeNull();
+  });
+
+  it("takes any print's own code, each side alone with what its two codes may say", () => {
+    // Every byte there is, so every character a code can have.
+    let next = 0;
+    const codes = Array.from({ length: 40 }, () =>
+      newSheetCode((size) => Uint8Array.from({ length: size }, () => next++ % 256)),
+    );
+    for (const code of codes) {
+      expect(sheetFor(code)).toMatchObject({ side: "front", texts: [code] });
+      expect(sheetFor(`${code}-B`)).toMatchObject({ side: "back", texts: [`${code}-B`] });
+    }
+    for (const other of ["K7QMX2P4-2", "K7QMX2P", "K7QMX2P45", "K7QMX2P0", "K7QMX2PI", "k7qmx2p4"])
+      expect(sheetFor(other)).toBeNull();
   });
 
   it.each([

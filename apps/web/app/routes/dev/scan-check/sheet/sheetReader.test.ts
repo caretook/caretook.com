@@ -71,6 +71,14 @@ describe("where the page is", () => {
 
 const noDigits = () => Promise.resolve([]);
 
+it("reads a sheet with a print's own code as it reads the made-up one", async () => {
+  const { grey, codes } = drawSheet(front, { "front.1.pain.7": "filled" });
+  const printed = codes.map((code) => ({ ...code, text: "K7QMX2P4" }));
+  const read = await readSheet(grey, printed, sheetFor("K7QMX2P4"), noDigits);
+  if ("failed" in read) throw new Error(read.failed);
+  expect(read).toEqual(await readSheet(grey, codes, front, noDigits));
+});
+
 describe("squares", () => {
   const marks = {
     "front.1.pain.7": "filled",

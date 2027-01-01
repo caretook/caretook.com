@@ -1,5 +1,5 @@
 import { againHeight } from "../../../lib/booklet/sheetFlow";
-import { SHEET_MM, wrappedLines } from "../../../lib/booklet/typeStep";
+import { MM_PER_POINT, SHEET_MM, wrappedLines } from "../../../lib/booklet/typeStep";
 
 // Where the weekly chart's sheets of paper end, worked out from the data by counting lines: each sheet is a table of
 // its own with the day headings (Safari repeats none), a group that fits no longer starts the next sheet, and no
@@ -14,7 +14,6 @@ export type WeeklyPiece = { block: number; from: number; to: number };
 /** One sheet's part of a group; `continued`: the rest is on the sheet before. */
 export type WeeklyPart = { group: number; continued: boolean; pieces: WeeklyPiece[] };
 
-const MM_PER_POINT = 25.4 / 72;
 /** Left empty at the foot, for what the count gets wrong. */
 const SPARE = 3;
 /** A row of each kind, its rule with it. */

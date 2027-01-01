@@ -309,6 +309,17 @@ const UPLOAD_CASES: Record<string, (ids: Ids) => CrudOp[]> = {
     }),
     deleteOp("timeline_entry_medication", entryMedicationId(ids.paper, ids.medication)),
   ],
+  // What a printed sheet showed (rows are only ever added).
+  printed_sheet: (ids) => [
+    putOp("printed_sheet", randomUUID(), {
+      group_id: ids.groupId,
+      kind: "todos",
+      code: "7KQ4M2XP",
+      layout_version: 1,
+      shown: JSON.stringify({ locale: "en", people: [], sheets: [{ rows: [], newTodosTop: 300 }] }),
+      ...audits,
+    }),
+  ],
   // The group's tags (tags): a new tag is added (rename and delete come later).
   tag: (ids) => [
     putOp("tag", tagId(ids.groupId, "Paperwork"), {

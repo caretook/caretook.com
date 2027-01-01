@@ -23,7 +23,9 @@ const cssString = (text: string) => `"${text.replace(/\s+/g, " ").replace(/["\\]
 /**
  * A line at the foot of every sheet this page prints, in the paper's margin:
  * `start` on the left, cut to fit on one line, `end` and the sheet's number
- * on the right. app.css's `@page` boxes print it from these properties.
+ * on the right. app.css's `@page` boxes print it from these properties; the
+ * sheets with marks in their corners (`@page sheet`) have it as one line in
+ * the middle, clear of the marks.
  * Safari repeats nothing on a sheet and leaves it out; the iPhone app draws
  * its own (`usePrint({ foot })`).
  */
@@ -38,9 +40,15 @@ export function usePrintFoot({ start, end }: PrintFoot) {
       "--print-foot-end",
       `${cssString(`${end} · `)} counter(page) " / " counter(pages)`,
     );
+    const middle = ` · ${end} · `;
+    root.style.setProperty(
+      "--print-foot-middle",
+      `${cssString(`${cutToRoom(start, ROOM - GAP - width(middle), width)}${middle}`)} counter(page) " / " counter(pages)`,
+    );
     return () => {
       root.style.removeProperty("--print-foot-start");
       root.style.removeProperty("--print-foot-end");
+      root.style.removeProperty("--print-foot-middle");
     };
   }, [start, end]);
 }
