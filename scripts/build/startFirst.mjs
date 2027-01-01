@@ -2,19 +2,24 @@
 // (ops/native-apps.md, _Start it first_): `native.mjs ios --label-check|--try` and `tryShell.mjs` do it. A build that only
 // compiled can still open to a blank page, or stay on its start-up screen.
 import { spawn, spawnSync } from "node:child_process";
-import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-/** How long the app gets to show its first screen, past the launch picture. */
-const FIRST_SCREEN_MS = 60_000;
+/**
+ * How long the app gets to show its first screen, past the launch picture, and the longest making a simulator, its
+ * first start or an install may take, each. GitHub's machine takes minutes where a Mac here takes seconds (its first
+ * simulator was four minutes in starting, and the page had only begun to load half a minute before the end).
+ */
+export const limits = (env = process.env) =>
+  env.GITHUB_ACTIONS === "true"
+    ? { firstScreen: 360_000, setup: 600_000 }
+    : { firstScreen: 60_000, setup: 300_000 };
 const LOOK_EVERY_MS = 3_000;
 /** What an app's end, or its last words, take to arrive. */
 const SETTLE_MS = 500;
-/** The longest making a simulator, its first start or an install may take, each. */
-const SETUP_MS = 300_000;
 
-const answer = (command, args, timeout = SETUP_MS) => {
+const answer = (command, args, timeout = limits().setup) => {
   const { status, stdout, stderr, error } = spawnSync(command, args, { encoding: "utf8", timeout });
   if (error) throw new Error(`${command} ${args.slice(0, 2).join(" ")} failed: ${error.message}`);
   if (status !== 0) throw new Error(`${command} ${args.slice(0, 2).join(" ")} failed: ${(stderr ?? "").trim()}`);
@@ -102,10 +107,10 @@ const isAlive = (pid) => {
 /**
  * Waits for the app's first screen: up when the app says so and the page shows something, two looks in a row, the
  * app still running and in time after the last. `app` tells its `log` and whether it `ended`; `look` takes a picture
- * within the milliseconds given and says whether it is blank.
+ * within the milliseconds given and says whether it is blank. `within` is the time it has in all.
  */
-export async function untilFirstScreen({ app, look, wait = pause, now = Date.now }) {
-  const end = now() + FIRST_SCREEN_MS;
+export async function untilFirstScreen({ app, look, within, wait = pause, now = Date.now }) {
+  const end = now() + within;
   const last = () => app.log().trim().split("\n").slice(-10).join("\n");
   const check = () => {
     const { ready, error } = startedIn(app.log());
@@ -137,16 +142,20 @@ export async function untilFirstScreen({ app, look, wait = pause, now = Date.now
  * Starts `app` (id `id`) in a simulator made for it and waits for its first screen, whose picture goes to `picture`.
  * A new simulator holds no account: the first screen is sign-in (or the label check), with no first sync to wait
  * on, and there is no sign-in token for the app's log to print. Deleted after, whatever happened; one whose run was
- * killed first goes at the next run's start.
+ * killed first goes at the next run's start. When it doesn't start, its whole log and the last picture stay beside
+ * `picture`, as `…-failed.log` and `…-failed.png`.
  */
 export async function startFirst({ app, id, picture }) {
   const left = JSON.parse(answer("xcrun", ["simctl", "list", "devices", "-j"])).devices;
   for (const udid of abandoned(left, isAlive)) remove(udid);
   const phone = newestPhone(JSON.parse(answer("xcrun", ["simctl", "list", "runtimes", "-j"])).runtimes);
   console.log(`starting it in a new simulator first (${phone.name})`);
+  const failed = (kind) => picture.replace(/\.png$/, `-failed.${kind}`);
+  for (const kind of ["log", "png"]) rmSync(failed(kind), { force: true });
   let device;
   let work;
   let running;
+  let log = "";
   try {
     device = answer("xcrun", ["simctl", "create", `${NAME} ${process.pid}`, phone.type, phone.runtime]).trim();
     work = mkdtempSync(join(tmpdir(), "start-first-"));
@@ -160,15 +169,16 @@ export async function startFirst({ app, id, picture }) {
     answer("xcrun", ["simctl", "install", device, app]);
     // Runs as long as the app does, printing its log.
     running = spawn("xcrun", ["simctl", "launch", "--console-pty", device, id], { stdio: ["ignore", "pipe", "pipe"] });
-    let log = "";
+    const from = Date.now();
     let ended = false;
-    for (const from of [running.stdout, running.stderr])
-      from.setEncoding("utf8").on("data", (text) => (log += text));
+    for (const stream of [running.stdout, running.stderr])
+      stream.setEncoding("utf8").on("data", (text) => (log += text));
     running.on("error", (error) => ((ended = true), (log += error.message))).on("exit", () => (ended = true));
     // Judged from this run's own folder; `picture` is only where the last one is left to be looked at.
     const screen = join(work, "screen.png");
     const small = join(work, "small.bmp");
     await untilFirstScreen({
+      within: limits().firstScreen,
       app: { log: () => log, ended: () => ended },
       look: (within) => {
         answer("xcrun", ["simctl", "io", device, "screenshot", screen], within);
@@ -177,7 +187,14 @@ export async function startFirst({ app, id, picture }) {
       },
     });
     copyFileSync(screen, picture);
-    console.log(`it starts: look at its first screen before it goes on a phone: ${picture}`);
+    const took = Math.round((Date.now() - from) / 1000);
+    console.log(`it starts (${took} s): look at its first screen before it goes on a phone: ${picture}`);
+  } catch (error) {
+    writeFileSync(failed("log"), `${error.message}\n\n${log}`);
+    const last = work && join(work, "screen.png");
+    if (last && existsSync(last)) copyFileSync(last, failed("png"));
+    console.error(`what it logged and last showed: ${failed("log")}`);
+    throw error;
   } finally {
     running?.kill();
     if (work) rmSync(work, { recursive: true, force: true });
