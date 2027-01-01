@@ -852,7 +852,7 @@ export default {
         timesADay_many: "{{count}} veces al día",
         timesADay_other: "{{count}} veces al día",
         nightly: "cada noche",
-        asNeeded: "según sea necesario",
+        asNeeded: "según se necesite",
       },
       how: {
         vein: "por la vena (IV)",

@@ -1,6 +1,6 @@
 import type { TypeStep } from "./typeStep";
 
-import { MM_PER_POINT, scaleOf, SHEET_MM, SHEET_ROOM_MM, wrappedLines } from "./typeStep";
+import { MM_PER_POINT, ownWidth, scaleOf, SHEET_MM, SHEET_ROOM_MM, wrappedLines } from "./typeStep";
 
 // The Medication list prints larger than the other pages, over as many sheets as it needs, so its steps and where its
 // sheets end are worked out here, by counting lines from the data: each sheet then has its own column headings (Safari
@@ -32,8 +32,8 @@ export const UPRIGHT_LIST: ListPaper = {
 export type ListGroup = { rows: readonly (readonly string[])[] };
 export type ListLoad = {
   groups: readonly ListGroup[];
-  /** The lines of the allergies' box and the conditions', which stand side by side; the landscape sheet's in two columns. */
-  boxLines: number;
+  /** The lines of the allergies' box and the conditions', which stand side by side, at a scale; the landscape sheet's in two columns. */
+  boxLines: (scale: number) => number;
   /** The rows of the two short tables after the list. */
   tables: readonly [number, number];
 };
@@ -60,15 +60,22 @@ const CELL_GAP = 2;
 const rowHeight = (cells: readonly string[], paper: ListPaper, scale: number) =>
   Math.max(
     1,
-    ...cells.map((text, i) => wrappedLines(text, paper.width * paper.columns[i]! - CELL_GAP, 9.5 * scale)),
+    ...cells.map((text, i) =>
+      wrappedLines(text, paper.width * paper.columns[i]! - CELL_GAP, 9.5 * scale, ownWidth),
+    ),
   ) *
     ROW_LINE *
     scale +
   ROW_GAP;
 
 /** The list laid out at one step. */
-const laidOut = ({ groups, boxLines, tables }: ListLoad, paper: ListPaper, step: TypeStep): ListLayout => {
+const laidOut = (
+  { groups, boxLines: boxLinesAt, tables }: ListLoad,
+  paper: ListPaper,
+  step: TypeStep,
+): ListLayout => {
   const scale = scaleOf(step);
+  const boxLines = boxLinesAt(scale);
   const headings = HEAD_LINE * scale + HEADINGS_GAP;
   const kind = ROW_LINE * scale + KIND_GAP;
   // The title, whose list it is, the boxes and the section's heading.

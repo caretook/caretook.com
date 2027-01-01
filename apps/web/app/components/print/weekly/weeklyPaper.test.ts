@@ -41,15 +41,29 @@ describe("weeklyPaper", () => {
     expect(sheets.flat().every((part) => part.pieces.length)).toBe(true);
   });
 
-  it("starts the next sheet with a group that no longer fits whole", () => {
-    const sheets = weeklyPaper([group(10), group(6), group(8)]);
-    expect(sheets.map((parts) => parts.map((part) => [part.group, part.continued]))).toEqual([
-      [
-        [0, false],
-        [1, false],
-      ],
-      [[2, false]],
-    ]);
+  it("runs a group on over the next sheet when three of its rows fit, else starts it there", () => {
+    const partsOf = (groups: WeeklyBlock[][]) =>
+      weeklyPaper(groups).map((parts) =>
+        parts.map(({ group: g, continued, pieces }) => ({
+          g,
+          continued,
+          rows: pieces.reduce((rows, { from, to }) => rows + to - from, 0),
+        })),
+      );
+    const ways = new Set<string>();
+    for (const [next, size] of [
+      [group(8), 8],
+      [group(6, "written", 2), 12],
+    ] as const)
+      for (let count = 5; count < 20; count += 1) {
+        const sheets = partsOf([group(count), next]);
+        const left = sheets[0]!.find(({ g }) => g === 1)?.rows ?? 0;
+        if (left === size) continue;
+        ways.add(left ? "runs on" : "starts there");
+        if (left) expect(left).toBeGreaterThanOrEqual(3);
+        expect(sheets[1]![0]).toEqual({ g: 1, continued: left > 0, rows: size - left });
+      }
+    expect(ways).toEqual(new Set(["runs on", "starts there"]));
   });
 
   it("names a group again where it goes on, its medicines whole", () => {

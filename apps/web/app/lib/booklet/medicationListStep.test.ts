@@ -15,7 +15,7 @@ const load = (count: number, kinds = 1) => ({
   groups: Array.from({ length: kinds }, (_, k) => ({
     rows: Array.from({ length: Math.ceil((count - k) / kinds) }, (_row, n) => row(n)),
   })),
-  boxLines: 3,
+  boxLines: () => 3,
   tables: [2, 3] as const,
 });
 
@@ -48,13 +48,32 @@ describe.each([
   ["upright", UPRIGHT_LIST],
 ])("under the allergies and conditions, %s", (_way, paper) => {
   it("boxes that fill the first sheet keep it: the list starts on the next", () => {
-    const { sheets } = medicationListLayout({ ...load(3), boxLines: 45 }, paper);
+    const { sheets } = medicationListLayout({ ...load(3), boxLines: () => 45 }, paper);
     expect(sheets).toEqual([[], [{ group: 0, from: 0, to: 3 }]]);
   });
 
   it("with room for a medicine, the list starts under them", () => {
-    expect(medicationListLayout({ ...load(3), boxLines: 8 }, paper).sheets[0]).not.toEqual([]);
+    expect(medicationListLayout({ ...load(3), boxLines: () => 8 }, paper).sheets[0]).not.toEqual([]);
   });
+});
+
+it("counts a row by its own letters: one that prints on a line takes one, and its sheet holds more of them", () => {
+  const list = (text: string) => ({
+    ...load(0),
+    groups: [{ rows: Array.from({ length: 60 }, () => ["Medicine", text]) }],
+  });
+  const firstSheet = (text: string) => medicationListLayout(list(text), LANDSCAPE_LIST).sheets[0]![0]!.to;
+  // As many letters, narrow and wide.
+  expect(firstSheet("1 tablet · filled till it is full, little")).toBeGreaterThan(
+    firstSheet("1 TABLET · WOMEN AND MEN, WARMED WITH MMM"),
+  );
+});
+
+it("counts the boxes at the size the list prints at, not a larger one", () => {
+  const first = (boxLines: (scale: number) => number) =>
+    medicationListLayout({ ...load(60), boxLines }, LANDSCAPE_LIST).sheets[0]!;
+  expect(medicationListLayout(load(60), LANDSCAPE_LIST).step).toBe(2);
+  expect(first((scale) => (scale > 1.2 ? 9 : 3))).toEqual(first(() => 3));
 });
 
 describe("how large the booklet's list prints", () => {

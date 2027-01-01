@@ -8,6 +8,7 @@ import { renderWithDevice } from "../../../../../../test/device";
 import { allergy, condition, fx, TEST_TIME_ZONE } from "../../../../../../test/fixtures";
 import { clockText, dayInZone, zonedInstant } from "@caretook/data/domain";
 import { appUrls } from "~/lib/app-shell/appUrls";
+import { applyLanguage } from "~/lib/i18n/language";
 import { activeWords } from "~/lib/i18n/useWords";
 import { GROUP, LIST, MEDICATION_ROUTES, MEDS, SCHEDULE, world } from "../medicationWorld";
 import * as weekSheet from "./week/route";
@@ -114,6 +115,7 @@ const printLayout = (sheet: string, cell: string) => {
 const BLACK_ON_WHITE = { background: "rgb(255, 255, 255)", color: "rgb(0, 0, 0)", cell: "rgb(0, 0, 0)" };
 
 afterEach(async () => {
+  await applyLanguage("en");
   vi.restoreAllMocks();
   await commands.media(null);
 });
@@ -473,9 +475,13 @@ describe("the weekly chart", () => {
     expect(document.querySelector("[data-landscape-hint]") !== null).toBe(said);
   });
 
-  test.each([320])(
-    "at %i wide, Back, the booklet's link and Print fit without sideways scroll, and each word to write a time by stays in its cell",
-    async (width) => {
+  test.each([
+    ["en", 320],
+    ["es", 320],
+  ] as const)(
+    "in %s at %i wide, Back, the booklet's link and Print fit without sideways scroll, and each word to write a time by stays in its cell",
+    async (language, width) => {
+      await applyLanguage(language);
       await open(`${MEDS}/print/week`, { width });
       await waitUntil(onWeek, "the weekly chart");
       await found(() => document.querySelector("main [data-print-controls]"));

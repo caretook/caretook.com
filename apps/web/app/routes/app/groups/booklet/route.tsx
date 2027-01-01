@@ -218,7 +218,7 @@ export default function Booklet({ loaderData, params }: Route.ComponentProps) {
           {ticked.map(({ page }, i) => (
             <div
               key={page.id}
-              className={`[page:weekly] print:min-w-[254mm] ${i > 0 ? "print:break-before-page" : ""}`.trim()}
+              className={`[page:weekly] print:mx-auto print:w-[254mm] ${i > 0 ? "print:break-before-page" : ""}`.trim()}
               data-booklet-page={page.id}
             >
               <page.Sheet groupId={params.groupId} initial={initial[page.id]} now={now} pages={printed} />

@@ -258,7 +258,10 @@ function ContactsSheet({ groupId, initial, now }: BookletSheetProps<ContactsRows
       })),
       true,
     );
-    return [own, { ...afterHours, outer, wrap: labelled(AFTER_HOURS, { "data-contacts-after-hours": "" }) }];
+    return [
+      own,
+      { ...afterHours, outer, joins: true, wrap: labelled(AFTER_HOURS, { "data-contacts-after-hours": "" }) },
+    ];
   };
   const sides = [paired, rest].map((part) => part.flatMap(bandsOf)).filter((bands) => bands.length > 0);
   const step = typeStep([sides.map(bandsLoad)]);
