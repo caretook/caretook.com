@@ -21,9 +21,6 @@ export const easyEntry = {
   lead: "Meet Jot. It fills in the details, and you check them before anything is saved.",
 };
 
-/** The line of the app's band under the group (Home's `AppBand`, shown only while a store lists the app). */
-export const easyEntryAppLine = "Say it or snap it, and Jot fills it in.";
-
 export const easyEntryWays: EasyEntryWay[] = [
   {
     id: "jot",

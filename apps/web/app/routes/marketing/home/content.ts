@@ -51,7 +51,7 @@ export const homeContent = {
     heading: "Get the app",
     haveHeading: "You have the app",
     open: "Open the app",
-    body: "For iPhone and Android.",
+    body: "Say it or snap it, and Jot fills it in.",
     /** Beside the code, on a computer. */
     code: "Point your phone's camera here",
     codeAlt: "A code that opens the app's page in your phone's store",
