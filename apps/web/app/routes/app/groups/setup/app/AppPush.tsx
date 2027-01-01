@@ -5,6 +5,7 @@ import { Bell, ScanText, WifiOff } from "lucide-react";
 import { StoreBadge } from "~/components/brand/StoreBadge";
 import { Button, Card, IconChip, Page, TITLE_SECTION } from "~/components/ui";
 import { useGroup } from "~/lib/app-shell/group";
+import { openInAppUrl } from "~/lib/app-shell/installedApp";
 import { GET_PATH } from "~/lib/app-shell/storeLinks";
 import { qrSrc, useQrSvg } from "~/lib/app-shell/useQrSvg";
 import { useLanguage, useText } from "~/lib/i18n/useText";
@@ -18,10 +19,21 @@ const REASONS = [
 /**
  * The app, offered on the web to the person setting up a group: before the
  * first step (`after` false) and after the last. A phone gets its own store's
- * badge; a computer a code for the phone, with each store's badge under it.
+ * badge, or where it has the app already (`installed`) the button that opens
+ * `onward` there; a computer a code for the phone, with each store's badge under it.
  * One way past, "Not now", to `onward`. No step of the setup: no progress.
  */
-export function AppPush({ offer, after, onward }: { offer: AppOffer; after: boolean; onward: string }) {
+export function AppPush({
+  offer,
+  installed,
+  after,
+  onward,
+}: {
+  offer: AppOffer;
+  installed: boolean;
+  after: boolean;
+  onward: string;
+}) {
   const t = useText(setup);
   const language = useLanguage();
   const name = { name: useGroup().displayName };
@@ -35,7 +47,7 @@ export function AppPush({ offer, after, onward }: { offer: AppOffer; after: bool
         <div className="space-y-5">
           <header className="space-y-2">
             <h1 className="text-2xl font-semibold text-balance">
-              {after ? t("app.readyTitle", name) : t("app.title")}
+              {after ? t("app.readyTitle", name) : t(installed ? "app.haveTitle" : "app.title")}
             </h1>
             <p className="text-muted">
               {after ? t("app.readyLine") : t(computer ? "app.lineComputer" : "app.line", name)}
@@ -52,15 +64,20 @@ export function AppPush({ offer, after, onward }: { offer: AppOffer; after: bool
               </li>
             ))}
           </ul>
-          {offer.device === "phone" && (
+          {offer.device === "phone" && !installed && (
             <div className="flex justify-center">
               <StoreBadge link={offer.link} size="lg" language={language} />
             </div>
           )}
-          <div className={`flex ${computer ? "" : "justify-end"}`}>
+          <div className={`flex flex-wrap gap-3 ${computer ? "" : "justify-end"}`}>
             <Button to={onward} variant="outlined" data-app-not-now="">
               {t(`app.notNow.${notNow}`)}
             </Button>
+            {installed && (
+              <Button href={openInAppUrl(onward)} variant="primary" data-app-open="">
+                {t("app.open")}
+              </Button>
+            )}
           </div>
         </div>
         {offer.device === "computer" && (

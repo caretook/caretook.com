@@ -11,6 +11,7 @@ import { found } from "../../../../../test/found";
 import { getByCss } from "../../../../../test/locators";
 import * as timeline from "../timeline/route";
 import { resetAppOffer } from "~/lib/app-shell/appOffer";
+import { resetAppInstalled } from "~/lib/app-shell/installedApp";
 import { clearFlagOverrides, setFlagOverride } from "~/lib/app-shell/flags";
 import { GROUP_SETUP_STEPS, groupSetupFinished } from "~/lib/app-shell/groupSetup";
 import { readSetupFacts } from "~/lib/app-shell/gettingStarted.sync";
@@ -109,6 +110,12 @@ const phone = (userAgent: string) => {
   );
   Object.defineProperty(navigator, "userAgent", { configurable: true, get: () => userAgent });
 };
+/** Chrome's answer on a phone that has our app. */
+const hasApp = () =>
+  Object.defineProperty(navigator, "getInstalledRelatedApps", {
+    configurable: true,
+    value: () => Promise.resolve([{ platform: "play", id: "com.caretook.app" }]),
+  });
 /** The installed app. */
 const inApp = () => {
   vi.stubEnv("BUILD_TARGET", "native");
@@ -123,7 +130,9 @@ afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllEnvs();
   Reflect.deleteProperty(navigator, "userAgent");
+  Reflect.deleteProperty(navigator, "getInstalledRelatedApps");
   resetAppOffer();
+  resetAppInstalled();
 });
 
 const stepDone = (id: string) =>
@@ -494,6 +503,42 @@ describe("the app, offered on the web", () => {
     await expect.poll(device.location).toBe(TIMELINE);
   });
 
+  test.each([
+    ["before the first step", APP_PAGE, SETUP, t("app.haveTitle")],
+    ["after the last", APP_READY, TIMELINE, t("app.readyTitle", { name: TEST_RECIPIENT.preferredName })],
+  ])(
+    "on an Android phone that has the app, %s: the button that opens it there, and no badge",
+    async (_, path, opens, title) => {
+      phone(ANDROID);
+      hasApp();
+      resetAppOffer(PLAY_ONLY);
+      await open(path, "owner", { width: 320, height: 700 });
+      await expect.element(page.getByRole("heading", { name: title, level: 1 })).toBeVisible();
+      const button = await found(() => document.querySelector<HTMLAnchorElement>("[data-app-open]"));
+      expect(button.getAttribute("href")).toBe(
+        `intent://${window.location.host}${opens}#Intent;scheme=https;package=com.caretook.app;` +
+          `S.browser_fallback_url=${encodeURIComponent(PLAY_URL)};end`,
+      );
+      expect(badges()).toEqual([]);
+      expect(notNow().element()).toBeVisible();
+    },
+  );
+
+  test("a browser that doesn't answer in time leaves the store's badge, which then stays", async () => {
+    phone(ANDROID);
+    let answer = (_: unknown[]) => {};
+    Object.defineProperty(navigator, "getInstalledRelatedApps", {
+      configurable: true,
+      value: () => new Promise<unknown[]>((resolve) => (answer = resolve)),
+    });
+    resetAppOffer(PLAY_ONLY);
+    await open(APP_PAGE, "owner");
+    await expect.poll(badges).toEqual([["android", PLAY_URL]]);
+    answer([{ platform: "play", id: "com.caretook.app" }]);
+    await new Promise((settled) => setTimeout(settled, 50));
+    expect(badges()).toEqual([["android", PLAY_URL]]);
+  });
+
   test("a skipped last step offers it too, and in the app the address opens the Timeline", async () => {
     resetAppOffer(PLAY_ONLY);
     const device = await open(`${BASE}/setup/medications`, "owner");
@@ -536,6 +581,15 @@ describe("the step's paste button, on the web", () => {
 
     await userEvent.click(await found(getApp));
     await expect.poll(device.location).toBe(APP_PAGE);
+  });
+
+  test("opens this page in the app on an Android phone that has it", async () => {
+    phone(ANDROID);
+    hasApp();
+    resetAppOffer(PLAY_ONLY);
+    await open(SETUP, "owner");
+    await expect.poll(() => getApp()?.textContent).toBe(t("app.open"));
+    expect(getApp()?.getAttribute("href")).toContain(`intent://${window.location.host}${SETUP}`);
   });
 
   // At 320 the link wraps onto a line of its own.

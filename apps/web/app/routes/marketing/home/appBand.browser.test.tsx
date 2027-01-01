@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { resetAppOffer } from "~/lib/app-shell/appOffer";
+import { resetAppInstalled } from "~/lib/app-shell/installedApp";
 import { appStoreUrl, GET_PATH, PLAY_URL } from "~/lib/app-shell/storeLinks";
 import { qrSvg } from "~/lib/core/qrSvg";
 import { found } from "../../../../test/found";
@@ -30,6 +31,8 @@ const phone = (userAgent: string) => {
 afterEach(() => {
   vi.restoreAllMocks();
   Reflect.deleteProperty(navigator, "userAgent");
+  Reflect.deleteProperty(navigator, "getInstalledRelatedApps");
+  resetAppInstalled();
   resetAppOffer();
 });
 
@@ -47,6 +50,28 @@ describe("the app band on Home", () => {
     await openMarketing("/", { width: 320 });
     await expect.poll(badges).toEqual([url]);
     expect(band()?.querySelector("[data-get-code]")).toBeNull();
+    expect(scrollsSideways()).toBe(false);
+  });
+
+  test.each([
+    ["an Android phone that has the app: the button that opens it", ANDROID, "com.caretook.app", true],
+    ["an Android phone that has another app: the badge", ANDROID, "com.example.other", false],
+    ["an iPhone, whatever its browser says: the badge", IPHONE, "com.caretook.app", false],
+  ])("%s", async (_, agent, id, opens) => {
+    phone(agent);
+    const asked = vi.fn(() => Promise.resolve([{ platform: "play", id }]));
+    Object.defineProperty(navigator, "getInstalledRelatedApps", { configurable: true, value: asked });
+    resetAppOffer(BOTH);
+    await openMarketing("/es", { width: 320 });
+    const button = () => band()?.querySelector<HTMLAnchorElement>("[data-app-open]");
+    await expect.poll(() => asked.mock.calls.length + badges().length).toBeGreaterThan(0);
+    if (opens) await found(button);
+    else await expect.poll(badges).toHaveLength(1);
+    expect(Boolean(button())).toBe(opens);
+    expect(band()?.querySelector("h2")?.textContent).toBe(
+      opens ? homeContentEs.app.haveHeading : homeContentEs.app.heading,
+    );
+    if (opens) expect(button()?.getAttribute("href")).toContain(`intent://${window.location.host}/app#`);
     expect(scrollsSideways()).toBe(false);
   });
 
