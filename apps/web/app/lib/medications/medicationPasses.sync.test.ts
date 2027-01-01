@@ -223,7 +223,7 @@ describe("visit prep with a deleted pass", () => {
 
   it("counts the old schedule's missed doses as while the pass was live", () => {
     const live = missedLines(passRow());
-    expect(live).toEqual(["Lisinopril 10 mg: 2 missed (of 3)"]);
+    expect(live).toEqual(["Lisinopril 10 mg: 2 not recorded (of 3)"]);
     expect(missedLines(SCRUBBED)).toEqual(live);
   });
 });
