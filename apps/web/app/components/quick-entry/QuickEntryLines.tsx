@@ -169,6 +169,8 @@ type Props = {
   onBack: () => void;
   /** Closes Jot, where a note was all it held: a pasted note is a paste and one tap. */
   onClose?: () => void;
+  /** The box has a typed line to save: its button is the filled one, so Check all is outlined (only ever one). */
+  typed: boolean;
 };
 
 /**
@@ -198,6 +200,7 @@ function Lines({
   lines: oldestFirst,
   onBack,
   onClose,
+  typed,
   door,
   reads,
 }: Props & { door: DisplayDoor; reads: readonly DisplayKind[] }) {
@@ -904,7 +907,12 @@ function Lines({
           <p id={headingId} className="text-sm font-semibold">
             {t("jot.waiting", { count: waits })}
           </p>
-          <Button variant="primary" busy={busy.length > 0} data-quick-check-all="" onClick={checkAll}>
+          <Button
+            variant={typed ? "outlined" : "primary"}
+            busy={busy.length > 0}
+            data-quick-check-all=""
+            onClick={checkAll}
+          >
             {t("jot.checkAll")}
           </Button>
         </div>

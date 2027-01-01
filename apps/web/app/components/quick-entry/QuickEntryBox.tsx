@@ -460,6 +460,7 @@ function QuickEntryForm({
           reading={said("jot.reading")}
           onBack={toWays}
           onClose={empty ? onDone : undefined}
+          typed={toSave}
           onFail={takeBack}
         />
       )}
