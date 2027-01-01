@@ -179,6 +179,8 @@ describe("a medicine with its own status after a pause costs no dose said before
       "Gave lisinopril and metformin. No wait, lisinopril, she refused it",
     ].map((line): [string, string[]] => [line, ["0 given 2:00 PM", "1 refused 2:00 PM"]]),
     ["Gave metformin, no wait, gave lisinopril", ["1 given 2:00 PM"]],
+    // An "and" straight after the comma ends what is said of it.
+    ["Gave metformin. Wait, lisinopril, and she took it", ["1 given 2:00 PM"]],
     ["Gave metformin. Wait, lisinopril, she took it too", ["0 given 2:00 PM", "1 given 2:00 PM"]],
     ["Gave metformin. Wait, lisinopril, she didn't take it", ["0 given 2:00 PM", "1 refused 2:00 PM"]],
     ["Gave metformin, wait, it was the lisinopril, she took it with food", ["1 given 2:00 PM"]],

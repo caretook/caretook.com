@@ -952,7 +952,8 @@ const correctAt = (
     while (afterRun.stops.has(nextEnd - 1) && nextEnd < plain.length) {
       nextFrom = nextEnd;
       nextEnd = clauseEndOf(afterRun, nextFrom);
-      if (!isAside(nextFrom, nextEnd)) break;
+      // An "and" ends it at once ("lisinopril, and metformin"): nothing more is said of this one.
+      if (nextEnd === nextFrom || !isAside(nextFrom, nextEnd)) break;
     }
     const next = plain.slice(nextFrom, nextEnd);
     // "…, wait, it was the lisinopril, she took it with food": which medication is put right, and it was given.
