@@ -141,26 +141,23 @@ export function useQuickEntryMic(q: Box) {
   }, [state]);
 
   const { names } = useDrugNames();
-  /** A medicine the app knows that none of the group's is, by its generic: "Tylenol" is their acetaminophen. */
-  const isOther = useMemo(() => {
+  /** Whose a medicine is, by its generic: "Tylenol" is their acetaminophen, saved with its strength or not. */
+  const whose = useMemo(() => {
     const generic = (name: string) => genericOfDrug(name, names);
-    const ours = new Set(q.context?.medications.map(({ name }) => medicineKey(name, generic)));
-    return (name: string) => generic(name) !== null && !ours.has(medicineKey(name, generic));
+    const ours = new Set(
+      q.context?.medications.map(({ name }) => medicineKey(name.replace(/\s+\d.*$/, ""), generic)),
+    );
+    return (name: string) =>
+      generic(name) === null ? undefined : ours.has(medicineKey(name, generic)) ? "ours" : "other";
   }, [names, q.context]);
   const all = useMemo(
     () =>
       heard && q.context && q.read
         ? // The typed part rewritten, the place is lost: the whole box is doubted, a question too many
           // being the milder error than one withheld.
-          heardDoubts(
-            q.text,
-            q.read,
-            q.context,
-            typed && q.text.startsWith(typed) ? typed.length : 0,
-            isOther,
-          )
+          heardDoubts(q.text, q.read, q.context, typed && q.text.startsWith(typed) ? typed.length : 0, whose)
         : [],
-    [heard, typed, q.text, q.read, q.context, isOther],
+    [heard, typed, q.text, q.read, q.context, whose],
   );
   const doubts = all.filter((doubt) => kept.text !== q.text || !kept.keys.has(doubtKey(doubt)));
 
