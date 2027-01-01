@@ -4,8 +4,9 @@
 import { execFile, spawn, spawnSync } from "node:child_process";
 import { appendFileSync, copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { promisify } from "node:util";
+import { LABEL_CHECK_ID, TRY_ID } from "./appIds.mjs";
 
 /**
  * How long the app gets to show its first screen, past the launch picture, and the longest making a simulator, its
@@ -107,15 +108,16 @@ const OWN = new RegExp(`^${NAME} (\\d+)$`);
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /**
- * This check's simulators no run has (`simctl list devices -j`): each is named for its run's process, now gone. `kept`:
- * one to use again, an iPhone of `phone`'s kind and iOS (`newestPhone`), or null; `old`: the rest.
+ * This check's simulators no run has (`simctl list devices -j`), now this run's: each is named for its run's process,
+ * now gone, and is another run's when `claim` says so. `kept`: one to use again, an iPhone of `phone`'s kind and iOS
+ * (`newestPhone`), or null; `old`: the rest.
  */
-export function unused(devices, phone, isAlive) {
+export function unused(devices, phone, isAlive, claim) {
   const free = Object.entries(devices).flatMap(([runtime, all]) =>
     all
-      .filter(({ name }) => {
-        const pid = OWN.exec(name)?.[1];
-        return pid && !isAlive(Number(pid));
+      .filter((device) => {
+        const pid = OWN.exec(device.name)?.[1];
+        return pid && !isAlive(Number(pid)) && claim(device, pid);
       })
       .map((device) => ({ ...device, runtime })),
   );
@@ -124,6 +126,19 @@ export function unused(devices, phone, isAlive) {
   );
   return { kept: kept?.udid ?? null, old: free.filter((one) => one !== kept).map(({ udid }) => udid) };
 }
+
+/**
+ * Takes a simulator over from the run `pid`, which one run alone can: two may have read the same list. The mark is
+ * in the simulator's own folder, so it goes with it.
+ */
+const claim = ({ dataPath }, pid) => {
+  try {
+    writeFileSync(join(dirname(dataPath), `taken-over-from-${pid}`), "", { flag: "wx" });
+    return true;
+  } catch {
+    return false;
+  }
+};
 
 const isAlive = (pid) => {
   try {
@@ -175,14 +190,15 @@ export async function untilFirstScreen({ app, look, within, wait = pause, now = 
  * `picture`. The simulator is kept, shut down, for the next run: a new one's first start loads the whole Mac more, and
  * for longer. A kept one's start is lighter, not light (the load over 100 for most of a minute). Nobody signs in
  * there and the app is taken off after (and before, as a killed run leaves it on), so the first screen is sign-in (or
- * the label check), with no first sync to wait on, and there is no sign-in token for the app's log to print. Two runs at once have one each; one the app didn't start in is deleted, in case the fault was
- * its own. When the app doesn't start, its whole log and the last picture stay beside
- * `picture`, as `…-failed.log` and `…-failed.png`; a run killed meanwhile leaves the log as far as it got.
+ * the label check), with no first sync to wait on, and there is no sign-in token for the app's log to print. Two runs
+ * at once have one each; one the app didn't start in is deleted, in case the fault was its own. When the app doesn't
+ * start, its whole log and the last picture stay beside `picture`, as `…-failed.log` and `…-failed.png`; a run killed
+ * meanwhile leaves the log as far as it got.
  */
 export async function startFirst({ app, id, picture }) {
   const phone = newestPhone(JSON.parse(answer("xcrun", ["simctl", "list", "runtimes", "-j"])).runtimes);
   const devices = JSON.parse(answer("xcrun", ["simctl", "list", "devices", "-j"])).devices;
-  const { kept, old } = unused(devices, phone, isAlive);
+  const { kept, old } = unused(devices, phone, isAlive, claim);
   for (const udid of old) remove(udid);
   console.log(`starting it in ${kept ? "the kept" : "a new"} simulator first (${phone.name})`);
   const failed = (kind) => picture.replace(/\.png$/, `-failed.${kind}`);
@@ -207,7 +223,9 @@ export async function startFirst({ app, id, picture }) {
       JSON.stringify({ ...JSON.parse(readFileSync(config, "utf8")), loggingBehavior: "debug" }),
     );
     answer("xcrun", ["simctl", "bootstatus", device, "-b"]);
-    if (kept) answer("xcrun", ["simctl", "uninstall", device, id]);
+    // A killed run leaves its app on, which may be the other one.
+    if (kept)
+      for (const left of new Set([id, LABEL_CHECK_ID, TRY_ID])) answer("xcrun", ["simctl", "uninstall", device, left]);
     answer("xcrun", ["simctl", "install", device, app]);
     // Runs as long as the app does, printing its log.
     running = spawn("xcrun", ["simctl", "launch", "--console-pty", device, id], { stdio: ["ignore", "pipe", "pipe"] });

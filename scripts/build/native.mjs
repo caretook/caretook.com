@@ -54,6 +54,7 @@ import { spawnSync } from "node:child_process";
 import { closeSync, constants, cpSync, existsSync, mkdirSync, mkdtempSync, openSync, rmSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { isStoreBuild, leftOutWords, stillThere } from "./leftOut.mjs";
+import { LABEL_CHECK_ID, TRY_ID } from "./appIds.mjs";
 import { startFirst } from "./startFirst.mjs";
 
 export const PLATFORMS = ["ios", "android"];
@@ -232,8 +233,7 @@ const testAppSettings = ({ labelCheck = false, xcode }) => [
   `APP_SWIFT_CONDITIONS=${swiftConditions({ labelCheck, testApp: true, xcode })}`,
 ];
 
-/** The label check's own app id, so it installs beside Caretook. */
-export const LABEL_CHECK_ID = "com.caretook.app.scancheck";
+export { LABEL_CHECK_ID, TRY_ID };
 
 /** The command that builds the label check's app after the sync, as `releaseSteps`' are. */
 export const labelCheckStep = (platform, web, { unsigned = false, xcode = 0 } = {}) =>
@@ -253,9 +253,6 @@ export const labelCheckStep = (platform, web, { unsigned = false, xcode = 0 } = 
         web,
       ]
     : ["./gradlew", ["assembleDebug", `-PcaretookLabelCheck=${LABEL_CHECK_ID}`], `${web}android`];
-
-/** The try's own app id, so it installs beside Caretook and the label check. */
-export const TRY_ID = "com.caretook.app.scantry";
 
 /** The command that builds the try's app after the sync: the whole app, under its own id and name. */
 export const tryStep = (web, { unsigned = false, xcode = 0 } = {}) => [

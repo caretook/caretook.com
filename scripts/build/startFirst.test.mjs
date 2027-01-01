@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
+import { LABEL_CHECK_ID, TRY_ID } from "./appIds.mjs";
 import { isBlank, limits, newestPhone, startedIn, untilFirstScreen, unused } from "./startFirst.mjs";
 
 /** A 24-bit BMP, 8 by 16, whose pixels `at(x, y)` gives as grey. */
@@ -117,61 +118,67 @@ describe("a build is started before it goes on a phone", () => {
       ],
     };
     const isAlive = (pid) => pid === 22;
-    expect(unused(devices, phone, isAlive)).toEqual({ kept: ids(11)[0], old: ids(33, 44, 55, 66) });
-    expect(unused({ "iOS-26-3": [check(22)] }, phone, isAlive)).toEqual({ kept: null, old: [] });
+    const claim = () => true;
+    expect(unused(devices, phone, isAlive, claim)).toEqual({ kept: ids(11)[0], old: ids(33, 44, 55, 66) });
+    expect(unused({ "iOS-26-3": [check(22)] }, phone, isAlive, claim)).toEqual({ kept: null, old: [] });
+    // Another run read the same list and was first at one: neither used nor deleted here.
+    expect(unused(devices, phone, isAlive, (_, pid) => pid !== "11")).toEqual({ kept: ids(66)[0], old: ids(33, 44, 55) });
   });
 });
 
-// A CI job past its time limit is killed: nothing in the script runs after.
-it.each([
-  { simulator: "a new one", devices: [], first: ["list", "list", "create", "bootstatus", "install"] },
-  {
-    simulator: "the one kept",
-    // No process has this number.
-    devices: [{ name: "Caretook start check 99999999", udid: "kept", isAvailable: true, deviceTypeIdentifier: "phone" }],
-    first: ["list", "list", "rename", "bootstatus", "uninstall", "install"],
-  },
-])("leaves what the app had logged when its run is killed, in $simulator", async ({ devices, first }) => {
+/**
+ * Runs `startFirst` in a process of its own, with a stand-in for Xcode's `xcrun`: its `launch` and `io` (a picture) are
+ * the shell lines given. `kept`: whether a simulator is there from an earlier run. `asked`: what it asked of `xcrun`.
+ */
+function startWith({ launch, io, kept = false }) {
   const dir = mkdtempSync(join(tmpdir(), "start-first-test-"));
   onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
   const app = join(dir, "App.app");
   mkdirSync(app);
+  mkdirSync(join(dir, "kept"));
   writeFileSync(join(app, "capacitor.config.json"), "{}");
-  const runtimes = [
-    {
-      isAvailable: true,
-      identifier: "com.apple.CoreSimulator.SimRuntime.iOS-27-2",
-      version: "27.2",
-      supportedDeviceTypes: [{ name: "iPhone 17", identifier: "phone" }],
-    },
-  ];
-  // Stands in for Xcode's own: a picture that hangs, and an app that logs a line before it and one meanwhile.
+  writeFileSync(join(dir, "shown.bmp"), bmp((x) => x * 20));
+  const identifier = "com.apple.CoreSimulator.SimRuntime.iOS-27-2";
+  const supportedDeviceTypes = [{ name: "iPhone 17", identifier: "phone" }];
+  const runtimes = [{ isAvailable: true, identifier, version: "27.2", supportedDeviceTypes }];
+  const left = {
+    // No process has this number.
+    name: "Caretook start check 99999999",
+    udid: "kept",
+    dataPath: join(dir, "kept", "data"),
+    isAvailable: true,
+    deviceTypeIdentifier: "phone",
+  };
   writeFileSync(
     join(dir, "xcrun"),
     `#!/bin/sh
-echo "$2" >> "\${0%/*}/asked"
+here="\${0%/*}"
+case "$2" in
+  uninstall) echo "$2 $3 $4" ;;
+  delete | shutdown) echo "$2 $3" ;;
+  *) echo "$2" ;;
+esac >> "$here/asked"
 case "$2 $3" in
-  "list devices") echo '${JSON.stringify({ devices: { [runtimes[0].identifier]: devices } })}' ;;
+  "list devices") echo '${JSON.stringify({ devices: { [identifier]: kept ? [left] : [] } })}' ;;
   "list runtimes") echo '${JSON.stringify({ runtimes })}' ;;
-  "create "*) echo made-up-device ;;
-  "launch "*)
-    echo "a line of its log"
-    while [ ! -e "\${0%/*}/looking" ]; do sleep 0.1; done
-    echo "a later one"
-    exec sleep 20 ;;
-  "io "*) : > "\${0%/*}/looking"; exec sleep 20 ;;
+  "create "*) echo new ;;
+  "launch "*) ${launch} ;;
+  "io "*) ${io} ;;
 esac
 `,
     { mode: 0o755 },
   );
+  // Makes the small picture (its last argument).
+  writeFileSync(join(dir, "sips"), `#!/bin/sh\nfor to; do :; done\ncp "\${0%/*}/shown.bmp" "$to"\n`, { mode: 0o755 });
+  const picture = join(dir, "first-screen.png");
   const script = `import { startFirst } from ${JSON.stringify(new URL("./startFirst.mjs", import.meta.url).href)};
-    await startFirst(${JSON.stringify({ app, id: "made.up", picture: join(dir, "first-screen.png") })});`;
+    await startFirst(${JSON.stringify({ app, id: "made.up", picture })});`;
   const run = spawn(process.execPath, ["--input-type=module", "-e", script], {
     env: { ...process.env, PATH: `${dir}:${process.env.PATH}`, TMPDIR: dir },
     stdio: "ignore",
     detached: true,
   });
-  const gone = new Promise((done) => run.on("exit", done));
+  const ended = new Promise((done) => run.on("exit", done));
   // The app's stand-in with it: the whole group.
   const kill = () => {
     try {
@@ -181,10 +188,41 @@ esac
     }
   };
   onTestFinished(kill);
-  const log = join(dir, "first-screen-failed.log");
+  const asked = () => readFileSync(join(dir, "asked"), "utf8").trim().split("\n");
+  return { kill, ended, asked, picture, log: join(dir, "first-screen-failed.log") };
+}
+
+const STARTS = 'echo "To Native ->  App getLaunchUrl 1"; exec sleep 30';
+const TAKES_PICTURE = ': > "$5"';
+
+// A CI job past its time limit is killed: nothing in the script runs after.
+it("leaves what the app had logged when its run is killed", async () => {
+  const { kill, ended, log } = startWith({
+    // A picture that hangs, and an app that logs a line before it and one meanwhile.
+    launch: 'echo "a line of its log"; while [ ! -e "$here/looking" ]; do sleep 0.1; done; echo "a later one"; exec sleep 20',
+    io: ': > "$here/looking"; exec sleep 20',
+  });
   await vi.waitUntil(() => existsSync(log) && readFileSync(log, "utf8").includes("a later one"), { timeout: 10_000 });
   kill();
-  await gone;
+  await ended;
   expect(readFileSync(log, "utf8")).toMatch(/a line of its log\r?\na later one/);
-  expect(readFileSync(join(dir, "asked"), "utf8").split("\n").slice(0, first.length)).toEqual(first);
 }, 15_000);
+
+it("takes the kept simulator, clears it of a killed run's app, and puts it away clean for the next run", async () => {
+  const { ended, asked, picture } = startWith({ launch: STARTS, io: TAKES_PICTURE, kept: true });
+  expect(await ended).toBe(0);
+  expect(existsSync(picture)).toBe(true);
+  const ours = asked();
+  expect(ours).not.toContain("create");
+  expect(ours.slice(0, ours.indexOf("install"))).toEqual(
+    expect.arrayContaining(["rename", `uninstall kept ${LABEL_CHECK_ID}`, `uninstall kept ${TRY_ID}`]),
+  );
+  expect(ours.slice(-2)).toEqual(["uninstall kept made.up", "shutdown kept"]);
+}, 30_000);
+
+it("deletes the simulator an app didn't start in", async () => {
+  const { ended, asked } = startWith({ launch: "exit 1", io: TAKES_PICTURE });
+  expect(await ended).not.toBe(0);
+  expect(asked()).toContain("create");
+  expect(asked().at(-1)).toBe("delete new");
+}, 30_000);
