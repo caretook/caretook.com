@@ -129,7 +129,7 @@ A staging cut and deploy carrying the sign-in server changes, with these set on 
 | `APPLE_TEAM_ID`       | the Team ID from hand-off a                                                |
 | `ANDROID_CERT_SHA256` | the SHA-256 fingerprints (colon-separated hex), comma-separated if several |
 
-Universal links and App Links need a real https domain serving `/.well-known/apple-app-site-association` and `/.well-known/assetlinks.json` (each a 404 until both variables are set), so the phone build is tried against staging, not the dev server.
+Universal links and App Links need a real https domain serving `/.well-known/apple-app-site-association` and `/.well-known/assetlinks.json` (each a 404 until its variable is set; `APPLE_TEAM_ID` may stand alone), so the phone build is tried against staging, not the dev server.
 
 ## Hand-off c: at wave 2's start (push and the store records)
 
