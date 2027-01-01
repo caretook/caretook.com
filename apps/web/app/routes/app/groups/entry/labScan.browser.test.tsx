@@ -1026,7 +1026,7 @@ describe("Scan report, in the phone app", () => {
 
   test("a report scanned in two PDFs keeps both in this entry's Files by the one switch, and the one Undo takes both off", async () => {
     await forgetDeviceFiles();
-    onTestFinished(forgetDeviceFiles);
+    onTestFinished(() => forgetDeviceFiles());
     const device = await openOffered();
     await photoOf(TABLE, undefined, "[data-scan-file]", "first.pdf");
     await userEvent.click(inScan("Done, scan another"));

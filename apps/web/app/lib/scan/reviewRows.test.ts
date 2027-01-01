@@ -1,5 +1,5 @@
 import type { ScanRow } from "@caretook/data/domain";
-import type { ReviewRules } from "./reviewRows";
+import type { ReviewRow, ReviewRules } from "./reviewRows";
 import { takeBackAll } from "~/components/scan/ScanReview";
 
 import { describe, expect, it } from "vitest";
