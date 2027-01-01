@@ -189,11 +189,20 @@ describe("the page", () => {
 
   test("with the recipient in another zone, the schedule says whose times they are", async () => {
     // Chicago is neither zone the tests run in, so it is always another zone.
-    await open(medicationUrl(LISINOPRIL.id), {
-      fixtures: [recipientIn("America/Chicago"), SPRINGFIELD()],
-    });
+    const unset = fx.medication({ name: "Examplol", schedule: { type: "unknown" } });
+    const fixtures = [recipientIn("America/Chicago"), SPRINGFIELD(), unset];
+    const timed = await open(medicationUrl(LISINOPRIL.id), { fixtures });
     await waitUntil(onPage, "the page");
     expect(medPage().rows.schedule).toContain("Times are in Springfield, IL time");
+    await timed.screen.unmount();
+
+    // One that names no time has none to place (B-5310).
+    for (const { id } of [ACETAMINOPHEN, unset]) {
+      const untimed = await open(medicationUrl(id), { fixtures, role: "viewer" });
+      await waitUntil(onPage, "the page");
+      expect(medPage().rows.schedule).not.toContain("Times are in");
+      await untimed.screen.unmount();
+    }
   });
 
   test("a discontinued medication says so, with the reason and the note, its stop first in the history", async () => {

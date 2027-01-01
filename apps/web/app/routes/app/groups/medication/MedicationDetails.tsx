@@ -51,6 +51,8 @@ export function MedicationDetails({
   const stopped = stoppedText(medication, undefined, words);
   const schedules = canWrite && medication.status === "current";
   const unset = medication.schedule.type === "unknown";
+  /** Whether the schedule is said by times of day: the others name none a zone could change. */
+  const timed = medication.schedule.type === "scheduled";
   // The medication whose strip was shown here.
   const [stripFor, setStripFor] = useState<string | null>(null);
   if (schedules && unset && stripFor !== medication.id) setStripFor(medication.id);
@@ -93,7 +95,7 @@ export function MedicationDetails({
           {!(strip && unset) && (
             <>
               {keepUnits(scheduleText(medication.schedule, passes, medication.dose, words))}
-              {zoneNote && <span className="text-muted block text-sm">{zoneNote}</span>}
+              {timed && zoneNote && <span className="text-muted block text-sm">{zoneNote}</span>}
             </>
           )}
           {strip && (
