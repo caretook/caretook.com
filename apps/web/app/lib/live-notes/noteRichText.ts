@@ -19,7 +19,9 @@ export type NoteInline =
 export type NoteBlock =
   | { kind: "paragraph" | "codeBlock"; content: NoteInline[] }
   | { kind: "heading"; level: number; content: NoteInline[] }
-  | { kind: "bulletList" | "listItem" | "blockquote"; children: NoteBlock[] }
+  | { kind: "bulletList" | "blockquote"; children: NoteBlock[] }
+  /** `continued`: only the rest of an item, whose mark stands where it starts. */
+  | { kind: "listItem"; children: NoteBlock[]; continued?: true }
   | { kind: "orderedList"; start: number; children: NoteBlock[] }
   | { kind: "rule" }
   /** A photo on its own line: the id of the file it shows (null when the element has none). */

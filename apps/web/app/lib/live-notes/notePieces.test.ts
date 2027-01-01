@@ -50,6 +50,39 @@ describe("a note in pieces", () => {
           if (inline.kind === "text") expect(inline.text.length).toBeLessThan(420);
   });
 
+  it("parts a long quote and a long list item too, each item's mark printed once", () => {
+    const quote: NoteBlock = {
+      kind: "blockquote",
+      children: [words(LONG), words("Then rest."), words("Call.")],
+    };
+    const nested: NoteBlock = { kind: "bulletList", children: Array.from({ length: 30 }, () => item("Ice")) };
+    const list: NoteBlock = {
+      kind: "orderedList",
+      start: 1,
+      children: [item("One"), { kind: "listItem", children: [words(LONG), nested] }, item("Three")],
+    };
+    const note = [quote, list];
+    const pieces = notePieces(note);
+    for (const [i, piece] of pieces.entries())
+      expect(
+        itemHeight(
+          notePieceLoad(piece, pieces[i - 1], () => null),
+          120,
+          1,
+        ),
+      ).toBeLessThan(40);
+    expect(flat(joinNotePieces(pieces))).toBe(flat(note));
+    // Cut anywhere, each item has its mark where it starts, and nowhere else.
+    for (let at = 1; at < pieces.length; at += 1) {
+      const halves = [pieces.slice(0, at), pieces.slice(at)].map((half) =>
+        JSON.stringify(joinNotePieces(half)),
+      );
+      const count = (text: string, of: string) => text.split(of).length - 1;
+      const marks = halves.map((half) => count(half, '"listItem"') - count(half, '"continued":true'));
+      expect(marks[0]! + marks[1]!).toBe(33);
+    }
+  });
+
   it("counts a photo by its height, and a heading with what follows", () => {
     const pieces = notePieces(NOTE);
     const load = (i: number) => notePieceLoad(pieces.at(i)!, pieces.at(i - 1), () => 90);
