@@ -667,8 +667,22 @@ const isMissed = <Key extends string>(row: Pick<ReviewRow<Key>, "doubt">) => row
 /** The foot's buttons on the narrowest phone: each a little less wide, so three, or two with long words, share one row. */
 const NARROW = "max-[22rem]:px-2.5";
 
-/** `field` of a refusal: the value of that row at fault. The row opens on it, and its box says why. */
-export type ReviewSaved = { ok: true } | { failed: string; row?: number; field?: string };
+/**
+ * `field` of a refusal: the value of that row at fault. The row opens on it, and its box says why. `more`: other rows
+ * refused for the same reason, each marked where it stands.
+ */
+export type ReviewSaved =
+  | { ok: true }
+  | { failed: string; row?: number; field?: string; more?: readonly { row: number; field?: string }[] };
+
+/** What a save was refused for, and the rows it is said on: with none, over the button. */
+type Refusal = { message: string; at: readonly { row: number; field?: string }[] };
+/** A refusal once a row was looked at again: still said on the others. */
+const lookedAt = (was: Refusal | null, row: number): Refusal | null => {
+  if (!was?.at.some((one) => one.row === row)) return was;
+  const at = was.at.filter((one) => one.row !== row);
+  return at.length ? { ...was, at } : null;
+};
 
 /** What the value that says a line is gone holds: whether the line was asked about, for its Undo. */
 const [WAS_ASKED, WAS_SURE] = ["asked", "sure"] as const;
@@ -994,7 +1008,9 @@ export function ScanReview<Key extends string>({
   /** The one row open as boxes: which box took the cursor, and what its boxes hold that the row doesn't yet. */
   const [open, setOpen] = useState<Open<Key> | null>(null);
   const openNow = useRef(open);
-  const [refused, setRefused] = useState<{ message: string; row?: number; field?: string } | null>(null);
+  const [refused, setRefused] = useState<Refusal | null>(null);
+  const refusedAt = (id: number) => refused?.at.find(({ row }) => row === id);
+  const refusedOf = (id: number) => (refusedAt(id) ? refused?.message : undefined);
   /** The page's aside as the person waved it off, for its Undo. */
   const [waved, setWaved] = useState<Waved | null>(() => (kept ? wavedIn(found, kept) : null));
   /** The page's day as picked: the one it opened with, until another is finished. */
@@ -2434,7 +2450,7 @@ export function ScanReview<Key extends string>({
     );
     // Else the person has looked at this row again: what it was told to look for is said no more.
     setRefused((was) =>
-      fell ? { message: t("review.updateChanged"), row: fell.id } : was?.row === held.id ? null : was,
+      fell ? { message: t("review.updateChanged"), at: [{ row: fell.id }] } : lookedAt(was, held.id),
     );
     hold(null);
   };
@@ -2492,7 +2508,7 @@ export function ScanReview<Key extends string>({
       (box && turned(box.id, before, weighed) && unticked(box.id) ? box.id : undefined);
     if (fell !== undefined) {
       if (weighed !== latest.current) setRows(weighed);
-      return setRefused({ message: t("review.updateChanged"), row: fell });
+      return setRefused({ message: t("review.updateChanged"), at: [{ row: fell }] });
     }
     const unanswered = neededAsk(latest.current[0]);
     if (unanswered !== undefined) return toNextLook();
@@ -2527,13 +2543,21 @@ export function ScanReview<Key extends string>({
       handOver();
       return onSaved(chosen.length);
     }
-    const refusedRow = saved.row === undefined ? undefined : chosen[saved.row]?.id;
+    const at = [
+      ...(saved.row === undefined ? [] : [{ row: saved.row, field: saved.field }]),
+      ...(saved.more ?? []),
+    ]
+      .filter(({ row }) => chosen[row])
+      .map(({ row, field }) => ({
+        row: chosen[row]!.id,
+        field: fields.find(({ key }) => key === field)?.key,
+      }));
     // Its row says why: never inside a closed fold.
-    if (othersIn.current && refusedRow !== undefined && others.some(({ id }) => id === refusedRow))
+    if (othersIn.current && others.some(({ id }) => at.some(({ row }) => row === id)))
       othersIn.current.open = true;
-    const atFault = fields.find(({ key }) => key === saved.field)?.key;
-    setRefused({ message: saved.failed, row: refusedRow, field: atFault });
-    if (refusedRow !== undefined && atFault) openRow(refusedRow, atFault);
+    setRefused({ message: saved.failed, at });
+    const [first] = at;
+    if (first?.field) openRow(first.row, first.field);
   };
 
   /** "Add as a new one": what only a new one is asked is asked first, and the check is then a plain add's. */
@@ -2557,7 +2581,7 @@ export function ScanReview<Key extends string>({
     if (out.current || !now?.changes.length) return;
     // Written only as it was seen: where what a box still held makes it another update (of another record,
     // or of other values), its lines show anew and nothing is written until Update is pressed again.
-    if (saidBy(now) !== seen) return setRefused({ message: t("review.updateChanged") });
+    if (saidBy(now) !== seen) return setRefused({ message: t("review.updateChanged"), at: [] });
     const unanswered = neededAsk(latest.current[0]);
     if (unanswered !== undefined) return toNextLook();
     // A value that says which record it is, or one it would write, still in doubt is looked at first: it
@@ -2586,7 +2610,7 @@ export function ScanReview<Key extends string>({
       handOver();
       return onSaved(1);
     }
-    setRefused({ message: saved.failed });
+    setRefused({ message: saved.failed, at: [] });
   };
 
   /** A row's question as it is drawn, over its piece of the photo. */
@@ -2670,8 +2694,7 @@ export function ScanReview<Key extends string>({
       inChecked?: boolean;
     } = {},
   ) => {
-    const error =
-      refused?.row === row.id ? refused.message : nudged === row.id ? t("review.pickDay") : undefined;
+    const error = refusedOf(row.id) ?? (nudged === row.id ? t("review.pickDay") : undefined);
     /** What the row's update says as it is drawn: a tap on it means this, or nothing. */
     const drawn = updateSaid(row, rows);
     if (open?.id === row.id) {
@@ -2694,7 +2717,7 @@ export function ScanReview<Key extends string>({
           }
           tag={tag}
           error={error}
-          errorAt={refused?.row === row.id ? refused.field : undefined}
+          errorAt={refusedAt(row.id)?.field}
           note={boxed && words.note?.(boxed, boxedRows)}
           onDraft={(key, value) => holdMore((held) => ({ draft: { ...held.draft, [key]: value } }))}
           onLate={(key, late) => holdMore((held) => ({ late: { ...held.late, [key]: late ?? undefined } }))}
@@ -2844,7 +2867,7 @@ export function ScanReview<Key extends string>({
     const drawn = updateSaid(row, rows);
     if (!rowClosed()) return;
     // The tap is the look its line asked for.
-    setRefused((was) => (was?.row === row.id ? null : was));
+    setRefused((was) => lookedAt(was, row.id));
     // Under a question nobody answered yet the row has no day: the tick says to answer first.
     if (waits(row)) return setNudged(row.id);
     // Nor is it known what it is saved as before what is asked over it is answered: the tick goes there.
@@ -2970,7 +2993,7 @@ export function ScanReview<Key extends string>({
             <Message tone="warning" data-scan-warning="">
               {words.warn?.(row.values)}
             </Message>
-            <Message tone="error">{refused?.row === row.id ? refused.message : ""}</Message>
+            <Message tone="error">{refusedOf(row.id) ?? ""}</Message>
           </div>
         </StripQuestion>
       </li>
@@ -3026,7 +3049,7 @@ export function ScanReview<Key extends string>({
                 disabled={saving}
               />
             )}
-            <Message tone="error">{refused?.row === row.id ? refused.message : ""}</Message>
+            <Message tone="error">{refusedOf(row.id) ?? ""}</Message>
           </div>
         ) : (
           <ul>
@@ -3057,7 +3080,7 @@ export function ScanReview<Key extends string>({
         fields={fields}
         words={words}
         cards={cards}
-        error={refused?.row === row.id ? refused.message : undefined}
+        error={refusedOf(row.id)}
         disabled={saving}
         {...(checked && {
           reopens: cardBack === row.id && row.asked?.length === 1 ? row.asked[0] : undefined,
@@ -3102,7 +3125,7 @@ export function ScanReview<Key extends string>({
             <span className="text-muted text-sm">{cards.when(row)}</span>
           </p>
           <p className="text-muted text-sm">{cards.line(row)}</p>
-          <Message tone="error">{refused?.row === row.id ? refused.message : ""}</Message>
+          <Message tone="error">{refusedOf(row.id) ?? ""}</Message>
         </div>
         <ChangeTap
           says={`${words.summary(row.values)}, ${cards.line(row)}`}
@@ -4147,7 +4170,7 @@ export function ScanReview<Key extends string>({
             aria-hidden="true"
             className="from-base-100 pointer-events-none absolute inset-x-0 bottom-full mb-0! h-5 bg-linear-to-t to-transparent"
           />
-          <Message tone="error">{refused && refused.row === undefined ? refused.message : ""}</Message>
+          <Message tone="error">{refused && !refused.at.length ? refused.message : ""}</Message>
           {/* The day comes first: said on a line of its own, where the eye goes for the button. */}
           {dayHolds && (
             <p className="text-muted text-end text-sm" data-scan-pick-day="">
