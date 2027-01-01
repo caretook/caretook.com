@@ -85,6 +85,12 @@ class TextCapturePlugin : Plugin() {
     private var held = false
     private var shooting = false
 
+    /** When the camera last gave a frame, or was bound to give them. */
+    @Volatile private var frameAt = 0L
+
+    /** The newest `watch`: an older one is over. */
+    private var watches = 0
+
     // The light, the main thread's too. The bound camera, its gauge and its light last as long as it is bound.
     private var bound: Camera? = null
     private var gauge = LightGauge()
@@ -193,8 +199,9 @@ class TextCapturePlugin : Plugin() {
     /**
      * The picture, the reading and the photo, where the camera can give all three with the reading as fine as without
      * the photo. Else (many cheaper phones) the first two, and a photo takes the reading's place for its moment.
+     * `again`: in place of a camera that went silent (`watch`).
      */
-    private fun bind(provider: ProcessCameraProvider, view: PreviewView) {
+    private fun bind(provider: ProcessCameraProvider, view: PreviewView, again: Boolean = false) {
         still = null
         val alone = attach(provider, view, reads = true, null)
         val photo = newPhoto()
@@ -206,6 +213,53 @@ class TextCapturePlugin : Plugin() {
         if (beside > 0 && beside >= alone) still = photo else attach(provider, view, reads = true, null)
         // A camera bound anew has its light out: the same light again, and the page starts nothing over for it.
         if (wantsLight) shine { if (it) notifyListeners("light", JSObject().put("on", true)) }
+        watch(provider, view, again)
+    }
+
+    /**
+     * A camera can be bound and give no picture, with no error. One silent while it should read is bound afresh, once:
+     * frames must come before the next time. Still silent, the page is told, and has the way to start it again.
+     */
+    private fun watch(provider: ProcessCameraProvider, view: PreviewView, again: Boolean) {
+        val mine = ++watches
+        val began = SystemClock.uptimeMillis()
+        frameAt = began
+        val over = { mine != watches || camera !== provider || preview !== view || held }
+        fun silent(): Boolean {
+            val limit = if (frameAt == began) FIRST_SILENCE_MS else SILENCE_MS
+            return !shooting && SystemClock.uptimeMillis() - frameAt >= limit
+        }
+        fun look() {
+            if (over()) return
+            // A photo may have the camera for itself: the silence counts from its end.
+            if (shooting && frameAt != began) frameAt = SystemClock.uptimeMillis()
+            if (!silent()) {
+                view.postDelayed(::look, WATCH_MS)
+                return
+            }
+            // A long reading keeps the next frame waiting: only once the worker is free is it a silence.
+            worker.execute {
+                activity.runOnUiThread {
+                    when {
+                        over() -> Unit
+                        !silent() -> look()
+                        again && frameAt == began -> {
+                            Log.w(TAG, "the camera gives no picture")
+                            ended("failed")
+                        }
+                        else -> {
+                            Log.w(TAG, "the camera went silent: bound again")
+                            try {
+                                bind(provider, view, again = true)
+                            } catch (_: Exception) {
+                                ended("failed")
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        look()
     }
 
     private fun newPhoto() = ImageCapture.Builder()
@@ -254,6 +308,7 @@ class TextCapturePlugin : Plugin() {
     /** One moment's picture, read and told, on the worker. */
     @OptIn(ExperimentalGetImage::class)
     private fun look(frame: ImageProxy, mine: Int) {
+        frameAt = SystemClock.uptimeMillis()
         val image = frame.image ?: return
         val light = lights
         val turned = frame.imageInfo.rotationDegrees
@@ -769,6 +824,11 @@ class TextCapturePlugin : Plugin() {
 
         /** About a second of frames: the reader isn't coming back. */
         const val MOST_MISSES = 10
+
+        /** How long a camera may give no frame: just bound, and once it has given one. Looked at this often. */
+        const val FIRST_SILENCE_MS = 8_000L
+        const val SILENCE_MS = 4_000L
+        const val WATCH_MS = 500L
 
         /** Sooner than the page gives up (`STILL_LIMIT_MS`, textCapture.ts), so its next tap is taken. */
         const val STILL_LIMIT_MS = 12_000L

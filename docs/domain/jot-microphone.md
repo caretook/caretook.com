@@ -23,8 +23,9 @@ The iPhone's calls, events, failure kinds, tail, limits and one rule, but:
 - **Where:** Android 13 or later, where the phone's on-phone listener says it has English or can fetch it. Else no button.
 - **Only `createOnDeviceSpeechRecognizer`:** the plain one may send sound to Google, and `EXTRA_PREFER_OFFLINE` promises nothing. **Google means to retire it** after Android 17 for a way that may leave the phone: then the user decides (B-5112).
 - **The app opens the microphone** and pipes the sound in memory: the listener never opens it, a pause doesn't end a take (`EXTRA_SEGMENTED_SESSION`), `floor` is measured. One hearing gives preview and answer.
-- **English to be fetched:** the phone asks the person itself, over the app (62 MB). After 15 s the take is `unready`; a later tap finds it. Android 13 fetches unasked and never says when done: asked every 1.5 s (unproven).
-- **The phone's own questions pause the app** as leaving does: a take whose microphone isn't open yet waits for the app to be back; one that listens ends.
+- **English to be fetched:** the phone asks the person itself, over the app (62 MB). After 15 s the take is `unready`; a later tap finds it. Android 13 never says when it's done: asked every 1.5 s (unproven).
+- **The phone's own questions pause the app** as leaving does: a take not yet listening waits; one that listens ends.
+- **A call** answered, or over the app, ends a take with its words; ringing in a corner it doesn't. The screen stays on.
 - **A listener made just as the last is let go fails:** the next waits 0.3 s (`Listeners`), the sound kept.
 
 ## Android: what the emulator showed
