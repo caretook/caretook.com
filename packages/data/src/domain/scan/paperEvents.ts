@@ -7,6 +7,7 @@ import { STRENGTH_UNITS } from "../medications/medicationWords";
 import { foldHead } from "./pageColumns";
 import { pageRows } from "./pageRows";
 import { isAbout } from "./paperParts";
+import { isStamp } from "./paperStamps";
 import { byBox } from "./paperTables";
 import { momentsAndRest, momentText, stayEnds } from "./paperMoment";
 
@@ -395,7 +396,7 @@ function printedOf(part: PaperPart) {
   const rows: Printed[] = [];
   const [empty, ticked] = [part.empty, part.ticked].map((lines = []) => new Set(lines.map(spaced)));
   for (const { text, cells } of pageRows(part.text)) {
-    if (FOOT.test(text)) continue;
+    if (FOOT.test(text) || isStamp(text)) continue;
     if (
       cells.every((cell) =>
         foldHead(cell.text)
@@ -626,7 +627,7 @@ function nextRows(parts: readonly PaperPart[], end: string | undefined, foreign:
 function proseOf(part: PaperPart): string[] {
   const rows: { text: string; line: string }[] = [];
   for (const { text, cells } of pageRows(part.text)) {
-    if (FOOT.test(text)) continue;
+    if (FOOT.test(text) || isStamp(text)) continue;
     const over = rows.at(-1);
     const own = text.trim();
     const line = cells.length === 1 ? own : "";

@@ -1,0 +1,21 @@
+import { expect, test } from "vitest";
+import { isStamp, withoutSigner } from "./paperStamps";
+
+test.each([
+  "Vitals (Sam Reyes; 2/25/2031 2:05 PM)",
+  "Signed electronically by Okafor, Lena (11/6/2030 3:12 PM)",
+  "Performed: 11/6/2030",
+  "DOB: 4/5/1950",
+  "5/6/31, 10:15 AM Portal Name - Home",
+])("%s is the paper's own stamp", (line) => expect(isStamp(line)).toBe(true));
+
+test.each(["Dr. Okafor, 3/14/2031 9:45 AM", "MRI ordered for 3/14/2031", "Cast check (bring your boot) 3/14/2031 2:05 PM"])(
+  "%s is no stamp",
+  (line) => expect(isStamp(line)).toBe(false),
+);
+
+test("a condition loses the provider printed after it, and no word of its own", () => {
+  expect(withoutSigner("Knee sprain (S83.9) Okafor, MD Lena")).toEqual({ text: "Knee sprain (S83.9)", first: "Lena" });
+  expect(withoutSigner("High blood pressure Varga, ARNP").text).toBe("High blood pressure");
+  expect(withoutSigner("Anemia, chronic").text).toBe("Anemia, chronic");
+});
