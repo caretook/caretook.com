@@ -88,6 +88,9 @@ class TextCapturePlugin : Plugin() {
     /** When the camera last gave a frame, or was bound to give them. */
     @Volatile private var frameAt = 0L
 
+    /** Rises each time the camera is bound (`attach`). */
+    @Volatile private var bindings = 0
+
     /** The newest `watch`: an older one is over. */
     private var watches = 0
 
@@ -281,10 +284,14 @@ class TextCapturePlugin : Plugin() {
             .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
             .build()
         val mine = turn
+        val binding = ++bindings
+        // A frame still being read as the camera is bound again says nothing of the new camera.
+        val came = { if (binding == bindings) frameAt = SystemClock.uptimeMillis() }
         read.setAnalyzer(worker) { frame ->
+            came()
             frame.use { look(it, mine) }
             // The next frame comes a moment after a long reading: the silence counts from its end.
-            frameAt = SystemClock.uptimeMillis()
+            came()
         }
         val group = UseCaseGroup.Builder().addUseCase(shown)
         if (reads) group.addUseCase(read)
@@ -312,7 +319,6 @@ class TextCapturePlugin : Plugin() {
     /** One moment's picture, read and told, on the worker. */
     @OptIn(ExperimentalGetImage::class)
     private fun look(frame: ImageProxy, mine: Int) {
-        frameAt = SystemClock.uptimeMillis()
         val image = frame.image ?: return
         val light = lights
         val turned = frame.imageInfo.rotationDegrees
