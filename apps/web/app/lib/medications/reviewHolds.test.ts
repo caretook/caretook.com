@@ -230,6 +230,13 @@ function play(found: Found, seed: number, acts: number) {
       log.push(`settleAll strength=${value} for ${[...ids].join(",")}`);
       state.rows = settleAll(state.rows, ids, "strength", value, RULES);
       for (const id of ids) state.reasons[id]!.delete("value:strength");
+      // A twin of none but rows the person turned down may be ticked, or the entry is saved by neither.
+      state.rows.forEach(({ id, ticked, values }, i) => {
+        const key = RULES.same(values);
+        const over = state.rows.slice(0, i).filter((one) => key !== "" && RULES.same(one.values) === key);
+        const isOnly = over.every((one) => !one.ticked && !!(one.unticked || one.left));
+        if (ticked && over.length && isOnly && !state.reasons[id]!.size) state.own[id] = true;
+      });
     } else if (act === "done") {
       log.push(`done ${row.id}`);
       state.rows = doneRow(state.rows, row.id, RULES);

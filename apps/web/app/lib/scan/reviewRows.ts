@@ -148,6 +148,17 @@ export const twins = <Key extends string>(rows: readonly ReviewRow<Key>[], rules
   });
 };
 
+/** Each row that is the twin of one before it the person didn't turn down: a twin of none but those is saved by no other. */
+const secondsOf = <Key extends string>(rows: readonly ReviewRow<Key>[], rules: ReviewRules<Key>) => {
+  const wanted = new Set<string>();
+  return rows.map((row) => {
+    const key = rules.same(row.values);
+    const isSecond = key !== "" && wanted.has(key);
+    if (row.ticked || !(row.unticked || row.left)) wanted.add(key);
+    return isSecond;
+  });
+};
+
 /**
  * One reason a row is not the app's to tick, named for the act that answers it: its `name` typed; a `value`
  * typed or taken as read; its `lines` looked at (Done); its `page`'s aside waved off. Nothing answers
@@ -234,14 +245,7 @@ export function rowsOver<Key extends string>(
   const byId = new Map(stood.map((row) => [row.id, row]));
   const all = reviewRows(found, rules).map((row) => byId.get(row.id) ?? row);
   const twice = twins(all, rules);
-  const wanted = new Set<string>();
-  /** Those that are the twin of a row the person didn't turn down. */
-  const second = all.map((row) => {
-    const key = rules.same(row.values);
-    const isSecond = key !== "" && wanted.has(key);
-    if (row.ticked || !(row.unticked || row.left)) wanted.add(key);
-    return isSecond;
-  });
+  const second = secondsOf(all, rules);
   return all.map((row, at) => {
     const marked = { ...row, twice: twice[at]! };
     const weighed = { ...marked, twice: second[at]! };
@@ -257,7 +261,9 @@ export function rowsOver<Key extends string>(
 
 /**
  * Rows kept from an earlier look, weighed again: one the group has got since (another scan of the same thing)
- * says so and loses its tick; one it no longer has (an Undo) only stops saying so.
+ * says so and loses its tick; one it no longer has (an Undo) only stops saying so. One that now reads as exactly
+ * what the group has is not asked about, even one ticked as new over another entry, or stopped: there is nothing
+ * to add.
  */
 export const weighAgain = <Key extends string>(
   kept: readonly ReviewRow<Key>[],
@@ -328,7 +334,8 @@ export const sayRight = <Key extends string>(
  * as a row whose value was typed (in the group now? a twin now?). One with nothing left against it is ticked,
  * unless the person took its tick off; one that is in the group or a twin on that day loses its tick, and so
  * does a row it isn't said for that is now the twin of one it is (B-3683), or in the group by what the page
- * now is. Said
+ * now is. A twin of none but rows the person turned down keeps its tick, or gets one as it becomes that twin, as
+ * in `rowsOver`; `before`: how many rows there were before these pages, for those a later page gave. Said
  * again with another value, the same rows take that. No row counts as edited: nobody looked at it.
  */
 export function settleAll<Key extends string>(
@@ -337,6 +344,7 @@ export function settleAll<Key extends string>(
   key: Key,
   value: string,
   rules: ReviewRules<Key>,
+  before = Infinity,
 ): ReviewRow<Key>[] {
   const said = rows.map((row) => {
     if (!ids.has(row.id)) return row;
@@ -344,18 +352,24 @@ export function settleAll<Key extends string>(
     return { ...row, values: rules.follows?.(own, key) ?? own, ...answered(row, key) };
   });
   const twice = twins(said, rules);
+  const second = secondsOf(said, rules);
   return said.map((row, i) => {
     // A row it isn't said for stays as it is, but for its twin mark and whether it is in the group, which are
     // worked out afresh over every row each time: one that is either now loses its tick, and one that is no
     // more is weighed again as it opened (the person's own untick stands).
     const now = { ...row, twice: twice[i]!, here: rules.isHere(row.values, said) };
+    // A twin already, unticked, or one new on a later page is ticked by nothing said for the page.
+    const isTwin = second[i]! || (now.twice && !row.ticked && (row.twice || row.id >= before));
+    const isClear = clear({ ...now, twice: isTwin }, rules);
     if (!ids.has(row.id)) {
-      if (now.twice === row.twice && now.here === row.here) return row;
-      return settledAs({ ...now, ticked: !now.unticked && clear(now, rules) });
+      // The first of the two wanted after all, the app's own tick on this one goes; the person's own stays, but
+      // in a row it is said for, which is weighed as if that value were typed.
+      const isBoth = second[i]! && row.ticked && !row.own;
+      if (now.twice === row.twice && now.here === row.here && !isBoth) return row;
     }
     return settledAs({
       ...now,
-      ticked: !now.unticked && (clear(now, rules) || (now.ticked && !now.here && !now.twice)),
+      ticked: !now.unticked && (isClear || (now.ticked && !now.here && !isTwin)),
     });
   });
 }
