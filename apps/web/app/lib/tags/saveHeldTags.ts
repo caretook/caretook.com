@@ -16,7 +16,9 @@ import { tagNewRecords } from "./tags.sync";
  * without its tags, or without some of them. Gives the tags it put on, and
  * those of them that were new names. `failed`: the write itself didn't happen
  * (it threw, or the record may not be tagged), so what is on the record is as
- * it was; none put on without it only means that no held tag is there any more.
+ * it was. None put on without it means that no held tag is there any more, or
+ * that each was a new name that was refused: neither keeps on a tag the person
+ * took off.
  */
 export async function putHeldTags(
   db: SyncDb,
