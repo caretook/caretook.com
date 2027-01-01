@@ -281,9 +281,11 @@ export function DateFieldFrame<T extends DateValue>({
         </Label>
         {/* min-w-0: the fieldset is a grid, whose items otherwise grow to the
           segments' width and spill out of a narrow popover (B-71). The
-          segments wrap (the time drops to a second line) before they'd clip. */}
+          segments wrap (the time drops to a second line) before they'd clip.
+          A day's box is a container, which has no width of its own: it asks for
+          a day's on one line, and still gives way in a narrower place. */}
         <Group
-          className={`input h-auto min-h-10 w-full min-w-0 gap-1 py-0.5 pe-1 ${day ? "@container/day" : ""}`}
+          className={`input h-auto min-h-10 w-full min-w-0 gap-1 py-0.5 pe-1 ${day ? "@container/day [contain-intrinsic-inline-size:12rem]" : ""}`}
         >
           {/* Captures the step keys before the segment's own handler (stepClamped).
             `data-date-field` is how a sheet's guard knows the parts after a remount. */}
