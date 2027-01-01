@@ -1,0 +1,102 @@
+import type { QuickEntryContext } from "./quickEntry";
+
+import { describe, expect, test } from "vitest";
+import { parseQuickEntry } from "./quickEntry";
+
+// A value taken back in speech with a plain "no", "wait", "hang on", "actually", "well" or "let me look again":
+// the one said after it takes the place of the one of its kind before. Each line is made up.
+
+const MET = "11111111-1111-4111-8111-111111111111";
+const LIS = "22222222-2222-4222-8222-222222222222";
+const TYL = "33333333-3333-4333-8333-333333333333";
+
+const context: QuickEntryContext = {
+  now: new Date("2026-11-19T22:00:00Z"),
+  timeZone: "America/Los_Angeles",
+  units: { temperature: "f", weight: "lb", glucose: "mg/dL", volume: "mL", energy: "kcal" },
+  medications: [
+    { id: MET, name: "Metformin", strength: "500 mg", dose: "1 tablet" },
+    { id: LIS, name: "Lisinopril", strength: "10 mg", dose: "1 tablet" },
+    { id: TYL, name: "Tylenol", strength: "500 mg", dose: "1 tablet" },
+  ],
+  providers: [],
+};
+
+const clock = (at: Date | string) =>
+  new Date(at).toLocaleTimeString("en-US", { timeZone: context.timeZone, timeStyle: "short" });
+
+/** Each record of a line in a few words, in order. */
+const said = (line: string) =>
+  parseQuickEntry(line, context).parts.flatMap((part) =>
+    part.readings[0]!.actions.map((action) => {
+      switch (action.type) {
+        case "logVital":
+          return action.readings
+            .map((one) =>
+              one.type === "bloodPressure" ? `bp ${one.systolic}/${one.diastolic}` : `${one.type}`,
+            )
+            .join();
+        case "logDose":
+          return `dose ${[MET, LIS, TYL].indexOf(action.medicationId)} ${action.amount} ${clock(action.occurredAt)}`;
+        case "logSymptom":
+          return `${action.name} ${action.severity}`;
+        case "addNote":
+          return "note";
+        default:
+          return action.type;
+      }
+    }),
+  );
+
+describe("a value put right in speech", () => {
+  test.each([
+    ["Her blood pressure was 130 over 80, no, 138 over 80", "bp 138/80"],
+    ["BP 130/80, no, 138/80", "bp 138/80"],
+    ["bp 130/80 no sorry 138/82", "bp 138/82"],
+    ["Blood pressure 130, no, 138 over 80", "bp 138/80"],
+    ["Blood pressure 120 over 70. Hang on, 126 over 74.", "bp 126/74"],
+    ["I gave her metformin, wait, it was the lisinopril", "dose 1 1 tablet 2:00 PM"],
+    ["Gave two Tylenol, actually just one, at 1:15", "dose 2 one tablet 1:15 PM"],
+    ["Gave two Tylenol at 1:15, no, just one", "dose 2 one tablet 1:15 PM"],
+    ["She had her metformin at 10, no, more like 11 this morning", "dose 0 1 tablet 11:00 AM"],
+    ["Her pain is a 6, well, she says it's a 7 now", "Pain 7"],
+    ["Gave metformin at 8. Wait, it was 9", "dose 0 1 tablet 9:00 AM"],
+    ["Tylenol at three. Hang on. It was two thirty", "dose 2 1 tablet 2:30 AM"],
+    ["Tylenol at three, no, two thirty", "dose 2 1 tablet 2:30 AM"],
+    // "well" before a part of the day alone is chatter, and costs no dose.
+    [
+      "She had her metformin at 8 this morning and morning everyone, well afternoon",
+      "dose 0 1 tablet 8:00 AM,note",
+    ],
+  ])("%s", (line, record) => {
+    expect(said(line)).toEqual(record.split(","));
+  });
+
+  test("a temperature looked at again", () => {
+    const [part] = parseQuickEntry("Temp was 99.1, let me look again, 100.1", context).parts;
+    expect(part!.readings[0]!.actions).toMatchObject([
+      { type: "logVital", readings: [{ type: "temperature", value: expect.closeTo(37.83, 1) as number }] },
+    ]);
+  });
+
+  // Which of the two it puts right is a guess, and a wrong pressure is never offered ("130 over 138").
+  test.each(["BP 130 over 80, no, 138", "BP 130 over 80, sorry, 85"])("%s stays a note", (line) => {
+    expect(said(line)).toEqual(["note"]);
+  });
+});
+
+describe("the same words that take nothing back", () => {
+  test.each([
+    ["Gave metformin, no pain", ["dose 0 1 tablet 2:00 PM", "No pain null"]],
+    ["Pain 5, no, she didn't take it", ["Pain 5", "note"]],
+    ["Pain 5, no, one of the kids visited", ["Pain 5", "note"]],
+    ["She slept well, pain 3", ["note", "Pain 3"]],
+    ["Pain 3, well, metformin at 9", ["Pain 3", "dose 0 1 tablet 9:00 AM"]],
+    ["Gave Tylenol at 8, no, just one", ["dose 2 1 tablet 8:00 AM", "note"]],
+    ["bp 130/80 at 8, 138/82 at 9", ["bp 130/80", "bp 138/82"]],
+    ["Her weight is 130, no, bp 138 over 80", ["weight", "note", "bp 138/80"]],
+    ["She ate 100 calories, no, 138 over 80", ["note"]],
+  ])("%s", (line, records) => {
+    expect(said(line)).toEqual(records);
+  });
+});
