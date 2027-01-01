@@ -2,11 +2,11 @@ import type { DeviceRoute } from "../../../../../test/device";
 
 import { afterEach, describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
-import { found, waitUntil } from "../../../../../test/found";
+import { fixClock, found, TEST_NOW, waitUntil } from "../../../../../test/found";
 import { renderWithDevice } from "../../../../../test/device";
-import { buildNoteDoc, NOTE_FRAGMENT, noteText } from "@caretook/data/domain";
+import { buildNoteDoc, dayInZone, NOTE_FRAGMENT, noteText, zonedInstant } from "@caretook/data/domain";
 import { symptomTypeId } from "@caretook/data/schema";
-import { at, fx, symptomType, TEST_GROUP, TEST_USER } from "../../../../../test/fixtures";
+import { at, fx, symptomType, TEST_GROUP, TEST_TIME_ZONE, TEST_USER } from "../../../../../test/fixtures";
 import { GO_TO_AHEAD } from "~/components/quick-entry/quickEntryCopy";
 import { clearUndo } from "~/lib/medications/passUndo";
 import { runActions } from "~/lib/assistant/quickEntry.sync";
@@ -225,6 +225,8 @@ describe("the box and its cards", () => {
     (await device.query<{ n: number }>("SELECT count(*) AS n FROM timeline_entry"))[0]?.n;
 
   test('a vital, a dose and a symptom: three cards, saved together, offline, on the timeline and queued for upload; prose with "and" stays one note; a note beside a vital is saved and stays on the timeline; names: the box and cards are named, and the cards announced politely once typing settles; the card goes to the day, writes nothing, records no line and clears the box; Enter goes too; a day ahead is blocked; a mention of going keeps its save cards; a dose opens the Dose sheet on its medication, with its status, amount and note; Edit opens the Dose sheet with the amount empty', async () => {
+    // Noon where the care recipient lives: far enough from a dose time there that one just given answers none.
+    fixClock(zonedInstant(dayInZone(new Date(TEST_NOW), TEST_TIME_ZONE), "12:00", TEST_TIME_ZONE));
     const device = await open();
     await expect.element(box()).toBeVisible();
     await type("bp 130/85 hr 72, gave metformin, pain 4 left knee", ["vital", "dose", "symptom"]);

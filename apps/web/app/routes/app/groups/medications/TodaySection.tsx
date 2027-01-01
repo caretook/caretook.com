@@ -1,3 +1,4 @@
+import type { MemberRow } from "~/lib/timeline/timeline.sync";
 import type { Marking } from "~/components/medications";
 import type { PassLike, DoseSlot, DueDoses, DuePass } from "@caretook/data/schema";
 
@@ -74,6 +75,7 @@ export function TodaySection({
   fresh,
   groupId,
   userId,
+  memberRows,
   canWrite,
 }: {
   due: DueDoses;
@@ -83,13 +85,15 @@ export function TodaySection({
   fresh: boolean;
   groupId: string;
   userId: string;
+  /** The group's members, as the loader read them. */
+  memberRows: MemberRow[];
   canWrite: boolean;
 }) {
   const t = useText(medications);
   const shared = useText(common);
   const words = useWords();
   const [marking, setMarking] = useState<Marking | null>(null);
-  const nameOf = useMemberNames(groupId, userId);
+  const nameOf = useMemberNames(groupId, userId, memberRows);
   const zoneNote = useZoneNote(due.timeZone);
   const blocks = useMemo(() => blocksOf(duePasses(due, passes)), [due, passes]);
   const next = useMemo(() => nextOpen(blocks), [blocks]);

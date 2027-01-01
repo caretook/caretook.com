@@ -7,6 +7,7 @@ import { useEffect } from "react";
 import { redirect } from "react-router";
 import { QuickTags } from "~/components/tags";
 import { Sheet } from "~/components/ui";
+import { loadMemberRows } from "~/lib/care-groups/memberNames.sync";
 import { recordEdit } from "~/lib/app-shell/editUndo";
 import { getGroup, useGroup } from "~/lib/app-shell/group";
 import { sessionContext } from "~/lib/auth/session";
@@ -26,13 +27,7 @@ import {
 import { readRows } from "~/lib/timeline/timeline.sync";
 import { TodoForm } from "../TodoForm";
 import { newPersonFromForm, todoFromForm } from "../todoFormData";
-import {
-  loadLinkChoices,
-  loadMembers,
-  useAssigneeMembers,
-  useCloseTodoSheet,
-  useLinkChoices,
-} from "../todoSheet";
+import { loadLinkChoices, useAssigneeMembers, useCloseTodoSheet, useLinkChoices } from "../todoSheet";
 import { editTodoGuard } from "~/lib/todos/todoSheets";
 
 const NO_ROWS: TodoRow[] = [];
@@ -75,7 +70,7 @@ export async function clientLoader({ request, params, context }: Route.ClientLoa
   });
   if ("redirect" in decision) throw redirect(decision.redirect);
   const [memberRows, linkRows, subtaskRows] = await Promise.all([
-    loadMembers(db, group.id),
+    loadMemberRows(db, group.id),
     // No appointment picker on edit: a todo's events are link rows, which the form leaves alone.
     loadLinkChoices(db, group.id, null),
     readRows<TodoRow>(db, subtasksQuery(params.todoId)),

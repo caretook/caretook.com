@@ -5,7 +5,7 @@ import type { GroupPerson } from "~/lib/providers/peopleList";
 import type { ResultSection } from "~/lib/search/searchResults";
 import type { EasyOpenedRef } from "./useEasyOpened";
 import type { GroupTagRow } from "~/lib/tags/tags.sync";
-import type { MemberRow } from "~/lib/timeline/timeline.sync";
+import type { MemberDetailRow } from "~/lib/care-groups/members.sync";
 
 import { useMemo, useState } from "react";
 import { Link } from "react-router";
@@ -21,9 +21,9 @@ import { useWords } from "~/lib/i18n/useWords";
 import { tagsOfPerson } from "~/lib/providers/peopleList";
 import { resultCountText } from "~/lib/search/searchResults";
 import { useSchedulePasses } from "~/lib/medications/medicationPasses.sync";
-import { useLiveQuery } from "~/lib/sync";
+import { useMemberRows } from "~/lib/providers/useGroupPeople";
 import { namedFirst } from "~/lib/tags/tagPicker";
-import { membersQuery, toMember } from "~/lib/timeline/timeline.sync";
+import { toMember } from "~/lib/timeline/timeline.sync";
 import { EasyHomeSheet, EasyMemberSheet, EasyResultSheet } from "./EasyResultSheet";
 import { ConditionResultItem } from "./ConditionResultItem";
 import { EntryResultItem } from "./EntryResultItem";
@@ -55,6 +55,7 @@ export function SearchResults({
   home,
   homeFound,
   everyone,
+  memberRows,
   people,
   providerTags,
   groupId,
@@ -72,6 +73,8 @@ export function SearchResults({
   homeFound: boolean;
   /** Every member, for the easy roles' sheet. */
   everyone: readonly GroupPerson[];
+  /** The members as the loader read them, so no author reads as a former one before the live rows are in. */
+  memberRows: MemberDetailRow[];
   /** The members found, whose rows head the providers. */
   people: readonly GroupPerson[];
   /** The providers' tags by record, live. */
@@ -100,7 +103,7 @@ export function SearchResults({
   // A result's tags, the ones its text names first (`loadSearch`'s `namedTags`).
   const tagsOf = (byRecord: Map<string, GroupTagRow[]>, id: string) =>
     namedFirst(byRecord.get(id) ?? NO_TAGS, data.namedTags[id]?.map((t) => t.id) ?? NO_IDS);
-  const members = useMembers(groupId);
+  const members = useMembers(groupId, memberRows);
   const nameOf = (userId: string) => members.get(userId)?.name ?? t("formerMember");
   const imageOf = (userId: string) => members.get(userId)?.image ?? null;
   // The easy roles' read-only sheet, when one is open.
@@ -261,12 +264,10 @@ export function SearchResults({
 
 const NO_TAGS: GroupTagRow[] = [];
 const NO_IDS: string[] = [];
-const NO_MEMBERS: MemberRow[] = [];
 
 /** The group's members by user id, live, read once for the whole list. */
-function useMembers(groupId: string) {
-  const q = membersQuery(groupId);
-  const rows = useLiveQuery<MemberRow>(q.sql, q.params, NO_MEMBERS);
+function useMembers(groupId: string, initial: MemberDetailRow[]) {
+  const rows = useMemberRows(groupId, initial);
   return useMemo(() => new Map(rows.map((row) => [row.user_id, toMember(row)])), [rows]);
 }
 
