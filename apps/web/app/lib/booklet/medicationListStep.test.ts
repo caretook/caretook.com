@@ -43,6 +43,19 @@ describe.each([
   });
 });
 
+it.each([
+  ["landscape", LANDSCAPE_LIST],
+  ["upright", UPRIGHT_LIST],
+])("a kind's last medicine never stands alone over the next sheet, %s", (_way, paper) => {
+  for (let count = 2; count < 60; count += 1)
+    for (const kinds of [1, 2]) {
+      const list = load(count * kinds, kinds);
+      const parts = medicationListLayout(list, paper).sheets.flat();
+      for (const { group, from, to } of parts)
+        if (from && to === list.groups[group]!.rows.length) expect(to - from).toBeGreaterThan(1);
+    }
+});
+
 describe.each([
   ["landscape", LANDSCAPE_LIST],
   ["upright", UPRIGHT_LIST],

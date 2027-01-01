@@ -66,6 +66,18 @@ describe("weeklyPaper", () => {
     expect(ways).toEqual(new Set(["runs on", "starts there"]));
   });
 
+  it("takes a second row over with a group's last one, on every sheet", () => {
+    for (const before of [0, 4, 9])
+      for (let count = 2; count < 60; count += 1)
+        for (const blocks of [group(count), group(count, "timed"), [block("timed", count)]]) {
+          const groups = [...(before ? [group(before)] : []), blocks];
+          const sheets = weeklyPaper(groups);
+          expect(printed(sheets)).toEqual(rowsOf(groups));
+          const last = sheets.at(-1)!.at(-1)!;
+          expect(last.pieces.reduce((rows, { from, to }) => rows + to - from, 0)).toBeGreaterThan(1);
+        }
+  });
+
   it("names a group again where it goes on, its medicines whole", () => {
     const sheets = weeklyPaper([group(12, "written", 2)]);
     expect(sheets.map(([part]) => part?.continued)).toEqual([false, true]);
