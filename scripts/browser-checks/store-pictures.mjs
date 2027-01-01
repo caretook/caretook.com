@@ -73,12 +73,19 @@ export function pageClock(timeZone) {
  * screen (Google's 9:16), by language. `everyone`: each event and todo near
  * now has its people first (`giveEveryone`), for the rest of the run. Jot comes last: its papers leave a count on
  * its button.
- * `settle`: scrolled, at most so far, to where the header and the tab bar cut
- * the fewest words.
+ * `settle`: scrolled, at most so far (and at least `from`), to where the header
+ * and the tab bar cut the fewest words.
  * The care booklet isn't one (ops/app-store.md).
  */
 const SCREENS = [
-  { name: "1-timeline", path: "/timeline", ready: "main ol > li", settle: 300 },
+  {
+    name: "1-timeline",
+    path: "/timeline",
+    ready: "main ol > li",
+    settle: 300,
+    // A short screen starts at the day's own cards, past the search.
+    short: { en: { from: 160, settle: 170 }, es: { from: 160, settle: 170 } },
+  },
   { name: "4-medications", path: "/medications/schedule", ready: "main li", settle: 300 },
   { name: "5-contacts", path: "/contacts", ready: "main li", settle: 300 },
   { name: "2-planner", path: "/planner", ready: "main li", everyone: true, settle: 300 },
@@ -333,11 +340,10 @@ export function stage(putBack, { language = "en", timeZone, short = false }) {
   ])
     if (!patch(putBack, "note_document", entry(title), { text: quoted(text), snapshot: "NULL" }))
       throw new Error(`the sample group has no entry "${title}"`);
-  // The iPhone's timeline shows one note, the one with the photo: the other goes to a day not shown.
-  if (!short)
-    patch(putBack, "timeline_entry", `${LIVE} AND title = 'Plan for today'`, {
-      occurred_at: `occurred_at - interval '${AWAY_DAYS} days'`,
-    });
+  // The timeline shows one note, the one with the photo: the other goes to a day not shown.
+  patch(putBack, "timeline_entry", `${LIVE} AND title = 'Plan for today'`, {
+    occurred_at: `occurred_at - interval '${AWAY_DAYS} days'`,
+  });
   // The full look, as only it says that a note has a photo.
   patch(putBack, "user", "email = 'member@example.com'", {
     preferences: `preferences || '{"authorAvatars": "show", "timelineView": "cards"}'`,
@@ -510,10 +516,10 @@ function pageDriver(signIn, { control, group, password, screens, title, cards, h
     return 10 * (atBar.length + atHead.length) + below.length * (homeLine ? 10 : 1);
   };
   /** Scrolls down to where least is cut, and no further than that is worth: the page's title is above. */
-  const settle = (most) => {
+  const settle = (most, least = 0) => {
     const stuck = page.all("main *").filter((el) => getComputedStyle(el).position === "sticky");
-    let best = { at: 0, cost: Infinity };
-    for (let at = 0; at <= most; at++) {
+    let best = { at: least, cost: Infinity };
+    for (let at = least; at <= most; at++) {
       scrollTo({ top: at, behavior: "instant" });
       const cost = cut(stuck) + at / 50;
       if (cost < best.cost) best = { at, cost };
@@ -566,7 +572,7 @@ function pageDriver(signIn, { control, group, password, screens, title, cards, h
       ":focus-visible,[data-focus-visible]{outline:none!important;box-shadow:none!important}";
     await signIn(page, { group, password, title });
     page.group = group;
-    for (const { name, path, ready, jot, papers = [], everyone, settle: settles } of screens) {
+    for (const { name, path, ready, jot, papers = [], everyone, settle: settles, from } of screens) {
       if (everyone) await tell("/everyone", {});
       await page.go(path, () => page.one(ready));
       await document.fonts.ready;
@@ -588,7 +594,7 @@ function pageDriver(signIn, { control, group, password, screens, title, cards, h
         );
       if (settles) {
         await page.quiet();
-        settle(settles);
+        settle(settles, from);
       }
       if (jot) {
         page.one("[data-tab-bar-jot]").click();
