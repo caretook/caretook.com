@@ -310,7 +310,7 @@ describe("search rows", () => {
 
   describe("search's rows are the shared ones", () => {
     test("an author has their name from the first render, before the members' live rows answer", async () => {
-      const release = holdAnswers("FROM care_group_member m");
+      const release = holdAnswers("SELECT m.user_id, m.role, u.name");
       await open("wrist");
       const author = (await found(() => row(WRIST.id))).querySelector(`[data-author="${SAM.id}"]`);
       expect(author?.textContent).toContain("Sam Okafor");
