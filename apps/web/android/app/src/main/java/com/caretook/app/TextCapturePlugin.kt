@@ -511,14 +511,17 @@ class TextCapturePlugin : Plugin() {
         call.resolve()
     }
 
-    /** One short buzz, for a person whose eyes are on the bottle. It needs no permission, and heeds the phone's setting. */
+    /**
+     * One short buzz, for a person whose eyes are on the bottle; for a `kind` of "light", a single light tap. It needs
+     * no permission, and heeds the phone's setting.
+     */
     @PluginMethod
     fun buzz(call: PluginCall) = activity.runOnUiThread {
-        // The buzz of "done" where the phone has one: a hand turning a bottle misses a lighter one.
-        val kind = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            HapticFeedbackConstants.CONFIRM
-        } else {
-            HapticFeedbackConstants.LONG_PRESS
+        val kind = when {
+            call.getString("kind") == "light" -> HapticFeedbackConstants.CONTEXT_CLICK
+            // The buzz of "done" where the phone has one: a hand turning a bottle misses a lighter one.
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.R -> HapticFeedbackConstants.CONFIRM
+            else -> HapticFeedbackConstants.LONG_PRESS
         }
         bridge.webView.performHapticFeedback(kind)
         call.resolve()

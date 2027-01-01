@@ -105,7 +105,7 @@ type TextCapturePlugin = {
   /** Ends the reading of a PDF's further pages (`from`) after the page in hand; it answers with what it read. */
   stopPdf(): Promise<void>;
   openSettings(): Promise<void>;
-  /** `light`: a single light tap (the iPhone's alone; Android gives its one buzz). */
+  /** `light`: a single light tap. */
   buzz(options?: { kind: "light" }): Promise<void>;
   light(options: { on: boolean }): Promise<{ on: boolean }>;
   /** `darkBelow`: `light` only where it is darker than that. */
