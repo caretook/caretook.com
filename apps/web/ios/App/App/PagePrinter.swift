@@ -72,6 +72,17 @@ private class PageSheets: UIPrintPageRenderer {
     /// inches, 960 pixels (`print:min-w-[254mm]`): laid out on 768 points it fits the first time, then is drawn on 720.
     private static let layout: CGFloat = 768.0 / 720.0
 
+    /// The sheets' own typeface, read from the page's web font in the app; the phone's if it can't be.
+    private static let footFont: UIFont = {
+        let size: CGFloat = 10
+        let fonts = Bundle.main.urls(forResourcesWithExtension: "woff2", subdirectory: "public/assets") ?? []
+        guard let file = fonts.first(where: { $0.lastPathComponent.hasPrefix("AtkinsonHyperlegibleNext-Variable") }),
+              let data = try? Data(contentsOf: file),
+              let font = CTFontManagerCreateFontDescriptorFromData(data as CFData)
+        else { return .systemFont(ofSize: size) }
+        return CTFontCreateWithFontDescriptor(font, size, nil) as UIFont
+    }()
+
     private var turned: Bool { paperRect.width > paperRect.height }
 
     /// The paper inside its margins: a turned page is as wide as Letter's on any paper, A4's extra at the sides.
@@ -104,7 +115,7 @@ private class PageSheets: UIPrintPageRenderer {
         let cut = NSMutableParagraphStyle()
         cut.lineBreakMode = .byTruncatingTail
         let look: [NSAttributedString.Key: Any] = [
-            .font: UIFont.systemFont(ofSize: 10), .foregroundColor: UIColor(white: 0.35, alpha: 1),
+            .font: Self.footFont, .foregroundColor: UIColor(white: 0.35, alpha: 1),
             .paragraphStyle: cut,
         ]
         let end = "\(foot.end) · \(pageIndex + 1) / \(numberOfPages)" as NSString
