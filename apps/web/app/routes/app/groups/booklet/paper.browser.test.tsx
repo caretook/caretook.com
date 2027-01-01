@@ -2,14 +2,25 @@ import { fx, TEST_GROUP, TEST_USER, todo } from "../../../../../test/fixtures";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { commands, page as screen, userEvent } from "vitest/browser";
 import type { PaperGroup } from "./paperWorld";
+import * as Y from "yjs";
+import { encodeNoteDoc, NOTE_FRAGMENT, NOTE_PHOTO_NODE } from "@caretook/data/domain";
+import * as medicationList from "../medications/print/route";
+import {
+  documentHandlers,
+  documentRows,
+  drawnJpeg,
+  newDocumentStore,
+  sealDocument,
+} from "../profile/documentsWorld";
 import * as booklet from "./route";
 import { applyLanguage } from "~/lib/i18n/language";
 import { BOOKLET_PAGES } from "./pages";
-import { paperWorld } from "./paperWorld";
+import { fromNow, paperWorld } from "./paperWorld";
 import { renderWithDevice } from "../../../../../test/device";
 import { page as logPage } from "./pages/asNeededLog";
 import { page as timelinePage } from "./pages/timeline";
 import { page as todosPage } from "./pages/todos";
+import { page as visitNotesPage } from "./pages/visitNotes";
 import { page as weeklyPage } from "./pages/weekly";
 
 // The booklet on real paper: printed to a PDF by Chromium, then what a page
@@ -39,7 +50,7 @@ const openWorld = async (
   over?: Parameters<typeof paperWorld>[1],
 ) => {
   const ticks = pages ? `?pages=${pages.join(",")}` : "";
-  await renderWithDevice({
+  const device = await renderWithDevice({
     route: ROUTE,
     url: `/app/groups/${TEST_GROUP.id}/booklet${ticks}`,
     role: "owner",
@@ -49,6 +60,7 @@ const openWorld = async (
   await expect
     .poll(() => document.querySelectorAll("main [data-booklet-page]").length)
     .toBe(pages?.length ?? BOOKLET_PAGES.length);
+  return device;
 };
 
 afterEach(async () => {
@@ -221,6 +233,41 @@ describe("the booklet on paper", () => {
     const large = steps();
     for (const id of COLUMNS) expect(large[id], id).toEqual([1]);
   });
+  // These count something else than a column's lines: a key, a visit's notes, the pages printed.
+  test("the emergency sheet, the as-needed log, the longest visit's notes and a full cover do too", async () => {
+    await openWorld("long");
+    const large = steps();
+    for (const id of ["emergency", logPage.id, "cover"]) expect(large[id], id).toEqual([1]);
+    expect(large[visitNotesPage.id]?.[0]).toBe(1);
+  });
+  // Drawn to a map: a group's size adds sheets, never another size of sheet or type.
+  test("the Timeline and to-do sheets measure the same in a small group and a large one", async () => {
+    const measure = async (size: PaperGroup) => {
+      const device = await openWorld(size, [todosPage.id, timelinePage.id]);
+      await commands.media("print");
+      await screen.viewport(ROOM, 900);
+      const sizeOf = (el: Element) => {
+        const { width, height } = el.getBoundingClientRect();
+        return [Math.round(width), Math.round(height), getComputedStyle(el).fontSize].join(" ");
+      };
+      const frames = [...document.querySelectorAll("main [data-sheet-frame]")];
+      const words = document.querySelectorAll(
+        "main [data-todo-field=title], main [data-sheet-frame] :is(h2, h3)",
+      );
+      const found = {
+        frames: new Set(frames.map(sizeOf)),
+        type: new Set([...words].map((el) => getComputedStyle(el).fontSize)),
+      };
+      await commands.media(null);
+      await device.screen.unmount();
+      return { count: frames.length, found };
+    };
+    const small = await measure("short");
+    const large = await measure("long");
+    expect(large.count).toBeGreaterThan(small.count);
+    expect(small.found.type.size).toBeGreaterThan(0);
+    expect(large.found).toEqual(small.found);
+  });
 
   test("a large group's every sheet says what it is: a page's title, or that it goes on", async () => {
     await openWorld("long", [...COLUMNS, weeklyPage.id, "emergency", "todos", "medications"]);
@@ -269,6 +316,88 @@ describe("the booklet on paper", () => {
       expect(pages.flatMap((page) => Object.values(page.marks)).filter((mark) => mark.pieces > 1)).toEqual(
         [],
       );
+    }
+  });
+
+  // The list's own page is upright, so its sheets hold another number of rows than the booklet's.
+  test("the medication list's own page over a second sheet: headed again, no medication cut", async () => {
+    await renderWithDevice({
+      route: { path: "/app/groups/:groupId/medications/print", module: medicationList },
+      url: `/app/groups/${TEST_GROUP.id}/medications/print`,
+      role: "owner",
+      bareDevice: true,
+      fixtures: paperWorld("long", { medications: 24 }),
+    });
+    await expect.poll(() => document.querySelectorAll("main tr[data-print-medication]").length).toBe(24);
+    const html = markedHtml((main) => [
+      ...[...main.querySelectorAll<HTMLElement>("tr[data-print-medication] th")].map(
+        (el, i) => [`row-${i}`, el] as const,
+      ),
+      ...[...main.querySelectorAll<HTMLElement>("[data-print-sheet-part] thead tr")].map(
+        (el, i) => [`heads-${i}`, el.querySelector<HTMLElement>("th")!] as const,
+      ),
+    ]);
+    for (const pages of await Promise.all(FORMATS.map((format) => commands.printedPages(html, format)))) {
+      expectInside(pages);
+      for (const { width, height } of pages) expect(width).toBeLessThan(height);
+      const on = pages.map((page) => Object.keys(page.marks));
+      const listed = on.filter((names) => names.some((name) => name.startsWith("row-")));
+      expect(listed.length).toBeGreaterThan(1);
+      for (const [n, names] of listed.entries()) expect(names).toContain(`heads-${n}`);
+      expect(on.flat().filter((name) => name.startsWith("row-"))).toHaveLength(24);
+      expect(pages.flatMap((page) => Object.values(page.marks)).filter((mark) => mark.pieces > 1)).toEqual(
+        [],
+      );
+    }
+  });
+
+  test("a visit note's tall photo stays whole on one sheet", async () => {
+    const visit = fx.event({ title: "Checkup", occurredAt: fromNow(72) });
+    const photoId = crypto.randomUUID();
+    const doc = new Y.Doc();
+    const photo = new Y.XmlElement(NOTE_PHOTO_NODE);
+    doc.getXmlFragment(NOTE_FRAGMENT).push([photo]);
+    photo.setAttribute("id", photoId);
+    const store = newDocumentStore();
+    const preview = await drawnJpeg(400, 1600);
+    store.documents.push(
+      await sealDocument(store, { id: photoId, kind: "entry", entryId: visit.id, name: "Rash", preview }),
+    );
+    await renderWithDevice({
+      route: ROUTE,
+      url: `/app/groups/${TEST_GROUP.id}/booklet?pages=${visitNotesPage.id}`,
+      role: "owner",
+      connected: true,
+      api: documentHandlers(store, "owner", () => Promise.resolve()),
+      fixtures: [
+        fx.group(),
+        fx.recipient(),
+        fx.member({ userId: TEST_USER.id, role: "owner" }),
+        visit,
+        fx.document({ ownerId: visit.id, text: "", snapshot: encodeNoteDoc(doc) }),
+        documentRows(store, "owner"),
+      ],
+    });
+    const drawn = () => document.querySelector<HTMLImageElement>("main img[data-note-photo]");
+    await expect.poll(() => drawn()?.naturalHeight).toBe(1600);
+    const src = drawn()!.src;
+    // The printed copy is another page, which can't read this one's blob: its picture goes along. A picture holds no
+    // link, so the mark is on a box that fits it.
+    const html = markedHtml((main) => {
+      const img = main.querySelector<HTMLImageElement>("img[data-note-photo]")!;
+      const box = document.createElement("div");
+      box.style.cssText = "position:relative;width:fit-content";
+      img.replaceWith(box);
+      box.append(img);
+      return [["photo", box]];
+    }).replace(src, `data:image/jpeg;base64,${btoa(String.fromCharCode(...preview))}`);
+    for (const pages of await Promise.all(FORMATS.map((format) => commands.printedPages(html, format)))) {
+      expectInside(pages);
+      const photos = pages.flatMap((page) => Object.values(page.marks));
+      expect(photos.map((mark) => mark.pieces)).toEqual([1]);
+      // Turned in the PDF: the photo's height runs across the page. Far more than a line, so the picture is there.
+      const [printed] = photos;
+      expect((printed?.right ?? 0) - (printed?.left ?? 0)).toBeGreaterThan(200);
     }
   });
 

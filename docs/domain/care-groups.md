@@ -11,7 +11,7 @@ A recipient's caretakers' space.
   - `access_code` (`code` `XXXX-XXXX-XXXX`, no 0/O/1/I/L, **stored plain** to reprint; `label`, `expires_at`, `max_uses` (null: unlimited), `use_count`, `revoked_at`) and `access_code_redemption` (`group_id` nulled on group delete). Admins and `system` only.
   - **Not synced:** invites and consent rows (addresses; oRPC); of a member, only `invited_by` and `created_at`.
   - Deleting a group cascades to all in it; a user, to their memberships and connector grants. **Evidence stays** (bare ids, no FKs): consent, legal acceptance, the audit log.
-- **Two role systems:** global (`admin`, `support`, `member`): account and staff access ([admin](admin.md)). Group: `owner`, `admin`, `caretaker`, `viewer` and the easy roles, `easy_helper` (logs care, edits own entries) and `easy_viewer` (reads; ticks own todos). Access: one row of `GROUP_ROLE_CAPABILITIES` (`constants/roles.ts`); a new role fills a row and the sync config's non-writers. Use its checks (`isOwnerRole`, …): `caretook/no-role-names` refuses role strings compared elsewhere.
+- **Two role systems:** global (`admin`, `support`, `member`): account and staff access ([admin](admin.md)). Group: `owner`, `admin`, `caretaker`, `viewer` and the easy roles, `easy_helper` (logs care, edits own entries) and `easy_viewer` (reads; ticks own todos). Access: a row of `GROUP_ROLE_CAPABILITIES` (`constants/roles.ts`) (a new role: also the sync config's non-writers). Use its checks (`isOwnerRole`, …; `caretook/no-role-names`).
 - **Permissions** (`PERMISSIONS[table][action][role]`; **`groupOwn`**: held only on rows the actor created, in SQL, see [data-layer](data-layer.md)):
   - `care_group`: read any member; create any user (the owner); update owner, admin; delete owner.
   - `care_group_member`: read any member; create, update (role only) owner, admin; delete owner, admin, yourself.
@@ -22,11 +22,12 @@ A recipient's caretakers' space.
   - `user`: read self, staff, co-members (`PUBLIC_PROFILE_FIELDS`); create staff; update self (not role, email); delete self, staff.
   - `timeline_entry`: read any member; create loggers; update and (soft) delete writers, and an Easy helper on own entries (`groupOwn`), never a setup field (or a detach), even to clear it. `provider`, `medication`, `care_period`, `medication_pass`, `recipient_allergy`, `recipient_condition`: read any member; writers write (soft delete).
   - `medication_condition`, `condition_manager`: read any member; create and delete writers; update `system`. Services check both ends.
-  - `todo`: as above, but update also for viewers (`todoService` limits a viewer and both easy roles to ticking a todo assigned to them, `todoService:completionOnly`; [todos](todos.md)). `appointment_series`: as above (writers).
+  - `todo`: as above, but update also for viewers (they and easy roles only tick one assigned to them, `todoService:completionOnly`; [todos](todos.md)). `appointment_series`: as above (writers).
   - `member_calendar_setting`, `reminder_override`: the member's own rows; the feed hash is `system`. `google_*`, `calendar_sync_job`: `system` ([calendars](calendars.md)).
   - `note_document`: read any member; create loggers (snapshot, text: `system`); update, delete `system`. `note_update`: same, no snapshot.
   - `timeline_entry_provider`, `timeline_entry_todo`, `group_role`: read any member; create, delete writers (`group_role`: create; owner, admin update)
   - `care_recipient_details`: read, create, update writers; delete `system`.
+  - `printed_sheet`: read any member; create all but easy roles ([sheets](booklet-sheets.md)); update, delete `system`.
   - `user_contact`: yourself only. `member_contact_share`: read any member; `system` writes; `member_contact_notice`: `system`.
 - `system` has `all`; only it changes an id pointing at the group.
 - **Required two-factor** (`managerProcedure`, [api](api.md)): past the date, invites, join answers, roles, removing others, group settings, deleting, starting a group wait. Care records, leaving, accepting and account actions never do.

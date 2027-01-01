@@ -3,9 +3,15 @@ import type { ShouldRevalidateFunctionArgs } from "react-router";
 
 import { booklet, frame } from "@caretook/data/i18n";
 import { Printer } from "lucide-react";
-import { useEffect, useRef, useSyncExternalStore } from "react";
+import { useEffect, useRef } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router";
-import { HoldPrintProvider, usePrint, usePrintFoot, usePrintWhenReady } from "~/components/print/controls";
+import {
+  HoldPrintProvider,
+  LandscapeHint,
+  usePrint,
+  usePrintFoot,
+  usePrintWhenReady,
+} from "~/components/print/controls";
 import { HelpPageLink, PageBack } from "~/components/shell";
 import { Button, CheckField, EmptyState, Message, TITLE_PAGE, TITLE_SECTION } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
@@ -15,11 +21,9 @@ import { pageTitle } from "~/lib/app-shell/pageTitle";
 import { BOOKLET_PAGES_PARAM, bookletSelection, pageText, pagesParam } from "~/lib/booklet/booklet";
 import { bookletPageIn } from "~/lib/booklet/bookletLink";
 import { bookletOriginFromState } from "~/lib/booklet/bookletOrigin";
-import { needsLandscapeHint } from "~/lib/booklet/landscapeHint";
 import { textOf } from "~/lib/i18n/text";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
-import { nativePlatform } from "~/lib/native/platform";
 import { useSheetOwner } from "./BookletPageHeader";
 import { BOOKLET_PAGES } from "./pages";
 import { SheetCodesProvider, useSheetCodes } from "./useSheetCodes";
@@ -88,11 +92,6 @@ export default function Booklet({ loaderData, params }: Route.ComponentProps) {
     codes.cancel();
     cancelReady();
   };
-  const landscapeHint = useSyncExternalStore(
-    () => () => undefined,
-    () => needsLandscapeHint(navigator.userAgent, navigator.maxTouchPoints, nativePlatform()),
-    () => false,
-  );
   // Only pages loaded as it opened (a role changed since adds none).
   const selection = bookletSelection(BOOKLET_PAGES, group.role, search.get(BOOKLET_PAGES_PARAM)).filter(
     (s) => s.page.id in initial,
@@ -169,11 +168,7 @@ export default function Booklet({ loaderData, params }: Route.ComponentProps) {
             />
           ))}
         </fieldset>
-        {landscapeHint && (
-          <p className="text-muted text-sm" data-booklet-landscape-hint="">
-            {t("setup.landscapeHint")}
-          </p>
-        )}
+        <LandscapeHint />
         <Message tone="error">{error}</Message>
         <Message tone="warning">{codes.failed ? t("setup.noCodes") : null}</Message>
         {/* The controls' foot: Print far right, the help link beside it, under it where both don't fit. Print is
