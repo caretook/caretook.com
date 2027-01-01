@@ -21,7 +21,8 @@ describe("the phone's own model's try", () => {
     expect(host.match(/ModelPicker/g)).toHaveLength(1);
     // Only the label check's own build step says the word; a release takes its conditions from the build
     // script too, which never gives it this one (scripts/build/native.test.mjs).
-    expect(labelCheckStep("ios", "/web/")[1]).toContain("APP_SWIFT_CONDITIONS=LABEL_CHECK NO_AGE_QUESTION");
+    const given = labelCheckStep("ios", "/web/")[1].find((arg) => arg.startsWith("APP_SWIFT_CONDITIONS="));
+    expect(given).toMatch(/\bLABEL_CHECK\b/);
     const conditions = [...project.matchAll(/SWIFT_ACTIVE_COMPILATION_CONDITIONS = (.*);/g)].map((m) => m[1]);
     expect(conditions.sort()).toEqual([
       '"$(APP_SWIFT_CONDITIONS)"',

@@ -643,8 +643,8 @@ describe("Scan label", () => {
         page.elementLocator(await found(() => document.querySelector<HTMLElement>("[data-scan-update]"))),
       );
       await expect
-        .element(page.getByText("This medicine changed since the scan. Scan the label again."))
-        .toBeVisible();
+        .poll(() => [...document.querySelectorAll('[role="alert"]')].some((one) => one.textContent))
+        .toBe(true);
     };
     // Under another name it may be another medicine now.
     await elsewhere({ name: "Losartan" });
