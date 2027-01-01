@@ -14,6 +14,8 @@ import {
   encodeNoteDoc,
   noteDocFromText,
 } from "../../packages/data/src/domain/live-notes/noteYjs.ts";
+import { chromium } from "@playwright/test";
+
 import { DEV_FAMILY, PASSWORD, psql } from "./fixtures.mjs";
 import { fail, passOnTo, signInPage } from "./iphone-app.mjs";
 import { tapSource } from "./tap-list.mjs";
@@ -30,34 +32,150 @@ const PHOTO_NOTE = "0b6f3c1e-5d1a-4c2e-9a77-3f1d2bfa0001";
 export const familyTimeZone = () =>
   psql(`SELECT time_zone FROM care_recipient WHERE group_id = '${DEV_FAMILY}' LIMIT 1`);
 
-/** The family's own time now, for the clock at the top of the picture: 24-hour when asked. */
+// `SHOTS_CLOCK=18:27`: the clock of the set a picture is taken again for. The day on the screen stays the real one.
+const clock = process.env.SHOTS_CLOCK;
+const startedAt = new Date();
+/** The family's own time as the run began, for the clock at the top of the picture: 24-hour when asked. */
 export const familyTime = (timeZone, options = { hour: "numeric", minute: "2-digit" }) =>
-  new Date().toLocaleTimeString("en-US", { timeZone, ...options }).replace(/\s.*/, "");
+  (clock ? new Date(`2000-01-01T${clock}:00Z`) : startedAt)
+    .toLocaleTimeString("en-US", { timeZone: clock ? "UTC" : timeZone, ...options })
+    .replace(/\s.*/, "");
 
 /**
- * The pictures, named in the store's order and taken in this one. `path`: the
- * group's page. `ready`: what shows once its data is there. `jot`: the line typed
- * into Jot, opened there. `noTodos`: the todos near now are put out of sight
- * first (`hideTodos`), for the rest of the run: so it comes last. `settle`:
- * scrolled to where the header and the tab bar cut the fewest words.
+ * With `SHOTS_CLOCK`, the page's own clock at that time today, for a phone whose
+ * clock can't be set (a simulator's is the Mac's): what is now, next and due fits it. Put before the app's code.
+ */
+export function pageClock(timeZone) {
+  if (!clock) return "";
+  const minutes = (text) => text.split(":").reduce((sum, part) => sum * 60 + Number(part), 0);
+  const now = startedAt.toLocaleTimeString("en-US", {
+    timeZone,
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  });
+  return `{
+    const Real = Date;
+    const by = ${60_000 * (minutes(clock) - minutes(now))};
+    window.Date = new Proxy(Real, {
+      construct: (_, given, as) => Reflect.construct(Real, given.length ? given : [Real.now() + by], as),
+      apply: () => String(new Real(Real.now() + by)),
+      get: (_, key) => (key === "now" ? () => Real.now() + by : Reflect.get(Real, key)),
+    });
+  }\n`;
+}
+
+/**
+ * The pictures, named in the store's order (the bottom bar's) and taken in this
+ * one. `path`: the group's page. `ready`: what shows once its data is there.
+ * `jot`: the line typed into Jot, opened there. `papers`: what is put into Jot
+ * before it (`PAPERS`), the last on top. `short`: what is otherwise on a short
+ * screen (Google's 9:16), by language. `everyone`: each event and todo near
+ * now has its people first (`giveEveryone`), for the rest of the run. Jot comes last: its papers leave a count on
+ * its button.
+ * `settle`: scrolled, at most so far, to where the header and the tab bar cut
+ * the fewest words.
  * The care booklet isn't one (ops/app-store.md).
  */
 const SCREENS = [
-  { name: "1-timeline", path: "/timeline", ready: "main ol > li", settle: true },
-  { name: "2-medications", path: "/medications/schedule", ready: "main li" },
-  { name: "4-todos", path: "/todos", ready: "main li" },
+  { name: "1-timeline", path: "/timeline", ready: "main ol > li", settle: 300 },
+  { name: "4-medications", path: "/medications/schedule", ready: "main li", settle: 300 },
+  { name: "5-contacts", path: "/contacts", ready: "main li", settle: 300 },
+  { name: "2-planner", path: "/planner", ready: "main li", everyone: true, settle: 300 },
   {
-    name: "5-jot",
+    name: "3-jot",
     path: "/timeline",
     ready: "main ol > li",
+    papers: ["contacts", "therapy", "label", "list", "labs"],
     jot: {
       en: "Walked to the mailbox with the walker; bp 128/76",
       es: "Caminó hasta el buzón con el andador. Presión 128/76.",
     },
+    // English Jot makes cards of the line: on a short screen they leave room for three papers under a shorter one.
+    short: { en: { jot: "Walked to the mailbox; bp 128/76", papers: ["label", "list", "labs"] } },
   },
-  // Its events alone: the todos have a picture of their own.
-  { name: "3-planner", path: "/planner", ready: "main li", noTodos: true, settle: true },
 ];
+
+/**
+ * Made-up papers, drawn as PDFs, which the app reads itself: no row in Jot is
+ * written here. `readAs`: a picked file is a paper to keep until the person says
+ * it is a list or a label ("Read it another way", by its place in that menu).
+ */
+const PAPERS = {
+  labs: {
+    title: "Laboratory report",
+    lines: ["Patient: Edith Ashgrove", "Collected: {day}"],
+    table: [
+      ["Test", "Result", "Units", "Reference Range"],
+      ["Glucose", "104", "mg/dL", "70 - 99"],
+      ["Hemoglobin A1c", "6.4", "%", "4.0 - 5.6"],
+      ["Creatinine", "0.9", "mg/dL", "0.6 - 1.1"],
+      ["Potassium", "4.2", "mmol/L", "3.5 - 5.1"],
+      ["Sodium", "139", "mmol/L", "136 - 145"],
+    ],
+  },
+  list: {
+    title: "Medication list",
+    lines: [
+      "Metformin 500 mg twice a day",
+      "Calcium with vitamin D 600 mg every evening",
+      "Aspirin 81 mg every morning",
+    ],
+    readAs: 1,
+  },
+  label: {
+    title: "Cornerstone Pharmacy",
+    lines: [
+      "EDITH ASHGROVE",
+      "OMEPRAZOLE 20 MG CAPSULES",
+      "Take 1 capsule by mouth every morning",
+      "QTY: 30",
+    ],
+    readAs: 2,
+  },
+  contacts: {
+    title: "Care team",
+    lines: [
+      "Dr. Nora Whitfield, Podiatry, (555) 555-0142",
+      "Oak Street Dental, (555) 555-0163",
+      "Carla Nguyen, Home health aide, (555) 555-0101",
+    ],
+    readAs: 3,
+  },
+  therapy: {
+    title: "Physical therapy",
+    lines: [
+      "Date: {day}",
+      "Balance is better.",
+      "Walk 10 minutes twice a day.",
+      "Heel raises, 10 in the morning.",
+    ],
+  },
+};
+
+/** The papers as files for the page: `{ name, data (base64), readAs }`. Dated two days ago. */
+async function drawPapers(names) {
+  const day = new Date(Date.now() - 2 * 86_400_000).toLocaleDateString("en-US");
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage();
+    const drawn = [];
+    for (const name of names) {
+      const { title, lines, table = [], readAs } = PAPERS[name];
+      const rows = table.map((row) => `<tr>${row.map((cell) => `<td>${cell}</td>`).join("")}</tr>`).join("");
+      await page.setContent(
+        `<style>body{font:18px Arial}td{padding:8px 40px 8px 0}</style><h2>${title}</h2>${lines
+          .map((line) => `<p>${line.replace("{day}", day)}</p>`)
+          .join("")}<table>${rows}</table>`,
+      );
+      const data = (await page.pdf({ format: "Letter" })).toString("base64");
+      drawn.push({ name: `${title}.pdf`, data, readAs });
+    }
+    return drawn;
+  } finally {
+    await browser.close();
+  }
+}
 
 /** The staged entries' words. */
 const WORDS = {
@@ -119,7 +237,13 @@ const SPANISH = {
   },
   "medication_pass.name": { Morning: "Mañana", Evening: "Noche" },
   "timeline_entry_member.name": { "Aunt June": "Tía June" },
-  "tag.name": { Errands: "Mandados" },
+  "tag.name": { Errands: "Mandados", "Blood pressure": "Presión arterial" },
+  "care_group_member.relationship": { "Aide from Sunrise Home Care": "Ayudante de Sunrise Home Care" },
+  "provider.specialty": {
+    "Home health aide": "Ayudante de salud en casa",
+    "Internal medicine": "Medicina interna",
+    Cardiology: "Cardiología",
+  },
   "todo.title": {
     "Pick up groceries": "Comprar los víveres",
     "Buy nightlight bulbs for the bathroom": "Comprar focos para la luz del baño",
@@ -190,7 +314,7 @@ function inSpanish(putBack) {
 }
 
 /** The day as a store's picture shows it. `putBack` takes how to undo each change made. */
-export function stage(putBack, { language = "en", timeZone }) {
+export function stage(putBack, { language = "en", timeZone, short = false }) {
   const words = WORDS[language];
   const local = `(now() AT TIME ZONE '${timeZone}')`;
   patch(putBack, "care_group", `id = '${DEV_FAMILY}'`, { name: quoted(words.family) });
@@ -230,14 +354,88 @@ export function stage(putBack, { language = "en", timeZone }) {
     INSERT INTO recipient_document (id, group_id, recipient_id, kind, entry_id, name, mime, file_bytes, file_key, wrapped_key, state, created_by, updated_by)
       VALUES ('${PHOTO_NOTE}', ${group}, ${recipient}, 'entry', '${PHOTO_NOTE}', 'Roses', 'image/jpeg', 1, 'store-picture', 'store-picture', 'ready', ${by}, ${by});
     COMMIT;`);
+  // On a short screen the pharmacy's tag pushes a contact's words behind Jot: it goes to a past contact, not shown.
+  const contact = (name) => `(SELECT id FROM provider WHERE ${LIVE} AND name = ${quoted(name)})`;
+  const todo = (name) => `(SELECT id FROM todo WHERE ${LIVE} AND title = ${quoted(name)} LIMIT 1)`;
+  if (short) {
+    patch(putBack, "record_tag", `provider_id = ${contact("Cornerstone Pharmacy")}`, {
+      provider_id: contact("Dr. Alan Whitford"),
+    });
+    // The groceries' own goes the same way, to a todo the planner won't show.
+    patch(putBack, "record_tag", `todo_id = ${todo("Pick up groceries")}`, {
+      todo_id: todo("Return the large-print mysteries"),
+    });
+  }
   if (language === "es") inSpanish(putBack);
 }
 
-/** Puts the open todos of the next weeks out of sight. */
-const hideTodos = (putBack) =>
-  patch(putBack, "todo", `${LIVE} AND done_at IS NULL AND due_on < current_date + 30`, {
-    due_on: `due_on + ${AWAY_DAYS}`,
-  });
+/** Who goes along, where the seed has nobody yet. */
+const GOING = [
+  ["0b6f3c1e-5d1a-4c2e-9a77-3f1d2b9f0001", "Walking group", "caretaker@example.com"],
+  ["0b6f3c1e-5d1a-4c2e-9a77-3f1d2b9f0002", "Library trip", "easyhelper@example.com"],
+];
+
+/** The planner's todos near now, each with who does it: the seed's own name for them, when, and who. */
+const EVERYONE = {
+  "Pick up groceries": [0, "viewer@example.com"],
+  "Take the trash out": [0],
+  // A short screen has no room for a third today.
+  "Call June about Saturday afternoons": [0, "member@example.com", 1],
+  "Call the pharmacy about the refill": [1, "caretaker@example.com"],
+};
+
+/** Nothing near now waits for a taker: the events get their people, and the todos of the next weeks but `EVERYONE` go. */
+function giveEveryone(putBack, { short }) {
+  const timeZone = familyTimeZone();
+  const today = `(now() AT TIME ZONE '${timeZone}')::date`;
+  const user = (email) => `(SELECT id FROM "user" WHERE email = ${quoted(email)})`;
+  const spanish = SPANISH["todo.title"];
+  const called = (title) => `t.title IN (${quoted(title)}, ${quoted(spanish[title] ?? title)})`;
+  const mine = Object.keys(EVERYONE);
+  patch(
+    putBack,
+    "todo",
+    `${LIVE} AND done_at IS NULL AND due_on < ${today} + 30 AND NOT (${mine.map(called).join(" OR ")})`,
+    { due_on: `due_on + ${AWAY_DAYS}` },
+  );
+  for (const [title, [days, email, later = days]] of Object.entries(EVERYONE))
+    if (
+      !patch(putBack, "todo", `${LIVE} AND done_at IS NULL AND ${called(title)}`, {
+        due_on: `${today} + ${short ? later : days}`,
+        ...(email && { assignee_id: user(email) }),
+      })
+    )
+      throw new Error(`the sample group has no todo "${title}"`);
+  const soon = (title) =>
+    `(SELECT id FROM timeline_entry WHERE ${LIVE} AND title IN (${quoted(title)}, ${quoted(SPANISH["timeline_entry.title"][title])}) AND occurred_at BETWEEN now() - interval '1 day' AND now() + interval '2 days' ORDER BY occurred_at LIMIT 1)`;
+  // A line less, so a short screen shows two todos whole.
+  if (short)
+    patch(
+      putBack,
+      "note_document",
+      `entry_id = ${soon("Dinner at Aunt June's")} AND text = ${quoted(WORDS.en.dinner)}`,
+      {
+        text: quoted("June is making the lemon chicken."),
+        snapshot: "NULL",
+      },
+    );
+  const maya = user("member@example.com");
+  patch(
+    putBack,
+    "timeline_entry_member",
+    `entry_id = ${soon("Dinner at Aunt June's")} AND user_id = ${maya}`,
+    {
+      role: "'driver'",
+    },
+  );
+  putBack.push(() =>
+    psql(`DELETE FROM timeline_entry_member WHERE id IN (${GOING.map(([id]) => quoted(id))})`),
+  );
+  for (const [id, title, email] of GOING)
+    psql(`DELETE FROM timeline_entry_member WHERE id = '${id}';
+      INSERT INTO timeline_entry_member (id, group_id, entry_id, role, user_id, created_by, updated_by)
+      VALUES ('${id}', '${DEV_FAMILY}', ${soon(title)}, 'going', ${user(email)}, ${maya}, ${maya})`);
+}
 
 /** Undoes what `stage` did, newest first, each on its own: one that fails leaves the others to go on. */
 export function undoAll(putBack) {
@@ -253,15 +451,16 @@ export function undoAll(putBack) {
 }
 
 /** Runs in the page: signs in, then shows each screen and waits for its picture. */
-function pageDriver(signIn, { control, group, password, screens, title, cards }) {
+function pageDriver(signIn, { control, group, password, screens, title, cards, homeLine }) {
   const tell = (path, body) =>
     fetch(`${control}${path}`, { method: "POST", body: JSON.stringify(body) }).then((answer) =>
       answer.json(),
     );
   const { page } = window.__tap;
   /**
-   * How badly the screen cuts what it shows. Most of all: words at the tab bar's top edge or behind Jot's circle, and
-   * words, icons and controls under the header or a day's heading stuck below it. A little: words below the bar.
+   * How badly the screen cuts what it shows. Words at the tab bar's top edge or behind Jot's circle, and words, icons
+   * and controls under the header (or a day's heading stuck below it). What is
+   * below the bar counts as much where the phone's home line (Android's) strikes it through, and little elsewhere.
    */
   const cut = (stuck) => {
     const main = document.querySelector("main");
@@ -274,30 +473,42 @@ function pageDriver(signIn, { control, group, password, screens, title, cards })
     const lines = [];
     const words = document.createTreeWalker(main, NodeFilter.SHOW_TEXT);
     while (words.nextNode()) {
+      // Not what a closed line holds.
+      if (!words.currentNode.parentElement.checkVisibility()) continue;
       const range = document.createRange();
       range.selectNodeContents(words.currentNode);
-      lines.push(...range.getClientRects());
+      // The letters themselves: a line's box has room above and below them.
+      for (const { left, right, width, top, height } of range.getClientRects())
+        lines.push({ left, right, width, top: top + height * 0.2, bottom: top + height * 0.85 });
     }
-    const controls = page.all("svg, button, input, a", main).map((el) => el.getBoundingClientRect());
+    const controls = page
+      .all("svg, button, input, a", main)
+      // Of a bare icon's button only the icon shows.
+      .filter((el) => el.checkVisibility())
+      .filter((el) => el.matches("svg, input") || el.textContent.trim())
+      .map((el) => el.getBoundingClientRect())
+      // Not the link that lies over a whole card.
+      .filter(({ height }) => height < 60);
     const atBar = lines.filter(
       (r) =>
         crosses(r, bar.top - 1, bar.top + 1) ||
-        (crosses(r, jot.top, bar.top) && r.left < jot.right && r.right > jot.left),
+        (crosses(r, jot.top, bar.top) && r.left < jot.right && r.right > jot.left) ||
+        // Beside the bar's round ends, where a letter or two would show.
+        (crosses(r, bar.top, bar.bottom) && (r.left < bar.left + 16 || r.right > bar.right - 16)),
     );
     const atHead = [...lines, ...controls].filter((r) => crosses(r, head - 1, head + 4));
-    // Android draws its home line over the page, which strikes through words behind it.
-    const middle = innerWidth / 2;
-    const struck = lines.filter(
-      (r) => crosses(r, innerHeight - 15, innerHeight - 9) && r.left < middle + 56 && r.right > middle - 56,
-    );
-    const below = lines.filter((r) => crosses(r, bar.bottom, innerHeight));
-    return 10 * (atBar.length + atHead.length + struck.length) + below.length;
+    // The page's title has its room under the header, or is gone.
+    const title = page.one("h1", main)?.getBoundingClientRect();
+    if (title && scrollY > 0 && crosses(title, head - 1, head + 12)) atHead.push(title);
+    // Below the bar nothing is whole, and Android draws its home line there, which strikes words through.
+    const below = [...lines, ...controls].filter((r) => crosses(r, bar.bottom, innerHeight));
+    return 10 * (atBar.length + atHead.length) + below.length * (homeLine ? 10 : 1);
   };
   /** Scrolls down to where least is cut, and no further than that is worth: the page's title is above. */
-  const settle = () => {
+  const settle = (most) => {
     const stuck = page.all("main *").filter((el) => getComputedStyle(el).position === "sticky");
     let best = { at: 0, cost: Infinity };
-    for (let at = 0; at <= 300; at += 2) {
+    for (let at = 0; at <= most; at++) {
       scrollTo({ top: at, behavior: "instant" });
       const cost = cut(stuck) + at / 50;
       if (cost < best.cost) best = { at, cost };
@@ -313,29 +524,81 @@ function pageDriver(signIn, { control, group, password, screens, title, cards })
       ? answer.then((phone) => ({ ...phone, camera: true }))
       : answer;
   };
+  /** Puts a file into Jot as a drop does, waits until it is read, and has it read another way if asked. */
+  const give = async ({ name, data, readAs }) => {
+    const rows = () => page.all("[data-sheet=panel] [data-quick-line]");
+    const before = rows().length;
+    const dropped = new DataTransfer();
+    const bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
+    dropped.items.add(new File([bytes], name, { type: "application/pdf" }));
+    page
+      .one("[data-quick-entry]")
+      .dispatchEvent(new DragEvent("drop", { dataTransfer: dropped, bubbles: true, cancelable: true }));
+    // Android's first file waits for a yes to Google's reader.
+    await page.until(
+      () => {
+        page.one('[data-scan-way="start"]')?.click();
+        return rows().length > before && !/Reading|Leyendo/.test(rows()[0].textContent);
+      },
+      `${name} to be read`,
+      60_000,
+    );
+    await page.quiet(2500);
+    if (readAs === undefined) return;
+    page.all("button", rows()[0]).find(page.shown).click();
+    (await page.until(() => page.one("[data-scan-read-as] button"), `${name}'s check`)).click();
+    (await page.until(() => page.all("[role=menuitemradio]")[readAs], "the ways to read it")).click();
+    await page.until(() => !page.one("[role=menuitemradio]"), "the menu to close");
+    await page.quiet(2000);
+    (await page.until(() => page.named(/^(Cancel|Cancelar)$/), "Cancel")).click();
+    await page.until(() => page.one("[data-sheet=panel] [data-quick-line]"), "Jot again");
+    await page.quiet(1000);
+  };
   const start = async () => {
+    // The script's own presses leave a focus ring, which a finger's don't.
+    const bare = document.head.appendChild(document.createElement("style"));
+    bare.textContent =
+      ":focus-visible,[data-focus-visible]{outline:none!important;box-shadow:none!important}";
     await signIn(page, { group, password, title });
     page.group = group;
-    for (const { name, path, ready, jot, noTodos, settle: settles } of screens) {
-      if (noTodos) await tell("/hide-todos", {});
+    for (const { name, path, ready, jot, papers = [], everyone, settle: settles } of screens) {
+      if (everyone) await tell("/everyone", {});
       await page.go(path, () => page.one(ready));
       await document.fonts.ready;
       scrollTo(0, 0);
-      if (noTodos) await page.until(() => !page.one("main [data-todo-tick]"), "the todos to go");
+      if (everyone)
+        await page.until(
+          () =>
+            page.all("main [data-todo-tick]").filter(page.shown).length >= 4 &&
+            !page
+              .all("main button")
+              .some(
+                (b) =>
+                  page.shown(b) &&
+                  b.getBoundingClientRect().top < innerHeight + 300 &&
+                  /I.ll take it|encargo/.test(b.textContent),
+              ),
+          "everyone to have a name",
+          30_000,
+        );
       if (settles) {
         await page.quiet();
-        settle();
+        settle(settles);
       }
       if (jot) {
         page.one("[data-tab-bar-jot]").click();
         const line = await page.until(() => page.one("[data-sheet=panel] textarea"), "Jot");
         await page.quiet();
-        page.type(line, jot);
+        for (const paper of papers) await give(paper);
+        page.type(page.one("[data-sheet=panel] textarea") ?? line, jot);
         if (cards)
           await page.until(() => page.one("[data-sheet=panel] [data-quick-card]"), "what Jot made of it");
       }
       document.activeElement?.blur();
       await page.quiet(2000);
+      // Jot gives the focus back to its buttons late.
+      document.activeElement?.blur();
+      await page.quiet(300);
       await tell("/shoot", { name });
     }
     await tell("/done", {});
@@ -344,16 +607,30 @@ function pageDriver(signIn, { control, group, password, screens, title, cards })
 }
 
 /** The page's script, for the app that reaches this Mac at `host`. */
-export const pictureScript = ({ host, controlPort, screens, language = "en" }) =>
-  `${tapSource()}\n(${pageDriver})(${signInPage}, ${JSON.stringify({
+export const pictureScript = async ({
+  host,
+  controlPort,
+  screens: asked,
+  language = "en",
+  short = false,
+}) => {
+  const screens = asked.map((screen) => {
+    const jot = screen.jot?.[language];
+    return { ...screen, jot, ...(short && screen.short?.[language]) };
+  });
+  const drawn = [];
+  for (const screen of screens) drawn.push(screen.papers && (await drawPapers(screen.papers)));
+  return `${tapSource()}\n(${pageDriver})(${signInPage}, ${JSON.stringify({
     control: `http://${host}:${controlPort}/shots`,
     group: `/app/groups/${DEV_FAMILY}`,
     password: PASSWORD,
     title: WORDS[language].title,
     // Jot reads a line into cards in English alone.
     cards: language === "en",
-    screens: screens.map((screen) => ({ ...screen, jot: screen.jot?.[language] })),
+    homeLine: short,
+    screens: screens.map((screen, at) => ({ ...screen, papers: drawn[at] })),
   })});`;
+};
 
 /** The screens whose name fits `SHOTS_ONLY` (every one, without it). */
 export function pickedScreens(only = process.env.SHOTS_ONLY ?? "") {
@@ -368,7 +645,7 @@ export function pickedScreens(only = process.env.SHOTS_ONLY ?? "") {
  * at `port`. `putBack` is `stage`'s. `finished` is what went wrong, or undefined; a run stopped by hand
  * ends as one that failed does, so the rows go back.
  */
-export async function pictureServer({ port, controlPort, shoot, putBack }) {
+export async function pictureServer({ port, controlPort, shoot, putBack, short = false }) {
   let end;
   const finished = new Promise((resolve) => (end = resolve));
   let silence;
@@ -392,12 +669,12 @@ export async function pictureServer({ port, controlPort, shoot, putBack }) {
         end(`${said.name}: ${error.message}`);
       }
     }
-    if (request.url === "/shots/hide-todos") {
+    if (request.url === "/shots/everyone") {
       try {
-        hideTodos(putBack);
+        giveEveryone(putBack, { short });
       } catch (error) {
         // Ends the run by its own way out, which puts the rows back.
-        end(`the todos: ${error.message}`);
+        end(`the planner's people: ${error.message}`);
       }
     }
     response.end("{}");
