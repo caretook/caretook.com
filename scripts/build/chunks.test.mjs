@@ -182,6 +182,9 @@ describe("clientChunks (B-966)", () => {
     before("react", "icons-public");
     before("icons-public", "icons-marketing");
     before("icons-marketing", "icons");
+    // A helper group would take the text and the labels into its own chunk.
+    for (const helpers of ["entry-helpers", "app-helpers", "group-helpers", "landing-helpers"])
+      for (const text of ["i18n", "labels", "labels-pages"]) before(text, helpers);
   });
 
   it("leaves everything else to the automatic split", () => {

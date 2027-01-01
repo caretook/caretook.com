@@ -10,6 +10,7 @@ import type { GroupRow } from "../care-groups/myGroups.sync";
 import type { GroupMember, LatestVital, TimelineEntry } from "../core/rpc";
 import type { Filled, Loose } from "../sync/deviceRow";
 import type { SyncDb } from "../sync/index";
+import type { LocalQuery } from "../sync/readRows";
 import type { DeviceRow, careGroupMembers, medications, users } from "../sync/schema";
 import type { KeptName } from "./entryMemberNames.sync";
 
@@ -31,8 +32,8 @@ import { blankNames, restoreNames, typedNames } from "./entryMemberNames.sync";
 import { addSymptomTypeIn } from "./symptomTypes.sync";
 import { isTimelineKind, TIMELINE_KINDS } from "./timelineFilters";
 import { flaggedUpdate } from "../sync/flaggedUpdate";
+import { readRows } from "../sync/readRows";
 import { noteUpdates, timelineEntries } from "../sync/schema";
-import { readRows } from "./readRows.sync";
 import { fromLocalTimestamp, toLocalTimestamp } from "./timestamps.sync";
 import {
   DEVICE_FUTURE_SKEW_MS,
@@ -53,10 +54,11 @@ import {
 // Writes land in local SQLite at once and queue for upload (sync.upload),
 // where the services validate them again.
 
-// The /app frame, on every page, imports these two files and not this one (budget.json keeps it out).
+// The /app frame, the group layout and /app's home import these files and not this one (budget.json keeps it out).
 export type { GroupRow } from "../care-groups/myGroups.sync";
 export { myGroupQuery, myGroupsQuery, toMyGroup } from "../care-groups/myGroups.sync";
-export { readRows } from "./readRows.sync";
+export type { LocalQuery } from "../sync/readRows";
+export { readRows } from "../sync/readRows";
 export { fromLocalTimestamp, toLocalTimestamp } from "./timestamps.sync";
 
 /** The roles that change setup and anyone's data (the shared `WRITERS`). */
@@ -140,8 +142,6 @@ export const toTimelineEntries = (rows: EntryRow[]) =>
 // ---------------------------------------------------------------------------
 // Queries: { sql, params } pairs for useLiveQuery and loaders.
 // ---------------------------------------------------------------------------
-
-export type LocalQuery = { sql: string; params: unknown[] };
 
 /**
  * A condition on an entry's id (`timeline_entry.id`) that the windows AND in:

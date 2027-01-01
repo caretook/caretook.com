@@ -1,6 +1,6 @@
 import type { MyGroup } from "../core/rpc";
 import type { careGroupMembers, careGroups, DeviceRow } from "../sync/schema";
-import type { LocalQuery } from "../timeline/timeline.sync";
+import type { LocalQuery } from "../sync/readRows";
 
 // The user's care groups on this device. A file of its own, so the /app frame
 // (its group menu) doesn't load the timeline's queries and writes on every page.

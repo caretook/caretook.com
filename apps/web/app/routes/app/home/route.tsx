@@ -18,7 +18,7 @@ import { textOf } from "~/lib/i18n/text";
 import { useText } from "~/lib/i18n/useText";
 import { useLiveQuery, waitForFirstSync } from "~/lib/sync";
 import { myGroupsQuery, toMyGroup } from "~/lib/care-groups/myGroups.sync";
-import { readRows } from "~/lib/timeline/readRows.sync";
+import { readRows } from "~/lib/sync/readRows";
 import { loadMyRequests, PendingRequests, WITHDRAW_INTENT, withdrawRequest } from "./PendingRequests";
 import { FOR_USER_FIELD } from "~/lib/auth/refusedFor";
 import { NewGroupLink } from "./NewGroupLink";

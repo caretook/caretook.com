@@ -12,7 +12,7 @@ import { toGroupContext } from "./groupContext";
 import { appUrls } from "./appUrls";
 import { syncUserId, useLiveQuery, waitForFirstSync } from "../sync";
 import { myGroupQuery } from "../care-groups/myGroups.sync";
-import { readRows } from "../timeline/readRows.sync";
+import { readRows } from "../sync/readRows";
 
 export type { GroupContext } from "./groupContext";
 
