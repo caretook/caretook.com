@@ -532,7 +532,7 @@ Someone under 18 needs a parent's or guardian's yes to use Caretook ([terms](../
 
 **Lifting it:** the parent writes again, from the address in the case, that they agree. Then **Re-enable account**, with the case as the reason. The person signs in as before, with their groups as they were, and connects their assistants again. Anyone else who asks (the person says they are 18 now, or that the writer isn't their parent): the founder decides.
 
-**Deleting it:** only when asked, by the person or by the parent checked in step 2, and within the **45 days** the privacy page gives, counted from the day that request arrived. Go by [Deleting an account](data-requests.md#deleting-an-account), which also says what stays in a shared group. They can't download a copy while it is locked. If they want one first, the parent has to agree to lifting the lock for it.
+**Deleting it:** only when asked, by the person or by a parent the account's holder confirmed in step 2, and within the **45 days** the privacy page gives, counted from the day that request arrived. Go by [Deleting an account](data-requests.md#deleting-an-account), which also says what stays in a shared group. A parent the holder didn't confirm, a child under 13's too: the founder decides before anything is deleted, within the same 45 days. The person can't download a copy while it is locked. If they want one first, the parent has to agree to lifting the lock for it.
 
 ## Rollback
 
