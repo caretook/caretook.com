@@ -3,11 +3,12 @@ import type { Heard, ListenFailure, Take } from "~/lib/native/dictation";
 import type { useQuickEntry } from "./useQuickEntry";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { genericOfDrug, heardDoubts, medicineKey } from "@caretook/data/domain";
+import { heardDoubts } from "@caretook/data/domain";
 import { useFlag } from "~/lib/app-shell/flags";
 import { useGroup } from "~/lib/app-shell/group";
 import { dictationHints } from "~/lib/assistant/dictationHints";
 import { tooLoud } from "~/lib/assistant/heardLoud";
+import { whoseMedicine } from "~/lib/assistant/whoseMedicine";
 import { useDrugNames } from "~/lib/medications/drugNames";
 import { canListen, listen } from "~/lib/native/dictation";
 import { nativePlatform } from "~/lib/native/platform";
@@ -141,15 +142,7 @@ export function useQuickEntryMic(q: Box) {
   }, [state]);
 
   const { names } = useDrugNames();
-  /** Whose a medicine is, by its generic: "Tylenol" is their acetaminophen, saved with its strength or not. */
-  const whose = useMemo(() => {
-    const generic = (name: string) => genericOfDrug(name, names);
-    const ours = new Set(
-      q.context?.medications.map(({ name }) => medicineKey(name.replace(/\s+\d.*$/, ""), generic)),
-    );
-    return (name: string) =>
-      generic(name) === null ? undefined : ours.has(medicineKey(name, generic)) ? "ours" : "other";
-  }, [names, q.context]);
+  const whose = useMemo(() => whoseMedicine(names, q.context?.medications ?? []), [names, q.context]);
   const all = useMemo(
     () =>
       heard && q.context && q.read

@@ -165,23 +165,21 @@ const soundsOf = (letters: string) => {
 };
 
 /**
- * The parts of a line that say a dose, from its verb on (all of it with no verb). "Gave 10 mg at 8, pulse 72",
- * "gave 10 mg and she slept": what comes next is no part of the dose.
+ * The parts of a line that say a dose, from its verb on (all of it with no verb), and a word or two alone right
+ * after one: "gave 2 tablets, Tylenol". Any other part is none of the dose: "gave 10 mg at 8, pulse 72", "gave
+ * 10 mg and she slept".
  */
-const doseClauses = (line: string) => {
+const doseParts = (line: string) => {
   const verb = DOSE_VERB.exec(line);
-  const ends = verb
-    ? [...line.matchAll(/[,.;!?](?=\s|$)|\band\s+(?=(?:she|he|they|i|we)\b)/gi)].map((match) => match.index)
-    : [];
-  const clauses: { said: string; end: number }[] = [];
-  let start = verb?.index ?? 0;
-  for (const end of [...ends, line.length]) {
-    if (end <= start) continue;
-    const said = line.slice(start, end);
-    if (DOSE_SHAPE.test(said)) clauses.push({ said, end });
-    start = end;
-  }
-  return clauses;
+  const parts = verb
+    ? line.slice(verb.index).split(/[,.;:!?](?=\s|$)|\band\s+(?=(?:she|he|they|i|we)\b)/i)
+    : [line];
+  return parts.filter((part, at) => {
+    if (DOSE_SHAPE.test(part)) return true;
+    const words = plainWords(part);
+    const alone = words.length <= 2 && !/\d/.test(part) && !COMPLETION_SUBJECTS.has(words[0] ?? "");
+    return alone && at > 0 && DOSE_SHAPE.test(parts[at - 1]!);
+  });
 };
 
 /**
@@ -361,20 +359,20 @@ const lineDoubts = (text: string, read: Read, context: QuickEntryContext, whose:
     kept.push({ ...one, names });
   }
   // A sugar reading's unit ("126 mg/dL") has a dose's shape and is none.
-  const doses = doseClauses(text.replace(SUGAR_PER_VOLUME, (unit) => " ".repeat(unit.length)));
+  const doses = doseParts(text.replace(SUGAR_PER_VOLUME, ""));
   const unnamedDose = doses.length > 0 && !inLine.size && !kinds.includes("dose") && !kept.length;
-  // A medicine the app knows and the group doesn't have, up to the dose's end: the longest run of words that is one.
-  const other = unnamedDose
-    ? [3, 2, 1]
-        .flatMap((length) =>
-          words.slice(length - 1).map((last, at) => ({ start: words[at]!.start, end: last.end })),
-        )
-        .find(
-          ({ start, end }) =>
-            end <= doses.at(-1)!.end && whose(text.slice(start, end).replace(/['’]s$/i, "")) === "other",
-        )
-    : undefined;
-  if (other) kept.push({ ...other, names: [], off: 0, words: 1 });
+  // The medicines the app knows by name, the longest runs of words first: theirs, or one the group doesn't have.
+  const named = unnamedDose
+    ? [3, 2, 1].flatMap((length) =>
+        words.slice(length - 1).flatMap((last, at) => {
+          const place = { start: words[at]!.start, end: last.end };
+          const is = whose(text.slice(place.start, place.end).replace(/['’]s$/i, ""));
+          return is ? [{ ...place, is }] : [];
+        }),
+      )
+    : [];
+  const other = named.find(({ is }) => is === "other");
+  if (other) kept.push({ start: other.start, end: other.end, names: [], off: 0, words: 1 });
   const doubts: HeardDoubt[] = kept
     .sort((a, b) => a.start - b.start)
     .map(({ start, end, names }) => ({
@@ -396,7 +394,7 @@ const lineDoubts = (text: string, read: Read, context: QuickEntryContext, whose:
     .map((medication) => medication.name)
     .slice(0, MOST_OFFERED);
   // Never where the line names something: the group's others are no answer to it.
-  if (names.length && unnamedDose && !other && !doses.some(({ said }) => namesWhat(said)))
+  if (names.length && unnamedDose && !named.length && !doses.some(namesWhat))
     doubts.push({ kind: "noMedicine", at: text.trimEnd().length, names });
   doubts.push(...halfDoubts(text, parts, read));
   if (CANT_END.has(words.at(-1)!.plain)) doubts.push({ kind: "cutOff" });

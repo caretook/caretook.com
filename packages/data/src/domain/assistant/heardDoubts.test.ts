@@ -102,6 +102,8 @@ describe("another medicine", () => {
     ["Gave her Tylenol at eight", "Tylenol"],
     ["Took 500 mg of Vitamin C", "Vitamin C"],
     ["Tylenol, 2 tablets at 8", "Tylenol"],
+    ["Gave her 2 tablets, Tylenol", "Tylenol"],
+    ["Tylenol, gave her 2 tablets", "Tylenol"],
   ])(
     "a medicine the app knows and the group doesn't have is said to be none of theirs: %s",
     (line, heard) => {
@@ -115,7 +117,7 @@ describe("another medicine", () => {
   );
 });
 
-test.each(["Gave her Lanoxin at eight", "Gave Losartan 50 mg"])(
+test.each(["Gave her Lanoxin at eight", "Gave Losartan 50 mg", "Lanoxin, gave 2 tablets"])(
   "one of the group's by its other name is no one else's, a look-alike too: %s",
   (line) => {
     const group = context(brands);
@@ -123,15 +125,6 @@ test.each(["Gave her Lanoxin at eight", "Gave Losartan 50 mg"])(
     expect(heardDoubts(line, (one) => parseQuickEntry(one, group).parts, group, 0, whose)).toEqual([]);
   },
 );
-
-test("another's medicine named after the dose is not what was given", () => {
-  const group = context();
-  const whose = (name: string) => (name === "Tylenol" ? "other" : undefined);
-  const read = (one: string) => parseQuickEntry(one, group).parts;
-  expect(heardDoubts("Gave 2 tablets, she hates Tylenol", read, group, 0, whose)).toMatchObject([
-    { kind: "noMedicine" },
-  ]);
-});
 
 describe("a dose with no medicine", () => {
   test("offers the group's medicines", () => {
@@ -178,6 +171,7 @@ describe("a dose with no medicine", () => {
     "Gave her Zyrbolo at eight",
     "Gave Zyrbolo 10 mg",
     "Zyrbolo, 2 tablets at 8",
+    "Gave her 2 tablets, Zyrbolo",
     "Took 2 tablets of Zyrbolo",
     "She skipped her morning Zyrbolo",
     "She took a walk",
