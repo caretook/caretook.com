@@ -1,7 +1,7 @@
 import type { SheetView } from "./drawSheet.fixture";
 import { describe, expect, it } from "vitest";
 import { drawSheet, VIEWS } from "./drawSheet.fixture";
-import { sheetFor } from "./sheetMap";
+import { sheetFor } from "../../../../lib/booklet/sheetMap";
 import {
   applyFit,
   digitAlone,
@@ -74,7 +74,7 @@ const noDigits = () => Promise.resolve([]);
 describe("squares", () => {
   const marks = {
     "front.1.pain.7": "filled",
-    "front.1.symptom.nausea": "tick",
+    "front.1.symptom.2": "tick",
     "front.2.void": "thickTick",
     "front.3.amount.half": "showThrough",
   } as const;
@@ -91,7 +91,7 @@ describe("squares", () => {
       const inked = read.boxes.filter(({ read: said, sure }) => said !== "empty" || !sure);
       expect(Object.fromEntries(inked.map(({ id, read: said, sure }) => [id, [said, sure]]))).toEqual({
         "front.1.pain.7": ["filled", true],
-        "front.1.symptom.nausea": ["filled", false],
+        "front.1.symptom.2": ["filled", false],
         "front.2.void": ["filled", false],
         "front.3.amount.half": ["filled", false],
       });

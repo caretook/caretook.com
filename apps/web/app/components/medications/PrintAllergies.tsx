@@ -2,6 +2,7 @@ import type { AllergyState } from "~/lib/medications/allergies";
 
 import { useId } from "react";
 import { medications } from "@caretook/data/i18n";
+import { sheetType } from "~/components/print/sheetType";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
 import { allergySummary, allergyText } from "~/lib/medications/allergies";
@@ -19,15 +20,15 @@ export function PrintAllergies({ state }: { state: AllergyState }) {
   return (
     <section
       aria-labelledby={headingId}
-      className="border-base-content/40 space-y-1 border-2 px-3 py-2"
+      className="border-base-content/40 space-y-1 break-inside-avoid border-2 px-3 py-2"
       data-print-section="print-allergies"
       data-print-allergies={state.kind}
     >
-      <h2 id={headingId} className="text-base font-semibold">
+      <h2 id={headingId} className={`text-base font-semibold ${sheetType.boxHeading}`}>
         {t("allergies.title")}
       </h2>
       {state.kind === "recorded" ? (
-        <ul className="list-disc ps-5 text-sm">
+        <ul className={`list-disc ps-5 text-sm print:ps-[1.3em] ${sheetType.body}`}>
           {state.allergies.map((a) => (
             <li
               key={a.id}
@@ -39,7 +40,7 @@ export function PrintAllergies({ state }: { state: AllergyState }) {
           ))}
         </ul>
       ) : (
-        <p className="text-sm font-semibold">{allergySummary(state, words)}</p>
+        <p className={`text-sm font-semibold ${sheetType.body}`}>{allergySummary(state, words)}</p>
       )}
     </section>
   );

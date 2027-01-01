@@ -219,7 +219,7 @@ describe("the medication list sheet", () => {
         header: false,
         tabBar: false,
         controls: [],
-        tables: 4, // a table for each type group (Prescriptions, Over the counter), the stopped ones and the contacts
+        tables: 3, // the current ones (their types are rows of it), the stopped ones and the contacts
         fits: true,
         pageFits: true,
         ...BLACK_ON_WHITE,

@@ -6,14 +6,14 @@ import { canReadRecipient } from "@caretook/data/domain";
 import { booklet, profile } from "@caretook/data/i18n";
 import { describedPage } from "~/lib/booklet/booklet";
 
-// The emergency sheet as a booklet page: the profile's printable sheet as it
-// is (its own header carries the name and printed date), from the device's
+// The emergency sheet as a booklet page: the profile's printable sheet laid
+// out wide (its own header carries the name and printed date), from the device's
 // copy, live. Only for members who read the recipient's details: their
 // devices hold what it prints.
 
 function EmergencyPage({ groupId, initial }: BookletSheetProps<EmergencySheetRows>) {
   const sheet = useEmergencySheet(groupId, initial);
-  return <EmergencySheet sheet={sheet} />;
+  return <EmergencySheet sheet={sheet} wide />;
 }
 
 export const page: BookletPage<EmergencySheetRows> = {
@@ -26,7 +26,6 @@ export const page: BookletPage<EmergencySheetRows> = {
       marks: null,
     };
   }),
-  orientation: "portrait",
   visible: (role) => canReadRecipient(role, "details"),
   load: (db, groupId) => loadEmergencySheetRows(db, groupId),
   Sheet: EmergencyPage,

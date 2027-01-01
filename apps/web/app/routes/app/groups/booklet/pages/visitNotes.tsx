@@ -1,3 +1,4 @@
+import type { CSSProperties } from "react";
 import type { NoteSectionLine } from "@caretook/data/domain";
 import type { Language } from "@caretook/data/language";
 import type { BookletPage, BookletSheetProps } from "~/lib/booklet/booklet";
@@ -27,11 +28,14 @@ import { localeFor } from "~/lib/i18n/locale";
 import { activeLanguage, textOf } from "~/lib/i18n/text";
 import { useFormat } from "~/lib/i18n/useFormat";
 import { useLanguage, useText } from "~/lib/i18n/useText";
+import { sheetType } from "~/components/print/sheetType";
+import { COLUMN_GAP_MM, itemOf, lineOf, scaleOf, SHEET_MM, typeStep } from "~/lib/booklet/typeStep";
 import { activeWords } from "~/lib/i18n/useWords";
 import { documentPreviewQuery, previewRichText, previewText } from "~/lib/live-notes/notes.sync";
 import { readRows, toTimelineEntries } from "~/lib/timeline/timeline.sync";
 import { entryTodosQuery } from "~/lib/todos/entryTodos.sync";
 import { toTodos } from "~/lib/todos/todos.sync";
+import { BookletArticle } from "../BookletArticle";
 import { BookletPageHeader } from "../BookletPageHeader";
 
 // The booklet's visit notes: one sheet of paper per Event in the next two
@@ -100,15 +104,18 @@ const EVENT_KIND = "event";
 
 function EventNotes({ entryId, notes }: { entryId: string; notes: PrintedNotes }) {
   const t = useText(bookletLogs);
-  const { photo, settled } = usePrintPhotos(entryId, notes.blocks);
+  const { photo, settled } = usePrintPhotos(entryId, notes.blocks, "print:max-h-[6in]");
   useHoldPrint(!settled);
   return (
-    <div data-visit-event-notes="">
-      <h4 className="font-semibold">{t("visitNotes.notes")}</h4>
+    <div className="print:[&_p]:leading-[1.32]" data-visit-event-notes="">
+      <h4 className={`font-semibold ${sheetType.group}`}>{t("visitNotes.notes")}</h4>
       <PrintNote text={notes.text} blocks={notes.blocks} photo={photo} />
     </div>
   );
 }
+
+/** The summary's two thirds of a printed sheet, beside the questions and notes. */
+const SUMMARY_MM = ((SHEET_MM.width - COLUMN_GAP_MM) * 2) / 3;
 
 function VisitSheet({
   note,
@@ -129,41 +136,90 @@ function VisitSheet({
   const { list } = useFormat();
   const place = shownPlace(note.entry.place, note.providers);
   const providers = note.providers.map((p) => p.name);
+  const when = visitWhen(note.entry, timeZone, language);
+  const withText = providers.length > 0 && t("visitNotes.with", { providers: list(providers) });
+  const own = note.questions.length > 0 || !!note.notes;
+  const beside = !!note.summary && own;
+  const step = typeStep([
+    [
+      {
+        width: SHEET_MM.width,
+        items: [
+          itemOf(
+            [lineOf("-", 10.5), lineOf([when, place?.text, withText].filter(Boolean).join("    "), 9)],
+            6,
+          ),
+        ],
+      },
+    ],
+    [
+      {
+        width: beside ? SUMMARY_MM : SHEET_MM.width,
+        columns: 2,
+        // A block may run over to the next column, so each of its lines stands for itself.
+        items: (note.summary ?? []).map((line) =>
+          line.style === "bullet" ? itemOf([lineOf(`-- ${line.text}`)], 0) : itemOf([lineOf(line.text)], 2),
+        ),
+      },
+      {
+        width: beside ? SHEET_MM.width - SUMMARY_MM - COLUMN_GAP_MM : SHEET_MM.width,
+        items: [
+          ...note.questions.map((todo) => itemOf([lineOf(`-- ${todo.title}`)], 0)),
+          ...(note.notes ? [itemOf([lineOf("-"), lineOf(note.notes.text)], 12)] : []),
+          // A photo's height isn't known: room for one as the notes' column has it.
+          ...photoIds(note.notes?.blocks ?? null).map(() => itemOf([], 62)),
+        ],
+      },
+    ],
+  ]);
   return (
     <section
-      className={`space-y-3 ${first ? "" : "pt-6 print:break-before-page print:pt-0"}`}
+      className={`space-y-3 print:space-y-0 ${sheetType.body} ${first ? "" : "pt-6 print:break-before-page print:pt-0"}`}
+      style={{ "--type": scaleOf(step) } as CSSProperties}
       aria-labelledby={headingId}
       data-visit-notes={note.entry.id}
+      data-type-step={step}
     >
       <BookletPageHeader title={t("visitNotes.title")} headingId={headingId} now={now} />
-      <div className="space-y-0.5" data-visit-event="">
-        <h3 className="text-lg font-semibold" data-visit-field="title">
+      <div
+        className="print:border-base-content/55 space-y-0.5 print:mt-[4mm] print:mb-[3mm] print:space-y-0 print:border-b print:pb-[1.6mm]"
+        data-visit-event=""
+      >
+        <h3 className={`text-lg font-semibold ${sheetType.boxHeading}`} data-visit-field="title">
           {upcomingTitle({ kind: EVENT_KIND, title: note.entry.title }, language)}
         </h3>
-        <p data-visit-field="when">{visitWhen(note.entry, timeZone, language)}</p>
-        {place && <p data-visit-field="place">{place.text}</p>}
-        {providers.length > 0 && (
-          <p data-visit-field="providers">{t("visitNotes.with", { providers: list(providers) })}</p>
+        <div className={`print:flex print:flex-wrap print:gap-x-[4mm] ${sheetType.small}`}>
+          <p data-visit-field="when">{when}</p>
+          {place && <p data-visit-field="place">{place.text}</p>}
+          {withText && <p data-visit-field="providers">{withText}</p>}
+        </div>
+      </div>
+      <div
+        className={`space-y-3 print:space-y-0 ${beside ? "print:grid print:grid-cols-[2fr_1fr] print:gap-x-[8mm]" : ""}`}
+      >
+        {note.summary && (
+          <div className="min-w-0" data-visit-summary="" aria-label={heading}>
+            <VisitPrepLines lines={note.summary} />
+          </div>
+        )}
+        {own && (
+          <div className="min-w-0 space-y-3 print:space-y-[3mm]">
+            {note.questions.length > 0 && (
+              <div data-visit-questions="">
+                <h4 className={`font-semibold ${sheetType.group}`}>{t("visitNotes.questions")}</h4>
+                <ul className="list-disc space-y-0.5 ps-6 print:space-y-0 print:ps-[1.3em]">
+                  {note.questions.map((todo) => (
+                    <li key={todo.id} className="break-inside-avoid" data-visit-question={todo.id}>
+                      {todo.title}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            {note.notes && <EventNotes entryId={note.entry.id} notes={note.notes} />}
+          </div>
         )}
       </div>
-      {note.summary && (
-        <div className="break-inside-avoid" data-visit-summary="" aria-label={heading}>
-          <VisitPrepLines lines={note.summary} />
-        </div>
-      )}
-      {note.questions.length > 0 && (
-        <div data-visit-questions="">
-          <h4 className="font-semibold">{t("visitNotes.questions")}</h4>
-          <ul className="list-disc space-y-0.5 ps-6">
-            {note.questions.map((todo) => (
-              <li key={todo.id} className="break-inside-avoid" data-visit-question={todo.id}>
-                {todo.title}
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-      {note.notes && <EventNotes entryId={note.entry.id} notes={note.notes} />}
     </section>
   );
 }
@@ -179,9 +235,9 @@ function VisitNotesSheet({ initial, now }: BookletSheetProps<VisitNotesRows>) {
   const t = useText(bookletLogs);
 
   return (
-    <article
-      className="rounded-box border-base-300 bg-base-100 space-y-3 border p-4 wrap-break-word sm:p-6 print:rounded-none print:border-0 print:p-0"
-      aria-labelledby={`${baseId}-0`}
+    <BookletArticle
+      headingId={`${baseId}-0`}
+      className="space-y-3 print:space-y-[4mm]"
       data-booklet-visit-notes=""
     >
       {notes.length === 0 && (
@@ -200,7 +256,7 @@ function VisitNotesSheet({ initial, now }: BookletSheetProps<VisitNotesRows>) {
           first={i === 0}
         />
       ))}
-    </article>
+    </BookletArticle>
   );
 }
 
@@ -215,7 +271,6 @@ export const page: BookletPage<VisitNotesRows> = {
       marks: null,
     };
   }),
-  orientation: "portrait",
   visible: () => true,
   load: async (db, groupId, now) => {
     // The Planner's queries (a wider window), cut to the sheet's days.

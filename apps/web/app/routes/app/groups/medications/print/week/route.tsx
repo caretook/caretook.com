@@ -51,6 +51,7 @@ export default function MedicationsPrintWeek({ loaderData, params }: Route.Compo
       <PrintControls
         groupId={params.groupId}
         back={{ to: appUrls.medicationSchedule(params.groupId), label: t("week.back") }}
+        landscape
       />
       <WeekPicker groupId={params.groupId} sheet={sheet} />
       <WeeklyChart sheet={sheet} />

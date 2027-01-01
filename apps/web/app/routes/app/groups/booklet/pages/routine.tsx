@@ -3,14 +3,17 @@ import type { RecipientProfileRow } from "~/lib/profiles/profile.sync";
 
 import { booklet, ENGLISH, profile } from "@caretook/data/i18n";
 import { useId, useMemo } from "react";
+import { sheetColumns, sheetType } from "~/components/print/sheetType";
 import { describedPage } from "~/lib/booklet/booklet";
+import { headingOf, itemOf, lineOf, SHEET_MM, typeStep } from "~/lib/booklet/typeStep";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
 import { loadRecipientProfileRows, useRecipientProfile } from "~/lib/profiles/profile.sync";
 import { routineLines } from "~/lib/profiles/recipientDisplay";
+import { BookletArticle } from "../BookletArticle";
 import { BookletPageHeader } from "../BookletPageHeader";
 
-// The booklet's daily routine page (portrait, read only): each filled field
+// The booklet's daily routine page (read only): each filled field
 // of the recipient's routine (meals, mobility, sleep, likes, dislikes) under
 // its label, its line breaks kept; with none filled, one line says so. From
 // the device's copy, live.
@@ -25,19 +28,32 @@ function RoutineSheet({ groupId, initial, now }: BookletSheetProps<RecipientProf
   const words = useWords();
   const recipient = useRecipientProfile(groupId, initial);
   const lines = useMemo(() => (recipient ? routineLines(recipient, words) : []), [recipient, words]);
+  const step = typeStep([
+    [
+      {
+        width: SHEET_MM.width,
+        columns: 3,
+        items: lines.flatMap((line) => [headingOf(line.label), itemOf([lineOf(line.value)], 4)]),
+      },
+    ],
+  ]);
 
   return (
-    <article
-      className="rounded-box border-base-300 bg-base-100 space-y-4 border p-4 wrap-break-word sm:p-6 print:rounded-none print:border-0 print:p-0"
-      aria-labelledby={headingId}
+    <BookletArticle
+      headingId={headingId}
+      step={step}
+      className="space-y-4 print:space-y-[4mm]"
       data-booklet-routine=""
     >
       <BookletPageHeader title={profileText("routine.title")} headingId={headingId} now={now} />
       {lines.length ? (
-        <div className="space-y-3">
+        <div className={`space-y-3 print:space-y-0 ${sheetColumns.three}`}>
           {lines.map((line) => (
-            <section key={line.id} data-routine={line.id}>
-              <h3 className="text-base-content/70 text-sm font-semibold" data-routine-label="">
+            <section key={line.id} className="break-inside-avoid print:pb-[4mm]" data-routine={line.id}>
+              <h3
+                className={`text-base-content/70 print:text-base-content text-sm font-semibold ${sheetType.heading}`}
+                data-routine-label=""
+              >
                 {line.label}
               </h3>
               <p className="whitespace-pre-line" data-routine-value="">
@@ -51,7 +67,7 @@ function RoutineSheet({ groupId, initial, now }: BookletSheetProps<RecipientProf
           {t("routine.nothingRecorded")}
         </p>
       )}
-    </article>
+    </BookletArticle>
   );
 }
 
@@ -65,7 +81,6 @@ export const page: BookletPage<RecipientProfileRow[]> = {
       marks: null,
     };
   }),
-  orientation: "portrait",
   visible: () => true,
   load: (db, groupId) => loadRecipientProfileRows(db, groupId),
   Sheet: RoutineSheet,

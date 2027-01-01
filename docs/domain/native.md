@@ -11,7 +11,7 @@ Code: `apps/web/app/lib/native/`, all that knows of Capacitor. Builds: [native-a
 - **Listening** (`dictation.ts`, `Dictation.swift`, `DictationPlugin.kt`): for Jot's microphone, sound in memory only: [jot-microphone](jot-microphone.md).
 - **File fields that take pictures offer the camera:** the iPhone needs `NSCameraUsageDescription` in `Info.plist`, or iOS ends the app at the tap; its words (`*.lproj/InfoPlist.strings` win) name photos and scans both. Android's needs the manifest's `<queries>` to name `IMAGE_CAPTURE`.
 - **HEIC on Android:** `prepareFile` asks the phone to decode it (`PhotoFilePlugin`: Android 9 or later). The web refuses it.
-- **Print** (`usePrint`, `print.ts`): the phone's dialog. The iPhone's (`PagePrinter.swift`) has its own margins; `@page` ones lose sheets. Android keeps them.
+- **Print** (`usePrint`, `print.ts`): the phone's dialog. The iPhone's (`PagePrinter.swift`) has its own margins; `@page` ones lose sheets. `landscape` turns it.
 - **An export** (`keepFile`): on Android its "save as" dialog (`SaveFilePlugin`).
 - **Android's web view** is 111 or later (`minWebViewVersion`), else `public/app-cannot-open.html`.
 - `onResume`, `onPause`, `onAppLink`: the web follows `visibilitychange`. `watchAway`: for what the phone takes away meanwhile; an iPhone can lose its word of leaving, so coming back says it.

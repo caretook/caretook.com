@@ -24,6 +24,8 @@ class PagePrinter: CAPPlugin, CAPBridgedPlugin, UIPrintInteractionControllerDele
             let info = UIPrintInfo(dictionary: nil)
             info.jobName = title
             info.outputType = .general
+            // The web view ignores a page's own size (`@page weekly`), so the job turns the paper.
+            if call.getBool("landscape") ?? false { info.orientation = .landscape }
             let sheets = PageSheets()
             let foot = call.getObject("foot")
             sheets.foot = (start: foot?["start"] as? String ?? "", end: foot?["end"] as? String ?? "")
@@ -73,7 +75,7 @@ private class PageSheets: UIPrintPageRenderer {
         let cut = NSMutableParagraphStyle()
         cut.lineBreakMode = .byTruncatingTail
         let look: [NSAttributedString.Key: Any] = [
-            .font: UIFont.systemFont(ofSize: 9), .foregroundColor: UIColor(white: 0.35, alpha: 1),
+            .font: UIFont.systemFont(ofSize: 10), .foregroundColor: UIColor(white: 0.35, alpha: 1),
             .paragraphStyle: cut,
         ]
         let end = "\(foot.end) · \(pageIndex + 1) / \(numberOfPages)" as NSString

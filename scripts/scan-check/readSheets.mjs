@@ -14,7 +14,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { sheetFor } from "../../apps/web/app/routes/dev/scan-check/sheet/sheetMap.ts";
+import { boxIdNow, sheetFor } from "../../apps/web/app/lib/booklet/sheetMap.ts";
 import { parseNote, truthOf } from "../../apps/web/app/routes/dev/scan-check/sheet/sheetNote.ts";
 import { readSheet } from "../../apps/web/app/routes/dev/scan-check/sheet/sheetReader.ts";
 import { buildSwift } from "./buildSwift.mjs";
@@ -51,6 +51,9 @@ export async function readPhoto(tool, photo, temp) {
   return "failed" in read ? read : { ...read, side: side.side };
 }
 
+/** A kept note's boxes by the names today's map gives them. */
+const boxesOf = (note) => note.boxes.map((box) => ({ ...box, id: boxIdNow(box.id, note.map) }));
+
 const noCount = () => ({ right: 0, wrong: 0, asked: 0 });
 /** One reading of a box against its right value: asked about, whatever was proposed, or sure and right or wrong. */
 const verdict = ({ read, sure }, value) => (!sure ? "asked" : read === value ? "right" : "wrong");
@@ -74,7 +77,7 @@ export function score(scans) {
     const side = sheetFor(note.codes.find(({ text }) => sheetFor(text))?.text ?? "");
     const kinds = new Map(side?.boxes.map(({ id, kind }) => [id, kind]));
     const now = new Map(("failed" in read ? [] : read.boxes).map((box) => [box.id, box]));
-    for (const box of note.boxes) {
+    for (const box of boxesOf(note)) {
       const truth = truthOf(box);
       const kind = kinds.get(box.id);
       if (!truth || !kind) {
@@ -138,12 +141,12 @@ export function showThrough(scans, flip) {
         sheetFor(note.codes.find(({ text }) => sheetFor(text)).text),
       );
       const inked = new Set(
-        other.note.boxes
+        boxesOf(other.note)
           .filter((box) => !["empty", undefined].includes(truthOf(box)?.value))
           .map(({ id }) => id),
       );
       const ink = far.boxes.filter(({ id }) => inked.has(id)).map(({ rect }) => behind(rect, far, flip));
-      const truths = new Map(one.note.boxes.map((box) => [box.id, truthOf(box)?.value]));
+      const truths = new Map(boxesOf(one.note).map((box) => [box.id, truthOf(box)?.value]));
       for (const [i, box] of side.boxes.entries()) {
         if (truths.get(box.id) !== "empty") continue;
         if (!ink.some((place) => touches(box.rect, place, SLACK_MM * side.unitsPerMm))) continue;

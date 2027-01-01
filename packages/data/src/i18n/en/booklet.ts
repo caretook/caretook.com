@@ -12,6 +12,7 @@ export const booklet = defineNamespace("booklet", {
     unselectAll: "Unselect all",
     print: "Print",
     nonePicked: "No pages ticked to print.",
+    landscapeHint: "If the print preview shows upright pages, choose Landscape in the print dialog.",
   },
   header: {
     printed: "Printed {{date}}",

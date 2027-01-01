@@ -4,7 +4,7 @@
 //
 // Types alone are imported, so Node can run it.
 
-import type { SheetCorner, SheetSideName } from "./sheetMap";
+import type { SheetCorner, SheetSideName } from "../../../../lib/booklet/sheetMap";
 import type { BoxReading, Fit, PlaceFailure, SheetCode, SheetReading } from "./sheetReader";
 
 export const SHEET_NOTE_KIND = "caretook-sheet-scan";

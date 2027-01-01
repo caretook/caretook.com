@@ -3,11 +3,14 @@ import type { MemberDetailRow } from "~/lib/care-groups/members.sync";
 import type { EmergencyContactRow } from "~/lib/profiles/emergencyContacts.sync";
 import type { ProviderRow } from "~/lib/providers/providers.sync";
 import type { ContactsPhone, ContactsSection } from "../contactsSheet";
+import type { LoadArea, LoadItem } from "~/lib/booklet/typeStep";
 import type { ReactNode } from "react";
 
 import { booklet, careText, providerShell } from "@caretook/data/i18n";
 import { useId, useMemo } from "react";
+import { sheetColumns, sheetType } from "~/components/print/sheetType";
 import { describedPage } from "~/lib/booklet/booklet";
+import { COLUMN_GAP_MM, headingOf, itemOf, lineOf, SHEET_MM, typeStep } from "~/lib/booklet/typeStep";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
 import { loadMemberDetailRows, memberDetailsQuery } from "~/lib/care-groups/members.sync";
@@ -15,6 +18,7 @@ import { loadEmergencyContactRows, useEmergencyContacts } from "~/lib/profiles/e
 import { providersQuery, toProviders } from "~/lib/providers/providers.sync";
 import { useLiveQuery } from "~/lib/sync";
 import { readRows } from "~/lib/timeline/timeline.sync";
+import { BookletArticle } from "../BookletArticle";
 import { BookletPageHeader } from "../BookletPageHeader";
 import { contactsSheet } from "../contactsSheet";
 
@@ -31,6 +35,14 @@ type ContactsRows = {
 
 const Muted = ({ children }: { children: ReactNode }) => (
   <span className="text-base-content/70">{children}</span>
+);
+
+/** More about a name, after a dot: on the name's line whole, or on the next. */
+const Aside = ({ children }: { children: string }) => (
+  <>
+    {" "}
+    <span className="text-base-content/70 inline-block">· {children}</span>
+  </>
 );
 
 function Phone({ phone }: { phone: ContactsPhone }) {
@@ -51,11 +63,13 @@ const Phones = ({ phones }: { phones: ContactsPhone[] }) =>
     </span>
   ) : null;
 
-const LIST = "grid gap-x-6 gap-y-1 sm:grid-cols-2 print:grid-cols-2";
-// Call first and Care team are the page's two columns (from `sm` and in
-// print; stacked on a phone), so each of their lists reads down one column.
-const COLUMN_LIST = "grid gap-y-1";
-const COLUMNS = "grid gap-x-6 gap-y-4 sm:grid-cols-2 print:grid-cols-2";
+const LIST = `grid gap-x-6 gap-y-1 sm:grid-cols-2 print:block ${sheetColumns.two}`;
+const ROW = "break-inside-avoid print:py-[1.3mm]";
+// Call first and Care team are the page's two columns (from `sm`; stacked on a phone). Printed, they stand one over
+// the other beside the rest, which takes two thirds of the sheet.
+const COLUMN_LIST = "grid gap-y-1 print:block";
+const COLUMNS = "grid gap-x-6 gap-y-4 sm:grid-cols-2 print:block print:space-y-[3mm]";
+const SIDE = (SHEET_MM.width - COLUMN_GAP_MM) / 3;
 const PAIRED = new Set<ContactsSection["id"]>(["callFirst", "careTeam"]);
 
 function SectionBody({ section, headingId }: { section: ContactsSection; headingId: string }) {
@@ -68,19 +82,19 @@ function SectionBody({ section, headingId }: { section: ContactsSection; heading
           {section.entries.map((e) => (
             <li
               key={e.key}
-              className="flex gap-2"
+              className={`flex gap-2 ${ROW}`}
               data-contacts-entry={e.key}
               data-primary={e.isPrimary ? "" : undefined}
             >
-              <span className="w-4 shrink-0 text-right tabular-nums">{e.position}.</span>
+              <span className="w-4 shrink-0 text-right tabular-nums print:w-auto">{e.position}.</span>
               <span className="min-w-0">
                 <span className="font-semibold" data-contacts-name="">
                   {e.name}
                 </span>
-                {e.relationship && <Muted> · {e.relationship}</Muted>}
+                {e.relationship && <Aside>{e.relationship}</Aside>}
                 {e.isPrimary && (
                   <span
-                    className="ml-1.5 rounded border px-1 text-xs font-semibold"
+                    className={`ml-1.5 inline-block rounded border px-1 text-xs font-semibold ${sheetType.badge}`}
                     data-contacts-badge="primary"
                   >
                     {care("emergency.primaryBadge")}
@@ -96,11 +110,11 @@ function SectionBody({ section, headingId }: { section: ContactsSection; heading
       return (
         <ul className={COLUMN_LIST}>
           {section.members.map((m) => (
-            <li key={m.userId} data-contacts-member={m.userId}>
+            <li key={m.userId} className={ROW} data-contacts-member={m.userId}>
               <span className="font-semibold" data-contacts-name="">
                 {m.name}
               </span>
-              {m.relationship && <Muted> · {m.relationship}</Muted>}
+              {m.relationship && <Aside>{m.relationship}</Aside>}
               <Phones phones={m.phones} />
             </li>
           ))}
@@ -111,11 +125,11 @@ function SectionBody({ section, headingId }: { section: ContactsSection; heading
         <div className="space-y-3">
           <ul className={LIST}>
             {section.providers.map((p) => (
-              <li key={p.id} data-contacts-provider={p.id}>
+              <li key={p.id} className={ROW} data-contacts-provider={p.id}>
                 <span className="font-semibold" data-contacts-name="">
                   {p.name}
                 </span>
-                {p.specialty && <Muted> · {p.specialty}</Muted>}
+                {p.specialty && <Aside>{p.specialty}</Aside>}
                 <Phones phones={p.phones} />
               </li>
             ))}
@@ -126,12 +140,12 @@ function SectionBody({ section, headingId }: { section: ContactsSection; heading
               className="space-y-1"
               data-contacts-after-hours=""
             >
-              <h4 id={`${headingId}-after-hours`} className="font-semibold">
+              <h4 id={`${headingId}-after-hours`} className={`font-semibold ${sheetType.group}`}>
                 {shell("phone.afterHours")}
               </h4>
               <ul className={LIST}>
                 {section.afterHours.map((a) => (
-                  <li key={a.key} data-contacts-after-hours-line="">
+                  <li key={a.key} className={ROW} data-contacts-after-hours-line="">
                     <span className="font-semibold" data-contacts-name="">
                       {a.name}
                     </span>{" "}
@@ -147,7 +161,7 @@ function SectionBody({ section, headingId }: { section: ContactsSection; heading
       return (
         <ul className={LIST}>
           {section.pharmacies.map((p) => (
-            <li key={p.id} data-contacts-pharmacy={p.id}>
+            <li key={p.id} className={ROW} data-contacts-pharmacy={p.id}>
               <span className="font-semibold" data-contacts-name="">
                 {p.name}
               </span>
@@ -158,6 +172,40 @@ function SectionBody({ section, headingId }: { section: ContactsSection; heading
       );
   }
 }
+
+/** A section's lines, for the page's type: its lists `columns` to the width. */
+const sectionLoad = (section: ContactsSection, width: number, columns = 1): LoadArea => {
+  const row = (name: string, about: string | null, phones: readonly ContactsPhone[]) =>
+    itemOf([
+      lineOf([name, about].filter(Boolean).join(" · ")),
+      phones.length > 0 && lineOf(phones.map((p) => `${p.number} (${p.label ?? ""})`).join("  ")),
+    ]);
+  const lists = (): LoadItem[][] => {
+    switch (section.id) {
+      case "callFirst":
+        return [section.entries.map((e) => row(`1.  ${e.name}`, e.relationship, e.phones))];
+      case "careTeam":
+        return [section.members.map((m) => row(m.name, m.relationship, m.phones))];
+      case "pharmacies":
+        return [section.pharmacies.map((p) => row(p.name, null, p.phones))];
+      case "providers":
+        return [
+          section.providers.map((p) => row(p.name, p.specialty, p.phones)),
+          section.afterHours.map((a) =>
+            itemOf([lineOf(`${a.name} ${a.phone.number} (${a.phone.label ?? ""})`)]),
+          ),
+        ];
+    }
+  };
+  return {
+    stack: lists()
+      .filter((items) => items.length)
+      .flatMap((items) => [
+        { width, items: [headingOf(section.title)] },
+        { width, columns, items },
+      ]),
+  };
+};
 
 function ContactsSheet({ groupId, initial, now }: BookletSheetProps<ContactsRows>) {
   const headingId = useId();
@@ -187,17 +235,27 @@ function ContactsSheet({ groupId, initial, now }: BookletSheetProps<ContactsRows
     [memberRows, contacts, providerRows, words],
   );
 
-  // With only one of the pair (an empty section is left out), it takes the width.
   const paired = sections.filter((s) => PAIRED.has(s.id));
   const rest = sections.filter((s) => !PAIRED.has(s.id));
+  const beside = paired.length > 0 && rest.length > 0;
+  const step = typeStep([
+    [
+      { stack: paired.map((section) => sectionLoad(section, beside ? SIDE : SHEET_MM.width)) },
+      {
+        stack: rest.map((section) =>
+          sectionLoad(section, beside ? SHEET_MM.width - SIDE - COLUMN_GAP_MM : SHEET_MM.width, 2),
+        ),
+      },
+    ],
+  ]);
   const renderSection = (section: ContactsSection) => (
     <section
       key={section.id}
       aria-labelledby={`${headingId}-${section.id}`}
-      className="space-y-1"
+      className="space-y-1 print:space-y-0"
       data-contacts-section={section.id}
     >
-      <h3 id={`${headingId}-${section.id}`} className="text-base font-semibold">
+      <h3 id={`${headingId}-${section.id}`} className={`text-base font-semibold ${sheetType.heading}`}>
         {section.title}
       </h3>
       <SectionBody section={section} headingId={headingId} />
@@ -205,22 +263,30 @@ function ContactsSheet({ groupId, initial, now }: BookletSheetProps<ContactsRows
   );
 
   return (
-    <article
-      className="rounded-box border-base-300 bg-base-100 space-y-4 border p-4 wrap-break-word sm:p-6 print:rounded-none print:border-0 print:p-0"
-      aria-labelledby={headingId}
+    <BookletArticle
+      headingId={headingId}
+      step={step}
+      className="space-y-4 print:space-y-[4mm]"
       data-booklet-contacts=""
     >
       <BookletPageHeader title={t("pages.contacts.title")} headingId={headingId} now={now} />
       {sections.length === 0 && <p>{t("contacts.none")}</p>}
-      {paired.length === 2 ? (
-        <div className={COLUMNS} data-contacts-columns="">
-          {paired.map(renderSection)}
-        </div>
-      ) : (
-        paired.map(renderSection)
-      )}
-      {rest.map(renderSection)}
-    </article>
+      <div
+        className={`space-y-4 print:space-y-0 ${beside ? "print:grid print:grid-cols-[1fr_2fr] print:gap-x-[8mm]" : ""}`}
+      >
+        {paired.length > 0 && (
+          <div
+            className={paired.length === 2 ? COLUMNS : undefined}
+            data-contacts-columns={paired.length === 2 ? "" : undefined}
+          >
+            {paired.map(renderSection)}
+          </div>
+        )}
+        {rest.length > 0 && (
+          <div className="min-w-0 space-y-4 print:space-y-[3mm]">{rest.map(renderSection)}</div>
+        )}
+      </div>
+    </BookletArticle>
   );
 }
 
@@ -231,7 +297,6 @@ export const page: BookletPage<ContactsRows> = {
     const t = words.of(booklet);
     return { title: t("pages.contacts.title"), purpose: t("pages.contacts.purpose"), marks: null };
   }),
-  orientation: "portrait",
   visible: () => true,
   load: async (db, groupId) => {
     const [memberRows, contactRows, providerRows] = await Promise.all([

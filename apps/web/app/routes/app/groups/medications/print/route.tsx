@@ -1,7 +1,6 @@
 import type { Route } from "./+types/route";
 import type { ShouldRevalidateFunctionArgs } from "react-router";
 
-import { PrintAllergies, PrintConditions } from "~/components/medications";
 import { PrintControls } from "~/components/print/controls";
 import { loadPrintData, MedicationSheet, usePrintSheet } from "~/components/print/medications";
 import { medicationPrint } from "@caretook/data/i18n";
@@ -56,16 +55,7 @@ export default function MedicationsPrint({ loaderData, params }: Route.Component
         groupId={params.groupId}
         back={{ to: appUrls.medicationList(params.groupId), label: t("list.back") }}
       />
-      <MedicationSheet
-        sheet={sheet}
-        groupId={params.groupId}
-        allergies={
-          <>
-            <PrintAllergies state={allergies} />
-            <PrintConditions state={conditions} />
-          </>
-        }
-      />
+      <MedicationSheet sheet={sheet} groupId={params.groupId} allergies={allergies} conditions={conditions} />
     </main>
   );
 }

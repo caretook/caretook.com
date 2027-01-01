@@ -1,9 +1,15 @@
 import type { NoteSectionLine } from "@caretook/data/domain";
 
+import { sheetColumns, sheetType } from "~/components/print/sheetType";
+
 // Visit prep's "Since your last visit" section as it reads: the heading,
 // each subheading and its bullets. One display for the section wherever it
 // shows before it goes into the notes (the visit prep sheet's preview, the
 // booklet's visit notes sheet).
+
+/** A number and its percent sign never part at a line's end. */
+const PERCENT = /(?<=\d) (?=%)/g;
+const percentsWhole = (text: string) => text.split(PERCENT).join("\u00a0");
 
 /** The section's lines as they'll read in the notes: the heading, subheadings and their bullets. */
 export function VisitPrepLines({ lines }: { lines: readonly NoteSectionLine[] }) {
@@ -14,20 +20,22 @@ export function VisitPrepLines({ lines }: { lines: readonly NoteSectionLine[] })
     else blocks.push({ key: i, line, bullets: [] });
   }
   return (
-    <div className="space-y-1.5 text-sm">
+    <div className={`space-y-1.5 text-sm print:space-y-0 ${sheetColumns.two} ${sheetType.body}`}>
       {blocks.map(({ key, line, bullets }) => (
-        <div key={key}>
+        <div key={key} className="print:pb-[2mm]">
           {line.style === "heading" ? (
-            <p className="font-semibold">{line.text}</p>
+            <p className={`font-semibold print:[column-span:all] ${sheetType.group}`}>{line.text}</p>
           ) : line.style === "subheading" ? (
-            <p className="font-medium">{line.text}</p>
+            <p className={`font-medium ${sheetType.group}`}>{line.text}</p>
           ) : (
             <p>{line.text}</p>
           )}
           {bullets.length > 0 && (
-            <ul className="list-disc ps-5">
+            <ul className="list-disc ps-5 print:ps-[1.3em]">
               {bullets.map((text, i) => (
-                <li key={i}>{text}</li>
+                <li key={i} className="break-inside-avoid">
+                  {percentsWhole(text)}
+                </li>
               ))}
             </ul>
           )}

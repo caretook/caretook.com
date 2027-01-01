@@ -450,13 +450,13 @@ body:has([data-page-loading-startup="steady"]) {
        prints no margin boxes. Dark enough for a black-and-white printer and a photocopy. */
     @bottom-left {
       content: var(--print-foot-start, none);
-      font-size: 9pt;
+      font-size: 10pt;
       color: #595959;
       white-space: nowrap;
     }
     @bottom-right {
       content: var(--print-foot-end, none);
-      font-size: 9pt;
+      font-size: 10pt;
       color: #595959;
       white-space: nowrap;
     }

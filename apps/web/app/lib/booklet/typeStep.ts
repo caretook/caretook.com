@@ -1,0 +1,129 @@
+// How large a booklet page prints: the largest of four steps at which all of it is expected to fit on one sheet, for
+// eyes that need it. Worked out by counting lines from the data, before anything is printed: the sheets' layout
+// exists in print alone, and an iPhone prints what the screen already has. Cautious: a page guessed too long prints a
+// step smaller, never cut. Pure.
+
+export type TypeStep = 1 | 2 | 3 | 4;
+
+/** The steps, smallest first: what each multiplies the sheets' type (`sheetType`) by. Body 10, 12, 14 and 16 points. */
+export const TYPE_STEPS: readonly { step: TypeStep; scale: number }[] = [
+  { step: 1, scale: 1 },
+  { step: 2, scale: 1.2 },
+  { step: 3, scale: 1.4 },
+  { step: 4, scale: 1.6 },
+];
+export const scaleOf = (step: TypeStep) => TYPE_STEPS[step - 1]!.scale;
+
+/** A landscape sheet inside its margins and over its foot, in millimeters: the least of Letter and A4. */
+export const SHEET_MM = { width: 254, height: 184.6 };
+/** Between two columns. */
+export const COLUMN_GAP_MM = 8;
+/** Left empty at the foot, for what the count gets wrong. */
+const SPARE_MM = 3;
+
+const MM_PER_POINT = 25.4 / 72;
+const LINE = 1.32;
+/** A letter's width to its height, over a line of plain words. */
+const LETTER = 0.49;
+
+/** Text at a size in points at the smallest step; a new line in it is one on paper. */
+export type LoadLine = { text: string; size: number };
+/** What stays together: its lines, and the millimeters around them, which don't grow. `heading`: it stays with the next. */
+export type LoadItem = { lines: readonly LoadLine[]; gap: number; heading?: boolean };
+/** Items read down `columns` side by side in `width` millimeters; or areas one under another. */
+export type LoadArea =
+  { width: number; columns?: number; items: readonly LoadItem[] } | { stack: readonly LoadArea[] };
+/** A page under its head: bands one over another, each of areas side by side. */
+export type TypeLoad = readonly (readonly LoadArea[])[];
+
+export const lineOf = (text: string, size = 10): LoadLine => ({ text, size });
+export const itemOf = (
+  lines: readonly (LoadLine | null | false | undefined | "")[],
+  gap = 2.6,
+): LoadItem => ({
+  lines: lines.filter((line): line is LoadLine => !!line),
+  gap,
+});
+/** A section's heading, over its rule. */
+export const headingOf = (text: string): LoadItem => ({ lines: [lineOf(text, 10.5)], gap: 5, heading: true });
+
+/** How many lines `text` takes in `width` millimeters at `points`, its words kept whole. */
+export const wrappedLines = (text: string, width: number, points: number): number => {
+  const room = Math.max(1, Math.floor(width / (points * LETTER * MM_PER_POINT)));
+  return text.split("\n").reduce((lines, part) => {
+    let used = 0;
+    let count = 1;
+    for (const word of part.split(/\s+/).filter(Boolean)) {
+      const with_ = used ? used + 1 + word.length : word.length;
+      if (with_ <= room) used = with_;
+      else {
+        if (used) count += 1;
+        // A word longer than a line breaks over as many as it needs.
+        count += Math.ceil(word.length / room) - 1;
+        used = word.length % room || room;
+      }
+    }
+    return lines + count;
+  }, 0);
+};
+
+const itemHeight = ({ lines, gap }: LoadItem, width: number, scale: number) =>
+  lines.reduce(
+    (mm, { text, size }) => mm + wrappedLines(text, width, size * scale) * size * scale * LINE * MM_PER_POINT,
+    gap,
+  );
+
+/** The least height in which whole blocks, in their order, fit `columns`. */
+const packedHeight = (blocks: readonly number[], columns: number) => {
+  const fits = (height: number) => {
+    let used = 0;
+    let column = 1;
+    for (const block of blocks) {
+      if (used && used + block > height) {
+        column += 1;
+        used = 0;
+      }
+      used += block;
+    }
+    return column <= columns;
+  };
+  let height = Math.max(0, ...blocks, blocks.reduce((sum, block) => sum + block, 0) / columns);
+  while (!fits(height)) height += 1;
+  return height;
+};
+
+const areaHeight = (area: LoadArea, scale: number): number => {
+  if ("stack" in area) return area.stack.reduce((mm, one) => mm + areaHeight(one, scale), 0);
+  const { width, columns = 1, items } = area;
+  const column = (width - COLUMN_GAP_MM * (columns - 1)) / columns;
+  const blocks: number[] = [];
+  let held = 0;
+  for (const item of items) {
+    held += itemHeight(item, column, scale);
+    if (item.heading) continue;
+    blocks.push(held);
+    held = 0;
+  }
+  if (held) blocks.push(held);
+  return packedHeight(blocks, columns);
+};
+
+/** How high a page's load stands at a step, its head not counted. */
+export const loadHeight = (load: TypeLoad, step: TypeStep) =>
+  load.reduce((mm, band) => mm + Math.max(0, ...band.map((area) => areaHeight(area, scaleOf(step)))), 0);
+
+/** The booklet's page head (the title, whose it is) and the space under it. */
+const headHeight = (step: TypeStep) => (14 * 1.1 + 9 * 1.3) * scaleOf(step) * MM_PER_POINT + 0.8 + 4;
+
+/**
+ * The largest step at which all of `load` fits one sheet; the smallest when none does, and the page runs on.
+ * `largest` is a page's own limit; `head` its head's height, when it isn't the booklet's.
+ */
+export const typeStep = (
+  load: TypeLoad,
+  { largest = 4, head = headHeight }: { largest?: TypeStep; head?: (step: TypeStep) => number } = {},
+): TypeStep => {
+  for (const { step } of [...TYPE_STEPS].reverse())
+    if (step <= largest && head(step) + loadHeight(load, step) <= SHEET_MM.height - SPARE_MM) return step;
+  return 1;
+};

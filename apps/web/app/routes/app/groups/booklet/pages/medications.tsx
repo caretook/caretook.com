@@ -3,7 +3,6 @@ import type { AllergyRows } from "~/lib/medications/allergies.sync";
 import type { ConditionRows } from "~/lib/profiles/conditions.sync";
 
 import { booklet, medicationPrint } from "@caretook/data/i18n";
-import { PrintAllergies, PrintConditions } from "~/components/medications";
 import { loadPrintData, MedicationSheet, usePrintSheet } from "~/components/print/medications";
 import { describedPage } from "~/lib/booklet/booklet";
 import { loadAllergies, useAllergies } from "~/lib/medications/allergies.sync";
@@ -24,16 +23,7 @@ function MedicationsPage({ groupId, initial }: BookletSheetProps<MedicationRows>
   const { state: allergies } = useAllergies(groupId, initial.allergies);
   const { state: conditions } = useConditions(groupId, initial.conditions);
   return (
-    <MedicationSheet
-      sheet={sheet}
-      groupId={groupId}
-      allergies={
-        <>
-          <PrintAllergies state={allergies} />
-          <PrintConditions state={conditions} />
-        </>
-      }
-    />
+    <MedicationSheet sheet={sheet} groupId={groupId} allergies={allergies} conditions={conditions} wide />
   );
 }
 
@@ -47,7 +37,6 @@ export const page: BookletPage<MedicationRows> = {
       marks: null,
     };
   }),
-  orientation: "portrait",
   visible: () => true,
   load: async (db, groupId) => {
     const [data, allergies, conditions] = await Promise.all([

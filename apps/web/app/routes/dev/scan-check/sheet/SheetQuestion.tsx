@@ -1,4 +1,4 @@
-import type { SheetRect, SheetSide } from "./sheetMap";
+import type { SheetRect, SheetSide } from "../../../../lib/booklet/sheetMap";
 import type { CheckedBox } from "./sheetValues";
 
 import { Undo2 } from "lucide-react";

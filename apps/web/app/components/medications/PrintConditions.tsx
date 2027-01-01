@@ -2,6 +2,7 @@ import type { ConditionLike, ConditionState } from "~/lib/profiles/conditions";
 
 import { useId } from "react";
 import { medications } from "@caretook/data/i18n";
+import { sheetType } from "~/components/print/sheetType";
 import { useText } from "~/lib/i18n/useText";
 import { conditionText } from "~/lib/profiles/conditions";
 
@@ -19,15 +20,15 @@ export function PrintConditions({ state }: { state: ConditionState<ConditionLike
   return (
     <section
       aria-labelledby={headingId}
-      className="border-base-content/40 space-y-1 border px-3 py-2"
+      className="border-base-content/40 space-y-1 break-inside-avoid border px-3 py-2"
       data-print-section="print-conditions"
       data-print-conditions={state.kind}
     >
-      <h2 id={headingId} className="text-base font-semibold">
+      <h2 id={headingId} className={`text-base font-semibold ${sheetType.boxHeading}`}>
         {t("conditions.title")}
       </h2>
       {state.kind === "recorded" ? (
-        <ul className="list-disc ps-5 text-sm">
+        <ul className={`list-disc ps-5 text-sm print:ps-[1.3em] ${sheetType.body}`}>
           {state.active.map((c) => (
             <li key={c.id} data-print-condition>
               {conditionText(c)}
@@ -35,7 +36,7 @@ export function PrintConditions({ state }: { state: ConditionState<ConditionLike
           ))}
         </ul>
       ) : (
-        <p className="text-sm font-semibold">{t("conditions.none")}</p>
+        <p className={`text-sm font-semibold ${sheetType.body}`}>{t("conditions.none")}</p>
       )}
     </section>
   );
