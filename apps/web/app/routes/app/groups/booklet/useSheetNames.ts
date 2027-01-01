@@ -4,8 +4,8 @@ import { useEffect, useMemo, useState } from "react";
 import { sheetNames } from "~/lib/booklet/sheetNames";
 import { typeUnits } from "./WriteIn";
 
-/** A symptom's name in points, as `SheetCheckIn` prints it. */
-const NAME_TYPE = 7;
+/** A symptom's name in points: printed and measured at it. */
+export const NAME_TYPE = 7;
 
 /** A text's width on the sheet, in its map's units: measured at the size it prints in, a pixel a unit. */
 function measurer() {

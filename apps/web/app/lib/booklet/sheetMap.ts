@@ -508,15 +508,12 @@ export const sheetCheckIns = (set: SheetAmounts) => {
   return { front, back };
 };
 
+/** The vitals of the standard sheet. */
+export const STANDARD_VITALS = ["bloodPressure", "temperature", "spo2", "sleep"] as const;
 const STANDARD: SheetSet = {
   symptoms: ACCEPTED_SYMPTOMS,
   pain: true,
-  vitals: [
-    { type: "bloodPressure", unit: null },
-    { type: "temperature", unit: null },
-    { type: "spo2", unit: null },
-    { type: "sleep", unit: null },
-  ],
+  vitals: STANDARD_VITALS.map((type) => ({ type, unit: null })),
 };
 /** Where the accepted sheet's vitals start, and its box for another. */
 const STANDARD_LEFTS = [559.09, 871.81, 1109.06, 1285.63, 1432.2];

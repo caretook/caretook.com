@@ -4,7 +4,7 @@ import type { SheetSymptom } from "./sheetSymptoms";
 
 import { resolveSymptomId, symptomKey, VITAL_TYPES } from "@caretook/data/schema";
 import { parseJson } from "../core/json";
-import { fitsSheet } from "./sheetMap";
+import { fitsSheet, STANDARD_VITALS } from "./sheetMap";
 import { isPain } from "./sheetSymptoms";
 
 // What the group's Timeline sheet shows: its own choice read against its catalog, or the standard sheet. Pure.
@@ -25,9 +25,6 @@ export type ShownSet = {
   symptoms: readonly SheetSymptom[];
   vitals: readonly VitalType[];
 };
-
-/** The vitals of the standard sheet. */
-export const STANDARD_VITALS = ["bloodPressure", "temperature", "spo2", "sleep"] as const;
 
 /** The standard sheet with the group's own symptoms on it. */
 export const standardSet = (symptoms: readonly SheetSymptom[]): ShownSet => ({

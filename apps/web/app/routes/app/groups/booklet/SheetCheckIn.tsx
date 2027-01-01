@@ -12,6 +12,7 @@ import type { SheetPerson } from "~/lib/booklet/sheetPeople";
 import { bookletLogs } from "@caretook/data/i18n";
 import { UNIT_LABEL } from "@caretook/data/schema";
 import { useText } from "~/lib/i18n/useText";
+import { NAME_TYPE } from "./useSheetNames";
 import {
   FillSquare,
   inUnits,
@@ -266,7 +267,7 @@ export function SheetCheckIn({
             key={n}
             className="absolute flex flex-col justify-center whitespace-pre"
             // As close as two lines of two symptoms, one under the other, stand without touching.
-            style={{ ...place(at), fontSize: typeInUnits(7), lineHeight: inUnits(at.height / 2) }}
+            style={{ ...place(at), fontSize: typeInUnits(NAME_TYPE), lineHeight: inUnits(at.height / 2) }}
           >
             <span data-sheet-symptom={n + 1}>
               {names[n]?.map((line, i) => (

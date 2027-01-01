@@ -21,6 +21,12 @@ describe("a symptom's name on the sheet", () => {
     expect(two).toEqual(["Swelling … left ankle", "Swelling … left knee"]);
   });
 
+  it("keeps the word that differs where both ends are the same", () => {
+    const two = read("Tingling in left hand fingers", "Tingling in right hand fingers");
+    expect(two[0]).toContain("left");
+    expect(two[1]).toContain("right");
+  });
+
   it("breaks one very long word between letters, and never runs past its room", () => {
     const names = [
       "Pseudohypoparathyroidism",

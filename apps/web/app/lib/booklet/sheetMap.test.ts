@@ -1,6 +1,6 @@
 import type { SheetRect, SheetSet, SheetSide } from "./sheetMap";
 import { newSheetCode } from "@caretook/data/domain";
-import { UNIT_OPTIONS, VITAL_TYPES, VITALS } from "@caretook/data/schema";
+import { SHEET_CHOICE_SYMPTOMS_MAX, UNIT_OPTIONS, VITAL_TYPES, VITALS } from "@caretook/data/schema";
 import { describe, expect, it } from "vitest";
 import {
   boxIdNow,
@@ -192,7 +192,9 @@ describe("a chosen sheet", () => {
     expect(fitsSheet({ symptoms: 7, pain: false, vitals: all })).toBe(false);
     expect(fitsSheet({ symptoms: 12, pain: true, vitals: all.slice(0, 4) })).toBe(true);
     expect(fitsSheet({ symptoms: 12, pain: true, vitals: all.slice(0, 5) })).toBe(false);
-    expect(fitsSheet({ symptoms: 18, pain: true, vitals: [] })).toBe(true);
+    // The most the server saves is the most that fits.
+    expect(fitsSheet({ symptoms: SHEET_CHOICE_SYMPTOMS_MAX, pain: true, vitals: [] })).toBe(true);
+    expect(fitsSheet({ symptoms: SHEET_CHOICE_SYMPTOMS_MAX + 1, pain: true, vitals: [] })).toBe(false);
   });
 
   it("leaves a part with nothing chosen out whole, and has a box for another vital until all are chosen", () => {

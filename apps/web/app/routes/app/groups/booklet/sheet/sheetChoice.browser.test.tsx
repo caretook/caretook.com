@@ -158,6 +158,16 @@ describe("the ticks", () => {
     await expect.poll(ticked).toEqual(["pain"]);
   });
 
+  test("another admin putting the choice back to what it was shows too, after a moment", async () => {
+    const { device, saves } = await open({ choice: { vitals: ["sleep"] } });
+    await tick("weight");
+    await expect.poll(() => saves.length).toBe(1);
+    await device.sync(sheetChoice(saves[0] ?? {}, { id: ROW_ID }));
+    await device.settle();
+    await device.sync(sheetChoice({ vitals: ["sleep"] }, { id: ROW_ID }));
+    await expect.poll(ticked).toEqual(["sleep"]);
+  });
+
   test("a refused save puts the tick back and says why", async () => {
     await open({
       choice: { vitals: ["sleep"] },

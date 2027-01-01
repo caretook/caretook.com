@@ -128,10 +128,7 @@ describe("the Timeline sheet", () => {
     cacheSettings(TEST_USER.id, { units: { temperature: "c" } });
     await open();
     await expect
-      .poll(
-        () =>
-          new Set(all(document, "main [data-timeline-unit='temperature']").map((unit) => unit.textContent)),
-      )
-      .toEqual(new Set(["°C"]));
+      .poll(() => new Set(all(document, "main [data-timeline-unit]").map((unit) => unit.textContent)))
+      .toEqual(new Set(["°C", "%"]));
   });
 });

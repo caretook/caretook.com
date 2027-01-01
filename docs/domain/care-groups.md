@@ -1,13 +1,13 @@
 # Care groups
 
-A recipient's caretakers.
+A recipient's caretakers' space.
 
 - **Tables** (`packages/data/src/db/schema/care-groups/`):
   - `care_group` (`name`); `care_group_member` (`group_id`, `user_id`, `role`, unique per pair; `invited_by` to `user`, set null).
-  - `care_recipient`: no account; 1:1 via unique `group_id`. **`time_zone`** (IANA, required, no default) is where the recipient lives: schedules use it. Set from the device's zone, else UTC (`FALLBACK_TIME_ZONE`); unknown: `invalidTimeZone`.
+  - `care_recipient`: a profile, no account; 1:1 via unique `group_id`. **`time_zone`** (IANA, required, no default) is where the recipient lives: schedules use it. Set from the device's zone, else UTC (`FALLBACK_TIME_ZONE`); unknown: `invalidTimeZone`.
   - `care_group_invite` (`kind` `email|link`, role, SHA-256 `token_hash`, status, expiry, uses, the inviter's attestation; nullable `language`, default the inviter's: the email's fallback, a new account's start; nullable `contact_id`: its saved person). A link seals its token in `token_ciphertext` (AES-256-GCM, `utils/linkToken.ts`, `INVITE_LINK_KEY`; an email one's isn't stored); without it, production and staging refuse `createLink` (`linkKeyMissing`) and the seed.
-  - `care_group_consent`: the joiner's consent, plus the invite's attestation (`consent_attested_by`/`_at`/`_version`; a link's at `requestWithLink`).
-  - `care_group_join_request` (`group_id`, `user_id`, `invite_id`, `role` caretaker or viewer (DB check), status `pending|approved|declined|withdrawn`, `decided_by`; one pending per group and user).
+  - `care_group_consent`: the joiner's consent, plus the invite's attestation (`consent_attested_by`/`_at`/`_version`; a link's: `requestWithLink`).
+  - `care_group_join_request` (`group_id`, `user_id`, `invite_id`, `role` caretaker or viewer (DB check), status `pending|approved|declined|withdrawn`, `decided_by`; one pending per pair).
   - `access_code` (`code` `XXXX-XXXX-XXXX`, no 0/O/1/I/L, **stored plain** to reprint; `label`, `expires_at`, `max_uses` (null: unlimited), `use_count`, `revoked_at`) and `access_code_redemption` (`group_id` nulled on group delete). Admins and `system` only.
   - **Not synced:** invites and consent rows (addresses; oRPC); of a member, only `invited_by` and `created_at`.
   - Deleting a group cascades to all in it; a user, to their memberships and connector grants. **Evidence stays** (bare ids, no FKs): consent, legal acceptance, the audit log.
@@ -27,7 +27,7 @@ A recipient's caretakers.
   - `note_document`: read any member; create loggers (snapshot, text: `system`); update, delete `system`. `note_update`: same, no snapshot.
   - `timeline_entry_provider`, `timeline_entry_todo`, `group_role`: read any member; create, delete writers (`group_role`: create; owner, admin update)
   - `care_recipient_details`: writers; no delete
-  - `printed_sheet`: read any member; create all but easy roles ([sheets](booklet-sheets.md)); update, delete `system`. `sheet_choice`: read any member; owner, admin write.
+  - `printed_sheet`: members read; create all but easy roles ([sheets](booklet-sheets.md)); update, delete `system`. `sheet_choice`: members read; managers write.
   - `user_contact`: yourself only. `member_contact_share`: read any member; `system` writes; `member_contact_notice`: `system`.
 - `system` has `all`; only it changes an id pointing at the group.
 - **Required two-factor** (`managerProcedure`, [api](api.md)): past the date, invites, join answers, roles, removing others, group settings, deleting, starting a group wait. Care records, leaving, accepting and account actions never do.

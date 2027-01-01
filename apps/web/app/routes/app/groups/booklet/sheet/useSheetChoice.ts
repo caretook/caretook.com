@@ -7,9 +7,14 @@ import { rpc } from "~/lib/core/rpc";
 import { failedSaveFor } from "../../settings/api";
 
 /** What was last asked for, and every value the device's copy may pass through on its way there. */
-type Asked = { choice: SheetChoice | null; passing: readonly (SheetChoice | null)[] };
+type Asked = {
+  choice: SheetChoice | null;
+  passing: readonly (SheetChoice | null)[];
+  /** The device's copy has had it. */
+  arrived?: boolean;
+};
 
-/** How long the device's copy must have what was asked for before the page follows it again. */
+/** How long after the device's copy first has what was asked for the page follows it again, whatever it has by then. */
 const SETTLE_MS = 5000;
 
 /** Saves the group's choice as the user the page was shown to, whoever has signed in since. */
@@ -41,7 +46,9 @@ export function useSheetChoice({
   // Someone else's choice since: a value no save of this page's made.
   if (asked && !busy && !asked.passing.some((choice) => sameChoice(choice, saved))) setAsked(null);
   // The device's copy has it. An earlier save of a tick taken back may still be on its way there, so not at once.
-  const arrived = asked !== null && !busy && sameChoice(asked.choice, saved);
+  if (asked && !busy && !asked.arrived && sameChoice(asked.choice, saved))
+    setAsked({ ...asked, arrived: true });
+  const arrived = asked?.arrived;
   useEffect(() => {
     if (!arrived) return;
     const timer = setTimeout(() => setAsked(null), SETTLE_MS);
@@ -51,6 +58,7 @@ export function useSheetChoice({
   /** Whether all asked for by the time nothing was left to send was saved. */
   const drain = async (): Promise<boolean> => {
     let kept: { choice: SheetChoice | null } | null = null;
+    let failure: unknown;
     setBusy(true);
     try {
       while (next.current) {
@@ -64,18 +72,20 @@ export function useSheetChoice({
       next.current = null;
       const last = kept;
       setAsked((now) => (last && now ? { ...now, choice: last.choice } : null));
-      const answer = await failedSaveFor(e, userId);
-      // Someone else has signed in: nothing of theirs is loaded in its place.
-      const theirs = "data" in answer;
-      const result = theirs ? answer.data : answer;
-      if (!result.ok) setError(result.error);
-      // Finds a lost connection, as opening the page does.
-      if (!theirs) void revalidate();
-      return false;
+      failure = e;
     } finally {
+      // Before what is asked of the failure below: a tick made meanwhile starts a save of its own.
       running.current = null;
       setBusy(false);
     }
+    const answer = await failedSaveFor(failure, userId);
+    // Someone else has signed in: nothing of theirs is loaded in its place.
+    const theirs = "data" in answer;
+    const result = theirs ? answer.data : answer;
+    if (!result.ok) setError(result.error);
+    // Finds a lost connection, as opening the page does.
+    if (!theirs) void revalidate();
+    return false;
   };
 
   const ask = (choice: SheetChoice | null): Promise<boolean> => {
