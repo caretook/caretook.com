@@ -25,6 +25,7 @@ import { prepareFile } from "~/lib/documents/documentFile";
 import { readPdf, readPicture, readPictureLines } from "~/lib/native/textCapture";
 import { errorKind } from "./errorKind";
 import { readBands } from "./pageStrips";
+import { asSeen, rowsOf } from "./rowsOf";
 import { isOne } from "./scanFound";
 import { sortScan } from "./sortScan";
 
@@ -194,17 +195,6 @@ export const forOne = <Kind extends string>(
     ? { ...text, seen: true, lines: (FILL_FIRST ? withEdges : cutParts)(text.lines, reader.target.knowsWord) }
     : text;
 
-/** A page's rows; of a text that lists none, what it only names, each a question (asked for by hand: "Read as"). */
-export const rowsOf = (target: ManyReader<string>["target"], text: ScanText) => {
-  const rows = target.readRows(text);
-  // Lines only offered as rows (`missed`) are no rows read: what the text names is still asked for.
-  if (rows.some((row) => row.doubt !== "missed")) return rows;
-  const mentions = target.readMentions?.(text) ?? [];
-  // An offered line whose words a mention came from is that mention; any other is still offered under them.
-  const asked = new Set(mentions.map(({ source }) => source.trim()));
-  return [...mentions, ...rows.filter(({ source }) => !asked.has(source.trim()))];
-};
-
 /** A page's rows by one reader, whatever it weighs in the still. */
 export const pageReading = <Kind extends string>(
   still: { text: ScanText & Pick<StillText, "drawn">; photo: boolean },
@@ -212,8 +202,7 @@ export const pageReading = <Kind extends string>(
 ): Extract<ScanMatch<Kind>, { rows: "many" }> => ({
   kind,
   rows: "many",
-  // A photo's rows were seen, not typed, and so were a drawn page's: their reader may weigh them so.
-  found: rowsOf(target, still.photo || still.text.drawn ? { ...still.text, seen: true } : still.text),
+  found: rowsOf(target, asSeen(still)),
 });
 
 /** Every reading of a still, by the readers it matched; a record's fields by the phone's model where it has one. */
@@ -231,7 +220,11 @@ export const readingsOf = <Kind extends string>(
   );
 
 /** A PDF longer than was read says so, and one with pages that are pictures nothing here reads. */
-export const pagesOf = ({ pagesRead, pages, unread }: StillText): PagesRead | undefined =>
+export const pagesOf = ({
+  pagesRead,
+  pages,
+  unread,
+}: Pick<StillText, "pages" | "pagesRead" | "unread">): PagesRead | undefined =>
   pagesRead < pages || unread ? { read: pagesRead, pages, ...(unread && { unread }) } : undefined;
 
 /** Everything the readers find in a still, the surest first. */

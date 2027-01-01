@@ -476,6 +476,13 @@ describe("medications of unknown schedule", () => {
     expect(sheet([med({ name: "Tylenol", ingredients: one })]).asNeeded[0]?.title).toBe(
       "Tylenol (Acetaminophen 500 mg)",
     );
+    const bare = (per: string) =>
+      med({ name: "Tylenol", ingredients: { per, lines: [{ name: "acetaminophen" }] } });
+    expect(
+      sheet([bare("5 mL"), bare("15 mL")])
+        .asNeeded.map(({ title }) => title)
+        .sort(),
+    ).toEqual(["Tylenol (Acetaminophen) (15 mL)", "Tylenol (Acetaminophen) (5 mL)"]);
   });
 
   it("get blank rows of their own, with no limit, and none of the as-needed or timed ones", () => {

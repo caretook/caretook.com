@@ -2,7 +2,7 @@ import type { PdfRange, StillText } from "../native/textCapture";
 import type { Still, StillRefusal } from "../scan/readStill";
 import type { ScanPicture } from "../scan/scanFound";
 
-import { paperPages } from "@caretook/data/domain";
+import { level, paperPages } from "@caretook/data/domain";
 import { holdText } from "../documents/fileText";
 import { stillFrom } from "../scan/readStill";
 
@@ -57,8 +57,11 @@ export const stillOnce = (file: Blob, canCapture: boolean) => {
 const joined = (texts: readonly StillText[], pages: number): StillText => {
   const sum = (of: (text: StillText) => number) => texts.reduce((all, text) => all + of(text), 0);
   const pictures = sum((text) => text.unread ?? 0);
+  const all = paperPages(texts);
   return {
-    ...paperPages(texts),
+    ...all,
+    // Each reading starts at its own first page's top: its pages stand under those before, as one reading's do.
+    ...(texts.length > 1 && { lines: level(all.lines) }),
     pages,
     pagesRead: sum((text) => text.pagesRead),
     ...(pictures > 0 && { unread: pictures }),
@@ -117,6 +120,10 @@ const restOf = (file: Blob) => {
   const { pages, pagesRead: from } = still.text;
   return { from, to: Math.max(from, Math.min(pages, FURTHER_PAGES)) };
 };
+
+/** How many pages of these files are read by now, in this check or an earlier one. */
+export const pagesHeld = (files: readonly Blob[]) =>
+  files.reduce((all, file) => all + (stills.get(file)?.text.pagesRead ?? 0), 0);
 
 /** How many more pages of these files can be read, and whether one goes on past the last that is (`beyond`). */
 export const pagesLeft = (files: readonly Blob[]) => ({
