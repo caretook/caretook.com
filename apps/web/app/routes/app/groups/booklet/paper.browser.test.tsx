@@ -1,6 +1,6 @@
 import { VITAL_TYPES } from "@caretook/data/schema";
 import { fx, sheetChoice, TEST_GROUP, TEST_USER, todo } from "../../../../../test/fixtures";
-import { afterEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, test, vi } from "vitest";
 import { commands, page as screen, userEvent } from "vitest/browser";
 import type { PaperGroup } from "./paperWorld";
 import * as Y from "yjs";
@@ -13,6 +13,7 @@ import {
   newDocumentStore,
   sealDocument,
 } from "../profile/documentsWorld";
+import "~/app.css";
 import * as booklet from "./route";
 import { applyLanguage } from "~/lib/i18n/language";
 import { BOOKLET_PAGES } from "./pages";
@@ -49,6 +50,7 @@ const openWorld = async (
   size: PaperGroup,
   pages?: readonly string[],
   over?: Parameters<typeof paperWorld>[1],
+  extra: ReturnType<typeof paperWorld> = [],
 ) => {
   const ticks = pages ? `?pages=${pages.join(",")}` : "";
   const device = await renderWithDevice({
@@ -56,7 +58,7 @@ const openWorld = async (
     url: `/app/groups/${TEST_GROUP.id}/booklet${ticks}`,
     role: "owner",
     bareDevice: true,
-    fixtures: paperWorld(size, over),
+    fixtures: [...paperWorld(size, over), ...extra],
   });
   await expect
     .poll(() => document.querySelectorAll("main [data-booklet-page]").length)
@@ -67,6 +69,22 @@ const openWorld = async (
 afterEach(async () => {
   await applyLanguage("en");
   await commands.media(null);
+});
+
+/** The app's own typeface, which a page of its own can't reach by its address: each file by the address in the styles. */
+const fonts = new Map<string, string>();
+const FONT_URL = /url\(["']?([^"')]+\.woff2[^"')]*)["']?\)/g;
+const styles = () => [...document.querySelectorAll("style")].map((s) => s.textContent).join("\n");
+beforeAll(async () => {
+  for (const [, url = ""] of styles().matchAll(FONT_URL)) {
+    const file = new Uint8Array(await (await fetch(url)).arrayBuffer());
+    fonts.set(
+      url,
+      `data:font/woff2;base64,${btoa(Array.from(file, (byte) => String.fromCharCode(byte)).join(""))}`,
+    );
+  }
+  // In another, the lines break elsewhere.
+  expect(fonts.size).toBeGreaterThan(0);
 });
 
 /** The page as HTML of its own, each element `marks` names with a link laid over it, to find it in the PDF. */
@@ -89,7 +107,7 @@ const markedHtml = (
     if (!placed.has(el)) el.style.position = "relative";
     el.append(link);
   }
-  const css = [...document.querySelectorAll("style")].map((s) => s.textContent).join("\n");
+  const css = styles().replace(FONT_URL, (_, url: string) => `url("${fonts.get(url)}")`);
   const root = document.documentElement.style.cssText.replaceAll("&", "&amp;").replaceAll('"', "&quot;");
   return `<!doctype html><html lang="en" style="${root}"><head><style>${css}\n${extraCss}</style></head><body>${main.outerHTML}</body></html>`;
 };
@@ -288,7 +306,7 @@ describe("the booklet on paper", () => {
         true,
       );
       for (const [n, page] of pages.entries())
-        expect(Object.keys(page.marks), `sheet ${n + 1}`).not.toEqual([]);
+        expect(Object.keys(page.marks), `sheet ${n + 1}: ${page.text.slice(0, 200)}`).not.toEqual([]);
     }
   });
 
@@ -349,6 +367,140 @@ describe("the booklet on paper", () => {
       expect(pages.flatMap((page) => Object.values(page.marks)).filter((mark) => mark.pieces > 1)).toEqual(
         [],
       );
+    }
+  });
+
+  test("notes longer than their sheet go on under their titles, the profile's too: no line cut, no sheet without one", async () => {
+    const visit = fx.event({ title: "Checkup", occurredAt: fromNow(72) });
+    const lines = Array.from(
+      { length: 90 },
+      (_, n) => `Example line ${n + 1} of a long note, kept by the family.`,
+    );
+    const doc = new Y.Doc();
+    const item = (text: string) => {
+      const [li, paragraph] = [new Y.XmlElement("listItem"), new Y.XmlElement("paragraph")];
+      paragraph.insert(0, [new Y.XmlText(text)]);
+      li.insert(0, [paragraph]);
+      return li;
+    };
+    const list = new Y.XmlElement("bulletList");
+    list.insert(0, lines.map(item));
+    doc.getXmlFragment(NOTE_FRAGMENT).push([list]);
+    await renderWithDevice({
+      route: ROUTE,
+      url: `/app/groups/${TEST_GROUP.id}/booklet?pages=front,${visitNotesPage.id}`,
+      role: "owner",
+      bareDevice: true,
+      fixtures: [
+        fx.group(),
+        fx.recipient({ notes: lines.join("\n") }),
+        fx.member({ userId: TEST_USER.id, role: "owner" }),
+        visit,
+        fx.document({ ownerId: visit.id, text: lines.join("\n"), snapshot: encodeNoteDoc(doc) }),
+      ],
+    });
+    await expect
+      .poll(() => document.querySelectorAll("[data-visit-event-notes] li").length)
+      .toBe(lines.length);
+    const html = markedHtml((main) => [
+      ...[...main.querySelectorAll<HTMLElement>("[data-booklet-header], [data-print-continued]")].map(
+        (el, i) => [`title-${i}`, el] as const,
+      ),
+      ...[...main.querySelectorAll<HTMLElement>("[data-visit-event-notes] li")].map(
+        (el, i) => [`line-${i}`, el] as const,
+      ),
+    ]);
+    for (const pages of await Promise.all(FORMATS.map((format) => commands.printedPages(html, format)))) {
+      expectInside(pages);
+      expect(pages.length).toBeGreaterThan(3);
+      for (const [n, page] of pages.entries())
+        expect(
+          // A next sheet's own is in the one before too, as a sliver at the break.
+          Object.entries(page.marks).filter(([name, m]) => name.startsWith("title-") && m.right - m.left > 5),
+          `sheet ${n + 1}`,
+        ).toHaveLength(1);
+      const printed = pages.flatMap((page) => Object.entries(page.marks));
+      expect(printed.filter(([name]) => name.startsWith("line-"))).toHaveLength(lines.length);
+      expect(printed.filter(([, mark]) => mark.pieces > 1)).toEqual([]);
+    }
+  });
+
+  test("an amount crossed out in a note is crossed out on paper: no block inside the line's own element", async () => {
+    const visit = fx.event({ title: "Checkup", occurredAt: fromNow(72) });
+    const doc = new Y.Doc();
+    const text = new Y.XmlText();
+    const paragraph = new Y.XmlElement("paragraph");
+    paragraph.insert(0, [text]);
+    doc.getXmlFragment(NOTE_FRAGMENT).push([paragraph]);
+    text.insert(0, "20 mg at night", { strike: true });
+    await renderWithDevice({
+      route: ROUTE,
+      url: `/app/groups/${TEST_GROUP.id}/booklet?pages=${visitNotesPage.id}`,
+      role: "owner",
+      bareDevice: true,
+      fixtures: [
+        fx.group(),
+        fx.recipient(),
+        fx.member({ userId: TEST_USER.id, role: "owner" }),
+        visit,
+        fx.document({ ownerId: visit.id, text: "20 mg at night", snapshot: encodeNoteDoc(doc) }),
+      ],
+    });
+    const struck = () => document.querySelector("[data-visit-event-notes] s");
+    await expect.poll(() => struck()?.textContent).toBe("20 mg at night");
+    await commands.media("print");
+    // CSS draws the line through what is inline in it, never into a block there.
+    await expect
+      .poll(() => [...(struck()?.querySelectorAll("*") ?? [])].map((el) => getComputedStyle(el).display))
+      .toEqual(["inline"]);
+  });
+
+  test("a medicine's strength is never parted from its unit, whichever sheet names it", async () => {
+    await openWorld(
+      "short",
+      ["medications", "emergency", "schedule", "routine", weeklyPage.id, logPage.id],
+      undefined,
+      [
+        fx.medication({
+          name: "Example syrup",
+          strength: "400 mg/5 mL",
+          schedule: { type: "asNeeded", maxPerDay: 4, minMinutes: 360 },
+        }),
+      ],
+    );
+    await expect.poll(() => document.body.textContent).toContain("400 mg/5 mL");
+    await commands.media("print");
+    const parted = [...document.querySelectorAll("main [data-booklet-page]")].flatMap((page) => {
+      const walker = document.createTreeWalker(page, NodeFilter.SHOW_TEXT);
+      const found: string[] = [];
+      while (walker.nextNode()) {
+        const { data, parentElement } = walker.currentNode as Text;
+        if (/\d (?:mg|mcg|IU|mL)\b/.test(data) && getComputedStyle(parentElement!).display !== "inline-block")
+          found.push(`${(page as HTMLElement).dataset.bookletPage}: ${data}`);
+      }
+      return found;
+    });
+    expect(parted).toEqual([]);
+  });
+
+  // Turned in the PDF: across the sheet is up the page. Letter's ten inches, on A4 in its middle.
+  test("a landscape sheet is as wide on A4 as on Letter, in the paper's middle", async () => {
+    await openWorld("short", ["front", weeklyPage.id]);
+    const html = markedHtml((main) =>
+      [...main.querySelectorAll<HTMLElement>("[data-booklet-page]")].map(
+        (el) => [el.dataset.bookletPage ?? "", el] as const,
+      ),
+    );
+    for (const format of FORMATS) {
+      const pages = await commands.printedPages(html, format);
+      const sheets = pages.flatMap(({ height, marks }) =>
+        Object.values(marks).map((m) => ({ height, ...m })),
+      );
+      expect(sheets).toHaveLength(2);
+      for (const { height, top, bottom } of sheets) {
+        expect(Math.abs(top - bottom - 720)).toBeLessThan(1.5);
+        expect(Math.abs(height - top - bottom)).toBeLessThan(1.5);
+      }
     }
   });
 

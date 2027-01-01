@@ -11,7 +11,7 @@ export default {
     sections: {
       basics: "Datos básicos",
       location: "Ubicación",
-      note: "Nota para ayudantes",
+      note: "Nota para los ayudantes",
       contact: "Contacto",
       insurance: "Seguro",
       emergency: "Contactos de emergencia",
@@ -28,7 +28,7 @@ export default {
     edit: {
       profile: "Editar perfil",
       location: "Editar ubicación",
-      note: "Editar nota para ayudantes",
+      note: "Editar nota para los ayudantes",
       routine: "Editar rutina diaria",
       contact: "Editar contacto",
       emergency: "Editar contactos de emergencia",

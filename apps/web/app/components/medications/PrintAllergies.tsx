@@ -3,6 +3,7 @@ import type { AllergyState } from "~/lib/medications/allergies";
 import { useId } from "react";
 import { medications } from "@caretook/data/i18n";
 import { sheetType } from "~/components/print/sheetType";
+import { PaperText } from "~/components/print/PaperText";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
 import { allergySummary, allergyText } from "~/lib/medications/allergies";
@@ -46,7 +47,7 @@ export function PrintAllergies({
                       className={a.severity === "severe" ? "font-semibold" : undefined}
                       data-print-allergy
                     >
-                      {allergyText(a, words)}
+                      <PaperText>{allergyText(a, words)}</PaperText>
                     </li>
                   ))}
                 </ul>

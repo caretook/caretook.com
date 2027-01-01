@@ -2,8 +2,8 @@ import { againHeight } from "../../../lib/booklet/sheetFlow";
 import { MM_PER_POINT, SHEET_MM, wrappedLines } from "../../../lib/booklet/typeStep";
 
 // Where the weekly chart's sheets of paper end, worked out from the data by counting lines: each sheet is a table of
-// its own with the day headings (Safari repeats none), a group that fits no longer starts the next sheet, and no
-// medicine or group heading is parted from its rows. One size: a row is as high as its boxes. Pure.
+// its own with the day headings (Safari repeats none), a group that no longer fits runs on over the next when a few of
+// its rows fit, else starts there, and no medicine or group heading is parted from its rows. One size: a row is as high as its boxes. Pure.
 
 /** A medicine's rows: how many, what kind, and its words, a line of the first column each (`title` stands larger). */
 export type WeeklyBlock = { kind: WeeklyLine; rows: number; title: string; lines: readonly string[] };
@@ -43,6 +43,25 @@ const blockHeight = (block: WeeklyBlock, rows: number) => {
   return Math.max(text, rows * ROW[kind]);
 };
 
+/** The fewest rows a group leaves at a sheet's foot when it runs on over the next. */
+const FEWEST = 3;
+/** How many of a group's rows stand in `room`, its medicines whole but for one too high for any sheet. */
+const rowsIn = (blocks: readonly WeeklyBlock[], room: number, fresh: number) => {
+  let left = room - GROUP;
+  let rows = 0;
+  for (const block of blocks) {
+    const height = blockHeight(block, block.rows);
+    if (height > left) {
+      const fits = Math.floor(left / ROW[block.kind]);
+      const cut = height > fresh - GROUP && fits > 0 && blockHeight(block, fits) <= left;
+      return rows + (cut ? fits : 0);
+    }
+    left -= height;
+    rows += block.rows;
+  }
+  return rows;
+};
+
 /** The chart's sheets; `who`: the line that says whose chart it is; `goesOn`: the one over each next sheet. */
 export const weeklyPaper = (
   groups: readonly (readonly WeeklyBlock[])[],
@@ -61,11 +80,9 @@ export const weeklyPaper = (
     left = fresh;
   };
   for (const [group, blocks] of groups.entries()) {
-    const first = blocks[0];
-    if (!first) continue;
+    if (!blocks.length) continue;
     const whole = GROUP + blocks.reduce((mm, block) => mm + blockHeight(block, block.rows), 0);
-    if (sheet.length && whole > left && (whole <= fresh || GROUP + blockHeight(first, first.rows) > left))
-      turn();
+    if (sheet.length && whole > left && rowsIn(blocks, left, fresh) < FEWEST) turn();
     let part: WeeklyPart | null = null;
     let begun = false;
     for (const [index, block] of blocks.entries()) {

@@ -1,9 +1,10 @@
-import type { CSSProperties } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import type { NoteSectionLine } from "@caretook/data/domain";
 import type { Language } from "@caretook/data/language";
 import type { BookletPage, BookletSheetProps } from "~/lib/booklet/booklet";
 import type { TimedEntry } from "~/lib/appointments/upcoming";
 import type { ContactRow } from "~/lib/appointments/upcomingQueries.sync";
+import type { PhotoSize } from "~/components/entry/PrintNote";
 import type { FlowListBand } from "~/components/print/SheetFlow";
 import type { NoteBlock } from "~/lib/live-notes/noteRichText";
 import type { NoteDocRow } from "~/lib/live-notes/notes.sync";
@@ -29,9 +30,10 @@ import { localeFor } from "~/lib/i18n/locale";
 import { activeLanguage, textOf } from "~/lib/i18n/text";
 import { useFormat } from "~/lib/i18n/useFormat";
 import { useLanguage, useText } from "~/lib/i18n/useText";
+import { PaperText } from "~/components/print/PaperText";
 import { AGAIN, SheetFlow } from "~/components/print/SheetFlow";
 import { sheetType } from "~/components/print/sheetType";
-import { bandsLoad } from "~/lib/booklet/sheetFlow";
+import { bandsLoad, joinPieces, textPieces } from "~/lib/booklet/sheetFlow";
 import {
   COLUMN_GAP_MM,
   headHeight,
@@ -43,6 +45,7 @@ import {
   typeStep,
 } from "~/lib/booklet/typeStep";
 import { activeWords } from "~/lib/i18n/useWords";
+import { joinNotePieces, notePieceLoad, notePieces } from "~/lib/live-notes/notePieces";
 import { documentPreviewQuery, previewRichText, previewText } from "~/lib/live-notes/notes.sync";
 import { readRows, toTimelineEntries } from "~/lib/timeline/timeline.sync";
 import { entryTodosQuery } from "~/lib/todos/entryTodos.sync";
@@ -114,17 +117,46 @@ const printedNotes = (row: NoteDocRow | undefined): PrintedNotes | null => {
 
 const EVENT_KIND = "event";
 
-function EventNotes({ entryId, notes }: { entryId: string; notes: PrintedNotes }) {
-  const t = useText(bookletLogs);
-  const { photo, settled } = usePrintPhotos(entryId, notes.blocks, "print:max-h-[6in]");
-  useHoldPrint(!settled);
-  return (
-    <div className="print:[&_p]:leading-[1.32]" data-visit-event-notes="">
-      <h4 className={`font-semibold ${sheetType.group}`}>{t("visitNotes.notes")}</h4>
-      <PrintNote text={notes.text} blocks={notes.blocks} photo={photo} />
-    </div>
-  );
-}
+/** A note's own text and headings at the sheet's type: an entry's print has them larger. Set on the whole note, for a bullet's mark too: one taller than its text makes the line higher than the count's. */
+const NOTES_TYPE =
+  "print:[&_[data-rich-text]]:leading-[1.32]! print:[&_:is(h1,h2,h3,h4,h5,h6)]:text-[length:calc(var(--type,1)*10.5pt)]! print:[&_:is(h1,h2,h3,h4,h5,h6)]:leading-[1.32]! print:[&_:is(h1,h2,h3,h4,h5,h6)]:mt-[0.6em]! print:[&_:first-child]:mt-0!";
+
+const MM_PER_PIXEL = 25.4 / 96;
+/** The tallest a photo prints (`print:max-h-[6in]`), and the height counted for one not drawn yet. */
+const TALLEST_MM = 6 * 25.4;
+const UNDRAWN_MM = 62;
+
+/** An Event's notes as the sheet's bands count them: their load, and how a part of them prints. */
+const notesParts = (
+  notes: PrintedNotes | null,
+  width: number,
+  { sizes, isLine }: { sizes: ReadonlyMap<string, PhotoSize>; isLine: (id: string | null) => boolean },
+  photo: (id: string | null) => ReactNode,
+) => {
+  if (!notes) return { items: [], render: () => null };
+  const { text, blocks } = notes;
+  if (!blocks) {
+    const pieces = textPieces(text);
+    return {
+      items: pieces.map((piece, i) => itemOf([lineOf(piece.text)], i && piece.opens ? 2.2 : 0)),
+      render: (from: number, to: number) => (
+        <PrintNote text={joinPieces(pieces.slice(from, to))} blocks={null} photo={photo} />
+      ),
+    };
+  }
+  const pieces = notePieces(blocks);
+  const heightOf = (id: string | null) => {
+    const size = id ? sizes.get(id) : undefined;
+    if (!size) return isLine(id) ? null : UNDRAWN_MM;
+    return Math.min(TALLEST_MM, (Math.min(width, size.width * MM_PER_PIXEL) * size.height) / size.width);
+  };
+  return {
+    items: pieces.map((piece, i) => notePieceLoad(piece, pieces[i - 1], heightOf)),
+    render: (from: number, to: number) => (
+      <PrintNote text={text} blocks={joinNotePieces(pieces.slice(from, to))} photo={photo} />
+    ),
+  };
+};
 
 /** The summary's two thirds of a printed sheet, beside the questions and notes. */
 const SUMMARY_MM = ((SHEET_MM.width - COLUMN_GAP_MM) * 2) / 3;
@@ -198,20 +230,27 @@ function VisitSheet({
     ),
   };
   const ownWidth = beside ? SHEET_MM.width - SUMMARY_MM - COLUMN_GAP_MM : SHEET_MM.width;
+  /** A list's own heading, and as it is said again where the list goes on. */
+  const headingWith = (words: string) => (again: boolean) => {
+    const Heading = again ? "p" : "h4";
+    return (
+      <Heading className={`font-semibold ${sheetType.group} ${again ? AGAIN : ""}`}>
+        {again ? print("list.continued", { title: words }) : words}
+      </Heading>
+    );
+  };
+  const { photo, settled, sizes, isLine } = usePrintPhotos(
+    note.entry.id,
+    note.notes?.blocks ?? null,
+    "print:max-h-[6in]",
+  );
+  useHoldPrint(note.notes !== null && !settled);
   const questions: FlowListBand = {
     key: "questions",
     width: ownWidth,
     columns: 1,
     title: itemOf([lineOf("-", 9.5)], 0),
-    heading: (again) => {
-      const Heading = again ? "p" : "h4";
-      const words = t("visitNotes.questions");
-      return (
-        <Heading className={`font-semibold ${sheetType.group} ${again ? AGAIN : ""}`}>
-          {again ? print("list.continued", { title: words }) : words}
-        </Heading>
-      );
-    },
+    heading: headingWith(t("visitNotes.questions")),
     items: note.questions.map((todo) => itemOf([lineOf(`-- ${todo.title}`)], 0)),
     wrap: (children) => <div data-visit-questions="">{children}</div>,
     screen: "",
@@ -219,7 +258,7 @@ function VisitSheet({
       <ul className="list-disc space-y-0.5 ps-6 print:space-y-0 print:ps-[1.3em]">
         {note.questions.slice(from, to).map((todo) => (
           <li key={todo.id} className="break-inside-avoid" data-visit-question={todo.id}>
-            {todo.title}
+            <PaperText>{todo.title}</PaperText>
           </li>
         ))}
       </ul>
@@ -229,15 +268,15 @@ function VisitSheet({
     key: "notes",
     width: ownWidth,
     columns: 1,
-    running: true,
-    items: [
-      {
-        lines: [lineOf("-", 9.5), lineOf(note.notes?.text ?? "")],
-        // A photo's height isn't known: room for one as the notes' column has it.
-        gap: 6 + 62 * photoIds(note.notes?.blocks ?? null).length,
-      },
-    ],
-    render: () => note.notes && <EventNotes entryId={note.entry.id} notes={note.notes} />,
+    title: itemOf([lineOf("-", 9.5)], 0),
+    heading: headingWith(t("visitNotes.notes")),
+    wrap: (children) => (
+      <div className={NOTES_TYPE} data-visit-event-notes="">
+        {children}
+      </div>
+    ),
+    screen: "",
+    ...notesParts(note.notes, ownWidth, { sizes, isLine }, photo),
   };
   const sides = [
     lines.length ? [summary] : [],
@@ -265,15 +304,17 @@ function VisitSheet({
           {upcomingTitle({ kind: EVENT_KIND, title: note.entry.title }, language)}
         </h3>
         <div className={`print:flex print:flex-wrap print:gap-x-[4mm] ${sheetType.small}`}>
-          <p data-visit-field="when">{when}</p>
+          <p data-visit-field="when">
+            <PaperText>{when}</PaperText>
+          </p>
           {place && <p data-visit-field="place">{place.text}</p>}
           {withText && <p data-visit-field="providers">{withText}</p>}
         </div>
       </div>
       <SheetFlow
         sides={sides}
-        // A photo's height isn't known, so nothing is counted on to fit under one.
-        spill={!photoIds(note.notes?.blocks ?? null).length}
+        // Until a photo is drawn its height isn't known, so nothing is counted on to fit under it.
+        spill={photoIds(note.notes?.blocks ?? null).every((id) => sizes.has(id) || isLine(id))}
         step={step}
         title={t("visitNotes.title")}
         whose={`${upcomingTitle({ kind: EVENT_KIND, title: note.entry.title }, language)} · ${visitDay(note.entry, timeZone, language)}`}

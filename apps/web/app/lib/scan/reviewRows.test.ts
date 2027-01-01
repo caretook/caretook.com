@@ -595,6 +595,17 @@ describe("a value said over a twin of a row the person turned down", () => {
       expect(ticks(say(again, 1, "50 mg"))).toEqual([false, true, true]);
   });
 
+  it("ticks one said while an earlier row was that entry, once that row is another", () => {
+    const [waiting] = opened();
+    const open = { ...waiting!, left: undefined, unticked: undefined };
+    const down = leaveRow(reviewRows([row("Losartan", "81 mg")], RULES), 0, true);
+    const both = say(say([...down, { ...open, id: 1 }, { ...open, id: 2 }], 1, "81 mg"), 2, "81 mg");
+    expect(ticks(both)).toEqual([false, true, false]);
+    expect(ticks(say(both, 1, "50 mg"))).toEqual([false, true, true]);
+    // Turned down meanwhile, it stays so.
+    expect(ticks(say(leaveRow(both, 2, true), 1, "50 mg"))).toEqual([false, true, false]);
+  });
+
   it("gives the app's tick back to that twin once the row it went to is another entry again", () => {
     const [down, same, twin] = reviewRows(
       [row("Losartan", "81 mg"), row("Losartan", "50 mg"), row("Losartan", "81 mg")],

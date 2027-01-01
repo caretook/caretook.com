@@ -10,6 +10,8 @@ import type { HighlightRange } from "@caretook/data/domain";
 type Marks = (text: string) => HighlightRange[] | undefined;
 /** What stands in a photo block's place (by default its photo-icon line). */
 type Photo = (id: string | null) => ReactNode;
+/** How a run of text is drawn, with no matches marked in it (on paper: what a line's end never parts). `lined`: it is crossed out or underlined. */
+type Words = (text: string, lined: boolean) => ReactNode;
 
 const HEADING_CLASS = "font-semibold";
 const HEADING_SIZE = ["text-lg", "text-lg", "text-base", "text-base", "text-base", "text-base"];
@@ -25,39 +27,41 @@ export function NoteRichText({
   blocks,
   marks,
   photo,
+  words,
   className = "",
 }: {
   blocks: readonly NoteBlock[];
   marks: Marks;
   photo?: Photo;
+  words?: Words;
   className?: string;
 }) {
   return (
     <div className={`live-notes ${className}`} data-rich-text>
-      <Blocks blocks={blocks} marks={marks} photo={photo} />
+      <Blocks blocks={blocks} marks={marks} photo={photo} words={words} />
     </div>
   );
 }
 
-type BlockProps = { marks: Marks; photo: Photo | undefined };
+type BlockProps = { marks: Marks; photo: Photo | undefined; words: Words | undefined };
 
 function Blocks({ blocks, ...rest }: { blocks: readonly NoteBlock[] } & BlockProps) {
   return blocks.map((block, i) => <Block key={i} block={block} {...rest} />);
 }
 
-function Block({ block, marks, photo }: { block: NoteBlock } & BlockProps) {
+function Block({ block, marks, photo, words }: { block: NoteBlock } & BlockProps) {
   switch (block.kind) {
     case "paragraph":
       return (
         <p>
-          <Inlines content={block.content} marks={marks} />
+          <Inlines content={block.content} marks={marks} words={words} />
         </p>
       );
     case "codeBlock":
       return (
         <pre className="whitespace-pre-wrap">
           <code>
-            <Inlines content={block.content} marks={marks} />
+            <Inlines content={block.content} marks={marks} words={words} />
           </code>
         </pre>
       );
@@ -65,32 +69,32 @@ function Block({ block, marks, photo }: { block: NoteBlock } & BlockProps) {
       const Tag = `h${block.level}` as "h1";
       return (
         <Tag className={`${HEADING_CLASS} ${HEADING_SIZE[block.level - 1] ?? "text-base"}`}>
-          <Inlines content={block.content} marks={marks} />
+          <Inlines content={block.content} marks={marks} words={words} />
         </Tag>
       );
     }
     case "bulletList":
       return (
         <ul>
-          <Blocks blocks={block.children} marks={marks} photo={photo} />
+          <Blocks blocks={block.children} marks={marks} photo={photo} words={words} />
         </ul>
       );
     case "orderedList":
       return (
         <ol start={block.start === 1 ? undefined : block.start}>
-          <Blocks blocks={block.children} marks={marks} photo={photo} />
+          <Blocks blocks={block.children} marks={marks} photo={photo} words={words} />
         </ol>
       );
     case "listItem":
       return (
         <li>
-          <Blocks blocks={block.children} marks={marks} photo={photo} />
+          <Blocks blocks={block.children} marks={marks} photo={photo} words={words} />
         </li>
       );
     case "blockquote":
       return (
         <blockquote>
-          <Blocks blocks={block.children} marks={marks} photo={photo} />
+          <Blocks blocks={block.children} marks={marks} photo={photo} words={words} />
         </blockquote>
       );
     case "rule":
@@ -115,7 +119,15 @@ export function NotePhotoLine({ id }: { id: string | null }) {
   );
 }
 
-function Inlines({ content, marks }: { content: readonly NoteInline[]; marks: Marks }) {
+function Inlines({
+  content,
+  marks,
+  words,
+}: {
+  content: readonly NoteInline[];
+  marks: Marks;
+  words: Words | undefined;
+}) {
   return content.map((inline, i) => {
     if (inline.kind === "break") return <br key={i} />;
     if (inline.kind === "mention") {
@@ -128,7 +140,11 @@ function Inlines({ content, marks }: { content: readonly NoteInline[]; marks: Ma
     }
     return (
       <Marked key={i} marks={inline.marks}>
-        <Highlight text={inline.text} ranges={marks(inline.text)} />
+        {words ? (
+          words(inline.text, inline.marks.includes("strike") || inline.marks.includes("underline"))
+        ) : (
+          <Highlight text={inline.text} ranges={marks(inline.text)} />
+        )}
       </Marked>
     );
   });

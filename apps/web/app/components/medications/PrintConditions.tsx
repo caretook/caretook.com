@@ -3,6 +3,7 @@ import type { ConditionLike, ConditionState } from "~/lib/profiles/conditions";
 import { useId } from "react";
 import { medications } from "@caretook/data/i18n";
 import { sheetType } from "~/components/print/sheetType";
+import { PaperText } from "~/components/print/PaperText";
 import { useText } from "~/lib/i18n/useText";
 import { conditionText } from "~/lib/profiles/conditions";
 
@@ -42,7 +43,7 @@ export function PrintConditions({
                 <ul key={i} className={`list-disc ps-5 text-sm print:ps-[1.3em] ${sheetType.body}`}>
                   {part.map((c) => (
                     <li key={c.id} data-print-condition>
-                      {conditionText(c)}
+                      <PaperText>{conditionText(c)}</PaperText>
                     </li>
                   ))}
                 </ul>

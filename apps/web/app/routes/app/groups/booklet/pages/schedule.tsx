@@ -10,6 +10,7 @@ import type { SyncDb } from "~/lib/sync";
 import type { FlowListBand } from "~/components/print/SheetFlow";
 
 import { AGAIN, SheetFlow } from "~/components/print/SheetFlow";
+import { PaperText } from "~/components/print/PaperText";
 import { sheetType } from "~/components/print/sheetType";
 import { describedPage } from "~/lib/booklet/booklet";
 import {
@@ -248,18 +249,18 @@ function MedicationLines({
       {rows.map((row) => (
         <li key={row.id} data-schedule-medication={row.id}>
           <span className="font-semibold" data-schedule-field="medication">
-            {row.title}
+            <PaperText>{row.title}</PaperText>
           </span>
           {row.amount && (
             <span data-schedule-field="amount">
               {" · "}
-              {row.amount}
+              <PaperText>{row.amount}</PaperText>
             </span>
           )}
           {worded && "schedule" in row && (
             <span className="text-base-content/70" data-schedule-field="schedule">
               {" · "}
-              {row.schedule}
+              <PaperText>{row.schedule}</PaperText>
             </span>
           )}
         </li>
@@ -437,18 +438,18 @@ function ScheduleSheetView({ groupId, initial, now }: BookletSheetProps<Schedule
                 className={`print:border-base-content/25 font-semibold print:border-b ${sheetType.group}`}
                 data-schedule-field="day"
               >
-                {day.label}
+                <PaperText>{day.label}</PaperText>
               </p>
               <ul className="divide-base-300 divide-y print:divide-y-0">
                 {day.events.map((event) => (
                   <li key={event.id} className="py-1 print:py-[0.8mm]" data-schedule-event={event.id}>
                     <p>
                       <span className="tabular-nums" data-schedule-field="time">
-                        {event.time}
+                        <PaperText>{event.time}</PaperText>
                       </span>
                       {" · "}
                       <span className="font-semibold" data-schedule-field="title">
-                        {event.title}
+                        <PaperText>{event.title}</PaperText>
                       </span>
                     </p>
                     {(event.place || event.providers.length > 0) && (

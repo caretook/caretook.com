@@ -69,7 +69,7 @@ private class PageSheets: UIPrintPageRenderer {
 
     /// How much larger than it prints a turned page is laid out. The web view lays one out at 1.25 CSS pixels a point
     /// and, when the page is wider, again smaller, with gaps and blank sheets left from the first. A turned page is 10
-    /// inches, 960 pixels (`print:min-w-[254mm]`): laid out on 768 points it fits the first time, then is drawn on 720.
+    /// inches, 960 pixels (`print:w-[254mm]`): laid out on 768 points it fits the first time, then is drawn on 720.
     private static let layout: CGFloat = 768.0 / 720.0
 
     /// The sheets' own typeface, read from the page's web font in the app; the phone's if it can't be.

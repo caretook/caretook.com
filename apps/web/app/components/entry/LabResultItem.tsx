@@ -2,6 +2,7 @@ import type { LabResult } from "@caretook/data/schema";
 
 import { labFlagWord, labRange, labSavedAs, labValue } from "@caretook/data/schema";
 import { Link } from "react-router";
+import { PaperText } from "~/components/print/PaperText";
 import { sheetType } from "~/components/print/sheetType";
 import { LINK } from "~/components/ui";
 import { useWords } from "~/lib/i18n/useWords";
@@ -68,7 +69,7 @@ export function LabResultItem({
       </p>
       <p className={`text-muted flex justify-between gap-x-3 text-sm ${sheetType.small}`}>
         <span data-range={range ? "" : undefined} data-lab-part={range ? "range" : undefined}>
-          {range}
+          {range && <PaperText>{range}</PaperText>}
         </span>
         <span className="whitespace-nowrap" data-lab-part="day">
           {day}
