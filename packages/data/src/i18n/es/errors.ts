@@ -364,7 +364,6 @@ export default {
       printedSheetService: {
         invalid: "El registro de la hoja impresa no es válido",
         codeTaken: "El grupo ya tiene una hoja impresa con ese código",
-        immutable: "El registro de una hoja impresa no se puede cambiar",
       },
       entryMedicationService: {
         invalid: "El vínculo con el medicamento no es válido",
