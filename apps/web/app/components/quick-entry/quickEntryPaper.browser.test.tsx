@@ -585,11 +585,14 @@ describe("a paper in Jot", () => {
     await expect.element(page.getByText("Tick something", { exact: false })).toBeVisible();
   });
 
-  test("on the demo, a paper with only a medicine the group has says nothing of ticking", async () => {
+  test.each([
+    ["nothing new says nothing of ticking", "Twice a day with meals.", false],
+    ["new directions says to tick something", "Three times a day", true],
+  ])("on the demo, a paper with a medicine the group has and %s", async (_, directions, says) => {
     vi.stubEnv("APP_ENV", "demo");
     onTestFinished(() => void vi.unstubAllEnvs());
     await open();
-    const words = ["CONTINUE taking these medications", "metformin 500 mg tablet", "Twice a day with meals."];
+    const words = ["CONTINUE taking these medications", "metformin 500 mg tablet", directions];
     const paper = madeUpPdf([words.map((text, line) => ({ x: 0, top: line * 24, text }))]);
     give(await found(() => document.querySelector<HTMLInputElement>("[data-quick-file-input]")), [
       new File([paper], "list.pdf", { type: "application/pdf" }),
@@ -601,7 +604,7 @@ describe("a paper in Jot", () => {
     expect(check.querySelector('[data-scan-row="ticked"]')).toBeNull();
     await userEvent.click(page.elementLocator(await found(() => check.querySelector("[data-scan-save]"))));
     await expect.element(page.getByText("Nothing is ticked to add", { exact: false })).toBeVisible();
-    expect(check.textContent).not.toContain("Tick something");
+    expect(check.textContent?.includes("Tick something")).toBe(says);
   });
 
   test("off with nothing ticked, there is nothing to save, and it says so", async () => {

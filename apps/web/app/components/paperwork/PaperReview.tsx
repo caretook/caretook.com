@@ -1002,8 +1002,11 @@ export function PaperReview({
     if (!head.keep && !added && !updated) {
       /** Whether a tick would save something: not on a row the group has already. */
       const isToTick = (row: ReviewRow<CheckField>) => {
+        const act = actOf(row, all);
+        // New directions alone count too: its tick is the yes to them, until which `tally` has the old ones.
+        if (act?.act === "change") return changeOf(act, row.values).changes.length > 0;
         const one = tally([row], all, logged);
-        return one.added + one.updated > 0 || actOf(row, all)?.act === "pick";
+        return one.added + one.updated > 0 || act?.act === "pick";
       };
       return {
         // The demo has no switch to keep the document with.
