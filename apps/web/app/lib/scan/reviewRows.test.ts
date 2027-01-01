@@ -555,6 +555,19 @@ describe("a value said over a twin of a row the person turned down", () => {
     }
   });
 
+  it("taken back to what makes another row that entry too, leaves one of the two ticked", () => {
+    const [down] = reviewRows([row("Losartan", "81 mg")], RULES);
+    const [stopped] = reviewRows([row("Losartan", "50 mg", { doubt: "stopped" })], RULES);
+    const [twin] = reviewRows([row("Losartan", "81 mg")], RULES);
+    const rows = [
+      ...leaveRow([down!], 0, true),
+      ...tickRow([{ ...stopped!, id: 1 }], 1, RULES),
+      { ...twin!, id: 2, twice: true },
+    ];
+    expect(ticks(rows)).toEqual([false, true, true]);
+    expect(ticks(takeBackAll(rows, new Set([1]), "strength", RULES, "81 mg"))).toEqual([false, true, false]);
+  });
+
   it("taken back from that twin itself, its tick waits with it, and comes back with the value", () => {
     const down = leaveRow(reviewRows([row("Losartan", "81 mg")], RULES), 0, true);
     const waits = { ...opened()[0]!, id: 1, left: undefined, unticked: undefined };

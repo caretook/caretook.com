@@ -194,7 +194,8 @@ export const clear = <Key extends string>(row: ReviewRow<Key>, rules: ReviewRule
 
 /**
  * Whether a ticked row (`was`) keeps its tick as it is weighed again (`now`): not where it is newly in the group, or
- * the twin of a row still wanted (`isSecond`). One ticked over what the group has keeps it.
+ * the twin of a row still wanted (`isSecond`). One ticked over what the group has keeps it while that stays the same:
+ * as the entry itself now, or only its namesake, it is another question than the one that tick answered.
  */
 export const keepsTick = <Key extends string>(
   was: Pick<ReviewRow<Key>, "here">,

@@ -79,7 +79,10 @@ private class PageSheets: UIPrintPageRenderer {
         guard let file = fonts.first(where: { $0.lastPathComponent.hasPrefix("AtkinsonHyperlegibleNext-Variable") }),
               let data = try? Data(contentsOf: file),
               let font = CTFontManagerCreateFontDescriptorFromData(data as CFData)
-        else { return .systemFont(ofSize: size) }
+        else {
+            NSLog("PagePrinter: the app's font is %@, so the foot is in the phone's", fonts.isEmpty ? "missing" : "unreadable")
+            return .systemFont(ofSize: size)
+        }
         return CTFontCreateWithFontDescriptor(font, size, nil) as UIFont
     }()
 
