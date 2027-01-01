@@ -1,6 +1,6 @@
 import { type ComponentProps, type CSSProperties, useEffect, useId, useState } from "react";
 
-import { MARK_CHECK, MARK_HEART } from "~/components/brand/Logo";
+import { MARK_CHECK, MARK_HEART } from "~/components/brand/LogoMark";
 
 import { GREYED_TICK } from "./todoGuides";
 

@@ -1,5 +1,7 @@
 import type { Words } from "@caretook/data/i18n";
 import type { BookletPage, BookletSheetProps } from "~/lib/booklet/booklet";
+import type { SheetPerson } from "~/lib/booklet/sheetPeople";
+import type { TodoPlace } from "~/lib/booklet/todoSheets";
 import type { TodoTreeNode } from "~/lib/todos/todoTreeView";
 import type { LocalTodo, TodoRow } from "~/lib/todos/todos.sync";
 import type { MemberRow } from "~/lib/timeline/timeline.sync";
@@ -7,15 +9,23 @@ import type { MemberRow } from "~/lib/timeline/timeline.sync";
 import { describedPage } from "~/lib/booklet/booklet";
 import { assigneeLabel, clockText, todoState } from "@caretook/data/domain";
 import { formatDate } from "@caretook/data/schema";
-import { bookletLogs, medicationPrint } from "@caretook/data/i18n";
+import { bookletLogs } from "@caretook/data/i18n";
 import { useId, useMemo } from "react";
-import { ContinuedLine } from "~/components/print/ContinuedLine";
-import { sheetType } from "~/components/print/sheetType";
 import { useGroup } from "~/lib/app-shell/group";
 import { sheetPeople } from "~/lib/booklet/sheetPeople";
-import { againHeight, rowSheets } from "~/lib/booklet/sheetFlow";
-import { SHEET_MM, wrappedLines } from "~/lib/booklet/typeStep";
+import { todosShown } from "~/lib/booklet/sheetShown";
+import {
+  BEFORE_ASSIGNEE,
+  TODO_COLUMNS,
+  TODO_HEAD,
+  TODO_PAD,
+  TODO_ROW,
+  TODO_TOP,
+  TODO_TYPE,
+  todoSheets,
+} from "~/lib/booklet/todoSheets";
 import { RichText } from "~/lib/i18n/RichText";
+import { useFormat } from "~/lib/i18n/useFormat";
 import { useText } from "~/lib/i18n/useText";
 import { activeWords, useWords } from "~/lib/i18n/useWords";
 import { useLiveQuery } from "~/lib/sync";
@@ -23,21 +33,26 @@ import { membersQuery, readRows } from "~/lib/timeline/timeline.sync";
 import { todoTrees } from "~/lib/todos/todoTreeView";
 import { todosQuery, toTodos } from "~/lib/todos/todos.sync";
 import { BookletArticle } from "../BookletArticle";
-import { BookletPageHeader, useSheetOwner } from "../BookletPageHeader";
+import { SheetFoot, SheetFrame, SheetHead } from "../SheetFrame";
+import { useSheetCode } from "../useSheetCodes";
 import {
   FillSquare,
   inUnits,
   NewTodoBoxes,
-  PeopleLegend,
-  SHEET_UNIT,
+  place,
+  SHEET_MARGIN,
+  SHEET_WIDTH,
+  SheetLabel,
   SheetTable,
   typeInUnits,
+  typeUnits,
 } from "../WriteIn";
 
 // The booklet's to-do list: the group's open todos to do away from the phone, in the Todos tab's order (overdue and
 // today first, then by due day, undated last), each top-level todo with its open subtasks indented under it; a
-// repeating todo is its one open row. Each row: the title with who it's for under it, when it's due, a square for
-// done and one under the initials of whoever did it. Boxes for new todos follow. From the device's copy, live.
+// repeating todo is its one open row. Each row: the title and who it's for, when it's due, a square for done and one
+// under the initials of whoever did it. Boxes for new todos follow. In whole sheets (`lib/booklet/todoSheets.ts`),
+// each alike, since one may be photographed alone. From the device's copy, live.
 
 type TodosRows = { todoRows: TodoRow[]; memberRows: MemberRow[] };
 
@@ -84,42 +99,103 @@ export const todoSheet = (
   return rows;
 };
 
-const CELL = "border-base-content/25 border px-2 align-middle";
+const LINE = "border-base-content/25";
+/** A square's side on this sheet. */
+const SIDE = 37.8;
+/** The squares' top in a row of the least height; in a taller one they stand as far from its middle. */
+const SQUARES_TOP = 28;
+/** Between two people's squares. */
+const SIDE_GAP = 22.7;
 
-/** A row's left padding in rem, at any depth: the cell's own, then a step a level. */
-const indent = (depth: number) => ({ paddingLeft: `${0.5 + depth * 1.5}rem` });
+const COLUMNS = ["todo", "due", "done", "doneBy"] as const;
+const WIDTHS = [TODO_COLUMNS.title, TODO_COLUMNS.due, TODO_COLUMNS.done, TODO_COLUMNS.doneBy];
+const GRID = { gridTemplateColumns: WIDTHS.map(inUnits).join(" ") };
+/** Each column's lines: a table's, drawn by its cells so that no border moves a row. */
+const CELL = `${LINE} border-r border-b first:border-l`;
 
-/** A square's side, and a row's least height: room for the initials over it. */
-const SIDE = { width: inUnits(37.8), height: inUnits(37.8) };
-const ROW = { height: inUnits(75.6) };
-/** In millimeters on paper: the title, whose it is and the two lines under them; the column headings; a row. */
-const TOP_MM = 24;
-const HEAD_MM = 7.6;
-const ROW_MM = 10.1;
-/** The heading, the three boxes for new to-dos and who did it, which stay together. */
-const NEW_MM = 57;
-
-/** How high a row stands on paper. */
-const rowHeight = (row: TodoSheetRow) => {
-  const line = (points: number, leading: number) => (points * leading * 25.4) / 72;
-  const title = wrappedLines(row.title, SHEET_MM.width * 0.67 - 4.3 - row.depth * 6.4, 9.5) * line(9.5, 1.32);
-  const due = wrappedLines(row.due, SHEET_MM.width * 0.12 - 4.3, 9) * line(9, 1.3);
-  return Math.max(ROW_MM, title + (row.assignee ? line(8.5, 1.32) : 0) + 2, due);
-};
+/** One row at its place: its title, and who it's for; when it's due; the squares for done and for who did it. */
+function TodoLine({ row, at, people }: { row: TodoSheetRow; at: TodoPlace; people: readonly SheetPerson[] }) {
+  const squares = { paddingTop: inUnits((at.height - TODO_ROW) / 2 + SQUARES_TOP) };
+  const assignee = row.assignee ? (
+    <span
+      className={`text-base-content/75 ${at.below ? "block" : ""}`}
+      style={{ fontSize: typeInUnits(TODO_TYPE.assignee) }}
+    >
+      {at.below ? "" : BEFORE_ASSIGNEE}
+      <span data-todo-field="assignee">{row.assignee}</span>
+    </span>
+  ) : null;
+  return (
+    <div
+      role="row"
+      className="absolute grid"
+      style={{
+        ...place({ x: 0, y: at.top - SHEET_MARGIN, width: SHEET_WIDTH, height: at.height }),
+        ...GRID,
+        lineHeight: TODO_TYPE.leading,
+      }}
+      data-booklet-todo={row.id}
+      data-todo-depth={row.depth}
+    >
+      <div
+        role="cell"
+        className={`${CELL} flex flex-col ${at.long ? "justify-start" : "justify-center"}`}
+        style={{
+          fontSize: typeInUnits(TODO_TYPE.title),
+          paddingLeft: inUnits(TODO_PAD + at.indent),
+          paddingRight: inUnits(TODO_PAD),
+          paddingTop: at.long ? inUnits(6) : 0,
+        }}
+      >
+        <span className="block">
+          <span data-todo-field="title">{row.title}</span>
+          {assignee}
+        </span>
+      </div>
+      <div
+        role="cell"
+        className={`${CELL} flex flex-col justify-center`}
+        style={{ fontSize: typeInUnits(TODO_TYPE.due), paddingInline: inUnits(TODO_PAD) }}
+        data-todo-field="due"
+      >
+        {row.due}
+      </div>
+      <div role="cell" className={`${CELL} flex items-start justify-center`} style={squares}>
+        <FillSquare style={{ width: inUnits(SIDE), height: inUnits(SIDE) }} data-todo-done="" />
+      </div>
+      <div
+        role="cell"
+        className={`${CELL} flex items-start justify-center`}
+        style={{ ...squares, columnGap: inUnits(SIDE_GAP) }}
+      >
+        {people.map((person) => (
+          <span key={person.id} className="relative" style={{ width: inUnits(SIDE) }}>
+            <SheetLabel x={-10} y={-19.35} width={SIDE + 20} size={6} bold={false} align="text-center">
+              {person.initials}
+            </SheetLabel>
+            <FillSquare
+              style={{ display: "block", width: inUnits(SIDE), height: inUnits(SIDE) }}
+              data-todo-done-by={person.id}
+            />
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+}
 
 function TodosSheet({ groupId, initial, now }: BookletSheetProps<TodosRows>) {
   const headingId = useId();
-  const { name: whose } = useSheetOwner(now);
   const group = useGroup();
   const t = useText(bookletLogs);
-  const print = useText(medicationPrint);
   const words = useWords();
   const timeZone = group.recipient?.timeZone || "UTC";
   const tq = todosQuery(groupId);
   const todoRows = useLiveQuery<TodoRow>(tq.sql, tq.params, initial.todoRows);
   const mq = membersQuery(groupId);
   const members = useLiveQuery<MemberRow>(mq.sql, mq.params, initial.memberRows);
-  const people = useMemo(() => sheetPeople(members, words.locale), [members, words.locale]);
+  const { locale } = useFormat();
+  const people = useMemo(() => sheetPeople(members, locale), [members, locale]);
   const rows = useMemo(
     () =>
       todoSheet(
@@ -132,109 +208,90 @@ function TodosSheet({ groupId, initial, now }: BookletSheetProps<TodosRows>) {
     [todoRows, members, now, timeZone, t, words],
   );
 
-  const { sheets, footApart } = rowSheets(rows.map(rowHeight), {
-    top: TOP_MM,
-    head: HEAD_MM,
-    foot: NEW_MM,
-    again: againHeight(`${print("list.continued", { title: t("todos.title") })} · ${whose}`, 1),
-  });
-  const goesOn = <ContinuedLine title={t("todos.title")}>{whose}</ContinuedLine>;
+  const byId = new Map(rows.map((row) => [row.id, row]));
+  const sheets = useMemo(() => todoSheets(rows, typeUnits), [rows]);
+  const shown = useMemo(() => todosShown({ locale, people, sheets }), [locale, people, sheets]);
+  const code = useSheetCode(shown);
 
   return (
-    <BookletArticle
-      headingId={headingId}
-      className="space-y-3 print:space-y-0"
-      style={SHEET_UNIT}
-      data-booklet-todos=""
-    >
-      <BookletPageHeader title={t("todos.title")} headingId={headingId} now={now} />
-      <div className={`text-sm print:mt-[1.2mm] ${sheetType.small}`} data-booklet-marks="">
-        <p>
-          <RichText of={bookletLogs} k="todos.guide.done" parts={{ strong: <strong /> }} />
-        </p>
-        <p>{t("todos.guide.new")}</p>
-      </div>
-      {rows.length ? (
-        <SheetTable>
-          {/* A table a sheet, its headings on each: Safari repeats none, and cuts a row at a sheet's end. */}
-          {sheets.map(({ from, to }, n) => (
-            <div key={n} className={n ? "-mt-px print:mt-0 print:break-before-page" : "print:mt-[4mm]"}>
-              {n > 0 && goesOn}
-              <table
-                className={`w-full min-w-xl border-collapse text-left ${sheets.length > 1 ? "table-fixed" : ""} print:min-w-0 print:table-fixed ${sheetType.table}`}
-              >
-                <thead
-                  className={`${n ? "hidden print:table-header-group" : ""} text-base-content/70 text-sm ${sheetType.tableHead}`}
-                >
-                  <tr style={{ height: inUnits(56.7) }}>
-                    <th className={CELL}>{t("todos.columns.todo")}</th>
-                    <th className={`${CELL} w-[12%]`}>{t("todos.columns.due")}</th>
-                    <th className={`${CELL} w-[7%] text-center`}>{t("todos.columns.done")}</th>
-                    <th className={`${CELL} w-[14%] text-center`}>{t("todos.columns.doneBy")}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {rows.slice(from, to).map((row) => (
-                    <tr key={row.id} style={ROW} data-booklet-todo={row.id} data-todo-depth={row.depth}>
-                      <td className={`${CELL} py-1`} style={indent(row.depth)}>
-                        <span className="block" data-todo-field="title">
-                          {row.title}
-                        </span>
-                        {row.assignee ? (
-                          <span
-                            className={`text-base-content/70 block text-sm ${sheetType.tableHead}`}
-                            data-todo-field="assignee"
-                          >
-                            {row.assignee}
-                          </span>
-                        ) : null}
-                      </td>
-                      <td className={`${CELL} text-sm ${sheetType.small}`} data-todo-field="due">
-                        {row.due}
-                      </td>
-                      <td className={`${CELL} text-center`}>
-                        <FillSquare style={SIDE} data-todo-done="" />
-                      </td>
-                      <td className={CELL}>
-                        <div className="flex justify-center" style={{ gap: inUnits(22.7) }}>
-                          {people.map((person) => (
-                            <span key={person.id} className="text-base-content/75 flex flex-col items-center">
-                              <span style={{ fontSize: typeInUnits(6), lineHeight: 1.15 }}>
-                                {person.initials}
-                              </span>
-                              <FillSquare style={SIDE} data-todo-done-by={person.id} />
-                            </span>
-                          ))}
-                        </div>
-                      </td>
-                    </tr>
+    <BookletArticle headingId={headingId} data-booklet-todos="">
+      <SheetTable>
+        {sheets.map(({ rows: placed, newTodosTop }, n) => (
+          <div key={n} className={n ? "mt-8 print:mt-0 print:break-before-page" : ""}>
+            <SheetFrame
+              suffix={n ? `-${n + 1}` : ""}
+              words={sheets.length > 1 ? t("sheet.of", { n: n + 1, count: sheets.length }) : t("sheet.only")}
+              code={code}
+            >
+              <SheetHead
+                title={t("todos.title")}
+                headingId={n ? undefined : headingId}
+                guide={[
+                  <RichText
+                    key="done"
+                    of={bookletLogs}
+                    k="todos.guide.done"
+                    parts={{ strong: <strong /> }}
+                  />,
+                  t(newTodosTop === null ? "todos.guide.newLater" : "todos.guide.new"),
+                ]}
+                now={now}
+              />
+              {placed.length ? (
+                <div role="table" aria-label={t("todos.title")}>
+                  <div
+                    role="row"
+                    className={`text-base-content/75 ${LINE} absolute grid border-t font-semibold`}
+                    style={{
+                      ...place({ x: 0, y: TODO_TOP - SHEET_MARGIN, width: SHEET_WIDTH, height: TODO_HEAD }),
+                      ...GRID,
+                      fontSize: typeInUnits(7.5),
+                      lineHeight: 1.15,
+                    }}
+                    data-todo-heads=""
+                  >
+                    {COLUMNS.map((column, i) => (
+                      <div
+                        key={column}
+                        role="columnheader"
+                        className={`${CELL} flex items-center ${i > 1 ? "justify-center" : ""}`}
+                        style={{ paddingInline: inUnits(TODO_PAD) }}
+                      >
+                        {t(`todos.columns.${column}`)}
+                      </div>
+                    ))}
+                  </div>
+                  {placed.map((at) => (
+                    <TodoLine key={at.id} row={byId.get(at.id)!} at={at} people={people} />
                   ))}
-                </tbody>
-              </table>
-            </div>
-          ))}
-        </SheetTable>
-      ) : null}
-      {/* Together on one sheet: one that runs over takes them all, never a sheet for one empty box. */}
-      <section
-        className={`space-y-1 print:pt-[2mm] ${footApart ? "print:break-before-page" : ""}`}
-        aria-labelledby={`${headingId}-new`}
-        data-todo-new=""
-      >
-        {footApart && goesOn}
-        <h3
-          id={`${headingId}-new`}
-          className="font-semibold print:mb-[0.5mm]"
-          style={{ fontSize: typeInUnits(9), lineHeight: 1.15 }}
-        >
-          {t("newTodos.title")}
-          <span className="text-base-content/75 font-normal"> · {t("newTodos.hint")}</span>
-        </h3>
-        <NewTodoBoxes />
-        <div className="pt-4 print:pt-[6mm]">
-          <PeopleLegend label={t("todos.doneByLegend")} people={people} />
-        </div>
-      </section>
+                </div>
+              ) : null}
+              {newTodosTop === null ? null : (
+                <section
+                  className="absolute"
+                  style={{
+                    ...place({ x: 0, y: newTodosTop - SHEET_MARGIN, width: SHEET_WIDTH }),
+                    paddingTop: inUnits(15.1),
+                  }}
+                  aria-labelledby={`${headingId}-new`}
+                  data-todo-new=""
+                >
+                  <h3
+                    id={`${headingId}-new`}
+                    className="font-semibold whitespace-nowrap"
+                    style={{ height: inUnits(38), fontSize: typeInUnits(9), lineHeight: 1.15 }}
+                  >
+                    {t("newTodos.title")}
+                    <span className="text-base-content/75 font-normal"> · {t("newTodos.hint")}</span>
+                  </h3>
+                  <NewTodoBoxes />
+                </section>
+              )}
+              <SheetFoot label={t("todos.doneByLegend")} people={people} />
+            </SheetFrame>
+          </div>
+        ))}
+      </SheetTable>
     </BookletArticle>
   );
 }

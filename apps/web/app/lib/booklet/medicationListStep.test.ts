@@ -43,6 +43,20 @@ describe.each([
   });
 });
 
+describe.each([
+  ["landscape", LANDSCAPE_LIST],
+  ["upright", UPRIGHT_LIST],
+])("under the allergies and conditions, %s", (_way, paper) => {
+  it("boxes that fill the first sheet keep it: the list starts on the next", () => {
+    const { sheets } = medicationListLayout({ ...load(3), boxLines: 45 }, paper);
+    expect(sheets).toEqual([[], [{ group: 0, from: 0, to: 3 }]]);
+  });
+
+  it("with room for a medicine, the list starts under them", () => {
+    expect(medicationListLayout({ ...load(3), boxLines: 8 }, paper).sheets[0]).not.toEqual([]);
+  });
+});
+
 describe("how large the booklet's list prints", () => {
   const sheetsOf = (count: number) => {
     const { step, sheets, tablesApart } = medicationListLayout(load(count), LANDSCAPE_LIST);

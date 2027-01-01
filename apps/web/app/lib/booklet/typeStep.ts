@@ -23,7 +23,7 @@ const SPARE_MM = 3;
 /** What a page may fill of a sheet. */
 export const SHEET_ROOM_MM = SHEET_MM.height - SPARE_MM;
 
-const MM_PER_POINT = 25.4 / 72;
+export const MM_PER_POINT = 25.4 / 72;
 const LINE = 1.32;
 /** A letter's width to its height, over a line of plain words. */
 const LETTER = 0.49;

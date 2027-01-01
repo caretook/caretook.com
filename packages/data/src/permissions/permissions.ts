@@ -16,6 +16,7 @@ import { ADMIN_PERMISSIONS } from "./admin";
 import { APPOINTMENTS_PERMISSIONS } from "./appointments";
 import { APPS_PERMISSIONS } from "./apps";
 import { AUTH_PERMISSIONS } from "./auth";
+import { BOOKLET_PERMISSIONS } from "./booklet";
 import { CALENDARS_PERMISSIONS } from "./calendars";
 import { CARE_GROUPS_PERMISSIONS } from "./care-groups";
 import { CARE_PERIODS_PERMISSIONS } from "./care-periods";
@@ -74,6 +75,7 @@ export const PERMISSIONS: Permissions = {
   ...APPOINTMENTS_PERMISSIONS,
   ...APPS_PERMISSIONS,
   ...AUTH_PERMISSIONS,
+  ...BOOKLET_PERMISSIONS,
   ...CALENDARS_PERMISSIONS,
   ...CARE_GROUPS_PERMISSIONS,
   ...CARE_PERIODS_PERMISSIONS,

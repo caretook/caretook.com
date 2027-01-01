@@ -52,16 +52,19 @@ import {
   clear,
   asksLook,
   askedOf,
+  besideAs,
   canTick,
   doneRow,
   doubtsOf,
   editRow,
   isTouched,
+  keepsTick,
   leaveRow,
   lookOrder,
   reviewRows,
   rowsOver,
   sayRight,
+  secondsOf,
   settleAll,
   settleRow,
   tickedRows,
@@ -618,8 +621,11 @@ export function takeBackAll<Key extends string>(
   rules: ReviewRules<Key>,
   read?: string,
 ): ReviewRow<Key>[] {
-  const back = rows.map((row): ReviewRow<Key> => {
+  const before = secondsOf(rows, rules);
+  const back = rows.map((row, i): ReviewRow<Key> => {
     if (!ids.has(row.id)) return row;
+    // The app's own tick, a turned-down row's twin's too, waits for the value with the row.
+    const isApps = row.ticked && clear({ ...row, twice: before[i]! }, rules);
     const { [key]: _gone, ...values } = row.values;
     const as = { ...values, ...(read && { [key]: read }) } as Partial<Record<Key, string>>;
     const kept = rules.follows?.(as, key) ?? as;
@@ -628,15 +634,16 @@ export function takeBackAll<Key extends string>(
       values: kept,
       unsure: row.unsure.includes(key) ? row.unsure : [...row.unsure, key],
       ...(!row.doubt && { doubt: "unsure" as const, byField: true }),
-      ticked: row.ticked && !clear(row, rules),
+      ticked: row.ticked && !isApps,
+      ...(isApps && { waits: true as const }),
     };
   });
   const twice = twins(back, rules);
+  const second = secondsOf(back, rules);
   return back.map((row, i) => {
     const now = { ...row, twice: twice[i]!, here: rules.isHere(row.values, back) };
-    if (ids.has(row.id)) return { ...now, ticked: now.ticked && !now.here && !now.twice };
-    if (now.twice === row.twice && now.here === row.here) return row;
-    return { ...now, ticked: !now.twice && !now.unticked && clear(now, rules) };
+    if (ids.has(row.id)) return { ...now, ticked: keepsTick(row, now, second[i]!) };
+    return besideAs(row, now, { isSecond: second[i]!, isTwin: now.twice }, rules);
   });
 }
 

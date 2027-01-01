@@ -6,6 +6,7 @@ export * from "./admin";
 export * from "./appointments";
 export * from "./assistant";
 export * from "./auth";
+export * from "./booklet";
 export * from "./calendars";
 export * from "./care-periods";
 export * from "./core";

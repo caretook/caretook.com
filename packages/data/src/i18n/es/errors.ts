@@ -361,6 +361,10 @@ export default {
         wrongKind:
           "Solo los signos vitales, dosis, síntomas, notas, resultados de laboratorio y papeles médicos se pueden vincular a un evento",
       },
+      printedSheetService: {
+        invalid: "El registro de la hoja impresa no es válido",
+        codeTaken: "El grupo ya tiene una hoja impresa con ese código",
+      },
       entryMedicationService: {
         invalid: "El vínculo con el medicamento no es válido",
         entryNotFound: "Ese registro ya no está. Es posible que se haya eliminado.",

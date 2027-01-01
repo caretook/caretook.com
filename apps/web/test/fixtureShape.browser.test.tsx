@@ -13,6 +13,7 @@ import {
   entryNeed,
   entryEvent,
   entryMedication,
+  printedSheet,
   providerPlace,
   entryTodo,
   fx,
@@ -83,6 +84,7 @@ const DEFAULTS: Record<string, Fixture[]> = {
   provider_place: [providerPlace(providerId, newId())],
   timeline_entry_event: [entryEvent(entryId, newId())],
   timeline_entry_medication: [entryMedication(entryId, medicationId)],
+  printed_sheet: [printedSheet()],
   tag: [tag()],
   record_tag: [recordTag(tag().id, entryId)],
   timeline_entry_member: [

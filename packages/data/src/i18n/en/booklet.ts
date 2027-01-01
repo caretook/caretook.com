@@ -13,6 +13,8 @@ export const booklet = defineNamespace("booklet", {
     print: "Print",
     nonePicked: "No pages ticked to print.",
     landscapeHint: "If the print preview shows upright pages, choose Landscape in the print dialog.",
+    // The Timeline and to-do sheets each carry a code to scan them by later; the print went on without.
+    noCodes: "These sheets printed without their scan codes.",
   },
   header: {
     printed: "Printed {{date}}",

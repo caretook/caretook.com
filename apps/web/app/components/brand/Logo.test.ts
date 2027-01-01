@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { MARK_CHECK, MARK_HEART } from "./Logo";
+import { MARK_CHECK, MARK_HEART } from "./LogoMark";
 import { BRAND } from "./name";
 
 // public/logo.svg is the header logo drawn by hand for use off the site (Stripe, press):

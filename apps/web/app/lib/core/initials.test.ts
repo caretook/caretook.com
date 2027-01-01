@@ -12,6 +12,10 @@ describe("initials", () => {
   it("ignores extra whitespace", () => {
     expect(initials("  Lee   Park ")).toBe("LP");
   });
+  it("takes an emoji whole", () => {
+    expect(initials("Grandma 💜")).toBe("G💜");
+    expect(initials("💜 Grandma")).toBe("💜G");
+  });
   it("is ? for an empty name", () => {
     expect(initials("")).toBe("?");
     expect(initials("   ")).toBe("?");

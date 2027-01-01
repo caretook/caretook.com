@@ -20,6 +20,7 @@ import {
   conditionManagerId,
   entryProviderId,
   entryTodoId,
+  matrixSheetCode,
   medicationConditionId,
   recordTagId,
   seriesRoleId,
@@ -271,6 +272,20 @@ export const SYNC_WRITERS = {
       return row ? { ok: true, id: row.id } : { ok: false, error: "no timeline_entry_medication written" };
     },
   ),
+  // A to-do sheet's print, with no to-dos on it.
+  printed_sheet: own("printedSheets.savePrintedSheets", async (m, db, ctx) => {
+    const r = await m.printedSheets.savePrintedSheets(db, ctx.groupId, [
+      {
+        kind: "todos",
+        code: ctx.sheetCode,
+        layoutVersion: 1,
+        shown: { locale: "en", people: [], sheets: [{ rows: [], newTodosTop: 300 }] },
+      },
+    ]);
+    if (!r.ok) return r;
+    const [row] = await db.powersync.getAll("SELECT id FROM printed_sheet WHERE code = ?", [ctx.sheetCode]);
+    return row ? { ok: true, id: row.id } : { ok: false, error: "no printed_sheet written" };
+  }),
 };
 
 /** What every writer's `ctx` starts from (`ids`: `matrixContext`'s, for the ids made up front). */
@@ -282,6 +297,7 @@ export const writerContext = ({ tag, groupId, recipientId, userId, recorded, ids
   recorded,
   eventId: ids.event,
   paperId: ids.paper,
+  sheetCode: matrixSheetCode(tag),
   ids: {},
 });
 
@@ -331,6 +347,7 @@ export const matrixIds = (ids) => ({
   seriesRole: ids.appointment_series_role,
   entryEvent: ids.timeline_entry_event,
   entryMedication: ids.timeline_entry_medication,
+  printedSheet: ids.printed_sheet,
 });
 
 /** What `cleanupSql` doesn't remove: the note's own live document (materializeLiveEntry writes it). */

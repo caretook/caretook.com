@@ -222,6 +222,9 @@ export function MedicationSheet({
     },
     paper,
   );
+  // The boxes can fill the first sheet: the list then starts on the next.
+  const listApart = sheets.length > 1 && !sheets[0]?.length;
+  const listSheets = listApart ? sheets.slice(1) : sheets;
   const facts = [
     { id: "name", label: t("sheet.name"), value: sheet.recipient.name || t("sheet.notRecorded") },
     {
@@ -265,39 +268,42 @@ export function MedicationSheet({
         <PrintConditions state={conditions} split={conditionBox.split} />
       </div>
 
-      <Section id="print-current" title={t("list.current.title")}>
-        {sheet.current.length === 0 ? (
-          <EmptyState>{t("list.current.none")}</EmptyState>
-        ) : (
-          <>
-            {sheet.currentGroups.map((group) => (
-              <div key={group.type ?? "none"} className="space-y-1 md:hidden print:hidden">
-                <h3 className="text-sm font-semibold">{group.heading}</h3>
-                <List>
-                  {group.rows.map((row) => (
-                    <CurrentCard key={row.id} row={row} groupId={groupId} />
-                  ))}
-                </List>
-              </div>
-            ))}
-            {sheets.map((parts, n) => (
-              <div
-                key={n}
-                className={n ? "print:break-before-page" : undefined}
-                data-print-sheet-part={n + 1}
-              >
-                {n > 0 && <Continued recipient={sheet.recipient} />}
-                <CurrentTable
-                  parts={parts}
-                  groups={sheet.currentGroups}
-                  columns={paper.columns}
-                  first={n === 0}
-                />
-              </div>
-            ))}
-          </>
-        )}
-      </Section>
+      <div className={listApart ? "print:break-before-page" : undefined}>
+        {listApart && <Continued recipient={sheet.recipient} />}
+        <Section id="print-current" title={t("list.current.title")}>
+          {sheet.current.length === 0 ? (
+            <EmptyState>{t("list.current.none")}</EmptyState>
+          ) : (
+            <>
+              {sheet.currentGroups.map((group) => (
+                <div key={group.type ?? "none"} className="space-y-1 md:hidden print:hidden">
+                  <h3 className="text-sm font-semibold">{group.heading}</h3>
+                  <List>
+                    {group.rows.map((row) => (
+                      <CurrentCard key={row.id} row={row} groupId={groupId} />
+                    ))}
+                  </List>
+                </div>
+              ))}
+              {listSheets.map((parts, n) => (
+                <div
+                  key={n}
+                  className={n ? "print:break-before-page" : undefined}
+                  data-print-sheet-part={n + 1}
+                >
+                  {n > 0 && <Continued recipient={sheet.recipient} />}
+                  <CurrentTable
+                    parts={parts}
+                    groups={sheet.currentGroups}
+                    columns={paper.columns}
+                    first={n === 0}
+                  />
+                </div>
+              ))}
+            </>
+          )}
+        </Section>
+      </div>
 
       <div className={tablesApart ? "print:break-before-page" : undefined}>
         {tablesApart && <Continued recipient={sheet.recipient} />}

@@ -25,7 +25,7 @@ import { DOSE_MARKS } from "./weeklySheet";
 
 const TABLE = "w-full table-fixed border-collapse text-left text-xs print:text-[10pt] print:leading-[1.15]";
 const CELL =
-  "border-base-content/40 border px-1 py-1 align-top wrap-break-word sm:px-1.5 print:border-base-content/55 print:px-[1.3mm] print:py-[0.65mm]";
+  "border-base-content/40 border px-1 py-1 align-top wrap-break-word max-[22rem]:px-0.5 sm:px-1.5 print:border-base-content/55 print:px-[1.3mm] print:py-[0.65mm]";
 const GROUP =
   "bg-base-200 border-base-content/40 border px-1.5 py-1 text-left font-semibold print:border-base-content/55 print:bg-white print:px-[1.3mm] print:py-[0.45mm] print:leading-[1.32] print:font-bold";
 
@@ -45,16 +45,16 @@ const Mark = ({ mark }: { mark: (typeof DOSE_MARKS)[number] }) => {
   );
 };
 
-/** Room to write a time in, after its label. */
+/** Room to write a time in, after its label; on the narrowest phone under it, or "Hora" runs into the next cell. */
 const TimeLine = ({ className = "" }: { className?: string }) => {
   const t = useText(medicationPrint);
   return (
     <span
-      className={`text-base-content/70 flex items-end gap-1 text-[0.65rem] leading-none print:gap-[1mm] print:text-[8pt] ${className}`}
+      className={`text-base-content/70 flex items-end gap-1 text-[0.65rem] leading-none max-[22rem]:flex-wrap max-[22rem]:text-[0.55rem] print:gap-[1mm] print:text-[8pt] ${className}`}
     >
       <span aria-hidden="true">{t("week.time")}</span>
       <span
-        className="border-base-content/50 h-4 print:h-[3.4mm] min-w-0 flex-1 border-b border-dotted"
+        className="border-base-content/50 h-4 print:h-[3.4mm] min-w-0 flex-1 max-[22rem]:basis-full border-b border-dotted"
         aria-hidden="true"
       />
     </span>
@@ -84,7 +84,7 @@ const DoseCell = ({ time }: { time?: string }) => (
         <Mark key={m.mark} mark={m} />
       ))}
       <span
-        className="border-base-content/50 h-4 min-w-6 flex-1 print:h-[5mm] print:min-w-[5mm] border-b border-dotted"
+        className="border-base-content/50 h-4 min-w-6 flex-1 max-[22rem]:min-w-0 max-[22rem]:basis-full print:h-[5mm] print:min-w-[5mm] border-b border-dotted"
         data-week-initials
       />
     </span>
@@ -129,6 +129,18 @@ const AsNeededCell = () => (
   </td>
 );
 
+/**
+ * A name with the places a long word may break marked (soft hyphens, before a syllable): on a phone its column is
+ * narrower than "Hydrochlorothiazide", and browsers don't hyphenate a word with a capital by themselves.
+ */
+const breakable = (name: string) =>
+  name.replace(/\p{L}{10,}/gu, (word) =>
+    word.replace(
+      /(?<=\p{L}{3})(?<![pbtdcgkf](?=[lr])|[ptcs](?=h)|[ptcs]h(?=[lr]))(?=(?:[pbtdcgkf][lr]|[ptcs]h[lr]?|[^aeiouyáéíóú])[aeiouyáéíóú]\p{L})/giu,
+      "\u00ad",
+    ),
+  );
+
 /** Words under a name; `beside`: on paper beside it. */
 const Muted = ({ children, beside = false }: { children: ReactNode; beside?: boolean }) => (
   <span
@@ -140,8 +152,13 @@ const Muted = ({ children, beside = false }: { children: ReactNode; beside?: boo
 
 const DayHeads = ({ days }: { days: WeeklyDay[] }) =>
   days.map((d) => (
-    <th key={d.day} scope="col" className={`${CELL} text-center font-semibold`} data-week-day={d.day}>
-      <span className="block print:font-bold">{d.weekday}</span>
+    <th
+      key={d.day}
+      scope="col"
+      className={`${CELL} text-center font-semibold max-[22rem]:px-0!`}
+      data-week-day={d.day}
+    >
+      <span className="block max-[22rem]:text-[0.7rem] print:font-bold">{d.weekday}</span>
       <span className="block font-normal">{d.date}</span>
     </th>
   ));
@@ -235,7 +252,9 @@ function GroupPart({ group, part }: { group: Group; part: WeeklyPart }) {
         const beside = amountBeside({ kind: block.kind, title: block.title, lines: block.words });
         const name = (
           <>
-            <span data-week-title>{block.title}</span>{" "}
+            <span className="print:hyphens-none" data-week-title>
+              {breakable(block.title)}
+            </span>{" "}
             {block.words.map((words) => (
               <Muted key={words} beside={beside}>
                 {words}
@@ -330,9 +349,13 @@ export function WeeklyChart({ sheet }: { sheet: WeeklySheet }) {
                     </caption>
                   )}
                   <colgroup>
-                    <col className="w-[23%]" />
+                    {/* On a phone, room for "Medicamento" whole; on the narrowest, for "dom" too. */}
+                    <col className="w-[26%] max-[22rem]:w-[32%] sm:w-[23%] print:w-[23%]" />
                     {sheet.days.map((d) => (
-                      <col key={d.day} className="w-[11%]" />
+                      <col
+                        key={d.day}
+                        className="w-[10.57%] max-[22rem]:w-[9.71%] sm:w-[11%] print:w-[11%]"
+                      />
                     ))}
                   </colgroup>
                   <thead className={n ? "hidden print:table-header-group" : undefined}>

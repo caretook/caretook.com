@@ -5,7 +5,7 @@ import { cdp, userEvent } from "vitest/browser";
 import { getByCss } from "../../../test/locators";
 import { over, ratio, rgba, surfaceOf, textContrast } from "@caretook/ui/test";
 import { renderInRouter } from "../../../test/device";
-import { LogoMark } from "../brand/Logo";
+import { LogoMark } from "../brand/LogoMark";
 import { JotIcon } from "../quick-entry/JotIcon";
 import { Button, FormTabs, UserAvatar } from "./index";
 

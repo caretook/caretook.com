@@ -21,7 +21,8 @@ import { APP_VERSION_META, useAppVersion } from "./lib/app-shell/appVersion";
 import { THEME_SCRIPT } from "./lib/app-shell/theme";
 import { documentLanguage } from "./lib/i18n/documentLanguage";
 import { useLanguage, useText } from "./lib/i18n/useText";
-import { AppLoading } from "./components/brand";
+// Not the folder's index, which would bring the logo with its words into every page's first load.
+import { AppLoading } from "./components/brand/AppLoading";
 import { AppKit } from "./components/ui/AppKit";
 import { SupportHelp } from "./components/support";
 

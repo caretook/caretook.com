@@ -6,7 +6,7 @@ import { useId, useMemo } from "react";
 import { AGAIN, SheetFlow } from "~/components/print/SheetFlow";
 import { sheetType } from "~/components/print/sheetType";
 import { describedPage } from "~/lib/booklet/booklet";
-import { bandsLoad, textPieces } from "~/lib/booklet/sheetFlow";
+import { bandsLoad, joinPieces, textPieces } from "~/lib/booklet/sheetFlow";
 import { headHeight, headingOf, itemOf, lineOf, SHEET_MM, typeStep } from "~/lib/booklet/typeStep";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
@@ -37,13 +37,14 @@ function RoutineSheet({ groupId, initial, now }: BookletSheetProps<RecipientProf
   const lines = useMemo(() => (recipient ? routineLines(recipient, words) : []), [recipient, words]);
   // A long field may go over to the next column between two of its lines.
   const rows = lines.flatMap((line) => {
-    const pieces = line.value.length > LONG_FIELD ? textPieces(line.value) : [line.value];
+    const pieces =
+      line.value.length > LONG_FIELD ? textPieces(line.value) : [{ text: line.value, opens: true }];
     return [
-      { line, text: null, load: headingOf(line.label) },
-      ...pieces.map((text, i) => ({
+      { line, piece: null, load: headingOf(line.label) },
+      ...pieces.map((piece, i) => ({
         line,
-        text,
-        load: itemOf([lineOf(text)], i === pieces.length - 1 ? 4 : 0),
+        piece,
+        load: itemOf([lineOf(piece.text)], i === pieces.length - 1 ? 4 : 0),
       })),
     ];
   });
@@ -66,7 +67,7 @@ function RoutineSheet({ groupId, initial, now }: BookletSheetProps<RecipientProf
               .filter((line) => column.some((row) => row.line === line))
               .map((line) => (
                 <section key={line.id} className="print:pb-[4mm]" data-routine={line.id}>
-                  {column.some((row) => row.line === line && row.text === null) && (
+                  {column.some((row) => row.line === line && row.piece === null) && (
                     <h3
                       className={`text-base-content/70 print:text-base-content text-sm font-semibold ${sheetType.heading}`}
                       data-routine-label=""
@@ -80,10 +81,7 @@ function RoutineSheet({ groupId, initial, now }: BookletSheetProps<RecipientProf
                     </p>
                   )}
                   <p className="whitespace-pre-line" data-routine-value="">
-                    {column
-                      .filter((row) => row.line === line && row.text !== null)
-                      .map((row) => row.text)
-                      .join("\n")}
+                    {joinPieces(column.flatMap((row) => (row.line === line && row.piece ? [row.piece] : [])))}
                   </p>
                 </section>
               ))}

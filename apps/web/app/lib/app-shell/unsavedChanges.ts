@@ -88,6 +88,7 @@ const KINDS: Partial<Record<string, Kind>> = {
   appointment_series_role: "seriesRole",
   timeline_entry_event: "entryEvent",
   timeline_entry_medication: "entryMedication",
+  printed_sheet: "printedSheet",
   provider_place: "providerPlace",
 };
 

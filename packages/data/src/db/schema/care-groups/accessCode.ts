@@ -4,6 +4,7 @@ import type { ProtectedField } from "../core/columns";
 import { sql } from "drizzle-orm";
 import { check, index, integer, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { z } from "zod";
+import { PLAIN_CODE_ALPHABET, plainCode } from "../../../domain/core/plainCode";
 import { careGroupSchema } from "./careGroup";
 import { audits, id, timestamps } from "../core/columns";
 import { userSchema } from "../auth/user";
@@ -69,8 +70,8 @@ export type AccessCodeRedemptionInsert = Omit<InferInsertModel<AccessCodeRedempt
 // Pure rules (client-safe): the code's shape and its state.
 // ---------------------------------------------------------------------------
 
-/** Letters and digits that can't be mistaken for each other (no 0/O, 1/I/L). */
-export const ACCESS_CODE_ALPHABET = "23456789ABCDEFGHJKMNPQRSTUVWXYZ";
+/** Letters and digits that can't be mistaken for each other. */
+export const ACCESS_CODE_ALPHABET = PLAIN_CODE_ALPHABET;
 const GROUP = 4;
 const GROUPS = 3;
 
@@ -85,23 +86,12 @@ export const normalizeAccessCode = (input: string): string | null => {
   return Array.from({ length: GROUPS }, (_, i) => chars.slice(i * GROUP, (i + 1) * GROUP)).join("-");
 };
 
-/** Bytes from here up are drawn again: below it, every character has the same number of bytes. */
-const EVEN_BYTES = 256 - (256 % ACCESS_CODE_ALPHABET.length);
-
-/** Draws allowed for one code. One byte in 32 is drawn again, so working random bytes never need this many. */
-const MAX_DRAWS = 20;
-
 /**
  * A new code, `CARE-XXXX-XXXX`, each character equally likely, from `random`
  * (crypto bytes on the server). Throws when `random` gives too few usable bytes.
  */
 export const formatAccessCode = (random: (size: number) => Uint8Array): string => {
-  let body = "";
-  for (let draw = 0; body.length < GROUP * 2; draw++) {
-    if (draw === MAX_DRAWS) throw new Error("The random source gave too few usable bytes for an access code");
-    for (const byte of random(GROUP * 2 - body.length))
-      if (byte < EVEN_BYTES) body += ACCESS_CODE_ALPHABET.charAt(byte % ACCESS_CODE_ALPHABET.length);
-  }
+  const body = plainCode(random, GROUP * 2);
   return `CARE-${body.slice(0, GROUP)}-${body.slice(GROUP)}`;
 };
 
