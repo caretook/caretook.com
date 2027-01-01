@@ -182,7 +182,9 @@ const KNOWN: readonly (readonly [PaperPartKind, RegExp, PaperSaid?])[] = [
 
 /** Headings over what comes next that hold as much else: what is read under one is offered, never sure. */
 const MAY_FOLLOW =
-  /^(?:visits|what (?:(?:happens|comes|to do|will happen) )?next|coming up(?: for .*)?|what happens after(?: today| this| your (?:visit|stay))?|where we go from here|(?:things )?(?:for you )?(?:still |left )?to do(?: list| next| at home)?|to be (?:booked|scheduled|arranged)|(?:still open|not done yet)(?: when .*)?|tests? (?:ordered|to (?:do|schedule|have))|(?:care |treatment )?plan(?: (?:and )?orders| of care| for you)?|(?:que|lo que) (?:sigue|viene)(?: ahora)?|(?:cosas (?:por|que|para) hacer|por hacer|pendientes?)|visitas|plan(?: a seguir| de (?:cuidados?|tratamiento))?)$/;
+  /^(?:visits|what (?:(?:happens|comes|to do|will happen) )?next|coming up(?: for .*)?|what happens after(?: today| this| your (?:visit|stay))?|where we go from here|(?:things )?(?:for you )?(?:still |left )?to do(?: list| next| at home)?|to be (?:booked|scheduled|arranged)|(?:still open|not done yet)(?: when .*)?|tests? (?:ordered|to (?:do|schedule|have))|(?:care |treatment )?plan(?: (?:and )?orders| of care| for you)?|(?:que|lo que) (?:sigue|viene)(?: ahora)?|(?:cosas (?:por|que|para) hacer|por hacer|pendientes?)|visitas|plan(?: a seguir| de cuidados?)?)$/;
+/** "Stop taking" before a reaction is still a stop: these alone may say an allergy. */
+const NOT_TO_TAKE = /^(?:do not|don t|never|no) (?:take|tom\w+)\b/;
 /** What a medicine did to somebody, said in brackets after its name: what not to take is then an allergy. */
 const REACTED =
   /\([^)]*\b(?:rash|hives?|itch\w*|flush\w*|swell\w*|swollen|seizures?|anaphyla\w*|throat|trouble breathing|vomit\w*|nausea|reaction|sarpullido|ronchas|urticaria|picaz[oó]n|hinchaz[oó]n|convulsi\w*|anafila\w*|reacci[oó]n)\b[^)]*\)/iu;
@@ -492,7 +494,7 @@ function headed(row: Row): (Known & { heading: string; rest: ScanLine | null }) 
   const [head, rest] = [row.text.slice(0, at), row.text.slice(at + 1).trim()];
   const first = known(head);
   if (!first || !rest || first.loose) return null;
-  if (first.said === "stop" && REACTED.test(rest))
+  if (NOT_TO_TAKE.test(asHeading(head)) && REACTED.test(rest))
     return { kind: "allergies", heading: head.trim(), rest: { ...row.lines[0]!, text: rest } };
   return { ...first, heading: head.trim(), rest: { ...row.lines[0]!, text: rest } };
 }

@@ -106,6 +106,8 @@ describe("a paper's parts", () => {
       "other",
     ]);
     expect(kindOf("Do not take: examplol, samplin (2009)")).toContain("medicineChanges");
+    // A stop with what it did to them is still a stop.
+    expect(kindOf("Stop taking: examplol 10 mg (swelling of the lips)")).toContain("medicineChanges");
   });
 
   it("ends a list of medicines at a list of things to do, which is never sure", () => {

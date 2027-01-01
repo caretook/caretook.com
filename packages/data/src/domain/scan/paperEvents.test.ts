@@ -595,6 +595,72 @@ describe("what comes next under a heading nobody knows, or none", () => {
     expect(read(p("Your next test is on Thursday, April 2, 2026 at 9:20 AM."))).toEqual([]);
   });
 
+  it("keeps two visits of one day, and drops one only where both say the same", () => {
+    const names = (...items: Item[]) => read(...items).map(({ name, when }) => [name, when]);
+    const day = "Thursday, April 2, 2026";
+    expect(
+      names(
+        title("Mailed: March 12, 2026"),
+        h("Your visits"),
+        p(`Cardiology, ${day} at 9:20 AM`, `Eye clinic, ${day} at 2:00 PM`, `Dentist, ${day}`),
+      ),
+    ).toEqual([
+      ["Cardiology", "2026-04-02T09:20"],
+      ["Eye clinic", "2026-04-02T14:00"],
+      ["Dentist", "2026-04-02"],
+    ]);
+    expect(
+      letter(
+        `Your heart scan is on ${day} at 9:20 AM.`,
+        `Your eye exam is on ${day} at 3:00 PM.`,
+        `Please come early for the heart scan on ${day}.`,
+      ).map(({ when }) => when),
+    ).toEqual(["2026-04-02T09:20", "2026-04-02T15:00"]);
+    expect(
+      names(
+        title("Mailed: March 12, 2026"),
+        h("Follow-up"),
+        p(`Cardiology, ${day} at 9:20 AM`),
+        h("What happens next"),
+        p(`Eye clinic, ${day} at 2:00 PM`, `Cardiology, ${day} at 9:20 AM`),
+      ),
+    ).toEqual([
+      ["Cardiology", "2026-04-02T09:20"],
+      ["Eye clinic", "2026-04-02T14:00"],
+    ]);
+  });
+
+  it("takes long lines of a list for a visit each, not for one that wraps", () => {
+    const visits = read(
+      title("Mailed: March 12, 2026"),
+      h("Your visits"),
+      p(
+        "Dr. Ada Sample, family doctor, Thursday, April 2, 2026 at 10:30 AM",
+        "Dr. Ola Fenn, surgery, Friday, April 3, 2026 at 2:15 PM, Example Clinic",
+        "Chest X-ray, Monday, April 6, 2026 at 8:00 AM",
+      ),
+    );
+    expect(visits.map(({ who, when }) => [who, when])).toEqual([
+      ["Dr. Ada Sample", "2026-04-02T10:30"],
+      ["Dr. Ola Fenn", "2026-04-03T14:15"],
+      [undefined, "2026-04-06T08:00"],
+    ]);
+  });
+
+  it("is no visit called off, no result's day and no deadline, but is one put on another day", () => {
+    expect(
+      letter(
+        "Your appointment on April 2, 2026 at 9:20 AM is cancelled.",
+        "Your insurance will not cover the visit after April 9, 2026.",
+        "Test results due April 9, 2026.",
+        "Su cita del 2 de abril de 2026 a las 9:20 AM fue cancelada.",
+      ),
+    ).toEqual([]);
+    expect(letter("Your appointment is rescheduled to April 9, 2026 at 9:20 AM.")).toEqual([
+      expect.objectContaining({ when: "2026-04-09T09:20", doubt: "unsure" }),
+    ]);
+  });
+
   it("is not said twice where a part that is known says it", () => {
     const visits = read(
       title("After Visit Summary"),
