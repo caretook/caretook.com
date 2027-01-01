@@ -370,7 +370,7 @@ test("a track that never reaches the place asked for is moved a few times, then 
     await expect.poll(() => copies("stuck")).toHaveLength(2);
     const moves = vi.spyOn(track("stuck"), "scrollTo").mockImplementation(() => undefined);
     switches("stuck")[1]?.click();
-    await expect.poll(() => warn.mock.calls.length, { timeout: 10_000 }).toBe(1);
+    await expect.poll(() => warn.mock.calls.length).toBe(1);
     // The press's own move, then three more.
     expect(moves).toHaveBeenCalledTimes(4);
   } finally {
