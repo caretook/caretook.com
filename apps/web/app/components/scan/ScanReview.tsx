@@ -52,6 +52,7 @@ import {
   clear,
   asksLook,
   askedOf,
+  besideAs,
   canTick,
   doneRow,
   doubtsOf,
@@ -65,7 +66,6 @@ import {
   sayRight,
   secondsOf,
   settleAll,
-  settledAs,
   settleRow,
   tickedRows,
   standUpdate,
@@ -638,12 +638,8 @@ export function takeBackAll<Key extends string>(
   const second = secondsOf(back, rules);
   return back.map((row, i) => {
     const now = { ...row, twice: twice[i]!, here: rules.isHere(row.values, back) };
-    const ticked = keepsTick(row, now, second[i]!);
-    if (ids.has(row.id)) return { ...now, ticked };
-    // As in `settleAll`: the app's own tick on the second of two now wanted goes, the person's own stays.
-    const isBoth = second[i]! && row.ticked && !row.own;
-    if (now.twice === row.twice && now.here === row.here && !isBoth) return row;
-    return settledAs({ ...now, ticked: !now.unticked && (ticked || clear(now, rules)) });
+    if (ids.has(row.id)) return { ...now, ticked: keepsTick(row, now, second[i]!) };
+    return besideAs(row, now, { isSecond: second[i]!, isTwin: now.twice }, rules);
   });
 }
 

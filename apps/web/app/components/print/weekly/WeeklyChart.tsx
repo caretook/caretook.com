@@ -45,16 +45,16 @@ const Mark = ({ mark }: { mark: (typeof DOSE_MARKS)[number] }) => {
   );
 };
 
-/** Room to write a time in, after its label. */
+/** Room to write a time in, after its label; on the narrowest phone under it, or "Hora" runs into the next cell. */
 const TimeLine = ({ className = "" }: { className?: string }) => {
   const t = useText(medicationPrint);
   return (
     <span
-      className={`text-base-content/70 flex items-end gap-1 text-[0.65rem] leading-none print:gap-[1mm] print:text-[8pt] ${className}`}
+      className={`text-base-content/70 flex items-end gap-1 text-[0.65rem] leading-none max-[22rem]:flex-wrap max-[22rem]:text-[0.55rem] print:gap-[1mm] print:text-[8pt] ${className}`}
     >
       <span aria-hidden="true">{t("week.time")}</span>
       <span
-        className="border-base-content/50 h-4 print:h-[3.4mm] min-w-0 flex-1 border-b border-dotted"
+        className="border-base-content/50 h-4 print:h-[3.4mm] min-w-0 flex-1 max-[22rem]:basis-full border-b border-dotted"
         aria-hidden="true"
       />
     </span>
@@ -128,6 +128,18 @@ const AsNeededCell = () => (
     </span>
   </td>
 );
+
+/**
+ * A name with the places a long word may break marked (soft hyphens, before a syllable): on a phone its column is
+ * narrower than "Hydrochlorothiazide", and browsers don't hyphenate a word with a capital by themselves.
+ */
+const breakable = (name: string) =>
+  name.replace(/\p{L}{10,}/gu, (word) =>
+    word.replace(
+      /(?<=\p{L}{3})(?<![pbtdcgkf](?=[lr])|[ptcs](?=h)|[ptcs]h(?=[lr]))(?=(?:[pbtdcgkf][lr]|[ptcs]h[lr]?|[^aeiouyáéíóú])[aeiouyáéíóú]\p{L})/giu,
+      "\u00ad",
+    ),
+  );
 
 /** Words under a name; `beside`: on paper beside it. */
 const Muted = ({ children, beside = false }: { children: ReactNode; beside?: boolean }) => (
@@ -240,7 +252,9 @@ function GroupPart({ group, part }: { group: Group; part: WeeklyPart }) {
         const beside = amountBeside({ kind: block.kind, title: block.title, lines: block.words });
         const name = (
           <>
-            <span data-week-title>{block.title}</span>{" "}
+            <span className="print:hyphens-none" data-week-title>
+              {breakable(block.title)}
+            </span>{" "}
             {block.words.map((words) => (
               <Muted key={words} beside={beside}>
                 {words}

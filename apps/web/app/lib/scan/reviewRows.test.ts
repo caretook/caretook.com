@@ -568,6 +568,38 @@ describe("a value said over a twin of a row the person turned down", () => {
     expect(ticks(takeBackAll(rows, new Set([1]), "strength", RULES, "81 mg"))).toEqual([false, true, false]);
   });
 
+  it("gives it back too where the value was said for that twin itself, once or again", () => {
+    const [down, one, other] = reviewRows(
+      [row("Losartan", "81 mg"), row("Losartan", "50 mg"), row("Losartan", "30 mg")],
+      RULES,
+    );
+    const rows = [...leaveRow([down!], 0, true), one!, other!];
+    const lost = say(say(rows, 1, "81 mg"), 2, "81 mg");
+    expect(ticks(lost)).toEqual([false, true, false]);
+    for (const again of [lost, say(lost, 2, "81 mg")])
+      expect(ticks(say(again, 1, "50 mg"))).toEqual([false, true, true]);
+  });
+
+  it("gives the app's tick back to that twin once the row it went to is another entry again", () => {
+    const [down, same, twin] = reviewRows(
+      [row("Losartan", "81 mg"), row("Losartan", "50 mg"), row("Losartan", "81 mg")],
+      RULES,
+    );
+    const rows = [...leaveRow([down!], 0, true), same!, { ...twin!, ticked: true }];
+    const [lostBack, lostSaid] = [
+      takeBackAll(rows, new Set([1]), "strength", RULES, "81 mg"),
+      say(rows, 1, "81 mg"),
+    ];
+    for (const lost of [lostBack, lostSaid]) {
+      expect(lost[2]).toMatchObject({ ticked: false, twice: true });
+      expect(ticks(say(lost, 1, "50 mg"))).toEqual([false, true, true]);
+      expect(takeBackAll(lost, new Set([1]), "strength", RULES, "50 mg")[2]).toMatchObject({ ticked: true });
+      // The person's own untick of it stands.
+      const off = lost.map((one) => (one.id === 2 ? { ...one, unticked: true } : one));
+      expect(say(off, 1, "50 mg")[2]).toMatchObject({ ticked: false });
+    }
+  });
+
   it("taken back from that twin itself, its tick waits with it, and comes back with the value", () => {
     const down = leaveRow(reviewRows([row("Losartan", "81 mg")], RULES), 0, true);
     const waits = { ...opened()[0]!, id: 1, left: undefined, unticked: undefined };
