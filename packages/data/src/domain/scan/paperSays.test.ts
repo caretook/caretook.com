@@ -108,6 +108,11 @@ describe("somebody else's medicine", () => {
     ["Lisinopril: stop, it can raise your potassium.", "Lisinopril", "stop"],
     ["Lisinopril can raise your potassium, so it was stopped.", "Lisinopril", "stop"],
     ["New: metformin 500 mg daily for seasonal allergies", "Metformin", "new"],
+    ["Because you had hives, we stopped levofloxacin.", "Levofloxacin", "stop"],
+    ["Due to hives, stop levofloxacin.", "Levofloxacin", "stop"],
+    ["Like we discussed, stop metformin.", "Metformin", "stop"],
+    ["For your allergies: start metformin 500 mg daily.", "Metformin", "new"],
+    ["Do not take lisinopril anymore, it caused hives.", "Lisinopril", "stop"],
   ])("is none of it where the paper says what to do with it: %s", (line, name, said) => {
     expect(changes(line)).toMatchObject([{ name, said }]);
   });

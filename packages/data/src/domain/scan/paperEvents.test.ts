@@ -904,6 +904,15 @@ describe("a visit under its own heading is never lost, and no day is made up", (
     "Results will be ready in 3 days",
     "Call us in 2 days with your readings",
     "Pain for 2 weeks",
+    "Patient has had chest pain for 2 weeks",
+    "Patient reports dizziness within 2 weeks",
+    "Patient may return to work in 1 week",
+    "Patient may shower in 2 days",
+    "Patient to call the office in 2 days with readings",
+    "Patient to take prednisone for 2 weeks",
+    "Patient will feel better in 2 weeks",
+    "Ibuprofen 400 mg every 6 hours",
+    "Stay home 3 days",
     "No lifting for 6 weeks",
     "Complete the form in 2 days",
     "Stent placed 2 years ago",
@@ -924,11 +933,39 @@ describe("a visit under its own heading is never lost, and no day is made up", (
     ["Primary care within 7 days of discharge", "Primary care", "within 7 days of discharge"],
     ["Wound clinic (2 weeks)", "Wound clinic", "2 weeks"],
     ["Plan to see Cardiology in 2 weeks", "Cardiology", "in 2 weeks"],
+    ["Patient to follow up with PCP in 1-2 weeks", "PCP", "in 1-2 weeks"],
+    ["Patient should follow up with Dr. Ada Sample in 2 weeks", "Dr. Ada Sample", "in 2 weeks"],
+    ["Patient needs a follow-up appointment in 2 weeks", "Follow-up appointment", "in 2 weeks"],
+    ["The patient will see cardiology in 2 weeks", "Cardiology", "in 2 weeks"],
+    ["Pt to follow up with cardiology in 2 weeks", "Cardiology", "in 2 weeks"],
+    ["Pt. follow up with cardiology in 2 weeks", "Cardiology", "in 2 weeks"],
+    ["Patient follow-up with cardiology in 2 weeks", "Cardiology", "in 2 weeks"],
+    ["Mom needs to see cardiology in 2 weeks", "Cardiology", "in 2 weeks"],
+    ["Patient and family to follow up with PCP in 2 weeks", "PCP", "in 2 weeks"],
+    ["Mr. Sample should see his PCP in 2 weeks", "PCP", "in 2 weeks"],
+    ["Patient was advised to see primary care in 2 weeks", "Primary care", "in 2 weeks"],
+    ["Patient is scheduled with cardiology in 2 weeks", "Cardiology", "in 2 weeks"],
+    ["Patient has an appointment with Cardiology in 2 weeks", "Cardiology", "in 2 weeks"],
+    ["She has an appointment with Cardiology in 2 weeks", "Cardiology", "in 2 weeks"],
+    ["She is to follow up with Cardiology in 2 weeks", "Cardiology", "in 2 weeks"],
+    ["Patient due for colonoscopy in 3 months", "Colonoscopy", "in 3 months"],
+    ["La paciente debe ver a cardiología en 2 semanas", "Cardiología", "en 2 semanas"],
+    ["Bring your child back in 2 weeks", "Bring your child back", "in 2 weeks"],
+    ["Allow 2 weeks before seeing Dr. Ada Sample", "Dr. Ada Sample", "2 weeks before seeing Dr. Ada Sample"],
     ["Remove stitches in 10 days", "Remove stitches", "in 10 days"],
   ])("%s has no day", (line, name, soon) => {
     const visits = under(line);
     expect(visits).toMatchObject([{ name, soon }]);
     expect(visits[0]).not.toHaveProperty("when");
+  });
+
+  it.each([
+    "Call our office to schedule a visit in 2 weeks",
+    "Call the office in 2 weeks for an appointment",
+  ])("%s takes no office for its name", (line) => {
+    const visits = under(line);
+    expect(visits).toHaveLength(1);
+    expect(visits[0]?.name ?? "").not.toMatch(/office/i);
   });
 
   it("is none on the paper's own day", () => {

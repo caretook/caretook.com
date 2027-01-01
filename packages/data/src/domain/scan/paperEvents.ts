@@ -11,7 +11,16 @@ import { isHeadLike, isOfAPage, isStamp } from "./paperStamps";
 import { byBox } from "./paperTables";
 import { momentsAndRest, momentText, paperMoments, stayEnds } from "./paperMoment";
 import { plannedVisits } from "./paperPlanned";
-import { booksItsOwn, MONTH_NAMES, NOT_YET, plainName, SPAN, undatedVisit, soonIn } from "./paperUndated";
+import {
+  booksItsOwn,
+  MONTH_NAMES,
+  NOT_YET,
+  plainName,
+  SPAN,
+  undatedVisit,
+  soonIn,
+  withoutWho,
+} from "./paperUndated";
 
 // What a paper says of where somebody was and what comes next: the stay it is about, and the visits, with the day it
 // prints for each. Only what is printed is read: a visit "in 1 to 2 weeks" has those words and no day.
@@ -367,7 +376,7 @@ const STORY =
 /** An order to do something else, or how somebody is to feel: no visit, even under a heading of visits. */
 const OTHER_THING = new RegExp(
   [
-    String.raw`^(?:(?:please|you (?:may|can|should|will)|also)\s+)?(?:walk|drink|eat|change(?! of)|remove(?=.*(?:bandage|dressing|tape|patch))|wash|shower|bathe|wear|keep|avoid|elevate|weigh|measure|write|bring|pick up|refill|fill|finish|send|use|apply|limit|drive|lift|increase|decrease|resume|cancel|arrive|plan|allow|camine|beba|coma|cambie|lave|evite|use|descanse|llegue|cancele)(?!\p{L})`,
+    String.raw`^(?:(?:please|you (?:may|can|should|will)|also)\s+)?(?:walk|drink|eat|change(?! of)|remove(?=.*(?:bandage|dressing|tape|patch))|wash|shower|bathe|wear|keep|avoid|elevate|weigh|measure|write|bring(?!.*\sback(?!\p{L}))|stay|remain|pick up|refill|fill|finish|send|use|apply|limit|drive|lift|increase|decrease|resume|cancel|arrive|plan|allow|camine|beba|coma|cambie|lave|evite|use|descanse|llegue|cancele)(?!\p{L})`,
     // Words that open a visit's name too: "Complete blood count", "Exercise stress test", "Pain management".
     String.raw`^(?:please\s+)?complete\s+(?:the|your|this|all|any|an?)(?!\p{L})`,
     String.raw`^(?:please\s+)?(?:rest|ice|log|record|exercise)(?!\s+(?:\p{L}+\s+){0,2}(?:tests?|testing|clinic|ecg|ekg|review))(?!\p{L})`,
@@ -381,7 +390,7 @@ const OTHER_THING = new RegExp(
 );
 /** So long ago, for so long, so often or so long ahead: a length of time that isn't when something comes. */
 const NOT_WHEN = new RegExp(
-  String.raw`(?<!\p{L})(?:for|during|over|past|last|durante|hace)\s+(?:(?:the|about|at least)\s+)*${SPAN.source}|${SPAN.source}\s+(?:ago|old|notice|early|ahead|in advance|before|prior|an?|antes)(?!\p{L})`,
+  String.raw`(?<!\p{L})(?:every|cada)\s+\S+\s+(?:hours?|hrs?|horas?)(?!\p{L})|(?<!\p{L})(?:for|during|over|past|last|durante|hace)\s+(?:(?:the|about|at least)\s+)*${SPAN.source}|${SPAN.source}\s+(?:ago|old|notice|early|ahead|in advance|before|prior|an?|antes)(?!\p{L})`,
   "giu",
 );
 /** Back to what they did before, and to no office. */
@@ -391,20 +400,34 @@ const CALL_FOR_NEWS =
   /(?<!\p{L})(?:results?|readings?|numbers|questions?|with|resultados?)(?!\p{L})|^(?:please )?(?:call|llame)(?: al?)?\s+(?:us|me|our|(?:the |your )?(?:office|clinic|pharmacy|insurance)|nos)(?!\p{L})/iu;
 /** Under a heading of visits, whatever comes in so long is one, but for what is plainly another thing to do. */
 const isListedVisit = (printed: string) => {
-  const sentence = printed.replace(BULLET, "");
+  const said = printed.replace(BULLET, "");
+  const order = withoutWho(said);
+  // "She has an appointment in 2 weeks" is to come, whoever tells it.
+  const isStory =
+    STORY.test(order) &&
+    !(comesIn(order) && !WAS.test(order) && [TO_KEEP, GOES_TO, TO_BOOK].some((words) => words.test(order)));
   return (
-    !!soonIn(sentence.replace(NOT_WHEN, " ")) &&
-    ![STORY, BACK_TO, OTHER_THING].some((words) => words.test(sentence)) &&
-    !(CALLS.test(sentence) && CALL_FOR_NEWS.test(sentence))
+    !!soonIn(order.replace(NOT_WHEN, " ")) &&
+    !isStory &&
+    !OTHER_THING.test(said) &&
+    !HAS_DOSE.test(said) &&
+    ![BACK_TO, OTHER_THING].some((words) => words.test(order)) &&
+    !(CALLS.test(order) && CALL_FOR_NEWS.test(order))
   );
 };
+/** A medicine's strength: its line is no visit's. */
+const HAS_DOSE = new RegExp(String.raw`\d\s?(?:${STRENGTH_UNITS})(?!\p{L})`, "iu");
 /** Whether a sentence of something to book or to come speaks of a visit, and not of another thing to do. */
-const isVisit = (sentence: string) =>
-  !STORY.test(sentence) &&
-  !BACK_TO.test(sentence) &&
-  !(CALLS.test(sentence) && ![TO_BOOK, CALL_TO_BOOK].some((words) => words.test(sentence))) &&
-  ([TO_KEEP, TO_BOOK, CALL_TO_BOOK, THEY_CALL, GOES_TO, PLACE].some((words) => words.test(sentence)) ||
-    !!personIn(sentence));
+const isVisit = (said: string) => {
+  const sentence = withoutWho(said);
+  return (
+    !STORY.test(sentence) &&
+    !BACK_TO.test(sentence) &&
+    !(CALLS.test(sentence) && ![TO_BOOK, CALL_TO_BOOK].some((words) => words.test(sentence))) &&
+    ([TO_KEEP, TO_BOOK, CALL_TO_BOOK, THEY_CALL, GOES_TO, PLACE].some((words) => words.test(sentence)) ||
+      !!personIn(sentence))
+  );
+};
 /** A visit with no day, which the person ticks: nothing is saved of it before they say when. */
 const undatedRow = (sentences: readonly string[]): ScanRow<PaperFindField> => ({
   reading: { values: undatedVisit(sentences, personIn(sentences.join(" "))), unsure: [] },
@@ -715,7 +738,7 @@ function nextRows(
         }
         const then = sentence.replace(OR_SOONER, "");
         if (
-          !MEDICINE.test(sentence) &&
+          !MEDICINE.test(withoutWho(sentence)) &&
           !RETURN_IF.test(then) &&
           sentence.length <= LONGEST &&
           (part.loose

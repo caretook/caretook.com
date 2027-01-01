@@ -62,7 +62,10 @@ const TITLED = new RegExp(
 const NAMED = new RegExp(String.raw`\s+(${NAME}),?\s+([\p{Lu}][\p{L}.-]{1,7})$`, "u");
 /** The last word of an illness's name, and nobody's surname. */
 const ILLNESS =
-  /(?:itis|osis|[ae]mia|pathy|algia|ension|tion|sion|plegia|trophy|rrhea|phagia|pnea|uria|ism|oma|sclerosis)$|^(?:diseases?|disorders?|syndrome|failure|injur(?:y|ies)|pain|fractures?|diabetes|cancer|gout|asthma|deficiency|allerg(?:y|ies)|stroke|an?gina|epilepsy|dementia|insomnia|obesity|reflux|edema|ulcers?|palsy|attack|insufficiency|pneumonia|anxiety|hernia|migraines?|psoriasis|eczema|seizures?|fever|cough|dyslipidemia|enfermedad|asma|gota|dolor|c[aá]ncer)$/iu;
+  /(?:itis|osis|[ae]mia|pathy|algia|ension|tion|sion|plegia|trophy|rrhea|phagia|pnea|uria|ism|oma|sclerosis)$|^(?:diseases?|disorders?|syndrome|failure|injur(?:y|ies)|pain|fractures?|diabetes|cancer|gout|asthma|deficiency|allerg(?:y|ies)|stroke|an?gina|epilepsy|dementia|insomnia|obesity|reflux|edema|ulcers?|palsy|attack|insufficiency|pneumonia|anxiety|hernia|migraines?|psoriasis|eczema|seizures?|fever|cough|dyslipidemia|enfermedad|asma|gota|dolor|c[aá]ncer|pressure|mellitus|lupus|cholesterol|hepatitis)$/iu;
+/** A part of the body or a side, behind an illness: nobody's name ("Arthritis Knee"). */
+const BODY =
+  /^(?:left|right|bilateral|upper|lower|knees?|hips?|wrists?|foot|feet|ankles?|shoulders?|elbows?|hands?|fingers?|thumb|toes?|legs?|arms?|back|neck|spine|chest|lungs?|heart|kidneys?|liver|eyes?|ears?|skin|stomach|bladder|breasts?|prostate|colon|throat|sinus|jaw|heel|thigh|calf|groin|pelvis|abdomen|head|brain|femur|tibia|humerus|ribs?|lumbar|cervical)$/iu;
 
 /**
  * A line without the provider printed after it, and that provider's first name where it is printed. `unsure`: letters
@@ -79,12 +82,20 @@ export function withoutSigner(line: string): { text: string; first?: string; uns
   if (!named || !isCredential(named[2]!)) return { text: line };
   const words = line.slice(0, named.index).trim().split(/\s+/);
   /** Whether a condition may end here: at an illness, or at a word no name has. */
-  const ends = (word = "") => !!word && (ILLNESS.test(word) || !/^\p{Lu}[\p{L}.'’-]*$/u.test(word));
-  if (!ILLNESS.test(named[1]!)) {
-    if (ends(words.at(-1))) return { text: words.join(" ") };
+  const shouts = named[1] === named[1]!.toUpperCase();
+  const ends = (word = "", before = "") =>
+    !!word &&
+    (ILLNESS.test(word) ||
+      !/^\p{Lu}[\p{L}.'’-]*$/u.test(word) ||
+      (!shouts && /^\p{Lu}{2,6}$/u.test(word)) ||
+      (/^\p{Lu}$/u.test(word) && /^(?:hepatitis|vitamin)$/iu.test(before)));
+  const isName = (word: string) => !ILLNESS.test(word) && !BODY.test(word);
+  if (isName(named[1]!)) {
+    if (ends(words.at(-1), words.at(-2))) return { text: words.join(" ") };
     const names = /^\p{Lu}\.$/u.test(words.at(-1)!) ? 2 : 1;
-    if (ends(words.at(-1 - names)))
-      return { text: words.slice(0, -names).join(" "), first: words.at(-names)! };
+    const first = words.at(-names)!;
+    if (ends(words.at(-1 - names), words.at(-2 - names)) && isName(first))
+      return { text: words.slice(0, -names).join(" "), first };
   }
   return { text: line, unsure: true };
 }

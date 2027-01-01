@@ -1209,6 +1209,10 @@ const MAY_RAISE =
 /** What a sentence says to do with the medicine whose name ends at `to`, and not what that may do. */
 const saidOf = (sentence: string, to: number) =>
   saidBy(sentence.slice(0, to) + sentence.slice(to).replace(MAY_RAISE, " "));
+const REASON_FIRST =
+  /^\s*(?:(?:because|due to|since|like|as|porque|debido a|como)\s[^,:;]*,|for (?:your|his|her|their|the|seasonal)\s[^,:;]*[,:]|para (?:su|sus|la|las)\s[^,:;]*[,:])\s+/iu;
+/** A medicine not to take "anymore" is one they took. */
+const TAKEN_TILL_NOW = /(?<!\p{L})(?:any ?more|any longer|no longer|ya no|ya m[aá]s)(?!\p{L})/iu;
 /** How far behind its name a medicine's order is looked for. */
 const ORDER_WITHIN = 200;
 /**
@@ -1216,7 +1220,10 @@ const ORDER_WITHIN = 200;
  * medicine's name ends in it. Where the sentence says what to do with it ("Stop naproxen …", "Your lisinopril was
  * stopped …", "New: loratadine …"), only the words up to both tell whose it is: what follows is the reason or a remark.
  */
-function isNobodys(sentence: string, to: number): boolean {
+function isNobodys(whole: string, nameEnd: number): boolean {
+  // A reason may stand first too: "Because you had hives, we stopped levofloxacin".
+  const reason = REASON_FIRST.exec(whole)?.[0].length ?? 0;
+  const [sentence, to] = reason < nameEnd ? [whole.slice(reason), nameEnd - reason] : [whole, nameEnd];
   const ends = [
     to,
     ...[...sentence.slice(to, to + ORDER_WITHIN).matchAll(/(?<=\S)(?=\s|$)/gu)].map((one) => to + one.index),
@@ -1224,7 +1231,7 @@ function isNobodys(sentence: string, to: number): boolean {
   const until = ends.find((end) => !!saidOf(sentence.slice(0, end), to));
   const tells = foldHead(until === undefined ? sentence.replace(REMARK, "") : sentence.slice(0, until));
   // "Do not take levofloxacin, you had hives" is an allergy, and no change.
-  if (ADVICE.test(tells) && ALLERGY.test(foldHead(sentence))) return true;
+  if (ADVICE.test(tells) && ALLERGY.test(foldHead(sentence)) && !TAKEN_TILL_NOW.test(sentence)) return true;
   // "Avoid ibuprofen, it can raise your blood pressure" is told to everybody.
   if (until === undefined && ADVICE.test(tells) && MAY_DO.test(foldHead(sentence))) return true;
   return [MAY_COME, IN_GENERAL, THEIRS, ALLERGY, ...(until === undefined ? [MAY_DO] : [])].some((words) =>

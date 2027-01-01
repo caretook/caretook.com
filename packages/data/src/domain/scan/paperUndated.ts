@@ -19,7 +19,7 @@ export const MONTH_NAMES =
 /** The words that say when, with what they count from and the last day they give. */
 const SOON = new RegExp(
   [
-    String.raw`(?:(?<!\p{L})(?:in|within|for|every|en|dentro de|por|cada)\s+)?(?:(?:the next|los pr[oó]ximos|las pr[oó]ximas)\s+)?(?:(?:about|around|unos|unas|aproximadamente)\s+)?${SPAN.source}(?:\s+(?:after|before|from|of|antes|despu[eé]s)(?!\p{L})[^,.;]*)?`,
+    String.raw`(?:(?<!\p{L})(?:in|within|for|every|en|dentro de|por|cada)\s+)?(?:(?:the next|los pr[oó]ximos|las pr[oó]ximas)\s+)?(?:(?:about|around|unos|unas|aproximadamente)\s+)?${SPAN.source}(?:\s+(?:after|before|from|of|antes|despu[eé]s)(?!\p{L})(?:\bDra?\.|[^,.;])*)?`,
     String.raw`(?<!\p{L})(?:in|en)\s+(?:${MONTH_NAMES})(?!\p{L})`,
     String.raw`(?<!\p{L})(?:next (?:week|month|year)|la pr[oó]xima semana|el pr[oó]ximo mes)(?!\p{L})`,
   ].join("|"),
@@ -48,11 +48,25 @@ const BOOKS =
 const BOOKS_OWN =
   /(?<!\p{L})(?:to|and|para)\s+(?:schedule|book|make|set up|arrange|pedir|hacer|programar)\s+(?:an?|your|una?|su)\s+(?!(?:appointments?|appts?|visits?|times?|dates?|day|tests?|exams?|next|first|follow[- ]?up|citas?|horas?|fecha|consultas?|pr[oó]xima|primera)(?!\p{L}))\p{L}/iu;
 export const booksItsOwn = (sentence: string) => BOOKS_OWN.test(sentence);
+/**
+ * Who is to do it, by a chart's word for them: "Patient to …", "Pt should …", "She is to …". What they are, have or
+ * report is no order.
+ */
+const WHO_DOES =
+  /^(?:(?:(?:the|this|your)\s+)?(?:patient|pt\.?|resident|paciente)|el paciente|la paciente|he|she)(?:['’]s)?[\s:,–-]+(?:(?:(?:is|was|has been|has)\s+)?(?:(?:advised|instructed|asked|told|encouraged|scheduled|due|referred|reminded)\s+)?(?:to|for)|(?:also\s+)?(?:should|will|must|shall|may|can|needs?|requires?)(?:\s+also)?(?:\s+to)?|(?:has|is scheduled|is booked)(?=\s+(?:an?\s+|with\s+|his\s+|her\s+)?(?:\p{L}+\s+)?(?:appointment|appt|visit|follow|with))|debe(?:r[aá])?|tiene que|necesita|(?=(?:follow|see|return|f\/u|next|re-?check)\P{L}))(?:(?!\p{L})|(?<=\P{L}))\s*/iu;
+/** An order without who is to do it: "Patient to follow up with …" is "follow up with …". */
+export const withoutWho = (sentence: string) => sentence.replace(WHO_DOES, "");
 /** Words before what the visit is: who is to do what, in order. */
 const LEADS: readonly RegExp[] = [
   /^(?:comments?|notes?)\s*:\s*/iu,
   /^please\s+/iu,
+  // Whoever it is said of: "Mom needs to see …", "Patient and family to follow up with …".
+  /^(?:[\p{L}.'’]+\s+){0,5}?(?:to|should|will|must|debe)\s+(?:follow[- ]?up (?:with|in)|(?:be )?seen? (?:by|in)|see|ver al?)\s+(?!(?:you|him|them|us|me|her(?= (?:again|back|in)))(?!\p{L}))(?:(?:his|her|their|your)(?!\p{L}))?\s*/iu,
+  WHO_DOES,
+  /^(?:needs?|requires?|recommend(?:ed)?|f\/u(?: with)?)\s+/iu,
+  /^(?:with|con)\s+/iu,
   /^(?:plan|remember|be sure)\s+to\s+/iu,
+  /^allow(?!\p{L})\s*/iu,
   /^(?:you|he|she|we|they)\s+(?:(?:will )?also need|will need|will|should|must|needs? to|would like to|have to|has to|(?:is|are) to)\s+/iu,
   /^(?:return|come back|regrese|vuelva)(?!\p{L})(?:\s+to (?:the )?(?:clinic|office)(?!\p{L}))?(?:\s+(?:to see|for|to|a ver|para)(?!\p{L}))?\s*/iu,
   /^(?:re-?check|follow[- ]?up|seguimiento)\s+(?:for|with|in|at|con|en)\s+/iu,
@@ -67,7 +81,8 @@ const FOR_WHAT =
   /(?<=.{3})\s+(?:to (?:re-?check|check|review|discuss|go over|talk|follow|start|see)|para (?:revisar|controlar|ver|hablar)|(?:was|has been|is) (?:placed|made|sent|ordered)|will see (?:you|him|her|them))(?!\p{L}).*$/iu;
 const ENDS = /\s+(?:again|comes?|otra vez|de nuevo)$/iu;
 /** Nothing by itself. */
-const NO_NAME = /^(?:him|her|them|you|us|it|me|appointment|visit|cita|consulta|lo|la|le)$/iu;
+const NO_NAME =
+  /^(?:(?:our|the|your|their|la|su)?\s*(?:office|clinic|oficina|cl[ií]nica)|him|her|them|you|us|it|me|appointment|visit|cita|consulta|lo|la|le)$/iu;
 
 const tidy = (text: string) =>
   text
