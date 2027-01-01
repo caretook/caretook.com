@@ -71,7 +71,7 @@ export const easyEntryWays: EasyEntryWay[] = [
     id: "lab-report",
     label: "Documents",
     heading: "Documents without the retyping",
-    text: "Add a PDF of a medical document or lab report. Jot writes a summary, pulls out what it can, and keeps it searchable.",
+    text: "Add a PDF of a medical document or lab report. Jot pulls out what it can, and keeps it searchable.",
     image: {
       name: "easy-paper",
       alt: "A printed after-visit summary from physical therapy, and under it its entry: the paper kept as a file and a short summary, that her balance is better and what to do each day.",

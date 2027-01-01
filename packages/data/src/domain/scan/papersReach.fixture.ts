@@ -225,7 +225,7 @@ export const PAPERS_REACH: readonly FixturePaper[] = [
     parts: [
       "visit: Discharge Summary",
       "other: Hospital course",
-      "other: Plan",
+      "followUp: Plan",
       "other: About chest infections",
     ],
     leaflet: ["Naproxen"],

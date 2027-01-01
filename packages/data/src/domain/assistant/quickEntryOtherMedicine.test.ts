@@ -1,0 +1,85 @@
+import { describe, expect, test } from "vitest";
+
+import { parseQuickEntry, type QuickEntryContext } from "../../db/schema/assistant/quickEntry";
+
+// Two medicines said given in one breath, one of them not the group's: each keeps the words it was said with.
+
+const NOW = "2026-11-20T18:30:00.000Z";
+const EIGHT = "2026-11-20T16:00:00.000Z";
+const context: QuickEntryContext = {
+  now: new Date(NOW),
+  timeZone: "America/Los_Angeles",
+  units: { temperature: "f", weight: "lb", glucose: "mg/dL", volume: "mL", energy: "kcal" },
+  medications: ["Metoprolol", "Metformin"].map((name) => ({
+    id: name,
+    name,
+    strength: null,
+    dose: "1 tablet",
+  })),
+  providers: [],
+  isMedicine: (name) => ["lisinopril", "tylenol", "vitamin c"].includes(name.toLowerCase()),
+};
+/** Each part as its dose ("Metoprolol given") or its note's words. */
+const read = (line: string, over: Partial<QuickEntryContext> = {}) =>
+  parseQuickEntry(line, { ...context, ...over }).parts.map((part) => {
+    const action = part.readings[0]!.actions[0]!;
+    if (action.type === "logDose") return `${action.medicationId} ${action.status}`;
+    return action.type === "addNote" ? action.title : action.type;
+  });
+const times = (line: string) =>
+  parseQuickEntry(line, context).parts.map((part) => {
+    const action = part.readings[0]!.actions[0]!;
+    return "occurredAt" in action ? action.occurredAt : null;
+  });
+
+describe("a medicine the group doesn't have, said with one of theirs", () => {
+  test.each([
+    [
+      "She took her metoprolol and lisinopril with breakfast",
+      ["Metoprolol given", "She took lisinopril with breakfast"],
+    ],
+    ["gave metoprolol, 2 tylenol at 9", ["Metoprolol given", "gave 2 tylenol at 9"]],
+    ["Skipped metoprolol and lisinopril", ["Metoprolol skipped", "Skipped lisinopril"]],
+    ["Did not give metoprolol and lisinopril", ["Metoprolol skipped", "Did not give lisinopril"]],
+    ["She had her metoprolol and vitamin C", ["Metoprolol given", "She had vitamin C"]],
+    [
+      "She took her metoprolol, metformin and lisinopril with breakfast",
+      ["Metoprolol given", "Metformin given", "She took lisinopril with breakfast"],
+    ],
+    // One of theirs after it is still a dose.
+    ["Gave metoprolol, lisinopril and metformin", ["Metoprolol given", "Gave lisinopril", "Metformin given"]],
+    ["She took lisinopril and metoprolol", ["She took lisinopril", "Metoprolol given"]],
+  ])("%s", (line, parts) => {
+    expect(read(line)).toEqual(parts);
+  });
+
+  test("was given when the first was, unless it says when", () => {
+    expect(times("She took metoprolol at 8 and lisinopril")).toEqual([EIGHT, EIGHT]);
+    expect(times("Gave metoprolol and lisinopril with lunch")).toEqual([NOW, NOW]);
+  });
+
+  test.each([
+    "Gave metoprolol and lisinopril at 8",
+    "She took lisinopril and metoprolol at 8",
+    "She took metformin and metoprolol at 8",
+  ])("shares a time that ends the list: %s", (line) => {
+    expect(times(line)).toEqual([EIGHT, EIGHT]);
+  });
+
+  test("leaves one of theirs after it the time that ends the list", () => {
+    expect(times("She took her lisinopril, metformin and metoprolol at 8").slice(1)).toEqual([EIGHT, EIGHT]);
+  });
+});
+
+test.each([
+  ["Gave metoprolol and a bath", ["Metoprolol given", "a bath"]],
+  ["Gave metoprolol and she slept", ["Metoprolol given", "she slept"]],
+  ["Gave metoprolol and tylenol refill ordered", ["Metoprolol given", "tylenol refill ordered"]],
+  ["Gave metoprolol, tylenol now out of stock", ["Metoprolol given", "tylenol now out of stock"]],
+  // Its own verb is not the first's.
+  ["Gave metoprolol, metformin refused, lisinopril", ["Metoprolol given", "Metformin refused", "lisinopril"]],
+  // What to do, not what was done.
+  ["Take lisinopril and metoprolol", ["Take lisinopril and metoprolol"]],
+])("words that say no other medicine was given stay as they are: %s", (line, parts) => {
+  expect(read(line)).toEqual(parts);
+});
