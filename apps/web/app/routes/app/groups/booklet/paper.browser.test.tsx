@@ -425,35 +425,46 @@ describe("the booklet on paper", () => {
     }
   });
 
-  test("an amount crossed out in a note is crossed out on paper: no block inside the line's own element", async () => {
-    const visit = fx.event({ title: "Checkup", occurredAt: fromNow(72) });
-    const doc = new Y.Doc();
-    const text = new Y.XmlText();
-    const paragraph = new Y.XmlElement("paragraph");
-    paragraph.insert(0, [text]);
-    doc.getXmlFragment(NOTE_FRAGMENT).push([paragraph]);
-    text.insert(0, "20 mg at night", { strike: true });
-    await renderWithDevice({
-      route: ROUTE,
-      url: `/app/groups/${TEST_GROUP.id}/booklet?pages=${visitNotesPage.id}`,
-      role: "owner",
-      bareDevice: true,
-      fixtures: [
-        fx.group(),
-        fx.recipient(),
-        fx.member({ userId: TEST_USER.id, role: "owner" }),
-        visit,
-        fx.document({ ownerId: visit.id, text: "20 mg at night", snapshot: encodeNoteDoc(doc) }),
-      ],
-    });
-    const struck = () => document.querySelector("[data-visit-event-notes] s");
-    await expect.poll(() => struck()?.textContent).toBe("20 mg at night");
-    await commands.media("print");
-    // CSS draws the line through what is inline in it, never into a block there.
-    await expect
-      .poll(() => [...(struck()?.querySelectorAll("*") ?? [])].map((el) => getComputedStyle(el).display))
-      .toEqual(["inline"]);
-  });
+  test.each([
+    ["crossed out", "strike", "s"],
+    ["underlined", "underline", "u"],
+  ])(
+    "an amount %s in a note is so on paper, and whole: no block inside the line's own element",
+    async (_how, mark, tag) => {
+      const visit = fx.event({ title: "Checkup", occurredAt: fromNow(72) });
+      const doc = new Y.Doc();
+      const text = new Y.XmlText();
+      const paragraph = new Y.XmlElement("paragraph");
+      paragraph.insert(0, [text]);
+      doc.getXmlFragment(NOTE_FRAGMENT).push([paragraph]);
+      text.insert(0, "20 mg at night", { [mark]: true });
+      await renderWithDevice({
+        route: ROUTE,
+        url: `/app/groups/${TEST_GROUP.id}/booklet?pages=${visitNotesPage.id}`,
+        role: "owner",
+        bareDevice: true,
+        fixtures: [
+          fx.group(),
+          fx.recipient(),
+          fx.member({ userId: TEST_USER.id, role: "owner" }),
+          visit,
+          fx.document({ ownerId: visit.id, text: "20 mg at night", snapshot: encodeNoteDoc(doc) }),
+        ],
+      });
+      const struck = () => document.querySelector(`[data-visit-event-notes] ${tag}`);
+      await expect.poll(() => struck()?.textContent).toBe("20 mg at night");
+      await commands.media("print");
+      // CSS draws the line through what is inline in it, never into a block there.
+      await expect
+        .poll(() =>
+          [...(struck()?.querySelectorAll("*") ?? [])].map((el) => {
+            const { display, whiteSpace } = getComputedStyle(el);
+            return [el.textContent, display, whiteSpace];
+          }),
+        )
+        .toEqual([["20 mg", "inline", "nowrap"]]);
+    },
+  );
 
   test("a medicine's strength is never parted from its unit, whichever sheet names it", async () => {
     await openWorld(

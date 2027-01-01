@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ownWidth, wrappedLines } from "./typeStep";
-import { wholeParts } from "./wholeText";
+import { linedParts, wholeParts } from "./wholeText";
 
 const whole = (text: string) => wholeParts(text).flatMap((part) => (part.whole ? [part.text] : []));
 
@@ -40,6 +40,14 @@ describe("wholeParts", () => {
     ["Desde marzo de 2026", ["marzo de 2026"]],
     ["Jun 7 – 13, 2027", ["Jun 7 – 13, 2027"]],
     ["7 – 13 jun 2027", ["7 – 13 jun 2027"]],
+    ["2:00 p.m. – 9 jun 2027", ["2:00 p.m.", "9 jun 2027"]],
+    ["14:00 – 9 de junio de 2027", ["9 de junio de 2027"]],
+    ["5 mg - 20 may 2027", ["5 mg", "20 may 2027"]],
+    ["400 mg/5 mL - 2 tablets", ["400 mg/5 mL", "2 tablets"]],
+    ["1 tablet - 2 times", ["1 tablet", "2 times"]],
+    ["2 tablets a 6 horas", ["2 tablets", "6 horas"]],
+    ["1 tablet to 2 tablets", ["1 tablet to 2 tablets"]],
+    ["11 AM – 1:30 PM", ["11 AM – 1:30 PM"]],
   ])("keeps the numbers of %j with what they count", (text, kept) => {
     expect(whole(text)).toEqual(kept);
   });
@@ -58,6 +66,20 @@ describe("wholeParts", () => {
           .join(""),
       ).toBe(text);
   });
+});
+
+it("parts a long crossed-out range at its ends and a long date at its year, and loses nothing", () => {
+  const own = (text: string) => linedParts(text).flatMap((part) => (part.whole ? [part.text] : []));
+  expect(own("at 10:30 a. m.–11:15 a. m.")).toEqual(["10:30 a. m.–", "11:15 a. m."]);
+  expect(own("8.6 mg/dL to 10.2 mg/dL")).toEqual(["8.6 mg/dL to", "10.2 mg/dL"]);
+  expect(own("20 de septiembre de 2027")).toEqual(["20 de septiembre", "de 2027"]);
+  expect(own("20 mg at night")).toEqual(["20 mg"]);
+  const all = "8.6 mg/dL to 10.2 mg/dL, 20 de septiembre de 2027 b";
+  expect(
+    linedParts(all)
+      .map((part) => part.text)
+      .join(""),
+  ).toBe(all);
 });
 
 it("counts a word by its own letters where asked: narrow ones take less, wide ones more", () => {
