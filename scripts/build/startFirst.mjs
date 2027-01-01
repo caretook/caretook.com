@@ -47,6 +47,17 @@ const remove = (udid) => {
   }
 };
 
+/** Takes the app off a simulator and shuts it down, for the next run; one that won't is deleted. */
+const putAway = (udid, id) => {
+  try {
+    answer("xcrun", ["simctl", "uninstall", udid, id]);
+    answer("xcrun", ["simctl", "shutdown", udid]);
+  } catch (error) {
+    console.error(`the simulator can't be kept: ${error.message}`);
+    remove(udid);
+  }
+};
+
 /** The newest iOS here, and an iPhone it runs on, to make a simulator of (`simctl list runtimes -j`). */
 export function newestPhone(runtimes) {
   const [runtime] = runtimes
@@ -95,15 +106,24 @@ const NAME = "Caretook start check";
 const OWN = new RegExp(`^${NAME} (\\d+)$`);
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-/** The simulators a killed run left (`simctl list devices -j`): each is named for its run's process, now gone. */
-export const abandoned = (devices, isAlive) =>
-  Object.values(devices)
-    .flat()
-    .filter(({ name }) => {
-      const pid = OWN.exec(name)?.[1];
-      return pid && !isAlive(Number(pid));
-    })
-    .map(({ udid }) => udid);
+/**
+ * This check's simulators no run has (`simctl list devices -j`): each is named for its run's process, now gone. `kept`:
+ * one to use again, an iPhone of `phone`'s kind and iOS (`newestPhone`), or null; `old`: the rest.
+ */
+export function unused(devices, phone, isAlive) {
+  const free = Object.entries(devices).flatMap(([runtime, all]) =>
+    all
+      .filter(({ name }) => {
+        const pid = OWN.exec(name)?.[1];
+        return pid && !isAlive(Number(pid));
+      })
+      .map((device) => ({ ...device, runtime })),
+  );
+  const kept = free.find(
+    (one) => one.isAvailable && one.runtime === phone.runtime && one.deviceTypeIdentifier === phone.type,
+  );
+  return { kept: kept?.udid ?? null, old: free.filter((one) => one !== kept).map(({ udid }) => udid) };
+}
 
 const isAlive = (pid) => {
   try {
@@ -151,17 +171,20 @@ export async function untilFirstScreen({ app, look, within, wait = pause, now = 
 }
 
 /**
- * Starts `app` (id `id`) in a simulator made for it and waits for its first screen, whose picture goes to `picture`.
- * A new simulator holds no account: the first screen is sign-in (or the label check), with no first sync to wait
- * on, and there is no sign-in token for the app's log to print. Deleted after, whatever happened; one whose run was
- * killed first goes at the next run's start. When it doesn't start, its whole log and the last picture stay beside
+ * Starts `app` (id `id`) in a simulator of this check's own and waits for its first screen, whose picture goes to
+ * `picture`. The simulator is kept, shut down, for the next run: a new one's first start holds the whole Mac for
+ * minutes. Nobody signs in there and the app is taken off after (and before, as a killed run leaves it on), so the
+ * first screen is sign-in (or the label check), with no first sync to wait on, and there is no sign-in token for the
+ * app's log to print. Two runs at once have one each; one the app didn't start in is deleted, in case the fault was
+ * its own. When the app doesn't start, its whole log and the last picture stay beside
  * `picture`, as `…-failed.log` and `…-failed.png`; a run killed meanwhile leaves the log as far as it got.
  */
 export async function startFirst({ app, id, picture }) {
-  const left = JSON.parse(answer("xcrun", ["simctl", "list", "devices", "-j"])).devices;
-  for (const udid of abandoned(left, isAlive)) remove(udid);
   const phone = newestPhone(JSON.parse(answer("xcrun", ["simctl", "list", "runtimes", "-j"])).runtimes);
-  console.log(`starting it in a new simulator first (${phone.name})`);
+  const devices = JSON.parse(answer("xcrun", ["simctl", "list", "devices", "-j"])).devices;
+  const { kept, old } = unused(devices, phone, isAlive);
+  for (const udid of old) remove(udid);
+  console.log(`starting it in ${kept ? "the kept" : "a new"} simulator first (${phone.name})`);
   const failed = (kind) => picture.replace(/\.png$/, `-failed.${kind}`);
   for (const kind of ["log", "png"]) rmSync(failed(kind), { force: true });
   let device;
@@ -170,7 +193,12 @@ export async function startFirst({ app, id, picture }) {
   let log = "";
   let started = false;
   try {
-    device = answer("xcrun", ["simctl", "create", `${NAME} ${process.pid}`, phone.type, phone.runtime]).trim();
+    const name = `${NAME} ${process.pid}`;
+    if (kept) {
+      // Its name says whose it is from here on.
+      answer("xcrun", ["simctl", "rename", kept, name]);
+      device = kept;
+    } else device = answer("xcrun", ["simctl", "create", name, phone.type, phone.runtime]).trim();
     work = mkdtempSync(join(tmpdir(), "start-first-"));
     // The app's log is off in every build (capacitor.config.ts); here it is on, in this copy alone.
     const config = join(app, "capacitor.config.json");
@@ -179,6 +207,7 @@ export async function startFirst({ app, id, picture }) {
       JSON.stringify({ ...JSON.parse(readFileSync(config, "utf8")), loggingBehavior: "debug" }),
     );
     answer("xcrun", ["simctl", "bootstatus", device, "-b"]);
+    if (kept) answer("xcrun", ["simctl", "uninstall", device, id]);
     answer("xcrun", ["simctl", "install", device, app]);
     // Runs as long as the app does, printing its log.
     running = spawn("xcrun", ["simctl", "launch", "--console-pty", device, id], { stdio: ["ignore", "pipe", "pipe"] });
@@ -219,6 +248,9 @@ export async function startFirst({ app, id, picture }) {
     running?.kill();
     if (started) rmSync(failed("log"), { force: true });
     if (work) rmSync(work, { recursive: true, force: true });
-    if (device) remove(device);
+    if (device) {
+      if (started) putAway(device, id);
+      else remove(device);
+    }
   }
 }

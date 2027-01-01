@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
-import { abandoned, isBlank, limits, newestPhone, startedIn, untilFirstScreen } from "./startFirst.mjs";
+import { isBlank, limits, newestPhone, startedIn, untilFirstScreen, unused } from "./startFirst.mjs";
 
 /** A 24-bit BMP, 8 by 16, whose pixels `at(x, y)` gives as grey. */
 const bmp = (at) => {
@@ -99,21 +99,39 @@ describe("a build is started before it goes on a phone", () => {
     await expect(start({ says: "⚡️  [error] - TypeError: x\n", env })).rejects.toThrow(/failed as it started/);
   });
 
-  it("clears only the simulators whose run is gone", () => {
-    const device = (name) => ({ name, udid: `id ${name}` });
+  it("uses again one simulator no run has, of the kind a new one would be, and clears the rest of its own", () => {
+    const phone = { name: "iPhone 17", type: "iphone-17", runtime: "iOS-26-3" };
+    const device = (name, more = {}) => ({ name, udid: `id ${name}`, isAvailable: true, deviceTypeIdentifier: phone.type, ...more });
+    const check = (pid, more) => device(`Caretook start check ${pid}`, more);
+    const ids = (...pids) => pids.map((pid) => `id Caretook start check ${pid}`);
     const devices = {
-      "iOS-26-3": [device("iPhone 17"), device("Caretook start check 11"), device("Caretook start check 22"), device("Caretook start check mine")],
-      "iOS-26-1": [device("Caretook start check 33")],
+      "iOS-26-1": [check(33)],
+      "iOS-26-3": [
+        device("iPhone 17"),
+        device("Caretook start check mine"),
+        check(22),
+        check(44, { deviceTypeIdentifier: "iphone-16" }),
+        check(55, { isAvailable: false }),
+        check(11),
+        check(66),
+      ],
     };
-    expect(abandoned(devices, (pid) => pid === 22)).toEqual([
-      "id Caretook start check 11",
-      "id Caretook start check 33",
-    ]);
+    const isAlive = (pid) => pid === 22;
+    expect(unused(devices, phone, isAlive)).toEqual({ kept: ids(11)[0], old: ids(33, 44, 55, 66) });
+    expect(unused({ "iOS-26-3": [check(22)] }, phone, isAlive)).toEqual({ kept: null, old: [] });
   });
 });
 
 // A CI job past its time limit is killed: nothing in the script runs after.
-it("leaves what the app had logged when its run is killed", async () => {
+it.each([
+  { simulator: "a new one", devices: [], first: ["list", "list", "create", "bootstatus", "install"] },
+  {
+    simulator: "the one kept",
+    // No process has this number.
+    devices: [{ name: "Caretook start check 99999999", udid: "kept", isAvailable: true, deviceTypeIdentifier: "phone" }],
+    first: ["list", "list", "rename", "bootstatus", "uninstall", "install"],
+  },
+])("leaves what the app had logged when its run is killed, in $simulator", async ({ devices, first }) => {
   const dir = mkdtempSync(join(tmpdir(), "start-first-test-"));
   onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
   const app = join(dir, "App.app");
@@ -131,8 +149,9 @@ it("leaves what the app had logged when its run is killed", async () => {
   writeFileSync(
     join(dir, "xcrun"),
     `#!/bin/sh
+echo "$2" >> "\${0%/*}/asked"
 case "$2 $3" in
-  "list devices") echo '{"devices":{}}' ;;
+  "list devices") echo '${JSON.stringify({ devices: { [runtimes[0].identifier]: devices } })}' ;;
   "list runtimes") echo '${JSON.stringify({ runtimes })}' ;;
   "create "*) echo made-up-device ;;
   "launch "*)
@@ -167,4 +186,5 @@ esac
   kill();
   await gone;
   expect(readFileSync(log, "utf8")).toMatch(/a line of its log\r?\na later one/);
+  expect(readFileSync(join(dir, "asked"), "utf8").split("\n").slice(0, first.length)).toEqual(first);
 }, 15_000);
