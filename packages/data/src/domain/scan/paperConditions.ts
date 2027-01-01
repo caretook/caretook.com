@@ -85,7 +85,7 @@ export function paperConditions(parts: readonly PaperPart[]): ScanRow<PaperFindF
     for (const row of pageRows(part.text)) {
       const own = row.text.trim();
       for (const [at, { ticked, text: said }] of byBox(own).entries()) {
-        const { text, first } = withoutSigner(said.trim());
+        const { text, first, unsure: signed } = withoutSigner(said.trim());
         if (first) firsts.add(first);
         if (!text || isStamp(said) || MONTH_ALONE.test(text)) continue;
         const before = lines.at(-1);
@@ -112,7 +112,14 @@ export function paperConditions(parts: readonly PaperPart[]): ScanRow<PaperFindF
         const unsure = after && !goesOn && { unsure: true as const };
         if (goesOn || (after && !coded && !/^\p{Ll}/u.test(before!.text)))
           Object.assign(before!, { text: `${before!.text} ${text}`, ...unsure });
-        else lines.push({ text, empty: ticked === false || empty.has(own), ticks: !!part.ticks, ...unsure });
+        else
+          lines.push({
+            text,
+            empty: ticked === false || empty.has(own),
+            ticks: !!part.ticks,
+            ...unsure,
+            ...(signed && { unsure: true as const }),
+          });
         open = !/[.;]$/.test(text);
       }
     }

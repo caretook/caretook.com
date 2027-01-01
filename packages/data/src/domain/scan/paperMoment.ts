@@ -261,11 +261,22 @@ export function clockTimes(words: string, how: Omit<Reading, "bare"> = {}): numb
   return moments.filter(({ time }) => time).length + [...rest.matchAll(MAY_BE_TIME)].length;
 }
 
+/** "in 1-2 weeks" is how long, and no January 2; its dash is hidden while days are looked for. */
+const DASH = "\u0002";
+const SPAN_OF_TWO =
+  /(?<![\d/.-])(\d{1,3})[-–](\d{1,3})(?=\s*(?:hours?|hrs?|days?|weeks?|wks?|months?|years?|horas?|d[ií]as?|semanas?|mes(?:es)?|años?)(?!\p{L}))/giu;
+
 /**
  * … and the words without what those moments were read from: a number still in them is one nobody read. `days`: each
  * date printed, in order, undefined where its year can't be told. `between`: the words from each date to the next.
  */
-export function momentsAndRest(
+export function momentsAndRest(words: string, how: Reading = {}): ReturnType<typeof momentsIn> {
+  // The same length, so every place in the words stays.
+  const read = momentsIn(words.replace(SPAN_OF_TWO, `$1${DASH}$2`), how);
+  const printed = (text: string) => text.replaceAll(DASH, "-");
+  return { ...read, rest: printed(read.rest), between: read.between.map(printed) };
+}
+function momentsIn(
   words: string,
   { stay, foreign = false, bare = false }: Reading = {},
 ): { moments: PaperMoment[]; rest: string; days: (string | undefined)[]; between: string[] } {

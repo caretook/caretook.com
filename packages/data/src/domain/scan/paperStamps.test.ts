@@ -23,3 +23,18 @@ test("a condition loses the provider printed after it, and no word of its own", 
   expect(withoutSigner("High blood pressure Varga, ARNP").text).toBe("High blood pressure");
   expect(withoutSigner("Anemia, chronic").text).toBe("Anemia, chronic");
 });
+
+test.each([
+  ["Anemia Dr. Ola Fenn", "Anemia"],
+  ["Gout Okafor, Lena MD", "Gout"],
+  ["Anemia Varga, ARNP", "Anemia"],
+])("%s is %s alone", (line, text) => {
+  const signed = withoutSigner(line);
+  expect(signed.text).toBe(text);
+  expect(signed.unsure).toBeUndefined();
+});
+
+test.each(["Hypertension Lena Okafor, MD", "Peripheral Artery Disease, PA", "Acute Otitis, OD"])(
+  "%s is left whole, in doubt",
+  (line) => expect(withoutSigner(line)).toEqual({ text: line, unsure: true }),
+);

@@ -7,7 +7,7 @@ import { STRENGTH_UNITS } from "../medications/medicationWords";
 import { foldHead } from "./pageColumns";
 import { pageRows } from "./pageRows";
 import { isAbout, isKnownHeading } from "./paperParts";
-import { isStamp } from "./paperStamps";
+import { isHeadLike, isStamp } from "./paperStamps";
 import { byBox } from "./paperTables";
 import { momentsAndRest, momentText, paperMoments, stayEnds } from "./paperMoment";
 import { plannedVisits } from "./paperPlanned";
@@ -314,6 +314,9 @@ const visitsIn = (
   }));
 };
 
+/** A line printed as a page's head is, with nothing that says it is a visit: it asks. */
+const isUnclearHead = (sentence: string) =>
+  isHeadLike(sentence) && ![TO_KEEP, GOES_TO, PLACE].some((words) => words.test(sentence));
 /** What a sentence speaks of when its day is somebody's to keep: a visit, a test, a person to see. */
 const TO_KEEP =
   /\b(?:appointments?|visits?|check[- ]?ups?|re-?checks?|checks?|exams?|evaluations?|assessments?|tests?|blood (?:work|draw)|labs?|scans?|ultrasound|x-?rays?|mri|ct|ekg|ecg|echocardiogram|mammogram|colonoscopy|biopsy|mapping|(?:yearly|annual) physical|sessions?|fitting|surgery|operation|procedure|therapy|shots?|vaccines?|vacunas?|booked|scheduled|^see|see (?:you|him|her|them)|(?:eye|heart|family|own) doctor|dentist|citas?|consultas?|controles|control|ex[aá]men(?:es)?|an[aá]lisis|pruebas?|cirug[ií]a|ecograf[ií]a|radiograf[ií]a)(?!\p{L})|(?<!\p{L})(?:Dra?)\.\s/iu;
@@ -360,9 +363,24 @@ const GOES_TO =
 /** What somebody has or had, told as a story: nothing to come. */
 const STORY =
   /^(?:(?:the|this) )?(?:patient|pt|resident|paciente)(?!\p{L})|^(?:he|she) (?:is|has|reports|presents)\b|^(?:reports?|presents?|presenting|denies|complains?|states|endorses|pmhx?|hpi|history)(?!\p{L})/iu;
+/** Something else that comes in so long, or is done till then: no visit, even under a heading of visits. */
+const OTHER_THING =
+  /^(?:(?:please|you (?:may|can|should|will)|also)\s+)?(?:walk|drink|eat|change|remove|wash|shower|bathe|wear|keep|rest|avoid|ice|elevate|weigh|measure|write|bring|pick up|refill|fill|finish|complete|send|log|record|use|apply|limit|drive|lift|exercise|increase|decrease|resume|results?|bandages?|dressings?|pain|swelling|bruising|healing|recovery|camine|beba|coma|cambie|lave|evite|use|descanse|resultados?)(?!\p{L})|(?<!\p{L})(?:should|may|can|will|puede|debe) (?:get better|improve|go away|fall off|heal|feel|be (?:ready|back|able|better)|return to|last|take|mejorar|sanar)(?!\p{L})/iu;
+/** Back to what they did before, and to no office. */
+const BACK_TO = /^(?:return|go back) to (?:work|school|normal|sports?|driving|exercise|daily)(?!\p{L})/iu;
+/** A call to an office that is a visit's: not one with news, or for it. */
+const CALL_FOR_NEWS = /(?<!\p{L})(?:results?|readings?|numbers|questions?|with|resultados?)(?!\p{L})/iu;
+/** Under a heading of visits, whatever comes in so long is one, but for what is plainly another thing to do. */
+const isListedVisit = (sentence: string) =>
+  [COMES_IN, COMES_IN_MONTH].some((words) => words.test(sentence)) &&
+  !STORY.test(sentence) &&
+  !BACK_TO.test(sentence) &&
+  !OTHER_THING.test(sentence) &&
+  !(CALLS.test(sentence) && (!TO_KEEP.test(sentence) || CALL_FOR_NEWS.test(sentence)));
 /** Whether a sentence of something to book or to come speaks of a visit, and not of another thing to do. */
 const isVisit = (sentence: string) =>
   !STORY.test(sentence) &&
+  !BACK_TO.test(sentence) &&
   !(CALLS.test(sentence) && ![TO_BOOK, CALL_TO_BOOK].some((words) => words.test(sentence))) &&
   ([TO_KEEP, TO_BOOK, CALL_TO_BOOK, THEY_CALL, GOES_TO, PLACE].some((words) => words.test(sentence)) ||
     !!personIn(sentence));
@@ -612,12 +630,12 @@ function nextRows(
           !!part.loose &&
           !!moment &&
           ((!!end && moment.day! <= end) || (!moment.time && !tellsYear(sentence, moment.day!, foreign)));
-        // A day before the paper's own was another visit's; where only its first lines tell its own, that asks.
+        // A day at or before the paper's own was another visit's; where only its first lines tell its own, that asks.
         const gone =
           !part.loose &&
           !!moment &&
           tellsYear(sentence, moment.day!, foreign) &&
-          moment.day! < (end ?? top ?? "");
+          moment.day! <= (end ?? top ?? "");
         if (gone && end) {
           [last, over] = [null, null];
           continue;
@@ -630,7 +648,7 @@ function nextRows(
           );
           const doubt = !tellsYear(sentence, moment.day!, foreign, !!moment.doubt);
           // Several days in words that don't say which is whose, or a town for who: the whole row waits for a look.
-          const several = gone || !!maybe || !!isSeveral(sentence, how);
+          const several = gone || !!maybe || isUnclearHead(sentence) || !!isSeveral(sentence, how);
           const who = (over && !own ? personIn(over) : undefined) ?? personIn(sentence);
           // A day alone goes with the name over it, and is as little said.
           if (box === null && own) empty = emptyUnder(empty, over);
@@ -682,7 +700,7 @@ function nextRows(
           (part.loose
             ? isToCome(sentence)
             : [SPAN, TO_BOOK, CALLS, CALL_TO_BOOK].some((words) => words.test(sentence))) &&
-          isVisit(sentence)
+          (isVisit(sentence) || (!part.loose && isListedVisit(sentence)))
         ) {
           if (box === null) empty = emptyUnder(empty, over);
           last = {

@@ -587,7 +587,8 @@ function told(part: PaperPart, lists: PaperLists): Found[] {
         .flatMap((said) => (said.length >= 4 ? (lists.matchName(said) ?? []) : []))[0];
       if (name) names.add(name);
     });
-    if (isNobodys(foldHead(source))) return [];
+    const at = mentionsIn(source, lists)[0]?.from ?? source.length;
+    if (isNobodys(governing(source.slice(0, at), source))) return [];
     // A sentence that names two medicines says nobody knows what of which.
     if (names.size !== 1) return [];
     const [name] = [...names];
@@ -1190,7 +1191,7 @@ const IN_GENERAL =
   /\b(?:(?:some|many|most|other) (?:people|patients|adults)|(?:algunas|muchas) personas|such as|like|includ\w+|for example|sometimes|can (?:cause|raise|make|lower)|may (?:cause|raise|make|lower|help)|tales como|por ejemplo|incluy\w+|a veces|pued\w+ (?:causar|subir|bajar|ayudar))\b/;
 /** What may be taken one day: "Consider metformin if the A1c stays high". */
 const MAY_COME =
-  /\b(?:consider(?:ing|ar)?|(?:may|might|could|can) (?:start|try|add|need|begin)|discussed|podria\w* (?:empezar|probar|necesitar))\b/;
+  /\b(?:consider(?:ing|ar)?|(?:may|might|could|can) (?:start|try|add|need|begin)|(?:was|were) discussed|(?<!as )(?<!as we )(?<!as you )discussed (?!with\b)[a-z]+|podria\w* (?:empezar|probar|necesitar))\b/;
 /** Somebody of the family who takes it, and not the person: "Mother takes warfarin". */
 const THEIRS =
   /\b(?:mother|father|mom|dad|brother|sister|son|daughter|aunt|uncle|grand(?:mother|father)|husband|wife|spouse|cousin|madre|padre|herman[oa]|hij[oa]|ti[oa]|abuel[oa]|espos[oa]) (?:also |too |tambien )?(?:takes?|took|is (?:on|taking)|was (?:on|taking)|uses?|has|had|toma|tomaba|usa)\b/;
@@ -1199,6 +1200,12 @@ const ALLERGY = /\b(?:allerg\w*|reacted to|alergi\w*|hives|anaphyl\w*)\b/;
 /** Whether what it says is of nobody's own medicine: anybody's, a relative's, or one they can't take. */
 const isNobodys = (folded: string) =>
   [MAY_COME, IN_GENERAL, THEIRS, ALLERGY].some((words) => words.test(folded));
+/**
+ * The words that say whose a medicine is: all of them, but where an order leads to its name only those up to it. What
+ * follows an order is its reason or a remark ("Stop naproxen because it can raise your blood pressure").
+ */
+const governing = (ahead: string, whole: string) =>
+  foldHead(saidBy(ahead) && !/[.;:,]\s*$/.test(ahead) ? ahead : whole);
 /** Food, by what one serving of it holds. */
 const FOOD = /\b(?:per serving|servings?|porcion(?:es)?)\b/;
 /** A course that is over: "Completed amoxicillin 500 mg for 10 days". */
@@ -1280,7 +1287,7 @@ function inSentences(parts: readonly PaperPart[], lists: PaperLists): Found[] {
         )
           return;
         // "Do not take ibuprofen": advice, unless it is a medicine the paper lists.
-        if (isNobodys(foldHead(source.slice(0, until)))) return;
+        if (isNobodys(governing(ahead, source.slice(0, until)))) return;
         const advice = (said === "stop" && !ended && (mentions.length > 1 || ADVICE.test(lead))) || undefined;
         const conditional = said === "stop" && CONDITION.test(foldHead(`${ahead} ${after}`));
         const fromTo = FROM_TO.exec(after);

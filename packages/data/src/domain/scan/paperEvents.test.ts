@@ -834,3 +834,67 @@ describe("a paper's own stamps and days gone by", () => {
     ).toEqual([{ part: "visit", name: "Dr. Ada Sample", who: "Dr. Ada Sample", when: "2031-03-14T09:45" }]);
   });
 });
+
+describe("a visit under its own heading is never lost, and no day is made up", () => {
+  const under = (...lines: string[]) =>
+    read(
+      title("After Visit Summary"),
+      p("Date of visit: 12/21/2026"),
+      h("Follow-up appointments"),
+      p(...lines),
+    );
+
+  it.each([
+    ["01/05/2027, 10:30 AM Dr. Ada Sample - Example Heart Clinic", "2027-01-05T10:30"],
+    ["01/05/2027, 10:30 AM Cardiology follow-up - Dr. Ada Sample", "2027-01-05T10:30"],
+    ["01/05/2027, 10:30 AM Cardiology - Example Heart Clinic", "2027-01-05T10:30"],
+  ])("%s is a visit, and no page's head", (line, when) => {
+    const visits = under(line);
+    expect(visits).toMatchObject([{ when }]);
+    expect(visits[0]).not.toHaveProperty("doubt");
+  });
+
+  it("asks about a page's head that doesn't say what it is", () => {
+    expect(under("01/05/2027, 10:30 AM Evergreen - Overview")).toMatchObject([{ doubt: "unsure" }]);
+    expect(under("01/05/2027, 10:30 AM Evergreen Portal - Overview")).toEqual([]);
+  });
+
+  it.each([
+    "Primary care in 1 week",
+    "Orthopedics in 2 weeks",
+    "Surgeon in 10 days",
+    "OB/GYN in 6 weeks",
+    "Psychiatry in 1 month",
+    "Wound care in 1 week",
+    "Pediatrics in 2 weeks",
+    "Call your dentist in 2 weeks",
+  ])("%s is one with no day", (line) => {
+    const visits = under(line);
+    expect(visits).toHaveLength(1);
+    expect(visits[0]).toMatchObject({ part: "visit", soon: line.slice(line.indexOf("in ")) });
+    expect(visits[0]).not.toHaveProperty("when");
+  });
+
+  it.each([
+    "Walk a little more in 2 days",
+    "You may drive in 2 weeks",
+    "Return to work in 1 week",
+    "Swelling should go away in 3 days",
+    "Results will be ready in 3 days",
+    "Call us in 2 days with your readings",
+  ])("%s is none", (line) => expect(under(line)).toEqual([]));
+
+  it.each([
+    ["See Cardiology in 1-2 weeks", "Cardiology", "in 1-2 weeks"],
+    ["Follow up with Dr. Ada Sample in 3-4 weeks.", "Dr. Ada Sample", "in 3-4 weeks"],
+    ["Cardiology in 7–10 days", "Cardiology", "in 7–10 days"],
+  ])("%s has no day", (line, name, soon) => {
+    const visits = under(line);
+    expect(visits).toMatchObject([{ name, soon }]);
+    expect(visits[0]).not.toHaveProperty("when");
+  });
+
+  it("is none on the paper's own day", () => {
+    expect(under("Dr. Ada Sample 12/21/2026 9:00 AM")).toEqual([]);
+  });
+});

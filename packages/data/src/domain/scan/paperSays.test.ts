@@ -98,6 +98,23 @@ describe("somebody else's medicine", () => {
     ).toMatchObject([{ name: "Lisinopril", directions: "daily" }]);
   });
 
+  it.each([
+    ["Start taking metformin 500 mg once a day for your seasonal allergies.", "Metformin", "new"],
+    ["Stop naproxen because it can raise your blood pressure.", "Naproxen", "stop"],
+    ["Stop lisinopril, it can raise your potassium.", "Lisinopril", "stop"],
+    ["Increase metformin to 1,000 mg twice a day, as discussed.", "Metformin", "change"],
+  ])("is none of it where an order leads to the name: %s", (line, name, said) => {
+    expect(changes(line)).toMatchObject([{ name, said }]);
+  });
+
+  it("is none of it for a remark after the line, and is for one only spoken of", () => {
+    expect(read(h("Instructions"), p("Lisinopril 10 mg daily, discussed with patient"))).toMatchObject([
+      { name: "Lisinopril" },
+    ]);
+    expect(changes("We discussed metformin 500 mg.")).toEqual([]);
+    expect(changes("Warfarin was discussed.")).toEqual([]);
+  });
+
   it("gives its form and its way to no other", () => {
     const rows = medicines(
       "Sertraline 50 mg daily. You had a flu injection today.",
