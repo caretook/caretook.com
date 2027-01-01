@@ -459,6 +459,8 @@ export const DEMO_COPY_REGISTRY: Readonly<Record<string, CopyRule>> = {
     localIds: (row) => present([text(row, "repeat_id")]).map((id) => ({ id, candidates: [] })),
   },
 
+  // Its symptoms' ids are in its JSON, where each is swapped for its copy's too.
+  sheet_choice: copy(),
   printed_sheet: skip("sheets printed from the template: a visitor holds no such paper"),
   access_code_redemption: skip("a staff code's use by its redeemer: evidence, not care data"),
   assistant_request: skip("a member's own assistant requests (no assistant in the demo)"),

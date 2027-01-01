@@ -114,6 +114,9 @@ const fill = async (owner: Person, group: { id: string }, recipient: { id: strin
   await db
     .insert(schema.symptomTypeSchema)
     .values({ id: ids.symptomType, groupId, name: marker, nameKey: marker.toLowerCase(), ...by });
+  await db
+    .insert(schema.sheetChoiceSchema)
+    .values({ groupId, choice: { pain: true, symptoms: [ids.symptomType], vitals: ["sleep"] }, ...by });
   await db.insert(schema.printedSheetSchema).values({
     groupId,
     kind: "todos",
@@ -422,6 +425,7 @@ describe("deleted rows", () => {
         "memberCalendarSettingSchema",
         "memberContactShareSchema",
         "printedSheetSchema",
+        "sheetChoiceSchema",
         "symptomTypeSchema",
         "tagSchema",
       ].sort(),

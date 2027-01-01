@@ -345,6 +345,9 @@ export { entryMedicationService };
 import * as printedSheetService from "./printedSheetService";
 export { printedSheetService };
 
+import * as sheetChoiceService from "./sheetChoiceService";
+export { sheetChoiceService };
+
 import * as contactMemberService from "./contactMemberService";
 export { contactMemberService };
 import * as providerPlaceService from "./providerPlaceService";
