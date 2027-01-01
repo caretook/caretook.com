@@ -16,6 +16,7 @@ import {
   leaveForForm,
   markAdded,
   pdfsToKeep,
+  readOnIn,
   readScanAs,
   removeScan,
   rereadWords,
@@ -179,6 +180,27 @@ it("keeps each PDF of a grown line, in the order scanned, and a photo's file onl
   keepScan(camera, page(undefined, new Blob(["p"])));
   growScan(camera, page(two));
   expect(line(camera).pdfs).toEqual([two]);
+});
+
+it("keeps both PDFs of a grown line once more of their pages were read in its check", () => {
+  const page = (name: string) =>
+    ({
+      text: name,
+      readings: [{ kind: "labResults", rows: "many", found: [named(name)] }],
+      still: { text: "" },
+      file: new File([name], `${name}.pdf`, { type: "application/pdf" }),
+    }) as unknown as ScanFound<ScanKind>;
+  const [one, two] = [page("sodium"), page("potassium")];
+  const id = startScan("ours", "ana");
+  keepScan(id, one);
+  growScan(id, two);
+  tickPdf(id, true);
+  const all = [named("sodium"), named("potassium"), named("calcium")];
+  readOnIn(id, "labResults", all as never, undefined);
+  const line = scansNow().find((scan) => scan.id === id)!;
+  const reading = line.found?.readings[0];
+  expect(reading?.rows === "many" && reading.found).toEqual(all);
+  expect(pdfsToKeep(line)).toEqual([one.file, two.file]);
 });
 
 it("keeps both photos of a grown line, each row saying which it is from, until the line or its person goes", async () => {

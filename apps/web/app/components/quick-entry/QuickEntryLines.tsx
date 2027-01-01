@@ -5,7 +5,7 @@ import type { ListedContacts } from "~/components/providers/ContactsReview";
 import type { PassRow } from "~/lib/medications/passRows.sync";
 import type { LocalProvider, ProviderRow } from "~/lib/providers/providers.sync";
 import type { ReviewRow } from "~/lib/scan/reviewRows";
-import type { ScanFound, ScreenReader } from "~/lib/scan/scanFound";
+import type { PagesRead, ScanFound, ScreenReader } from "~/lib/scan/scanFound";
 import type { Given, ReadAs, WaitingScan } from "~/lib/scan/waitingScans";
 
 import { deviceKindSaid, fileKind } from "@caretook/data/domain";
@@ -68,7 +68,7 @@ import {
   type Still,
   type StillRefusal,
 } from "~/lib/scan/readStill";
-import { isOne } from "~/lib/scan/scanFound";
+import { isOne, scanFrom } from "~/lib/scan/scanFound";
 import { useDisplayMissing, useDisplayReads } from "~/lib/scan/displayRead";
 import { handScan } from "~/lib/scan/scanHandover";
 import {
@@ -87,6 +87,7 @@ import {
   pickedFile,
   readScanAs,
   refuseScan,
+  readOnIn,
   startNamed,
   startScan,
   takeAskedCheck,
@@ -593,7 +594,11 @@ function Lines({
       setChecking({ id: line.id, kind: "note" });
       return setWalk(on);
     }
-    const from = { pages: line.found?.pages, pictures: line.found?.pictures };
+    const from = scanFrom(
+      line.found ?? {},
+      match,
+      line.files?.map(({ file }) => file),
+    );
     return work(line.id, async () => {
       const contacts = async () =>
         toProviders(await readRows<ProviderRow>(getSync(), providersQuery(group.id)));
@@ -828,6 +833,8 @@ function Lines({
     step: walk && walk.steps.length > 1 ? { at: walk.at + 1, of: walk.steps.length } : undefined,
     keep: (rows: readonly ReviewRow<string>[], day?: string) =>
       checking.kind !== "note" && keepRows(checking.id, checking.kind, rows, day),
+    onGrown: (found: readonly ScanRow[], pages: PagesRead | undefined) =>
+      checking.kind !== "note" && readOnIn(checking.id, checking.kind, found, pages),
     shown: (action: { id: string; label: string }) => {
       offered.current = null;
       markAdded(checking.id, action);

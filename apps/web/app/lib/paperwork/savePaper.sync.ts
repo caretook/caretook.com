@@ -22,10 +22,9 @@ import { entryProviderId, isPaperworkDetails, timelineEntryContentZSchema } from
 import { eq, inArray } from "drizzle-orm";
 import { changedPrior, sameValue } from "../app-shell/editUndo";
 import { refuse } from "../core/api";
-import { refusalCode } from "../core/outboxRules";
-import { rpc } from "../core/rpc";
 import { wipesBegun } from "../documents/deviceFiles";
-import { discardWaiting, undoWaiting } from "../documents/uploadOutbox";
+import { takeFileBack } from "../documents/takeFileBack";
+import { undoWaiting } from "../documents/uploadOutbox";
 import {
   claimDoseIds,
   doseRows,
@@ -38,7 +37,6 @@ import {
   removeMedications,
   toMedication,
 } from "../medications/medications.sync";
-import { errorText } from "../i18n/errorText";
 import { textOf } from "../i18n/text";
 import { takeBackBeside } from "../medications/takeBackBeside.sync";
 import { undoStaysText } from "../medications/undoStays";
@@ -640,15 +638,8 @@ export const undoPaper = async (db: SyncDb, groupId: string, saved: SavedPaper):
   // Each leaves the list as it goes: an Undo tried again after a refusal goes on from there.
   // Only those put on a paper that stood there: a new one's wait for what becomes of it (below).
   for (let id = saved.onto && saved.files[0]; id; id = saved.files[0]) {
-    const waited = await discardWaiting(id);
-    if (!waited || waited.confirmed || waited.uploaded) {
-      try {
-        await rpc.documents.remove({ id }, { context: { forUser: db.userId } });
-      } catch (error) {
-        // One taken off the paper since is gone already.
-        if (refusalCode(error) !== "documentService:notFound") return refuse(errorText(error));
-      }
-    }
+    const back = await takeFileBack(db, id);
+    if (!back.ok) return refuse(back.error);
     saved.files.shift();
   }
   const keptDoses: Written[] = [];

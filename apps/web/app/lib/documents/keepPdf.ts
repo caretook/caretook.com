@@ -5,10 +5,18 @@ import { scan } from "@caretook/data/i18n";
 import { DOCUMENT_NAME_MAX } from "@caretook/data/schema";
 import { textOf } from "../i18n/text";
 import { addEntryFile } from "./addEntryFile";
+import { takeFileBack } from "./takeFileBack";
 import { discardWaiting } from "./uploadOutbox";
 
-/** A PDF that went to an entry's Files, or couldn't. `drop`: the entry is undone, so a copy still waiting to upload goes. */
-export type KeptPdf = { kept: boolean; drop: () => Promise<void> };
+/**
+ * A PDF that went to an entry's Files, or couldn't. `drop`: the entry is undone, so a copy still waiting to upload
+ * goes. `takeBack`: the save is undone and the entry stays, so the file goes wherever it is by now.
+ */
+export type KeptPdf = {
+  kept: boolean;
+  drop: () => Promise<void>;
+  takeBack: () => Promise<{ ok: true } | { ok: false; error: string }>;
+};
 
 /** The PDFs to keep with an entry; `textOf`: what was read of one, to store beside it. */
 export type PdfsToKeep = { files: readonly File[]; textOf?: (file: File) => FileText | undefined };
@@ -32,16 +40,28 @@ export async function keepPdf(
       forUser: db.userId,
       hold: true,
     });
+    // An Undo tried again after a later step refused doesn't ask for the file twice.
+    let back = !added.ok;
     return {
       kept: added.ok,
       drop: async () => {
         if (added.ok) await discardWaiting(added.id);
       },
+      takeBack: async () => {
+        if (back || !added.ok) return { ok: true };
+        const taken = await takeFileBack(db, added.id);
+        back = taken.ok;
+        return taken;
+      },
     };
   } catch (error) {
     // The device couldn't store it (its storage full or blocked).
     console.error("Couldn't keep a scanned PDF", error);
-    return { kept: false, drop: () => Promise.resolve() };
+    return {
+      kept: false,
+      drop: () => Promise.resolve(),
+      takeBack: () => Promise.resolve({ ok: true }),
+    };
   }
 }
 
@@ -49,7 +69,7 @@ export async function keepPdf(
 export async function keepPdfs(
   db: SyncDb,
   { files, textOf, ...to }: { groupId: string; entryId: string } & PdfsToKeep,
-): Promise<KeptPdf | undefined> {
+): Promise<Pick<KeptPdf, "kept" | "drop"> | undefined> {
   if (!files.length) return undefined;
   const all: KeptPdf[] = [];
   // One after the other: each stands in Files in the order it was scanned.
@@ -61,5 +81,5 @@ export async function keepPdfs(
 }
 
 /** What the save's line says of the files. */
-export const pdfSaid = (file: KeptPdf | undefined) =>
+export const pdfSaid = (file: Pick<KeptPdf, "kept"> | undefined) =>
   file ? [textOf(scan)(file.kept ? "jot.pdfKept" : "jot.pdfNotKept")] : [];

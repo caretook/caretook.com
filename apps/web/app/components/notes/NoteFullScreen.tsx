@@ -54,7 +54,8 @@ export function NoteFullScreen({
         ref={ref}
         aria-label={title}
         data-note-full-screen=""
-        onClose={onClose}
+        // The event comes a frame after the close: by then the dialog may be open again.
+        onClose={(e) => !e.currentTarget.open && onClose()}
         // Escape leaves full screen only, never a sheet the page is in.
         onKeyDown={(e) => e.key === "Escape" && e.stopPropagation()}
         // ProseMirror takes every Escape in the text (preventDefault), so the

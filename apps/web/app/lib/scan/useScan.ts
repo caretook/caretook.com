@@ -21,10 +21,11 @@ import {
 } from "@caretook/data/domain";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { buzz, holdCapture, settleLight } from "~/lib/native/textCapture";
+import { stillOnce } from "../paperwork/readPaper";
 import { errorKind } from "./errorKind";
 import { ofDevice } from "./devicePhoto";
 import { liveReading, READ_EVERY_MS } from "./liveReading";
-import { forOne, hasText, pagesOf, readingsOf, stillFrom } from "./readStill";
+import { forOne, hasText, pagesOf, readingsOf } from "./readStill";
 import { isOne } from "./scanFound";
 import { sortScan } from "./sortScan";
 import { useCapture } from "./useCapture";
@@ -791,7 +792,7 @@ export function useScan<Kind extends string>({
     setPhase("readingFile");
     const mine = turn.current;
     // Whatever fails on the way, the screen says so and stays as it is.
-    const read = await stillFrom(picked, canCapture);
+    const read = await stillOnce(picked, canCapture);
     if (mine !== turn.current) return;
     if (!("text" in read)) {
       setPhase("file");

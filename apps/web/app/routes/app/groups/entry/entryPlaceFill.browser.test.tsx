@@ -8,7 +8,7 @@ import { page, userEvent } from "vitest/browser";
 import { cleanup } from "vitest-browser-react";
 import { clearToasts } from "~/components/ui";
 import { renderWithDevice } from "../../../../../test/device";
-import { fx, providerPlace, series, TEST_USER } from "../../../../../test/fixtures";
+import { fx, providerPlace, series, tag, TEST_USER } from "../../../../../test/fixtures";
 import { offered } from "../../../../../test/locators";
 import { fixClock, found } from "../../../../../test/found";
 import { entryUrl, laTime, NOW, PLANNER_ROUTES } from "../planner/plannerWorld";
@@ -157,6 +157,26 @@ test("a new event opened with a provider is saved at their office, and one given
   expect(await draft()).toEqual([{ place: CLINIC_PLACE }]);
   await cleanup();
   expect(await draft("Annex B")).toEqual([{ place: "Annex B" }]);
+});
+
+test("a new event opened with a provider and tagged before its first save gets the tag and their office", async () => {
+  const device = await renderWithDevice({
+    route: PLANNER_ROUTES,
+    url: `${entryUrl("new?kind=event")}&provider=${CLINIC.id}`,
+    fixtures: [CLINIC, tag("Knee")],
+  });
+  await userEvent.click(page.getByCss('[data-region="tags"]').getByRole("button", { name: "Add tag" }));
+  await userEvent.click(page.getByRole("checkbox", { name: "Knee" }));
+  await userEvent.click(page.getByRole("button", { name: "Done", exact: true }));
+  await userEvent.fill(await found(TITLE), "Knee check");
+  await userEvent.keyboard("{Tab}");
+  const stored = () =>
+    device.query<{ place: string | null; tag: string | null }>(
+      `SELECT e.place, t.name AS tag FROM timeline_entry e
+       LEFT JOIN record_tag l ON l.entry_id = e.id LEFT JOIN tag t ON t.id = l.tag_id`,
+      [],
+    );
+  await expect.poll(stored).toEqual([{ place: CLINIC_PLACE, tag: "Knee" }]);
 });
 
 test("a doctor at two offices fills nothing, and the place offers both", async () => {
