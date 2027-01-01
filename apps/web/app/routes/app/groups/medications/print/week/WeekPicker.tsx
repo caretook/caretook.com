@@ -9,6 +9,9 @@ import { Button, Field } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { useText } from "~/lib/i18n/useText";
 
+/** On a phone a chevron alone, a thumb wide, its words still its name: with them, Spanish broke the row in two. */
+const STEP = "max-sm:size-11 max-sm:px-0";
+
 /**
  * Which week the sheet is: the week before or after, this week, or a start
  * day of your own. Each replaces the URL, so Back still leaves the sheet.
@@ -39,21 +42,29 @@ export function WeekPicker({ groupId, sheet }: { groupId: string; sheet: WeeklyS
         variant="ghost"
         size="sm"
         icon={ChevronLeft}
+        className={STEP}
         data-week-previous=""
       >
-        {t("week.picker.previous")}
+        <span className="max-sm:sr-only">{t("week.picker.previous")}</span>
       </Button>
       <Button
         onClick={() => show(sheet.thisWeekStart)}
         variant="ghost"
         size="sm"
+        className="max-sm:h-11"
         aria-current={isThisWeek ? "true" : undefined}
         data-week-this=""
       >
         {t("week.picker.thisWeek")}
       </Button>
-      <Button onClick={() => show(moveWeek(week, 1))} variant="ghost" size="sm" data-week-next="">
-        {t("week.picker.next")}
+      <Button
+        onClick={() => show(moveWeek(week, 1))}
+        variant="ghost"
+        size="sm"
+        className={STEP}
+        data-week-next=""
+      >
+        <span className="max-sm:sr-only">{t("week.picker.next")}</span>
         <ChevronRight className="size-4" aria-hidden="true" />
       </Button>
       <Field label={t("week.picker.startsOn")} className="ms-auto">
