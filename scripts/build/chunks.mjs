@@ -73,6 +73,9 @@ const ROUTE_OR_QUERY = /[\\/]routes[\\/](.*[\\/])?route\.tsx|\?/;
 /** Text, and what brings it along: never in a helper group (the labels have their own, below). */
 const TEXT =
   /[\\/](packages[\\/]data[\\/]src[\\/]i18n[\\/]|apps[\\/]web[\\/]app[\\/]lib[\\/](i18n[\\/](RichText\.tsx|useWords\.ts)|timeline[\\/]entryDisplay\.ts|providers[\\/]specialties\.ts)(\?|$))/;
+/** The translator with the app's text and the common words, which the entry always loads: one chunk, `i18n`, however the rest of the app splits (B-5358). */
+const I18N =
+  /node_modules[\\/]i18next[\\/]|[\\/]packages[\\/]data[\\/]src[\\/]i18n[\\/](create|en[\\/]common)\.ts$|[\\/]apps[\\/]web[\\/]app[\\/]lib[\\/]i18n[\\/]text\.ts$/;
 /** React's own group. */
 const REACT = /node_modules[\\/](react|react-dom|scheduler)[\\/]/;
 /** The client entry: every page loads what it imports. */
@@ -340,6 +343,7 @@ export function clientChunks() {
   const codeSplitting = {
     groups: [
       { name: "react", test: REACT, priority: 3 },
+      { name: "i18n", test: I18N, includeDependenciesRecursively: false, priority: 0 },
       iconsGroup("icons-public", 2),
       iconsGroup("icons-marketing", 1),
       iconsGroup("icons", 0),
