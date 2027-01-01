@@ -33,7 +33,7 @@ export type Read<Key extends string> = {
     first?: ReactNode;
     kept?: readonly ReviewRow<Key>[];
     keep?: (rows: readonly ReviewRow<Key>[], day?: string) => void;
-    grown?: { worked: boolean };
+    grown?: { worked: boolean; before: number };
     standNow: Ref<() => ReviewStand<Key>>;
   };
 };
