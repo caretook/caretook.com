@@ -95,6 +95,17 @@ export function TodayRow({
   const look = status === "neutral" ? null : STATUS_LOOK[status];
   const Shown = look?.Icon ?? Icon;
   const oneLine = end.seeAll !== undefined;
+  const seeAllLink = end.seeAll !== undefined && (
+    <Link
+      to={end.seeAll}
+      className={`${END_LOOK} ${action ? END_BESIDE_ACTION : ""}`}
+      aria-label={end.seeAllLabel}
+      data-see-all
+    >
+      <span className={action ? "max-sm:hidden" : undefined}>{t("row.seeAll")}</span>
+      <ChevronRight className={ICON_SM} aria-hidden="true" />
+    </Link>
+  );
   return (
     <li
       data-today-row={row}
@@ -124,17 +135,14 @@ export function TodayRow({
           )}
           {children}
         </div>
-        {action && <div className={`${ROW_HEIGHT} ms-auto flex shrink-0 items-center`}>{action}</div>}
-        {end.seeAll !== undefined && (
-          <Link
-            to={end.seeAll}
-            className={`${END_LOOK} ${action ? END_BESIDE_ACTION : ""}`}
-            aria-label={end.seeAllLabel}
-            data-see-all
-          >
-            <span className={action ? "max-sm:hidden" : undefined}>{t("row.seeAll")}</span>
-            <ChevronRight className={ICON_SM} aria-hidden="true" />
-          </Link>
+        {action ? (
+          // One group, so the two go under the words together.
+          <div className={`${ROW_HEIGHT} ms-auto flex shrink-0 items-center gap-x-2`}>
+            {action}
+            {seeAllLink}
+          </div>
+        ) : (
+          seeAllLink
         )}
       </div>
       {below}

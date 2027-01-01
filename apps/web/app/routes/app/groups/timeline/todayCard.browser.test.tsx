@@ -432,6 +432,20 @@ describe("the medications row", () => {
     expect(name.right).toBeLessThanOrEqual(line.right + 1);
     // Well past its icon: its words show.
     expect(name.width).toBeGreaterThan(100);
+    // Beside the words or under them, Given all and See all stay on one line, See all at the card's right edge.
+    for (const width of [320, 340, 350, 360, 375, 390]) {
+      await page.viewport(width, 900);
+      const meds = row("medications")!;
+      const given = meds.querySelector("[data-given-all]")!.getBoundingClientRect();
+      const see = meds.querySelector("[data-see-all]")!.getBoundingClientRect();
+      const apart = Math.abs(given.top + given.height / 2 - (see.top + see.height / 2));
+      expect(apart, `one line at ${width}`).toBeLessThanOrEqual(2);
+      expect(see.left, `beside it at ${width}`).toBeGreaterThanOrEqual(given.right);
+      expect(
+        Math.abs(see.right - meds.getBoundingClientRect().right),
+        `edge at ${width}`,
+      ).toBeLessThanOrEqual(1);
+    }
   });
 
   test("a viewer sees the row as text with See all: no Dose sheet link, no Given all", async () => {
