@@ -2,7 +2,7 @@ import type { LoadingMarkProps } from "@caretook/ui/plain";
 
 import { LoadingMark as KitLoadingMark } from "@caretook/ui/plain";
 import { DemoRibbon } from "./DemoRibbon";
-import { LogoMark } from "./Logo";
+import { LogoMark } from "./LogoMark";
 
 export type { LoadingMarkProps } from "@caretook/ui/plain";
 
