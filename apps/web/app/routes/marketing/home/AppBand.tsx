@@ -48,8 +48,9 @@ export function AppBand({ content }: { content: AppBandContent }) {
         </div>
         <div className="flex flex-wrap items-center gap-1">
           {installed ? (
-            // In the badge's room (`StoreBadge`, `md`), so nothing moves as it takes the badge's place.
-            <div className="flex h-15 min-w-38.5 items-center justify-center">
+            // In the badge's room (`StoreBadge`, `md`), so nothing moves as it takes the badge's place; under the
+            // heading on the narrowest phones, in line with it.
+            <div className="flex h-15 min-w-38.5 items-center justify-center max-[359px]:justify-start">
               <Button href={openInAppUrl("/app")} variant="outlined" data-app-open="">
                 {content.open}
               </Button>
