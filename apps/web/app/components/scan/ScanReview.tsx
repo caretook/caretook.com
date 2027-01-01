@@ -431,6 +431,8 @@ export type ReviewWords<Key extends string> = {
   ) => { line: string | null; answer: string } | null;
   /** What the yes to a row does to an entry the group has, where it isn't added: its card asks that. */
   acting?: (row: ReviewRow<Key>, rows: readonly ReviewRow<Key>[]) => "stop" | "change" | null;
+  /** The card's question and its yes, where the yes to a row neither adds nor changes anything ("Link this?"). */
+  linking?: (row: ReviewRow<Key>, rows: readonly ReviewRow<Key>[]) => { ask: string; yes: string } | null;
   /** Said on an unticked row whose tick does more than add it, in place of "Check this row" ("Tick to stop it"). */
   tickSays?: (row: ReviewRow<Key>, rows: readonly ReviewRow<Key>[]) => string | null;
   /** The value without which a row's tick would write nothing: a tap on its tick opens the row there. */
@@ -2982,18 +2984,25 @@ export function ScanReview<Key extends string>({
     const apartNow = asksApart(row) && (!sharesApart || asksAlone(row)) && (row.ticked || only);
     const inline = (!!row.here && rowAsks(row).length > 0) || apartNow;
     const act = update?.changes.length ? "change" : (words.acting?.(row, rows) ?? "add");
+    const link = act === "add" ? words.linking?.(row, rows) : null;
     const stops = !inline && act === "stop" ? words.stops?.(row, rows) : null;
     const printed = rowQuestions?.shows?.(row, rows)?.printed;
     const yes = inline
       ? null
-      : t(act === "stop" ? "review.stopYes" : act === "change" ? "review.updateYes" : "review.addYes");
+      : (link?.yes ??
+        t(act === "stop" ? "review.stopYes" : act === "change" ? "review.updateYes" : "review.addYes"));
     return (
       <div className={inline ? "space-y-2" : "bg-base-200 rounded-box space-y-2 p-3"} data-scan-act={act}>
         {!inline && (
           <h3 className="font-semibold">
-            {t(
-              act === "stop" ? "review.stopThis" : act === "change" ? "review.updateThis" : "review.addThis",
-            )}
+            {link?.ask ??
+              t(
+                act === "stop"
+                  ? "review.stopThis"
+                  : act === "change"
+                    ? "review.updateThis"
+                    : "review.addThis",
+              )}
           </h3>
         )}
         {stops ? (

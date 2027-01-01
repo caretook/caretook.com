@@ -810,6 +810,10 @@ export default {
       onHold: "El papel dice que no lo tome por ahora",
       here: "Ya está aquí",
       hereLine: "Se vincula a este papel si lo marcas.",
+      hereYours: "El tuyo queda como está: cámbialo desde Medicamentos.",
+      linkThis: "¿Vincular esto al papel?",
+      linkYes: "Sí, vincular",
+      hereYes: "Entendido",
       hereStays:
         "Se vincula a este papel si lo marcas. El tuyo queda como está: cámbialo desde Medicamentos.",
       stopLine: "Suspenderlo, a partir del {{day}}",

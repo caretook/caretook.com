@@ -509,7 +509,11 @@ describe("a paper's check", () => {
     expect(held.dataset.scanRow).toBe("unticked");
     expect(held.textContent).toContain("On hold");
     expect(held.textContent).toContain("The paper says to hold it for now");
-    expect(held.querySelector("[type=checkbox]")).toBeNull();
+    // Its card says what its yes does: it is linked, and nothing is added.
+    const act = held.closest<HTMLElement>("[data-scan-act]");
+    expect(act?.textContent).toContain("Link this to the paper?");
+    expect(act?.textContent).toContain("Yours stays as it is");
+    expect(act?.querySelector("[data-scan-yes]")?.textContent).toBe("Yes, link it");
     // It is in sight, never folded away with the one the paper says nothing new of.
     expect(held.closest("details:not([open])")).toBeNull();
     expect((await row("Lisinopril")).closest("[data-scan-here]")).not.toBeNull();

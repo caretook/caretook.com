@@ -867,6 +867,12 @@ export const scan = defineNamespace("scan", {
     onHold: "The paper says to hold it for now",
     here: "Already here",
     hereLine: "Linked to this paper when ticked.",
+    // On the card of one the group has, of which the paper says something else.
+    hereYours: "Yours stays as it is: change it from Medications.",
+    linkThis: "Link this to the paper?",
+    linkYes: "Yes, link it",
+    // The same where the document isn't kept: nothing is saved.
+    hereYes: "OK",
     hereStays: "Linked to this paper when ticked. Yours stays as it is: change it from Medications.",
     stopLine: "Stop it, as of {{day}}",
     stopSays: "{{name}} is in your medications. This paper says to stop it, as of {{day}}.",

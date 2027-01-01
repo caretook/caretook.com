@@ -557,9 +557,11 @@ export function PaperReview({
       const does = t(
         !head.keep
           ? "paper.hereNothing"
-          : differs.length || values.said === "change"
-            ? "paper.hereStays"
-            : "paper.hereLine",
+          : differs.length
+            ? "paper.hereYours"
+            : values.said === "change"
+              ? "paper.hereStays"
+              : "paper.hereLine",
       );
       // The review itself marks a row nothing tells from yours.
       if (!differs.length) return here ? does : ofOurs(does);
@@ -1431,6 +1433,13 @@ export function PaperReview({
           const act = actOf(row, rows)?.act;
           return act === "stop" || act === "change" ? act : null;
         },
+        // A medicine the group has is added by no yes: it is linked, and with no document kept there is nothing to do.
+        linking: (row, rows) =>
+          isMedicine(row.values) && !isGiven(row.values) && actOf(row, rows)?.act === "here"
+            ? head.keep
+              ? { ask: t("paper.linkThis"), yes: t("paper.linkYes") }
+              : { ask: t("paper.here"), yes: t("paper.hereYes") }
+            : null,
         tickSays: (row, rows) => {
           const act = actOf(row, rows)?.act;
           return act === "stop" ? t("paper.tickStop") : act === "change" ? t("paper.tickChange") : null;
