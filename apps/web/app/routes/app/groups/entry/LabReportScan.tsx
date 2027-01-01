@@ -16,6 +16,7 @@ import { useText } from "~/lib/i18n/useText";
 import { canCapture } from "~/lib/native/textCapture";
 import { stillOnce } from "~/lib/paperwork/readPaper";
 import { pagesOf, readingsOf } from "~/lib/scan/readStill";
+import { scanFrom } from "~/lib/scan/scanFound";
 import { getSync } from "~/lib/sync";
 import { addLabReports, labsAddedText, labsHere } from "~/lib/timeline/labReports.sync";
 import { labReader, labReportGrows, withoutScanned } from "~/lib/timeline/labScan";
@@ -68,7 +69,7 @@ export default function LabReportScan({
   // The page is read, what the group has not yet: the review's rows are ticked once, as it opens, so it waits.
   const [waiting, setWaiting] = useState(false);
   const waitId = useId();
-  const weigh = (read: Pick<ListedLabs, "found" | "pages" | "pictures">) => {
+  const weigh = (read: Omit<ListedLabs, "onDays">) => {
     setWaiting(true);
     void labsHere(getSync(), groupId, entry.id).then(
       (onDays) => setListed({ ...read, onDays }),
@@ -88,6 +89,7 @@ export default function LabReportScan({
           found: report.found,
           pages: pagesOf(still.text),
           pictures: still.picture && [still.picture],
+          files: [file],
         });
     } catch (error) {
       console.error("Couldn't read a lab report's file again", error);
@@ -104,10 +106,10 @@ export default function LabReportScan({
   const door = useScanDoor<"labResults">({
     // More of the same report: no day on the page that the report so far doesn't have (a second page has none).
     grows: labReportGrows,
-    onOne: ({ readings, pages, pictures }) => {
-      const first = readings[0];
+    onOne: (found) => {
+      const first = found.readings[0];
       if (first?.rows !== "many") return onDone();
-      weigh({ found: first.found, pages, pictures });
+      weigh({ found: first.found, ...scanFrom(found, first) });
     },
     onMany: onDone,
     onCancel: onDone,

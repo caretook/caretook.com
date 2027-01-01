@@ -1,6 +1,9 @@
 import type { medicationReaders } from "../medications/medicationReaders";
-import type { PaperSorted, PaperToSort } from "./paperSorted";
+import type { ScanRow } from "@caretook/data/domain";
+import type { PageKind, PagesToSort } from "./pagesSorted";
+import type { PaperSorted, PaperSources, PaperToSort } from "./paperSorted";
 
+import { askWorker } from "./askWorker";
 import { paperSorted } from "./paperSorted";
 
 /** The readers a paper is sorted by. */
@@ -9,8 +12,7 @@ export type PaperReaders = Pick<ReturnType<typeof medicationReaders>, "paperOf" 
 /** The most pages sorted where the screen runs: more would hold it still for seconds. */
 export const SORTED_HERE = 20;
 
-/** How long the worker may take: one that neither answers nor fails mustn't hold the check for ever. */
-const SORT_WAIT_MS = 180_000;
+const sorter = () => new Worker(new URL("./paperSort.worker.ts", import.meta.url), { type: "module" });
 
 /**
  * A read paper sorted into its rows. One of more than `SORTED_HERE` pages is sorted in a web worker of its own,
@@ -21,19 +23,13 @@ export async function sortPaper(
   { paperOf, sources }: PaperReaders,
 ): Promise<PaperSorted> {
   if (text.pagesRead <= SORTED_HERE) return paperSorted({ text, photo }, paperOf);
-  const worker = new Worker(new URL("./paperSort.worker.ts", import.meta.url), { type: "module" });
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  try {
-    return await new Promise<PaperSorted>((resolve, reject) => {
-      worker.onmessage = ({ data }: MessageEvent<PaperSorted>) => resolve(data);
-      // The event's own words may hold a line of the paper: only that it failed is said.
-      worker.onerror = () => reject(new Error("A long paper couldn't be sorted"));
-      worker.onmessageerror = () => reject(new Error("A long paper's rows couldn't be handed over"));
-      timer = setTimeout(() => reject(new Error("A long paper wasn't sorted in time")), SORT_WAIT_MS);
-      worker.postMessage({ still: { text, photo }, sources } satisfies PaperToSort);
-    });
-  } finally {
-    clearTimeout(timer);
-    worker.terminate();
-  }
+  return askWorker(sorter(), { still: { text, photo }, sources } satisfies PaperToSort);
 }
+
+/** A file's rows of one kind once more of its pages are read: always in the worker, for such a file is long. */
+export const sortPages = (
+  { text, photo }: PaperToSort["still"],
+  kind: PageKind,
+  /** What the medicines' reader is built from, for a medication list. */
+  sources?: PaperSources,
+) => askWorker<readonly ScanRow[]>(sorter(), { still: { text, photo }, kind, sources } satisfies PagesToSort);

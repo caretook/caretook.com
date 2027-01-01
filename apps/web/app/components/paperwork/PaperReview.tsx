@@ -87,6 +87,7 @@ import { acceptContact, contactHere, isContactHere, sameContact } from "~/lib/pr
 import { madeBy, watchKept } from "~/lib/paperwork/keptByServer.sync";
 import { savePaper, undoPaper } from "~/lib/paperwork/savePaper.sync";
 import { undoStaysText } from "~/lib/medications/undoStays";
+import { fieldsLeft } from "~/lib/scan/fieldsLeft";
 import { reviewRows } from "~/lib/scan/reviewRows";
 import { printedFor } from "~/lib/scan/rowAsks";
 import { getSync } from "~/lib/sync";
@@ -159,27 +160,6 @@ const rowsRead = (checked: PaperChecked, same: MedicationReaders["sameMedicine"]
   );
 
 type Save = ComponentProps<typeof ScanReview<CheckField>>["save"];
-
-/** What the person types in: a tick or a button that has focus holds no half-typed word. */
-const TYPED_IN =
-  "textarea, select, [contenteditable=true], input:not([type=checkbox], [type=radio], [type=file], [type=button])";
-/** Waits until no field of the check has focus, so a word half typed and the keyboard stay; or until it is `left`. */
-const fieldsLeft = (left: AbortSignal) =>
-  new Promise<void>((done) => {
-    const typing = () => !!document.activeElement?.matches(TYPED_IN);
-    if (left.aborted || !typing()) return done();
-    const look = () => {
-      // The next field has focus only once this one's leaving is over.
-      setTimeout(() => {
-        if (!left.aborted && typing()) return;
-        document.removeEventListener("focusout", look);
-        left.removeEventListener("abort", look);
-        done();
-      });
-    };
-    document.addEventListener("focusout", look);
-    left.addEventListener("abort", look);
-  });
 
 /**
  * A paper's check, before anything is saved: what is asked first, then the hospital stay, the conditions, the

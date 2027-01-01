@@ -1,4 +1,5 @@
 import type { LabResult } from "@caretook/data/schema";
+import type { PagesToSort } from "~/lib/paperwork/pagesSorted";
 import type * as LabHistory from "~/lib/timeline/labHistory.sync";
 import type { Device } from "../../../../../test/device";
 
@@ -46,6 +47,14 @@ vi.mock("~/lib/timeline/labHistory.sync", async (original) => {
     },
   };
 });
+
+// A long file is sorted here, not in its worker (that is sortPaper's own test): unbuilt, a worker loads every module anew.
+vi.mock("~/lib/paperwork/askWorker", () => ({
+  askWorker: async (worker: Worker, question: PagesToSort) => {
+    worker.terminate();
+    return (await import("~/lib/paperwork/pagesSorted")).pagesSorted(question);
+  },
+}));
 
 // A lab report scanned into a Lab results entry on the website: the PDF or the pasted text, the review, the
 // save and its one Undo. What each page reads as is the rules' own tests' (packages/data/src/domain/scan).
@@ -795,6 +804,31 @@ describe("a long report", () => {
     await expect.poll(() => rows().length).toBe(20);
     expect(lines().at(-1)).toMatch(/Analyte 20.*29.*mg\/dL/);
     expect(document.querySelector("[data-scan-review]")?.textContent).toContain("of 25 pages");
+  });
+
+  test("its other pages are read from the check: their rows come last, each tick and the day stay, and all are saved", async () => {
+    const device = await renderWithDevice({ route: ROUTE, url: NEW, role: "caretaker", fixtures: [] });
+    await userEvent.click(scanButton());
+    await pickPdf(madeUpLongLabPdf(23));
+    await expect.poll(() => rows().length).toBe(20);
+    await typeDay("scan-day", "2026-12-03");
+    await expect.poll(ticks).toEqual(Array(20).fill("ticked"));
+    const tick = await found(() => rows()[1]?.querySelector<HTMLElement>("input[type=checkbox]"));
+    await userEvent.click(page.elementLocator(tick));
+    await expect.poll(() => ticks()[1]).toBe("unticked");
+    const button = await found(() => document.querySelector<HTMLElement>("[data-paper-read-on]"));
+    expect(button.textContent).toContain("Read the other 3 pages");
+    await userEvent.click(page.elementLocator(button));
+    await expect.poll(() => rows().length).toBe(23);
+    expect(ticks()).toEqual(["ticked", "unticked", ...Array<string>(21).fill("ticked")]);
+    expect(rows().at(-1)?.textContent).toContain("Analyte 23");
+    const line = document.querySelector("[data-paper-pages-line]")?.textContent;
+    expect(line).toBe("Read all 23 pages. 3 more found.");
+    expect(document.querySelector("[data-paper-read-on]")).toBeNull();
+    await userEvent.click(save(22));
+    await expect
+      .poll(async () => (await reports(device)).map(({ results, day }) => [results?.length, day]))
+      .toEqual([[22, "2026-12-03"]]);
   });
 });
 

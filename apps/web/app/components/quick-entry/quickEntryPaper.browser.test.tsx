@@ -313,7 +313,7 @@ describe("a paper in Jot", () => {
     await expect.poll(() => review()?.textContent).toContain("Amlodipine");
     expect(line()).toContain("21 of 34");
     await readAs("Medication list");
-    await waitUntil(() => !document.querySelector("[data-paper-pages]"), "the list's check");
+    await waitUntil(() => !document.querySelector("[data-paper-kept]"), "the list's check");
     expect(scansNow()[0]?.found?.text).toContain("Metoprolol");
     expect(scansNow()[0]?.found?.text).not.toContain("Amlodipine");
   });

@@ -8,7 +8,8 @@ import type { ScannedUpdate } from "~/lib/medications/addScannedMedications";
 import type { ListedCurrent } from "~/lib/medications/listedUpdate";
 import type { RefillCurrent } from "~/lib/medications/refillUpdate";
 import type { ReviewRow, ReviewRules } from "~/lib/scan/reviewRows";
-import type { PagesRead, ScanPicture } from "~/lib/scan/scanFound";
+import type { OnGrown, Read } from "~/components/scan";
+import type { ScanFrom } from "~/lib/scan/scanFound";
 import type { ListQuestionWords } from "~/lib/medications/listQuestions";
 import type { MedicationReaders } from "./useMedicationReaders";
 
@@ -16,7 +17,7 @@ import { labelWords, medications, scan } from "@caretook/data/i18n";
 import { medicationForm } from "@caretook/data/labels/medications";
 import { medicationType } from "@caretook/data/labels/medicationTypes";
 import { MEDICATION_FORMS, MEDICATION_LIMITS, medicationTitle } from "@caretook/data/schema";
-import { ScanReview } from "~/components/scan";
+import { ReadOn, ScanReview } from "~/components/scan";
 import { useGroup } from "~/lib/app-shell/group";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
@@ -42,23 +43,22 @@ import { useDosingChanges, useNewTimes, useOneStart } from "./useDosingChanges";
  */
 type Current = RefillCurrent & ListedCurrent;
 /** A scanned list's rows as the review takes them, with what the group has now. */
-export type ListedMedications = {
+export type ListedMedications = ScanFrom & {
   found: ScanRow<ListedField>[];
   current: Current[];
-  pages?: PagesRead;
-  /** The photos its rows were read from, for the check's questions. In memory only. */
-  pictures?: readonly ScanPicture[];
 };
+
+const fit = (found: readonly ScanRow[]) => checkListed(fitListed(found as ScanRow<ListedField>[]));
 
 /** A scanned list's rows, fitted to their fields, with the group's current medications read as they are now. */
 export const listedMedications = async (
   groupId: string,
   found: readonly ScanRow[],
-  { pages, pictures }: Pick<ListedMedications, "pages" | "pictures"> = {},
+  { pages, pictures, files }: ScanFrom = {},
 ): Promise<ListedMedications> => {
   const rows = await readRows<MedicationRow>(getSync(), medicationsQuery(groupId, { status: "current" }));
   return {
-    found: checkListed(fitListed(found as ScanRow<ListedField>[])),
+    found: fit(found),
     current: toMedications(rows).map(
       ({
         id,
@@ -90,6 +90,7 @@ export const listedMedications = async (
     ),
     pages,
     pictures,
+    files,
   };
 };
 
@@ -99,15 +100,28 @@ export const listedMedications = async (
  * only once said right.
  * Wherever a list is scanned from: the Add medication form, a setup step, Jot.
  */
-export function MedicationListReview({
-  listed,
-  readers,
-  passes,
-  shown,
-  onSaved,
-  onCancel,
-  ...walk
-}: {
+export function MedicationListReview({ kept, keep, onGrown, ...check }: Props) {
+  const { found, pages, files } = check.listed;
+  return (
+    <ReadOn<ListedField>
+      kind="medicationList"
+      name="name"
+      apart="directions"
+      sources={check.readers.sources}
+      fit={fit}
+      found={found}
+      pages={pages}
+      files={files}
+      kept={kept}
+      keep={keep}
+      onGrown={onGrown}
+    >
+      {(read) => <ListCheck {...check} read={read} />}
+    </ReadOn>
+  );
+}
+
+type Props = {
   listed: ListedMedications;
   readers: MedicationReaders;
   passes: readonly LocalPass[];
@@ -116,10 +130,22 @@ export function MedicationListReview({
   /** The ticked rows were added: how many. */
   onSaved: (count: number) => void;
   onCancel: () => void;
+  onGrown?: OnGrown;
 } & Pick<
   ComponentProps<typeof ScanReview<ListedField>>,
   "step" | "kept" | "held" | "keep" | "onSkip" | "readAs"
->) {
+>;
+
+function ListCheck({
+  listed,
+  read: now,
+  readers,
+  passes,
+  shown,
+  onSaved,
+  onCancel,
+  ...walk
+}: Omit<Props, "kept" | "keep" | "onGrown"> & { read: Read<ListedField> }) {
   const t = useText(medications);
   const said = useText(scan);
   const words = useWords();
@@ -160,8 +186,8 @@ export function MedicationListReview({
   return (
     <ScanReview
       {...walk}
-      found={listed.found}
-      pages={listed.pages}
+      {...now.walk}
+      found={now.found}
       rules={rules}
       fields={[
         { key: "name", label: t("form.name"), maxLength: MEDICATION_LIMITS.name },
@@ -260,6 +286,7 @@ export function MedicationListReview({
         note: (row) => (row.doubt === "stopped" ? said("list.asStopped") : null),
       }}
       save={async (rows, left, all, _day, unsaid) => {
+        if (now.waits) return { failed: now.waits };
         // Each ticked row by what its tick means: an update of the one the group has, else an addition.
         const adds: { at: number; input: ReturnType<typeof listedMedicationInput> }[] = [];
         const updates: (ScannedUpdate & { at: number })[] = [];

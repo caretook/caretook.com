@@ -46,6 +46,7 @@ import {
   waveAside,
   wavedIn,
 } from "~/lib/scan/asideRows";
+import { workedRows } from "~/lib/scan/furtherRows";
 import {
   apartOpen,
   clear,
@@ -573,6 +574,14 @@ export type ReviewDay<Key extends string = string> = {
   offer?: { said: string; label: string; value: string };
 };
 
+/** A check as it stands, for a caller that reads more of its page meanwhile (`ReadOn`). */
+export type ReviewStand<Key extends string = string> = {
+  rows: readonly ReviewRow<Key>[];
+  day?: string;
+  /** The ids of the rows the person did anything to. */
+  worked: ReadonlySet<number>;
+};
+
 /** What a save answers: done, or why not, and for which of the rows it was given. */
 // Here and not in reviewRows.ts: the build puts every small module of lib/ the app's first screen can reach in
 // what each /app page loads, and only this screen takes a page's answer back.
@@ -692,6 +701,8 @@ export function ScanReview<Key extends string>({
   closeOnly = false,
   onRows,
   rowsNow,
+  grown,
+  standNow,
 }: {
   found: readonly ScanRow<Key>[];
   fields: readonly ReviewField<Key>[];
@@ -755,6 +766,13 @@ export function ScanReview<Key extends string>({
    * read the page again meanwhile.
    */
   rowsNow?: Ref<() => readonly ReviewRow<Key>[]>;
+  /**
+   * More pages of the file were read since (`ReadOn`): `kept` are the rows as they stood, without those that open as
+   * they now read. `worked`: the person had done something to them.
+   */
+  grown?: { worked: boolean };
+  /** As `rowsNow`, with the page's day as picked and which of the rows the person worked on. */
+  standNow?: Ref<() => ReviewStand<Key>>;
 }) {
   const t = useText(scanText);
   const kit = useText(common);
@@ -828,11 +846,35 @@ export function ScanReview<Key extends string>({
           ids.includes(row.id) ? { ...row, seen: (row.ticked && updateSaid(row, now)) || undefined } : row,
         )
       : now;
+  /** Whether a row, as it was read, waits for the page's day. */
+  const waitsForDay = ({ reading }: ScanRow<Key>) =>
+    !!day?.settles &&
+    reading.unsure.includes(day.settles) &&
+    !reading.values[day.settles] &&
+    (day.isFor?.(reading.values) ?? true) &&
+    !groups?.ask?.(reading.values);
+  /** It opened with the person's work of an earlier look. */
+  const earlier = grown ? grown.worked : !!kept;
+  /** The rows kept, with those more pages gave or changed as they now read: the day picked for the page is theirs too. */
+  const withGrown = (stood: readonly ReviewRow<Key>[]) => {
+    const byId = new Map(stood.map((row) => [row.id, row]));
+    const all = reviewRows(found, rules).map((row) => byId.get(row.id) ?? row);
+    const twice = twins(all, rules);
+    const weighed = all.map((row, at) => {
+      if (byId.has(row.id)) return row;
+      const marked = { ...row, twice: twice[at]! };
+      return { ...marked, ticked: clear(marked, rules) };
+    });
+    if (!day?.settles || !day.value) return weighed;
+    const waiting = weighed.filter((row) => !byId.has(row.id) && waitsForDay(found[row.id]!));
+    return settleAll(weighed, new Set(waiting.map(({ id }) => id)), day.settles, day.value, rules);
+  };
   const [opened] = useState(() => {
     // Cards are handed over in the order they stood (`cardOrder`); a row's id is its place here all the same.
     const rows = kept
       ? weighAgain(cards ? [...kept].sort((a, b) => a.id - b.id) : kept, rules)
       : reviewRows(found, rules);
+    if (grown) return settle(withGrown(rows));
     if (cards) return settle(rows.map(cardAsked));
     return settle(
       one?.questions
@@ -964,15 +1006,7 @@ export function ScanReview<Key extends string>({
         // By the page as it was read, never by rows kept from an earlier look: those have the day said then,
         // and a day picked again must reach them too. A row's id is its place on the page.
         // A row whose printed date is asked about (`ReviewGroups.ask`) waits for that answer, not this day.
-        found.flatMap(({ reading }, id) =>
-          !!day?.settles &&
-          reading.unsure.includes(day.settles) &&
-          !reading.values[day.settles] &&
-          (day.isFor?.(reading.values) ?? true) &&
-          !groups?.ask?.(reading.values)
-            ? [id]
-            : [],
-        ),
+        found.flatMap((row, id) => (waitsForDay(row) ? [id] : [])),
       ),
   );
   const by = one ? undefined : groups?.by;
@@ -2275,6 +2309,10 @@ export function ScanReview<Key extends string>({
     return now;
   };
   useImperativeHandle(rowsNow, () => () => asLeft(withAllBoxes()));
+  useImperativeHandle(standNow, () => () => {
+    const now = asLeft(withAllBoxes());
+    return { rows: now, day: picked || undefined, worked: workedRows(now, opened) };
+  });
   /**
    * Taken away with nobody leaving it (the browser's Back under it): the rows go to the caller as Cancel hands them
    * over.
@@ -2383,10 +2421,10 @@ export function ScanReview<Key extends string>({
     // Kept by the caller, nothing is lost by leaving: no question.
     if (keep) {
       handOver();
-      return onCancel(isTouched(latest.current, opened) || !!kept);
+      return onCancel(isTouched(latest.current, opened) || earlier);
     }
     // Rows it opened with from an earlier look, held by nobody now, are the person's work too.
-    if (isTouched(latest.current, opened) || kept || held) setLeaving(true);
+    if (isTouched(latest.current, opened) || earlier || held) setLeaving(true);
     else onCancel();
   };
   const skip = () => {
@@ -4058,7 +4096,7 @@ export function ScanReview<Key extends string>({
                 flushSync(close);
                 handOver();
                 // With nobody keeping them, rows the person has worked on go with the choice.
-                if (!keep && (kept || isTouched(latest.current, opened))) readAs.onLeave?.(asLeft());
+                if (!keep && (earlier || isTouched(latest.current, opened))) readAs.onLeave?.(asLeft());
                 readAs.onChange(as);
               }}
             />
