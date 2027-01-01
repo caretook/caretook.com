@@ -3,7 +3,7 @@
 What goes into App Store Connect for Caretook on the iPhone, ready to paste, each answer with its reason. English (U.S.), iPhone only. Nothing here has been sent to Apple; submitting is B-3168, on the owner's yes.
 
 - **This file is public.** The review account's login and Apple's review contact are filled in App Store Connect only, never here.
-- **It describes the app as shipped:** a feature whose flag is off in production (`apps/web/app/lib/app-shell/flags.ts`) is named nowhere here and is left out of the store build (guideline 2.5.19 bans hidden features; B-5300). A feature or a kind of data that changes, changes this file.
+- **It describes the app as shipped:** a feature whose flag is off in production (`apps/web/app/lib/app-shell/flags.ts`) is named nowhere here and is left out of the iPhone app by `scripts/build/leftOut.mjs` (guideline 2.5.19 bans hidden features; B-5300). The Android app keeps one such switch, its own microphone's. A feature or a kind of data that changes, changes this file.
 - **The limits** are Apple's, read on 2026-12-30; `scripts/build/appStore.test.mjs` measures each block under a heading that names one.
 
 ## The listing
@@ -43,7 +43,7 @@ SCAN IT INSTEAD OF TYPING IT
 Point the camera at a medicine label to fill in the medication, or to log a dose of one you already track. Bring in a medication list, a page of contacts, or a lab report from a photo or a PDF. On an iPhone with Apple Intelligence and iOS 27 or later, a photo of a blood pressure cuff, pulse oximeter, thermometer, or scale fills in the numbers. Your iPhone does the reading, and nothing is saved until you've checked it.
 
 PAPERWORK
-Keep discharge papers and other documents with the day they belong to. Caretook picks out medications, appointments, and todos for you to check.
+Keep discharge papers and other documents with the day they belong to. Caretook picks out medications for you to check.
 
 MEDICATIONS
 See what's due, what's been given, and who gave it. Mark a whole round given with one tap. Keep the reason, the prescriber, the pharmacy, and the refills left together.

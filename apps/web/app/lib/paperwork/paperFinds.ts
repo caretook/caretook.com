@@ -3,9 +3,10 @@ import type { CarePeriodContentInput } from "@caretook/data/schema";
 import type { ContactHere } from "../providers/scannedContacts";
 import type { CheckField, CheckValues } from "./paperKinds";
 
-import { bareContactName, zonedInstant } from "@caretook/data/domain";
+import { bareContactName, PAPER_STAY_KINDS, zonedInstant } from "@caretook/data/domain";
 import { foldName } from "../providers/providerImport";
 import { contactHere } from "../providers/scannedContacts";
+import { dayKeyIn, shiftDayKey } from "../timeline/timelineDays";
 import { partOf } from "./paperKinds";
 
 // A paper's stay, visits, things to book and conditions, against what the group has: which are here already, how each
@@ -40,14 +41,10 @@ const timeOf = (moment: string) => (moment.includes("T") ? moment.slice(11, 16) 
 /** A printed moment, or its day's start where it has no time, on the paper's clock. */
 const instantOf = (moment: string, timeZone: string) =>
   zonedInstant(dayOf(moment), timeOf(moment) ?? "00:00", timeZone);
-const dayAfter = (day: string) => new Date(Date.parse(day) + 86_400_000).toISOString().slice(0, 10);
-const todayIn = ({ timeZone, now }: FindClock) =>
-  new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(
-    now,
-  );
+const dayAfter = (day: string) => shiftDayKey(day, 1);
 
-/** Where somebody was when a hospital's stay was over: at neither of these. */
-const IN_CARE: readonly string[] = ["hospital", "emergency"];
+/** Whether a period is a stay in hospital, as a paper tells one. */
+const isStay = (type: string) => (PAPER_STAY_KINDS as readonly string[]).includes(type);
 
 /** The names a condition goes by: whole and before its brackets (`names`), and what stands in them (`inside`). */
 const conditionNames = (name: string) => {
@@ -132,7 +129,7 @@ export function findRows(
   group: PaperGroup,
   clock: FindClock,
 ): ScanRow<CheckField>[] {
-  const today = todayIn(clock);
+  const today = dayKeyIn(clock.now.toISOString(), clock.timeZone);
   const rank = ({ reading: { values } }: ScanRow<PaperFindField>) =>
     values.part === "visit" ? `1${values.when}` : values.part === "todo" ? "2" : "0";
   return [...finds]
@@ -182,7 +179,7 @@ type Period = Pick<CarePeriodContentInput, "type" | "label" | "placeProviderId" 
 /** Where somebody was before a stay, and so is again after it: the latest that is no hospital, else home. */
 const beforeStay = (from: Date, { periods }: PaperGroup): Period => {
   const was = periods
-    .filter(({ type, startsAt }) => !IN_CARE.includes(type) && Date.parse(startsAt) <= from.getTime())
+    .filter(({ type, startsAt }) => !isStay(type) && Date.parse(startsAt) <= from.getTime())
     .at(-1);
   return {
     type: (was?.type ?? "home") as Period["type"],
