@@ -276,7 +276,7 @@ ALSO
 The words above, the listing, the privacy table and the medical device answer were read on 2026-12-31 against the code with the switches as they are for the store release.
 
 - **On:** the scans (a label, a list, a lab report, the four devices' screens), Paperwork and the iPhone's Jot microphone. If one is off in the submitted build, take what it covers out of the description and the notes.
-- **Left out of the store build** (guideline 2.5.19 bans hidden features; B-5300), so the notes don't name them: `usageCounts` and `listAsk`. Submit no build that holds either. `jotMicAndroid` is Android's alone.
+- **Left out of the store build** (guideline 2.5.19 bans hidden features; B-5300), so the notes don't name them: `usageCounts` and `listAsk`. Submit no build that holds either. `jotMicAndroid`, Android's alone, is out of the iPhone's too (B-5318).
 - **Device screens are read only by a build made with Xcode 27,** on an iPhone with Apple Intelligence and iOS 27 or later. Built with an older Xcode, take that sentence out of both.
 - **Jot's microphone is not yet tried on a phone** ([what the try must show](../docs/domain/jot-microphone.md#what-the-phone-try-must-show)). If it fails, turn `jotMic` off and take its words out of both.
 - **Not promised, since this version lacks them:** scanning a sheet filled in by hand, reading a Nutrition Facts panel, and a summary written from a document.

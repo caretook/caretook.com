@@ -22,6 +22,12 @@ describe("the marks", () => {
     expect(withoutMarked(code, "x.ts").out).toBe("  const ask = useFlag();\n  {seen && <Seen />}");
   });
 
+  it("made for one phone's app leave the other's whole", () => {
+    const code = "// store-build(ios): b\na\n// store-build end";
+    expect(withoutMarked(code, "x.ts", "ios")).toEqual({ code: "b\n\n", out: "a" });
+    expect(withoutMarked(code, "x.ts", "android")).toEqual({ code: "\na\n", out: "" });
+  });
+
   it.each([
     ["no end", "// store-build:\na"],
     ["no start", "a\n// store-build end"],
@@ -44,7 +50,7 @@ it("is the store's build only for production on a phone: never the web's, stagin
 });
 
 describe("the check of the finished files", () => {
-  const words = leftOutWords();
+  const words = leftOutWords("ios");
   const built = (text) => {
     const client = mkdtempSync(join(tmpdir(), "left-out-"));
     mkdirSync(join(client, "assets"));
@@ -57,6 +63,11 @@ describe("the check of the finished files", () => {
     expect(words).toEqual(
       expect.arrayContaining(["listAsk", "usageCounts", "page.opened", "No, tick the medications", "También dice:"]),
     );
+  });
+
+  it("knows Android's microphone switch and its description in the iPhone app alone", () => {
+    const more = words.filter((word) => !leftOutWords("android").includes(word));
+    expect(more).toEqual(["jotMicAndroid", expect.stringContaining("in the Android app")]);
   });
 
   it("names the file and what it holds, written with escapes too", () => {

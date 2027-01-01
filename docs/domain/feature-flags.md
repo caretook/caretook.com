@@ -29,7 +29,7 @@ Release flags hide unready work so a release to production can go out without it
 
 ## Left out of the store apps
 
-Apple bans an app from holding hidden or switched-off features (guideline 2.5.19), so a production build of the phone apps leaves out `listAsk` and `usageCounts` whole (B-5300). Comments in the sources mark the lines (`// store-build: …` to `// store-build end`); no other build sees them. `scripts/build/leftOut.mjs` takes them out and refuses a build whose files still hold their words, events or names. To ship one in the apps, delete its marks and its names there. The list reader's own branches on its `ask` option stay in: no words, nothing on screen, no way to turn them on.
+Apple bans an app from holding hidden or switched-off features (guideline 2.5.19), so a production build of the phone apps leaves out `listAsk` and `usageCounts` whole (B-5300), and the iPhone's `jotMicAndroid` too (B-5318). Comments in the sources mark the lines (`// store-build: …` to `// store-build end`; `store-build(ios):` for the iPhone app alone); no other build sees them. `scripts/build/leftOut.mjs` takes them out and refuses a build whose files still hold their words, events or names. To ship one in the apps, delete its marks and its names there. The list reader's own branches on its `ask` option stay in: no words, nothing on screen, no way to turn them on.
 
 ## Shipping it
 
