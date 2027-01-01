@@ -178,7 +178,7 @@ describe("clientChunks (B-966)", () => {
     const order = clientChunks()
       .codeSplitting.groups.toSorted((a, b) => b.priority - a.priority)
       .map((g) => g.debugName ?? g.name);
-    expect(order).toEqual(["react", "icons-public", "icons-marketing", "icons", "icons-pages", "labels", "labels-pages", "entry-helpers", "app-helpers", "group-helpers", "landing-helpers"]);
+    expect(order).toEqual(["react", "icons-public", "icons-marketing", "i18n", "icons", "icons-pages", "labels", "labels-pages", "entry-helpers", "app-helpers", "group-helpers", "landing-helpers"]);
   });
 
   it("leaves everything else to the automatic split", () => {

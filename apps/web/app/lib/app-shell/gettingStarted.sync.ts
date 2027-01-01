@@ -6,7 +6,7 @@ import type { careGroupMembers, DeviceRow } from "../sync/schema";
 import { SYSTEM_WRITTEN_KINDS } from "@caretook/data/schema";
 import { useMemo } from "react";
 import { useLiveQuery } from "../sync";
-import { fromLocalTimestamp } from "../timeline/timeline.sync";
+import { fromLocalTimestamp } from "../timeline/timestamps.sync";
 
 // The setup facts (the setup pages' and the nudges'),
 // from the device's synced copy, so steps tick themselves off offline and
