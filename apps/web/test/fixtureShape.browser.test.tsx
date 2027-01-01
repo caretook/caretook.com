@@ -14,6 +14,7 @@ import {
   entryEvent,
   entryMedication,
   printedSheet,
+  sheetChoice,
   providerPlace,
   entryTodo,
   fx,
@@ -85,6 +86,7 @@ const DEFAULTS: Record<string, Fixture[]> = {
   timeline_entry_event: [entryEvent(entryId, newId())],
   timeline_entry_medication: [entryMedication(entryId, medicationId)],
   printed_sheet: [printedSheet()],
+  sheet_choice: [sheetChoice({ vitals: ["sleep"] })],
   tag: [tag()],
   record_tag: [recordTag(tag().id, entryId)],
   timeline_entry_member: [

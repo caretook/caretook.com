@@ -7,6 +7,7 @@ import type {
   MedicationIngredients,
   MedicationSchedule,
   NutritionDetails,
+  SheetChoice,
   SymptomDetails,
   VitalReading,
 } from "@caretook/data/schema";
@@ -849,6 +850,21 @@ export const entryMedication = (
 };
 
 // --- Printed sheets ----------------------------------------------------------
+
+/** What the group's Timeline sheet shows: nothing but what `choice` says. */
+export const sheetChoice = (choice: Partial<SheetChoice> = {}, v: Partial<Values<"sheetChoices">> = {}) => {
+  const created = hoursAgo(1);
+  return row("sheetChoices", {
+    id: newId(),
+    groupId,
+    choice: JSON.stringify({ pain: false, symptoms: [], vitals: [], ...choice }),
+    createdAt: created,
+    updatedAt: created,
+    createdBy: TEST_USER.id,
+    updatedBy: TEST_USER.id,
+    ...v,
+  });
+};
 
 /** A to-do sheet printed an hour ago, with no to-dos on it. */
 export const printedSheet = (v: Partial<Values<"printedSheets">> = {}) => {

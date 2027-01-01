@@ -196,6 +196,10 @@ streams:
       - >-
         SELECT id, group_id, kind, code, layout_version, shown, created_at, updated_at, created_by, updated_by
         FROM printed_sheet WHERE group_id IN my_groups
+      # What the group's printed Timeline sheet shows (a row at most; none: the standard sheet. Hard deletes).
+      - >-
+        SELECT id, group_id, choice, created_at, updated_at, created_by, updated_by
+        FROM sheet_choice WHERE group_id IN my_groups
       # The group's shared tags, and which records carry them (tags; hard deletes).
       - >-
         SELECT id, group_id, name, name_key, created_at, updated_at, created_by, updated_by, color

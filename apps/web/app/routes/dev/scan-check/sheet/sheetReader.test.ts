@@ -1,7 +1,8 @@
 import type { SheetView } from "./drawSheet.fixture";
 import { describe, expect, it } from "vitest";
 import { drawSheet, VIEWS } from "./drawSheet.fixture";
-import { sheetFor } from "../../../../lib/booklet/sheetMap";
+import { VITAL_TYPES } from "@caretook/data/schema";
+import { sheetFor, sheetSide } from "../../../../lib/booklet/sheetMap";
 import {
   applyFit,
   digitAlone,
@@ -113,6 +114,21 @@ describe("squares", () => {
     expect(of("front.2.void").ink).toBeGreaterThan(0.15);
     expect(of("front.3.amount.half").ink).toBeLessThan(LIMITS.emptyInk);
     expect(of("front.3.amount.half").pale).toBeGreaterThan(0.1);
+  });
+});
+
+describe("a chosen sheet", () => {
+  it.each(["front", "back"] as const)("that is full is read by its own map, the %s", async (name) => {
+    const vitals = VITAL_TYPES.map((type) => ({ type, unit: null }));
+    const side = { ...sheetSide(name, { symptoms: 6, pain: true, vitals }), texts: ["K7QMX2P4"] };
+    const filled = ["1.symptom.6", "2.pain.10", "1.bowel", "2.sleepHalf"].map((id) => `${name}.${id}`);
+    const { grey, codes } = drawSheet(side, Object.fromEntries(filled.map((id) => [id, "filled" as const])), {
+      corners: VIEWS.tilted,
+    });
+    const read = await readSheet(grey, codes, side, noDigits);
+    if ("failed" in read) throw new Error(read.failed);
+    const inked = read.boxes.filter(({ read: said, sure }) => said !== "empty" || !sure);
+    expect(new Set(inked.map(({ id }) => id))).toEqual(new Set(filled));
   });
 });
 

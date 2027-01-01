@@ -365,6 +365,10 @@ export default {
         invalid: "El registro de la hoja impresa no es válido",
         codeTaken: "El grupo ya tiene una hoja impresa con ese código",
       },
+      sheetChoiceService: {
+        invalid: "Esa elección para la hoja de la cronología no es válida",
+        notFound: "No se encontró el grupo",
+      },
       entryMedicationService: {
         invalid: "El vínculo con el medicamento no es válido",
         entryNotFound: "Ese registro ya no está. Es posible que se haya eliminado.",
