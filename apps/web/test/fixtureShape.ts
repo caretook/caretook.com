@@ -36,6 +36,8 @@ type Issue = { path: PropertyKey[]; message: string };
 type Schema = {
   safeParse(value: unknown): { success: true } | { success: false; error: { issues: Issue[] } };
   shape?: Record<string, unknown>;
+  /** A union's members. */
+  options?: readonly { shape?: Record<string, unknown> }[];
   // An object schema's `pick` (typed loosely: Zod's own signature wants literal fields).
   pick?: unknown;
 };
@@ -72,6 +74,7 @@ export const FIXTURE_SCHEMAS: Readonly<Record<string, Shape>> = {
   provider_place: { schema: server.providerPlaceLinkZSchema, reads: "input" },
   timeline_entry_event: { schema: server.entryEventLinkZSchema, reads: "input" },
   timeline_entry_medication: { schema: server.entryMedicationLinkZSchema, reads: "input" },
+  printed_sheet: { schema: server.printedSheetCreateZSchema, reads: "input" },
 };
 
 /** Synced tables with no server schema for their rows, each with why. */
@@ -123,8 +126,11 @@ const fromWire = (column: ServerColumn, value: unknown): { value: unknown } | { 
   return typeof value === "string" ? { value } : { problem: "must be text" };
 };
 
-/** An object schema's own fields (a refined object keeps its shape), else null: it takes any. */
-const ownFields = (schema: Schema): string[] | null => (schema.shape ? Object.keys(schema.shape) : null);
+/** An object schema's own fields (a refined object keeps its shape; a union has its members'), else null: any. */
+const ownFields = (schema: Schema): string[] | null => {
+  const shapes = schema.shape ? [schema.shape] : (schema.options ?? []).flatMap(({ shape }) => shape ?? []);
+  return shapes.length ? shapes.flatMap((shape) => Object.keys(shape)) : null;
+};
 
 /**
  * What's wrong with a fixture as a synced row: its wire shape, then the

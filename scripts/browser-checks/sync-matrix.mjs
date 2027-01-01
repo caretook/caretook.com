@@ -111,6 +111,12 @@ export const matrixRoleName = (tag) => `${tag} matrix role`;
 /** The matrix's new tag, unique to the run by its tag. */
 export const matrixTagName = (tag) => `${tag} matrix tag`;
 
+/** The matrix's printed sheet's code, from the run's tag: 8 of the 31 characters a code may have. */
+export const matrixSheetCode = (tag) =>
+  [...createHash("sha1").update(tag).digest().subarray(0, 8)]
+    .map((byte) => "23456789ABCDEFGHJKMNPQRSTUVWXYZ"[byte % 31])
+    .join("");
+
 /** An empty Yjs update (base64): the smallest valid `note_update`. */
 const EMPTY_YJS_UPDATE = "AAA=";
 
@@ -163,6 +169,7 @@ export const matrixContext = ({ tag, groupId, recipientId, userId }) => {
       entryEvent: entryEventId(entry, event),
       paper,
       entryMedication: entryMedicationId(paper, medication),
+      printedSheet: randomUUID(),
     },
   };
 };
@@ -614,6 +621,21 @@ export const SYNC_MATRIX = [
         ...audit(ctx),
       }),
   ),
+  // What a printed sheet showed.
+  device(
+    "printed_sheet",
+    (ctx) => ctx.ids.printedSheet,
+    (ctx) =>
+      insert("printed_sheet", {
+        id: ctx.ids.printedSheet,
+        group_id: ctx.groupId,
+        kind: "todos",
+        code: matrixSheetCode(ctx.tag),
+        layout_version: 1,
+        shown: JSON.stringify({ locale: "en", people: [], sheets: [{ rows: [], newTodosTop: 300 }] }),
+        ...audit(ctx),
+      }),
+  ),
 ];
 
 /**
@@ -643,6 +665,7 @@ export const cleanupSql = (ctx, recordedAt) =>
     `DELETE FROM timeline_entry_todo WHERE id = '${ctx.ids.entryTodo}'`,
     `DELETE FROM timeline_entry_event WHERE id = '${ctx.ids.entryEvent}'`,
     `DELETE FROM timeline_entry_medication WHERE id = '${ctx.ids.entryMedication}'`,
+    `DELETE FROM printed_sheet WHERE id = '${ctx.ids.printedSheet}'`,
     `DELETE FROM record_tag WHERE id = '${ctx.ids.recordTag}'`,
     `DELETE FROM tag WHERE id = '${ctx.ids.tag}'`,
     `DELETE FROM timeline_entry_member WHERE id = '${ctx.ids.entryMember}'`,

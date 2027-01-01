@@ -114,6 +114,14 @@ const fill = async (owner: Person, group: { id: string }, recipient: { id: strin
   await db
     .insert(schema.symptomTypeSchema)
     .values({ id: ids.symptomType, groupId, name: marker, nameKey: marker.toLowerCase(), ...by });
+  await db.insert(schema.printedSheetSchema).values({
+    groupId,
+    kind: "todos",
+    code: "7KQ4M2XP",
+    layoutVersion: 1,
+    shown: { locale: "en", people: [], sheets: [{ rows: [], newTodosTop: 300 }] },
+    ...by,
+  });
   await db
     .insert(schema.groupRoleSchema)
     .values({ id: randomUUID(), groupId, name: `Role ${marker}`, ...by });
@@ -413,6 +421,7 @@ describe("deleted rows", () => {
         "groupRoleSchema",
         "memberCalendarSettingSchema",
         "memberContactShareSchema",
+        "printedSheetSchema",
         "symptomTypeSchema",
         "tagSchema",
       ].sort(),

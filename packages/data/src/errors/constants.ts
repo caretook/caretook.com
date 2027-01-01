@@ -2,6 +2,7 @@ import { ADMIN_ERRORS } from "./admin";
 import { APPOINTMENTS_ERRORS } from "./appointments";
 import { APPS_ERRORS } from "./apps";
 import { AUTH_ERRORS } from "./auth";
+import { BOOKLET_ERRORS } from "./booklet";
 import { CALENDARS_ERRORS } from "./calendars";
 import { CARE_GROUPS_ERRORS } from "./care-groups";
 import { CARE_PERIODS_ERRORS } from "./care-periods";
@@ -373,6 +374,7 @@ export const SERVICE_ERRORS = {
   ...APPOINTMENTS_ERRORS,
   ...APPS_ERRORS,
   ...AUTH_ERRORS,
+  ...BOOKLET_ERRORS,
   ...CALENDARS_ERRORS,
   ...CARE_GROUPS_ERRORS,
   ...CARE_PERIODS_ERRORS,
