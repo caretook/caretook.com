@@ -126,8 +126,14 @@ describe.each(RECORDS)("a $subject's page", (record) => {
     await userEvent.click(await found(() => document.querySelector("[data-add-photo]")));
     await waitUntil(() => drawn().length === 1, "the photo's preview in the notes");
     const [id = ""] = drawn();
-    expect(device.store.documents).toMatchObject([{ id, kind: "note", noteOf: owner.noteOf }]);
-    expect(listed()).toEqual([id]);
+    // The notes' own change reaches the server first, then the file.
+    await expect.poll(() => device.queued()).not.toEqual([]);
+    await device.db.powersync.execute("DELETE FROM ps_crud");
+    await drainOutbox(getSync(), TEST_USER.id);
+    await expect
+      .poll(() => device.store.documents)
+      .toMatchObject([{ id, kind: "note", noteOf: owner.noteOf }]);
+    await expect.poll(listed).toEqual([id]);
     await userEvent.click(await found(() => document.querySelector(`[data-note-photo-link="${id}"]`)));
     await found(sheet);
     expect(device.location()).toBe(appUrls.ownerFile(TEST_GROUP.id, owner, id));

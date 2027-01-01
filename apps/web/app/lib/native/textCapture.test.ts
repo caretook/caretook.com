@@ -169,8 +169,7 @@ describe("text capture", () => {
     expect(await capture.takeStill()).toBe("again");
     expect(warned.mock.calls).toEqual([["The camera gave no still", "failed"]]);
     plugin.photo.mockResolvedValueOnce({ data: btoa("abc"), width: 4000, height: 3000, by: "own" });
-    const still = await capture.takeStill(true);
-    expect(plugin.photo).toHaveBeenLastCalledWith({ own: true });
+    const still = await capture.takeStill();
     if (!still || still === "again") throw new Error("no still");
     expect([still.picture.size, still.picture.type, still.pixels]).toEqual([3, "image/jpeg", 12_000_000]);
     warned.mockRestore();

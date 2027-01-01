@@ -10,6 +10,8 @@ export { addFileToEntry, type EntryFileRefusal } from "~/lib/documents/addFileTo
 
 /**
  * `addFileToEntry` for a screen: the Files band's Add and the note's add-photo.
+ * With `whenOffline` the file is stored on the device before it goes up, online too: a photo just taken may be nowhere
+ * else, and a weak connection or a closed app would lose it.
  * `ensureOwner` (stable) makes the owner first where it may not be there yet; refused, nothing is added.
  */
 export function useAddEntryFile(
@@ -24,7 +26,14 @@ export function useAddEntryFile(
     async (file: File) =>
       ensureOwner && !(await ensureOwner())
         ? null
-        : addFileToEntry(getSync(), { groupId, owner, file, whenOffline }),
+        : addFileToEntry(getSync(), {
+            groupId,
+            owner,
+            file,
+            whenOffline,
+            hold: !!whenOffline,
+            sayRefused: true,
+          }),
     [groupId, owner, whenOffline, ensureOwner],
   );
 }

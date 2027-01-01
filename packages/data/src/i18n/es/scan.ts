@@ -21,7 +21,10 @@ export default {
     farther: "Un poco más lejos",
     checkDoubt: "Leyó todo lo que pudo. Toca Listo y revisa el ?",
     panel: {
-      photo: "{{panel}}: es demasiado para escanear. Llena el cuadro y toma una foto.",
+      photo: "{{panel}}: es demasiado para escanear. Llena el recuadro y toma una foto.",
+      frontFirst: "Este panel {{panel}} es largo. Primero gira al frente para ver el nombre.",
+      photoNow: "Ahora el panel {{panel}}: llena el recuadro y toma una foto.",
+      front: "{{panel}} leído. Ahora gira al frente para ver el nombre.",
       label: "Ingredientes",
       soFar: "{{count}} hasta ahora",
       unread_one: "{{all}}, {{count}} cantidad sin leer",
@@ -147,6 +150,7 @@ export default {
     noWords: "No se encontraron palabras en ese archivo.",
     noWordsPhoto:
       "No se encontraron palabras en esa foto. Prueba más cerca, con buena luz y con la hoja o la etiqueta plana.",
+    noWordsNear: "No se encontraron palabras en esa foto. Aleja un poco el teléfono e inténtalo de nuevo.",
     unreadable: "No se pudo leer ese archivo. Prueba con otro.",
     unreadablePhoto: "No se pudo leer esa foto. Prueba con otra.",
     denied:

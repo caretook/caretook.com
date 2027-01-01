@@ -36,9 +36,9 @@ import { DoubtMark } from "./ScannedMark";
 
 /**
  * The fewest pixels a still from the running camera may hold to stand in for the phone's own camera. Measured
- * on a phone (2026-12-25, 11 taps): the live scanner's still is 10.0 megapixels, a third of a second after the
- * tap, where the phone's camera gives 12. A page's small print is read in bands from either. Under 9, a still is
- * some smaller camera's, and the phone's own opens (not where the still is all the camera has: `Still.most`).
+ * on a phone (2026-12-25, 11 taps): Apple's scanner gave 10.0 megapixels, where the phone's camera gives 12, as our
+ * own session does now. A page's small print is read in bands from either. Under 9, a still is some
+ * smaller camera's, and the phone's own opens (not where the still is all the camera has: `Still.most`).
  */
 export const STILL_PIXELS = 9_000_000;
 
@@ -311,7 +311,13 @@ function Screen<Kind extends string>({
   /** What a turn can never be sure of: said as read once it is over, with no tick and no "?". */
   const lesser: readonly string[] = shown?.target.turn?.filled ?? [];
   /** A file to read, however it came (chosen, dropped, pasted; `live`: the running camera's own still). */
-  const take = (one: Blob, how: { live?: boolean; taken?: boolean } = {}) => {
+  /** The last of the running camera's photos was taken from too close for its lens. */
+  const [near, setNear] = useState(false);
+  const take = (
+    one: Blob,
+    { near: wasNear = false, ...how }: { live?: boolean; taken?: boolean; near?: boolean } = {},
+  ) => {
+    setNear(wasNear);
     // Where there is a camera or a photo to go back to; the website's whole screen is the paste step.
     setPasting(!canCapture);
     setExamples(false);
@@ -361,9 +367,8 @@ function Screen<Kind extends string>({
     const mine = ++turn.current;
     inShoot.current = mine;
     // It always answers: the still, that this one failed or never came ("again"), or that this phone has none.
-    // The scanner's own quick still can hang over a device's lit screen and take the scan with it (B-4037), so it
-    // is asked only where nothing says a device may be in view.
-    const still = await takeStill(scan.maybeDevice());
+    // A device's screen is no print: a second photo for want of words would only keep the person holding still.
+    const still = await takeStill({ words: scan.kind !== "device" });
     if (inShoot.current === mine) inShoot.current = 0;
     if (mine !== turn.current) return;
     setShooting(false);
@@ -378,20 +383,28 @@ function Screen<Kind extends string>({
       noStill.current = true;
       return scan.pick(photo.current);
     }
-    take(still.picture, { live: true, taken: true });
+    take(still.picture, { live: true, taken: true, near: !!still.near });
   };
   // While the camera still reads and hasn't said to stop, a value in doubt is only not settled yet: the "?" means
   // "we looked, and aren't sure", so it comes once the looking is over (the user's "a little too careful").
   // Said that not all is read, or to move back, it reads on: the looking isn't over (B-3903). Told that Done is
   // ready it reads on too, but what stands is what Done hands over now.
-  const settling = live && running && !(note.kind === "read" && note.cue && STANDS.includes(note.cue));
+  const settling =
+    live && running && !STANDS.includes(scan.step ?? (note.kind === "read" ? note.cue : undefined) ?? "turn");
+  // A photo has read the panel, and only the front is still looked for.
+  const counting = settling && scan.step !== "front";
+  /** A long panel's step that is done by turning the box to its front, for its name. */
+  const turnsToFront = scan.step === "frontFirst" || scan.step === "front";
+  // Until the front is read a box's name is only its ingredients, or a word beside them: none is shown.
+  const nameKey = turnsToFront ? shown?.target.turn?.vital[0] : undefined;
+  const nameHides = nameKey !== undefined && reading.values[nameKey] !== undefined;
   const read = shown && (
     <ul className="grid grid-cols-2 gap-x-4 gap-y-1" data-scan-fields="">
       {fields.map(({ key, unsureShows }) => (
         <ScanFieldRow
           key={key}
           label={shown.words.label(key)}
-          value={valueOf(reading, key, shown.words as FieldWords)}
+          value={key === nameKey ? undefined : valueOf(reading, key, shown.words as FieldWords)}
           doubt={reading.doubt?.includes(key)}
           plain={lesser.includes(key)}
           settling={settling}
@@ -403,15 +416,15 @@ function Screen<Kind extends string>({
           wide
           label={t("panel.label")}
           value={
-            settling
+            counting
               ? t("panel.soFar", { count: scan.panel.count })
               : scan.panel.unread
                 ? t("panel.unread", { all: scan.panel.count, count: scan.panel.unread })
                 : String(scan.panel.count)
           }
           // One read two ways is no missing one, and asks for the photo too.
-          doubt={settling || scan.panel.unread > 0 || (note.kind === "read" && note.cue === "photo")}
-          settling={settling}
+          doubt={counting || scan.panel.unread > 0 || scan.step === "photo" || scan.step === "photoNow"}
+          settling={counting}
         />
       )}
     </ul>
@@ -423,7 +436,13 @@ function Screen<Kind extends string>({
         <ScanRow lead={<FileLead file={inHand} reading />} name={t("jot.reading")} />
       </div>
     ) : (
-      <ScanStatus note={note} words={words} given={given} besides={isPanel ? 1 : 0} />
+      <ScanStatus
+        note={note}
+        words={words}
+        given={given}
+        near={near}
+        besides={(isPanel ? 1 : 0) - (nameHides ? 1 : 0)}
+      />
     );
   // Where the camera may see a label or a page (`scan.kind` is told), nothing says which until one is known, and
   // no field shows before there is a label to read them from.
@@ -435,7 +454,9 @@ function Screen<Kind extends string>({
   const has =
     !scan.taken &&
     scan.canFinish &&
-    (!live || (note.kind === "read" && (scan.kind === undefined || scan.kind === "label")));
+    (!live ||
+      !!scan.step ||
+      ((note.kind === "read" || scan.readUnderNote) && (scan.kind === undefined || scan.kind === "label")));
   const kindId = useId();
   // The example drawings: two rounds as the camera opens, gone for the sitting at the first photo or once
   // words are in view, so nothing lies over a thing being lined up. Back at the next opening.
@@ -504,10 +525,13 @@ function Screen<Kind extends string>({
     note.kind === "stopped" && (note.why === "cameraDenied" || note.why === "cameraRestricted");
   if (refusedNow && !refused) setRefused(true);
   if (running && refused) setRefused(false);
-  /** A facts panel too much for the moving camera: one photo reads it. So while that photo is on its way, too. */
+  /**
+   * A facts panel too much for the moving camera: one photo reads it. So while that photo is on its way, too, and
+   * while its front is asked for first: the row stands still from step to step.
+   */
   const [asksPhoto, setAsksPhoto] = useState(false);
   const wantsPhoto =
-    busy || shooting ? asksPhoto : scan.leftBefore || (note.kind === "read" && note.cue === "photo");
+    busy || shooting ? asksPhoto : scan.leftBefore || (scan.step !== null && scan.step !== "front");
   if (wantsPhoto !== asksPhoto) setAsksPhoto(wantsPhoto);
   const row = scanRow(
     {
@@ -549,7 +573,7 @@ function Screen<Kind extends string>({
       onPress={() => {
         fromTheStart();
         // It goes with what it emptied: the focus goes where Keep scanning puts it.
-        foot.current?.querySelector<HTMLElement>("[data-scan-primary]")?.focus();
+        foot.current?.querySelector<HTMLElement>("[data-scan-way]:last-of-type")?.focus();
       }}
     />
   );
@@ -728,11 +752,13 @@ function Screen<Kind extends string>({
   const cue =
     shooting || again || scan.kind === "page"
       ? null
-      : note.kind === "read"
-        ? (note.cue ?? null)
-        : scan.resting
-          ? "none"
-          : null;
+      : scan.step
+        ? scan.step
+        : note.kind === "read"
+          ? (note.cue ?? null)
+          : scan.resting
+            ? "none"
+            : null;
   const lacks = (note.kind === "read" && note.lacks) || [];
   const tellSays = useEffectEvent(() => onSaw?.({ saw: "says", kind: scan.kind ?? null, cue, lacks }));
   const lacking = lacks.join();
@@ -820,6 +846,7 @@ function Screen<Kind extends string>({
             // scanner's, not this step.
             if (another) setPasting(false);
             onward.current = false;
+            setNear(false);
             setGiven("pasted");
             setInHand(null);
             void scan.readPasted(text);
@@ -855,7 +882,7 @@ function Screen<Kind extends string>({
             {running && !scan.resting && (
               <ScanOutline
                 // A facts panel to photograph fills the picture as a page does.
-                size={scan.kind === "page" || asksPhoto ? "page" : "small"}
+                size={scan.kind === "page" || (asksPhoto && scan.step !== "frontFirst") ? "page" : "small"}
                 ahead={showsExamples && example === "list" ? photoHint : 0}
               >
                 {showsExamples && (
@@ -920,7 +947,7 @@ function Screen<Kind extends string>({
                       data-scan-on=""
                       onClick={() => {
                         scan.readOn();
-                        foot.current?.querySelector<HTMLElement>("[data-scan-primary]")?.focus();
+                        foot.current?.querySelector<HTMLElement>("[data-scan-way]:last-of-type")?.focus();
                       }}
                     >
                       {t("page.keep")}
@@ -1093,6 +1120,7 @@ function Screen<Kind extends string>({
             <ScanFoot
               ways={endless ? row.ways.filter((way) => way !== "done") : row.ways}
               working={row.working}
+              plain={turnsToFront}
               photoHint={showsExamples ? photoHint : 0}
               onWay={onWay}
             />
@@ -1222,18 +1250,50 @@ const CUES = {
     icon: null,
     weight: "font-semibold",
   },
-  // No words in the picture for a while: said as the cue to turn is.
   photo: {
     words: "panel.photo",
     band: "bg-warning text-warning-content",
     icon: null,
     weight: "font-semibold",
   },
+  // Such a panel's other steps: to turn the box is no warning, its photo is what `photo` is (app-ux-review, B-5419).
+  frontFirst: {
+    words: "panel.frontFirst",
+    band: "bg-neutral/80 text-neutral-content",
+    icon: null,
+    weight: "font-semibold",
+  },
+  photoNow: {
+    words: "panel.photoNow",
+    band: "bg-warning text-warning-content",
+    icon: null,
+    weight: "font-semibold",
+  },
+  front: {
+    words: "panel.front",
+    band: "bg-neutral/80 text-neutral-content",
+    icon: null,
+    weight: "font-semibold",
+  },
+  // No words in the picture for a while: said as the cue to turn is.
   far: { words: "farther", band: "bg-neutral/80 text-neutral-content", icon: null, weight: "font-semibold" },
 } as const;
-const CUE_KEYS = ["turn", "check", "enough", "missing", "either", "ready", "none", "far", "photo"] as const;
+const CUE_KEYS = [
+  "turn",
+  "check",
+  "enough",
+  "missing",
+  "either",
+  "ready",
+  "none",
+  "far",
+  "photo",
+  "frontFirst",
+  "photoNow",
+  "front",
+] as const;
 /** The cues with which what is read stands as Done hands it over. */
-const STANDS: readonly ScanCue[] = ["enough", "check", "either", "ready", "photo"];
+const STANDS: readonly ScanCue[] = ["enough", "check", "either", "ready", "photo", "photoNow"];
 /** A facts panel's heading, as every box prints it. */
 const PANELS = { drug: "Drug Facts", supplement: "Supplement Facts" } as const;
 /** The band names this many of the fields still empty: more would be a list to read, and the fields show below. */
@@ -1263,7 +1323,7 @@ function ScanBand({
   const says = (key: (typeof CUE_KEYS)[number]) =>
     key === "missing" || key === "either"
       ? t(CUES[key].words, { fields })
-      : key === "photo"
+      : key === "photo" || key === "frontFirst" || key === "photoNow" || key === "front"
         ? t(CUES[key].words, { panel })
         : t(CUES[key].words);
   return (
@@ -1317,11 +1377,14 @@ export function ScanStatus({
   note,
   words,
   given,
+  near = false,
   besides = 0,
 }: {
   note: ScanNote;
   words: Pick<ScanWords, "nothing" | "loading">;
   given: ScanGiven;
+  /** The photo was taken from too close. */
+  near?: boolean;
   /** Rows shown as read that are no field: a box's ingredients. */
   besides?: number;
 }) {
@@ -1358,7 +1421,9 @@ export function ScanStatus({
     );
   if (note.kind === "noWords")
     return (
-      <Message tone="error">{t(given === "photo" || given === "shot" ? "noWordsPhoto" : "noWords")}</Message>
+      <Message tone="error">
+        {t(near ? "noWordsNear" : given === "photo" || given === "shot" ? "noWordsPhoto" : "noWords")}
+      </Message>
     );
   if (note.kind === "nothing")
     return (

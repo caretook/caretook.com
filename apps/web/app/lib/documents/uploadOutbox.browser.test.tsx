@@ -3,7 +3,7 @@ import type { Device } from "../../../test/device";
 import type { KeptFilesRun } from "./keptFiles";
 
 import { GROUP_STORAGE_LIMIT, PENDING_HOLD_MINUTES } from "@caretook/data/domain";
-import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from "vitest";
 import { useSignOut } from "~/components/shell";
 import {
   documentHandlers,
@@ -21,6 +21,7 @@ import { forgetDeviceFiles, markConfirmed, wait, waiting, waitingCount } from ".
 import { newFileKey } from "./documentFile";
 import { runKeptFiles } from "./keptFiles";
 import {
+  AGAIN_MS,
   discardWaiting,
   drainOutbox,
   retryWaiting,
@@ -384,6 +385,44 @@ describe("the outbox", () => {
     expect(begins).toEqual([id, id]);
     expect(await ready(id)).toEqual([{ id }]);
     expect(await waitingIds()).toEqual([]);
+  });
+
+  test("one left by a slow down is tried again by itself, with nothing else to start a drain", async () => {
+    const { device, server, ready } = await start();
+    const id = await addOffline(device, { kind: "other" }, "Fictional prescription");
+    online = true;
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    onTestFinished(() => warn.mockRestore());
+    const waits = window.setTimeout.bind(window);
+    const timers = vi
+      .spyOn(window, "setTimeout")
+      .mockImplementation(((run: () => void, ms?: number, ...rest: []) =>
+        waits(run, (ms ?? 0) >= AGAIN_MS.first ? 50 : ms, ...rest)) as typeof window.setTimeout);
+    onTestFinished(() => timers.mockRestore());
+    let begins = 0;
+    server.onBegin = () => Promise.resolve(void (server.slowDown = begins++ === 0));
+    await drainOutbox(device.db, device.user.id);
+    expect(await waitingIds()).toEqual([id]);
+    await expect.poll(() => ready(id)).toEqual([{ id }]);
+    expect(begins).toBe(2);
+  });
+
+  test("online, a file whose confirm has no good answer waits, known to be maybe on the server, and then finishes", async () => {
+    const { device, server, ready } = await start();
+    server.loseConfirm = true;
+    const added = await addDocument(device.db, {
+      groupId: TEST_GROUP.id,
+      target: { kind: "other" },
+      name: "Fictional discharge paper",
+      file: new File([await drawnJpeg()], "photo.jpg", { type: "image/jpeg" }),
+      forUser: TEST_USER.id,
+      whenOffline: "wait",
+    });
+    expect(added).toMatchObject({ ok: true, waiting: true });
+    expect(await waiting(TEST_USER.id)).toMatchObject([{ confirming: true }]);
+    server.loseConfirm = false;
+    await drainOutbox(device.db, device.user.id);
+    expect(await ready(added.ok ? added.id : "")).toHaveLength(1);
   });
 
   test("begun and still waiting past the server's hold, it uploads under its first id", async () => {

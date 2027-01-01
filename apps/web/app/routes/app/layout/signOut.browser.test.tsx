@@ -17,13 +17,14 @@ import * as account from "../settings/account/route";
 // nothing, "Sign out anyway" posts. The wipe and the server's half are the
 // sign-out route's (session-end checks them end to end).
 
-const signOutRoute = () => {
+const signOutRoute = (answered?: Promise<void>) => {
   const posts: unknown[] = [];
   const route: DeviceRoute = {
     path: "/sign-out",
     module: {
       clientAction: async ({ request }: { request: Request }) => {
         posts.push([request.method, (await request.formData()).get("userId")]);
+        await answered;
         return null;
       },
       default: () => <p>Signed out</p>,
@@ -50,8 +51,8 @@ const PLACES = [
   },
 ];
 
-const open = async (url: string, waiting: number) => {
-  const signOut = signOutRoute();
+const open = async (url: string, waiting: number, answered?: Promise<void>) => {
+  const signOut = signOutRoute(answered);
   const device = await renderWithDevice({
     route: [PROBE, { path: "/app/settings/account", module: account }, signOut.route],
     url,
@@ -76,6 +77,16 @@ describe.each(PLACES)("Sign out in $place", ({ url, press }) => {
     await press();
     await expect.poll(() => posts).toEqual(POSTED);
     expect(dialog()?.open ?? false).toBe(false);
+  });
+
+  test("while it is under way, a toast says so", async () => {
+    let answer = () => {};
+    const { posts } = await open(url, 0, new Promise((resolve) => (answer = resolve)));
+    await press();
+    await expect.element(page.getByText(frame.text.signOut.busy)).toBeVisible();
+    expect(posts).toEqual(POSTED);
+    answer();
+    await expect.element(page.getByText("Signed out")).toBeVisible();
   });
 
   test("with changes waiting: asks with the count; Stay signed in does nothing, Sign out anyway posts", async () => {

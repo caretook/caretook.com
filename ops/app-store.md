@@ -43,7 +43,7 @@ SCAN IT INSTEAD OF TYPING IT
 Point the camera at a medicine label to fill in the medication, or to log a dose of one you already track. Bring in a medication list, a page of contacts, or a lab report from a photo or a PDF. On an iPhone with Apple Intelligence and iOS 27 or later, a photo of a blood pressure cuff, pulse oximeter, thermometer, or scale fills in the numbers. Your iPhone does the reading, and nothing is saved until you've checked it.
 
 PAPERWORK
-Keep discharge papers and other documents with the day they belong to. Caretook picks out medications for you to check.
+Keep discharge papers and other documents with the day they belong to. Caretook picks out medications and appointments for you to check.
 
 MEDICATIONS
 See what's due, what's been given, and who gave it. Mark a whole round given with one tap. Keep the reason, the prescriber, the pharmacy, and the refills left together.
@@ -279,7 +279,7 @@ The words above, the listing, the privacy table and the medical device answer we
 - **Left out of the store build** (guideline 2.5.19 bans hidden features; B-5300), so the notes don't name them: `usageCounts` and `listAsk`. Submit no build that holds either. `jotMicAndroid`, Android's alone, is out of the iPhone's too (B-5318).
 - **Device screens are read only by a build made with Xcode 27,** on an iPhone with Apple Intelligence and iOS 27 or later. Built with an older Xcode, take that sentence out of both.
 - **Jot's microphone is not yet tried on a phone** ([what the try must show](../docs/domain/jot-microphone.md#what-the-phone-try-must-show)). If it fails, turn `jotMic` off and take its words out of both.
-- **Not promised, since this version lacks them:** scanning a sheet filled in by hand, reading a Nutrition Facts panel, and a summary written from a document.
+- **Not promised, since this version lacks them:** scanning a sheet filled in by hand, and reading a Nutrition Facts panel.
 
 ### Blanks filled in App Store Connect only
 
@@ -309,7 +309,7 @@ It takes no other address, and never prints the password.
 
 ## The screenshots
 
-Five, from the real app in an iPhone 17 Pro Max simulator, 1320 x 2868, light, with the fictional sample group, in the bottom bar's order: the Timeline, the planner, Jot, today's medications and contacts. Jot holds a typed line and five made-up papers, each read by the app itself (`PAPERS` in `store-pictures.mjs`): a lab report, a medication list, a medicine's label, a paper to keep and a page of contacts. A device's photo isn't among them: reading one needs iOS 27 and Apple's own model. An open event isn't one, since it opens as a form to edit: the planner shows events instead. The care booklet isn't one: it was chosen before the app could print it. Apple takes that size for every iPhone. The timeline is in card view, which says that a note has a photo, and shows who added each entry. The planner shows an event and todos, each with who does it, and nothing that still waits for someone (the owner, 2026-12-31). A simulator has no camera, so the script says there is one, and Jot shows Scan as a real iPhone does. The files are on the owner's Mac, in `~/.caretook/store-pictures-2026-12-31/iphone/`. Google Play's are the same five (`store-pictures.mjs`). Where a caption stands above a picture and its two lines differ much in length, the first is the longer, unless that makes it too long (the owner, 2026-12-31). The command and what it needs are in the head of `scripts/browser-checks/app-store-screenshots.mjs`:
+Five, from the real app in an iPhone 17 Pro Max simulator, 1320 x 2868, light, with the fictional sample group, in the bottom bar's order: the Timeline, the planner, Jot, today's medications and contacts. Jot holds a typed line and five made-up papers, each read by the app itself (`PAPERS` in `store-pictures.mjs`): a lab report, a medication list, a medicine's label, a paper to keep and a page of contacts. A device's photo isn't among them: reading one needs iOS 27 and Apple's own model. An open event isn't one, since it opens as a form to edit: the planner shows events instead. The care booklet isn't one: it was chosen before the app could print it. Apple takes that size for every iPhone. The timeline is in card view, which says that a note has a photo, and shows who added each entry. The planner shows an event and todos, each with who does it, and nothing that still waits for someone (the owner, 2026-12-31). A simulator has no camera, so the script says there is one, and Jot shows Scan as a real iPhone does. **Upload the five in `~/.caretook/store-pictures-captioned-2026-12-31/iphone/`** (the owner's Mac): each with a caption above it. The same five as taken are in that folder's `plain/iphone/`, where the Timeline is an older one with two notes; `~/.caretook/store-pictures-2026-12-31/` holds the first set, no longer used. Google Play's are the same five (`store-pictures.mjs`). Where a caption stands above a picture and its two lines differ much in length, the first is the longer, unless that makes it too long (the owner, 2026-12-31). The command and what it needs are in the head of `scripts/browser-checks/app-store-screenshots.mjs`:
 
 ```sh
 node scripts/browser-checks/app-store-screenshots.mjs

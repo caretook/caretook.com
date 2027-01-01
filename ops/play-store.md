@@ -41,7 +41,7 @@ SCAN IT INSTEAD OF TYPING IT
 Point the camera at a medicine label to fill in the medication, or to log a dose of one you already track. Bring in a medication list, a page of contacts, or a lab report from a photo or a PDF. Your phone does the reading, and nothing is saved until you've checked it.
 
 PAPERWORK
-Keep discharge papers and other documents with the day they belong to. Caretook picks out medications for you to check.
+Keep discharge papers and other documents with the day they belong to. Caretook picks out medications and appointments for you to check.
 
 MEDICATIONS
 See what's due, what's been given, and who gave it. Mark a whole round given with one tap. Keep the reason, the prescriber, the pharmacy, and the refills left together.
@@ -97,7 +97,7 @@ Caretook helps you keep records. It is not a medical device and does not diagnos
 | Phone screenshots | 2 to 8, PNG or JPEG, at most 8 MB each, sides 320 to 3840 pixels, the long one at most 2.3 times the short. For a chance at promotion: at least four, 9:16, at least 1080 x 1920 | The iPhone's five, in its order: Timeline, planner, Jot, today's medications, contacts. From the Android app, 1080 x 1920, light, the fictional sample group; the Spanish page has its own five in Spanish |
 | Tablets           | Not required                                                                                                                                                                     | None                                                                                                                                                                                                       |
 
-The files aren't in the repo: the owner's Mac has them in `~/.caretook/store-pictures-captioned-2026-12-31/`, the screenshots as taken in `plain/google-play/` and the graphic in `google-play/`. The screenshots are taken again with one command, which needs an emulator that is up, started with `-gpu host`; the head of the script says the rest:
+The files aren't in the repo: the owner's Mac has them in `~/.caretook/store-pictures-captioned-2026-12-31/`. **Upload from its `google-play/`:** `feature-graphic.png`, and the five screenshots with captions, `en/` on the English page and `es/` on the Spanish one (not `five-at-330.png`, an overview). `plain/google-play/` has the same screenshots as taken, without captions. The screenshots are taken again with one command, which needs an emulator that is up, started with `-gpu host`; the head of the script says the rest:
 
 ```sh
 node scripts/browser-checks/play-store-screenshots.mjs

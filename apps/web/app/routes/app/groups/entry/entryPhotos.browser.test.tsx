@@ -101,7 +101,7 @@ describe("a photo in the note", () => {
   test("a writer adds one at the cursor: the note shows its preview, and the Files band lists it", async () => {
     const [note, doc] = photoNote([]);
     const store = newDocumentStore();
-    await openNote([note, doc], store, { url: appUrls.entry(TEST_GROUP.id, note.id) });
+    const device = await openNote([note, doc], store, { url: appUrls.entry(TEST_GROUP.id, note.id) });
     const paragraph = await found(() => document.querySelector(".ProseMirror p"));
     // The cursor at the start of the text: the photo goes there, before it.
     (document.querySelector(".ProseMirror") as HTMLElement).focus();
@@ -112,9 +112,15 @@ describe("a photo in the note", () => {
     await userEvent.click(await found(addButton));
     await waitUntil(() => drawn().length === 1, "the photo's preview in the note");
     const [id] = drawn();
-    expect(store.documents).toMatchObject([{ id, kind: "entry", entryId: note.id, name: "arm.jpg" }]);
-    const listed = [...document.querySelectorAll("[data-region=files] [data-document]")];
-    expect(listed.map((row) => row.getAttribute("data-document"))).toEqual([id]);
+    // The note's own change reaches the server first, then the file.
+    await expect.poll(() => device.queued()).not.toEqual([]);
+    await device.db.powersync.execute("DELETE FROM ps_crud");
+    await drainOutbox(getSync(), TEST_USER.id);
+    await expect
+      .poll(() => store.documents)
+      .toMatchObject([{ id, kind: "entry", entryId: note.id, name: "arm.jpg", state: "ready" }]);
+    const listed = () => [...document.querySelectorAll("[data-region=files] [data-document]")];
+    await expect.poll(() => listed().map((row) => row.getAttribute("data-document"))).toEqual([id]);
     const shown = await found(() => document.querySelector(`.ProseMirror img[data-note-photo="${id}"]`));
     const text = await found(() => document.querySelector(".ProseMirror p"));
     expect(shown.compareDocumentPosition(text)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);

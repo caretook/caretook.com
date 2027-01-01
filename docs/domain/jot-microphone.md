@@ -4,11 +4,11 @@ Jot's own microphone in the phone apps: speak a line, the phone's dictation writ
 
 ## The listener (`lib/native/dictation.ts`; the iPhone's `ios/App/App/Dictation.swift`)
 
-**The one rule:** with no take in hand, the microphone is off and the session given back. Every take has the id the page gave it: each event carries it, a stop or cancel names it, and both sides drop what isn't the present take's; a page that loads anew ends whatever take the phone held (`test/standInCapture.ts` keeps the same rule for the box's tests).
+**The one rule:** with no take in hand, the microphone is off and the session given back. Every take has the page's id: each event carries it, a stop or cancel names it, and both sides drop what isn't the present take's; a page that loads anew ends whatever take the phone held (`test/standInCapture.ts` keeps the same rule for the box's tests).
 
 - **Where:** iOS 26 or later with English dictation (`canListen`: the plugin's answer; false on the web, an older app). The plugin is registered beside `TextCapture`; everything from Apple's newer speech classes sits behind `@available(iOS 26.0, *)`.
-- **A take:** `listen({ names, onPreview, onEnded })` gives a `Take`: `stop` answers `{ text, floor }`, `cancel` drops it. `onEnded`: the phone ended it, at 60 s with the words, or `left` (the app went to the background, a call came) with none.
-- **Records, then hears:** the microphone's sound is buffers in memory, kept from the first one. While speaking they feed a preview (the progressive short preset); after Stop the microphone stays on 0.6 s (`tail`), then the whole take is heard once by `longDictation` with the names as `contextualStrings`, and dropped. The answer is never the preview's. The hearing has 20 s.
+- **A take:** `listen({ names, onPreview, onEnded })` gives a `Take`: `stop` answers `{ text, floor }`, `cancel` drops it. `onEnded`: the phone ended it, at 60 s or (iPhone) as a call took the microphone with the words, or `left` (in the background) with none. It stays awake.
+- **Records, then hears:** the sound is buffers in memory, from the first one. While speaking they feed a preview (the progressive short preset); after Stop the microphone stays on 0.6 s (`tail`), then the whole take is heard once by `longDictation` with the names as `contextualStrings`, and dropped. The answer is never the preview's. Hearing has 20 s.
 - **No sound is kept or sent:** no file, recorder, network or log in the Swift (`scripts/scan-check/dictationScope.test.mjs` holds it to that); the wrapper logs nothing heard. [data-copies](../../ops/data-copies.md) has the promise.
 - **Permissions:** it asks for the microphone only (`NSMicrophoneUsageDescription`, English and Spanish). `NSSpeechRecognitionUsageDescription` is in the plist unasked: the older recognizer's permission, whose alert says speech goes to Apple, isn't needed by the newer classes by Apple's pages. **Unproven on a phone:** a fresh install's first take is the proof; if it fails there, ask for speech before a take.
 - **Failures are kinds:** `denied` (the box offers the phone's Settings, `openPhoneSettings`), `unready` (Apple's speech files aren't on the phone: the box says to try again in a minute), `failed`, `unsupported`.
@@ -22,9 +22,10 @@ The iPhone's calls, events, failure kinds, tail, limits and one rule, but:
 
 - **Where:** Android 13 or later, where the phone's on-phone listener says it has English or can fetch it. Else no button.
 - **Only `createOnDeviceSpeechRecognizer`:** the plain one may send sound to Google, and `EXTRA_PREFER_OFFLINE` promises nothing. **Google means to retire it** after Android 17 for a way that may leave the phone: then the user decides (B-5112).
-- **The app opens the microphone** and pipes the sound in memory: the listener never opens it, a pause doesn't end a take (`EXTRA_SEGMENTED_SESSION`), `floor` is measured. One hearing gives preview and answer.
-- **English to be fetched:** the phone asks the person itself, over the app (62 MB). After 15 s the take is `unready`; a later tap finds it. Android 13 fetches unasked and never says when done: asked every 1.5 s (unproven).
-- **The phone's own questions pause the app** as leaving does: a take whose microphone isn't open yet waits for the app to be back; one that listens ends.
+- **The app opens the microphone** and pipes the sound in memory: a pause doesn't end a take (`EXTRA_SEGMENTED_SESSION`), `floor` is measured. One hearing gives preview and answer.
+- **English to be fetched:** the phone asks, over the app (62 MB). After 15 s the take is `unready`; a later tap finds it. Android 13 never says when: asked every 1.5 s (unproven).
+- **The phone's own questions pause the app** as leaving does: a take not yet listening waits, else it ends.
+- **A call** answered, or ringing as the app is left, ends a take with its words; ringing alone doesn't. It stays awake.
 - **A listener made just as the last is let go fails:** the next waits 0.3 s (`Listeners`), the sound kept.
 
 ## Android: what the emulator showed

@@ -82,7 +82,7 @@ const signOutOf = async (form: FormData, userId: string | null, hadSession: stri
   // Naming nobody, the call (or its marker, later) would end whatever session
   // the cookie holds: by now that of the person who signed in meanwhile.
   if (!userId && since() !== null) return next;
-  // Offline, the server's half is left pending (for this session) and
+  // Offline, or with no answer in time, the server's half is left pending (for this session) and
   // finished the next time the app reaches it, before any session check
   // (lib/auth/pendingSignOut). Named, so a cookie already someone else's stays.
   await signOutOnServer(sessionId, userId || null);

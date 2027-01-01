@@ -1,7 +1,7 @@
 import type * as ForgetUserData from "./forgetUserData";
 
 import { ORPCError } from "@orpc/client";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { confirmedSessionId, signOutOnServer } from "./pendingSignOut";
 import { saveSettings } from "../app-shell/me";
 import { saveMyAvatar } from "../app-shell/myAvatar";
@@ -286,6 +286,37 @@ describe("a phone whose keychain can't be read", () => {
   });
 });
 
+describe("a sign-out the server is slow to answer", () => {
+  const ended = { data: { success: true }, error: null };
+
+  it("is owed from before the server is asked, and no more once it answers", async () => {
+    let answer = (_: unknown) => {};
+    auth.signOut.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    const done = signOutOnServer("s1", USER.id);
+    await vi.waitFor(() => expect(auth.signOut).toHaveBeenCalledOnce());
+    // Quit here, the next start still finds it.
+    expect(JSON.parse(localStorage.getItem(PENDING)!)).toMatchObject({ session: "s1", user: USER.id });
+    answer(ended);
+    await done;
+    expect(localStorage.getItem(PENDING)).toBeNull();
+  });
+
+  it("ends after a few seconds, still owed, and its late answer clears no one's token", async () => {
+    vi.useFakeTimers();
+    onTestFinished(() => void vi.useRealTimers());
+    token.clear.mockClear();
+    let answer = (_: unknown) => {};
+    auth.signOut.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+    const done = signOutOnServer("s1", USER.id);
+    await vi.advanceTimersByTimeAsync(3_000);
+    await done;
+    answer(ended);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(token.clear).not.toHaveBeenCalled();
+    expect(localStorage.getItem(PENDING)).not.toBeNull();
+  });
+});
+
 describe("a sign-out names whose it is", () => {
   const OWNER = "caretook:sync-owner";
   const CACHED = "caretook:session-user";
@@ -300,8 +331,8 @@ describe("a sign-out names whose it is", () => {
   const named = () =>
     auth.signOut.mock.calls.map(
       ([options]) =>
-        (options as { fetchOptions?: { headers: Record<string, string> } } | undefined)?.fetchOptions
-          ?.headers["x-caretook-user"],
+        (options as { fetchOptions?: { headers?: Record<string, string> } } | undefined)?.fetchOptions
+          ?.headers?.["x-caretook-user"],
     );
   const onDevice = (owner: typeof USER, cached: typeof USER) => {
     localStorage.setItem(OWNER, owner.id);
