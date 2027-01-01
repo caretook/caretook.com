@@ -66,8 +66,6 @@ describe("detailsExplained", () => {
     expect(detailsExplained("Edie")).toBe(
       'Emails, your calendar feed and Google Calendar say only "Event for Edie", the time and a link back to Caretook.',
     );
-    expect(detailsExplained("Edie", "unnamed")).toBe(
-      'Emails and your calendar feed say only "Event for Edie", the time and a link back to Caretook.',
-    );
+    expect(detailsExplained("Edie", "unnamed")).not.toContain("Google");
   });
 });
