@@ -5,6 +5,7 @@
 //   pnpm scan:pull                      fetch what the phone has: a recording of a printed made-up label into
 //                                       the repo's folder for the tests, every other into the recordings folder;
 //                                       and the filled sheets' photos with their notes (pullSheets.mjs)
+//   pnpm scan:pull --phone "<name>"     from that iPhone, when more than one is in reach
 //   pnpm scan:pull --forget             delete every recording here
 //   pnpm scan:pull --forget <file>      delete one
 //
@@ -22,6 +23,7 @@ import {
   copyFromPhone,
   copyToPhone,
   filesOnPhone,
+  phoneArg,
   runQuiet,
 } from "./device.mjs";
 import { committedForm, madeUp } from "./madeUp.mjs";
@@ -62,10 +64,11 @@ function committedPath(folder, id, text) {
  * too; every other goes to `dir` whole.
  * One that can't be read as a recording is copied as it is to the folder's `unreadable`, named in `unread`, and
  * left on the phone: never named to it, so the phone never deletes what nobody could read. The filled sheets come
- * too, whether or not there is a recording (`sheets`, their own counts). Answers the counts.
+ * too, whether or not there is a recording (`sheets`, their own counts). Answers the counts. `wanted`: the iPhone
+ * meant, by name or id (`connectedPhone`).
  */
-export async function pull(run, dir, committed) {
-  const phone = connectedPhone(run);
+export async function pull(run, dir, committed, wanted = null) {
+  const phone = connectedPhone(run, wanted);
   // No app, or no folder yet, is none. A phone that doesn't answer throws: never read as none.
   const installed = checkOnPhone(run, phone);
   const onPhone = installed ? (filesOnPhone(run, phone, PHONE_FOLDER) ?? []).filter(isRecordingName) : [];
@@ -151,8 +154,9 @@ export async function main(
     say(`Deleted ${many(forget(dir, argv[1]))} from ${dir}.`);
     return;
   }
-  if (argv.length) throw new Error("usage: scan:pull [--forget [<file>]]");
-  const { onPhone, written, printed, already, unread, sheets } = await pull(run, dir, committed);
+  const { wanted, args } = phoneArg(argv);
+  if (args.length) throw new Error('usage: scan:pull [--phone "<name>"] | --forget [<file>]');
+  const { onPhone, written, printed, already, unread, sheets } = await pull(run, dir, committed, wanted);
   for (const line of sheetsLines(dir, sheets)) say(line);
   if (!onPhone) {
     say(
