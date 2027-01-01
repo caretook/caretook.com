@@ -249,6 +249,36 @@ it("stops by itself, with the reason, when the phone's model can't be asked", as
   expect(end).toMatch(/^Not started: Apple Intelligence is off/);
 });
 
+it("turns to new questions the Mac sends while it reads, and writes no old answer over them", async () => {
+  const {
+    plugin,
+    hooks,
+    kept: answers,
+  } = phone({ "v-01": paper(900), "v-02": paper(900), "v-03": paper(900) }, () => "said");
+  // The Mac's new round comes while the second paper is read, and marks that paper as done already.
+  let mark = "try-1";
+  const marks: string[] = [];
+  const sent: PaperSummaryPlugin = {
+    ...plugin,
+    papers: async (options) => ({ ...(await plugin.papers(options)), asks: { ...ASKS, mark } }),
+    paper: (options) => {
+      if (options.id === "v-02" && mark === "try-1") {
+        mark = "try-2";
+        answers["v-02"] = { ...answers["v-01"]!, asks: mark };
+      }
+      return plugin.paper(options);
+    },
+    keep: (options) => {
+      marks.push(`${options.id} ${options.said.asks}`);
+      return plugin.keep(options);
+    },
+  };
+  const { waits, end } = await kept(sent, hooks, []);
+  expect(marks).toEqual(["v-01 try-1", "v-01 try-2", "v-03 try-2"]);
+  expect(waits).toBe(1);
+  expect(end).toContain("Questions try-2");
+});
+
 it("stops after the paper in hand when told to while reading", async () => {
   const { plugin, hooks, kept: answers } = phone({ "v-01": paper(900), "v-02": paper(900) }, () => "said");
   const left = () => Object.keys(answers).length > 0;
