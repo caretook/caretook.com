@@ -142,6 +142,16 @@ describe("the booklet on paper", () => {
       }
   });
 
+  // An iPhone prints CSS columns as one: lists that lean on them run to twice the sheets, with lines cut.
+  test("no page leans on CSS columns", async () => {
+    await openWorld("family");
+    await commands.media("print");
+    const leaning = [...document.querySelectorAll<HTMLElement>("main [data-booklet-page] *")]
+      .filter((el) => getComputedStyle(el).columnCount !== "auto")
+      .map((el) => el.closest<HTMLElement>("[data-booklet-page]")?.dataset.bookletPage);
+    expect(leaning).toEqual([]);
+  });
+
   // A list in columns: no item cut between two of them or two sheets, no heading left last with its items gone on.
   const COLUMNS = ["front", "routine", "lab-results", "providers", "contacts", "schedule"] as const;
   function* columnLines(main: HTMLElement): Iterable<readonly [string, HTMLElement]> {
@@ -236,6 +246,36 @@ describe("the booklet on paper", () => {
     }
   });
 
+  test.each([
+    ["short", false],
+    ["long", true],
+  ] as const)(
+    "a %s weekly chart: each of its sheets opens with the days; no row is cut, no group named without its rows",
+    async (size, runsOver) => {
+      await openWorld(size, [weeklyPage.id]);
+      const tables = document.querySelectorAll("main [data-week-table]").length;
+      expect(tables > 1).toBe(runsOver);
+      const html = markedHtml((main) =>
+        [...main.querySelectorAll<HTMLElement>("[data-week-table]")].flatMap((table, n) => [
+          [`${n}-days`, table.querySelector<HTMLElement>("th[data-week-day]")!] as const,
+          ...[...table.querySelectorAll<HTMLElement>("tbody tr > :first-child")].map(
+            (el, i) => [`${n}-row-${i}`, el] as const,
+          ),
+        ]),
+      );
+      for (const pages of await Promise.all(FORMATS.map((format) => commands.printedPages(html, format)))) {
+        expectInside(pages);
+        // Each of the chart's tables is one sheet: what it was counted to hold, it holds.
+        expect(pages).toHaveLength(tables);
+        for (const [n, page] of pages.entries()) {
+          expect(Object.keys(page.marks)).toContain(`${n}-days`);
+          expect(Object.keys(page.marks).filter((name) => !name.startsWith(`${n}-`))).toEqual([]);
+          expect(Object.values(page.marks).filter((mark) => mark.pieces > 1)).toEqual([]);
+        }
+      }
+    },
+  );
+
   test("the Timeline sheet is one paper: a front and a back, each part whole", async () => {
     await openWorld("family", [timelinePage.id]);
     const parts = "[data-timeline-checkin], [data-timeline-handoff], [data-sheet-legend]";
@@ -307,39 +347,54 @@ describe("the booklet on paper", () => {
   );
 });
 
-// Boxes going over one by one would spend a sheet on a single empty one (B-5156).
-test("the to-do sheet's boxes for new ones stay together, whichever row the paper ends at", async () => {
-  await renderWithDevice({
-    route: ROUTE,
-    url: `/app/groups/${TEST_GROUP.id}/booklet?pages=${todosPage.id}`,
-    role: "owner",
-    bareDevice: true,
-    fixtures: [
-      fx.group(),
-      fx.recipient(),
-      fx.member({ userId: TEST_USER.id, role: "owner" }),
-      ...Array.from({ length: 20 }, (_, n) => todo({ title: `Example task ${n}` })),
-    ],
-  });
-  await expect.poll(() => document.querySelectorAll("[data-booklet-todo]").length).toBe(20);
-  const todoEnds = (main: HTMLElement) =>
-    [
-      [`${todosPage.id}-first`, main.querySelector<HTMLElement>("[data-booklet-new-todo]")!],
-      [`${todosPage.id}-end`, [...main.querySelectorAll<HTMLElement>("[data-booklet-new-todo]")].at(-1)!],
-    ] as const;
-  const sheets = new Set<number>();
-  for (const count of [8, 9, 10, 11]) {
-    // The rows past the count, left out on paper alone.
-    const fewer = `[data-booklet-todo]:nth-child(n + ${count + 1}) { display: none; }`;
-    const pages = await commands.printedPages(markedHtml(todoEnds, fewer), "Letter");
-    const pageOf = (name: string) => pages.findIndex((page) => `${todosPage.id}-${name}` in page.marks);
-    expect(pageOf("end"), `${count} todos`).toBeGreaterThanOrEqual(0);
-    expect(pageOf("first"), `${count} todos`).toBe(pageOf("end"));
-    sheets.add(pages.length);
-  }
-  // It met the paper's end on the way.
-  expect(sheets).toEqual(new Set([1, 2]));
-});
+// Boxes going over one by one would spend a sheet on a single empty one (B-5156); a row cut in two can't be ticked.
+test.each([
+  [9, 1],
+  [10, 2],
+  [14, 2],
+  [34, 3],
+])(
+  "the to-do sheet with %i todos: no row is cut, each sheet has its headings, the boxes for new ones stay together",
+  async (count, sheets) => {
+    await renderWithDevice({
+      route: ROUTE,
+      url: `/app/groups/${TEST_GROUP.id}/booklet?pages=${todosPage.id}`,
+      role: "owner",
+      bareDevice: true,
+      fixtures: [
+        fx.group(),
+        fx.recipient(),
+        fx.member({ userId: TEST_USER.id, role: "owner" }),
+        ...Array.from({ length: count }, (_, n) => todo({ title: `Example task ${n}` })),
+      ],
+    });
+    await expect.poll(() => document.querySelectorAll("[data-booklet-todo]").length).toBe(count);
+    const marks = (main: HTMLElement) =>
+      [
+        ["heads", "thead"],
+        ["row", "[data-booklet-todo] > td:first-child"],
+        ["box", "[data-booklet-new-todo]"],
+      ].flatMap(([name, selector]) =>
+        [...main.querySelectorAll<HTMLElement>(selector!)].map(
+          (el, i) => [`${name}-${i}`, el.matches("thead") ? el.querySelector("th")! : el] as const,
+        ),
+      );
+    const html = markedHtml(marks);
+    for (const pages of await Promise.all(FORMATS.map((format) => commands.printedPages(html, format)))) {
+      expectInside(pages);
+      expect(pages).toHaveLength(sheets);
+      const on = pages.map((page) => Object.keys(page.marks));
+      expect(pages.flatMap((page) => Object.values(page.marks)).filter((mark) => mark.pieces > 1)).toEqual(
+        [],
+      );
+      for (const names of on)
+        expect(names.some((name) => name.startsWith("heads-"))).toBe(
+          names.some((name) => name.startsWith("row-")),
+        );
+      expect(on.filter((names) => names.some((name) => name.startsWith("box-")))).toHaveLength(1);
+    }
+  },
+);
 
 describe("the foot", () => {
   test.each([

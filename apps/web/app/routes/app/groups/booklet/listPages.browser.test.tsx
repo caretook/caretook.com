@@ -122,7 +122,7 @@ describe("todos page", () => {
   describe("the booklet's todo sheet", () => {
     test.each([
       { media: "screen", width: 420 },
-      { media: "print", width: 816 }, // Letter paper
+      { media: "print", width: 960 }, // Letter paper, landscape, inside its margins
     ] as const)(
       "every depth is one equal step further in, a long title's lines under each other ($media, $width px)",
       async ({ media, width }) => {
@@ -633,11 +633,19 @@ describe("providers page", () => {
     });
 
   const sheet = () => document.querySelector("main [data-booklet-page=providers]");
-  const groups = () =>
-    [...(sheet()?.querySelectorAll<HTMLElement>("[data-providers-group]") ?? [])].map((section) => ({
-      title: section.querySelector("h3")?.textContent?.trim(),
-      names: [...section.querySelectorAll("[data-providers-field=name]")].map((el) => el.textContent?.trim()),
-    }));
+  /** The groups in order; one that goes on in the next column is one still. */
+  const groups = () => {
+    const found: { title: string | undefined; names: (string | undefined)[] }[] = [];
+    for (const section of sheet()?.querySelectorAll<HTMLElement>("[data-providers-group]") ?? []) {
+      const title = section.querySelector("h3")?.textContent?.trim();
+      const names = [...section.querySelectorAll("[data-providers-field=name]")].map((el) =>
+        el.textContent?.trim(),
+      );
+      if (title) found.push({ title, names });
+      else found.at(-1)?.names.push(...names);
+    }
+    return found;
+  };
   const row = (id: string) => sheet()?.querySelector(`[data-providers-row="${id}"]`);
   const rowField = (id: string, f: string) =>
     row(id)?.querySelector(`[data-providers-field="${f}"]`)?.textContent?.trim();
@@ -802,12 +810,8 @@ describe("contacts page", () => {
     );
   const sectionEl = (id: string) => contacts()?.querySelector(`[data-contacts-section=${id}]`);
   /** Each row of a section as "Name · relationship-or-specialty | phones" with "*" for the primary. */
-  const rows = (id: string, rowSel = "li") =>
-    [
-      ...(sectionEl(id)?.querySelectorAll<HTMLElement>(
-        `:scope > ul > ${rowSel}, :scope > ol > ${rowSel}, :scope > div > ul > ${rowSel}`,
-      ) ?? []),
-    ].map(
+  const rows = (id: string) =>
+    [...(sectionEl(id)?.querySelectorAll<HTMLElement>("li:not([data-contacts-after-hours-line])") ?? [])].map(
       (li) =>
         [
           li.querySelector("[data-contacts-name]")?.textContent?.trim(),
@@ -935,7 +939,6 @@ describe("contacts page", () => {
           world: [],
         });
         await expect.poll(sections).toEqual(["careTeam"]);
-        expect(contacts()?.querySelector("[data-contacts-columns]")).toBeNull();
         expect(box(sectionEl("careTeam")).width).toBeGreaterThan(box(contacts()).width * 0.75);
       });
     });

@@ -1,6 +1,6 @@
 import { fx, hoursAgo, TEST_GROUP, TEST_USER, allergy } from "../../../../../test/fixtures";
 import type { Fixtures, GroupRole } from "../../../../../test/fixtures";
-import { commands } from "vitest/browser";
+import { commands, page as screen } from "vitest/browser";
 import { afterEach, describe, expect, test } from "vitest";
 import * as booklet from "./route";
 import {
@@ -206,6 +206,16 @@ describe("medication pages", () => {
         firstDay: THIS_MONDAY,
         marks: Array.from({ length: 7 }, () => DOSE_MARKS.map((m) => m.mark).join("")),
       });
+      // On paper (a landscape sheet's width) a medication's amount stands beside its name.
+      await commands.media("print");
+      await screen.viewport(960, 900);
+      const name = pageOf("weekly")?.querySelector(`tr[data-week-row="${METFORMIN.id}"] th`);
+      const lefts = [...(name?.querySelectorAll(":scope > span") ?? [])].map(
+        (el) => el.getBoundingClientRect().left,
+      );
+      expect(lefts).toHaveLength(2);
+      expect(new Set(lefts).size).toBe(2);
+      await commands.media(null);
       // The chart is printed alone: the week picker stays on its own page.
       expect(pageOf("weekly")?.querySelector("[data-week-next], input[data-week-start]")).toBeNull();
       // Allergies stay the list's alone.

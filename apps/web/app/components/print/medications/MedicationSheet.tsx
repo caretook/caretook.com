@@ -95,10 +95,15 @@ const cellsOf = (row: PrintCurrentRow) => [
   row.started ?? "",
 ];
 
-/** The lines a box's texts take in columns `width` millimeters wide, at the larger of the list's two sizes. */
-const boxLines = (texts: readonly string[], width: number, columns: number) => {
+/** How a box's texts stand in one or two columns, each `width` millimeters wide, at the larger of the list's sizes: the lines they take, and the first of the second column. */
+const boxLayout = (texts: readonly string[], width: number, columns: 1 | 2) => {
   const each = texts.map((text) => wrappedLines(text, width, 10 * scaleOf(3)));
-  return Math.max(0, ...each, Math.ceil(each.reduce((sum, lines) => sum + lines, 0) / columns));
+  const sum = (lines: readonly number[]) => lines.reduce((total, one) => total + one, 0);
+  if (columns === 1 || each.length < 2) return { lines: sum(each), split: undefined };
+  const ways = each
+    .slice(1)
+    .map((_, i) => ({ lines: Math.max(sum(each.slice(0, i + 1)), sum(each.slice(i + 1))), split: i + 1 }));
+  return ways.reduce((best, way) => (way.lines < best.lines ? way : best));
 };
 
 /** What a next sheet opens with: that it goes on, and whose list it is. Paper alone. */
@@ -208,12 +213,12 @@ export function MedicationSheet({
     allergies.kind === "recorded" ? allergies.allergies.map((a) => allergyText(a, words)) : ["-"];
   const conditionTexts =
     conditions.kind === "recorded" ? conditions.active.map((c) => conditionText(c, words)) : ["-"];
+  const allergyBox = boxLayout(allergyTexts, wide ? 37.5 : 74, wide ? 2 : 1);
+  const conditionBox = boxLayout(conditionTexts, wide ? 62 : 74, wide ? 2 : 1);
   const { step, sheets, tablesApart } = medicationListLayout(
     {
       groups: sheet.currentGroups.map((group) => ({ rows: group.rows.map(cellsOf) })),
-      boxLines: wide
-        ? Math.max(boxLines(allergyTexts, 36, 2), boxLines(conditionTexts, 60, 2))
-        : Math.max(boxLines(allergyTexts, 74, 1), boxLines(conditionTexts, 74, 1)),
+      boxLines: Math.max(allergyBox.lines, conditionBox.lines),
       tables: [sheet.stopped.length, sheet.contacts.length],
     },
     paper,
@@ -255,10 +260,10 @@ export function MedicationSheet({
       </header>
 
       <div
-        className={`space-y-5 print:grid print:items-start print:gap-x-[8mm] print:space-y-0 ${wide ? "print:grid-cols-[2fr_3fr] print:[&_ul]:columns-2 print:[&_ul]:gap-x-[7mm]" : "print:grid-cols-2"}`}
+        className={`space-y-5 print:grid print:items-start print:gap-x-[8mm] print:space-y-0 ${wide ? "print:grid-cols-[2fr_3fr]" : "print:grid-cols-2"}`}
       >
-        <PrintAllergies state={allergies} />
-        <PrintConditions state={conditions} />
+        <PrintAllergies state={allergies} split={allergyBox.split} />
+        <PrintConditions state={conditions} split={conditionBox.split} />
       </div>
 
       <Section id="print-current" title={t("list.current.title")}>
@@ -306,9 +311,9 @@ export function MedicationSheet({
             ) : (
               <table className={TABLE}>
                 <colgroup>
-                  <col className="w-[34%]" />
-                  <col className="w-[22%]" />
-                  <col className="w-[44%]" />
+                  <col className="w-[34%] print:w-[32%]" />
+                  <col className="w-[22%] print:w-[30%]" />
+                  <col className="w-[44%] print:w-[38%]" />
                 </colgroup>
                 <thead>
                   <tr>

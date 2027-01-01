@@ -7,9 +7,11 @@ import { booklet, labelWords, providerShell } from "@caretook/data/i18n";
 import { providerTypes } from "@caretook/data/labels/providers";
 import { PROVIDER_TYPES } from "@caretook/data/schema";
 import { useId, useMemo } from "react";
-import { sheetColumns, sheetType } from "~/components/print/sheetType";
+import { SheetFlow } from "~/components/print/SheetFlow";
+import { sheetType } from "~/components/print/sheetType";
 import { describedPage } from "~/lib/booklet/booklet";
-import { headingOf, itemOf, lineOf, SHEET_MM, typeStep } from "~/lib/booklet/typeStep";
+import { bandsLoad } from "~/lib/booklet/sheetFlow";
+import { headHeight, headingOf, itemOf, lineOf, SHEET_MM, typeStep } from "~/lib/booklet/typeStep";
 import { useText } from "~/lib/i18n/useText";
 import { activeWords, useWords } from "~/lib/i18n/useWords";
 import { providersQuery, toProviders } from "~/lib/providers/providers.sync";
@@ -84,25 +86,103 @@ function ProvidersSheet({ groupId, initial, now }: BookletSheetProps<ProviderRow
   const query = providersQuery(groupId);
   const rows = useLiveQuery<ProviderRow>(query.sql, query.params, initial);
   const groups = useMemo(() => providersSheet(toProviders(rows), words), [rows, words]);
-  const step = typeStep([
-    [
-      {
-        width: SHEET_MM.width,
-        columns: 3,
-        items: groups.flatMap((group) => [
-          headingOf(group.title),
-          ...group.rows.map((row) =>
-            itemOf([
-              lineOf([row.name, row.specialty, row.past && shell("past")].filter(Boolean).join(" · ")),
-              row.phones.length > 0 &&
-                lineOf(row.phones.map((phone) => `${phone.label ?? ""}: ${phone.number}`).join("    "), 9),
-              row.address && lineOf(row.address, 9),
-            ]),
-          ),
-        ]),
-      },
-    ],
+  const items = groups.flatMap((group) => [
+    { group, row: null, load: headingOf(group.title) },
+    ...group.rows.map((row, i) => ({
+      group,
+      row,
+      load: itemOf(
+        [
+          lineOf([row.name, row.specialty, row.past && shell("past")].filter(Boolean).join(" · ")),
+          row.phones.length > 0 &&
+            lineOf(row.phones.map((phone) => `${phone.label ?? ""}: ${phone.number}`).join("    "), 9),
+          row.address && lineOf(row.address, 9),
+        ],
+        i === group.rows.length - 1 ? 5 : 2.6,
+      ),
+    })),
   ]);
+  const bands = [
+    {
+      key: "providers",
+      width: SHEET_MM.width,
+      columns: 3,
+      items: items.map((item) => item.load),
+      render: (from: number, to: number) => {
+        const column = items.slice(from, to);
+        return (
+          <div className="space-y-4 print:space-y-0">
+            {groups
+              .filter((group) => column.some((one) => one.group === group))
+              .map((group) => (
+                <section
+                  key={group.type}
+                  aria-labelledby={`${headingId}-${group.type}`}
+                  className="space-y-1 print:space-y-0 print:pb-[2.4mm]"
+                  data-providers-group={group.type}
+                >
+                  {column.some((one) => one.group === group && !one.row) && (
+                    <h3
+                      id={`${headingId}-${group.type}`}
+                      className={`border-base-300 border-b text-base font-semibold ${sheetType.heading}`}
+                    >
+                      {group.title}
+                    </h3>
+                  )}
+                  <ul className="divide-base-300 divide-y print:divide-y-0">
+                    {column
+                      .flatMap((one) => (one.group === group && one.row ? [one.row] : []))
+                      .map((row) => (
+                        <li
+                          key={row.id}
+                          className="break-inside-avoid py-1.5 print:py-[1.3mm]"
+                          data-providers-row={row.id}
+                        >
+                          <p>
+                            <span className="font-semibold" data-providers-field="name">
+                              {row.name}
+                            </span>
+                            {row.specialty && (
+                              <>
+                                {" "}
+                                <Aside field="specialty">{row.specialty}</Aside>
+                              </>
+                            )}
+                            {row.past && (
+                              <>
+                                {" "}
+                                <Aside field="past">{shell("past")}</Aside>
+                              </>
+                            )}
+                          </p>
+                          {row.phones.length > 0 && (
+                            <ul className={`flex flex-wrap gap-x-4 text-sm ${sheetType.small}`}>
+                              {row.phones.map((phone, i) => (
+                                <li key={`${i}:${phone.number}`} data-providers-phone="">
+                                  {phone.label && (
+                                    <span className="text-base-content/70">{phone.label}: </span>
+                                  )}
+                                  <span className="font-semibold">{phone.number}</span>
+                                </li>
+                              ))}
+                            </ul>
+                          )}
+                          {row.address && (
+                            <p className={`text-sm ${sheetType.small}`} data-providers-field="address">
+                              {row.address}
+                            </p>
+                          )}
+                        </li>
+                      ))}
+                  </ul>
+                </section>
+              ))}
+          </div>
+        );
+      },
+    },
+  ];
+  const step = typeStep([[bandsLoad(bands)]]);
 
   return (
     <BookletArticle
@@ -117,65 +197,7 @@ function ProvidersSheet({ groupId, initial, now }: BookletSheetProps<ProviderRow
           {t("providers.none")}
         </p>
       ) : (
-        <div className={`space-y-4 print:space-y-0 ${sheetColumns.three}`}>
-          {groups.map((group) => (
-            <section
-              key={group.type}
-              aria-labelledby={`${headingId}-${group.type}`}
-              className="space-y-1 print:space-y-0 print:pb-[2.4mm]"
-              data-providers-group={group.type}
-            >
-              <h3
-                id={`${headingId}-${group.type}`}
-                className={`border-base-300 border-b text-base font-semibold ${sheetType.heading}`}
-              >
-                {group.title}
-              </h3>
-              <ul className="divide-base-300 divide-y print:divide-y-0">
-                {group.rows.map((row) => (
-                  <li
-                    key={row.id}
-                    className="break-inside-avoid py-1.5 print:py-[1.3mm]"
-                    data-providers-row={row.id}
-                  >
-                    <p>
-                      <span className="font-semibold" data-providers-field="name">
-                        {row.name}
-                      </span>
-                      {row.specialty && (
-                        <>
-                          {" "}
-                          <Aside field="specialty">{row.specialty}</Aside>
-                        </>
-                      )}
-                      {row.past && (
-                        <>
-                          {" "}
-                          <Aside field="past">{shell("past")}</Aside>
-                        </>
-                      )}
-                    </p>
-                    {row.phones.length > 0 && (
-                      <ul className={`flex flex-wrap gap-x-4 text-sm ${sheetType.small}`}>
-                        {row.phones.map((phone, i) => (
-                          <li key={`${i}:${phone.number}`} data-providers-phone="">
-                            {phone.label && <span className="text-base-content/70">{phone.label}: </span>}
-                            <span className="font-semibold">{phone.number}</span>
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                    {row.address && (
-                      <p className={`text-sm ${sheetType.small}`} data-providers-field="address">
-                        {row.address}
-                      </p>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            </section>
-          ))}
-        </div>
+        <SheetFlow sides={[bands]} step={step} top={headHeight(step)} />
       )}
     </BookletArticle>
   );

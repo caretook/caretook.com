@@ -12,7 +12,14 @@ import { conditionText } from "~/lib/profiles/conditions";
  * Left out when conditions aren't recorded (or all are past), so a blank is
  * never read as none.
  */
-export function PrintConditions({ state }: { state: ConditionState<ConditionLike> }) {
+export function PrintConditions({
+  state,
+  split,
+}: {
+  state: ConditionState<ConditionLike>;
+  /** On paper, the items from this one on stand in a second column. */
+  split?: number;
+}) {
   // A page can print the block more than once, so each copy names its own heading.
   const t = useText(medications);
   const headingId = useId();
@@ -28,13 +35,20 @@ export function PrintConditions({ state }: { state: ConditionState<ConditionLike
         {t("conditions.title")}
       </h2>
       {state.kind === "recorded" ? (
-        <ul className={`list-disc ps-5 text-sm print:ps-[1.3em] ${sheetType.body}`}>
-          {state.active.map((c) => (
-            <li key={c.id} data-print-condition>
-              {conditionText(c)}
-            </li>
-          ))}
-        </ul>
+        <div className={split ? "print:grid print:grid-cols-2 print:gap-x-[4mm]" : undefined}>
+          {[state.active.slice(0, split), split ? state.active.slice(split) : []].map(
+            (part, i) =>
+              part.length > 0 && (
+                <ul key={i} className={`list-disc ps-5 text-sm print:ps-[1.3em] ${sheetType.body}`}>
+                  {part.map((c) => (
+                    <li key={c.id} data-print-condition>
+                      {conditionText(c)}
+                    </li>
+                  ))}
+                </ul>
+              ),
+          )}
+        </div>
       ) : (
         <p className={`text-sm font-semibold ${sheetType.body}`}>{t("conditions.none")}</p>
       )}

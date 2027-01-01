@@ -1,6 +1,6 @@
 import type { NoteSectionLine } from "@caretook/data/domain";
 
-import { sheetColumns, sheetType } from "~/components/print/sheetType";
+import { sheetType } from "~/components/print/sheetType";
 
 // Visit prep's "Since your last visit" section as it reads: the heading,
 // each subheading and its bullets. One display for the section wherever it
@@ -11,20 +11,21 @@ import { sheetColumns, sheetType } from "~/components/print/sheetType";
 const PERCENT = /(?<=\d) (?=%)/g;
 const percentsWhole = (text: string) => text.split(PERCENT).join("\u00a0");
 
-/** The section's lines as they'll read in the notes: the heading, subheadings and their bullets. */
+/** The section's lines as they'll read in the notes, or a column's worth of them: the heading, subheadings and their bullets. */
 export function VisitPrepLines({ lines }: { lines: readonly NoteSectionLine[] }) {
-  const blocks: { key: number; line: NoteSectionLine; bullets: string[] }[] = [];
+  const blocks: { key: number; line: NoteSectionLine | null; bullets: string[] }[] = [];
   for (const [i, line] of lines.entries()) {
     const last = blocks.at(-1);
     if (line.style === "bullet" && last) last.bullets.push(line.text);
+    else if (line.style === "bullet") blocks.push({ key: i, line: null, bullets: [line.text] });
     else blocks.push({ key: i, line, bullets: [] });
   }
   return (
-    <div className={`space-y-1.5 text-sm print:space-y-0 ${sheetColumns.two} ${sheetType.body}`}>
+    <div className={`space-y-1.5 text-sm print:space-y-0 ${sheetType.body}`}>
       {blocks.map(({ key, line, bullets }) => (
         <div key={key} className="print:pb-[2mm]">
-          {line.style === "heading" ? (
-            <p className={`font-semibold print:[column-span:all] ${sheetType.group}`}>{line.text}</p>
+          {line === null ? null : line.style === "heading" ? (
+            <p className={`font-semibold ${sheetType.group}`}>{line.text}</p>
           ) : line.style === "subheading" ? (
             <p className={`font-medium ${sheetType.group}`}>{line.text}</p>
           ) : (

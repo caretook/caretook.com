@@ -20,6 +20,8 @@ export const SHEET_MM = { width: 254, height: 184.6 };
 export const COLUMN_GAP_MM = 8;
 /** Left empty at the foot, for what the count gets wrong. */
 const SPARE_MM = 3;
+/** What a page may fill of a sheet. */
+export const SHEET_ROOM_MM = SHEET_MM.height - SPARE_MM;
 
 const MM_PER_POINT = 25.4 / 72;
 const LINE = 1.32;
@@ -67,19 +69,41 @@ export const wrappedLines = (text: string, width: number, points: number): numbe
   }, 0);
 };
 
-const itemHeight = ({ lines, gap }: LoadItem, width: number, scale: number) =>
+export const itemHeight = ({ lines, gap }: LoadItem, width: number, scale: number) =>
   lines.reduce(
     (mm, { text, size }) => mm + wrappedLines(text, width, size * scale) * size * scale * LINE * MM_PER_POINT,
     gap,
   );
 
+/** Each of `columns` side by side in `width` millimeters. */
+export const columnWidth = (width: number, columns: number) =>
+  (width - COLUMN_GAP_MM * (columns - 1)) / columns;
+
+/** Whether `used` is no more than `height`, but for a sum's rounding. */
+export const fitsColumns = (used: number, height: number) => used <= height + 1e-6;
+
+/** What goes to a column whole: an item with the headings before it, items `from` to before `to`. */
+export const wholeBlocks = (items: readonly LoadItem[], width: number, scale: number) => {
+  const blocks: { from: number; to: number; height: number }[] = [];
+  let from = 0;
+  let height = 0;
+  for (const [i, item] of items.entries()) {
+    height += itemHeight(item, width, scale);
+    if (item.heading && i < items.length - 1) continue;
+    blocks.push({ from, to: i + 1, height });
+    from = i + 1;
+    height = 0;
+  }
+  return blocks;
+};
+
 /** The least height in which whole blocks, in their order, fit `columns`. */
-const packedHeight = (blocks: readonly number[], columns: number) => {
+export const packedHeight = (blocks: readonly number[], columns: number) => {
   const fits = (height: number) => {
     let used = 0;
     let column = 1;
     for (const block of blocks) {
-      if (used && used + block > height) {
+      if (used && !fitsColumns(used + block, height)) {
         column += 1;
         used = 0;
       }
@@ -95,17 +119,11 @@ const packedHeight = (blocks: readonly number[], columns: number) => {
 const areaHeight = (area: LoadArea, scale: number): number => {
   if ("stack" in area) return area.stack.reduce((mm, one) => mm + areaHeight(one, scale), 0);
   const { width, columns = 1, items } = area;
-  const column = (width - COLUMN_GAP_MM * (columns - 1)) / columns;
-  const blocks: number[] = [];
-  let held = 0;
-  for (const item of items) {
-    held += itemHeight(item, column, scale);
-    if (item.heading) continue;
-    blocks.push(held);
-    held = 0;
-  }
-  if (held) blocks.push(held);
-  return packedHeight(blocks, columns);
+  const blocks = wholeBlocks(items, columnWidth(width, columns), scale);
+  return packedHeight(
+    blocks.map((block) => block.height),
+    columns,
+  );
 };
 
 /** How high a page's load stands at a step, its head not counted. */
@@ -113,7 +131,7 @@ export const loadHeight = (load: TypeLoad, step: TypeStep) =>
   load.reduce((mm, band) => mm + Math.max(0, ...band.map((area) => areaHeight(area, scaleOf(step)))), 0);
 
 /** The booklet's page head (the title, whose it is) and the space under it. */
-const headHeight = (step: TypeStep) => (14 * 1.1 + 9 * 1.3) * scaleOf(step) * MM_PER_POINT + 0.8 + 4;
+export const headHeight = (step: TypeStep) => (14 * 1.1 + 9 * 1.3) * scaleOf(step) * MM_PER_POINT + 0.8 + 4;
 
 /**
  * The largest step at which all of `load` fits one sheet; the smallest when none does, and the page runs on.
@@ -124,6 +142,6 @@ export const typeStep = (
   { largest = 4, head = headHeight }: { largest?: TypeStep; head?: (step: TypeStep) => number } = {},
 ): TypeStep => {
   for (const { step } of [...TYPE_STEPS].reverse())
-    if (step <= largest && head(step) + loadHeight(load, step) <= SHEET_MM.height - SPARE_MM) return step;
+    if (step <= largest && head(step) + loadHeight(load, step) <= SHEET_ROOM_MM) return step;
   return 1;
 };

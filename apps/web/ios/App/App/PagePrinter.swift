@@ -67,7 +67,36 @@ private class PageSheets: UIPrintPageRenderer {
     /// Drawn in the margin, so the page's own text stays where it was. Empty for a page with none.
     var foot = (start: "", end: "")
 
-    override var printableRect: CGRect { paperRect.insetBy(dx: 36, dy: 36) }
+    /// How much larger than it prints a turned page is laid out. The web view lays one out at 1.25 CSS pixels a point
+    /// and, when the page is wider, again smaller, with gaps and blank sheets left from the first. A turned page is 10
+    /// inches, 960 pixels (`print:min-w-[254mm]`): laid out on 768 points it fits the first time, then is drawn on 720.
+    private static let layout: CGFloat = 768.0 / 720.0
+
+    private var turned: Bool { paperRect.width > paperRect.height }
+
+    /// The paper inside its margins: a turned page is as wide as Letter's on any paper, A4's extra at the sides.
+    private var room: CGRect {
+        let room = paperRect.insetBy(dx: 36, dy: 36)
+        return turned ? room.insetBy(dx: max(0, (room.width - 720) / 2), dy: 0) : room
+    }
+
+    override var printableRect: CGRect {
+        guard turned else { return room }
+        let wider = (Self.layout - 1) / 2
+        return room.insetBy(dx: -room.width * wider, dy: -room.height * wider)
+    }
+
+    override func drawPrintFormatter(_ printFormatter: UIPrintFormatter, forPageAt pageIndex: Int) {
+        guard turned, let context = UIGraphicsGetCurrentContext() else {
+            return super.drawPrintFormatter(printFormatter, forPageAt: pageIndex)
+        }
+        context.saveGState()
+        context.translateBy(x: room.midX, y: room.midY)
+        context.scaleBy(x: 1 / Self.layout, y: 1 / Self.layout)
+        context.translateBy(x: -room.midX, y: -room.midY)
+        super.drawPrintFormatter(printFormatter, forPageAt: pageIndex)
+        context.restoreGState()
+    }
 
     override func drawPage(at pageIndex: Int, in printableRect: CGRect) {
         super.drawPage(at: pageIndex, in: printableRect)
@@ -80,7 +109,6 @@ private class PageSheets: UIPrintPageRenderer {
         ]
         let end = "\(foot.end) · \(pageIndex + 1) / \(numberOfPages)" as NSString
         let size = end.size(withAttributes: look)
-        let room = self.printableRect
         // Clear of a sheet filled to its last line, and where Chrome prints it.
         let top = room.maxY + 11
         let endLeft = room.maxX - ceil(size.width)

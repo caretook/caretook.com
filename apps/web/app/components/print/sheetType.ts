@@ -20,9 +20,3 @@ export const sheetType = {
   tableHead: "print:text-[length:calc(var(--type,1)*8.5pt)] print:leading-[1.32]",
   badge: "print:text-[length:calc(var(--type,1)*7.5pt)] print:leading-[1.5]",
 } as const;
-
-/** A printed list read down columns side by side; what is in them says what stays whole (`break-inside-avoid`). */
-export const sheetColumns = {
-  two: "print:columns-2 print:gap-x-[8mm]",
-  three: "print:columns-3 print:gap-x-[8mm]",
-} as const;

@@ -1,10 +1,13 @@
+import type { ReactNode } from "react";
 import type { BookletPage, BookletPageSummary, BookletSheetProps } from "~/lib/booklet/booklet";
 
 import { booklet, ENGLISH } from "@caretook/data/i18n";
 import { useId } from "react";
-import { sheetColumns, sheetType } from "~/components/print/sheetType";
+import { SheetFlow } from "~/components/print/SheetFlow";
+import { sheetType } from "~/components/print/sheetType";
 import { describedPage } from "~/lib/booklet/booklet";
-import { headingOf, itemOf, lineOf, SHEET_MM, typeStep } from "~/lib/booklet/typeStep";
+import { bandsLoad } from "~/lib/booklet/sheetFlow";
+import { headHeight, headingOf, itemOf, lineOf, SHEET_MM, typeStep } from "~/lib/booklet/typeStep";
 import { useText } from "~/lib/i18n/useText";
 import { BookletArticle } from "../BookletArticle";
 import { BookletPageHeader } from "../BookletPageHeader";
@@ -33,23 +36,89 @@ function CoverSheet({ now, pages }: BookletSheetProps<null>) {
   const headingId = useId();
   const t = useText(booklet);
   const lines = coverLines(pages);
-  const step = typeStep([
-    [{ width: SHEET_MM.width, items: [headingOf(t("cover.inBooklet"))] }],
-    [
-      {
-        width: SHEET_MM.width,
-        columns: 3,
-        items: lines.map((line) =>
-          itemOf([lineOf(line.title), lineOf(line.purpose, 9), lineOf(line.marks ?? t("cover.readOnly"), 9)]),
-        ),
-      },
-    ],
-    [{ width: SHEET_MM.width, items: [itemOf([], 4), headingOf(t("cover.photosTitle"))] }],
-    PHOTO_STEPS.map((id) => ({
-      width: SHEET_MM.width / 3 - 11,
-      items: [itemOf([lineOf(t(`cover.photoSteps.${id}`), 9)], 0)],
-    })),
-  ]);
+  // The longest stands for all three, side by side.
+  const photoText = PHOTO_STEPS.map((id) => t(`cover.photoSteps.${id}`)).reduce((a, b) =>
+    b.length > a.length ? b : a,
+  );
+  const bands = [
+    {
+      key: "pages",
+      width: SHEET_MM.width,
+      columns: 3,
+      title: headingOf(t("cover.inBooklet")),
+      heading: (
+        <h3
+          id={`${headingId}-pages`}
+          className={`border-base-300 border-b text-base font-semibold ${sheetType.heading}`}
+        >
+          {t("cover.inBooklet")}
+        </h3>
+      ),
+      items: lines.map((line) =>
+        itemOf([lineOf(line.title), lineOf(line.purpose, 9), lineOf(line.marks ?? t("cover.readOnly"), 9)]),
+      ),
+      wrap: (children: ReactNode) => (
+        <section aria-labelledby={`${headingId}-pages`} className="space-y-1" data-cover-pages="">
+          {children}
+        </section>
+      ),
+      screen: "",
+      render: (from: number, to: number) => (
+        <ol className="divide-base-300 divide-y print:divide-y-0">
+          {lines.slice(from, to).map((line) => (
+            <li
+              key={line.id}
+              className="break-inside-avoid py-1.5 print:py-0 print:pb-[2.6mm]"
+              data-cover-page={line.id}
+            >
+              <p className="font-semibold" data-cover-field="title">
+                {line.title}
+              </p>
+              <p className={`text-sm ${sheetType.small}`} data-cover-field="purpose">
+                {line.purpose}
+              </p>
+              <p
+                className={`text-sm ${sheetType.small} ${line.marks ? "" : "text-base-content/70"}`}
+                data-cover-field="marks"
+              >
+                {line.marks ?? t("cover.readOnly")}
+              </p>
+            </li>
+          ))}
+        </ol>
+      ),
+    },
+    {
+      key: "photos",
+      width: SHEET_MM.width,
+      columns: 1,
+      items: [itemOf([lineOf(t("cover.photosTitle"), 10.5), lineOf(`${photoText} `.repeat(4), 9)], 8)],
+      render: () => (
+        <section
+          aria-labelledby={`${headingId}-photos`}
+          className="break-inside-avoid space-y-1"
+          data-cover-photos=""
+        >
+          <h3
+            id={`${headingId}-photos`}
+            className={`border-base-300 border-b text-base font-semibold ${sheetType.heading}`}
+          >
+            {t("cover.photosTitle")}
+          </h3>
+          <ul
+            className={`list-disc space-y-0.5 pl-5 print:grid print:grid-cols-3 print:gap-x-[8mm] print:space-y-0 print:pl-[1.3em] ${sheetType.small}`}
+          >
+            {PHOTO_STEPS.map((step) => (
+              <li key={step} data-cover-photo-step="">
+                {t(`cover.photoSteps.${step}`)}
+              </li>
+            ))}
+          </ul>
+        </section>
+      ),
+    },
+  ];
+  const step = typeStep([[bandsLoad(bands)]]);
 
   return (
     <BookletArticle
@@ -59,59 +128,7 @@ function CoverSheet({ now, pages }: BookletSheetProps<null>) {
       data-booklet-cover=""
     >
       <BookletPageHeader title={t("pages.cover.title")} headingId={headingId} now={now} />
-      {lines.length > 0 && (
-        <section aria-labelledby={`${headingId}-pages`} className="space-y-1" data-cover-pages="">
-          <h3
-            id={`${headingId}-pages`}
-            className={`border-base-300 border-b text-base font-semibold ${sheetType.heading}`}
-          >
-            {t("cover.inBooklet")}
-          </h3>
-          <ol className={`divide-base-300 divide-y print:divide-y-0 ${sheetColumns.three}`}>
-            {lines.map((line) => (
-              <li
-                key={line.id}
-                className="break-inside-avoid py-1.5 print:py-0 print:pb-[2.6mm]"
-                data-cover-page={line.id}
-              >
-                <p className="font-semibold" data-cover-field="title">
-                  {line.title}
-                </p>
-                <p className={`text-sm ${sheetType.small}`} data-cover-field="purpose">
-                  {line.purpose}
-                </p>
-                <p
-                  className={`text-sm ${sheetType.small} ${line.marks ? "" : "text-base-content/70"}`}
-                  data-cover-field="marks"
-                >
-                  {line.marks ?? t("cover.readOnly")}
-                </p>
-              </li>
-            ))}
-          </ol>
-        </section>
-      )}
-      <section
-        aria-labelledby={`${headingId}-photos`}
-        className="break-inside-avoid space-y-1"
-        data-cover-photos=""
-      >
-        <h3
-          id={`${headingId}-photos`}
-          className={`border-base-300 border-b text-base font-semibold ${sheetType.heading}`}
-        >
-          {t("cover.photosTitle")}
-        </h3>
-        <ul
-          className={`list-disc space-y-0.5 pl-5 print:grid print:grid-cols-3 print:gap-x-[8mm] print:space-y-0 print:pl-[1.3em] ${sheetType.small}`}
-        >
-          {PHOTO_STEPS.map((step) => (
-            <li key={step} data-cover-photo-step="">
-              {t(`cover.photoSteps.${step}`)}
-            </li>
-          ))}
-        </ul>
-      </section>
+      <SheetFlow sides={[bands]} step={step} top={headHeight(step)} />
     </BookletArticle>
   );
 }

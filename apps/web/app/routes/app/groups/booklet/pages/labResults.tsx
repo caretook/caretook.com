@@ -6,10 +6,11 @@ import { labFlagWord, labRange, labValue } from "@caretook/data/schema";
 import { useId, useMemo } from "react";
 import { LabResultItem } from "~/components/entry";
 import { collatorOf } from "~/components/print/collator";
-import { sheetColumns } from "~/components/print/sheetType";
+import { SheetFlow } from "~/components/print/SheetFlow";
 import { useGroup } from "~/lib/app-shell/group";
 import { describedPage } from "~/lib/booklet/booklet";
-import { itemOf, lineOf, SHEET_MM, typeStep } from "~/lib/booklet/typeStep";
+import { bandsLoad } from "~/lib/booklet/sheetFlow";
+import { headHeight, itemOf, lineOf, SHEET_MM, typeStep } from "~/lib/booklet/typeStep";
 import { formatDate } from "~/lib/core/format";
 import { useLanguage, useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
@@ -41,22 +42,35 @@ function LabResultsSheet({ groupId, initial, now }: BookletSheetProps<LabHistory
     // An all-day report's day is its own zone's date.
     day: formatDate(one.occurredAt, "monthDayYear", one.allDay ? one.timeZone : timeZone, language),
   }));
-  const step = typeStep([
-    [
-      {
-        width: SHEET_MM.width,
-        columns: 3,
-        items: days.map(({ result, day }) =>
-          itemOf([
-            lineOf(
-              [result.name, labValue(result, words), labFlagWord(result, words)].filter(Boolean).join("  "),
-            ),
-            lineOf(`${labRange(result, words) ?? ""}  ${day}`, 9),
-          ]),
-        ),
-      },
-    ],
-  ]);
+  const bands = [
+    {
+      key: "results",
+      width: SHEET_MM.width,
+      columns: 3,
+      items: days.map(({ result, day }) =>
+        itemOf([
+          lineOf(
+            [result.name, labValue(result, words), labFlagWord(result, words)].filter(Boolean).join("  "),
+          ),
+          lineOf(`${labRange(result, words) ?? ""}  ${day}`, 9),
+        ]),
+      ),
+      screen: "space-y-2",
+      render: (from: number, to: number) => (
+        <ul className="space-y-2 print:space-y-0">
+          {days.slice(from, to).map(({ entryId, result, day }) => (
+            <LabResultItem
+              key={`${entryId}:${result.name}`}
+              result={result}
+              day={day}
+              data-lab-result={entryId}
+            />
+          ))}
+        </ul>
+      ),
+    },
+  ];
+  const step = typeStep([[bandsLoad(bands)]]);
 
   return (
     <BookletArticle
@@ -71,16 +85,7 @@ function LabResultsSheet({ groupId, initial, now }: BookletSheetProps<LabHistory
           {t("labResults.none")}
         </p>
       ) : (
-        <ul className={`space-y-2 print:space-y-0 ${sheetColumns.three}`}>
-          {days.map(({ entryId, result, day }) => (
-            <LabResultItem
-              key={`${entryId}:${result.name}`}
-              result={result}
-              day={day}
-              data-lab-result={entryId}
-            />
-          ))}
-        </ul>
+        <SheetFlow sides={[bands]} step={step} top={headHeight(step)} />
       )}
     </BookletArticle>
   );

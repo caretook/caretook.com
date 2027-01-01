@@ -4,6 +4,7 @@ import type { Language } from "@caretook/data/language";
 import type { BookletPage, BookletSheetProps } from "~/lib/booklet/booklet";
 import type { TimedEntry } from "~/lib/appointments/upcoming";
 import type { ContactRow } from "~/lib/appointments/upcomingQueries.sync";
+import type { FlowListBand } from "~/components/print/SheetFlow";
 import type { NoteBlock } from "~/lib/live-notes/noteRichText";
 import type { NoteDocRow } from "~/lib/live-notes/notes.sync";
 import type { EntryRow } from "~/lib/timeline/timeline.sync";
@@ -28,8 +29,19 @@ import { localeFor } from "~/lib/i18n/locale";
 import { activeLanguage, textOf } from "~/lib/i18n/text";
 import { useFormat } from "~/lib/i18n/useFormat";
 import { useLanguage, useText } from "~/lib/i18n/useText";
+import { SheetFlow } from "~/components/print/SheetFlow";
 import { sheetType } from "~/components/print/sheetType";
-import { COLUMN_GAP_MM, itemOf, lineOf, scaleOf, SHEET_MM, typeStep } from "~/lib/booklet/typeStep";
+import { bandsLoad } from "~/lib/booklet/sheetFlow";
+import {
+  COLUMN_GAP_MM,
+  headHeight,
+  itemHeight,
+  itemOf,
+  lineOf,
+  scaleOf,
+  SHEET_MM,
+  typeStep,
+} from "~/lib/booklet/typeStep";
 import { activeWords } from "~/lib/i18n/useWords";
 import { documentPreviewQuery, previewRichText, previewText } from "~/lib/live-notes/notes.sync";
 import { readRows, toTimelineEntries } from "~/lib/timeline/timeline.sync";
@@ -139,39 +151,71 @@ function VisitSheet({
   const when = visitWhen(note.entry, timeZone, language);
   const withText = providers.length > 0 && t("visitNotes.with", { providers: list(providers) });
   const own = note.questions.length > 0 || !!note.notes;
-  const beside = !!note.summary && own;
-  const step = typeStep([
-    [
+  const beside = (note.summary?.length ?? 0) > 1 && own;
+  const [title, ...lines] = note.summary ?? [];
+  const summary: FlowListBand = {
+    key: "summary",
+    width: beside ? SUMMARY_MM : SHEET_MM.width,
+    columns: 2,
+    title: itemOf([lineOf(title?.text ?? "", 9.5)], 2),
+    heading: title && <VisitPrepLines lines={[title]} />,
+    // A part may run over to the next column between two of its bullets.
+    items: lines.map((line, i) => {
+      const goesOn = lines[i + 1]?.style === "bullet";
+      if (line.style === "bullet") return itemOf([lineOf(`-- ${line.text}`)], goesOn ? 0 : 2);
+      return { ...itemOf([lineOf(line.text)], goesOn ? 0 : 2), heading: goesOn };
+    }),
+    wrap: (children) => (
+      <div className="min-w-0 space-y-1.5 print:space-y-0" data-visit-summary="" aria-label={heading}>
+        {children}
+      </div>
+    ),
+    screen: "space-y-1.5",
+    render: (from, to) => <VisitPrepLines lines={lines.slice(from, to)} />,
+  };
+  const ownWidth = beside ? SHEET_MM.width - SUMMARY_MM - COLUMN_GAP_MM : SHEET_MM.width;
+  const questions: FlowListBand = {
+    key: "questions",
+    width: ownWidth,
+    columns: 1,
+    title: itemOf([lineOf("-", 9.5)], 0),
+    heading: <h4 className={`font-semibold ${sheetType.group}`}>{t("visitNotes.questions")}</h4>,
+    items: note.questions.map((todo) => itemOf([lineOf(`-- ${todo.title}`)], 0)),
+    wrap: (children) => <div data-visit-questions="">{children}</div>,
+    screen: "",
+    render: (from, to) => (
+      <ul className="list-disc space-y-0.5 ps-6 print:space-y-0 print:ps-[1.3em]">
+        {note.questions.slice(from, to).map((todo) => (
+          <li key={todo.id} className="break-inside-avoid" data-visit-question={todo.id}>
+            {todo.title}
+          </li>
+        ))}
+      </ul>
+    ),
+  };
+  const notes: FlowListBand = {
+    key: "notes",
+    width: ownWidth,
+    columns: 1,
+    running: true,
+    items: [
       {
-        width: SHEET_MM.width,
-        items: [
-          itemOf(
-            [lineOf("-", 10.5), lineOf([when, place?.text, withText].filter(Boolean).join("    "), 9)],
-            6,
-          ),
-        ],
+        lines: [lineOf("-", 9.5), lineOf(note.notes?.text ?? "")],
+        // A photo's height isn't known: room for one as the notes' column has it.
+        gap: 6 + 62 * photoIds(note.notes?.blocks ?? null).length,
       },
     ],
-    [
-      {
-        width: beside ? SUMMARY_MM : SHEET_MM.width,
-        columns: 2,
-        // A block may run over to the next column, so each of its lines stands for itself.
-        items: (note.summary ?? []).map((line) =>
-          line.style === "bullet" ? itemOf([lineOf(`-- ${line.text}`)], 0) : itemOf([lineOf(line.text)], 2),
-        ),
-      },
-      {
-        width: beside ? SHEET_MM.width - SUMMARY_MM - COLUMN_GAP_MM : SHEET_MM.width,
-        items: [
-          ...note.questions.map((todo) => itemOf([lineOf(`-- ${todo.title}`)], 0)),
-          ...(note.notes ? [itemOf([lineOf("-"), lineOf(note.notes.text)], 12)] : []),
-          // A photo's height isn't known: room for one as the notes' column has it.
-          ...photoIds(note.notes?.blocks ?? null).map(() => itemOf([], 62)),
-        ],
-      },
-    ],
-  ]);
+    render: () => note.notes && <EventNotes entryId={note.entry.id} notes={note.notes} />,
+  };
+  const sides = [
+    lines.length ? [summary] : [],
+    [...(note.questions.length ? [questions] : []), ...(note.notes ? [notes] : [])],
+  ].filter((bands) => bands.length > 0);
+  const eventLoad = itemOf(
+    [lineOf("-", 10.5), lineOf([when, place?.text, withText].filter(Boolean).join("    "), 9)],
+    4.6,
+  );
+  const step = typeStep([[{ width: SHEET_MM.width, items: [eventLoad] }], sides.map(bandsLoad)]);
   return (
     <section
       className={`space-y-3 print:space-y-0 ${sheetType.body} ${first ? "" : "pt-6 print:break-before-page print:pt-0"}`}
@@ -194,32 +238,13 @@ function VisitSheet({
           {withText && <p data-visit-field="providers">{withText}</p>}
         </div>
       </div>
-      <div
-        className={`space-y-3 print:space-y-0 ${beside ? "print:grid print:grid-cols-[2fr_1fr] print:gap-x-[8mm]" : ""}`}
-      >
-        {note.summary && (
-          <div className="min-w-0" data-visit-summary="" aria-label={heading}>
-            <VisitPrepLines lines={note.summary} />
-          </div>
-        )}
-        {own && (
-          <div className="min-w-0 space-y-3 print:space-y-[3mm]">
-            {note.questions.length > 0 && (
-              <div data-visit-questions="">
-                <h4 className={`font-semibold ${sheetType.group}`}>{t("visitNotes.questions")}</h4>
-                <ul className="list-disc space-y-0.5 ps-6 print:space-y-0 print:ps-[1.3em]">
-                  {note.questions.map((todo) => (
-                    <li key={todo.id} className="break-inside-avoid" data-visit-question={todo.id}>
-                      {todo.title}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
-            {note.notes && <EventNotes entryId={note.entry.id} notes={note.notes} />}
-          </div>
-        )}
-      </div>
+      <SheetFlow
+        sides={sides}
+        step={step}
+        top={headHeight(step) + itemHeight(eventLoad, SHEET_MM.width, scaleOf(step))}
+        template={beside ? "print:grid-cols-[2fr_1fr]" : ""}
+        gap="space-y-3"
+      />
     </section>
   );
 }

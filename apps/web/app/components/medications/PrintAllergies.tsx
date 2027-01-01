@@ -12,7 +12,14 @@ import { allergySummary, allergyText } from "~/lib/medications/allergies";
  * ("Penicillin (hives, severe)"), or "No known allergies", or "Allergies not
  * recorded", so an empty block is never read as none.
  */
-export function PrintAllergies({ state }: { state: AllergyState }) {
+export function PrintAllergies({
+  state,
+  split,
+}: {
+  state: AllergyState;
+  /** On paper, the items from this one on stand in a second column. */
+  split?: number;
+}) {
   // A page can print the block more than once, so each copy names its own heading.
   const t = useText(medications);
   const words = useWords();
@@ -28,17 +35,24 @@ export function PrintAllergies({ state }: { state: AllergyState }) {
         {t("allergies.title")}
       </h2>
       {state.kind === "recorded" ? (
-        <ul className={`list-disc ps-5 text-sm print:ps-[1.3em] ${sheetType.body}`}>
-          {state.allergies.map((a) => (
-            <li
-              key={a.id}
-              className={a.severity === "severe" ? "font-semibold" : undefined}
-              data-print-allergy
-            >
-              {allergyText(a, words)}
-            </li>
-          ))}
-        </ul>
+        <div className={split ? "print:grid print:grid-cols-2 print:gap-x-[4mm]" : undefined}>
+          {[state.allergies.slice(0, split), split ? state.allergies.slice(split) : []].map(
+            (part, i) =>
+              part.length > 0 && (
+                <ul key={i} className={`list-disc ps-5 text-sm print:ps-[1.3em] ${sheetType.body}`}>
+                  {part.map((a) => (
+                    <li
+                      key={a.id}
+                      className={a.severity === "severe" ? "font-semibold" : undefined}
+                      data-print-allergy
+                    >
+                      {allergyText(a, words)}
+                    </li>
+                  ))}
+                </ul>
+              ),
+          )}
+        </div>
       ) : (
         <p className={`text-sm font-semibold ${sheetType.body}`}>{allergySummary(state, words)}</p>
       )}

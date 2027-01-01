@@ -7,8 +7,10 @@ import type { ContactRow } from "~/lib/appointments/upcomingQueries.sync";
 import type { TimelineEntry } from "~/lib/core/rpc";
 import type { EntryRow } from "~/lib/timeline/timeline.sync";
 import type { SyncDb } from "~/lib/sync";
+import type { FlowListBand } from "~/components/print/SheetFlow";
 
-import { sheetColumns, sheetType } from "~/components/print/sheetType";
+import { SheetFlow } from "~/components/print/SheetFlow";
+import { sheetType } from "~/components/print/sheetType";
 import { describedPage } from "~/lib/booklet/booklet";
 import {
   medicationTitle,
@@ -20,7 +22,16 @@ import {
 import { clockText, dateTimeFormatOf } from "@caretook/data/domain";
 import { bookletLogs } from "@caretook/data/i18n";
 import { useId, useMemo } from "react";
-import { COLUMN_GAP_MM, headingOf, itemOf, lineOf, SHEET_MM, typeStep } from "~/lib/booklet/typeStep";
+import { bandsLoad } from "~/lib/booklet/sheetFlow";
+import {
+  COLUMN_GAP_MM,
+  headHeight,
+  headingOf,
+  itemOf,
+  lineOf,
+  SHEET_MM,
+  typeStep,
+} from "~/lib/booklet/typeStep";
 import { useGroup } from "~/lib/app-shell/group";
 import { isUpcoming, listedDay, upcomingOrderIn } from "~/lib/appointments/upcoming";
 import { timeRange, upcomingTitle } from "~/lib/appointments/upcomingLabels";
@@ -49,6 +60,8 @@ const DAY_MS = 86_400_000;
 
 /** The medications' third of a printed sheet; the Events have the rest. */
 const MEDICATIONS_MM = (SHEET_MM.width - COLUMN_GAP_MM) / 3;
+/** The most medications kept together under one Med time: about a column's worth at the smallest size. */
+const MOST_TOGETHER = 24;
 const EVENTS_MM = SHEET_MM.width - MEDICATIONS_MM - COLUMN_GAP_MM;
 
 export type ScheduleMedication = { id: string; title: string; amount: string | null };
@@ -255,27 +268,6 @@ function MedicationLines({
   );
 }
 
-function Section({
-  id,
-  title,
-  kind,
-  children,
-}: {
-  id: string;
-  title: string;
-  kind: string;
-  children: ReactNode;
-}) {
-  return (
-    <section aria-labelledby={id} className="min-w-0 space-y-2 print:space-y-0" data-schedule-section={kind}>
-      <h3 id={id} className={`border-base-300 border-b text-base font-semibold ${sheetType.heading}`}>
-        {title}
-      </h3>
-      {children}
-    </section>
-  );
-}
-
 function ScheduleSheetView({ groupId, initial, now }: BookletSheetProps<ScheduleRows>) {
   const headingId = useId();
   const group = useGroup();
@@ -307,57 +299,174 @@ function ScheduleSheetView({ groupId, initial, now }: BookletSheetProps<Schedule
   const noMedications =
     slotGroups.length + sheet.intervals.length + sheet.asNeeded.length + sheet.unknown.length === 0;
 
-  const worded = (title: string, rows: readonly ScheduleWorded[], withSchedule = true) =>
-    rows.length
-      ? [
+  /** A Med time's medications under its heading; one longer than a column is in two. */
+  const blocks = [
+    ...slotGroups.map((slot) => ({
+      key: slot.key,
+      kind: slot.name ? "pass" : "time",
+      slotKey: slot.key,
+      title: (
+        <>
+          {slot.name && <span data-schedule-field="name">{slot.name} </span>}
+          <span data-schedule-field="time">{clockText(slot.time, words)}</span>
+        </>
+      ),
+      text: `${slot.name ?? ""} ${slot.time}`,
+      rows: slot.medications,
+      worded: true,
+    })),
+    ...(
+      [
+        ["interval", t("schedule.everyFewHours"), sheet.intervals, true],
+        ["asNeeded", t("schedule.asNeeded"), sheet.asNeeded, true],
+        ["unknown", scheduleText({ type: "unknown" }, [], null, words), sheet.unknown, false],
+      ] as const
+    ).map(([kind, title, rows, worded]) => ({
+      key: kind,
+      kind: kind,
+      slotKey: undefined,
+      title,
+      text: title,
+      rows: rows,
+      worded,
+    })),
+  ].flatMap((block) =>
+    Array.from({ length: Math.ceil(block.rows.length / MOST_TOGETHER) }, (_, n) => ({
+      ...block,
+      key: `${block.key}:${n}`,
+      rows: block.rows.slice(n * MOST_TOGETHER, (n + 1) * MOST_TOGETHER),
+    })),
+  );
+  /** A section of the page: its heading, and what stands under it. */
+  const section = (kind: "medications" | "events", title: string, width: number) => ({
+    key: kind,
+    width,
+    title: headingOf(title),
+    heading: (
+      <h3
+        id={`${headingId}-${kind}`}
+        className={`border-base-300 border-b text-base font-semibold ${sheetType.heading}`}
+      >
+        {title}
+      </h3>
+    ),
+    wrap: (children: ReactNode) => (
+      <section
+        aria-labelledby={`${headingId}-${kind}`}
+        className="min-w-0 space-y-2 print:space-y-0"
+        data-schedule-section={kind}
+      >
+        {children}
+      </section>
+    ),
+    screen: "space-y-2",
+  });
+  const medicationsBand: FlowListBand = {
+    ...section("medications", t("schedule.medications"), MEDICATIONS_MM),
+    columns: 1,
+    items: blocks.length
+      ? blocks.map(({ text, rows, worded }) =>
           itemOf([
-            lineOf(title, 9.5),
+            lineOf(text, 9.5),
             ...rows.map((row) =>
-              lineOf([row.title, row.amount, withSchedule && row.schedule].filter(Boolean).join(" · ")),
-            ),
-          ]),
-        ]
-      : [];
-  const step = typeStep([
-    [
-      {
-        width: MEDICATIONS_MM,
-        items: [
-          headingOf(t("schedule.medications")),
-          ...slotGroups.map((slot) =>
-            itemOf([
-              lineOf(`${slot.name ?? ""} ${slot.time}`, 9.5),
-              ...slot.medications.map((m) => lineOf([m.title, m.amount].filter(Boolean).join(" · "))),
-            ]),
-          ),
-          ...worded(t("schedule.everyFewHours"), sheet.intervals),
-          ...worded(t("schedule.asNeeded"), sheet.asNeeded),
-          ...worded("-", sheet.unknown, false),
-        ],
-      },
-      {
-        stack: [
-          { width: EVENTS_MM, items: [headingOf(t("schedule.events", { days: SCHEDULE_DAYS }))] },
-          {
-            width: EVENTS_MM,
-            columns: 2,
-            items: sheet.days.map((day) =>
-              itemOf(
-                [
-                  lineOf(day.label, 9.5),
-                  ...day.events.flatMap((event) => [
-                    lineOf(`${event.time} · ${event.title}`),
-                    lineOf([event.place, ...event.providers].filter(Boolean).join(", "), 9),
-                  ]),
-                ],
-                3 + 1.6 * day.events.length,
+              lineOf(
+                [row.title, row.amount, worded && "schedule" in row && row.schedule]
+                  .filter(Boolean)
+                  .join(" · "),
               ),
             ),
-          },
-        ],
-      },
-    ],
-  ]);
+          ]),
+        )
+      : [itemOf([lineOf(t("schedule.noMedications"))])],
+    render: (from, to) =>
+      noMedications ? (
+        <p className="text-base-content/70" data-schedule-empty="medications">
+          {t("schedule.noMedications")}
+        </p>
+      ) : (
+        <div className="space-y-2 print:space-y-0">
+          {blocks.slice(from, to).map((block) => (
+            <div
+              key={block.key}
+              className="break-inside-avoid print:pb-[2.4mm]"
+              data-schedule-slot={block.kind}
+              data-schedule-key={block.slotKey}
+            >
+              <p className={`font-semibold ${sheetType.group}`}>{block.title}</p>
+              <MedicationLines rows={block.rows} worded={block.worded} />
+            </div>
+          ))}
+        </div>
+      ),
+  };
+  const eventsTitle = t("schedule.events", { days: SCHEDULE_DAYS });
+  const noEvents = t("schedule.noEvents", { days: SCHEDULE_DAYS });
+  const eventsBand: FlowListBand = {
+    ...section("events", eventsTitle, EVENTS_MM),
+    columns: sheet.days.length ? 2 : 1,
+    items: sheet.days.length
+      ? sheet.days.map((day) =>
+          itemOf(
+            [
+              lineOf(day.label, 9.5),
+              ...day.events.flatMap((event) => [
+                lineOf(`${event.time} · ${event.title}`),
+                (event.place || event.providers.length > 0) &&
+                  lineOf([event.place, ...event.providers].filter(Boolean).join(" · with "), 9),
+              ]),
+            ],
+            3 + 1.6 * day.events.length,
+          ),
+        )
+      : [itemOf([lineOf(noEvents)])],
+    render: (from, to) =>
+      sheet.days.length === 0 ? (
+        <p className="text-base-content/70" data-schedule-empty="events">
+          {noEvents}
+        </p>
+      ) : (
+        <div className="space-y-2 print:space-y-0">
+          {sheet.days.slice(from, to).map((day) => (
+            <div key={day.key} className="break-inside-avoid print:pb-[2.4mm]" data-schedule-day={day.key}>
+              <p
+                className={`print:border-base-content/25 font-semibold print:border-b ${sheetType.group}`}
+                data-schedule-field="day"
+              >
+                {day.label}
+              </p>
+              <ul className="divide-base-300 divide-y print:divide-y-0">
+                {day.events.map((event) => (
+                  <li key={event.id} className="py-1 print:py-[0.8mm]" data-schedule-event={event.id}>
+                    <p>
+                      <span className="tabular-nums" data-schedule-field="time">
+                        {event.time}
+                      </span>
+                      {" · "}
+                      <span className="font-semibold" data-schedule-field="title">
+                        {event.title}
+                      </span>
+                    </p>
+                    {(event.place || event.providers.length > 0) && (
+                      <p className={`text-base-content/70 text-sm ${sheetType.small}`}>
+                        {event.place && <span data-schedule-field="place">{event.place}</span>}
+                        {event.place && event.providers.length > 0 && " · "}
+                        {event.providers.length > 0 && (
+                          <span data-schedule-field="providers">
+                            {t("schedule.with", { providers: format.list(event.providers) })}
+                          </span>
+                        )}
+                      </p>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+        </div>
+      ),
+  };
+  const sides = [[medicationsBand], [eventsBand]];
+  const step = typeStep([sides.map(bandsLoad)]);
 
   return (
     <BookletArticle
@@ -367,103 +476,7 @@ function ScheduleSheetView({ groupId, initial, now }: BookletSheetProps<Schedule
       data-booklet-schedule=""
     >
       <BookletPageHeader title={t("schedule.title")} headingId={headingId} now={now} />
-      <div className="space-y-4 print:grid print:grid-cols-[1fr_2fr] print:gap-x-[8mm] print:space-y-0">
-        <Section id={`${headingId}-medications`} title={t("schedule.medications")} kind="medications">
-          {noMedications && (
-            <p className="text-base-content/70" data-schedule-empty="medications">
-              {t("schedule.noMedications")}
-            </p>
-          )}
-          {slotGroups.map((slot) => (
-            <div
-              key={slot.key}
-              className="break-inside-avoid print:pb-[2.4mm]"
-              data-schedule-slot={slot.name ? "pass" : "time"}
-              data-schedule-key={slot.key}
-            >
-              <p className={`font-semibold ${sheetType.group}`}>
-                {slot.name && <span data-schedule-field="name">{slot.name} </span>}
-                <span data-schedule-field="time">{clockText(slot.time, words)}</span>
-              </p>
-              <MedicationLines rows={slot.medications} />
-            </div>
-          ))}
-          {sheet.intervals.length > 0 && (
-            <div className="break-inside-avoid print:pb-[2.4mm]" data-schedule-slot="interval">
-              <p className={`font-semibold ${sheetType.group}`}>{t("schedule.everyFewHours")}</p>
-              <MedicationLines rows={sheet.intervals} />
-            </div>
-          )}
-          {sheet.asNeeded.length > 0 && (
-            <div className="break-inside-avoid print:pb-[2.4mm]" data-schedule-slot="asNeeded">
-              <p className={`font-semibold ${sheetType.group}`}>{t("schedule.asNeeded")}</p>
-              <MedicationLines rows={sheet.asNeeded} />
-            </div>
-          )}
-          {sheet.unknown.length > 0 && (
-            <div className="break-inside-avoid print:pb-[2.4mm]" data-schedule-slot="unknown">
-              <p className={`font-semibold ${sheetType.group}`}>
-                {scheduleText({ type: "unknown" }, [], null, words)}
-              </p>
-              <MedicationLines rows={sheet.unknown} worded={false} />
-            </div>
-          )}
-        </Section>
-        <Section
-          id={`${headingId}-events`}
-          title={t("schedule.events", { days: SCHEDULE_DAYS })}
-          kind="events"
-        >
-          {sheet.days.length === 0 ? (
-            <p className="text-base-content/70" data-schedule-empty="events">
-              {t("schedule.noEvents", { days: SCHEDULE_DAYS })}
-            </p>
-          ) : (
-            <div className={`space-y-2 print:space-y-0 ${sheetColumns.two}`}>
-              {sheet.days.map((day) => (
-                <div
-                  key={day.key}
-                  className="break-inside-avoid print:pb-[2.4mm]"
-                  data-schedule-day={day.key}
-                >
-                  <p
-                    className={`print:border-base-content/25 font-semibold print:border-b ${sheetType.group}`}
-                    data-schedule-field="day"
-                  >
-                    {day.label}
-                  </p>
-                  <ul className="divide-base-300 divide-y print:divide-y-0">
-                    {day.events.map((event) => (
-                      <li key={event.id} className="py-1 print:py-[0.8mm]" data-schedule-event={event.id}>
-                        <p>
-                          <span className="tabular-nums" data-schedule-field="time">
-                            {event.time}
-                          </span>
-                          {" · "}
-                          <span className="font-semibold" data-schedule-field="title">
-                            {event.title}
-                          </span>
-                        </p>
-                        {(event.place || event.providers.length > 0) && (
-                          <p className={`text-base-content/70 text-sm ${sheetType.small}`}>
-                            {event.place && <span data-schedule-field="place">{event.place}</span>}
-                            {event.place && event.providers.length > 0 && " · "}
-                            {event.providers.length > 0 && (
-                              <span data-schedule-field="providers">
-                                {t("schedule.with", { providers: format.list(event.providers) })}
-                              </span>
-                            )}
-                          </p>
-                        )}
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              ))}
-            </div>
-          )}
-        </Section>
-      </div>
+      <SheetFlow sides={sides} step={step} top={headHeight(step)} template="print:grid-cols-[1fr_2fr]" />
     </BookletArticle>
   );
 }

@@ -1,10 +1,22 @@
 import type { EmergencySection, EmergencySheet as Sheet, SheetPhone } from "./emergencyPrintSheet";
 import type { CSSProperties, ReactNode } from "react";
-import type { LoadItem } from "~/lib/booklet/typeStep";
+import type { FlowListBand } from "~/components/print/SheetFlow";
+import type { LoadItem, TypeLoad, TypeStep } from "~/lib/booklet/typeStep";
 
 import { emergencySheet } from "@caretook/data/i18n";
-import { sheetColumns, sheetType } from "~/components/print/sheetType";
-import { COLUMN_GAP_MM, itemOf, lineOf, scaleOf, SHEET_MM, typeStep } from "~/lib/booklet/typeStep";
+import { SheetFlow } from "~/components/print/SheetFlow";
+import { sheetType } from "~/components/print/sheetType";
+import { bandsLoad, flowSheets } from "~/lib/booklet/sheetFlow";
+import {
+  COLUMN_GAP_MM,
+  itemOf,
+  lineOf,
+  loadHeight,
+  scaleOf,
+  SHEET_MM,
+  SHEET_ROOM_MM,
+  typeStep,
+} from "~/lib/booklet/typeStep";
 import { useText } from "~/lib/i18n/useText";
 
 // The emergency sheet itself: whose it is and when it was printed, then each
@@ -37,6 +49,30 @@ const Phones = ({ phones }: { phones: SheetPhone[] }) =>
       ))}
     </span>
   ) : null;
+
+type MedicationsSection = Extract<EmergencySection, { id: "medications" }>;
+
+function MedicationItem({
+  medication: m,
+  wide = false,
+}: {
+  medication: MedicationsSection["medications"][number];
+  wide?: boolean;
+}) {
+  return (
+    <li className={wide ? "print:pb-[0.6mm]" : undefined} data-sheet-medication={m.id}>
+      <span className="font-semibold" data-sheet-name="">
+        {m.title}
+      </span>
+      <span className="block">{m.howTaken}</span>
+      {m.directions && (
+        <span className="block">
+          <Muted>{m.directions}</Muted>
+        </span>
+      )}
+    </li>
+  );
+}
 
 function SectionBody({ section, wide = false }: { section: EmergencySection; wide?: boolean }) {
   const t = useText(emergencySheet);
@@ -123,24 +159,12 @@ function SectionBody({ section, wide = false }: { section: EmergencySection; wid
     case "medications":
       return (
         <ul
-          className={`grid gap-x-6 gap-y-1 sm:grid-cols-2 ${wide ? `print:block ${sheetColumns.three}` : "print:grid-cols-2"}`}
+          className={
+            wide ? "space-y-1 print:space-y-0" : "grid gap-x-6 gap-y-1 sm:grid-cols-2 print:grid-cols-2"
+          }
         >
           {section.medications.map((m) => (
-            <li
-              key={m.id}
-              className={wide ? "break-inside-avoid print:pb-[1mm]" : undefined}
-              data-sheet-medication={m.id}
-            >
-              <span className="font-semibold" data-sheet-name="">
-                {m.title}
-              </span>
-              <span className="block">{m.howTaken}</span>
-              {m.directions && (
-                <span className="block">
-                  <Muted>{m.directions}</Muted>
-                </span>
-              )}
-            </li>
+            <MedicationItem key={m.id} medication={m} wide={wide} />
           ))}
         </ul>
       );
@@ -199,12 +223,10 @@ function SheetSection({
   section,
   className,
   heading,
-  wide = false,
 }: {
   section: EmergencySection;
   className: string;
   heading: string;
-  wide?: boolean;
 }) {
   return (
     <section
@@ -215,10 +237,33 @@ function SheetSection({
       <h2 id={`sheet-${section.id}`} className={`border-base-300 border-b text-sm ${CAPS} ${heading}`}>
         {section.title}
       </h2>
-      <SectionBody section={section} wide={wide} />
+      <SectionBody section={section} />
     </section>
   );
 }
+
+/** A section with only its items `from` to before `to`; one of a single item stays as it is. */
+const partOf = (section: EmergencySection, from: number, to: number): EmergencySection => {
+  switch (section.id) {
+    case "basics":
+      return { ...section, lines: section.lines.slice(from, to) };
+    case "insurance":
+      return { ...section, plans: section.plans.slice(from, to) };
+    case "emergency":
+      return { ...section, contacts: section.contacts.slice(from, to) };
+    case "medications":
+      return { ...section, medications: section.medications.slice(from, to) };
+    case "allergies":
+      return { ...section, allergies: section.allergies.slice(from, to) };
+    case "conditions":
+      return { ...section, conditions: section.conditions.slice(from, to) };
+    case "careTeam":
+      return { ...section, providers: section.providers.slice(from, to) };
+    case "note":
+    case "contact":
+      return section;
+  }
+};
 
 /** The sections in the landscape sheet's three columns, in their order down each; the medications go across the foot. */
 const WIDE_COLUMNS: readonly (readonly EmergencySection["id"][])[] = [
@@ -229,11 +274,13 @@ const WIDE_COLUMNS: readonly (readonly EmergencySection["id"][])[] = [
 
 const WIDE_COLUMN_MM = (SHEET_MM.width - 2 * COLUMN_GAP_MM) / 3;
 
-/** A section's lines, for the landscape sheet's type. */
+const medicationLoad = (m: MedicationsSection["medications"][number]) =>
+  itemOf([lineOf(m.title), lineOf(m.howTaken), m.directions && lineOf(m.directions)], 0.6);
+
+/** How high each of a section's items stands on the landscape sheet. */
 const sectionLoad = (section: EmergencySection): LoadItem[] => {
   const phones = (all: readonly SheetPhone[]) =>
     all.length > 0 && lineOf(all.map((p) => `${p.number} (${p.label ?? ""})`).join("   "));
-  const heading: LoadItem = { lines: [lineOf(section.title.toUpperCase(), 9.5)], gap: 4.5, heading: true };
   const plain = (texts: readonly string[]) => texts.map((text) => itemOf([lineOf(`-- ${text}`)], 0));
   const items = (): LoadItem[] => {
     switch (section.id) {
@@ -268,9 +315,7 @@ const sectionLoad = (section: EmergencySection): LoadItem[] => {
           ),
         );
       case "medications":
-        return section.medications.map((m) =>
-          itemOf([lineOf(m.title), lineOf(m.howTaken), m.directions && lineOf(m.directions)], 1),
-        );
+        return section.medications.map(medicationLoad);
       case "allergies":
         return plain(section.allergies.map((a) => a.text));
       case "conditions":
@@ -281,7 +326,9 @@ const sectionLoad = (section: EmergencySection): LoadItem[] => {
         );
     }
   };
-  return [heading, ...items(), itemOf([], 3)];
+  const all = items();
+  // "No known allergies" and the like.
+  return all.length ? all : [itemOf([lineOf("-")])];
 };
 
 /** The sheet on a landscape page of the booklet: three columns, the medications in three more under them. */
@@ -291,16 +338,41 @@ function WideSheet({ sheet }: { sheet: Sheet }) {
     ids.flatMap((id) => sheet.sections.filter((section) => section.id === id)),
   );
   const medications = sheet.sections.find((section) => section.id === "medications");
-  const step = typeStep(
-    [
-      columns.map((sections) => ({ width: WIDE_COLUMN_MM, items: sections.flatMap(sectionLoad) })),
-      medications ? [{ width: SHEET_MM.width, columns: 3, items: sectionLoad(medications).slice(1) }] : [],
-      medications ? [{ width: SHEET_MM.width, items: [itemOf([lineOf("-", 9.5)], 5)] }] : [],
-    ],
-    { head: (at) => 10.5 * scaleOf(at) + 8 },
-  );
   const heading =
     "print:mb-[1mm] print:border-base-content/55 print:pb-[0.6mm] print:break-after-avoid print:text-[length:calc(var(--type,1)*9.5pt)] print:leading-[1.2]";
+  /** A section as a band of the sheet, its items in `columns`. */
+  const band = (section: EmergencySection, width: number, columns = 1): FlowListBand => ({
+    key: section.id,
+    width,
+    columns,
+    title: itemOf([lineOf(section.title.toUpperCase(), 9.5)], 1.5),
+    heading: (
+      <h2 id={`sheet-${section.id}`} className={`border-base-300 border-b text-sm ${CAPS} ${heading}`}>
+        {section.title}
+      </h2>
+    ),
+    items: sectionLoad(section),
+    running: section.id === "note",
+    wrap: (children) => (
+      <section
+        aria-labelledby={`sheet-${section.id}`}
+        className="min-w-0 space-y-1 print:space-y-0"
+        data-sheet-section={section.id}
+      >
+        {children}
+      </section>
+    ),
+    screen: columns > 1 ? "grid gap-x-6 gap-y-1 sm:grid-cols-2" : "",
+    render: (from, to) => <SectionBody section={partOf(section, from, to)} wide />,
+  });
+  const sides = columns.map((sections) => sections.map((section) => band(section, WIDE_COLUMN_MM)));
+  const foot = medications ? [band(medications, SHEET_MM.width, 3)] : [];
+  const above: TypeLoad = [sides.map(bandsLoad), [{ width: SHEET_MM.width, items: [itemOf([], 3)] }]];
+  const head = (at: TypeStep) => 9.6 * scaleOf(at) + 4.9;
+  const step = typeStep([...above, [bandsLoad(foot)]], { head });
+  // Columns that run over their sheet leave the medications one of their own.
+  const runsOver = sides.some((bands) => flowSheets(bands, step, head(step)).length > 1);
+  const used = runsOver ? SHEET_ROOM_MM : head(step) + loadHeight(above, step);
   return (
     <div
       className={`space-y-4 print:space-y-[3mm] ${sheetType.body}`}
@@ -326,29 +398,15 @@ function WideSheet({ sheet }: { sheet: Sheet }) {
         <p className="text-base-content/70">{t("header.empty")}</p>
       ) : (
         <>
-          <div className="grid gap-x-6 gap-y-3 sm:grid-cols-2 print:grid-cols-3 print:gap-x-[8mm]">
-            {columns.map((sections, i) => (
-              <div key={i} className="min-w-0 space-y-3 print:space-y-[3mm]">
-                {sections.map((section) => (
-                  <SheetSection
-                    key={section.id}
-                    section={section}
-                    className="space-y-1 print:space-y-0"
-                    heading={heading}
-                    wide
-                  />
-                ))}
-              </div>
-            ))}
-          </div>
-          {medications && (
-            <section aria-labelledby="sheet-medications" data-sheet-section="medications">
-              <h2 id="sheet-medications" className={`border-base-300 border-b text-sm ${CAPS} ${heading}`}>
-                {medications.title}
-              </h2>
-              <SectionBody section={medications} wide />
-            </section>
-          )}
+          <SheetFlow
+            sides={sides}
+            step={step}
+            top={head(step)}
+            template="print:grid-cols-3"
+            beside="grid gap-x-6 gap-y-3 sm:grid-cols-2"
+            gap="space-y-3"
+          />
+          {medications && <SheetFlow sides={[foot]} step={step} top={used} />}
         </>
       )}
     </div>
