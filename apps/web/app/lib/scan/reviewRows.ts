@@ -210,18 +210,29 @@ export const keepsTick = <Key extends string>(
 export const settledAs = <Key extends string>(row: ReviewRow<Key>): ReviewRow<Key> =>
   row.ticked || !row.own ? row : { ...row, own: undefined };
 
+/** Whether the app's own tick on a row goes to an earlier one now wanted as the same entry; the person's own stays. */
+const losesTo = <Key extends string>(was: ReviewRow<Key>, isSecond: boolean) =>
+  isSecond && was.ticked && !was.own;
+
 /**
- * A row a value wasn't said for, as it is weighed again beside those it was (`was`, before): the app's own tick,
- * lost to an earlier row now wanted as the same entry (`isSecond`), waits for that row to be another again.
+ * A row a value wasn't said for, as it is weighed again beside those it was said for, or taken back from (`was`,
+ * before): as it stood, but where its twin mark or what the group has changed. The app's own tick, lost to an
+ * earlier row now wanted as the same entry (`isSecond`), waits for that row to be another again. `isTwin`: whether
+ * its twin mark holds it from a tick it hasn't got.
  */
 export const besideAs = <Key extends string>(
   was: ReviewRow<Key>,
   now: ReviewRow<Key>,
-  isSecond: boolean,
+  { isSecond, isTwin }: { isSecond: boolean; isTwin: boolean },
+  rules: ReviewRules<Key>,
 ): ReviewRow<Key> => {
-  const { waits, ...row } = now;
-  const isWaiting = !row.ticked && (waits || (isSecond && was.ticked && !was.own));
-  return settledAs(isWaiting ? { ...row, waits: true } : row);
+  const isLost = losesTo(was, isSecond);
+  const isBack = !isSecond && !was.ticked && !!was.waits;
+  if (now.twice === was.twice && now.here === was.here && !isLost && !isBack) return was;
+  const isClear = clear({ ...now, twice: isTwin && !isBack }, rules);
+  const ticked = !now.unticked && (isClear || keepsTick(was, now, isSecond));
+  const { waits, ...row } = { ...now, ticked };
+  return settledAs(!ticked && (waits || isLost) ? { ...row, waits: true } : row);
 };
 
 /**
@@ -390,18 +401,13 @@ export function settleAll<Key extends string>(
     const now = { ...row, twice: twice[i]!, here: rules.isHere(row.values, said) };
     // A twin already, unticked, or one new on a later page is ticked by nothing said for the page.
     const isTwin = second[i]! || (now.twice && !row.ticked && !row.waits && (row.twice || row.id >= before));
+    if (!ids.has(row.id)) return besideAs(row, now, { isSecond: second[i]!, isTwin }, rules);
+    // A row it is said for is weighed as if that value were typed: the person's own tick on a second goes too.
     const isClear = clear({ ...now, twice: isTwin }, rules);
-    if (!ids.has(row.id)) {
-      // The first of the two wanted after all, the app's own tick on this one goes; the person's own stays, but
-      // in a row it is said for, which is weighed as if that value were typed.
-      const isBoth = second[i]! && row.ticked && !row.own;
-      const isBack = !second[i]! && !row.ticked && row.waits;
-      if (now.twice === row.twice && now.here === row.here && !isBoth && !isBack) return row;
-      const ticked = !now.unticked && (isClear || keepsTick(row, now, isTwin));
-      return besideAs(row, { ...now, ticked }, second[i]!);
-    }
-    const { waits: _, ...one } = now;
-    return settledAs({ ...one, ticked: !now.unticked && (isClear || (now.ticked && !now.here && !isTwin)) });
+    const ticked = !now.unticked && (isClear || (now.ticked && !now.here && !isTwin));
+    const { waits, ...one } = { ...now, ticked };
+    const isWaiting = second[i]! && (waits || losesTo(row, true));
+    return settledAs(isWaiting ? { ...one, waits: true } : one);
   });
 }
 

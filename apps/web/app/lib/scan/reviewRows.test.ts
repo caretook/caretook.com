@@ -568,6 +568,18 @@ describe("a value said over a twin of a row the person turned down", () => {
     expect(ticks(takeBackAll(rows, new Set([1]), "strength", RULES, "81 mg"))).toEqual([false, true, false]);
   });
 
+  it("gives it back too where the value was said for that twin itself, once or again", () => {
+    const [down, one, other] = reviewRows(
+      [row("Losartan", "81 mg"), row("Losartan", "50 mg"), row("Losartan", "30 mg")],
+      RULES,
+    );
+    const rows = [...leaveRow([down!], 0, true), one!, other!];
+    const lost = say(say(rows, 1, "81 mg"), 2, "81 mg");
+    expect(ticks(lost)).toEqual([false, true, false]);
+    for (const again of [lost, say(lost, 2, "81 mg")])
+      expect(ticks(say(again, 1, "50 mg"))).toEqual([false, true, true]);
+  });
+
   it("gives the app's tick back to that twin once the row it went to is another entry again", () => {
     const [down, same, twin] = reviewRows(
       [row("Losartan", "81 mg"), row("Losartan", "50 mg"), row("Losartan", "81 mg")],

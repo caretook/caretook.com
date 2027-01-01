@@ -638,15 +638,8 @@ export function takeBackAll<Key extends string>(
   const second = secondsOf(back, rules);
   return back.map((row, i) => {
     const now = { ...row, twice: twice[i]!, here: rules.isHere(row.values, back) };
-    const ticked = keepsTick(row, now, second[i]!);
-    if (ids.has(row.id)) return { ...now, ticked };
-    // As in `settleAll`: the app's own tick on the second of two now wanted goes, the person's own stays.
-    const isBoth = second[i]! && row.ticked && !row.own;
-    // And one that waited comes back, though still the twin of a row turned down.
-    const isBack = !second[i]! && !row.ticked && !!row.waits;
-    if (now.twice === row.twice && now.here === row.here && !isBoth && !isBack) return row;
-    const isClear = clear({ ...now, twice: now.twice && !isBack }, rules);
-    return besideAs(row, { ...now, ticked: !now.unticked && (ticked || isClear) }, second[i]!);
+    if (ids.has(row.id)) return { ...now, ticked: keepsTick(row, now, second[i]!) };
+    return besideAs(row, now, { isSecond: second[i]!, isTwin: now.twice }, rules);
   });
 }
 
