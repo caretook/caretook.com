@@ -119,7 +119,7 @@ describe("the deploy workflows", () => {
   });
 
   // The label check's build also runs on a push to its one branch (scripts/scan-check/labelCheckBuild.test.mjs), and
-  // TestFlight's archive on a push to a `testflight/` one (scripts/build/testflight.test.mjs).
+  // TestFlight's archive on a push to a `testflight/<server>/` one (scripts/build/testflight.test.mjs).
   it.each(
     WORKFLOWS.filter(
       (p) =>

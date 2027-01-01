@@ -17,6 +17,10 @@ import { fileURLToPath } from "node:url";
 const NAMES = ["listAsk", "usageCounts", "page.opened", "jot.saved", "jot.editOpened", "jot.command", "jot.abandoned"];
 /** The same, of one phone's app alone. */
 const NAMES_ON = { ios: ["jotMicAndroid"], android: [] };
+/** Throws for no phone or another: nothing could say what to leave out of it. */
+const known = (platform) => {
+  if (!Object.hasOwn(NAMES_ON, platform ?? "")) throw new Error(`a store build is for ios or android, not ${platform} (NATIVE_PLATFORM)`);
+};
 /** Words beside the ones left out, in each language: not finding these means the check looked in the wrong place. */
 const BESIDE = ["Doesn't change these medications", "No cambia estos medicamentos"];
 /** Where the marked words and switches are. */
@@ -38,6 +42,7 @@ export function withoutMarked(code, file, platform) {
     const starts = START.exec(line);
     if (starts ? inside : END.test(line) && !inside) throw new Error(`${file}:${at + 1}: a store-build mark out of place`);
     if (starts) {
+      if (starts[1]) known(platform);
       inside = true;
       stays = !!starts[1] && starts[1] !== platform;
       return stays ? "" : starts[2].trim();
@@ -70,12 +75,13 @@ const sentences = (code) =>
 
 /** All that may not be in this phone's store build. */
 export function leftOutWords(platform, root = fileURLToPath(new URL("../../", import.meta.url))) {
+  known(platform);
   const said = SAID.flatMap((file) => {
     const found = sentences(withoutMarked(readFileSync(join(root, file), "utf8"), file, platform).out);
     if (!found.length) throw new Error(`${file}: nothing is marked to be left out of the store build (scripts/build/leftOut.mjs)`);
     return found;
   });
-  return [...NAMES, ...(NAMES_ON[platform] ?? []), ...said];
+  return [...NAMES, ...NAMES_ON[platform], ...said];
 }
 
 /** What of it a finished web part still holds, a line each; throws where it holds none of the words beside it. */

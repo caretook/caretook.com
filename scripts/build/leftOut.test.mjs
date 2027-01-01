@@ -28,6 +28,14 @@ describe("the marks", () => {
     expect(withoutMarked(code, "x.ts", "android")).toEqual({ code: "\na\n", out: "" });
   });
 
+  it("made for one phone's app stop a build that doesn't say which phone it is for", () => {
+    const code = "// store-build(ios): b\na\n// store-build end";
+    for (const platform of [undefined, "web"]) {
+      expect(() => withoutMarked(code, "x.ts", platform)).toThrow(/ios or android/);
+      expect(() => leftOutWords(platform)).toThrow(/ios or android/);
+    }
+  });
+
   it.each([
     ["no end", "// store-build:\na"],
     ["no start", "a\n// store-build end"],
