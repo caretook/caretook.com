@@ -37,6 +37,7 @@ const REFUSED = [
   `${base}/settings/calendar/x`,
   `${base}/reminders/x`,
   `${base}/remindersx`,
+  `${base}/booklet/timeline-sheet`,
   `${base}/contacts`,
   `${base}/contacts/p1`,
   `${base}/medications`,

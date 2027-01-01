@@ -61,7 +61,7 @@ export function SettingsPage({
 }
 
 /** Back online: load again, so the forms come back. */
-function useRevalidateWhenOnline(offline: boolean) {
+export function useRevalidateWhenOnline(offline: boolean) {
   const { revalidate } = useRevalidator();
   useEffect(() => {
     if (!offline) return;

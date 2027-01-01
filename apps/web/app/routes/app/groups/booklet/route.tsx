@@ -2,9 +2,10 @@ import type { Route } from "./+types/route";
 import type { ShouldRevalidateFunctionArgs } from "react-router";
 
 import { booklet, frame } from "@caretook/data/i18n";
+import { isManagerRole } from "@caretook/data/permissions";
 import { Printer } from "lucide-react";
-import { useCallback, useEffect, useRef } from "react";
-import { useLocation, useNavigate, useSearchParams } from "react-router";
+import { Fragment, useCallback, useEffect, useRef } from "react";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router";
 import {
   HoldPrintProvider,
   LandscapeHint,
@@ -13,13 +14,22 @@ import {
   usePrintWhenReady,
 } from "~/components/print/controls";
 import { HelpPageLink, PageBack } from "~/components/shell";
-import { Button, CheckField, EmptyState, Message, TITLE_PAGE, TITLE_SECTION } from "~/components/ui";
+import {
+  Button,
+  buttonClass,
+  CheckField,
+  EmptyState,
+  Message,
+  TITLE_PAGE,
+  TITLE_SECTION,
+} from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { getGroup, useGroup } from "~/lib/app-shell/group";
 import { sessionContext } from "~/lib/auth/session";
 import { pageTitle } from "~/lib/app-shell/pageTitle";
 import { BOOKLET_PAGES_PARAM, bookletSelection, pageText, pagesParam } from "~/lib/booklet/booklet";
 import { bookletPageIn } from "~/lib/booklet/bookletLink";
+import { sheetFromBooklet } from "./sheet/fromBooklet";
 import { bookletOriginFromState } from "~/lib/booklet/bookletOrigin";
 import { textOf } from "~/lib/i18n/text";
 import { useText } from "~/lib/i18n/useText";
@@ -163,14 +173,29 @@ export default function Booklet({ loaderData, params }: Route.ComponentProps) {
             {anyTicked ? t("setup.unselectAll") : t("setup.selectAll")}
           </Button>
           {selection.map(({ page, selected }) => (
-            <CheckField
-              key={page.id}
-              label={pageText(page, words).title}
-              help={pageText(page, words).purpose}
-              checked={selected}
-              onChange={(e) => tick(page.id, e.currentTarget.checked)}
-              data-booklet-pick={page.id}
-            />
+            <Fragment key={page.id}>
+              <CheckField
+                label={pageText(page, words).title}
+                help={pageText(page, words).purpose}
+                checked={selected}
+                onChange={(e) => tick(page.id, e.currentTarget.checked)}
+                data-booklet-pick={page.id}
+              />
+              {page.id === "timeline" && isManagerRole(group.role) && (
+                <Link
+                  to={appUrls.timelineSheet(
+                    params.groupId,
+                    ticked.map((s) => s.page.id),
+                  )}
+                  state={sheetFromBooklet(state)}
+                  // In line with the words of the row above, past its box.
+                  className={`${buttonClass({ variant: "ghost", size: "sm" })} ms-6`}
+                  data-booklet-choose-sheet=""
+                >
+                  {t("timelineSheet.choose")}
+                </Link>
+              )}
+            </Fragment>
           ))}
         </fieldset>
         <LandscapeHint />
