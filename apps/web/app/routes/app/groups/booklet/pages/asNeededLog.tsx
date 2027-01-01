@@ -5,6 +5,7 @@ import type { LocalMedication, MedicationRow } from "~/lib/medications/medicatio
 import { describedPage } from "~/lib/booklet/booklet";
 import { booklet, bookletLogs } from "@caretook/data/i18n";
 import { medicationTitle, scheduleText } from "@caretook/data/schema";
+import { PaperText } from "~/components/print/PaperText";
 import { sheetType } from "~/components/print/sheetType";
 import { useId, useMemo } from "react";
 import { medicationsQuery, toMedications } from "~/lib/medications/medications.sync";
@@ -128,12 +129,12 @@ function AsNeededLogSheet({ groupId, initial, now }: BookletSheetProps<AsNeededR
                 {line.amount && (
                   <span data-as-needed-field="amount">
                     {" · "}
-                    {line.amount}
+                    <PaperText>{line.amount}</PaperText>
                   </span>
                 )}
                 <span className="text-base-content/70" data-as-needed-field="schedule">
                   {" · "}
-                  {line.schedule}
+                  <PaperText>{line.schedule}</PaperText>
                 </span>
               </li>
             ))}

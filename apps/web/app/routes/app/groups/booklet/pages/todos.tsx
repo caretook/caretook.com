@@ -11,6 +11,7 @@ import { assigneeLabel, clockText, todoState } from "@caretook/data/domain";
 import { formatDate } from "@caretook/data/schema";
 import { bookletLogs } from "@caretook/data/i18n";
 import { useId, useMemo } from "react";
+import { PaperText } from "~/components/print/PaperText";
 import { useGroup } from "~/lib/app-shell/group";
 import { sheetPeople } from "~/lib/booklet/sheetPeople";
 import { todosShown } from "~/lib/booklet/sheetShown";
@@ -158,7 +159,9 @@ function TodoLine({ row, at, people }: { row: TodoSheetRow; at: TodoPlace; peopl
         style={{ fontSize: typeInUnits(TODO_TYPE.due), paddingInline: inUnits(TODO_PAD) }}
         data-todo-field="due"
       >
-        {row.due}
+        <span className="block">
+          <PaperText>{row.due}</PaperText>
+        </span>
       </div>
       <div role="cell" className={`${CELL} flex items-start justify-center`} style={squares}>
         <FillSquare style={{ width: inUnits(SIDE), height: inUnits(SIDE) }} data-todo-done="" />

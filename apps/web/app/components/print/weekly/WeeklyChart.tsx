@@ -6,6 +6,7 @@ import { labelWords, medicationPrint } from "@caretook/data/i18n";
 import { doseStatus } from "@caretook/data/labels/medications";
 import { scheduleText } from "@caretook/data/schema";
 import { ContinuedLine } from "~/components/print/ContinuedLine";
+import { PaperText } from "~/components/print/PaperText";
 import { sheetType } from "~/components/print/sheetType";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
@@ -257,7 +258,7 @@ function GroupPart({ group, part }: { group: Group; part: WeeklyPart }) {
             </span>{" "}
             {block.words.map((words) => (
               <Muted key={words} beside={beside}>
-                {words}
+                <PaperText>{words}</PaperText>
               </Muted>
             ))}
           </>

@@ -1,6 +1,7 @@
 import { dayInZone } from "@caretook/data/domain";
 import { booklet } from "@caretook/data/i18n";
 import { formatDate } from "@caretook/data/schema";
+import { PaperText } from "~/components/print/PaperText";
 import { sheetType } from "~/components/print/sheetType";
 import { useGroup } from "~/lib/app-shell/group";
 import { useFormat } from "~/lib/i18n/useFormat";
@@ -58,7 +59,9 @@ export function BookletPageHeader({
         {" · "}
         <span data-booklet-field="group">{group.name}</span>
         {" · "}
-        <span data-booklet-field="printed">{printed}</span>
+        <span data-booklet-field="printed">
+          <PaperText>{printed}</PaperText>
+        </span>
       </p>
     </header>
   );

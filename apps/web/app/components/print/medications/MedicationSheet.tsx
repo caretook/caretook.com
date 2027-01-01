@@ -7,10 +7,11 @@ import type { ConditionLike, ConditionState } from "~/lib/profiles/conditions";
 import { medicationPrint } from "@caretook/data/i18n";
 import { MedicationCard, PrintAllergies, PrintConditions } from "~/components/medications";
 import { ContinuedLine } from "~/components/print/ContinuedLine";
+import { PaperText } from "~/components/print/PaperText";
 import { sheetType } from "~/components/print/sheetType";
 import { EmptyState, List } from "~/components/ui";
 import { LANDSCAPE_LIST, medicationListLayout, UPRIGHT_LIST } from "~/lib/booklet/medicationListStep";
-import { scaleOf, wrappedLines } from "~/lib/booklet/typeStep";
+import { ownWidth, scaleOf, wrappedLines } from "~/lib/booklet/typeStep";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
 import { allergyText } from "~/lib/medications/allergies";
@@ -96,9 +97,9 @@ const cellsOf = (row: PrintCurrentRow) => [
   row.started ?? "",
 ];
 
-/** How a box's texts stand in one or two columns, each `width` millimeters wide, at the larger of the list's sizes: the lines they take, and the first of the second column. */
-const boxLayout = (texts: readonly string[], width: number, columns: 1 | 2) => {
-  const each = texts.map((text) => wrappedLines(text, width, 10 * scaleOf(3)));
+/** How a box's texts stand in one or two columns, each `width` millimeters wide, at a scale: the lines they take, and the first of the second column. */
+const boxLayout = (texts: readonly string[], width: number, columns: 1 | 2, scale: number) => {
+  const each = texts.map((text) => wrappedLines(text, width, 10 * scale, ownWidth));
   const sum = (lines: readonly number[]) => lines.reduce((total, one) => total + one, 0);
   if (columns === 1 || each.length < 2) return { lines: sum(each), split: undefined };
   const ways = each
@@ -174,14 +175,19 @@ function CurrentTable({
                   {m.ingredients && <Ingredients>{m.ingredients}</Ingredients>}
                 </th>
                 <td className={TD}>
-                  {[m.dose, m.schedule].filter(Boolean).join(" · ")}
-                  {m.directions && <Muted> · {m.directions}</Muted>}
+                  <PaperText>{[m.dose, m.schedule].filter(Boolean).join(" · ")}</PaperText>
+                  {m.directions && (
+                    <Muted>
+                      {" · "}
+                      <PaperText>{m.directions}</PaperText>
+                    </Muted>
+                  )}
                 </td>
                 <td className={TD}>{m.reason}</td>
                 <td className={TD} data-print-prescriber>
                   {m.prescriber}
                 </td>
-                <td className={TD}>{m.started}</td>
+                <td className={TD}>{m.started && <PaperText>{m.started}</PaperText>}</td>
               </tr>
             ))}
           </tbody>
@@ -212,12 +218,12 @@ export function MedicationSheet({
     allergies.kind === "recorded" ? allergies.allergies.map((a) => allergyText(a, words)) : ["-"];
   const conditionTexts =
     conditions.kind === "recorded" ? conditions.active.map((c) => conditionText(c, words)) : ["-"];
-  const allergyBox = boxLayout(allergyTexts, wide ? 37.5 : 74, wide ? 2 : 1);
-  const conditionBox = boxLayout(conditionTexts, wide ? 62 : 74, wide ? 2 : 1);
+  const allergyBox = (scale: number) => boxLayout(allergyTexts, wide ? 37.5 : 74, wide ? 2 : 1, scale);
+  const conditionBox = (scale: number) => boxLayout(conditionTexts, wide ? 62 : 74, wide ? 2 : 1, scale);
   const { step, sheets, tablesApart } = medicationListLayout(
     {
       groups: sheet.currentGroups.map((group) => ({ rows: group.rows.map(cellsOf) })),
-      boxLines: Math.max(allergyBox.lines, conditionBox.lines),
+      boxLines: (scale) => Math.max(allergyBox(scale).lines, conditionBox(scale).lines),
       tables: [sheet.stopped.length, sheet.contacts.length],
     },
     paper,
@@ -264,8 +270,8 @@ export function MedicationSheet({
       <div
         className={`space-y-5 print:grid print:items-start print:gap-x-[8mm] print:space-y-0 ${wide ? "print:grid-cols-[2fr_3fr]" : "print:grid-cols-2"}`}
       >
-        <PrintAllergies state={allergies} split={allergyBox.split} />
-        <PrintConditions state={conditions} split={conditionBox.split} />
+        <PrintAllergies state={allergies} split={allergyBox(scaleOf(step)).split} />
+        <PrintConditions state={conditions} split={conditionBox(scaleOf(step)).split} />
       </div>
 
       <div className={listApart ? "print:break-before-page" : undefined}>
@@ -341,7 +347,9 @@ export function MedicationSheet({
                         {m.ingredients && <Ingredients>{m.ingredients}</Ingredients>}
                       </th>
                       <td className={TD} data-print-when>
-                        {t("list.stopped.when", { status: m.statusLabel, date: m.stopped })}
+                        <PaperText>
+                          {t("list.stopped.when", { status: m.statusLabel, date: m.stopped })}
+                        </PaperText>
                       </td>
                       <td className={TD} data-print-why>
                         {m.why}
