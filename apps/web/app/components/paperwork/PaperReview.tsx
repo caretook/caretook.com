@@ -1003,7 +1003,7 @@ export function PaperReview({
       return {
         // The demo has no switch to keep the document with.
         failed: t(
-          !onDemo() ? "paper.nothingTicked" : rows.length ? "paper.nothingTickedDemo" : "paper.nothingToTick",
+          !onDemo() ? "paper.nothingTicked" : all.length ? "paper.nothingTickedDemo" : "paper.nothingToTick",
         ),
       };
     const title = head.title.trim();
