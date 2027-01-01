@@ -516,7 +516,7 @@ Someone under 18 needs a parent's or guardian's yes to use Caretook ([terms](../
    - Ask the parent for the account's email address, and to write from an address the account's holder can confirm. Then write to the account's address and ask its holder whether this is their parent or guardian.
    - No answer, or a no: an admin judges, and writes in the case why they locked it or didn't. If asking could put someone at risk, ask the founder first.
    - Never ask for an identity document or health details, and don't tell the writer whether the address has an account until this is settled.
-   - **A child under 13** is another matter: the privacy page promises to delete that account. Go by [Deleting an account](data-requests.md#deleting-an-account).
+   - **A child under 13** is another matter: the privacy page promises to delete that account. A deletion can't be undone and the claim may be false, so check it the same way first. If it looks true, lock the account while you check, then go by [Deleting an account](data-requests.md#deleting-an-account).
 3. **Is the person the only owner of a shared care group?** The group goes on, but with nobody to run it. Ask whom the family wants, and make that member an owner on the group's page. The lock doesn't wait for it.
 4. **Lock it:** `/admin/users`, the account, **Disable account**. The reason names the case, nothing else. Never **Delete account** here.
 5. **Write to both** that it is locked, that the data is kept, how it is lifted and how to ask for deletion. The app tells the person nothing: a right password reads as a wrong one.
