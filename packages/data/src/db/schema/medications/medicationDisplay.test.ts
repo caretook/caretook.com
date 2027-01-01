@@ -597,7 +597,7 @@ describe("Today wording", () => {
     expect(slotStateText({ state: "due", dose: null }, LA)).toBe("Due");
     expect(slotStateText({ state: "overdue", dose: null }, LA)).toBe("Overdue");
     expect(slotStateText({ state: "upcoming", dose: null }, LA)).toBe("Later");
-    expect(slotStateText({ state: "missed", dose: null }, LA)).toBe("Missed");
+    expect(slotStateText({ state: "missed", dose: null }, LA)).toBe("Not recorded");
     const dose = {
       id: "d",
       occurredAt: "2026-11-19T16:05:00Z",
@@ -621,7 +621,7 @@ describe("Today wording", () => {
         { medication, time: "08:00" },
         { medication: { name: "Lisinopril", strength: "10 mg" }, time: "20:00" },
       ]),
-    ).toBe("Missed yesterday: Metformin 500 mg at 8:00 and Lisinopril 10 mg at 20:00");
+    ).toBe("Not recorded yesterday: Metformin 500 mg at 8:00 and Lisinopril 10 mg at 20:00");
   });
 
   it("words a double dose and an as-needed medication past its maximum", () => {
@@ -763,8 +763,8 @@ describe("the medication sentences follow the clock (B-2079)", () => {
     both(
       missedText([slot("20:00")]),
       missedText([slot("20:00")], US),
-      "Missed yesterday: Metformin at 20:00",
-      "Missed yesterday: Metformin at 8:00 PM",
+      "Not recorded yesterday: Metformin at 20:00",
+      "Not recorded yesterday: Metformin at 8:00 PM",
     );
     both(
       dueSlotLabel(slot("20:00")),

@@ -155,7 +155,7 @@ describe("medications, in English and Spanish", () => {
     const slot = (name: string, time: string) => ({ medication: { name }, time });
     expect(both((w) => m.missedText([], w))).toEqual([null, null]);
     expect(both((w) => m.missedText([slot("Metformin", "20:00")], w))).toEqual([
-      "Missed yesterday: Metformin at 20:00",
+      "Not recorded yesterday: Metformin at 20:00",
       `Sin registrar ayer: Metformin (${es("20:00")})`,
     ]);
     expect(both((w) => m.missedText([slot("Metformin", "20:00"), slot("Insulin", "21:00")], w))[1]).toBe(

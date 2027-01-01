@@ -9,7 +9,7 @@ export const visitText = defineNamespace("visitText", {
   section: {
     changes: "Medication changes",
     medications: "Current medications",
-    missed: "Missed doses",
+    missed: "Doses not recorded",
     vitals: "Vitals",
     labs: "Lab results",
     symptoms: "Symptoms",
@@ -60,8 +60,8 @@ export const visitText = defineNamespace("visitText", {
   },
   missed: {
     line: "{{medication}}: {{counts}} (of {{slots}})",
-    missed_one: "{{count}} missed",
-    missed_other: "{{count}} missed",
+    missed_one: "{{count}} not recorded",
+    missed_other: "{{count}} not recorded",
     skipped_one: "{{count}} skipped",
     skipped_other: "{{count}} skipped",
     refused_one: "{{count}} refused",

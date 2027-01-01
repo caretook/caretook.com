@@ -704,7 +704,7 @@ export const scheduleZoneNote = (
 export const clockAt = (iso: string, timeZone: string, words: Words = ENGLISH) =>
   clockText(timeInZone(new Date(iso), timeZone), words);
 
-/** A slot's state as it reads: "Due", "Overdue", "Later", "Given 8:05", "Skipped", "Refused", "Missed". */
+/** A slot's state as it reads: "Due", "Overdue", "Later", "Given 8:05", "Skipped", "Refused", "Not recorded". */
 export const slotStateText = (
   slot: Pick<DoseSlot, "state" | "dose">,
   timeZone: string,
@@ -741,7 +741,7 @@ export const asNeededCountText = (
   return count ? t("asNeeded.given", { given: count }) : t("asNeeded.none");
 };
 
-/** Yesterday's missed slots on one line: "Missed yesterday: Metformin 500 mg at 20:00 and …", or null. */
+/** Yesterday's missed slots on one line: "Not recorded yesterday: Metformin 500 mg at 20:00 and …", or null. */
 export const missedText = (
   slots: readonly (Pick<DoseSlot, "time"> & { medication: TitledMedication })[],
   words: Words = ENGLISH,

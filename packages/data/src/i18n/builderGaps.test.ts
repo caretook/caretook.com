@@ -78,7 +78,7 @@ describe("doses, in English and Spanish", () => {
     expect(state("upcoming")).toEqual(["Later", "Más tarde"]);
     expect(state("due")).toEqual(["Due", "Pendiente"]);
     expect(state("overdue")).toEqual(["Overdue", "Atrasada"]);
-    expect(state("missed")).toEqual(["Missed", "No registrada"]);
+    expect(state("missed")).toEqual(["Not recorded", "No registrada"]);
     expect(state("given", dose(16))).toEqual(["Given 8:05", `Dada (${es("08:05")})`]);
     expect(state("given")).toEqual(["Given", "Dada"]);
     expect(state("skipped")).toEqual(["Skipped", "Omitida"]);
