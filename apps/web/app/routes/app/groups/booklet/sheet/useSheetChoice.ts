@@ -15,7 +15,9 @@ type Asked = {
 };
 
 /** How long after the device's copy first has what was asked for the page follows it again, whatever it has by then. */
-const SETTLE_MS = 5000;
+const SETTLE_MS = 3000;
+/** The same from the last save's answer, should the copy never have it: someone else's may have come first. */
+const GIVE_UP_MS = 30_000;
 
 /** Saves the group's choice as the user the page was shown to, whoever has signed in since. */
 export const saveChoice = (groupId: string, userId: string, choice: SheetChoice | null) =>
@@ -49,11 +51,12 @@ export function useSheetChoice({
   if (asked && !busy && !asked.arrived && sameChoice(asked.choice, saved))
     setAsked({ ...asked, arrived: true });
   const arrived = asked?.arrived;
+  const waiting = asked !== null && !busy;
   useEffect(() => {
-    if (!arrived) return;
-    const timer = setTimeout(() => setAsked(null), SETTLE_MS);
+    if (!waiting) return;
+    const timer = setTimeout(() => setAsked(null), arrived ? SETTLE_MS : GIVE_UP_MS);
     return () => clearTimeout(timer);
-  }, [arrived]);
+  }, [waiting, arrived]);
 
   /** Whether all asked for by the time nothing was left to send was saved. */
   const drain = async (): Promise<boolean> => {
