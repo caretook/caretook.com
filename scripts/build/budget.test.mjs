@@ -294,6 +294,7 @@ describe("buildListing", () => {
     expect(l.groups.root).toEqual(["assets/e.js", "assets/r.js", "assets/root.js"]);
     expect(l.groups.app).toEqual(["assets/e.js", "assets/r.js", "assets/root.js", "assets/app.js", "assets/x.js"]);
     expect(l.groups.group).toEqual([...l.groups.app, "assets/g.js"]);
+    expect(l.groups["app-home"]).toEqual([...l.groups.app, "assets/ah.js"]);
     expect(l.chunks["assets/e.js"]).toEqual({ gzip: 10, modules: ["a"] });
     // Every chunk's modules, for the build-wide rules (`together`).
     expect(l.modules["assets/x.js"]).toEqual([]);
@@ -314,6 +315,12 @@ describe("buildListing", () => {
     const l = buildListing({ routeManifest, chunkModules, gzipOf: () => 10 });
     expect(l.groups.pages).toEqual(expect.arrayContaining(["assets/ah.js", "assets/inv.js", "assets/mh.js", "assets/si.js"]));
     expect(new Set(l.groups.pages).size).toBe(l.groups.pages.length);
+  });
+
+  it("refuses a manifest without /app's own page, whose rules would pass unseen", () => {
+    const { "routes/app/home/route": _, ...routes } = routeManifest.routes;
+    const moved = { ...routeManifest, routes };
+    expect(() => buildListing({ routeManifest: moved, chunkModules, gzipOf: () => 0 })).toThrow(/APP_HOME/);
   });
 
   it("refuses a chunk with no module list", () => {
@@ -381,6 +388,22 @@ describe("the app's own budget (budget.json)", () => {
       const module = `/Users/x/caretook/apps/web/app/lib/${path}`;
       const found = checkBudget(listing({ "app.js": { gzip: 50, modules: [module] } }), real);
       expect(found, path).toContainEqual(expect.objectContaining({ kind: "forbidden", group: "app", module }));
+    }
+  });
+
+  // Neither the /app shell nor the group layout holds /app's own page, so an import of these from it
+  // passes both of their lists.
+  it("keeps the timeline's queries, the device schema and drizzle out of /app's own page (B-5524)", () => {
+    for (const module of [
+      "/Users/x/caretook/apps/web/app/lib/timeline/timeline.sync.ts",
+      "/Users/x/caretook/apps/web/app/lib/sync/schema.ts",
+      "/r/node_modules/.pnpm/d/node_modules/drizzle-orm/pg-core/table.js",
+      "/r/node_modules/.pnpm/d/node_modules/drizzle-zod/index.mjs",
+    ]) {
+      const l = { groups: { "app-home": ["home.js"] }, chunks: { "home.js": { gzip: 50, modules: [module] } } };
+      expect(checkBudget(l, real), module).toContainEqual(
+        expect.objectContaining({ kind: "forbidden", group: "app-home", module }),
+      );
     }
   });
 

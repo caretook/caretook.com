@@ -10,6 +10,7 @@
 // Groups: `entry` (the client entry), `root` (entry + the root route) and `app`
 // (root + the /app layout and its ancestors): what a first visit to /app loads.
 // `group` adds the group layout, which `app` doesn't hold (B-3825); Jot's box and the scan's code load after it (B-4083).
+// `app-home` adds /app's own page, the list of groups, which neither holds (B-5524).
 // Then the public pages (B-966): `home` (/) and `sign-in`, each with its
 // ancestors, and `public`: what any public page loads (every route
 // chunks.mjs's routeKind doesn't count as the app's, with its ancestors).
@@ -56,6 +57,9 @@ export function textImportersOf(ids, getModuleInfo) {
   return found;
 }
 
+/** The id of /app's own page. */
+const APP_HOME = "routes/app/home/route";
+
 const file = (url) => url.replace(/^\//, "");
 
 /** A route's own chunk and its static imports. */
@@ -84,12 +88,16 @@ export function buildListing({ routeManifest, chunkModules, textImporters = {}, 
   const isApp = (id) => chain(id).some((r) => r.id === appRoute || r.id === "admin" || routeKind(r.id) === "app");
   const publicRoutes = Object.keys(routes).filter((id) => !isApp(id));
 
+  // A moved page would leave its group empty but for the entry, and its rules would pass unseen.
+  if (!routes[APP_HOME]) throw new Error(`no route ${APP_HOME} in the route manifest: update APP_HOME`);
+
   const groups = {
     entry: entryChunks,
     root: load("root"),
     app: load(appRoute),
     // What every page of a care group loads: the /app layout, then the group's.
     group: load("group"),
+    "app-home": load(APP_HOME),
     home: routes["routes/marketing/home/route"] ? load("routes/marketing/home/route") : [],
     "sign-in": routes["routes/sign-in"] ? load("routes/sign-in") : [],
     public: unique(publicRoutes.flatMap(load)),
