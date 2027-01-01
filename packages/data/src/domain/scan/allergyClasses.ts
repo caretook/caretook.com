@@ -4,31 +4,35 @@ import { foldSearchText } from "../search/search";
 // small fixed table of the kinds people write, never a guess from a name's ending. It only ever puts rows in
 // doubt.
 //
-// Members: the National Library of Medicine's RxClass (rxnav.nlm.nih.gov/REST/rxclass), read 2026-12-26, less
-// those not sold in the United States. By ATC class: C09AA ACE inhibitors, C09CA angiotensin receptor blockers,
-// C10AA statins, J01C penicillins, J01DB to J01DE cephalosporins, J01E sulfonamides, J01FA macrolides, J01MA
-// quinolones, J01AA tetracyclines, A10BB sulfonylureas (with glibenclamide, glyburide's name elsewhere). By the
-// FDA's own classes: N0000175722 NSAIDs, N0000175690 opioids (without loperamide and difelikefalin, which nobody
-// means by one). Each kind is known by its English and its Spanish name; the Spanish ones are our plain
-// translations, for RxClass has none.
+// Members: the FDA's own established pharmacologic classes (public domain), as the National Drug Code Directory's
+// product.txt gives them (PHARM_CLASSES, its file of 2026-12-31; the same file buildDrugNames.mjs takes): each
+// medicine sold as one of the class, by its plain name without the salt. The FDA splits some kinds people name as
+// one: sulfonamide antibacterial and antimicrobial; quinolone antimicrobial and fluoroquinolone antibacterial;
+// macrolide, macrolide antimicrobial and macrolide antibacterial; the tetracycline-class drug, antimicrobial and
+// antibacterial. Opioids are its opioid agonists and the partial one, without loperamide, which nobody means by one.
 //
-// Ours, not RxClass's, by their names' plain sense: beta-lactams, beta blockers, proton pump inhibitors and
-// benzodiazepines (`MORE_KINDS`).
+// Where the directory says no class, by what the medicine's own US label calls it: levofloxacin and cefprozil (sold,
+// their class left blank); and some no longer sold, which an old list may still name (cefditoren, chlorpropamide,
+// eprosartan, tolazamide, tolbutamide, and the opioids alfentanil and propoxyphene). Glibenclamide is glyburide's
+// name elsewhere.
+//
+// Each kind is known by its English and its Spanish name, in our plain words. Ours too, by their names' plain sense:
+// beta-lactams, beta blockers, proton pump inhibitors and benzodiazepines (`MORE_KINDS`).
 
 const PENICILLINS = "amoxicillin ampicillin dicloxacillin nafcillin oxacillin penicillin piperacillin";
 const CEPHALOSPORINS =
-  "cefaclor cefadroxil cefazolin cefdinir cefditoren cefepime cefixime cefotaxime cefotetan cefoxitin " +
-  "cefpodoxime cefprozil ceftazidime ceftriaxone cefuroxime cephalexin";
+  "cefaclor cefadroxil cefazolin cefdinir cefditoren cefepime cefiderocol cefixime cefotaxime cefotetan cefoxitin " +
+  "cefpodoxime cefprozil ceftaroline ceftazidime ceftobiprole ceftolozane ceftriaxone cefuroxime cephalexin";
 
 type Kinds = readonly (readonly [said: RegExp, members: string])[];
 const KINDS: Kinds = [
   [
     /\bace[- ]?(?:i|inhibitors?)\b|\biecas?\b|\binhibidor(?:es)? de la (?:eca\b|enzima (?:convertidora|conversora)\b)/,
-    "benazepril captopril enalapril fosinopril lisinopril moexipril perindopril quinapril ramipril trandolapril",
+    "benazepril captopril enalapril enalaprilat fosinopril lisinopril moexipril perindopril quinapril ramipril trandolapril",
   ],
   [
     /\barbs?\b|\bangiotensin (?:ii |2 )?receptor blockers?\b|\bara[- ]?(?:ii|2)\b|\b(?:antagonistas?|bloqueador(?:es)?) (?:de |del |de los |de la )?(?:receptor(?:es)? )?(?:de |de la )?angiotensina\b/,
-    "azilsartan candesartan eprosartan irbesartan losartan olmesartan telmisartan valsartan",
+    "azilsartan candesartan eprosartan irbesartan losartan olmesartan sparsentan telmisartan valsartan",
   ],
   [
     /\bstatins?\b|\bestatinas?\b/,
@@ -36,13 +40,19 @@ const KINDS: Kinds = [
   ],
   [/\bpenicillins?\b|\bpcn\b|\bpenicilinas?\b/, PENICILLINS],
   [/\bcephalosporins?\b|\bcefalosporinas?\b/, CEPHALOSPORINS],
-  [/\bsulfas?\b|\bsulfonamides?\b|\bsulfonamidas?\b|\bsulfamidas?\b/, "sulfadiazine sulfamethoxazole"],
+  [
+    /\bsulfas?\b|\bsulfonamides?\b|\bsulfonamidas?\b|\bsulfamidas?\b/,
+    "mafenide sulfacetamide sulfadiazine sulfamethoxazole",
+  ],
   [
     /\bsulfonylureas?\b|\bsulfonilureas?\b/,
     "chlorpropamide glibenclamide glimepiride glipizide glyburide tolazamide tolbutamide",
   ],
-  [/\bmacrolid(?:e|o)s?\b/, "azithromycin clarithromycin erythromycin"],
-  [/\b(?:fluoro)?quinolon(?:e|a)s?\b/, "ciprofloxacin delafloxacin levofloxacin moxifloxacin ofloxacin"],
+  [/\bmacrolid(?:e|o)s?\b/, "azithromycin clarithromycin erythromycin fidaxomicin"],
+  [
+    /\b(?:fluoro)?quinolon(?:e|a)s?\b/,
+    "besifloxacin ciprofloxacin delafloxacin finafloxacin gatifloxacin levofloxacin moxifloxacin ofloxacin",
+  ],
   [
     /\btetracyclines?\b|\btetraciclinas?\b/,
     "demeclocycline doxycycline eravacycline minocycline omadacycline sarecycline tetracycline tigecycline",
