@@ -25,6 +25,27 @@ describe("parseReviewFillArgs", () => {
     expect(parse(server)).toHaveProperty("error");
   });
 
+  it("takes the live site only when --live names it too", () => {
+    const live = (server: string, named: string) =>
+      parseReviewFillArgs(["--server", server, "--live", named, "--email", "a@example.com"]);
+    const site = "https://caretook.com";
+    expect(live(site, site)).toEqual({ server: site, email: "a@example.com" });
+    for (const other of [
+      "https://staging.caretook.com",
+      "https://demo.caretook.com",
+      "https://www.caretook.com",
+      "http://caretook.com",
+      "https://caretook.com:8443",
+      "https://x@caretook.com",
+      "https://caretook.com.example.com",
+      "http://localhost:6373",
+    ]) {
+      expect(live(other, site), other).toHaveProperty("error");
+      expect(live(site, other), other).toHaveProperty("error");
+      expect(live(other, other), other).toHaveProperty("error");
+    }
+  });
+
   it("refuses a missing value, a missing argument and an unknown one", () => {
     expect(parseReviewFillArgs(["--server", "http://localhost:1"])).toHaveProperty("error");
     expect(parseReviewFillArgs(["--email"])).toHaveProperty("error");
