@@ -4,10 +4,10 @@
 // the units of the Timeline sheet's map (`sheetMap.ts`), from the paper's top. Pure.
 
 /** Changes when a place or a size on the to-do sheet does: the saved record names it. */
-export const TODO_SHEET_VERSION = 1;
+export const TODO_SHEET_VERSION = 2;
 
-/** The sheet's columns, from its left margin. */
-export const TODO_COLUMNS = { title: 1315.2, due: 226.8, done: 121, doneBy: 257 } as const;
+/** The sheet's columns, from its left margin. An overdue date stands on one line in `due`, its time on the next. */
+export const TODO_COLUMNS = { title: 1184, due: 358, done: 121, doneBy: 257 } as const;
 /** The column headings; the first row, or the boxes of a sheet with no rows, starts at `TODO_TOP` or under them. */
 export const TODO_TOP = 254.69;
 export const TODO_HEAD = 56.7;
