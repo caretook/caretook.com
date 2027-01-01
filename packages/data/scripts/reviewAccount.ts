@@ -15,7 +15,7 @@ import {
 // (src/db/seeds/reviewGroup.ts), over HTTP as the app does: it signs in, takes
 // the account's own empty care group or starts one, and uploads the record as
 // a phone would. It never touches a database, and only signs in to a server on
-// this Mac (ops/app-store.md). It stops at an account in a group with anything
+// this Mac, or to the live site when --live names it too (ops/app-store.md). It stops at an account in a group with anything
 // recorded or anyone else in it, so a second run changes nothing.
 //
 // The password comes from the environment and is never printed; nor are the
@@ -37,10 +37,10 @@ const post = (path: string, body: unknown, headers: Record<string, string> = {})
     method: "POST",
     // A server that sends the password elsewhere is not the one named.
     redirect: "error",
-    // A check build refuses a request with no client address.
     headers: {
       "content-type": "application/json",
-      "x-forwarded-for": "127.0.0.1",
+      // A check build refuses a request with no client address; the live site has the real one.
+      ...(server.startsWith("http:") ? { "x-forwarded-for": "127.0.0.1" } : {}),
       origin: server,
       ...headers,
     },

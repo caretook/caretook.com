@@ -213,7 +213,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       CARETOOK_CI_SKIP_TOOLING: ${{ needs.plan.outputs.skip_tooling }}
-    timeout-minutes: 15
+    timeout-minutes: 30
     outputs:
       failures: ${{ steps.report.outputs.failures }}
     steps:
@@ -263,7 +263,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       CARETOOK_CI_SKIP_TOOLING: ${{ needs.plan.outputs.skip_tooling }}
-    timeout-minutes: 15
+    timeout-minutes: 30
     outputs:
       failures: ${{ steps.report.outputs.failures }}
     steps:
@@ -305,7 +305,7 @@ jobs:
       - plan
     if: ${{ needs.plan.outputs.integration == 'true' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     outputs:
       failures: ${{ steps.report.outputs.failures }}
     steps:
@@ -374,7 +374,7 @@ jobs:
       - plan
     if: ${{ needs.plan.outputs.integration2 == 'true' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     outputs:
       failures: ${{ steps.report.outputs.failures }}
     steps:
@@ -410,7 +410,7 @@ jobs:
       - plan
     if: ${{ needs.plan.outputs.integration2 == 'true' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     outputs:
       failures: ${{ steps.report.outputs.failures }}
     steps:
@@ -446,7 +446,7 @@ jobs:
       - plan
     if: ${{ needs.plan.outputs.integration2 == 'true' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     outputs:
       failures: ${{ steps.report.outputs.failures }}
     steps:
@@ -482,6 +482,9 @@ jobs:
   # aim (test-time-gates-2) and the slowest past 330 s at runner pace (B-1037); with
   # five, then six, the slowest ran past the 360-second cutoff on a slow runner (B-1230);
   # with eight, three ran 360–377 s with every test passing (B-1446). So nine.
+  # Every test shard's limit is 30 minutes: a runner five times slow took 17 for one that takes
+  # 3.5, and a 20-minute limit cut its rerun off, which lost the run its verdict (B-5250). A hung
+  # file is stopped long before, by progress-reporter.mjs.
   # Plain jobs, not a matrix, because a matrix's jobs share one set of outputs.
   components-1:
     needs:
@@ -489,7 +492,7 @@ jobs:
     if: ${{ needs.plan.outputs.components == 'true' }}
     runs-on: ubuntu-latest
     container: ${{ needs.plan.outputs.chromium_image }}
-    timeout-minutes: 20
+    timeout-minutes: 30
     outputs:
       failures: ${{ steps.report.outputs.failures }}
     steps:
@@ -530,7 +533,7 @@ jobs:
     if: ${{ needs.plan.outputs.components2 == 'true' }}
     runs-on: ubuntu-latest
     container: ${{ needs.plan.outputs.chromium_image }}
-    timeout-minutes: 20
+    timeout-minutes: 30
     outputs:
       failures: ${{ steps.report.outputs.failures }}
     steps:
@@ -564,7 +567,7 @@ jobs:
     if: ${{ needs.plan.outputs.components2 == 'true' }}
     runs-on: ubuntu-latest
     container: ${{ needs.plan.outputs.chromium_image }}
-    timeout-minutes: 20
+    timeout-minutes: 30
     outputs:
       failures: ${{ steps.report.outputs.failures }}
     steps:
@@ -598,7 +601,7 @@ jobs:
     if: ${{ needs.plan.outputs.components2 == 'true' }}
     runs-on: ubuntu-latest
     container: ${{ needs.plan.outputs.chromium_image }}
-    timeout-minutes: 20
+    timeout-minutes: 30
     outputs:
       failures: ${{ steps.report.outputs.failures }}
     steps:
@@ -632,7 +635,7 @@ jobs:
     if: ${{ needs.plan.outputs.components2 == 'true' }}
     runs-on: ubuntu-latest
     container: ${{ needs.plan.outputs.chromium_image }}
-    timeout-minutes: 20
+    timeout-minutes: 30
     outputs:
       failures: ${{ steps.report.outputs.failures }}
     steps:
@@ -666,7 +669,7 @@ jobs:
     if: ${{ needs.plan.outputs.components2 == 'true' }}
     runs-on: ubuntu-latest
     container: ${{ needs.plan.outputs.chromium_image }}
-    timeout-minutes: 20
+    timeout-minutes: 30
     outputs:
       failures: ${{ steps.report.outputs.failures }}
     steps:
@@ -700,7 +703,7 @@ jobs:
     if: ${{ needs.plan.outputs.components2 == 'true' }}
     runs-on: ubuntu-latest
     container: ${{ needs.plan.outputs.chromium_image }}
-    timeout-minutes: 20
+    timeout-minutes: 30
     outputs:
       failures: ${{ steps.report.outputs.failures }}
     steps:
@@ -734,7 +737,7 @@ jobs:
     if: ${{ needs.plan.outputs.components2 == 'true' }}
     runs-on: ubuntu-latest
     container: ${{ needs.plan.outputs.chromium_image }}
-    timeout-minutes: 20
+    timeout-minutes: 30
     outputs:
       failures: ${{ steps.report.outputs.failures }}
     steps:
@@ -768,7 +771,7 @@ jobs:
     if: ${{ needs.plan.outputs.components2 == 'true' }}
     runs-on: ubuntu-latest
     container: ${{ needs.plan.outputs.chromium_image }}
-    timeout-minutes: 20
+    timeout-minutes: 30
     outputs:
       failures: ${{ steps.report.outputs.failures }}
     steps:
@@ -1170,7 +1173,7 @@ jobs:
     if: ${{ needs.plan.outputs.release == 'true' }}
     runs-on: ubuntu-latest
     container: ${{ needs.plan.outputs.chromium_image }}
-    timeout-minutes: 20
+    timeout-minutes: 30
     outputs:
       failures: ${{ steps.report.outputs.failures }}
     steps:
@@ -1206,7 +1209,7 @@ jobs:
     if: ${{ needs.plan.outputs.release == 'true' }}
     runs-on: ubuntu-latest
     container: ${{ needs.plan.outputs.chromium_image }}
-    timeout-minutes: 20
+    timeout-minutes: 30
     outputs:
       failures: ${{ steps.report.outputs.failures }}
     steps:

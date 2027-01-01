@@ -46,7 +46,7 @@ A first glance sees only the first couple of days, so today and yesterday are th
 
 ## The review account
 
-Not seeded: `pnpm review:fill` fills one ordinary account's own empty care group with a copy of _Just the basics_ under new ids, through the app's API, for Apple's reviewer. It only signs in to a server on this Mac. Steps: [ops/app-store.md](../ops/app-store.md#the-review-account).
+Not seeded: `pnpm review:fill` fills one ordinary account's own empty care group with a copy of _Just the basics_ under new ids, through the app's API, for Apple's reviewer. It signs in to a server on this Mac, or to the live site when `--live` names it too. Steps: [ops/app-store.md](../ops/app-store.md#the-review-account).
 
 ## Other seeded things
 
