@@ -3,14 +3,14 @@ import type { GroupRole } from "../../../../../test/fixtures";
 import type { DocumentStore, SeededDocument } from "../profile/documentsWorld";
 
 import { MAX_FILE_BYTES, MAX_FILE_SIZE_TEXT } from "@caretook/data/domain";
-import { ERRORS } from "@caretook/data/errors";
 import { profilePages } from "@caretook/data/i18n";
 import { ImagePlus } from "lucide-react";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, test } from "vitest";
+import { beforeEach, describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { appUrls } from "~/lib/app-shell/appUrls";
+import { forgetDeviceFiles } from "~/lib/documents/deviceFiles";
 import { apiCalls } from "../../../../../test/api";
 import { renderWithDevice } from "../../../../../test/device";
 import { fx, newId, TEST_GROUP, TEST_USER, at, hoursAgo } from "../../../../../test/fixtures";
@@ -82,6 +82,8 @@ const MOVED_TO_FILE = {
   entryId: MOVED_TO.id,
   name: "Referral",
 } as const satisfies SeededDocument;
+
+beforeEach(() => forgetDeviceFiles());
 
 const band = () => document.querySelector<HTMLElement>("[data-region=files]");
 const addButton = () => band()?.querySelector<HTMLButtonElement>("button[data-add-document]") ?? null;
@@ -194,7 +196,7 @@ describe("adding a file to an entry", () => {
     await pick(new File([await drawnJpeg(640, 400)], "arm.jpg", { type: "image/jpeg" }));
     await found(() =>
       [...document.querySelectorAll("[role=alertdialog], [role=alert], [role=status]")].find((el) =>
-        el.textContent?.includes(ERRORS["documentService:notAllowed"].message),
+        el.textContent?.includes(profilePages.text.documents.waiting.refused.notAllowed),
       ),
     );
     expect(device.calls.of("documents.begin")).toMatchObject([{ kind: "entry", entryId: THEIR_NOTE.id }]);

@@ -1,10 +1,13 @@
 import type { SyncState } from "~/lib/sync";
 
+import { frame } from "@caretook/data/i18n";
 import { useState } from "react";
 import { useSubmit } from "react-router";
+import { toast } from "~/components/ui";
 import { waitingReportCount } from "~/lib/app-shell/waitingReports";
 import { localCopyFate } from "~/lib/auth/localCopyRules";
 import { useWaitingCount } from "~/lib/documents/waitingFiles";
+import { textOf } from "~/lib/i18n/text";
 import { useSyncState, useSyncStateReader } from "~/lib/sync";
 import { SignOutDialog } from "./SignOutDialog";
 
@@ -31,7 +34,11 @@ export function useSignOut(userId: string) {
   const [asking, setAsking] = useState(false);
   const queued = useSyncState(asking ? selectUnsent : selectNothing) ?? 0;
   // POST, as the old header form did (a GET link could be triggered by any page).
-  const signOut = () => void submit({ userId }, { method: "post", action: "/sign-out" });
+  // It can take some seconds (the wipe, then the server): a toast says it is under way, and goes with the frame.
+  const signOut = () => {
+    toast({ message: textOf(frame)("signOut.busy") });
+    void submit({ userId }, { method: "post", action: "/sign-out" });
+  };
   const waiting = queued + files + reports;
   return {
     waiting,

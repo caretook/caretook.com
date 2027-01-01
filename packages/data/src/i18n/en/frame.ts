@@ -50,6 +50,7 @@ export const frame = defineNamespace("frame", {
     message_other: "Sign out and lose them?",
     stay: "Stay signed in",
     anyway: "Sign out anyway",
+    busy: "Signing out…",
     // When the last of them was sent while the question was up.
     sent: {
       title: "Nothing is waiting to send",

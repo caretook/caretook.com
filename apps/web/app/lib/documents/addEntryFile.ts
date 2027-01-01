@@ -42,6 +42,7 @@ export async function addEntryFile(
     forUser,
     hold = false,
     onUnreachable,
+    onRefused,
     since = wipesBegun(),
   }: {
     groupId: string;
@@ -54,20 +55,19 @@ export async function addEntryFile(
     /** Store it first, online with nothing to send too, so closing the tab can't lose it. */
     hold?: boolean;
     onUnreachable?: () => void;
+    /** Called once when the server refuses a stored file on its first try, with the refusal's code. */
+    onRefused?: (code: string) => void;
     /** `wipesBegun` when the add started (`addDocument`'s `since`). */
     since?: number;
   },
 ): Promise<AddDocumentResult> {
-  const added = await addDocument(db, {
-    groupId,
-    target: owner,
-    name,
-    file,
-    text,
-    forUser,
-    whenOffline: "wait",
-    hold: hold || (await ownerOnItsWay(db, owner)),
-    since,
+  const add = { groupId, target: owner, name, file, text, forUser, whenOffline: "wait", since } as const;
+  const owed = await ownerOnItsWay(db, owner);
+  const added = await addDocument(db, { ...add, hold: hold || owed }).catch((error: unknown) => {
+    // The device can't store it (full, blocked): the server still can, if it has what the file is on.
+    if (!hold || owed || !navigator.onLine) throw error;
+    console.warn("Couldn't store a file before its upload; it uploads at once", error);
+    return addDocument(db, add);
   });
   if (!added.ok || !added.waiting) return added;
   const known = !navigator.onLine || syncUnreachable(db);
@@ -75,9 +75,10 @@ export async function addEntryFile(
   if (navigator.onLine)
     void drainOutbox(db, forUser)
       .then(async (reached) => {
+        const entry = await waitingFile(forUser, added.id);
+        if (entry?.refused) onRefused?.(entry.refused);
         if (known || reached) return;
         // This one may have gone up before the connection went.
-        const entry = await waitingFile(forUser, added.id);
         if (entry && !entry.confirmed && !entry.uploaded && !entry.refused) onUnreachable?.();
       })
       .catch((error: unknown) => console.warn("Couldn't tell whether a stored file went up", error));
