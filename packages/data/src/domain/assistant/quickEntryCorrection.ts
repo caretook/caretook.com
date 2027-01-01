@@ -293,7 +293,7 @@ const isPressure = (upper: number, lower: number) =>
   isUpper(upper) && lower >= 30 && lower < upper && Number.isInteger(lower);
 /** The word a blood pressure's upper number is said after. */
 const PRESSURE_WORDS = new Set(["pressure", "bp", "b/p", "systolic"]);
-const ROUGHLY = new Set(["about", "around", "reading"]);
+const ROUGHLY = new Set(["about", "around"]);
 const isUpper = (n: number) => Number.isInteger(n) && n >= 60 && n <= 260;
 
 /** How many words from `i` are a whole blood pressure ("130/80", "130 over 80"); 0 for none. */
@@ -820,11 +820,12 @@ const correctAt = (
     value = { kind: "time", from: value.from, to, clock: true, hour24: true };
   }
   // "Gave metformin. Hold on, lisinopril given", "…, wait, gave lisinopril": a medication with a status of its
-  // own after a pause is another dose, and the one before stays; the same one again is the dose put right.
+  // own after a pause is another dose, and every one before stays; the same one
+  // said again too, since which of them it puts right is a guess (a dose too many is seen, one lost isn't).
   if (marker.setOff) {
     const clause = plain.slice(value.from, clauseEndOf(afterRun, value.from));
-    const another = (w: string) => w.length >= 3 && isMedication(w) && !before.some((b) => b.w === w);
-    if (clause.some(another) && clause.some((_, k) => statusAt(clause, k))) return null;
+    if (clause.some((w) => w.length >= 3 && isMedication(w)) && clause.some((_, k) => statusAt(clause, k)))
+      return null;
   }
   const beforeRun = runOf(text, before);
   const values = valuesIn(beforeRun, isMedication, isSymptom);

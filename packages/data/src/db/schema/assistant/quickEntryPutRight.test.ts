@@ -57,7 +57,6 @@ describe("a value put right in speech", () => {
     ["Blood pressure 120 over 70. Hang on, 126 over 74.", "bp 126/74"],
     ["I gave her metformin, wait, it was the lisinopril", "dose 1 1 tablet 2:00 PM"],
     ["Gave two Tylenol, actually just one, at 1:15", "dose 2 one tablet 1:15 PM"],
-    ["Gave two Tylenol, wait, one Tylenol given", "dose 2 one tablet 2:00 PM"],
     ["Blood pressure was about 130, no, 138 over 80", "bp 138/80"],
     ["Gave two Tylenol at 1:15, no, just one", "dose 2 one tablet 1:15 PM"],
     ["She had her metformin at 10, no, more like 11 this morning", "dose 0 1 tablet 11:00 AM"],
@@ -110,6 +109,30 @@ describe("a blood pressure put right leaves every other vital as said", () => {
     ["Oxygen 97, wait, 138 over 82", ["spo2 97"]],
   ])("%s", (line, said) => {
     expect(vitals(line)).toEqual(said);
+  });
+});
+
+describe("a medicine with its own status after a pause costs no dose said before", () => {
+  const doses = (line: string) =>
+    parseQuickEntry(line, context).parts.flatMap((part) =>
+      part.readings[0]!.actions.flatMap((action) =>
+        action.type === "logDose"
+          ? [`${[MET, LIS, TYL].indexOf(action.medicationId)} ${action.status} ${clock(action.occurredAt)}`]
+          : [],
+      ),
+    );
+  test.each([
+    [
+      "Gave lisinopril and metformin. Wait, lisinopril refused",
+      ["1 given 2:00 PM", "0 given 2:00 PM", "1 refused 2:00 PM"],
+    ],
+    [
+      "Gave metformin at 8 and lisinopril at 9. Wait, Tylenol given",
+      ["0 given 8:00 AM", "1 given 9:00 AM", "2 given 2:00 PM"],
+    ],
+    ["Gave two Tylenol at 8. Hold on, one Tylenol given at 12", ["2 given 8:00 AM", "2 given 12:00 PM"]],
+  ])("%s", (line, all) => {
+    expect(doses(line)).toEqual(all);
   });
 });
 
