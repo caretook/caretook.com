@@ -119,18 +119,17 @@ async function signInTimed(page, { redirectTo, hold, proxy, ready = READY.timeli
  * machine can take longer than that to open it. If it never shows, the test's own steps say so.
  */
 async function heldLongEnough(page) {
-  await expect
-    .poll(
-      async () => {
-        const { pending, dbOpen, now } = await milestones(page);
-        return pending != null && dbOpen != null && now - dbOpen >= HOLD_MS;
-      },
-      { timeout: 30_000, intervals: [100] },
-    )
-    .toBe(true)
-    .catch(async () =>
-      console.log("held for 30 s:", JSON.stringify(await milestones(page).catch(() => null))),
-    );
+  const held = (ms) => {
+    const { pending, dbOpen, now } = window.__m;
+    return pending != null && dbOpen != null && now - dbOpen >= ms;
+  };
+  await waitFor(page, held, { arg: HOLD_MS, timeout: 30_000 }).catch(async (e) =>
+    console.log(
+      "the syncing state never showed:",
+      e.message,
+      JSON.stringify(await milestones(page).catch(() => null)),
+    ),
+  );
 }
 
 /** Waits for the recorder's first row, saying where the page stuck if it never comes. */
