@@ -128,7 +128,9 @@ const fromWire = (column: ServerColumn, value: unknown): { value: unknown } | { 
 
 /** An object schema's own fields (a refined object keeps its shape; a union has its members'), else null: any. */
 const ownFields = (schema: Schema): string[] | null => {
-  const shapes = schema.shape ? [schema.shape] : (schema.options ?? []).flatMap(({ shape }) => shape ?? []);
+  const shapes = schema.shape
+    ? [schema.shape]
+    : (schema.options ?? []).flatMap(({ shape }) => (shape ? [shape] : []));
   return shapes.length ? shapes.flatMap((shape) => Object.keys(shape)) : null;
 };
 

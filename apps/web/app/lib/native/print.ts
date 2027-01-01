@@ -33,7 +33,8 @@ function dropPageMargins() {
   if (document.getElementById(MARGINS_ID)) return;
   const style = document.createElement("style");
   style.id = MARGINS_ID;
-  style.textContent = "@media print { @page { margin: 0; } @page weekly { margin: 0; } }";
+  style.textContent =
+    "@media print { @page { margin: 0; } @page weekly { margin: 0; } @page sheet { margin: 0; } }";
   document.head.append(style);
 }
 

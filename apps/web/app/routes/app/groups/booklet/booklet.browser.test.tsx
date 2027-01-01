@@ -158,7 +158,7 @@ describe("the care booklet", () => {
       }
     };
     for (const sheet of document.styleSheets) read(sheet.cssRules);
-    expect(margins.has("weekly")).toBe(true);
+    expect([...margins.keys()]).toEqual(expect.arrayContaining(["weekly", "sheet"]));
     expect([...margins.values()].filter((margin) => parseFloat(margin) !== 0)).toEqual([]);
 
     up();
@@ -244,7 +244,8 @@ describe("the care booklet", () => {
 
     const print = vi.spyOn(window, "print").mockImplementation(() => undefined);
     await userEvent.click(printButton());
-    expect(print).toHaveBeenCalledTimes(1);
+    // Once the sheets that carry a code have theirs.
+    await expect.poll(() => print.mock.calls.length).toBe(1);
 
     const others = tickedOthers();
     await userEvent.click(page.getByRole("checkbox", { name: /Profile/ }));

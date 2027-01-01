@@ -11,7 +11,8 @@ import { useId, useMemo } from "react";
 import { cachedSettings } from "~/lib/app-shell/me";
 import { describedPage } from "~/lib/booklet/booklet";
 import { sheetPeople } from "~/lib/booklet/sheetPeople";
-import { sheetSymptoms } from "~/lib/booklet/sheetSymptoms";
+import { timelineShown } from "~/lib/booklet/sheetShown";
+import { painRow, sheetSymptoms } from "~/lib/booklet/sheetSymptoms";
 import { symptomCountsQuery } from "~/lib/booklet/sheetSymptoms.sync";
 import { useFormat } from "~/lib/i18n/useFormat";
 import { useText } from "~/lib/i18n/useText";
@@ -20,6 +21,7 @@ import { symptomTypesQuery } from "~/lib/timeline/symptomTypes.sync";
 import { membersQuery, readRows } from "~/lib/timeline/timeline.sync";
 import { BookletArticle } from "../BookletArticle";
 import { TimelineSide } from "../TimelineSide";
+import { useSheetCode } from "../useSheetCodes";
 import { SheetTable } from "../WriteIn";
 
 // The booklet's Timeline sheet, one paper with a front and a back: check-ins to fill in by hand (when, symptoms,
@@ -28,6 +30,14 @@ import { SheetTable } from "../WriteIn";
 
 /** A catalog row as SQLite returns it: `archived` is 0 or 1. */
 type SymptomRow = Filled<DeviceRow<typeof symptomTypes, "id" | "name">, "name"> & { archived: number };
+
+/** The symptoms the sheet was drawn with, in the words' ids and the starting catalog's names. */
+const DRAWN = [
+  ["dizziness", "Dizziness"],
+  ["nausea", "Nausea"],
+  ["breath", "Shortness of breath"],
+  ["swelling", "Swelling"],
+] as const;
 
 type TimelineRows = {
   symptomRows: SymptomRow[];
@@ -52,19 +62,32 @@ function TimelineSheet({ groupId, initial, now }: BookletSheetProps<TimelineRows
       sheetSymptoms(
         counts.map((row) => ({ typeId: row.symptom_type_id, count: row.count, latest: row.occurred_at })),
         catalog,
-        (["dizziness", "nausea", "breath", "swelling"] as const).map((id) =>
-          t(`timeline.drawnSymptoms.${id}`),
-        ),
+        DRAWN.map(([id, name]) => ({ name: t(`timeline.drawnSymptoms.${id}`), catalog: name })),
       ),
     [counts, catalog, t],
   );
+
+  const { temperature } = initial;
+  const shown = useMemo(
+    () =>
+      timelineShown({
+        locale,
+        people,
+        symptoms,
+        pain: { typeId: painRow(catalog), name: t("timeline.pain") },
+        temperature,
+      }),
+    [locale, people, symptoms, catalog, temperature, t],
+  );
+  const code = useSheetCode(shown);
 
   const side = {
     title: t("timeline.title"),
     headingId,
     symptoms,
     people,
-    unit: UNIT_LABEL[initial.temperature],
+    unit: UNIT_LABEL[temperature],
+    code,
     now,
   };
   return (

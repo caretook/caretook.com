@@ -8,6 +8,7 @@ import { renderWithDevice } from "../../../../../test/device";
 import { fx, hoursAgo, symptomType, TEST_GROUP, TEST_USER } from "../../../../../test/fixtures";
 import { page as timelinePage } from "./pages/timeline";
 import * as booklet from "./route";
+import { SHEET_SCALE } from "./WriteIn";
 
 // The booklet's Timeline sheet, a front and a back to fill in by hand. A photo of a filled one is read by the
 // sheet's map, so what is drawn here stands where the map has it.
@@ -35,7 +36,10 @@ const printedSymptoms = () =>
 const DRAWN = ["Dizziness", "Nausea", "Shortness of breath", "Swelling"];
 const onEvery = (names: string[]) => Array.from({ length: 7 }, () => names);
 
-/** Each box further than a millimeter from its place in the map, or of another size. Units are half a pixel, the margins 96. */
+/** A unit of the map on the sheet as it prints, in CSS pixels; the sheet starts at its corner marks. */
+const UNIT = SHEET_SCALE / 2;
+const CORNER = 73.34;
+/** Each box further than a millimeter from its place in the map, or of another size. */
 const misplaced = (side: "front" | "back") => {
   const sheet = sideOf(side)!;
   const from = sheet.getBoundingClientRect();
@@ -43,10 +47,10 @@ const misplaced = (side: "front" | "back") => {
     const at = sheet.querySelector(`[data-sheet-box="${id}"]`)?.getBoundingClientRect();
     if (!at) return [`${id}: not drawn`];
     const off = Math.max(
-      Math.abs(at.left - from.left - (rect.x - 96) / 2),
-      Math.abs(at.top - from.top - (rect.y - 96) / 2),
-      Math.abs(at.width - rect.width / 2),
-      Math.abs(at.height - rect.height / 2),
+      Math.abs(at.left - from.left - (rect.x - CORNER) * UNIT),
+      Math.abs(at.top - from.top - (rect.y - CORNER) * UNIT),
+      Math.abs(at.width - rect.width * UNIT),
+      Math.abs(at.height - rect.height * UNIT),
     );
     return off > 96 / 25.4 ? [`${id}: ${off.toFixed(1)}px off`] : [];
   });

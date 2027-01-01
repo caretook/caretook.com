@@ -1,8 +1,9 @@
 import { fx, TEST_GROUP, TEST_USER, todo } from "../../../../../test/fixtures";
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { commands, page as screen } from "vitest/browser";
+import { commands, page as screen, userEvent } from "vitest/browser";
 import type { PaperGroup } from "./paperWorld";
 import * as booklet from "./route";
+import { applyLanguage } from "~/lib/i18n/language";
 import { BOOKLET_PAGES } from "./pages";
 import { paperWorld } from "./paperWorld";
 import { renderWithDevice } from "../../../../../test/device";
@@ -50,7 +51,10 @@ const openWorld = async (
     .toBe(pages?.length ?? BOOKLET_PAGES.length);
 };
 
-afterEach(() => commands.media(null));
+afterEach(async () => {
+  await applyLanguage("en");
+  await commands.media(null);
+});
 
 /** The page as HTML of its own, each element `marks` names with a link laid over it, to find it in the PDF. */
 const markedHtml = (
@@ -221,9 +225,12 @@ describe("the booklet on paper", () => {
   test("a large group's every sheet says what it is: a page's title, or that it goes on", async () => {
     await openWorld("long", [...COLUMNS, weeklyPage.id, "emergency", "todos", "medications"]);
     const html = markedHtml((main) => [
-      ...[...main.querySelectorAll<HTMLElement>("[data-booklet-header], h1")].map(
-        (el, i) => [`title-${i}`, el] as const,
-      ),
+      // A sheet drawn to its map has its head's words in places of their own, and no box round them.
+      ...[
+        ...main.querySelectorAll<HTMLElement>(
+          "[data-booklet-header]:not([data-sheet-frame] *), h1, [data-sheet-frame] :is(h2, h3):has([data-booklet-field=title])",
+        ),
+      ].map((el, i) => [`title-${i}`, el] as const),
       ...[...main.querySelectorAll<HTMLElement>("[data-print-continued]")].map(
         (el, i) => [`continued-${i}`, el] as const,
       ),
@@ -262,6 +269,23 @@ describe("the booklet on paper", () => {
       expect(pages.flatMap((page) => Object.values(page.marks)).filter((mark) => mark.pieces > 1)).toEqual(
         [],
       );
+    }
+  });
+
+  test("allergies and conditions that fill a sheet: the medication list starts on the next, under its headings", async () => {
+    await openWorld("family", ["medications"], { allergies: 60, conditions: 60, medications: 3 });
+    const html = markedHtml((main) => [
+      ["heads", main.querySelector<HTMLElement>("[data-print-sheet-part] thead th")!],
+      ...[...main.querySelectorAll<HTMLElement>("tr[data-print-medication] th")].map(
+        (el, i) => [`row-${i}`, el] as const,
+      ),
+    ]);
+    for (const pages of await Promise.all(FORMATS.map((format) => commands.printedPages(html, format)))) {
+      const on = pages.map((page) => Object.keys(page.marks));
+      expect(on[0]).toEqual([]);
+      const list = on.filter((names) => names.length);
+      expect(list).toHaveLength(1);
+      expect(list[0]).toEqual(expect.arrayContaining(["heads", "row-0", "row-1", "row-2"]));
     }
   });
 
@@ -390,13 +414,11 @@ test.each([
     await expect.poll(() => document.querySelectorAll("[data-booklet-todo]").length).toBe(count);
     const marks = (main: HTMLElement) =>
       [
-        ["heads", "thead"],
-        ["row", "[data-booklet-todo] > td:first-child"],
+        ["heads", "[data-todo-heads] > :first-child"],
+        ["row", "[data-booklet-todo] > :first-child"],
         ["box", "[data-booklet-new-todo]"],
       ].flatMap(([name, selector]) =>
-        [...main.querySelectorAll<HTMLElement>(selector!)].map(
-          (el, i) => [`${name}-${i}`, el.matches("thead") ? el.querySelector("th")! : el] as const,
-        ),
+        [...main.querySelectorAll<HTMLElement>(selector!)].map((el, i) => [`${name}-${i}`, el] as const),
       );
     const html = markedHtml(marks);
     for (const pages of await Promise.all(FORMATS.map((format) => commands.printedPages(html, format)))) {
@@ -411,6 +433,89 @@ test.each([
           names.some((name) => name.startsWith("row-")),
         );
       expect(on.filter((names) => names.some((name) => name.startsWith("box-")))).toHaveLength(1);
+    }
+  },
+);
+
+/** Print pressed: the sheets with marks have them. */
+const marked = async (frames: number) => {
+  const print = vi.spyOn(window, "print").mockImplementation(() => undefined);
+  await userEvent.click(screen.getByRole("button", { name: "Print" }));
+  await expect.poll(() => print.mock.calls.length).toBe(1);
+  print.mockRestore();
+  expect(document.querySelectorAll("main [data-sheet-mark]")).toHaveLength(4 * frames);
+  expect(document.querySelectorAll("main [data-sheet-code]")).toHaveLength(2 * frames);
+};
+
+test("the sheets with corner marks print whole inside the margins, a paper each, and theirs is a foot in one line", async () => {
+  await openWorld("long", [todosPage.id, timelinePage.id, weeklyPage.id]);
+  const frames = document.querySelectorAll("main [data-sheet-frame]").length;
+  expect(frames).toBeGreaterThan(4);
+  await marked(frames);
+  // A frame's box is the sheet with its marks.
+  const html = markedHtml((main) =>
+    [...main.querySelectorAll<HTMLElement>("[data-sheet-frame]")].map((el, i) => [`frame-${i}`, el] as const),
+  );
+  for (const pages of await Promise.all(FORMATS.map((format) => commands.printedPages(html, format)))) {
+    expectInside(pages);
+    const on = pages.map((page) => Object.keys(page.marks));
+    expect(on.filter((names) => names.length)).toEqual(
+      Array.from({ length: frames }, (_, i) => [`frame-${i}`]),
+    );
+    expect(pages.flatMap((page) => Object.values(page.marks)).filter((mark) => mark.pieces > 1)).toEqual([]);
+    for (const [i, { text }] of pages.entries())
+      expect(text.includes(` · Printed Jun 9, 2027 · ${i + 1} / ${pages.length}`), `sheet ${i + 1}`).toBe(
+        // Every sheet's head says "· Printed", too: the foot's has the sheet's number.
+        on[i]!.length > 0,
+      );
+  }
+});
+
+test.each(["en", "es"] as const)(
+  "no to-do's words run out of their row, however long or wide (%s)",
+  async (locale) => {
+    await applyLanguage(locale);
+    const words = locale === "es" ? "Preguntar por la rehabilitación y los medicamentos " : "Warm milk MWMW ";
+    const title = (text: string) => text.repeat(200).slice(0, 200).trim();
+    const chain = Array.from({ length: 5 }, (_, n) => ({
+      id: `7c1d2e30-5a6b-4c7d-8e9f-0a1b2c3d000${n}`,
+      title: title(words),
+    }));
+    await renderWithDevice({
+      route: ROUTE,
+      url: `/app/groups/${TEST_GROUP.id}/booklet?pages=${todosPage.id}`,
+      role: "owner",
+      bareDevice: true,
+      fixtures: [
+        fx.group(),
+        fx.recipient(),
+        fx.member({ userId: TEST_USER.id, role: "owner" }),
+        ...["W", "m", "i", "W ", "漢", "🦽", words].map((text) =>
+          todo({
+            title: title(text),
+            dueOn: "2027-06-07",
+            dueTime: "23:59",
+            assigneeName: "Wilhelmina Montgomery-Wadsworth the Younger",
+          }),
+        ),
+        ...chain.map((one, n) => todo({ ...one, ...(n ? { parentId: chain[n - 1]!.id } : {}) })),
+      ],
+    });
+    await expect.poll(() => document.querySelectorAll("[data-booklet-todo]").length).toBe(12);
+    await document.fonts.ready;
+    await commands.media("print");
+    for (const row of document.querySelectorAll<HTMLElement>("[data-booklet-todo]")) {
+      const box = row.getBoundingClientRect();
+      for (const cell of row.querySelectorAll<HTMLElement>("[data-todo-field]")) {
+        if (!cell.textContent) continue;
+        const range = document.createRange();
+        range.selectNodeContents(cell);
+        const text = range.getBoundingClientRect();
+        const said = `${cell.dataset.todoField} of ${row.textContent.slice(0, 20)}`;
+        expect(text.top, said).toBeGreaterThanOrEqual(box.top - 0.5);
+        expect(text.bottom, said).toBeLessThanOrEqual(box.bottom + 0.5);
+        expect(text.right, said).toBeLessThanOrEqual(box.right);
+      }
     }
   },
 );

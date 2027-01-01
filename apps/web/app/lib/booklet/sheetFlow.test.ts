@@ -1,7 +1,7 @@
 import type { FlowBand, FlowPart } from "./sheetFlow";
 
 import { describe, expect, it } from "vitest";
-import { bandsLoad, flowSheets, pageSheets, rowSheets, textPieces } from "./sheetFlow";
+import { bandsLoad, flowSheets, joinPieces, pageSheets, textPieces } from "./sheetFlow";
 import { headingOf, itemOf, lineOf, loadHeight, SHEET_MM, SHEET_ROOM_MM } from "./typeStep";
 
 const rows = (count: number, gap = 1) =>
@@ -155,23 +155,10 @@ describe("a page that runs over", () => {
 });
 
 it("parts text at its own lines, and a long line between words", () => {
-  expect(textPieces("one\n\ntwo")).toEqual(["one", "", "two"]);
-  const pieces = textPieces("word ".repeat(40).trim(), 50);
-  expect(pieces.length).toBeGreaterThan(1);
-  expect(pieces.join(" ")).toBe("word ".repeat(40).trim());
-});
-
-it("parts a table between its rows, each sheet under its headings, and sends what follows on when it has no room", () => {
-  const paper = { top: 20, head: 10, foot: 50 };
-  const sheets = (count: number) => rowSheets(Array<number>(count).fill(10), paper);
-  const first = Math.floor((SHEET_ROOM_MM - 30) / 10);
-  const next = Math.floor((SHEET_ROOM_MM - 10) / 10);
-  expect(sheets(0)).toEqual({ sheets: [{ from: 0, to: 0 }], footApart: false });
-  expect(sheets(first - 5)).toEqual({ sheets: [{ from: 0, to: first - 5 }], footApart: false });
-  expect(sheets(first)).toEqual({ sheets: [{ from: 0, to: first }], footApart: true });
-  expect(sheets(first + next + 1).sheets).toEqual([
-    { from: 0, to: first },
-    { from: first, to: first + next },
-    { from: first + next, to: first + next + 1 },
-  ]);
+  expect(textPieces("one\n\ntwo").map(({ text }) => text)).toEqual(["one", "", "two"]);
+  const long = "word ".repeat(40).trim();
+  const text = `${long}\n\n${long}\nlast`;
+  const pieces = textPieces(text, 50);
+  expect(pieces.length).toBeGreaterThan(6);
+  expect(joinPieces(pieces)).toBe(text);
 });

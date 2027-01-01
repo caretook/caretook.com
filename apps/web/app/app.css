@@ -490,16 +490,34 @@ body:has([data-page-loading-startup="steady"]) {
       white-space: nowrap;
     }
   }
-  /* The wide sheets (`[page:weekly]`: the weekly chart, the booklet's Timeline
-     and as-needed log) are laid out landscape, then turned onto an upright
-     page: a landscape page sent to upright paper lost its right columns
-     (B-3854). Safari reads this rule but its print ignores the size (seen in
-     18.6 and in WebKit 27.2) and keeps the paper's own way round, so their
-     tables must fit upright paper too. */
+  /* The landscape sheets (`[page:weekly]`: the weekly chart and every page of the booklet, each 254mm wide at
+     least) are laid out landscape, then turned onto an upright page: a landscape page sent to upright paper lost
+     its right columns (B-3854). Safari reads this rule but its print ignores the size (seen in 18.6 and in WebKit
+     27.2) and keeps the paper's own way round, drawing the sheet smaller on upright paper: so the booklet says to
+     pick landscape (`landscapeHint.ts`), and the iPhone app turns the paper itself. */
   @page weekly {
     size: landscape;
     margin: 0.5in;
     page-orientation: rotate-left;
+  }
+  /* The booklet's sheets with marks in their corners (`SheetFrame`): the foot is one line in the middle, clear of
+     the lower marks. */
+  @page sheet {
+    size: landscape;
+    margin: 0.5in;
+    page-orientation: rotate-left;
+    @bottom-left {
+      content: none;
+    }
+    @bottom-center {
+      content: var(--print-foot-middle, none);
+      font-size: 10pt;
+      color: #595959;
+      white-space: nowrap;
+    }
+    @bottom-right {
+      content: none;
+    }
   }
   :root,
   :root:not([data-theme]),
