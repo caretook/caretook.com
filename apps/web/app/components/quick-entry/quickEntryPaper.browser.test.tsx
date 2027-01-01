@@ -533,6 +533,24 @@ describe("a paper in Jot", () => {
     expect(box()?.checked).toBe(!was);
   });
 
+  test("on the demo, whose server refuses files, its check offers neither to keep it nor to add one, and Save adds what is ticked with no paper and no file", async () => {
+    vi.stubEnv("APP_ENV", "demo");
+    onTestFinished(() => void vi.unstubAllEnvs());
+    const { device, papers } = await open();
+    const medicines = async () =>
+      (await device.query("SELECT id FROM medication WHERE deleted_at IS NULL")).length;
+    const before = await medicines();
+    await pickPdf();
+    await expect.poll(lines).toEqual(["paperwork"]);
+    await openLine();
+    const check = await found(review);
+    expect(check.querySelector("[data-keep-document], [data-paper-files]")).toBeNull();
+    await save();
+    expect(await medicines()).toBeGreaterThan(before);
+    expect(await papers()).toEqual([]);
+    expect(await filesHeld()).toBe(0);
+  });
+
   test("off with nothing ticked, there is nothing to save, and it says so", async () => {
     await open();
     await pickPlain();

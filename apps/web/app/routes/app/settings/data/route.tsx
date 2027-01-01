@@ -48,6 +48,11 @@ export default function DataSettings({ loaderData }: Route.ComponentProps) {
             </li>
           ))}
         </ul>
+        {/* What the lists of medicine and supplement names ask to be said of them. */}
+        <div className="text-muted mt-2 max-w-prose space-y-2 text-sm">
+          <p>{t("legal.medicineNames")}</p>
+          <p>{t("legal.listsAge")}</p>
+        </div>
       </SettingsCard>
       <DeleteAccountCard userId={userId} email={email} />
     </SettingsPage>
