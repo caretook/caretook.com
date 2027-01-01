@@ -12,8 +12,22 @@ export type GoogleStatusRead = ReturnType<typeof useGoogleStatus>;
  * Whether to say Google Calendar is coming soon: this server has no Google
  * set up and the member has no connection. Not while that isn't known.
  */
-export const googleComingSoon = (status: GoogleStatus | null) =>
+const googleComingSoon = (status: GoogleStatus | null) =>
   status !== null && !status.connected && !status.configured;
+
+/**
+ * How a sentence about what leaves Caretook names Google Calendar: as it is, as coming soon, or not at all. The
+ * phone apps name it only once the server says it is there: Apple and Google Play want nothing announced that
+ * isn't (B-5326). The website says it's coming.
+ */
+export type GoogleNamed = "named" | "soon" | "unnamed";
+export const googleNamed = (
+  status: GoogleStatus | null,
+  target: string | undefined = import.meta.env.BUILD_TARGET,
+): GoogleNamed => {
+  if (target === "native") return status?.connected || status?.configured ? "named" : "unnamed";
+  return googleComingSoon(status) ? "soon" : "named";
+};
 
 /**
  * The member's Google connection for the group (`calendars.google.status`),

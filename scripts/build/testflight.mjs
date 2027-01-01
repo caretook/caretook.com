@@ -1,14 +1,17 @@
 #!/usr/bin/env node
-// Makes the TestFlight file (.ipa) from GitHub's unsigned archive (.github/workflows/testflight-archive.yml): lays in
-// the web part built here, signs, exports to a file and checks what came out. IT SENDS NOTHING TO APPLE: the upload
-// is a person's own step afterwards (ops/native-apps.md, "A TestFlight file with the device reader").
+// Makes the TestFlight or App Store file (.ipa) from GitHub's unsigned archive
+// (.github/workflows/testflight-archive.yml): lays in the web part built here, signs, exports to a file and checks
+// what came out. IT SENDS NOTHING TO APPLE: the upload is a person's own step afterwards (ops/native-apps.md,
+// "A TestFlight or App Store file with the device reader").
 //
-//   VITE_POWERSYNC_URL=<staging's> node scripts/build/testflight.mjs <artifact folder> --profile <name>
-//   VITE_POWERSYNC_URL=<staging's> node scripts/build/testflight.mjs <artifact folder> --debugging
+//   VITE_POWERSYNC_URL=<that server's> node scripts/build/testflight.mjs <artifact folder> \
+//     --server staging|production (--profile <name or UUID> | --debugging)
 //
-// <artifact folder> holds `archive.zip` and `archive-commit.txt` (`gh run download`). --profile names the App Store
-// profile installed on this Mac, and needs the team's Apple Distribution certificate. --debugging signs with the
-// development certificate instead, to try every step before there is one; its file is never for TestFlight.
+// <artifact folder> holds `archive.zip`, `archive-commit.txt` and `archive-server.txt` (`gh run download`). --server is
+// named each time, and is the archive's: staging for testers, production for the store. --profile names the App Store
+// profile installed on this Mac (by its UUID where two share a name), and needs the team's Apple Distribution
+// certificate. --debugging signs with the development certificate instead, to try every step before there is one; its
+// file is never for TestFlight.
 //
 // It never passes -allowProvisioningUpdates, which may make certificates and profiles in the Apple account. It never
 // prints the sync address, nor who signs: xcodebuild's own words go to a log in the build folder.
@@ -17,7 +20,9 @@ import { spawnSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { parseArgs as readOptions } from "node:util";
 import { APP_BUNDLE_ID } from "../../packages/data/src/constants/push.ts";
+import { leftOutWords, stillThere } from "./leftOut.mjs";
 import { buildWebPart, holdingBuild, IMAGE_MODEL_XCODE, nativeEnv, onlyBuild, SERVER_ORIGINS } from "./native.mjs";
 
 /** The sync address GitHub's archive holds, as the real one isn't public. */
@@ -25,12 +30,20 @@ export const PLACEHOLDER = "placeholder.invalid";
 const TEAM = /<key>teamID<\/key>\s*<string>([^<]+)</;
 
 export function parseArgs(argv) {
-  const usage = "usage: testflight.mjs <artifact folder> (--profile <name> | --debugging)";
-  const [folder, flag, profile, ...rest] = argv;
-  if (!folder || folder.startsWith("--") || rest.length) throw new Error(usage);
-  if (flag === "--debugging" && profile === undefined) return { folder, method: "debugging" };
-  if (flag === "--profile" && profile) return { folder, method: "app-store-connect", profile };
-  throw new Error(usage);
+  const usage =
+    "usage: testflight.mjs <artifact folder> --server staging|production (--profile <name or UUID> | --debugging)";
+  const options = { server: { type: "string" }, profile: { type: "string" }, debugging: { type: "boolean" } };
+  let given;
+  try {
+    given = readOptions({ args: argv, options, allowPositionals: true });
+  } catch (error) {
+    throw new Error(`${error.message}\n${usage}`);
+  }
+  const [folder, ...rest] = given.positionals;
+  const { server, profile, debugging = false } = given.values;
+  if (!folder || rest.length || !Object.hasOwn(SERVER_ORIGINS, server ?? "") || debugging === Boolean(profile))
+    throw new Error(usage);
+  return debugging ? { folder, server, method: "debugging" } : { folder, server, method: "app-store-connect", profile };
 }
 
 /** What GitHub makes the archive with: its workflow and the setup it uses. */
@@ -65,7 +78,7 @@ export const exportStep = ({ archive, to, options }) => [
 ];
 
 /** What is wrong with the finished app, from the `facts` read out of it: an empty list when nothing is. */
-export function faults({ method, info, entitlements, wanted, links, symbols, placeholders, holdsSync, holdsServer, pushHosts, verified }) {
+export function faults({ method, info, entitlements, wanted, links, symbols, placeholders, holdsSync, holdsServer, otherServer, leftIn, pushHosts, verified }) {
   const store = method === "app-store-connect";
   const key = "com.apple.developer.associated-domains";
   const sorted = (list) => JSON.stringify([...(list ?? [])].sort());
@@ -84,6 +97,8 @@ export function faults({ method, info, entitlements, wanted, links, symbols, pla
     [placeholders.length === 0, `a placeholder is left in ${placeholders.join(", ")}`],
     [holdsSync, "it doesn't hold the sync address"],
     [holdsServer, "it doesn't hold the server's address"],
+    [otherServer.length === 0, `it holds the other server's address in ${otherServer.join(", ")}`],
+    [leftIn.length === 0, `it holds what the store apps leave out (leftOut.mjs): ${leftIn.join(", ")}`],
     [pushHosts.production && !pushHosts.sandbox, "its web part doesn't send push tokens to Apple's production host"],
   ];
   return all.filter(([ok]) => !ok).map(([, why]) => why);
@@ -111,8 +126,17 @@ export const files = (dir) =>
 /** The files under `dir` that hold `text`, named from it. */
 export const holding = (dir, text) => files(dir).filter((path) => readFileSync(path).includes(text)).map((path) => path.slice(dir.length + 1));
 
+/**
+ * Which servers the web part in `dir` names: its own by its address, the other by its host, read whole. Production's
+ * host is the end of staging's and stands in links of either build, so only staging's tells the two apart.
+ */
+export const serversIn = (dir, server) => ({
+  holdsServer: holding(dir, SERVER_ORIGINS[server]).length > 0,
+  otherServer: server === "production" ? holding(dir, new URL(SERVER_ORIGINS.staging).host) : [],
+});
+
 /** Read `app` (a signed App.app) for `faults`; `work` takes the files read on the way. */
-function factsOf({ app, work, method, wanted, address }) {
+function factsOf({ app, work, method, wanted, address, server }) {
   const rights = join(work, "entitlements.plist");
   writeFileSync(rights, read("codesign", ["-d", "--entitlements", "-", "--xml", app]));
   return {
@@ -125,20 +149,20 @@ function factsOf({ app, work, method, wanted, address }) {
     verified: spawnSync("codesign", ["--verify", "--deep", "--strict", app]).status === 0,
     placeholders: holding(app, PLACEHOLDER),
     holdsSync: holding(join(app, "public"), new URL(address).host).length > 0,
-    holdsServer: holding(join(app, "public"), SERVER_ORIGINS.staging).length > 0,
+    ...serversIn(join(app, "public"), server),
+    leftIn: server === "production" ? stillThere(join(app, "public"), leftOutWords("ios")) : [],
     pushHosts: pushHostsOf(files(join(app, "public")).filter((path) => path.endsWith(".js")).map((path) => readFileSync(path, "utf8"))),
   };
 }
 
 function main() {
-  const { folder, method, profile } = parseArgs(process.argv.slice(2));
+  const { folder, server, method, profile } = parseArgs(process.argv.slice(2));
   const root = fileURLToPath(new URL("../../", import.meta.url));
   const web = join(root, "apps/web");
   const from = resolve(folder);
   const git = (...args) => read("git", ["-C", root, ...args]).trim();
 
-  // Staging only: a store build for production is its own decision.
-  const env = nativeEnv({ platform: "ios", server: "staging", release: true });
+  const env = nativeEnv({ platform: "ios", server, release: true });
   const address = env.VITE_POWERSYNC_URL;
   if (address.includes(PLACEHOLDER)) throw new Error("VITE_POWERSYNC_URL is the placeholder");
 
@@ -148,6 +172,8 @@ function main() {
 
   const commit = readFileSync(join(from, "archive-commit.txt"), "utf8").trim();
   if (!/^[0-9a-f]{40}$/.test(commit)) throw new Error("archive-commit.txt names no commit");
+  const archived = readFileSync(join(from, "archive-server.txt"), "utf8").trim();
+  if (archived !== server) throw new Error(`the archive is for ${archived}, not ${server}`);
   if (git("status", "--porcelain")) throw new Error("this checkout has changes: the web part would not be the archive's commit");
   const changed = appFiles(git("diff", "--name-only", commit, "HEAD").split("\n"));
   if (changed.length) throw new Error(`the archive is ${commit.slice(0, 9)}, and the app differs here: ${changed.slice(0, 5).join(", ")}`);
@@ -195,10 +221,10 @@ function main() {
   const ipa = join(exported, readdirSync(exported).find((name) => name.endsWith(".ipa")) ?? "no.ipa");
   const opened = join(out, "opened");
   run("opening the file", "ditto", ["-x", "-k", ipa, opened]);
-  const facts = factsOf({ app: join(opened, "Payload/App.app"), work: out, method, wanted: plist(rights), address });
+  const facts = factsOf({ app: join(opened, "Payload/App.app"), work: out, method, wanted: plist(rights), address, server });
   const wrong = faults(facts);
   if (wrong.length) throw new Error(`the file is made but wrong:\n- ${wrong.join("\n- ")}`);
-  console.log(`testflight: version ${facts.info.CFBundleShortVersionString} (${facts.info.CFBundleVersion}), staging, commit ${commit.slice(0, 9)}, the device reader in it, push to production`);
+  console.log(`testflight: version ${facts.info.CFBundleShortVersionString} (${facts.info.CFBundleVersion}), ${server}, commit ${commit.slice(0, 9)}, the device reader in it, push to production`);
   console.log(`testflight: ${method === "debugging" ? "a trial, NOT for TestFlight" : "ready to upload by hand"}; nothing was sent to Apple: ${ipa}`);
 }
 

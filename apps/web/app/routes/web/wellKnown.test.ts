@@ -57,6 +57,13 @@ describe("the app link files", () => {
     ]);
   });
 
+  it("serves Apple's file alone while Android's keys aren't set", () => {
+    vi.stubEnv("APPLE_TEAM_ID", TEAM);
+    vi.stubEnv("ANDROID_CERT_SHA256", "");
+    expect(appleLoader().status).toBe(200);
+    expect(androidLoader().status).toBe(404);
+  });
+
   it.each([undefined, "", "abc", "AB12CD34EF1"])("is not found for Apple when the team id is %j", (value) => {
     vi.stubEnv("APPLE_TEAM_ID", value);
     expect(appleLoader().status).toBe(404);

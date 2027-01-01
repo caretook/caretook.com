@@ -283,7 +283,8 @@ export async function startInSimulator({ phone, id, web, env, run, use = () => {
  */
 export function nativeEnv({ platform, server, port, release, labelCheck }, env = process.env) {
   // NATIVE_SERVER: for capacitor.config.ts (`cap sync` reads it), which lets only a dev build call plain http.
-  // NATIVE_PLATFORM: for it too, whose error page is Android's alone.
+  // NATIVE_PLATFORM: for it too, whose error page is Android's alone; and what a store build leaves out goes by it
+  // (leftOut.mjs: the Vite plugin and the check of the finished files).
   const build = { ...env, BUILD_TARGET: "native", NATIVE_SERVER: server, NATIVE_PLATFORM: platform };
   // Only a release says production (below): a stray one would send Xcode's tokens to the wrong host.
   delete build.VITE_APNS_ENVIRONMENT;

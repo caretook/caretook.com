@@ -28,6 +28,14 @@ describe("the marks", () => {
     expect(withoutMarked(code, "x.ts", "android")).toEqual({ code: "\na\n", out: "" });
   });
 
+  it("made for one phone's app stop a build that doesn't say which phone it is for", () => {
+    const code = "// store-build(ios): b\na\n// store-build end";
+    for (const platform of [undefined, "web"]) {
+      expect(() => withoutMarked(code, "x.ts", platform)).toThrow(/ios or android/);
+      expect(() => leftOutWords(platform)).toThrow(/ios or android/);
+    }
+  });
+
   it.each([
     ["no end", "// store-build:\na"],
     ["no start", "a\n// store-build end"],
@@ -63,6 +71,13 @@ describe("the check of the finished files", () => {
     expect(words).toEqual(
       expect.arrayContaining(["listAsk", "usageCounts", "page.opened", "No, tick the medications", "También dice:"]),
     );
+  });
+
+  it("knows each sentence that says Google Calendar is coming, whole, whichever quotes it is in", () => {
+    const soon = words.filter((word) => /Google Calendar.*(?:coming soon|próximamente)/.test(word));
+    for (const language of [/coming soon/, /próximamente/]) expect(soon.some((word) => language.test(word))).toBe(true);
+    expect(soon.filter((word) => word.includes('"Event for {{recipient}}"'))).toHaveLength(1);
+    expect(words).not.toContain("Event for {{recipient}}");
   });
 
   it("knows Android's microphone switch and its description in the iPhone app alone", () => {

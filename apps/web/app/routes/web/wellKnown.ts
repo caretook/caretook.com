@@ -3,7 +3,7 @@
 // (App Links), served from env on each request: `APPLE_TEAM_ID` (ten
 // characters, public: it is in the file) and `ANDROID_CERT_SHA256` (the app's
 // signing keys' SHA-256 fingerprints, comma-separated; the debug key's, Play's).
-// Unset, or not their shape, there is nothing to serve (404). The paths are
+// Each stands alone: unset, or not its shape, its file is a 404. The paths are
 // the app's (`APP_LINK_PATHS`): its screens, an invite, an access code, the
 // emailed sign-in and reset links.
 
