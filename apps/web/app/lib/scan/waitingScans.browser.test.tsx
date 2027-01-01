@@ -196,7 +196,7 @@ it("keeps both PDFs of a grown line once more of their pages were read in its ch
   growScan(id, two);
   tickPdf(id, true);
   const all = [named("sodium"), named("potassium"), named("calcium")];
-  readOnIn(id, "labResults", all as never, undefined);
+  readOnIn(id, "labResults", all, undefined);
   const line = scansNow().find((scan) => scan.id === id)!;
   const reading = line.found?.readings[0];
   expect(reading?.rows === "many" && reading.found).toEqual(all);
