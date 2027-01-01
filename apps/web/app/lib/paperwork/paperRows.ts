@@ -116,10 +116,16 @@ export function paperActs(
     if (isGiven(row) || !isMedicine(row.values)) return null;
     const current = currentOf(row, at);
     if (!current.length) {
-      // A medicine the paper stops and the group has already stopped is as the paper says it.
-      const stopped = stops(row) ? named(row)[0] : undefined;
-      if (stopped) return { act: "here", id: stopped.id };
-      if (stops(row)) return { act: "addStopped" };
+      if (stops(row)) {
+        // A medicine the paper stops and the group has already stopped is as the paper says it. Of several, the
+        // one the row fits alone or the person picked; else the person says which.
+        const stopped = picks.get(at) === NEW_ONE ? [] : named(row);
+        const picked = stopped.find((one) => one.id === picks.get(at));
+        const fits = stopped.length > 1 ? stopped.filter((one) => isAlike(row, one)) : stopped;
+        const one = picked ?? (fits.length === 1 ? fits[0] : undefined);
+        if (one) return { act: "here", id: one.id };
+        return stopped.length ? { act: "pick", ids: stopped.map(({ id }) => id) } : { act: "addStopped" };
+      }
       const beside = medications.find(
         (one) => one.status === "current" && same.akin?.(one.name, nameOf(row)),
       );

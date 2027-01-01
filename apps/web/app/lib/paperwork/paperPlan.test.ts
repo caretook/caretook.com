@@ -191,6 +191,32 @@ describe("paperActs", () => {
     expect(paperActs([row("50 mg")], two)).toEqual([{ act: "here", id: "high" }]);
   });
 
+  it("links a stop to the stopped one it fits alone, and asks which of several, its hospital doses too", () => {
+    const old = [
+      medication("low", "Metoprolol", "25 mg", "completed"),
+      medication("high", "Metoprolol", "50 mg", "discontinued"),
+    ];
+    const stop = (strength?: string) => ({
+      values: { part: "home", name: "Metoprolol", said: "stop", ...(strength && { strength }) } as const,
+      source: "",
+    });
+    const given = { values: { part: "given", name: "Metoprolol" } as const, source: "" };
+    expect(paperActs([stop("50 mg"), given], old)).toEqual([
+      { act: "here", id: "high" },
+      { act: "given", onto: { id: "high" }, goesOn: false },
+    ]);
+    const asks = { act: "pick", ids: ["low", "high"] };
+    expect(paperActs([stop(), given], old)).toEqual([asks, asks]);
+    // None of theirs: the strength is another's, and nobody guesses whose.
+    expect(paperActs([stop("100 mg")], old)).toEqual([asks]);
+    expect(paperActs([stop(), given], old, new Map([[0, "low"]]))).toEqual([
+      { act: "here", id: "low" },
+      { act: "given", onto: { id: "low" }, goesOn: false },
+    ]);
+    // One alone is the one meant, whatever its strength.
+    expect(paperActs([stop("100 mg")], old.slice(0, 1))).toEqual([{ act: "here", id: "low" }]);
+  });
+
   it("gives hospital doses to a medicine only where the rows for home are that one alone", () => {
     const row = (part: "home" | "given", strength?: string) => ({
       values: { part, name: "Warfarin", ...(strength && { strength }) } as const,
