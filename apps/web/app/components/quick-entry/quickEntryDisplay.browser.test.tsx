@@ -217,7 +217,7 @@ const boxAsksPhoto = async ({ panelOnly = false } = {}) => {
   const sure = ["Zinc 11 mg", "Iron 18 mg", "Biotin 30 mcg", "Iodine 150 mcg", "Selenium 55 mcg"];
   const panel = { lines: ["Supplement Facts", ...sure, "Manganese ,3 mg"].map((text) => ({ text })) };
   clock.eachRead((read) => void capture.turn(read < 10 && !panelOnly ? front : panel, read));
-  await expect.poll(scanCue).toBe("photo");
+  await expect.poll(scanCue).toBe(panelOnly ? "frontFirst" : "photo");
 };
 
 test("a cuff photographed with a scanned box still in hand is a device's row, and the box stays read: Done keeps both", async () => {
@@ -246,7 +246,8 @@ test("a box read by its facts panel alone stays read when a cuff is photographed
   await photoOf(...CUFF);
   await expect.poll(() => phone.reads.length).toBe(1);
   expect(capture.running).toBe(false);
-  await expect.poll(fieldsRead).toBe(read);
+  // Nothing read is lost. What stood in for its name, hidden while the front was asked for, may show again.
+  await expect.poll(fieldsRead).toBeGreaterThanOrEqual(read);
   phone.reads[0]!(cuff({ systolic: 121, diastolic: 79, heartRate: 66 }));
   await userEvent.click(inScan("Done"));
   await expect.poll(() => document.querySelector(SCANNER)).toBeNull();
@@ -270,6 +271,24 @@ test("with the label named by hand and nothing read of it, a cuff's photo leaves
   await userEvent.click(inScan("Done"));
   await expect.poll(() => document.querySelector(SCANNER)).toBeNull();
   await expect.poll(lines).toEqual(["device"]);
+});
+
+test("with the label named by hand, its own blurred photo is no device's: it says so, and the camera runs on", async () => {
+  await open(BOTH);
+  await expect.poll(() => capture.running).toBe(true);
+  clock.eachRead(() => void capture.show({ lines: BEHIND.map((text) => ({ text })) }));
+  (
+    await found(() => document.querySelector<HTMLInputElement>('input[name="scan-kind"][value="label"]'))
+  ).click();
+  await expect.poll(() => document.querySelector("[data-scan-kind=label]")).not.toBeNull();
+  const starts = capture.starts;
+  capture.still = { ...textOf({ lines: [{ text: "Blurred" }] }), pages: 1, pagesRead: 1 };
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = 40;
+  capture.photo = canvas.toDataURL("image/jpeg").split(",")[1]!;
+  await userEvent.click(inScan("Take Photo"));
+  await expect.poll(() => document.querySelector(`${SCANNER} [role=alert]`)?.textContent).toBeTruthy();
+  expect([capture.running, capture.starts, phone.reads.length]).toEqual([true, starts, 0]);
 });
 
 /** The page hides, or is back in front. */

@@ -952,9 +952,13 @@ export function useScan<Kind extends string>({
       const mayBeDevice = !stepWaits() && !!takesPicture && draftNow() === null;
       if (!hasText(read) && !mayBeDevice) return failed({ kind: "noWords" });
       if (!stepWaits()) {
-        // Words that are nothing this place reads: said over the live view too.
+        // Words that are nothing this place reads: said over the live view too. With a label in hand only words that
+        // name a device are one's: few words alone are a blurred label.
         const found = whatIsIt(read.text, readers);
-        const goesOn = found.length > 0 || (!!takesPicture && ofDevice(read, readers, found));
+        const isDevice = mayBeDevice
+          ? ofDevice(read, readers, found)
+          : !!takesPicture && !!deviceKindSaid(read.text);
+        const goesOn = found.length > 0 || isDevice;
         if (!goesOn && (!takesWords || draftNow() !== null)) return failed({ kind: "nothing" });
         return await readFile(picked, how, read);
       }
@@ -987,7 +991,7 @@ export function useScan<Kind extends string>({
     const reading = target.read(text);
     const parts = target.turn?.look(text, reading).parts?.filter((one) => one.name) ?? [];
     const matches = whatIsIt(read.text, readers);
-    if (!parts.length && !matches.length && !(takesPicture && ofDevice(read, readers, matches)))
+    if (!parts.length && !matches.length && !(takesPicture && deviceKindSaid(read.text)))
       return failed({ kind: "nothing" });
     const asksFront = ["frontFirst", "front"].includes(stepOf(long) ?? "");
     // The last that was asked for, or a photo of something else: as any photo.
