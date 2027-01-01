@@ -714,6 +714,24 @@ export const printedSheets = sqliteTable(
 );
 
 /**
+ * What the group's printed Timeline sheet shows (lib/booklet/sheetChoice.sync.ts): one row at most, none being the
+ * standard sheet. `choice` is JSON text (`SheetChoice`). Saved by the server (`booklet.saveSheetChoice`), never uploaded.
+ */
+export const sheetChoices = sqliteTable(
+  "sheet_choice",
+  {
+    id: text("id").primaryKey(),
+    groupId: text("group_id"),
+    choice: text("choice"),
+    createdAt: text("created_at"),
+    updatedAt: text("updated_at"),
+    createdBy: text("created_by"),
+    updatedBy: text("updated_by"),
+  },
+  (t) => [index("sheet_choice_group").on(t.groupId)],
+);
+
+/**
  * A care group's shared tags (tags). The id comes from the group, the folded
  * name and a counter (`tagId`); `name_key` is the folded name. Hard deletes.
  */
@@ -1004,6 +1022,7 @@ export const drizzleSchema = {
   timelineEntryEvents,
   timelineEntryMedications,
   printedSheets,
+  sheetChoices,
   providerPlaces,
   unsavedChanges,
 };

@@ -208,10 +208,12 @@ describe("the care booklet", () => {
     const device = await open({ route: [ROUTE, PROBE] });
     await expect.poll(() => ticked().front).toBe(true);
     expect(picks().every((p) => p.endsWith("+"))).toBe(true);
-    // Back, the one link above the checklist: opened first (no page before it), it goes to the timeline.
+    // Back, the one link above the checklist (the Timeline's own, in it, is the choosing page's): opened first (no page before it), it goes to the timeline.
     // The help page's link, beside Print, is helpPageLink's.
     const links = [
-      ...document.querySelectorAll<HTMLAnchorElement>("main [data-booklet-controls] a:not([data-help-page])"),
+      ...document.querySelectorAll<HTMLAnchorElement>(
+        "main [data-booklet-controls] a:not([data-help-page], [data-booklet-choose-sheet])",
+      ),
     ];
     expect(links.map((a) => [a.textContent?.trim(), a.getAttribute("href")])).toEqual([
       ["Timeline", `/app/groups/${TEST_GROUP.id}/timeline`],

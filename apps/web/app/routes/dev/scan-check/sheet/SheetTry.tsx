@@ -280,6 +280,7 @@ export function SheetTry({ onBack }: { onBack: () => void }) {
       >
         {other ? "Take Photo of a new sheet" : "Take Photo"}
       </Button>
+      <p className="text-muted text-sm">Reads the standard Timeline sheet only.</p>
       <p className="text-muted text-sm">
         Photos you save stay on this phone until your Mac fetches them. They are never sent anywhere else.
       </p>
