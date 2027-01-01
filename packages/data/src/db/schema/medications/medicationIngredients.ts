@@ -183,7 +183,7 @@ export const isSameIngredients = (a: Ingredients, b: Ingredients) => {
  */
 export const ingredientsSaid = (ingredients: Ingredients) =>
   ingredients?.lines.length
-    ? `${ingredients.lines.map(ingredientText).join(", ")}${ingredients.per ? ` (${ingredients.per})` : ""}`
+    ? `${ingredients.lines.map(ingredientText).join(", ")}${ingredients.per ? ` (${servingInNumbers(ingredients.per)})` : ""}`
     : null;
 
 /** A strength with what it is in: "250 mg/5 mL", a number in words as its number ("One tablet": "210 mg/1 tablet"). One that already ends so is left as it is ("20 mg/mL", per 1 mL). */
