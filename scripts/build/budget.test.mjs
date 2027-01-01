@@ -59,6 +59,13 @@ describe("checkBudget", () => {
     expect(v[0]).toMatchObject({ group: "app", chunk: "app.js", pattern: "yjs" });
   });
 
+  it("names one of our own files by its path in the repo", () => {
+    const path = "apps/web/app/lib/sync/schema.ts";
+    const l = listing({ "app.js": { gzip: 50, modules: [`/Users/x/caretook/${path}`] } });
+    const [v] = checkBudget(l, { forbidden: [path], forbiddenIn: ["app"] });
+    expect(formatViolation(v)).toContain(`contains ${path} `);
+  });
+
   it("matches package names, not substrings", () => {
     const l = listing({
       "root.js": { gzip: 40, modules: ["/r/node_modules/.pnpm/a/node_modules/array-flatten/index.js"] },
