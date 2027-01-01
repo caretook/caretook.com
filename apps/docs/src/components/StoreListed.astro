@@ -1,0 +1,12 @@
+---
+/**
+ * Words that hold only once a store lists the app, or only until one does.
+ * `in`: `ios` or `android` for that store, `any` for either, `none` for neither.
+ * Which store has it is src/data/stores.json, a copy of what the app goes by.
+ */
+import stores from "../data/stores.json";
+
+const listed = { ...stores, any: stores.ios || stores.android, none: !stores.ios && !stores.android };
+---
+
+{listed[Astro.props.in] && <slot />}
