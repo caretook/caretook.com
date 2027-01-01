@@ -85,6 +85,8 @@ const opened = async (row: number) => {
   return found(() => rows()[row]?.querySelector<HTMLElement>("[data-scan-source]"));
 };
 const primary = () => document.querySelector("[data-scan-save]")?.textContent;
+/** A save's toast comes after its rows: a test that ends before it leaves it, and its Undo, to the next one. */
+const toldOfSave = () => found(() => document.querySelector("[data-labs-scanned]"));
 const save = (count: number) =>
   page.getByRole("button", { name: `Add ${count} result${count === 1 ? "" : "s"}`, exact: true });
 
@@ -472,6 +474,7 @@ describe("Scan report, on the website", () => {
     const [after] = await reports(device);
     expect(after?.results?.slice(0, 2)).toMatchObject([SODIUM, { name: "Potassium", value: 4.1 }]);
     expect(after?.at).toBe(before?.at);
+    await toldOfSave();
   });
 
   test("values that sync in while the review is open, or are changed after the save, outlive the save and its Undo", async () => {
@@ -833,6 +836,7 @@ describe("a long report", () => {
     await expect
       .poll(async () => (await reports(device)).map(({ results, day }) => [results?.length, day]))
       .toEqual([[22, "2026-12-03"]]);
+    await toldOfSave();
   });
 });
 

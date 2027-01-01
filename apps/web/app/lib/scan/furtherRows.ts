@@ -18,7 +18,10 @@ const saysMore = <Key extends string>(was: ScanRow<Key>, now: ScanRow<Key>) =>
   was.source !== now.source ||
   (!!now.doubt && now.doubt !== was.doubt) ||
   (!!now.why && !was.why) ||
-  now.reading.unsure.some((key) => !was.reading.unsure.includes(key));
+  now.reading.unsure.some((key) => !was.reading.unsure.includes(key)) ||
+  keysOf(was.reading.values, now.reading.values).some(
+    (key) => was.reading.values[key] !== now.reading.values[key],
+  );
 
 /**
  * The rows of `before` with what the same file says now that more of its pages are read. A row printed on the same

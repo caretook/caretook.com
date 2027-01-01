@@ -1,6 +1,7 @@
 import type { HeldTag } from "~/lib/tags/heldTags";
 
 import { useCallback, useRef, useState } from "react";
+import { toast } from "~/components/ui";
 import { getSync } from "~/lib/sync";
 import { putHeldTags } from "~/lib/tags/saveHeldTags";
 import { untagRecord } from "~/lib/tags/tags.sync";
@@ -38,8 +39,15 @@ export function useDraftTags(entryId: string, groupId: string): DraftTags & { pu
         const tags = wanted.current;
         written.current = tags;
         const { tagIds } = await putHeldTags(db, groupId, "entry", [entryId], tags);
-        for (const id of on.current)
-          if (!tagIds.includes(id)) await untagRecord(db, id, "entry", entryId).catch(() => undefined);
+        // None on where some were held is a write that failed (it has said so): those on already stay.
+        if (tags.length && !tagIds.length) continue;
+        for (const id of on.current.filter((one) => !tagIds.includes(one))) {
+          const res = await untagRecord(db, id, "entry", entryId).catch((error: unknown) => {
+            console.error("Held tags: couldn't take a tag off the new entry", error);
+            return null;
+          });
+          if (res && !res.ok) toast({ message: res.error });
+        }
         on.current = tagIds;
       }
       // None went on: there are no stored ones to wait for.

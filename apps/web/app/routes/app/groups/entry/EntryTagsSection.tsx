@@ -18,6 +18,9 @@ import { useText } from "~/lib/i18n/useText";
 import { ROW_CHIPS } from "~/lib/tags/tagPicker";
 import { EntrySection } from "./EntrySection";
 
+/** A to Z, as the stored tags are read, so no chip moves as a draft is saved. */
+const byName = (a: { name_key: string }, b: { name_key: string }) => (a.name_key < b.name_key ? -1 : 1);
+
 /**
  * A note's, event's, lab results' or paper's Tags (`data-region="tags"`), in the
  * page's one section format. Closed, its line shows a row's chips (the first
@@ -51,7 +54,7 @@ export function EntryTagsSection({
   const [settled, setSettled] = useState(!draft);
   if (!settled && stored && (read?.length || !draft?.held.length)) setSettled(true);
   const holding = !settled;
-  const tags = holding ? held.shown : (read ?? (draft && []));
+  const tags = holding ? [...held.shown].sort(byName) : (read ?? (draft && []));
   // Here, not in the control: the first tag on, or the last one off, swaps the control under an open picker.
   const [picking, setPicking] = useState(false);
   const owner = stored ? createdBy : group.userId;

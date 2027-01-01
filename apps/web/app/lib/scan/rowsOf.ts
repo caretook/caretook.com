@@ -1,5 +1,14 @@
 import type { ScanListTarget, ScanText } from "@caretook/data/domain";
 
+/** A still's text for a reader of rows: a photo's were seen, not typed, and so were a drawn page's, and it may weigh them so. */
+export const asSeen = ({
+  text,
+  photo,
+}: {
+  text: ScanText & { drawn?: unknown };
+  photo: boolean;
+}): ScanText => (photo || text.drawn ? { ...text, seen: true } : text);
+
 /** A page's rows; of a text that lists none, what it only names, each a question (asked for by hand: "Read as"). */
 export const rowsOf = (target: ScanListTarget<string, unknown>, text: ScanText) => {
   const rows = target.readRows(text);

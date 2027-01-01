@@ -52,6 +52,11 @@ describe("furtherRows", () => {
     expect(furtherRows([shared], [other], "name")).toMatchObject({ added: 1, found: [shared, other] });
   });
 
+  it("says so where a later page gives a row printed as before another value", () => {
+    const said = row(ASPIRIN.source, { ...ASPIRIN.reading.values, directions: "1 daily" });
+    expect(furtherRows([ASPIRIN], [said], "name")).toMatchObject({ changed: new Set([0]), found: [said] });
+  });
+
   it("says so where a later page puts a doubt on a row printed as before", () => {
     const held = { ...ASPIRIN, doubt: "page" as const };
     expect(furtherRows([ASPIRIN], [held], "name")).toMatchObject({ changed: new Set([0]), found: [held] });

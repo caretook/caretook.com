@@ -280,7 +280,7 @@ describe("tags on a draft", () => {
       await done();
       await openSection("tags");
       await userEvent.click(page.getByRole("button", { name: "Remove tag Knee" }));
-      await expect.poll(chips).toBe("Urgent,Bring the list");
+      await expect.poll(chips).toBe("Bring the list,Urgent");
       await device.settle();
       expect(await device.queued()).toEqual([]);
 

@@ -7,7 +7,7 @@ const WORDS = "one two three four five six seven eight nine ten".split(" ");
  */
 export const servingInNumbers = (text: string) =>
   text.replace(
-    /(^|\/)\s*([a-z]+)(?=\s+(?!half|third|quarter)[a-z]+\b(?!\s+[a-z]))/gi,
+    /(^|\/)\s*([a-z]+)(?=\s+(?!hal[fv]|third|fourth|quarter)[a-z]+\b(?!\s+[a-z]))/gi,
     (printed, before: string, word: string) => {
       const number = WORDS.indexOf(word.toLowerCase()) + 1;
       return number ? before + number : printed;

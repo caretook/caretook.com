@@ -4,7 +4,7 @@ import type { PaperSources, PaperToSort } from "./paperSorted";
 import { labTarget } from "@caretook/data/domain";
 import { medicationReaders } from "../medications/medicationReaders";
 import { contactReader } from "../providers/contactReader";
-import { rowsOf } from "../scan/rowsOf";
+import { asSeen, rowsOf } from "../scan/rowsOf";
 
 // A long file's rows as one kind of page, by that kind's reader: the same where the screen runs and in a worker.
 
@@ -21,9 +21,8 @@ export const readersFrom = (sources: PaperSources) =>
     labelWords: { label: (key) => key, value: (_, value) => value },
   });
 
-export function pagesSorted({ still: { text, photo }, kind, sources }: PagesToSort): readonly ScanRow[] {
-  // A photo's rows were seen, not typed, and so were a drawn page's: their reader may weigh them so.
-  const seen = photo || text.drawn ? { ...text, seen: true as const } : text;
+export function pagesSorted({ still, kind, sources }: PagesToSort): readonly ScanRow[] {
+  const seen = asSeen(still);
   if (kind === "labResults") return rowsOf(labTarget, seen);
   if (kind === "contacts") return rowsOf(contactReader.target, seen);
   if (!sources) throw new Error("A medication list is read by the medicines' names");

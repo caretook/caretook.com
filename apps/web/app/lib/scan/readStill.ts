@@ -25,7 +25,7 @@ import { prepareFile } from "~/lib/documents/documentFile";
 import { readPdf, readPicture, readPictureLines } from "~/lib/native/textCapture";
 import { errorKind } from "./errorKind";
 import { readBands } from "./pageStrips";
-import { rowsOf } from "./rowsOf";
+import { asSeen, rowsOf } from "./rowsOf";
 import { isOne } from "./scanFound";
 import { sortScan } from "./sortScan";
 
@@ -202,8 +202,7 @@ export const pageReading = <Kind extends string>(
 ): Extract<ScanMatch<Kind>, { rows: "many" }> => ({
   kind,
   rows: "many",
-  // A photo's rows were seen, not typed, and so were a drawn page's: their reader may weigh them so.
-  found: rowsOf(target, still.photo || still.text.drawn ? { ...still.text, seen: true } : still.text),
+  found: rowsOf(target, asSeen(still)),
 });
 
 /** Every reading of a still, by the readers it matched; a record's fields by the phone's model where it has one. */

@@ -163,6 +163,8 @@ describe("medicationStrength", () => {
       "One half",
       "One half-tablet",
       "One half tablet",
+      "Two halves",
+      "One fourth",
       "One and a half tablets",
       "Each tablet",
     ])

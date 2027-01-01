@@ -57,7 +57,7 @@ export default function LabReportScan({
   given,
   onDone,
 }: {
-  live: Pick<LiveEntry, "entry" | "isNew" | "commitResults" | "changeSchedule">;
+  live: Pick<LiveEntry, "entry" | "isNew" | "stored" | "commitResults" | "changeSchedule">;
   groupId: string;
   /** A file of this entry's to read, in place of the scan's screen: what it says is checked at once. */
   given?: { documentId: string; file: File; searchFull: boolean };
@@ -207,8 +207,8 @@ export default function LabReportScan({
           }
         }
         const entries = reports.length + (plan.mineAdded ? 1 : 0);
-        // A new entry none of the rows went into isn't there to keep it: the first report made is.
-        const keeper = plan.mineAdded || !into.isNew ? entry.id : reports[0]?.id;
+        // A draft none of the rows went into isn't there to keep it: the first report made is.
+        const keeper = plan.mineAdded || live.stored ? entry.id : reports[0]?.id;
         const kept =
           picked && keep && keeper
             ? await keepPdf(getSync(), {
