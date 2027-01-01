@@ -106,7 +106,7 @@ export const homeContentEs = {
         ],
         image: {
           name: "quick-entry",
-          alt: "Jot con una línea escrita sobre caminar hasta el buzón con el andador y una presión arterial de 128/76, lista para guardarse como una nota.",
+          alt: "Jot con una línea escrita sobre caminar hasta el buzón con el andador y una presión arterial de 128/76, lista para guardarse como una nota. Debajo, cinco papeles que ya leyó, por revisar: un informe de laboratorio, una lista de medicamentos, una etiqueta de omeprazole, un PDF de papeles médicos y una página de contactos.",
         },
       },
       {

@@ -48,7 +48,7 @@ export const SCREENSHOTS = {
   profile: { label: "The care recipient's profile" },
   booklet: { label: "The printable care booklet's pages", frame: "desktop" },
   search: { label: "Search results across the group" },
-  "quick-entry": { label: "Jot with a line typed" },
+  "quick-entry": { label: "Jot with a line typed and papers to check" },
   "easy-mode": { label: "The timeline in Easy mode" },
   assistants: { label: "A chat with Claude using Caretook" },
   offline: { label: "The timeline while offline" },
