@@ -1,11 +1,11 @@
 # Care groups
 
-A recipient's caretakers' space.
+A recipient's caretakers.
 
 - **Tables** (`packages/data/src/db/schema/care-groups/`):
   - `care_group` (`name`); `care_group_member` (`group_id`, `user_id`, `role`, unique per pair; `invited_by` to `user`, set null).
-  - `care_recipient`: a profile, not an account; 1:1 via unique `group_id`. **`time_zone`** (IANA, required, no default) is where the recipient lives: schedules use it. Set from the device's zone, else UTC (`FALLBACK_TIME_ZONE`); unknown: `invalidTimeZone`.
-  - `care_group_invite` (`kind` `email|link`, role, SHA-256 `token_hash`, status, expiry, uses, the inviter's attestation; nullable `language`, default the inviter's: the email's fallback, a new account's start; nullable `contact_id`: the saved person it's for). A link seals its token in `token_ciphertext` (AES-256-GCM, `utils/linkToken.ts`, `INVITE_LINK_KEY`; an email one's isn't stored); without it, production and staging refuse `createLink` (`linkKeyMissing`) and the seed.
+  - `care_recipient`: no account; 1:1 via unique `group_id`. **`time_zone`** (IANA, required, no default) is where the recipient lives: schedules use it. Set from the device's zone, else UTC (`FALLBACK_TIME_ZONE`); unknown: `invalidTimeZone`.
+  - `care_group_invite` (`kind` `email|link`, role, SHA-256 `token_hash`, status, expiry, uses, the inviter's attestation; nullable `language`, default the inviter's: the email's fallback, a new account's start; nullable `contact_id`: its saved person). A link seals its token in `token_ciphertext` (AES-256-GCM, `utils/linkToken.ts`, `INVITE_LINK_KEY`; an email one's isn't stored); without it, production and staging refuse `createLink` (`linkKeyMissing`) and the seed.
   - `care_group_consent`: the joiner's consent, plus the invite's attestation (`consent_attested_by`/`_at`/`_version`; a link's at `requestWithLink`).
   - `care_group_join_request` (`group_id`, `user_id`, `invite_id`, `role` caretaker or viewer (DB check), status `pending|approved|declined|withdrawn`, `decided_by`; one pending per group and user).
   - `access_code` (`code` `XXXX-XXXX-XXXX`, no 0/O/1/I/L, **stored plain** to reprint; `label`, `expires_at`, `max_uses` (null: unlimited), `use_count`, `revoked_at`) and `access_code_redemption` (`group_id` nulled on group delete). Admins and `system` only.
@@ -27,7 +27,7 @@ A recipient's caretakers' space.
   - `note_document`: read any member; create loggers (snapshot, text: `system`); update, delete `system`. `note_update`: same, no snapshot.
   - `timeline_entry_provider`, `timeline_entry_todo`, `group_role`: read any member; create, delete writers (`group_role`: create; owner, admin update)
   - `care_recipient_details`: writers; no delete
-  - `printed_sheet`: read any member; create all but easy roles ([sheets](booklet-sheets.md)); update, delete `system`.
+  - `printed_sheet`: read any member; create all but easy roles ([sheets](booklet-sheets.md)); update, delete `system`. `sheet_choice`: read any member; owner, admin write.
   - `user_contact`: yourself only. `member_contact_share`: read any member; `system` writes; `member_contact_notice`: `system`.
 - `system` has `all`; only it changes an id pointing at the group.
 - **Required two-factor** (`managerProcedure`, [api](api.md)): past the date, invites, join answers, roles, removing others, group settings, deleting, starting a group wait. Care records, leaving, accepting and account actions never do.
@@ -46,7 +46,7 @@ A recipient's caretakers' space.
     - Accept, link ask, approve, preview, ticket recheck the maker (`inviteMaker.ts`; owner invites need a current owner, others a manager; staff, system exempt); failing reads as revoked.
     - **Links:** `createLink` (managers; caretaker or viewer; 1-90 days, default 7; `max_uses` optional), `copyLink` (active; email: `notLink`). `accept` with a link is `requestWithLink`: a member passes; others get one pending request (again: the same; declined or withdrawn within 7 days: `requested`, nothing made): `{ status: "joined" | "requested" }`. Declining a link: `wrongKind`. Link sign-up takes a use (`linkSignUpUses.ts`); its join request none.
   - `joinRequestService`: `requestWithLink`, `approve` (makes a member, `invitedBy` the link's maker), `decline`, `withdraw`; as `system`. Emails (`JoinMailer`): no health data.
-  - `accessCodeService` (staff `list`, `getById`, `create`, `revoke`; `preview` public; `redeem(tx, …)` as `system`, code locked) and `staffGroupService.createWithOwnerInvite` (a memberless group, then an owner invite via `createEmail`; `ownerInvite` mail). `careGroupModel.createWithoutOwner` is staff and system only.
+  - `accessCodeService` (staff `list`, `getById`, `create`, `revoke`; `preview` public; `redeem(tx, …)` as `system`, code locked) and `staffGroupService.createWithOwnerInvite` (a memberless group, then an owner invite by `createEmail`). `careGroupModel.createWithoutOwner` is staff and system only.
   - The `groupInvite` email (no health data): `InviteMailer`, in its transaction.
 - **Seeds:** "All the bells and whistles" (member@ owner, caretaker@, viewer@, Easy roles; `CARE-DEMO-0001`), "Just the basics", the demo's templates. `demoCopyService.copyFor` (savepoint; first sign-in) copies both per visitor: `DEMO_COPY_REGISTRY` copies, derives or skips each `group_id` table (else refused); ids remapped. Documents: a group key per copy, file keys rewrapped, `sealed_as` the template's; bytes shared (purge keeps them). Dates move whole days to now (row's, else recipient's zone); a pre-reset entry past now goes, round too.
 - **Easy mode:** `care_group.easy_tiles` jsonb (`easyTilesZSchema`, `app-shell/easyMode.ts`: `{ mode: learned | fixed | custom, tiles? }`, custom exactly 4; null: learned), synced, set online by `careGroup.update`. Easy roles: no connectors.
