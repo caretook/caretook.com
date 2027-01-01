@@ -172,10 +172,10 @@ export async function untilFirstScreen({ app, look, within, wait = pause, now = 
 
 /**
  * Starts `app` (id `id`) in a simulator of this check's own and waits for its first screen, whose picture goes to
- * `picture`. The simulator is kept, shut down, for the next run: a new one's first start holds the whole Mac for
- * minutes. Nobody signs in there and the app is taken off after (and before, as a killed run leaves it on), so the
- * first screen is sign-in (or the label check), with no first sync to wait on, and there is no sign-in token for the
- * app's log to print. Two runs at once have one each; one the app didn't start in is deleted, in case the fault was
+ * `picture`. The simulator is kept, shut down, for the next run: a new one's first start loads the whole Mac more, and
+ * for longer. A kept one's start is lighter, not light (the load over 100 for most of a minute). Nobody signs in
+ * there and the app is taken off after (and before, as a killed run leaves it on), so the first screen is sign-in (or
+ * the label check), with no first sync to wait on, and there is no sign-in token for the app's log to print. Two runs at once have one each; one the app didn't start in is deleted, in case the fault was
  * its own. When the app doesn't start, its whole log and the last picture stay beside
  * `picture`, as `…-failed.log` and `…-failed.png`; a run killed meanwhile leaves the log as far as it got.
  */
