@@ -9,7 +9,8 @@
 //    (careGroup.create) syncs in, opens on its setup pages, and Later reaches
 //    its timeline. A viewer's add and edit addresses, loaded as a page, are their
 //    lists too, the Passes tab included (its only sheet is the add one).
-// 3. Slow first sync (the device's proxy holds PowerSync's traffic for HOLD_MS):
+// 3. Slow first sync (the device's proxy holds PowerSync's traffic until the syncing
+//    state shows, and for HOLD_MS from the local database's opening):
 //    home shows "Syncing your care groups…" (never "not in a care group"), then
 //    goes straight to the timeline once the group arrives.
 // 4. Same, signing in to a deep link (the timeline): the syncing state, not a 404.
@@ -69,7 +70,7 @@ const RECORDER = `(() => {
   const t0 = performance.now(); const m = (window.__m = { seenPending: false, seenNoGroup: false, seen404: false });
   let asking = false, askedAt = -Infinity;
   const tick = () => {
-    const t = Math.round(performance.now() - t0);
+    const t = m.now = Math.round(performance.now() - t0);
     if (m.worker == null && !asking && t - askedAt >= 100 && navigator.serviceWorker) {
       asking = true; askedAt = t;
       navigator.serviceWorker.getRegistration()
@@ -107,12 +108,29 @@ async function signInTimed(page, { redirectTo, hold, proxy, ready = READY.timeli
   await page.locator('input[name="password"]').fill(PASSWORD);
   await page.evaluate(`window.__ready = ${JSON.stringify(ready)}`);
   await page.evaluate(RECORDER);
-  if (hold) {
-    proxy.hold(PS_PORT);
-    setTimeout(() => proxy.release(), HOLD_MS);
-  }
+  if (hold) proxy.hold(PS_PORT);
   await passwordSubmit(page).click();
+  if (hold) await heldLongEnough(page).finally(() => proxy.release());
   return waitForFirstRow(page);
+}
+
+/**
+ * Waits until the syncing state has shown and the local database has been open for HOLD_MS: a busy
+ * machine can take longer than that to open it. If it never shows, the test's own steps say so.
+ */
+async function heldLongEnough(page) {
+  await expect
+    .poll(
+      async () => {
+        const { pending, dbOpen, now } = await milestones(page);
+        return pending != null && dbOpen != null && now - dbOpen >= HOLD_MS;
+      },
+      { timeout: 30_000, intervals: [100] },
+    )
+    .toBe(true)
+    .catch(async () =>
+      console.log("held for 30 s:", JSON.stringify(await milestones(page).catch(() => null))),
+    );
 }
 
 /** Waits for the recorder's first row, saying where the page stuck if it never comes. */
@@ -283,7 +301,7 @@ for (const deepLink of [null, "timeline", "settings/members"]) {
       JSON.stringify(m),
     );
     await test.step("a slow first sync shows the syncing state within ~1 s of the database opening", () => {
-      expect(m.pending, "the syncing state was shown").not.toBeNull();
+      expect(m.seenPending, "the syncing state was shown").toBe(true);
       expect(m.pending - m.dbOpen).toBeLessThan(1500);
     });
     await test.step("home never says 'not in a care group' before the first sync", () => {
