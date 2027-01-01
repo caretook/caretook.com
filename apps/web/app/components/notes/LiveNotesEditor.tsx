@@ -335,7 +335,10 @@ export function LiveNotesEditor({
         if (!editor || !canWriteRef.current) return;
         // At once: the focus command waits for a frame, and could take the focus back after a quick close.
         editor.view.focus();
-        editor.commands.scrollIntoView();
+        // A frame later: the note's photos and mentions are drawn by then, so the cursor is where it stays.
+        requestAnimationFrame(() => {
+          if (!editor.isDestroyed && editor.view.hasFocus()) editor.commands.scrollIntoView();
+        });
       }}
       onClose={() => setFull(false)}
     >
