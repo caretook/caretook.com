@@ -40,11 +40,15 @@ const NOT_NAMES = new Set(
   (
     "air alcohol calcium chloride citrate copper ethanol glucose gold honey ice iodine iron magnesium oxygen " +
     "petrolatum phosphate potassium salicylate silver sodium starch succinate sucrose sulfate sulfur tartrate " +
-    "water wax zinc acetate carbonate nitrate"
+    "water wax zinc acetate carbonate nitrate bitartrate docosahexaenoate eicosapentaenoate hypochlorite lactate " +
+    "linoleate monofluorophosphate phenylacetate pyruvate thiosulfate"
   ).split(" "),
 );
+/** What a lab report names as a test: to a scan a blood protein is no medicine, its brands are. */
+const LAB_TESTS =
+  /^(?:alpha 1-antitrypsin|antithrombin iii|fibrinogen|immunoglobulin g|plasminogen|protein c|prothrombin|von willebrand factor)$/i;
 const NOT_TAKEN =
-  /allergenic|pollen|\bsmut\b|\bdander\b|\bfeather|\bvenom\b|\bmold\b|extract|\bcopolymer|\bacrylate|\bPEG-|\bpreparation\b|\bcation\b|homeopath/i;
+  /allergenic|pollen|\bsmut\b|\bdander\b|\bfeather|\bvenom\b|\bmold\b|extract|\bcopolymer|\bacrylate|\bPEG-|\bpreparation\b|\bcation\b|homeopath|\bvirus$|\ballograft\b|\btissue\b/i;
 
 /** A mix of more things than this is nobody's generic name. */
 const MOST_PARTS = 3;
@@ -134,12 +138,14 @@ export function drugNamesFrom(rows, englishWords = new Set(), relations = [], sa
         .map((row) => row[NAME]),
     ),
   ];
-  // What a prescribable drug holds: "lisinopril 10 MG Oral Tablet", each part of a combination.
+  // What a prescribable drug holds: "lisinopril 10 MG Oral Tablet", "0.4 ML adalimumab …", each part of a combination.
+  // A drug may say its exact part ("alendronic acid 10 MG Oral Tablet"), where its form says the ingredient
+  // ("alendronate Oral Tablet").
   const given = new Set();
-  for (const drug of byType("SCD"))
+  for (const drug of [...byType("SCD"), ...byType("SCDF")])
     for (const part of drug.split(" / ")) {
       const words = part
-        .replace(/^(?:\d+ (?:HR|ML|ACTUAT) )+/, "")
+        .replace(/^(?:[\d.]+ (?:HR|ML|ACTUAT|DAY) )+/i, "")
         .toLowerCase()
         .split(" ");
       for (let n = 1; n < words.length; n++) given.add(words.slice(0, n).join(" "));
@@ -147,7 +153,11 @@ export function drugNamesFrom(rows, englishWords = new Set(), relations = [], sa
   const plain = (name) =>
     name.length >= 3 && name.length <= 40 && !/[()[\],;%]|^\W|\d{3}/.test(name) && !NOT_TAKEN.test(name);
   const ingredients = byType("IN").filter(
-    (name) => plain(name) && given.has(name.toLowerCase()) && !NOT_NAMES.has(name.toLowerCase()),
+    (name) =>
+      plain(name) &&
+      given.has(name.toLowerCase()) &&
+      !NOT_NAMES.has(name.toLowerCase()) &&
+      !LAB_TESTS.test(name),
   );
   const brands = byType("BN").filter(
     (name) => plain(name) && name.split(" ").length <= 3 && !englishWords.has(name.toLowerCase()),

@@ -29,6 +29,23 @@ describe("the medicine names", () => {
       "Samplide",
     ]);
   });
+
+  it("keep what comes in part of a millilitre, and what a drug says only by its exact part", () => {
+    const rows = [
+      rx("SCD", "0.4 ML madeumab 100 MG/ML Prefilled Syringe"),
+      rx("SCD", "examplic acid 10 MG Oral Tablet"),
+      rx("SCDF", "examplate Oral Tablet"),
+      rx("IN", "madeumab"),
+      rx("IN", "examplate"),
+      rx("IN", "unusedol"),
+    ];
+    expect(drugNamesFrom(rows)).toEqual(["Examplate", "Madeumab"]);
+  });
+
+  it("leave out what a lab report names as a test, its brand kept alone", () => {
+    const rows = [rx("SCDF", "fibrinogen Injection"), rx("IN", "fibrinogen"), rx("BN", "Madeupogen")];
+    expect(drugNamesFrom(rows)).toEqual(["Madeupogen*"]);
+  });
 });
 
 describe("the medicine names with RXNREL", () => {

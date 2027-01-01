@@ -95,6 +95,40 @@ describe("a paper's parts", () => {
     expect(said(parts.at(-1)!.text)).toBe("see dr. sample in 1 week");
   });
 
+  it("takes what not to take, with what it did, for an allergy and not for a medicine to stop", () => {
+    const kindOf = (line: string) =>
+      paperParts(textOf(paper([[title("Discharge Instructions"), p(line, "You came in with pain.")]]))).map(
+        ({ kind }) => kind,
+      );
+    expect(kindOf("Do not take: examplol (flushing and itching), samplin (seizure, 2009)")).toEqual([
+      "visit",
+      "allergies",
+      "other",
+    ]);
+    expect(kindOf("Do not take: examplol, samplin (2009)")).toContain("medicineChanges");
+    // A stop with what it did to them is still a stop.
+    expect(kindOf("Stop taking: examplol 10 mg (swelling of the lips)")).toContain("medicineChanges");
+  });
+
+  it("ends a list of medicines at a list of things to do, which is never sure", () => {
+    const parts = paperParts(
+      textOf(
+        paper([
+          [
+            h("Your medicines"),
+            p("Examplol 10 mg once a day"),
+            h("5. Things for you to do"),
+            p("Flu shot in October"),
+          ],
+        ]),
+      ),
+    );
+    expect(parts.map(({ kind, loose }) => [kind, loose])).toEqual([
+      ["homeMedicines", undefined],
+      ["followUp", true],
+    ]);
+  });
+
   it("numbers several files' pages on, as one paper", () => {
     const one: ScanText = {
       lines: [

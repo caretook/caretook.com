@@ -117,6 +117,41 @@ describe("another medicine", () => {
   );
 });
 
+describe("a medicine the app knows", () => {
+  const known = ["Tylenol", "Iron", "Simvastatin", "Methotrexate", "Lovastatin"];
+  const heard = (line: string, over?: Partial<QuickEntryContext>) => {
+    const isMedicine = (name: string) => known.includes(name.charAt(0).toUpperCase() + name.slice(1));
+    const group = context({ ...over, isMedicine });
+    const theirs = group.medications.map((one) => one.name.toLowerCase());
+    const whose = (name: string) =>
+      theirs.includes(name.toLowerCase()) ? "ours" : isMedicine(name) ? "other" : undefined;
+    return heardDoubts(line, (one) => parseQuickEntry(one, group).parts, group, 0, whose);
+  };
+
+  test("gets no other for it that is only spelled or sounds near", () => {
+    const near = { medications: [{ id: LIP, name: "Atorvastatin" }, context().medications[0]!] };
+    expect(heard("Gave her simvastatin at 8", near)).toMatchObject([{ heard: "simvastatin", names: [] }]);
+    expect(heard("Gave her methotrexate at 8", near)).toMatchObject([{ heard: "methotrexate", names: [] }]);
+  });
+
+  test.each([
+    ["She took her metformin and tylenol with breakfast", "tylenol"],
+    ["She took tylenol and metformin", "tylenol"],
+  ])("is said to be none of theirs beside one of theirs: %s", (line, name) => {
+    const start = line.indexOf(name);
+    expect(heard(line)).toEqual([
+      { kind: "otherMedicine", heard: name, start, end: start + name.length, names: [] },
+    ]);
+  });
+
+  test.each(["Gave her 2 tablets for iron", "She took a walk, Tylenol later", "Gave metformin for her iron"])(
+    "is not spoken of where it is only an aside, and no other is offered: %s",
+    (line) => {
+      expect(heard(line)).toEqual([]);
+    },
+  );
+});
+
 test.each(["Gave her Lanoxin at eight", "Gave Losartan 50 mg", "Lanoxin, gave 2 tablets"])(
   "one of the group's by its other name is no one else's, a look-alike too: %s",
   (line) => {
@@ -177,6 +212,9 @@ describe("a dose with no medicine", () => {
     "She took a walk",
     "Took her temperature",
     "She refused lunch",
+    "Gave her 2 tablets, um, Zyrbolo",
+    "Gave her 2 tablets, the Zyrbolo",
+    "Gave her 2 tablets, I think it was Zyrbolo",
   ])("offers no other medicine where the line names something: %s", (line) => {
     expect(doubts(line)).toEqual([]);
   });
@@ -191,8 +229,14 @@ describe("a dose with no medicine", () => {
     "Gave her 10 mg at eight thirty for her headache",
     "She had a headache so I gave 10 mg",
     "Gave 10 mg at 8 and she slept",
+    "Gave 2 tablets, thanks",
+    "Gave 10 mg at 8, slept well",
+    "Gave 2 tablets, ate lunch",
+    "Gave 2 tablets, no problems",
+    "Gave Dorothy 2 tablets",
+    "Gave 2 tablets, Dorothy rested",
   ])("offers the group's medicines where the line names none: %s", (line) => {
-    expect(doubts(line)).toMatchObject([{ kind: "noMedicine" }]);
+    expect(doubts(line, { recipient: "Dorothy Madeup" })).toMatchObject([{ kind: "noMedicine" }]);
   });
 
   test.each(["Gave metformin 500 mg at 8", "Gave evening meds"])(

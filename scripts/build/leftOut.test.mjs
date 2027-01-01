@@ -1,8 +1,8 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { isStoreBuild, leftOutWords, stillThere, withoutMarked } from "./leftOut.mjs";
+import { isStoreBuild, leftOutWords, SAID, stillThere, withoutMarked } from "./leftOut.mjs";
 
 // What the store apps leave out (B-5300): the marks in the sources, and the check of the finished files.
 
@@ -67,10 +67,12 @@ describe("the check of the finished files", () => {
   };
   const BESIDE = `"Doesn't change these medications","No cambia estos medicamentos"`;
 
-  it("knows the switches, the counts' events and the question's words in both languages", () => {
-    expect(words).toEqual(
-      expect.arrayContaining(["listAsk", "usageCounts", "page.opened", "No, tick the medications", "También dice:"]),
-    );
+  it("knows the switches, the counts' events and words of each marked file", () => {
+    expect(words).toEqual(expect.arrayContaining(["listAsk", "usageCounts", "page.opened"]));
+    for (const file of SAID) {
+      const marked = withoutMarked(readFileSync(new URL(`../../${file}`, import.meta.url), "utf8"), file, "ios").out;
+      expect(words.filter((word) => word.includes(" ") && marked.includes(word)), file).not.toEqual([]);
+    }
   });
 
   it("knows each sentence that says Google Calendar is coming, whole, whichever quotes it is in", () => {
@@ -87,9 +89,10 @@ describe("the check of the finished files", () => {
 
   it("names the file and what it holds, written with escapes too", () => {
     expect(stillThere(built(BESIDE), words)).toEqual([]);
-    expect(stillThere(built(`${BESIDE},"Tambi\\u00e9n dice:",{listAsk:1}`), words)).toEqual([
-      "assets/scan.js: listAsk",
-      "assets/scan.js: También dice:",
+    const madeUp = ["madeUpSwitch", "Una frase añadida"];
+    expect(stillThere(built(`${BESIDE},"Una frase a\\u00f1adida",{madeUpSwitch:1}`), madeUp)).toEqual([
+      "assets/scan.js: madeUpSwitch",
+      "assets/scan.js: Una frase añadida",
     ]);
   });
 
