@@ -65,13 +65,26 @@ class LabelReaderTest {
         }
     }
 
+    private fun LabelReader.pages(bytes: ByteArray, from: Int, to: Int, stopped: () -> Boolean = { false }) =
+        readPdf(bytes, from, to, {}, stopped)
+
     @Test
     fun c_aPdfGivesTheLinesOfItsFirstPages() {
         LabelReader(context).use { reader ->
-            val (read, pages) = reader.readPdf(pdf(3), 2)
-            assertEquals(3, pages)
-            assertEquals(label + label, read.lines.map { it.text })
-            assertThrows(Exception::class.java) { reader.readPdf(byteArrayOf(1, 2, 3), 2) }
+            val read = reader.pages(pdf(3), 0, 2)
+            assertEquals(3, read.pages)
+            assertEquals(2, read.pagesRead)
+            assertEquals(label + label, read.page.lines.map { it.text })
+            assertThrows(Exception::class.java) { reader.pages(byteArrayOf(1, 2, 3), 0, 2) }
+        }
+    }
+
+    @Test
+    fun d_aStopKeepsThePagesReadBeforeIt() {
+        LabelReader(context).use { reader ->
+            val read = reader.pages(pdf(4), 1, 4) { true }
+            assertEquals(1, read.pagesRead)
+            assertEquals(label, read.page.lines.map { it.text })
         }
     }
 }

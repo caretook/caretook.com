@@ -4,7 +4,6 @@ import type { ScanPicture } from "../scan/scanFound";
 
 import { paperPages } from "@caretook/data/domain";
 import { holdText } from "../documents/fileText";
-import { nativePlatform } from "../native/platform";
 import { stillFrom } from "../scan/readStill";
 
 // A paper's files as one text to read: a PDF, or several photos kept as one paper. Nothing here is sent or
@@ -111,10 +110,10 @@ export async function readPaper(files: readonly Blob[], canCapture: boolean): Pr
 /** The furthest page of a file that is read for a check. */
 export const FURTHER_PAGES = 100;
 
-/** The pages of a file that can still be read, by their indexes; none on Android, whose reader takes no range. */
+/** The pages of a file that can still be read, by their indexes. */
 const restOf = (file: Blob) => {
   const still = stills.get(file);
-  if (!still || still.photo || nativePlatform() === "android") return { from: 0, to: 0 };
+  if (!still || still.photo) return { from: 0, to: 0 };
   const { pages, pagesRead: from } = still.text;
   return { from, to: Math.max(from, Math.min(pages, FURTHER_PAGES)) };
 };

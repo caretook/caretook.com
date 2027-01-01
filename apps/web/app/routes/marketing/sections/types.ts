@@ -188,6 +188,9 @@ export type Translated<T> = T extends string
 export type AppBandContent = {
   id: string;
   heading: string;
+  /** On an Android phone that has the app already: the heading, and the button that opens it. */
+  haveHeading: string;
+  open: string;
   body: string;
   code: string;
   codeAlt: string;

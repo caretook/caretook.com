@@ -26,6 +26,10 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    // Only a release for staging (scripts/build/native.mjs) asks for the microphone; a debug build always does.
+    if (!project.hasProperty('caretookMicrophone')) {
+        sourceSets.release.manifest.srcFile 'src/noMicrophone/AndroidManifest.xml'
+    }
     // The upload key, from env and never the repo (ops/native-apps.md); Play App Signing re-signs.
     signingConfigs {
         release {

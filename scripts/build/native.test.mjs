@@ -177,6 +177,12 @@ describe("native release build", () => {
     expect(releaseSteps({ platform: "android", number: 512, web: "/web/", env: KEY, hasGoogleServices: true })).toEqual([
       ["./gradlew", ["bundleRelease", "-PcaretookVersionCode=512"], "/web/android"],
     ]);
+    // Only a test track's app asks for the microphone, while Jot's button is off in production.
+    for (const [APP_ENV, asks] of [["staging", true], ["production", false]]) {
+      const env = { ...KEY, APP_ENV };
+      const [[, args]] = releaseSteps({ platform: "android", number: 1, web: "/web/", env, hasGoogleServices: true });
+      expect(args.includes("-PcaretookMicrophone"), APP_ENV).toBe(asks);
+    }
     const { ANDROID_UPLOAD_KEY_PASSWORD: _, ...noPassword } = KEY;
     expect(() =>
       releaseSteps({ platform: "android", number: 1, web: "/web/", env: noPassword, hasGoogleServices: true }),
