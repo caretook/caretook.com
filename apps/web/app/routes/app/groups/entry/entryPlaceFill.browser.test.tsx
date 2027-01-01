@@ -5,7 +5,6 @@ import { ENTRY_PLACE_FILL_METADATA } from "@caretook/data/domain";
 import { entries } from "@caretook/data/i18n";
 import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
-import { cleanup } from "vitest-browser-react";
 import { clearToasts } from "~/components/ui";
 import { renderWithDevice } from "../../../../../test/device";
 import { fx, providerPlace, series, tag, TEST_USER } from "../../../../../test/fixtures";
@@ -136,27 +135,66 @@ test("a practice fills an empty place with its name and address, as one flagged 
   await expect.poll(() => PLACE()?.value).toBe(CLINIC_PLACE);
 });
 
-test("a new event opened with a provider is saved at their office, and one given a place keeps it", async () => {
-  const draft = (place = "") =>
+describe("a new event opened with a provider", () => {
+  const draft = () =>
     renderWithDevice({
       route: PLANNER_ROUTES,
       url: `${entryUrl("new?kind=event")}&provider=${CLINIC.id}`,
       fixtures: [CLINIC],
-    }).then(async (device) => {
-      if (place) {
-        await openSection("place");
-        await userEvent.fill(await found(PLACE), place);
-        await userEvent.keyboard("{Tab}");
-      }
-      await userEvent.fill(await found(TITLE), "Knee check");
-      await userEvent.keyboard("{Tab}");
-      await expect.poll(() => links(device)).toBe(1);
-      await device.settle();
-      return device.query<{ place: string | null }>("SELECT place FROM timeline_entry", []);
     });
-  expect(await draft()).toEqual([{ place: CLINIC_PLACE }]);
-  await cleanup();
-  expect(await draft("Annex B")).toEqual([{ place: "Annex B" }]);
+  const title = async () => {
+    await userEvent.fill(await found(TITLE), "Knee check");
+    await userEvent.keyboard("{Tab}");
+  };
+  const typePlace = async (place: string) => {
+    await openSection("place");
+    await userEvent.fill(await found(PLACE), place);
+    await userEvent.keyboard("{Tab}");
+  };
+  const repeatWeekly = async () => {
+    await userEvent.click(
+      await found(() => document.querySelector<HTMLElement>("main [data-repeat-button]")),
+    );
+    const select = await found(() =>
+      document.querySelector<HTMLSelectElement>('[data-repeat-field] select[name="repeat"]'),
+    );
+    await userEvent.selectOptions(select, "weekly");
+    await userEvent.click(page.getByRole("button", { name: "Done", exact: true }));
+    await expect.poll(() => document.querySelector("[data-repeat-field]")).toBeNull();
+  };
+  const placeIn = (device: Device, table: string) =>
+    device.query<{ place: string | null }>(`SELECT DISTINCT place FROM ${table}`, []);
+
+  test("is saved at their office", async () => {
+    const device = await draft();
+    await title();
+    await expect.poll(() => placeIn(device, "timeline_entry")).toEqual([{ place: CLINIC_PLACE }]);
+  });
+
+  test("keeps the place it was given", async () => {
+    const device = await draft();
+    await typePlace("Annex B");
+    await title();
+    await expect.poll(() => links(device)).toBe(1);
+    await device.settle();
+    expect(await placeIn(device, "timeline_entry")).toEqual([{ place: "Annex B" }]);
+  });
+
+  test("and repeated has its series and every visit at their office", async () => {
+    const device = await draft();
+    await repeatWeekly();
+    await title();
+    await expect.poll(() => placeIn(device, "appointment_series")).toEqual([{ place: CLINIC_PLACE }]);
+    expect(await placeIn(device, "timeline_entry")).toEqual([{ place: CLINIC_PLACE }]);
+  });
+
+  test("and repeated with a place keeps that place", async () => {
+    const device = await draft();
+    await typePlace("Annex B");
+    await repeatWeekly();
+    await title();
+    await expect.poll(() => placeIn(device, "appointment_series")).toEqual([{ place: "Annex B" }]);
+  });
 });
 
 test("a new event opened with a provider and tagged before its first save gets the tag and their office", async () => {

@@ -61,6 +61,16 @@ describe("a value put right in speech", () => {
     ["Gave two Tylenol at 1:15, no, just one", "dose 2 one tablet 1:15 PM"],
     ["She had her metformin at 10, no, more like 11 this morning", "dose 0 1 tablet 11:00 AM"],
     ["Her pain is a 6, well, she says it's a 7 now", "Pain 7"],
+    ["130, no, 138 over 80", "bp 138/80"],
+    ["138 over 80", "bp 138/80"],
+    // One dose, said again with how it went, in any order.
+    ["Gave two Tylenol, wait, one Tylenol given", "dose 2 one tablet 2:00 PM"],
+    ["Gave two Tylenol, wait, gave one Tylenol", "dose 2 one tablet 2:00 PM"],
+    ["Gave her two Tylenol. Wait, I gave her one Tylenol.", "dose 2 one tablet 2:00 PM"],
+    [
+      "Gave two Tylenol, wait, gave one Tylenol and metformin",
+      "dose 2 one tablet 2:00 PM,dose 0 1 tablet 2:00 PM",
+    ],
     ["Gave metformin at 8. Wait, it was 9", "dose 0 1 tablet 9:00 AM"],
     ["Tylenol at three. Hang on. It was two thirty", "dose 2 1 tablet 2:30 AM"],
     ["Tylenol at three, no, two thirty", "dose 2 1 tablet 2:30 AM"],
@@ -105,8 +115,13 @@ describe("a blood pressure put right leaves every other vital as said", () => {
     ["Blood pressure 130 over 80, pulse 72, no, 138 over 82", ["bp 138/82", "heartRate 72"]],
     ["BP 130 over 80, oxygen 97, sorry, 138 over 80", ["bp 138/80", "spo2 97"]],
     ["BP 130/80 pulse 72, sorry, 138/82", ["bp 138/82", "heartRate 72"]],
-    ["Pulse 72. Wait, 138 over 82", ["heartRate 72"]],
-    ["Oxygen 97, wait, 138 over 82", ["spo2 97"]],
+    ["BP 130/80. Pulse 72. Wait, 138/82", ["bp 138/82", "heartRate 72"]],
+    ["BP 130/80. Pulse 72 bpm. Oxygen is 97. Hang on, 138 over 82", ["bp 138/82", "heartRate 72", "spo2 97"]],
+    // Past a sentence of anything else, both stay to choose from.
+    ["BP 130/80. Gave metformin. Pulse 72. Wait, 138/82", ["bp 130/80", "heartRate 72", "bp 138/82"]],
+    ["BP 130/80 at 8. Pulse 72. Wait, 138/82 at 9", ["bp 130/80", "heartRate 72", "bp 138/82"]],
+    ["Pulse 72. Wait, 138 over 82", ["heartRate 72", "bp 138/82"]],
+    ["Oxygen 97, wait, 138 over 82", ["spo2 97", "bp 138/82"]],
   ])("%s", (line, said) => {
     expect(vitals(line)).toEqual(said);
   });
@@ -131,6 +146,26 @@ describe("a medicine with its own status after a pause costs no dose said before
       ["0 given 8:00 AM", "1 given 9:00 AM", "2 given 2:00 PM"],
     ],
     ["Gave two Tylenol at 8. Hold on, one Tylenol given at 12", ["2 given 8:00 AM", "2 given 12:00 PM"]],
+    ["Gave Tylenol at 8, wait, at 9 gave Tylenol", ["2 given 8:00 AM", "2 given 9:00 AM"]],
+    ["Gave two Tylenol, wait, gave one more Tylenol", ["2 given 2:00 PM", "2 given 2:00 PM"]],
+    ["Gave Tylenol, wait, gave Tylenol, another one", ["2 given 2:00 PM", "2 given 2:00 PM"]],
+    // Told apart by a meal, or by what happened between.
+    ...[
+      "Gave Tylenol with breakfast. Wait, gave Tylenol with dinner",
+      "Gave two Tylenol after lunch. Wait, gave one Tylenol after dinner",
+      "At lunch gave two Tylenol, wait, gave one Tylenol",
+      "Gave two Tylenol, wait, gave one Tylenol before bed",
+      "Gave Tylenol, she threw it up, wait, gave Tylenol",
+    ].map((line): [string, string[]] => [line, ["2 given 2:00 PM", "2 given 2:00 PM"]]),
+    ["Gave two Tylenol, wait, one Tylenol refused", ["2 given 2:00 PM", "2 refused 2:00 PM"]],
+    // How it went said past a comma.
+    [
+      "Gave lisinopril and metformin. Wait, lisinopril, she refused it",
+      ["0 given 2:00 PM", "1 refused 2:00 PM"],
+    ],
+    ["Gave metformin. Wait, lisinopril, she took it too", ["0 given 2:00 PM", "1 given 2:00 PM"]],
+    ["Gave metformin. Wait, lisinopril, she didn't take it", ["0 given 2:00 PM", "1 refused 2:00 PM"]],
+    ["Gave metformin, wait, it was the lisinopril, she took it with food", ["1 given 2:00 PM"]],
   ])("%s", (line, all) => {
     expect(doses(line)).toEqual(all);
   });
@@ -146,7 +181,7 @@ describe("the same words that take nothing back", () => {
     ["Gave Tylenol at 8, no, just one", ["dose 2 1 tablet 8:00 AM", "note"]],
     ["bp 130/80 at 8, 138/82 at 9", ["bp 130/80", "bp 138/82"]],
     ["Her weight is 130, no, bp 138 over 80", ["weight", "note", "bp 138/80"]],
-    ["She ate 100 calories, no, 138 over 80", ["note"]],
+    ["She ate 100 calories, no, 138 over 80", ["note", "bp 138/80"]],
     [
       "Gave metformin. Hold on, lisinopril given",
       ["dose 0 1 tablet 2:00 PM", "note", "dose 1 1 tablet 2:00 PM"],

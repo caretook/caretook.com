@@ -1121,10 +1121,23 @@ const MIN_BREATHS = 8;
 /** The least a sugar reading in mmol/L is. */
 const MIN_MMOL = 2;
 
+/** Whether two numbers with no label can be a blood pressure's. */
+const isBarePressure = ({ systolic, diastolic }: { systolic: number; diastolic: number }) =>
+  systolic >= 60 && systolic <= 260 && diastolic >= 30 && diastolic < systolic;
+
 /** Numbers whose unit says which vital they are, and bare blood pressures, with no keyword. */
 const findImplied = (tokens: readonly Token[], taken: ReadonlySet<number>, units: UnitChoices) => {
   const found: FoundVital[] = [];
   const used = new Set<number>();
+  // "138 over 80" is a blood pressure where it is all that's said: in a sentence it may be anything.
+  const spoken = /^(\d{2,3}) over (\d{2,3})(?: mmhg)?$/.exec(tokens.map(({ w }) => w).join(" "));
+  if (spoken && !taken.size) {
+    const reading = { systolic: Number(spoken[1]), diastolic: Number(spoken[2]) };
+    if (isBarePressure(reading)) {
+      const all = tokens.map((_, i) => i);
+      return { found: [{ type: "bloodPressure" as const, reading, units, used: all }], used: new Set(all) };
+    }
+  }
   for (let i = 0; i < tokens.length; i++) {
     if (taken.has(i) || used.has(i)) continue;
     const w = tokens[i]!.w;
@@ -1132,7 +1145,7 @@ const findImplied = (tokens: readonly Token[], taken: ReadonlySet<number>, units
     if (bp) {
       const systolic = Number(bp[1]);
       const diastolic = Number(bp[2]);
-      if (systolic >= 60 && systolic <= 260 && diastolic >= 30 && diastolic < systolic) {
+      if (isBarePressure({ systolic, diastolic })) {
         const u = [i];
         if (tokens[i + 1]?.w === "mmhg") u.push(i + 1);
         found.push({ type: "bloodPressure", reading: { systolic, diastolic }, units, used: u });

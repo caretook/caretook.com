@@ -642,6 +642,7 @@ export default {
       keepPdf: "Conservar el PDF",
       pdfKept: "Documento guardado en Archivos",
       pdfNotKept: "No se pudo guardar el documento",
+      pdfsPartKept: "{{kept}} de {{total}} documentos guardados en Archivos",
       addNote: "Agregar nota",
       addAsNote: "Agregar como nota",
       noteAdded: "Nota agregada",

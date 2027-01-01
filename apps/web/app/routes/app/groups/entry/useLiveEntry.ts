@@ -47,7 +47,7 @@ import { canWrite as writesIn, forbidden, toTimelineEntry, updateEntry } from "~
 import { canChangeEntry, canChangeEntryText, canLogEntry, noteHasContent } from "@caretook/data/domain";
 import { wordsKind } from "./entryPage";
 import { useDraftTags } from "./useDraftTags";
-import { fillPlaceFrom } from "./usePlaceFill";
+import { fillPlaceFrom, officeOf } from "./usePlaceFill";
 
 /** Where the page was opened from: the screen Back names, and the deleted notice says. */
 export type BackWhere = "timeline" | "planner" | "provider" | "todo";
@@ -489,13 +489,15 @@ export function useLiveEntry(data: EntryPageData, groupId: string, text = ""): L
     if (!canHaveNoteDocument(draft.kind)) return false;
     const rule = repeatRef.current;
     if (rule) {
-      const made = await writing(() =>
-        startSeries(rule, {
+      const made = await writing(async () => {
+        // At the office of who it's with, while no place is typed, as a single event is.
+        const office = placeRef.current?.trim() ? null : await officeOf(groupId, providersRef.current);
+        return startSeries(rule, {
           schedule: scheduleRef.current,
           title: titleRef.current,
-          place: placeRef.current,
-        }),
-      );
+          place: placeRef.current?.trim() ? placeRef.current : office,
+        });
+      });
       // Refused for the role: saved below as the single event an Easy helper may add (a viewer may not).
       const notTheirs = made === forbidden;
       if (!notTheirs) {

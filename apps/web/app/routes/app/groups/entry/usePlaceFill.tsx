@@ -36,6 +36,25 @@ export const fillPlaceFrom = (groupId: string, entryId: string, providerId: stri
     console.error(`Couldn't fill the place of event ${entryId}`, e),
   );
 
+/**
+ * The place a new series takes from the providers it starts with: the first's that gives one, as a single event is
+ * filled; null for none, or when they can't be read.
+ */
+export const officeOf = async (groupId: string, providerIds: readonly string[]): Promise<string | null> => {
+  if (!providerIds.length) return null;
+  try {
+    const providers = toProviders(await readRows<ProviderRow>(getSync(), providersQuery(groupId)));
+    for (const providerId of providerIds) {
+      const provider = providers.find(({ id }) => id === providerId);
+      const place = provider && placeToFill(null, provider, providers);
+      if (place) return place.slice(0, TIMELINE_LIMITS.place);
+    }
+  } catch (e) {
+    console.error("Couldn't read the office of a new series' provider", e);
+  }
+  return null;
+};
+
 type Filled = (providerId: string) => Promise<void>;
 
 const PlaceFill = createContext<Filled | null>(null);
