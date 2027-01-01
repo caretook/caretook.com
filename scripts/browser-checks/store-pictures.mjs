@@ -392,7 +392,14 @@ export async function pictureServer({ port, controlPort, shoot, putBack }) {
         end(`${said.name}: ${error.message}`);
       }
     }
-    if (request.url === "/shots/hide-todos") hideTodos(putBack);
+    if (request.url === "/shots/hide-todos") {
+      try {
+        hideTodos(putBack);
+      } catch (error) {
+        // Ends the run by its own way out, which puts the rows back.
+        end(`the todos: ${error.message}`);
+      }
+    }
     response.end("{}");
     if (request.url === "/shots/failed") end(said.error);
     if (request.url === "/shots/done") end();

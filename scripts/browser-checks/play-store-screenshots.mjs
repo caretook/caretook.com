@@ -2,7 +2,9 @@
 // Android, in an emulator, 1080 x 1920, light, with the fictional sample group.
 // Run by hand, not in the manifest: it needs Android Studio, and an emulator
 // that is already up (it refuses a real phone), started with `-gpu host`: with
-// software drawing (swiftshader) the planner came out with a torn strip.
+// software drawing (swiftshader) the planner came out with a torn strip. Give it
+// one of its own: the app, light mode, the family's time zone, the allowed
+// pretend status bar and the snoozed notices stay as the run left them.
 //
 //   NATIVE_APP_ORIGINS=1 risa serve --restart --built    the worktree's server, open to the app
 //   PORT=<WEB_PORT> PG_CONTAINER=<container> [SHOTS_LANG=es] [SHOTS_ONLY=<pattern>] \

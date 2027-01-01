@@ -103,6 +103,12 @@ The files aren't in the repo: the owner's Mac has them, in `~/.caretook/store-pi
 node scripts/browser-checks/play-store-screenshots.mjs
 ```
 
+The graphic is made by hand, from `docs/brand/`, and no script is kept:
+
+- **Ground and ridge:** `caretook-share.png`'s own ground colour, and its ridge (from the first row that isn't plain ground, below the words, to the bottom) scaled to 1024 wide, along the bottom.
+- **Mark and name:** `logo.svg`'s mark without its name, then "Caretook" in Atkinson Hyperlegible Next, 700, tracking -0.025em, `#18181b`. For a mark 96 tall the name is 72 and the gap 20, as on the share card. Together 590 wide, in the middle of the plain part above the ridge, the letters centred on the mark.
+- **File:** 1024 x 500, a PNG without alpha.
+
 The iPhone's own screenshots aren't used: they show an iPhone, and aren't 9:16.
 
 ## App content
