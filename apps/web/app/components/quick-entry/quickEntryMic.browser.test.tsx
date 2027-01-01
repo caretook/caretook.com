@@ -106,14 +106,6 @@ describe("Jot's microphone", () => {
     await cleanup();
     clearFlagOverrides();
 
-    // Android's listener hears English alone.
-    await applyLanguage("es");
-    await open({}, "android");
-    await found(() => document.querySelector("[data-quick-entry] textarea"));
-    expect(document.querySelector("[data-quick-mic]")).toBeNull();
-    await cleanup();
-    await applyLanguage("en");
-
     await open();
     await expect.element(speak()).toBeVisible();
     expect(rules()).not.toContain(jotText.text.box.dictationHint);
@@ -235,7 +227,7 @@ describe("Jot's microphone", () => {
     expect(document.querySelector("[data-quick-doubt]")?.textContent).toContain("metforman");
   });
 
-  test("in Spanish, which Jot doesn't read: the iPhone listens in Spanish, and the words save as one plain note, nothing asked", async () => {
+  test("in Spanish, which Jot doesn't read: the phone listens in Spanish, and the words save as one plain note, nothing asked", async () => {
     await applyLanguage("es");
     const device = await open();
     const mic = (state: string) =>
