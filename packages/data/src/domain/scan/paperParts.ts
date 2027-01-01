@@ -29,7 +29,8 @@ export type PaperSaid = "new" | "continue" | "change" | "stop";
 /**
  * One part: its heading as printed (none for what stands before the first), and its lines, the heading's own
  * left out. `said`: what a heading of changes says of every medicine under it ("STOP taking"). `loose`: a table
- * of medicines under a heading that speaks of medicines in general, so its rows are never sure.
+ * of medicines under a heading that speaks of medicines in general, so its rows are never sure; or what comes next
+ * under a heading that may hold other things too ("Plan", "What happens next"), so no more are those.
  */
 export type PaperPart = {
   kind: PaperPartKind;
@@ -179,6 +180,13 @@ const KNOWN: readonly (readonly [PaperPartKind, RegExp, PaperSaid?])[] = [
   ],
 ];
 
+/** Headings over what comes next that hold as much else: what is read under one is offered, never sure. */
+const MAY_FOLLOW =
+  /^(?:visits|what (?:(?:happens|comes|to do|will happen) )?next|coming up(?: for .*)?|what happens after(?: today| this| your (?:visit|stay))?|where we go from here|(?:things )?(?:for you )?(?:still |left )?to do(?: list| next| at home)?|to be (?:booked|scheduled|arranged)|(?:still open|not done yet)(?: when .*)?|tests? (?:ordered|to (?:do|schedule|have))|(?:care |treatment )?plan(?: (?:and )?orders| of care| for you)?|(?:que|lo que) (?:sigue|viene)(?: ahora)?|(?:cosas (?:por|que|para) hacer|por hacer|pendientes?)|visitas|plan(?: a seguir| de (?:cuidados?|tratamiento))?)$/;
+/** What a medicine did to somebody, said in brackets after its name: what not to take is then an allergy. */
+const REACTED =
+  /\([^)]*\b(?:rash|hives?|itch\w*|flush\w*|swell\w*|swollen|seizures?|anaphyla\w*|throat|trouble breathing|vomit\w*|nausea|reaction|sarpullido|ronchas|urticaria|picaz[oó]n|hinchaz[oó]n|convulsi\w*|anafila\w*|reacci[oó]n)\b[^)]*\)/iu;
+
 /** A heading is a few words, never a sentence. */
 const HEADING_WORDS = 8;
 /** Print this much taller than the paper's usual is a heading's. */
@@ -198,7 +206,7 @@ const likeness = (text: string) => foldHead(text).replace(/\p{N}+/gu, "#");
 const asHeading = (text: string) =>
   foldHead(text).replace(/^(?:your|the|my|sus|su|tus|tu|mis|los|las|el|la) /, "");
 
-type Known = { kind: PaperPartKind; said?: PaperSaid };
+type Known = { kind: PaperPartKind; said?: PaperSaid; loose?: true };
 
 /**
  * What was given today or during the stay, said by its place and no word of medicines ("Done in the office",
@@ -286,7 +294,10 @@ const known = (text: string): Known | null => {
   const folded = whole.replace(TAIL, "");
   if (!folded || folded.split(" ").length > HEADING_WORDS) return null;
   const found = KNOWN.find(([, pattern]) => pattern.test(folded));
-  if (!found) return null;
+  if (!found)
+    return MAY_FOLLOW.test(asHeading(folded.replace(/^\d{1,2} /, "")))
+      ? { kind: "followUp", loose: true }
+      : null;
   const tail = foldHead(after.join(" "));
   // A heading over medicines that says anywhere to stop them is one of stopping, whatever else it says.
   const told =
@@ -480,7 +491,9 @@ function headed(row: Row): (Known & { heading: string; rest: ScanLine | null }) 
   if (at < 0) return null;
   const [head, rest] = [row.text.slice(0, at), row.text.slice(at + 1).trim()];
   const first = known(head);
-  if (!first || !rest) return null;
+  if (!first || !rest || first.loose) return null;
+  if (first.said === "stop" && REACTED.test(rest))
+    return { kind: "allergies", heading: head.trim(), rest: { ...row.lines[0]!, text: rest } };
   return { ...first, heading: head.trim(), rest: { ...row.lines[0]!, text: rest } };
 }
 
@@ -660,7 +673,7 @@ export function paperParts(text: ScanText): PaperPart[] {
       // same part goes on, and one of another part before it is for a look.
       if (row.again && within?.heading === head.heading && within.kind === head.kind && !head.rest) continue;
       parts.push({
-        ...(row.again && head.said !== "stop" && { loose: true as const }),
+        ...((head.loose || (row.again && head.said !== "stop")) && { loose: true as const }),
         kind: head.kind,
         heading: head.heading,
         ...(head.said && { said: head.said }),
@@ -782,7 +795,10 @@ const FAMILY: Partial<Record<PaperPartKind, string>> = {
  * two headings more, is one too, though none of them is known ("Hospital course", "Plan").
  */
 export function weighPaper(text: ScanText): number {
-  const parts = paperParts(text);
+  // What may hold other things says no more of the paper than a heading nobody knows.
+  const parts = paperParts(text).map((part) =>
+    part.kind === "followUp" && part.loose ? { ...part, kind: "other" as const } : part,
+  );
   const headed = parts.filter((part) => part.heading && part.text.lines.length);
   const letter =
     headed.some(({ kind }) => kind === "visit") && headed.filter(({ kind }) => kind === "other").length >= 2;

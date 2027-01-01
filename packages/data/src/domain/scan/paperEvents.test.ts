@@ -496,3 +496,114 @@ describe("what a paper says to book", () => {
 it("reads nothing of a paper that is about nobody's care", () => {
   expect(fixture("VisitorGuide")).toEqual([]);
 });
+
+describe("what comes next under a heading nobody knows, or none", () => {
+  /** A clinic's paper of March 12, 2026, with these lines under `heading`. */
+  const under = (heading: string, ...lines: string[]) =>
+    read(title("Example Family Clinic"), p("Sent: 03/12/2026"), h(heading), p(...lines));
+  const letter = (...lines: string[]) => read(p("March 12, 2026", "Dear Ms. Sample,", ...lines));
+
+  it("is offered for a look, never sure", () => {
+    for (const heading of [
+      "Your visits",
+      "What happens next",
+      "WHAT NEXT",
+      "Plan / orders",
+      "Things for you to do",
+      "To be booked:",
+      "Qué sigue",
+    ])
+      expect(
+        under(heading, "Dr. Ada Sample, Thursday, April 2, 2026 at 9:20 AM", "Bone scan again in 2 years."),
+        heading,
+      ).toEqual([
+        {
+          part: "visit",
+          name: "Dr. Ada Sample",
+          who: "Dr. Ada Sample",
+          when: "2026-04-02T09:20",
+          doubt: "unsure",
+        },
+        { part: "todo", name: "Bone scan again in 2 years.", doubt: "unsure" },
+      ]);
+  });
+
+  it("is no medicine, advice or day gone by that stands there too", () => {
+    expect(
+      under(
+        "The plan",
+        "> Start examplol 70 mg, one tablet once a week.",
+        "> Raise your vitamin D from 1,000 units to 2,000 units a day.",
+        "The CT on March 5 showed nothing new.",
+        "Chest X-ray: March 5",
+        "Call the nurse line the same day for",
+        "a fever of 101 F.",
+        "Most people need a second shot in 6 months.",
+      ),
+    ).toEqual([]);
+  });
+
+  it("is read in a letter's sentences, over the lines they wrap", () => {
+    expect(
+      letter(
+        "He should not drive until he has been tested. We have booked a driving evaluation for Tuesday,",
+        "March 24, 2026 at 1:00 PM at Example Rehabilitation. It takes two hours, and he will need his",
+        "glasses. We would like to see him again in about 3 months.",
+      ),
+    ).toEqual([
+      expect.objectContaining({ part: "visit", when: "2026-03-24T13:00", doubt: "unsure" }),
+      { part: "todo", name: "We would like to see him again in about 3 months.", doubt: "unsure" },
+    ]);
+    // "It is booked for …" is named by the sentence before it.
+    expect(
+      letter("Vein mapping is an ultrasound. It is booked for March 24, 2026 at 9:30 AM.")[0],
+    ).toMatchObject({
+      name: "Vein mapping is an ultrasound",
+      when: "2026-03-24T09:30",
+    });
+  });
+
+  it("is a day with its hour told to somebody, whatever it is called, and none in a table or with a dose", () => {
+    expect(
+      letter("My office has you down to come in on 04/18/2026 at 2:40 p.m. If that is no good, call us."),
+    ).toEqual([expect.objectContaining({ when: "2026-04-18T14:40", doubt: "unsure" })]);
+    expect(letter("Given: RS, LM 04/18/2026 9:00 AM", "You take 20 mg on 04/18/2026 at 9:00 AM.")).toEqual(
+      [],
+    );
+  });
+
+  it("takes an operation's day for no day of the paper's own", () => {
+    expect(read(p("Surgery day: Thursday, April 2, 2026", "Mailed: March 12, 2026"))).toEqual([
+      expect.objectContaining({ name: "Surgery day", when: "2026-04-02", doubt: "unsure" }),
+    ]);
+  });
+
+  it("is none of a letter's other days and spans", () => {
+    expect(
+      letter(
+        "Your blood test on March 5 was normal.",
+        "The scan is dated April 9.",
+        "Take one tablet twice a day for 7 days.",
+        "If the swelling is no better in 2 weeks, we will plan a scan.",
+        "Your refill lasts until April 9, 2026.",
+        "Most people are seen for a second test in 6 weeks.",
+      ),
+    ).toEqual([]);
+  });
+
+  it("is none where the paper doesn't say what day it is", () => {
+    expect(read(p("Your next test is on Thursday, April 2, 2026 at 9:20 AM."))).toEqual([]);
+  });
+
+  it("is not said twice where a part that is known says it", () => {
+    const visits = read(
+      title("After Visit Summary"),
+      p("Date of visit: 12/21/2026", "Your next visit is on 01/05/2027 at 10:30 AM."),
+      h("Follow-up"),
+      p("Dr. Ada Sample 01/05/2027 10:30 AM"),
+    );
+    expect(visits).toEqual([
+      { part: "visit", name: "Dr. Ada Sample", who: "Dr. Ada Sample", when: "2027-01-05T10:30" },
+    ]);
+  });
+});
