@@ -4,7 +4,7 @@ import type { GroupRole } from "../../../test/fixtures";
 
 import { common, profilePages } from "@caretook/data/i18n";
 import { useState } from "react";
-import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, onTestFinished, test, vi } from "vitest";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import {
   documentHandlers,
@@ -132,6 +132,20 @@ const start = async () => {
   return { device, store, server, begins, add };
 };
 
+/** The device can store no waiting file. */
+const fullDisk = () => {
+  // eslint-disable-next-line @typescript-eslint/unbound-method -- called below with its store as `this`
+  const put = IDBObjectStore.prototype.put;
+  return vi.spyOn(IDBObjectStore.prototype, "put").mockImplementation(function (
+    this: IDBObjectStore,
+    ...args: Parameters<IDBObjectStore["put"]>
+  ) {
+    if ((args[0] as { addedAt?: number } | undefined)?.addedAt)
+      throw new DOMException("Fictional full disk", "QuotaExceededError");
+    return put.apply(this, args);
+  });
+};
+
 /** Log the entry on this device, its change queued for upload. */
 const logEntry = (device: Device) =>
   device.db.powersync.execute(
@@ -230,16 +244,7 @@ describe("adding a file to an entry", () => {
   test("a file the device can't store says the add failed", async () => {
     const { device } = await start();
     await logEntry(device);
-    // eslint-disable-next-line @typescript-eslint/unbound-method -- called below with its store as `this`
-    const put = IDBObjectStore.prototype.put;
-    const full = vi.spyOn(IDBObjectStore.prototype, "put").mockImplementation(function (
-      this: IDBObjectStore,
-      ...args: Parameters<IDBObjectStore["put"]>
-    ) {
-      if ((args[0] as { addedAt?: number } | undefined)?.addedAt)
-        throw new DOMException("Fictional full disk", "QuotaExceededError");
-      return put.apply(this, args);
-    });
+    const full = fullDisk();
     const logged = vi.spyOn(console, "error").mockImplementation(() => {});
     await addFromBand(1);
     await expect.poll(() => document.body.textContent).toContain(common.text.errors.generic);
@@ -250,6 +255,39 @@ describe("adding a file to an entry", () => {
     full.mockRestore();
     logged.mockRestore();
     expect(await waitingIds()).toEqual([]);
+  });
+
+  test("online, the band's file is on the device before the server is asked, then uploads", async () => {
+    const { store, begins } = await start();
+    await addFromBand(1);
+    await expect.poll(waitingIds).toEqual([]);
+    expect(begins).toHaveLength(1);
+    expect(begins[0]?.outbox).toEqual([begins[0]?.id]);
+    expect(store.documents).toMatchObject([{ entryId: ENTRY_ID, state: "ready" }]);
+  });
+
+  test("the store failing its upload leaves the band's file waiting, and the next drain finishes it", async () => {
+    const { device, store } = await start();
+    store.refusePuts = 503;
+    await addFromBand(1);
+    await drainOutbox(device.db, TEST_USER.id);
+    expect((await waiting(TEST_USER.id)).map((entry) => entry.refused)).toEqual([undefined]);
+    store.refusePuts = undefined;
+    await drainOutbox(device.db, TEST_USER.id);
+    expect(store.documents).toMatchObject([{ entryId: ENTRY_ID, state: "ready" }]);
+  });
+
+  test("a file the device can't store still uploads, on an entry the server has", async () => {
+    const { store, begins } = await start();
+    const full = fullDisk();
+    const warned = vi.spyOn(console, "warn").mockImplementation(() => {});
+    onTestFinished(() => {
+      full.mockRestore();
+      warned.mockRestore();
+    });
+    await addFromBand(1);
+    expect(begins).toHaveLength(1);
+    expect(store.documents).toMatchObject([{ entryId: ENTRY_ID, state: "ready" }]);
   });
 
   test("the band promises a later upload only when the device is offline or can't connect", async () => {
