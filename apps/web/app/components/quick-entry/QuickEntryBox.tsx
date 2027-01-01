@@ -66,7 +66,7 @@ const TEXTAREA_CLASS: Record<QuickEntrySize, string> = {
  * reader's line shows no cards and no Save, only why (`refusal`).
  * In a language its parser doesn't read (`jotMode`), it's a plain note box:
  * Save writes what's typed as one note, and it shows no cards, suggestions,
- * completions, example lines or tips, only a line saying so.
+ * completions, example lines or tips, only a line saying so. Its microphone listens in that language.
  * It reads the device itself (`useQuickEntryReads`) unless it's handed
  * `reads`: the quick entry sheet holds them while it's closed, so its box
  * opens with them.
@@ -217,9 +217,8 @@ function QuickEntryForm({
   // Where the box has its own microphone, the keyboard's isn't pointed at.
   const canDictate = useCanDictate() && !mic.able;
   const hint = canDictate && !hintShown && !dictationLine ? dictation : undefined;
-  const plainHelp = plain
-    ? [t("plainBox.help"), size === "lg" ? dictation : undefined].filter(Boolean).join(" ")
-    : undefined;
+  const typedHelp = size === "lg" ? `${t("plainBox.help")} ${dictation}` : t("plainBox.help");
+  const plainHelp = plain ? (mic.able ? t("plainBox.helpSpoken") : typedHelp) : undefined;
   const cardError = plain ? q.errors.values().next().value : undefined;
   const examples = useMemo(
     () => quickEntryExamples({ providers: q.providers, medications: q.medications }),
