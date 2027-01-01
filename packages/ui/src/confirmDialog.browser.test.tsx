@@ -290,15 +290,29 @@ describe("ConfirmDialog's busy", () => {
 
 describe("ConfirmDialog opened from a menu", () => {
   test("on a fast display it still waits for the menu to close: the wait is by the clock, not a count of frames", async () => {
-    // A frame about every millisecond, as on a display far past 60 Hz.
+    // Frames as fast as they can come, as on a display far past 60 Hz. By messages, not timers: the browser
+    // holds a chain of timers to 4 ms each, and 60 of those can outlast the dialog's wait.
     let frames = 0;
     let menuGone: (() => void) | null = null;
+    const due = new Map<number, FrameRequestCallback>();
+    let lastId = 0;
+    const channel = new MessageChannel();
+    channel.port1.onmessage = ({ data: id }: MessageEvent<number>) => {
+      const run = due.get(id);
+      due.delete(id);
+      run?.(performance.now());
+    };
     const raf = vi.spyOn(window, "requestAnimationFrame").mockImplementation((run) => {
       // The menu leaves after 60 frames, past the 30 a count would wait.
       if (++frames === 60) menuGone?.();
-      return window.setTimeout(() => run(performance.now()), 1);
+      due.set(++lastId, run);
+      channel.port2.postMessage(lastId);
+      return lastId;
     });
-    const caf = vi.spyOn(window, "cancelAnimationFrame").mockImplementation((id) => window.clearTimeout(id));
+    const caf = vi.spyOn(window, "cancelAnimationFrame").mockImplementation((id) => void due.delete(id));
+    // Only the frames since the press count.
+    const pressed = () => (frames = 0);
+    document.addEventListener("click", pressed, { capture: true, once: true });
     const menu = document.body.appendChild(document.createElement("div"));
     menu.setAttribute("role", "menu");
     menuGone = () => menu.remove();
@@ -315,8 +329,10 @@ describe("ConfirmDialog opened from a menu", () => {
     } finally {
       watch.disconnect();
       menu.remove();
+      document.removeEventListener("click", pressed, { capture: true });
       raf.mockRestore();
       caf.mockRestore();
+      channel.port1.close();
     }
   });
 });
