@@ -26,7 +26,7 @@ A recipient's caretakers' space.
   - `member_calendar_setting`, `reminder_override`: the member's own rows; the feed hash is `system`. `google_*`, `calendar_sync_job`: `system` ([calendars](calendars.md)).
   - `note_document`: read any member; create loggers (snapshot, text: `system`); update, delete `system`. `note_update`: same, no snapshot.
   - `timeline_entry_provider`, `timeline_entry_todo`, `group_role`: read any member; create, delete writers (`group_role`: create; owner, admin update)
-  - `care_recipient_details`: read, create, update writers; delete `system`.
+  - `care_recipient_details`: writers; delete `system`.
   - `printed_sheet`: read any member; create all but easy roles ([sheets](booklet-sheets.md)); update, delete `system`.
   - `user_contact`: yourself only. `member_contact_share`: read any member; `system` writes; `member_contact_notice`: `system`.
 - `system` has `all`; only it changes an id pointing at the group.
