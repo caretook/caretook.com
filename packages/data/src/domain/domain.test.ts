@@ -306,6 +306,7 @@ const DOMAIN_EXPORTS = [
   "isDevicePhoto",
   "isDeviceWord",
   "isDosePushOpen",
+  "isDoseWord",
   "isDueAfterParent",
   "isDueFeedMedication",
   "isEmptySearch",

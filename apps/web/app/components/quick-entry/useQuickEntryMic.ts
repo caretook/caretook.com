@@ -141,8 +141,8 @@ export function useQuickEntryMic(q: Box) {
     setPreview("");
   }, [state]);
 
-  const { names } = useDrugNames();
-  const whose = useMemo(() => whoseMedicine(names, q.context?.medications ?? []), [names, q.context]);
+  const lists = useDrugNames();
+  const whose = useMemo(() => whoseMedicine(lists, q.medications), [lists, q.medications]);
   const all = useMemo(
     () =>
       heard && q.context && q.read

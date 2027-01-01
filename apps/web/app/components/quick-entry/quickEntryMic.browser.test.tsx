@@ -209,6 +209,13 @@ describe("Jot's microphone", () => {
       await clear();
     }
 
+    // Beside one of theirs too, and its note keeps the words both were said with.
+    await say("She took her metformin and Tylenol with breakfast");
+    await expect.element(page.getByText(words.notOurs.replace("{{heard}}", "Tylenol"))).toBeVisible();
+    expect(cards().map((card) => card.dataset.quickCard)).toEqual(["dose", "note"]);
+    expect(cards()[1]?.textContent).toContain("She took Tylenol with breakfast");
+    await clear();
+
     // A half said after a reading: the answer writes it into the number, and there is no keeping it unread.
     await say("She weighs 172 and a half");
     await expect.poll(doubts).toEqual(["half"]);

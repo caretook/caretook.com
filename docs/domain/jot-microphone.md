@@ -43,11 +43,11 @@ The iPhone's calls, events, failure kinds, tail, limits and one rule, but:
 ## The box (`components/quick-entry/`)
 
 - **The button** (`QuickEntryMicButton`, `useQuickEntryMic`): a third icon inside the box's border, left of the scan and suggestions buttons, where the phone can listen, the flag is on, Jot reads English (not the plain box) and the person may log (an Easy helper too). It turns into Stop, filled as any pressed button, while listening ("Listening…" under the box until the first word) and waits at start and end. Opening the scan, which covers the box, cancels a take. Where it shows, the keyboard-microphone hint doesn't.
-- **Hints** (`lib/assistant/dictationHints.ts`): current medicines, then providers, as written, two words each, no doubles, 100 at most. Nothing done to the hints helped in the trial.
+- **Hints** (`lib/assistant/dictationHints.ts`): current medicines, then providers, as written, two words each, no doubles, 100 at most. No change to them helped in the trial.
 - **The words:** the preview shows under the box (`QuickEntryHeard`), never in it. After Stop the take's words go after what the box holds, on a new line, through `q.setText`: read as typed, saved only by Save.
 - **Heard doubts** (`domain/assistant/heardDoubts.ts`, pure, English; only while the box's text came from a take, until it empties): questions, never changes, and none blocks Save or uses the phone's confidence.
-  - `otherMedicine`: a run of one to three words that is no group medicine or provider and is within a third of a medicine's letters (five letters or more); or has its consonant sounds (one sound off for a name of five sounds or more; exact for a shorter one, or when the line names a medicine; never small words alone; only on a line read as doses and notes); or is one of `LOOK_ALIKES`. Shown as "Did you say …?" with the group's names (`ChipGroup`): a pick replaces the run, "Keep" drops the question until the text changes. **One named that isn't the group's** (`LOOK_ALIKES`, or the app's lists', by its generic: `whoseMedicine`) is said to be none of theirs, none offered.
-  - `noMedicine`: a dose's shape, no dose read and nothing named (`namesWhat`: any word not a dose's own): the group's medicines (six at most, the strength said first), a pick joins the dose's own line (`at`). Each heard line is doubted by itself, lines typed before the first take never.
+  - `otherMedicine`: a run of one to three words that is no group medicine or provider and is within a third of a medicine's letters (five letters or more); or has its consonant sounds (one sound off for a name of five sounds or more; exact for a shorter one, or when the line names a medicine; never small words alone; only on a line read as doses and notes); or is one of `LOOK_ALIKES` (theirs within half its letters offered). A known medicine said right gets no near name. Shown as "Did you say …?" with the group's names (`ChipGroup`): a pick replaces the run, "Keep" drops the question until the text changes. **One named that isn't the group's** (`LOOK_ALIKES`, or the app's lists', by its generic: `whoseMedicine`) is said to be none of theirs, none offered, beside a dose of theirs too; not as an aside ("for iron"), nor where a name of theirs is on no list.
+  - `noMedicine`: a dose's shape, no dose read and nothing named (`namesWhat`: any word not a dose's own, nor the recipient's or a member's name): the group's medicines (six at most, the strength said first), a pick joins the dose's own line (`at`). Each heard line is doubted by itself, lines typed before the first take never.
   - `half`: a whole number with a half after it ("172 and a half", "172 1/2"), where the line with .5 written in gives a reading it doesn't give as heard: "Did you say 172.5?", no Keep (the reader would drop the half). Never a dose's half; typed lines aren't asked.
   - `cutOff`: the line ends on a word that can't end it (at, of, the, in, on, point…).
 - **Loud** (`lib/assistant/heardLoud.ts`): a floor above `LOUD_FLOOR_DB` (-30, a first guess: quiet rooms measured -45 to -43, a TV or tap -43 to -31 at no cost in names) adds "check the words".
@@ -55,17 +55,17 @@ The iPhone's calls, events, failure kinds, tail, limits and one rule, but:
 
 ## What the phone try must show
 
-Not yet run on a phone. With the phone's flag on (the orange dot, Android's green one, is the phone's; it may linger):
+Not yet run on a phone. With the phone's flag on (the orange dot, Android's green, is the phone's):
 
 1. **Start:** tap the microphone. The phone asks for it (first time); Stop in the main colour, "Listening…", the dot on; the words so far show under the box, never in it.
 2. **Stop:** the line lands in the box with its card, nothing saved until Save; the dot goes.
-3. **Cancel, then start at once:** close the box mid-take, open it, tap again. The first words land nowhere; only the second take's line does.
-4. **Another app over it:** the dot goes at once; back in the app the box is as before the take, with no error line.
-5. **Scan while listening** (flag `listScan`): the scan opens, the dot goes, nothing said is in the box after.
+3. **Cancel, then start at once:** close the box mid-take, open it, tap again. Only the second take's line lands.
+4. **Another app over it:** the dot goes at once; back, the box is as before, with no error line.
+5. **Scan while listening** (flag `listScan`): the dot goes, nothing said is in the box after.
 6. **Reload mid-take** (or force-quit and reopen): the dot goes (B-3765).
 
-A fail: the dot on with no Stop showing, or words of another take. Also to read off the try:
+A fail: the dot on with no Stop, or another take's words. Also to read off the try:
 
-- **Permission:** a fresh install's first take shows whether the microphone prompt alone is enough. If it fails as "couldn't listen", the listener must ask for speech too (B-3756).
-- **9 in 10** medicine names right in a quiet room, the goal (Android's own list: B-4980); then `LOUD_FLOOR_DB` and the tail from real takes.
-- **Watch, no rule yet:** the cut-off mark (11 of 672 right made-up lines ended on "in"/"on"); a wrong medicine first among the six when a heard number isn't a strength; an English region other than the US; a headset or car microphone.
+- **Permission:** if a fresh install's first take fails as "couldn't listen", the listener must ask for speech too (B-3756).
+- **9 in 10** medicine names right in a quiet room, the goal (Android's own list: B-4980); then `LOUD_FLOOR_DB` and the tail.
+- **Watch, no rule yet:** the cut-off mark (11 of 672 right made-up lines ended on "in"/"on"); a wrong medicine first among the six when a heard number isn't a strength; English outside the US; a headset or car microphone.

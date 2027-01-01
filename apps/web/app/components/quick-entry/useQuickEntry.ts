@@ -27,6 +27,8 @@ import { offerUndo } from "~/lib/medications/passUndo";
 import { beginLanding, releaseLanding } from "~/lib/assistant/quickEntryLanding";
 import { draftState, eventDraftFor, eventDraftFrom } from "~/lib/assistant/quickEntryDraft";
 import { recentLineFor, recordLine } from "~/lib/assistant/recentLines";
+import { isListedMedicine } from "~/lib/assistant/whoseMedicine";
+import { useDrugNames } from "~/lib/medications/drugNames";
 import { getSync } from "~/lib/sync";
 import { inNewTab, runCommand } from "~/lib/assistant/runCommand";
 import { runActions } from "~/lib/assistant/quickEntry.sync";
@@ -141,6 +143,9 @@ export function useQuickEntry({
   // The provider's or medication's page the box is on (none on the timeline): what a line naming none is about.
   const params = useParams();
   const page = useMemo(() => pageContextFor(params), [params]);
+  const lists = useDrugNames();
+  const isMedicine = useMemo(() => isListedMedicine(lists), [lists]);
+  const recipient = group.recipient?.name;
   // The reading and what it was read against, kept together for whoever asks more of the same line.
   const { parts, context, read } = useMemo(() => {
     const now = new Date();
@@ -162,6 +167,8 @@ export function useQuickEntry({
       members,
       symptoms,
       page,
+      recipient,
+      isMedicine,
     };
     const read = (line: string) => partsForRole(parseQuickEntry(line, context).parts, group.canWrite);
     return { parts: read(text), context, read };
@@ -177,6 +184,8 @@ export function useQuickEntry({
     members,
     symptoms,
     page,
+    recipient,
+    isMedicine,
     group.canWrite,
   ]);
 
