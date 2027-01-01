@@ -60,7 +60,7 @@ const loadDrugNameLoader = layoutChunk((chunks) => chunks.drugNameLoader());
  * slot holds one, CSS hides the menu or the title. Someone in several groups
  * then sees the group's name after it as plain text, on the group's own pages.
  * Its box is one line that wraps and hides what wrapped: the name goes whole
- * when it would be cut to under 6rem, and only then is Back's label cut.
+ * when it would be cut to under `--bar-name-least`, and only then is Back's label cut.
  *
  * Once such a page's title is under the bar, its name is in `data-title-slot`
  * (`BarTitle`), centred in the room between Back and the icons: Back is then
@@ -123,7 +123,7 @@ export const FrameHeader = memo(function FrameHeader({
             {named && (
               <span
                 data-back-group=""
-                className="text-muted h-11 max-w-max group-has-[[data-bar-title]]/lead:hidden shrink-0 grow basis-24 truncate text-sm leading-11"
+                className="text-muted h-11 max-w-max group-has-[[data-bar-title]]/lead:hidden shrink-0 grow basis-(--bar-name-least) truncate text-sm leading-11"
               >
                 {displayName(toMyGroup(group))}
               </span>

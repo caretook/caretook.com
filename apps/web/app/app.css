@@ -38,6 +38,8 @@
    clear it too (B-325). */
 :root {
   --app-header-h: 0px;
+  /* The least room the phone bar shows a name in, the page's (`BarTitle`) or the group's (`FrameHeader`). In rem. */
+  --bar-name-least: 6rem;
 }
 :root:has([data-app-header]) {
   --app-header-h: calc(3rem + env(safe-area-inset-top, 0px));
