@@ -5,6 +5,7 @@ import type { MedicationForm } from "@caretook/data/schema";
 import type { LocalPass } from "~/lib/medications/medicationPasses.sync";
 import type { MedicationRow } from "~/lib/medications/medications.sync";
 import type { ScannedUpdate } from "~/lib/medications/addScannedMedications";
+import type { Strong } from "~/lib/medications/scannedMedications";
 import type { ListedCurrent } from "~/lib/medications/listedUpdate";
 import type { RefillCurrent } from "~/lib/medications/refillUpdate";
 import type { ReviewRow, ReviewRules } from "~/lib/scan/reviewRows";
@@ -17,11 +18,14 @@ import { labelWords, medications, scan } from "@caretook/data/i18n";
 import { medicationForm } from "@caretook/data/labels/medications";
 import { medicationType } from "@caretook/data/labels/medicationTypes";
 import { MEDICATION_FORMS, MEDICATION_LIMITS, medicationTitle } from "@caretook/data/schema";
+import { useState } from "react";
 import { ReadOn, ScanReview } from "~/components/scan";
 import { useGroup } from "~/lib/app-shell/group";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
-import { addScannedMedications } from "~/lib/medications/addScannedMedications";
+import { formatDate, isDayFirst, localTimeZone } from "~/lib/core/format";
+import { addScannedMedications, stoppedByList } from "~/lib/medications/addScannedMedications";
+import { isStoppedHere, listedStop } from "~/lib/medications/listedStop";
 import { listedUpdate, updateAsSaid } from "~/lib/medications/listedUpdate";
 import { checkListed, listedAsSaid, listQuestions, printedDirections } from "~/lib/medications/listQuestions";
 import { medicationsQuery, toMedications } from "~/lib/medications/medications.sync";
@@ -35,6 +39,7 @@ import {
 import { useAllergyWarning } from "~/lib/medications/useAllergyWarning";
 import { getSync } from "~/lib/sync";
 import { readRows } from "~/lib/timeline/timeline.sync";
+import { dayKeyIn } from "~/lib/timeline/timelineDays";
 import { useDosingChanges, useNewTimes, useOneStart } from "./useDosingChanges";
 
 /**
@@ -46,48 +51,56 @@ type Current = RefillCurrent & ListedCurrent;
 export type ListedMedications = ScanFrom & {
   found: ScanRow<ListedField>[];
   current: Current[];
+  /** Those it has as completed or stopped: what a list's stopped line may already be. */
+  past: (Strong & { id: string })[];
 };
 
 const fit = (found: readonly ScanRow[]) => checkListed(fitListed(found as ScanRow<ListedField>[]));
 
-/** A scanned list's rows, fitted to their fields, with the group's current medications read as they are now. */
+/** A scanned list's rows, fitted to their fields, with the group's medications read as they are now. */
 export const listedMedications = async (
   groupId: string,
   found: readonly ScanRow[],
   { pages, pictures, files }: ScanFrom = {},
 ): Promise<ListedMedications> => {
-  const rows = await readRows<MedicationRow>(getSync(), medicationsQuery(groupId, { status: "current" }));
+  const rows = await readRows<MedicationRow>(getSync(), medicationsQuery(groupId));
+  const all = toMedications(rows);
   return {
     found: fit(found),
-    current: toMedications(rows).map(
-      ({
-        id,
-        name,
-        strength,
-        ingredients,
-        directions,
-        schedule,
-        dose,
-        refillsLeft,
-        lastFilledOn,
-        rxNumber,
-        quantity,
-        pharmacyId,
-      }) => ({
-        id,
-        name,
-        strength,
-        ingredients,
-        directions,
-        schedule,
-        dose,
-        refillsLeft,
-        lastFilledOn,
-        rxNumber,
-        quantity,
-        pharmacyId,
-      }),
-    ),
+    past: all
+      .filter(({ status }) => status !== "current")
+      .map(({ id, name, strength, ingredients }) => ({ id, name, strength, ingredients })),
+    current: all
+      .filter(({ status }) => status === "current")
+      .map(
+        ({
+          id,
+          name,
+          strength,
+          ingredients,
+          directions,
+          schedule,
+          dose,
+          refillsLeft,
+          lastFilledOn,
+          rxNumber,
+          quantity,
+          pharmacyId,
+        }) => ({
+          id,
+          name,
+          strength,
+          ingredients,
+          directions,
+          schedule,
+          dose,
+          refillsLeft,
+          lastFilledOn,
+          rxNumber,
+          quantity,
+          pharmacyId,
+        }),
+      ),
     pages,
     pictures,
     files,
@@ -149,7 +162,8 @@ function ListCheck({
   const t = useText(medications);
   const said = useText(scan);
   const words = useWords();
-  const { id: groupId } = useGroup();
+  const { id: groupId, recipient } = useGroup();
+  const [today] = useState(() => dayKeyIn(new Date().toISOString(), recipient?.timeZone ?? localTimeZone()));
   const allergyTo = useAllergyWarning();
   const oneStart = useOneStart();
   const draftOf = (values: ReviewRow<ListedField>["values"]) => {
@@ -163,6 +177,28 @@ function ListCheck({
     row: Pick<ReviewRow<ListedField>, "id" | "values" | "doubt" | "told">,
     rows: readonly Pick<ReviewRow<ListedField>, "id" | "values" | "doubt" | "told">[],
   ) => listedUpdate(row, rows, listed.current, passes, draftOf(row.values).schedule ?? null);
+  type Listed = Pick<ReviewRow<ListedField>, "id" | "values" | "doubt" | "source">;
+  /** What a line the list calls stopped says of the group's own (`listedStop`). */
+  const stopOf = (row: Listed, rows: readonly Listed[]) =>
+    listedStop(row, rows, listed, { today, dayFirst: isDayFirst() });
+  /** The current medication a row's tick stops, or null where it stops none. */
+  const stops = (row: Listed, rows: readonly Listed[]) => {
+    const stop = stopOf(row, rows);
+    return stop?.act === "stop" ? stop : null;
+  };
+  type Stop = NonNullable<ReturnType<typeof stops>>;
+  const otherSaid = ({ other, strength }: Stop) =>
+    other && strength ? said("list.stopOther", { paper: other, was: strength }) : null;
+  const dayOf = (day: string) =>
+    formatDate(
+      `${day}T00:00:00Z`,
+      day.slice(0, 4) === today.slice(0, 4) ? "monthDay" : "monthDayYear",
+      "UTC",
+    );
+  const stopLine = (stop: Stop) =>
+    [stop.day ? said("paper.stopLine", { day: dayOf(stop.day) }) : said("list.stopLine"), otherSaid(stop)]
+      .filter(Boolean)
+      .join(". ");
   const saidOf = useDosingChanges(passes);
   const newTimes = useNewTimes(passes);
   const asks: ListQuestionWords = {
@@ -175,7 +211,8 @@ function ListCheck({
   const rules: ReviewRules<ListedField> = {
     name: "name",
     apart: "directions",
-    isHere: (values) => isMedicationHere(values, listed.current),
+    isHere: (values, _, doubt) =>
+      doubt === "stopped" ? isStoppedHere(values, listed) : isMedicationHere(values, listed.current),
     same: sameMedication,
     // Dose times only near what the corrected directions say are asked about, as those of the read ones are.
     edited: (values, key) => ({
@@ -210,7 +247,11 @@ function ListCheck({
         of: (row) => listQuestions(row, readers.nearestNames, asks),
         pictures: listed.pictures,
         // One the group has at another strength, and nothing says which of its own it is: in sight, never put away.
-        seen: (row, rows) => row.here === "other" && !row.doubt && !updateOf(row, rows),
+        // So is one the list says was stopped and the group still has as current.
+        seen: (row, rows) =>
+          (row.here === "other" && !row.doubt && !updateOf(row, rows)) || !!stops(row, rows),
+        // What says it was stopped, as printed: its tick is given on that.
+        shows: (row, rows) => (stops(row, rows) ? { printed: row.source, fix: "name" } : null),
         apart: {
           ask: said("list.askDirections"),
           label: t("form.directions"),
@@ -225,14 +266,34 @@ function ListCheck({
       words={{
         title: said("list.title"),
         lead: (rows) => said("list.lead", { count: rows.filter(({ doubt }) => doubt !== "missed").length }),
-        add: (count, updates = 0) =>
-          !updates
+        add: (count, updates = 0, chosen = [], rows = []) => {
+          const stopped = chosen.filter((row) => !row.as && stops(row, rows)).length;
+          if (stopped) {
+            const added = count - updates - stopped;
+            const does = [
+              added && said("paper.countAdd", { count: added }),
+              updates && said("paper.countUpdate", { count: updates }),
+              said("paper.countStop", { count: stopped }),
+            ]
+              .filter(Boolean)
+              .join(", ");
+            return does.charAt(0).toUpperCase() + does.slice(1);
+          }
+          return !updates
             ? said("list.add", { count })
             : updates === count
               ? said("list.updateOnly", { count })
-              : said("list.addUpdate", { added: count - updates, updated: updates }),
+              : said("list.addUpdate", { added: count - updates, updated: updates });
+        },
         hereMore: (count) => said("list.hereMore", { count }),
         update: (row, rows) => {
+          const stop = stopOf(row, rows);
+          if (stop && stop.act !== "stop") {
+            // Stopped already, or one of several nobody can tell apart: there is nothing to tick.
+            const name = stop.act === "here" ? medicationTitle(stop) : stop.name;
+            const note = said(stop.act === "here" ? "list.stoppedHere" : "list.stopSays", { name });
+            return { note, name, id: stop.id, changes: [] };
+          }
           const update = updateOf(row, rows);
           if (!update) return null;
           const name = medicationTitle({ ...medicineOf(update.id), name: update.name });
@@ -283,7 +344,35 @@ function ListCheck({
                 names: readers.nearestNames(nameRead),
               }
             : null,
-        note: (row) => (row.doubt === "stopped" ? said("list.asStopped") : null),
+        note: (row, rows) => {
+          const stop = stops(row, rows);
+          if (stop) return stopLine(stop);
+          // One that is here already, or may be, is added only as a second.
+          const isHere = row.as !== "new" && !!stopOf(row, rows);
+          return row.doubt === "stopped" && !isHere ? said("list.asStopped") : null;
+        },
+        acts: (row, rows) => {
+          const stop = stops(row, rows);
+          return stop && `stop ${stop.id} ${stopLine(stop)}`;
+        },
+        acting: (row, rows) => (stops(row, rows) ? "stop" : null),
+        stops: (row, rows) => {
+          const stop = stops(row, rows);
+          if (!stop) return null;
+          const name = medicationTitle(stop);
+          const other = otherSaid(stop);
+          const says = said("list.stopSays", { name });
+          return { name, text: other ? `${says} ${other}.` : says };
+        },
+        acted: (row, rows) => {
+          const stop = stops(row, rows);
+          if (!stop) return null;
+          return {
+            line: otherSaid(stop),
+            answer: stop.day ? said("paper.willStop", { day: dayOf(stop.day) }) : said("list.willStop"),
+          };
+        },
+        tickSays: (row, rows) => (stops(row, rows) ? said("paper.tickStop") : null),
       }}
       save={async (rows, left, all, _day, unsaid) => {
         if (now.waits) return { failed: now.waits };
@@ -291,6 +380,14 @@ function ListCheck({
         const adds: { at: number; input: ReturnType<typeof listedMedicationInput> }[] = [];
         const updates: (ScannedUpdate & { at: number })[] = [];
         for (const [at, row] of rows.entries()) {
+          const stop = row.as ? null : stops(row, all);
+          if (stop) {
+            const { id, name, strength, day } = stop;
+            // Two lines of the one medicine stop it once.
+            if (!updates.some((one) => one.id === id))
+              updates.push({ at, id, name, strength, ...stoppedByList(day) });
+            continue;
+          }
           if (row.as !== "update") {
             adds.push({
               at,

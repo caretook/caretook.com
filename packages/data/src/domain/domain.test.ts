@@ -515,6 +515,7 @@ const DOMAIN_EXPORTS = [
   "startNutrients",
   "startOfDay",
   "startedEntryTime",
+  "stopPrinted",
   "subtaskProgress",
   "supplementList",
   "takesCustomRoles",

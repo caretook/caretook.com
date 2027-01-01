@@ -75,7 +75,7 @@ export const isSameName = (one: string | null | undefined, other: string | null 
   return a.generic === b.generic || a.brands.includes(b.generic) || b.brands.includes(a.generic);
 };
 
-type Strong = { name: string; strength: string | null; ingredients?: MedicationIngredients | null };
+export type Strong = { name: string; strength: string | null; ingredients?: MedicationIngredients | null };
 
 /**
  * Whether a page's strength is another than the medication's: both say one, and the page's is none of the ways the

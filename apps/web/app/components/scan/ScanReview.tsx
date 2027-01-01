@@ -641,7 +641,7 @@ export function takeBackAll<Key extends string>(
   const twice = twins(back, rules);
   const second = secondsOf(back, rules);
   return back.map((row, i) => {
-    const now = { ...row, twice: twice[i]!, here: rules.isHere(row.values, back) };
+    const now = { ...row, twice: twice[i]!, here: rules.isHere(row.values, back, row.doubt) };
     if (ids.has(row.id)) return { ...now, ticked: keepsTick(row, now, second[i]!) };
     return besideAs(row, now, { isSecond: second[i]!, isTwin: now.twice }, rules);
   });
@@ -860,17 +860,20 @@ export function ScanReview<Key extends string>({
     const next = settleUpdates(now, updateSaid, updateHeld, updateBeside);
     if (!words.acts || next === now) return next;
     // One that lost its tick so waits for a look again, and is counted.
+    // One that is an update of an entry says so itself.
     return next.map((row, i) =>
-      now[i]!.ticked && !row.ticked
+      now[i]!.ticked && !now[i]!.as && !row.ticked && !rowUpdate(row, next)
         ? { ...row, doubt: row.doubt ?? ("unsure" as const), checked: false }
         : row,
     );
   };
-  /** These rows with their ticks given on what they say now. */
+  /** These rows with their ticks given on what they say now; one ticked as an update, or beside one, keeps its own. */
   const seeing = (now: ReviewRow<Key>[], ids: readonly number[]) =>
     words.acts
       ? now.map((row) =>
-          ids.includes(row.id) ? { ...row, seen: (row.ticked && updateSaid(row, now)) || undefined } : row,
+          ids.includes(row.id) && !row.as
+            ? { ...row, seen: (row.ticked && actOf(row, now)) || undefined }
+            : row,
         )
       : now;
   /** Whether a row, as it was read, waits for the page's day. */
@@ -1364,6 +1367,8 @@ export function ScanReview<Key extends string>({
     if (!apart || !apartOpen(row, rules) || row.left || folds(row)) return false;
     if ((isMissed(row) && !row.ticked) || (checks.includes(row.id) && rowAsks(row).length > 0)) return false;
     if (apart.asks) return apart.asks(row, rows);
+    // One whose tick does something else to an entry writes no value of its own.
+    if (actOf(row, rows) !== null) return false;
     // As an update it is asked only where it would change something.
     const update = row.as === "new" ? null : rowUpdate(row, rows);
     return !update || update.changes.some(({ key }) => key === rules.apart);
@@ -2852,6 +2857,7 @@ export function ScanReview<Key extends string>({
         change={short ? { says: words.summary(row.values), onPress: () => changeShort(row) } : changeOf(row)}
         saving={saving}
         tickSays={card ? null : words.tickSays?.(row, rows)}
+        stops={words.acting?.(row, rows) === "stop"}
         asking={!!doubt || (asksApart(row) && (apartNow || card)) || !!shown}
         tagDoubt={!!tag && !!groups?.by && row.unsure.includes(groups.by)}
         look={look}
@@ -3060,7 +3066,7 @@ export function ScanReview<Key extends string>({
             })}
           </ul>
         )}
-        {compact && (
+        {(compact || stops) && (
           <CardAnswers
             yes={yes}
             disabled={saving}
@@ -4355,6 +4361,8 @@ type ItemProps<Key extends string> = {
   rowAsk?: ReactNode;
   asking?: boolean;
   tickSays?: string | null;
+  /** Its tick stops an entry the group has (`ReviewWords.acting`): it is named by that. */
+  stops?: boolean;
   /** Its answer can be taken back: what that is, for a screen reader, and the tap. */
   change?: { says: string; onPress: () => void };
   saving?: boolean;
@@ -4475,6 +4483,7 @@ function ReviewItem<Key extends string>({
   rowAsk,
   asking: asked,
   tickSays,
+  stops,
   change,
   saving,
 }: ItemProps<Key>) {
@@ -4661,7 +4670,7 @@ function ReviewItem<Key extends string>({
           <input
             type="checkbox"
             className="checkbox"
-            aria-label={t(standing ? "review.tickUpdate" : "review.tick", {
+            aria-label={t(standing ? "review.tickUpdate" : stops ? "review.tickStop" : "review.tick", {
               name: name || t("review.unnamed"),
             })}
             checked={row.ticked}
@@ -4811,6 +4820,8 @@ function CheckedItem<Key extends string>({
   update,
   note,
   tickSays,
+  stops,
+  acted,
   change,
   saving,
 }: ItemProps<Key>) {
@@ -4825,14 +4836,23 @@ function CheckedItem<Key extends string>({
   const rest = fields.filter(
     (field) => field.key !== rules.name && row.values[field.key] && (field.shows?.(row.values) ?? true),
   );
-  const badges = badgesOf(row, tickable, true, updates || same, !!aside, words, tickSays, true, t);
+  const all = badgesOf(row, tickable, true, updates || same, !!aside, words, tickSays, true, t);
+  // One whose tick stops what the group has says that it is here and what will be done: its line says the rest.
+  const badges = stops
+    ? all
+        .filter(({ id }) => id !== "stopped")
+        .map((badge) => (badge.id === "here" ? { ...badge, text: t("review.here") } : badge))
+    : all;
   if (row.ticked && update?.changes.length)
     badges.push({ id: "will", tone: "neutral", text: t(updates ? "review.willUpdate" : "review.willAdd") });
-  const says = same
-    ? update.note
-    : updates
-      ? changesInLine(changes)
-      : rest.map((field) => saidIn(field, row.values)).join(" · ");
+  if (acted && row.ticked) badges.push({ id: "will", tone: "neutral", text: acted.answer });
+  const says = acted
+    ? acted.line
+    : same
+      ? update.note
+      : updates
+        ? changesInLine(changes)
+        : rest.map((field) => saidIn(field, row.values)).join(" · ");
   return (
     <li
       className="flex items-start gap-1 py-1"
@@ -4848,7 +4868,7 @@ function CheckedItem<Key extends string>({
           <input
             type="checkbox"
             className="checkbox"
-            aria-label={t(updates ? "review.tickUpdate" : "review.tick", {
+            aria-label={t(updates ? "review.tickUpdate" : stops ? "review.tickStop" : "review.tick", {
               name: words.summary(row.values) || t("review.unnamed"),
             })}
             checked={row.ticked}

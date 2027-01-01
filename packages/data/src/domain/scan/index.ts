@@ -76,6 +76,7 @@ export {
 } from "./paperParts";
 export { PAPER_STAY_KINDS, type PaperFindField, type PaperFindPart, type PaperStayKind } from "./paperEvents";
 export { paperOf, type PaperRead, paperTarget, type ScannedPaperRow } from "./paperTarget";
+export { stopPrinted } from "./stopPrinted";
 export { PASTED_MAX, pastedText, shortRows } from "./pastedText";
 export { directionsInDoubt, printedDay } from "./medicationRules";
 export { fieldsToAsk, keepRead } from "./provenance";
