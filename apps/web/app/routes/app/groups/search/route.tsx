@@ -128,6 +128,7 @@ export default function SearchPage({ loaderData, params }: Route.ComponentProps)
           home={home}
           homeFound={homeFound}
           everyone={everyone}
+          memberRows={loaderData.memberRows}
           people={people}
           providerTags={providerTags}
           groupId={params.groupId}

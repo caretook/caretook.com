@@ -6,6 +6,7 @@ import { medicationPages } from "@caretook/data/i18n";
 import { Outlet } from "react-router";
 import { HelpPageLink } from "~/components/shell";
 import { getGroup, useGroup } from "~/lib/app-shell/group";
+import { loadMemberRows } from "~/lib/care-groups/memberNames.sync";
 import { isFirstLoad } from "~/lib/core/revalidate";
 import { sessionContext } from "~/lib/auth/session";
 import { textOf } from "~/lib/i18n/text";
@@ -24,7 +25,11 @@ import { TodaySection } from "../TodaySection";
 export async function clientLoader({ params, context }: Route.ClientLoaderArgs) {
   getGroup(context);
   const { db } = context.get(sessionContext);
-  return { due: await loadDueDoses(db, params.groupId) };
+  const [due, memberRows] = await Promise.all([
+    loadDueDoses(db, params.groupId),
+    loadMemberRows(db, params.groupId),
+  ]);
+  return { due, memberRows };
 }
 
 /** Today's doses (Given, Skipped, Refused, an as-needed Log): local writes, logged now; the dose's id, for its Undo. */
@@ -67,6 +72,7 @@ export default function MedicationSchedule({ loaderData, params }: Route.Compone
         fresh={fresh}
         groupId={params.groupId}
         userId={group.userId}
+        memberRows={loaderData.memberRows}
         canWrite={group.canWrite}
       />
       <HelpPageLink page="givingMedications" className="mt-4" />
