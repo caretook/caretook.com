@@ -66,6 +66,20 @@ describe("printedSheetService", () => {
     },
   );
 
+  it("keeps an emoji in someone's initials, and refuses half of one", async () => {
+    const { u, sheet, rows } = await setup();
+    const withInitials = (initials: string) => {
+      const input = sheet();
+      const people = [{ userId: u.owner.user.id, initials }];
+      return { ...input, shown: { ...input.shown, people } } as PrintedSheetCreateInput;
+    };
+    expect(codeOf(await printedSheetService.upsert(u.owner.ctx, withInitials("G\ud83d")))).toBe(
+      "printedSheetService:invalid",
+    );
+    ok(await printedSheetService.upsert(u.owner.ctx, withInitials("G💜")));
+    expect(await rows()).toMatchObject([{ shown: { people: [{ initials: "G💜" }] } }]);
+  });
+
   it("refuses unknown keys and a record past its size", async () => {
     const { u, sheet, rows } = await setup();
     const { shown } = sheet();

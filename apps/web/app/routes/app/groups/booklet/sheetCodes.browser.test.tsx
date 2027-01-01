@@ -187,6 +187,46 @@ describe("the codes of a print", () => {
     expect(said()).not.toContain(NO_CODES);
   });
 
+  test("a to-do done while the codes are saved: its sheet prints without one, and the page says so", async () => {
+    const { device } = await open();
+    const { drizzle } = device.db;
+    const save = drizzle.transaction.bind(drizzle);
+    let go = () => {};
+    const held = new Promise<void>((resolve) => (go = resolve));
+    const saving = vi
+      .spyOn(drizzle, "transaction")
+      .mockImplementation(async (...args) => (await held, save(...args)));
+    await userEvent.click(printButton());
+    await expect.poll(() => saving.mock.calls.length).toBe(1);
+    await device.sync([
+      todo({
+        id: id(2),
+        title: "Pick up the walker",
+        doneAt: at(new Date("2026-01-01T12:00:00Z")),
+        doneBy: TEST_USER.id,
+      }),
+    ]);
+    await expect.poll(() => document.querySelectorAll("[data-booklet-todo]").length).toBe(1);
+    go();
+    await expect.poll(() => printed.length).toBe(1);
+    expect(printed[0]?.map((code) => code !== null)).toEqual([false, true, true]);
+    await expect.poll(said).toContain(NO_CODES);
+  });
+
+  test("left while the codes are made: nothing prints", async () => {
+    const { device, print } = await open();
+    let save = () => {};
+    const saving = vi
+      .spyOn(device.db.drizzle, "transaction")
+      .mockImplementation(() => new Promise<never>((resolve) => (save = () => resolve(undefined as never))));
+    await userEvent.click(printButton());
+    await expect.poll(() => saving.mock.calls.length).toBe(1);
+    await device.screen.unmount();
+    save();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(print).not.toHaveBeenCalled();
+  });
+
   test("with neither page ticked, Print prints straight from the tap and saves nothing", async () => {
     const { print, records } = await open("front");
     (printButton().element() as HTMLButtonElement).click();

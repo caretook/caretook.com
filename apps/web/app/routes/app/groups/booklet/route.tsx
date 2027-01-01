@@ -3,7 +3,7 @@ import type { ShouldRevalidateFunctionArgs } from "react-router";
 
 import { booklet, frame } from "@caretook/data/i18n";
 import { Printer } from "lucide-react";
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router";
 import {
   HoldPrintProvider,
@@ -79,8 +79,13 @@ export default function Booklet({ loaderData, params }: Route.ComponentProps) {
   const foot = { start: name, end: printedDay };
   usePrintFoot(foot);
   const { print: printNow, busy, error } = usePrint({ foot, landscape: true });
-  const { hold, print: printReady, waiting, cancel: cancelReady } = usePrintWhenReady(printNow);
   const codes = useSheetCodes(params.groupId);
+  const { check: checkCodes } = codes;
+  const printChecked = useCallback(() => {
+    checkCodes();
+    printNow();
+  }, [checkCodes, printNow]);
+  const { hold, print: printReady, waiting, cancel: cancelReady } = usePrintWhenReady(printChecked);
   const print = () => {
     // With no sheet that has one, straight from the tap, which a phone's browser may ask of a print.
     if (!codes.wanted()) return printReady();

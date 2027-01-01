@@ -58,12 +58,18 @@ export type PrintedSheet = PrintedSheetSelect;
 // hold any number below that: none of them has a count of its own.
 // ---------------------------------------------------------------------------
 
+/** Words as printed. Half an emoji is refused: the database takes none in JSON, so its upload would fail for ever. */
+const printedTextZSchema = (max: number) =>
+  z
+    .string()
+    .min(1)
+    .max(max)
+    .refine((text) => !/\p{Surrogate}/u.test(text), { error: "The text holds half a character" });
+
 const localeZSchema = z.string().min(2).max(35);
 
 /** Whose initials the squares stand for, by place. */
-const peopleZSchema = z
-  .array(z.strictObject({ userId: z.uuid(), initials: z.string().min(1).max(12) }))
-  .max(50);
+const peopleZSchema = z.array(z.strictObject({ userId: z.uuid(), initials: printedTextZSchema(12) })).max(50);
 
 /** A strip of a check-in that is printed or left out as one. */
 export const PRINTED_CHECK_IN_PARTS = ["when", "symptoms", "vitals", "nutrition", "void"] as const;
@@ -94,7 +100,7 @@ export const printedTimelineZSchema = z.strictObject({
     .array(
       z.strictObject({
         typeId: z.uuid().nullable(),
-        name: z.string().min(1).max(SYMPTOM_NAME_MAX),
+        name: printedTextZSchema(SYMPTOM_NAME_MAX),
         /** One square, or a strip of 0 to 10. */
         box: z.enum(["square", "scale"]),
       }),

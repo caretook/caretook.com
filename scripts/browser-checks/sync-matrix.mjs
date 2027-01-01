@@ -16,6 +16,7 @@
 // Every row the matrix writes carries the run's tag, and `cleanupSql` removes
 // them (soft deletes where the table has them), so it passes run after run.
 import { createHash, randomUUID } from "node:crypto";
+import { PLAIN_CODE_ALPHABET } from "../../packages/data/src/domain/core/plainCode.ts";
 
 /** PowerSync's timestamp text, as the device writes it (`toLocalTimestamp`). */
 export const localTimestamp = (date = new Date()) => date.toISOString().replace(/Z$/, "000Z");
@@ -111,10 +112,10 @@ export const matrixRoleName = (tag) => `${tag} matrix role`;
 /** The matrix's new tag, unique to the run by its tag. */
 export const matrixTagName = (tag) => `${tag} matrix tag`;
 
-/** The matrix's printed sheet's code, from the run's tag: 8 of the 31 characters a code may have. */
+/** The matrix's printed sheet's code, from the run's tag: 8 of the characters a code may have. */
 export const matrixSheetCode = (tag) =>
   [...createHash("sha1").update(tag).digest().subarray(0, 8)]
-    .map((byte) => "23456789ABCDEFGHJKMNPQRSTUVWXYZ"[byte % 31])
+    .map((byte) => PLAIN_CODE_ALPHABET[byte % PLAIN_CODE_ALPHABET.length])
     .join("");
 
 /** An empty Yjs update (base64): the smallest valid `note_update`. */

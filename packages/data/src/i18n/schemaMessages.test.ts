@@ -53,6 +53,7 @@ const UNSEEN: Record<string, string> = {
   "The unit must be one the vital is printed in": "a print makes the record",
   "Each may be there once": "a print makes the record",
   "The sheet holds too much": "a print makes the record",
+  "The text holds half a character": "a print makes the record",
   "Duplicate id": "the app makes the ids",
   "Already used": "the app makes the id",
   "Not a JPEG": "the app redraws a report's picture as one",

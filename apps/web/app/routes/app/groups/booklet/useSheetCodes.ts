@@ -4,6 +4,7 @@ import type { SheetCode } from "./SheetFrame";
 import { newSheetCode } from "@caretook/data/domain";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
+import { PRINT_WAIT_MS } from "~/components/print/controls";
 import { optionalChunk } from "~/lib/app-shell/optionalChunk";
 import { savePrintedSheets } from "~/lib/booklet/printedSheets.sync";
 import { getSync } from "~/lib/sync";
@@ -25,6 +26,14 @@ const SheetCodes = createContext<SheetCodesPages>({ codes: {}, show: () => () =>
 export const SheetCodesProvider = SheetCodes.Provider;
 
 const loadQr = () => optionalChunk(() => import("~/lib/booklet/sheetQr"));
+/** What draws the codes, waited for no longer than a print waits for its photos. */
+const qrInTime = () => {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(() => reject(new Error("What draws the codes didn't load in time")), PRINT_WAIT_MS);
+  });
+  return Promise.race([loadQr(), late]).finally(() => clearTimeout(timer));
+};
 
 /**
  * A page's side: tells Print what the page shows, and gives its code. Null before a print, and once the page shows
@@ -46,6 +55,13 @@ export function useSheetCodes(groupId: string) {
   const [failed, setFailed] = useState(false);
   /** The print being prepared; one called off is no longer it. */
   const current = useRef<object | null>(null);
+  /** The codes on the page, for `check`, which is called outside a render. */
+  const onPage = useRef<SheetCodesPages["codes"]>({});
+  const cancel = useCallback(() => {
+    current.current = null;
+  }, []);
+  // Left while the codes are made: nothing prints on the next page.
+  useEffect(() => cancel, [cancel]);
 
   const show = useCallback((page: SheetShown) => {
     // Ready before the press. A failure is said then.
@@ -67,7 +83,7 @@ export function useSheetCodes(groupId: string) {
     let given: SheetCodesPages["codes"] = {};
     let saved = false;
     try {
-      const { sheetQr: qr } = await loadQr();
+      const { sheetQr: qr } = await qrInTime();
       const made = pages.map((page) => ({
         page,
         code: newSheetCode((size) => crypto.getRandomValues(new Uint8Array(size))),
@@ -88,6 +104,7 @@ export function useSheetCodes(groupId: string) {
     }
     const wanted = current.current === print;
     if (wanted) current.current = null;
+    onPage.current = given;
     // On the page before this returns.
     flushSync(() => {
       setCodes(given);
@@ -97,13 +114,18 @@ export function useSheetCodes(groupId: string) {
     return wanted;
   };
 
+  /** Just before the print: a page that changed since its record was saved has lost its code, and the line says so. */
+  const check = useCallback(() => {
+    for (const page of shown.current.values())
+      if (onPage.current[page.kind]?.shown !== JSON.stringify(page)) setFailed(true);
+  }, []);
+
   return {
     pages: useMemo(() => ({ codes, show }), [codes, show]),
     wanted: () => shown.current.size > 0,
     prepare,
-    cancel: () => {
-      current.current = null;
-    },
+    check,
+    cancel,
     preparing,
     failed,
   };
