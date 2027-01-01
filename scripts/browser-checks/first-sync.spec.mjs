@@ -116,7 +116,7 @@ async function signInTimed(page, { redirectTo, hold, proxy, ready = READY.timeli
 
 /**
  * Waits until the syncing state has shown and the local database has been open for HOLD_MS: a busy
- * machine can take longer than that to open it. If it never shows, the test's own steps say so.
+ * machine can take longer than that to open it. After 30 s it goes on, and the test's own steps judge.
  */
 async function heldLongEnough(page) {
   const held = (ms) => {
@@ -125,7 +125,7 @@ async function heldLongEnough(page) {
   };
   await waitFor(page, held, { arg: HOLD_MS, timeout: 30_000 }).catch(async (e) =>
     console.log(
-      "the syncing state never showed:",
+      `the hold ended after 30 s without the syncing state shown and the database open for ${HOLD_MS} ms:`,
       e.message,
       JSON.stringify(await milestones(page).catch(() => null)),
     ),
