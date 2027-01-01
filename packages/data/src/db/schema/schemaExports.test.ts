@@ -692,6 +692,7 @@ const SCHEMA_EXPORTS = [
   "readAvatarChoice",
   "readAvatarColor",
   "readAvatarIcon",
+  "readListedMedicine",
   "readNewItem",
   "readOnlyByOwner",
   "readingParts",

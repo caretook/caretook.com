@@ -185,7 +185,7 @@ const HELD_RECONCILIATION: FixturePaper = {
       directions: "Take 1 tablet by mouth twice daily with meals",
       said: "continue",
     },
-    { name: "Lisinopril", strength: "10 mg", said: "stop" },
+    { name: "Lisinopril", strength: "10 mg", said: "hold" },
     { name: "Ibuprofen", strength: "200 mg", said: "stop" },
   ],
   given: [
@@ -882,7 +882,7 @@ const HELD_ORDERS: FixturePaper = {
       was: "25 mg",
     },
     { name: "Hydrochlorothiazide", strength: "12.5 mg", said: "stop" },
-    { name: "Furosemide", strength: "20 mg", said: "stop" },
+    { name: "Furosemide", strength: "20 mg", said: "hold" },
     { name: "Amlodipine", strength: "5 mg", directions: "give 1 tablet by mouth daily", said: "continue" },
     {
       name: "Acetaminophen",

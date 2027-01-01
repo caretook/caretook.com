@@ -129,7 +129,6 @@ const plan = (over: Partial<PaperPlan> = {}): PaperPlan => ({
   about: [],
   events: [],
   finds: NO_FINDS,
-  todoLinks: [],
   ...over,
 });
 
@@ -281,9 +280,9 @@ describe("a paper's visit", () => {
   });
 });
 
-describe("a paper's stay, visits, to-dos and conditions", () => {
-  const [SEEN, CALL] = ["00000000-0000-4000-8000-0000000f1ed0", "00000000-0000-4000-8000-0000000f1ed1"];
-  /** The stay and home again, a new visit with the new contact, a to-do and a condition. */
+describe("a paper's stay, visits and conditions", () => {
+  const SEEN = "00000000-0000-4000-8000-0000000f1ed0";
+  /** The stay and home again, a new visit with the new contact, and a condition. */
   const finds = (more: Partial<PaperPlan> = {}) =>
     people({
       finds: {
@@ -309,10 +308,8 @@ describe("a paper's stay, visits, to-dos and conditions", () => {
             people: [NEW_CONTACT],
           },
         ],
-        todos: [{ row: 10, id: CALL, title: "Lab check in 2 weeks" }],
       },
       events: [SEEN],
-      todoLinks: [CALL],
       ...more,
     });
   const now = async (db: Db) => {
@@ -321,18 +318,16 @@ describe("a paper's stay, visits, to-dos and conditions", () => {
       ...(await rows(db)),
       periods: await all("SELECT type FROM care_period WHERE deleted_at IS NULL ORDER BY started_at"),
       conditions: await all("SELECT name FROM recipient_condition WHERE deleted_at IS NULL ORDER BY id"),
-      todos: await all("SELECT title FROM todo WHERE deleted_at IS NULL ORDER BY id"),
       // A deleted visit's link to its contact stays in the table and shows nowhere.
       people: await all(`SELECT l.id FROM timeline_entry_provider l JOIN timeline_entry e ON e.id = l.entry_id
                          WHERE e.deleted_at IS NULL ORDER BY l.id`),
       visits: await all("SELECT id FROM timeline_entry_event ORDER BY id"),
-      booked: await all("SELECT id FROM timeline_entry_todo ORDER BY id"),
       none: await all("SELECT no_known_conditions_at IS NULL AS known FROM care_recipient"),
       providers: await all("SELECT id FROM provider WHERE deleted_at IS NULL ORDER BY id"),
     };
   };
 
-  test("are written in one transaction, each after what it names, and the visit and the to-do linked", async () => {
+  test("are written in one transaction, each after what it names, and the visit linked", async () => {
     const { db } = await device();
     const before = await now(db);
     const result = await saved(db, finds());
@@ -340,14 +335,13 @@ describe("a paper's stay, visits, to-dos and conditions", () => {
     expect(new Set(ops.map((op) => op.tx)).size).toBe(1);
     const at = (id: string) => ops.findIndex((op) => op.id === id);
     expect(at(NEW_CONTACT)).toBe(0);
-    for (const link of [...result.events, ...result.todoLinks]) {
+    for (const link of result.events) {
       expect(at(link)).toBeGreaterThan(at(result.entry));
-      expect(at(link)).toBeGreaterThan(Math.max(at(SEEN), at(CALL)));
+      expect(at(link)).toBeGreaterThan(at(SEEN));
     }
     const after = await now(db);
     expect(after.periods).toHaveLength(before.periods.length + 2);
-    expect(after.todos).toHaveLength(before.todos.length + 1);
-    expect([after.visits, after.booked].map((some) => some.length)).toEqual([1, 1]);
+    expect(after.visits).toHaveLength(1);
     // The paper's two contacts, and the visit's own.
     expect(after.people).toHaveLength(before.people.length + 3);
   });
@@ -369,8 +363,7 @@ describe("a paper's stay, visits, to-dos and conditions", () => {
     // What lets the server judge each again: the visit's own link and the stay's other half are named.
     const undo = (await queued(db)).slice(savedOps);
     const flagOf = (id?: string) => undo.find((op) => op.id === id)?.metadata;
-    expect([CALL, SEEN, condition, stay, after].map(flagOf)).toEqual([
-      recordUndoAddMetadata(),
+    expect([SEEN, condition, stay, after].map(flagOf)).toEqual([
       recordUndoAddMetadata([entryProviderId(SEEN, NEW_CONTACT)]),
       recordUndoAddMetadata(),
       recordUndoAddMetadata([after!]),
@@ -378,38 +371,21 @@ describe("a paper's stay, visits, to-dos and conditions", () => {
     ]);
   });
 
-  test("Undo leaves a to-do somebody gave a step since, with the step", async () => {
-    const { db } = await device();
-    const result = await saved(db, finds());
-    await db.powersync.execute("INSERT INTO todo (id, group_id, title, parent_id) VALUES (?, ?, ?, ?)", [
-      crypto.randomUUID(),
-      GROUP,
-      "Find the number",
-      CALL,
-    ]);
-    expect(await undoPaper(db, GROUP, result)).toMatchObject({ stays: { others: ["Lab check in 2 weeks"] } });
-    expect((await now(db)).todos).toContainEqual({ title: "Find the number" });
-  });
-
   test("Undo leaves what somebody changed or used since, and names it", async () => {
     const { db } = await device();
     const result = await saved(db, finds());
     const stay = result.finds.periods[0]!.map(({ id }) => id);
-    await db.powersync.execute("UPDATE todo SET done_at = '2027-06-09T00:00:00.000000Z' WHERE id = ?", [
-      CALL,
-    ]);
     await db.powersync.execute("UPDATE timeline_entry SET place = 'Suite 4' WHERE id = ?", [SEEN]);
     // Where they went after the stay was changed: the stay stays with it.
     await db.powersync.execute("UPDATE care_period SET type = 'rehab' WHERE id = ?", [
       result.finds.periods[0]![1]!.id,
     ]);
     const undone = await undoPaper(db, GROUP, result);
-    expect(undone).toMatchObject({ ok: true, stays: { others: { length: 3 } } });
+    expect(undone).toMatchObject({ ok: true, stays: { others: { length: 2 } } });
     const live = async (table: string) =>
       (await db.powersync.getAll<{ id: string }>(`SELECT id FROM ${table} WHERE deleted_at IS NULL`)).map(
         ({ id }) => id,
       );
-    expect(await live("todo")).toContain(CALL);
     expect(await live("timeline_entry")).toContain(SEEN);
     expect(await live("care_period")).toEqual(expect.arrayContaining(stay));
     // Whom the visit is with is used by it, so that contact stays too.
@@ -421,7 +397,7 @@ describe("a paper's stay, visits, to-dos and conditions", () => {
     const { db } = await device();
     const result = await saved(db, finds());
     // As the rows come back from the server: a yes or no this device left empty is a no.
-    await db.powersync.execute("UPDATE todo SET claimed = 0");
+    await db.powersync.execute("UPDATE timeline_entry SET series_detached = 0 WHERE id = ?", [result.entry]);
     await db.powersync.execute("UPDATE timeline_entry SET time_zone = 'America/Denver' WHERE id = ?", [SEEN]);
     expect(await undoPaper(db, GROUP, result)).toMatchObject({ stays: { others: ["Heart check"] } });
   });
@@ -430,10 +406,11 @@ describe("a paper's stay, visits, to-dos and conditions", () => {
     const { db } = await device();
     const result = await saved(db, finds());
     const made = madeBy(result);
+    const condition = result.finds.conditions[0]!.id;
     expect(await undoPaper(db, GROUP, result)).toMatchObject({ text: null });
     const kept: unknown[] = [];
     const stop = await watchKept(db, made, (stays) => kept.push(stays));
-    // The to-do and the visit are live again; the visit's delete was refused, which its own line says.
+    // The condition and the visit are live again; the visit's delete was refused, which its own line says.
     await db.powersync.execute(
       "INSERT INTO unsaved_change (id, table_name, row_id) VALUES (?, 'timeline_entry', ?)",
       [crypto.randomUUID(), SEEN],
@@ -442,31 +419,31 @@ describe("a paper's stay, visits, to-dos and conditions", () => {
       "UPDATE timeline_entry SET deleted_at = NULL, title = 'Heart check' WHERE id = ?",
       [SEEN],
     );
-    await db.powersync.execute("UPDATE todo SET deleted_at = NULL, title = 'Lab check' WHERE id = ?", [CALL]);
+    await db.powersync.execute(
+      "UPDATE recipient_condition SET deleted_at = NULL, name = 'Kidney' WHERE id = ?",
+      [condition],
+    );
     // This device's changes still wait: the server hasn't answered, and nothing is said.
     await db.powersync.execute("DELETE FROM ps_crud WHERE id < (SELECT max(id) FROM ps_crud)");
-    await db.powersync.execute("UPDATE todo SET title = 'Lab check in 2 weeks' WHERE id = ?", [CALL]);
+    await db.powersync.execute("UPDATE recipient_condition SET name = 'Kidney infection' WHERE id = ?", [
+      condition,
+    ]);
     expect(kept).toEqual([]);
     await db.powersync.writeTransaction(async (tx) => {
-      await tx.execute("UPDATE todo SET due_on = NULL WHERE id = ?", [CALL]);
+      await tx.execute("UPDATE recipient_condition SET updated_by = NULL WHERE id = ?", [condition]);
       await tx.execute("DELETE FROM ps_crud");
     });
-    await expect.poll(() => kept).toMatchObject([{ others: ["Lab check in 2 weeks"] }]);
+    await expect.poll(() => kept).toMatchObject([{ others: ["Kidney infection"] }]);
     stop();
   });
 
   test("with the paper not kept, all are saved and none is linked to one", async () => {
     const { db } = await device();
-    const result = await savePaper(
-      db,
-      GROUP,
-      finds({ entry: null, links: [], about: [], events: [], todoLinks: [] }),
-    );
+    const result = await savePaper(db, GROUP, finds({ entry: null, links: [], about: [], events: [] }));
     if (!result.ok) throw new Error(result.error);
     const after = await now(db);
-    expect([after.visits, after.booked]).toEqual([[], []]);
+    expect(after.visits).toEqual([]);
     expect(after.conditions).toContainEqual({ name: "Kidney infection" });
-    expect(after.todos).toContainEqual({ title: "Lab check in 2 weeks" });
   });
 
   test("a stay still to come is refused on its row, and nothing at all is written", async () => {

@@ -150,6 +150,8 @@ export type ReviewField<Key extends string> = {
   over?: (box: OverBox) => ReactNode;
   /** The values that bring `over`: as the row opens, or as the box is left. Come, it stays until the row closes. */
   overWhen?: (value: string) => boolean;
+  /** Its box has its line under it (`words.under`) while it is empty too. */
+  emptyUnder?: true;
   /** With a value, it stands under one folded line with the others like it ("Also read: …"). One record's only. */
   folded?: boolean;
 };
@@ -432,6 +434,8 @@ export type ReviewWords<Key extends string> = {
   ) => { line: string | null; answer: string } | null;
   /** What the yes to a row does to an entry the group has, where it isn't added: its card asks that. */
   acting?: (row: ReviewRow<Key>, rows: readonly ReviewRow<Key>[]) => "stop" | "change" | null;
+  /** The card's question and its yes, where the yes to a row neither adds nor changes anything ("Link this?"). */
+  linking?: (row: ReviewRow<Key>, rows: readonly ReviewRow<Key>[]) => { ask: string; yes: string } | null;
   /** Said on an unticked row whose tick does more than add it, in place of "Check this row" ("Tick to stop it"). */
   tickSays?: (row: ReviewRow<Key>, rows: readonly ReviewRow<Key>[]) => string | null;
   /** The value without which a row's tick would write nothing: a tap on its tick opens the row there. */
@@ -663,7 +667,8 @@ const isMissed = <Key extends string>(row: Pick<ReviewRow<Key>, "doubt">) => row
 /** The foot's buttons on the narrowest phone: each a little less wide, so three, or two with long words, share one row. */
 const NARROW = "max-[22rem]:px-2.5";
 
-export type ReviewSaved = { ok: true } | { failed: string; row?: number };
+/** `field` of a refusal: the value of that row at fault. The row opens on it, and its box says why. */
+export type ReviewSaved = { ok: true } | { failed: string; row?: number; field?: string };
 
 /** What the value that says a line is gone holds: whether the line was asked about, for its Undo. */
 const [WAS_ASKED, WAS_SURE] = ["asked", "sure"] as const;
@@ -989,7 +994,7 @@ export function ScanReview<Key extends string>({
   /** The one row open as boxes: which box took the cursor, and what its boxes hold that the row doesn't yet. */
   const [open, setOpen] = useState<Open<Key> | null>(null);
   const openNow = useRef(open);
-  const [refused, setRefused] = useState<{ message: string; row?: number } | null>(null);
+  const [refused, setRefused] = useState<{ message: string; row?: number; field?: string } | null>(null);
   /** The page's aside as the person waved it off, for its Undo. */
   const [waved, setWaved] = useState<Waved | null>(() => (kept ? wavedIn(found, kept) : null));
   /** The page's day as picked: the one it opened with, until another is finished. */
@@ -1391,8 +1396,11 @@ export function ScanReview<Key extends string>({
               !checks.includes(row.id),
           );
     const looking = lookOrder(shown, rules);
-    // Under "read clearly" stands all that was: a row ticked off at an earlier look too.
-    const sureOf = new Set(shown.filter((row) => row.ticked || clear(row, rules)).map(({ id }) => id));
+    // Under "read clearly" stands all that was: a row ticked off at an earlier look too, and one that is the person's
+    // to take.
+    const sureOf = new Set(
+      shown.filter((row) => row.ticked || row.doubt === "choice" || clear(row, rules)).map(({ id }) => id),
+    );
     const rest = (ids: readonly number[]) => ids.filter((id) => !sureOf.has(id));
     return {
       ticked: shown.filter(({ id }) => sureOf.has(id)).map(({ id }) => id),
@@ -2523,7 +2531,9 @@ export function ScanReview<Key extends string>({
     // Its row says why: never inside a closed fold.
     if (othersIn.current && refusedRow !== undefined && others.some(({ id }) => id === refusedRow))
       othersIn.current.open = true;
-    setRefused({ message: saved.failed, row: refusedRow });
+    const atFault = fields.find(({ key }) => key === saved.field)?.key;
+    setRefused({ message: saved.failed, row: refusedRow, field: atFault });
+    if (refusedRow !== undefined && atFault) openRow(refusedRow, atFault);
   };
 
   /** "Add as a new one": what only a new one is asked is asked first, and the check is then a plain add's. */
@@ -2684,6 +2694,7 @@ export function ScanReview<Key extends string>({
           }
           tag={tag}
           error={error}
+          errorAt={refused?.row === row.id ? refused.field : undefined}
           note={boxed && words.note?.(boxed, boxedRows)}
           onDraft={(key, value) => holdMore((held) => ({ draft: { ...held.draft, [key]: value } }))}
           onLate={(key, late) => holdMore((held) => ({ late: { ...held.late, [key]: late ?? undefined } }))}
@@ -2980,18 +2991,25 @@ export function ScanReview<Key extends string>({
     const apartNow = asksApart(row) && (!sharesApart || asksAlone(row)) && (row.ticked || only);
     const inline = (!!row.here && rowAsks(row).length > 0) || apartNow;
     const act = update?.changes.length ? "change" : (words.acting?.(row, rows) ?? "add");
+    const link = act === "add" ? words.linking?.(row, rows) : null;
     const stops = !inline && act === "stop" ? words.stops?.(row, rows) : null;
     const printed = rowQuestions?.shows?.(row, rows)?.printed;
     const yes = inline
       ? null
-      : t(act === "stop" ? "review.stopYes" : act === "change" ? "review.updateYes" : "review.addYes");
+      : (link?.yes ??
+        t(act === "stop" ? "review.stopYes" : act === "change" ? "review.updateYes" : "review.addYes"));
     return (
       <div className={inline ? "space-y-2" : "bg-base-200 rounded-box space-y-2 p-3"} data-scan-act={act}>
         {!inline && (
           <h3 className="font-semibold">
-            {t(
-              act === "stop" ? "review.stopThis" : act === "change" ? "review.updateThis" : "review.addThis",
-            )}
+            {link?.ask ??
+              t(
+                act === "stop"
+                  ? "review.stopThis"
+                  : act === "change"
+                    ? "review.updateThis"
+                    : "review.addThis",
+              )}
           </h3>
         )}
         {stops ? (
@@ -5207,12 +5225,15 @@ function OpenRow<Key extends string>({
   piece,
   tag,
   error,
+  errorAt,
   note,
   onDraft,
   onLate,
   onDone,
   onBack,
 }: Pick<ItemProps<Key>, "row" | "fields" | "rules" | "words" | "one" | "tag" | "error" | "note"> & {
+  /** The value the error is about: it stands under that box. */
+  errorAt?: string;
   held: Open<Key>;
   /** It stands as an update of the entry the group has. */
   asUpdate: boolean;
@@ -5365,9 +5386,10 @@ function OpenRow<Key extends string>({
               ? words.picks?.(one ? { ...row, values } : row)
               : null;
           const overIt = !!field.over && offered.includes(key);
-          const under = value
-            ? words.under?.(key, values, { asUpdate, doubt: row.doubt, over: overIt })
-            : null;
+          const under =
+            value || field.emptyUnder
+              ? words.under?.(key, values, { asUpdate, doubt: row.doubt, over: overIt })
+              : null;
           const last = at === shown.length - 1;
           const over =
             overIt &&
@@ -5472,6 +5494,8 @@ function OpenRow<Key extends string>({
                     {under}
                   </p>
                 )}
+                {/* Said until the box holds a value. */}
+                {key === errorAt && <Message tone="error">{value ? "" : error}</Message>}
               </div>
             </div>
           );
@@ -5499,7 +5523,7 @@ function OpenRow<Key extends string>({
           {t(asked ? "review.useThis" : "review.done")}
         </Button>
       </div>
-      <Message tone="error">{error ?? ""}</Message>
+      <Message tone="error">{errorAt ? "" : (error ?? "")}</Message>
     </li>
   );
 }

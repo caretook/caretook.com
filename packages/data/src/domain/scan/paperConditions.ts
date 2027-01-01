@@ -4,13 +4,14 @@ import type { ScanRow } from "./target";
 
 import { foldHead } from "./pageColumns";
 import { pageRows } from "./pageRows";
+import { isStamp, withoutSigner } from "./paperStamps";
 import { byBox } from "./paperTables";
 
 // The conditions a paper lists under its diagnoses, each in the paper's own words. One it says isn't there, only may
 // be, is over, or is somebody else's gives no row. Nothing is explained, and no allergy is read here.
 
 const NOT_THEIRS =
-  /\b(?:no (?:sign|evidence|history|indication|acute|known)|without (?:any )?(?:evidence|signs?|indication)|negative for|denies|ruled?[- ]out|r\/o|vs|versus|possibl[ey]|probabl[ey]|suspect(?:ed|s)?|likely|presumed|maybe|may be|differential|family history|fam hx|fh|risk (?:of|for|factors?)|at risk|resolved|sin (?:signos?|evidencia|datos)|no se (?:encontr|observ)|descart\w*|posibles?|probables?|sospecha|presunt[oa]|antecedentes? (?:familiar(?:es)?|de famili)|riesgo|resuelt[oa]s?|aftercare|encounter for|screening|status post|s\/p)\b/iu;
+  /\b(?:no (?:sign|evidence|history|indication|acute|known)|without (?:any )?(?:evidence|signs?|indication)|negative for|denies|ruled?[- ]out|r\/o|vs|versus|possibl[ey]|probabl[ey]|suspect(?:ed|s)?|likely|presumed|maybe|may be|differential|family history|fam hx|fh|risk (?:of|for|factors?)|at risk|resolved|sin (?:signos?|evidencia|datos)|no se (?:encontr|observ)|descart\w*|posibles?|probables?|sospecha|presunt[oa]|antecedentes? (?:familiar(?:es)?|de famili)|riesgo|resuelt[oa]s?|aftercare|encounter for|encounters for|pdf|screening|status post|s\/p)\b/iu;
 /** "No diabetes", "Sin fractura": the paper says it isn't there. */
 const DENIED = /^(?:no|not|sin)\s/iu;
 /** "Left wrist - no fracture" says so too, but "Diabetes - no retinopathy" doesn't: which it is waits for a look. */
@@ -30,6 +31,8 @@ const CODES: readonly { code: RegExp; alone?: true }[] = [
   },
   { code: /(?:^|\s)[([]?[A-TV-Z]\d[\dAB]\.[\dA-Z]{1,4}[)\]]?(?=\s|$|[-:,])/gu },
   { code: new RegExp(`[([]${NAMED}${BARE}[)\\]]`, "gu") },
+  // The older codes, in brackets and with their dot: "(844.9)".
+  { code: /[([]\d{3}\.\d{1,2}[)\]]/gu },
   { code: new RegExp(`^${NAMED}${BARE}(?=\\s|[-:,])`, "gu"), alone: true },
   { code: new RegExp(`\\s${NAMED}${BARE}(?=$|[,;])`, "gu"), alone: true },
 ];
@@ -47,6 +50,9 @@ const withoutCodes = (line: string) => {
   );
   return { text, unsure };
 };
+/** A month from a date column, alone on its line: "Jun-2030". */
+const MONTH_ALONE =
+  /^(?:jan|feb|mar|apr|may|jun|jul|aug|sept?|oct|nov|dec|ene|abr|ago|set|dic)\p{L}*\.?[-\s/]+\d{4}$/iu;
 const hasCode = (line: string) => withoutCodes(line).text !== line;
 const MARK = /^\s*(?:\d{1,2}[.)]|[-–•*·▪◦])\s*/u;
 /** A line that ends in the middle of a phrase goes on in the next. */
@@ -70,6 +76,8 @@ const LONGEST = 200;
  */
 export function paperConditions(parts: readonly PaperPart[]): ScanRow<PaperFindField>[] {
   const lines: { text: string; empty: boolean; ticks: boolean; unsure?: true }[] = [];
+  /** The first names of the providers printed beside the conditions: one may stand alone, wrapped under its cell. */
+  const firsts = new Set<string>();
   for (const part of parts) {
     if (part.kind !== "diagnoses") continue;
     const empty = new Set(part.empty);
@@ -77,7 +85,9 @@ export function paperConditions(parts: readonly PaperPart[]): ScanRow<PaperFindF
     for (const row of pageRows(part.text)) {
       const own = row.text.trim();
       for (const [at, { ticked, text: said }] of byBox(own).entries()) {
-        const text = said.trim();
+        const { text, first, unsure: signed } = withoutSigner(said.trim());
+        if (first) firsts.add(first);
+        if (!text || isStamp(said) || MONTH_ALONE.test(text)) continue;
         const before = lines.at(-1);
         // Small letters after an unfinished line go on from it, or in a list with no capitals start the next
         // condition: only a line that can't end where it does says which, so any other waits for a look.
@@ -101,8 +111,19 @@ export function paperConditions(parts: readonly PaperPart[]): ScanRow<PaperFindF
         // What a comma follows on from something denied may be denied with it, a code of its own or not.
         const unsure = after && !goesOn && { unsure: true as const };
         if (goesOn || (after && !coded && !/^\p{Ll}/u.test(before!.text)))
-          Object.assign(before!, { text: `${before!.text} ${text}`, ...unsure });
-        else lines.push({ text, empty: ticked === false || empty.has(own), ticks: !!part.ticks, ...unsure });
+          Object.assign(before!, {
+            text: `${before!.text} ${text}`,
+            ...unsure,
+            ...(signed && { unsure: true as const }),
+          });
+        else
+          lines.push({
+            text,
+            empty: ticked === false || empty.has(own),
+            ticks: !!part.ticks,
+            ...unsure,
+            ...(signed && { unsure: true as const }),
+          });
         open = !/[.;]$/.test(text);
       }
     }
@@ -110,7 +131,7 @@ export function paperConditions(parts: readonly PaperPart[]): ScanRow<PaperFindF
   const seen = new Set<string>();
   return lines.flatMap(({ text: line, empty, ticks, unsure }) => {
     const own = line.replace(MARK, "").trim();
-    if ((empty && ticks) || isDenied(line)) return [];
+    if ((empty && ticks) || isDenied(line) || firsts.has(own)) return [];
     const { text: bare, unsure: maybeCode } = withoutCodes(own);
     const name = bare
       .replace(/\s+/g, " ")

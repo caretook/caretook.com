@@ -29,7 +29,7 @@ export const PAPERS_REACH: readonly FixturePaper[] = [
     parts: ["visit: Physician Orders", "homeMedicines: Physician Orders", "followUp: Follow-up"],
     home: [
       { name: "Apixaban", strength: "5 mg", directions: "by mouth twice a day", said: "new" },
-      { name: "Lisinopril", strength: "10 mg", directions: "by mouth once a day", said: "stop" },
+      { name: "Lisinopril", strength: "10 mg", directions: "by mouth once a day", said: "hold" },
       { name: "Atorvastatin", strength: "20 mg", directions: "by mouth at bedtime", said: "continue" },
       { name: "Ibuprofen", strength: "600 mg", directions: "by mouth every 8 hours", said: "stop" },
     ],
@@ -462,7 +462,7 @@ export const PAPERS_REACH: readonly FixturePaper[] = [
     home: [
       { name: "Naproxen", strength: "500 mg", said: "new" },
       { name: "Pantoprazole", strength: "40 mg", said: "new" },
-      { name: "Lisinopril", strength: "10 mg", said: "stop" },
+      { name: "Lisinopril", strength: "10 mg", said: "hold" },
     ],
     given: [
       { name: "Ketorolac", amount: "15 mg", doses: ["2027-08-21T14:05"] },
@@ -587,7 +587,7 @@ export const PAPERS_REACH: readonly FixturePaper[] = [
     parts: ["visit: Discharge Instructions", "homeMedicines: Medications", "followUp: Follow-up"],
     home: [
       { name: "Metoprolol", strength: "25 mg" },
-      { name: "Lisinopril", strength: "10 mg", said: "stop" },
+      { name: "Lisinopril", strength: "10 mg", said: "hold" },
     ],
     given: [],
   },

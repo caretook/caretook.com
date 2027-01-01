@@ -31,7 +31,7 @@ export type PaperOnto = { row: number } | { id: string } | "new";
 
 /**
  * What ticking a row does.
- * - `add`: a new medication. `beside`: the group has another form of the medicine. `addStopped`: the paper stops a medicine the group doesn't have; ticked, it is
+ * - `add`: a new medication. `beside`: the group has another form of the medicine. `addStopped`: the paper stops or holds a medicine the group doesn't have; ticked, it is
  *   saved as a stopped one.
  * - `here`: the group has it as the paper says it (a stopped one too, where the paper stops it).
  * - `stop`: the group's current one stops; `line`: the paper's printed words.
@@ -54,6 +54,8 @@ export type PaperAct =
 const nameOf = ({ values }: PaperRow) => values.name ?? values.nameRead;
 const isGiven = ({ values }: PaperRow) => partOf(values) === "given";
 const stops = ({ values }: PaperRow) => values.said === "stop";
+/** Not taken for now: nothing the group has changes by it, and one it doesn't have isn't saved as one they take. */
+const holds = ({ values }: PaperRow) => values.said === "hold";
 const dosing = ({ strength, ingredients, directions, schedule, dose }: Dosing): Dosing => ({
   strength,
   ingredients,
@@ -116,7 +118,7 @@ export function paperActs(
     if (isGiven(row) || !isMedicine(row.values)) return null;
     const current = currentOf(row, at);
     if (!current.length) {
-      if (stops(row)) {
+      if (stops(row) || holds(row)) {
         // A medicine the paper stops and the group has already stopped is as the paper says it. Of several, the
         // one the row fits alone or the person picked; else the person says which.
         const stopped = picks.get(at) === NEW_ONE ? [] : named(row);
@@ -131,8 +133,9 @@ export function paperActs(
       );
       return { act: "add", ...(beside && { beside: beside.id }) };
     }
-    // A dose refused or missed, or a line with a word nobody knows, changes nothing taken at home: it is linked.
-    if (current.length === 1 && !stops(row) && row.told) return { act: "here", id: current[0]!.id };
+    // A dose refused or missed, a medicine on hold, or a line with a word nobody knows, changes nothing taken at home: it is linked.
+    if (current.length === 1 && !stops(row) && (row.told || holds(row)))
+      return { act: "here", id: current[0]!.id };
     const changes = row.values.said === "change";
     if (!stops(row) && !changes) {
       // Two that fit as well as each other ("Continue metoprolol") are the person's to tell apart.
@@ -205,7 +208,7 @@ export function paperActs(
     return {
       act: "given",
       onto: { id: one.id },
-      goesOn: one.status === "current" && !alike.some(({ other }) => stops(other)),
+      goesOn: one.status === "current" && !alike.some(({ other }) => stops(other) || holds(other)),
     };
   });
 }

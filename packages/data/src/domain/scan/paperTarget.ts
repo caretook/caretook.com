@@ -14,9 +14,19 @@ import { gated } from "./paperGate";
 import { isLabResult } from "./paperSure";
 import { mayBeDayFirst } from "./labRules";
 import { askNearTimes, medicationListTarget } from "./medicationListTarget";
-import { dosesOf, givenMedicines, homeMedicines, notTurned, restOf } from "./paperMedicines";
+import {
+  dosesOf,
+  givenMedicines,
+  homeMedicines,
+  isNobodysLine,
+  notTurned,
+  restOf,
+  withoutTheirs,
+} from "./paperMedicines";
+import { prescribed, withPrescribed } from "./paperPrescribed";
 import { paperDates, paperStay } from "./paperMoment";
 import { joinListRows } from "./paperJoin";
+import { readable } from "./paperLines";
 import { paperParts } from "./paperParts";
 import { pageRows } from "./pageRows";
 import { mixesPapers } from "./paperWhose";
@@ -53,7 +63,10 @@ const longStay = ({ from, to }: PaperStay) => {
 };
 
 /** A whole paper read: parted by its headings, each part by the reader that knows it. */
-export function paperOf(text: ScanText, lists: PaperLists): PaperRead {
+export function paperOf(printed: ScanText, lists: PaperLists): PaperRead {
+  const { text: lines, asPrinted } = readable(printed, lists);
+  // A portal's lines say by themselves what was done with each medicine: no heading and no reader of lists does.
+  const { rows: portal, rest: text } = prescribed(lines, lists);
   const parts = paperParts(text);
   const order = paperDates(text.lines, mayBeDayFirst(text));
   // Months in hospital that are a few days with the day written first: nobody can tell which.
@@ -70,8 +83,11 @@ export function paperOf(text: ScanText, lists: PaperLists): PaperRead {
   );
   const keyOf = (name: string) => medicineKey(name, lists.genericOf);
   const read = joinListRows(
-    [...home, ...restOf(parts, [...home, ...given], lists), ...given],
-    medicationListTarget(lists).readRows(text),
+    withPrescribed([...home, ...restOf(parts, [...home, ...given], lists), ...given], portal, lists),
+    medicationListTarget(lists)
+      .readRows(text)
+      .filter(({ source }) => !isNobodysLine(source))
+      .map((row) => withoutTheirs(row, lists)),
     parts,
     (one, other) => keyOf(one) === keyOf(other),
   );
@@ -103,11 +119,13 @@ export function paperOf(text: ScanText, lists: PaperLists): PaperRead {
       text,
       (word) => !!lists.matchName(word)?.length,
       parts,
-    ),
+    ).map((row) => ({ ...row, source: asPrinted(row.source) })),
     // Of two people's pages, none is known to be this one's.
-    finds: [...paperEvents(parts, { stay, foreign }), ...paperConditions(parts)].map((row) =>
-      mixed ? { ...row, doubt: "unsure" as const } : row,
-    ),
+    finds: [...paperEvents(parts, { stay, foreign }), ...paperConditions(parts)].map((row) => ({
+      ...row,
+      source: asPrinted(row.source),
+      ...(mixed && { doubt: "unsure" as const }),
+    })),
   };
 }
 
@@ -123,7 +141,7 @@ export function paperTarget(lists: PaperLists): ScanListTarget<PaperField, Scann
     fields: [
       ...(list.fields as readonly ScanField<PaperField>[]),
       { key: "part", hint: "Whether it is for home or was given during the stay", quiet: true },
-      only("What the paper says to do: new, continue, change or stop", "said"),
+      only("What the paper says to do: new, continue, change, stop or hold", "said"),
       only("The dose it had before, such as 10 mg", "was"),
       only("How much was given each time, such as 1 g", "amount"),
       only("How it was given, such as IV or by mouth", "route"),

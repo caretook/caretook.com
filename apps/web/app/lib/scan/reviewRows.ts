@@ -17,7 +17,7 @@ export type ReviewRow<Key extends string = string> = {
   photo?: number;
   /** One record's printed row(s) by value (`ScanRow.from`). */
   from?: Partial<Record<Key, string>>;
-  doubt: "stopped" | "unsure" | "page" | "past" | "missed" | null;
+  doubt: "stopped" | "unsure" | "page" | "past" | "missed" | "choice" | null;
   /** Its `unsure` doubt is all in the fields `unsure` names: it goes with the last of them. */
   byField?: boolean;
   /** Its page is held too, beside a doubt of its own (`ScanRow.why`): answering its own doubt frees it of that only. */
@@ -98,6 +98,8 @@ export type ReviewRules<Key extends string> = {
   ) => Here;
   /** A doubt on this value that no look settles, only an answer (a number that may be two): Done leaves it. */
   holds?: (key: Key, values: Partial<Record<Key, string>>) => boolean;
+  /** Whether a row lacks what its tick would save it with (a visit its day): Done closes it unticked. */
+  lacks?: (values: Partial<Record<Key, string>>) => boolean;
   /**
    * What an edit of one value says of the row's others, for a kind where it says something: the values as they
    * stand then, and those now in doubt (the typed one may be among them), which take the row's tick off.
@@ -167,11 +169,21 @@ export const secondsOf = <Key extends string>(rows: readonly ReviewRow<Key>[], r
 /**
  * One reason a row is not the app's to tick, named for the act that answers it: its `name` typed; a `value`
  * typed or taken as read; its `lines` looked at (Done); its `page`'s aside waved off. Nothing answers
- * `left` (left out by the person), `stopped`, `past`, `here`, `twice` or `missed` (a line offered as a row) but the person's own tick, or an edit
+ * `left` (left out by the person), `stopped`, `past`, `here`, `twice`, `missed` (a line offered as a row) or `choice` (read clearly, theirs to take) but the person's own tick, or an edit
  * that makes the row another entry.
  */
 export type Hold<Key extends string = string> =
-  "name" | `value:${Key}` | "lines" | "page" | "stopped" | "past" | "here" | "twice" | "missed" | "left";
+  | "name"
+  | `value:${Key}`
+  | "lines"
+  | "page"
+  | "stopped"
+  | "past"
+  | "here"
+  | "twice"
+  | "missed"
+  | "choice"
+  | "left";
 
 /** Every reason that still holds a row, as the row itself says them. The one place they are read. */
 export const holdsOf = <Key extends string>(row: ReviewRow<Key>, rules: ReviewRules<Key>): Hold<Key>[] => [
@@ -491,7 +503,8 @@ export function doneRow<Key extends string>(
     // Nor does a look at the row say the value its tick doesn't stand for is right: that is asked by itself.
     const unsure = row.unsure.filter((key) => key === rules.apart || rules.holds?.(key, row.values));
     const holding = doubtsOf({ unsure }, rules).length > 0;
-    const fit = named(row, rules) && (!!row.again || (!row.here && !row.twice)) && !holding;
+    const lacks = !!rules.lacks?.(row.values);
+    const fit = !lacks && named(row, rules) && (!!row.again || (!row.here && !row.twice)) && !holding;
     return {
       ...row,
       left: undefined,
@@ -500,7 +513,7 @@ export function doneRow<Key extends string>(
       ...(holding ? { byField: true } : { again: undefined }),
       checked: true,
       edited: true,
-      ticked: fit || (row.ticked && named(row, rules) && !holding),
+      ticked: fit || (row.ticked && named(row, rules) && !holding && !lacks),
       ...(fit && { unticked: undefined, own: true as const }),
     };
   });

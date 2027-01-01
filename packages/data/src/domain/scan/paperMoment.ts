@@ -168,7 +168,7 @@ function dateIn(text: string, stay: PaperStay | undefined, foreign: boolean | "d
       "iu",
     ).exec(text) ?? null;
   const dayFirst = new RegExp(
-    `\\b(\\d{1,2})\\s+(?:de\\s+)?(${MONTH_WORD})\\.?(?:,?\\s+(?:de\\s+|del\\s+)?(\\d{4}))?\\b`,
+    `\\b(\\d{1,2})(?:\\s+(?:de\\s+)?|-)(${MONTH_WORD})\\.?(?:(?:,?\\s+(?:de\\s+|del\\s+)?|-)(\\d{4}))?\\b`,
     "iu",
   ).exec(text);
   const word = dayFirst && (!named || dayFirst.index <= named.index) ? dayFirst : named;
@@ -261,11 +261,27 @@ export function clockTimes(words: string, how: Omit<Reading, "bare"> = {}): numb
   return moments.filter(({ time }) => time).length + [...rest.matchAll(MAY_BE_TIME)].length;
 }
 
+/** What a length of time is counted in, as printed: "weeks", "wks". */
+export const SPAN_UNITS =
+  "(?:hours?|hrs?|days?|weeks?|wks?|months?|years?|yrs?|horas?|d[ií]as?|semanas?|mes(?:es)?|años?)";
+/** "in 1-2 weeks" is how long, and no January 2; its dash is hidden while days are looked for. */
+const DASH = "\u0002";
+const SPAN_OF_TWO = new RegExp(
+  String.raw`(?<![\d/.-])(\d{1,3})[-–](\d{1,3})(?=\s*(?:${SPAN_UNITS}|min(?:ute|uto)?s?)(?!\p{L}))`,
+  "giu",
+);
+
 /**
  * … and the words without what those moments were read from: a number still in them is one nobody read. `days`: each
  * date printed, in order, undefined where its year can't be told. `between`: the words from each date to the next.
  */
-export function momentsAndRest(
+export function momentsAndRest(words: string, how: Reading = {}): ReturnType<typeof momentsIn> {
+  // The same length, so every place in the words stays.
+  const read = momentsIn(words.replace(SPAN_OF_TWO, `$1${DASH}$2`), how);
+  const printed = (text: string) => text.replaceAll(DASH, "-");
+  return { ...read, rest: printed(read.rest), between: read.between.map(printed) };
+}
+function momentsIn(
   words: string,
   { stay, foreign = false, bare = false }: Reading = {},
 ): { moments: PaperMoment[]; rest: string; days: (string | undefined)[]; between: string[] } {

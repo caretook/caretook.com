@@ -52,7 +52,7 @@ export type PaperContext = {
   /** The contacts the person ticked, and the group's own. */
   contacts?: readonly PaperContactTicked[];
   contactsHere?: readonly ContactHere[];
-  /** The stay, visits, to-dos and conditions the person ticked, what the group has beside them, and the hour it is. */
+  /** The stay, visits and conditions the person ticked, what the group has beside them, and the hour it is. */
   finds?: readonly FindTicked[];
   group?: PaperGroup;
   now?: Date;
@@ -67,8 +67,8 @@ export type PaperMedicationRef = { id: string } | { row: number };
 
 /**
  * What one save writes, in the order it is written: `contacts`, `medications`, `changes`, the periods and
- * conditions of `finds`, `entry`, `doses`, `tag`, the visits and to-dos of `finds`, `links`, `about`, `events`,
- * `todoLinks`. A paper that isn't kept has no `entry`, and so none of those last four: they are the paper's own.
+ * conditions of `finds`, `entry`, `doses`, `tag`, the visits of `finds`, `links`, `about`,
+ * `events`. A paper that isn't kept has no `entry`, and so none of those last three: they are the paper's own.
  */
 export type PaperPlan = {
   entry: {
@@ -112,10 +112,8 @@ export type PaperPlan = {
   about: readonly string[];
   /** The events the paper is linked to, by id: the visit it came from, and those it prints. */
   events: readonly string[];
-  /** The stay, visits, to-dos and conditions to add. */
+  /** The stay, visits and conditions to add. */
   finds: PaperFindsPlan;
-  /** The to-dos the paper is linked to, the group's own and new ones, by id. */
-  todoLinks: readonly string[];
 };
 
 const NO_CONTACTS: PaperPlan["contacts"] = { rows: [], links: [] };
@@ -214,7 +212,6 @@ export function planPaper(ticked: readonly PaperTicked[], context: PaperContext)
       about: [],
       events: [],
       finds: NO_FINDS,
-      todoLinks: [],
     };
 
   const medications: { row: number; content: MedicationContentInput; tagged: boolean }[] = [];
@@ -339,7 +336,7 @@ export function planPaper(ticked: readonly PaperTicked[], context: PaperContext)
 
   const people = planContacts(context);
   const clock: FindClock = { timeZone, now: context.now ?? new Date() };
-  const { finds, events, todoLinks } = planFinds(context.finds ?? [], {
+  const { finds, events } = planFinds(context.finds ?? [], {
     group: context.group ?? EMPTY_GROUP,
     contacts: [
       ...(context.contactsHere ?? []),
@@ -357,6 +354,5 @@ export function planPaper(ticked: readonly PaperTicked[], context: PaperContext)
     ...people,
     finds,
     events: keep ? [...new Set([...people.events, ...events])] : [],
-    todoLinks: keep ? todoLinks : [],
   };
 }
