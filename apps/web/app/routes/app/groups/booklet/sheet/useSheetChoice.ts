@@ -10,14 +10,20 @@ import { failedSaveFor } from "../../settings/api";
 type Asked = {
   choice: SheetChoice | null;
   passing: readonly (SheetChoice | null)[];
+  /** What the device's copy had when it was asked for. */
+  from: SheetChoice | null;
+  /** The copy has had another value since, or the server said `choice` is what it has. */
+  moved?: boolean;
   /** The device's copy has had it. */
   arrived?: boolean;
+  /** How often the server was asked what it has, the copy still without it. */
+  reads?: number;
 };
 
 /** How long after the device's copy first has what was asked for the page follows it again, whatever it has by then. */
 const SETTLE_MS = 3000;
-/** The same from the last save's answer, should the copy never have it: someone else's may have come first. */
-const GIVE_UP_MS = 30_000;
+/** How long the copy may stay without it before the server is asked what it has: someone else's may have come since. */
+const ASK_AGAIN_MS = 30_000;
 
 /** Saves the group's choice as the user the page was shown to, whoever has signed in since. */
 export const saveChoice = (groupId: string, userId: string, choice: SheetChoice | null) =>
@@ -26,7 +32,9 @@ export const saveChoice = (groupId: string, userId: string, choice: SheetChoice 
 /**
  * The group's choice as the page shows it, and its saves: one at a time, each the whole choice, and of those asked
  * for meanwhile only the newest. What was asked for shows until nothing is on its way and the device's copy has it,
- * or has someone else's since. A refused save goes back to what was last saved, and says why.
+ * or has someone else's since. A copy that stays behind longer (`ASK_AGAIN_MS`) is never gone back to, since the next
+ * tick would save it over the last: what the server has shows instead, asked again until the copy has that. A refused
+ * save goes back to what was last saved, and says why.
  */
 export function useSheetChoice({
   groupId,
@@ -47,16 +55,41 @@ export function useSheetChoice({
 
   // Someone else's choice since: a value no save of this page's made.
   if (asked && !busy && !asked.passing.some((choice) => sameChoice(choice, saved))) setAsked(null);
-  // The device's copy has it. An earlier save of a tick taken back may still be on its way there, so not at once.
-  if (asked && !busy && !asked.arrived && sameChoice(asked.choice, saved))
+  else if (asked && !asked.moved && !sameChoice(asked.from, saved)) setAsked({ ...asked, moved: true });
+  // The device's copy has it. An earlier save of a tick taken back may still be on its way there, so not at once; and
+  // where the copy had the same already, not before it has moved.
+  else if (asked && !busy && !asked.arrived && asked.moved && sameChoice(asked.choice, saved))
     setAsked({ ...asked, arrived: true });
   const arrived = asked?.arrived;
+  const reads = asked?.reads;
   const waiting = asked !== null && !busy;
   useEffect(() => {
     if (!waiting) return;
-    const timer = setTimeout(() => setAsked(null), arrived ? SETTLE_MS : GIVE_UP_MS);
-    return () => clearTimeout(timer);
-  }, [waiting, arrived]);
+    let over = false;
+    const askServer = async () => {
+      const had = await rpc.booklet
+        .sheetChoice({ groupId }, { context: { forUser: userId } })
+        .catch(() => undefined);
+      // A tick made meanwhile has a save of its own.
+      if (over) return;
+      setAsked(
+        (now) =>
+          now && {
+            ...now,
+            ...(had && { choice: had.choice, passing: [...now.passing, had.choice], moved: true }),
+            reads: (now.reads ?? 0) + 1,
+          },
+      );
+    };
+    const timer = setTimeout(
+      () => (arrived ? setAsked(null) : void askServer()),
+      arrived ? SETTLE_MS : ASK_AGAIN_MS,
+    );
+    return () => {
+      over = true;
+      clearTimeout(timer);
+    };
+  }, [waiting, arrived, reads, groupId, userId]);
 
   /** Whether all asked for by the time nothing was left to send was saved. */
   const drain = async (): Promise<boolean> => {
@@ -93,7 +126,7 @@ export function useSheetChoice({
 
   const ask = (choice: SheetChoice | null): Promise<boolean> => {
     setError(null);
-    setAsked((now) => ({ choice, passing: [...(now?.passing ?? [saved]), choice] }));
+    setAsked((now) => ({ choice, passing: [...(now?.passing ?? [saved]), choice], from: saved }));
     next.current = { choice };
     running.current ??= drain();
     return running.current;

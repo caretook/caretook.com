@@ -335,6 +335,7 @@ export const CALL_LIMITS: Record<string, CallEntry> = {
   "calendars.group.setDetailsAllowed": signedIn,
   "calendars.google.status": signedIn,
   "calendars.google.disconnect": signedIn,
+  "booklet.sheetChoice": signedIn,
   "booklet.saveSheetChoice": signedIn,
   "documents.groupKey": signedIn,
   "documents.begin": signedIn,

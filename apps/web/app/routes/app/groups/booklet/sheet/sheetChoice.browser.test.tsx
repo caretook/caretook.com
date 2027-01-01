@@ -4,7 +4,7 @@ import type { Fixture, GroupRole } from "../../../../../../test/fixtures";
 import { booklet as words, members } from "@caretook/data/i18n";
 import { DEFAULT_SYMPTOMS, symptomTypeId, VITAL_TYPES } from "@caretook/data/schema";
 import { ORPCError } from "@orpc/client";
-import { describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { renderWithDevice } from "../../../../../../test/device";
 import { fx, sheetChoice, symptomType, TEST_GROUP, TEST_USER } from "../../../../../../test/fixtures";
@@ -29,6 +29,7 @@ const open = async ({
   role = "owner",
   url = `${BOOKLET}/timeline-sheet`,
   save = () => ({}),
+  read,
   online = true,
   fixtures = [],
 }: {
@@ -36,6 +37,8 @@ const open = async ({
   role?: GroupRole;
   url?: string;
   save?: Save;
+  /** What the server says the choice is. */
+  read?: () => SheetChoice | null;
   online?: boolean;
   fixtures?: Fixture[];
 } = {}) => {
@@ -60,6 +63,9 @@ const open = async ({
             saves.push((input as Saved).choice);
             return save(input as Saved);
           },
+          ...(read && {
+            "booklet.sheetChoice": () => ({ groupId: TEST_GROUP.id, choice: read() }),
+          }),
         }
       : undefined,
   });
@@ -166,6 +172,56 @@ describe("the ticks", () => {
     await device.settle();
     await device.sync(sheetChoice({ vitals: ["sleep"] }, { id: ROW_ID }));
     await expect.poll(ticked).toEqual(["sleep"]);
+  });
+
+  describe("on a copy that stays behind", () => {
+    // The page's own clock, moved by hand; the rest goes on by itself.
+    const slow = () => vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"], shouldAdvanceTime: true });
+    afterEach(() => vi.useRealTimers());
+
+    test("the choice stays and the server is asked: a tick later is built on what it has", async () => {
+      const read = vi.fn<() => SheetChoice | null>();
+      const { device, saves } = await open({ choice: { vitals: ["sleep"] }, read });
+      slow();
+      await tick("weight");
+      await expect.poll(() => saves.length).toBe(1);
+      await device.settle();
+      await vi.advanceTimersByTimeAsync(20_000);
+      // Another tick starts the wait again.
+      await tick("heartRate");
+      await expect.poll(() => saves.length).toBe(2);
+      await device.settle();
+      await vi.advanceTimersByTimeAsync(20_000);
+      expect(read).not.toHaveBeenCalled();
+      expect(ticked()).toEqual(["heartRate", "weight", "sleep"]);
+      // Someone else chose since, and the copy has neither.
+      read.mockReturnValue({ pain: true, symptoms: [], vitals: ["weight"] });
+      await vi.advanceTimersByTimeAsync(11_000);
+      await expect.poll(ticked).toEqual(["pain", "weight"]);
+      await tick("sleep");
+      await expect
+        .poll(() => saves.at(-1))
+        .toEqual({ pain: true, symptoms: [], vitals: ["weight", "sleep"] });
+      // The copy is followed again once it has caught up.
+      await device.sync(sheetChoice(saves.at(-1) ?? {}, { id: ROW_ID }));
+      await device.settle();
+      await vi.advanceTimersByTimeAsync(4000);
+      await device.sync(sheetChoice({ vitals: ["sleep"] }, { id: ROW_ID }));
+      await expect.poll(ticked).toEqual(["sleep"]);
+    });
+
+    test("a tick taken back doesn't show again when its save comes through late", async () => {
+      const { device, saves } = await open({ choice: { vitals: ["sleep"] } });
+      slow();
+      await tick("weight");
+      await tick("weight");
+      await expect.poll(() => saves.length).toBe(2);
+      await device.settle();
+      await vi.advanceTimersByTimeAsync(10_000);
+      await device.sync(sheetChoice(saves[0] ?? {}, { id: ROW_ID }));
+      await device.settle();
+      expect(ticked()).toEqual(["sleep"]);
+    });
   });
 
   test("a refused save puts the tick back and says why", async () => {
