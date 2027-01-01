@@ -253,6 +253,7 @@ export const scan = defineNamespace("scan", {
     asideNone: "Doesn't change these medications",
     // One question for the whole list (the `listAsk` try): the lines nothing read, each as printed, then the
     // question and two chips alike. Where the rules see a stop or a change themselves, no question: `askHeld`.
+    // store-build:
     askAlso: "It also says:",
     ask_one:
       "This line isn't part of a medication. Does it mean a medication was stopped or changed, or is for someone else?",
@@ -266,6 +267,7 @@ export const scan = defineNamespace("scan", {
     askHeld_one: "This line may mean a medication was stopped or changed. Say which are still taken.",
     askHeld_other: "These lines may mean a medication was stopped or changed. Say which are still taken.",
     askMark: "May mean a medication was stopped or changed",
+    // store-build end
     // Lines that hold the rows unticked and that no tap waves off, shown the same way: the person ticks what is right.
     heldState_one: "This line may say a medication was stopped or changed. Say which are still taken:",
     heldState_other: "These lines may say a medication was stopped or changed. Say which are still taken:",
@@ -774,10 +776,16 @@ export const scan = defineNamespace("scan", {
     title: "Check this paperwork",
     lead: "Look over what is ticked, then answer what is asked.",
     leadNone: "Nothing to add was read. The paper is kept as it is.",
+    // The same lines where the file is not kept.
+    leadNoneOff: "Nothing to add was read.",
     photosKept_one: "{{count}} photo is kept without being read: photos are read in the phone app.",
     photosKept_other: "{{count}} photos are kept without being read: photos are read in the phone app.",
+    photosOff_one: "{{count}} photo wasn't read: photos are read in the phone app.",
+    photosOff_other: "{{count}} photos weren't read: photos are read in the phone app.",
     notRead_one: "{{count}} file gave no words. It is kept all the same.",
     notRead_other: "{{count}} files gave no words. They are kept all the same.",
+    notReadOff_one: "{{count}} file gave no words.",
+    notReadOff_other: "{{count}} files gave no words.",
     name: "Title",
     day: "Date",
     dayToday: "No date was read: today is set.",
@@ -835,6 +843,9 @@ export const scan = defineNamespace("scan", {
     notKept: "The file and its text aren't saved. Only what you tick is.",
     hereNothing: "You have this one. Nothing to add.",
     nothingTicked: "Nothing is ticked to add. Tick something, or keep the document.",
+    // On the demo, which keeps no documents.
+    nothingToTick: "Nothing is ticked to add.",
+    nothingTickedDemo: "Nothing is ticked to add. Tick something.",
     onlyAdd: "Add {{count}}",
     onlyAdded: "{{count}} added",
     onlyUpdated: "{{count}} updated",

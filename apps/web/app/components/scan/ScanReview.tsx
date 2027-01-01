@@ -3263,12 +3263,16 @@ export function ScanReview<Key extends string>({
   /** The lines over a list that hold its rows: they stand over the card until the rows are added. */
   const overList = sectioned && hasLines && (
     <div>
+      {/* store-build: */}
       {seen && <ReviewSeen lines={seen.lines} changes={seen.changes} />}
+      {/* store-build end */}
       <ReviewHeld kind="state" lines={linesOver.state} />
       <ReviewHeld kind="unread" lines={linesOver.unread} />
+      {/* store-build: */}
       {ask && !ask.ids.length && (
         <ReviewAsk lines={ask.lines} rows={0} answer={null} disabled={saving} onAnswer={() => undefined} />
       )}
+      {/* store-build end */}
       {linesOver.order && <ReviewHeld kind="order" />}
       <ReviewAside
         lines={linesOver.aside}
@@ -3293,6 +3297,7 @@ export function ScanReview<Key extends string>({
     </div>
   );
   /** The one question asked over a list. */
+  // store-build: const listQuestion = null;
   const listQuestion = ask && (
     <div data-scan-look={listAsks ? "" : undefined}>
       <ReviewAsk
@@ -3309,7 +3314,9 @@ export function ScanReview<Key extends string>({
       />
     </div>
   );
+  // store-build end
   /** The same answered, in words that say it without the question, which "Change" has for a screen reader. */
+  // store-build: const listAnswered = null;
   const listAnswered = ask && (
     <div className="flex items-center gap-2 py-1.5" data-scan-list-said={askAnswer ?? undefined}>
       <span className="min-w-0 grow">{t(askAnswer === "one" ? "review.askedOne" : "review.askedNo")}</span>
@@ -3326,6 +3333,7 @@ export function ScanReview<Key extends string>({
       />
     </div>
   );
+  // store-build end
   /** The days a date that reads two ways may be, the picked one pressed. */
   const headPicks = (group: Doubted, { picks }: ReviewQuestion, now?: string) => (
     <div className="flex flex-wrap gap-2" data-scan-ask-group="">

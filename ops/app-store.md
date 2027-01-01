@@ -3,7 +3,7 @@
 What goes into App Store Connect for Caretook on the iPhone, ready to paste, each answer with its reason. English (U.S.), iPhone only. Nothing here has been sent to Apple; submitting is B-3168, on the owner's yes.
 
 - **This file is public.** The review account's login and Apple's review contact are filled in App Store Connect only, never here.
-- **It describes the app as shipped:** a feature whose flag is off in production (`apps/web/app/lib/app-shell/flags.ts`) is not named, but for the scans in the notes for the reviewer. A feature or a kind of data that changes, changes this file.
+- **It describes the app as shipped:** a feature whose flag is off in production (`apps/web/app/lib/app-shell/flags.ts`) is named nowhere here and is left out of the store build (guideline 2.5.19 bans hidden features; B-5300). A feature or a kind of data that changes, changes this file.
 - **The limits** are Apple's, read on 2026-12-30; `scripts/build/appStore.test.mjs` measures each block under a heading that names one.
 
 ## The listing
@@ -37,7 +37,13 @@ ONE SHARED TIMELINE
 Notes, symptoms, vital readings, and doses in one place, each with who added it and when. Catch up on today, or look back through weeks to see what's changed.
 
 JOT IT DOWN THE WAY YOU'D SAY IT
-Type a line and Jot sorts the reading, the symptom, and the note into the right records for you to check before you save.
+Type a line, or say it (in English, on iOS 26 or later), and Jot sorts the reading, the symptom, and the note into the right records for you to check before you save.
+
+SCAN IT INSTEAD OF TYPING IT
+Point the camera at a medicine label to fill in the medication, or to log a dose of one you already track. Bring in a medication list, a page of contacts, or a lab report from a photo or a PDF. On an iPhone with Apple Intelligence and iOS 27 or later, a photo of a blood pressure cuff, pulse oximeter, thermometer, or scale fills in the numbers. Your iPhone does the reading, and nothing is saved until you've checked it.
+
+PAPERWORK
+Keep discharge papers and other documents with the day they belong to. Caretook picks out medications, appointments, and todos for you to check.
 
 MEDICATIONS
 See what's due, what's been given, and who gave it. Mark a whole round given with one tap. Keep the reason, the prescriber, the pharmacy, and the refills left together.
@@ -90,6 +96,19 @@ caregiver,medication,family,elderly,parent,symptom,vitals,doses,appointment,trac
 
 "What's New" is asked only from the second version on.
 
+### The store's other questions
+
+Read on Apple's help pages on 2026-12-31; the forms themselves are behind the sign-in, so read each question on the day.
+
+| Question                                | Answer                             | Why                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| --------------------------------------- | ---------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Digital Goods and Services, if it shows | No                                 | Nothing is sold in the app, and nothing in it is paid for elsewhere: gifts on the website unlock nothing. Apple's first question is whether customers can consume digital goods or services in the app, and its page doesn't name free apps: if the form's own words cover a free service, stop and ask                                                                                                                                                                                                                                                                                                                             |
+| Content Rights: third-party content     | Yes, with the rights to it         | The app holds lists of medicine and supplement names, all free to use: RxNorm's Prescribable Content (U.S. National Library of Medicine: no licence needed, public domain), the FDA's National Drug Code Directory (the FDA puts its website's content in the public domain) and NIH's Dietary Supplement Label Database (CC0 1.0 by its API's own page; that the mark covers the data too rests on the note in `scripts/data/buildSupplementNames.mjs`, as NIH's policy pages couldn't be read). The credit RxNorm's terms ask for is in the app (B-5284). None of them endorses Caretook, and nothing here may look as if they do |
+| EU Digital Services Act: trader         | This is not a trader account       | Apple asks it even of a developer with no app in the EU, and says such a one is likely not acting as a trader there, but that the developer decides. So it is the owner's own answer; look again before offering the app in the EU                                                                                                                                                                                                                                                                                                                                                                                                  |
+| Mac with Apple silicon                  | Off                                | On unless unticked (Pricing and Availability, "Make this app available"). The app has never been tried on a Mac                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| Apple Vision Pro                        | Off                                | The same, under Apple Vision Pro Availability. Never tried there                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| App Store Version Release               | Automatically release this version | The app is public once approved: the owner's choice, 2026-12-31, as sign-up stays by invitation. Holding 1.0 would also hold up the first update                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+
 ## App Privacy
 
 What the iPhone app collects, in Apple's words. To Apple, "collect" is to send data off the phone and keep it longer than answering the request takes. Free text counts as Other User Content; a field made for one thing (a name, a phone number) counts as its own type. "Linked" is tied to the person's account. "Tracking" is joining it with other companies' data for ads, or giving it to a data broker: Caretook does neither. The register behind these answers is [`data-copies.md`](data-copies.md).
@@ -100,49 +119,50 @@ This table is also the source of the app's own privacy file: after changing it, 
 
 ### The table
 
-| Data type               | Collected | Linked | Tracking | Purposes                     | What it is here, or why not                                                                                                                                   |
-| ----------------------- | --------- | ------ | -------- | ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Name                    | Yes       | Yes    | No       | App Functionality, Analytics | The account's name; the person cared for, contacts and emergency contacts. Staff's usage report lists accounts by name                                        |
-| Email Address           | Yes       | Yes    | No       | App Functionality, Analytics | Signing in, invitations, and contacts' addresses. Staff's usage report lists accounts by email address                                                        |
-| Phone Number            | Yes       | Yes    | No       | App Functionality            | Your own, the person cared for's and your contacts', if entered                                                                                               |
-| Physical Address        | Yes       | Yes    | No       | App Functionality            | Home and contacts' addresses, if entered                                                                                                                      |
-| Other User Contact Info | Yes       | Yes    | No       | App Functionality            | Contacts' websites, and how someone is related to the person cared for                                                                                        |
-| Health                  | Yes       | Yes    | No       | App Functionality            | Medications, doses, symptoms, vital readings, lab results, conditions, allergies, blood type, care periods and health insurance                               |
-| Fitness                 | No        | -      | -        | -                            | No exercise or movement data; sleep is entered as a vital reading and counts as Health                                                                        |
-| Payment Info            | No        | -      | -        | -                            | Nothing is sold in the app. Gifts are made on the website, on Stripe's own page                                                                               |
-| Credit Info             | No        | -      | -        | -                            | Never asked                                                                                                                                                   |
-| Other Financial Info    | No        | -      | -        | -                            | Never asked. Health insurance is under Health                                                                                                                 |
-| Precise Location        | No        | -      | -        | -                            | The app never asks for the phone's location                                                                                                                   |
-| Coarse Location         | No        | -      | -        | -                            | The same, and no place is worked out from an IP address                                                                                                       |
-| Sensitive Info          | No        | -      | -        | -                            | No field asks for race, religion, sexual orientation or the like. A disability or pregnancy entered as a condition is under Health                            |
-| Contacts                | No        | -      | -        | -                            | The app never reads the phone's address book. Contacts typed in are declared by what they hold: name, phone, email, address                                   |
-| Emails or Text Messages | No        | -      | -        | -                            | No messages between people. Notes are Other User Content; a message to us is Customer Support                                                                 |
-| Photos or Videos        | Yes       | Yes    | No       | App Functionality            | Photos and documents added to an entry or a profile, stored encrypted                                                                                         |
-| Audio Data              | No        | -      | -        | -                            | No sound is sent or kept                                                                                                                                      |
-| Gameplay Content        | No        | -      | -        | -                            | Not a game                                                                                                                                                    |
-| Customer Support        | Yes       | Yes    | No       | App Functionality            | "Report a problem": the words, and a picture if one is added                                                                                                  |
-| Other User Content      | Yes       | Yes    | No       | App Functionality, Analytics | Notes, appointments, todos, tags, daily routine and the care group's name. Staff's usage report lists care groups by name                                     |
-| Browsing History        | No        | -      | -        | -                            | The app doesn't browse the web                                                                                                                                |
-| Search History          | No        | -      | -        | -                            | Searches run on the phone, and recent ones are kept only there                                                                                                |
-| User ID                 | Yes       | Yes    | No       | App Functionality, Analytics | The account's id, on what it adds and changes, and what the usage report counts accounts by                                                                   |
-| Device ID               | Yes       | Yes    | No       | App Functionality            | Apple's push token, if reminders are turned on. No advertising identifier                                                                                     |
-| Purchase History        | No        | -      | -        | -                            | Nothing is sold in the app                                                                                                                                    |
-| Product Interaction     | No        | -      | -        | -                            | Screens opened, taps and the like aren't recorded while the `usageCounts` flag is off. **Yes, linked, for Analytics, in any build with it on**                |
-| Advertising Data        | No        | -      | -        | -                            | No ads                                                                                                                                                        |
-| Other Usage Data        | Yes       | Yes    | No       | App Functionality, Analytics | When an account last signed in, and how many items each care group added, by kind                                                                             |
-| Crash Data              | No        | -      | -        | -                            | No crash reporter in the app. Apple's own reports, which people agree to in iOS, aren't ours to declare                                                       |
-| Performance Data        | No        | -      | -        | -                            | None is sent                                                                                                                                                  |
-| Other Diagnostic Data   | Yes       | Yes    | No       | App Functionality            | Sent with a problem report: the app's version, the screen, the phone's system, the sync state and recent error codes                                          |
-| Environment Scanning    | No        | -      | -        | -                            | Not used                                                                                                                                                      |
-| Hands                   | No        | -      | -        | -                            | Not used                                                                                                                                                      |
-| Head                    | No        | -      | -        | -                            | Not used                                                                                                                                                      |
-| Other Data Types        | Yes       | Yes    | No       | App Functionality            | The IP address and browser details of each sign-in and connection, date of birth, pronouns, language and time zone, settings, and what was agreed to and when |
+| Data type               | Collected | Linked | Tracking | Purposes                     | What it is here, or why not                                                                                                                                                               |
+| ----------------------- | --------- | ------ | -------- | ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Name                    | Yes       | Yes    | No       | App Functionality, Analytics | The account's name; the person cared for, contacts and emergency contacts. Staff's usage report lists accounts by name                                                                    |
+| Email Address           | Yes       | Yes    | No       | App Functionality, Analytics | Signing in, invitations, and contacts' addresses. Staff's usage report lists accounts by email address                                                                                    |
+| Phone Number            | Yes       | Yes    | No       | App Functionality            | Your own, the person cared for's and your contacts', if entered                                                                                                                           |
+| Physical Address        | Yes       | Yes    | No       | App Functionality            | Home and contacts' addresses, if entered                                                                                                                                                  |
+| Other User Contact Info | Yes       | Yes    | No       | App Functionality            | Contacts' websites, and how someone is related to the person cared for                                                                                                                    |
+| Health                  | Yes       | Yes    | No       | App Functionality            | Medications, doses, symptoms, vital readings, lab results, conditions, allergies, blood type, care periods and health insurance, typed or saved from a scan                               |
+| Fitness                 | No        | -      | -        | -                            | No exercise or movement data; sleep is entered as a vital reading and counts as Health                                                                                                    |
+| Payment Info            | No        | -      | -        | -                            | Nothing is sold in the app. Gifts are made on the website, on Stripe's own page                                                                                                           |
+| Credit Info             | No        | -      | -        | -                            | Never asked                                                                                                                                                                               |
+| Other Financial Info    | No        | -      | -        | -                            | Never asked. Health insurance is under Health                                                                                                                                             |
+| Precise Location        | No        | -      | -        | -                            | The app never asks for the phone's location                                                                                                                                               |
+| Coarse Location         | No        | -      | -        | -                            | The same, and no place is worked out from an IP address                                                                                                                                   |
+| Sensitive Info          | No        | -      | -        | -                            | No field asks for race, religion, sexual orientation or the like. A disability or pregnancy entered as a condition is under Health                                                        |
+| Contacts                | No        | -      | -        | -                            | The app never reads the phone's address book. Contacts typed in are declared by what they hold: name, phone, email, address                                                               |
+| Emails or Text Messages | No        | -      | -        | -                            | No messages between people. Notes are Other User Content; a message to us is Customer Support                                                                                             |
+| Photos or Videos        | Yes       | Yes    | No       | App Functionality            | Photos and documents added to an entry or a profile, and files put into Jot or added as Paperwork, stored encrypted. The picture of a scan, or of a health device's screen, is never sent |
+| Audio Data              | No        | -      | -        | -                            | No sound is sent or kept: what is said to Jot's microphone is heard on the phone, and only the words then saved reach us                                                                  |
+| Gameplay Content        | No        | -      | -        | -                            | Not a game                                                                                                                                                                                |
+| Customer Support        | Yes       | Yes    | No       | App Functionality            | "Report a problem": the words, and a picture if one is added                                                                                                                              |
+| Other User Content      | Yes       | Yes    | No       | App Functionality, Analytics | Notes, appointments, todos, tags, daily routine, the care group's name, and the text read from a file that is kept. Staff's usage report lists care groups by name                        |
+| Browsing History        | No        | -      | -        | -                            | The app doesn't browse the web                                                                                                                                                            |
+| Search History          | No        | -      | -        | -                            | Searches run on the phone, and recent ones are kept only there                                                                                                                            |
+| User ID                 | Yes       | Yes    | No       | App Functionality, Analytics | The account's id, on what it adds and changes, and what the usage report counts accounts by                                                                                               |
+| Device ID               | Yes       | Yes    | No       | App Functionality            | Apple's push token, if reminders are turned on. No advertising identifier                                                                                                                 |
+| Purchase History        | No        | -      | -        | -                            | Nothing is sold in the app                                                                                                                                                                |
+| Product Interaction     | No        | -      | -        | -                            | Screens opened, taps and the like aren't recorded while the `usageCounts` flag is off. **Yes, linked, for Analytics, in any build with it on**                                            |
+| Advertising Data        | No        | -      | -        | -                            | No ads                                                                                                                                                                                    |
+| Other Usage Data        | Yes       | Yes    | No       | App Functionality, Analytics | When an account last signed in, and how many items each care group added, by kind                                                                                                         |
+| Crash Data              | No        | -      | -        | -                            | No crash reporter in the app. Apple's own reports and its counts of scans, which people agree to in iOS, aren't ours to declare                                                           |
+| Performance Data        | No        | -      | -        | -                            | None is sent                                                                                                                                                                              |
+| Other Diagnostic Data   | Yes       | Yes    | No       | App Functionality            | Sent with a problem report: the app's version, the screen, the phone's system, the sync state and recent error codes                                                                      |
+| Environment Scanning    | No        | -      | -        | -                            | Not used                                                                                                                                                                                  |
+| Hands                   | No        | -      | -        | -                            | Not used                                                                                                                                                                                  |
+| Head                    | No        | -      | -        | -                            | Not used                                                                                                                                                                                  |
+| Other Data Types        | Yes       | Yes    | No       | App Functionality            | The IP address and browser details of each sign-in and connection, date of birth, pronouns, language and time zone, settings, and what was agreed to and when                             |
 
 ### The judgements in it
 
 - **Analytics is declared though no analytics tool is used.** Staff have a report (`/admin/usage`, `databaseCountService.ts`) of accounts made and signed in, each account's last sign-in, and how many items each care group added. Apple's Analytics covers measuring the size of an audience and how people use an app, ours included. Leaving it out would be the easier answer and the riskier one.
 - **Health is not declared for Analytics.** The report counts rows by kind ("4 symptoms"), and never reads what one says. The counts are declared as Other Usage Data. If the owner wants the most cautious answer, add Analytics to Health.
 - **Contacts and Sensitive Info are No** for the reasons in their rows: what people type is declared under the type it is.
+- **The scans and the microphone change no answer** (read again 2026-12-31 with their switches on): the phone does the reading and the listening, and only what a person saves is sent, under the types already declared. A file that is kept is a Photo or Document, and the text read from it is Other User Content.
 - **Nothing is left out as optional.** Apple lets some optional data go undeclared when four conditions hold; care records are the app's main use, so they don't.
 - **Our service providers count as us.** The database, sync, hosting, email and key services handle data only to run Caretook. A member's own AI assistant gets data only when a group's owner allows assistants and that member connects one; it reads from our server, not from the iPhone app.
 
@@ -182,16 +202,18 @@ Apple's help page gives each item's definition but not the form's exact question
 **No**, in every country or region asked. Apple asks because the category is Medical.
 
 - **What Apple means:** an app used for the diagnosis, prevention, monitoring or treatment of a disease, which may need a regulator's approval, such as the FDA's.
-- **Why no:** Caretook keeps and shares what a family writes down. It diagnoses nothing, recommends no treatment, works out no dose, and reads no medical hardware. It holds no approval or registration and claims none.
+- **Why no:** Caretook keeps and shares what a family writes down. It diagnoses nothing, recommends no treatment, works out no dose, and connects to no medical hardware. It holds no approval or registration and claims none.
 - **What comes nearest,** every check the app makes:
   - A medication being added that matches an allergy on file, by its name or an ingredient ("Matches an allergy on file"). This is the nearest to the line.
   - A dose sooner than the spacing the family set, or past the daily limit the family set.
   - A reading outside a typical range ("That's unusual. Double-check it before saving"), and arrows on the day's summary: unusually high or low, or higher or lower than last week.
-  - A lab result typed in with its printed range, marked Low or High when it falls outside that range.
+  - A lab result, typed in or read from a report, marked Low or High as the report prints it, or when it falls outside its printed range.
+  - The number on a health device's screen (a cuff, an oximeter, a thermometer, a scale), read from a photo on a newer iPhone. It copies what the screen shows, asks about what it isn't sure of, and saves nothing until the person has seen it beside the photo. The device did the measuring; the app says nothing about what the number means beyond the typical-range note above. **This is new since the answer was first written, and the second point to ask a lawyer about.**
+  - Directions and strength read from a medicine's label or a list, copied as printed for the person to check. A bottle with another strength asks "Update to the new dose?": the dose is the label's, never one the app worked out.
   - "Also in": a plain note that another current medication holds the same ingredient.
-- **Why they don't change the answer:** each only compares what the family typed with something else the family typed, a printed range, a list of medicine names or a fixed typical range. None stops a save, says what is wrong with the person, or says what to do.
-- **The Terms** say it is not a medical device, and describe the reading marks and the dose warnings. They don't mention the allergy match or the lab marks.
-- **This is a statement to Apple in the company's name, and no lawyer has checked it.** The allergy match is the point to ask one about. Look again before turning on anything that reads a device's display, interprets a result or suggests a dose.
+- **Why they don't change the answer:** each only copies what is printed or shown, or compares what the family entered with something else they entered, a printed range, a list of medicine names or a fixed typical range. None stops a save, says what is wrong with the person, or says what to do.
+- **The Terms** say it is not a medical device, and describe the reading marks and the dose warnings. They don't mention the allergy match, the lab marks or the scans.
+- **This is a statement to Apple in the company's name, and no lawyer has checked it.** The allergy match is the point to ask one about. Look again before turning on anything that interprets a result or suggests a dose.
 
 ## Export compliance
 
@@ -208,48 +230,56 @@ Apple's help page gives each item's definition but not the form's exact question
 
 ```text
 WHAT IT IS
-Caretook is a shared care journal for families looking after someone together. Members of a private care group keep a timeline of notes, symptoms, vital readings, and doses, along with medications, appointments, todos, and contacts.
+A shared care journal for families looking after someone together. Members of a private care group keep notes, symptoms, vital readings, doses, medications, appointments, todos, and contacts.
 
 SIGNING IN
-Caretook is by invitation for now: we are two people, and we let families in only as fast as we can support them. Anyone without an invitation can tap "Ask to join" on the sign-in screen, and someone with an access code can tap "Have an access code?". You need neither: please use the demo account in the sign-in fields. Enter its email address, tap Continue, then enter the password and tap Sign in. There is no code or second step. The account has its own care group with a made-up person and made-up records. Please feel free to add, change, and delete anything in it.
+Caretook is by invitation for now: we are two people, and let families in only as fast as we can support them. Anyone may ask, with "Ask to join" on the sign-in screen; we turn no one away by employer, membership, or where they live in the United States. Someone with an access code taps "Have an access code?". You need neither: enter the demo account's email address, tap Continue, enter the password, and tap Sign in. There is no code or second step. Its care group has a made-up person and records. Please add, change, and delete anything.
 
 WHAT TO TRY
-- Timeline: the first screen. Add an entry with + or with the Jot button in the middle of the bottom bar.
-- Medications: today's doses. Tap "Given all" to log a round.
+- Timeline: the first screen. Add an entry with +, or with the Jot button in the middle of the bottom bar.
+- Medications: tap "Given all" to log a round.
 - Planner: appointments and todos.
-- Print care booklet: open the care group's name at the top left, then Care booklet. Tick the pages and tap Print: the iPhone's own print screen opens.
+- Print care booklet: open the care group's name at the top left, then Care booklet. Tick pages and tap Print: the iPhone's own print screen opens.
 - Offline: turn on airplane mode after signing in. Reading and adding still work, and changes sync when you are back online. Signing in, inviting people, and deleting an account need a connection.
 
-THE CAMERA
-- It takes photos to add to a record or to a problem report.
-- It can scan a medicine label, a medication list, or another printed page to fill in a form. The reading happens on the phone. The scan's picture is not kept, and neither it nor the words read are sent to us.
-- A document is different. A file chosen in Jot and saved as a paper, lab report, or note is read on the phone too, and is then kept, encrypted, with its entry, unless the person turns off "Keep this document". A paper added to a Paperwork entry is always kept this way. Our servers also store a kept file's text, readable, so those who see the file can search it.
-- On an iPhone with Apple's on-device model, it can read the numbers on the screen of a health device, such as a blood pressure cuff, from a photo. That happens on the phone too, and the photo is not kept or sent.
-- Nothing from a scan is saved until the person has checked it and saves it.
+CAMERA AND MICROPHONE
+- The camera takes photos to add to a record or a problem report.
+- It scans a medicine label, a medication list, or another page to fill in a form. The phone does the reading. The scan's picture is not kept, and neither it nor the words read are sent to us, except for what the user checks and saves.
+- A file chosen in Jot or added as Paperwork is also read on the phone, then kept, encrypted, with its entry, unless "Keep this document" is turned off in Jot. We also store a kept file's text, readable, so those who see the file can search it.
+- With iOS 27 and Apple Intelligence, it reads the numbers on a health device's screen, such as a blood pressure cuff, from a photo. The photo is not kept or sent.
+- With iOS 26 or later, in English, Jot's microphone writes down what you say. The phone does the listening. No sound is kept or sent.
+- Nothing read or heard is saved until the person checks it and saves.
 
 DELETING AN ACCOUNT
-Account picture at the top right > Settings > Account > Data > Delete account. It takes effect at once, in the app. If you try it, the demo account is gone, so please do it last.
+Account picture at the top right > Settings > Account > Data > Delete account. It takes effect at once. Please try it last: the demo account is then gone.
 
-PRIVACY AND DATA
-- The privacy policy is in the app: Settings > Account > Data, under Legal.
-- No ads, no tracking, and no third-party analytics.
-- The app does not use HealthKit, location, or the phone's contacts.
-- Our service providers, used only to run Caretook: Neon (database), PowerSync (sync between devices), Vercel (hosting, and encrypted photos and documents), Resend (email), Amazon Web Services (encryption keys), and Apple's push service (reminders). When someone chooses a password, the first five characters of its hash are checked with Have I Been Pwned.
-- The app sends nothing to an AI service. Someone may connect their own AI assistant, such as Claude or ChatGPT. That is off until the care group's owner allows it, and each person then agrees on a screen that says what is shared and with which company.
+PRIVACY
+- The policy: Settings > Account > Data, under Legal.
+- No ads, tracking, or third-party analytics. No HealthKit, location, or phone contacts.
+- Providers, used only to run Caretook: Neon (database), PowerSync (sync), Vercel (hosting, files), Resend (email), Amazon Web Services (encryption keys), and Apple (push). A new password is checked with Have I Been Pwned by the first five characters of its hash.
+- The app sends nothing to an AI service. A person may connect their own AI assistant, such as Claude or ChatGPT, once the group's owner allows it and they agree to what is shared.
 
 MEDICAL
-Caretook keeps records that a family enters. It is not a medical device. It does not diagnose, recommend treatment, or calculate doses, and it does not connect to medical hardware. It points out a few things by comparing what was entered: a dose too soon or at its daily limit, a reading outside a typical range, a lab result outside its printed range, and a medication that matches an allergy on file. These are notes to check, and none of them stops the person or advises treatment.
+Not a medical device. It does not diagnose, recommend treatment, calculate doses, or connect to medical hardware. By comparing what was entered, it notes a dose too soon or at its daily limit, a reading outside a typical range, a lab result outside its printed range, and a medication matching an allergy on file. None stops the person or gives advice.
 
 AGE
 At its first start the app asks the phone for an age group, and stops if it is under 13.
 
-PAYMENT
-The app is free. Nothing is sold in it.
+ALSO
+- Free. Nothing is sold in it.
+- United States only; the same in every state.
+- Tested on: <iPhone models and iOS versions>.
 ```
 
-### The scans are described as on
+### The switches, and what the notes say of them
 
-The notes above are for a build with every feature on (the owner, 2026-12-30: "all the features will be switched on" for the store release). The flags ending in `Scan`, and `paperwork`, are off in production until then. **If one is still off in the submitted build,** take what it covers out of THE CAMERA. **With them on,** look again at the listing, the privacy table and the medical device answer, which were written with them off.
+The words above, the listing, the privacy table and the medical device answer were read on 2026-12-31 against the code with the switches as they are for the store release.
+
+- **On:** the scans (a label, a list, a lab report, the four devices' screens), Paperwork and the iPhone's Jot microphone. If one is off in the submitted build, take what it covers out of the description and the notes.
+- **Left out of the store build** (guideline 2.5.19 bans hidden features; B-5300), so the notes don't name them: `usageCounts` and `listAsk`. Submit no build that holds either. `jotMicAndroid` is Android's alone.
+- **Device screens are read only by a build made with Xcode 27,** on an iPhone with Apple Intelligence and iOS 27 or later. Built with an older Xcode, take that sentence out of both.
+- **Jot's microphone is not yet tried on a phone** ([what the try must show](../docs/domain/jot-microphone.md#what-the-phone-try-must-show)). If it fails, turn `jotMic` off and take its words out of both.
+- **Not promised, since this version lacks them:** scanning a sheet filled in by hand, reading a Nutrition Facts panel, and a summary written from a document.
 
 ### Blanks filled in App Store Connect only
 
@@ -257,6 +287,7 @@ The notes above are for a build with every feature on (the owner, 2026-12-30: "a
 | ----------------------------------------- | ------------------------------------------------------------------ |
 | Sign-in required                          | Yes                                                                |
 | User name, password                       | `<the review account's>`; they must not expire while Apple reviews |
+| "Tested on", the notes' last line         | The iPhones and iOS versions the submitted build was tried on      |
 | Contact first name, last name             | `<the owner's>`                                                    |
 | Contact phone (with +country code), email | `<the owner's>`                                                    |
 
@@ -268,7 +299,13 @@ An ordinary account in a care group of its own, filled through the app's API wit
 REVIEW_ACCOUNT_PASSWORD=… pnpm review:fill --server http://localhost:<port> --email <address>
 ```
 
-It fills an account's own empty group, or starts one, and stops at a group with anything recorded or anyone else in it. **It only signs in to a server on this Mac.** Opening it to the live site is B-3168's, on the owner's yes, since the rule there is no made-up data.
+It fills an account's own empty group, or starts one, and stops at a group with anything recorded or anyone else in it. It signs in to a server on this Mac, or to the live site when it is named twice, once the owner has said yes to filling the account there:
+
+```sh
+REVIEW_ACCOUNT_PASSWORD=… pnpm review:fill --server https://caretook.com --live https://caretook.com --email <address>
+```
+
+It takes no other address, and never prints the password.
 
 ## The screenshots
 
@@ -289,4 +326,4 @@ node scripts/browser-checks/app-store-screenshots.mjs
 7. **Take the final screenshots**, once the look has settled; the UX review sees each at full size. Its asks from the trial set: two or three timeline entries that show who added them, one with a photo; the label check, if its flag is on by then; and the owner's choice of short captions.
 8. **Make and fill the review account** just before submitting, so its record is of today. Its address is confirmed, it has no passkey and no two-factor sign-in, and it has accepted the terms. Sign in with it once on the store build.
 9. **Paste** the listing, answers and notes, and fill in the blanks.
-10. **Submit**, on the owner's yes.
+10. **Submit**, on the owner's yes, in two presses: **Add for Review** at the top right of the version's page, which sends nothing yet, then **Submit for Review**.

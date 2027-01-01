@@ -1,0 +1,73 @@
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import { isStoreBuild, leftOutWords, stillThere, withoutMarked } from "./leftOut.mjs";
+
+// What the store apps leave out (B-5300): the marks in the sources, and the check of the finished files.
+
+describe("the marks", () => {
+  it("take the lines between them out, for what the first one names, and keep every other line in its place", () => {
+    const code = [
+      "a",
+      "  // store-build: const ask = false;",
+      "  const ask = useFlag();",
+      "  // store-build end",
+      "  {/* store-build: */}",
+      "  {seen && <Seen />}",
+      "  {/* store-build end */}",
+      "b",
+    ].join("\n");
+    expect(withoutMarked(code, "x.ts").code.split("\n")).toEqual(["a", "const ask = false;", "", "", "", "", "", "b"]);
+    expect(withoutMarked(code, "x.ts").out).toBe("  const ask = useFlag();\n  {seen && <Seen />}");
+  });
+
+  it.each([
+    ["no end", "// store-build:\na"],
+    ["no start", "a\n// store-build end"],
+    ["one in another", "// store-build:\n// store-build:\n// store-build end"],
+  ])("stop the build with %s", (_, code) => {
+    expect(() => withoutMarked(code, "x.ts")).toThrow(/x\.ts/);
+  });
+});
+
+it("is the store's build only for production on a phone: never the web's, staging's or the demo's", () => {
+  expect(isStoreBuild({ BUILD_TARGET: "native", APP_ENV: "production" })).toBe(true);
+  for (const env of [
+    { APP_ENV: "production" },
+    { BUILD_TARGET: "web", APP_ENV: "production" },
+    { BUILD_TARGET: "native", APP_ENV: "staging" },
+    { BUILD_TARGET: "native" },
+    { APP_ENV: "demo" },
+  ])
+    expect(isStoreBuild(env)).toBe(false);
+});
+
+describe("the check of the finished files", () => {
+  const words = leftOutWords();
+  const built = (text) => {
+    const client = mkdtempSync(join(tmpdir(), "left-out-"));
+    mkdirSync(join(client, "assets"));
+    writeFileSync(join(client, "assets", "scan.js"), text);
+    return client;
+  };
+  const BESIDE = `"Doesn't change these medications","No cambia estos medicamentos"`;
+
+  it("knows the switches, the counts' events and the question's words in both languages", () => {
+    expect(words).toEqual(
+      expect.arrayContaining(["listAsk", "usageCounts", "page.opened", "No, tick the medications", "También dice:"]),
+    );
+  });
+
+  it("names the file and what it holds, written with escapes too", () => {
+    expect(stillThere(built(BESIDE), words)).toEqual([]);
+    expect(stillThere(built(`${BESIDE},"Tambi\\u00e9n dice:",{listAsk:1}`), words)).toEqual([
+      "assets/scan.js: listAsk",
+      "assets/scan.js: También dice:",
+    ]);
+  });
+
+  it("fails where it finds none of the app's words, so it can't pass by looking in the wrong place", () => {
+    expect(() => stillThere(built("nothing"), words)).toThrow(/isn't reading/);
+  });
+});

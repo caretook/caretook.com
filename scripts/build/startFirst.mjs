@@ -2,7 +2,7 @@
 // (ops/native-apps.md, _Start it first_): `native.mjs ios --label-check|--try` and `tryShell.mjs` do it. A build that only
 // compiled can still open to a blank page, or stay on its start-up screen.
 import { spawn, spawnSync } from "node:child_process";
-import { copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -143,7 +143,7 @@ export async function untilFirstScreen({ app, look, within, wait = pause, now = 
  * A new simulator holds no account: the first screen is sign-in (or the label check), with no first sync to wait
  * on, and there is no sign-in token for the app's log to print. Deleted after, whatever happened; one whose run was
  * killed first goes at the next run's start. When it doesn't start, its whole log and the last picture stay beside
- * `picture`, as `…-failed.log` and `…-failed.png`.
+ * `picture`, as `…-failed.log` and `…-failed.png`; a run killed meanwhile leaves the log as far as it got.
  */
 export async function startFirst({ app, id, picture }) {
   const left = JSON.parse(answer("xcrun", ["simctl", "list", "devices", "-j"])).devices;
@@ -156,6 +156,7 @@ export async function startFirst({ app, id, picture }) {
   let work;
   let running;
   let log = "";
+  let started = false;
   try {
     device = answer("xcrun", ["simctl", "create", `${NAME} ${process.pid}`, phone.type, phone.runtime]).trim();
     work = mkdtempSync(join(tmpdir(), "start-first-"));
@@ -171,8 +172,12 @@ export async function startFirst({ app, id, picture }) {
     running = spawn("xcrun", ["simctl", "launch", "--console-pty", device, id], { stdio: ["ignore", "pipe", "pipe"] });
     const from = Date.now();
     let ended = false;
-    for (const stream of [running.stdout, running.stderr])
-      stream.setEncoding("utf8").on("data", (text) => (log += text));
+    const heard = (text) => {
+      log += text;
+      // On disk as it comes: a run stopped from outside (a CI job's time limit) gets no further than this.
+      if (!started) appendFileSync(failed("log"), text);
+    };
+    for (const stream of [running.stdout, running.stderr]) stream.setEncoding("utf8").on("data", heard);
     running.on("error", (error) => ((ended = true), (log += error.message))).on("exit", () => (ended = true));
     // Judged from this run's own folder; `picture` is only where the last one is left to be looked at.
     const screen = join(work, "screen.png");
@@ -187,6 +192,7 @@ export async function startFirst({ app, id, picture }) {
       },
     });
     copyFileSync(screen, picture);
+    started = true;
     const took = Math.round((Date.now() - from) / 1000);
     console.log(`it starts (${took} s): look at its first screen before it goes on a phone: ${picture}`);
   } catch (error) {
@@ -197,6 +203,7 @@ export async function startFirst({ app, id, picture }) {
     throw error;
   } finally {
     running?.kill();
+    if (started) rmSync(failed("log"), { force: true });
     if (work) rmSync(work, { recursive: true, force: true });
     if (device) remove(device);
   }
