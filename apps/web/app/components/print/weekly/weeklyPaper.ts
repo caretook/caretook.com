@@ -3,8 +3,8 @@ import { MM_PER_POINT, SHEET_MM, wrappedLines } from "../../../lib/booklet/typeS
 
 // Where the weekly chart's sheets of paper end, worked out from the data by counting lines: each sheet is a table of
 // its own with the day headings (Safari repeats none), a group that no longer fits runs on over the next when a few of
-// its rows fit, else starts there, no medicine or group heading is parted from its rows, and a group's last row goes over
-// with the one before it. One size: a row is as high as its boxes. Pure.
+// its rows fit, else starts there, no medicine or group heading is parted from its rows, and a group's last medicine
+// of a row or two goes over with the one before it. One size: a row is as high as its boxes. Pure.
 
 /** A medicine's rows: how many, what kind, and its words, a line of the first column each (`title` stands larger). */
 export type WeeklyBlock = { kind: WeeklyLine; rows: number; title: string; lines: readonly string[] };
@@ -67,7 +67,7 @@ const rowsOf = (pieces: readonly WeeklyPiece[]) => pieces.reduce((sum, { from, t
 const heightOf = (pieces: readonly WeeklyPiece[], blocks: readonly WeeklyBlock[]) =>
   pieces.reduce((mm, { block, from, to }) => mm + blockHeight(blocks[block]!, to - from), 0);
 /**
- * Takes off `part`, the last on `sheet`, what goes over with the group's one last row: the medicine before it, or all
+ * Takes off `part`, the last on `sheet`, what goes over with the group's last medicine: the one before it, or all
  * of a part that only starts there and would keep too few. Nothing when it doesn't fit `room`, or is all on its sheet.
  */
 const takenOver = (
@@ -118,7 +118,7 @@ export const weeklyPaper = (
           const fits = Math.floor(room / ROW[block.kind]);
           const cut = rest > fresh - GROUP || !sheet.length;
           if (sheet.length && (!cut || fits < 1 || blockHeight(block, fits) > room)) {
-            const last = index === blocks.length - 1 && rows === 1;
+            const last = index === blocks.length - 1 && !from && rows < FEWEST;
             const over: WeeklyPiece[] =
               last && part ? takenOver(part, blocks, sheet, fresh - GROUP - rest) : [];
             // All of it goes over: it starts there.
