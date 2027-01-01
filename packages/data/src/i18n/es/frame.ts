@@ -54,6 +54,7 @@ export default {
       message_other: "¿Cerrar sesión y perderlos?",
       stay: "No cerrar sesión",
       anyway: "Cerrar sesión de todos modos",
+      busy: "Cerrando sesión…",
       sent: {
         title: "No queda nada por enviar",
         message: "Ya puedes cerrar sesión.",

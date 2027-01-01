@@ -119,6 +119,15 @@ const open = async (url: string) => {
   return render(<Stub initialEntries={[url]} />);
 };
 
+test("a session check that never answers holds the page a few seconds, no more", async () => {
+  window.fetch = (input, init) =>
+    new URL(new Request(input, init).url).pathname === "/api/auth/get-session"
+      ? new Promise<Response>(() => {})
+      : realFetch(input, init);
+  await open("/sign-in");
+  await expect.element(page.getByRole("textbox", { name: "Email" })).toBeVisible();
+});
+
 describe("a rate-limited session check", () => {
   test("with nobody cached, sign-in says to try again in a moment", async () => {
     localStorage.clear();

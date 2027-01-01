@@ -17,6 +17,7 @@ import { expireKeptCopy } from "~/lib/auth/keptCopy";
 import { passkeyAutofillSupported } from "~/lib/auth/passkeyDevice";
 import { finishForSignIn, finishPendingSignOut } from "~/lib/auth/pendingSignOut";
 import { sessionChanged } from "~/lib/auth/sessionEpoch";
+import { NETWORK_ANSWER_MS, withTimeout } from "~/lib/auth/sessionRules";
 import { passkeyOffered, signInWithPasskey } from "~/lib/auth/signInWithPasskey";
 import {
   isCodeShaped,
@@ -113,18 +114,22 @@ export async function clientLoader({ request }: Route.ClientLoaderArgs) {
   // A sign-out made offline is finished first: its session must not skip ahead
   // (a newer session, from a magic link or an invite, is kept: B-730).
   const finished = await finishPendingSignOut();
-  // Offline (the request throws), there's no session to skip ahead with.
+  // Offline (the request throws), or with no answer in time, there's no session to skip ahead with.
   const { data } =
     finished === "pending" || finished === "signedOut"
       ? { data: null }
-      : await authClient.getSession().catch(() => ({ data: null }));
+      : await withTimeout(
+          authClient.getSession().catch(() => ({ data: null })),
+          NETWORK_ANSWER_MS,
+          () => ({ data: null }),
+        );
   // The passkey step is for someone signed in already (/admin sends staff
   // here to sign in again with theirs): skipping ahead would loop with /admin.
   const passkeyStep = params.get("step") === "passkey";
   if (data && !passkeyStep) throw redirect(redirectTo);
   return {
     redirectTo,
-    app: await app,
+    app: await withTimeout(app, NETWORK_ANSWER_MS, () => null),
     // The app sent them here signed out; signing out, and the account pages' links, name nowhere in it.
     sessionEnded: params.has("redirectTo") && !isInvited(redirectTo),
     method: parseSignInMethod(params.get("with")),
