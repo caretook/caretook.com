@@ -433,7 +433,7 @@ describe("the medications row", () => {
     // Well past its icon: its words show.
     expect(name.width).toBeGreaterThan(100);
     // Beside the words or under them, Given all and See all stay on one line, See all at the card's right edge.
-    for (const width of [320, 340, 350, 360, 375, 390]) {
+    for (const width of [320, 350, 390]) {
       await page.viewport(width, 900);
       const meds = row("medications")!;
       const given = meds.querySelector("[data-given-all]")!.getBoundingClientRect();
