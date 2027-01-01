@@ -59,29 +59,70 @@ const byItsEnd = (name: string, widthOf: (text: string) => number): SheetName | 
   return longest([...ends.map((end) => `${words[0]} ${CUT} ${end}`), `${CUT} ${words.at(-1)}`], widthOf);
 };
 
-/** How many words two names begin with alike. */
-const alike = (a: string, b: string) => {
-  const [one, other] = [a, b].map((name) => name.toLowerCase().split(" ")) as [string[], string[]];
-  const differs = one.findIndex((word, i) => word !== other[i]);
-  return differs < 0 ? one.length : differs;
+/** A name's words, to compare whatever their case. */
+const wordsOf = (name: string) => name.toLowerCase().split(" ");
+/** Whether `words` stand in `name` in their order: cut to them, it could be either's. */
+const holds = (name: readonly string[], words: readonly string[]) => {
+  let at = 0;
+  for (const word of name) if (word === words[at]) at += 1;
+  return at === words.length;
 };
 
-/** The name from its `from`th word, the first that tells it from another, after its first word where that fits. */
-const byItsOwnWord = (name: string, from: number, widthOf: (text: string) => number) => {
+/** Words `from` to before `to`, and what was left out round them. */
+type Run = readonly [from: number, to: number];
+const cutTo = (words: readonly string[], runs: readonly Run[]) => {
+  const parts = runs.flatMap(([from, to], i) => [
+    ...(from > (runs[i - 1]?.[1] ?? 0) ? [CUT] : []),
+    words.slice(from, to).join(" "),
+  ]);
+  return parts.join(" ") + (runs.at(-1)![1] < words.length ? CUT : "");
+};
+
+/**
+ * The name cut to words that no other name has in that order: from the word that tells it from the most alike, else
+ * from another that differs, else two such words; after its first word where that fits. Undefined when none fits.
+ */
+const byItsOwnWords = (name: string, others: readonly string[], widthOf: (text: string) => number) => {
   const words = name.split(" ");
-  const own = words
-    .slice(from)
-    .map((_, off) => words.slice(from, words.length - off).join(" ") + (off ? CUT : ""));
-  return longest(
-    [...own.map((end) => `${words[0]} ${CUT} ${end}`), ...own.map((end) => `${CUT} ${end}`)],
-    widthOf,
+  const own = wordsOf(name);
+  const rest = others.map(wordsOf).filter((other) => other.join(" ") !== own.join(" "));
+  const firsts = rest.map((other) => own.findIndex((word, i) => word !== other[i])).filter((at) => at >= 0);
+  const differing = [...new Set(firsts)].sort((a, b) => b - a);
+  const isOwn = (runs: readonly Run[]) => {
+    const kept = runs.flatMap(([from, to]) => own.slice(from, to));
+    return !rest.some((other) => holds(other, kept));
+  };
+  const alone = differing.map((from) =>
+    words.slice(from).map((_, off): Run[] => [[from, words.length - off]]),
   );
+  const two = differing.flatMap((second) =>
+    differing
+      .filter((first) => first < second)
+      .map((first): Run[][] => [
+        [
+          [first, first + 1],
+          [second, second + 1],
+        ],
+      ]),
+  );
+  for (const tries of [...alone, ...two]) {
+    const all = [
+      ...tries.filter(([run]) => run![0] > 0).map((runs): Run[] => [[0, 1], ...runs]),
+      ...tries,
+    ].filter(isOwn);
+    const lines = longest(
+      all.map((runs) => cutTo(words, runs)),
+      widthOf,
+    );
+    if (lines) return lines;
+  }
+  return undefined;
 };
 
 /**
  * Each name as it prints. Too long for two lines, it loses whole words from its end; names that would then read the
- * same keep their last words instead, the first ones left out between; and where those are the same too, the words
- * from the first that differs. `widthOf`: a text's width in the map's units.
+ * same keep their last words instead, the first ones left out between; and where those are the same too, words that
+ * none of the others has. `widthOf`: a text's width in the map's units.
  */
 export const sheetNames = (
   names: readonly string[],
@@ -94,16 +135,18 @@ export const sheetNames = (
     better: (name: string, others: readonly string[]) => SheetName | undefined,
   ) => {
     const read = cut.map((lines) => lines.join("").toLowerCase());
-    return cut.map((lines, i) => {
-      const others = whole.filter((_, j) => j !== i && read[j] === read[i]);
-      return others.length ? (better(whole[i]!, others) ?? lines) : lines;
-    });
+    return cut.map((lines, i) =>
+      read.some((one, j) => j !== i && one === read[i])
+        ? (better(
+            whole[i]!,
+            whole.filter((_, j) => j !== i),
+          ) ?? lines)
+        : lines,
+    );
   };
   const byEnds = apart(
     whole.map((name) => shortened(name, widthOf)),
     (name) => byItsEnd(name, widthOf),
   );
-  return apart(byEnds, (name, others) =>
-    byItsOwnWord(name, Math.max(...others.map((other) => alike(name, other))), widthOf),
-  );
+  return apart(byEnds, (name, others) => byItsOwnWords(name, others, widthOf));
 };
