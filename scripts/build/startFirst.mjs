@@ -1,10 +1,11 @@
 // An iPhone app is started in the simulator, and its first screen seen, before the same code goes on a phone
 // (ops/native-apps.md, _Start it first_): `native.mjs ios --label-check|--try` and `tryShell.mjs` do it. A build that only
 // compiled can still open to a blank page, or stay on its start-up screen.
-import { spawn, spawnSync } from "node:child_process";
+import { execFile, spawn, spawnSync } from "node:child_process";
 import { appendFileSync, copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { promisify } from "node:util";
 
 /**
  * How long the app gets to show its first screen, past the launch picture, and the longest making a simulator, its
@@ -24,6 +25,17 @@ const answer = (command, args, timeout = limits().setup) => {
   if (error) throw new Error(`${command} ${args.slice(0, 2).join(" ")} failed: ${error.message}`);
   if (status !== 0) throw new Error(`${command} ${args.slice(0, 2).join(" ")} failed: ${(stderr ?? "").trim()}`);
   return stdout;
+};
+
+/** As `answer`, with the script free meanwhile: what the app logs is heard, and written, as it comes. */
+const answerMeanwhile = async (command, args, timeout) => {
+  try {
+    // At least 1 ms: none at all would be no limit.
+    await promisify(execFile)(command, args, { timeout: Math.max(1, timeout), killSignal: "SIGKILL" });
+  } catch (error) {
+    const why = error.killed ? "it took too long" : error.stderr?.trim() || error.message;
+    throw new Error(`${command} ${args.slice(0, 2).join(" ")} failed: ${why}`);
+  }
 };
 
 /** Deletes a simulator, or says it is still there: never a reason to fail. */
@@ -125,13 +137,13 @@ export async function untilFirstScreen({ app, look, within, wait = pause, now = 
     const ready = check();
     let blank;
     try {
-      blank = look(end - now());
+      blank = await look(end - now());
     } catch (error) {
       await wait(SETTLE_MS);
       check();
       throw error;
     }
-    // A picture holds everything up as it is taken: what the app did meanwhile is only heard now.
+    // What the app did as the picture was taken may still be on its way.
     await wait(SETTLE_MS);
     check();
     seen = ready && !blank ? seen + 1 : 0;
@@ -185,9 +197,11 @@ export async function startFirst({ app, id, picture }) {
     await untilFirstScreen({
       within: limits().firstScreen,
       app: { log: () => log, ended: () => ended },
-      look: (within) => {
-        answer("xcrun", ["simctl", "io", device, "screenshot", screen], within);
-        answer("sips", ["-z", "160", "80", "-s", "format", "bmp", screen, "--out", small], within);
+      look: async (within) => {
+        const end = Date.now() + within;
+        await answerMeanwhile("xcrun", ["simctl", "io", device, "screenshot", screen], within);
+        const shrink = ["-z", "160", "80", "-s", "format", "bmp", screen, "--out", small];
+        await answerMeanwhile("sips", shrink, end - Date.now());
         return isBlank(readFileSync(small));
       },
     });

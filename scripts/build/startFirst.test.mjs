@@ -127,7 +127,7 @@ it("leaves what the app had logged when its run is killed", async () => {
       supportedDeviceTypes: [{ name: "iPhone 17", identifier: "phone" }],
     },
   ];
-  // Stands in for Xcode's own: an app that logs one line and then hangs, never at its first screen.
+  // Stands in for Xcode's own: a picture that hangs, and an app that logs a line before it and one meanwhile.
   writeFileSync(
     join(dir, "xcrun"),
     `#!/bin/sh
@@ -135,8 +135,12 @@ case "$2 $3" in
   "list devices") echo '{"devices":{}}' ;;
   "list runtimes") echo '${JSON.stringify({ runtimes })}' ;;
   "create "*) echo made-up-device ;;
-  "launch "*) echo "a line of its log"; exec sleep 20 ;;
-  "io "*) exec sleep 20 ;;
+  "launch "*)
+    echo "a line of its log"
+    while [ ! -e "\${0%/*}/looking" ]; do sleep 0.1; done
+    echo "a later one"
+    exec sleep 20 ;;
+  "io "*) : > "\${0%/*}/looking"; exec sleep 20 ;;
 esac
 `,
     { mode: 0o755 },
@@ -159,8 +163,8 @@ esac
   };
   onTestFinished(kill);
   const log = join(dir, "first-screen-failed.log");
-  await vi.waitUntil(() => existsSync(log) && readFileSync(log, "utf8").includes("\n"), { timeout: 10_000 });
+  await vi.waitUntil(() => existsSync(log) && readFileSync(log, "utf8").includes("a later one"), { timeout: 10_000 });
   kill();
   await gone;
-  expect(readFileSync(log, "utf8")).toContain("a line of its log");
+  expect(readFileSync(log, "utf8")).toMatch(/a line of its log\r?\na later one/);
 }, 15_000);

@@ -12,6 +12,7 @@ import * as timeline from "../timeline/route";
 import { laTime, NOW } from "../planner/plannerWorld";
 import { plain } from "../medications/medicationWorld";
 import * as entryRoute from "./route";
+import { formatTime } from "~/lib/core/format";
 import { applyLanguage } from "~/lib/i18n/language";
 
 // An entry's Events: on a note's page and under a vital's, symptom's or
@@ -137,12 +138,14 @@ describe("an entry's Events", () => {
     await userEvent.click(getByCss("[data-entry-events-link]"));
     const line = (event: string) =>
       plain(document.querySelector(`[role="option"][data-key="${event}"]`)?.children[1]);
+    // Each is at one time of day, read in the device's zone.
+    const time = formatTime(laTime(4, 8));
     await expect
       .poll(() => line(one))
-      .toMatch(/^Mira Lark, MD, Cardiology and Heart Rhythm Clinic · .*, 8:00 AM$/);
-    expect(line(two)).toMatch(/^Mira Lark, .* and 1 more · .*, 8:00 AM$/);
+      .toMatch(new RegExp(`^Mira Lark, MD, Cardiology and Heart Rhythm Clinic · .*, ${time}$`));
+    expect(line(two)).toMatch(new RegExp(`^Mira Lark, .* and 1 more · .*, ${time}$`));
     for (const bare of [none, removed]) {
-      expect(line(bare)).toMatch(/8:00 AM$/);
+      expect(line(bare)).toMatch(new RegExp(`${time}$`));
       expect(line(bare)).not.toMatch(/·|Event/);
     }
 

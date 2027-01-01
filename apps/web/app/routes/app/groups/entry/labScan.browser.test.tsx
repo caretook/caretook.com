@@ -15,7 +15,7 @@ import { encoded } from "../../../../../test/encoded";
 import { postedDay, typeDay } from "../../../../../test/dayField";
 import { renderWithDevice } from "../../../../../test/device";
 import { pasteText } from "../../../../../test/pasteText";
-import { fx, pgJson, TEST_GROUP, TEST_TIME_ZONE } from "../../../../../test/fixtures";
+import { fx, pgJson, TEST_GROUP } from "../../../../../test/fixtures";
 import { found, waitUntil } from "../../../../../test/found";
 import { madeUpLabPdf, madeUpLongLabPdf } from "../../../../../test/madeUpLabPdf";
 import { madeUpPdf, wholePage } from "../../../../../test/madeUpPdf";
@@ -99,13 +99,20 @@ const HEAD = ["Test", "Result", "Units", "Reference Range"];
 /** The group's Lab results entries as stored: their values, day and whether all day. */
 const reports = async (device: Device) =>
   (
-    await device.query<{ details: string | null; occurred_at: string; all_day: number | null }>(
-      "SELECT details, occurred_at, all_day FROM timeline_entry WHERE kind = 'labResults' AND deleted_at IS NULL",
+    await device.query<{
+      details: string | null;
+      occurred_at: string;
+      time_zone: string;
+      all_day: number | null;
+    }>(
+      "SELECT details, occurred_at, time_zone, all_day FROM timeline_entry WHERE kind = 'labResults' AND deleted_at IS NULL",
       [],
     )
   ).map((row) => ({
     results: row.details ? (JSON.parse(row.details) as { results: LabResult[] }).results : null,
     at: row.occurred_at,
+    // An all-day entry's day is read in its own zone, the one it was saved in, as every screen does.
+    day: new Date(row.occurred_at).toLocaleDateString("en-CA", { timeZone: row.time_zone }),
     allDay: !!row.all_day,
   }));
 
@@ -150,8 +157,7 @@ describe("Scan report, on the website", () => {
       flag: "low",
     });
     expect(report?.allDay).toBe(true);
-    const day = new Date(report?.at ?? 0).toLocaleDateString("en-CA", { timeZone: TEST_TIME_ZONE });
-    expect(day).toBe("2026-12-03");
+    expect(report?.day).toBe("2026-12-03");
     await expect.poll(() => shown().length).toBe(6);
 
     const undo = page.getByRole("button", { name: common.text.kit.undo, exact: true });
@@ -161,21 +167,13 @@ describe("Scan report, on the website", () => {
     await expect.poll(async () => (await reports(device)).map((one) => one.results)).toEqual([null]);
     await expect.poll(async () => (await reports(device))[0]?.allDay).toBe(false);
     const [back] = await reports(device);
-    expect(new Date(back?.at ?? 0).toLocaleDateString("en-CA", { timeZone: TEST_TIME_ZONE })).not.toBe(
-      "2026-12-03",
-    );
+    expect(back?.day).not.toBe("2026-12-03");
   });
 
   test("a page with three dates: a new entry takes the newest, each other date is an entry of its own, a second scan finds them all here, and one Undo removes what the save made", async () => {
     const device = await renderWithDevice({ route: ROUTE, url: NEW, role: "caretaker", fixtures: [] });
     const days = async () =>
-      (await reports(device))
-        .map((one) => [
-          new Date(one.at).toLocaleDateString("en-CA", { timeZone: TEST_TIME_ZONE }),
-          one.results?.length ?? 0,
-          one.allDay,
-        ])
-        .sort();
+      (await reports(device)).map((one) => [one.day, one.results?.length ?? 0, one.allDay]).sort();
     await userEvent.click(scanButton());
     // Four tests over three dates, two cells empty: ten values.
     await pickPdf(madeUpLabPdf("L32DatesPdf"));
@@ -315,10 +313,7 @@ describe("Scan report, on the website", () => {
     await expect.poll(ticks).toEqual(["ticked", "ticked", "ticked", "ticked"]);
     await userEvent.click(save(4));
     await expect.poll(async () => (await reports(device)).length).toBe(2);
-    const days = (await reports(device)).map((one) => [
-      new Date(one.at ?? 0).toLocaleDateString("en-CA", { timeZone: TEST_TIME_ZONE }),
-      one.results?.map((result) => result.name),
-    ]);
+    const days = (await reports(device)).map((one) => [one.day, one.results?.map((result) => result.name)]);
     expect(days.sort()).toEqual([
       ["2026-02-01", ["Hemoglobin", "Platelets"]],
       ["2026-03-04", ["Sodium", "Potassium"]],
@@ -351,9 +346,7 @@ describe("Scan report, on the website", () => {
     const made = async () => (await reports(device)).find((one) => one.results?.length === 2);
     await expect.poll(made).toBeDefined();
     const report = await made();
-    expect(new Date(report?.at ?? 0).toLocaleDateString("en-CA", { timeZone: TEST_TIME_ZONE })).toBe(
-      "2026-03-04",
-    );
+    expect(report?.day).toBe("2026-03-04");
     expect(report?.allDay).toBe(true);
   });
 
