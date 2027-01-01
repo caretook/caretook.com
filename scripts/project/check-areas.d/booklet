@@ -13,3 +13,7 @@ apps/web/app/components/print/          -
 packages/data/src/db/schema/booklet/printedSheet.ts roundtrip
 apps/web/app/lib/booklet/printedSheets.sync.ts roundtrip
 packages/data/src/services/printedSheetService.ts roundtrip
+# What the group's Timeline sheet shows: synced, saved by the API.
+packages/data/src/db/schema/booklet/sheetChoice.ts roundtrip
+packages/data/src/services/sheetChoiceService.ts -
+packages/api/src/booklet/                -

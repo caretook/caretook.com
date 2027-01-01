@@ -100,6 +100,17 @@ export const bookletLogs = defineNamespace("bookletLogs", {
     oxygen: "Oxygen",
     sleep: "Sleep",
     sleepHint: "hours",
+    heartRate: "Heart rate",
+    breathing: "Breathing rate",
+    weight: "Weight",
+    glucose: "Blood sugar",
+    bowel: "Bowel movement",
+    // Over a square, then beside a box for one digit: the Bristol type, on two lines.
+    bowelHad: "had one",
+    bowelType: "type 1–7",
+    urine: "Urine output",
+    // Beside the digits.
+    perMinute: { heart: "bpm", breaths: "/min" },
     other: "Other",
     otherHint: "what, number",
     nutrition: "Nutrition",
@@ -109,6 +120,7 @@ export const bookletLogs = defineNamespace("bookletLogs", {
     calories: "Calories",
     caloriesHint: "best guess",
     notes: "Notes",
+    moreNotes: "More notes",
     void: "Void this row",
     handoff: {
       title: "Shift handoff",
