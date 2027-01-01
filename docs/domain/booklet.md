@@ -21,7 +21,7 @@ PRDs: `care-booklet`, `care-booklet-3`, `care-booklet-4`. ✅ Built: the printab
 ## Columns and type
 
 - **Type** (`components/print/sheetType.ts`): `sheetType`, the one scale of points for every printed sheet, times `--type`. Rules stand only under headings and in tables. An item, and a heading with its first item, stay whole (`break-inside-avoid`, `break-after-avoid`).
-- **Columns** (`SheetFlow`, `lib/booklet/sheetFlow.ts`): counted, each its own element; never CSS `columns`, which an iPhone prints as one. What runs over goes on over the next sheet, first column first (after an emergency sheet's medications; a visit's summary first takes the room under its notes). No sheet opens bare: the next starts with `ContinuedLine`, and a list parted by it says its heading again (`AGAIN`).
+- **Columns** (`SheetFlow`, `lib/booklet/sheetFlow.ts`): counted, each its own element; never CSS `columns`, which an iPhone prints as one. What runs over goes on over the next sheet, first column first (after an emergency sheet's medications; a visit's summary first takes the room under its notes). The next sheet starts with `ContinuedLine`, and a list parted by it says its heading again (`AGAIN`); only uncounted running text (an Event's long notes) goes on bare (B-5439).
 - **Steps** (`lib/booklet/typeStep.ts`, pure): a sheet takes the largest of four steps (1 to 1.6 times) at which its lines, counted from the live data, fit one sheet; the smallest when none does, and it runs on. The Timeline and to-do sheets have one size.
 - **Medication list** (`medicationListStep.ts`): larger, over as many sheets as it needs; each sheet is its own table with its headings, as Safari repeats no `thead`.
 
