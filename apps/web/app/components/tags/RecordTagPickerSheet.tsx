@@ -15,17 +15,12 @@ import { useLoadedRecordTags } from "./useTags";
 export type TagPickerTarget = { target: TagTarget; recordIds: readonly string[]; label: string };
 
 /**
- * The picker on stored records: a toggle tags or untags each of them at once
- * (a local write, offline too), on for the tags they all carry; a new name
- * joins the group's list and goes on them in the same step. Who may open it is
- * the caller's (`canTagRecord`); the writes check it again.
+ * The picker's toggles over stored records: each tags or untags every one of
+ * them at once (a local write, offline too), on for the tags they all carry; a
+ * new name joins the group's list and goes on them in the same step. Who may
+ * is the caller's (`canTagRecord`); the writes check it again.
  */
-export function RecordTagPickerSheet({
-  target,
-  recordIds,
-  label,
-  onClose,
-}: TagPickerTarget & { onClose: () => void }) {
+export function useRecordPicks(target: TagTarget, recordIds: readonly string[]): TagPicks {
   const group = useGroup();
   const linked = useLoadedRecordTags(target, recordIds);
 
@@ -37,7 +32,7 @@ export function RecordTagPickerSheet({
     }
     return { ok: true };
   };
-  const picks: TagPicks = {
+  return {
     on: linked && new Set(linked.map((tag) => tag.id)),
     toggle: (tagId, checked) =>
       each((recordId) => (checked ? tagRecord : untagRecord)(getSync(), tagId, target, recordId)),
@@ -47,5 +42,15 @@ export function RecordTagPickerSheet({
       return made.ok ? each((recordId) => tagRecord(db, made.id, target, recordId)) : made;
     },
   };
+}
+
+/** The picker on stored records (`useRecordPicks`). */
+export function RecordTagPickerSheet({
+  target,
+  recordIds,
+  label,
+  onClose,
+}: TagPickerTarget & { onClose: () => void }) {
+  const picks = useRecordPicks(target, recordIds);
   return <TagPickerSheet label={label} picks={picks} onClose={onClose} />;
 }

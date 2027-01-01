@@ -252,3 +252,65 @@ describe("tags on the entry page", () => {
     expect(menuItems()).not.toContain("Manage tags");
   });
 });
+
+describe("tags on a draft", () => {
+  const openDraft = (role: GroupRole, kind: string) =>
+    renderWithDevice({
+      route: ROUTES,
+      url: `/app/groups/${TEST_GROUP.id}/entries/new?kind=${kind}`,
+      fixtures: [URGENT, KNEE],
+      role,
+    });
+  const entries = (device: Awaited<ReturnType<typeof openDraft>>) =>
+    device.query<{ id: string }>("SELECT id FROM timeline_entry");
+  const editor = () => document.querySelector<HTMLElement>(".ProseMirror");
+  const picker = () => document.querySelector("[data-tag-picker]");
+  const addTag = () => page.getByCss('[data-region="tags"]').getByRole("button", { name: "Add tag" });
+  const done = () => userEvent.click(page.getByRole("button", { name: "Done", exact: true }));
+
+  test.each(["caretaker", "easy_helper"] as const)(
+    "a %s's picks and new name write nothing, and go on with the note's first words",
+    async (role) => {
+      const device = await openDraft(role, "note");
+      await userEvent.click(addTag());
+      await userEvent.click(page.getByRole("checkbox", { name: "Urgent" }));
+      await userEvent.click(page.getByRole("checkbox", { name: "Knee" }));
+      await userEvent.fill(page.getByRole("searchbox", { name: "Find or add a tag" }), "Bring the list");
+      await userEvent.click(page.getByRole("button", { name: "Add “Bring the list”" }));
+      await done();
+      await openSection("tags");
+      await userEvent.click(page.getByRole("button", { name: "Remove tag Knee" }));
+      await expect.poll(chips).toBe("Urgent,Bring the list");
+      await device.settle();
+      expect(await device.queued()).toEqual([]);
+
+      await userEvent.click(await found(editor));
+      await userEvent.keyboard("Slept well");
+      await expect.poll(async () => (await entries(device)).length).toBe(1);
+      const [note] = await entries(device);
+      await expect.poll(() => linksOf(device, note!.id)).toEqual(["Bring the list", "Urgent"]);
+      // Stored now: a chip's × takes the tag off the note.
+      await expect.poll(chips).toBe("Bring the list,Urgent");
+      await userEvent.click(page.getByRole("button", { name: "Remove tag Urgent" }));
+      await expect.poll(() => linksOf(device, note!.id)).toEqual(["Bring the list"]);
+      await expect.poll(chips).toBe("Bring the list");
+    },
+  );
+
+  test("a picker open while the event is saved stays open, and its picks go on the event", async () => {
+    const device = await openDraft("caretaker", "event");
+    await userEvent.fill(await found(() => document.querySelector("main header textarea")), "Checkup");
+    // Leaving the title saves the event as the picker opens.
+    await userEvent.click(addTag());
+    await found(picker);
+    await userEvent.click(page.getByRole("checkbox", { name: "Urgent" }));
+    await expect.poll(async () => (await entries(device)).length).toBe(1);
+    await device.settle();
+    expect(picker()).not.toBeNull();
+    await userEvent.click(page.getByRole("checkbox", { name: "Knee" }));
+    await done();
+    const [event] = await entries(device);
+    await expect.poll(() => linksOf(device, event!.id)).toEqual(["Knee", "Urgent"]);
+    await expect.poll(chips).toBe("Knee,Urgent");
+  });
+});
