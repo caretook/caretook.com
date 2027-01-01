@@ -332,7 +332,10 @@ export function LiveNotesEditor({
       open={full}
       title={fullScreen.title}
       onOpen={() => {
-        if (canWriteRef.current) editor?.commands.focus();
+        if (!editor || !canWriteRef.current) return;
+        // At once: the focus command waits for a frame, and could take the focus back after a quick close.
+        editor.view.focus();
+        editor.commands.scrollIntoView();
       }}
       onClose={() => setFull(false)}
     >
