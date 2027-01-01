@@ -147,7 +147,7 @@ export function DisplayCamera({
     const tapped = performance.now();
     const mine = camera.current;
     try {
-      const still = await takeStill(true);
+      const still = await takeStill();
       if (closed.current) return;
       // The camera went before it gave one (the phone locked): no fault of the next camera's.
       if ((!still || still === "again") && mine !== camera.current) return;

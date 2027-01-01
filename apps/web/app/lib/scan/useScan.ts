@@ -10,7 +10,6 @@ import {
   deviceKindSaid,
   FEW_WORDS,
   forgetScanText,
-  isNumber,
   NOT_CUED,
   pastedText,
   readOn,
@@ -941,18 +940,6 @@ export function useScan<Kind extends string>({
     kind: sorts ? (kind?.is ?? null) : undefined,
     /** The scan itself saw a device, by its words: said so, with the photo as the way on. */
     seesDevice: sorts && kind?.is === "device" && !kind.byHand,
-    /**
-     * What is in view may be a device's lit screen: it is taken for one, its words say so (also where this phone
-     * reads none), next to no words show (glare, digits alone), whatever was in view before, or a scan that tells
-     * kinds apart hasn't placed it yet. Asked at the tap, for the words of that moment.
-     */
-    maybeDevice: () =>
-      kind?.is === "device" ||
-      (sorts && !kind) ||
-      !view.current ||
-      // A screen's own numbers ("128") are no words: beside its maker's name they made a view look like a label's.
-      scanWords(view.current).filter((word) => !isNumber(word)).length < FEW_WORDS ||
-      saysDevice(view.current),
     /** Words stand in view and nothing places them: the person is offered the kinds. */
     unplaced: sorts && !kind && unplaced,
     /** The person says which it is: the one tap that mends a wrong guess. */

@@ -67,8 +67,6 @@ export const capture = {
   photoWait: null as Promise<void> | null,
   /** The camera fails this still, as the phone says it: no photo now, the next may come. */
   photoFails: false,
-  /** Whether each still was asked of the phone's own camera session (a device in view). */
-  photosOwn: [] as boolean[],
   /** A PDF's pages, each its lines, for a reading that asks for some of them (`from`, `to`); null: `still` alone. */
   pdfPages: null as readonly (readonly string[])[] | null,
   /** What each such page waits for once it is said to have started, or null. */
@@ -104,7 +102,6 @@ export const capture = {
       photosGiven: 0,
       photoWait: null,
       photoFails: false,
-      photosOwn: [],
       pdfPages: null,
       pageWait: null,
       pdfStopped: false,
@@ -244,9 +241,8 @@ const PLUGIN = {
     // As the phone: with no camera there is nothing to run on, and it says so.
     if (!capture.running) tell("ended", { why: "failed" });
   },
-  photo: async (options?: { own?: boolean }) => {
+  photo: async () => {
     capture.photos++;
-    capture.photosOwn.push(options?.own === true);
     await capture.photoWait;
     capture.photosGiven++;
     if (capture.photoFails) return { failed: "failed" } as const;

@@ -93,7 +93,10 @@ describe("the display try", () => {
     expect(live).toContain("guard let folder = DisplayTry.guarded(name) else");
     // The shipped plugin hands its still to the page alone: it keeps none, in a file or in the phone's photos.
     const capture = read("apps/web/ios/App/App/TextCapture.swift");
-    expect(capture).toMatch(/capturePhoto\(\)/);
+    // Nor does it ever ask Apple's scanner for a photo, which can hang and keep the camera (B-4491): the one
+    // `capturePhoto` is our own session's.
+    expect(capture.match(/(?<!`)capturePhoto\(/g)).toHaveLength(1);
+    expect(capture).toContain("self.output.capturePhoto(with:");
     expect(capture).not.toMatch(
       /\.write\(|FileManager|UserDefaults|PHPhotoLibrary|UIImageWriteToSavedPhotosAlbum|URLSession/,
     );
