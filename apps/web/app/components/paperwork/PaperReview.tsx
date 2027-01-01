@@ -879,7 +879,9 @@ export function PaperReview({
       )}
     </div>
   );
-  const about = (
+  /** The demo keeps no paper: with nothing read to tick either, there is nothing to save and no day to ask. */
+  const closeOnly = !head.keep && !found.length && onDemo();
+  const about = closeOnly ? undefined : (
     <div ref={aboutRef} className="space-y-3 pb-3">
       {head.keep && (
         <Field label={t("paper.name")} kind="input">
@@ -1268,7 +1270,8 @@ export function PaperReview({
           left: (count) => t("list.directionsLeft", { count }),
         },
       }}
-      saveNone={t("paper.save")}
+      saveNone={closeOnly ? undefined : t("paper.save")}
+      closeOnly={closeOnly}
       rowsNow={rowsNow}
       fields={fields}
       accept={(key, value) =>

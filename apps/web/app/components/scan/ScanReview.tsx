@@ -689,6 +689,7 @@ export function ScanReview<Key extends string>({
   first,
   about,
   saveNone,
+  closeOnly = false,
   onRows,
   rowsNow,
 }: {
@@ -745,6 +746,8 @@ export function ScanReview<Key extends string>({
    * paper kept with none of its rows). `save` is given no rows.
    */
   saveNone?: string;
+  /** Nothing was read and the page itself can't be saved either: no primary, and Cancel reads Close. */
+  closeOnly?: boolean;
   /** Told the rows as they stand after each change. */
   onRows?: (rows: readonly ReviewRow<Key>[]) => void;
   /**
@@ -4090,10 +4093,10 @@ export function ScanReview<Key extends string>({
             {/* Too wide for one line with the count, the buttons go under it together: never one alone. */}
             <div className="ms-auto flex flex-wrap justify-end gap-2" data-scan-foot="">
               {/* Every row here already, or a label with nothing new: nothing to add, and the one button says so. */}
-              {((!(allHere && !taken.length) && !ends) || !!saveNone) &&
+              {((!(allHere && !taken.length) && !ends) || !!saveNone || closeOnly) &&
                 !(update && !update.changes.length && !instead) && (
                   <Button disabled={saving} className={NARROW} onClick={cancel}>
-                    {t("cancel")}
+                    {closeOnly ? kit("kit.close") : t("cancel")}
                   </Button>
                 )}
               {onSkip && (
@@ -4119,7 +4122,7 @@ export function ScanReview<Key extends string>({
                   {cards.another.label}
                 </Button>
               )}
-              {instead && !leads ? (
+              {closeOnly ? null : instead && !leads ? (
                 <Leaving value={leaveTo}>{instead}</Leaving>
               ) : (
                 <Button
