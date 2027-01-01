@@ -6,7 +6,7 @@ type Watch = (sql: string, params: unknown[], handler: Handler, options: unknown
 
 /**
  * Keeps the answers of watches whose SQL contains `sqlPart` from the screen
- * until the returned function is called. It sits above the test device's
+ * until the returned function is called, which says how many it held. It sits above the test device's
  * tracking, so `settle` still sees those queries as answered.
  */
 export const holdAnswers = (sqlPart: string) => {
@@ -32,5 +32,6 @@ export const holdAnswers = (sqlPart: string) => {
     const answers = held ?? [];
     held = null;
     for (const answer of answers) answer();
+    return answers.length;
   };
 };
