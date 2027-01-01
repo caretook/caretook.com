@@ -95,6 +95,29 @@ describe("full screen", () => {
     expect(EDITOR()?.textContent).toBe("Slept well through the night");
   });
 
+  test("closed or opened again within a frame, it stays as last asked, and the button keeps the focus", async () => {
+    const entry = note();
+    await renderWithDevice({ route: ROUTE, url: entryPath(entry.id), fixtures: [SAM, entry] });
+    await waitUntil(() => !!EDITOR()?.textContent?.includes("Slept well"), "the note's text");
+    // What a press leaves for the next frame (a focus, the dialog's close event) has then come.
+    const framesLater = async () => {
+      for (let i = 0; i < 3; i++) await new Promise(requestAnimationFrame);
+    };
+    // Pressed from the page: a real click takes longer than a frame.
+    (await found(OPEN)).click();
+    (await found(EXIT)).click();
+    await found(OPEN);
+    await framesLater();
+    expect(document.activeElement).toBe(OPEN());
+
+    (await found(OPEN)).click();
+    (await found(EXIT)).click();
+    (await found(OPEN)).click();
+    await framesLater();
+    expect(FULL()?.open).toBe(true);
+    expect(editorFocused()).toBe(true);
+  });
+
   test("a viewer's empty note says so, with no text box or full-screen button, until text arrives", async () => {
     const entry = fx.note({ title: "Night shift", text: "", occurredAt: hoursAgo(3) });
     const device = await renderWithDevice({

@@ -151,6 +151,24 @@ describe("an added line", () => {
       expect(found(file, text), `${file}: ${text}`).toBe(1);
   });
 
+  it("passes the whole git id of a commit message's Risa-Landing line, and nothing beside it", () => {
+    // Made up: an id that happens to hold a number a label says.
+    const id = "ab77120045cd".padEnd(40, "0f");
+    const found = (file, text) => leaks([{ file, line: 3, text }], new Set(["77120045"]), () => false).length;
+    const landing = `Risa-Landing: prd/made-up ${id}`;
+    for (const file of ["the commit message", "a commit message in the range"]) {
+      expect(found(file, landing)).toBe(0);
+      for (const text of [
+        `Risa-Landing: prd/77120045 ${id}`,
+        `${landing} 77120045`,
+        "Risa-Landing: prd/made-up 77120045",
+        `It lands ${id}`,
+      ])
+        expect(found(file, text), text).toBe(1);
+    }
+    expect(found("docs/landings.md", landing)).toBe(1);
+  });
+
   it("passes what the repo had before, what a word list has and a label's own words", () => {
     const known = (token) => ["zorvellin", "250", "77120045", "quillfeather"].includes(token);
     expect(leaks(addedLines(diff), said, known, new Set(["apothecary"]))).toEqual([]);
