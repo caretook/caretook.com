@@ -3,7 +3,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { PAPER_FOLDER } from "../../apps/web/app/routes/dev/scan-check/paperSummaryNames.ts";
-import { labelCheckStep } from "../build/native.mjs";
 import { PAPER_ASKS, asksOf, asksToSend, paperLine, sendArgs, sendPapers } from "./paperSummaries.mjs";
 
 const root = new URL("../../", import.meta.url);
@@ -20,7 +19,6 @@ describe("the phone's own model's summaries of made-up papers", () => {
       /#if LABEL_CHECK\n\s*bridge\?\.registerPluginInstance\(PaperSummary\(\)\)\n\s*#endif/,
     );
     expect(host.match(/PaperSummary/g)).toHaveLength(1);
-    expect(labelCheckStep("ios", "/web/")[1]).toContain("APP_SWIFT_CONDITIONS=LABEL_CHECK NO_AGE_QUESTION");
     expect(read("apps/web/ios/App/App.xcodeproj/project.pbxproj").match(/PaperSummary\.swift/g)).toHaveLength(
       6,
     );

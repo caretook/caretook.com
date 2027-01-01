@@ -167,6 +167,28 @@ describe("dictation", () => {
     expect(onPreview).not.toHaveBeenCalled();
   });
 
+  it("a given-up start's late rejection is silent when the giving up caused it; another leaves a trace", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    for (const [kind, traces] of [
+      ["failed", 0],
+      ["unready", 1],
+    ] as const) {
+      let refuse = (_: Error) => {};
+      plugin.start.mockImplementationOnce(() => new Promise<void>((_, reject) => (refuse = reject)));
+      const giveUp = new AbortController();
+      const signal = giveUp.signal;
+      const starting = dictation.listen({ names: NAMES, onPreview: vi.fn(), onEnded: vi.fn(), signal });
+      await vi.waitFor(() => expect(plugin.start).toHaveBeenCalled());
+      giveUp.abort();
+      expect(await starting).toEqual({ failed: "failed" });
+      refuse(refusal(kind));
+      await new Promise((resolve) => setTimeout(resolve));
+      expect(warn).toHaveBeenCalledTimes(traces);
+      plugin.start.mockClear();
+    }
+    warn.mockRestore();
+  });
+
   it("an app with no listener is silent; another fault asking the phone leaves a trace", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
     plugin.has = false;

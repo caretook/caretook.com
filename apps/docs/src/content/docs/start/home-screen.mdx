@@ -8,12 +8,32 @@ sidebar:
 
 import { Steps } from "@astrojs/starlight/components";
 import DeviceTabs from "../../../components/DeviceTabs.astro";
+import StoreListed from "../../../components/StoreListed.astro";
+import stores from "../../../data/stores.json";
+
+<StoreListed in="any">
+
+Caretook opens from your home screen like any other app.
+
+</StoreListed>
+<StoreListed in="none">
 
 Caretook opens from your home screen like any other app. There's nothing to download from an app store: your
 browser adds it, in about a minute.
 
+</StoreListed>
+
 <DeviceTabs>
 <Fragment slot="iphone">
+
+<StoreListed in="ios">
+
+**Get the app.** Caretook is in <a href={stores.ios}>the App Store</a>. Sign in to the app with the account you
+already have. The app can also scan a pill bottle or a printed list with the camera.
+
+**Or add the website.** Your browser does it, in about a minute.
+
+</StoreListed>
 
 <Steps>
 
@@ -33,6 +53,15 @@ browser adds it, in about a minute.
 
 </Fragment>
 <Fragment slot="android">
+
+<StoreListed in="android">
+
+**Get the app.** Caretook is in <a href={stores.android}>Google Play</a>. Sign in to the app with the account you
+already have. The app can also scan a pill bottle or a printed list with the camera.
+
+**Or add the website.** Your browser does it, in about a minute.
+
+</StoreListed>
 
 <Steps>
 
