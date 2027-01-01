@@ -7,8 +7,8 @@
 //
 // A word of four letters or more, or a number of three digits or more, that a recording holds fails an added
 // line unless the repo already had it, a word list has it or it is a label's own word. A backlog id standing alone
-// is ours and is left out, and so is a dependency's hash in package.json and pnpm-lock.yaml; the rest of its line is
-// not. It names the file, the line and how many, never the word.
+// is ours and is left out, and so are a dependency's hash in package.json and pnpm-lock.yaml and the git id of a
+// merge message's Risa-Landing line; the rest of the line is not. It names the file, the line and how many, never the word.
 // Without a recordings folder, as in CI, there is nothing to compare.
 //
 // A made-up line can say a common word that a label says too. The rule is not loosened for that (one medicine's
@@ -116,9 +116,16 @@ const HASHES = [
   /(?<=github:[\w.-]+\/[\w.-]+#|\/tar\.gz\/)[0-9a-f]{40}(?![\p{L}\p{M}\p{N}_-]|[.'’/]\p{N})/gu,
   /(?<=\bintegrity: sha512-)[A-Za-z0-9+/]{86}==(?=[,}])/g,
 ];
+/** What the lines of a commit message are filed under, in `--message` and in `--range`. */
+const MESSAGE = "the commit message";
+const RANGE_MESSAGE = "a commit message in the range";
+/** The commit a landing names, whole, in the line Risa ends its merge with: "Risa-Landing: <branch> <git id>". */
+const LANDED = /(?<=^Risa-Landing: \S+ )[0-9a-f]{40}$/;
 /** An added line as it is compared: without those hashes, and all the rest of it. */
-const compared = (file, text) =>
-  DEPENDENCIES.test(file) ? HASHES.reduce((left, hash) => left.replace(hash, " "), text) : text;
+const compared = (file, text) => {
+  if (file === MESSAGE || file === RANGE_MESSAGE) return text.replace(LANDED, " ");
+  return DEPENDENCIES.test(file) ? HASHES.reduce((left, hash) => left.replace(hash, " "), text) : text;
+};
 
 /** The lines every commit of ours ends with: no label wrote them. */
 const TRAILER = /^(Co-Authored-By|Claude-Session):/i;
@@ -349,7 +356,7 @@ export function check(cwd, argv, dir = recordingsPlace()) {
     lines = readFileSync(arg, "utf8")
       .split("\n")
       .flatMap((text, i) =>
-        text.startsWith("#") || TRAILER.test(text) ? [] : [{ file: "the commit message", line: i + 1, text }],
+        text.startsWith("#") || TRAILER.test(text) ? [] : [{ file: MESSAGE, line: i + 1, text }],
       );
   else if (mode === "--range") {
     base = arg.split("..")[0];
@@ -362,9 +369,7 @@ export function check(cwd, argv, dir = recordingsPlace()) {
       ...passedLines(cwd, arg, now),
       ...git(cwd, ["log", "--format=%B", arg])
         .split("\n")
-        .flatMap((text, i) =>
-          TRAILER.test(text) ? [] : [{ file: "a commit message in the range", line: i + 1, text }],
-        ),
+        .flatMap((text, i) => (TRAILER.test(text) ? [] : [{ file: RANGE_MESSAGE, line: i + 1, text }])),
     ];
   } else throw new Error("usage: checkLeak.mjs --staged | --message <file> | --range <base>..<tip>");
   let has = true;

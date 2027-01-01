@@ -44,23 +44,15 @@
   "apps/web/app/lib/care-groups/assignOptions.ts": {
     "packages/data/src/db/schema/providers/provider.ts": ["PROVIDER_LIMITS", "ProviderPhone", "ProviderType"]
   },
-  "apps/web/app/lib/care-groups/assistantsSwitch.sync.ts": {
-    "apps/web/app/lib/timeline/timeline.sync.ts": ["LocalQuery", "readRows"]
-  },
   "apps/web/app/lib/care-groups/memberNames.sync.ts": {
     "apps/web/app/lib/timeline/timeline.sync.ts": ["MemberRow", "membersQuery"]
   },
   "apps/web/app/lib/care-groups/members.sync.ts": {
     "apps/web/app/lib/profiles/memberContact.ts": ["memberShare"],
     "apps/web/app/lib/profiles/memberDetails.ts": ["MemberDetails", "memberDetails", "sameDetails"],
-    "apps/web/app/lib/timeline/timeline.sync.ts": ["readRows"],
     "packages/data/src/domain/profiles/profileVisibility.ts": ["SharedContact"]
   },
-  "apps/web/app/lib/care-groups/myGroups.sync.ts": {
-    "apps/web/app/lib/timeline/timeline.sync.ts": ["LocalQuery"]
-  },
   "apps/web/app/lib/care-groups/sharing.sync.ts": {
-    "apps/web/app/lib/timeline/timeline.sync.ts": ["LocalQuery"],
     "packages/data/src/db/schema/profiles/memberContactShare.ts": ["SharedField"],
     "packages/data/src/domain/profiles/profileVisibility.ts": ["SHARED_FIELDS"]
   },
