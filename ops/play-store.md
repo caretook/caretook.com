@@ -93,20 +93,20 @@ Caretook helps you keep records. It is not a medical device and does not diagnos
 | Picture           | Rule                                                                                                                                                                             | Ours                                                                                                                                                                                                       |
 | ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | App icon          | 512 x 512, 32-bit PNG with alpha, at most 1024 KB                                                                                                                                | `apps/web/public/icons/icon-512.png` is that size, with alpha                                                                                                                                              |
-| Feature graphic   | 1024 x 500, JPEG or 24-bit PNG without alpha. Required                                                                                                                           | Made 2026-12-31: the mark and "Caretook" above the share card's ridge, no other word, so one serves both languages                                                                                         |
+| Feature graphic   | 1024 x 500, JPEG or 24-bit PNG without alpha. Required                                                                                                                           | Made 2027-01-01: the full logo, with "Care, taken.", above the share card's ridge. One file for both languages                                                                                             |
 | Phone screenshots | 2 to 8, PNG or JPEG, at most 8 MB each, sides 320 to 3840 pixels, the long one at most 2.3 times the short. For a chance at promotion: at least four, 9:16, at least 1080 x 1920 | The iPhone's five, in its order: Timeline, planner, Jot, today's medications, contacts. From the Android app, 1080 x 1920, light, the fictional sample group; the Spanish page has its own five in Spanish |
 | Tablets           | Not required                                                                                                                                                                     | None                                                                                                                                                                                                       |
 
-The files aren't in the repo: the owner's Mac has them, in `~/.caretook/store-pictures-2026-12-31/google-play/`. The screenshots are taken again with one command, which needs an emulator that is up, started with `-gpu host`; the head of the script says the rest:
+The files aren't in the repo: the owner's Mac has them in `~/.caretook/store-pictures-captioned-2026-12-31/`, the screenshots as taken in `plain/google-play/` and the graphic in `google-play/`. The screenshots are taken again with one command, which needs an emulator that is up, started with `-gpu host`; the head of the script says the rest:
 
 ```sh
 node scripts/browser-checks/play-store-screenshots.mjs
 ```
 
-The graphic is made by hand, from `docs/brand/`, and no script is kept:
+The graphic is made from `docs/brand/`. `banner.mjs`, in that same folder and not in the repo, lays the logo over the picture that already has the ground and ridge:
 
 - **Ground and ridge:** `caretook-share.png`'s own ground colour, and its ridge (from the first row that isn't plain ground, below the words, to the bottom) scaled to 1024 wide, along the bottom.
-- **Mark and name:** `logo.svg`'s mark without its name, then "Caretook" in Atkinson Hyperlegible Next, 700, tracking -0.025em, `#18181b`. For a mark 96 tall the name is 72 and the gap 20, as on the share card. Together 590 wide, in the middle of the plain part above the ridge, the letters centred on the mark.
+- **Logo:** the whole of `logo.svg`, unchanged: the mark, "Caretook" and "Care, taken." under it, in the file's own font. Its mark is 184 tall. Together about 635 wide, in the middle from the mark's left edge to the name's right one, and up and down in the plain part above the ridge.
 - **File:** 1024 x 500, a PNG without alpha.
 
 The iPhone's own screenshots aren't used: they show an iPhone, and aren't 9:16.
