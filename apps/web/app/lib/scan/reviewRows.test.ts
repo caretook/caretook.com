@@ -10,6 +10,7 @@ import {
   editRow,
   lookOrder,
   reviewRows,
+  rowsOver,
   sayRight,
   settleAll,
   settleRow,
@@ -37,6 +38,30 @@ const RULES: ReviewRules<Key> = {
   same: ({ name, strength }) => (name ? `${name} ${strength}` : ""),
 };
 const ticks = (rows: readonly { ticked: boolean }[]) => rows.map((one) => one.ticked);
+
+describe("rowsOver", () => {
+  it("marks a twin made by a later page's value and takes its tick, whichever row the value went into", () => {
+    const found = [row("Senna", "8.6 mg"), row("Senna", "8.6 mg"), row("Zinc", "50 mg")];
+    // Both stood ticked when the first had no strength yet.
+    const stood = reviewRows([row("Senna"), row("Senna", "8.6 mg")], RULES).map((one) => ({
+      ...one,
+      own: true as const,
+    }));
+    const filled = [{ ...stood[0]!, values: found[0]!.reading.values }, stood[1]!];
+    const rows = rowsOver(found, filled, RULES);
+    expect(rows.map(({ twice }) => twice)).toEqual([false, true, false]);
+    expect(ticks(rows)).toEqual([true, false, true]);
+  });
+
+  it("frees a row that is a twin no more, and leaves a twin the person ticked as it stands", () => {
+    const opened = reviewRows([row("Senna", "8.6 mg"), row("Senna", "8.6 mg")], RULES);
+    const freed = [{ ...opened[0]!, values: { name: "Senna", strength: "15 mg" } }, opened[1]!];
+    const found = [row("Senna", "15 mg"), row("Senna", "8.6 mg")];
+    expect(rowsOver(found, freed, RULES)[1]).toMatchObject({ twice: false, ticked: true });
+    const both = tickRow(opened, 1, RULES);
+    expect(rowsOver([row("Senna", "8.6 mg"), row("Senna", "8.6 mg")], both, RULES)).toEqual(both);
+  });
+});
 
 describe("reviewRows", () => {
   it("ticks only a row with its name, nothing unsure, no doubt, not here and not twice", () => {

@@ -210,6 +210,30 @@ export function reviewRows<Key extends string>(
 }
 
 /**
+ * The rows as `found` gives them, but those that stood (`stood`) as they stand, each twin mark worked out over all of
+ * them: a value read on a later page can make two rows one entry. A row that stood keeps its tick unless it is a
+ * twin now; one that is a twin no more is weighed again (the person's own untick stands).
+ */
+export function rowsOver<Key extends string>(
+  found: readonly ScanRow<Key>[],
+  stood: readonly ReviewRow<Key>[],
+  rules: ReviewRules<Key>,
+): ReviewRow<Key>[] {
+  const byId = new Map(stood.map((row) => [row.id, row]));
+  const all = reviewRows(found, rules).map((row) => byId.get(row.id) ?? row);
+  const twice = twins(all, rules);
+  return all.map((row, at) => {
+    const marked = { ...row, twice: twice[at]! };
+    if (!byId.has(row.id)) return { ...marked, ticked: clear(marked, rules) };
+    if (marked.twice === row.twice) return row;
+    return settledAs({
+      ...marked,
+      ticked: !marked.twice && (row.ticked || (!row.unticked && clear(marked, rules))),
+    });
+  });
+}
+
+/**
  * Rows kept from an earlier look, weighed again: one the group has got since (another scan of the same thing)
  * says so and loses its tick; one it no longer has (an Undo) only stops saying so.
  */

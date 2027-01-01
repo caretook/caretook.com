@@ -38,9 +38,9 @@ export function useDraftTags(entryId: string, groupId: string): DraftTags & { pu
       while (wanted.current !== written.current) {
         const tags = wanted.current;
         written.current = tags;
-        const { tagIds } = await putHeldTags(db, groupId, "entry", [entryId], tags);
-        // None on where some were held is a write that failed (it has said so): those on already stay.
-        if (tags.length && !tagIds.length) continue;
+        const { tagIds, failed } = await putHeldTags(db, groupId, "entry", [entryId], tags);
+        // The write failed, and has said so: those on already stay.
+        if (failed) continue;
         for (const id of on.current.filter((one) => !tagIds.includes(one))) {
           const res = await untagRecord(db, id, "entry", entryId).catch((error: unknown) => {
             console.error("Held tags: couldn't take a tag off the new entry", error);

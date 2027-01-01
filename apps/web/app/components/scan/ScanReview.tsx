@@ -60,6 +60,7 @@ import {
   leaveRow,
   lookOrder,
   reviewRows,
+  rowsOver,
   sayRight,
   settleAll,
   settleRow,
@@ -857,16 +858,10 @@ export function ScanReview<Key extends string>({
   const earlier = grown ? grown.worked : !!kept;
   /** The rows kept, with those more pages gave or changed as they now read: the day picked for the page is theirs too. */
   const withGrown = (stood: readonly ReviewRow<Key>[]) => {
-    const byId = new Map(stood.map((row) => [row.id, row]));
-    const all = reviewRows(found, rules).map((row) => byId.get(row.id) ?? row);
-    const twice = twins(all, rules);
-    const weighed = all.map((row, at) => {
-      if (byId.has(row.id)) return row;
-      const marked = { ...row, twice: twice[at]! };
-      return { ...marked, ticked: clear(marked, rules) };
-    });
+    const ids = new Set(stood.map(({ id }) => id));
+    const weighed = rowsOver(found, stood, rules);
     if (!day?.settles || !day.value) return weighed;
-    const waiting = weighed.filter((row) => !byId.has(row.id) && waitsForDay(found[row.id]!));
+    const waiting = weighed.filter((row) => !ids.has(row.id) && waitsForDay(found[row.id]!));
     return settleAll(weighed, new Set(waiting.map(({ id }) => id)), day.settles, day.value, rules);
   };
   const [opened] = useState(() => {

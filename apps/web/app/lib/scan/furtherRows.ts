@@ -62,7 +62,10 @@ export function furtherRows<Key extends string>(
   return { found: [...kept, ...left], changed, added: left.length };
 }
 
-/** A row the person worked on, over a later reading of it: what they said stays, and a new doubt asks for a look. */
+/**
+ * A row the person worked on, over a later reading of it: what they said stays. A new doubt asks for a look, and so
+ * does a value that now reads otherwise in a row that stood ticked or looked at: that was given on the old one.
+ */
 const overLater = <Key extends string>(
   was: ReviewRow<Key>,
   before: ScanRow<Key>,
@@ -85,7 +88,13 @@ const overLater = <Key extends string>(
   const isHeld = !!now.why && !before.why;
   const isTurned = isHeld || (!!now.doubt && now.doubt !== before.doubt);
   // A doubt that is all in values they gave, or in the one the tick doesn't stand for, is none of the tick's.
-  const asks = anew.some((key) => key !== apart) || (isTurned && !now.byField);
+  // One that is in doubt as it now reads is asked about by itself.
+  const isMoved =
+    (was.ticked || !!was.checked) &&
+    keysOf(was.values, values).some(
+      (key) => key !== apart && !isTheirs(key) && !isSame(key) && !read.unsure.includes(key),
+    );
+  const asks = isMoved || anew.some((key) => key !== apart) || (isTurned && !now.byField);
   const isApartNew = !!apart && (anew.includes(apart) || !isSame(apart));
   return {
     ...was,
@@ -95,7 +104,8 @@ const overLater = <Key extends string>(
     from: now.from,
     ...(asks && {
       doubt: now.doubt ?? was.doubt ?? "unsure",
-      byField: now.doubt ? now.byField : was.doubt ? was.byField : true,
+      // A value that moved is asked about by the row's lines: no answer to another value settles it.
+      byField: !isMoved && (now.doubt ? now.byField : was.doubt ? was.byField : true),
       ticked: false,
       // The look and the tick they had were not at this.
       own: undefined,

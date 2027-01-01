@@ -3,7 +3,7 @@ import type { ReviewRules } from "./reviewRows";
 
 import { describe, expect, it } from "vitest";
 import { furtherRows, standingOver, workedRows } from "./furtherRows";
-import { editRow, reviewRows, tickRow } from "./reviewRows";
+import { editRow, holdsOf, reviewRows, tickRow } from "./reviewRows";
 
 // A file's rows with more of its pages read, over those the check opened with. Every name is made up or common.
 
@@ -95,6 +95,20 @@ describe("the rows a check opens with again", () => {
   it("asks for a look, its tick off, where a later page puts in doubt what the person didn't say", () => {
     const named = again(TWO, (rows) => editRow(rows, 0, "name", "Aspirin EC", RULES));
     expect(named).toMatchObject({ values: { name: "Aspirin EC" }, unsure: ["strength"], ticked: false });
+  });
+
+  it("asks for a look, its tick off, where a value they ticked and didn't type now reads otherwise", () => {
+    const now = row(`${ASPIRIN.source}\nAspirin 325 mg`, { name: "Aspirin", strength: "325 mg" });
+    const ticked = again(now, (rows) =>
+      rows.map((one) => ({ ...one, own: true, checked: true, edited: true })),
+    );
+    expect(ticked).toMatchObject({ values: { strength: "325 mg" }, ticked: false, checked: undefined });
+    expect(holdsOf(ticked!, RULES)).toEqual(["lines"]);
+    const typed = again(now, (rows) => editRow(rows, 0, "strength", "100 mg", RULES));
+    expect(typed).toMatchObject({ values: { strength: "100 mg" }, ticked: true });
+    // Left unticked, it has no tick to ask about again.
+    const off = again(now, (rows) => tickRow(rows, 0, RULES));
+    expect(off).toMatchObject({ ticked: false, unticked: true, doubt: null });
   });
 
   it("asks for the directions again where they read otherwise, and leaves the tick", () => {
