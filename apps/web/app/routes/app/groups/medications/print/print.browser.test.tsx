@@ -246,6 +246,8 @@ describe("the weekly chart", () => {
   const recipientTime = (day: string, time: string) => zonedInstant(day, time, TEST_TIME_ZONE).toISOString();
   const weekOf = (start: string) => Array.from({ length: 7 }, (_, i) => shiftDay(start, i));
 
+  /** A medicine's name as it is read: without the marks where a long word may break. */
+  const weekTitle = (title: Element | null) => title?.textContent?.replaceAll("\u00ad", "").trim();
   const weekState = () => ({
     days: [...document.querySelectorAll<HTMLElement>("main th[data-week-day]")].map((d) => d.dataset.weekDay),
     weekdays: [...document.querySelectorAll<HTMLElement>("main th[data-week-day]")].map((d) =>
@@ -257,7 +259,7 @@ describe("the weekly chart", () => {
         .map((r) => {
           const th = r.matches("th") ? r : r.querySelector("th")!;
           return [
-            th.querySelector("[data-week-title]")?.textContent?.trim(),
+            weekTitle(th.querySelector("[data-week-title]")),
             [...th.querySelectorAll(".block")].map((m) => m.textContent?.trim()),
           ];
         })
@@ -350,7 +352,7 @@ describe("the weekly chart", () => {
     const group = await found(() =>
       document.querySelector<HTMLElement>('main tbody[data-week-group="interval"]'),
     );
-    expect([...group.querySelectorAll("[data-week-title]")].map((t) => t.textContent?.trim())).toEqual([
+    expect([...group.querySelectorAll("[data-week-title]")].map(weekTitle)).toEqual([
       "Lorazepam 0.5 mg",
       "Ondansetron 4 mg",
     ]);
