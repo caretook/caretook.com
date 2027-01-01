@@ -4,7 +4,7 @@
 // not in the manifest: it needs Xcode, and takes minutes to build.
 //
 //   NATIVE_APP_ORIGINS=1 risa serve --restart --built    the worktree's server, open to the app
-//   PORT=<WEB_PORT> PG_CONTAINER=<container> [SHOTS_ONLY=<pattern>] \
+//   PORT=<WEB_PORT> PG_CONTAINER=<container> [SHOTS_LANG=es] [SHOTS_ONLY=<pattern>] [SHOTS_CLOCK=18:27] \
 //     node scripts/browser-checks/app-store-screenshots.mjs [--no-build]
 //
 // The build's flags read as production's, so a feature that is off there isn't
@@ -34,6 +34,7 @@ import {
 import {
   familyTime,
   familyTimeZone,
+  pageClock,
   pickedScreens,
   pictureScript,
   pictureServer,
@@ -45,18 +46,19 @@ const SIZE = "1320 x 2868";
 const SCRIPT = "app-store.js";
 const CONTROL_PORT = Number(process.env.SHOTS_CONTROL_PORT ?? 7392);
 const out = join(os.tmpdir(), "caretook-app-store");
-const pictures = join(out, "pictures");
+const LOCALES = { en: "en-US", es: "es-MX" };
+// The store's page is in English alone; the website's Spanish pages can use the other.
+const language = process.env.SHOTS_LANG ?? "en";
+if (!LOCALES[language]) fail(`SHOTS_LANG: one of ${Object.keys(LOCALES).join(", ")}`);
+const pictures = join(out, language === "en" ? "pictures" : `pictures-${language}`);
 const port = process.env.PORT ?? fail("PORT: the worktree's WEB_PORT");
 const screens = pickedScreens();
 const PHONE = { name: "Caretook pictures", type: "iPhone 17 Pro Max", timeZone: familyTimeZone() };
 
 await serverAnswers(port);
 if (!process.argv.includes("--no-build")) buildApp({ out, control: CONTROL_PORT, script: SCRIPT });
-const app = builtApp({
-  out,
-  script: SCRIPT,
-  source: pictureScript({ host: "localhost", controlPort: CONTROL_PORT, screens }),
-});
+const driver = await pictureScript({ host: "localhost", controlPort: CONTROL_PORT, screens, language });
+const app = builtApp({ out, script: SCRIPT, source: `${pageClock(PHONE.timeZone)}${driver}` });
 if (!process.env.SHOTS_ONLY) rmSync(pictures, { recursive: true, force: true });
 mkdirSync(pictures, { recursive: true });
 
@@ -77,7 +79,7 @@ const udid = simulator(PHONE);
 step("simulator ready");
 let problem;
 try {
-  stage(putBack, { timeZone: PHONE.timeZone });
+  stage(putBack, { language, timeZone: PHONE.timeZone });
   simctl("ui", udid, "appearance", "light");
   // The family's own time, so the day fits the clock; full signal, a full battery.
   simctl("status_bar", udid, "override", "--time", familyTime(PHONE.timeZone), "--dataNetwork", "wifi", "--wifiMode", "active",
@@ -85,7 +87,15 @@ try {
     "--batteryLevel", "100"); // prettier-ignore
   install(udid, app);
   server.heard();
-  simctl("launch", udid, APP_ID);
+  simctl(
+    "launch",
+    udid,
+    APP_ID,
+    "-AppleLanguages",
+    `(${LOCALES[language]})`,
+    "-AppleLocale",
+    LOCALES[language].replace("-", "_"),
+  );
   problem = await server.finished;
   if (problem) simctl("io", udid, "screenshot", join(out, "failed.png"));
 } finally {

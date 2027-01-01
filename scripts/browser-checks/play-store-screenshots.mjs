@@ -7,7 +7,7 @@
 // pretend status bar and the snoozed notices stay as the run left them.
 //
 //   NATIVE_APP_ORIGINS=1 risa serve --restart --built    the worktree's server, open to the app
-//   PORT=<WEB_PORT> PG_CONTAINER=<container> [SHOTS_LANG=es] [SHOTS_ONLY=<pattern>] \
+//   PORT=<WEB_PORT> PG_CONTAINER=<container> [SHOTS_LANG=es] [SHOTS_ONLY=<pattern>] [SHOTS_CLOCK=18:27] \
 //     node scripts/browser-checks/play-store-screenshots.mjs [--no-build]
 //
 // The build's flags read as production's, so a feature that is off there isn't
@@ -93,7 +93,7 @@ const shoot = (name) => {
   step(`${name}: ${width} x ${height}`);
 };
 const putBack = [];
-const server = await pictureServer({ port, controlPort: CONTROL_PORT, shoot, putBack });
+const server = await pictureServer({ port, controlPort: CONTROL_PORT, shoot, putBack, short: true });
 
 const timeZone = familyTimeZone();
 /** The status bar's own pretend mode: full signal, a full battery, no notifications. */
@@ -102,11 +102,20 @@ const bar = (command, extras = "") =>
 let browser;
 let problem;
 try {
-  stage(putBack, { language, timeZone });
+  stage(putBack, { language, timeZone, short: true });
   shell("wm size 1080x1920");
   shell("wm density 420");
   shell("cmd uimode night no");
   shell(`cmd alarm set-timezone ${timeZone}`);
+  if (process.env.SHOTS_CLOCK) {
+    // The phone's own clock too, today at that time, so what is now, next and due fits it.
+    shell("settings put global auto_time 0");
+    const minutes = (text) => text.split(":").reduce((sum, part) => sum * 60 + Number(part), 0);
+    const [seconds, time] = shell("date +%s,%H:%M").trim().split(",");
+    shell(
+      `cmd alarm set-time ${Number(seconds) + 60 * (minutes(process.env.SHOTS_CLOCK) - minutes(time))}000`,
+    );
+  }
   try {
     adb("uninstall", APP_ID);
   } catch {
@@ -142,16 +151,27 @@ try {
   await page.reload();
   // The app goes on to the sign-in page by itself; a script put in before that is lost.
   await page.waitForSelector('input[name="email"]', { timeout: 60_000 });
-  await page.evaluate(pictureScript({ host: "10.0.2.2", controlPort: CONTROL_PORT, screens, language }));
+  await page.evaluate(
+    await pictureScript({ host: "10.0.2.2", controlPort: CONTROL_PORT, screens, language, short: true }),
+  );
   problem = await server.finished;
   if (problem) screen(join(out, "failed.png"));
 } finally {
   undoAll(putBack);
-  await browser?.close();
-  server.close();
-  bar("exit");
-  shell("wm size reset");
-  shell("wm density reset");
+  // Each on its own: with the emulator gone, the first error is the one to read.
+  for (const clean of [
+    () => browser?.close(),
+    () => server.close(),
+    () => bar("exit"),
+    () => shell("settings put global auto_time 1"),
+    () => shell("wm size reset"),
+    () => shell("wm density reset"),
+  ])
+    try {
+      await clean();
+    } catch (error) {
+      console.error(`not put back: ${error.message}`);
+    }
 }
 if (problem) fail(`${problem} (${join(out, "failed.png")})`);
 if (wrong.length) fail(wrong.join("\n"));
