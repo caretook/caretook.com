@@ -51,21 +51,25 @@ class Dictation: CAPPlugin, CAPBridgedPlugin {
         }
     }
 
-    /// Whether this phone can listen: iOS 26 or later, with dictation in English.
+    /// Whether this phone can listen in the page's `language` ("en", "es"): iOS 26 or later, its dictation offering it.
     @objc func available(_ call: CAPPluginCall) {
-        guard #available(iOS 26.0, *) else { return call.resolve(["able": false]) }
+        guard #available(iOS 26.0, *), let language = call.getString("language") else {
+            return call.resolve(["able": false])
+        }
         Task {
-            let able = await DictationTake.locale() != nil
+            let able = await DictationTake.locale(for: language) != nil
             call.resolve(["able": able])
         }
     }
 
     /// Answers once sound flows from the microphone, or rejects with the kind: `denied`, `unready`, `failed`.
-    /// `take` is the id the page gives this take.
+    /// `take` is the id the page gives this take, `language` what will be spoken.
     @objc func start(_ call: CAPPluginCall) {
         guard #available(iOS 26.0, *) else { return call.reject("unsupported", "unsupported") }
         let names = (call.getArray("names") ?? []).compactMap { $0 as? String }
-        guard let id = call.getString("take") else { return call.reject("failed", "failed") }
+        guard let id = call.getString("take"), let language = call.getString("language") else {
+            return call.reject("failed", "failed")
+        }
         Task { @MainActor in
             self.drop()
             let mine = self.turn
@@ -78,7 +82,7 @@ class Dictation: CAPPlugin, CAPBridgedPlugin {
                 let take: DictationTake
                 do {
                     take = try await limited(DictationTake.readyPatience, stops: false) {
-                        try await DictationTake.ready(names: names)
+                        try await DictationTake.ready(names: names, language: language)
                     }
                 } catch {
                     throw DictationFailure.unready
@@ -265,10 +269,15 @@ private final class DictationTake {
         self.format = format
     }
 
-    /// The region of English the phone's dictation offers: the phone's own when it is English, else American.
-    static func locale() async -> Locale? {
-        var wanted = [Locale(identifier: "en-US")]
-        if Locale.current.language.languageCode == .english { wanted.insert(Locale.current, at: 0) }
+    /// The regions tried for each language the page speaks, when the phone's own isn't one of it.
+    private static let regions = ["en": ["en-US"], "es": ["es-US", "es-MX", "es-ES"]]
+
+    /// The region of the language the phone's dictation offers: the phone's own when it speaks it, else the first
+    /// of `regions`. Nil for a language the page has none for.
+    static func locale(for language: String) async -> Locale? {
+        guard let regions = regions[language] else { return nil }
+        var wanted = regions.map(Locale.init(identifier:))
+        if Locale.current.language.languageCode?.identifier == language { wanted.insert(Locale.current, at: 0) }
         for one in wanted {
             if let found = await DictationTranscriber.supportedLocale(equivalentTo: one) { return found }
         }
@@ -293,8 +302,8 @@ private final class DictationTake {
     }
 
     /// A take ready to listen: the language is offered and Apple's speech files are on the phone, fetched if not.
-    static func ready(names: [String]) async throws -> DictationTake {
-        guard let locale = await locale() else { throw DictationFailure.unready }
+    static func ready(names: [String], language: String) async throws -> DictationTake {
+        guard let locale = await locale(for: language) else { throw DictationFailure.unready }
         let modules: [any SpeechModule] = [whole(locale), asSpoken(locale)]
         do {
             try await reserve(locale)

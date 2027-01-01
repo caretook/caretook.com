@@ -247,7 +247,7 @@ CAMERA AND MICROPHONE
 - It scans a medicine label, a medication list, or another page to fill in a form. The phone does the reading. The scan's picture is not kept, and neither it nor the words read are sent to us, except for what the user checks and saves.
 - A file chosen in Jot or added as Paperwork is also read on the phone, then kept, encrypted, with its entry, unless "Keep this document" is turned off in Jot. We also store a kept file's text, readable, so those who see the file can search it.
 - With iOS 27 and Apple Intelligence, it reads the numbers on a health device's screen, such as a blood pressure cuff, from a photo. The photo is not kept or sent.
-- With iOS 26 or later, in English, Jot's microphone writes down what you say. The phone does the listening. No sound is kept or sent.
+- With iOS 26 or later, in English or Spanish, Jot's microphone writes down what you say. The phone does the listening. No sound is kept or sent.
 - Nothing read or heard is saved until the person checks it and saves.
 
 DELETING AN ACCOUNT

@@ -52,7 +52,7 @@ const NAMES = ["Metformin", "Dr. Sandra Lee"];
 const begin = async () => {
   const onPreview = vi.fn<(text: string) => void>();
   const onEnded = vi.fn();
-  const take = await dictation.listen({ names: NAMES, onPreview, onEnded });
+  const take = await dictation.listen({ language: "es", names: NAMES, onPreview, onEnded });
   if ("failed" in take) throw new Error(`didn't start: ${take.failed}`);
   return { onPreview, onEnded, take };
 };
@@ -78,8 +78,10 @@ describe("dictation", () => {
   it("loads nothing on the web, and says it can't", async () => {
     vi.unstubAllGlobals();
     vi.stubEnv("BUILD_TARGET", "web");
-    expect(await dictation.canListen()).toBe(false);
-    expect(await dictation.listen({ names: NAMES, onPreview: vi.fn(), onEnded: vi.fn() })).toEqual({
+    expect(await dictation.canListen("en")).toBe(false);
+    expect(
+      await dictation.listen({ language: "en", names: NAMES, onPreview: vi.fn(), onEnded: vi.fn() }),
+    ).toEqual({
       failed: "unsupported",
     });
     expect(plugin.loaded).toBe(0);
@@ -89,17 +91,25 @@ describe("dictation", () => {
     for (const platform of ["ios", "android"]) {
       onPhone(platform);
       plugin.has = true;
-      expect(await dictation.canListen()).toBe(true);
+      expect(await dictation.canListen("en")).toBe(true);
       plugin.available.mockResolvedValueOnce({ able: false });
-      expect(await dictation.canListen()).toBe(false);
+      expect(await dictation.canListen("en")).toBe(false);
       plugin.has = false;
-      expect(await dictation.canListen()).toBe(false);
+      expect(await dictation.canListen("en")).toBe(false);
     }
   });
 
-  it("gives the names, shows the words so far, and answers the take's own words on stop", async () => {
+  it("asks the iPhone about the language itself; Android, whose listener is English's, is never asked for another", async () => {
+    expect(await dictation.canListen("es")).toBe(true);
+    expect(plugin.available).toHaveBeenCalledExactlyOnceWith({ language: "es" });
+    onPhone("android");
+    expect(await dictation.canListen("es")).toBe(false);
+    expect(plugin.available).toHaveBeenCalledOnce();
+  });
+
+  it("gives the language and the names, shows the words so far, and answers the take's own words on stop", async () => {
     const { onPreview, onEnded, take } = await begin();
-    expect(plugin.start).toHaveBeenCalledExactlyOnceWith({ take: id(), names: NAMES });
+    expect(plugin.start).toHaveBeenCalledExactlyOnceWith({ take: id(), names: NAMES, language: "es" });
     emit("preview", { text: "Gave met" });
     expect(onPreview).toHaveBeenCalledExactlyOnceWith("Gave met");
     expect(await take.stop()).toEqual({ text: "Gave metformin at 8", floor: -44 });
@@ -118,7 +128,9 @@ describe("dictation", () => {
       ["NSError 12", "failed"],
     ] as const) {
       plugin.start.mockRejectedValueOnce(refusal(said));
-      expect(await dictation.listen({ names: NAMES, onPreview: vi.fn(), onEnded: vi.fn() })).toEqual({
+      expect(
+        await dictation.listen({ language: "en", names: NAMES, onPreview: vi.fn(), onEnded: vi.fn() }),
+      ).toEqual({
         failed: kind,
       });
       expect(listening()).toBe(0);
@@ -148,7 +160,13 @@ describe("dictation", () => {
     plugin.start.mockImplementationOnce(() => new Promise<void>((resolve) => (ready = resolve)));
     const giveUp = new AbortController();
     const onPreview = vi.fn<(text: string) => void>();
-    const starting = dictation.listen({ names: NAMES, onPreview, onEnded: vi.fn(), signal: giveUp.signal });
+    const starting = dictation.listen({
+      language: "en",
+      names: NAMES,
+      onPreview,
+      onEnded: vi.fn(),
+      signal: giveUp.signal,
+    });
     await vi.waitFor(() => expect(plugin.start).toHaveBeenCalledTimes(1));
     giveUp.abort();
     expect(await starting).toEqual({ failed: "failed" });
@@ -156,7 +174,13 @@ describe("dictation", () => {
     expect(listening()).toBe(0);
     // Given up before it began, the phone is never asked.
     expect(
-      await dictation.listen({ names: NAMES, onPreview, onEnded: vi.fn(), signal: giveUp.signal }),
+      await dictation.listen({
+        language: "en",
+        names: NAMES,
+        onPreview,
+        onEnded: vi.fn(),
+        signal: giveUp.signal,
+      }),
     ).toEqual({
       failed: "failed",
     });
@@ -177,7 +201,13 @@ describe("dictation", () => {
       plugin.start.mockImplementationOnce(() => new Promise<void>((_, reject) => (refuse = reject)));
       const giveUp = new AbortController();
       const signal = giveUp.signal;
-      const starting = dictation.listen({ names: NAMES, onPreview: vi.fn(), onEnded: vi.fn(), signal });
+      const starting = dictation.listen({
+        language: "en",
+        names: NAMES,
+        onPreview: vi.fn(),
+        onEnded: vi.fn(),
+        signal,
+      });
       await vi.waitFor(() => expect(plugin.start).toHaveBeenCalled());
       giveUp.abort();
       expect(await starting).toEqual({ failed: "failed" });
@@ -192,11 +222,11 @@ describe("dictation", () => {
   it("an app with no listener is silent; another fault asking the phone leaves a trace", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
     plugin.has = false;
-    expect(await dictation.canListen()).toBe(false);
+    expect(await dictation.canListen("en")).toBe(false);
     expect(warn).not.toHaveBeenCalled();
     plugin.has = true;
     plugin.available.mockRejectedValueOnce(new Error("broken"));
-    expect(await dictation.canListen()).toBe(false);
+    expect(await dictation.canListen("en")).toBe(false);
     expect(warn).toHaveBeenCalledTimes(1);
     warn.mockRestore();
   });

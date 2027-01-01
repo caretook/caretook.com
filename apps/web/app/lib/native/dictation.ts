@@ -5,8 +5,10 @@
 //
 // Nothing here logs what was heard. A failure is its kind.
 
+import type { Language } from "@caretook/data/schema";
+
 import { errorKind } from "../scan/errorKind";
-import { isNativeApp } from "./platform";
+import { isNativeApp, nativePlatform } from "./platform";
 
 /** Where a refused microphone is turned on: the app's page in the phone's settings, the scanner's way there. */
 export { openPhoneSettings } from "./textCapture";
@@ -34,8 +36,8 @@ export type Take = {
 type Handle = { remove(): Promise<void> };
 type Ended = { take: string; text?: string; floor?: number; why?: string };
 type DictationPlugin = {
-  available(): Promise<{ able: boolean }>;
-  start(options: { take: string; names: string[] }): Promise<void>;
+  available(options: { language: Language }): Promise<{ able: boolean }>;
+  start(options: { take: string; names: string[]; language: Language }): Promise<void>;
   stop(options: { take: string }): Promise<{ text: string; floor: number }>;
   cancel(options: { take: string }): Promise<void>;
   addListener(event: "preview", fn: (said: { take: string; text: string }) => void): Promise<Handle>;
@@ -60,11 +62,13 @@ const heardOf = (answer: { text?: unknown; floor?: unknown }): Heard | { failed:
     ? { text: answer.text.trim(), floor: typeof answer.floor === "number" ? answer.floor : -Infinity }
     : { failed: "failed" };
 
-/** Can this phone listen? Only in the app, where its plugin says so: not the web or an older app. */
-export async function canListen(): Promise<boolean> {
+/** Can this phone listen in `language`? Only in the app, where its plugin says so: not the web or an older app. */
+export async function canListen(language: Language): Promise<boolean> {
   if (!isNativeApp()) return false;
+  // Android's listener hears English alone, whatever it is asked.
+  if (language !== "en" && nativePlatform() === "android") return false;
   try {
-    return (await (await loadDictation()).Dictation.available()).able === true;
+    return (await (await loadDictation()).Dictation.available({ language })).able === true;
   } catch (error) {
     // An app from before the listener was in it says so; anything else is a fault worth a trace.
     if ((error as { code?: unknown } | null)?.code !== "UNIMPLEMENTED")
@@ -87,17 +91,19 @@ const dropListeners = () => {
 };
 
 /**
- * Start a take, the phone told `names` as words it may hear. Answers once it listens, or with why not.
+ * Start a take in `language`, the phone told `names` as words it may hear. Answers once it listens, or with why not.
  * `onPreview`: the words so far, to show only; the take's own words come from `stop`. `onEnded`: the phone
  * ended the take by itself: at its time limit, or on an iPhone as a call came, with what was heard, or as the
  * app was left, with nothing.
  */
 export async function listen({
+  language,
   names,
   onPreview,
   onEnded,
   signal,
 }: {
+  language: Language;
   names: readonly string[];
   onPreview: (text: string) => void;
   onEnded: (heard: Heard | { failed: ListenFailure | "left" }) => void;
@@ -140,7 +146,7 @@ export async function listen({
       if (signal?.aborted) resolve(true);
       signal?.addEventListener("abort", () => resolve(true));
     });
-    const starting = Dictation.start({ take, names: [...names] });
+    const starting = Dictation.start({ take, names: [...names], language });
     if (await Promise.race([starting, givenUp])) {
       // `failed` is how the phone answers a start it was told to drop, so it is silent. It also says so when the
       // microphone itself won't open: that fault, in a start nobody waits for any more, leaves no trace either.

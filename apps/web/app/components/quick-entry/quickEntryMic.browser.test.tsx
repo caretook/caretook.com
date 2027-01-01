@@ -89,7 +89,7 @@ afterEach(async () => {
 });
 
 describe("Jot's microphone", () => {
-  test("shows only on a phone that can listen, with the flag on, where Jot reads English", async () => {
+  test("shows only on a phone that can listen, with the flag on, in a language it hears", async () => {
     phone.can = false;
     await open();
     await expect.element(box()).toBeVisible();
@@ -106,8 +106,9 @@ describe("Jot's microphone", () => {
     await cleanup();
     clearFlagOverrides();
 
+    // Android's listener hears English alone.
     await applyLanguage("es");
-    await open();
+    await open({}, "android");
     await found(() => document.querySelector("[data-quick-entry] textarea"));
     expect(document.querySelector("[data-quick-mic]")).toBeNull();
     await cleanup();
@@ -232,6 +233,32 @@ describe("Jot's microphone", () => {
     await say("Gave metforman at 9");
     await expect.poll(doubts).toEqual(["otherMedicine"]);
     expect(document.querySelector("[data-quick-doubt]")?.textContent).toContain("metforman");
+  });
+
+  test("in Spanish, which Jot doesn't read: the iPhone listens in Spanish, and the words save as one plain note, nothing asked", async () => {
+    await applyLanguage("es");
+    const device = await open();
+    const mic = (state: string) =>
+      found(() => document.querySelector<HTMLElement>(`[data-quick-mic="${state}"]`));
+    const field = await found(() =>
+      document.querySelector<HTMLTextAreaElement>("[data-quick-entry] textarea"),
+    );
+    const said = "Mamá tomó la metformina a las ocho, presión 130 sobre 85";
+    phone.says = { text: said, floor: -44 };
+    await userEvent.click(await mic("idle"));
+    await userEvent.click(await mic("listening"));
+    await expect.poll(() => field.value).toBe(said);
+    expect(phone.languages).toEqual(["es"]);
+    expect(doubts()).toEqual([]);
+    expect(cards()).toEqual([]);
+    expect(await device.query(ENTRIES)).toEqual([]);
+
+    await userEvent.click(
+      await found(() => document.querySelector("[data-quick-entry] button[type=submit]")),
+    );
+    await expect
+      .poll(() => device.query("SELECT kind, title FROM timeline_entry"))
+      .toEqual([{ kind: "note", title: said }]);
   });
 
   test("a refusal says so and offers the phone's settings; a take the phone ends puts the button back; closing the box ends a take", async () => {
