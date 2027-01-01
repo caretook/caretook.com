@@ -9,6 +9,8 @@
 #                its usual time, at least 120; --timeout overrides it). Unlisted checks: 600.
 #                roundtrip's is more: a busy Mac takes several times its usual two
 #                minutes, and its own test limit (420 s) should end it first.
+#                first-sync took 148 s on a quiet Mac (2026-12-31): 185 is what the suite's total
+#                (workflows.test.mjs) leaves it, so on a busy Mac run it with --timeout.
 #                The suite's caps add up to more than CI's time for it (BUDGET_S in
 #                scripts/ci/browser-job.mjs) on purpose: the whole suite usually takes
 #                about 12 minutes there, so only several hung checks at once use it up.
@@ -31,7 +33,7 @@ live-notes        170  no           yes
 app-shell         120  no           yes
 layout-offline    120  no           yes
 sign-in           120  no           yes
-first-sync        150  no           yes
+first-sync        185  no           yes
 session-end       120  no           yes
 invites           270  no           yes
 ui                120  no           yes
