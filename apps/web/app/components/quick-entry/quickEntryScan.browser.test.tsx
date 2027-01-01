@@ -388,7 +388,7 @@ describe("Jot's lines", () => {
     await expect.poll(() => field("name")?.value).toBe("Lisinopril");
     expect(FORM()?.querySelector('[data-scanned] [name="name"]')).not.toBeNull();
     expect(kept()).not.toMatch(/lisinopril/i);
-    expect(lines()).toEqual([]);
+    await expect.poll(lines).toEqual([]);
     // Left unsaved, the label's line is as it was.
     await userEvent.click(
       page.elementLocator(await found(FORM)).getByRole("button", { name: "Cancel", exact: true }),

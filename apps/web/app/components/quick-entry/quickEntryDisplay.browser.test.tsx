@@ -246,8 +246,12 @@ test("a box read by its facts panel alone stays read when a cuff is photographed
   await photoOf(...CUFF);
   await expect.poll(() => phone.reads.length).toBe(1);
   expect(capture.running).toBe(false);
-  // Nothing read is lost. What stood in for its name, hidden while the front was asked for, may show again.
-  await expect.poll(fieldsRead).toBeGreaterThanOrEqual(read);
+  // What was read stands. Its name, hidden while the front was asked for, may show again: nothing else may.
+  const besideName = () =>
+    [...document.querySelectorAll('[data-scan-field]:not([data-scan-field="waiting"])')].filter(
+      (row) => !row.textContent.includes("Name"),
+    ).length;
+  await expect.poll(besideName).toBe(read);
   phone.reads[0]!(cuff({ systolic: 121, diastolic: 79, heartRate: 66 }));
   await userEvent.click(inScan("Done"));
   await expect.poll(() => document.querySelector(SCANNER)).toBeNull();
