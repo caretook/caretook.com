@@ -49,7 +49,8 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       );
     installCheck(runQuiet, phone, APP);
     console.log(`Label check ${env.VITE_SCAN_BUILD} is on the phone.`);
-    if (deviceReader({ platform: "ios", labelCheck: true }, xcodeMajor()).lacks) console.log(NO_DEVICE_READER);
+    if (deviceReader({ platform: "ios", labelCheck: true }, xcodeMajor()).lacks)
+      console.log(NO_DEVICE_READER);
   } catch (error) {
     console.error(error.message);
     process.exit(1);
