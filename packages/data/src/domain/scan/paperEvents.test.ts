@@ -1028,6 +1028,25 @@ describe("a visit's day, its place and what it is for, each from its own line", 
   });
 });
 
+describe("a visit's hour and place at the top and what it was for over its text", () => {
+  const top = ["3/9/2031 2:15 PM", "Location: Northside Clinic West"];
+  const visits = (...lines: string[]) =>
+    read(title("Example Clinic"), h("Appointments"), p(...lines)).map(({ when, name, where }) => ({
+      when,
+      name,
+      where,
+    }));
+
+  it("is one row with both, and only where one name may be its own", () => {
+    const named = { when: "2031-03-09T14:15", name: "Cast check", where: "Northside Clinic West" };
+    expect(visits(...top, "3/9/2031", "Cast check")).toEqual([named]);
+    expect(visits(...top, "3/9/2031", "Cast check", "3/9/2031", "Hearing test")).toHaveLength(3);
+    // Another day's is another visit, and so is one at another hour.
+    expect(visits(...top, "3/19/2031", "Cast check")).toHaveLength(2);
+    expect(visits(...top, "3/9/2031 4:00 PM", "Cast check")).toHaveLength(2);
+  });
+});
+
 describe("an order for a visit in a chart's words", () => {
   it.each([
     ["Patient had surgery, follow up in 2 weeks", "Follow up"],

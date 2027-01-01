@@ -225,7 +225,11 @@ describe("a paper's conditions", () => {
         [
           title("After Visit Summary"),
           h("Problems"),
-          t(["Gallstone (K80.20) (574.20)", "Ostrow, Delia"], ["Gout (M10.9)", "Vega Salinas,\nRosa"]),
+          t(
+            ["Gallstone (K80.20) (574.20)", "Ostrow, Delia"],
+            ["Gout (M10.9)", "Vega Salinas,\nRosa"],
+            ["Asthma", "Halden, ARNP\nMarit"],
+          ),
           p("Shingles"),
         ],
       ]),
@@ -234,6 +238,7 @@ describe("a paper's conditions", () => {
     expect(paperConditions(table).map(({ reading }) => reading.values.name)).toEqual([
       "Gallstone",
       "Gout",
+      "Asthma",
       "Shingles",
     ]);
   });

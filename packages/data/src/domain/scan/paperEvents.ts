@@ -1126,6 +1126,37 @@ function isSaidTwice(
   return isIn(words, others) || isIn(others, words);
 }
 /**
+ * Whether a visit's row with no name is the visit the other one names: both of one day, at no two hours, and with
+ * nobody and no place that differ. A paper prints a visit's hour and place at its top, and what it was for over its text.
+ */
+function isNamedBy(
+  { reading: { values: one } }: ScanRow<PaperFindField>,
+  { reading: { values: other } }: ScanRow<PaperFindField>,
+): boolean {
+  if (one.part !== "visit" || other.part !== "visit" || one.name || !other.name) return false;
+  const [[on, hour], [otherOn, otherHour]] = [(one.when ?? "").split("T"), (other.when ?? "").split("T")];
+  return (
+    !!on &&
+    otherOn === on &&
+    !(hour && otherHour && hour !== otherHour) &&
+    (["who", "where"] as const).every((key) => !one[key] || !other[key] || one[key] === other[key])
+  );
+}
+/** The rows with each such visit in one: its nameless row takes the name of the row that says what it was for. */
+function namedByOther(rows: readonly ScanRow<PaperFindField>[]) {
+  const gone = new Set<ScanRow<PaperFindField>>();
+  const whole = rows.map((row) => {
+    const named = rows.filter((other) => isNamedBy(row, other));
+    const [other] = named;
+    // Of two names nobody knows whose the hour is.
+    if (!other || named.length > 1 || gone.has(other)) return row;
+    gone.add(other);
+    const values = { ...other.reading.values, ...row.reading.values };
+    return { ...row, reading: { ...row.reading, values }, source: `${row.source}\n${other.source}` };
+  });
+  return whole.filter((_, at) => !gone.has(rows[at]!));
+}
+/**
  * The stay a paper is about, the visits it prints a day for and what it says to book, in the paper's order. Then what
  * it says of them where nobody knows its heading to speak of them: for a look, and none the paper says elsewhere too.
  */
@@ -1150,5 +1181,5 @@ export function paperEvents(
   ];
   const all = [...found];
   for (const row of more) if (!all.some((one) => isSaidTwice(one, row))) all.push(row);
-  return [...stayRow(parts, foreign), ...all];
+  return [...stayRow(parts, foreign), ...namedByOther(all)];
 }
