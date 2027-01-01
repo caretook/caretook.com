@@ -32,6 +32,7 @@ import { addSymptomTypeIn } from "./symptomTypes.sync";
 import { isTimelineKind, TIMELINE_KINDS } from "./timelineFilters";
 import { flaggedUpdate } from "../sync/flaggedUpdate";
 import { noteUpdates, timelineEntries } from "../sync/schema";
+import { readRows } from "./readRows.sync";
 import { fromLocalTimestamp, toLocalTimestamp } from "./timestamps.sync";
 import {
   DEVICE_FUTURE_SKEW_MS,
@@ -55,6 +56,7 @@ import {
 // The /app frame, on every page, imports these two files and not this one (budget.json keeps it out).
 export type { GroupRow } from "../care-groups/myGroups.sync";
 export { myGroupQuery, myGroupsQuery, toMyGroup } from "../care-groups/myGroups.sync";
+export { readRows } from "./readRows.sync";
 export { fromLocalTimestamp, toLocalTimestamp } from "./timestamps.sync";
 
 /** The roles that change setup and anyone's data (the shared `WRITERS`). */
@@ -474,8 +476,6 @@ export const toLatestVitals = (rows: ReadingRow[]): LatestVital[] => {
   }
   return latest;
 };
-
-export const readRows = <T>(db: SyncDb, query: LocalQuery) => db.powersync.getAll<T>(query.sql, query.params);
 
 /** `readRows` inside a local write: the query's rows as the write finds them. */
 export const readIn = <T>(tx: Pick<SyncDb["drizzle"], "all">, { sql: text, params }: LocalQuery) =>
