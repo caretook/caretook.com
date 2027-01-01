@@ -1,3 +1,4 @@
+import type { FlowListBand } from "~/components/print/SheetFlow";
 import type { BookletPage, BookletSheetProps } from "~/lib/booklet/booklet";
 import type { AllergyRows } from "~/lib/medications/allergies.sync";
 import type { ConditionRows } from "~/lib/profiles/conditions.sync";
@@ -8,9 +9,20 @@ import type { Words } from "@caretook/data/i18n";
 import { booklet, medicationPrint, profilePages } from "@caretook/data/i18n";
 import { useId } from "react";
 import { PrintAllergies, PrintConditions } from "~/components/medications";
+import { PaperText } from "~/components/print/PaperText";
+import { AGAIN, SheetFlow } from "~/components/print/SheetFlow";
 import { sheetType } from "~/components/print/sheetType";
 import { describedPage } from "~/lib/booklet/booklet";
-import { COLUMN_GAP_MM, headingOf, itemOf, lineOf, SHEET_MM, typeStep } from "~/lib/booklet/typeStep";
+import { bandsLoad, joinPieces, textPieces } from "~/lib/booklet/sheetFlow";
+import {
+  COLUMN_GAP_MM,
+  headHeight,
+  headingOf,
+  itemOf,
+  lineOf,
+  SHEET_MM,
+  typeStep,
+} from "~/lib/booklet/typeStep";
 import { useFormat } from "~/lib/i18n/useFormat";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
@@ -21,7 +33,7 @@ import { loadConditions, useConditions } from "~/lib/profiles/conditions.sync";
 import { loadRecipientProfileRows, useRecipientProfile } from "~/lib/profiles/profile.sync";
 import { ageText, basicLines, birthdayText } from "~/lib/profiles/recipientDisplay";
 import { BookletArticle } from "../BookletArticle";
-import { BookletPageHeader } from "../BookletPageHeader";
+import { BookletPageHeader, useSheetOwner } from "../BookletPageHeader";
 
 // The booklet's front page: the recipient's profile in print. Their name and
 // preferred name, birthday and age, the medical basics, the allergies (most
@@ -65,7 +77,9 @@ const frontLines = (recipient: RecipientProfile | null, now: Date, words: Words,
 
 function FrontSheet({ groupId, initial, now }: BookletSheetProps<FrontRows>) {
   const headingId = useId();
+  const { name: whose } = useSheetOwner(now);
   const t = useText(profilePages);
+  const print = useText(medicationPrint);
   const words = useWords();
   const { locale } = useFormat();
   const recipient = useRecipientProfile(groupId, initial.profileRows);
@@ -73,25 +87,83 @@ function FrontSheet({ groupId, initial, now }: BookletSheetProps<FrontRows>) {
   const { state: conditions } = useConditions(groupId, initial.conditions);
   const note = recipient?.notes?.trim();
   const lines = frontLines(recipient, now, words, locale);
-  const box = (texts: string[]) => [itemOf([lineOf("-", 10.5), ...texts.map((text) => lineOf(text))], 8)];
-  const step = typeStep([
-    [
-      { width: COLUMN, items: lines.map((line) => itemOf([lineOf(line.label, 9), lineOf(line.value)], 1.6)) },
-      {
-        // Inside the boxes, past the bullets.
-        width: COLUMN - 10,
-        items: [
-          ...box(
-            allergies.kind === "recorded" ? allergies.allergies.map((a) => allergyText(a, words)) : ["-"],
-          ),
-          ...box(
-            conditions.kind === "recorded" ? conditions.active.map((c) => conditionText(c, words)) : ["-"],
-          ),
-        ],
-      },
-      { width: COLUMN, items: note ? [headingOf(t("sections.note")), itemOf([lineOf(note)], 0)] : [] },
-    ],
-  ]);
+  const box = (texts: string[]) => itemOf([lineOf("-", 10.5), ...texts.map((text) => lineOf(text))], 8);
+  const pieces = note ? textPieces(note) : [];
+  const facts: FlowListBand = {
+    key: "facts",
+    width: COLUMN,
+    columns: 1,
+    items: lines.map((line) => itemOf([lineOf(line.label, 9), lineOf(line.value)], 1.6)),
+    screen: "",
+    render: (from, to) => (
+      <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 print:block">
+        {lines.slice(from, to).map((line) => (
+          <div
+            key={line.id}
+            className="contents print:mb-[1.6mm] print:block print:break-inside-avoid"
+            data-front-line={line.id}
+          >
+            <dt className={`text-base-content/70 ${sheetType.small}`}>{line.label}</dt>
+            <dd className="font-semibold">
+              {line.spoken ? (
+                <>
+                  <span aria-hidden="true">{line.value}</span>
+                  <span className="sr-only">{line.spoken}</span>
+                </>
+              ) : (
+                <PaperText>{line.value}</PaperText>
+              )}
+            </dd>
+          </div>
+        ))}
+      </dl>
+    ),
+  };
+  const boxes: FlowListBand = {
+    key: "boxes",
+    // Inside the boxes, past the bullets.
+    width: COLUMN - 10,
+    columns: 1,
+    items: recipient
+      ? [
+          box(allergies.kind === "recorded" ? allergies.allergies.map((a) => allergyText(a, words)) : ["-"]),
+          box(conditions.kind === "recorded" ? conditions.active.map((c) => conditionText(c, words)) : ["-"]),
+        ]
+      : [],
+    render: (from, to) => (
+      <div className="space-y-4 print:space-y-[3mm]">
+        {from === 0 && <PrintAllergies state={allergies} />}
+        {to === 2 && <PrintConditions state={conditions} />}
+      </div>
+    ),
+  };
+  const noteBand: FlowListBand = {
+    key: "note",
+    width: COLUMN,
+    columns: 1,
+    title: headingOf(t("sections.note")),
+    heading: (again) => {
+      const Heading = again ? "p" : "h3";
+      return (
+        <Heading
+          id={again ? undefined : `${headingId}-note`}
+          className={`text-base font-semibold ${sheetType.heading} ${again ? AGAIN : ""}`}
+        >
+          {again ? print("list.continued", { title: t("sections.note") }) : t("sections.note")}
+        </Heading>
+      );
+    },
+    items: pieces.map(({ text }) => itemOf([lineOf(text)], 0)),
+    wrap: (children) => (
+      <section aria-labelledby={`${headingId}-note`} className="space-y-1 print:space-y-0" data-front-note="">
+        {children}
+      </section>
+    ),
+    screen: "",
+    render: (from, to) => <p className="whitespace-pre-line">{joinPieces(pieces.slice(from, to))}</p>,
+  };
+  const sides = [[facts], [boxes], [noteBand]].filter(([band]) => band!.items.length > 0);
+  const step = typeStep([sides.map(bandsLoad)]);
 
   return (
     <BookletArticle
@@ -101,43 +173,14 @@ function FrontSheet({ groupId, initial, now }: BookletSheetProps<FrontRows>) {
       data-booklet-front=""
     >
       <BookletPageHeader title={t("title")} headingId={headingId} now={now} />
-      <div className="space-y-4 print:grid print:grid-cols-3 print:gap-x-[8mm] print:space-y-0">
-        <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 print:block">
-          {lines.map((line) => (
-            <div
-              key={line.id}
-              className="contents print:mb-[1.6mm] print:block print:break-inside-avoid"
-              data-front-line={line.id}
-            >
-              <dt className={`text-base-content/70 ${sheetType.small}`}>{line.label}</dt>
-              <dd className="font-semibold">
-                {line.spoken ? (
-                  <>
-                    <span aria-hidden="true">{line.value}</span>
-                    <span className="sr-only">{line.spoken}</span>
-                  </>
-                ) : (
-                  line.value
-                )}
-              </dd>
-            </div>
-          ))}
-        </dl>
-        {recipient && (
-          <div className="space-y-4 print:space-y-[3mm]">
-            <PrintAllergies state={allergies} />
-            <PrintConditions state={conditions} />
-          </div>
-        )}
-        {note && (
-          <section aria-labelledby={`${headingId}-note`} className="space-y-1" data-front-note="">
-            <h3 id={`${headingId}-note`} className={`text-base font-semibold ${sheetType.heading}`}>
-              {t("sections.note")}
-            </h3>
-            <p className="whitespace-pre-line">{note}</p>
-          </section>
-        )}
-      </div>
+      <SheetFlow
+        sides={sides}
+        step={step}
+        top={headHeight(step)}
+        title={t("title")}
+        whose={whose}
+        template="print:grid-cols-3"
+      />
     </BookletArticle>
   );
 }

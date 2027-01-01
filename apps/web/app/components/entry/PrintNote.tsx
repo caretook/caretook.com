@@ -35,6 +35,8 @@ export function PrintNote({
 }
 
 const NO_ROWS: DocumentRow[] = [];
+/** A drawn picture's own size, in CSS pixels. */
+export type PhotoSize = { width: number; height: number };
 
 /** The ids of the photos placed in a note's blocks. */
 export const photoIds = (blocks: readonly NoteBlock[] | null): string[] =>
@@ -49,7 +51,7 @@ export const photoIds = (blocks: readonly NoteBlock[] | null): string[] =>
  * settled: the entry's files are read, and each photo there has drawn its
  * preview or is known to have none. A photo with no file, or a picture
  * marked disturbing (paper has no Show), prints as its photo-icon line and
- * is settled at once. `tallest` keeps one inside its sheet: an upright one's
+ * is settled at once. `sizes` has each drawn one's. `tallest` keeps one inside its sheet: an upright one's
  * unless told a landscape one's.
  */
 export function usePrintPhotos(
@@ -61,10 +63,11 @@ export function usePrintPhotos(
   const { rows, fresh } = useLiveRows<DocumentRow>(query.sql, query.params, NO_ROWS);
   const files = useMemo(() => new Map(toDocuments(rows).map((d) => [d.id, d])), [rows]);
   const [done, setDone] = useState<ReadonlySet<string>>(() => new Set());
-  const onSettled = useCallback(
-    (id: string) => setDone((ids) => (ids.has(id) ? ids : new Set(ids).add(id))),
-    [],
-  );
+  const [sizes, setSizes] = useState<ReadonlyMap<string, PhotoSize>>(() => new Map());
+  const onSettled = useCallback((id: string, size?: PhotoSize) => {
+    if (size) setSizes((all) => new Map(all).set(id, size));
+    setDone((ids) => (ids.has(id) ? ids : new Set(ids).add(id)));
+  }, []);
   const settled =
     fresh &&
     photoIds(blocks).every((id) => {
@@ -82,7 +85,7 @@ export function usePrintPhotos(
     },
     [files, onSettled, tallest],
   );
-  return { settled, photo };
+  return { settled, photo, sizes };
 }
 
 /** A photo's decrypted preview on its own line, no wider than the page nor taller than `tallest` (it never splits over two sheets); the photo-icon line when it has none or can't be read. */
@@ -93,7 +96,7 @@ function PrintPhoto({
 }: {
   document: LocalDocument;
   tallest: string;
-  onSettled: (id: string) => void;
+  onSettled: (id: string, size?: PhotoSize) => void;
 }) {
   const t = useText(profilePages);
   const { url, settled } = usePreviewState(document);
@@ -108,7 +111,9 @@ function PrintPhoto({
       alt={t("documents.preview", { name: document.name })}
       className={`max-w-full break-inside-avoid ${tallest}`}
       data-note-photo={id}
-      onLoad={() => onSettled(id)}
+      onLoad={({ currentTarget: { naturalWidth: width, naturalHeight: height } }) =>
+        onSettled(id, { width, height })
+      }
       onError={() => onSettled(id)}
     />
   );

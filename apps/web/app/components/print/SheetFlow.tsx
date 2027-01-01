@@ -64,7 +64,7 @@ function BandPart({ band, part, gap }: Placed & { gap: string }) {
     </>
   );
   return (
-    <div className={`${band.wrap ? "" : "space-y-1 print:space-y-0"} ${band.running ? "" : COUNTED}`}>
+    <div className={`${band.wrap ? "" : "space-y-1 print:space-y-0"} ${COUNTED}`}>
       {band.wrap ? band.wrap(children) : children}
     </div>
   );

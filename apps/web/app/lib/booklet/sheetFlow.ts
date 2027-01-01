@@ -24,10 +24,10 @@ export type FlowBand = {
   columns: number;
   title?: LoadItem;
   items: readonly LoadItem[];
-  /** Running text, which breaks by its own lines: it starts where it stands, however long. */
-  running?: boolean;
   /** The heading item an item stands under, said again where a next sheet opens between the two. */
   under?: (item: number) => number | undefined;
+  /** It is part of the band before it (a list under its own heading in the same section) and goes where that goes. */
+  joins?: boolean;
   /** The first item to place: those before it stand elsewhere. */
   start?: number;
 };
@@ -100,7 +100,7 @@ const flowed = (bands: readonly FlowBand[], step: TypeStep, top: number, again: 
       const rest = blocks.slice(at).map((block, i) => block.height + (i ? 0 : over));
       const even = packedHeight(rest, band.columns);
       // Nothing of it fits here: the next sheet, unless this one is as good as any.
-      if (even > room && rest[0]! > room && left < fresh && !band.running) {
+      if (even > room && rest[0]! > room && left < fresh) {
         turn();
         continue;
       }
@@ -141,8 +141,8 @@ const RUN_ON_COLUMNS = 3;
 
 /**
  * A page's sheets: `sides` side by side on the first, `foot` across it under them. Sides that run over leave no sheet
- * with an empty column: what is left of them follows across the next, in their order, after the foot, which then
- * opens it. `spill`: what is left of the other sides takes the room under the last one first. A part's `band` counts
+ * with an empty column: what is left of them follows across the next, the bands already begun before those not, each
+ * in their order, after the foot, which then opens it. `spill`: what is left of the other sides takes the room under the last one first. A part's `band` counts
  * through all the sides, then the foot.
  */
 export const pageSheets = (
@@ -185,6 +185,10 @@ export const pageSheets = (
     first.at(-1)!.push(...counted(flowSheets(under, step, used, again)[0]!, (i) => rest[i]!.index));
     rest = leftOver();
   }
+  // What goes on stands before what only starts there, or it would read as part of that.
+  let begun = false;
+  const goesOn = rest.map(({ band }) => (begun = band.joins ? begun : band.start > 0));
+  rest = [...rest.filter((_, i) => goesOn[i]), ...rest.filter((_, i) => !goesOn[i])];
   const across = [
     ...foot.map((band, i) => ({ index: bands.length - foot.length + i, band })),
     ...rest.map(({ index, band }) => ({

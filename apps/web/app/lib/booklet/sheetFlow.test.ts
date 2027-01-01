@@ -61,10 +61,9 @@ describe("flowSheets", () => {
     ]);
   });
 
-  it("starts running text where it stands, and an item taller than a sheet on one of its own", () => {
+  it("starts an item taller than a sheet on one of its own", () => {
     const tall = [itemOf([], 400)];
     const above = { ...band(1, 1), items: [itemOf([], 50)] };
-    expect(flowSheets([above, { ...band(1, 1), items: tall, running: true }], 1)).toHaveLength(1);
     expect(flowSheets([above, { ...band(1, 1), items: tall }], 1)).toHaveLength(2);
   });
 
@@ -119,6 +118,25 @@ describe("a page that runs over", () => {
   it("puts the foot before what the sides had too much of", () => {
     const sheets = pageSheets({ sides: [[side(40)], [side(1)]], foot: [band(6)] }, 1, 20, 8);
     expect(sheets.map((sheet) => sheet.across.map((part) => part.band))).toEqual([[], [2, 0]]);
+  });
+
+  it("puts what goes on before a list that only starts there, and a list's own second part with it", () => {
+    const placed = (joins: boolean) => {
+      const sides = [
+        [side(40), side(6)],
+        [side(40), { ...side(3), joins }],
+      ];
+      return pageSheets({ sides }, 1, 20, 8).flatMap((sheet) =>
+        sheet.across.map((part) => [part.band, part.first]),
+      );
+    };
+    expect(placed(false)).toEqual([
+      [0, false],
+      [2, false],
+      [1, true],
+      [3, true],
+    ]);
+    expect(placed(true).map(([index]) => index)).toEqual([0, 2, 3, 1]);
   });
 
   it("stands a few lines too many under a short last side, and not under a full one", () => {

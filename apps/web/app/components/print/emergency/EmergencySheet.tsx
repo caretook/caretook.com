@@ -4,9 +4,10 @@ import type { FlowListBand } from "~/components/print/SheetFlow";
 import type { LoadItem, TypeLoad, TypeStep } from "~/lib/booklet/typeStep";
 
 import { emergencySheet, medicationPrint } from "@caretook/data/i18n";
+import { PaperText } from "~/components/print/PaperText";
 import { AGAIN, SheetFlow } from "~/components/print/SheetFlow";
 import { sheetType } from "~/components/print/sheetType";
-import { bandsLoad } from "~/lib/booklet/sheetFlow";
+import { bandsLoad, joinPieces, textPieces } from "~/lib/booklet/sheetFlow";
 import { COLUMN_GAP_MM, itemOf, lineOf, scaleOf, SHEET_MM, typeStep } from "~/lib/booklet/typeStep";
 import { useText } from "~/lib/i18n/useText";
 
@@ -55,10 +56,14 @@ function MedicationItem({
       <span className="font-semibold" data-sheet-name="">
         {m.title}
       </span>
-      <span className="block">{m.howTaken}</span>
+      <span className="block">
+        <PaperText>{m.howTaken}</PaperText>
+      </span>
       {m.directions && (
         <span className="block">
-          <Muted>{m.directions}</Muted>
+          <Muted>
+            <PaperText>{m.directions}</PaperText>
+          </Muted>
         </span>
       )}
     </li>
@@ -81,7 +86,7 @@ function SectionBody({ section, wide = false }: { section: EmergencySection; wid
                     <span className="sr-only">{line.spoken}</span>
                   </>
                 ) : (
-                  line.value
+                  <PaperText>{line.value}</PaperText>
                 )}
               </dd>
             </div>
@@ -168,7 +173,7 @@ function SectionBody({ section, wide = false }: { section: EmergencySection; wid
         <ul className={`space-y-0.5 ${wide ? "list-disc ps-5 print:space-y-0 print:ps-[1.3em]" : ""}`}>
           {section.allergies.map((a) => (
             <li key={a.id} className={a.severe ? "font-semibold" : undefined} data-sheet-allergy="">
-              {a.text}
+              <PaperText>{a.text}</PaperText>
             </li>
           ))}
         </ul>
@@ -182,7 +187,7 @@ function SectionBody({ section, wide = false }: { section: EmergencySection; wid
         <ul className={`space-y-0.5 ${wide ? "list-disc ps-5 print:space-y-0 print:ps-[1.3em]" : ""}`}>
           {section.conditions.map((c) => (
             <li key={c.id} data-sheet-condition="">
-              {c.text}
+              <PaperText>{c.text}</PaperText>
             </li>
           ))}
         </ul>
@@ -233,7 +238,7 @@ function SheetSection({
   );
 }
 
-/** A section with only its items `from` to before `to`; one of a single item stays as it is. */
+/** A section with only its items `from` to before `to` (a note's are its lines); one of a single item stays as it is. */
 const partOf = (section: EmergencySection, from: number, to: number): EmergencySection => {
   switch (section.id) {
     case "basics":
@@ -251,6 +256,7 @@ const partOf = (section: EmergencySection, from: number, to: number): EmergencyS
     case "careTeam":
       return { ...section, providers: section.providers.slice(from, to) };
     case "note":
+      return { ...section, text: joinPieces(textPieces(section.text).slice(from, to)) };
     case "contact":
       return section;
   }
@@ -278,7 +284,7 @@ const sectionLoad = (section: EmergencySection): LoadItem[] => {
       case "basics":
         return section.lines.map((line) => itemOf([lineOf(`${line.label}        ${line.value}`)], 0.5));
       case "note":
-        return [itemOf([lineOf(section.text)], 0)];
+        return textPieces(section.text).map(({ text }) => itemOf([lineOf(text)], 0));
       case "contact":
         return [itemOf([section.address && lineOf(section.address), phones(section.phones)], 0)];
       case "insurance":
@@ -350,7 +356,6 @@ function WideSheet({ sheet }: { sheet: Sheet }) {
       );
     },
     items: sectionLoad(section),
-    running: section.id === "note",
     wrap: (children) => (
       <section
         aria-labelledby={`sheet-${section.id}`}
