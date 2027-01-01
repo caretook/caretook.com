@@ -6,6 +6,7 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { join } from "node:path";
+import { deviceReader, NO_DEVICE_READER, xcodeMajor } from "../build/native.mjs";
 import { COMMITTED_FOLDER } from "./checkRecordings.mjs";
 import { connectedPhone, installCheck, phoneArg, runQuiet } from "./device.mjs";
 import { pull, unreadLine } from "./pullRecordings.mjs";
@@ -48,6 +49,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       );
     installCheck(runQuiet, phone, APP);
     console.log(`Label check ${env.VITE_SCAN_BUILD} is on the phone.`);
+    if (deviceReader({ platform: "ios", labelCheck: true }, xcodeMajor()).lacks) console.log(NO_DEVICE_READER);
   } catch (error) {
     console.error(error.message);
     process.exit(1);
