@@ -394,6 +394,7 @@ describe("a paper's stay, visits, to-dos and conditions", () => {
   test("Undo leaves what somebody changed or used since, and names it", async () => {
     const { db } = await device();
     const result = await saved(db, finds());
+    const stay = result.finds.periods[0]!.map(({ id }) => id);
     await db.powersync.execute("UPDATE todo SET done_at = '2027-06-09T00:00:00.000000Z' WHERE id = ?", [
       CALL,
     ]);
@@ -403,10 +404,14 @@ describe("a paper's stay, visits, to-dos and conditions", () => {
       result.finds.periods[0]![1]!.id,
     ]);
     const undone = await undoPaper(db, GROUP, result);
-    expect(undone).toMatchObject({
-      ok: true,
-      stays: { others: ["Lab check in 2 weeks", "Heart check", "Hospital"] },
-    });
+    expect(undone).toMatchObject({ ok: true, stays: { others: { length: 3 } } });
+    const live = async (table: string) =>
+      (await db.powersync.getAll<{ id: string }>(`SELECT id FROM ${table} WHERE deleted_at IS NULL`)).map(
+        ({ id }) => id,
+      );
+    expect(await live("todo")).toContain(CALL);
+    expect(await live("timeline_entry")).toContain(SEEN);
+    expect(await live("care_period")).toEqual(expect.arrayContaining(stay));
     // Whom the visit is with is used by it, so that contact stays too.
     expect(undone).toMatchObject({ stays: { contacts: ["Ola Fenn, NP"] } });
     expect((await now(db)).conditions).not.toContainEqual({ name: "Kidney infection" });
