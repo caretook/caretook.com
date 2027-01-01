@@ -1,9 +1,12 @@
+import type { Rgba } from "../test/contrast";
+
+import { Pill } from "lucide-react";
 import { afterEach, describe, expect, test } from "vitest";
 import { cdp, userEvent } from "vitest/browser";
 
-import { ratio, rgba, surfaceOf, textContrast } from "../test/contrast";
+import { over, ratio, rgba, surfaceOf, textContrast, textOf } from "../test/contrast";
 import { renderInRouter } from "../test/render";
-import { CHOICE_TILE, ChoiceGroup } from "./index";
+import { ACCENTS, CHOICE_TILE, ChoiceGroup, IconChip } from "./index";
 
 // A chosen option's look (`choice-option`, theme.css; B-5197): readable, told apart by more than its colour, and
 // nothing moves as it is tapped.
@@ -106,6 +109,43 @@ describe.each(["light", "dark"] as const)("a chosen option in %s", (theme) => {
       expect.soft(getComputedStyle(other).pointerEvents, layout).toBe("none");
     }
   });
+
+  test.each(["grid", "list"] as const)(
+    "that can't be changed: a %s's dimmed icons still read",
+    async (layout) => {
+      const accents = [...ACCENTS, "neutral"] as const;
+      await renderInRouter(
+        <div className="bg-base-100">
+          <ChoiceGroup
+            name="icons"
+            label="Icons"
+            layout={layout}
+            options={accents.map((accent) => ({
+              value: accent,
+              label: accent,
+              icon: <IconChip icon={Pill} accent={accent} />,
+            }))}
+            value={null}
+            onChange={() => {}}
+            disabled
+          />
+        </div>,
+        { theme },
+      );
+      const chips = [...document.querySelectorAll("[data-choice-icon] > [data-icon-chip]")];
+      expect(chips).toHaveLength(accents.length);
+      for (const [i, chip] of chips.entries()) {
+        const circle = chip.parentElement!;
+        const opacity = Number(getComputedStyle(circle).opacity);
+        expect.soft(opacity, accents[i]).toBeLessThan(1);
+        // The glyph and its circle fade together into the option's own fill.
+        const box = surfaceOf(circle.parentElement!);
+        const dimmed = ([r, g, b]: Rgba) => over([r, g, b, opacity], box);
+        const contrast = ratio(dimmed(textOf(chip)), dimmed(surfaceOf(chip)));
+        expect.soft(contrast, accents[i]).toBeGreaterThanOrEqual(3);
+      }
+    },
+  );
 });
 
 test("a tap moves nothing in a joined row, and its words stay centred", async () => {
