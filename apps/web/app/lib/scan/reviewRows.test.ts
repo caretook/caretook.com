@@ -1,5 +1,5 @@
 import type { ScanRow } from "@caretook/data/domain";
-import type { ReviewRules } from "./reviewRows";
+import type { ReviewRow, ReviewRules } from "./reviewRows";
 import { takeBackAll } from "~/components/scan/ScanReview";
 
 import { describe, expect, it } from "vitest";
@@ -487,6 +487,56 @@ describe("a value said for some rows", () => {
       [true, false],
       [false, true],
     ]);
+  });
+});
+
+describe("a value said over a twin of a row the person turned down", () => {
+  /** Losartan, whose strength waits to be said, turned down; then Losartan 81 mg, standing. */
+  const opened = () =>
+    leaveRow(
+      reviewRows(
+        [
+          row("Losartan", undefined, {
+            reading: { values: { name: "Losartan" }, unsure: ["strength"] },
+            doubt: "unsure",
+            byField: true,
+          }),
+          row("Losartan", "81 mg"),
+        ],
+        RULES,
+      ),
+      0,
+      true,
+    );
+  const say = (rows: ReviewRow<Key>[], id: number, value: string, before?: number) =>
+    settleAll(rows, new Set([id]), "strength", value, RULES, before);
+
+  it("leaves that twin's tick, whichever of the two it is said for, or neither would be saved", () => {
+    const said = say(opened(), 0, "81 mg");
+    expect(said.map((one) => [one.ticked, one.twice])).toEqual([
+      [false, false],
+      [true, true],
+    ]);
+    expect(ticks(say(say(opened(), 1, "50 mg"), 0, "50 mg"))).toEqual([false, true]);
+    // Wanted after all, the first is saved and the second is its twin.
+    const wanted = said.map((one) => (one.id ? one : { ...one, left: undefined, unticked: undefined }));
+    expect(ticks(say(wanted, 0, "81 mg"))).toEqual([true, false]);
+  });
+
+  it("leaves the person's own tick on that twin, though it was stopped", () => {
+    const [down] = opened();
+    const [stopped] = reviewRows([row("Losartan", "81 mg", { doubt: "stopped" })], RULES);
+    const theirs = tickRow([{ ...stopped!, id: 1 }], 1, RULES);
+    expect(ticks(say([down!, ...theirs], 0, "81 mg"))).toEqual([false, true]);
+  });
+
+  it("ticks one that opens anew as it is said, but none new on a later page, nor one that was a twin already", () => {
+    const down = leaveRow(reviewRows([row("Losartan", "81 mg")], RULES), 0, true);
+    const waits = { ...opened()[0]!, id: 1, left: undefined, unticked: undefined };
+    expect(ticks(say([...down, waits], 1, "81 mg", 2))).toEqual([false, true]);
+    const late = say([...down, waits], 1, "81 mg", 1);
+    expect(ticks(late)).toEqual([false, false]);
+    expect(ticks(say(late, 1, "81 mg"))).toEqual([false, false]);
   });
 });
 

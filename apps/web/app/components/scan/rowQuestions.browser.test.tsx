@@ -1,5 +1,6 @@
 import type { ScanRow } from "@caretook/data/domain";
 import type { ReviewRow, ReviewRules } from "~/lib/scan/reviewRows";
+import type { Read } from "./ReadOn";
 import type { ReviewDay, ReviewSaved } from "./ScanReview";
 
 import { expect, test, vi } from "vitest";
@@ -8,7 +9,19 @@ import { render } from "vitest-browser-react";
 import { leaveRow, reviewRows } from "~/lib/scan/reviewRows";
 import { realGuard } from "../../../test/holdTimers";
 import { found } from "../../../test/found";
+import { ReadOn } from "./ReadOn";
 import { ScanReview } from "./ScanReview";
+
+// A file's further pages, as a test has them read: none is read for real.
+const further = vi.hoisted(() => ({ rows: [] as unknown[] }));
+vi.mock("~/lib/paperwork/readPaper", async (original) => ({
+  ...(await original<object>()),
+  pagesHeld: () => 1,
+  pagesLeft: () => ({ left: 1, beyond: 0 }),
+  readFurther: () => Promise.resolve(() => {}),
+  readPaper: () => Promise.resolve({ still: { text: { pages: 2, pagesRead: 2, lines: [], barcodes: [] } } }),
+}));
+vi.mock("~/lib/paperwork/sortPaper", () => ({ sortPages: () => Promise.resolve(further.rows) }));
 
 // What a page's rows ask, with made-up rows of three fields.
 
@@ -30,6 +43,7 @@ const open = async (
     has,
     known,
     apart,
+    later,
   }: {
     day?: ReviewDay<Key>;
     kept?: readonly ReviewRow<Key>[];
@@ -39,6 +53,8 @@ const open = async (
     known?: string;
     /** A row's color is asked by itself: its tick doesn't stand for it. */
     apart?: boolean;
+    /** What the file says once its other page is read too. */
+    later?: readonly Row[];
   } = {},
 ) => {
   const save =
@@ -46,9 +62,10 @@ const open = async (
       (rows: readonly ReviewRow<Key>[], left: number, all: unknown, day?: string) => Promise<ReviewSaved>
     >();
   save.mockResolvedValue({ ok: true });
-  await render(
+  const review = (on?: Read<Key>) => (
     <ScanReview<Key>
-      found={rows}
+      {...on?.walk}
+      found={on?.found ?? rows}
       fields={[
         { key: "name", label: "Name" },
         { key: "size", label: "Size" },
@@ -96,11 +113,28 @@ const open = async (
         }),
       }}
       day={day}
-      kept={kept}
+      kept={on ? on.walk.kept : kept}
       save={save}
       onSaved={vi.fn()}
       onCancel={vi.fn()}
-    />,
+    />
+  );
+  further.rows = [...(later ?? [])];
+  await render(
+    later ? (
+      <ReadOn<Key>
+        kind="labResults"
+        name="name"
+        fit={(read) => read as readonly Row[]}
+        found={rows}
+        pages={{ pages: 2, read: 1 }}
+        files={[new File(["p"], "two-pages.pdf")]}
+      >
+        {review}
+      </ReadOn>
+    ) : (
+      review()
+    ),
   );
   await found(() => document.querySelector("[data-scan-review]"));
   return save;
@@ -164,6 +198,28 @@ test("a stopped, a past, a second row and one the group has whose tick a later p
   await expect
     .poll(() => saved(save)?.map(([name]) => name))
     .toEqual(["Alpha", "Bravo", "Charlie", "Alpha", "Delta"]);
+});
+
+test("a row ticked though the group has its name asks again once a further page gives it another value, and a yes ticks it", async () => {
+  const now = row("Delta", [], {
+    source: "Delta 12 red as printed\nDelta 15",
+    reading: { values: { name: "Delta", size: "15", color: "red" }, unsure: [] },
+  });
+  const save = await open([row("Alpha"), row("Delta")], { known: "Delta", later: [row("Alpha"), now] });
+  await press("[data-scan-part=others] summary");
+  await userEvent.click(page.getByRole("checkbox", { name: "Add Delta" }));
+  expect(asks()).toEqual([]);
+  await press("[data-paper-read-on]");
+  await expect.poll(asks).toEqual(["1-row"]);
+  await press('[data-scan-ask="1-row"] [data-scan-answer="yes"]');
+  await expect.poll(asks).toEqual([]);
+  await press("[data-scan-save]");
+  await expect
+    .poll(() => saved(save))
+    .toEqual([
+      ["Alpha", "12"],
+      ["Delta", "15"],
+    ]);
 });
 
 test("a row left out stays out through an edit beside it; its own tick asks it again", async () => {

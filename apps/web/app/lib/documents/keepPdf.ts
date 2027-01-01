@@ -66,7 +66,7 @@ export async function keepPdf(
 }
 
 /** What became of several PDFs: how many went to Files, of how many. `kept` only where every one did. */
-type KeptPdfs = Pick<KeptPdf, "kept" | "drop"> & { count: number; total: number };
+type KeptPdfs = KeptPdf & { count: number; total: number };
 
 /** Each of an entry's PDFs kept, in their order. None for no files. */
 export async function keepPdfs(
@@ -82,6 +82,14 @@ export async function keepPdfs(
     count: all.filter(({ kept }) => kept).length,
     total: all.length,
     drop: async () => void (await Promise.all(all.map(({ drop }) => drop()))),
+    takeBack: async () => {
+      // One refused stops it there: tried again, those taken back already aren't asked for twice.
+      for (const { takeBack } of all) {
+        const back = await takeBack();
+        if (!back.ok) return back;
+      }
+      return { ok: true };
+    },
   };
 }
 
