@@ -3,7 +3,7 @@
 What goes into App Store Connect for Caretook on the iPhone, ready to paste, each answer with its reason. English (U.S.), iPhone only. Nothing here has been sent to Apple; submitting is B-3168, on the owner's yes.
 
 - **This file is public.** The review account's login and Apple's review contact are filled in App Store Connect only, never here.
-- **It describes the app as shipped:** a feature whose flag is off in production (`apps/web/app/lib/app-shell/flags.ts`) is named nowhere here and is left out of the store build (guideline 2.5.19 bans hidden features; B-5300). A feature or a kind of data that changes, changes this file.
+- **It describes the app as shipped:** a feature whose flag is off in production (`apps/web/app/lib/app-shell/flags.ts`) is named nowhere here and is left out of the iPhone app by `scripts/build/leftOut.mjs` (guideline 2.5.19 bans hidden features; B-5300). The Android app keeps one such switch, its own microphone's. A feature or a kind of data that changes, changes this file.
 - **The limits** are Apple's, read on 2026-12-30; `scripts/build/appStore.test.mjs` measures each block under a heading that names one.
 
 ## The listing
