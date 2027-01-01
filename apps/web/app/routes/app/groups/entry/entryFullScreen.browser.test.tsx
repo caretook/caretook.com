@@ -118,6 +118,26 @@ describe("full screen", () => {
     expect(editorFocused()).toBe(true);
   });
 
+  test("a long note opens full screen with the cursor's line in view", async () => {
+    const text = Array.from({ length: 40 }, (_, i) => `Line ${i}`).join("\n");
+    const entry = fx.note({ title: "Night shift", text, occurredAt: hoursAgo(3) });
+    await renderWithDevice({ route: ROUTE, url: entryPath(entry.id), fixtures: [SAM, entry] });
+    await waitUntil(() => !!EDITOR()?.textContent?.includes("Line 39"), "the note's text");
+    const last = () => EDITOR()?.lastElementChild;
+    (await found(EDITOR)).focus();
+    document.getSelection()?.collapse(await found(last), 1);
+    // Typed there, so the editor knows where the cursor is.
+    await userEvent.keyboard("!");
+    await waitUntil(() => last()?.textContent === "Line 39!", "the cursor at the end");
+
+    (await found(OPEN)).click();
+    const dialog = await found(FULL);
+    await waitUntil(() => {
+      const line = last()!.getBoundingClientRect();
+      return line.top > BAR()!.getBoundingClientRect().bottom && line.bottom <= dialog.clientHeight;
+    }, "the cursor's line in view");
+  });
+
   test("a viewer's empty note says so, with no text box or full-screen button, until text arrives", async () => {
     const entry = fx.note({ title: "Night shift", text: "", occurredAt: hoursAgo(3) });
     const device = await renderWithDevice({
