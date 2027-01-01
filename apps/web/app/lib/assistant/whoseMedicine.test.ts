@@ -1,4 +1,5 @@
-import { drugNames, supplementList } from "@caretook/data/domain";
+import { drugNames, heardDoubts, supplementList } from "@caretook/data/domain";
+import { parseQuickEntry } from "@caretook/data/schema";
 import { describe, expect, test } from "vitest";
 import { MEDICATION_NAMES } from "~/lib/medications/medicationNameList";
 import { isListedMedicine, whoseMedicine } from "./whoseMedicine";
@@ -9,6 +10,24 @@ const whoseIn = (...saved: string[]) =>
     lists,
     saved.map((name) => ({ name })),
   );
+
+test.each([
+  ["Zyrtec", ["Zantac", "Metformin"]],
+  ["simvastatin", ["Atorvastatin", "Eye drops"]],
+  ["amlodipine", ["Amiodarone", "Insulin"]],
+])("no near name is offered for %s, whatever the group's medicines are called: %j", (said, saved) => {
+  const context = {
+    now: new Date("2026-11-20T18:30:00.000Z"),
+    timeZone: "America/Los_Angeles",
+    units: { temperature: "f", weight: "lb", glucose: "mg/dL", volume: "mL", energy: "kcal" },
+    medications: saved.map((name) => ({ id: name, name })),
+    providers: [],
+    isMedicine: isListedMedicine(lists),
+  } as const;
+  const read = (line: string) => parseQuickEntry(line, context).parts;
+  const doubts = heardDoubts(`Gave ${said} at 8`, read, context, 0, whoseIn(...saved));
+  expect(doubts.flatMap((doubt) => ("names" in doubt ? doubt.names : []))).toEqual([]);
+});
 
 describe("whose a medicine heard is", () => {
   test.each([
@@ -34,7 +53,7 @@ describe("whose a medicine heard is", () => {
   });
 
   test("none is another's where one of theirs is under a name no list has, which it may be", () => {
-    expect(whoseIn("Digoxin", "Madeupamol")("Tylenol")).toBeUndefined();
+    expect(whoseIn("Digoxin", "Madeupamol")("Tylenol")).toBe("known");
   });
 
   test("an everyday word of a saved name is no medicine of theirs", () => {

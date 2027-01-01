@@ -20,8 +20,8 @@ export const isListedMedicine = (lists: MedicineLists) => {
  * Whose a medicine heard by any name is (`heardDoubts`): one of the group's, by its generic ("Tylenol" is their
  * acetaminophen), one of a combination of theirs, or a word of it ("lispro" is their Humalog); another the app
  * knows; or nothing known. Theirs is the longest listed name its saved one begins with ("Humalog KwikPen",
- * "Acetaminophen Extra Strength 500 mg"). With one of theirs no list has, nobody is said to be another's: it may be
- * that one ("Paracetamol").
+ * "Acetaminophen Extra Strength 500 mg"). With one of theirs no list has, a medicine is only known, not said to be
+ * another's: it may be that one ("Paracetamol").
  */
 export const whoseMedicine = (lists: MedicineLists, medications: readonly { name: string }[]) => {
   const generic = genericIn(lists);
@@ -51,6 +51,6 @@ export const whoseMedicine = (lists: MedicineLists, medications: readonly { name
   );
   return (name: string) => {
     if (generic(name) === null) return words.has(name.toLowerCase()) ? "ours" : undefined;
-    return keys.has(keyOf(name)) ? "ours" : allKnown ? "other" : undefined;
+    return keys.has(keyOf(name)) ? "ours" : allKnown ? "other" : "known";
   };
 };

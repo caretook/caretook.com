@@ -265,8 +265,11 @@ export const heardDoubts = (
 };
 
 type Read = (line: string) => readonly QuickEntryPart[];
-/** What a name is, by its generic: one of the group's medicines, another the app knows, or nothing known. */
-export type Whose = (name: string) => "ours" | "other" | undefined;
+/**
+ * What a name is, by its generic: one of the group's medicines, another the app knows, one it knows that may be
+ * theirs under a name it doesn't ("known"), or nothing known.
+ */
+export type Whose = (name: string) => "ours" | "other" | "known" | undefined;
 
 /** The readings and the dose amounts a line is read as, each as one string to compare. */
 const valuesOf = (parts: readonly QuickEntryPart[]) => {
@@ -353,7 +356,8 @@ const lineDoubts = (text: string, read: Read, context: QuickEntryContext, whose:
         continue;
       }
       // A medicine the app knows, said right, is that one: no other is offered for it.
-      if (whose(text.slice(place.start, place.end).replace(/['’]s$/i, "")) === "other") continue;
+      const is = whose(text.slice(place.start, place.end).replace(/['’]s$/i, ""));
+      if (is === "other" || is === "known") continue;
       const sounds = soundsOf(letters);
       const soundAlike = (name: string) => {
         if (!bySound || !sounds) return undefined;

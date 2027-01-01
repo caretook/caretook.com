@@ -7992,17 +7992,26 @@ const isPlainDoseWord = (tokens: readonly Token[], i: number, names?: (word: str
  * nor one with more told of it, which may say when: "gave metformin now and lisinopril at 8"; every word of the first must be one known to say no time.
  */
 const shareTime = (chunk: string, reads: readonly ReadCandidate[], context: QuickEntryContext) => {
-  const names = namesMedicationWord(context);
+  const theirs = namesMedicationWord(context);
+  // A medicine the group doesn't have, told in the same list, shares the time too (`ReadCandidate.lead`).
+  const withOther = reads.some((r) => r.lead);
+  const names = (word: string) => theirs(word) || (withOther && !!context.isMedicine?.(word));
+  const timeOf = (r: ReadCandidate) => {
+    const action = best(r.part).actions[0];
+    return r.lead && action && "occurredAt" in action ? action.occurredAt : doseTimeOf(r.part);
+  };
+  const isGiven = (r: ReadCandidate) => !!r.lead || best(r.part).actions[0]?.type === "logDose";
   const shared = new Set<ReadCandidate>();
   for (let k = reads.length - 1; k > 0; k--) {
     const piece = reads[k]!;
     const before = reads[k - 1]!;
     const action = best(piece.part).actions[0];
     const earlier = best(before.part).actions[0];
-    if (action?.type !== "logDose" || earlier?.type !== "logDose" || action.status !== earlier.status)
+    if (!isGiven(piece) || !isGiven(before)) continue;
+    if (action?.type === "logDose" && earlier?.type === "logDose" && action.status !== earlier.status)
       continue;
     const linked = piece.joins || /^\s*(?:and|&|\+)\s*$/i.test(chunk.slice(before.end, piece.start));
-    if (!linked || saysTime(before.text) || doseTimeOf(before.part) !== context.now.toISOString()) continue;
+    if (!linked || saysTime(before.text) || timeOf(before) !== context.now.toISOString()) continue;
     const tokens = tokenize(piece.text);
     const words = tokens.map((t) => t.w);
     const own = findTime(words);
@@ -8020,9 +8029,9 @@ const shareTime = (chunk: string, reads: readonly ReadCandidate[], context: Quic
         : !isPlainDoseWord(first, i, names) || Object.hasOwn(DOSE_VERBS, t.w),
     );
     // "currently giving metformin and lisinopril at 8": what stands before the first may say when, too.
-    if (k > 1 && best(reads[k - 2]!.part).actions[0]?.type !== "logDose") continue;
+    if (k > 1 && !isGiven(reads[k - 2]!)) continue;
     if (!plain || told) continue;
-    const at = doseTimeOf(piece.part);
+    const at = timeOf(piece);
     // "and at 8 lisinopril" is lisinopril's alone.
     if (own ? Math.min(...own.used) <= words.findIndex(names) : !shared.has(piece)) continue;
     if (!at) continue;
@@ -8090,6 +8099,9 @@ const askVagueCount = (entry: ReadCandidate, context: QuickEntryContext) => {
 const AFTER_OTHER =
   /^(?:with|at|for|after|before|in|this|last|today|tonight|yesterday|earlier|too|also|now)$/;
 
+/** Words of what is left or on its way, not of what was given: "tylenol now out of stock". */
+const OF_STOCK = /\b(?:out of|stock|(?:re)?order\w*|refill\w*|ran|running|pharmacy)\b/i;
+
 /**
  * Whether a piece only names a medicine the lists know and the group doesn't have, from the word `from`, with whose
  * it is, its amount and when: "lisinopril with breakfast", "2 tylenol at 9"; not "tylenol refill ordered".
@@ -8098,6 +8110,7 @@ const namesOtherMedicine = (text: string, context: QuickEntryContext, from = 0) 
   const { isMedicine } = context;
   const tokens = tokenize(text);
   if (!isMedicine || kindCue(text) || text.endsWith("?") || tokens.some((t) => isNegating(t.w))) return false;
+  if (OF_STOCK.test(text)) return false;
   if (
     tokens.slice(from).some((t) => Object.hasOwn(DOSE_VERBS, t.w)) ||
     mentionsMedication({ chunk: text }, context)
@@ -8140,16 +8153,24 @@ const doseLead = (text: string, isName: (word: string) => boolean) => {
  * says when itself. Else null.
  */
 const addedMedicine = (
-  entry: ReadCandidate | undefined,
+  reads: readonly ReadCandidate[],
   piece: Candidate,
   chunk: string,
   context: QuickEntryContext,
 ): (ReadPart & { lead: string }) | null => {
-  if (!entry || entry.cued || (!entry.lead && best(entry.part).actions[0]?.type !== "logDose")) return null;
-  const between = unmask(chunk.slice(entry.end, piece.start));
-  if (!/^\s*,\s*$/.test(between) && !LIST_JOIN.test(between)) return null;
-  if (!namesOtherMedicine(piece.text, context)) return null;
-  const lead = entry.lead ?? doseLead(entry.text, namesMedicationWord(context));
+  const entry = reads.at(-1);
+  if (!entry || !namesOtherMedicine(piece.text, context)) return null;
+  // The words are the nearest's in the list that has any: "She took her metoprolol, metformin and lisinopril".
+  let lead: string | null = null;
+  for (let k = reads.length - 1, next = piece; !lead; next = reads[k]!, k--) {
+    const one = reads[k];
+    if (!one || one.cued || (!one.lead && best(one.part).actions[0]?.type !== "logDose")) return null;
+    const between = unmask(chunk.slice(one.end, next.start));
+    if (!/^\s*,\s*$/.test(between) && !LIST_JOIN.test(between)) return null;
+    lead = one.lead ?? doseLead(one.text, namesMedicationWord(context));
+    // One with a verb after its name was told in its own way.
+    if (!lead && saysDose(one.text, context)) return null;
+  }
   if (!lead) return null;
   const read = parsePart(`${lead} ${piece.text}`, context, null, { keepNote: true });
   const note = best(entry.part).actions[0];
@@ -8192,7 +8213,7 @@ const readChunk = (
   let saidBefore = previousDose !== null;
   for (const [k, whole] of pieces.entries()) {
     const piece = withoutRestatedPart(whole, reads.at(-1));
-    const added = addedMedicine(reads.at(-1), piece, chunk, context);
+    const added = addedMedicine(reads, piece, chunk, context);
     if (added) {
       // One of theirs named after it was given or not as the first was: the dose state stands.
       reads.push({ ...piece, ...added, said: false, cued: false, before: previous });
