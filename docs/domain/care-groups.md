@@ -11,7 +11,7 @@ A recipient's caretakers' space.
   - `access_code` (`code` `XXXX-XXXX-XXXX`, no 0/O/1/I/L, **stored plain** to reprint; `label`, `expires_at`, `max_uses` (null: unlimited), `use_count`, `revoked_at`) and `access_code_redemption` (`group_id` nulled on group delete). Admins and `system` only.
   - **Not synced:** invites and consent rows (addresses; oRPC); of a member, only `invited_by` and `created_at`.
   - Deleting a group cascades to all in it; a user, to their memberships and connector grants. **Evidence stays** (bare ids, no FKs): consent, legal acceptance, the audit log.
-- **Two role systems:** global (`admin`, `support`, `member`): account and staff access ([admin](admin.md)). Group: `owner`, `admin`, `caretaker`, `viewer` and the easy roles, `easy_helper` (logs care, edits own entries) and `easy_viewer` (reads; ticks own todos). Access: a row of `GROUP_ROLE_CAPABILITIES` (`constants/roles.ts`) (a new role: also the sync config's non-writers). Use its checks (`isOwnerRole`, …; `caretook/no-role-names`).
+- **Two role systems:** global (`admin`, `support`, `member`): account and staff access ([admin](admin.md)). Group: `owner`, `admin`, `caretaker`, `viewer` and the easy roles, `easy_helper` (logs care, edits own entries) and `easy_viewer` (reads; ticks own todos). Access: a `GROUP_ROLE_CAPABILITIES` row (`constants/roles.ts`) (a new role: also the sync config's non-writers). Use its checks (`isOwnerRole`, …; `caretook/no-role-names`).
 - **Permissions** (`PERMISSIONS[table][action][role]`; **`groupOwn`**: held only on rows the actor created, in SQL, see [data-layer](data-layer.md)):
   - `care_group`: read any member; create any user (the owner); update owner, admin; delete owner.
   - `care_group_member`: read any member; create, update (role only) owner, admin; delete owner, admin, yourself.
@@ -26,7 +26,7 @@ A recipient's caretakers' space.
   - `member_calendar_setting`, `reminder_override`: the member's own rows; the feed hash is `system`. `google_*`, `calendar_sync_job`: `system` ([calendars](calendars.md)).
   - `note_document`: read any member; create loggers (snapshot, text: `system`); update, delete `system`. `note_update`: same, no snapshot.
   - `timeline_entry_provider`, `timeline_entry_todo`, `group_role`: read any member; create, delete writers (`group_role`: create; owner, admin update)
-  - `care_recipient_details`: writers, no delete.
+  - `care_recipient_details`: writers; no delete
   - `printed_sheet`: read any member; create all but easy roles ([sheets](booklet-sheets.md)); update, delete `system`.
   - `user_contact`: yourself only. `member_contact_share`: read any member; `system` writes; `member_contact_notice`: `system`.
 - `system` has `all`; only it changes an id pointing at the group.
