@@ -43,7 +43,8 @@ export function useScanDoor<Kind extends ScanKind>({
 }: {
   on?: boolean;
   grows?: (line: ScanFound<ScanKind>, next: ScanFound<Kind>) => boolean;
-  onOne: (found: ScanFound<Kind>) => void;
+  /** `grown`: the files of a scan that grew (`growScan`), which has none of its own any more. */
+  onOne: (found: ScanFound<Kind>, grown?: Pick<WaitingScan, "pdfs" | "files">) => void;
   /** They wait in Jot, which is opening: the scanner closes. */
   onMany: (ids: readonly number[]) => void;
   /** The scanner closes with nothing of this sitting's. */
@@ -95,13 +96,13 @@ export function useScanDoor<Kind extends ScanKind>({
       lines.length === 1 &&
       !worked(lines[0]!) &&
       lines[0]!.as === (lines[0]!.found?.readings[0]?.kind ?? "note")
-        ? lines[0]!.found
+        ? lines[0]!
         : null;
     if (only) {
       // One scan in all (a page kept as it was read, or one that only grew): no line of Jot's.
-      endScan(lines[0]!.id);
+      endScan(only.id);
       own([]);
-      return onOne(only as ScanFound<Kind>);
+      return onOne(only.found as ScanFound<Kind>, only.found?.file ? undefined : only);
     }
     // Nothing of this sitting's waits (what the box lists was Jot's before): the scanner just closes.
     if (!lines.length) return onCancel();

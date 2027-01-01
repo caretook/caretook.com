@@ -69,7 +69,7 @@ export async function keepPdf(
 export async function keepPdfs(
   db: SyncDb,
   { files, textOf, ...to }: { groupId: string; entryId: string } & PdfsToKeep,
-): Promise<Pick<KeptPdf, "kept" | "drop"> | undefined> {
+): Promise<KeptPdf | undefined> {
   if (!files.length) return undefined;
   const all: KeptPdf[] = [];
   // One after the other: each stands in Files in the order it was scanned.
@@ -77,6 +77,14 @@ export async function keepPdfs(
   return {
     kept: all.every(({ kept }) => kept),
     drop: async () => void (await Promise.all(all.map(({ drop }) => drop()))),
+    takeBack: async () => {
+      // One refused stops it there: tried again, those taken back already aren't asked for twice.
+      for (const { takeBack } of all) {
+        const back = await takeBack();
+        if (!back.ok) return back;
+      }
+      return { ok: true };
+    },
   };
 }
 

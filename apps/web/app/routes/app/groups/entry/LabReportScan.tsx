@@ -15,7 +15,7 @@ import { useFlag } from "~/lib/app-shell/flags";
 import { recordAction } from "~/lib/app-shell/recentActions";
 import { removeEntries } from "~/lib/assistant/quickEntry.sync";
 import { textRead } from "~/lib/documents/fileText";
-import { keepPdf, pdfSaid } from "~/lib/documents/keepPdf";
+import { keepPdfs, pdfSaid } from "~/lib/documents/keepPdf";
 import { useText } from "~/lib/i18n/useText";
 import { onDemo } from "~/lib/marketing/noindex";
 import { canCapture } from "~/lib/native/textCapture";
@@ -45,8 +45,9 @@ const storedNow = async (id: string) => {
  * values the entry has, and a new entry takes the report's day. A page with several dates is a report a date:
  * the entry in hand takes one, and each other date becomes a Lab results entry of its own. Save adds to the
  * values the entry has by then, and one Undo takes out those it added, where nobody changed them since, and
- * removes the entries made; the entry in hand stays. Nothing is saved before Save. The file picked for it can go to
- * this entry's Files with them, by Jot's own switch, and that Undo takes it back; a picture just taken never does.
+ * removes the entries made; the entry in hand stays. Nothing is saved before Save. The file picked for it (each PDF
+ * of a report that grew) can go to this entry's Files with them, by Jot's own switch, and that Undo takes it back; a
+ * picture just taken never does.
  * One page can follow another ("Done, scan another", `useScanDoor`): a page with no other day than the report's
  * grows the one report, which still goes into this entry; a report of another day is a second one, and then
  * they wait in Jot, which opens over the entry and makes each its own. Loaded only when it opens.
@@ -75,10 +76,10 @@ export default function LabReportScan({
   const [listed, setListed] = useState<ListedLabs | null>(null);
   // The page is read, what the group has not yet: the review's rows are ticked once, as it opens, so it waits.
   const [waiting, setWaiting] = useState(false);
-  // The file picked on the scan's screen, which may be kept on this entry, and whether it is: as in Jot, a photo only
-  // where files are documents, and on at first there.
+  // The files picked on the scan's screen, which may be kept on this entry, and whether they are: as in Jot, a photo
+  // only where files are documents, and on at first there.
   const papers = useFlag("paperwork");
-  const [picked, setPicked] = useState<File>();
+  const [picked, setPicked] = useState<readonly File[]>([]);
   const [chosen, setChosen] = useState<boolean>();
   const keep = chosen ?? papers;
   const waitId = useId();
@@ -119,11 +120,19 @@ export default function LabReportScan({
   const door = useScanDoor<"labResults">({
     // More of the same report: no day on the page that the report so far doesn't have (a second page has none).
     grows: labReportGrows,
-    onOne: (found) => {
+    onOne: (found, grown) => {
       const first = found.readings[0];
       if (first?.rows !== "many") return onDone();
-      if (found.file && (papers || isPdf(found)) && !onDemo()) setPicked(found.file);
-      weigh({ found: first.found, ...scanFrom(found, first) });
+      const own = found.file && (papers || isPdf(found)) ? [found.file] : [];
+      if (!onDemo()) setPicked(grown?.pdfs ?? own);
+      weigh({
+        found: first.found,
+        ...scanFrom(
+          found,
+          first,
+          grown?.files?.map(({ file }) => file),
+        ),
+      });
     },
     onMany: onDone,
     onCancel: onDone,
@@ -210,12 +219,12 @@ export default function LabReportScan({
         // A draft none of the rows went into isn't there to keep it: the first report made is.
         const keeper = plan.mineAdded || live.stored ? entry.id : reports[0]?.id;
         const kept =
-          picked && keep && keeper
-            ? await keepPdf(getSync(), {
+          keep && keeper
+            ? await keepPdfs(getSync(), {
                 groupId,
                 entryId: keeper,
-                file: picked,
-                text: papers ? textRead(picked) : undefined,
+                files: picked,
+                textOf: papers ? textRead : undefined,
               })
             : undefined;
         recordAction({
@@ -264,7 +273,7 @@ export default function LabReportScan({
         given ? (
           <SearchFullLine stored={given.documentId} refused={given.searchFull} />
         ) : (
-          picked && (
+          picked.length > 0 && (
             <>
               <KeepDocument keep={keep} pdf={!papers} onChange={setChosen} />
               {keep && <SearchFullLine />}
