@@ -187,18 +187,20 @@ describe("the ticks", () => {
 });
 
 describe("a full sheet", () => {
+  const saysFull = (part: string) => page.getByRole("group", { name: part }).getByText(text.full);
+
   test("twelve symptoms leave one line of vitals: one that would start another can't be ticked, one that fits can", async () => {
     const twelve = ACTIVE.slice(0, 12);
     await open({ choice: { symptoms: ids(twelve), vitals: ["bloodPressure", "heartRate", "temperature"] } });
     await expect.poll(pictured).toBe(12);
     expect(box("weight")?.disabled).toBe(true);
     expect(box("respiratoryRate")?.disabled).toBe(false);
-    await expect.element(page.getByText(text.fullVitals)).toBeVisible();
-    // The thirteenth would start a line too.
-    await expect.element(page.getByText(text.fullSymptoms)).toBeVisible();
+    // The thirteenth symptom would start a line too, so both parts say it.
+    await expect.element(saysFull(text.symptoms)).toBeVisible();
+    await expect.element(saysFull(text.vitals)).toBeVisible();
     for (const name of twelve.slice(6)) await tick(id(name));
     await expect.poll(() => box("weight")?.disabled).toBe(false);
-    expect(page.getByText(text.fullVitals).elements()).toEqual([]);
+    expect(saysFull(text.vitals).elements()).toEqual([]);
   });
 
   test("six symptoms, pain and every vital: no other symptom can be ticked, until one is unticked", async () => {
@@ -206,7 +208,7 @@ describe("a full sheet", () => {
     await open({ choice: { pain: true, symptoms: ids(six), vitals: [...VITAL_TYPES] } });
     await expect.poll(pictured).toBe(6);
     expect(new Set(disabled())).toEqual(new Set(ids(ACTIVE.slice(6))));
-    expect(page.getByText(text.fullVitals).elements()).toEqual([]);
+    expect(saysFull(text.vitals).elements()).toEqual([]);
     await tick(id(six[0] ?? ""));
     await expect.poll(disabled).toEqual([]);
   });

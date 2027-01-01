@@ -167,14 +167,14 @@ function Choosing({
       <Ticks
         title={t("timelineSheet.symptoms")}
         none={!ticked.pain && !set.symptoms.length ? t("timelineSheet.none") : null}
-        full={symptoms.some(({ full }) => full) ? t("timelineSheet.fullSymptoms") : null}
+        full={symptoms.some(({ full }) => full) ? t("timelineSheet.full") : null}
       >
         {symptoms.map(({ row }) => row)}
       </Ticks>
       <Ticks
         title={t("timelineSheet.vitals")}
         none={ticked.vitals.length ? null : t("timelineSheet.none")}
-        full={vitals.some(({ full }) => full) ? t("timelineSheet.fullVitals") : null}
+        full={vitals.some(({ full }) => full) ? t("timelineSheet.full") : null}
       >
         {vitals.map(({ row }) => row)}
       </Ticks>

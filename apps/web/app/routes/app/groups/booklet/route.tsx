@@ -3,9 +3,9 @@ import type { ShouldRevalidateFunctionArgs } from "react-router";
 
 import { booklet, frame } from "@caretook/data/i18n";
 import { isManagerRole } from "@caretook/data/permissions";
-import { Printer } from "lucide-react";
+import { ListChecks, Printer } from "lucide-react";
 import { Fragment, useCallback, useEffect, useRef } from "react";
-import { Link, useLocation, useNavigate, useSearchParams } from "react-router";
+import { useLocation, useNavigate, useSearchParams } from "react-router";
 import {
   HoldPrintProvider,
   LandscapeHint,
@@ -14,15 +14,7 @@ import {
   usePrintWhenReady,
 } from "~/components/print/controls";
 import { HelpPageLink, PageBack } from "~/components/shell";
-import {
-  Button,
-  buttonClass,
-  CheckField,
-  EmptyState,
-  Message,
-  TITLE_PAGE,
-  TITLE_SECTION,
-} from "~/components/ui";
+import { Button, CheckField, EmptyState, Message, TITLE_PAGE, TITLE_SECTION } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { getGroup, useGroup } from "~/lib/app-shell/group";
 import { sessionContext } from "~/lib/auth/session";
@@ -182,18 +174,21 @@ export default function Booklet({ loaderData, params }: Route.ComponentProps) {
                 data-booklet-pick={page.id}
               />
               {page.id === "timeline" && isManagerRole(group.role) && (
-                <Link
+                <Button
+                  variant="outlined"
+                  size="sm"
+                  icon={ListChecks}
                   to={appUrls.timelineSheet(
                     params.groupId,
                     ticked.map((s) => s.page.id),
                   )}
                   state={sheetFromBooklet(state)}
                   // In line with the words of the row above, past its box.
-                  className={`${buttonClass({ variant: "ghost", size: "sm" })} ms-6`}
+                  className="ms-9"
                   data-booklet-choose-sheet=""
                 >
                   {t("timelineSheet.choose")}
-                </Link>
+                </Button>
               )}
             </Fragment>
           ))}
