@@ -490,14 +490,16 @@ body:has([data-page-loading-startup="steady"]) {
       white-space: nowrap;
     }
   }
-  /* The landscape sheets (`[page:weekly]`: the weekly chart and every page of the booklet, each 254mm wide at
-     least) are laid out landscape, then turned onto an upright page: a landscape page sent to upright paper lost
+  /* The landscape sheets (`[page:weekly]`: the weekly chart and every page of the booklet, each 254mm wide, in
+     the middle) are laid out landscape, then turned onto an upright page: a landscape page sent to upright paper lost
      its right columns (B-3854). Safari reads this rule but its print ignores the size (seen in 18.6 and in WebKit
      27.2) and keeps the paper's own way round, drawing the sheet smaller on upright paper: so their pages say to
      pick landscape (`LandscapeHint`), and the iPhone app turns the paper itself. */
   @page weekly {
     size: landscape;
     margin: 0.5in;
+    /* A4 is longer than the sheets are wide: they stand in its middle, their foot under them. */
+    margin-inline: max(0.5in, calc((100% - 254mm) / 2));
     page-orientation: rotate-left;
   }
   /* The booklet's sheets with marks in their corners (`SheetFrame`): the foot is one line in the middle, clear of

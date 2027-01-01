@@ -45,7 +45,7 @@ export default function MedicationsPrintWeek({ loaderData, params }: Route.Compo
 
   return (
     <main
-      className="mx-auto max-w-5xl space-y-4 px-4 py-5 [page:weekly] print:max-w-none print:min-w-[254mm] print:p-0"
+      className="mx-auto max-w-5xl space-y-4 px-4 py-5 [page:weekly] print:w-[254mm] print:max-w-none print:p-0"
       data-print-page
     >
       <PrintControls
