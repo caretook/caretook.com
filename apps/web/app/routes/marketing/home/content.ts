@@ -119,7 +119,7 @@ export const homeContent = {
         ],
         image: {
           name: "quick-entry",
-          alt: "Jot with one typed line, read as two entries to save: a note about walking to the mailbox with the walker and a blood pressure reading of 128/76.",
+          alt: "Jot with one typed line, read as two entries to save: a note about walking to the mailbox with the walker and a blood pressure reading of 128/76. Under them, five papers it has read, to check: a lab report, a medication list, an omeprazole label, a PDF of paperwork, and a page of contacts.",
         },
       },
       {
