@@ -254,7 +254,8 @@ input.choice-option {
   color: var(--choice-off-rest);
 }
 .choice-option:where(:has(> :disabled:not(:checked))) > [data-choice-icon] {
-  opacity: 0.6;
+  /* Dimmed, its glyph still 3:1 on its circle in every accent. */
+  opacity: 0.7;
 }
 .choice-option:where(:checked:disabled, :has(> :checked:disabled)) {
   --mark: currentColor;
