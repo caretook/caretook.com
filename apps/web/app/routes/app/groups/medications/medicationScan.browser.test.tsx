@@ -8,11 +8,10 @@ import { MEDICATION_PAGES, TYPED_LIST } from "@caretook/data/scan-pages";
 import { OWN_CHANGE_MS } from "@caretook/ui";
 import { beforeEach, describe, expect, onTestFinished, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
-import { formatTime } from "~/lib/core/format";
 import { textOf } from "~/lib/i18n/text";
 import { clearFlagOverrides, setFlagOverride } from "~/lib/app-shell/flags";
 import { renderWithDevice } from "../../../../../test/device";
-import { allergy, fx, medicationPass } from "../../../../../test/fixtures";
+import { allergy, fx, medicationPass, TEST_TIME_ZONE } from "../../../../../test/fixtures";
 import { encoded } from "../../../../../test/encoded";
 import { found, waitUntil } from "../../../../../test/found";
 import { pasteText } from "../../../../../test/pasteText";
@@ -1807,8 +1806,15 @@ describe("a whole list", () => {
         .map((one) => JSON.parse(String(one.schedule)) as { type: string; startsAt?: string })
         .find((one) => one.type === "interval")?.startsAt;
     await expect.poll(() => starts("Aspirin")).toBeTruthy();
-    expect(added).toContain(formatTime((await starts("Aspirin"))!));
-    expect(update).toContain(formatTime((await starts("Lisinopril"))!));
+    // Read where the care recipient lives, whatever zone the phone is in.
+    const timeThere = async (name: string) =>
+      new Date((await starts(name))!).toLocaleTimeString("en-US", {
+        hour: "numeric",
+        minute: "2-digit",
+        timeZone: TEST_TIME_ZONE,
+      });
+    expect(added).toContain(await timeThere("Aspirin"));
+    expect(update).toContain(await timeThere("Lisinopril"));
     expect((await lisinoprils(device)).map((one) => one.directions)).toEqual(["Take 1 tablet every 8 hours"]);
   });
 
