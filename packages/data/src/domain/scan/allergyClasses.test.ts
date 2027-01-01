@@ -90,6 +90,18 @@ describe("the kinds of medicine a line under allergies names", () => {
   });
 });
 
+// What the FDA's classes add to the kinds, and what only a label names.
+it.each([
+  ["cephalosporins", ["ceftaroline", "cefprozil"]],
+  ["sulfa", ["sulfacetamide", "mafenide"]],
+  ["quinolones", ["gatifloxacin", "levofloxacin"]],
+  ["macrolides", ["fidaxomicin"]],
+  ["ARBs", ["sparsentan", "eprosartan"]],
+  ["sulfonylureas", ["glibenclamide", "tolbutamide"]],
+])("%j holds %j", (line, members) => {
+  expect([...allergyClassMembers(line)]).toEqual(expect.arrayContaining(members));
+});
+
 describe("allergyRelatives", () => {
   it("holds every penicillin and cephalosporin among the beta-lactams", () => {
     const all = allergyRelatives("Beta-lactams", []);

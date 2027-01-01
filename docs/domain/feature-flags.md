@@ -27,6 +27,10 @@ Release flags hide unready work so a release to production can go out without it
 - **`jotMic`, `jotMicAndroid`** ([Jot's microphone](jot-microphone.md)): Android's stays off in production until a try on a phone passes (B-5110).
 - **`paperwork`** ([paperwork](paperwork.md), B-3474): every way to add a paper (the timeline's add menu, `/entries/new?kind=paperwork`); a paper that exists always shows, so none is seeded.
 
+## Left out of the store apps
+
+Apple bans an app from holding hidden or switched-off features (guideline 2.5.19), so a production build of the phone apps leaves out `listAsk` and `usageCounts` whole (B-5300). Comments in the sources mark the lines (`// store-build: …` to `// store-build end`); no other build sees them. `scripts/build/leftOut.mjs` takes them out and refuses a build whose files still hold their words, events or names. To ship one in the apps, delete its marks and its names there. The list reader's own branches on its `ask` option stay in: no words, nothing on screen, no way to turn them on.
+
 ## Shipping it
 
 In the release that turns the feature on for good, remove its entry from `FLAGS` and every check of it: a flag lives only until its feature ships. (`production: true` is for a flag kept briefly after it ships, say to watch it in production before the cleanup.)
