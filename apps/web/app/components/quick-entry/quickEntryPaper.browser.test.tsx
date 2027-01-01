@@ -551,6 +551,20 @@ describe("a paper in Jot", () => {
     expect(await filesHeld()).toBe(0);
   });
 
+  test("on the demo a paper with nothing to add is never said to be kept, and Save with nothing ticked offers no switch", async () => {
+    vi.stubEnv("APP_ENV", "demo");
+    onTestFinished(() => void vi.unstubAllEnvs());
+    await open();
+    await pickPlain();
+    await expect.poll(lines).toEqual(["paperwork"]);
+    await openLine();
+    const check = await found(review);
+    expect(check.textContent).toContain("The file and its text aren't saved.");
+    await userEvent.click(page.elementLocator(await found(() => check.querySelector("[data-scan-save]"))));
+    await expect.element(page.getByText("Nothing is ticked to add", { exact: false })).toBeVisible();
+    expect(check.textContent).not.toMatch(/\bkept\b|keep the document/i);
+  });
+
   test("off with nothing ticked, there is nothing to save, and it says so", async () => {
     await open();
     await pickPlain();
@@ -559,6 +573,7 @@ describe("a paper in Jot", () => {
     await userEvent.click(
       await found(() => document.querySelector<HTMLInputElement>("[data-keep-document]")),
     );
+    expect((await found(review)).textContent).not.toMatch(/\bkept\b/i);
     await userEvent.click(
       page.elementLocator(await found(() => document.querySelector<HTMLButtonElement>("[data-scan-save]"))),
     );
