@@ -13,7 +13,8 @@
 // The build's flags read as production's, so a feature that is off there isn't
 // in a picture. It is a debug build, whose page this script can reach. The
 // screens and the sample group's day, changed for the run and put back at its
-// end, are store-pictures.mjs's. SHOTS_LANG=es takes the Spanish listing's: the
+// end, are store-pictures.mjs's. The group must be seeded today
+// (`pnpm datastore:reset`). SHOTS_LANG=es takes the Spanish listing's: the
 // app and the day in Spanish. `--no-build` uses the last build. Everything goes
 // to a folder in the OS temp folder, whose path it prints; no picture is ever
 // committed. It fails when a picture isn't the size asked for.
@@ -25,6 +26,7 @@ import { chromium } from "@playwright/test";
 
 import { APP_ID, fail, root, run, step } from "./iphone-app.mjs";
 import {
+  clockShift,
   familyTime,
   familyTimeZone,
   pickedScreens,
@@ -107,14 +109,12 @@ try {
   shell("wm density 420");
   shell("cmd uimode night no");
   shell(`cmd alarm set-timezone ${timeZone}`);
-  if (process.env.SHOTS_CLOCK) {
-    // The phone's own clock too, today at that time, so what is now, next and due fits it.
+  const [seconds, time] = shell("date +%s,%H:%M").split(",");
+  const shift = clockShift(time);
+  if (shift) {
+    // The phone's own clock too, today at `SHOTS_CLOCK`, so what is now, next and due fits it.
     shell("settings put global auto_time 0");
-    const minutes = (text) => text.split(":").reduce((sum, part) => sum * 60 + Number(part), 0);
-    const [seconds, time] = shell("date +%s,%H:%M").trim().split(",");
-    shell(
-      `cmd alarm set-time ${Number(seconds) + 60 * (minutes(process.env.SHOTS_CLOCK) - minutes(time))}000`,
-    );
+    shell(`cmd alarm set-time ${Number(seconds) + 60 * shift}000`);
   }
   try {
     adb("uninstall", APP_ID);
@@ -171,6 +171,7 @@ try {
       await clean();
     } catch (error) {
       console.error(`not put back: ${error.message}`);
+      process.exitCode = 1;
     }
 }
 if (problem) fail(`${problem} (${join(out, "failed.png")})`);
