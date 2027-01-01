@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { shownIngredientName } from "../../../domain/medications/ingredientCase";
 import { firstIngredients } from "../../../domain/medications/firstIngredients";
+import { servingInNumbers } from "../../../domain/medications/servingInNumbers";
 import { strengthKey } from "../../../domain/medications/strengthKey";
 import { foldSearchText } from "../../../domain/search/search";
 
@@ -185,9 +186,11 @@ export const ingredientsSaid = (ingredients: Ingredients) =>
     ? `${ingredients.lines.map(ingredientText).join(", ")}${ingredients.per ? ` (${ingredients.per})` : ""}`
     : null;
 
-/** A strength with what it is in: "250 mg/5 mL". One that already ends so is left as it is ("20 mg/mL", per 1 mL). */
+/** A strength with what it is in: "250 mg/5 mL", a number in words as its number ("One tablet": "210 mg/1 tablet"). One that already ends so is left as it is ("20 mg/mL", per 1 mL). */
 const withBasis = (strength: string, per: string | undefined) =>
-  !per || strengthKey(strength).endsWith(strengthKey(`/${per}`)) ? strength : `${strength}/${per}`;
+  !per || strengthKey(strength).endsWith(strengthKey(`/${per}`))
+    ? strength
+    : `${strength}/${servingInNumbers(per)}`;
 
 /** A line's text with what its amount is for: "Acetaminophen 325 mg/15 mL". */
 export const ingredientTextPer = ({ name, strength }: IngredientLine, per: string | undefined) =>

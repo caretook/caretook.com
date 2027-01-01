@@ -153,6 +153,15 @@ describe("medicationStrength", () => {
     );
   });
 
+  it("says a label's number word as its number, and knows the strength either way", () => {
+    const worded = { per: "One tablet", ...of({ strength: "210 mg" }) };
+    expect(strength("Calcium", worded)[0]).toBe("210 mg/1 tablet");
+    for (const same of ["210 mg/One tablet", "210 mg/1 tablet"])
+      expect(withStrength(worded, same)).toEqual(worded);
+    for (const printed of ["One half tablet", "One dose"])
+      expect(strength("Calcium", { ...worded, per: printed })[0]).toBe(`210 mg/${printed}`);
+  });
+
   it("leaves a name that is itself a long list of its ingredients alone, but in full", () => {
     const names = ["Calcium", "Copper", "Folate", "Iodine", "Iron", "Zinc"];
     const listed = (count: number, strengths: number) => ({

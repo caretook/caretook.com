@@ -17,6 +17,7 @@ import type { IngredientLine, MedicationIngredients, TitledMedication } from "./
 import type { PassLike } from "./medicationPass";
 import type { AsNeededToday, DoseSlot, DoseWarning, DueDoses } from "./dueDoses";
 
+import { servingInNumbers } from "../../../domain/medications/servingInNumbers";
 import { addDays } from "../../../domain/core/entryTiming";
 import { foldSearchText } from "../../../domain/search/search";
 import { shownIngredientName } from "../../../domain/medications/ingredientCase";
@@ -204,8 +205,9 @@ export const shownIngredients = ({ name, ingredients }: WithIngredients): Ingred
 const SERVING =
   /^(\d+(?:[.,/]\d+)?) (tablet|capsule|softgel|gumm|lozenge|scoop|teaspoon|tablespoon|packet)(?:s|y|ies)?$/i;
 type Serving = "tablet" | "capsule" | "softgel" | "lozenge" | "scoop" | "teaspoon" | "tablespoon" | "packet";
-/** A serving as a panel prints it, in the reader's language where it is one we know ("1 tablet"); else as printed. */
-const servingText = (per: string, words: Words) => {
+/** A serving as a panel prints it, its number in figures, in the reader's language where it is one we know ("1 tablet"); else as printed. */
+const servingText = (printed: string, words: Words) => {
+  const per = servingInNumbers(printed);
   const [, number, unit = ""] = (words.language !== ENGLISH.language && SERVING.exec(per.trim())) || [];
   if (!number) return per;
   const known = unit.toLowerCase();
