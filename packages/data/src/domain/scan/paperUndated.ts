@@ -61,7 +61,7 @@ const LEADS: readonly RegExp[] = [
   /^(?:comments?|notes?)\s*:\s*/iu,
   /^please\s+/iu,
   // Whoever it is said of: "Mom needs to see …", "Patient and family to follow up with …".
-  /^(?:[\p{L}.'’]+\s+){0,5}?(?:to|should|will|must|debe)\s+(?:follow[- ]?up (?:with|in)|(?:be )?seen? (?:by|in)|see|ver al?)\s+(?!(?:you|him|them|us|me|her(?= (?:again|back|in)))(?!\p{L}))(?:(?:his|her|their|your)(?!\p{L}))?\s*/iu,
+  /^(?:[\p{L}.'’]+\s+){0,5}?(?:to|should|will|must|debe)\s+(?:follow[- ]?up (?:with|in)|(?:be )?seen? (?:by|in)|see|ver al?)\s+(?!(?:you|him|them|us|me|(?:the )?(?:patient|pt)|her(?= (?:again|back|in)))(?!\p{L}))(?:(?:his|her|their|your)(?!\p{L}))?\s*/iu,
   WHO_DOES,
   /^(?:needs?|requires?|recommend(?:ed)?|f\/u(?: with)?)\s+/iu,
   /^(?:with|con)\s+/iu,
@@ -78,7 +78,7 @@ const LEADS: readonly RegExp[] = [
 ];
 /** What the visit is for, after who or what it is, and what was done about it. */
 const FOR_WHAT =
-  /(?<=.{3})\s+(?:to (?:re-?check|check|review|discuss|go over|talk|follow|start|see)|para (?:revisar|controlar|ver|hablar)|(?:was|has been|is) (?:placed|made|sent|ordered)|will see (?:you|him|her|them))(?!\p{L}).*$/iu;
+  /(?<=.{3})\s+(?:to (?:re-?check|check|review|discuss|go over|talk|follow|start|see)|para (?:revisar|controlar|ver|hablar)|(?:was|has been|is) (?:placed|made|sent|ordered)|will see (?:you|him|her|them|(?:the )?(?:patient|pt)))(?!\p{L}).*$/iu;
 const ENDS = /\s+(?:again|comes?|otra vez|de nuevo)$/iu;
 /** Nothing by itself. */
 const NO_NAME =
@@ -139,7 +139,7 @@ export function undatedVisit(
   name = tidy(name.replace(PHONE, ""));
   for (const lead of LEADS) name = tidy(name).replace(lead, "");
   name = tidy(tidy(name.replace(FOR_WHAT, "")).replace(ENDS, ""));
-  const named = name.length > 2 && !NO_NAME.test(name) ? name : who;
+  const named = (name.length > 2 || /^\p{Lu}{2}$/u.test(name)) && !NO_NAME.test(name) ? name : who;
   return {
     part: "visit",
     ...(named && { name: plainName(named) }),
