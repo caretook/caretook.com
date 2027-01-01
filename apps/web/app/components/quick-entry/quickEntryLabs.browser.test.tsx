@@ -8,7 +8,7 @@ import { clearFlagOverrides, setFlagOverride } from "~/lib/app-shell/flags";
 import { clearRecentActions } from "~/lib/app-shell/recentActions";
 import { closeQuickEntry } from "~/lib/assistant/quickEntryOpen";
 import { forgetDeviceFiles, waiting } from "~/lib/documents/deviceFiles";
-import { dropWaitingScans, scansNow } from "~/lib/scan/waitingScans";
+import { dropWaitingScans, growScan, scansNow } from "~/lib/scan/waitingScans";
 import { LIST, MEDICATION_ROUTES, world } from "~/routes/app/groups/medications/medicationWorld";
 import { postedDay, typeDay } from "../../../test/dayField";
 import { renderWithDevice } from "../../../test/device";
@@ -349,6 +349,25 @@ describe("the document a line was read from", () => {
     expect(await filesHeld()).toBe(1);
     await userEvent.click(inLine("Undo"));
     await expect.poll(lines).toEqual(["labResults"]);
+    await expect.poll(filesHeld).toBe(0);
+  });
+
+  test("a second PDF read onto the line is kept with the entry too, and Undo drops both", async () => {
+    await open();
+    await pick(madeUpLabPdf("L01TablePdf"));
+    await expect.poll(lines).toEqual(["labResults"]);
+    const line = scansNow().find((one) => one.found)!;
+    const second = new File([madeUpLabPdf("L01TablePdf")], "page-two.pdf", { type: "application/pdf" });
+    growScan(line.id, { ...line.found!, readings: [], file: second });
+    await expect.poll(lines).toEqual(["labResults"]);
+    await check();
+    expect((await found(keepPdf)).checked).toBe(true);
+    await userEvent.click(await inReview(/^Add \d+ results$/));
+    await expect.poll(lines).toEqual(["added"]);
+    await expect
+      .poll(async () => (await waiting(TEST_USER.id)).map(({ name }) => name).sort())
+      .toEqual(["page-two.pdf", "report.pdf"]);
+    await userEvent.click(inLine("Undo"));
     await expect.poll(filesHeld).toBe(0);
   });
 

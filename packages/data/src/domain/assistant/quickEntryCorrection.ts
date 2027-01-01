@@ -7,14 +7,14 @@ import { findTime } from "./quickEntryTime";
 // 12:30, I mean 12:15", "Donepezil taken, no, she refused it"), settled
 // before the line is split: the value said after the correction takes the
 // place of the one of its kind before it (a number, time, status, medication,
-// symptom, side of the body, or an am or pm alone), and is not read again on its own.
+// symptom, side of the body, blood pressure, or an am or pm alone), and is not read again on its own.
 // Pure and client-safe; English only. The parser (quickEntry.ts) runs it.
 
 /**
  * What kind of value a run of words is. A bare number can be several. `symptom`: a word for something
- * felt ("nausea"); `side`: a side of the body ("left", "r").
+ * felt ("nausea"); `side`: a side of the body ("left", "r"); `pressure`: a whole blood pressure ("130 over 80").
  */
-type Kind = "severity" | "amount" | "time" | "number" | "status" | "name" | "symptom" | "side";
+type Kind = "severity" | "amount" | "time" | "number" | "pressure" | "status" | "name" | "symptom" | "side";
 
 type Word = { w: string; start: number; end: number };
 /**
@@ -48,7 +48,20 @@ type Value = {
  */
 type Strength = "sure" | "maybe";
 
-const MARKERS: readonly { words: readonly string[]; strength: Strength; names?: false }[] = [
+/**
+ * `names: false`: no medication after it takes one's place. `setOff`: a correction only after a mark of
+ * punctuation ("…, wait, it was 9"; not "she had to wait"). `pause`: said as the person looks again, so it may
+ * take back the sentence before ("Tylenol at 3. Hang on. It was 2:30").
+ */
+type Marker = {
+  words: readonly string[];
+  strength: Strength;
+  names?: false;
+  setOff?: true;
+  pause?: true;
+};
+
+const MARKERS: readonly Marker[] = [
   ...[
     ["no", "sorry"],
     ["no", "i'm", "sorry"],
@@ -80,6 +93,15 @@ const MARKERS: readonly { words: readonly string[]; strength: Strength; names?: 
   ].map((words) => ({ words, strength: "maybe" as const })),
   // "no lisinopril" says none was given, never that it was another medication.
   { words: ["no"], strength: "maybe" as const, names: false as const },
+  ...[
+    ["wait"],
+    ["hang", "on"],
+    ["hold", "on"],
+    ["let", "me", "look", "again"],
+    ["let", "me", "check", "again"],
+    ["let", "me", "check"],
+  ].map((words) => ({ words, strength: "maybe" as const, setOff: true as const, pause: true as const })),
+  { words: ["well"], strength: "maybe" as const, setOff: true as const },
 ].sort((a, b) => b.words.length - a.words.length);
 
 /** Words between a correction and its value ("no, she refused it", "make that a 5"). */
@@ -114,6 +136,10 @@ const FILLERS = new Set([
   "typo",
 ]);
 const MAX_FILLERS = 4;
+/** Words that only hedge the value after a correction ("actually just one", "no, more like 11"). */
+const HEDGES: readonly (readonly string[])[] = [["just"], ["only"], ["more", "like"], ["closer", "to"]];
+const hedgeAt = (words: readonly string[], i: number) =>
+  HEDGES.find((hedge) => hedge.every((w, k) => words[i + k] === w))?.length ?? 0;
 
 /** Words that say someone said the "no" after them: "she said no". */
 const SAID = new Set(["say", "says", "said", "saying"]);
@@ -233,7 +259,8 @@ const REPLACES: Record<Kind, readonly Kind[]> = {
   severity: ["severity", "number"],
   amount: ["amount"],
   time: ["time"],
-  number: ["severity", "number", "amount", "time"],
+  number: ["severity", "number", "amount", "time", "pressure"],
+  pressure: ["pressure", "number"],
   status: ["status"],
   name: ["name"],
   symptom: ["symptom"],
@@ -261,6 +288,24 @@ const numberAt = (words: readonly string[], i: number) => {
   return spelled ? { n: spelled.value, length: spelled.length } : null;
 };
 
+/** Whether two numbers can be a blood pressure's, the upper first; not a strength's ("10/325"). */
+const isPressure = (upper: number, lower: number) =>
+  isUpper(upper) && lower >= 30 && lower < upper && Number.isInteger(lower);
+/** The word a blood pressure's upper number is said after. */
+const PRESSURE_WORDS = new Set(["pressure", "bp", "b/p", "systolic"]);
+const ROUGHLY = new Set(["about", "around"]);
+const isUpper = (n: number) => Number.isInteger(n) && n >= 60 && n <= 260;
+
+/** How many words from `i` are a whole blood pressure ("130/80", "130 over 80"); 0 for none. */
+const pressureAt = (words: readonly string[], i: number) => {
+  const joined = /^(\d{2,3})\/(\d{2,3})$/.exec(words[i]!);
+  if (joined) return isPressure(Number(joined[1]), Number(joined[2])) ? 1 : 0;
+  const upper = numberAt(words, i);
+  if (!upper || words[i + upper.length] !== "over") return 0;
+  const lower = numberAt(words, i + upper.length + 1);
+  return lower && isPressure(upper.n, lower.n) ? upper.length + 1 + lower.length : 0;
+};
+
 const ofTen = (words: readonly string[], i: number) => {
   if (words[i] === "/10") return 1;
   if (words[i] === "outta" && /^(?:10|ten)$/.test(words[i + 1] ?? "")) return 2;
@@ -282,6 +327,13 @@ const runOf = (text: string, words: readonly Word[]): Run => ({
   ),
 });
 
+/** Where the clause word `i` stands in ends: past its mark of punctuation, or at an "and". */
+const clauseEndOf = ({ words, stops }: Run, i: number) => {
+  let end = i;
+  while (end < words.length && !BREAKS.includes(words[end]!)) if (stops.has(end++)) break;
+  return end;
+};
+
 /**
  * The value that starts at word `i`, if any. A number beside a medication's
  * name is its amount ("tylenol 2", "two Tylenol").
@@ -295,6 +347,8 @@ const valueAt = (
   const w = words[i]!;
   if (/^\d+(?:\.\d+)?\/10$/.test(w))
     return { kind: "severity", from: i, to: i + 1, n: Number(w.split("/")[0]) };
+  const pressure = pressureAt(words, i);
+  if (pressure) return { kind: "pressure", from: i, to: i + pressure };
   const joined = /^((?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d+)?)([a-z]+)$/.exec(w);
   if (joined && (UNITS.has(joined[2]!) || joined[2]!.startsWith("tab")))
     return {
@@ -419,11 +473,14 @@ const valuesIn = (
 /** Whether a value before can be replaced by one after. A bare number only stands for a hard limit's worth. */
 const fits = (before: Value, after: Value) => {
   if (!REPLACES[after.kind].includes(before.kind)) return false;
+  // "130, no, 138 over 80": the upper number, said before the whole.
+  if (after.kind === "pressure") return before.kind === "pressure" || isUpper(before.n ?? 0);
   if (after.kind !== "number") return true;
   const n = after.n ?? 0;
   // An hour, or a 24-hour time run together ("1200").
   if (before.kind === "time") return !!before.clock && ((n >= 1 && n <= 12) || !!after.hhmm);
   if (before.kind === "severity") return n <= 10;
+  if (before.kind === "pressure") return n >= 30 && n <= 260;
   return true;
 };
 
@@ -448,10 +505,15 @@ const negatedActually = (words: readonly Word[], i: number) => {
 /** Words that add to what was said, so "actually" after them corrects nothing: "and also actually lisinopril". */
 const ADDING = new Set(["also", "plus"]);
 
-const markerAt = (words: readonly Word[], i: number) =>
+/** Whether a mark of punctuation stands between a word and the one before it. */
+const isSetOff = (text: string, words: readonly Word[], i: number) =>
+  i > 0 && /[,.;:!?—–\n]|\s-/.test(text.slice(words[i - 1]!.end, words[i]!.start));
+
+const markerAt = (text: string, words: readonly Word[], i: number) =>
   MARKERS.find(
     (m) =>
       m.words.every((w, k) => words[i + k]?.w === w) &&
+      (!m.setOff || isSetOff(text, words, i)) &&
       !(
         m.words.length === 1 &&
         m.words[0] === "actually" &&
@@ -675,15 +737,17 @@ const correctAt = (
   isMedication: (w: string) => boolean,
   isSymptom: (w: string) => boolean,
 ): Step => {
-  const marker = markerAt(words, i);
+  const marker = markerAt(text, words, i);
   if (!marker) return null;
   // "she said no, metformin": a "no" someone said is a refusal, not a correction.
   if (marker.names === false && SAID.has(words[i - 1]?.w ?? "")) return null;
   const markerStart = words[i]!.start;
   // A hard break (";", a new line) ends what a correction reaches, either way.
   const chunkStart = Math.max(text.lastIndexOf(";", markerStart), text.lastIndexOf("\n", markerStart)) + 1;
-  // A sure one may take back the sentence before ("Her pain is a 5. Pardon me, an 8."), a maybe only its own.
-  const reach = Math.max(chunkStart, sentenceStart(text, markerStart, marker.strength === "sure" ? 1 : 0));
+  // A sure one, or a pause to look again, may take back the sentence before ("Her pain is a 5. Pardon me, an 8."),
+  // a maybe only its own.
+  const reachesBack = marker.strength === "sure" || !!marker.pause;
+  const reach = Math.max(chunkStart, sentenceStart(text, markerStart, reachesBack ? 1 : 0));
   const before = words.slice(0, i).filter((w) => w.start >= reach);
   const j = i + marker.words.length;
   const breakAt = /[;\n]/.exec(text.slice(words[j - 1]!.end));
@@ -691,21 +755,26 @@ const correctAt = (
   const after = words.slice(j).filter((w) => w.end <= end);
   const afterRun = runOf(text, after);
   const plain = afterRun.words;
+  // "no lisinopril" says none was given; "Lipi, no, the lisinopril" takes the name back.
+  const setOff = /^[,:]/.test(text.slice(words[i + marker.words.length - 1]!.end));
   let skipped = 0;
+  let hedged = false;
   let value: Value | null = null;
   for (let k = 0; k < plain.length && skipped <= MAX_FILLERS; k++) {
-    // "no one gave it": a bare "no" opens no spelled number.
-    const bareNo = marker.words.length === 1 && marker.words[0] === "no" && k === 0;
+    // "no one gave it": a bare "no" opens no spelled number, but "no, one" does.
+    const bareNo = marker.words.length === 1 && marker.words[0] === "no" && k === 0 && !setOff;
     const found = valueAt(afterRun, k, isMedication, isSymptom);
     if (found && !(bareNo && found.kind === "number" && !/^\d/.test(plain[k]!))) {
       value = found;
       break;
     }
-    if (!FILLERS.has(plain[k]!) && !markerAt(after, k)) break;
+    const hedge = hedgeAt(plain, k);
+    if (hedge) {
+      hedged ||= hedge === 1;
+      k += hedge - 1;
+    } else if (!FILLERS.has(plain[k]!) && !markerAt(text, after, k)) break;
     skipped++;
   }
-  // "no lisinopril" says none was given; "Lipi, no, the lisinopril" takes the name back.
-  const setOff = /^[,:]/.test(text.slice(words[i + marker.words.length - 1]!.end));
   // "sorry no latanoprost, forgot": a "no" just before a medication says none was given, as after a bare "no".
   const negated =
     (marker.names === false && !setOff) ||
@@ -716,7 +785,7 @@ const correctAt = (
   if (!value) {
     // "yesterday morning, I mean evening": a part of day alone may put right the time before, or not; a guess.
     // Not "no evening dose": the part of day ends its clause.
-    const k = plain.findIndex((w, n) => !FILLERS.has(w) && !markerAt(after, n));
+    const k = plain.findIndex((w, n) => !FILLERS.has(w) && !markerAt(text, after, n));
     if (
       k >= 0 &&
       MERIDIEM.test(plain[k]!) &&
@@ -732,8 +801,10 @@ const correctAt = (
         markerStart,
         marker.strength === "sure",
       );
+    // "Morning all, well, afternoon" is chatter: "well" puts right only a value.
     const period =
       k >= 0 &&
+      marker.words[0] !== "well" &&
       /^(?:morning|afternoon|evening|night|tonight)$/.test(plain[k]!) &&
       (k === plain.length - 1 || afterRun.stops.has(k));
     if (period && valuesIn(runOf(text, before), isMedication, isSymptom).some((v) => v.kind === "time"))
@@ -748,10 +819,44 @@ const correctAt = (
     const to = value.to + 1 + (plain[value.to + 1] === "hours" ? 1 : 0);
     value = { kind: "time", from: value.from, to, clock: true, hour24: true };
   }
-  const found = value;
+  // "Gave metformin. Hold on, lisinopril given", "…, wait, gave lisinopril": a medication with a status of its
+  // own after a pause is another dose, and every one before stays; the same one
+  // said again too, since which of them it puts right is a guess (a dose too many is seen, one lost isn't).
+  if (marker.setOff) {
+    const clause = plain.slice(value.from, clauseEndOf(afterRun, value.from));
+    if (clause.some((w) => w.length >= 3 && isMedication(w)) && clause.some((_, k) => statusAt(clause, k)))
+      return null;
+  }
   const beforeRun = runOf(text, before);
   const values = valuesIn(beforeRun, isMedication, isSymptom);
-  const fitting = values.filter((v) => fits(v, found));
+  // "at three, no, two thirty": an hour and its minutes in words, which are a time only after one.
+  if (value.kind === "number" && values.some((v) => v.kind === "time" && v.clock)) {
+    const spoken = findTime(["at", ...plain.slice(value.from)]);
+    const clock = spoken && "clock" in spoken.spec ? spoken.spec.clock : undefined;
+    let to = value.from;
+    while (spoken?.used.has(to - value.from + 1)) to++;
+    if (clock?.minute && to > value.to)
+      value = { kind: "time", from: value.from, to, clock: true, n: clock.hour };
+  }
+  const found = value;
+  const isLast = (v: Value) => beforeRun.words.slice(v.to).every((w) => FILLERS.has(w));
+  // A pulse, oxygen or weight is never a pressure's upper number: only one said alone, or as a blood pressure.
+  const standsAsPressure = (v: Value) => {
+    const label = beforeRun.words
+      .slice(0, v.from)
+      .filter((w) => !FILLERS.has(w) && !ROUGHLY.has(w))
+      .at(-1);
+    return isLast(v) && (label === undefined || PRESSURE_WORDS.has(label));
+  };
+  const hasPressure = values.some((v) => v.kind === "pressure");
+  const fitting = values.filter(
+    (v) =>
+      fits(v, found) &&
+      // "at 8, no, just one": a count, never the hour.
+      !(hedged && found.kind === "number" && v.kind === "time") &&
+      // "bp 130/80, pulse 72, no, 138/82": the pressure said before, never the pulse.
+      !(found.kind === "pressure" && v.kind === "number" && (hasPressure || !standsAsPressure(v))),
+  );
   // "at 1300, sorry 1200": four digits put right a time, when there is one.
   const candidates =
     found.hhmm && fitting.some((v) => v.kind === "time") ? fitting.filter((v) => v.kind === "time") : fitting;
@@ -837,6 +942,7 @@ const correctAt = (
       value.to === plain.length ||
       /^[,.!?;:]/.test(text.slice(after[value.to - 1]!.end)) ||
       next === "it" ||
+      next === "now" ||
       next === "and" ||
       next === "then" ||
       next === "&" ||
@@ -848,6 +954,8 @@ const correctAt = (
   }
   const unplaced: Step = loose ? null : { note: true };
   if (!old) return unplaced;
+  // "130 over 80, no, 138": which of the two it puts right is a guess.
+  if (value.kind === "number" && old.kind === "pressure") return unplaced;
   // A bare number that could be a time or a rating before it is a guess ("pain 3 at 8am, I mean 4"); after
   // a sure one, only when the time is the nearer ("Her pain is a 5. Pardon me, an 8" is the rating).
   if (
@@ -963,7 +1071,10 @@ const correctAt = (
   if (value.kind === "name" && values.some((v) => v.kind === "amount" && !used.has(v) && sameClause(v)))
     return unplaced;
 
-  const between = text.slice(oldEnd, markerStart).replace(TRAILING_FILLERS, "");
+  const untilMark = text.slice(oldEnd, markerStart).replace(TRAILING_FILLERS, "");
+  // "at 8. Wait, it was 9.": one period.
+  const between =
+    /^[.!?]$/.test(untilMark) && /^\s*(?:[.!?]|$)/.test(text.slice(newWords.at(-1)!.end)) ? "" : untilMark;
   let head = text.slice(0, oldEnd + between.length);
   for (const edit of edits.sort((a, b) => b.start - a.start))
     head = head.slice(0, edit.start) + edit.text + head.slice(edit.end);

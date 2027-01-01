@@ -505,6 +505,11 @@ export function MedicationForm({
         !!medication.lastFilledOn ||
         !!medication.quantity));
 
+  // Setup's short form opens the two with what a scan filled. From then on they stay: a next scan that reads less
+  // would take away what the person typed in them.
+  const [moreShown, setMoreShown] = useState(false);
+  if (!moreShown && (detailsSaved || refillsSaved)) setMoreShown(true);
+
   const nameField = (
     <ScannedMark
       key={`name-${keyOf(fill.name)}`}
@@ -933,7 +938,7 @@ export function MedicationForm({
           <>
             {shortFields}
             {/* What a scan filled is never hidden. */}
-            {(detailsSaved || refillsSaved) && (
+            {moreShown && (
               <>
                 {details}
                 {refills}
