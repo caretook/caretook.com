@@ -90,10 +90,12 @@ const isKept = (value: string) => {
 
 /**
  * What the box holds as the row keeps it. Times kept already, one with its day, stay as they are: read as typed
- * words, a time after a day would take that day. `stay`: a one-day visit gives a time its day.
+ * words, a time after a day would take that day. A time that may be either day's stays as typed. `stay`: a one-day visit gives a time its day.
  */
 export const keptTimes = (value: string, stay: Parameters<typeof momentsTyped>[1], dayFirst: boolean) =>
-  isKept(value) && partsOf(value).some(isWholeMoment) ? value.trim() : typed(value, stay, dayFirst);
+  (isKept(value) && partsOf(value).some(isWholeMoment)) || (!isKept(value) && eitherDay(value))
+    ? value.trim()
+    : typed(value, stay, dayFirst);
 
 /** The box's moments: as the row holds them, else as the person typed them. `dayFirst`: 5/12 is December 5. */
 const momentsIn = (value: string, dayFirst: boolean) =>
@@ -144,7 +146,7 @@ const NO_YEAR = new RegExp(String.raw`${NAMED_DAY}|${SLASHED}`, "giu");
  */
 const BRACKETS = /\([^)]*\)/g;
 const COUNT = new RegExp(
-  String.raw`(?<![\d:./-])(?:\d{1,2}[/-]\d{3}|\d{1,2}\.(?:5|[6-9]\d?)[/-]\d{2,3}|0\.\d{1,3}|[1-3]/[2-4]|[1-9][-–][1-9]|\d(?:\.\d)?|\d{1,3}\.(?:5|[6-9]\d?)|(?:0|6|31|62)\.25|2[4-9]|[3-9]\d|[1-9](?:[6-9]\d|00|25|50))(?![\d:/-]|\.\d|\s*h\s*\d|${AM_PM})`,
+  String.raw`(?<![\d:./-])(?:\d{1,2}[/-]\d{3}|(?:\d{1,2}\.(?:5|[6-9]\d?)|(?:0|6|31|62)\.25)[/-]\d{2,3}|0\.\d{1,3}|[1-3]/[2-4]|[1-9][-–][1-9]|\d(?:\.\d)?|\d{1,3}\.(?:5|[6-9]\d?)|(?:0|6|31|62)\.25|2[4-9]|[3-9]\d|[1-9](?:[6-9]\d|00|25|50))(?![\d:/-]|\.\d|\s*h\s*\d|${AM_PM})`,
   "giu",
 );
 

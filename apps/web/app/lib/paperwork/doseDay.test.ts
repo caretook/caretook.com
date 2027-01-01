@@ -27,6 +27,12 @@ describe("one day for a medicine's times", () => {
     expect(keptTimes("9:15 PM", { from: "2026-12-18", to: "2026-12-18" }, false)).toBe("2026-12-18T21:15");
   });
 
+  test("a time that may be either day's stays as typed when the box is left", () => {
+    const typed = "21:15 Dec 14, 2026 22:15";
+    expect(keptTimes(typed, undefined, false)).toBe(typed);
+    expect(set(keptTimes(typed, undefined, false), "2026-12-13")).toBeNull();
+  });
+
   test("a year not typed out is no day yet, and a time half typed leaves the box alone", () => {
     expect(set("21:15", "0026-12-13")).toEqual({ value: "21:15", filled: [] });
     expect(set("9:15 PM, 11:1", "2026-12-13")).toBeNull();
@@ -127,6 +133,7 @@ describe("one day for a medicine's times", () => {
     ["9 PM (100)", "2026-12-13T21:00"],
     ["9 PM (250)", "2026-12-13T21:00"],
     ["9 PM (7.5/325)", "2026-12-13T21:00"],
+    ["9 PM (6.25/50)", "2026-12-13T21:00"],
     ["9 PM (12.5)", "2026-12-13T21:00"],
     ["9 PM (2-3)", "2026-12-13T21:00"],
     ["9 PM (take 10 - 20 mg)", "2026-12-13T21:00"],
