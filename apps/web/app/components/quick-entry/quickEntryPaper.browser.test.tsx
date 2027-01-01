@@ -561,6 +561,7 @@ describe("a paper in Jot", () => {
     const check = await found(review);
     expect(check.textContent).toContain("The file and its text aren't saved.");
     expect(check.textContent).not.toMatch(/\bkept\b|keep the document/i);
+    expect(check.textContent).not.toMatch(/\btick\b/i);
     expect(check.querySelector("[data-scan-save], [name^=paper-day]")).toBeNull();
     await userEvent.click(page.elementLocator(check).getByRole("button", { name: "Close", exact: true }));
     await expect.poll(review).toBeNull();

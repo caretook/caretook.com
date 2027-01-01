@@ -807,13 +807,17 @@ export function PaperReview({
 
   const saved = useRef<{ entry: string | null } | null>(null);
   const aboutRef = useRef<HTMLDivElement>(null);
+  /** The demo keeps no paper: with nothing read to tick either, there is nothing to save and no day to ask. */
+  const closeOnly = !head.keep && !found.length && onDemo();
   /** First of all: the file itself and whether it is kept, then whom the paper is about and its visit. */
   const first = (
     <div className="space-y-3 pb-2">
       <section aria-label={t("paper.files")} className="space-y-1.5" data-paper-kept={String(picked.length)}>
         {onDemo() ? (
           // No switch to say it beside: files are never kept there.
-          !head.keep && <p className="text-muted text-sm">{t("paper.notKept")}</p>
+          !head.keep && (
+            <p className="text-muted text-sm">{t(closeOnly ? "paper.notKeptFile" : "paper.notKept")}</p>
+          )
         ) : (
           <PaperFiles
             files={picked}
@@ -879,8 +883,6 @@ export function PaperReview({
       )}
     </div>
   );
-  /** The demo keeps no paper: with nothing read to tick either, there is nothing to save and no day to ask. */
-  const closeOnly = !head.keep && !found.length && onDemo();
   const about = closeOnly ? undefined : (
     <div ref={aboutRef} className="space-y-3 pb-3">
       {head.keep && (
