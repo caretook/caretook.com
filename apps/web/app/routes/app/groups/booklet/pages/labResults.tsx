@@ -18,7 +18,7 @@ import { useLiveQuery } from "~/lib/sync";
 import { datedLabResults, labHistoryQuery, loadLabHistoryRows } from "~/lib/timeline/labHistory.sync";
 import { latestYearByName } from "~/lib/timeline/latestLabResults";
 import { BookletArticle } from "../BookletArticle";
-import { BookletPageHeader } from "../BookletPageHeader";
+import { BookletPageHeader, useSheetOwner } from "../BookletPageHeader";
 
 // The booklet's lab results: each test's latest result from the past 12
 // months, by name, with its day, the report's range and the flag. Read only,
@@ -26,6 +26,7 @@ import { BookletPageHeader } from "../BookletPageHeader";
 
 function LabResultsSheet({ groupId, initial, now }: BookletSheetProps<LabHistoryRow[]>) {
   const headingId = useId();
+  const { name: whose } = useSheetOwner(now);
   const t = useText(booklet);
   const language = useLanguage();
   const timeZone = useGroup().recipient?.timeZone || "UTC";
@@ -85,7 +86,13 @@ function LabResultsSheet({ groupId, initial, now }: BookletSheetProps<LabHistory
           {t("labResults.none")}
         </p>
       ) : (
-        <SheetFlow sides={[bands]} step={step} top={headHeight(step)} />
+        <SheetFlow
+          sides={[bands]}
+          step={step}
+          top={headHeight(step)}
+          title={t("pages.labResults.title")}
+          whose={whose}
+        />
       )}
     </BookletArticle>
   );

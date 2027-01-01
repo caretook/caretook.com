@@ -5,10 +5,11 @@ import type { WeeklyBlock, WeeklyLine, WeeklyPart } from "./weeklyPaper";
 import { labelWords, medicationPrint } from "@caretook/data/i18n";
 import { doseStatus } from "@caretook/data/labels/medications";
 import { scheduleText } from "@caretook/data/schema";
+import { ContinuedLine } from "~/components/print/ContinuedLine";
 import { sheetType } from "~/components/print/sheetType";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
-import { weeklyPaper } from "./weeklyPaper";
+import { amountBeside, weeklyPaper } from "./weeklyPaper";
 import { DOSE_MARKS } from "./weeklySheet";
 
 // The weekly sheet itself: a header that says whose chart it is and which
@@ -128,7 +129,7 @@ const AsNeededCell = () => (
   </td>
 );
 
-/** Words under a name; `beside`: on paper beside it, dropping to the next line whole. */
+/** Words under a name; `beside`: on paper beside it. */
 const Muted = ({ children, beside = false }: { children: ReactNode; beside?: boolean }) => (
   <span
     className={`text-base-content/70 block font-normal print:text-[9pt] ${beside ? "print:inline-block print:before:content-['·_']" : ""}`}
@@ -231,11 +232,12 @@ function GroupPart({ group, part }: { group: Group; part: WeeklyPart }) {
       {part.pieces.flatMap(({ block: index, from, to }) => {
         const block = group.blocks[index];
         if (!block) return [];
+        const beside = amountBeside({ kind: block.kind, title: block.title, lines: block.words });
         const name = (
           <>
             <span data-week-title>{block.title}</span>{" "}
             {block.words.map((words) => (
-              <Muted key={words} beside={block.kind === "dose"}>
+              <Muted key={words} beside={beside}>
                 {words}
               </Muted>
             ))}
@@ -273,6 +275,8 @@ export function WeeklyChart({ sheet }: { sheet: WeeklySheet }) {
     { id: "group", label: t("sheet.careGroup"), value: sheet.groupName },
   ];
   const groups = groupsOf(sheet, t, scheduleText({ type: "unknown" }, [], null, words));
+  const title = `${t("week.title")} ${t("week.of", { week: sheet.label })}`;
+  const whose = sheet.recipient.name || t("sheet.notRecorded");
   const sheets = weeklyPaper(
     groups.map((group) =>
       group.blocks.map((block): WeeklyBlock => ({
@@ -283,6 +287,7 @@ export function WeeklyChart({ sheet }: { sheet: WeeklySheet }) {
       })),
     ),
     facts.map(({ label, value }) => `${label} ${value}`).join("   "),
+    `${t("list.continued", { title })} · ${whose}`,
   );
   return (
     <article
@@ -317,6 +322,7 @@ export function WeeklyChart({ sheet }: { sheet: WeeklySheet }) {
           <div>
             {sheets.map((parts, n) => (
               <div key={n} className={n ? "-mt-px print:mt-0 print:break-before-page" : undefined}>
+                {n > 0 && <ContinuedLine title={title}>{whose}</ContinuedLine>}
                 <table className={TABLE} data-week-table>
                   {n === sheets.length - 1 && (
                     <caption className="text-base-content/70 caption-bottom pt-1.5 text-left text-xs print:pt-[1mm] print:text-[8.5pt]">

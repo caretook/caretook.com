@@ -6,6 +6,7 @@ import type { ConditionLike, ConditionState } from "~/lib/profiles/conditions";
 
 import { medicationPrint } from "@caretook/data/i18n";
 import { MedicationCard, PrintAllergies, PrintConditions } from "~/components/medications";
+import { ContinuedLine } from "~/components/print/ContinuedLine";
 import { sheetType } from "~/components/print/sheetType";
 import { EmptyState, List } from "~/components/ui";
 import { LANDSCAPE_LIST, medicationListLayout, UPRIGHT_LIST } from "~/lib/booklet/medicationListStep";
@@ -106,18 +107,16 @@ const boxLayout = (texts: readonly string[], width: number, columns: 1 | 2) => {
   return ways.reduce((best, way) => (way.lines < best.lines ? way : best));
 };
 
-/** What a next sheet opens with: that it goes on, and whose list it is. Paper alone. */
+/** What a next sheet opens with: whose list it is. */
 function Continued({ recipient }: { recipient: PrintSheet["recipient"] }) {
   const t = useText(medicationPrint);
   return (
-    <p className={`mb-[2mm] hidden print:block ${sheetType.small}`} data-print-continued="">
-      <span className={sheetType.boxHeading}>{t("list.continued", { title: t("list.title") })}</span>
-      {" · "}
+    <ContinuedLine title={t("list.title")}>
       <span className="font-semibold">{recipient.name || t("sheet.notRecorded")}</span>
       {" · "}
       {t("sheet.dateOfBirth")}{" "}
       <span className="font-semibold">{recipient.dateOfBirth ?? t("sheet.notRecorded")}</span>
-    </p>
+    </ContinuedLine>
   );
 }
 

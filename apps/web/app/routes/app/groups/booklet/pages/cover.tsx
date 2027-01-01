@@ -1,16 +1,16 @@
 import type { ReactNode } from "react";
 import type { BookletPage, BookletPageSummary, BookletSheetProps } from "~/lib/booklet/booklet";
 
-import { booklet, ENGLISH } from "@caretook/data/i18n";
+import { booklet, ENGLISH, medicationPrint } from "@caretook/data/i18n";
 import { useId } from "react";
-import { SheetFlow } from "~/components/print/SheetFlow";
+import { AGAIN, SheetFlow } from "~/components/print/SheetFlow";
 import { sheetType } from "~/components/print/sheetType";
 import { describedPage } from "~/lib/booklet/booklet";
 import { bandsLoad } from "~/lib/booklet/sheetFlow";
 import { headHeight, headingOf, itemOf, lineOf, SHEET_MM, typeStep } from "~/lib/booklet/typeStep";
 import { useText } from "~/lib/i18n/useText";
 import { BookletArticle } from "../BookletArticle";
-import { BookletPageHeader } from "../BookletPageHeader";
+import { BookletPageHeader, useSheetOwner } from "../BookletPageHeader";
 
 // The booklet's cover: what's in this printing (each ticked page but the
 // cover, in print order, with what it's for and how to mark it, or that it's
@@ -34,7 +34,9 @@ export const coverLines = (pages: readonly BookletPageSummary[] = []) => pages.f
 
 function CoverSheet({ now, pages }: BookletSheetProps<null>) {
   const headingId = useId();
+  const { name: whose } = useSheetOwner(now);
   const t = useText(booklet);
+  const print = useText(medicationPrint);
   const lines = coverLines(pages);
   // The longest stands for all three, side by side.
   const photoText = PHOTO_STEPS.map((id) => t(`cover.photoSteps.${id}`)).reduce((a, b) =>
@@ -46,14 +48,18 @@ function CoverSheet({ now, pages }: BookletSheetProps<null>) {
       width: SHEET_MM.width,
       columns: 3,
       title: headingOf(t("cover.inBooklet")),
-      heading: (
-        <h3
-          id={`${headingId}-pages`}
-          className={`border-base-300 border-b text-base font-semibold ${sheetType.heading}`}
-        >
-          {t("cover.inBooklet")}
-        </h3>
-      ),
+      heading: (again: boolean) => {
+        const Heading = again ? "p" : "h3";
+        const title = t("cover.inBooklet");
+        return (
+          <Heading
+            id={again ? undefined : `${headingId}-pages`}
+            className={`border-base-300 border-b text-base font-semibold ${sheetType.heading} ${again ? AGAIN : ""}`}
+          >
+            {again ? print("list.continued", { title }) : title}
+          </Heading>
+        );
+      },
       items: lines.map((line) =>
         itemOf([lineOf(line.title), lineOf(line.purpose, 9), lineOf(line.marks ?? t("cover.readOnly"), 9)]),
       ),
@@ -128,7 +134,13 @@ function CoverSheet({ now, pages }: BookletSheetProps<null>) {
       data-booklet-cover=""
     >
       <BookletPageHeader title={t("pages.cover.title")} headingId={headingId} now={now} />
-      <SheetFlow sides={[bands]} step={step} top={headHeight(step)} />
+      <SheetFlow
+        sides={[bands]}
+        step={step}
+        top={headHeight(step)}
+        title={t("pages.cover.title")}
+        whose={whose}
+      />
     </BookletArticle>
   );
 }

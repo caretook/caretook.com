@@ -1,7 +1,7 @@
 import type { FlowBand, FlowPart } from "./sheetFlow";
 
 import { describe, expect, it } from "vitest";
-import { bandsLoad, flowSheets, rowSheets, textPieces } from "./sheetFlow";
+import { bandsLoad, flowSheets, pageSheets, rowSheets, textPieces } from "./sheetFlow";
 import { headingOf, itemOf, lineOf, loadHeight, SHEET_MM, SHEET_ROOM_MM } from "./typeStep";
 
 const rows = (count: number, gap = 1) =>
@@ -73,6 +73,84 @@ describe("flowSheets", () => {
       const bands = [{ ...band(count), title: headingOf("Title") }, band(4, 2)];
       if (loadHeight([[bandsLoad(bands)]], 1) <= SHEET_ROOM_MM) expect(flowSheets(bands, 1)).toHaveLength(1);
     }
+  });
+});
+
+describe("a page that runs over", () => {
+  const side = (count: number, columns = 1): FlowBand => ({
+    ...band(count, columns),
+    width: columns === 1 ? 79 : SHEET_MM.width,
+  });
+  const all = (sheets: ReturnType<typeof pageSheets>, index: number) =>
+    held(
+      sheets.map((sheet) => [...sheet.sides.flat(), ...sheet.across]),
+      index,
+    );
+
+  it("prints every item once, in order, whichever side runs over, with and without the foot and the spill", () => {
+    for (const counts of [
+      [3, 4, 5],
+      [90, 2, 60],
+      [2, 200, 1],
+      [0, 0, 300],
+    ])
+      for (const spill of [false, true])
+        for (const foot of [[], [band(70)]]) {
+          const sheets = pageSheets({ sides: counts.map((n) => [side(n)]), foot, spill }, 1, 20, 8);
+          expect(counts.map((_, i) => all(sheets, i))).toEqual(counts.map(upTo));
+          if (foot.length) expect(all(sheets, 3)).toEqual(upTo(70));
+          expect(sheets.slice(1).every((sheet) => sheet.across.length)).toBe(true);
+        }
+  });
+
+  it("takes one sheet when there is nothing to place", () => {
+    expect(pageSheets({ sides: [] }, 1, 20, 8)).toEqual([{ sides: [], across: [] }]);
+    expect(pageSheets({ sides: [[side(0)]], spill: true }, 1, 20, 8)).toHaveLength(1);
+  });
+
+  it("leaves no empty column before what goes on: it fills the next sheet's first one first", () => {
+    const sheets = pageSheets({ sides: [[side(2)], [side(3)], [side(40)]] }, 1, 20, 8);
+    expect(sheets).toHaveLength(2);
+    expect(sheets[1]!.across.map((part) => [part.first, part.columns.length])).toEqual([[false, 1]]);
+    const two = flowSheets([band(75, 2)], 1, 20, 8);
+    expect(two[1]!.map((part) => part.columns.length)).toEqual([1]);
+  });
+
+  it("puts the foot before what the sides had too much of", () => {
+    const sheets = pageSheets({ sides: [[side(40)], [side(1)]], foot: [band(6)] }, 1, 20, 8);
+    expect(sheets.map((sheet) => sheet.across.map((part) => part.band))).toEqual([[], [2, 0]]);
+  });
+
+  it("stands a few lines too many under a short last side, and not under a full one", () => {
+    const spilled = (last: number) =>
+      pageSheets({ sides: [[side(38)], [side(last)]], spill: true }, 1, 20, 8);
+    expect(spilled(4)).toHaveLength(1);
+    expect(spilled(4)[0]!.sides[1]!.map((part) => [part.band, part.first])).toEqual([
+      [1, true],
+      [0, false],
+    ]);
+    expect(spilled(30)).toHaveLength(2);
+  });
+
+  it("says a heading again where a next sheet parts it from its items, and leaves the room", () => {
+    const items = [headingOf("Heading"), ...rows(100)];
+    const under = (item: number) => (item ? 0 : undefined);
+    const sheets = flowSheets([{ width: SHEET_MM.width, columns: 2, items, under }], 1, 0, 8);
+    expect(sheets.map((parts) => parts[0]!.again)).toEqual([undefined, 0]);
+    const plain = flowSheets(
+      [{ width: SHEET_MM.width, columns: 2, items: [...items, ...rows(60)] }],
+      1,
+      0,
+      8,
+    );
+    const said = flowSheets(
+      [{ width: SHEET_MM.width, columns: 2, items: [...items, ...rows(60)], under }],
+      1,
+      0,
+      8,
+    );
+    const firstColumn = (sheetsOf: FlowPart[][]) => sheetsOf[1]![0]!.columns[0]!;
+    expect(firstColumn(said).to).toBeLessThan(firstColumn(plain).to);
   });
 });
 

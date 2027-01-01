@@ -1,3 +1,4 @@
+import { againHeight } from "../../../lib/booklet/sheetFlow";
 import { SHEET_MM, wrappedLines } from "../../../lib/booklet/typeStep";
 
 // Where the weekly chart's sheets of paper end, worked out from the data by counting lines: each sheet is a table of
@@ -30,23 +31,31 @@ const NAME = 10;
 const WORDS = 9;
 const LEADING = 1.15 * MM_PER_POINT;
 
-const blockHeight = ({ kind, title, lines }: WeeklyBlock, rows: number) => {
-  // Semibold runs a little wider than the count's plain letter.
-  const name = (text: string) => wrappedLines(text, COLUMN * 0.95, NAME);
+// Semibold runs a little wider than the count's plain letter.
+const nameLines = (text: string) => wrappedLines(text, COLUMN * 0.95, NAME);
+/** Whether a dose's amount stands beside its name: when both fit its line. */
+export const amountBeside = ({ kind, title, lines }: Pick<WeeklyBlock, "kind" | "title" | "lines">) =>
+  kind === "dose" && nameLines([title, ...lines].join(" · ")) === 1;
+
+const blockHeight = (block: WeeklyBlock, rows: number) => {
+  const { kind, title, lines } = block;
   const words = lines.map((line) => wrappedLines(line, COLUMN, WORDS)).reduce((a, b) => a + b, 0);
-  // A dose's amount stands beside its name when it fits there.
-  const beside = kind === "dose" && name([title, ...lines].join(" · ")) === 1;
-  const text = name(title) * NAME * LEADING + (beside ? 0 : words * WORDS * LEADING) + 1.6;
+  const text = nameLines(title) * NAME * LEADING + (amountBeside(block) ? 0 : words * WORDS * LEADING) + 1.6;
   return Math.max(text, rows * ROW[kind]);
 };
 
-/** The chart's sheets; `who`: the line that says whose chart it is. */
-export const weeklyPaper = (groups: readonly (readonly WeeklyBlock[])[], who = ""): WeeklyPart[][] => {
-  const fresh = SHEET_MM.height - SPARE - CAPTION - DAYS;
+/** The chart's sheets; `who`: the line that says whose chart it is; `goesOn`: the one over each next sheet. */
+export const weeklyPaper = (
+  groups: readonly (readonly WeeklyBlock[])[],
+  who = "",
+  goesOn = "",
+): WeeklyPart[][] => {
+  const opens = SHEET_MM.height - SPARE - CAPTION - DAYS;
+  const fresh = opens - (goesOn ? againHeight(goesOn, 1) : 0);
   const whoLines = Math.max(1, wrappedLines(who, SHEET_MM.width, 9));
   let sheet: WeeklyPart[] = [];
   const sheets = [sheet];
-  let left = fresh - HEAD - (whoLines - 1) * 4.2;
+  let left = opens - HEAD - (whoLines - 1) * 4.2;
   const turn = () => {
     sheet = [];
     sheets.push(sheet);

@@ -1,9 +1,9 @@
 import type { BookletPage, BookletSheetProps } from "~/lib/booklet/booklet";
 import type { RecipientProfileRow } from "~/lib/profiles/profile.sync";
 
-import { booklet, ENGLISH, profile } from "@caretook/data/i18n";
+import { booklet, ENGLISH, medicationPrint, profile } from "@caretook/data/i18n";
 import { useId, useMemo } from "react";
-import { SheetFlow } from "~/components/print/SheetFlow";
+import { AGAIN, SheetFlow } from "~/components/print/SheetFlow";
 import { sheetType } from "~/components/print/sheetType";
 import { describedPage } from "~/lib/booklet/booklet";
 import { bandsLoad, textPieces } from "~/lib/booklet/sheetFlow";
@@ -13,7 +13,7 @@ import { useWords } from "~/lib/i18n/useWords";
 import { loadRecipientProfileRows, useRecipientProfile } from "~/lib/profiles/profile.sync";
 import { routineLines } from "~/lib/profiles/recipientDisplay";
 import { BookletArticle } from "../BookletArticle";
-import { BookletPageHeader } from "../BookletPageHeader";
+import { BookletPageHeader, useSheetOwner } from "../BookletPageHeader";
 
 // The booklet's daily routine page (read only): each filled field
 // of the recipient's routine (meals, mobility, sleep, likes, dislikes) under
@@ -28,8 +28,10 @@ const LONG_FIELD = 700;
 
 function RoutineSheet({ groupId, initial, now }: BookletSheetProps<RecipientProfileRow[]>) {
   const headingId = useId();
+  const { name: whose } = useSheetOwner(now);
   const t = useText(booklet);
   const profileText = useText(profile);
+  const print = useText(medicationPrint);
   const words = useWords();
   const recipient = useRecipientProfile(groupId, initial);
   const lines = useMemo(() => (recipient ? routineLines(recipient, words) : []), [recipient, words]);
@@ -51,8 +53,12 @@ function RoutineSheet({ groupId, initial, now }: BookletSheetProps<RecipientProf
       width: SHEET_MM.width,
       columns: 3,
       items: rows.map((row) => row.load),
+      under: (item: number) => {
+        const heading = rows.findIndex((row) => row.line === rows[item]?.line);
+        return heading < item ? heading : undefined;
+      },
       screen: "space-y-3",
-      render: (from: number, to: number) => {
+      render: (from: number, to: number, again?: number) => {
         const column = rows.slice(from, to);
         return (
           <div className="space-y-3 print:space-y-0">
@@ -67,6 +73,11 @@ function RoutineSheet({ groupId, initial, now }: BookletSheetProps<RecipientProf
                     >
                       {line.label}
                     </h3>
+                  )}
+                  {again !== undefined && rows[again]?.line === line && (
+                    <p className={`${sheetType.heading} ${AGAIN}`}>
+                      {print("list.continued", { title: line.label })}
+                    </p>
                   )}
                   <p className="whitespace-pre-line" data-routine-value="">
                     {column
@@ -92,7 +103,13 @@ function RoutineSheet({ groupId, initial, now }: BookletSheetProps<RecipientProf
     >
       <BookletPageHeader title={profileText("routine.title")} headingId={headingId} now={now} />
       {lines.length ? (
-        <SheetFlow sides={[bands]} step={step} top={headHeight(step)} />
+        <SheetFlow
+          sides={[bands]}
+          step={step}
+          top={headHeight(step)}
+          title={profileText("routine.title")}
+          whose={whose}
+        />
       ) : (
         <p className="text-base-content/70" data-routine-empty="">
           {t("routine.nothingRecorded")}

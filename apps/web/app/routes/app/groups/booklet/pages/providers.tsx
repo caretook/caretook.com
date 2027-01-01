@@ -3,11 +3,11 @@ import type { ProviderPhone, ProviderType } from "@caretook/data/schema";
 import type { BookletPage, BookletSheetProps } from "~/lib/booklet/booklet";
 import type { LocalProvider, ProviderRow } from "~/lib/providers/providers.sync";
 
-import { booklet, labelWords, providerShell } from "@caretook/data/i18n";
+import { booklet, labelWords, medicationPrint, providerShell } from "@caretook/data/i18n";
 import { providerTypes } from "@caretook/data/labels/providers";
 import { PROVIDER_TYPES } from "@caretook/data/schema";
 import { useId, useMemo } from "react";
-import { SheetFlow } from "~/components/print/SheetFlow";
+import { AGAIN, SheetFlow } from "~/components/print/SheetFlow";
 import { sheetType } from "~/components/print/sheetType";
 import { describedPage } from "~/lib/booklet/booklet";
 import { bandsLoad } from "~/lib/booklet/sheetFlow";
@@ -18,7 +18,7 @@ import { providersQuery, toProviders } from "~/lib/providers/providers.sync";
 import { useLiveQuery } from "~/lib/sync";
 import { readRows } from "~/lib/timeline/timeline.sync";
 import { BookletArticle } from "../BookletArticle";
-import { BookletPageHeader } from "../BookletPageHeader";
+import { BookletPageHeader, useSheetOwner } from "../BookletPageHeader";
 
 // The booklet's providers list: every provider on the device (not deleted),
 // grouped by type in the directory's order (clinicians, practices,
@@ -80,8 +80,10 @@ const Aside = ({ field, children }: { field: string; children: string }) => (
 
 function ProvidersSheet({ groupId, initial, now }: BookletSheetProps<ProviderRow[]>) {
   const headingId = useId();
+  const { name: whose } = useSheetOwner(now);
   const t = useText(booklet);
   const shell = useText(providerShell);
+  const print = useText(medicationPrint);
   const words = useWords();
   const query = providersQuery(groupId);
   const rows = useLiveQuery<ProviderRow>(query.sql, query.params, initial);
@@ -108,7 +110,11 @@ function ProvidersSheet({ groupId, initial, now }: BookletSheetProps<ProviderRow
       width: SHEET_MM.width,
       columns: 3,
       items: items.map((item) => item.load),
-      render: (from: number, to: number) => {
+      under: (item: number) => {
+        const heading = items.findIndex((one) => one.group === items[item]?.group);
+        return heading < item ? heading : undefined;
+      },
+      render: (from: number, to: number, again?: number) => {
         const column = items.slice(from, to);
         return (
           <div className="space-y-4 print:space-y-0">
@@ -128,6 +134,13 @@ function ProvidersSheet({ groupId, initial, now }: BookletSheetProps<ProviderRow
                     >
                       {group.title}
                     </h3>
+                  )}
+                  {again !== undefined && items[again]?.group === group && (
+                    <p
+                      className={`border-base-300 border-b text-base font-semibold ${sheetType.heading} ${AGAIN}`}
+                    >
+                      {print("list.continued", { title: group.title })}
+                    </p>
                   )}
                   <ul className="divide-base-300 divide-y print:divide-y-0">
                     {column
@@ -197,7 +210,13 @@ function ProvidersSheet({ groupId, initial, now }: BookletSheetProps<ProviderRow
           {t("providers.none")}
         </p>
       ) : (
-        <SheetFlow sides={[bands]} step={step} top={headHeight(step)} />
+        <SheetFlow
+          sides={[bands]}
+          step={step}
+          top={headHeight(step)}
+          title={t("pages.providers.title")}
+          whose={whose}
+        />
       )}
     </BookletArticle>
   );

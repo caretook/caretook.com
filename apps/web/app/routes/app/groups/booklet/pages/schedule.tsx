@@ -9,7 +9,7 @@ import type { EntryRow } from "~/lib/timeline/timeline.sync";
 import type { SyncDb } from "~/lib/sync";
 import type { FlowListBand } from "~/components/print/SheetFlow";
 
-import { SheetFlow } from "~/components/print/SheetFlow";
+import { AGAIN, SheetFlow } from "~/components/print/SheetFlow";
 import { sheetType } from "~/components/print/sheetType";
 import { describedPage } from "~/lib/booklet/booklet";
 import {
@@ -20,7 +20,7 @@ import {
   slotTimes,
 } from "@caretook/data/schema";
 import { clockText, dateTimeFormatOf } from "@caretook/data/domain";
-import { bookletLogs } from "@caretook/data/i18n";
+import { bookletLogs, medicationPrint } from "@caretook/data/i18n";
 import { useId, useMemo } from "react";
 import { bandsLoad } from "~/lib/booklet/sheetFlow";
 import {
@@ -44,7 +44,7 @@ import { activeWords, useWords } from "~/lib/i18n/useWords";
 import { useLiveQuery } from "~/lib/sync";
 import { readRows, toTimelineEntries } from "~/lib/timeline/timeline.sync";
 import { BookletArticle } from "../BookletArticle";
-import { BookletPageHeader } from "../BookletPageHeader";
+import { BookletPageHeader, useSheetOwner } from "../BookletPageHeader";
 
 // The booklet's schedule sheet (read only): the day's medications by Med
 // time (each with its current medications and amounts), then medications at
@@ -270,8 +270,10 @@ function MedicationLines({
 
 function ScheduleSheetView({ groupId, initial, now }: BookletSheetProps<ScheduleRows>) {
   const headingId = useId();
+  const { name: whose } = useSheetOwner(now);
   const group = useGroup();
   const t = useText(bookletLogs);
+  const print = useText(medicationPrint);
   const words = useWords();
   const format = useFormat();
   const meds = medicationsQuery(groupId);
@@ -342,14 +344,17 @@ function ScheduleSheetView({ groupId, initial, now }: BookletSheetProps<Schedule
     key: kind,
     width,
     title: headingOf(title),
-    heading: (
-      <h3
-        id={`${headingId}-${kind}`}
-        className={`border-base-300 border-b text-base font-semibold ${sheetType.heading}`}
-      >
-        {title}
-      </h3>
-    ),
+    heading: (again: boolean) => {
+      const Heading = again ? "p" : "h3";
+      return (
+        <Heading
+          id={again ? undefined : `${headingId}-${kind}`}
+          className={`border-base-300 border-b text-base font-semibold ${sheetType.heading} ${again ? AGAIN : ""}`}
+        >
+          {again ? print("list.continued", { title }) : title}
+        </Heading>
+      );
+    },
     wrap: (children: ReactNode) => (
       <section
         aria-labelledby={`${headingId}-${kind}`}
@@ -476,7 +481,14 @@ function ScheduleSheetView({ groupId, initial, now }: BookletSheetProps<Schedule
       data-booklet-schedule=""
     >
       <BookletPageHeader title={t("schedule.title")} headingId={headingId} now={now} />
-      <SheetFlow sides={sides} step={step} top={headHeight(step)} template="print:grid-cols-[1fr_2fr]" />
+      <SheetFlow
+        sides={sides}
+        step={step}
+        top={headHeight(step)}
+        title={t("schedule.title")}
+        whose={whose}
+        template="print:grid-cols-[1fr_2fr]"
+      />
     </BookletArticle>
   );
 }

@@ -3,20 +3,11 @@ import type { CSSProperties, ReactNode } from "react";
 import type { FlowListBand } from "~/components/print/SheetFlow";
 import type { LoadItem, TypeLoad, TypeStep } from "~/lib/booklet/typeStep";
 
-import { emergencySheet } from "@caretook/data/i18n";
-import { SheetFlow } from "~/components/print/SheetFlow";
+import { emergencySheet, medicationPrint } from "@caretook/data/i18n";
+import { AGAIN, SheetFlow } from "~/components/print/SheetFlow";
 import { sheetType } from "~/components/print/sheetType";
-import { bandsLoad, flowSheets } from "~/lib/booklet/sheetFlow";
-import {
-  COLUMN_GAP_MM,
-  itemOf,
-  lineOf,
-  loadHeight,
-  scaleOf,
-  SHEET_MM,
-  SHEET_ROOM_MM,
-  typeStep,
-} from "~/lib/booklet/typeStep";
+import { bandsLoad } from "~/lib/booklet/sheetFlow";
+import { COLUMN_GAP_MM, itemOf, lineOf, scaleOf, SHEET_MM, typeStep } from "~/lib/booklet/typeStep";
 import { useText } from "~/lib/i18n/useText";
 
 // The emergency sheet itself: whose it is and when it was printed, then each
@@ -334,6 +325,7 @@ const sectionLoad = (section: EmergencySection): LoadItem[] => {
 /** The sheet on a landscape page of the booklet: three columns, the medications in three more under them. */
 function WideSheet({ sheet }: { sheet: Sheet }) {
   const t = useText(emergencySheet);
+  const print = useText(medicationPrint);
   const columns = WIDE_COLUMNS.map((ids) =>
     ids.flatMap((id) => sheet.sections.filter((section) => section.id === id)),
   );
@@ -346,11 +338,17 @@ function WideSheet({ sheet }: { sheet: Sheet }) {
     width,
     columns,
     title: itemOf([lineOf(section.title.toUpperCase(), 9.5)], 1.5),
-    heading: (
-      <h2 id={`sheet-${section.id}`} className={`border-base-300 border-b text-sm ${CAPS} ${heading}`}>
-        {section.title}
-      </h2>
-    ),
+    heading: (again) => {
+      const Heading = again ? "p" : "h2";
+      return (
+        <Heading
+          id={again ? undefined : `sheet-${section.id}`}
+          className={`border-base-300 border-b text-sm ${CAPS} ${heading} ${again ? AGAIN : ""}`}
+        >
+          {again ? print("list.continued", { title: section.title }) : section.title}
+        </Heading>
+      );
+    },
     items: sectionLoad(section),
     running: section.id === "note",
     wrap: (children) => (
@@ -370,9 +368,6 @@ function WideSheet({ sheet }: { sheet: Sheet }) {
   const above: TypeLoad = [sides.map(bandsLoad), [{ width: SHEET_MM.width, items: [itemOf([], 3)] }]];
   const head = (at: TypeStep) => 9.6 * scaleOf(at) + 4.9;
   const step = typeStep([...above, [bandsLoad(foot)]], { head });
-  // Columns that run over their sheet leave the medications one of their own.
-  const runsOver = sides.some((bands) => flowSheets(bands, step, head(step)).length > 1);
-  const used = runsOver ? SHEET_ROOM_MM : head(step) + loadHeight(above, step);
   return (
     <div
       className={`space-y-4 print:space-y-[3mm] ${sheetType.body}`}
@@ -397,17 +392,22 @@ function WideSheet({ sheet }: { sheet: Sheet }) {
       {sheet.sections.length === 0 ? (
         <p className="text-base-content/70">{t("header.empty")}</p>
       ) : (
-        <>
-          <SheetFlow
-            sides={sides}
-            step={step}
-            top={head(step)}
-            template="print:grid-cols-3"
-            beside="grid gap-x-6 gap-y-3 sm:grid-cols-2"
-            gap="space-y-3"
-          />
-          {medications && <SheetFlow sides={[foot]} step={step} top={used} />}
-        </>
+        <SheetFlow
+          sides={sides}
+          foot={foot}
+          step={step}
+          top={head(step)}
+          title={t("header.title")}
+          whose={[
+            sheet.recipient.name || t("header.notRecorded"),
+            sheet.recipient.born && t("header.born", { date: sheet.recipient.born }),
+          ]
+            .filter(Boolean)
+            .join(" · ")}
+          template="print:grid-cols-3"
+          beside="grid gap-x-6 gap-y-3 sm:grid-cols-2"
+          gap="space-y-3"
+        />
       )}
     </div>
   );

@@ -6,9 +6,9 @@ import type { ContactsPhone, ContactsSection } from "../contactsSheet";
 import type { FlowListBand } from "~/components/print/SheetFlow";
 import type { ReactNode } from "react";
 
-import { booklet, careText, providerShell } from "@caretook/data/i18n";
+import { booklet, careText, medicationPrint, providerShell } from "@caretook/data/i18n";
 import { useId, useMemo } from "react";
-import { SheetFlow } from "~/components/print/SheetFlow";
+import { AGAIN, SheetFlow } from "~/components/print/SheetFlow";
 import { sheetType } from "~/components/print/sheetType";
 import { describedPage } from "~/lib/booklet/booklet";
 import { bandsLoad } from "~/lib/booklet/sheetFlow";
@@ -29,7 +29,7 @@ import { providersQuery, toProviders } from "~/lib/providers/providers.sync";
 import { useLiveQuery } from "~/lib/sync";
 import { readRows } from "~/lib/timeline/timeline.sync";
 import { BookletArticle } from "../BookletArticle";
-import { BookletPageHeader } from "../BookletPageHeader";
+import { BookletPageHeader, useSheetOwner } from "../BookletPageHeader";
 import { contactsSheet } from "../contactsSheet";
 
 // The booklet's care team contacts page: who to call first, the care team
@@ -167,9 +167,11 @@ function rowsOf(section: ContactsSection, primary: string): Row[] {
 
 function ContactsSheet({ groupId, initial, now }: BookletSheetProps<ContactsRows>) {
   const headingId = useId();
+  const { name: whose } = useSheetOwner(now);
   const t = useText(booklet);
   const care = useText(careText);
   const shell = useText(providerShell);
+  const print = useText(medicationPrint);
   const words = useWords();
   const q = useMemo(
     () => ({
@@ -206,12 +208,22 @@ function ContactsSheet({ groupId, initial, now }: BookletSheetProps<ContactsRows
       </section>
     );
   /** A list under its heading, as one band of the sheet: `wide` in the two columns beside Call first and Care team. */
-  const band = (id: string, heading: ReactNode, title: string, rows: readonly Row[], wide: boolean) => ({
+  const band = (id: string, level: "h3" | "h4", title: string, rows: readonly Row[], wide: boolean) => ({
     key: id,
     width: !beside ? SHEET_MM.width : wide ? REST : SIDE,
     columns: wide ? 2 : 1,
     title: headingOf(title),
-    heading,
+    heading: (again: boolean) => {
+      const Heading = again ? "p" : level;
+      return (
+        <Heading
+          id={again ? undefined : `${headingId}-${id}`}
+          className={`font-semibold ${level === "h3" ? "text-base" : ""} ${sheetType.heading} ${again ? AGAIN : ""}`}
+        >
+          {again ? print("list.continued", { title }) : title}
+        </Heading>
+      );
+    },
     items: rows.map((row) => row.load),
     screen: wide ? "grid gap-x-6 gap-y-1 sm:grid-cols-2" : "",
     render: (from: number, to: number) => {
@@ -225,20 +237,13 @@ function ContactsSheet({ groupId, initial, now }: BookletSheetProps<ContactsRows
       key: section.id,
       wrap: labelled(section.id, { "data-contacts-section": section.id }, "space-y-3 print:space-y-[3mm]"),
     };
-    const heading = (
-      <h3 id={`${headingId}-${section.id}`} className={`text-base font-semibold ${sheetType.heading}`}>
-        {section.title}
-      </h3>
-    );
     const rows = rowsOf(section, care("emergency.primaryBadge"));
-    const own = { ...band(section.id, heading, section.title, rows, !PAIRED.has(section.id)), outer };
+    const own = { ...band(section.id, "h3", section.title, rows, !PAIRED.has(section.id)), outer };
     if (section.id !== "providers" || !section.afterHours.length) return [own];
     const title = shell("phone.afterHours");
     const afterHours = band(
       AFTER_HOURS,
-      <h4 id={`${headingId}-${AFTER_HOURS}`} className={`font-semibold ${sheetType.group}`}>
-        {title}
-      </h4>,
+      "h4",
       title,
       section.afterHours.map((a) => ({
         load: itemOf([lineOf(`${a.name} ${a.phone.number} (${a.phone.label ?? ""})`)]),
@@ -272,6 +277,8 @@ function ContactsSheet({ groupId, initial, now }: BookletSheetProps<ContactsRows
           sides={sides}
           step={step}
           top={headHeight(step)}
+          title={t("pages.contacts.title")}
+          whose={whose}
           template={beside ? "print:grid-cols-[1fr_2fr]" : ""}
           screens={paired.length === 2 ? ["grid gap-x-6 gap-y-4 sm:grid-cols-2 print:block"] : []}
         />

@@ -218,6 +218,25 @@ describe("the booklet on paper", () => {
     for (const id of COLUMNS) expect(large[id], id).toEqual([1]);
   });
 
+  test("a large group's every sheet says what it is: a page's title, or that it goes on", async () => {
+    await openWorld("long", [...COLUMNS, weeklyPage.id, "emergency", "todos", "medications"]);
+    const html = markedHtml((main) => [
+      ...[...main.querySelectorAll<HTMLElement>("[data-booklet-header], h1")].map(
+        (el, i) => [`title-${i}`, el] as const,
+      ),
+      ...[...main.querySelectorAll<HTMLElement>("[data-print-continued]")].map(
+        (el, i) => [`continued-${i}`, el] as const,
+      ),
+    ]);
+    for (const pages of await Promise.all(FORMATS.map((format) => commands.printedPages(html, format)))) {
+      expect(pages.some((page) => Object.keys(page.marks).some((name) => name.startsWith("continued")))).toBe(
+        true,
+      );
+      for (const [n, page] of pages.entries())
+        expect(Object.keys(page.marks), `sheet ${n + 1}`).not.toEqual([]);
+    }
+  });
+
   test("the medication list keeps its size over a second sheet, which has its own headings; no medication is cut", async () => {
     await openWorld("family", ["medications"]);
     expect(steps().medications).toEqual([3]);

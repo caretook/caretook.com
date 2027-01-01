@@ -12,7 +12,7 @@ import type { TodoRow } from "~/lib/todos/todos.sync";
 
 import { describedPage } from "~/lib/booklet/booklet";
 import { dateTimeFormat, todoOrder } from "@caretook/data/domain";
-import { bookletLogs, visitText } from "@caretook/data/i18n";
+import { bookletLogs, medicationPrint, visitText } from "@caretook/data/i18n";
 import { useId, useMemo } from "react";
 import { photoIds, PrintNote, usePrintPhotos } from "~/components/entry/PrintNote";
 import { useHoldPrint } from "~/components/print/controls";
@@ -29,7 +29,7 @@ import { localeFor } from "~/lib/i18n/locale";
 import { activeLanguage, textOf } from "~/lib/i18n/text";
 import { useFormat } from "~/lib/i18n/useFormat";
 import { useLanguage, useText } from "~/lib/i18n/useText";
-import { SheetFlow } from "~/components/print/SheetFlow";
+import { AGAIN, SheetFlow } from "~/components/print/SheetFlow";
 import { sheetType } from "~/components/print/sheetType";
 import { bandsLoad } from "~/lib/booklet/sheetFlow";
 import {
@@ -79,21 +79,21 @@ export type VisitNote = {
 
 type VisitNotesRows = { notes: VisitNote[] };
 
-/** An Event's day and time on paper: "Tuesday, June 9 · 10:30 AM–11:15 AM", in the recipient's zone. */
-export const visitWhen = (entry: TimedEntry, timeZone: string, language: Language = activeLanguage()) => {
-  const { zone } = listedDay(entry, timeZone);
-  const day = dateTimeFormat(localeFor(language), {
+const visitDay = (entry: TimedEntry, timeZone: string, language: Language) =>
+  dateTimeFormat(localeFor(language), {
     weekday: "long",
     month: "long",
     day: "numeric",
-    timeZone: zone,
+    timeZone: listedDay(entry, timeZone).zone,
   }).format(new Date(entry.occurredAt));
-  return textOf(bookletLogs)("visitNotes.when", {
-    day,
+
+/** An Event's day and time on paper: "Tuesday, June 9 · 10:30 AM–11:15 AM", in the recipient's zone. */
+export const visitWhen = (entry: TimedEntry, timeZone: string, language: Language = activeLanguage()) =>
+  textOf(bookletLogs)("visitNotes.when", {
+    day: visitDay(entry, timeZone, language),
     time: timeRange(entry, { timeZone }, language),
     lng: language,
   });
-};
 
 const safeZone = (timeZone: string | null | undefined) => {
   try {
@@ -143,6 +143,7 @@ function VisitSheet({
   first: boolean;
 }) {
   const t = useText(bookletLogs);
+  const print = useText(medicationPrint);
   const heading = useText(visitText)("heading");
   const language = useLanguage();
   const { list } = useFormat();
@@ -158,20 +159,43 @@ function VisitSheet({
     width: beside ? SUMMARY_MM : SHEET_MM.width,
     columns: 2,
     title: itemOf([lineOf(title?.text ?? "", 9.5)], 2),
-    heading: title && <VisitPrepLines lines={[title]} />,
+    heading: (again) =>
+      title &&
+      (again ? (
+        <p className={`text-sm font-semibold print:pb-[2mm] ${sheetType.group} ${AGAIN}`}>
+          {print("list.continued", { title: title.text })}
+        </p>
+      ) : (
+        <VisitPrepLines lines={[title]} />
+      )),
     // A part may run over to the next column between two of its bullets.
     items: lines.map((line, i) => {
       const goesOn = lines[i + 1]?.style === "bullet";
       if (line.style === "bullet") return itemOf([lineOf(`-- ${line.text}`)], goesOn ? 0 : 2);
       return { ...itemOf([lineOf(line.text)], goesOn ? 0 : 2), heading: goesOn };
     }),
+    // A bullet's own subheading: the last line before it that is none.
+    under: (item) => {
+      let heading = item;
+      while (lines[heading]?.style === "bullet") heading -= 1;
+      return heading >= 0 && heading < item ? heading : undefined;
+    },
     wrap: (children) => (
       <div className="min-w-0 space-y-1.5 print:space-y-0" data-visit-summary="" aria-label={heading}>
         {children}
       </div>
     ),
     screen: "space-y-1.5",
-    render: (from, to) => <VisitPrepLines lines={lines.slice(from, to)} />,
+    render: (from, to, again) => (
+      <>
+        {again !== undefined && lines[again] && (
+          <p className={`text-sm font-medium ${sheetType.group} ${AGAIN}`}>
+            {print("list.continued", { title: lines[again].text })}
+          </p>
+        )}
+        <VisitPrepLines lines={lines.slice(from, to)} />
+      </>
+    ),
   };
   const ownWidth = beside ? SHEET_MM.width - SUMMARY_MM - COLUMN_GAP_MM : SHEET_MM.width;
   const questions: FlowListBand = {
@@ -179,7 +203,15 @@ function VisitSheet({
     width: ownWidth,
     columns: 1,
     title: itemOf([lineOf("-", 9.5)], 0),
-    heading: <h4 className={`font-semibold ${sheetType.group}`}>{t("visitNotes.questions")}</h4>,
+    heading: (again) => {
+      const Heading = again ? "p" : "h4";
+      const words = t("visitNotes.questions");
+      return (
+        <Heading className={`font-semibold ${sheetType.group} ${again ? AGAIN : ""}`}>
+          {again ? print("list.continued", { title: words }) : words}
+        </Heading>
+      );
+    },
     items: note.questions.map((todo) => itemOf([lineOf(`-- ${todo.title}`)], 0)),
     wrap: (children) => <div data-visit-questions="">{children}</div>,
     screen: "",
@@ -240,7 +272,11 @@ function VisitSheet({
       </div>
       <SheetFlow
         sides={sides}
+        // A photo's height isn't known, so nothing is counted on to fit under one.
+        spill={!photoIds(note.notes?.blocks ?? null).length}
         step={step}
+        title={t("visitNotes.title")}
+        whose={`${upcomingTitle({ kind: EVENT_KIND, title: note.entry.title }, language)} · ${visitDay(note.entry, timeZone, language)}`}
         top={headHeight(step) + itemHeight(eventLoad, SHEET_MM.width, scaleOf(step))}
         template={beside ? "print:grid-cols-[2fr_1fr]" : ""}
         gap="space-y-3"
