@@ -523,6 +523,13 @@ describe("a value said over a twin of a row the person turned down", () => {
     expect(ticks(say(wanted, 0, "81 mg"))).toEqual([true, false]);
   });
 
+  it("leaves the person's own tick on that twin, though it was stopped", () => {
+    const [down] = opened();
+    const [stopped] = reviewRows([row("Losartan", "81 mg", { doubt: "stopped" })], RULES);
+    const theirs = tickRow([{ ...stopped!, id: 1 }], 1, RULES);
+    expect(ticks(say([down!, ...theirs], 0, "81 mg"))).toEqual([false, true]);
+  });
+
   it("ticks one that opens anew as it is said, but none new on a later page, nor one that was a twin already", () => {
     const down = leaveRow(reviewRows([row("Losartan", "81 mg")], RULES), 0, true);
     const waits = { ...opened()[0]!, id: 1, left: undefined, unticked: undefined };

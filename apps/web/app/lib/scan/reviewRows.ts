@@ -362,10 +362,10 @@ export function settleAll<Key extends string>(
     const isTwin = second[i]! || (now.twice && !row.ticked && (row.twice || row.id >= before));
     const isClear = clear({ ...now, twice: isTwin }, rules);
     if (!ids.has(row.id)) {
-      // The first of the two wanted after all, the app's own tick on this one goes.
+      // The first of the two wanted after all, the app's own tick on this one goes; the person's own stays, but
+      // in a row it is said for, which is weighed as if that value were typed.
       const isBoth = second[i]! && row.ticked && !row.own;
       if (now.twice === row.twice && now.here === row.here && !isBoth) return row;
-      return settledAs({ ...now, ticked: !now.unticked && isClear });
     }
     return settledAs({
       ...now,

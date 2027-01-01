@@ -994,7 +994,7 @@ export function ScanReview<Key extends string>({
   const pickDay = (next: string) => {
     setPicked(next);
     const key = day?.settles;
-    if (next && key) setRows((now) => settleAll(now, dayRows, key, next, rules));
+    if (next && key) setRows((now) => settleAll(now, dayRows, key, next, rules, grown?.before));
     // Emptied again, it is said for no row: each waits for it as it did.
     else if (key && picked) setRows((now) => takeBackAll(now, dayRows, key, rules));
   };
@@ -1356,12 +1356,21 @@ export function ScanReview<Key extends string>({
     const said = confirmed.reduce<readonly ReviewRow<Key>[]>(
       (now, { key, ids }) =>
         by
-          ? settleAll(now, new Set(ids.filter((id) => opened[id]?.unsure.includes(by))), by, key, rules)
+          ? settleAll(
+              now,
+              new Set(ids.filter((id) => opened[id]?.unsure.includes(by))),
+              by,
+              key,
+              rules,
+              grown?.before,
+            )
           : now,
       opened,
     );
     // So do those that wait for the page's one day, whatever day it will be.
-    const placed = day?.settles ? settleAll(said, dayRows, day.settles, picked || "?", rules) : said;
+    const placed = day?.settles
+      ? settleAll(said, dayRows, day.settles, picked || "?", rules, grown?.before)
+      : said;
     const shown =
       one || cards
         ? []
@@ -1671,7 +1680,7 @@ export function ScanReview<Key extends string>({
           other === group
             ? pick.value
             : first && groups.ask?.(first.values)?.picks.find(({ way }) => way === pick.way)?.value;
-        return value ? settleAll(rows, new Set(other.ids), by, value, rules) : rows;
+        return value ? settleAll(rows, new Set(other.ids), by, value, rules, grown?.before) : rows;
       }, now),
     );
   };
@@ -1680,7 +1689,7 @@ export function ScanReview<Key extends string>({
     if (!by) return;
     // Never in the way of a day being typed: a row that can't close stays as it is.
     if (!stuckIn()) flushSync(close);
-    setRows((now) => settleAll(now, new Set(under(group)), by, value, rules));
+    setRows((now) => settleAll(now, new Set(under(group)), by, value, rules, grown?.before));
   };
   /** The day said for its rows is turned down or erased: they wait for one as they opened, and none is saved before. */
   const unsayDay = (group: Doubted) => {
@@ -1708,7 +1717,7 @@ export function ScanReview<Key extends string>({
           takeBackAll(now, ids, over.key, rules).map((row) =>
             ids.has(row.id) ? { ...row, ticked: false } : row,
           )
-        : settleAll(now, ids, over.key, value, rules),
+        : settleAll(now, ids, over.key, value, rules, grown?.before),
     );
   };
   /** Of the rows to add, those that go without the value nobody said is right: one the group has keeps its own. */
