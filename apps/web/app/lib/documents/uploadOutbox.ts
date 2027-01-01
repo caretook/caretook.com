@@ -137,18 +137,18 @@ const readyOnServer = async ({ userId, closing }: Drain, id: string): Promise<bo
 
 /**
  * What became of one entry: `next` goes on to the next entry, and so does `later`, this one waiting on a fault that
- * may pass; `unreachable`
- * (no connection) and `stop` (no session, a "slow down", the database
- * closing) end the drain.
+ * may pass; `unreachable` (no connection), `slow` (a "slow down") and `stop` (no session, the database closing) end
+ * the drain.
  */
-type Outcome = "unreachable" | "stop" | "next" | "later";
+type Outcome = "unreachable" | "stop" | "slow" | "next" | "later";
 
 /** A failed send that is no refusal: the file waits as it is, and the drain goes on or ends. */
 const waits = (id: string, error: unknown): Outcome => {
   console.warn(`Outbox: document ${id} waits for the next drain`, error);
   // No connection, no session or a "slow down": nothing else gets through either.
   if (isNetworkError(error)) return "unreachable";
-  return asksToWait(error) ? "stop" : "later";
+  if (!asksToWait(error)) return "later";
+  return (error as { code?: unknown }).code === "UNAUTHORIZED" ? "stop" : "slow";
 };
 
 /** Remove on the server the file `id`, taken off this device; one it can't be told of now stays owed, for the next drain. */
@@ -223,7 +223,7 @@ const uploadOne = async (drain: Drain, entry: WaitingFile): Promise<Outcome> => 
   const { id, groupId } = entry;
   const context = { context: { forUser: userId } };
   try {
-    const groupKey = await inTime(() => groupKeyFor(groupId));
+    const groupKey = await groupKeyFor(groupId);
     let begun = entry.begun;
     if (!begun) {
       begun = { at: Date.now(), wrappedKey: await wrapFileKey(groupKey, await waitingFileKey(entry), id) };
@@ -316,8 +316,8 @@ const drainOnce = async (drain: Drain): Promise<boolean> => {
     if (entry.refused) continue;
     if (entry.restore) {
       const outcome = await restoreThere(drain, entry);
-      if (outcome === "later") drain.left = true;
-      else if (outcome !== "next") return outcome !== "unreachable";
+      if (outcome === "later" || outcome === "slow") drain.left = true;
+      if (outcome !== "later" && outcome !== "next") return outcome !== "unreachable";
       continue;
     }
     if (entry.confirmed) {
@@ -330,14 +330,14 @@ const drainOnce = async (drain: Drain): Promise<boolean> => {
     if (!current || current.refused || current.confirmed) continue;
     if (closing.aborted) return true;
     const outcome = await (current.uploaded ? finish : uploadOne)(drain, current);
-    if (outcome === "later") drain.left = true;
-    else if (outcome !== "next") return outcome !== "unreachable";
+    if (outcome === "later" || outcome === "slow") drain.left = true;
+    if (outcome !== "later" && outcome !== "next") return outcome !== "unreachable";
   }
   return true;
 };
 
 /** The first wait before a drain that left files is tried again, and the longest: each one after doubles. */
-const AGAIN_MS = { first: 30_000, longest: 10 * 60_000 };
+export const AGAIN_MS = { first: 30_000, longest: 10 * 60_000 };
 let again: ReturnType<typeof setTimeout> | undefined;
 let pause = AGAIN_MS.first;
 

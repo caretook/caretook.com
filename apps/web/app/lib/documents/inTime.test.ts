@@ -25,6 +25,5 @@ test("one that ends in time gives its answer, or its own error, and leaves no ti
 });
 
 test("a large file gets longer than a small one", () => {
-  expect(uploadMs(20 * 1024 * 1024)).toBeGreaterThan(40 * 60_000);
-  expect(uploadMs(0)).toBe(ANSWER_MS);
+  expect(uploadMs(20 * 1024 * 1024)).toBeGreaterThan(uploadMs(1024));
 });

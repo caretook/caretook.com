@@ -10,7 +10,6 @@ import { FILE_AAD, newFileKey, prepareFile, PREVIEW_AAD, seal, wrapFileKey } fro
 import { waitForDocument } from "./documents.sync";
 import { groupKeyFor } from "./groupKey";
 import { inTime, uploadMs } from "./inTime";
-import { isNetworkError } from "../sync/networkError";
 
 // Adding a document, online: the device prepares the file (type, re-encoding,
 // preview), seals it and its preview under a new file key, wraps that key
@@ -143,6 +142,8 @@ export async function addDocument(
   const sealedPreview = prepared.preview ? await seal(fileKey, prepared.preview, PREVIEW_AAD(id)) : null;
   // Set once `begin` is asked, so a stored file repeats it with the same wrapped key.
   let begun: { at: number; wrappedKey: string } | undefined;
+  // Once `confirm` is asked the server may have the file, its answer lost: taken off here, it goes there too.
+  let confirming: true | undefined;
   /** Into the outbox; `uploaded`: the server has the file, and only its text is still to send. */
   const keepWaiting = async (uploaded?: true) => {
     const entry = { userId: forUser, id, groupId, mime: prepared.mime, target, name, audience, fileKey };
@@ -150,7 +151,7 @@ export async function addDocument(
       text && (await seal(fileKey, new TextEncoder().encode(JSON.stringify(text)), TEXT_AAD(id)));
     return wait(
       { ...entry, file: sealedFile, preview: sealedPreview, ...(sealedText && { text: sealedText }) },
-      { begun, since, uploaded },
+      { begun, since, uploaded, confirming },
     );
   };
   const toOutbox = async (): Promise<AddDocumentResult> => {
@@ -161,7 +162,7 @@ export async function addDocument(
 
   if (hold || (whenOffline === "wait" && !navigator.onLine)) return toOutbox();
   try {
-    const groupKey = await inTime(() => groupKeyFor(groupId));
+    const groupKey = await groupKeyFor(groupId);
     const wrappedKey = await wrapFileKey(groupKey, fileKey, id);
     begun = { at: Date.now(), wrappedKey };
     const begin = await inTime((signal) =>
@@ -179,10 +180,11 @@ export async function addDocument(
     await upload(begin.fileUploadUrl, begin.uploadHeaders, sealedFile);
     if (sealedPreview && begin.previewUploadUrl)
       await upload(begin.previewUploadUrl, begin.uploadHeaders, sealedPreview);
+    confirming = true;
     await inTime((signal) => rpc.documents.confirm({ id }, { ...context, signal }));
   } catch (e) {
-    // The connection or the store failed it, not a refusal: it may be the only copy, so it goes up later.
-    const passing = e instanceof UploadFailed ? !refuses(e.status) : isNetworkError(e);
+    // The connection, the store or a fault of the server's failed it, not a refusal: it may be the only copy, so it goes up later.
+    const passing = e instanceof UploadFailed ? !refuses(e.status) : !refusalCode(e);
     if (whenOffline === "wait" && passing) return toOutbox();
     if (e instanceof UploadFailed) return { ok: false, refusal: "uploadFailed", id, status: e.status };
     return { ok: false, refusal: "failed", error: e };
