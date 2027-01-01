@@ -162,6 +162,33 @@ describe("the page's name in the phone's bar", () => {
     await expect.poll(barName).toBeNull();
   });
 
+  test("too little room shows none, and it is tried again once the text is smaller, or the title was back in view", async () => {
+    await open("detail");
+    const root = document.documentElement;
+    try {
+      root.style.fontSize = "40px";
+      await scrollTo(1500);
+      expect(barName()).toBeNull();
+      root.style.fontSize = "";
+      await expect.poll(barName).toBe("Lisinopril");
+    } finally {
+      root.style.fontSize = "";
+    }
+    await scrollTo(0);
+    await expect.poll(barName).toBeNull();
+
+    // A control inside the bar takes the room, then goes: the bar's own width never changes.
+    const control = document.createElement("div");
+    control.style.cssText = "flex: none; width: 200px";
+    document.querySelector("[data-title-slot]")!.after(control);
+    await scrollTo(600);
+    expect(barName()).toBeNull();
+    control.remove();
+    await scrollTo(0);
+    await scrollTo(600);
+    await expect.poll(barName).toBe("Lisinopril");
+  });
+
   test("from `sm` up there is none", async () => {
     await open("detail", 640);
     await scrollTo(600);
