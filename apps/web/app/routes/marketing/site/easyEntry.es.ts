@@ -10,9 +10,6 @@ export const easyEntryEs: typeof easyEntry = {
   lead: "Te presentamos a Jot. Completa los datos, y tú los revisas antes de guardar.",
 };
 
-/** It says nothing of listening: in Spanish Jot has no microphone. */
-export const easyEntryAppLineEs = "Tómale una foto y Jot la lee.";
-
 export const easyEntryWaysEs: EasyEntryWay[] = [
   {
     id: "jot",

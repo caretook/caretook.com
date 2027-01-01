@@ -7,7 +7,7 @@ import type {
   ShowcaseGroupContent,
 } from "../sections/types";
 import { homeContent } from "../home/content";
-import { easyEntry, easyEntryAppLine, easyEntrySections, easyEntryWays } from "../site/easyEntry";
+import { easyEntry, easyEntrySections, easyEntryWays } from "../site/easyEntry";
 import { MARKETING_LINKS } from "../site/pages";
 import { PRICE_LINE } from "../site/price";
 
@@ -22,8 +22,8 @@ import { PRICE_LINE } from "../site/price";
  * (docs/domain/). Nothing is listed as coming.
  */
 export const content = {
-  /** The app's own offer, right under Easy entry: Home's band, with a line of its own. */
-  app: { ...homeContent.app, body: easyEntryAppLine },
+  /** The app's own offer, right under Easy entry: Home's band, word for word. */
+  app: homeContent.app,
   meta: {
     title: "Features: care notes, medications, appointments",
     description:

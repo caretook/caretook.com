@@ -4,7 +4,7 @@ import type { FeaturesContent } from "./content";
 
 import { easyEntrySections } from "../site/easyEntry";
 import { homeContentEs } from "../home/content.es";
-import { easyEntryAppLineEs, easyEntryEs, easyEntryWaysEs } from "../site/easyEntry.es";
+import { easyEntryEs, easyEntryWaysEs } from "../site/easyEntry.es";
 import { waitlistPath, MARKETING_LINKS } from "../site/pages";
 import { PRICE_LINE_ES } from "../site/price";
 
@@ -14,7 +14,7 @@ import { PRICE_LINE_ES } from "../site/price";
  * translated. The pictures show the app in Spanish (the sample entries stay English).
  */
 export const contentEs = {
-  app: { ...homeContentEs.app, body: easyEntryAppLineEs },
+  app: homeContentEs.app,
   meta: {
     title: "Funciones: notas de cuidado, medicamentos y citas",
     description:
