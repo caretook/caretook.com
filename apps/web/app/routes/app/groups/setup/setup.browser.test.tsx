@@ -532,10 +532,10 @@ describe("the app, offered on the web", () => {
       value: () => new Promise<unknown[]>((resolve) => (answer = resolve)),
     });
     resetAppOffer(PLAY_ONLY);
-    await open(APP_PAGE, "owner");
+    const device = await open(APP_PAGE, "owner");
     await expect.poll(badges).toEqual([["android", PLAY_URL]]);
     answer([{ platform: "play", id: "com.caretook.app" }]);
-    await new Promise((settled) => setTimeout(settled, 50));
+    await device.settle();
     expect(badges()).toEqual([["android", PLAY_URL]]);
   });
 
