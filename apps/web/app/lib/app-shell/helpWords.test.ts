@@ -475,6 +475,8 @@ const QUOTED: Record<string, readonly string[]> = {
       "setup.pagesToPrint",
       "setup.unselectAll",
       "setup.print",
+      "timelineSheet.choose",
+      "timelineSheet.useStandard",
       "pages.cover.title",
       "pages.providers.title",
       "pages.contacts.title",

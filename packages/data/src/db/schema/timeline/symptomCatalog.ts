@@ -164,6 +164,18 @@ export const similarSymptoms = <T extends { name: string; archived?: boolean }>(
 // Tombstones: a deleted name follows its replacement.
 // ---------------------------------------------------------------------------
 
+type TombstoneRow = { id: string; replacedById?: string | null };
+
+/** The row with this id, in any case. */
+const rowWithId = <T extends TombstoneRow>(id: string, catalog: readonly T[]) => {
+  const key = id.toLowerCase();
+  return catalog.find((row) => row.id.toLowerCase() === key);
+};
+
+/** A tombstone's replacement, one step; the tombstone itself when `catalog` doesn't have it. */
+const replacementOf = <T extends TombstoneRow>(row: T, catalog: readonly T[]): T =>
+  row.replacedById ? (rowWithId(row.replacedById, catalog) ?? row) : row;
+
 /**
  * The row `name` logs under: the catalog row for its key, or, when that row
  * is a tombstone (`replacedById`, a deleted symptom), the row it was merged
@@ -171,7 +183,7 @@ export const similarSymptoms = <T extends { name: string; archived?: boolean }>(
  * chain. A tombstone whose replacement isn't in `catalog` (a device that
  * hasn't synced it yet) is returned as it is. Null for a name the catalog
  * doesn't have. The one rule for following a tombstone: the server and the
- * device both call it, and nothing reads `replacedById` by hand.
+ * device both call it (or `resolveSymptomId`), and nothing reads `replacedById` by hand.
  */
 export const resolveSymptom = <T extends { id: string; name: string; replacedById?: string | null }>(
   name: string,
@@ -180,8 +192,11 @@ export const resolveSymptom = <T extends { id: string; name: string; replacedByI
   const key = symptomKey(name);
   if (!key) return null;
   const row = catalog.find((r) => symptomKey(r.name) === key);
-  if (!row) return null;
-  if (!row.replacedById) return row;
-  const to = row.replacedById.toLowerCase();
-  return catalog.find((r) => r.id.toLowerCase() === to) ?? row;
+  return row ? replacementOf(row, catalog) : null;
+};
+
+/** As `resolveSymptom`, for a row known by its id (one kept in a list): null for an id the catalog doesn't have. */
+export const resolveSymptomId = <T extends TombstoneRow>(id: string, catalog: readonly T[]): T | null => {
+  const row = rowWithId(id, catalog);
+  return row ? replacementOf(row, catalog) : null;
 };

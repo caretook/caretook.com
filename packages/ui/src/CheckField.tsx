@@ -78,7 +78,7 @@ export function CheckRow({
       <label
         htmlFor={id}
         aria-hidden={input["aria-label"] ? true : undefined}
-        className="min-w-0 cursor-pointer peer-disabled:cursor-not-allowed peer-disabled:opacity-60"
+        className="min-w-0 cursor-pointer peer-disabled:cursor-not-allowed peer-disabled:opacity-65"
       >
         <RequiredLabel required={required}>{label}</RequiredLabel>
       </label>

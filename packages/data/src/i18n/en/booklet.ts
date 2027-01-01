@@ -16,6 +16,21 @@ export const booklet = defineNamespace("booklet", {
     // The Timeline and to-do sheets each carry a code to scan them by later; the print went on without.
     noCodes: "These sheets printed without their scan codes.",
   },
+  // The page where owners and admins choose what the printed Timeline sheet shows. `saved` names it: "Saved: …".
+  timelineSheet: {
+    choose: "Choose what it shows",
+    title: "What the Timeline sheet shows",
+    intro: "For everyone in the group. Changes save as you go.",
+    standard: "Standard sheet",
+    checkIns: "{{front}} check-ins on the front, {{back}} on the back",
+    symptoms: "Symptoms",
+    vitals: "Vitals",
+    pain: "Pain, 0 to 10",
+    none: "Left off the sheet.",
+    full: "Some no longer fit. Untick something to make room.",
+    useStandard: "Use the standard sheet",
+    saved: "Timeline sheet",
+  },
   header: {
     printed: "Printed {{date}}",
   },

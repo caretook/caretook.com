@@ -485,6 +485,12 @@ export const SYNC_MATRIX = [
     (ctx) =>
       `WITH added AS (INSERT INTO recipient_document_text (id, group_id, kind, audience, text, pages, pages_read, created_by, updated_by) SELECT id, group_id, kind, audience, '${ctx.tag} matrix text', 3, 2, '${ctx.userId}', '${ctx.userId}' FROM recipient_document WHERE group_id = '${ctx.groupId}' AND name = '${ctx.tag} matrix document' RETURNING id) SELECT id FROM added`,
   ),
+  // What the group's printed Timeline sheet shows (one row a group; an earlier run may have left it).
+  server(
+    "sheet_choice",
+    (ctx) =>
+      `WITH added AS (INSERT INTO sheet_choice (group_id, choice, created_by, updated_by) VALUES ('${ctx.groupId}', '{"pain":true,"symptoms":[],"vitals":["sleep"]}', '${ctx.userId}', '${ctx.userId}') ON CONFLICT (group_id) DO UPDATE SET choice = EXCLUDED.choice RETURNING id) SELECT id FROM added`,
+  ),
   // A new name in the group's symptom catalog (its id derived from the group and the name).
   device(
     "symptom_type",
