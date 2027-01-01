@@ -76,4 +76,19 @@ export const TODOS_ERRORS = {
     message: "A link's entry and todo must be in its care group",
     statusCode: 400,
   },
+  "todoModel:remove": {
+    message: "Failed to delete the todo",
+  },
+  "todoModel:restore": {
+    message: "Failed to restore the todo",
+  },
+  "todoModel:lockById": {
+    message: "Failed to lock the todo",
+  },
+  "todoModel:transactionNow": {
+    message: "Failed to read the database's clock",
+  },
+  "todoModel:stampMadeAfter": {
+    message: "Failed to stamp the next todo's creation time",
+  },
 } as const;
