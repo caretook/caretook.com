@@ -123,6 +123,12 @@ describe("emptyTimelineText", () => {
     expect(emptyTimelineText({ q: "walk", tags: ["Knee"] })).toBe("No entries tagged “Knee” match “walk”.");
   });
 
+  it("quotes each of several tags on its own", () => {
+    expect(emptyTimelineText({ tags: ["Knee", "Hip"] })).toBe(
+      "No entries tagged “Knee” or “Hip” on the timeline yet.",
+    );
+  });
+
   it("with and without a filter", () => {
     expect(emptyTimelineText()).toBe("Nothing on the timeline yet.");
     expect(emptyTimelineText({ kinds: ["symptom"] })).toBe("No symptoms on the timeline yet.");

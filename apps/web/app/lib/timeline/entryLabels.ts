@@ -118,7 +118,7 @@ export const emptyTimelineText = (
           ? anyOf(kinds.map((kind) => labelWords({ entryKinds }, kind, words).toLowerCase()))
           : t("empty.entries");
   const author = anyOf(authors);
-  const tag = anyOf(tags);
+  const tag = anyOf(tags.map((name) => `“${name}”`));
   if (q) {
     if (tag)
       return author
