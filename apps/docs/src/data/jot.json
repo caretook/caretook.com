@@ -197,6 +197,26 @@
       ]
     },
     {
+      "id": "labResults",
+      "title": "Lab results",
+      "examples": [
+        {
+          "line": "labs: sodium 131, potassium 4.1",
+          "says": "One entry with each result, today unless you say when",
+          "reads": [
+            "labResults"
+          ]
+        },
+        {
+          "line": "labs: a1c 7.1 %, vitamin D 28 low yesterday",
+          "says": "With a unit, and high or low, where you type them",
+          "reads": [
+            "labResults"
+          ]
+        }
+      ]
+    },
+    {
       "id": "medication",
       "title": "New medications",
       "examples": [
@@ -360,6 +380,14 @@
             "to-do",
             "to do"
           ]
+        },
+        {
+          "id": "prefix-labResults",
+          "title": "Starts lab results",
+          "words": [
+            "labs:",
+            "lab:"
+          ]
         }
       ]
     },
@@ -405,6 +433,10 @@
             "oxygen sats",
             "o2 sat",
             "o2 sats",
+            "oxygen level",
+            "oxygen levels",
+            "o2 level",
+            "o2 levels",
             "oxygen",
             "spo2",
             "sp02",
@@ -440,9 +472,19 @@
           "id": "vital-bloodGlucose",
           "title": "Blood sugar",
           "words": [
+            "blood sugar level",
+            "blood sugar levels",
             "blood sugar",
+            "blood sugars",
+            "blood glucose level",
+            "blood glucose levels",
             "blood glucose",
+            "sugar level",
+            "sugar levels",
             "sugar",
+            "sugars",
+            "glucose level",
+            "glucose levels",
             "glucose",
             "bg",
             "bs",

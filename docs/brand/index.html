@@ -56,7 +56,7 @@ h1,h2,h3,p,figure{margin:0}h2{font-size:clamp(30px,3vw,44px);line-height:1.1;let
 <div class="opening">
 <div><h1 class="logo" lang="en"><img id="mark" alt="" src="favicon.svg"><span>Caretook<small>Care, taken.</small></span></h1>
 <p id="descriptor">A family care journal, made by caregivers who've been there.</p></div>
-<div class="second"><p id="lead">How they slept, what the doctor said, which medication changed: write it down once and everyone helping can see it. Nobody has to retell the story. Nothing gets lost in the group chat.</p>
+<div class="second"><p id="lead">How they slept, what the doctor said, which medication changed: log it once and everyone helping can see it. Nobody has to retell the story.</p>
 <p><strong id="price">Free for families, and it stays free.</strong></p>
 <div class="actions"><span id="join">Ask to join</span><span id="demo">Try a demo</span></div><span id="access">Have an access code?</span></div></div>
 <img id="art" class="ridge" src="blue-ridge.svg" alt="" width="1440" height="176"></div>
@@ -116,7 +116,7 @@ h1,h2,h3,p,figure{margin:0}h2{font-size:clamp(30px,3vw,44px);line-height:1.1;let
 }
 </script>
 <section id="voice"><div class="eyebrow">03 &nbsp; / &nbsp; Voice</div><h2>What does the next person need to know?</h2>
-<div class="grid"><div class="story"><h3>From the homepage</h3><blockquote>“How they slept, what the doctor said, which medication changed: write it down once and everyone helping can see it.”</blockquote><p class="fine">Everyday details help a family see where a shared journal fits into their routine.</p></div>
+<div class="grid"><div class="story"><h3>From the homepage</h3><blockquote>“How they slept, what the doctor said, which medication changed: log it once and everyone helping can see it.”</blockquote><p class="fine">Everyday details help a family see where a shared journal fits into their routine.</p></div>
 <div class="journal"><div class="row"><h3>Robin’s journal</h3><span class="fine">Today</span></div>
 <div class="entry"><small>8:20 AM · Kit</small><p>Robin slept until seven. We had breakfast on the porch.</p></div>
 <div class="entry"><small>10:15 AM · Jo</small><p>The pharmacy called. I’ll pick up the prescription on my way over.</p></div>
@@ -124,7 +124,7 @@ h1,h2,h3,p,figure{margin:0}h2{font-size:clamp(30px,3vw,44px);line-height:1.1;let
 <p class="fine">Fictional entries illustrate the writing style. The journal is a concept sketch.</p></section>
 <section id="share"><div class="eyebrow">04 &nbsp; / &nbsp; In use</div><h2>When a family shares the link.</h2>
 <div class="grid">
-<figure><img class="share" src="caretook-share.png" alt="Caretook share card with the house on the Blue Ridge."><figcaption><a download href="caretook-share.png">Download share card (PNG)</a> · 1200 × 630</figcaption></figure><div class="story"><h3>Write it down once. Everyone helping can see it.</h3><p>A free, shared place for a loved one's daily notes, symptoms, vitals, medications and appointments. On any phone, even offline.</p></div></div></section>
+<figure><img class="share" src="caretook-share.png" alt="Caretook share card with the house on the Blue Ridge."><figcaption><a download href="caretook-share.png">Download share card (PNG)</a> · 1200 × 630</figcaption></figure><div class="story"><h3>Log it once. Everyone helping can see it.</h3><p>A free, shared place for a loved one's daily notes, symptoms, vitals, medications and appointments. On any phone, even offline.</p></div></div></section>
 <section id="files"><div class="eyebrow">05 &nbsp; / &nbsp; Files</div><h2>Brand kit</h2>
 <h3>Brand assets</h3><div class="assets"><a download href="logo.svg">Full logo</a><a download href="favicon.svg">Mark</a><a download href="mark-dark.svg">Dark mark</a><a download href="logo-circle.svg">Circle crop</a><a download href="AtkinsonHyperlegibleNext-Variable.woff2">Typeface</a><a href="OFL.txt">Font license</a></div>
 <h3>Landscape</h3><div class="assets"><a download href="blue-ridge.svg">Blue Ridge (SVG)</a><a href="ridges.html">Preview both themes</a></div>
@@ -134,7 +134,7 @@ h1,h2,h3,p,figure{margin:0}h2{font-size:clamp(30px,3vw,44px);line-height:1.1;let
 const find=id=>document.getElementById(id)
 const ids=['descriptor','lead','price','join','demo','access']
 const english=ids.map(id=>find(id).textContent)
-const spanish=["Un diario de cuidado familiar, hecho por quienes ya lo han vivido.","Cómo durmió, qué dijo el médico, qué medicamento cambió: anótalo una vez y todas las personas que ayudan pueden verlo. Nadie tiene que volver a contar la historia. Nada se pierde en el chat del grupo.","Gratis para las familias, y seguirá siendo gratis.","Pide unirte","Prueba una demostración","¿Tienes un código de acceso?"]
+const spanish=["Un diario de cuidado familiar, hecho por quienes ya lo han vivido.","Cómo durmió, qué dijo el médico, qué medicamento cambió: anótalo una vez y todas las personas que ayudan pueden verlo. Nadie tiene que volver a contar la historia.","Gratis para las familias, y seguirá siendo gratis.","Pide unirte","Prueba una demostración","¿Tienes un código de acceso?"]
 const themes = ['blue-ridge.svg', 'blue-ridge.svg#dark']
 for (const key of ['theme', 'es']) {
  const group = document.querySelectorAll('[data-key="' + key + '"]')

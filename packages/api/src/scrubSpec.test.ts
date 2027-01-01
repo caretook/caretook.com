@@ -8,6 +8,8 @@ import { UPLOAD_REGISTRY } from "./syncRegistry";
 // of it, and every rule names a real column that isn't the row's identity.
 // No database.
 
+/** Uploaded, but stored in another column (a medication's `ingredients`), which has the rule. */
+const INPUT_ONLY = ["medication.strength"];
 const NEVER_SCRUBBED = ["id", "group_id", "recipient_id", "kind", "deleted_at"];
 
 describe("the scrub spec", () => {
@@ -21,7 +23,7 @@ describe("the scrub spec", () => {
       const rules = Object.keys(SCRUB_SPECS[table].columns);
       const content = UPLOAD_REGISTRY.get(table)!.columns.content;
       expect(
-        content.filter((c) => !rules.includes(c)),
+        content.filter((c) => !rules.includes(c) && !INPUT_ONLY.includes(`${table}.${c}`)),
         `${table}: content columns with no rule`,
       ).toEqual([]);
       expect(

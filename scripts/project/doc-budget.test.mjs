@@ -108,6 +108,16 @@ describe("modes", () => {
       expect(r.err).toContain("base 11265 B");
       expect(r.err).not.toContain("big.md");
     });
+    it("counts a new doc not yet added, and none git ignores, which can't land", () => {
+      put("docs/agents/mine.md", 16 * KB);
+      put("docs/agents/kept.md", 16 * KB);
+      writeFileSync(join(repo, ".git/info/exclude"), "docs/agents/kept.md\n");
+      const { err } = warn([]);
+      rmSync(join(repo, "docs/agents/mine.md"));
+      rmSync(join(repo, "docs/agents/kept.md"));
+      expect(err).toContain("docs/agents/mine.md");
+      expect(err).not.toContain("kept.md");
+    });
     it("passes for a land-exempt doc that grew", () => {
       const budgets = [
         { pattern: "docs/domain/grows.md", bytes: 10 * KB, landExempt: true },

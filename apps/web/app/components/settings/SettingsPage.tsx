@@ -3,9 +3,10 @@ import type { ActionResult } from "~/lib/core/api";
 
 import { common, settings } from "@caretook/data/i18n";
 import { WifiOff } from "lucide-react";
-import { useEffect, useId } from "react";
+import { useEffect, useId, useRef } from "react";
 import { useRevalidator } from "react-router";
 import { Card, FormFooter, Message, Notice, TITLE_PAGE } from "~/components/ui";
+import { feltSave } from "~/lib/core/savedTap";
 import { useText } from "~/lib/i18n/useText";
 
 // The parts every settings subpage (account and group) is made of: the page
@@ -13,7 +14,8 @@ import { useText } from "~/lib/i18n/useText";
 
 /**
  * One subpage: its heading, then `offlineNotice` while the page loaded
- * without a connection (it loads again once the connection is back). `id`
+ * without a connection. It loads again once the connection is back, as does
+ * an `offline` page that gives no notice (its cards say it themselves). `id`
  * names the page as a whole (`data-section`) when it is one part rather than
  * several cards.
  * A `tabbed` page is one of `SettingsTabs`' tabs, which draw the heading: the
@@ -23,6 +25,7 @@ export function SettingsPage({
   id,
   title,
   offlineNotice,
+  offline = !!offlineNotice,
   tabbed = false,
   children,
 }: {
@@ -30,10 +33,11 @@ export function SettingsPage({
   title: string;
   tabbed?: boolean;
   offlineNotice?: string;
+  offline?: boolean;
   children: ReactNode;
 }) {
   const heading = useId();
-  useRevalidateWhenOnline(!!offlineNotice);
+  useRevalidateWhenOnline(offline);
   return (
     <section
       aria-label={tabbed ? title : undefined}
@@ -42,7 +46,7 @@ export function SettingsPage({
       className="space-y-4"
     >
       {!tabbed && (
-        <h1 id={heading} className={TITLE_PAGE}>
+        <h1 id={heading} data-page-title="" className={TITLE_PAGE}>
           {title}
         </h1>
       )}
@@ -104,7 +108,7 @@ export function Detail({
   );
 }
 
-/** A settings form's Save button, then "Saved." (or `savedText`) or what went wrong. */
+/** A settings form's Save button, then "Saved." (or `savedText`), felt in the phone apps, or what went wrong. */
 export function SaveRow({
   busy,
   result,
@@ -116,6 +120,17 @@ export function SaveRow({
 }) {
   const t = useText(settings);
   const actions = useText(common);
+  // Each answer is a new object; one there from the start was felt before.
+  const answered = useRef(result);
+  const began = useRef<number>(undefined);
+  useEffect(() => {
+    if (busy) began.current = Date.now();
+  }, [busy]);
+  useEffect(() => {
+    if (answered.current === result) return;
+    answered.current = result;
+    if (result?.ok) feltSave("row", began.current);
+  }, [result]);
   return (
     <FormFooter
       align="start"

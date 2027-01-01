@@ -5,7 +5,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { Link, NavLink } from "react-router";
 
 import { FullLogo } from "~/components/brand";
-import { Collapse, IconButton } from "~/components/ui/plain";
+import { buttonClass, Collapse, IconButton } from "~/components/ui/plain";
 import { BAND_PAGE, CONTAINER, HEADER_SURFACE } from "../sections/look";
 import { useSiteLanguage } from "../site/language";
 import { MARKETING_LINKS, MARKETING_PAGES, pagePath, waitlistPath } from "../site/pages";
@@ -66,9 +66,9 @@ function HomeLink() {
 }
 
 /** The site's header; on the demo build only its two logos (no pages, Sign in or menu). */
-export function MarketingHeader({ waitlist = true }: { waitlist?: boolean }) {
+export function MarketingHeader({ waitlist = true, quiet }: { waitlist?: boolean; quiet?: boolean }) {
   // `DEMO_BUILD` is a literal at build: each build holds only its own header.
-  return import.meta.env.DEMO_BUILD ? <DemoHeader /> : <SiteHeader waitlist={waitlist} />;
+  return import.meta.env.DEMO_BUILD ? <DemoHeader /> : <SiteHeader waitlist={waitlist} quiet={quiet} />;
 }
 
 function DemoHeader() {
@@ -83,7 +83,7 @@ function DemoHeader() {
 
 /**
  * The marketing header: the wordmark, the header pages, Sign in, Try a demo and Ask to join (left out when
- * `waitlist` is false), in the page's
+ * `waitlist` is false; outlined when `quiet`, over a form whose own button is the one solid), in the page's
  * language (a page not written in it is linked at its English address; the browser's language picks the page, there is no switch). Below the language's row width (`ROW`) the pages and Sign in move into a disclosure menu: a
  * button with `aria-expanded` that slides and fades open a panel under the
  * header (`Collapse`; at once under "reduce motion"). It traps nothing; Escape
@@ -91,7 +91,7 @@ function DemoHeader() {
  * once: a panel still sliding shut would move the page under the scroll to
  * where the link goes.
  */
-function SiteHeader({ waitlist }: { waitlist: boolean }) {
+function SiteHeader({ waitlist, quiet = false }: { waitlist: boolean; quiet?: boolean }) {
   const language = useSiteLanguage();
   const { header: words, pages } = FRAME_WORDS[language];
   const row = ROW[language];
@@ -154,7 +154,7 @@ function SiteHeader({ waitlist }: { waitlist: boolean }) {
               close();
               waitlistLink.onClick?.(event);
             }}
-            className="btn btn-primary btn-sm max-[380px]:max-w-30 max-[380px]:min-h-[2.6rem] max-[380px]:px-2 max-[380px]:text-[0.78rem] max-[380px]:leading-tight max-[380px]:whitespace-normal sm:btn-md"
+            className={`${buttonClass({ variant: quiet ? "outlined" : "primary", size: "sm" })} max-[380px]:max-w-30 max-[380px]:min-h-[2.6rem] max-[380px]:px-2 max-[380px]:text-[0.78rem] max-[380px]:leading-tight max-[380px]:whitespace-normal sm:btn-md`}
           >
             {words.waitlist}
           </Link>

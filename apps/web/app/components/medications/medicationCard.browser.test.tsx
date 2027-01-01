@@ -3,7 +3,7 @@ import type { DeviceRoute } from "../../../test/device";
 import { describe, expect, test } from "vitest";
 import { userEvent } from "vitest/browser";
 import { renderWithDevice } from "../../../test/device";
-import { recordTag, tag } from "../../../test/fixtures";
+import { fx, recordTag, tag } from "../../../test/fixtures";
 import { waitUntil } from "../../../test/found";
 import { getByCss } from "../../../test/locators";
 import { List } from "~/components/ui";
@@ -90,6 +90,57 @@ describe("the one medication card", () => {
     expect(nameOf(row)?.querySelector("mark")?.textContent).toMatch(/^lisinopril$/i);
   });
 
+  test("what is in it is a line of its own, unless the name says it", async () => {
+    const lines = [{ name: "zinc", strength: "11 mg" }, { name: "iron" }];
+    const Cards = () => (
+      <List>
+        <MedicationCard
+          medication={{ ...SHOWN, id: "own", name: "Daily Multi", ingredients: { lines } }}
+          groupId={GROUP}
+          data-card="own"
+        />
+        <MedicationCard
+          medication={{ ...SHOWN, id: "named", name: "Zinc-iron", ingredients: { lines } }}
+          groupId={GROUP}
+          data-card="named"
+        />
+      </List>
+    );
+    await renderWithDevice({
+      route: { path: "/app/groups/:groupId/x", module: { default: Cards } },
+      url: `/app/groups/${GROUP}/x`,
+      fixtures: world(),
+    });
+    await waitUntil(() => !!document.querySelector('[data-card="named"]'), "the cards");
+    const said = (id: string) => {
+      const row = document.querySelector<HTMLElement>(`[data-card="${id}"]`)!;
+      return [plain(nameOf(row)), row.querySelector("[data-medication-ingredients]")?.textContent];
+    };
+    expect(said("own")).toEqual(["Daily Multi", "Zinc, Iron"]);
+    expect(said("named")).toEqual(["Zinc-iron (Zinc 11 mg, Iron)", undefined]);
+  });
+
+  test("a search for what only its notes show says so, though a strength the card leaves out has it too", async () => {
+    const brand = fx.medication({
+      name: "Daily Multi",
+      ingredients: { lines: [{ name: "zinc", strength: "11 mg" }, { name: "iron" }] },
+    });
+    const notes = fx.document({
+      ownerId: brand.id,
+      subject: "medication",
+      text: "Ask about the 11 on the box.",
+    });
+    await renderWithDevice({
+      route: ROUTES,
+      url: searchUrl("multi 11"),
+      fixtures: [...fixtures(), brand, notes],
+      search: true,
+    });
+    await expect
+      .poll(() => card("", brand.id)?.querySelector("[data-snippet]")?.textContent)
+      .toContain("on the box");
+  });
+
   test("a stopped medication in search is muted and marked", async () => {
     await renderWithDevice({
       route: ROUTES,
@@ -149,6 +200,27 @@ describe("the one medication card", () => {
     expect(nameOf(bare)?.tagName).toBe("SPAN");
     expect(plain(nameOf(bare))).toBe("Lisinopril 10 mg");
     expect(bare.querySelector("a, button")).toBeNull();
+  });
+
+  test("a word wider than a narrow card breaks inside it, and never runs over the page's edge", async () => {
+    await renderWithDevice({
+      url: `/app/groups/${GROUP}/medications`,
+      width: 320,
+      element: (
+        <List>
+          <MedicationCard
+            medication={{ ...SHOWN, name: "Pseudohypoparathyroidismextendedrelease" }}
+            groupId={GROUP}
+            actions={<button type="button">Log</button>}
+            data-medication-id="long"
+          />
+        </List>
+      ),
+    });
+    const row = card("", "long")!;
+    const name = nameOf(row)!.getBoundingClientRect();
+    expect(name.right).toBeLessThanOrEqual(row.getBoundingClientRect().right);
+    expect(row.scrollWidth).toBeLessThanOrEqual(row.clientWidth);
   });
 
   test("its quiet lines run the row's width under + Log, a dose's pill at their bottom right, with room by the type pill", async () => {

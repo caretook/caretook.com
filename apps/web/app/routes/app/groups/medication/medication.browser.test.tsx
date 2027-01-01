@@ -12,12 +12,13 @@ import {
   medicationStatus as STATUS_LABELS,
   stopReason as STOP_REASON_LABELS,
 } from "@caretook/data/labels/medications";
-import { changeText } from "@caretook/data/schema";
+import { changeText, refillBeforeText, scheduleText } from "@caretook/data/schema";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { getSync } from "~/lib/sync";
 import * as medicationPage from "./route";
 import * as provider from "../provider/route";
 import {
+  ACETAMINOPHEN,
   daysAgo,
   dialogButton,
   DOSES_SQL,
@@ -37,6 +38,7 @@ import {
   OPEN_DIALOG,
   OXYBUTYNIN,
   pageAction,
+  plain,
   RECIPIENT,
   world,
 } from "../medications/medicationWorld";
@@ -127,6 +129,64 @@ describe("the page", () => {
     await expect.poll(device.location).toBe(`/app/groups/${GROUP}/contacts/${LARK.id}`);
   });
 
+  test("the history keeps each refill, with the fill before it under it", async () => {
+    const fill = (filledOn: string, refillsLeft: number) => ({
+      lastFilledOn: filledOn,
+      quantity: "60 tablets",
+      refillsLeft,
+      rxNumber: "RX 4410-2291",
+    });
+    const fills = [fill("2026-10-20", 3), fill("2026-11-20", 2), fill("2026-12-20", 1)];
+    const refills = [1, 2].map((n) => ({
+      medicationId: METFORMIN.id,
+      change: "refilled" as const,
+      before: fills[n - 1],
+      after: fills[n],
+    }));
+    const at18 = (day: string) => `${day}T18:00:00.000Z`;
+    await open(medicationUrl(METFORMIN.id), {
+      fixtures: [
+        world(),
+        ...refills.map((details) =>
+          fx.medicationChange({
+            medicationId: METFORMIN.id,
+            occurredAt: at18(details.after!.lastFilledOn),
+            details: JSON.stringify(details),
+          }),
+        ),
+      ],
+    });
+    await waitUntil(onPage, "the page");
+    const lines = [
+      ...document.querySelectorAll<HTMLElement>(
+        'main [data-medication-history] li[data-kind="medicationChange"]',
+      ),
+    ].map((li) => li.textContent ?? "");
+    for (const details of refills) {
+      const saved = at18(details.after!.lastFilledOn);
+      const line = lines.find((text) => text.includes(changeText(details, [], undefined, saved)));
+      expect(line).toContain(refillBeforeText(details, undefined, saved));
+    }
+  });
+
+  test("with no schedule a writer sets it where it would be, and the strip stays under its words; a viewer reads that it is unknown", async () => {
+    const unset = fx.medication({ name: "Examplol", schedule: { type: "unknown" } });
+    const unknown = scheduleText({ type: "unknown" });
+    const strip = () => document.querySelector('[data-detail="schedule"] [data-schedule-strip]');
+    const viewer = await open(medicationUrl(unset.id), { fixtures: [world(), unset], role: "viewer" });
+    await waitUntil(onPage, "the page");
+    expect(medPage().rows.schedule).toBe(unknown);
+    expect(strip()).toBeNull();
+    await viewer.screen.unmount();
+
+    await open(medicationUrl(unset.id), { fixtures: [world(), unset] });
+    await waitUntil(() => !!strip(), "the strip");
+    expect(medPage().rows.schedule).not.toContain(unknown);
+    await userEvent.click(getByCss('[data-schedule-strip] [data-pill="evening"]'));
+    await expect.poll(() => medPage().rows.schedule).toMatch(/^Evening/);
+    expect(strip()).not.toBeNull();
+  });
+
   test("with the recipient in another zone, the schedule says whose times they are", async () => {
     // Chicago is neither zone the tests run in, so it is always another zone.
     await open(medicationUrl(LISINOPRIL.id), {
@@ -178,6 +238,87 @@ describe("the page", () => {
   });
 });
 
+describe("the ingredients", () => {
+  const within = () =>
+    [...document.querySelectorAll<HTMLElement>("main [data-ingredient]")].map((li) => plain(li));
+  const openWith = async (medication: ReturnType<typeof fx.medication>) => {
+    await open(medicationUrl(medication.id), { fixtures: [world(), medication] });
+    await waitUntil(onPage, "the page");
+  };
+
+  test("a multivitamin's first six, then all twenty in place, under a title that doesn't list them", async () => {
+    const lines = Array.from({ length: 20 }, (_, i) => ({ name: `vitamin ${i + 1}`, strength: "2 mg" }));
+    await openWith(fx.medication({ name: "Daily Multi", ingredients: { per: "2 gummies", lines } }));
+    expect(plain(document.querySelector("main h1"))).toBe("Daily Multi");
+    expect(within()).toEqual([1, 2, 3, 4, 5, 6].map((n) => `Vitamin ${n} 2 mg`));
+    expect(plain(document.querySelector("main [data-ingredients-per]"))).toBe("Amounts per 2 gummies");
+    await userEvent.click(page.getByRole("button", { name: "Show all 20" }));
+    await expect.poll(() => within().length).toBe(20);
+    expect(document.querySelector("main [data-show-ingredients]")).toBeNull();
+  });
+
+  test("a combination's two, its strength still in the title", async () => {
+    await openWith(
+      fx.medication({
+        name: "Hydrocodone-acetaminophen",
+        ingredients: {
+          lines: [
+            { name: "hydrocodone", strength: "5 mg" },
+            { name: "acetaminophen", strength: "325 mg" },
+          ],
+        },
+      }),
+    );
+    expect(plain(document.querySelector("main h1"))).toBe("Hydrocodone-acetaminophen 5-325 mg");
+    expect(within()).toEqual(["Hydrocodone 5 mg", "Acetaminophen 325 mg"]);
+  });
+
+  test("no section for a plain medication: its title says it", async () => {
+    await openWith(fx.medication({ name: "Losartan", strength: "25 mg" }));
+    expect(plain(document.querySelector("main h1"))).toBe("Losartan 25 mg");
+    expect(document.querySelector("main [data-ingredient-list]")).toBeNull();
+  });
+
+  /** The other medicines named, by where each link goes. */
+  const alsoIn = () =>
+    [...document.querySelectorAll<HTMLElement>("main [data-also-in-medication] a")].map((a) =>
+      a.getAttribute("href"),
+    );
+  const COLD = fx.medication({
+    name: "Daytime Cold",
+    ingredients: { lines: [{ name: "guaifenesin" }, { name: "acetaminophen", strength: "325 mg" }] },
+  });
+  const STOPPED = fx.medication({ name: "Tylenol", status: "completed" });
+  // As a picked suggestion is saved, and a liquid's strength is.
+  const LIQUID = fx.medication({
+    name: "Acetaminophen (Tylenol)",
+    ingredients: { per: "5 mL", lines: [{ strength: "160 mg" }] },
+  });
+
+  test("the other current medicines that hold one of them, each a link: under the ingredients, and in a plain one's header; a stopped one names none and is never named", async () => {
+    const device = await open(medicationUrl(COLD.id), { fixtures: [world(), COLD, STOPPED, LIQUID] });
+    await waitUntil(onPage, "the page");
+    await expect.poll(alsoIn).toEqual([ACETAMINOPHEN, LIQUID].map((m) => medicationUrl(m.id)));
+    expect(plain(document.querySelector(`main [data-also-in-medication="${LIQUID.id}"]`))).toContain(
+      "160 mg/5 mL",
+    );
+    // What they share, and not what only this one holds.
+    expect(document.querySelector("main [data-also-in]")?.textContent).toMatch(/: Acetaminophen$/);
+    expect(document.querySelector("main [data-also-in]")?.textContent).not.toContain("Guaifenesin");
+    expect(document.querySelector("main header [data-also-in]")).toBeNull();
+    await userEvent.click(getByCss(`main [data-also-in-medication="${ACETAMINOPHEN.id}"] a`));
+    await expect.poll(device.location).toBe(medicationUrl(ACETAMINOPHEN.id));
+    await expect.poll(alsoIn).toEqual([LIQUID, COLD].map((m) => medicationUrl(m.id)));
+    expect(document.querySelector("main header [data-also-in]")).toBeTruthy();
+  });
+
+  test("a stopped medicine's page names no other", async () => {
+    await open(medicationUrl(STOPPED.id), { fixtures: [world(), COLD, STOPPED] });
+    await waitUntil(onPage, "the page");
+    expect(alsoIn()).toEqual([]);
+  });
+});
+
 describe("Log", () => {
   const LOG = () =>
     document.querySelector<HTMLElement>(
@@ -203,7 +344,7 @@ describe("Log", () => {
     );
   });
 
-  test("a scheduled one opens the Dose sheet on it, and closing it comes back to the page", async () => {
+  test("a scheduled one opens the Dose sheet on it, and closing it comes back to the page; a dose saved in that sheet offers Undo on the page, which takes back that dose", async () => {
     const device = await open(medicationUrl(LISINOPRIL.id));
     await userEvent.click(await found(LOG));
     await expect.element(page.getByRole("dialog", { name: "Log a dose" })).toBeVisible();
@@ -211,10 +352,7 @@ describe("Log", () => {
     await userEvent.keyboard("{Escape}");
     await expect.poll(() => device.location()).toBe(medicationUrl(LISINOPRIL.id));
     await waitUntil(onPage, "the page again");
-  });
 
-  test("a dose saved in that sheet offers Undo on the page, which takes back that dose", async () => {
-    const device = await open(medicationUrl(LISINOPRIL.id));
     const doses = async () =>
       (await device.query<DoseRow>(DOSES_SQL)).filter((d) => d.medicationId === LISINOPRIL.id).length;
     const before = await doses();
@@ -294,6 +432,17 @@ describe("deleted by someone else", () => {
     await expect.poll(device.location).toBe(LIST);
   };
 
+  /** From the list, undeleted as a sync would bring it, and its page again. */
+  const bringBack = async (device: Awaited<ReturnType<typeof open>>) => {
+    await device.sync([LISINOPRIL]);
+    await userEvent.click(
+      await found(() =>
+        document.querySelector<HTMLElement>(`main a[href="${medicationUrl(LISINOPRIL.id)}"]`),
+      ),
+    );
+    await waitUntil(() => onPage() && medPage().actions, "the page");
+  };
+
   test("between the loader's read and the first paint: the same", async () => {
     const loads = medicationPage.clientLoader;
     const device = await open(medicationUrl(LISINOPRIL.id), {
@@ -326,26 +475,22 @@ describe("deleted by someone else", () => {
     await saysDeleted(device);
   });
 
-  test("with the ⋯ menu open: it closes", async () => {
+  test("with the ⋯ menu open: it closes; the Discontinue… dialog closes the same; with the Delete dialog open it closes and focus goes to the notice's link", async () => {
     const device = await openAsWriter();
     await userEvent.click(await found(menu));
     await found(() => menuItem("Delete"));
     await device.sync([deletedByAnother]);
     await saysDeleted(device);
-  });
 
-  // Discontinue… is a form; a confirm's dialog is the next test's.
-  test("with the Discontinue… dialog open: it closes", async () => {
-    const device = await openAsWriter();
+    // Discontinue… is a form.
+    await bringBack(device);
     await pageAction(TITLE, "Discontinue…");
     await waitUntil(() => dialogButton("Cancel"), "the dialog");
     await device.sync([deletedByAnother]);
     await saysDeleted(device);
-  });
 
-  // Focus in any of the page's dialogs or its menu moves the same way: Delete's dialog stands for them.
-  test("with the Delete dialog open: it closes, and focus goes to the notice's link", async () => {
-    const device = await openAsWriter();
+    // Focus in any of the page's dialogs or its menu moves the same way: Delete's dialog stands for them.
+    await bringBack(device);
     await pageAction(TITLE, "Delete");
     await waitUntil(() => dialogButton("Cancel"), "the dialog");
     await waitUntil(() => OPEN_DIALOG()?.contains(document.activeElement), "focus in the dialog");
@@ -445,7 +590,7 @@ describe("deleted by someone else", () => {
 describe("deleting it here", () => {
   const TITLE = "Metformin 500 mg";
   const MEDICATION_ROW =
-    "SELECT name, strength, dose, directions, reason, schedule, prescriber_id, pharmacy_id, deleted_at FROM medication WHERE id = ?";
+    "SELECT name, json_extract(ingredients, '$.lines[0].strength') AS strength, dose, directions, reason, schedule, prescriber_id, pharmacy_id, deleted_at FROM medication WHERE id = ?";
   const AS_IT_WAS = {
     name: "Metformin",
     strength: "500 mg",

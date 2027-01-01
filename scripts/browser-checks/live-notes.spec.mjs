@@ -84,7 +84,8 @@ const press = (page, expr) =>
 const UUID = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
 const ON_ENTRY = `/\\/entries\\/${UUID}$/.test(location.pathname)`;
 const ON_DRAFT = `location.pathname.endsWith("/entries/new")`;
-const TIMELINE_LINK = `[...document.querySelectorAll("main a")].find((a) => a.textContent.trim() === "Timeline")`;
+// The entry page's Back, in the header at this check's width.
+const TIMELINE_LINK = `[...document.querySelectorAll("[data-page-back]")].find((a) => a.textContent.trim() === "Timeline")`;
 const ADD_BUTTON = `document.querySelector('main [data-day-header] button[aria-label="Add to Today"]')`;
 const button = (text) =>
   `[...document.querySelectorAll("button")].find((b) => b.textContent.trim() === ${JSON.stringify(text)})`;

@@ -6,6 +6,7 @@ import { medicationPages } from "@caretook/data/i18n";
 import { Outlet } from "react-router";
 import { HelpPageLink } from "~/components/shell";
 import { getGroup, useGroup } from "~/lib/app-shell/group";
+import { isFirstLoad } from "~/lib/core/revalidate";
 import { sessionContext } from "~/lib/auth/session";
 import { textOf } from "~/lib/i18n/text";
 import { loadDueDoses, useDueDoses } from "~/lib/medications/dueDoses.sync";
@@ -49,6 +50,7 @@ export function shouldRevalidate({
   defaultShouldRevalidate,
 }: ShouldRevalidateFunctionArgs) {
   if (formMethod) return false;
+  if (isFirstLoad()) return true;
   if (currentUrl.pathname === nextUrl.pathname) return false;
   if (nextParams.groupId && onlyMedicationSheetChanged(nextParams.groupId, currentUrl, nextUrl)) return false;
   return defaultShouldRevalidate;

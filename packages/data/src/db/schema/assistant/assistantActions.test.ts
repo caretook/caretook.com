@@ -137,5 +137,6 @@ test("every action names the kind it writes", () => {
     addEvent: "event",
     givePass: "dose",
     addTodo: "todo",
+    addLabResults: "labResults",
   });
 });

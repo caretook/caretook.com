@@ -2,7 +2,7 @@
 // `todos/:todoId/edit`), so closing it goes back to where it was opened:
 // the todo list, or quick entry's Edit on the timeline. Pure; the todo
 // routes' `todoSheets.ts` re-exports it. The Planner's Add > Todo, from
-// Upcoming or Past, also marks that a save lands on the Todos tab.
+// Upcoming, also marks that a save lands on the Todos tab.
 
 /** History state on a link that opens a todo sheet. */
 export const TODO_SHEET_STATE = { todoSheet: true } as const;
@@ -12,7 +12,7 @@ export const openedFromApp = (state: unknown) =>
   typeof state === "object" && state !== null && "todoSheet" in state;
 
 /**
- * History state on the Planner's Add > Todo, from Upcoming or Past: a save
+ * History state on the Planner's Add > Todo, from Upcoming: a save
  * lands on the Todos tab (replacing the sheet, so Back doesn't reopen it);
  * Cancel, Escape and a tap outside still go back to the tab.
  */

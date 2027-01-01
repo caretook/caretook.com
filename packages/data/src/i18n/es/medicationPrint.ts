@@ -10,6 +10,7 @@ export default {
       backToList: "Volver a medicamentos",
       deleted: "Este medicamento se eliminó.",
       add: "Agregar",
+      ingredients: { title: "Ingredientes", showAll: "Ver los {{count}}" },
       details: {
         title: "Detalles",
         type: "Tipo",
@@ -110,13 +111,13 @@ export default {
       caption: "D dada, O omitida, R rechazada. Impreso el {{date}}.",
       pass: "{{name}} · {{time}}",
       limit: {
-        max: "Hasta {{max}} al día",
+        max: "Hasta {{max}} en 24 horas",
         gap_one: "Al menos {{count}} hora de diferencia",
         gap_many: "Al menos {{count}} de horas de diferencia",
         gap_other: "Al menos {{count}} horas de diferencia",
-        maxGap_one: "Hasta {{max}} al día, al menos {{count}} hora de diferencia",
-        maxGap_many: "Hasta {{max}} al día, al menos {{count}} de horas de diferencia",
-        maxGap_other: "Hasta {{max}} al día, al menos {{count}} horas de diferencia",
+        maxGap_one: "Hasta {{max}} en 24 horas, al menos {{count}} hora de diferencia",
+        maxGap_many: "Hasta {{max}} en 24 horas, al menos {{count}} de horas de diferencia",
+        maxGap_other: "Hasta {{max}} en 24 horas, al menos {{count}} horas de diferencia",
       },
       range: {
         sameMonth: "{{startDay}} – {{endDay}} {{month}} {{year}}",
@@ -133,7 +134,9 @@ export default {
     },
     controls: {
       print: "Imprimir",
-      booklet: "Imprimir la libreta de cuidado",
+      failed:
+        "No se pudo abrir la impresión. Inténtalo de nuevo o imprime desde un navegador en caretook.com.",
+      booklet: "Libreta de cuidado",
       pageSheets: "Las hojas de esta página en la libreta de cuidado",
       sheets: {
         front: "Perfil",

@@ -12,6 +12,7 @@ import {
   withTransaction,
 } from "@caretook/data";
 import { isDemoEnv } from "@caretook/data/deployedEnvs";
+import { PASSKEY_ASK_URL } from "@caretook/data/domain";
 import { getAuth } from "./auth";
 import { getAuthConfig } from "./config";
 import { accountForInbox, inputRefusal, isInboxTaken, signUpRefusal } from "./tickets";
@@ -41,7 +42,7 @@ export type StartDemoOptions = {
   onAccepted?: () => void;
 };
 
-/** Where the confirmation link signs the visitor in to. */
+/** Where the confirmation link signs the visitor in to; a returning visitor's goes by the passkey page first. */
 const DEMO_HOME = "/app";
 
 /**
@@ -67,7 +68,7 @@ const nameOf = (address: string) => address.slice(0, address.lastIndexOf("@"));
 const sendLink = async (account: { email: string; emailVerified: boolean }, language?: Language) => {
   try {
     const api = getAuth().api;
-    const body = { email: account.email, callbackURL: DEMO_HOME };
+    const body = { email: account.email, callbackURL: account.emailVerified ? PASSKEY_ASK_URL : DEMO_HOME };
     const headers = headersFor(language);
     if (account.emailVerified) {
       await api.signInMagicLink({ body, headers });

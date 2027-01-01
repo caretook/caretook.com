@@ -1,28 +1,31 @@
 import type { Route } from "./+types/route";
 import type { ShouldRevalidateFunctionArgs } from "react-router";
 
-import { booklet } from "@caretook/data/i18n";
+import { booklet, frame } from "@caretook/data/i18n";
 import { Printer } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router";
-import { HelpPageLink } from "~/components/shell";
-import { BackLink, Button, CheckField, EmptyState, TITLE_PAGE, TITLE_SECTION } from "~/components/ui";
+import { HoldPrintProvider, usePrint, usePrintFoot, usePrintWhenReady } from "~/components/print/controls";
+import { HelpPageLink, PageBack } from "~/components/shell";
+import { Button, CheckField, EmptyState, Message, TITLE_PAGE, TITLE_SECTION } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { getGroup, useGroup } from "~/lib/app-shell/group";
 import { sessionContext } from "~/lib/auth/session";
 import { pageTitle } from "~/lib/app-shell/pageTitle";
 import { BOOKLET_PAGES_PARAM, bookletSelection, pageText, pagesParam } from "~/lib/booklet/booklet";
+import { bookletPageIn } from "~/lib/booklet/bookletLink";
+import { bookletOriginFromState } from "~/lib/booklet/bookletOrigin";
 import { textOf } from "~/lib/i18n/text";
 import { useText } from "~/lib/i18n/useText";
-import { canPrint } from "~/lib/native/platform";
 import { useWords } from "~/lib/i18n/useWords";
+import { useSheetOwner } from "./BookletPageHeader";
 import { BOOKLET_PAGES } from "./pages";
 
 // Shared by web + native. `…/booklet`: the group's printable care booklet, a
-// primary page (the group menu opens it; no Back link),
+// page of its own (the group menu and pages' Print open it),
 // every booklet page the member gets (`pages/`, in order), each on its own
 // sheet of paper. A checklist picks which print (`?pages=`; all with none
-// given), then Print (the browser's). Read from the device's copy and kept
+// given), then Print (`usePrint`). Read from the device's copy and kept
 // live, so it opens and prints offline. In print only the ticked pages show:
 // the frame and the controls are `print:hidden`, and app.css's print block
 // makes it black on white.
@@ -56,10 +59,20 @@ export default function Booklet({ loaderData, params }: Route.ComponentProps) {
   const t = useText(booklet);
   const words = useWords();
   const navigate = useNavigate();
-  // The router's first entry has the key "default": nothing of the app's is behind it.
-  const { key } = useLocation();
-  const openedFirst = useRef(key === "default");
+  const location = useLocation();
+  // Read from the entry shown, not kept from the first one: the group menu opens the booklet over itself.
+  const state = location.state as unknown;
+  // No link of the app's opened it. Not judged by the entry's key: a page load gives the first one a key too.
+  const openedFirst = bookletPageIn(state) === null;
+  const origin = bookletOriginFromState(params.groupId, state, words);
+  const frameText = useText(frame);
   const [search] = useSearchParams();
+  // On every sheet, so one that runs over, or comes loose, still says whose it is and when it was printed.
+  const { name, printed: printedDay } = useSheetOwner(now);
+  const foot = { start: name, end: printedDay };
+  usePrintFoot(foot);
+  const { print: printNow, busy, error } = usePrint(foot);
+  const { hold, print, waiting, cancel } = usePrintWhenReady(printNow);
   // Only pages loaded as it opened (a role changed since adds none).
   const selection = bookletSelection(BOOKLET_PAGES, group.role, search.get(BOOKLET_PAGES_PARAM)).filter(
     (s) => s.page.id in initial,
@@ -77,7 +90,13 @@ export default function Booklet({ loaderData, params }: Route.ComponentProps) {
   }, [param]);
   const ask = (next: string[]) => {
     asked.current = next;
-    void navigate(appUrls.booklet(params.groupId, next), { replace: true, preventScrollReset: true });
+    // Nothing left to print.
+    if (!next.length) cancel();
+    void navigate(appUrls.booklet(params.groupId, next), {
+      replace: true,
+      preventScrollReset: true,
+      state,
+    });
   };
   const ids = selection.map((s) => s.page.id);
   const tick = (id: string, on: boolean) => {
@@ -92,21 +111,23 @@ export default function Booklet({ loaderData, params }: Route.ComponentProps) {
       data-print-page=""
     >
       <div className="space-y-4 print:hidden" data-booklet-controls="">
-        <BackLink
-          to={appUrls.timeline(params.groupId)}
-          label={t("setup.back")}
+        <PageBack
+          to={origin?.url ?? appUrls.timeline(params.groupId)}
+          label={origin?.label ?? (openedFirst ? frameText("sections.timeline") : t("setup.back"))}
           // Back to the page it was opened from (the group menu, a page's Print, a print page),
-          // a step back in history; opened first (a bookmark, a new tab), the timeline. Judged on
-          // arrival: a tick replaces the entry, which gives it a new key.
+          // a step back in history, named; opened first (a bookmark, a new tab), the timeline.
+          // From a page it has no name for (a record's, on a wide screen), it says only "Back".
           onClick={(event) => {
-            if (openedFirst.current) return;
+            if (openedFirst) return;
             if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0)
               return;
             event.preventDefault();
             void navigate(-1);
           }}
         />
-        <h1 className={TITLE_PAGE}>{t("setup.title")}</h1>
+        <h1 data-page-title="" className={TITLE_PAGE}>
+          {t("setup.title")}
+        </h1>
         <fieldset className="space-y-3" data-booklet-checklist="">
           <legend className={`${TITLE_SECTION} mb-2`}>{t("setup.pagesToPrint")}</legend>
           <Button
@@ -128,33 +149,35 @@ export default function Booklet({ loaderData, params }: Route.ComponentProps) {
             />
           ))}
         </fieldset>
-        {/* Not in the app, which can't print (lib/native). */}
-        {canPrint() && (
+        <Message tone="error">{error}</Message>
+        {/* The controls' foot: Print far right, the help link beside it, under it where both don't fit. Print is
+            first, so the order read out is the one seen where they wrap. */}
+        <div className="flex flex-row-reverse flex-wrap items-center gap-x-4 gap-y-2">
           <Button
             variant="primary"
             size="sm"
             icon={Printer}
             disabled={!anyTicked}
-            onClick={() => window.print()}
+            busy={busy || waiting}
+            onClick={print}
           >
             {t("setup.print")}
           </Button>
-        )}
-        {/* On its own line, under Print: both are inline. */}
-        <div>
-          <HelpPageLink page="booklet" />
+          <HelpPageLink page="booklet" className="me-auto" />
         </div>
       </div>
       {!anyTicked && <EmptyState>{t("setup.nonePicked")}</EmptyState>}
-      {ticked.map(({ page }, i) => (
-        <div
-          key={page.id}
-          className={`${i > 0 ? "print:break-before-page" : ""} ${page.orientation === "landscape" ? "[page:weekly]" : ""}`.trim()}
-          data-booklet-page={page.id}
-        >
-          <page.Sheet groupId={params.groupId} initial={initial[page.id]} now={now} pages={printed} />
-        </div>
-      ))}
+      <HoldPrintProvider value={hold}>
+        {ticked.map(({ page }, i) => (
+          <div
+            key={page.id}
+            className={`${i > 0 ? "print:break-before-page" : ""} ${page.orientation === "landscape" ? "[page:weekly]" : ""}`.trim()}
+            data-booklet-page={page.id}
+          >
+            <page.Sheet groupId={params.groupId} initial={initial[page.id]} now={now} pages={printed} />
+          </div>
+        ))}
+      </HoldPrintProvider>
     </main>
   );
 }

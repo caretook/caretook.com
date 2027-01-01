@@ -1,5 +1,5 @@
 import { useLocation } from "react-router";
-import { groupHome } from "../core/urls";
+import { groupHome, pageUrlIn } from "../core/urls";
 import { listSearch } from "./todoSheets";
 import { todoUrls } from "./urls";
 
@@ -36,7 +36,7 @@ const whereOf = (path: string): { where: TodoOriginWhere; entryId?: string } | n
     return null;
   }
   if (first === "timeline" && parts.length === 1) return { where: "timeline" };
-  if (first === "planner" && (parts.length === 1 || second === "past")) return { where: "planner" };
+  if (first === "planner" && parts.length === 1) return { where: "planner" };
   if (first === "search" && parts.length === 1) return { where: "search" };
   if (first === "people" && parts.length === 2) return { where: "provider" };
   if (first === "contacts" && parts.length === 2 && second !== "new" && second !== "import")
@@ -68,15 +68,8 @@ export const todoOriginFromState = (groupId: string, state: unknown, easy = fals
   const opener = (state as Record<string, unknown>)[KEY];
   if (!opener || typeof opener !== "object") return fallback;
   const { from, idx } = opener as Record<string, unknown>;
-  // Only a path in this app: never another origin.
-  if (typeof from !== "string" || !from.startsWith("/") || from.startsWith("//")) return fallback;
-  let url: URL;
-  try {
-    url = new URL(from, "http://caretook.invalid");
-  } catch {
-    return fallback;
-  }
-  if (url.origin !== "http://caretook.invalid") return fallback;
+  const url = pageUrlIn(from);
+  if (!url) return fallback;
   const home = `${groupHome(groupId)}/`;
   if (!url.pathname.startsWith(home)) return fallback;
   const found = whereOf(url.pathname.slice(home.length));

@@ -10,6 +10,7 @@ import { fileURLToPath } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
 
 import * as tiers from "./tiers.mjs";
+import { proposedTier } from "../project/proposed-tier.mjs";
 import { parseYaml } from "../../packages/data/src/db/roles/syncConfig.ts";
 import { tierData } from "risa/ci/tier-data.mjs";
 
@@ -40,15 +41,15 @@ describe("tiers.mjs", () => {
 
   it("prints the plan job's lines for each tier", () => {
     const want = {
-      static: [true, false, false, false, false, false, false, false, false],
-      unit: [true, true, false, false, false, false, false, false, true],
-      integration: [true, true, true, false, false, false, false, false, true],
-      components: [true, true, true, true, false, false, false, true, true],
-      full: [true, true, true, true, true, false, false, true, true],
-      candidate: [true, true, true, true, true, true, false, true, true],
-      release: [true, true, true, true, true, true, true, true, true],
+      static: [true, false, false, false, false, false, false, false, false, false],
+      unit: [true, true, false, false, false, false, false, false, true, false],
+      integration: [true, true, true, false, false, false, false, false, true, true],
+      components: [true, true, true, true, false, false, false, true, true, true],
+      full: [true, true, true, true, true, false, false, true, true, true],
+      candidate: [true, true, true, true, true, true, false, true, true, true],
+      release: [true, true, true, true, true, true, true, true, true, true],
     };
-    const keys = [...tiers.TIERS, "components2", "unit2"];
+    const keys = [...tiers.TIERS, "components2", "unit2", "integration2"];
     for (const [tier, on] of Object.entries(want))
       expect(plan(`ci/${tier}/slice-x-1`)).toBe(
         [`tier=${tier}`, ...keys.map((k, i) => `${k}=${on[i]}`), "narrowed=false", ""].join("\n"),
@@ -73,6 +74,7 @@ describe("tiers.mjs", () => {
         "release=false",
         "components2=false",
         "unit2=false",
+        "integration2=false",
         "narrowed=true",
         "",
       ].join("\n"),
@@ -86,6 +88,12 @@ describe("tiers.mjs", () => {
 describe("the plan job's outputs", () => {
   const { planOutputs } = tiers;
 
+  it("refuse a narrowed run of a file only run by hand, alone or beside another", () => {
+    const sweep = "apps/web/app/lib/x.sweep.test.ts";
+    for (const files of [[sweep], ["a.test.ts", sweep]])
+      expect(() => planOutputs("ci/unit/x", files)).toThrow(`no CI job runs ${sweep}`);
+  });
+
   it("give the plan job no integration on a unit run", () => {
     expect(planOutputs("ci/unit/x")).toEqual([
       "tier=unit",
@@ -98,6 +106,7 @@ describe("the plan job's outputs", () => {
       "release=false",
       "components2=false",
       "unit2=true",
+      "integration2=false",
       "narrowed=false",
     ]);
     expect(planOutputs("ci/components/x")).toContain("components=true");
@@ -153,10 +162,50 @@ describe("the plan job's outputs", () => {
     for (const files of narrowed) expect(tiers.narrowedJobs(files), `${files}`).not.toContain("build");
   });
 
+  // A landing leaves risa.json's staticCheck to the run of staticTier (B-4713), so
+  // that tier's jobs must run every part of it, whichever job a part is moved to.
+  it("run all of the landing's static check at the static tier", () => {
+    const { jobs } = parseYaml(readFileSync(join(ROOT, ".github/workflows/ci.yml"), "utf8"));
+    const { staticCheck } = JSON.parse(readFileSync(join(ROOT, "risa.json"), "utf8")).commands;
+    const { STATIC_TIER } = tierData();
+    expect(STATIC_TIER).toBe("static");
+    // Only what a passing run of that tier really runs: the plan turns the job on, and every part of the
+    // step's condition holds there.
+    const on = planOutputs(`ci/${STATIC_TIER}/x`);
+    const holds = (/** @type {string | undefined} */ condition) =>
+      (condition ?? "success()")
+        .replace(/^\$\{\{|\}\}$/g, "")
+        .split("&&")
+        .map((part) => part.trim())
+        .every((part) => {
+          const output = /^needs\.plan\.outputs\.(\w+) == 'true'$/.exec(part)?.[1];
+          return output
+            ? on.includes(`${output}=true`)
+            : /^(success\(\)|always\(\)|!cancelled\(\))$/.test(part);
+        });
+    const runs = tiers
+      .jobsFor(STATIC_TIER)
+      .jobs.filter((name) => holds(jobs[name].if))
+      .flatMap((name) => jobs[name].steps)
+      .filter((/** @type {{ if?: string }} */ s) => holds(s.if))
+      .map((/** @type {{ run?: string }} */ s) => s.run);
+    // A check cut in halves (the lint, by what each leaves out: workflows.test.mjs holds the two to the whole)
+    // must run every half.
+    const every = Object.values(jobs).flatMap((job) =>
+      job.steps.map((/** @type {{ run?: string }} */ s) => s.run),
+    );
+    for (const check of staticCheck.split(" && ")) {
+      const parts = every.filter((run) => run === check || run?.startsWith(`${check} --ignore-pattern `));
+      expect(parts.length, check).toBeGreaterThan(0);
+      expect(runs, check).toEqual(expect.arrayContaining(parts));
+    }
+  });
+
   // The plan, the workflow's jobs and the verdict's needs name the same shards, each
   // with its place in the same count, so a shard left out anywhere fails here.
   it.each([
     ["unit", "unit2"],
+    ["integration", "integration2"],
     ["components", "components2"],
   ])("every %s shard is in the workflow, at its place, and in the verdict's needs", (tier, rest) => {
     const { jobs } = parseYaml(readFileSync(join(ROOT, ".github/workflows/ci.yml"), "utf8"));
@@ -169,9 +218,9 @@ describe("the plan job's outputs", () => {
       expect(name).toBe(`${tier}-${i + 1}`);
       expect(jobs[name].if).toContain(`needs.plan.outputs.${i ? rest : tier} == 'true'`);
       const step = jobs[name].steps.find((/** @type {{ id: string }} */ s) => s.id === "test");
-      if (tier === "components") expect(step.name).toContain(`(shard ${of})`);
+      if (tier !== "unit") expect(step.name).toContain(`(shard ${of})`);
       expect(step.run).toMatch(new RegExp(`--shard=${i + 1}/${shards.length}\\s`));
-      expect(step.run).toContain("--time-gate ");
+      if (tier !== "integration") expect(step.run).toContain("--time-gate ");
       expect(step.run).toContain(`--outputFile.json=ci-results/${name}.json`);
       expect(jobs[name].steps.find((/** @type {{ id: string }} */ s) => s.id === "report").run).toContain(
         `ci-results/${name}.json`,
@@ -191,6 +240,7 @@ describe("the plan job's outputs", () => {
       "release=false",
       "components2=false",
       "unit2=false",
+      "integration2=false",
       "narrowed=true",
     ]);
   });
@@ -199,29 +249,23 @@ describe("the plan job's outputs", () => {
 // The tier a landing proposes, by the core's check plan on this repo's rules
 // (scripts/project/check-plan-rules.json).
 describe("the proposed tier", () => {
-  const propose = (/** @type {string[]} */ files) => {
-    const cli = join(ROOT, "node_modules/risa/loops/check-plan.mjs");
-    const input = files.map((f) => `${f}\n`).join("");
-    return execFileSync("node", [cli, "--propose"], { cwd: ROOT, input, encoding: "utf8" }).split("\n")[0];
-  };
-
   // .gitattributes holds the registries' union merge, which the registry-merge
   // tooling test covers: the check's tooling step, not the suite.
   it("is the tooling tier for .gitattributes, and still a code file's tier beside it", () => {
-    expect(propose([".gitattributes"])).toBe("none");
-    expect(propose([".gitattributes", "scripts/project/check-plan-rules.json"])).toBe("none");
-    expect(propose([".gitattributes", "apps/web/app/x.ts"])).toBe("components");
-    expect(propose([".gitattributes", "packages/data/src/x.ts"])).toBe("integration");
+    expect(proposedTier([".gitattributes"])).toBe("none");
+    expect(proposedTier([".gitattributes", "scripts/project/check-plan-rules.json"])).toBe("none");
+    expect(proposedTier([".gitattributes", "apps/web/app/x.ts"])).toBe("components");
+    expect(proposedTier([".gitattributes", "packages/data/src/x.ts"])).toBe("integration");
   });
 
   // Only ci.yml, the image it runs in and its actions shape a CI run (B-2058).
   it("is the full tier for the CI workflow, its image and its actions, unit for any other workflow", () => {
-    expect(propose([".github/workflows/ci.yml"])).toBe("full");
-    expect(propose([".github/workflows/chromium-image.yml"])).toBe("full");
-    expect(propose([".github/actions/setup/action.yml"])).toBe("full");
-    expect(propose([".github/workflows/deploy.yml"])).toBe("unit");
+    expect(proposedTier([".github/workflows/ci.yml"])).toBe("full");
+    expect(proposedTier([".github/workflows/chromium-image.yml"])).toBe("full");
+    expect(proposedTier([".github/actions/setup/action.yml"])).toBe("full");
+    expect(proposedTier([".github/workflows/deploy.yml"])).toBe("unit");
     expect(
-      propose([".github/workflows/deploy.yml", "scripts/deploy/workflows.test.mjs", "ops/runbook.md"]),
+      proposedTier([".github/workflows/deploy.yml", "scripts/deploy/workflows.test.mjs", "ops/runbook.md"]),
     ).toBe("unit");
   });
 });

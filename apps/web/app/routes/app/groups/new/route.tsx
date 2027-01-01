@@ -11,6 +11,7 @@ import { toActionResult } from "~/lib/core/api";
 import { formString } from "~/lib/core/form";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { pageTitle } from "~/lib/app-shell/pageTitle";
+import { feltSave } from "~/lib/core/savedTap";
 import { rpc } from "~/lib/core/rpc";
 import { useSaveOnce } from "~/lib/core/useSaveOnce";
 import { sessionContext } from "~/lib/auth/session";
@@ -53,6 +54,8 @@ export async function clientAction({ request, context }: Route.ClientActionArgs)
     if (e instanceof TypeError) return { ok: false, error: textOf(groupPages)("new.offline"), issues: [] };
     return refusedFor(e, forUser, toActionResult(e));
   }
+  // The redirect gives the form no answer to feel.
+  feltSave("form");
   // Open it once it's on this device; on a slow sync, the group list (it
   // shows up there when it arrives).
   const here = await waitForMembership(db, { groupId, userId: forUser });

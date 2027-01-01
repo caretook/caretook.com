@@ -7,8 +7,9 @@ import { appUrls } from "~/lib/app-shell/appUrls";
 import { textOf } from "~/lib/i18n/text";
 import { found, waitUntil } from "../../../../test/found";
 import { renderWithDevice } from "../../../../test/device";
+import { framePartsIn } from "../../../../test/frameParts";
 import { PROBE } from "../../../../test/probe";
-import { at, condition, fx, hoursAgo, TEST_GROUP, TEST_USER } from "../../../../test/fixtures";
+import { at, fx, hoursAgo, TEST_GROUP, TEST_USER } from "../../../../test/fixtures";
 import { HOSPITAL, PERIOD_ROUTES, PERIODS_URL, track } from "../groups/periods/periodWorld";
 
 // The group menu's care period (care-periods.mjs's group menu steps; GroupMenuPeriod.tsx, its own chunk
@@ -31,14 +32,18 @@ const louGroup = [
   fx.member({ userId: TEST_USER.id, groupId: LOU.id, role: "owner" }),
 ];
 
-const open = (options: Partial<Parameters<typeof renderWithDevice>[0]> = {}) =>
-  renderWithDevice({
+const open = async (options: Partial<Parameters<typeof renderWithDevice>[0]> = {}) => {
+  const device = await renderWithDevice({
     route: ROUTES,
     url: timelineUrl(TEST_GROUP.id),
     frame: true,
     fixtures: [...track(), louGroup],
     ...options,
   });
+  await found(groupButton);
+  await framePartsIn(device);
+  return device;
+};
 
 const groupButton = () =>
   document.querySelector<HTMLButtonElement>('header button[aria-label$="switch care group"]');
@@ -92,16 +97,16 @@ describe("the group menu's Finish setting up", () => {
     const device = await open({ route: [...ROUTES, SETUP_ROUTE], fixtures: [fx.provider()] });
     await openMenu();
     await userEvent.click(finishItem());
-    await expect.poll(device.location).toBe(appUrls.setup(TEST_GROUP.id, "profile"));
+    await expect.poll(device.location).toBe(appUrls.setup(TEST_GROUP.id, "medications"));
     await expect.element(page.getByText("Setup page")).toBeVisible();
   });
 
   test("goes once the last step is done", async () => {
-    const device = await open({ fixtures: [fx.provider(), condition(), fx.medication()] });
+    const device = await open({ fixtures: [fx.provider()] });
     await openMenu();
     await expect.element(finishItem()).toBeVisible();
     await closeMenu();
-    await device.sync(fx.period());
+    await device.sync(fx.medication());
     await device.settle();
     await openMenu();
     expect(items()).not.toContain(finishSetup());
@@ -119,7 +124,7 @@ describe("the group menu's Finish setting up", () => {
     await expect.element(finishItem()).toBeVisible();
     await userEvent.click(page.getByRole("menuitemradio", { name: /Grandpa Lou/ }));
     await expect.poll(device.location).toBe(timelineUrl(LOU.id));
-    await device.settle();
+    await framePartsIn(device);
     await openMenu();
     expect(items()).toContain("Care periods");
     expect(items()).not.toContain(finishSetup());
@@ -135,11 +140,13 @@ const periodsFlow = async (device: Awaited<ReturnType<typeof open>>) => {
 
   await userEvent.click(await found(() => document.querySelector(`main [data-period="${HOSPITAL.id}"] a`)));
   await waitUntil(() => !!document.querySelector(`main[data-period-page="${HOSPITAL.id}"]`), "the page");
-  expect(menuState(), "a period's page").toEqual(HOME_STATE);
+  // Below `sm` the page's Back is in the menu's place.
+  await page.viewport(640, 900);
+  await expect.poll(menuState, { message: "a period's page" }).toEqual(HOME_STATE);
 };
 
 describe("the group menu's care period", () => {
-  test("at 420: the open menu lists the groups, New care group, then Finish setting up, the profile, Care periods, Print care booklet and Group settings last, with no Now item; a group without periods has no icon (Care periods stays); a period arriving there shows without a reload; switching back shows the first group's own; the icon on the periods page and a period's page", async () => {
+  test("at 420: the open menu lists the groups, New care group, then Finish setting up, the profile, Care periods, Care booklet and Group settings last, with no Now item; a group without periods has no icon (Care periods stays); a period arriving there shows without a reload; switching back shows the first group's own; the icon on the periods page and a period's page", async () => {
     const device = await open();
     await waitUntil(() => menuState().type !== null, "the icon");
     expect(menuState(), "the timeline").toEqual(HOME_STATE);
@@ -151,7 +158,7 @@ describe("the group menu's care period", () => {
       finishSetup(),
       "Grandma June's profile",
       "Care periods",
-      "Print care booklet",
+      "Care booklet",
       "Group settings",
     ]);
     await userEvent.click(page.getByRole("menuitemradio", { name: /Grandpa Lou/ }));

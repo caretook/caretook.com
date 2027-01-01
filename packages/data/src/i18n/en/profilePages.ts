@@ -134,7 +134,7 @@ export const profilePages = defineNamespace("profilePages", {
     // The add-a-document sheet.
     sheet: {
       title: "Add a document",
-      file: "Photo or PDF",
+      file: "Choose File",
       fileHelp:
         "Take a photo or choose one (or a PDF), up to {{maxFileSize}}. Photos are shrunk and encrypted on this device.",
       kind: "What is it?",
@@ -152,15 +152,25 @@ export const profilePages = defineNamespace("profilePages", {
     refused: {
       chooseFile: "Choose a photo or a PDF.",
       notAllowedType: "Only photos (JPEG, PNG, WebP, HEIC) and PDFs can be added.",
+      // A paper's file, on the website; after the file's name.
+      websitePdfOnly: "Only PDFs can be added on the website.",
       heicUnsupported: "This phone can't read that HEIC photo. Take it again as a JPEG, or choose another.",
       tooLarge: "This file is over {{maxFileSize}}.",
       uploadFailed: "The file didn't reach storage. Check your connection and try again.",
     },
-    // One document's sheet: a photo shown, a PDF opened in the phone's viewer.
+    // One document's sheet: a photo, or a PDF's first page; a tap shows it over the whole screen.
     view: {
       title: "Document",
       open: "Open",
       opening: "Opening…",
+      enlarge: "Enlarge: {{name}}",
+      closeFull: "Close",
+      share: "Share",
+      pages: "{{pages}} pages",
+      page: "Page {{page}} of {{pages}}",
+      pageFailed: "This page can't be shown.",
+      notShown: "This PDF can't be shown here.",
+      textLost: "Some text in this PDF may be missing here.",
       remove: "Remove",
       mismatch: "This file isn't the type it was saved as, so it won't be opened.",
       failed: "The document couldn't be opened. Check your connection and try again.",
@@ -168,6 +178,15 @@ export const profilePages = defineNamespace("profilePages", {
       keep: "Keep on this device",
       keepHelp: "It opens with no connection.",
       onDevice: "On this device",
+      readText: "Text read from this file",
+      pagesRead: "{{read}} of its {{pages}} pages were read.",
+      searchPages: "Search looks in these pages only.",
+      textCut: "The text is long: only its first part is kept.",
+      readFile: "Read this file",
+      readAgain: "Read again",
+      reading: "Reading…",
+      readDone: "The file was read.",
+      noWords: "No words were read in this file.",
     },
     // Files removed in the last 30 days, which an owner or admin can bring back.
     removed: {

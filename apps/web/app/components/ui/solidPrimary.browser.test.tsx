@@ -7,7 +7,7 @@ import { over, ratio, rgba, surfaceOf, textContrast } from "@caretook/ui/test";
 import { renderInRouter } from "../../../test/device";
 import { LogoMark } from "../brand/Logo";
 import { JotIcon } from "../quick-entry/JotIcon";
-import { Button, ChoiceGroup, FormTabs, UserAvatar } from "./index";
+import { Button, FormTabs, UserAvatar } from "./index";
 
 // Everything painted in `primary-content` on solid `primary` (app.css), from
 // the computed colours of the real controls: text keeps 4.5:1 in every state
@@ -36,17 +36,6 @@ function Surfaces() {
       <Button variant="primary" data-probe="button">
         Save
       </Button>
-      {(["row", "grid"] as const).map((layout) => (
-        <span key={layout} data-probe={layout}>
-          <ChoiceGroup
-            name={layout}
-            label={`In a ${layout}`}
-            layout={layout}
-            options={[{ value: "a", label: "Chosen" }]}
-            defaultValue="a"
-          />
-        </span>
-      ))}
       <span data-probe="avatar">
         <UserAvatar name="Edith Example" />
       </span>
@@ -97,8 +86,6 @@ const measure = async () => {
   expect(button.matches(":focus-visible")).toBe(true);
   text("button, focus", '[data-probe="button"]');
 
-  text("chosen option, row", '[data-probe="row"] .btn');
-  text("chosen option, grid", '[data-probe="grid"] .btn');
   text("avatar initials", '[data-probe="avatar"] > span');
   text("primary band", '[data-probe="band"]');
   text("tab count badge", '[role="tab"] .badge');

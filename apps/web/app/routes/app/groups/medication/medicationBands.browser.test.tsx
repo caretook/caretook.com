@@ -40,15 +40,22 @@ describe("the medication page's bands", () => {
     expect(bandsAlternate()).toBe(true);
   });
 
-  test("a writer with no linked todos keeps the Todos band with its quick add", async () => {
+  test("a writer with no linked todos keeps the Todos band with its quick add; at 420 px no band scrolls the page sideways", async () => {
     await renderWithDevice({
       route: MEDICATION_ROUTES,
       url: medicationUrl(LISINOPRIL.id),
       fixtures: world(),
+      width: 420,
     });
     await waitUntil(onPage, "the page");
     expect(bandNames()).toEqual(["(header)", ...PARTS, "Notes", "Todos", "History"]);
     expect(document.querySelector("main [data-band] [data-todo-quick-add]")).toBeTruthy();
+    // At 420 px no band scrolls the page sideways.
+    const root = document.documentElement;
+    expect(root.scrollWidth).toBeLessThanOrEqual(root.clientWidth);
+    for (const band of document.querySelectorAll("main [data-band]")) {
+      expect(band.getBoundingClientRect().right).toBeLessThanOrEqual(root.clientWidth + 0.5);
+    }
   });
 
   test("a viewer sees the same parts with no todos band, and the rest still alternate", async () => {
@@ -163,20 +170,5 @@ describe("the medication page's bands", () => {
   test("a viewer's have none", async () => {
     await showBare("viewer");
     expect(adds()).toEqual([undefined, undefined]);
-  });
-
-  test("at 420 px no band scrolls the page sideways", async () => {
-    await renderWithDevice({
-      route: MEDICATION_ROUTES,
-      url: medicationUrl(LISINOPRIL.id),
-      fixtures: world(),
-      width: 420,
-    });
-    await waitUntil(onPage, "the page");
-    const root = document.documentElement;
-    expect(root.scrollWidth).toBeLessThanOrEqual(root.clientWidth);
-    for (const band of document.querySelectorAll("main [data-band]")) {
-      expect(band.getBoundingClientRect().right).toBeLessThanOrEqual(root.clientWidth + 0.5);
-    }
   });
 });

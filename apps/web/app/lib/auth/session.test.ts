@@ -9,7 +9,15 @@ import { clientAction as signOutAction } from "../../routes/sign-out";
 import { expireKeptCopy } from "./keptCopy";
 import { KEPT_COPY_LIMIT_MS } from "./localCopyRules";
 import { sessionChanged, sessionEpoch } from "./sessionEpoch";
-import { endSession, FILE_WIPE_WAIT_MS, requireSession, updateSessionUser, wipeDevice } from "./session";
+import {
+  endSession,
+  FILE_WIPE_WAIT_MS,
+  onSessionUser,
+  pageSessionUser,
+  requireSession,
+  updateSessionUser,
+  wipeDevice,
+} from "./session";
 
 // The session check's two new duties (B-290), with the
 // server and the local database faked:
@@ -549,6 +557,73 @@ describe("updateSessionUser: a name the server took", () => {
     expect(JSON.parse(localStorage.getItem("caretook:session-user")!)).toMatchObject({
       name: "Fictional Renamed",
     });
+  });
+});
+
+describe("pageSessionUser: a change storage didn't take", () => {
+  const told = vi.fn();
+  let stop = () => {};
+  beforeEach(() => {
+    told.mockClear();
+    stop = onSessionUser(told);
+  });
+  afterEach(() => stop());
+  /** The page's storage as it is, but every write refused. */
+  const refuseWrites = () => {
+    const { localStorage: storage } = globalThis;
+    vi.stubGlobal(
+      "localStorage",
+      new Proxy(storage, {
+        get: (target, key) =>
+          key === "setItem"
+            ? () => {
+                throw new DOMException("full", "QuotaExceededError");
+              }
+            : (Reflect.get(target, key) as unknown),
+      }),
+    );
+    return storage;
+  };
+  const turnOn = async () => {
+    await requireSession(request());
+    told.mockClear();
+    updateSessionUser({ twoFactorEnabled: true });
+    expect(told).toHaveBeenCalled();
+    expect(pageSessionUser()).toMatchObject({ id: "u1", twoFactorEnabled: true });
+  };
+
+  it("is told with storage full, until storage says otherwise", async () => {
+    auth.getSession.mockResolvedValue(signedIn(USER, "s1"));
+    await requireSession(request());
+    const stored = localStorage.getItem("caretook:session-user")!;
+    const storage = refuseWrites();
+    await turnOn();
+    updateSessionUser({ name: "Fictional Renamed" });
+    expect(pageSessionUser()).toMatchObject({ name: "Fictional Renamed", twoFactorEnabled: true });
+    // Another tab signed someone else in.
+    storage.setItem("caretook:session-user", JSON.stringify(OTHER));
+    expect(pageSessionUser()?.id).toBe("u2");
+    // Dropped for good: the same words as before bring back the stored user alone.
+    storage.setItem("caretook:session-user", stored);
+    expect(pageSessionUser()).toEqual(JSON.parse(stored));
+  });
+
+  it("outlasts a session check that gets no answer, with storage full", async () => {
+    auth.getSession.mockResolvedValue(signedIn(USER, "s1"));
+    await requireSession(request());
+    refuseWrites();
+    await turnOn();
+    auth.getSession.mockRejectedValue(new TypeError("Failed to fetch"));
+    sessionChanged();
+    expect((await requireSession(request())).user).toMatchObject({ id: "u1", twoFactorEnabled: true });
+    expect(pageSessionUser()).toMatchObject({ id: "u1", twoFactorEnabled: true });
+  });
+
+  it("is told with storage blocked, and nothing is written", async () => {
+    auth.getSession.mockResolvedValue(signedIn(USER, "s1"));
+    refuseWrites();
+    await turnOn();
+    expect(localStorage.getItem("caretook:session-user")).toBeNull();
   });
 });
 

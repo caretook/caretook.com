@@ -59,6 +59,17 @@ export default {
       used: "{{used}} de {{limit}}",
       bar: "Almacenamiento usado",
     },
+    // The files that fill the group's search, on its Data tab.
+    mostWords: {
+      title: "Archivos con más palabras",
+      about: "La búsqueda guarda las palabras de los archivos de este grupo de cuidado, hasta un límite.",
+      used: "{{percent}} % del límite usado",
+      full: "La búsqueda está llena: los archivos nuevos se guardan, pero no se podrán buscar sus palabras.",
+      bar: "Búsqueda usada",
+      share: "{{percent}} % del límite",
+      little: "Menos del 0.1 % del límite",
+      help: 'Quita un archivo que no necesites para hacer espacio. Un archivo guardado con la búsqueda llena se puede buscar después de abrirlo y tocar "Leer este archivo".',
+    },
     layout: {
       title: "Diseño",
       options: "Opciones de vista",
@@ -84,6 +95,21 @@ export default {
         "Una cronología más sencilla, con letra grande. También puedes cambiarlo en la propia cronología.",
       easyAlways: "Siempre",
       easyNever: "Nunca",
+    },
+    scanLight: {
+      title: "Luz del escáner",
+      says: {
+        never: "Nunca se enciende sola.",
+        dark: "Se enciende sola solo a oscuras.",
+        dim: "Se enciende sola con poca luz.",
+        most: "Se enciende sola en casi cualquier lugar.",
+        always: "Siempre se enciende.",
+      },
+      never: "Nunca",
+      always: "Siempre",
+      reset: "Restablecer",
+      lookOn: "Último escaneo {{seen}}, luz encendida · ajuste {{limit}}",
+      lookOff: "Último escaneo {{seen}}, luz apagada · ajuste {{limit}}",
     },
     contact: {
       offline: "Se necesita conexión para ver y editar tus datos de contacto.",

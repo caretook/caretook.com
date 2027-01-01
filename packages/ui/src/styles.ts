@@ -1,7 +1,7 @@
 // Class strings the primitives share, so menus, popovers and sheets look alike.
 // Internal to ui/: callers never pass class strings.
 
-import { buttonClass, OUTLINED } from "./buttonClass";
+import { buttonClass, OUTLINED, TOGGLE_ON } from "./buttonClass";
 
 /** A floating surface: menus and popovers (exported for quick entry's matching names). */
 export const SURFACE = "rounded-box border-base-300 bg-base-100 border shadow-lg";
@@ -14,7 +14,7 @@ export const FIELD_WARNING = "text-warning-ink text-sm";
 
 /** A chip: a small rounded button or link; the current one is filled. */
 export const chipClass = (current: boolean) =>
-  `${buttonClass({ variant: current ? "secondary" : "ghost", size: "sm" })} rounded-full px-3 ${current ? "btn-neutral" : OUTLINED}`;
+  `${buttonClass({ variant: current ? "secondary" : "ghost", size: "sm" })} rounded-full px-3 ${current ? TOGGLE_ON : OUTLINED}`;
 
 /**
  * The list tools' one control shape: an outlined, icon-only circle (the
@@ -44,8 +44,8 @@ export const TITLE_PAGE = "text-xl font-semibold";
 export const TITLE_SECTION = "text-base font-semibold";
 /** A day's heading (Timeline, Planner, Medications) and the Todos tab's section headings. */
 export const TITLE_DAY = "text-lg font-semibold";
-/** Readable lines on wide screens: free text (a note, a title, a snippet) stops at about 75 characters. */
-export const TEXT_CAP = "max-w-[75ch]";
+/** Readable lines on wide screens: free text (a note, a title, a snippet) stops at `--text-cap` (theme.css), about 75 characters. */
+export const TEXT_CAP = "max-w-(--text-cap)";
 /** A sub-heading inside a section. */
 export const TITLE_SUB = "text-sm font-semibold";
 /** The one inline link style (primary, lifted in dark to keep 4.5:1; underlined, never a button); it fades while pressed. */
@@ -56,11 +56,10 @@ export const ICON_LG = "size-5";
 // The count on a filter button, at its corner.
 export const COUNT_BADGE = "badge badge-neutral badge-xs absolute -top-1 -right-1 min-w-4 px-1 font-semibold";
 // A native radio that looks like a button, joined in a row
-// (`ChoiceGroup`), and a radio's label as a tall tile (the feelings scale):
-// outlined until chosen, then filled like any chosen option (only an unchecked
-// tile is `btn-outline`, whose transparent fill would win over the primary one).
-export const CHOICE_BUTTON = `join-item ${buttonClass({ size: "sm" })}`;
-export const CHOICE_TILE = `${buttonClass()} not-has-checked:btn-outline has-checked:btn-primary has-focus-visible:outline-2 has-focus-visible:outline-offset-2`;
+// (`ChoiceGroup`), and a radio's label as a tall tile (the feelings scale).
+// `choice-option` (theme.css) is the chosen one's look.
+export const CHOICE_BUTTON = `choice-option join-item ${buttonClass({ size: "sm" })}`;
+export const CHOICE_TILE = `choice-option ${buttonClass()} font-normal has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-focus-ring`;
 // A link in a navigation bar, which is not a `Button` (the header's sections).
 // The current one takes the nav tint (`--nav-current-*`, theme.css; B-1129).
 export const navLinkClass = (current: boolean) =>

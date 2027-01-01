@@ -4,6 +4,7 @@ import { page, userEvent } from "vitest/browser";
 
 import { renderInRouter } from "../test/render";
 import { found } from "../test/found";
+import { buttonClass } from "./buttonClass";
 import { Button, PageHeader } from "./index";
 
 const controls = () => [...document.querySelectorAll<HTMLElement>("header a, header button")];
@@ -43,6 +44,16 @@ describe("PageHeader's add", () => {
     await expect.element(add).toHaveAttribute("title", "Add period");
     await userEvent.click(add);
     expect(pressed).toBe(1);
+  });
+
+  test("with another look, it is the same + in that look", async () => {
+    const { screen } = await renderInRouter(
+      <PageHeader title="Medications" add={{ label: "Add", variant: "outlined", items: [] }} />,
+    );
+    const add = screen.getByRole("button", { name: "Add" }).element();
+    expect([...add.classList].sort()).toEqual(
+      buttonClass({ variant: "outlined", size: "sm", shape: "square" }).split(" ").sort(),
+    );
   });
 
   test("as menu items: the + opens a menu that lists them, and an item acts", async () => {
@@ -89,6 +100,7 @@ describe("PageHeader's add", () => {
     const withActions = document.querySelectorAll("header")[0]!;
     expect([...withActions.querySelectorAll("a, button")].map((c) => c.textContent)).toEqual(["Print"]);
     expect([...bare.children].map((el) => el.tagName)).toEqual(["H1"]);
+    expect(bare.querySelector("h1")?.hasAttribute("data-page-title"), "marked for an app's bar").toBe(true);
   });
 });
 

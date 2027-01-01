@@ -26,6 +26,56 @@ export const FLAGS = {
     description: "Record usage counts (pages opened, Jot's funnel) for the /admin Usage page",
     production: false,
   },
+  // The scan switches (these three and the four screen scans below; a new one's name ends in "Scan" too) are on for the
+  // store release. It isn't promoted before the user has answered B-4742 (ops/runbook.md, "The main gate").
+  labScan: {
+    description: "Scan a lab report into a Lab results entry's values (Scan report on the entry)",
+    production: true,
+  },
+  labelScan: {
+    description: "Scan one medicine's label into the Add medication form",
+    production: true,
+  },
+  listScan: {
+    description: "Scan, paste or open a whole medication list or care team page, and Jot's Scan button",
+    production: true,
+  },
+  listAsk: {
+    description:
+      "One question for a scanned medication list: the lines nothing read, and whether any stops or changes a medication (a try)",
+    production: false,
+  },
+  jotMic: {
+    description: "Jot's own microphone in the iPhone app",
+    production: true,
+  },
+  jotMicAndroid: {
+    description: "Jot's own microphone in the Android app (off until a try on a phone passes)",
+    production: false,
+  },
+  // A photo of a device's screen into a vital, on iPhones with Apple's own model: one a kind of device, so a
+  // kind that fails its photos can be switched off without the others (lib/scan/displayRead.ts).
+  cuffScan: {
+    description: "Scan a blood pressure cuff's screen",
+    production: true,
+  },
+  oximeterScan: {
+    description: "Scan a pulse oximeter's screen",
+    production: true,
+  },
+  thermometerScan: {
+    description: "Scan a thermometer's screen",
+    production: true,
+  },
+  scaleScan: {
+    description: "Scan a scale's screen",
+    production: true,
+  },
+  // Every way to add a paper; one that exists always shows.
+  paperwork: {
+    description: "Add Paperwork (discharge papers, a doctor's orders) from the timeline's add menu",
+    production: true,
+  },
 } satisfies Record<string, FlagSpec>;
 export type FlagName = keyof typeof FLAGS;
 

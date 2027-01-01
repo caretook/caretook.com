@@ -31,7 +31,7 @@ import { encodeNoteDoc, noteDocFromText, noteText } from "../../domain/live-note
 // Fictional medication lists for both seeded groups: Grandma Edie's (five
 // current, one completed course, one discontinued for side effects), about
 // a week of her doses, and the change entries each save would have written;
-// and Grandpa Lou's four (one every few hours). Every type is used, and Oxybutynin's isn't set (as
+// and Grandpa Lou's six (one every few hours, two that name their ingredients). Every type is used, and Oxybutynin's isn't set (as
 // for a medication added before types). Everything here is made up.
 //
 // Grandma Edie's scheduled medications are in All the bells and whistles' seeded passes
@@ -294,6 +294,63 @@ export const SECOND_GROUP_MEDICATIONS: SeedMedication[] = [
       reason: "Nausea",
       // Every 8 hours of elapsed time from a fixed first dose, so it's due on the same grid each run.
       schedule: { type: "interval", everyMinutes: 480, from: "due", startsAt: "2026-11-01T06:00:00-07:00" },
+    },
+  },
+  // Two products that name their ingredients: a few, and a whole panel.
+  {
+    key: "coldRelief",
+    added: { daysAgo: 6, time: "17:40", author: "member@example.com" },
+    content: {
+      name: "Harborview Daytime Cold & Flu",
+      type: "otc",
+      ingredients: {
+        per: "15 mL",
+        lines: [
+          { name: "acetaminophen", strength: "325 mg" },
+          { name: "dextromethorphan", strength: "10 mg" },
+          { name: "phenylephrine", strength: "5 mg" },
+        ],
+      },
+      form: "liquid",
+      dose: "30 mL",
+      reason: "Cold symptoms",
+      schedule: { type: "asNeeded", maxPerDay: 4, minMinutes: 240 },
+    },
+  },
+  {
+    key: "multivitamin",
+    added: { daysAgo: 90, time: "09:30", author: "member@example.com" },
+    content: {
+      name: "Harborview Senior Multi",
+      type: "supplement",
+      ingredients: {
+        per: "2 gummies",
+        lines: [
+          { name: "vitamin A", strength: "750 mcg" },
+          { name: "vitamin C", strength: "90 mg" },
+          { name: "vitamin D3", strength: "25 mcg" },
+          { name: "vitamin E", strength: "15 mg" },
+          { name: "vitamin K", strength: "30 mcg" },
+          { name: "thiamin", strength: "1.5 mg" },
+          { name: "riboflavin", strength: "1.7 mg" },
+          { name: "niacin", strength: "16 mg" },
+          { name: "vitamin B6", strength: "3 mg" },
+          { name: "folate", strength: "400 mcg" },
+          { name: "vitamin B12", strength: "25 mcg" },
+          { name: "biotin", strength: "30 mcg" },
+          { name: "pantothenic acid", strength: "10 mg" },
+          { name: "calcium", strength: "210 mg" },
+          { name: "iodine", strength: "150 mcg" },
+          { name: "magnesium", strength: "50 mg" },
+          { name: "zinc", strength: "11 mg" },
+          { name: "selenium", strength: "55 mcg" },
+          { name: "manganese", strength: "2.3 mg" },
+          { name: "chromium", strength: "35 mcg" },
+        ],
+      },
+      dose: "2 gummies",
+      directions: "With breakfast.",
+      schedule: { type: "asNeeded", maxPerDay: 1 },
     },
   },
 ];

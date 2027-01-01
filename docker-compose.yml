@@ -24,6 +24,8 @@ services:
       interval: 2s
       timeout: 5s
       retries: 15
+      # A first start on a loaded machine takes longer than the retries: failures count only after this.
+      start_period: 120s
 
   # PowerSync: replicates Postgres into per-user sync buckets and streams them
   # to clients (see powersync/). Production uses PowerSync Cloud. On a new stack
@@ -67,3 +69,4 @@ services:
       interval: 2s
       timeout: 5s
       retries: 15
+      start_period: 120s

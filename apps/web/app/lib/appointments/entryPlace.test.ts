@@ -2,7 +2,14 @@ import { describe, expect, it } from "vitest";
 import type { PlaceProvider } from "./entryPlace";
 
 import { CONTACT_LIMITS, PROVIDER_LIMITS, RECIPIENT_LIMITS, TIMELINE_LIMITS } from "@caretook/data/schema";
-import { placeMapAction, placeSuggestions, placeSources, placeToFill, shownPlace } from "./entryPlace";
+import {
+  placeMapAction,
+  placeRecord,
+  placeSuggestions,
+  placeSources,
+  placeToFill,
+  shownPlace,
+} from "./entryPlace";
 
 const clinic = { name: "Dr. Alvarez", address: "12 Elm St\nSuite 4\nSpringfield" };
 const pharmacy = { name: "Corner Pharmacy", address: "5 Main St" };
@@ -234,5 +241,34 @@ describe("placeMapAction", () => {
 
   it("is null without a place", () => {
     expect(placeMapAction(null)).toBeNull();
+  });
+});
+
+describe("placeRecord", () => {
+  const clinicA: PlaceProvider = {
+    id: "a",
+    type: "practice",
+    name: "Elm Clinic",
+    address: "12 Elm St\nSpringfield",
+  };
+  const clinicB: PlaceProvider = { ...clinicA, id: "b", name: "Birch Lab", type: "lab" };
+  const person: PlaceProvider = { id: "p", type: "clinician", name: "Dr. Alvarez", address: "9 Oak Ave" };
+  const all = [clinicB, clinicA, person];
+  const idOf = (place: string | null) => placeRecord(place, all)?.id ?? null;
+
+  it("knows what a pick saved, so of two at one address it's the one picked", () => {
+    for (const { text } of placeSuggestions({ linked: [], groupProviders: [clinicA] }))
+      expect(idOf(text)).toBe("a");
+    expect(idOf("Birch Lab, 12 Elm St, Springfield")).toBe("b");
+  });
+
+  it("knows a name or an address typed alone, whatever its case and line breaks", () => {
+    expect(idOf(" elm clinic ")).toBe("a");
+    expect(idOf("12 Elm St\nSpringfield")).toBe("b");
+  });
+
+  it("is null for other text, a person's address, a removed place and none", () => {
+    expect(["Elm", "9 Oak Ave", "", null].map(idOf)).toEqual([null, null, null, null]);
+    expect(placeRecord("Elm Clinic", [{ ...clinicA, deletedAt: "2026-11-01T00:00:00Z" }])).toBeNull();
   });
 });

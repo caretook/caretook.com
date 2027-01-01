@@ -9,6 +9,7 @@ import {
   syncUserId,
   watchLiveQuery,
 } from "./index";
+import { PRESS_HOLD_MS } from "./pressHold";
 import { recall, remember } from "./remembered";
 
 // The database is faked: watchLiveQuery only needs `powersync.watch`, and the sync store the rest.
@@ -137,6 +138,64 @@ describe("watchLiveQuery", () => {
     runFrame();
     expect(onRows).toHaveBeenLastCalledWith([{ id: "p2" }]);
     now.mockRestore();
+  });
+
+  describe("while a finger is down (B-3319)", () => {
+    let page: EventTarget;
+    let time: number;
+    let clock: { mockRestore: () => void };
+    const onRows = vi.fn();
+    beforeEach(async () => {
+      page = new EventTarget();
+      vi.stubGlobal("window", page);
+      time = 1000;
+      clock = vi.spyOn(performance, "now").mockImplementation(() => time);
+      onRows.mockReset();
+      await openSync("u1");
+      watchLiveQuery(KEY, onRows);
+    });
+    afterEach(() => {
+      page.dispatchEvent(new Event("pointercancel"));
+      clock.mockRestore();
+    });
+    const at = (ms: number, type?: string) => {
+      time = 1000 + ms;
+      if (type) page.dispatchEvent(new Event(type));
+      runFrame();
+    };
+
+    it("holds rows until the press's click, so none moves under it", () => {
+      at(0, "pointerdown");
+      watchCall()[2].onResult(result("p1"));
+      at(20);
+      at(80, "pointerup");
+      expect(onRows).not.toHaveBeenCalled();
+      at(90, "click");
+      expect(onRows).toHaveBeenCalledWith([{ id: "p1" }]);
+    });
+
+    it("lets them in once a press turns into a scroll, or lifts with no click", () => {
+      at(0, "pointerdown");
+      watchCall()[2].onResult(result("p1"));
+      at(20, "pointercancel");
+      expect(onRows).toHaveBeenCalledTimes(1);
+
+      at(100, "pointerdown");
+      watchCall()[2].onResult(result("p2"));
+      at(180, "pointerup");
+      expect(onRows).toHaveBeenCalledTimes(1);
+      at(280);
+      expect(onRows).toHaveBeenLastCalledWith([{ id: "p2" }]);
+    });
+
+    it("holds no longer than a tap could last", () => {
+      at(0, "pointerdown");
+      watchCall()[2].onResult(result("p1"));
+      at(PRESS_HOLD_MS - 1);
+      expect(onRows).not.toHaveBeenCalled();
+      at(PRESS_HOLD_MS);
+      expect(onRows).toHaveBeenCalledOnce();
+    });
   });
 
   it("passes nothing after cleanup, even a result that came in before it", async () => {

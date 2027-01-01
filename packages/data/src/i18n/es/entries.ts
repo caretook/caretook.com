@@ -12,6 +12,7 @@ export default {
       reschedule: "Reprogramar",
       cancel: "Cancelar evento",
       uncancel: "Deshacer la cancelación",
+      readAs: "Leer como…",
       prepare: "Preparar esta visita",
       remind: "Recordarme",
       print: "Imprimir",
@@ -43,6 +44,7 @@ export default {
       conditionChange: "Mostrar solo cambios de afecciones",
       nutrition: "Mostrar solo nutrición",
       labResults: "Mostrar solo resultados de laboratorio",
+      paperwork: "Mostrar solo papeles médicos",
       author: "Mostrar solo los registros de {{name}}",
     },
     showingOnly: {
@@ -55,6 +57,7 @@ export default {
       conditionChange: "Solo cambios de afecciones",
       nutrition: "Solo nutrición",
       labResults: "Solo resultados de laboratorio",
+      paperwork: "Solo papeles médicos",
       author: "Solo los registros de {{name}}",
     },
     deleted: {
@@ -67,6 +70,7 @@ export default {
       conditionChange: "Cambio de afección eliminado",
       nutrition: "Registro de nutrición eliminado",
       labResults: "Resultados de laboratorio eliminados",
+      paperwork: "Papeles médicos eliminados",
       other: "Registro eliminado",
     },
     copyLink: {

@@ -1,7 +1,8 @@
 import type { UnitChoices } from "@caretook/data/schema";
 
-import { useCallback, useRef } from "react";
+import { useCallback } from "react";
 import { useLocation, useNavigate, useOutletContext } from "react-router";
+import { useCloseLatch } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { withoutSheetParams } from "~/lib/timeline/urls";
 import { useGroup } from "~/lib/app-shell/group";
@@ -44,15 +45,14 @@ export function useCloseSheet(home?: string) {
   const state: unknown = location.state;
   const { search } = location;
   const { id } = useGroup();
-  const closed = useRef(false);
+  const isFirstClose = useCloseLatch();
   return useCallback(() => {
-    if (closed.current) return;
-    closed.current = true;
+    if (!isFirstClose()) return;
     if (openedOverTimeline(state)) void navigate(-1);
     else
       void navigate(home ?? appUrls.timeline(id, withoutSheetParams(search)), {
         replace: true,
         preventScrollReset: true,
       });
-  }, [navigate, state, search, id, home]);
+  }, [isFirstClose, navigate, state, search, id, home]);
 }

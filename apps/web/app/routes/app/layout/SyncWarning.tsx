@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { SyncState } from "~/lib/sync";
 
 import { frame } from "@caretook/data/i18n";
@@ -57,11 +58,48 @@ export function NotSavedLink({ count, onPress }: { count: number; onPress?: () =
 }
 
 /**
+ * A header mark too small for its words: a button around `badge` named by them, on hover too, which
+ * opens a panel that says them (`children`), as a phone has no hover.
+ */
+export function SyncMark({
+  label,
+  badge,
+  children,
+}: {
+  label: string;
+  badge: ReactNode;
+  children: ReactNode | ((close: () => void) => ReactNode);
+}) {
+  const t = useText(frame);
+  return (
+    <Popover
+      label={label}
+      dialogLabel={t("sync.details")}
+      // 4px more than the header's gap: its 44px hit area and search's, right after it on a tight bar, never overlap.
+      className="mr-1 inline-flex rounded-field"
+      // The hover name is inside the button, whose own label a screen reader says: it is heard once.
+      // The hit area is the named part's, so the name shows all over it.
+      trigger={
+        <span title={label} className={`inline-flex ${HIT_AREA}`}>
+          {badge}
+        </span>
+      }
+    >
+      {children}
+    </Popover>
+  );
+}
+
+/** The largest count a phone's badge shows. */
+const MOST = 99;
+
+/**
  * The narrow header's sync warning: one small badge, an icon (a warning when
  * sync is stuck, an upload fails or changes weren't saved, else the offline cloud) and the
  * count of changes waiting plus not saved, whose accessible name is the
  * whole text the wide header shows. A tap opens the details: the same words
- * with their hint, and the not-saved link.
+ * with their hint, and the not-saved link. On a phone the count stops at 99+,
+ * and under 22.5rem it goes, so Back's word keeps its room: the details say it.
  */
 export function SyncWarning({ state }: { state: Shown }) {
   const t = useText(frame);
@@ -73,17 +111,26 @@ export function SyncWarning({ state }: { state: Shown }) {
   const count = waiting + notSaved;
   const alarm = state.stalled || state.uploadFailed || notSaved > 0;
   return (
-    <Popover
+    <SyncMark
       label={label}
-      dialogLabel={t("sync.details")}
-      className={`inline-flex rounded-field ${HIT_AREA}`}
-      trigger={
+      badge={
         <Badge
           tone={alarm ? "warning" : "neutral"}
           icon={alarm ? TriangleAlert : CloudOff}
           data-sync-warning=""
         >
-          {count > 0 ? count : null}
+          {count > 0 && (
+            <span className="max-[22.5rem]:hidden">
+              {count > MOST ? (
+                <>
+                  <span className="sm:hidden">{MOST}+</span>
+                  <span className="max-sm:hidden">{count}</span>
+                </>
+              ) : (
+                count
+              )}
+            </span>
+          )}
         </Badge>
       }
     >
@@ -98,6 +145,6 @@ export function SyncWarning({ state }: { state: Shown }) {
           {notSaved > 0 && <NotSavedLink count={notSaved} onPress={close} />}
         </>
       )}
-    </Popover>
+    </SyncMark>
   );
 }

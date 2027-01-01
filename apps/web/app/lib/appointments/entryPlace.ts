@@ -170,6 +170,22 @@ export const placeSuggestions = ({
   });
 };
 
+/**
+ * The group's place that an event's stored place is, or null: the text a pick
+ * saves (its name and address), else its name alone, else its address alone.
+ */
+export const placeRecord = <P extends PlaceProvider>(
+  place: string | null | undefined,
+  groupProviders: readonly P[],
+): P | null => {
+  const text = oneLine(place ?? "").toLowerCase();
+  if (!text) return null;
+  const places = groupProviders.filter((p) => !p.deletedAt && !!p.type && isPlaceType(p.type));
+  const saying = (words: (name: string, address: string) => string) =>
+    places.find((p) => words(p.name.trim(), oneLine(p.address ?? "")).toLowerCase() === text);
+  return saying(placeText) ?? saying((name) => name) ?? saying((_, address) => address) ?? null;
+};
+
 /** The map action for a shown place: "Open <place> in maps", or null when it can't be mapped. */
 export const placeMapAction = (
   shown: ShownPlace | null,

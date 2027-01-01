@@ -23,7 +23,7 @@ import * as tagsTab from "./tags/route";
 // Wednesday, November 18, 2026, 10:00 AM in Los Angeles (where the test
 // device runs). Something in progress, items later today, tomorrow and
 // Friday (one all day), cancelled and rescheduled ones,
-// providers to call and map, two authors, and past events for the Past tab.
+// providers to call and map, two authors, and a few past entries.
 // What upcoming.mjs used to check against the seeds, against rows this file
 // controls. Only `*.browser.test.tsx` files import it.
 
@@ -92,7 +92,7 @@ export const EYES_OLD = fx.event({
 /** Live (not cancelled) upcoming items, soonest first, as the Planner tab lists them. */
 export const UPCOMING_LIVE = [NURSE, THERAPY, CARDIOLOGY, HOSPICE, RIDE, EYES_NEW];
 
-// The past: events (two cancelled), and a note the Past tab leaves out.
+// The past: what the Planner leaves out (the Timeline has it), events (one cancelled) and a note.
 export const BLOOD_DRAW = fx.event({ title: "Blood draw", occurredAt: laTime(-1, 8) });
 export const HEARING = fx.event({
   title: "Hearing test",
@@ -106,12 +106,6 @@ export const PODIATRY = fx.event({
   createdBy: SAM.id,
 });
 export const PAST_NOTE = fx.note({ title: "Slept badly", occurredAt: laTime(-1, 7), text: "Up twice." });
-/** Older past events, one a day before Podiatry: enough that the Past tab pages. */
-const olderVisits = (count: number) =>
-  Array.from({ length: count }, (_, i) =>
-    fx.event({ title: `Older visit ${i}`, occurredAt: laTime(-13 - i, 9) }),
-  );
-
 export const world = (): Fixture[] => [
   SAM,
   AIDE,
@@ -130,19 +124,19 @@ export const world = (): Fixture[] => [
   HEARING,
   PODIATRY,
   PAST_NOTE,
-  ...olderVisits(30),
 ];
 
 export const GROUP = TEST_GROUP.id;
 export const PLANNER_URL = `/app/groups/${GROUP}/planner`;
+/** The old Past tab, which only sends old links to the Timeline. */
 export const PAST_URL = `${PLANNER_URL}/past`;
 export const TODOS_URL = `/app/groups/${GROUP}/todos`;
 export const TIMELINE_URL = `/app/groups/${GROUP}/timeline`;
 export const entryUrl = (id: string) => `/app/groups/${GROUP}/entries/${id}`;
 
 /**
- * The Planner's four tabs (Upcoming, Past, Todos with its sheets, and Tags), a
- * todo's page, the timeline with its sheets (the Dose sheet too), and the
+ * The Planner's three tabs (Upcoming, Todos with its sheets, and Tags), the
+ * old Past tab's address, a todo's page, the timeline with its sheets (the Dose sheet too), and the
  * entry page.
  */
 export const PLANNER_ROUTES: DeviceRoute[] = [

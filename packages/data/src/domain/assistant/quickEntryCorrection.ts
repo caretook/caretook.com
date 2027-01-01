@@ -244,7 +244,7 @@ const wordsOf = (text: string): Word[] =>
   [...text.matchAll(/\S+/g)].flatMap((m) => {
     const raw = m[0];
     const lead = /^[("'“‘[]*/.exec(raw)![0].length;
-    const trail = /[)"'”’\].,!?:;]*$/.exec(raw.slice(lead))![0].length;
+    const trail = /(?<![)"'”’\].,!?:;])[)"'”’\].,!?:;]*$/.exec(raw.slice(lead))![0].length;
     const w = raw
       .slice(lead, raw.length - trail)
       .toLowerCase()
@@ -445,11 +445,18 @@ const negatedActually = (words: readonly Word[], i: number) => {
   return false;
 };
 
+/** Words that add to what was said, so "actually" after them corrects nothing: "and also actually lisinopril". */
+const ADDING = new Set(["also", "plus"]);
+
 const markerAt = (words: readonly Word[], i: number) =>
   MARKERS.find(
     (m) =>
       m.words.every((w, k) => words[i + k]?.w === w) &&
-      !(m.words.length === 1 && m.words[0] === "actually" && negatedActually(words, i)),
+      !(
+        m.words.length === 1 &&
+        m.words[0] === "actually" &&
+        (negatedActually(words, i) || ADDING.has(words[i - 1]?.w ?? ""))
+      ),
   );
 
 /**

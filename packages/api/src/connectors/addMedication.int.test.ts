@@ -62,7 +62,16 @@ const world = async () => {
     )!;
     return { comfort, rescue };
   };
-  return { group, clinician, pharmacy, connect, medications, timedPasses };
+  const branded = async () =>
+    ok(
+      await medicationService.create(owner.ctx, {
+        groupId: group.id,
+        name: "Examplol",
+        ingredients: { lines: [{ name: "acetaminophen", strength: "325 mg" }] },
+        schedule: { type: "asNeeded" },
+      }),
+    )!;
+  return { group, clinician, pharmacy, connect, medications, timedPasses, branded };
 };
 
 type Listed = {
@@ -144,13 +153,13 @@ describe("add_medication", () => {
       schedule: { type: "asNeeded", maxPerDay: 4 },
     });
     expect(added.isError).toBeFalsy();
-    expect(added.structuredContent.schedule).toBe("As needed, up to 4 a day");
+    expect(added.structuredContent.schedule).toBe("As needed, up to 4 in 24 hours");
     const meds = (await callTool(handler, token, "list_medications")).structuredContent
       .medications as Listed[];
     expect(meds.find((m) => m.id === added.structuredContent.medicationId)).toMatchObject({
       type: "otc",
       maxPerDay: 4,
-      schedule: "As needed, up to 4 a day",
+      schedule: "As needed, up to 4 in 24 hours",
     });
   });
 
@@ -164,24 +173,24 @@ describe("add_medication", () => {
       schedule: { type: "asNeeded", maxPerDay: 4, minHoursBetween: 6 },
     });
     expect(added.isError).toBeFalsy();
-    expect(added.structuredContent.schedule).toBe("As needed, up to 4 a day, at least 6 hours apart");
-    expect(textOf(added)).toContain("Schedule: As needed, up to 4 a day, at least 6 hours apart");
+    expect(added.structuredContent.schedule).toBe("As needed, up to 4 in 24 hours, at least 6 hours apart");
+    expect(textOf(added)).toContain("Schedule: As needed, up to 4 in 24 hours, at least 6 hours apart");
     const [stored] = await w.medications();
     expect(stored?.schedule).toEqual({ type: "asNeeded", maxPerDay: 4, minMinutes: 360 });
   });
 
-  it("stores no gap when none is given", async () => {
+  it("stores no gap when none is given, and no type when none is said", async () => {
     const w = await world();
     const token = await w.connect();
     const added = await callTool(handler, token, "add_medication", {
       name: "Loratadine",
-      type: "otc",
       schedule: { type: "asNeeded" },
     });
     expect(added.isError).toBeFalsy();
     expect(added.structuredContent.schedule).toBe("As needed");
     const [stored] = await w.medications();
     expect(stored?.schedule).toEqual({ type: "asNeeded" });
+    expect(stored?.type).toBeNull();
   });
 
   it.each([
@@ -401,16 +410,10 @@ describe("add_medication", () => {
     expect(await w.medications()).toHaveLength(1);
   });
 
-  it("refuses no type, an unknown med time, a slot with both, and a clinician as pharmacy, writing nothing", async () => {
+  it("refuses an unknown med time, a slot with both, and a clinician as pharmacy, writing nothing", async () => {
     const w = await world();
     const token = await w.connect();
     const base = { name: "Metformin", type: "prescription", schedule: { type: "asNeeded" } };
-
-    const noType = await callTool(handler, token, "add_medication", { ...base, type: undefined });
-    expect(noType.isError).toBe(true);
-    expect(noType.structuredContent).toMatchObject({
-      error: { code: "mcp:invalidArguments", issues: [{ path: "type" }] },
-    });
 
     const unknown = await callTool(handler, token, "add_medication", {
       ...base,
@@ -480,6 +483,92 @@ describe("add_medication", () => {
     });
     expect(other.structuredContent.alreadyThere).toBeUndefined();
     expect(await w.medications()).toHaveLength(2);
+  });
+
+  it("knows a brand kept with its ingredient by that ingredient's strength alone", async () => {
+    const w = await world();
+    const token = await w.connect();
+    const { id } = await w.branded();
+    const add = (strength: string) =>
+      callTool(handler, token, "add_medication", {
+        name: "Examplol",
+        type: "otc",
+        strength,
+        schedule: { type: "asNeeded" },
+      });
+    for (const same of ["325 mg", "325MG", "acetaminophen 325 mg"])
+      expect((await add(same)).structuredContent).toMatchObject({ medicationId: id, alreadyThere: true });
+    expect((await add("500 mg")).structuredContent.alreadyThere).toBeUndefined();
+    expect(await w.medications()).toHaveLength(2);
+  });
+
+  describe("with its ingredients", () => {
+    const ACETAMINOPHEN = { name: "acetaminophen", strength: "325 mg" };
+    const GUAIFENESIN = { name: "guaifenesin", strength: "200 mg" };
+    const cold = { name: "Example Cold", type: "otc", schedule: { type: "asNeeded" } };
+
+    it("stores a line for each, knows the same ones in any order, and adds one with others", async () => {
+      const w = await world();
+      const token = await w.connect();
+      const add = (rest: Record<string, unknown>) =>
+        callTool(handler, token, "add_medication", { ...cold, ...rest });
+      const first = await add({ ingredients: [ACETAMINOPHEN, GUAIFENESIN], amountsPer: "15 mL" });
+      expect(first.isError).toBeFalsy();
+      const { medicationId } = first.structuredContent;
+      expect((await w.medications())[0]?.ingredients).toEqual({
+        per: "15 mL",
+        lines: [ACETAMINOPHEN, GUAIFENESIN],
+      });
+      const again = await add({
+        ingredients: [GUAIFENESIN, { name: "Acetaminophen", strength: "325mg" }],
+        amountsPer: "15 mL",
+      });
+      expect(again.structuredContent).toMatchObject({ medicationId, alreadyThere: true });
+      const other = await add({
+        ingredients: [ACETAMINOPHEN, { name: "phenylephrine", strength: "5 mg" }],
+        amountsPer: "15 mL",
+      });
+      expect(other.structuredContent.alreadyThere).toBeUndefined();
+      expect(await w.medications()).toHaveLength(2);
+    });
+
+    it("takes a line with no name as a strength, and adds it once", async () => {
+      const w = await world();
+      const token = await w.connect();
+      const args = { ...cold, ingredients: [{ name: null, strength: "325 mg" }] };
+      const first = await callTool(handler, token, "add_medication", args);
+      const again = await callTool(handler, token, "add_medication", args);
+      expect(again.structuredContent).toMatchObject({
+        medicationId: first.structuredContent.medicationId as string,
+        alreadyThere: true,
+      });
+      expect(await w.medications()).toHaveLength(1);
+    });
+
+    it("refuses a strength beside them, and amounts for nothing, writing nothing", async () => {
+      const w = await world();
+      const token = await w.connect();
+      const refusedAt = async (rest: Record<string, unknown>) => {
+        const out = await callTool(handler, token, "add_medication", { ...cold, ...rest });
+        expect(out.isError).toBe(true);
+        return (out.structuredContent.error as { issues: { path: string }[] }).issues.map((one) => one.path);
+      };
+      expect(await refusedAt({ strength: "325 mg", ingredients: [ACETAMINOPHEN] })).toEqual(["strength"]);
+      expect(await refusedAt({ amountsPer: "15 mL" })).toEqual(["amountsPer"]);
+      expect(await w.medications()).toEqual([]);
+    });
+
+    it("comes with an import too", async () => {
+      const w = await world();
+      const out = await callTool(handler, await w.connect(), "import_records", {
+        source: "Test list",
+        records: [
+          { kind: "medication", externalId: "cold-1", ...cold, ingredients: [ACETAMINOPHEN, GUAIFENESIN] },
+        ],
+      });
+      expect(out.isError).toBeFalsy();
+      expect((await w.medications())[0]?.ingredients).toEqual({ lines: [ACETAMINOPHEN, GUAIFENESIN] });
+    });
   });
 
   it("adds a completed one and a discontinued one, stopped, out of todays_doses, started when they started", async () => {

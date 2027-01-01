@@ -94,6 +94,33 @@ describe("values by hand", () => {
     expect((await device.queued()).map((op) => op.type)).toEqual(["timeline_entry", "timeline_entry"]);
   });
 
+  test("a picked test fills its name and an empty unit, a typed unit stays, and any other name saves", async () => {
+    const device = await openSheet(HEMOGLOBIN);
+    const pick = async (n: number, typed: string, name: string) => {
+      await fill(n, "name", typed);
+      await userEvent.click(page.getByRole("option", { name, exact: false }).first());
+      await expect.poll(() => field(n, "name")()?.value).toBe(name);
+    };
+    const another = () => userEvent.click(page.getByRole("button", { name: addAnother }));
+    await another();
+    await pick(1, "potasio", "Potassium");
+    await fill(1, "result", "4.1");
+    await another();
+    await fill(2, "unit", "mEq/L");
+    await pick(2, "sodi", "Sodium");
+    await fill(2, "result", "131");
+    await another();
+    await fill(3, "name", "Zorbium level");
+    await fill(3, "result", "7");
+    await save();
+    expect(await stored(device)).toEqual([
+      HEMOGLOBIN,
+      { name: "Potassium", value: 4.1, unit: "mmol/L" },
+      { name: "Sodium", value: 131, unit: "mEq/L" },
+      { name: "Zorbium level", value: 7 },
+    ]);
+  });
+
   test("words, a range and a flag are added, a blank block is dropped, and the last one removed leaves the text", async () => {
     const device = await openSheet();
     expect(page.getByRole("dialog", { name: addResults }).query()).not.toBeNull();

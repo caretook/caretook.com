@@ -54,7 +54,7 @@ import { PeriodMarkerItem } from "./PeriodMarkerItem";
 import { ROWS_BOX } from "./layout";
 import { offscreenRowsClass, ROW_SIZE, settledDays } from "./offscreenRows";
 import { summariesByDay } from "./daySummary";
-import { DaySummaryLine } from "./DaySummaryLine";
+import { DayNutritionLine, DaySummaryLine } from "./DaySummaryLine";
 import { SHEET_LINK_STATE } from "./sheet";
 import { dayKeyIn, shortDayLabel, withMarkers } from "~/lib/timeline/timelineDays";
 import { QuickAddPrefetch } from "./QuickAddMenu";
@@ -105,7 +105,8 @@ export type TimelineEntryListFilters = {
  * in the view's look (cards: Full; rows: Condensed),
  * with the care periods' boundary markers at their moments (filters on or
  * off; a day with only a marker gets its own section), each day's summary
- * line in its sticky header while no filter or search is on, then `OlderEntries`,
+ * line in its sticky header while no filter or search is on (filtered to Nutrition
+ * alone, its food and drink, whatever `summaryMode` says), then `OlderEntries`,
  * which loads older pages as the end comes near. Writers get each entry's ⋯ menu (an Easy
  * helper, those of the entries they made; Delete acts at once, with its toast's Undo), and each day heading's + menu; a writer's list
  * always has a Today heading, so today's + is always there. With no filter or
@@ -153,6 +154,7 @@ export function TimelineEntryList({
     | "markers"
     | "periods"
     | "summaryEntries"
+    | "summaryScope"
     | "restored"
     | "returning"
     | "jump"
@@ -247,7 +249,7 @@ export function TimelineEntryList({
   const group = useGroup();
   // The open-todo marks: one live query for the group (none in easy mode).
   const openTodos = useOpenTodoCounts(groupId, !easy);
-  // The symptoms', vitals' and doses' file marks: one live query for the group, easy mode included.
+  // The symptoms', vitals', doses' and papers' file marks: one live query for the group, easy mode included.
   const fileCounts = useEntryFileCounts(groupId);
   // Edit and Delete: writers on every row, an Easy helper on the rows they made (`canChangeEntry`).
   const mayChange = (createdBy: string | null) =>
@@ -312,15 +314,18 @@ export function TimelineEntryList({
     setDrawAll(true);
   }
   const settled = drawAll ? NO_SETTLED : settledDays(sections, todayKey);
-  // Each day's summary line (none while a filter or search is on: `summaryEntries` is null then; none when they're off).
+  // Each day's summary line: none when they're off or `summaryEntries` is null (a filter or search is on).
+  // Filtered to Nutrition alone, the day's food and drink show whatever the setting.
+  const nutritionLines = data.summaryScope === "nutrition";
+  const SummaryLine = nutritionLines ? DayNutritionLine : DaySummaryLine;
   const summaries =
-    summaryMode !== "off" &&
+    (nutritionLines || summaryMode !== "off") &&
     data.summaryEntries &&
     summariesByDay(
       data.summaryEntries,
       sections.map((d) => d.key),
       timeZone,
-      { units, nameOf: data.nameOf, words },
+      { units, nameOf: data.nameOf, words, today: todayKey },
     );
 
   // A new filter starts again from the newest entry: when the list's top is
@@ -438,7 +443,7 @@ export function TimelineEntryList({
               groupId={groupId}
               periods={data.periods}
               easy={easy}
-              summary={summaries && <DaySummaryLine summary={summaries.get(day.key)} />}
+              summary={summaries && <SummaryLine summary={summaries.get(day.key)} />}
             />
             {day.entries.length > 0 && (
               <ol

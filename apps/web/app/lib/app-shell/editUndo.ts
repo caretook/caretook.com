@@ -11,6 +11,7 @@ import type { RecentAction, UndoResult } from "./recentActions";
 import { frame } from "@caretook/data/i18n";
 import { USER_KEY } from "../auth/keptMark";
 import { readItem } from "../auth/storedItem";
+import { feltSave } from "../core/savedTap";
 import { textOf } from "../i18n/text";
 import { recentActionsClears, recordAction } from "./recentActions";
 
@@ -91,11 +92,16 @@ export type RecordEditInput<P extends Fields> = {
   after: P;
   /** The kind's own save, given the changed fields at their prior values. */
   write: (prior: Partial<P>) => Promise<{ ok: boolean }>;
+  /** The screen shows the Undo itself (a line in Jot): no toast, and this save joins no other's action. */
+  quiet?: boolean;
+  /** What the save left undone, said after it. */
+  note?: string;
 };
 
 /**
  * Record an edit just saved on this device: "Saved: <name>", whose Undo
- * writes back the changed fields' prior values with `write`. A failed write
+ * writes back the changed fields' prior values with `write`; felt in the
+ * phone apps (`feltSave`) unless `quiet`. A failed write
  * (the record deleted since) fails the Undo with the store's error. Null,
  * and nothing recorded, when the save changed nothing.
  */
@@ -106,10 +112,13 @@ export function recordEdit<P extends Fields>({
   before,
   after,
   write,
+  quiet,
+  note,
 }: RecordEditInput<P>): RecentAction<EditUndoData> | null {
   const prior = changedPrior(before, after);
   if (!Object.keys(prior).length) return null;
-  const label = textOf(frame)("saved", { name });
+  if (!quiet) feltSave("edit");
+  const label = [textOf(frame)("saved", { name }), note].filter(Boolean).join(" · ");
   const undoTo = (fields: Fields) => async (): Promise<UndoResult> => {
     const result = await write(fields as Partial<P>);
     return result.ok ? { ok: true } : { ok: false, error: textOf(frame)("undoFailed") };
@@ -120,13 +129,17 @@ export function recordEdit<P extends Fields>({
     data: { prior },
     undo: undoTo(prior),
     toastData: { "data-edit-undo": key },
-    join: {
-      key: `edit:${key}`,
-      // The earlier save's prior wins for a field both changed; the rest add up.
-      merge: (previous) => {
-        const merged = { ...prior, ...previous.data?.prior };
-        return { label, data: { prior: merged }, undo: undoTo(merged) };
-      },
-    },
+    // A screen that shows this Undo itself has one action a save: no toast, and none joined to another's.
+    ...(quiet && { quiet: true }),
+    join: quiet
+      ? undefined
+      : {
+          key: `edit:${key}`,
+          // The earlier save's prior wins for a field both changed; the rest add up.
+          merge: (previous) => {
+            const merged = { ...prior, ...previous.data?.prior };
+            return { label, data: { prior: merged }, undo: undoTo(merged) };
+          },
+        },
   });
 }

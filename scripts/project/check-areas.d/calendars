@@ -5,6 +5,8 @@
 # page and the owners' switch on group settings → Details are component
 # tests (settings/calendar.browser.test.tsx). No browser check owns a flow yet.
 apps/web/app/routes/app/groups/settings/calendar/  -
+# The easy roles' own reminders page: component tests (reminders/reminders.browser.test.tsx).
+apps/web/app/routes/app/groups/reminders/  -
 # Its modules, the device's copy of the owners' switch (detailsAllowed.sync.ts) included: component tests.
 apps/web/app/lib/calendars/              -
 # Settings are forgotten at sign-out (lib/auth/session.ts names session-end).

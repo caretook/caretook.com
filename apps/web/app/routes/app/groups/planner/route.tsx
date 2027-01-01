@@ -1,6 +1,7 @@
 import { entryPage, planner } from "@caretook/data/i18n";
 import { TAG_PARAM } from "@caretook/data/schema";
-import { BackLink, Page, PageHeader } from "~/components/ui";
+import { PageBack } from "~/components/shell";
+import { Page, PageHeader } from "~/components/ui";
 import type { Route } from "./+types/route";
 import type { ShouldRevalidateFunctionArgs } from "react-router";
 
@@ -97,7 +98,7 @@ export default function Planner({ loaderData, params }: Route.ComponentProps) {
     <Page width="frame" data-planner>
       {easyRole ? (
         <>
-          <BackLink to={appUrls.timeline(groupId)} label={page("back.timeline")} className="min-h-11" />
+          <PageBack to={appUrls.timeline(groupId)} label={page("back.timeline")} className="min-h-11" />
           <PageHeader title={t("title")} />
         </>
       ) : (

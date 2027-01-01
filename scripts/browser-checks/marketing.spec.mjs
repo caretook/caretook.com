@@ -200,28 +200,50 @@ test("a waitlist address opens the dialog; closed, it is gone, the page scrolls,
   ).toEqual([]);
 });
 
-test("every marketing page loads with one h1 and no /app or sync chunk; its app pictures serve as WebP, its scenes as SVG", async ({
+test("every marketing page loads with one h1 and no /app or sync chunk; its app pictures serve as WebP, its scenes as SVG, its own from the site", async ({
   site,
 }) => {
   // By where an image sits, never by its address: an app picture (sections/PageSections.tsx's
-  // `data-shot`) that falls back to a file of ours still fails. Any image but a scene is held to its rule.
+  // `data-shot`) that falls back to a file of ours still fails. Any image but a scene and the store
+  // badges (whose code is drawn in the page) is held to its rule, and so are the film's own files.
   const pictures = new Set();
   const scenes = new Set();
+  const ours = new Set();
+  const films = new Set();
+  const captions = new Set();
   for (const path of PAGES) {
     await test.step(`${path}: one h1`, async () => {
       await site.page.goto(path);
       await expect(site.page.locator("h1")).toHaveCount(1, { timeout: 15_000 });
-      const images = await site.page
-        .locator("main img")
-        .evaluateAll((imgs) => imgs.map((i) => ({ src: i.src, scene: i.closest(".horizon") !== null })));
-      for (const { src, scene } of images) (scene ? scenes : pictures).add(src);
+      const images = await site.page.locator("main img").evaluateAll((imgs) =>
+        imgs.map((i) => ({
+          src: i.src,
+          scene: i.closest(".horizon") !== null,
+          own: i.closest("#jot-it, #get-the-app") !== null,
+        })),
+      );
+      for (const { src, scene, own } of images)
+        if (!own) (scene ? scenes : pictures).add(src);
+        else if (!src.startsWith("data:")) ours.add(src);
+      const videos = await site.page.locator("main video").evaluateAll((all) =>
+        all.map((v) => ({
+          poster: v.poster,
+          sources: [...v.querySelectorAll("source")].map((s) => s.src),
+          tracks: [...v.querySelectorAll("track")].map((t) => t.src),
+        })),
+      );
+      for (const { poster, sources, tracks } of videos) {
+        ours.add(poster);
+        for (const src of sources) films.add(src);
+        for (const src of tracks) captions.add(src);
+      }
     });
   }
   expect(site.requested.filter((u) => APP_CHUNK.test(u))).toEqual([]);
   const misserved = async (urls, from, type) => {
     const wrong = [];
     for (const u of urls) {
-      const res = await fetch(u);
+      const res = await fetch(u, { method: "HEAD" });
       if (new URL(u).origin !== from || !res.ok || !res.headers.get("content-type")?.startsWith(type))
         wrong.push(`${u} ${res.status} ${res.headers.get("content-type")}`);
     }
@@ -236,6 +258,18 @@ test("every marketing page loads with one h1 and no /app or sync chunk; its app 
     await misserved(scenes, origin, "image/svg+xml"),
     "every horizon scene serves as SVG from the site itself",
   ).toEqual([]);
+  expect(await misserved(ours, origin, "image/"), "Home's own pictures serve from the site itself").toEqual(
+    [],
+  );
+  expect(films.size, "Home's film, in its two sizes").toBe(2);
+  expect(
+    await misserved(films, SCREENSHOT_ORIGIN, "video/mp4"),
+    "the film serves as MP4 from the pictures' host",
+  ).toEqual([]);
+  expect(captions.size).toBeGreaterThan(0);
+  expect(await misserved(captions, origin, "text/vtt"), "its captions serve from the site itself").toEqual(
+    [],
+  );
 });
 
 // What each lists is site/seo.test.ts's: here, that the build serves them, with

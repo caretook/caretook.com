@@ -1,6 +1,7 @@
 import type { FormEvent } from "react";
 import type { ActionResult } from "~/lib/core/api";
 
+import { onlyPasskeySignsIn, passwordRefused } from "@caretook/data/domain";
 import { accountSettings } from "@caretook/data/i18n";
 import { useState } from "react";
 import { Link } from "react-router";
@@ -41,9 +42,20 @@ const changeFailure = (error: { status?: number; code?: string; message?: string
  * other device and every connected assistant; this device stays signed in on
  * the new session the server sets, and checks it at once so the session it
  * remembers is the new one. A link goes to the emailed reset, for anyone who
- * doesn't know their password.
+ * doesn't know their password. With a passkey on the account it says what the
+ * password still does; nothing while that isn't known (`hasPasskey` undefined).
  */
-export function PasswordCard({ userId }: { userId: string }) {
+export function PasswordCard({
+  userId,
+  hasPasskey,
+  passkeyOnly = false,
+  twoFactorEnabled,
+}: {
+  userId: string;
+  hasPasskey: boolean | undefined;
+  passkeyOnly?: boolean;
+  twoFactorEnabled: boolean;
+}) {
   const t = useText(accountSettings);
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
@@ -81,6 +93,13 @@ export function PasswordCard({ userId }: { userId: string }) {
   return (
     <SettingsCard id="password" title={t("password.title")}>
       <form onSubmit={(e) => void submit(e)} noValidate className="space-y-4">
+        {onlyPasskeySignsIn({ hasPasskey, passkeyOnly }) && <p>{t("passkeys.onlyPasskey")}</p>}
+        {hasPasskey && !passkeyOnly && (
+          <p>
+            {t("password.withPasskey")}
+            {!passwordRefused({ hasPasskey, twoFactorEnabled }) && ` ${t("password.withCode")}`}
+          </p>
+        )}
         <Field kind="input" label={t("password.current")} error={problems.current} required>
           {(control) => (
             <input

@@ -8,6 +8,7 @@ import { promptInstall, useInstallWay, usePromptAsked } from "~/lib/app-shell/in
 import { installTipDismissed, saveSettings, useCachedSettings, useSettingsKnown } from "~/lib/app-shell/me";
 import { useInSetupFlow } from "~/lib/app-shell/setupFlow";
 import { useText } from "~/lib/i18n/useText";
+import { useFirstSyncDone } from "~/lib/sync";
 
 /** Under the settings cache's prefix, so signing out (`forgetSettings`) clears it. */
 const dismissedKey = (userId: string) => `caretook:settings:${userId}:install-tip`;
@@ -40,9 +41,9 @@ const onTipPage = (path: string, groupId: string | undefined) =>
  * The install tip: a toast, with no time limit, one line that offers to put the app
  * on this device's home screen (the browser's prompt behind Install, or Show me how, which
  * opens the browser's steps in a sheet and counts as seen), until it's dismissed for this sign-in or never wanted again. Only
- * its x and Show me how dismiss it, and opening the setup install page or the welcome while this device can install, which
- * says the same, or refusing the prompt its Install opened; closing because it no longer applies, or over a setup page,
- * doesn't. It shows only on `/app` and the group's timeline (not a sheet over it). It stays away while the browser's prompt is up, unanswered. Never is the account's (`installTip`).
+ * its x and Show me how dismiss it, and opening one of setup's pages that offer the app in a store, which
+ * offers more, or refusing the prompt its Install opened; closing because it no longer applies, or over a setup page,
+ * doesn't. It shows only on `/app` and the group's timeline (not a sheet over it), and on a new device only once the first sync is done: before that there is no app to see. It stays away while the browser's prompt is up, unanswered. Never is the account's (`installTip`).
  * Returns whether the steps' sheet is open (opening another page closes it), and how to close it.
  */
 export function useInstallTip(userId: string) {
@@ -50,6 +51,7 @@ export function useInstallTip(userId: string) {
   const way = useInstallWay();
   const asked = usePromptAsked();
   const known = useSettingsKnown(userId);
+  const synced = useFirstSyncDone();
   const never = useCachedSettings(userId).installTip === "never";
   const { groupId } = useParams();
   const { pathname } = useLocation();
@@ -59,8 +61,7 @@ export function useInstallTip(userId: string) {
 
   const path = pathname.replace(/\/+$/, "");
   const onInstallPage =
-    !!groupId &&
-    (path === appUrls.setupInstall(groupId) || (path === appUrls.welcome(groupId) && way !== null));
+    !!groupId && (path === appUrls.setupApp(groupId) || path === appUrls.setupAppReady(groupId));
   useEffect(() => {
     if (onInstallPage) keepDismissed(userId);
   }, [onInstallPage, userId]);
@@ -69,7 +70,7 @@ export function useInstallTip(userId: string) {
   useEffect(() => () => setStepsOpen(false), [pathname]);
 
   // Read each render: another tab may have dismissed it since.
-  const wanted = known && !never && !isDismissed(userId);
+  const wanted = synced && known && !never && !isDismissed(userId);
   const applies = wanted && !inFlow && onTipPage(path, groupId) ? way : null;
   const shown = applies === "prompt" && asked ? null : applies;
 

@@ -120,8 +120,13 @@ describe("the medication page", () => {
     await expect.poll(() => document.querySelector<HTMLElement>("main [data-detail=for]")).toBeNull();
 
     // A medication for nothing has no For row.
-    await device.screen.unmount();
-    await open(medicationUrl(LATANOPROST.id));
+    await userEvent.click(getByCss("main a[href$='/medications/list']"));
+    await userEvent.click(
+      await found(() =>
+        document.querySelector<HTMLElement>(`main a[href="${medicationUrl(LATANOPROST.id)}"]`),
+      ),
+    );
+    await expect.poll(device.location).toBe(medicationUrl(LATANOPROST.id));
     await waitUntil(
       () => !!document.querySelector<HTMLElement>("main [data-detail=schedule]"),
       "the details",

@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import type { ActiveExtraChip, FilterChange } from "./ActiveFilters";
+import type { FilterChange } from "./ActiveFilters";
 import type {
   AvailableChoices,
   FilterNoun,
@@ -21,14 +21,6 @@ import { useText } from "~/lib/i18n/useText";
 const loadSheet = () => import("./filters");
 const FilterSheet = lazy(() => loadSheet().then((m) => ({ default: m.FilterSheet })));
 
-/** A removable chip that isn't one of the sheet's choices (the Planner's author), as search changes. */
-export type ListExtraChip = Omit<ActiveExtraChip, "remove" | "restore"> & {
-  /** The search with this filter off. */
-  remove: (search: string) => string;
-  /** The search with it back on (Undo). */
-  restore: (search: string) => string;
-};
-
 /** A list's filter sheet: its sections, where each lives in the URL, and what is on now. */
 export type ListFilterSheet = {
   /** The sheet's title ("Filter tags"). */
@@ -42,8 +34,6 @@ export type ListFilterSheet = {
   count: number | null;
   /** What the list's rows are called there ("3 medications"). */
   noun: FilterNoun;
-  /** Chips after the sections' (not counted, not in the sheet). */
-  extra?: readonly ListExtraChip[];
   /** The choices that would show something, per section id; only the open sheet calls it (null: all). */
   available?: () => AvailableChoices;
   /** A chip's mark in the sheet (a tag's swatch: `tagOptionMark`); null: the person's avatar, if any. */
@@ -82,7 +72,7 @@ export function SheetFilterBar({
       console.warn("Couldn't preload the filter sheet", error);
     });
   }, []);
-  const { sections, specs, state, count, extra = [] } = sheet;
+  const { sections, specs, state, count } = sheet;
   const on = sectionsOn(sections, state);
   const change = (next: FilterChange) =>
     go((search) =>
@@ -92,12 +82,6 @@ export function SheetFilterBar({
         typeof next === "function" ? next(readListChoices(search, specs)) : next,
       ),
     );
-  const chips: ActiveExtraChip[] = extra.map((chip) => ({
-    ...chip,
-    remove: () => go(chip.remove),
-    restore: () => go(chip.restore),
-  }));
-
   return (
     <div className={`space-y-1.5 ${className}`} data-search-filter-bar="">
       <div className="flex items-center gap-2">
@@ -117,14 +101,13 @@ export function SheetFilterBar({
         )}
         {trailing && <div className="flex shrink-0">{trailing}</div>}
       </div>
-      {(on > 0 || chips.length > 0) && (
+      {on > 0 && (
         <ActiveFilters
           sections={sections}
           state={state}
           onChange={change}
           count={count}
           noun={sheet.noun}
-          extra={chips}
           onEmptied={() => button.current?.focus()}
         />
       )}

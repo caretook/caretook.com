@@ -12,6 +12,7 @@ import {
   entryMember,
   entryNeed,
   entryEvent,
+  entryMedication,
   providerPlace,
   entryTodo,
   fx,
@@ -24,6 +25,7 @@ import {
   recipientHome,
   recipientHomeAddress,
   recipientDocument,
+  recipientDocumentText,
   recordTag,
   series,
   seriesRole,
@@ -80,6 +82,7 @@ const DEFAULTS: Record<string, Fixture[]> = {
   timeline_entry_todo: [entryTodo(entryId, newId())],
   provider_place: [providerPlace(providerId, newId())],
   timeline_entry_event: [entryEvent(entryId, newId())],
+  timeline_entry_medication: [entryMedication(entryId, medicationId)],
   tag: [tag()],
   record_tag: [recordTag(tag().id, entryId)],
   timeline_entry_member: [
@@ -94,6 +97,10 @@ const DEFAULTS: Record<string, Fixture[]> = {
     seriesRole(seriesId, "driver", { userId: TEST_USER.id }),
   ],
   recipient_document: [recipientDocument()],
+  recipient_document_text: [
+    recipientDocumentText({ id: newId() }),
+    recipientDocumentText({ id: newId(), pages: 34, pagesRead: 20, cut: 1 }),
+  ],
 };
 
 /** Synced tables with a server schema but no builder, each with why. */
@@ -149,7 +156,7 @@ describe("device fixtures in the shape devices receive", () => {
     const name = "  Care   HOME move ";
     const device = await renderWithDevice({ element: <p>Device</p> });
     const created = await createTag(device.db, TEST_GROUP.id, name);
-    expect(created).toEqual({ ok: true, id: tag(name).id });
+    expect(created).toEqual({ ok: true, id: tag(name).id, made: true });
     expect(tag(name).id).toBe(tag("Care home move").id);
   });
 });

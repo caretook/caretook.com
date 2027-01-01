@@ -10,8 +10,17 @@ import { fixClock, found, waitUntil } from "../../../../../test/found";
 import { blankPart, clearDay, dayError, dayPart, postedDay, typeDay } from "../../../../../test/dayField";
 import { getByCss } from "../../../../../test/locators";
 import { renderWithDevice } from "../../../../../test/device";
-import { at, condition, fx, recipientHome, TEST_GROUP, TEST_TIME_ZONE } from "../../../../../test/fixtures";
 import {
+  allergy,
+  at,
+  condition,
+  fx,
+  recipientHome,
+  TEST_GROUP,
+  TEST_TIME_ZONE,
+} from "../../../../../test/fixtures";
+import {
+  ACETAMINOPHEN,
   CHANGES_SQL,
   CLOCK,
   daysAgo,
@@ -48,7 +57,9 @@ import {
 } from "./medicationWorld";
 import { pickTime } from "../../../../../test/timeSelect";
 import { requiredLabels, saysOptional } from "../../../../../test/required";
+import { clearRecentActions, recentActions, recordAction } from "~/lib/app-shell/recentActions";
 import { currentHourTime } from "~/lib/core/timeOfDay";
+import { medicationSheetStateAt } from "~/lib/medications/medicationSheets";
 import { medicationNameSuggestions } from "~/lib/medications/medicationNames";
 import { medicationNamesQuery, medicationQuery } from "~/lib/medications/medications.sync";
 import * as medicationPage from "../medication/route";
@@ -198,7 +209,7 @@ const badge = () =>
   document.querySelector<HTMLElement>('main header [data-region="title"] .badge')?.textContent ?? null;
 
 describe("adding", () => {
-  test("Add medication opens the sheet over the list; Escape closes onto it, adding nothing; the passes are offered, none ticked, with no time yet, Started on today; the discard prompt counts a change on another tab", async () => {
+  test("Add medication opens the sheet over the list; Escape closes onto it, adding nothing; Started on today; the discard prompt counts a change on another tab; the passes are offered, none ticked, with no time yet; then saving with a new prescriber opens the new medication's page, the prescriber, the medication and its Started entry one local write, queued in that order, and Back goes to the list, where it is, not the form", async () => {
     const device = await open(LIST);
     await openAddSheet();
     expect(device.location()).toBe(`${LIST}/new`);
@@ -209,6 +220,17 @@ describe("adding", () => {
     await openAddSheet();
     await expect.poll(() => field("startedOn")?.value).toBe(TODAY);
 
+    await showFormTab("Refills");
+    await userEvent.fill(await found(() => field("quantity")), "30 tablets");
+    await showFormTab("Essentials");
+    await userEvent.keyboard("{Escape}");
+    await userEvent.click(await found(() => dialogButton("Discard"), { message: "Discard changes?" }));
+    await expect.poll(() => !SHEET() && device.location()).toBe(LIST);
+    expect(await device.query("SELECT id FROM medication WHERE name = 'Sertraline'")).toEqual([]);
+    expect(await device.queued()).toEqual([]);
+
+    await openAddSheet();
+    await userEvent.fill(await found(() => field("name")), "Sertraline");
     await userEvent.click(await found(() => scheduleType("scheduled")));
     const passes = [...FORM()!.querySelectorAll("[data-pass-slot]")].map((li) =>
       li.querySelector("label")?.textContent?.trim(),
@@ -221,18 +243,46 @@ describe("adding", () => {
       .poll(() => FORM()?.querySelectorAll('[data-pass-slot] input[type="checkbox"]:checked'))
       .toHaveLength(0);
     expect(times()).toHaveLength(0);
-
-    await showFormTab("Refills");
-    await userEvent.fill(await found(() => field("quantity")), "30 tablets");
+    await userEvent.click(await found(() => FORM()?.querySelector("[data-add-time]")));
+    await userEvent.click(await found(() => FORM()?.querySelector("[data-add-time]")));
+    await waitUntil(() => times().length === 2, "two times");
+    await pickTime(() => times()[0], "20:00");
+    await pickTime(() => times()[1], "08:00");
+    await userEvent.fill(await found(() => field("strength")), "25 mg");
+    await userEvent.fill(await found(() => field("dose")), "1 tablet");
+    await showFormTab("Details");
+    await userEvent.selectOptions(await found(() => field<HTMLSelectElement>("form")), "tablet");
+    await userEvent.fill(await found(() => field("reason")), "Mood");
     await showFormTab("Essentials");
-    await userEvent.keyboard("{Escape}");
-    await userEvent.click(await found(() => dialogButton("Discard"), { message: "Discard changes?" }));
-    await expect.poll(() => !SHEET() && device.location()).toBe(LIST);
-    expect(await device.query("SELECT id FROM medication WHERE name = 'Sertraline'")).toEqual([]);
-    expect(await device.queued()).toEqual([]);
-  });
+    await pickProvider("prescriber", "Dr. Ada Moss", 'Add "Dr. Ada Moss" as a new prescriber');
+    await expect.poll(() => pickerChip("prescriber")).toBe(chosenLabel("Dr. Ada Moss", { isNew: true }));
+    const before = (await device.queued()).length;
+    // A double click still writes one: the queue below holds one of each.
+    await userEvent.dblClick(submit());
 
-  test("the name suggests only once typed: nothing on focus; one letter lists the group's names, then common ones; a partial name never fills; a pick fills the full name only", async () => {
+    const id = await savedOpens(device, "Sertraline");
+    await expect.poll(() => plain(document.querySelector("main h1"))).toBe("Sertraline 25 mg");
+    expect(pageBack()).toEqual({ label: "Medications", href: LIST });
+    const [made] = await device.query<{ id: string; schedule: string; prescriber: string; type: string }>(
+      "SELECT m.id, m.schedule, p.name AS prescriber, p.type FROM medication m JOIN provider p ON p.id = m.prescriber_id WHERE m.name = 'Sertraline'",
+    );
+    expect(made).toMatchObject({ prescriber: "Dr. Ada Moss", type: "clinician" });
+    expect(JSON.parse(made?.schedule ?? "null")).toEqual({
+      type: "scheduled",
+      slots: [{ time: "08:00" }, { time: "20:00" }],
+    });
+    expect((await changes(device, made?.id ?? "")).map((c) => c.change)).toEqual(["started"]);
+    const queued = (await device.queued()).slice(before).map((w) => `${w.op} ${w.type}`);
+    expect(queued).toEqual(["PUT provider", "PUT medication", "PUT timeline_entry"]);
+    expect(made?.id).toBe(id);
+
+    // The page replaced the sheet's entry: Back is the list, with no form.
+    back();
+    await expect.poll(() => device.location()).toBe(LIST);
+    await expect.poll(() => listNames("Current medications")).toContain("Sertraline 25 mg");
+    expect(FORM()).toBeNull();
+  });
+  test("the name suggests only once typed: nothing on focus; one letter lists the group's names, then common ones; a partial name never fills; a pick fills the full name only; what's typed on Details and Refills survives switching tabs and is saved; a refused field on Refills switches there, marks the tab and takes focus", async () => {
     const device = await open(`${LIST}/new`);
     await waitUntil(() => !!FORM(), "the add sheet");
     const name = () => field("name");
@@ -270,6 +320,43 @@ describe("adding", () => {
 
     await userEvent.fill(await found(name), "");
     await expect.poll(() => document.querySelector('[role="listbox"]')).toBeNull();
+
+    await userEvent.fill(await found(name), "Famotidine");
+    await showFormTab("Details");
+    await userEvent.fill(await found(() => field("directions")), "Before bed");
+    await userEvent.fill(await found(() => field("reason")), "Heartburn");
+    await showFormTab("Refills");
+    await userEvent.fill(await found(() => field("rxNumber")), "RX 3301");
+    await userEvent.fill(await found(() => field("quantity")), "60 tablets");
+    await showFormTab("Essentials");
+    expect(shown("rxNumber")).toBe(false);
+    await showFormTab("Details");
+    expect(field<HTMLTextAreaElement>("directions")?.value).toBe("Before bed");
+    await showFormTab("Refills");
+    expect(field("rxNumber")?.value).toBe("RX 3301");
+    // No up and down arrows.
+    const refillsLeft = await found(() => field("refillsLeft"));
+    expect(getComputedStyle(refillsLeft).appearance).toBe("textfield");
+    await userEvent.fill(await found(() => field("refillsLeft")), "-1");
+    await showFormTab("Essentials");
+    await userEvent.click(submit());
+    await expect.poll(openFormTab).toBe("Refills");
+    await expect.poll(() => document.activeElement).toBe(field("refillsLeft"));
+    expect(formTabMarker("Refills")).toBe("error");
+    expect(SHEET()).not.toBeNull();
+    await userEvent.clear(await found(() => field("refillsLeft")));
+    await userEvent.click(submit());
+
+    await savedOpens(device, "Famotidine");
+    const [made] = await device.query<Record<string, string>>(
+      "SELECT directions, reason, rx_number, quantity FROM medication WHERE name = 'Famotidine'",
+    );
+    expect(made).toEqual({
+      directions: "Before bed",
+      reason: "Heartburn",
+      rx_number: "RX 3301",
+      quantity: "60 tablets",
+    });
   });
 
   test("validation shows on the fields: a name, each time once (focus on the name), an as-needed maximum in range and the least hours between doses (30 or 0 save nothing; 4 hours and a maximum store both, the gap as 240 minutes); a new time row starts at the current hour in the recipient's zone, not the device's; the zone note names the recipient's City, State", async () => {
@@ -336,51 +423,6 @@ describe("adding", () => {
       minMinutes: 240,
     });
   });
-
-  test("saving with a new prescriber opens the new medication's page; the prescriber, the medication and its Started entry are one local write, queued in that order; Back goes to the list, where it is, not the form", async () => {
-    const device = await open(LIST);
-    await openAddSheet();
-    await userEvent.fill(await found(() => field("name")), "Sertraline");
-    await userEvent.click(await found(() => scheduleType("scheduled")));
-    await userEvent.click(await found(() => FORM()?.querySelector("[data-add-time]")));
-    await userEvent.click(await found(() => FORM()?.querySelector("[data-add-time]")));
-    await waitUntil(() => times().length === 2, "two times");
-    await pickTime(() => times()[0], "20:00");
-    await pickTime(() => times()[1], "08:00");
-    await userEvent.fill(await found(() => field("strength")), "25 mg");
-    await userEvent.fill(await found(() => field("dose")), "1 tablet");
-    await showFormTab("Details");
-    await userEvent.selectOptions(await found(() => field<HTMLSelectElement>("form")), "tablet");
-    await userEvent.fill(await found(() => field("reason")), "Mood");
-    await showFormTab("Essentials");
-    await pickProvider("prescriber", "Dr. Ada Moss", 'Add "Dr. Ada Moss" as a new prescriber');
-    await expect.poll(() => pickerChip("prescriber")).toBe(chosenLabel("Dr. Ada Moss", { isNew: true }));
-    const before = (await device.queued()).length;
-    // A double click still writes one: the queue below holds one of each.
-    await userEvent.dblClick(submit());
-
-    const id = await savedOpens(device, "Sertraline");
-    await expect.poll(() => plain(document.querySelector("main h1"))).toBe("Sertraline 25 mg");
-    expect(pageBack()).toEqual({ label: "Medications", href: LIST });
-    const [made] = await device.query<{ id: string; schedule: string; prescriber: string; type: string }>(
-      "SELECT m.id, m.schedule, p.name AS prescriber, p.type FROM medication m JOIN provider p ON p.id = m.prescriber_id WHERE m.name = 'Sertraline'",
-    );
-    expect(made).toMatchObject({ prescriber: "Dr. Ada Moss", type: "clinician" });
-    expect(JSON.parse(made?.schedule ?? "null")).toEqual({
-      type: "scheduled",
-      slots: [{ time: "08:00" }, { time: "20:00" }],
-    });
-    expect((await changes(device, made?.id ?? "")).map((c) => c.change)).toEqual(["started"]);
-    const queued = (await device.queued()).slice(before).map((w) => `${w.op} ${w.type}`);
-    expect(queued).toEqual(["PUT provider", "PUT medication", "PUT timeline_entry"]);
-    expect(made?.id).toBe(id);
-
-    // The page replaced the sheet's entry: Back is the list, with no form.
-    back();
-    await expect.poll(() => device.location()).toBe(LIST);
-    await expect.poll(() => listNames("Current medications")).toContain("Sertraline 25 mg");
-    expect(FORM()).toBeNull();
-  });
 });
 
 describe("editing", () => {
@@ -390,7 +432,7 @@ describe("editing", () => {
     expect(device.location()).toBe(`${LIST}/${LOSARTAN.id}/edit`);
   };
 
-  test("Edit on the page opens the sheet filled in, with the status; a save of a refill, a dose and an earlier Started on goes back to the page and writes one Changed entry, the dose's alone, newest first; the Started entry moves to the earlier day's start, flagged so the server's own move stands (B-2503)", async () => {
+  test("Edit on the page opens the sheet filled in, with the status; a save of a refill, a dose and an earlier Started on goes back to the page and writes one Changed entry, the dose's alone, newest first; the Started entry moves to the earlier day's start, flagged so the server's own move stands (B-2503); then Discontinue marks only the reason required (B-801), with today filled in, and needs a reason; with one and a note the page says so, its entry tops the history, and the list moves it down", async () => {
     const device = await open(medicationUrl(LOSARTAN.id));
     await openEdit(device);
     // The title keeps the number with its unit (B-2928); the field has what's stored.
@@ -432,6 +474,48 @@ describe("editing", () => {
     expect(await startedAt(device, LOSARTAN.id)).toBe(dayStart(earlier));
     const moved = (await device.queued()).find((w) => w.id === LOSARTAN_STARTED.id);
     expect(moved).toMatchObject({ op: "PATCH", type: "timeline_entry", metadata: STARTED_MOVE_METADATA });
+
+    await pageAction(TITLE, "Discontinue…");
+    await waitUntil(() => !!OPEN_DIALOG()?.querySelector("[data-discontinue-form]"), "the dialog");
+    expect(requiredLabels(OPEN_DIALOG())).toEqual(["Why was it stopped?"]);
+    expect(stopDay()).toEqual({ value: TODAY, help: true });
+    expect(saysOptional(OPEN_DIALOG())).toBe(false);
+    await userEvent.click(await found(() => dialogButton("Discontinue")));
+    // The reason's choice says what's wrong.
+    await expect
+      .poll(() =>
+        OPEN_DIALOG()
+          ?.querySelector('[data-discontinue-form] [role="radiogroup"]:has(input[name="stopReason"])')
+          ?.getAttribute("aria-invalid"),
+      )
+      .toBe("true");
+    expect(await medication(device, LOSARTAN.id)).toMatchObject({ status: "current" });
+
+    await userEvent.click(
+      await found(() =>
+        OPEN_DIALOG()?.querySelector<HTMLInputElement>('input[name="stopReason"][value="sideEffects"]'),
+      ),
+    );
+    await userEvent.fill(await found(() => OPEN_DIALOG()?.querySelector("textarea[name=stopNote]")), "Dizzy");
+    await userEvent.click(await found(() => dialogButton("Discontinue")));
+    await waitUntil(() => !OPEN_DIALOG(), "the dialog to close");
+    await device.settle();
+    expect(await medication(device, LOSARTAN.id)).toMatchObject({
+      status: "discontinued",
+      stop_reason: "sideEffects",
+      stop_note: "Dizzy",
+      stopped_on: TODAY,
+    });
+    await expect.poll(badge).toBe(STATUS_LABELS.discontinued);
+    expect(historyTexts()[0]).toBe(
+      said(LOSARTAN.id, { change: "stopped", stopStatus: "discontinued", stopReason: "sideEffects" }),
+    );
+
+    await userEvent.click(getByCss("main a[href$='/medications/list']"));
+    await expect.poll(device.location).toBe(LIST);
+    await device.settle();
+    expect(listNames("Current medications")).toEqual(SEEDED_CURRENT);
+    expect(listNames("Completed and discontinued medications")).toContain(TITLE);
   });
 
   test("a half-typed Last filled (on a hidden tab, which opens) saves nothing: the date says so, takes focus and keeps the typed part; clearing the rest saves it as none; Started on cleared too saves none, and the Started entry goes back to the add", async () => {
@@ -484,6 +568,199 @@ describe("editing", () => {
   });
 });
 
+/** The form's chosen type, null with none. */
+const checkedType = () =>
+  FORM()?.querySelector<HTMLInputElement>('input[name="type"]:checked')?.value ?? null;
+const typeOf = async (device: Awaited<ReturnType<typeof open>>, id: string) =>
+  (await device.query<{ type: string | null }>("SELECT type FROM medication WHERE id = ?", [id]))[0]?.type;
+
+describe("ingredients", () => {
+  const all = (name: string) =>
+    [...(FORM()?.querySelectorAll<HTMLInputElement>(`input[name="${name}"]`) ?? [])].map((x) => x.value);
+  const lines = () => all("ingredientName").map((name, i) => [name, all("ingredientStrength")[i]]);
+  const rows = () => [...(FORM()?.querySelectorAll<HTMLElement>("[data-ingredient]") ?? [])];
+  const card = (i: number) => rows()[i]?.querySelector<HTMLElement>("[data-ingredient-card]");
+  /** The box of one line: its card opened first where it is at rest, and what to change picked there. */
+  const line = async (name: string, i: number) => {
+    const box = () =>
+      rows()[i]?.querySelector<HTMLInputElement>(`input[name="${name}"]:not([type="hidden"])`);
+    if (box()) return found(box);
+    if (!card(i)) await userEvent.click(await found(() => rows()[i]?.querySelector("button")));
+    const field = name === "ingredientName" ? "name" : "strength";
+    await userEvent.click(await found(() => card(i)?.querySelector(`[data-ingredient-change="${field}"]`)));
+    return found(box);
+  };
+  const addButton = () => found(() => FORM()?.querySelector("[data-add-ingredient]"));
+  const removeButton = async (name: string) => {
+    const remove = () => FORM()?.querySelector(`button[aria-label="Remove ${name}"]`);
+    if (!remove())
+      await userEvent.click(
+        await found(() =>
+          rows()
+            .find((row) => row.textContent?.startsWith(name))
+            ?.querySelector("button"),
+        ),
+      );
+    return found(remove);
+  };
+  const undo = () =>
+    found(() =>
+      [...document.querySelectorAll<HTMLElement>("[data-ingredient-removed] button")].find(
+        (b) => b.textContent?.trim() === "Undo",
+      ),
+    );
+  /** The other medicines its "Also in" lines name. */
+  const alsoIn = () =>
+    [...(FORM()?.querySelectorAll<HTMLElement>("[data-also-in-medication]") ?? [])].map(
+      (li) => li.dataset.alsoInMedication,
+    );
+  const stored = async (device: Awaited<ReturnType<typeof open>>, id: string) =>
+    JSON.parse(
+      (
+        await device.query<{ ingredients: string }>("SELECT ingredients FROM medication WHERE id = ?", [id])
+      )[0]?.ingredients ?? "null",
+    ) as unknown;
+
+  test("what another current medicine shares with it stands as text under the strength, then under the lines; the typed strength becomes the first line; a removed one comes back by Undo; an allergy to one warns under the name; the lines are what is saved", async () => {
+    const device = await open(LIST, {
+      fixtures: [world(), allergy({ substance: "Codeine", severity: "severe" })],
+    });
+    await openAddSheet();
+    await userEvent.fill(await found(() => field("name")), "Tylenol");
+    await expect.poll(alsoIn).toEqual([ACETAMINOPHEN.id]);
+    expect(FORM()?.querySelector("[data-also-in] a")).toBeNull();
+    expect(FORM()?.querySelector("[data-also-in]")?.textContent).toMatch(/: Acetaminophen$/);
+    await userEvent.fill(await found(() => field("name")), "Nighttime Cold");
+    await expect.poll(alsoIn).toEqual([]);
+    await userEvent.fill(await found(() => field("strength")), "325 mg");
+    await userEvent.click(await addButton());
+    await expect.poll(lines).toEqual([["", "325 mg"]]);
+    expect(field("strength")).toBeNull();
+    await expect.poll(() => document.activeElement).toBe(await line("ingredientName", 0));
+    await userEvent.keyboard("acetaminophen");
+    await expect.poll(alsoIn).toEqual([ACETAMINOPHEN.id]);
+    await userEvent.click(await addButton());
+    await expect.poll(() => document.activeElement).toBe(await line("ingredientName", 1));
+    await userEvent.keyboard("codeine");
+    await expect.poll(() => FORM()?.textContent).toContain("Matches an allergy on file: Codeine (severe)");
+
+    await userEvent.click(await removeButton("Acetaminophen"));
+    await expect.poll(lines).toEqual([["codeine", ""]]);
+    await userEvent.click(await undo());
+    await expect.poll(lines).toEqual([
+      ["acetaminophen", "325 mg"],
+      ["codeine", ""],
+    ]);
+    await userEvent.click(await removeButton("Codeine"));
+    await expect.poll(() => FORM()?.textContent).not.toContain("Matches an allergy");
+    await userEvent.fill(await found(() => field("ingredientsPer")), "15 mL");
+    await userEvent.click(submit());
+    const id = await savedOpens(device, "Nighttime Cold");
+    expect(await stored(device, id)).toEqual({
+      per: "15 mL",
+      lines: [{ name: "acetaminophen", strength: "325 mg" }],
+    });
+  });
+
+  test("a picked combination fills its lines, with the strength typed before it or into the first line after; a name with a hyphen the lists don't have yet fills none; an ingredient's name suggests single substances as you type, a pick fills that line alone, and any name may be typed", async () => {
+    await open(LIST, {
+      fixtures: [world(), fx.medication({ name: "Povidone-iodine", status: "completed" })],
+    });
+    await openAddSheet();
+    await userEvent.fill(await found(() => field("name")), "povid");
+    await userEvent.click(await found(() => suggestion("Povidone-iodine")));
+    await expect.poll(() => field("name")?.value).toBe("Povidone-iodine");
+    expect(lines()).toEqual([]);
+
+    const each = [
+      ["Hydrocodone", "5 mg"],
+      ["Acetaminophen", "325 mg"],
+    ];
+    const NORCO = "Hydrocodone-acetaminophen (Norco, Vicodin)";
+    const pick = async (typed: string) => {
+      await userEvent.fill(await found(() => field("name")), typed);
+      await userEvent.click(await found(() => suggestion(NORCO)));
+    };
+    await userEvent.fill(await found(() => field("strength")), "5-325 mg");
+    await pick("vicodin");
+    await expect.poll(lines).toEqual(each);
+
+    await userEvent.click(await removeButton("Hydrocodone"));
+    await userEvent.click(await removeButton("Acetaminophen"));
+    await expect.poll(() => field("strength")?.value).toBe("");
+    await pick("hydrocodone");
+    await expect.poll(lines).toEqual(each.map(([name]) => [name, ""]));
+    await userEvent.fill(await line("ingredientStrength", 0), "5-325 mg");
+    await userEvent.click(await found(() => field("dose")));
+    await expect.poll(lines).toEqual(each);
+
+    await userEvent.click(await addButton());
+    await userEvent.fill(await line("ingredientName", 2), "ibuprof");
+    await found(() => suggestion("Ibuprofen"));
+    expect(suggestion("Ibuprofen (Advil, Motrin)")).toBeFalsy();
+    await userEvent.click(await found(() => suggestion("Ibuprofen")));
+    await userEvent.click(await addButton());
+    await userEvent.fill(await line("ingredientName", 3), "Madeupine");
+    await expect.poll(lines).toEqual([...each, ["Ibuprofen", ""], ["Madeupine", ""]]);
+    expect(field("name")?.value).toBe(NORCO);
+  });
+
+  test("a tap on a line far down a long list opens that line's card and no other, with nothing to type in till it is asked for, and every line is saved", async () => {
+    const names = Array.from({ length: 19 }, (_, i) => `Examplin ${String.fromCharCode(65 + i)}`);
+    const DAILY = fx.medication({
+      name: "Example Daily",
+      ingredients: { lines: names.map((name) => ({ name, strength: "2 mg" })) },
+    });
+    const device = await open(`${LIST}/${DAILY.id}/edit`, { fixtures: [world(), DAILY] });
+    await expect.poll(() => lines().length).toBe(19);
+    const cards = () => rows().flatMap((_, i) => (card(i) ? [i] : []));
+    const boxes = () => FORM()?.querySelectorAll('[data-ingredient] input:not([type="hidden"])').length;
+    expect(cards()).toEqual([]);
+    await userEvent.click(await found(() => rows()[4]?.querySelector("button")));
+    await expect.poll(cards).toEqual([4]);
+    // With one open over it, the line tapped is still the one that opens.
+    await userEvent.click(await found(() => rows()[12]?.querySelector("[data-ingredient-amount]")));
+    await expect.poll(cards).toEqual([12]);
+    expect(boxes()).toBe(0);
+    const box = await line("ingredientStrength", 12);
+    await expect.poll(() => document.activeElement).toBe(box);
+    expect(boxes()).toBe(1);
+    await userEvent.fill(box, "3 mg");
+    await userEvent.click(await found(() => card(12)?.querySelector("[data-ingredient-done]")));
+    await expect.poll(() => rows()[12]?.textContent).toContain("3");
+    await userEvent.click(submit());
+    await expect.poll(() => !SHEET()).toBe(true);
+    await device.settle();
+    expect(await stored(device, DAILY.id)).toEqual({
+      lines: names.map((name, i) => ({ name, strength: i === 12 ? "3 mg" : "2 mg" })),
+    });
+  });
+
+  test("editing, a medicine is no match for itself; every saved line removed leaves a plain medication with the strength typed, and one with no type keeps none", async () => {
+    const COLD = fx.medication({
+      name: "Daytime Cold",
+      type: null,
+      ingredients: { per: "15 mL", lines: [{ name: "zinc", strength: "11 mg" }] },
+    });
+    const device = await open(`${LIST}/${COLD.id}/edit`, { fixtures: [world(), COLD] });
+    await expect.poll(lines).toEqual([["zinc", "11 mg"]]);
+    await device.settle();
+    expect(alsoIn()).toEqual([]);
+    expect(checkedType()).toBeNull();
+    await userEvent.click(await removeButton("Zinc"));
+    // Shown as everywhere, though the box had it as stored.
+    await expect
+      .poll(() => document.querySelector("[data-ingredient-removed]")?.textContent)
+      .toContain("Zinc");
+    await userEvent.fill(await found(() => field("strength")), "20 mg");
+    await userEvent.click(submit());
+    await expect.poll(() => !SHEET()).toBe(true);
+    await device.settle();
+    expect(await stored(device, COLD.id)).toEqual({ lines: [{ strength: "20 mg" }] });
+    expect(await typeOf(device, COLD.id)).toBeNull();
+  });
+});
+
 describe("the type", () => {
   /** Added before types: its type isn't set. */
   const FOLIC = fx.medication({
@@ -494,20 +771,61 @@ describe("the type", () => {
     schedule: { type: "asNeeded", maxPerDay: 4, minMinutes: 240 },
   });
 
-  const openWith = (url: string) => open(url, { fixtures: [world(), FOLIC] });
+  const ZINC = fx.medication({ name: "Zinc", type: "supplement", schedule: { type: "unknown" } });
+
+  const openWith = (url: string) => open(url, { fixtures: [world(), FOLIC, ZINC] });
   const typeRadio = (value: string) =>
     FORM()!.querySelector<HTMLInputElement>(`input[name="type"][value="${value}"]`)!;
-  const checkedType = () =>
-    FORM()?.querySelector<HTMLInputElement>('input[name="type"]:checked')?.value ?? null;
-  const typeGroup = () => FORM()!.querySelector<HTMLElement>('[role="radiogroup"]:has(input[name="type"])')!;
-  const typeError = () => {
-    const id = typeGroup().getAttribute("aria-describedby");
-    return id ? (document.getElementById(id)?.textContent?.trim() ?? null) : null;
-  };
-  const typeOf = async (device: Awaited<ReturnType<typeof open>>, id: string) =>
-    (await device.query<{ type: string | null }>("SELECT type FROM medication WHERE id = ?", [id]))[0]?.type;
 
-  test("an old one with no type starts on none and can't be saved until one is chosen; the type writes no change entry; with an Rx number it opens on Essentials with Refills marked; an as-needed one shows its maximum and least hours, and a save keeps them", async () => {
+  test("opened at its schedule, the form has that in view with the focus on what is chosen", async () => {
+    await renderWithDevice({
+      route: MEDICATION_ROUTES,
+      url: `${LIST}/${LISINOPRIL.id}/edit`,
+      state: medicationSheetStateAt("schedule"),
+      fixtures: world(),
+    });
+    await expect
+      .poll(() => document.activeElement)
+      .toBe(await found(() => FORM()?.querySelector('[name="scheduleType"]:checked')));
+  });
+
+  test("a type cleared in an edit is stored as none; an unknown schedule opens on Unknown, and the save keeps it", async () => {
+    const device = await openWith(`${LIST}/${ZINC.id}/edit`);
+    await expect.poll(checkedType).toBe("supplement");
+    expect(scheduleType("unknown").checked).toBe(true);
+    await userEvent.click(await found(() => FORM()?.querySelector<HTMLElement>("[data-clear-type]") ?? null));
+    await expect.poll(checkedType).toBeNull();
+    await userEvent.click(submit());
+    await expect.poll(() => !SHEET()).toBe(true);
+    await device.settle();
+    expect(await typeOf(device, ZINC.id)).toBeNull();
+    expect(JSON.parse(String((await medication(device, ZINC.id)).schedule))).toEqual({ type: "unknown" });
+  });
+
+  test("a chosen type limits what the name and ingredient boxes suggest, and never what is typed; cleared, all are back", async () => {
+    await openWith(LIST);
+    await openAddSheet();
+    const suggests = async (name: string, typed: string, offered: string, left: string) => {
+      const box = await found(() => field(name));
+      await userEvent.fill(box, "");
+      await userEvent.fill(box, typed);
+      await expect.poll(suggestions).toContain(offered);
+      expect(suggestions()).not.toContain(left);
+    };
+    await userEvent.click(typeRadio("supplement"));
+    await expect.poll(checkedType).toBe("supplement");
+    await suggests("name", "l", "Lutein", "Lisinopril (Zestril, Prinivil)");
+    await userEvent.fill(await found(() => field("name")), "Lisinopril");
+    await userEvent.click(
+      await found(() => FORM()?.querySelector<HTMLElement>("[data-add-ingredient]") ?? null),
+    );
+    await suggests("ingredientName", "l", "Lutein", "Lisinopril");
+    expect(field("name")?.value).toBe("Lisinopril");
+    await userEvent.click(await found(() => FORM()?.querySelector<HTMLElement>("[data-clear-type]") ?? null));
+    await suggests("ingredientName", "lis", "Lisinopril", "Lutein");
+  });
+
+  test("an old one with no type starts on none; a chosen type can be cleared again; the type writes no change entry; with an Rx number it opens on Essentials with Refills marked; an as-needed one shows its maximum and least hours, and a save keeps them", async () => {
     const device = await openWith(`${LIST}/${FOLIC.id}/edit`);
     await waitUntil(() => !!FORM(), "the edit sheet");
     expect(checkedType()).toBeNull();
@@ -519,12 +837,12 @@ describe("the type", () => {
     expect(field("maxPerDay")?.value).toBe("4");
     expect(field("minHours")?.value).toBe("4");
 
-    await userEvent.click(submit());
-    await expect.poll(() => typeError()).toBeTruthy();
-    expect(typeGroup().getAttribute("aria-invalid")).toBe("true");
-    await expect.poll(() => document.activeElement).toBe(typeGroup());
-    expect(SHEET()).not.toBeNull();
-    expect(await typeOf(device, FOLIC.id)).toBeNull();
+    // Clear is there only while a type is chosen, and takes it away.
+    const clear = () => FORM()?.querySelector<HTMLElement>("[data-clear-type]") ?? null;
+    expect(clear()).toBeNull();
+    await userEvent.click(typeRadio("otc"));
+    await userEvent.click(await found(clear));
+    await expect.poll(checkedType).toBeNull();
 
     await userEvent.click(typeRadio("supplement"));
     await userEvent.click(submit());
@@ -543,8 +861,7 @@ describe("the type", () => {
 describe("the tabs (B-694)", () => {
   const panelOf = (name: string) =>
     field(name)?.closest("[data-form-tab-panel]")?.getAttribute("data-form-tab-panel") ?? null;
-  const shown = (name: string) => field(name)?.checkVisibility({ visibilityProperty: true }) ?? false;
-  test("a new medication opens on Essentials with the type on Prescription and the schedule on As needed (visible); it marks exactly the name, the type and the schedule as required (B-801), none optional; it saves from Essentials alone with that type, as needed without touching it, and a later Started on (B-2503); Save shows on every tab", async () => {
+  test("a new medication opens on Essentials with no type chosen and the schedule on As needed (visible); it marks exactly the name and the schedule as required (B-801), none optional; it saves from Essentials alone with no type, as needed without touching it, and a later Started on (B-2503); Save shows on every tab", async () => {
     const device = await open(`${LIST}/new`, { fixtures: [world(), condition({ name: "Glaucoma" })] });
     await waitUntil(() => !!FORM(), "the add sheet");
     expect(scheduleType("asNeeded").checked).toBe(true);
@@ -552,7 +869,7 @@ describe("the tabs (B-694)", () => {
     expect(scheduleType("asNeeded").checkVisibility({ visibilityProperty: true })).toBe(true);
     expect(FORM()?.querySelector("[data-schedule-times]")).toBeNull();
     expect(field("maxPerDay")).not.toBeNull();
-    expect(requiredLabels(FORM())).toEqual(["Name", "Type", "Schedule"]);
+    expect(requiredLabels(FORM())).toEqual(["Name", "Schedule"]);
     expect(saysOptional(FORM())).toBe(false);
     await expect.poll(() => field("name")?.getAttribute("aria-required")).toBe("true");
     await expect.poll(() => field("strength")?.hasAttribute("aria-required")).toBe(false);
@@ -581,7 +898,7 @@ describe("the tabs (B-694)", () => {
     expect(["refillsLeft", "rxNumber", "lastFilledOn", "quantity"].map(panelOf)).toEqual(
       Array(4).fill("refills"),
     );
-    expect(FORM()?.querySelector<HTMLInputElement>('input[name="type"]:checked')?.value).toBe("prescription");
+    expect(FORM()?.querySelector<HTMLInputElement>('input[name="type"]:checked')).toBeNull();
 
     for (const tab of ["Details", "Refills"] as const) {
       await showFormTab(tab);
@@ -599,52 +916,16 @@ describe("the tabs (B-694)", () => {
     const id = await savedOpens(device, "Cetirizine");
     expect(await startedOn(device, id)).toBe(later);
     expect(await startedAt(device, id)).toBe(dayStart(later));
-    const [saved] = await device.query<{ type: string }>("SELECT type FROM medication WHERE id = ?", [id]);
-    expect(saved?.type).toBe("prescription");
+    const [saved] = await device.query<{ type: string | null }>("SELECT type FROM medication WHERE id = ?", [
+      id,
+    ]);
+    expect(saved?.type).toBeNull();
     expect(JSON.parse(String((await medication(device, id)).schedule))).toEqual({ type: "asNeeded" });
   });
-
-  test("what's typed on Details and Refills survives switching tabs and is saved; a refused field on Refills switches there, marks the tab and takes focus", async () => {
-    const device = await open(`${LIST}/new`);
-    await waitUntil(() => !!FORM(), "the add sheet");
-    await userEvent.fill(await found(() => field("name")), "Famotidine");
-    await showFormTab("Details");
-    await userEvent.fill(await found(() => field("directions")), "Before bed");
-    await userEvent.fill(await found(() => field("reason")), "Heartburn");
-    await showFormTab("Refills");
-    await userEvent.fill(await found(() => field("rxNumber")), "RX 3301");
-    await userEvent.fill(await found(() => field("quantity")), "60 tablets");
-    await showFormTab("Essentials");
-    expect(shown("rxNumber")).toBe(false);
-    await showFormTab("Details");
-    expect(field<HTMLTextAreaElement>("directions")?.value).toBe("Before bed");
-    await showFormTab("Refills");
-    expect(field("rxNumber")?.value).toBe("RX 3301");
-    // No up and down arrows.
-    const refillsLeft = await found(() => field("refillsLeft"));
-    expect(getComputedStyle(refillsLeft).appearance).toBe("textfield");
-    await userEvent.fill(await found(() => field("refillsLeft")), "-1");
-    await showFormTab("Essentials");
-    await userEvent.click(submit());
-    await expect.poll(openFormTab).toBe("Refills");
-    await expect.poll(() => document.activeElement).toBe(field("refillsLeft"));
-    expect(formTabMarker("Refills")).toBe("error");
-    expect(SHEET()).not.toBeNull();
-    await userEvent.clear(await found(() => field("refillsLeft")));
-    await userEvent.click(submit());
-
-    await savedOpens(device, "Famotidine");
-    const [made] = await device.query<Record<string, string>>(
-      "SELECT directions, reason, rx_number, quantity FROM medication WHERE name = 'Famotidine'",
-    );
-    expect(made).toEqual({
-      directions: "Before bed",
-      reason: "Heartburn",
-      rx_number: "RX 3301",
-      quantity: "60 tablets",
-    });
-  });
 });
+
+/** Whether the form's field is on screen (its tab is shown). */
+const shown = (name: string) => field(name)?.checkVisibility({ visibilityProperty: true }) ?? false;
 
 /** The open stop dialog's date field: its value, and whether the hint describes it. */
 const stopDay = () => {
@@ -660,51 +941,6 @@ const stopDay = () => {
 const stopDayError = () => dayError("stoppedOn", OPEN_DIALOG);
 
 describe("the status actions", () => {
-  test("Discontinue marks only the reason required (B-801), with today filled in, and needs a reason; with one and a note the page says so, its entry tops the history, and the list moves it down", async () => {
-    const device = await open(medicationUrl(LOSARTAN.id));
-    await pageAction(TITLE, "Discontinue…");
-    await waitUntil(() => !!OPEN_DIALOG()?.querySelector("[data-discontinue-form]"), "the dialog");
-    expect(requiredLabels(OPEN_DIALOG())).toEqual(["Why was it stopped?"]);
-    expect(stopDay()).toEqual({ value: TODAY, help: true });
-    expect(saysOptional(OPEN_DIALOG())).toBe(false);
-    await userEvent.click(await found(() => dialogButton("Discontinue")));
-    // The reason's choice says what's wrong.
-    await expect
-      .poll(() =>
-        OPEN_DIALOG()
-          ?.querySelector('[data-discontinue-form] [role="radiogroup"]:has(input[name="stopReason"])')
-          ?.getAttribute("aria-invalid"),
-      )
-      .toBe("true");
-    expect(await medication(device, LOSARTAN.id)).toMatchObject({ status: "current" });
-
-    await userEvent.click(
-      await found(() =>
-        OPEN_DIALOG()?.querySelector<HTMLInputElement>('input[name="stopReason"][value="sideEffects"]'),
-      ),
-    );
-    await userEvent.fill(await found(() => OPEN_DIALOG()?.querySelector("textarea[name=stopNote]")), "Dizzy");
-    await userEvent.click(await found(() => dialogButton("Discontinue")));
-    await waitUntil(() => !OPEN_DIALOG(), "the dialog to close");
-    await device.settle();
-    expect(await medication(device, LOSARTAN.id)).toMatchObject({
-      status: "discontinued",
-      stop_reason: "sideEffects",
-      stop_note: "Dizzy",
-      stopped_on: TODAY,
-    });
-    await expect.poll(badge).toBe(STATUS_LABELS.discontinued);
-    expect(historyTexts()[0]).toBe(
-      said(LOSARTAN.id, { change: "stopped", stopStatus: "discontinued", stopReason: "sideEffects" }),
-    );
-
-    await userEvent.click(getByCss("main a[href$='/medications/list']"));
-    await expect.poll(device.location).toBe(LIST);
-    await device.settle();
-    expect(listNames("Current medications")).toEqual(SEEDED_CURRENT);
-    expect(listNames("Completed and discontinued medications")).toContain(TITLE);
-  });
-
   test("Restart brings it back with a Resumed entry; Mark completed requires nothing and is dated today; Restart in the edit sheet works too, and closes back to the page; a cleared stop date is stored as none, and the page says the date is unknown", async () => {
     const stopped = {
       ...LOSARTAN,
@@ -768,6 +1004,36 @@ describe("the status actions", () => {
       .poll(() => document.querySelector("[data-medication-stopped]")?.textContent)
       .toBe(stoppedText({ status: "completed", stoppedOn: null, stopReason: null }));
     expect(await medication(device, LOSARTAN.id)).toMatchObject({ status: "completed", stopped_on: null });
+  });
+
+  test.each([
+    ["the edit sheet", `${LIST}/${LOSARTAN.id}/edit`],
+    ["its page", medicationUrl(LOSARTAN.id)],
+  ])("a stop from %s ends its Add's Undo, which refuses one changed since", async (where, url) => {
+    const device = await open(url);
+    onTestFinished(clearRecentActions);
+    const undo = () => Promise.resolve({ ok: true } as const);
+    recordAction({
+      groupId: TEST_GROUP.id,
+      label: "Losartan added",
+      undo,
+      quiet: true,
+      data: { medicationId: LOSARTAN.id },
+    });
+    if (where === "its page") await pageAction(TITLE, "Mark completed");
+    else
+      await userEvent.click(
+        await found(() =>
+          [...(SHEET()?.querySelectorAll<HTMLButtonElement>("[data-status-actions] button") ?? [])].find(
+            (b) => b.textContent?.trim() === "Mark completed",
+          ),
+        ),
+      );
+    await waitUntil(() => dialogButton("Mark completed")?.disabled === false, "the dialog");
+    expect(recentActions(TEST_GROUP.id)).toHaveLength(1);
+    await userEvent.click(await found(() => dialogButton("Mark completed")));
+    await expect.poll(() => medication(device, LOSARTAN.id)).toMatchObject({ status: "completed" });
+    await expect.poll(() => recentActions(TEST_GROUP.id)).toEqual([]);
   });
 
   test("a half-typed stop date is asked for, not stored as unknown: the date says so, takes focus and keeps the typed part; finishing it clears the error; the calendar opens inside the dialog, where a day can be picked and saved; Escape closes the calendar, then the dialog", async () => {
@@ -913,8 +1179,8 @@ describe("deleting, whichever comes first", () => {
     };
   };
 
-  /** Open the page, or the sheet from it with a change not saved, and confirm its Delete; `before` runs first. */
-  const confirmDelete = async (on: Screen, routes: DeviceRoute[], before: () => void = () => undefined) => {
+  /** Open the page, or the sheet from it with a change not saved, and confirm its Delete. */
+  const confirmDelete = async (on: Screen, routes: DeviceRoute[]) => {
     const device = await open(medicationUrl(LOSARTAN.id), { route: routes });
     if (on === "page") await pageAction(TITLE, "Delete");
     else {
@@ -932,9 +1198,15 @@ describe("deleting, whichever comes first", () => {
     await waitUntil(() => dialogButton("Delete")?.disabled === false, "the dialog");
     await device.settle();
     visits = [];
-    before();
     await userEvent.click(await found(() => dialogButton("Delete")));
     return device;
+  };
+
+  const refusalShown = () =>
+    waitUntil(() => OPEN_DIALOG()?.textContent?.includes(REFUSED), "the refusal's message");
+  const deleteAgain = async () => {
+    await waitUntil(() => dialogButton("Delete")?.disabled === false, "Delete to be ready again");
+    await userEvent.click(await found(() => dialogButton("Delete")));
   };
 
   /** On the list, gone there once, with the medication gone and nothing asked ("Discard changes?" would hold it). */
@@ -947,70 +1219,61 @@ describe("deleting, whichever comes first", () => {
     expect((await medication(device, LOSARTAN.id)).deleted_at).toBeTruthy();
   };
 
-  // The page goes on the row and the sheet on the answer: each is held the other one back.
+  // The page goes on the row and the sheet on the answer: each is held the other one back, on a second
+  // try after a refusal.
   // medication.browser.test.tsx has the page with the row first.
-  test.each(["sheet"] as Screen[])(
-    "the live row first, the write's answer after: the %s leaves for the list",
-    async (on) => {
-      const answer = gate();
-      const answered = gate();
-      const device = await confirmDelete(
-        on,
-        routesWith(async (write) => {
-          const result = await write();
-          await answer.promise;
-          answered.resolve();
-          return result;
-        }),
-      );
-      await leftForList(device);
-      answer.resolve();
-      await answered.promise;
-      await leftForList(device);
-    },
-  );
+  test("a refused delete stays on the sheet, with its message, and changes nothing; tried again, the live row first and the write's answer after, the sheet leaves for the list", async () => {
+    const answer = gate();
+    const answered = gate();
+    let tries = 0;
+    const device = await confirmDelete(
+      "sheet",
+      routesWith(async (write) => {
+        if (++tries === 1) return refused;
+        const result = await write();
+        await answer.promise;
+        answered.resolve();
+        return result;
+      }),
+    );
+    await refusalShown();
+    await device.settle();
+    expect(visits).toEqual([]);
+    expect(SHEET()).not.toBeNull();
+    expect((await medication(device, LOSARTAN.id)).deleted_at).toBeNull();
+    expect(await device.queued()).toEqual([]);
 
-  test.each(["page"] as Screen[])(
-    "the write's answer first, the live row after: the %s leaves for the list",
-    async (on) => {
-      const row = holdableRow();
-      const device = await confirmDelete(
-        on,
-        routesWith((write) => write()),
-        row.hold,
-      );
-      await waitUntil(() => !OPEN_DIALOG(), "the dialog to close");
-      await waitUntil(() => row.waiting() > 0, "the live row's result");
-      expect(device.location()).toBe(medicationUrl(LOSARTAN.id));
-      row.release();
-      await leftForList(device);
-    },
-  );
+    await deleteAgain();
+    await leftForList(device);
+    answer.resolve();
+    await answered.promise;
+    await leftForList(device);
+    expect(tries).toBe(2);
+  });
 
-  // The page's cell is "a refused delete, then someone else's" below.
-  test.each(["sheet"] as Screen[])(
-    "a refused delete stays on the %s, with its message, and changes nothing",
-    async (on) => {
-      const device = await confirmDelete(
-        on,
-        routesWith(() => Promise.resolve(refused)),
-      );
-      await waitUntil(() => OPEN_DIALOG()?.textContent?.includes(REFUSED), "the message");
-      await device.settle();
-      expect(visits).toEqual([]);
-      expect(!!SHEET()).toBe(on === "sheet");
-      expect((await medication(device, LOSARTAN.id)).deleted_at).toBeNull();
-      expect(await device.queued()).toEqual([]);
-    },
-  );
+  test("a refused delete tried again and written, the write's answer first and the live row after: the page leaves for the list, once", async () => {
+    const row = holdableRow();
+    let tries = 0;
+    const device = await confirmDelete(
+      "page",
+      routesWith((write) => (++tries === 1 ? Promise.resolve(refused) : write())),
+    );
+    await refusalShown();
+    row.hold();
+    await deleteAgain();
+    await waitUntil(() => !OPEN_DIALOG(), "the dialog to close");
+    await waitUntil(() => row.waiting() > 0, "the live row's result");
+    expect(device.location()).toBe(medicationUrl(LOSARTAN.id));
+    row.release();
+    await leftForList(device);
+    expect(tries).toBe(2);
+  });
 
   /** Someone else's delete of it, arriving as a sync would bring it. */
   const deletedByAnother = () => ({
     ...LOSARTAN,
     row: { ...LOSARTAN.row, deleted_at: at(daysAgo(0, 11)) },
   });
-  const refusalShown = () =>
-    waitUntil(() => OPEN_DIALOG()?.textContent?.includes(REFUSED), "the refusal's message");
   const closeRefused = async () => {
     await refusalShown();
     await userEvent.click(await found(() => dialogButton("Cancel")));
@@ -1039,19 +1302,6 @@ describe("deleting, whichever comes first", () => {
     await device.settle();
     expect(device.location()).toBe(medicationUrl(LOSARTAN.id));
     expect(visits).toEqual([]);
-  });
-
-  test("a refused delete tried again and written: the page leaves for the list, once", async () => {
-    let tries = 0;
-    const device = await confirmDelete(
-      "page",
-      routesWith((write) => (++tries === 1 ? Promise.resolve(refused) : write())),
-    );
-    await refusalShown();
-    await waitUntil(() => dialogButton("Delete")?.disabled === false, "Delete to be ready again");
-    await userEvent.click(await found(() => dialogButton("Delete")));
-    await leftForList(device);
-    expect(tries).toBe(2);
   });
 
   test("someone else's delete while one is being sent, its refusal after: the page leaves for the list, once", async () => {
@@ -1128,7 +1378,7 @@ describe("every few hours", () => {
     fixClock(CLOCK);
   });
 
-  test("choosing Every few hours shows its fields inline, no overlay; missing hours show the shared schema's message; a save writes the interval, next dose now", async () => {
+  test("choosing Every few hours shows its fields inline, no overlay; missing hours show the shared schema's message; a save writes the interval, next dose now; choosing Unknown on the next one shows no schedule fields and saves it, its row on the list offers to set one, and Log records a dose now with no scheduled time", async () => {
     const device = await open(`${LIST}/new`);
     await waitUntil(() => !!FORM(), "the add sheet");
     await userEvent.fill(await found(() => field("name")), "Lorazepam");
@@ -1154,6 +1404,38 @@ describe("every few hours", () => {
       from: "given",
       startsAt: today("10:00"),
     });
+
+    await userEvent.click(getByCss("main a[href$='/medications/list']"));
+    await expect.poll(device.location).toBe(LIST);
+    await openAddSheet();
+    await userEvent.fill(await found(() => field("name")), "Melatonin");
+    await userEvent.click(await found(() => scheduleType("unknown")));
+    await waitUntil(() => !field("maxPerDay"), "the as-needed fields to go");
+    const form = await found(FORM);
+    expect(
+      ["maxPerDay", "minHours", "everyHours", "time"].filter((n) => form.querySelector(`[name="${n}"]`)),
+    ).toEqual([]);
+    expect(form.querySelector("[data-schedule-times]")).toBeNull();
+    await userEvent.click(submit());
+    const melatonin = await savedOpens(device, "Melatonin");
+    expect(await schedule(device, melatonin)).toEqual({ type: "unknown" });
+
+    // On the list its row offers to set a schedule, and Log records a dose now with no scheduled time.
+    await userEvent.click(getByCss("main a[href$='/medications/list']"));
+    await expect.poll(device.location).toBe(LIST);
+    const row = () =>
+      [...document.querySelectorAll<HTMLElement>("main li[data-medication-id]")].find((li) =>
+        li.textContent?.includes("Melatonin"),
+      );
+    await found(() => row()?.querySelector("[data-set-schedule]"));
+    await userEvent.click(await found(() => row()?.querySelector<HTMLElement>("[data-log-as-needed]")));
+    const doses = () =>
+      device.query<DoseRow>(DOSES_SQL).then((rows) => rows.filter((d) => d.medicationId === melatonin));
+    await expect.poll(async () => (await doses()).length).toBe(1);
+    const [dose] = await doses();
+    expect(dose).toMatchObject({ status: "given", scheduledFor: null });
+    const sinceLogged = Date.now() - Date.parse(dose!.occurredAt);
+    expect(Math.abs(sinceLogged)).toBeLessThan(60_000);
   });
 
   test("saving one unchanged keeps its first dose and writes no change entry; editing every 6 hours to 4 saves with the default next dose (the last due time plus 4 hours) and one change entry", async () => {
@@ -1194,53 +1476,5 @@ describe("every few hours", () => {
       startsAt: today("12:00"),
     });
     expect((await changes(device, MORPHINE.id)).map((c) => c.change)).toEqual(["changed"]);
-  });
-});
-
-describe("an unknown schedule", () => {
-  const schedule = async (device: Awaited<ReturnType<typeof open>>, id: string) =>
-    JSON.parse(String((await medication(device, id)).schedule)) as Record<string, unknown>;
-
-  test("choosing Unknown shows no schedule fields and saves it; editing opens on Unknown and saving another field keeps it; on the list its line says the schedule is unknown, and Log records a dose now with no scheduled time", async () => {
-    const device = await open(`${LIST}/new`);
-    await waitUntil(() => !!FORM(), "the add sheet");
-    await userEvent.fill(await found(() => field("name")), "Melatonin");
-    await userEvent.click(await found(() => scheduleType("unknown")));
-    await waitUntil(() => !field("maxPerDay"), "the as-needed fields to go");
-    const form = await found(FORM);
-    expect(
-      ["maxPerDay", "minHours", "everyHours", "time"].filter((n) => form.querySelector(`[name="${n}"]`)),
-    ).toEqual([]);
-    expect(form.querySelector("[data-schedule-times]")).toBeNull();
-    await userEvent.click(submit());
-    const id = await savedOpens(device, "Melatonin");
-    expect(await schedule(device, id)).toEqual({ type: "unknown" });
-
-    await pageAction("Melatonin", "Edit");
-    await waitUntil(() => !!FORM(), "the edit sheet");
-    expect(scheduleType("unknown").checked).toBe(true);
-    await userEvent.fill(await found(() => field("strength")), "3 mg");
-    await userEvent.click(submit());
-    await expect.poll(() => !!SHEET()).toBe(false);
-    await device.settle();
-    expect(await schedule(device, id)).toEqual({ type: "unknown" });
-
-    // On the list its line says the schedule is unknown, and Log records a dose now with no scheduled time.
-    await userEvent.click(getByCss("main a[href$='/medications/list']"));
-    await expect.poll(device.location).toBe(LIST);
-    const row = () =>
-      [...document.querySelectorAll<HTMLElement>("main li[data-medication-id]")].find((li) =>
-        li.textContent?.includes("Melatonin"),
-      );
-    const line = await found(() => row()?.querySelector("[data-medication-summary]"));
-    expect(line.textContent).toContain("Schedule unknown");
-    await userEvent.click(await found(() => row()?.querySelector<HTMLElement>("[data-log-as-needed]")));
-    const doses = () =>
-      device.query<DoseRow>(DOSES_SQL).then((rows) => rows.filter((d) => d.medicationId === id));
-    await expect.poll(async () => (await doses()).length).toBe(1);
-    const [dose] = await doses();
-    expect(dose).toMatchObject({ status: "given", scheduledFor: null });
-    const sinceLogged = Date.now() - Date.parse(dose!.occurredAt);
-    expect(Math.abs(sinceLogged)).toBeLessThan(60_000);
   });
 });

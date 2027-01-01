@@ -1,15 +1,18 @@
-import type { PrintSheet } from "./printSheet";
+import type { PrintCurrentRow, PrintSheet } from "./printSheet";
 import type { ReactNode } from "react";
 
 import { medicationPrint } from "@caretook/data/i18n";
-import { EmptyState } from "~/components/ui";
+import { MedicationCard } from "~/components/medications";
+import { EmptyState, List } from "~/components/ui";
 import { useText } from "~/lib/i18n/useText";
 import { RECENTLY_STOPPED_DAYS } from "./printSheet";
 
 // The sheet itself: a header that says whose list it is and when it was
 // printed, then three tables. Fixed column widths, so the tables fit the
 // page at any width (420 included) and long names wrap instead of widening
-// it; rows never split across printed pages (app.css).
+// it; rows never split across printed pages (app.css). Five columns don't fit
+// a phone or a small tablet: on its screen (never on paper) a current
+// medication is its card.
 
 const TABLE = "w-full table-fixed border-collapse text-left text-xs sm:text-sm";
 const TH =
@@ -31,8 +34,58 @@ const Muted = ({ children }: { children: ReactNode }) => (
   <span className="text-base-content/70 block">{children}</span>
 );
 
+const Ingredients = ({ children }: { children: ReactNode }) => (
+  <span className="text-base-content/70 block font-normal" data-print-ingredients="">
+    {children}
+  </span>
+);
+
+/** A current medication on a phone's screen: the card it has everywhere, with the table's columns as its quiet lines. */
+function CurrentCard({ row, groupId }: { row: PrintCurrentRow; groupId: string }) {
+  const t = useText(medicationPrint);
+  const facts = [
+    [t("list.current.for"), row.reason],
+    [t("list.current.prescriber"), row.prescriber],
+    [t("list.current.started"), row.started],
+  ].filter(([, value]) => value);
+  return (
+    <MedicationCard
+      medication={row.medication}
+      groupId={groupId}
+      open={null}
+      within={row.ingredients}
+      data-print-card={row.id}
+    >
+      <p className="text-sm">{[row.dose, row.schedule].filter(Boolean).join(" · ")}</p>
+      {[row.form, row.directions].filter(Boolean).map((line) => (
+        <p key={line} className="text-muted text-sm">
+          {line}
+        </p>
+      ))}
+      {facts.length > 0 && (
+        <dl className="mt-0.5 grid grid-cols-[auto_1fr] gap-x-2 text-sm">
+          {facts.map(([label, value]) => (
+            <div key={label} className="contents">
+              <dt className="text-muted">{label}</dt>
+              <dd className="min-w-0 wrap-break-word">{value}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+    </MedicationCard>
+  );
+}
+
 /** `allergies` is the allergies and conditions blocks, shown first under the header. */
-export function MedicationSheet({ sheet, allergies }: { sheet: PrintSheet; allergies?: ReactNode }) {
+export function MedicationSheet({
+  sheet,
+  groupId,
+  allergies,
+}: {
+  sheet: PrintSheet;
+  groupId: string;
+  allergies?: ReactNode;
+}) {
   const t = useText(medicationPrint);
   return (
     <article
@@ -65,7 +118,14 @@ export function MedicationSheet({ sheet, allergies }: { sheet: PrintSheet; aller
           sheet.currentGroups.map((group) => (
             <div key={group.type ?? "none"} className="space-y-1" data-print-group={group.type ?? "none"}>
               <h3 className="text-sm font-semibold">{group.heading}</h3>
-              <table className={TABLE}>
+              <div className="md:hidden print:hidden">
+                <List>
+                  {group.rows.map((row) => (
+                    <CurrentCard key={row.id} row={row} groupId={groupId} />
+                  ))}
+                </List>
+              </div>
+              <table className={`${TABLE} max-md:hidden print:table`}>
                 <colgroup>
                   <col className="w-[27%]" />
                   <col className="w-[31%]" />
@@ -97,6 +157,7 @@ export function MedicationSheet({ sheet, allergies }: { sheet: PrintSheet; aller
                     <tr key={m.id} data-print-medication={m.id}>
                       <th scope="row" className={`${TD} font-semibold`} data-print-title>
                         {m.title}
+                        {m.ingredients && <Ingredients>{m.ingredients}</Ingredients>}
                         {m.form && <Muted>{m.form}</Muted>}
                       </th>
                       <td className={TD}>
@@ -145,6 +206,7 @@ export function MedicationSheet({ sheet, allergies }: { sheet: PrintSheet; aller
                 <tr key={m.id} data-print-stopped={m.id}>
                   <th scope="row" className={`${TD} font-semibold`} data-print-title>
                     {m.title}
+                    {m.ingredients && <Ingredients>{m.ingredients}</Ingredients>}
                   </th>
                   <td className={TD} data-print-when>
                     {t("list.stopped.when", { status: m.statusLabel, date: m.stopped })}

@@ -1,4 +1,5 @@
 import { describe, expect, test } from "vitest";
+import { clearFlagOverrides, setFlagOverride } from "~/lib/app-shell/flags";
 import { renderWithDevice } from "../../../../../test/device";
 import { fx, pgJson, TEST_GROUP } from "../../../../../test/fixtures";
 import { waitUntil } from "../../../../../test/found";
@@ -30,7 +31,7 @@ const PRINT = () => document.querySelector<HTMLElement>('[data-print-entry] [dat
 /** Each result's parts, in the order shown. */
 const lines = (within: HTMLElement | null) =>
   [...(within?.querySelectorAll("li") ?? [])].map((li) =>
-    [...li.querySelectorAll("span, p:not(:first-child)")].map((el) => el.textContent),
+    [...li.querySelectorAll("[data-lab-part]")].map((el) => el.textContent),
   );
 
 describe("a report's values", () => {
@@ -42,6 +43,12 @@ describe("a report's values", () => {
       expect(lines(SECTION())).toEqual(LINES);
       expect(SECTION()?.querySelector("[data-section-toggle]")?.getAttribute("aria-expanded")).toBe("true");
       await expect.poll(() => lines(PRINT())).toEqual(LINES);
+      // Only who may change the values may scan a report into them.
+      await expect.poll(() => !!document.querySelector("main [data-scan-button]")).toBe(role === "caretaker");
+      // And nobody while its flag is off.
+      setFlagOverride("labScan", false);
+      await expect.poll(() => !!document.querySelector("main [data-scan-button]")).toBe(false);
+      clearFlagOverrides();
     },
   );
 

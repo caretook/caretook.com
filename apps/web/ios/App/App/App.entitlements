@@ -5,7 +5,7 @@
 	<!-- Push; Xcode's signing sets production for TestFlight and the store. -->
 	<key>aps-environment</key>
 	<string>development</string>
-	<!-- Universal links: /app/*, /invite/*, /join/* (apple-app-site-association).
+	<!-- Universal links: /app/*, /invite/*, /join/*, /sign-in-link, /reset-password (apple-app-site-association).
 	     webcredentials: Apple's sign-in window hands our https way back only to this app (PasskeySession.swift). -->
 	<key>com.apple.developer.associated-domains</key>
 	<array>
@@ -14,5 +14,8 @@
 		<string>webcredentials:caretook.com</string>
 		<string>webcredentials:staging.caretook.com</string>
 	</array>
+	<!-- Asking Apple for the person's age group (AgeSignal.swift); the App ID and the store profile need it too. -->
+	<key>com.apple.developer.declared-age-range</key>
+	<true/>
 </dict>
 </plist>

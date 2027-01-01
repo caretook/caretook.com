@@ -690,12 +690,15 @@ export const releaseEveryVisit = async (
   };
 };
 
+/** A role row a split copied to its new series: a need (no one), or a standing claim. */
+export type CopiedRole = { id: string; role: EntryRole; userId: string | null; contactId: string | null };
+
 /**
  * Copy a series' roles onto the series a split ("This and later") made, in
  * the split's transaction, right after the new series and before its visits:
  * the needs, and each standing claim with `from_series_id`, which is how the
  * server accepts another member's claim (it checks the old series holds
- * them). The server fills the new visits from these.
+ * them). The server fills the new visits from these. Returns the rows it wrote.
  */
 export const copySeriesRoles = async (
   tx: Pick<SyncDb["drizzle"], "select" | "insert">,
@@ -743,18 +746,24 @@ export const copySeriesRoles = async (
   const holder = (r: (typeof rows)[number]) => r.userId ?? r.contactId;
   // Needs first: a copied claim is accepted only where the role is needed.
   const ordered = [...rows.filter((r) => !holder(r)), ...rows.filter((r) => current.has(holder(r)))];
+  const copied: CopiedRole[] = [];
   for (const row of ordered) {
     if (!row.role || !row.groupId) continue;
     const role = row.role as EntryRole;
-    await tx.insert(appointmentSeriesRoles).values({
+    const copy = {
       id: seriesHolderRoleId(toSeriesId, role, row),
-      groupId: row.groupId,
-      seriesId: toSeriesId,
       role,
       userId: row.userId,
       contactId: row.contactId,
+    };
+    copied.push(copy);
+    await tx.insert(appointmentSeriesRoles).values({
+      ...copy,
+      groupId: row.groupId,
+      seriesId: toSeriesId,
       fromSeriesId: holder(row) ? fromSeriesId : null,
       ...audit,
     });
   }
+  return copied;
 };

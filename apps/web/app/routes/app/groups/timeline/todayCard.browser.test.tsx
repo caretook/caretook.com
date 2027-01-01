@@ -312,15 +312,15 @@ describe("the vitals row", () => {
     }
   };
 
-  test.each(["en", "es"] as const)(
-    "as many columns as the card's own width fits, readings apart; a few stay at the left (%s)",
-    async (language) => {
-      await applyLanguage(language);
-      onTestFinished(async () => {
-        await applyLanguage("en");
-      });
-      const { screen } = await showVitals(10, 375);
-      expect(columns()).toBe(2);
+  test("as many columns as the card's own width fits, readings apart; a few stay at the left (in English and Spanish)", async () => {
+    onTestFinished(async () => {
+      await applyLanguage("en");
+    });
+    const { screen } = await showVitals(10, 375);
+    /** The ten readings from a phone to a wide window; the wide first reading. */
+    const fits = async () => {
+      await page.viewport(375, 900);
+      await expect.poll(columns).toBe(2);
       expectApart();
 
       await page.viewport(320, 900);
@@ -342,15 +342,26 @@ describe("the vitals row", () => {
       CARD()!.style.width = "343px";
       await expect.poll(columns).toBe(2);
       expectApart();
-      await screen.unmount();
+      CARD()!.style.width = "";
+      return wide;
+    };
+    await fits();
+    await applyLanguage("es");
+    const wide = await fits();
+    await screen.unmount();
 
-      await showVitals(2, 1400);
+    await showVitals(2, 1400);
+    /** The two readings, at the left, each as wide as one of ten. */
+    const staysLeft = () => {
       const few = firstRow();
       expect(few).toHaveLength(2);
       expect(few.map((r) => r.left)[0]).toBe(wide.left);
       for (const r of few) expect(Math.abs(r.width - wide.width)).toBeLessThan(1);
-    },
-  );
+    };
+    staysLeft();
+    await applyLanguage("en");
+    staysLeft();
+  });
 });
 
 describe("the medications row", () => {

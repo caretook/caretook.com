@@ -1,6 +1,8 @@
 import type { StaffRoleName } from "../../../constants/roles";
+import type { StaffRefusal } from "../../../constants/staffRefusals";
 
 import { z } from "zod";
+import { isStaff } from "../../../constants/roles";
 
 // What Caretook staff may do in /admin. Pure and client-safe: the
 // API's `staffProcedure`, the services, `requireStaff` and the app's account
@@ -74,12 +76,15 @@ export const staffCan = (roleNames: readonly string[] | null | undefined, capabi
 export const staffCapabilities = (roleNames: readonly string[] | null | undefined) =>
   STAFF_CAPABILITY_NAMES.filter((capability) => staffCan(roleNames, capability));
 
-export type StaffRefusal = "self" | "lastAdmin" | "unknownRole" | "unchanged";
+// Defined with the constants: the error registry, which clients load, words its errors with them.
+export { STAFF_REFUSAL_MESSAGES } from "../../../constants/staffRefusals";
+export type { StaffRefusal } from "../../../constants/staffRefusals";
 
 /**
  * Why a staff role change is refused, or null when it may go ahead. Nobody
  * changes their own role, the last admin is never demoted, and only
- * `ASSIGNABLE_ROLE_NAMES` may be given. `adminCount` counts current admins,
+ * `ASSIGNABLE_ROLE_NAMES` may be given. A staff role goes only to an account
+ * that has a passkey; taking one away asks for none. `adminCount` counts current admins,
  * the target included.
  */
 export const roleChangeRefusal = ({
@@ -88,17 +93,20 @@ export const roleChangeRefusal = ({
   from,
   to,
   adminCount,
+  hasPasskey,
 }: {
   actorId: string | null;
   targetId: string;
   from: string;
   to: string;
   adminCount: number;
+  hasPasskey: boolean;
 }): StaffRefusal | null => {
   if (!ASSIGNABLE_ROLE_NAMES.some((r) => r === to)) return "unknownRole";
   if (actorId !== null && actorId === targetId) return "self";
   if (from === to) return "unchanged";
   if (from === "admin" && adminCount <= 1) return "lastAdmin";
+  if (isStaff([to]) && !hasPasskey) return "noPasskey";
   return null;
 };
 
@@ -121,14 +129,6 @@ export const disableRefusal = ({
   if (actorId !== null && actorId === targetId) return "self";
   if (targetRole === "admin" && adminCount <= 1) return "lastAdmin";
   return null;
-};
-
-/** What staff are told when a guard refuses. */
-export const STAFF_REFUSAL_MESSAGES: Record<StaffRefusal, string> = {
-  self: "You can't do that to your own account.",
-  lastAdmin: "There must always be at least one admin.",
-  unknownRole: "That isn't a staff role.",
-  unchanged: "They already have that role.",
 };
 
 /** The longest reason staff can give for a change. */

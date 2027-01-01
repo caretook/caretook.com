@@ -33,8 +33,8 @@ export type ButtonLook = {
   block?: boolean;
   shape?: ButtonShape;
   /**
-   * A toggle's state, which replaces the variant: on is filled (neutral), off
-   * an outlined ghost. Leave it out for a button that isn't a toggle.
+   * A toggle's state, which replaces the variant: on is filled (`TOGGLE_ON`),
+   * off an outlined ghost. Leave it out for a button that isn't a toggle.
    */
   pressed?: boolean;
 };
@@ -106,7 +106,8 @@ const SHAPE: Record<ButtonShape, string> = {
   round: "btn-circle",
 };
 
-const TOGGLE_ON = "btn-neutral";
+/** A toggle that is on, and the current chip: near-black in light, near-white in dark (`--toggle-on`, theme.css). */
+export const TOGGLE_ON = "btn-neutral";
 const TOGGLE_OFF = OUTLINED;
 
 export const buttonClass = ({

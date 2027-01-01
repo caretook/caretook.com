@@ -6,7 +6,7 @@ import { memo, useSyncExternalStore } from "react";
 import { Badge, ICON_SM } from "~/components/ui";
 import { useText } from "~/lib/i18n/useText";
 import { useSyncState } from "~/lib/sync";
-import { NotSavedLink, shown, SyncWarning, useConnectionNote, warns } from "./SyncWarning";
+import { NotSavedLink, shown, SyncMark, SyncWarning, useConnectionNote, warns } from "./SyncWarning";
 import { useSyncFailToast } from "./useSyncFailToast";
 
 /** Wide enough for the warnings' words beside the section links (Tailwind's `lg`). */
@@ -27,7 +27,8 @@ const wideOnServer = () => true;
  * "Syncing…". Then "N not saved" when the server refused changes,
  * a link to Settings → Changes not saved. Nothing when all is well.
  * Below `lg` the warnings are one small badge with a count that opens them
- * (`SyncWarning`), so they never crowd search. The first failed upload also
+ * (`SyncWarning`), so they never crowd search; "Syncing…" is its icon alone
+ * beside a page's Back, a mark that opens the word (`SyncMark`). The first failed upload also
  * shows a toast, once (`useSyncFailToast`).
  * It reads only what it shows (`shown`), so a change to anything else (a
  * write's count while online, the download's progress) doesn't render it
@@ -63,15 +64,25 @@ function ConnectionBadge({ state }: { state: Shown }) {
         </Badge>
       </span>
     );
-  if (state.syncing)
+  if (state.syncing) {
+    const spinner = <RefreshCw aria-hidden className={`${ICON_SM} animate-spin`} />;
     return (
       <span className="inline-flex" role="status">
-        <Badge>
-          <RefreshCw aria-hidden className={`${ICON_SM} animate-spin`} />
-          {t("sync.syncing")}
-        </Badge>
+        <span className="inline-flex group-has-[[data-page-back]]/lead:hidden">
+          <Badge>
+            {spinner}
+            {t("sync.syncing")}
+          </Badge>
+        </span>
+        {/* Beside a page's Back (phones) only the icon shows: the word would leave its label no room. */}
+        <span className="hidden group-has-[[data-page-back]]/lead:inline-flex">
+          <SyncMark label={t("sync.syncing")} badge={<Badge data-syncing-mark="">{spinner}</Badge>}>
+            <p className="text-sm font-medium">{t("sync.syncing")}</p>
+          </SyncMark>
+        </span>
       </span>
     );
+  }
   return (
     <span role="status" className="sr-only">
       {t("sync.synced")}

@@ -1,5 +1,7 @@
 ext {
     minSdkVersion = 26
+    // Before either goes above 37: check that DictationPlugin.kt's on-phone listener is still there and still stays
+    // on the phone, since Google means to retire that call (B-5112).
     compileSdkVersion = 37
     targetSdkVersion = 37
     androidxActivityVersion = '1.13.0'
@@ -13,5 +15,9 @@ ext {
     junitVersion = '4.13.2'
     androidxJunitVersion = '1.3.0'
     androidxEspressoCoreVersion = '3.7.0'
+    androidxCameraVersion = '1.7.0'
+    mlkitTextVersion = '16.0.1'
+    mlkitBarcodeVersion = '17.3.0'
+    ageSignalsVersion = '0.0.6'
     cordovaAndroidVersion = '15.1.0'
 }

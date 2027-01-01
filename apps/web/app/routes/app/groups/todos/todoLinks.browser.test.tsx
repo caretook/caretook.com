@@ -212,7 +212,7 @@ describe("the edit sheet's links", () => {
       entryTodo(SOON.id, linked.id),
     ]);
 
-  test("shows its links, removed ones greyed; adds a note and removes an event on Save, the uploads in one transaction", async () => {
+  test("shows its links, removed ones greyed; Cancel changes nothing; adds a note and removes an event on Save, the uploads in one transaction", async () => {
     const device = await edit();
     const dialog = page.getByRole("dialog", { name: "Edit todo" });
     await expect.element(chips(dialog).getByText("Removed item", { exact: true })).toBeInTheDocument();
@@ -221,6 +221,21 @@ describe("the edit sheet's links", () => {
     await expect.element(chips(dialog).getByText(/^Dental cleaning · .* \(cancelled\)$/)).toBeInTheDocument();
     await expect.element(chips(dialog).getByText(/^Cardiology · Tomorrow/)).toBeInTheDocument();
 
+    // Cancel changes nothing.
+    await userEvent.click(dialog.getByRole("button", { name: /^Remove link to Cardiology/ }));
+    await userEvent.click(dialog.getByRole("button", { name: "Remove link to Amoxicillin" }));
+    await userEvent.click(dialog.getByRole("button", { name: "Cancel" }));
+    await expect.poll(() => document.querySelector('[role="dialog"]')).toBeNull();
+    expect(await linksOf(device, "Reschedule the cleaning")).toEqual({
+      provider_id: GONE.id,
+      medication_id: AMOX.id,
+      entries: ids(CANCELLED, SOON),
+    });
+    expect(await uploads(device)).toEqual([]);
+
+    await userEvent.click(page.getByRole("button", { name: "Actions for Reschedule the cleaning" }));
+    await userEvent.click(page.getByRole("menuitem", { name: "Edit" }));
+    await expect.element(chips(dialog).getByText(/^Cardiology · Tomorrow/)).toBeInTheDocument();
     await pick(dialog, "rough", /^Rough night/);
     await expect.element(chips(dialog).getByText("Rough night", { exact: true })).toBeInTheDocument();
     await userEvent.click(dialog.getByRole("button", { name: /^Remove link to Cardiology/ }));
@@ -242,22 +257,6 @@ describe("the edit sheet's links", () => {
     ]);
     expect(new Set(ops.map((o) => o.tx)).size).toBe(1);
     expect(ops[0]?.data).toMatchObject({ title: "Rebook the cleaning" });
-  });
-
-  test("Cancel changes nothing", async () => {
-    const device = await edit();
-    const dialog = page.getByRole("dialog", { name: "Edit todo" });
-    await expect.element(chips(dialog).getByText(/^Cardiology · Tomorrow/)).toBeInTheDocument();
-    await userEvent.click(dialog.getByRole("button", { name: /^Remove link to Cardiology/ }));
-    await userEvent.click(dialog.getByRole("button", { name: "Remove link to Amoxicillin" }));
-    await userEvent.click(dialog.getByRole("button", { name: "Cancel" }));
-    await expect.poll(() => document.querySelector('[role="dialog"]')).toBeNull();
-    expect(await linksOf(device, "Reschedule the cleaning")).toEqual({
-      provider_id: GONE.id,
-      medication_id: AMOX.id,
-      entries: ids(CANCELLED, SOON),
-    });
-    expect(await uploads(device)).toEqual([]);
   });
 
   test("a link another member makes while it's open shows, and a title-only Save keeps it (B-990)", async () => {

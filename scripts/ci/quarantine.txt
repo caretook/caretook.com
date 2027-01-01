@@ -4,45 +4,37 @@
 #
 # One test per line, three tab-separated fields:
 # <repo-relative test file><TAB><full test name><TAB><backlog item>
-apps/web/app/components/ui/Toast.browser.test.tsx	the room a toast takes at the page's end at 420 px, tab bar true: scrolled to its end, the last control is wholly above the toast	B-2325
-apps/web/app/lib/documents/uploadOutbox.browser.test.tsx	the outbox a database closed as a drain reads whether its confirmed row arrived: nothing said, the file kept, the next sign-in's drain runs (B-2167)	B-2334
-apps/web/app/lib/documents/uploadOutbox.browser.test.tsx	the outbox a read failing while the database is open still warns	B-2335
-packages/notifications/src/reminders.int.test.ts	a queued reminder after its member's access or consent ends sends nothing claimed in the same sweep once it's revoked mid-sweep	B-2366
 apps/web/app/routes/app/groups/planner/plannerTags.browser.test.tsx	?tag= on the Planner the sheet offers a tag on an upcoming event or a dated todo, of the kind shown; not one only on an event that has ended or an undated todo; with one on, the others stay	B-2400
-apps/web/app/components/ui/Toast.browser.test.tsx	the room a toast takes at the page's end tabbing to the last control, out of view, under the toast or above it, leaves it above the toast	B-2418
 apps/web/app/routes/marketing/layout/waitlistLink.browser.test.tsx	a waitlist link in the frame the header's link and the page's call to action open the dialog in place and take focus back; the link keeps its address	B-2447
-packages/auth/src/demoFirstSignIn.int.test.ts	the demo's first sign-in makes a new person a caretaker in a copy of each template, once	B-2460
-packages/auth/src/demoFirstSignIn.int.test.ts	the demo's first sign-in makes one pair for two sessions at once	B-2461
-packages/auth/src/demoFirstSignIn.int.test.ts	the demo's first sign-in logs a copier refusal, keeps the session, and copies at the next sign-in	B-2462
-apps/web/app/routes/app/groups/entry/entryProvidersLost.browser.test.tsx	made an Easy helper with a provider on the draft the page says it won't have any, and the title being typed saves the event	B-2509
-apps/web/app/components/ui/Toast.browser.test.tsx	the room a toast takes at the page's end at 320 px, tab bar false: scrolled to its end, the last control is wholly above the toast	B-2530
 apps/web/app/routes/app/groups/entry/entryPickersLost.browser.test.tsx	the People sheet, open as the role changes made easy_helper and back: the sheet is closed, its provider kept, focus not taken	B-2531
-apps/web/app/components/ui/Toast.browser.test.tsx	the room a toast takes at the page's end a page about as tall as the screen (800px) clears it too	B-2539
 apps/web/app/routes/app/groups/timeline/timelineSheetUrls.browser.test.tsx	the add sheet + → Symptom goes to new/symptom with the filters; Back, Cancel, Escape and a save each close it onto the same scroll, pages and filters, leaving no sheet behind	B-2621
 apps/web/app/routes/app/groups/entry/entryDraftNavigation.browser.test.tsx	a change made while the draft's first save is held the save fails: the change is on the page, and written by the next	B-2687
-packages/ui/src/TabNav.browser.test.tsx	TabNav TabNav's underline scrolls with its tab, which is kept in view	B-2746
-packages/ui/src/TabNav.browser.test.tsx	TabNav FormTabs's underline scrolls with its tab, which is kept in view	B-2749
-apps/web/app/components/ui/searchFilterBar.browser.test.tsx	SearchFilterBar's sheet a chip's x and Clear all show Undo, and Undo puts the choice back, the text and extra chip kept	B-2771
-apps/web/app/lib/documents/uploadOutbox.browser.test.tsx	the outbox a database closed as a drain reads whether the note a server didn't find i…: nothing said, the file kept, the next sign-in's drain runs (B-2167)	B-2804
+apps/web/app/components/ui/searchFilterBar.browser.test.tsx	SearchFilterBar's sheet a chip's x and Clear all show Undo, and Undo puts the choice back, the text and the list's other parameters kept	B-2771
 packages/api/src/admin/waitlistAdmin.int.test.ts	admin.waitlist.invite makes a one-use code, mails its /join link once, records invited-at and an audit entry	B-2873
-apps/web/app/components/quick-entry/quickEntryUsage.browser.test.tsx	Jot's usage events Jot closed while Edit's write for a note runs tracks only jot.editOpened once the write finishes	B-2903
-packages/data/src/services/assistantActionDoseThenPass.int.test.ts	assistantActionService.run: a dose, then its med time, every 4 hours from given is written once	B-2935
-packages/data/src/services/assistantActionDoseThenPass.int.test.ts	assistantActionService.run: a dose, then its med time, every 4 hours from given skipped, writes what two calls write	B-2936
-packages/data/src/services/assistantActionDoseThenPass.int.test.ts	assistantActionService.run: a dose, then its med time, every 4 hours from given refused, writes what two calls write	B-2937
-packages/data/src/services/assistantActionDoseThenPass.int.test.ts	assistantActionService.run: a dose, then its med time, every 4 hours from given with an amount and a note, writes what two calls write	B-2938
-packages/data/src/services/assistantActionDoseThenPass.int.test.ts	assistantActionService.run: a dose, then its med time, every 4 hours from given as needed, writes what two calls write	B-2939
 apps/web/app/routes/app/layout/pullToRefresh.browser.test.tsx	pull to refresh in the installed app the frame attaches its touch listener; a short pull shows the indicator and goes; the frame moves together mid-pull and comes back; a second finger, an inner list, a sheet or a scrolled page don't reload	B-2942
-apps/web/app/routes/app/groups/timeline/timelineSearch.browser.test.tsx	searching the timeline typing in the field narrows the list, carries q in the URL, is announced, and keeps narrowing; the Today card's appointment and vitals; the Filter sheet over it; Enter keeps it as a recent search	B-2992
 apps/web/app/routes/app/groups/profile/conditions.browser.test.tsx	a condition's sheet shows the status, since and note; resolving moves it to Past and reactivating back	B-3008
 packages/data/src/services/appGroup.int.test.ts	appGroupService shows no group the app isn't on for, nor to a second app	B-3016
-apps/web/app/components/quick-entry/quickEntryUsage.browser.test.tsx	Jot's usage events Jot closed while its save's write runs tracks only jot.saved once the write finishes	B-3056
 apps/web/app/routes/app/groups/profile/sheetUndo.browser.test.tsx	Undo after a profile sheet's save a save that changes nothing records nothing, and Undo puts back only what the save changed: Basics' fields; the note; the routine; Contact's old email, leaving the phones; Emergency contacts' order and primary contact	B-3067
 apps/web/app/components/quick-entry/quickEntryHelpLink.browser.test.tsx	the link to the cheat sheet in the sheet opened on the cheat sheet itself, it opens a new tab, and the sheet stays with what was typed (B-3033)	B-3080
 apps/web/test/device.browser.test.tsx	a closed device is let go, so a file can open any number of them a screen in the frame, searchable: its database and Wasm memory are freed	B-3274
-packages/ui/src/TabNav.browser.test.tsx	TabNav FormTabs's underline runs along the current tab's foot, and slides to the next	B-3313
-apps/web/app/components/quick-entry/quickEntryUsage.browser.test.tsx	Jot's usage events opening a card's editor tracks jot.editOpened with its kind, and the close it brings is no abandon	B-3323
 apps/web/app/routes/app/groups/entry/entryAround.browser.test.tsx	entry back to timeline the entry page's Back to the timeline it came from steps back to the filtered timeline instead of pushing a fresh one	B-3340
 apps/web/app/routes/app/groups/periods/periods.browser.test.tsx	the place fields an unpicked kind hides them, and another than Home shows them; a place refused after switching to Home opens them again, with its error	B-3360
-apps/web/app/routes/app/groups/todos/todoEditAssignee.browser.test.tsx	the assignee changed in the sheet two edits in one Undo take back the person the first saved; one it was given to since keeps it	B-3396
-packages/ui/src/TabNav.browser.test.tsx	TabNav TabNav's underline runs along the current tab's foot, and slides to the next	B-3420
 packages/api/src/admin/waitlistAdmin.int.test.ts	admin.waitlist.invite writes the invite in the language of the page they joined from, English with none	B-3432
+apps/web/app/routes/app/groups/entry/seriesClaims.browser.test.tsx	taking what the saved person linked to this member has adds only the open visits, and their stop takes off both, with Undo	B-3771
+apps/web/app/components/todos/linkedTodos.browser.test.tsx	LinkedTodos a provider's page lists its open todos, overdue first, with ticks; a tick holds the row, done, marked to fold; unticked in the hold, it shows open again and stays (B-2427); ticked and left, it goes, and Undo brings it back	B-3995
+apps/web/app/routes/app/groups/entry/labScan.browser.test.tsx	Scan report, on the website a new entry: the PDF's rows are checked, one fixed in its opened row, saved with the report's day, and one Undo takes them back	B-4145
+apps/web/app/routes/app/groups/timeline/timelineTags.browser.test.tsx	the chips rows and cards show two, then +N; EntryFilters.tag narrows a window (with a search, both apply); a soft-deleted tagged entry shows nowhere, at once or later	B-4507
+apps/web/app/components/ui/sheetExit.browser.test.tsx	closed by navigating a search-only change isn't held, and the sheet stays open; a link that leaves is held for the exit, then lands; the caller isn't called; Back is held for the exit, then lands; Escape, then Back during the exit: Back wins, the sheet is gone, the caller isn't called	B-4511
+packages/data/src/services/connectorImportUndoService.int.test.ts	connectorImportUndoService.undo runs once more after a deadlock undid it	B-4675
+apps/web/app/components/quick-entry/quickEntryUsage.browser.test.tsx	Jot's usage events Jot closed while its save's write runs tracks only jot.saved once the write finishes	B-4796
+apps/web/app/components/entry/eventLinkPicker.browser.test.tsx	two medicines of one name with the same ingredients say their strengths apart	B-4866
+apps/web/app/components/paperwork/paperReview.browser.test.tsx	a paper's check new medicines and whole doses open ticked; a stop and a change are asked about; with nothing ticked the paper alone is saved, as titled	B-4867
+apps/web/app/components/entry/eventLinkPicker.browser.test.tsx	two of one name with equally many ingredients, too many to list, are told apart	B-4883
+packages/ui/src/sheetSwipe.browser.test.tsx	a full sheet on a phone a scrolled sheet scrolls, and a list inside it that has scrolled does	B-4897
+apps/web/app/components/quick-entry/quickEntryTypedLabs.browser.test.tsx	lab results typed into Jot a name being typed is offered from the listed tests, and picking one completes it	B-4985
+apps/web/app/components/quick-entry/quickEntryHelpLink.browser.test.tsx	the link to the cheat sheet in the sheet opened on another page, it opens a new tab, and the sheet stays with what was typed (B-3033)	B-4986
+apps/web/app/lib/native/backButton.browser.test.tsx	after signing in, Back on the Timeline leaves the app: sign-in behind it would only send the person back	B-5039
+apps/web/app/components/todos/linkedTodos.browser.test.tsx	LinkedTodos a writer's quick add adds a todo linked here, and a row's Add step a linked step; both list here	B-5199
+apps/web/app/routes/app/groups/provider/provider.browser.test.tsx	Not found Back from the list after that delete never lands on Not found (undone: true)	B-5235
+apps/web/app/components/quick-entry/quickEntryOnNewEntry.browser.test.tsx	a provider event, from the new-event page a first draft still being saved is kept, and its save leaves Jot's draft open	B-5268
+apps/web/app/routes/app/groups/entry/entryRepeatLost.browser.test.tsx	made an Easy helper with a repeat picked the page says it won't repeat, and the title being typed saves a single event; the notice still shows after the save, reads in Spanish, and goes when put away	B-5274

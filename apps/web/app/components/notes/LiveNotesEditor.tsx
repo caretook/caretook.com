@@ -21,7 +21,7 @@ import { useOtherGroupProviders } from "~/lib/providers/otherGroupProviders.sync
 import { createProvider, importProviders } from "~/lib/providers/providers.sync";
 import { MentionTargets } from "./MentionChip";
 import { MentionPopup, mentionOptionId } from "./MentionPopup";
-import { BAR, BOX, ROUNDED, textRoom } from "./noteFrame";
+import { BAR, BOX, ROUNDED, TEXT_LINES, textRoom } from "./noteFrame";
 import { NoteFullScreen } from "./NoteFullScreen";
 import { NotePhoto, NotePhotoOwner } from "./NotePhoto";
 import { ProviderMention, useMentionPopup } from "./useMentionPopup";
@@ -98,6 +98,7 @@ export function LiveNotesEditor({
   linkMentions = true,
   mentionPopup = true,
   fullScreen,
+  notice,
   members,
   owner,
   onAddPhoto,
@@ -124,6 +125,8 @@ export function LiveNotesEditor({
   ref?: Ref<LiveNotesEditorHandle>;
   /** Offer a full-screen view, headed by its `title`. */
   fullScreen?: NoteFullScreenOptions;
+  /** Why something the person did here wasn't taken (a photo on a web paper): said at the frame's foot, in view. */
+  notice?: string;
   /** What the notes are of, whose files its photos are. Keep it the same object between renders. */
   owner: FileOwner;
   /** Adds a photo as the owner's file: its id to place in the note, or null for none. */
@@ -301,7 +304,7 @@ export function LiveNotesEditor({
           {/* Hidden while plain and empty, never unmounted: text arriving from someone else shows. */}
           <EditorContent
             editor={editor}
-            className={full ? SAFE_TEXT : undefined}
+            className={full ? SAFE_TEXT : TEXT_LINES}
             hidden={plain && isEmpty === true}
           />
         </NotePhotoOwner>
@@ -310,6 +313,15 @@ export function LiveNotesEditor({
       {mentions.error && (
         <Message tone="error" className="border-base-300 border-t px-4 py-2">
           {mentions.error}
+        </Message>
+      )}
+      {notice && (
+        <Message
+          tone="error"
+          className="border-base-300 sticky bottom-0 border-t bg-(--color-field) px-4 py-2 wrap-anywhere"
+          data-note-notice=""
+        >
+          {notice}
         </Message>
       )}
     </div>

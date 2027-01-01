@@ -142,7 +142,7 @@ describe("the emergency sheet", () => {
 
     // It links to the care booklet beside Print, never printed.
     const link = await found(() => document.querySelector<HTMLElement>("main [data-print-link]"));
-    await expect.element(page.getByRole("link", { name: "Print care booklet" })).toBeVisible();
+    await expect.element(page.getByRole("link", { name: "Care booklet" })).toBeVisible();
     expect(link.getAttribute("href")).toBe(appUrls.booklet(TEST_GROUP.id));
     expect(link.closest("[class~='print:hidden']")).not.toBeNull();
     await commands.printMedia(true);
@@ -159,8 +159,11 @@ describe("the emergency sheet", () => {
   });
 
   const controlsFit = async (width: number) => {
-    const controls = await found(() => document.querySelector<HTMLElement>("main [data-print-controls]"));
-    const ends = [...controls.querySelectorAll("a, button")].map((el) => el.getBoundingClientRect());
+    await found(() => document.querySelector("main [data-print-controls]"));
+    // Back is in the header at this width.
+    const ends = [
+      ...document.querySelectorAll("[data-print-controls] a, [data-print-controls] button, [data-page-back]"),
+    ].map((el) => el.getBoundingClientRect());
     expect(ends).toHaveLength(3);
     expect(ends.every((r) => r.width > 0 && r.left >= 0 && r.right <= width)).toBe(true);
     expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(width);

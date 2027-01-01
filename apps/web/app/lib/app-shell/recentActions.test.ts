@@ -209,6 +209,23 @@ describe("recentActions", () => {
     vi.restoreAllMocks();
   });
 
+  it("a final failure says so with no Undo and leaves the entry in its place, undoable later", async () => {
+    const undo = vi
+      .fn<() => Promise<UndoOutcome>>()
+      .mockResolvedValueOnce({ ok: false, error: "Changed since.", final: true })
+      .mockResolvedValueOnce({ ok: true });
+    record("Older");
+    const action = record("Saved: Dialysis", "g", { undo });
+    record("Newer");
+    expect(await undoAction(action.id)).toEqual({ ok: false, error: "Changed since." });
+    const refusal = [...shown.values()].find((t) => t.message === "Changed since.")!;
+    expect(refusal.undo).toBeUndefined();
+    expect(labels()).toEqual(["Newer", "Saved: Dialysis", "Older"]);
+
+    expect(await undoAction(action.id)).toEqual({ ok: true });
+    expect(labels()).toEqual(["Newer", "Older"]);
+  });
+
   it("subscribers hear each change; the snapshot is stable between them", () => {
     const heard = vi.fn();
     const stop = subscribeRecentActions(heard);

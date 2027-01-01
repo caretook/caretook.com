@@ -62,6 +62,15 @@ describe("precacheList", () => {
       expect(list).not.toContain(`/assets/${wasm}`);
   });
 
+  it("leaves the website's PDF reader out, and its worker", () => {
+    const withPdf = [...files, "webPdf-a1.js", "pdf.worker.min-b2.mjs", "webPdfs-c3.js"];
+    expect(precacheList({ files: withPdf })).toEqual(precacheList({ files: [...files, "webPdfs-c3.js"] }));
+  });
+
+  it("leaves out the worker that sorts a long paper", () => {
+    expect(precacheList({ files: [...files, "paperSort.worker-a1.js"] })).toEqual(precacheList({ files }));
+  });
+
   it("leaves the translations out, and lists them apart", () => {
     const withText = [...files, "text-es-public-a1.js", "text-es-app-b2.js", "text-utils.js", "textarea-c3.js"];
     expect(precacheList({ files: withText })).toEqual(

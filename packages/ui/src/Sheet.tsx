@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Dialog, Heading, Modal, ModalOverlay } from "react-aria-components";
 import { IconButton } from "./IconButton";
 import { useSheetChanges } from "./useSheetChanges";
+import { useSheetSwipe } from "./useSheetSwipe";
 import { useViewportInsets } from "./viewport";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { InSheet } from "./Help";
@@ -58,13 +59,21 @@ function FocusedDialog(props: ComponentProps<typeof Dialog>) {
   return <Dialog {...props} ref={ref} />;
 }
 
-// The mask: a dark tint of primary over a light blur (`--sheet-scrim`, app.css).
-const OVERLAY = "fixed inset-0 z-50 flex justify-center bg-(--sheet-scrim) backdrop-blur-sm";
+/** Inside the panel, so its listeners come and go with it. */
+function SheetSwipe(props: Parameters<typeof useSheetSwipe>[0]) {
+  useSheetSwipe(props);
+  return null;
+}
+
+// The mask: a dark tint of primary over a light blur (`--sheet-scrim`, `--sheet-blur`, theme.css), a dialog's too.
+const OVERLAY = "fixed inset-0 z-50 flex justify-center bg-(--sheet-scrim) backdrop-blur-(--sheet-blur)";
 // Below `sm` the full sheet starts at the top of the visible area (`--sheet-top`), not the layout's.
 const FULL_OVERLAY = `${OVERLAY} items-stretch pt-(--sheet-top) sm:items-center sm:p-4`;
 const CENTER_OVERLAY = `${OVERLAY} items-center pr-[max(1rem,env(safe-area-inset-right))] pl-[max(1rem,env(safe-area-inset-left))]`;
+// The strip under the phone's clock is the panel's top border: it doesn't scroll, what scrolls is cut off below it,
+// and, transparent, it shows the panel's own colour.
 const FULL_PANEL =
-  "bg-base-100 sm:rounded-box h-[calc(100dvh-var(--sheet-top))] w-full overflow-y-auto overscroll-contain pt-[max(0.75rem,env(safe-area-inset-top))] pr-[max(1rem,env(safe-area-inset-right))] pb-[max(1rem,env(safe-area-inset-bottom))] pl-[max(1rem,env(safe-area-inset-left))] shadow-xl sm:h-auto sm:max-h-[92dvh] sm:max-w-lg sm:pt-0";
+  "bg-base-100 sm:rounded-box h-[calc(100dvh-var(--sheet-top))] w-full overflow-y-auto overscroll-contain border-t-[length:env(safe-area-inset-top)] border-t-transparent pt-[max(0rem,0.75rem-env(safe-area-inset-top))] pr-[max(1rem,env(safe-area-inset-right))] pb-[max(1rem,env(safe-area-inset-bottom))] pl-[max(1rem,env(safe-area-inset-left))] shadow-xl sm:h-auto sm:max-h-[92dvh] sm:max-w-lg sm:border-t-0 sm:pt-0";
 // A card's title and Close sit in its top padding: the padding is 44px on
 // every side (`p-11`), the title row fills the top band, and Close (32px, its
 // hit area 44px) is centred in the top-right corner's 44px square, so the
@@ -101,6 +110,9 @@ const INSET = { default: CENTER_INSET, narrow: NARROW_INSET, title: TITLE_INSET 
  * and Close close it, and focus returns to the opener). Its overlay is
  * `z-50`, above the tab bar (`z-40`).
  *
+ * There a swipe down closes it too, just as Close does (`useSheetSwipe`),
+ * unless `outsideCloses` is false.
+ *
  * `placement="center"`: a centred card at every width, inset from the edges
  * (at most `max-w-lg`). Its height is its content's, up to the visible area
  * between the top safe-area inset and the on-screen keyboard
@@ -130,7 +142,8 @@ const INSET = { default: CENTER_INSET, narrow: NARROW_INSET, title: TITLE_INSET 
  * it started, Close, Escape, a tap outside and Back ask "Discard changes?"
  * first. A save and the form's own Cancel don't ask, nor does a value a sync
  * put there. Back from a sheet on top asks for a changed one under it. A
- * caller whose record was deleted elsewhere passes `false` before closing.
+ * caller whose record was deleted elsewhere passes `false` before closing. A
+ * small form inside any sheet marks its own draft: `data-sheet-unsaved`.
  */
 export function Sheet({
   isOpen,
@@ -139,6 +152,7 @@ export function Sheet({
   titleButton,
   guardChanges = false,
   placement = "full",
+  outsideCloses = true,
   inset,
   className = "",
   children,
@@ -151,6 +165,8 @@ export function Sheet({
   /** `true` watches the whole sheet; a selector watches just that form (a sheet that also lists and saves). */
   guardChanges?: boolean | string;
   placement?: "full" | "center";
+  /** `false`: neither a tap outside nor a swipe down closes it (work in it that a slip would lose); Close and Escape still do. */
+  outsideCloses?: boolean;
   /**
    * `title`: the content lines up with the title (a full sheet's does below `sm` anyway).
    * `narrow`, a centred card only: less padding at phone width.
@@ -193,7 +209,7 @@ export function Sheet({
     <FocusedDialog className="outline-none">
       {({ close }) => (
         <>
-          <div className={center ? CENTER_HEADER : `${FULL_HEADER} ${fullInset.header}`}>
+          <div className={center ? CENTER_HEADER : `${FULL_HEADER} ${fullInset.header}`} data-sheet-title="">
             <Heading slot="title" className={titleButton ? "sr-only" : "min-w-0 text-lg font-semibold"}>
               {title}
             </Heading>
@@ -237,6 +253,7 @@ export function Sheet({
         isExiting={isOpen && closing}
         onOpenChange={dismiss}
         isDismissable
+        shouldCloseOnInteractOutside={() => outsideCloses}
         data-sheet="overlay"
         data-closing={closing || undefined}
         data-placement={placement}
@@ -270,13 +287,21 @@ export function Sheet({
           } ${className}`.trim()}
           style={center && contentHeight !== null ? { height: contentHeight } : undefined}
         >
-          {center ? (
-            <div ref={contentRef} className="px-(--sheet-inset) pb-(--sheet-inset)">
-              {body}
-            </div>
-          ) : (
-            body
+          {!center && outsideCloses && (
+            <SheetSwipe
+              panelRef={panelRef}
+              busy={!isOpen || closing || asking}
+              asks={hasChanges}
+              dismiss={() => dismiss(false)}
+            />
           )}
+          {/* One box for both placements, so a sheet that grows from a card to full keeps what it holds. */}
+          <div
+            ref={center ? contentRef : undefined}
+            className={center ? "px-(--sheet-inset) pb-(--sheet-inset)" : "contents"}
+          >
+            {body}
+          </div>
         </Modal>
       </ModalOverlay>
     </InSheet>

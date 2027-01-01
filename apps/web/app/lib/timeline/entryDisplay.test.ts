@@ -1,5 +1,6 @@
 import { parseSearch } from "@caretook/data/domain";
 import { wordsOf } from "@caretook/data/i18n";
+import { entryKind } from "@caretook/data/labels/timeline";
 import { serverText } from "@caretook/data/i18n/server";
 import { describe, expect, test } from "vitest";
 
@@ -17,6 +18,12 @@ describe("KIND_META's colours", () => {
   test("a dose and a medication change share an accent in different looks", () => {
     expect(KIND_META.dose.accent).toBe(KIND_META.medicationChange.accent);
     expect(KIND_META.dose.look).not.toBe(KIND_META.medicationChange.look);
+  });
+
+  test("no two kinds share an icon, or an accent in one look", () => {
+    const metas = Object.values(KIND_META);
+    expect(new Set(metas.map((meta) => meta.Icon)).size).toBe(metas.length);
+    expect(new Set(metas.map((meta) => `${meta.accent} ${meta.look}`)).size).toBe(metas.length);
   });
 
   test("a note is neutral and quick entry's to-do is soft orange", () => {
@@ -90,5 +97,26 @@ describe("a lab report's row", () => {
     const words = wordsOf(serverText("es", { throwOnMissing: true }), "es", "es-ES");
     const results = [{ name: "Potasio", value: 4.1, low: 5 }];
     expect(entrySummary(report(results), units, words).readings).toEqual(["Potasio 4,1, Bajo"]);
+  });
+});
+
+describe("a paper's row", () => {
+  const units = {} as never;
+  const paper = (title: string | null, summary: string | null) =>
+    ({ kind: "paperwork", title, details: summary && { summary }, body: null }) as never;
+
+  test("is headed by its title, else by its kind, and shows its summary apart from its text", () => {
+    const summary = "Home after two nights.\nStart the water pill tomorrow.";
+    expect(entrySummary(paper("Discharge papers", summary), units)).toMatchObject({
+      heading: "Discharge papers",
+      summary,
+    });
+    // An untitled paper still says what it is; another kind's row has no such line.
+    expect(entrySummary(paper(null, null), units)).toMatchObject({
+      heading: entryKind.paperwork,
+      summary: null,
+    });
+    const note = { kind: "note", title: null, details: { summary }, body: null } as never;
+    expect(entrySummary(note, units)).toMatchObject({ heading: null, summary: null });
   });
 });

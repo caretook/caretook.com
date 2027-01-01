@@ -2,33 +2,54 @@ import type { TimelineEntryKind, VitalType } from "@caretook/data/schema";
 import type { MenuEntry } from "~/components/ui";
 import type { SheetKind } from "~/lib/timeline/urls";
 
-import { labelWords, timelineForms } from "@caretook/data/i18n";
+import { labelWords, scan as scanText, timelineForms } from "@caretook/data/i18n";
 import { entryKind } from "@caretook/data/labels/timeline";
 import { vital } from "@caretook/data/labels/vitals";
 import { VITAL_TYPES } from "@caretook/data/schema";
-import { Plus } from "lucide-react";
+import { Plus, ScanText } from "lucide-react";
 import { useLocation, useNavigate } from "react-router";
+import { DisplayScan } from "~/components/display-scan/DisplayScan";
 import { ICON, Menu, PrefetchPage } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
+import { useFlag } from "~/lib/app-shell/flags";
 import { useText } from "~/lib/i18n/useText";
+import { isWebsite } from "~/lib/native/platform";
 import { useWords } from "~/lib/i18n/useWords";
 import { KIND_META } from "~/lib/timeline/entryDisplay";
 import { localTimeZone } from "~/lib/core/format";
+import { getSync } from "~/lib/sync";
+import { addScannedVitals } from "~/lib/timeline/addScannedVitals";
 import { SHEET_LINK_STATE } from "./sheet";
 import { dayKeyIn, dayStartAt } from "~/lib/timeline/timelineDays";
 
 /**
  * A day heading's + button ("Add to Today", "Add to Monday, Nov 16"; writers
  * only: `DayHeader` leaves it out for viewers and in easy mode), opening
- * one menu of what can be added: Note, Event, Lab results, Dose, Symptom, Nutrition, then
- * "Vitals", a group that expands in place to each vital type. Notes, events and lab results open
- * their page; doses, symptoms, nutrition and vitals their add sheet over the timeline (which keeps the scroll position
+ * one menu of what can be added: Note, Event, Lab results, Paperwork (while its flag is on), Dose,
+ * Symptom, Nutrition, then "Vitals", a group that expands in place to each vital type. Notes, events,
+ * lab results and paperwork open their page; doses, symptoms, nutrition and vitals their add sheet over the timeline (which keeps the scroll position
  * and the filters, and carries `SHEET_LINK_STATE`). Today's adds start at
  * now; another day's at 12:00 that day (`dayStartAt`, passed as `?at=`).
+ *
+ * On `today`'s menu, in the apps (every phone, never the website), "Scan a reading" stands first: it opens the
+ * camera at once, with no reading chosen and no sheet between (`DisplayScan`), and Cancel or Save comes back to
+ * the timeline where it was. Only today's: a photo is a reading of now.
  */
-export function QuickAddMenu({ groupId, dayKey, label }: { groupId: string; dayKey: string; label: string }) {
+export function QuickAddMenu({
+  groupId,
+  dayKey,
+  label,
+  today = false,
+}: {
+  groupId: string;
+  dayKey: string;
+  label: string;
+  today?: boolean;
+}) {
   const navigate = useNavigate();
   const t = useText(timelineForms);
+  const scanWords = useText(scanText);
+  const paperworkOn = useFlag("paperwork");
   const words = useWords();
   const { search } = useLocation();
   // Worked out when an item is chosen, so today's stays "now" however long the page is open.
@@ -55,6 +76,10 @@ export function QuickAddMenu({ groupId, dayKey, label }: { groupId: string; dayK
     kind("note", () => void navigate(appUrls.newEntry(groupId, "note", { at: startAt() }))),
     kind("event", () => void navigate(appUrls.newEntry(groupId, "event", { at: startAt() }))),
     kind("labResults", () => void navigate(appUrls.newEntry(groupId, "labResults", { at: startAt() }))),
+    // Behind a switch of its own (docs/domain/feature-flags.md).
+    ...(paperworkOn
+      ? [kind("paperwork", () => void navigate(appUrls.newEntry(groupId, "paperwork", { at: startAt() })))]
+      : []),
     kind("dose", () => toSheet(appUrls.newDose(groupId, { search, at: startAt() }))),
     kind("symptom", () => sheet("symptom")),
     kind("nutrition", () => sheet("nutrition")),
@@ -70,19 +95,40 @@ export function QuickAddMenu({ groupId, dayKey, label }: { groupId: string; dayK
       })),
     },
   ];
-  return (
+  const menu = (scan?: () => void) => (
     <Menu
       label={t("quickAdd.to", { day: label })}
       variant="outlined"
       size="sm"
       shape="square"
       className="-my-1"
-      items={items}
+      items={
+        scan
+          ? [
+              {
+                id: "scan-reading",
+                label: scanWords("display.title"),
+                icon: ScanText,
+                chip: look("vital").chip,
+                onAction: scan,
+              },
+              ...items,
+            ]
+          : items
+      }
       width="md"
-      scrollable
+      // Tall enough for every row at once (eight with the scan, nine with Paperwork too), a row never cut where the screen has the room;
+      // on a short screen, or with Vitals opened, it scrolls.
+      scrollable={660}
     >
       <Plus className={ICON} aria-hidden="true" />
     </Menu>
+  );
+  if (!today || isWebsite()) return menu();
+  return (
+    <DisplayScan save={(readings, left) => addScannedVitals(getSync(), groupId, readings, left)}>
+      {(open) => menu(open)}
+    </DisplayScan>
   );
 }
 

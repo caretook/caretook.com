@@ -17,6 +17,7 @@ import { tokenStore } from "../native/tokenStore";
 import {
   askSession,
   NETWORK_ANSWER_MS,
+  offlineAllowed,
   RECHECK_MS,
   sessionFreshness,
   shouldRecheck,
@@ -71,15 +72,50 @@ const cachedUser = (): SessionUser | null => {
   }
 };
 
+/**
+ * The signed-in user as this page has them, where storage didn't take it
+ * (blocked or full): it holds while storage still says what it did then
+ * (`over`), so a sign-out or another tab's word ends it.
+ */
+let unstored: { user: SessionUser; over: string | null } | null = null;
+
+const tellUser = (user: SessionUser) => {
+  const over = readItem(USER_KEY);
+  unstored = over === JSON.stringify(user) ? null : { user, over };
+  for (const listener of userListeners) listener();
+};
+
+/** The signed-in user as this page last learned, whether or not storage took it (null for none). */
+export const pageSessionUser = (): SessionUser | null => {
+  if (unstored && unstored.over !== readItem(USER_KEY)) unstored = null;
+  return unstored?.user ?? cachedUser();
+};
+
+/** The cached user with what storage refused of theirs: null where nothing is cached, whatever this page knows. */
+const cachedAsChanged = () => {
+  const cached = cachedUser();
+  const page = pageSessionUser();
+  return cached && page?.id === cached.id ? page : cached;
+};
+
 /** Storage unavailable: offline starts go to sign-in instead (so too for `confirmNow`). */
 const cacheUser = (user: SessionUser) => {
   writeItem(USER_KEY, JSON.stringify(user));
-  for (const listener of userListeners) listener();
+  tellUser(user);
 };
 
 const userListeners = new Set<() => void>();
 
-/** Call `listener` each time this page caches the signed-in user; returns the unsubscribe. */
+// Another tab can take the user out and put the same words back between two looks at storage: its events end
+// `unstored` too. One that brings the very words it was set over is only late.
+if (typeof window !== "undefined")
+  window.addEventListener?.("storage", ({ key, newValue }) => {
+    if (!unstored || (key !== null && key !== USER_KEY) || newValue === unstored.over) return;
+    unstored = null;
+    for (const listener of userListeners) listener();
+  });
+
+/** Call `listener` each time this page learns or changes the signed-in user; returns the unsubscribe. */
 export const onSessionUser = (listener: () => void) => {
   userListeners.add(listener);
   return () => void userListeners.delete(listener);
@@ -94,6 +130,7 @@ const confirmNow = (userId: string) => writeItem(CONFIRMED_PREFIX + userId, Stri
 
 /** Forget the cached user and when their session was last confirmed, all but what's `next`'s by now. */
 const forgetSessionUser = (next?: string | null) => {
+  unstored = null;
   try {
     if (!next) localStorage.removeItem(USER_KEY);
     for (const key of Object.keys(localStorage))
@@ -343,7 +380,7 @@ const resolveUser = async (): Promise<Resolved> => {
     if (cachedUser() && (await endSession()) === "taken") return resolveUser();
     return "signedOut";
   }
-  const cached = cachedUser();
+  const cached = cachedAsChanged();
   return withoutAnswer(answer.kind, cached, cached && lastConfirmed(cached.id), Date.now());
 };
 
@@ -373,7 +410,7 @@ export const holdPage = (userId?: string) => {
 export const pageLoad = { replace: (url: string) => window.location.replace(url) };
 
 /** How long leaving the page waits for the local database to close. */
-const CLOSE_WAIT_MS = 1_000;
+export const CLOSE_WAIT_MS = 1_000;
 
 /**
  * This page shows one person (`userId`) and the session is now another's: blank it and
@@ -558,12 +595,20 @@ export const updateSessionUser = (
   changes: Partial<Pick<SessionUser, "name" | "email" | "twoFactorEnabled">>,
 ) => {
   if (known) known = { ...known, user: { ...known.user, ...changes } };
-  const cached = cachedUser();
+  const cached = cachedAsChanged();
   if (cached && (!known || cached.id === known.user.id)) cacheUser({ ...cached, ...changes });
+  // Nothing cached: storage is blocked, or another tab signed out, whose word a write would undo.
+  else if (!cached && known) tellUser(known.user);
 };
 
 /** The cached signed-in user, the one an offline start opens with (null for none). */
 export const cachedSessionUser = (): SessionUser | null => cachedUser();
+
+/** The same, only while the device may carry on as them without the server's answer (`offlineAllowed`). */
+export const offlineSessionUser = (): SessionUser | null => {
+  const cached = cachedUser();
+  return cached && offlineAllowed(lastConfirmed(cached.id), Date.now()) ? cached : null;
+};
 
 /** Cache `user` as the signed-in user, as a confirmed session check does. */
 export const cacheSessionUser = (user: SessionUser) => cacheUser(user);

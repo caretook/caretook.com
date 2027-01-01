@@ -4,7 +4,7 @@ import type { MemberRow } from "~/lib/timeline/timeline.sync";
 import { entryPage } from "@caretook/data/i18n";
 import { CalendarX2 } from "lucide-react";
 import { Link } from "react-router";
-import { Notice, TITLE_SUB } from "~/components/ui";
+import { Notice, TEXT_CAP, TITLE_SUB } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { cancelledByLine } from "~/lib/appointments/eventCancel";
 import { useLanguage, useText } from "~/lib/i18n/useText";
@@ -64,7 +64,7 @@ export function EntryCancelledBanner({
           {t("cancelled.title")}
         </h2>
         {cancelReason && (
-          <p className="break-words" data-cancel-reason>
+          <p className={`break-words ${TEXT_CAP}`} data-cancel-reason>
             {cancelReason}
           </p>
         )}

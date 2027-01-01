@@ -60,7 +60,7 @@ describe("easy result sheet", () => {
   const fact = (line: string) => plain(sheet()?.querySelector(`[data-easy-fact="${line}"]`)) ?? "";
 
   describe("an open easy sheet", () => {
-    test("shows a provider's synced edit, then says it's gone when it's deleted", async () => {
+    test("each shows a synced change, then says it's gone: a provider's edit and delete, a medication's dose change and leaving the device, a condition's note and delete", async () => {
       const device = await open();
       await openSheet("provider");
       expect(dialogText()).toContain("555-0100");
@@ -87,10 +87,7 @@ describe("easy result sheet", () => {
       expect(dialogText()).not.toContain("555-0100");
       await userEvent.click(page.getByRole("button", { name: "Done" }));
       await waitUntil(() => !sheet(), "the sheet closing");
-    });
 
-    test("shows a medication's synced dose change, then gone when it leaves the device", async () => {
-      const device = await open();
       await openSheet("medication");
       expect(fact("schedule")).toContain("2 drops");
       // The one medication icon (B-2510).
@@ -104,10 +101,9 @@ describe("easy result sheet", () => {
       await device.settle();
       await expect.poll(() => sheet()?.hasAttribute("data-gone")).toBe(true);
       expect(fact("schedule")).toBe("");
-    });
+      await userEvent.click(page.getByRole("button", { name: "Done" }));
+      await waitUntil(() => !sheet(), "the sheet closing");
 
-    test("shows a condition's synced note, then gone when it's deleted", async () => {
-      const device = await open();
       await openSheet("condition");
       expect(fact("note")).toContain("Worse on stairs");
 

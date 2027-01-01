@@ -124,7 +124,7 @@ export async function signInOnStaging(page, { as = "member", passwordFile = PASS
   const status = (await answer).status();
   if (status !== 200)
     throw new Error(
-      `staging refused ${email} (${status})${status === 401 ? `: is the seed behind the password? \`${SCRIPT} rotate\`` : ""}`,
+      `staging refused ${email} (${status})${status === 401 ? `: is the seed behind the password (\`${SCRIPT} rotate\`), or does the account have a passkey? With one and no two-factor, its password alone doesn't sign in` : ""}`,
     );
   await page.waitForURL((url) => /^\/(app|passkey-offer)\b/.test(url.pathname), { timeout: 45_000 });
   // The offer sends itself on where the browser can't make a passkey, so its button may never come.
@@ -159,7 +159,7 @@ const GROUP = `/app/groups/${DEV_FAMILY}`;
 export const CHECK_PAGES = [
   `${GROUP}/timeline`,
   `${GROUP}/planner`,
-  `${GROUP}/planner/past`,
+  `${GROUP}/planner/tags`,
   `${GROUP}/medications/schedule`,
   `${GROUP}/medications/list`,
   `${GROUP}/medications/passes`,

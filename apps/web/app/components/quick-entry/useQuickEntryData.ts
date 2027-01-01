@@ -29,6 +29,7 @@ export function useQuickEntryData(groupId: string) {
       id: m.id,
       name: m.name,
       strength: m.strength,
+      ingredients: m.ingredients,
       dose: m.dose,
       directions: m.directions,
       reason: m.reason,

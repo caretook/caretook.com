@@ -1,4 +1,3 @@
-import type { ReactNode } from "react";
 import type { TimelineEntry } from "~/lib/core/rpc";
 import type { CardActions } from "./UpcomingCardItem";
 import type { UpcomingListData } from "./useUpcomingData";
@@ -44,10 +43,9 @@ const ROW_LEAST = 72;
 const LIST_CLASS = "rounded-box border-base-300 bg-base-100 divide-base-200 divide-y overflow-hidden border";
 
 /**
- * Upcoming's (or the Past tab's) items, a section per day under a sticky
+ * Upcoming's items, a section per day under a sticky
  * heading ("Now", "Today", "Tomorrow", "Friday, Nov 27"), with `empty`
- * when there are none. `children` comes after the last section (the Past
- * tab's paging). Each event is the entry display's Planner look
+ * when there are none. Each event is the entry display's Planner look
  * (`UpcomingEntryCard`): this list works out its place, Call and Directions
  * (the footer), rescheduled link and return state, and passes its ⋯
  * callbacks. Each shows its tags (`RowTags`: two chips,
@@ -75,15 +73,13 @@ export function UpcomingList({
   groupId,
   label,
   empty,
-  children,
   readOnly = false,
 }: {
   data: UpcomingListData;
   groupId: string;
-  /** The list's name for screen readers ("Upcoming", "Past"). */
+  /** The list's name for screen readers ("Upcoming"). */
   label: string;
   empty: string;
-  children?: ReactNode;
   /** Only the rows: no menus or filter links (the easy roles). */
   readOnly?: boolean;
 }) {
@@ -252,7 +248,6 @@ export function UpcomingList({
           </ol>
         </section>
       ))}
-      {first === Infinity && children}
       <CancelEventDialog open={cancelling.asking} onConfirm={cancelling.confirm} onClose={cancelling.close} />
       {rescheduling.sheet}
       {remind.sheet}

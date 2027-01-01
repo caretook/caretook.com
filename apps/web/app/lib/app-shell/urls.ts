@@ -38,8 +38,8 @@ export const appShellUrls = {
   /** A group's setup pages: one step, by default (or for an unknown one) the first. */
   setup: (groupId: string, step?: GroupSetupStep) =>
     `${groupHome(groupId)}/setup/${SETUP_STEP_SEGMENTS[isGroupSetupStep(step) ? step : GROUP_SETUP_STEPS[0]]}`,
-  /** After the steps, on a device that can install the app: how to. Not a step. */
-  setupInstall: (groupId: string) => `${groupHome(groupId)}/setup/install`,
-  /** An invited member's welcome. */
-  welcome: (groupId: string) => `${groupHome(groupId)}/welcome`,
+  /** Before the steps, on the web: the app, offered. Not a step. */
+  setupApp: (groupId: string) => `${groupHome(groupId)}/setup/app`,
+  /** After the steps, on the web: the app, offered again. Not a step. */
+  setupAppReady: (groupId: string) => `${groupHome(groupId)}/setup/app-ready`,
 } as const;

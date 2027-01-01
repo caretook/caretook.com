@@ -49,6 +49,17 @@ export const settings = defineNamespace("settings", {
     used: "{{used}} of {{limit}}",
     bar: "Storage used",
   },
+  // The files that fill the group's search, on its Data tab.
+  mostWords: {
+    title: "Files with the most words",
+    about: "Search keeps the words of the files in this care group, up to a limit.",
+    used: "{{percent}}% of the limit used",
+    full: "Search is full: new files are saved, but search won't find their words.",
+    bar: "Search used",
+    share: "{{percent}}% of the limit",
+    little: "Under 0.1% of the limit",
+    help: 'Remove a file you don\'t need to make room. A file saved while search was full can be searched after you open it and tap "Read this file".',
+  },
   layout: {
     title: "Layout",
     options: "View options",
@@ -73,6 +84,21 @@ export const settings = defineNamespace("settings", {
     easyHelp: "A simpler timeline in large type. You can also switch it on the timeline itself.",
     easyAlways: "Always",
     easyNever: "Never",
+  },
+  scanLight: {
+    title: "Scanner light",
+    says: {
+      never: "Never comes on by itself.",
+      dark: "Comes on by itself only in the dark.",
+      dim: "Comes on by itself in dim rooms.",
+      most: "Comes on by itself in most rooms.",
+      always: "Always comes on.",
+    },
+    never: "Never",
+    always: "Always",
+    reset: "Reset",
+    lookOn: "Last scan {{seen}}, light on · set to {{limit}}",
+    lookOff: "Last scan {{seen}}, light off · set to {{limit}}",
   },
   contact: {
     offline: "Needs a connection to show and edit your contact details.",

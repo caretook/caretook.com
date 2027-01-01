@@ -3,7 +3,7 @@ import type { IntervalAnchors } from "~/lib/medications/medicationFormData";
 import type { LocalPass } from "~/lib/medications/medicationPasses.sync";
 import type { MedicationSchedule } from "@caretook/data/schema";
 
-import { Fragment, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { medications } from "@caretook/data/i18n";
 import { ChoiceGroup, Collapse } from "~/components/ui";
 import { useGroup } from "~/lib/app-shell/group";
@@ -27,7 +27,7 @@ const TYPES = ["scheduled", "interval", "asNeeded", "unknown"] as const satisfie
  * place, the group's passes to tick and times of their own (`SetTimesFields`). Its content renders only
  * while At set times is chosen, so nothing hidden is posted; the ticks, times and amounts are kept here,
  * so choosing another schedule and back keeps them. The shared schema's messages show on the rows ("List
- * each time once"), and the maximum ("At most 24 a day").
+ * each time once"), and the maximum ("At most 24 in 24 hours").
  */
 export function ScheduleFields({
   initial,
@@ -36,6 +36,7 @@ export function ScheduleFields({
   issues,
   zoneNote,
   intervalAnchors = null,
+  onSettled,
 }: {
   initial: MedicationSchedule | null;
   /** The group's passes, deleted ones too (`useSchedulePasses`). */
@@ -47,10 +48,14 @@ export function ScheduleFields({
   zoneNote: string | null;
   /** Editing: what Every few hours' Next dose at starts from (`intervalAnchors`). */
   intervalAnchors?: IntervalAnchors | null;
+  /** The fields stand in the form as last changed, by a button too, which sends no input event. */
+  onSettled?: () => void;
 }) {
   const t = useText(medications);
+  // After every render: what the fields post stands in the form by then.
+  useEffect(() => onSettled?.());
   const [type, setType] = useState<ScheduleType>(initial?.type ?? "asNeeded");
-  const [start] = useState(() => initialSlots(initial, passes));
+  const [start] = useState(() => initialSlots(initial, passes, dose));
   const [ticked, setTicked] = useState(start.passes);
   // Each row keeps its key as rows come and go, so typing stays in its field.
   const [times, setTimes] = useState(start.times);
@@ -112,6 +117,7 @@ export function ScheduleFields({
           anchors={intervalAnchors}
           zone={zone}
           issues={issues}
+          onSettled={onSettled}
         />
       ) : type === "asNeeded" ? (
         <AsNeededFields

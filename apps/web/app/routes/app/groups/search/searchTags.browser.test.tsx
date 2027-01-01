@@ -115,7 +115,7 @@ const resultChips = (id: string) =>
 const timelineLink = () => document.querySelector<HTMLAnchorElement>("[data-see-timeline]");
 
 describe("search: the tag filter", () => {
-  test("a tag with no text lists each type's tagged live items, entries newest first, no conditions", async () => {
+  test("a tag with no text lists each type's tagged live items, entries newest first, no conditions; a tag with text narrows every section to its matches, and the conditions section goes", async () => {
     await open(`?tag=${URGENT.id}`);
     await expect
       .poll(results)
@@ -134,10 +134,14 @@ describe("search: the tag filter", () => {
     expect(timelineLink()?.getAttribute("href")).toBe(
       `/app/groups/${TEST_GROUP.id}/timeline?tag=${URGENT.id}`,
     );
-  });
 
-  test("a tag with text narrows every section to its matches; the conditions section goes", async () => {
-    await open("?q=knee");
+    // Then text, with no tag on; then the tag over the text.
+    await userEvent.click(await found(tagOn));
+    await expect.poll(currentTag).toBeNull();
+    await userEvent.type(
+      await found(() => document.querySelector<HTMLInputElement>("[data-search-field]")),
+      "knee",
+    );
     await expect.poll(results).toContain(`condition:${KNEE_CONDITION.id}`);
     expect(results()).toContain(`entry:${UNTAGGED_NOTE.id}`);
 
@@ -317,17 +321,17 @@ describe("search: tags on a result row", () => {
     document.querySelector(`${row(id)} [data-tag-more] [aria-hidden]`)?.textContent ?? null;
 
   test("the tag the text names is among a result's first two chips, the rest A to Z", async () => {
-    const device = await openAs("?q=walnut");
+    await openAs("?q=walnut");
     await expect.poll(results).toEqual([`entry:${SNACK.id}`]);
     await expect.poll(() => resultChips(SNACK.id)).toEqual([WALNUT.id, APPLE.id]);
     expect(moreCount(SNACK.id)).toBe("+1");
-    await device.screen.unmount();
-
-    await openAs("?q=snack");
+    const field = await found(() => document.querySelector<HTMLInputElement>("[data-search-field]"));
+    await userEvent.clear(field);
+    await userEvent.type(field, "snack");
     await expect.poll(() => resultChips(SNACK.id)).toEqual([APPLE.id, BANANA.id]);
   });
 
-  test("a writer adds a tag from a result row's Manage tags without opening it", async () => {
+  test("a writer adds a tag from a result row's Manage tags without opening it; a tag added on another device shows on the row", async () => {
     const device = await openAs("?q=lunch");
     await found(() => document.querySelector(row(UNTAGGED_NOTE.id)));
     expect(resultChips(UNTAGGED_NOTE.id)).toEqual([]);
@@ -343,6 +347,11 @@ describe("search: tags on a result row", () => {
     expect(
       await device.query("SELECT tag_id FROM record_tag WHERE entry_id = ?", [UNTAGGED_NOTE.id]),
     ).toEqual([{ tag_id: KNEE.id }]);
+
+    // And one added on another device shows beside it.
+    await device.sync([recordTag(URGENT.id, UNTAGGED_NOTE.id)]);
+    await device.settle();
+    await expect.poll(() => resultChips(UNTAGGED_NOTE.id)).toEqual([KNEE.id, URGENT.id]);
   });
 
   test.each(["easy_helper"] as const)("an %s sees a result's chips with no Add tag or ×", async (role) => {
@@ -354,14 +363,5 @@ describe("search: tags on a result row", () => {
         "[data-result] :is([data-quick-tag-add], [data-tag-remove], [data-tag-more-open])",
       ),
     ).toBeNull();
-  });
-
-  test("a tag added on another device shows on the row", async () => {
-    const device = await openAs("?q=lunch");
-    await found(() => document.querySelector(row(UNTAGGED_NOTE.id)));
-    expect(resultChips(UNTAGGED_NOTE.id)).toEqual([]);
-    await device.sync([recordTag(URGENT.id, UNTAGGED_NOTE.id)]);
-    await device.settle();
-    await expect.poll(() => resultChips(UNTAGGED_NOTE.id)).toEqual([URGENT.id]);
   });
 });

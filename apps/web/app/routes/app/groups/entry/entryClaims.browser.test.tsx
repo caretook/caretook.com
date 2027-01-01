@@ -18,7 +18,6 @@ import {
   fx,
   groupRole,
   hoursAgo,
-  newId,
   TEST_GROUP,
   TEST_USER,
 } from "../../../../../test/fixtures";
@@ -419,22 +418,27 @@ describe("whose x", () => {
 });
 
 describe("what's open", () => {
-  test("a role whose only holder has left is open again, and can be taken", async () => {
-    const left = entryMember(VISIT.id, "driver", { userId: newId() }, { claimed: 1 });
-    const device = await open({ role: "viewer", fixtures: [NEEDS_DRIVER, left] });
-    await userEvent.click(claimButton());
-    await found(X);
-    expect(X(left.id)).toBeNull();
-    expect(await rowsOf(device)).toHaveLength(2);
-  });
-
-  test("the last holder leaving opens it while the page is open", async () => {
-    const hers = entryMember(VISIT.id, "driver", { userId: ROSA.id });
-    const device = await open({ role: "viewer", fixtures: [NEEDS_DRIVER, hers] });
-    await found(() => CHIP(hers.id));
-    expect(CLAIM()).toBeNull();
-    await device.unsync([MEMBERS[1]!]);
+  test("a role whose only holder has left is open again, and can be taken; back, they hold it, and leaving while the page is open opens it", async () => {
+    const hers = entryMember(VISIT.id, "driver", { userId: ROSA.id }, { claimed: 1 });
+    // Rosa's row, without Rosa in the group.
+    const device = await renderWithDevice({
+      route: { path: "/app/groups/:groupId/entries/:entryId", module: entryRoute },
+      url: `/app/groups/${TEST_GROUP.id}/entries/${VISIT.id}`,
+      role: "viewer",
+      fixtures: [ROSA, VISIT, NEEDS_DRIVER, hers],
+    });
+    if (sectionToggle("needs")) await openSection("needs");
     await found(CLAIM);
+    await device.sync([MEMBERS[1]!]);
+    await waitUntil(() => !CLAIM(), "the role held");
+    if (sectionToggle("caretakers")) await openSection("caretakers");
+    await found(() => CHIP(hers.id));
+
+    await device.unsync([MEMBERS[1]!]);
+    await userEvent.click(await found(CLAIM));
+    await found(X);
+    expect(X(hers.id)).toBeNull();
+    expect(await rowsOf(device)).toHaveLength(2);
   });
 
   test("a past event has no claim, and a viewer still gives back their own claim on it", async () => {

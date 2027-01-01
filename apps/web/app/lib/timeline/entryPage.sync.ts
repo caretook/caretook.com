@@ -21,6 +21,15 @@ export const entrySql = "SELECT * FROM timeline_entry WHERE id = ? AND group_id 
 export const readEntryRows = (db: SyncDb, entryId: string, groupId: string) =>
   readRows<EntryPageRow>(db, { sql: entrySql, params: [entryId, groupId] });
 
+/** Whether the entry was stored on this device and is deleted. */
+export const entryDeleted = async (db: SyncDb, entryId: string): Promise<boolean> =>
+  (
+    await readRows<DeviceRow<typeof timelineEntries, "id">>(db, {
+      sql: "SELECT id FROM timeline_entry WHERE id = ? AND deleted_at IS NOT NULL",
+      params: [entryId],
+    })
+  ).length > 0;
+
 /** The provider's id when it is live in this group, else null. */
 export const readLiveProviderId = async (db: SyncDb, providerId: string, groupId: string) => {
   const [provider] = await readRows<DeviceRow<typeof providers, "id">>(db, {

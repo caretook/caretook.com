@@ -1,4 +1,10 @@
-import type { BatchDose, QuickEntryReading, UnitChoices, DuePass } from "@caretook/data/schema";
+import type {
+  BatchDose,
+  QuickEntryContext,
+  QuickEntryReading,
+  UnitChoices,
+  DuePass,
+} from "@caretook/data/schema";
 import type { QuickEntryCard, SymptomChoice } from "./quickEntryCards";
 import type { RefObject } from "react";
 import type { Location, NavigateOptions } from "react-router";
@@ -16,6 +22,7 @@ import { appUrls } from "~/lib/app-shell/appUrls";
 import { localTimeZone } from "~/lib/core/format";
 import { useGroup } from "~/lib/app-shell/group";
 import { keepsScroll } from "~/lib/app-shell/keepsScroll";
+import { feltSave } from "~/lib/core/savedTap";
 import { offerUndo } from "~/lib/medications/passUndo";
 import { beginLanding, releaseLanding } from "~/lib/assistant/quickEntryLanding";
 import { draftState, eventDraftFor, eventDraftFrom } from "~/lib/assistant/quickEntryDraft";
@@ -23,7 +30,8 @@ import { recentLineFor, recordLine } from "~/lib/assistant/recentLines";
 import { getSync } from "~/lib/sync";
 import { inNewTab, runCommand } from "~/lib/assistant/runCommand";
 import { runActions } from "~/lib/assistant/quickEntry.sync";
-import { jotMode, plainParts } from "~/lib/assistant/jotMode";
+import { jotMode } from "~/lib/assistant/jotMode";
+import { plainParts } from "~/lib/assistant/plainNote";
 import {
   buildCards,
   canSaveCards,
@@ -59,6 +67,12 @@ import { jotAbandoned, jotSaved } from "./jotUsage";
 /** Where quick entry's Undo is shown (`PassUndoStatus`'s `place`): in the box, under what was saved. */
 export const QUICK_ENTRY_UNDO = "quickEntry";
 
+/**
+ * A line begun before the box was there, when it went from empty to typed (null: nothing typed), and whether a
+ * close has counted it as abandoned with nothing typed since.
+ */
+export type QuickEntryStart = { text: string; startedAt: number | null; counted: boolean };
+
 /** How long the cards wait after typing stops before they're announced. */
 const ANNOUNCE_DELAY_MS = 800;
 
@@ -79,6 +93,8 @@ export function useQuickEntry({
   units,
   reads,
   field,
+  stay = false,
+  start,
   onSaved,
 }: {
   groupId: string;
@@ -87,6 +103,10 @@ export function useQuickEntry({
   reads: QuickEntryReads;
   /** The box's field: what a save that opens nothing gives focus back to. */
   field: RefObject<HTMLTextAreaElement | null>;
+  /** Jot is used for more than this line (things wait under its box): Save opens no entry's page over them. */
+  stay?: boolean;
+  /** What was typed before the box was there (`QuickEntrySheet`): its first line. */
+  start?: QuickEntryStart;
   /** Called once Save has written the line, or found it all already logged (not on a refusal or a lone draft); Undo is then a toast. */
   onSaved?: () => void;
 }) {
@@ -99,7 +119,7 @@ export function useQuickEntry({
   const words = useWords();
   // In a language the parser doesn't read, the line is saved as one note, as typed (`jotMode`).
   const plain = jotMode(useLanguage()) === "plain";
-  const [text, setTextState] = useState("");
+  const [text, setTextState] = useState(start?.text ?? "");
   const [chosen, setChosen] = useState<ReadonlyMap<string, number>>(new Map());
   const [removed, setRemoved] = useState<ReadonlySet<string>>(new Set());
   const [errors, setErrors] = useState<ReadonlyMap<string, string>>(new Map());
@@ -107,41 +127,44 @@ export function useQuickEntry({
   const [status, setStatus] = useState("");
   const [busy, setBusy] = useState(false);
   const [announcement, setAnnouncement] = useState("");
-  // The line's usage: when it last went from empty to typed (null while empty), and whether it was
-  // handed on (an editor opened) rather than left. One object for the box's life, so its unmount reads the last.
-  const typing = useRef<{ startedAt: number | null; handedOn: boolean; plain: boolean }>({
-    startedAt: null,
+  // The line's usage: when it last went from empty to typed (null while empty), whether its leaving is already
+  // counted, and whether it was handed on (an editor opened) rather than left. One object for the box's life, so
+  // its unmount reads the last.
+  const typing = useRef<{ startedAt: number | null; counted: boolean; handedOn: boolean; plain: boolean }>({
+    startedAt: start?.startedAt ?? null,
+    counted: start?.counted ?? false,
     handedOn: false,
-    plain: false,
+    plain: start ? plain : false,
   });
 
   const timeZone = group.recipient?.timeZone ?? deviceZone();
   // The provider's or medication's page the box is on (none on the timeline): what a line naming none is about.
   const params = useParams();
   const page = useMemo(() => pageContextFor(params), [params]);
-  const parts = useMemo(() => {
+  // The reading and what it was read against, kept together for whoever asks more of the same line.
+  const { parts, context, read } = useMemo(() => {
     const now = new Date();
-    if (plain) return partsForRole(plainParts(text, now), group.canWrite);
+    if (plain)
+      return { parts: partsForRole(plainParts(text, now), group.canWrite), context: null, read: null };
     // A typed time's med time counts what Save writes then, so its card refuses what Save would.
     const openAt = (passId: string, at: Date) => {
       const pass = passes.find((p) => p.id === passId);
       return pass && dueAt ? passOpenAt(pass, at, dueAt, now) : undefined;
     };
-    return partsForRole(
-      parseQuickEntry(text, {
-        now,
-        timeZone,
-        units,
-        medications,
-        providers,
-        passes,
-        openAt,
-        members,
-        symptoms,
-        page,
-      }).parts,
-      group.canWrite,
-    );
+    const context: QuickEntryContext = {
+      now,
+      timeZone,
+      units,
+      medications,
+      providers,
+      passes,
+      openAt,
+      members,
+      symptoms,
+      page,
+    };
+    const read = (line: string) => partsForRole(parseQuickEntry(line, context).parts, group.canWrite);
+    return { parts: read(text), context, read };
   }, [
     plain,
     text,
@@ -245,8 +268,10 @@ export function useQuickEntry({
   const setText = useCallback(
     (value: string) => {
       const line = typing.current;
-      if (!value.trim()) line.startedAt = null;
-      else line.startedAt ??= Date.now();
+      if (!value.trim()) {
+        line.startedAt = null;
+      } else line.startedAt ??= Date.now();
+      line.counted = false;
       line.handedOn = false;
       line.plain = plain;
       setTextState(value);
@@ -261,9 +286,9 @@ export function useQuickEntry({
   useEffect(() => {
     const line = typing.current;
     return () => {
-      if (line.startedAt === null || line.handedOn) return;
+      if (line.startedAt === null || line.counted || line.handedOn) return;
       track("jot.abandoned", jotAbandoned({ ...line, startedAt: line.startedAt, now: Date.now() }), groupId);
-      line.startedAt = null;
+      line.counted = true;
     };
   }, [groupId]);
 
@@ -384,7 +409,7 @@ export function useQuickEntry({
     if (isCommand) return go();
     if (busy || !canSaveCards(cards)) return;
     // Your first note in the group stays here, as a dose does. Read once: the write makes it no longer the first.
-    const stays = staysPut(cards, hasOwnNote);
+    const stays = stay || staysPut(cards, hasOwnNote);
     // In the tap, before the first await: a phone's keyboard stays up only then.
     const landing = !stays && opensEntryPage(cards);
     if (landing) beginLanding(field.current);
@@ -427,6 +452,7 @@ export function useQuickEntry({
         reset();
         // "Saved 3 entries · Undo": Undo removes the whole line (its todos too). A lone draft wrote nothing.
         if (saved.ids.length) {
+          feltSave("jot");
           const label = savedText(saved.ids.length, saved.todos, words);
           if (onSaved) {
             offerUndoToast(groupId, label, [], saved.ids);
@@ -507,6 +533,10 @@ export function useQuickEntry({
     plain,
     text,
     setText,
+    parts,
+    context,
+    /** The reading of one line by itself, as the box's own text is read. */
+    read,
     cards,
     command,
     preview,

@@ -418,18 +418,17 @@ test("stopping a saved person never says they're off every visit while one edite
   ]);
 });
 
-test("a viewer sees who has every visit, with no button", async () => {
-  await open([JUDYS_EVERY, judys(VISIT.id)], NEEDS, { role: "viewer" });
-  const line = await found(() => document.querySelector("[data-every-visit-holder=driver]"));
-  expect(line.textContent).toContain(fill(putting.every.holds, { name: JUDY_NAME }));
-  expect(line.querySelector("button")).toBeNull();
-});
-
 const ME = fx.provider({ name: "Robin E.", type: "friend", memberUserId: TEST_USER.id });
 const MY_SAVED_EVERY = seriesRole(DIALYSIS.id, "driver", { contactId: ME.id });
 
-test("a viewer whose saved person has every visit sees it as theirs, with no button", async () => {
-  await open([ME, MY_SAVED_EVERY], NEEDS, { role: "viewer" });
+test("a viewer sees who has every visit, with no button; and, when their saved person has it, as theirs, with none", async () => {
+  const device = await open([JUDYS_EVERY, judys(VISIT.id)], NEEDS, { role: "viewer" });
+  const holder = await found(() => document.querySelector("[data-every-visit-holder=driver]"));
+  expect(holder.textContent).toContain(fill(putting.every.holds, { name: JUDY_NAME }));
+  expect(holder.querySelector("button")).toBeNull();
+
+  await device.unsync([JUDYS_EVERY, judys(VISIT.id)]);
+  await device.sync([ME, MY_SAVED_EVERY]);
   const line = await found(() => document.querySelector("[data-every-visit-mine=driver]"));
   expect(line.querySelector("button")).toBeNull();
 });

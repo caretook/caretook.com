@@ -1,7 +1,9 @@
+import type { Device } from "../../../../../test/device";
+
 import { describe, expect, test, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 import { at, fx, TEST_GROUP, todo } from "../../../../../test/fixtures";
-import { found, stopsMoving, waitUntil } from "../../../../../test/found";
+import { found, waitUntil } from "../../../../../test/found";
 import { historyQuery, newerEdgeQuery } from "~/lib/timeline/timeline.sync";
 import { jumpBound } from "~/lib/timeline/timelineJump";
 import { jumpNotice } from "~/lib/timeline/timelineJumpText";
@@ -31,6 +33,22 @@ const NONE = { kind: null, author: null };
  */
 const newerButton = () => document.querySelector<HTMLElement>("[data-load-newer]");
 
+/**
+ * The day `d` days ago, once the page has landed on it: its heading at the screen's top, and nothing left to
+ * come in above it (which the landing's hold would follow). Its state, not `stopsMoving`'s 400 ms of stillness.
+ */
+const landedOn = async (device: Device, d: number) => {
+  const day = () => document.getElementById(`day-${key(d)}`);
+  const atTop = () => {
+    const top = day()?.getBoundingClientRect().top ?? -1;
+    return top >= 0 && Math.round(top) < 40;
+  };
+  await waitUntil(atTop, "the day at the top");
+  await device.settle();
+  expect(atTop()).toBe(true);
+  return found(day);
+};
+
 /** Three notes a day, on each of the last `count` days before today. */
 const history = (count: number) =>
   Array.from({ length: count }, (_, d) =>
@@ -38,14 +56,6 @@ const history = (count: number) =>
       fx.note({ occurredAt: at(daysAgo(d + 1, hour)), text: `Day ${d + 1} at ${hour}` }),
     ),
   ).flat();
-
-/** Scroll up in small steps until `done`, as a finger would. */
-const scrollUpUntil = async (done: () => boolean, message: string) =>
-  waitUntil(() => {
-    if (done()) return true;
-    window.scrollBy(0, -12);
-    return false;
-  }, message);
 
 describe("the newer-edge query", () => {
   test("respects the filters and cutoff, and a tie at the bound is neither lost nor repeated", async () => {
@@ -75,9 +85,8 @@ describe("the newer-edge query", () => {
 
 describe("scrolling newer from a day", () => {
   test("scrolling up adds newer days and the row on screen stays within a pixel", async () => {
-    await openTimeline({ fixtures: history(40), query: `?day=${key(30)}` });
-    const landed = await found(() => document.getElementById(`day-${key(30)}`));
-    await stopsMoving(() => landed);
+    const device = await openTimeline({ fixtures: history(40), query: `?day=${key(30)}` });
+    await landedOn(device, 30);
     const list = document.querySelector("section[aria-labelledby='timeline-heading']")!;
     expect(getComputedStyle(list).overflowAnchor).toBe("none");
     expect(headingIds()[0]).toBe(`day-${key(30)}`);
@@ -98,11 +107,10 @@ describe("scrolling newer from a day", () => {
     for (const hour of [9, 12, 15]) expect(rowWith(`Day ${d} at ${hour}`)).toBeTruthy();
   });
 
-  test("the last page, reaching today, holds the row too, with scroll anchoring back on", async () => {
+  test("the last page, reaching today, holds the row too, with scroll anchoring back on; Back from an entry after loading newer restores the window", async () => {
     // Under a page above the day: the next load is the ordinary history, which ends the bounded window.
-    await openTimeline({ fixtures: history(40), query: `?day=${key(20)}` });
-    const landed = await found(() => document.getElementById(`day-${key(20)}`));
-    await stopsMoving(() => landed);
+    const device = await openTimeline({ fixtures: history(40), query: `?day=${key(20)}` });
+    await landedOn(device, 20);
 
     const row = rowWith("Day 20 at 15")!;
     window.scrollBy(0, 40);
@@ -116,16 +124,29 @@ describe("scrolling newer from a day", () => {
     expect(getComputedStyle(list).overflowAnchor).toBe("auto");
     expect(row.isConnected).toBe(true);
     expect(Math.abs(row.getBoundingClientRect().top - (top + 4))).toBeLessThanOrEqual(1);
+
+    // Then an entry and Back, from the window paged newer.
+    await device.settle();
+    const first = headingIds()[0];
+    const count = rows().length;
+    const opened = rowWith("Day 20 at 12")!;
+
+    await tapAt(() => opened.querySelector('a[aria-label^="Open "]'));
+    await waitUntil(probe, "the entry page");
+    await userEvent.click(await found(() => button("Go back")));
+    await waitUntil(() => rows().length >= count, "the timeline");
+    await device.settle();
+    expect(device.location()).toBe(`${TIMELINE_URL}?day=${key(20)}`);
+    expect(headingIds()[0]).toBe(first);
+    expect(rows()).toHaveLength(count);
   });
 
   test("the landing's hold moving the page up as a card above goes loads nothing newer", async () => {
     const walker = todo({ title: "Pick up the walker", dueOn: key(0) });
     const device = await openTimeline({ fixtures: [walker, ...history(40)], query: `?day=${key(20)}` });
-    const landed = await found(() => document.getElementById(`day-${key(20)}`));
+    const landed = await landedOn(device, 20);
     const todayCard = () => document.querySelector<HTMLElement>("[data-today-card]");
     const card = await found(todayCard);
-    await stopsMoving(() => landed);
-    expect(Math.round(landed.getBoundingClientRect().top)).toBeLessThan(40);
     const y = scrollY;
     // The page above the day shrinks (the todo goes, and the Today card with it): the hold scrolls up after it.
     const height = card.offsetHeight;
@@ -139,7 +160,7 @@ describe("scrolling newer from a day", () => {
   });
 
   test("after a jump from the picker, scrolling on while newer rows load isn't pulled back to the day", async () => {
-    await openTimeline({ fixtures: history(60) });
+    const device = await openTimeline({ fixtures: history(60) });
     await waitUntil(() => rows().length > 0, "the timeline");
     await userEvent.click(
       await found(() => document.querySelector<HTMLElement>('button[aria-label="Go to a day"]')),
@@ -148,10 +169,8 @@ describe("scrolling newer from a day", () => {
     await userEvent.click(
       await found(() => document.querySelector<HTMLElement>("[data-day-picker] button[type=submit]")),
     );
-    const landed = await found(() => document.getElementById(`day-${key(20)}`));
     await waitUntil(() => headingIds()[0] === `day-${key(20)}`, "the day's window");
-    await stopsMoving(() => landed);
-    expect(Math.round(landed.getBoundingClientRect().top)).toBeLessThan(40);
+    await landedOn(device, 20);
 
     const row = rowWith("Day 20 at 15")!;
     window.scrollBy(0, 40);
@@ -173,10 +192,7 @@ describe("scrolling newer from a day", () => {
   test("a direct load lands on the day once: scrolling down and loading older stays where it's scrolled", async () => {
     // Today's entries too, so the cards above the list are settled when it lands (world's).
     const device = await openTimeline({ fixtures: [...world(0), ...history(60)], query: `?day=${key(20)}` });
-    const landed = await found(() => document.getElementById(`day-${key(20)}`));
-    await stopsMoving(() => landed);
-    expect(Math.round(landed.getBoundingClientRect().top)).toBeLessThan(40);
-    expect(landed.getBoundingClientRect().top).toBeGreaterThanOrEqual(0);
+    const landed = await landedOn(device, 20);
 
     const scrolls = vi.spyOn(window, "scrollTo");
     const count = rows().length;
@@ -232,28 +248,6 @@ describe("scrolling newer from a day", () => {
     expect(document.querySelector("a[data-back-to-today]")).toBeTruthy();
   });
 
-  test("Back from an entry after loading newer restores the window", async () => {
-    const device = await openTimeline({ fixtures: history(40), query: `?day=${key(20)}` });
-    const landed = await found(() => document.getElementById(`day-${key(20)}`));
-    await stopsMoving(() => landed);
-    window.scrollBy(0, 30);
-    await frames();
-    await scrollUpUntil(() => headingIds()[0] !== `day-${key(20)}`, "newer days");
-    await device.settle();
-    const first = headingIds()[0];
-    const count = rows().length;
-    const row = rowWith("Day 20 at 12")!;
-
-    await tapAt(() => row.querySelector('a[aria-label^="Open "]'));
-    await waitUntil(probe, "the entry page");
-    await userEvent.click(await found(() => button("Go back")));
-    await waitUntil(() => rows().length >= count, "the timeline");
-    await device.settle();
-    expect(device.location()).toBe(`${TIMELINE_URL}?day=${key(20)}`);
-    expect(headingIds()[0]).toBe(first);
-    expect(rows()).toHaveLength(count);
-  });
-
   describe("an edit sheet over a day's window", () => {
     // Under a page below the day: nothing loads older after the jump, which would save the reset by itself.
     const withSymptom = () => [
@@ -271,7 +265,7 @@ describe("scrolling newer from a day", () => {
 
     test("without a repeat, the sheet keeps the window paged newer; a repeated jump's reset survives the sheet: the window and scroll stay put", async () => {
       const device = await openTimeline({ fixtures: withSymptom(), query: `?day=${key(20)}` });
-      await stopsMoving(() => document.getElementById(`day-${key(20)}`));
+      await landedOn(device, 20);
       await loadNewer();
       await device.settle();
       const first = headingIds()[0];
@@ -292,9 +286,7 @@ describe("scrolling newer from a day", () => {
         await found(() => document.querySelector<HTMLElement>("[data-day-picker] button[type=submit]")),
       );
       await waitUntil(() => headingIds()[0] === `day-${key(20)}`, "the day's window again");
-      await device.settle();
-      const landed = document.getElementById(`day-${key(20)}`)!;
-      await stopsMoving(() => landed);
+      await landedOn(device, 20);
       const count = rows().length;
       const y = Math.round(scrollY);
 

@@ -19,6 +19,10 @@ export default {
       doseOf: "Registrar una dosis de {{medication}}",
       anyway: "Registrar de todos modos",
       anywayTitle: "¿Registrar {{medication}} de todos modos?",
+      aDose: "Registrar una dosis",
+      loggedAt: "{{medication}}: dosis registrada ({{time}})",
+      noLimits:
+        "No hay límites definidos, así que Caretook no puede avisar si es muy pronto para otra dosis.",
     },
     list: {
       search: "Buscar medicamentos",
@@ -72,7 +76,7 @@ export default {
       current: "Medicamentos actuales",
       stopped: "Completados y suspendidos",
       stoppedList: "Medicamentos completados y suspendidos",
-      reason: "Para {{reason}}",
+      reason: "Para: {{reason}}",
     },
     edit: "Editar {{medication}}",
     new: "Agregar un medicamento",

@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import type { MedicationType } from "@caretook/data/schema";
+import type { MedicationType, TitledMedication } from "@caretook/data/schema";
 
 import { Link } from "react-router";
 import { medications } from "@caretook/data/i18n";
@@ -7,8 +7,9 @@ import { ListRow } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { keepUnits } from "~/lib/core/keepUnits";
 import { useText } from "~/lib/i18n/useText";
+import { useWords } from "~/lib/i18n/useWords";
 import { useMedicationLinkState } from "~/lib/medications/medicationOrigin";
-import { medicationTitle } from "@caretook/data/schema";
+import { medicationCardText } from "@caretook/data/schema";
 import { MedicationTypeIcon } from "./MedicationTypePill";
 
 type DataHooks = { [attr: `data-${string}`]: string | undefined };
@@ -24,8 +25,9 @@ const OPENS =
  * One medication as a row of a `List`, the same everywhere it's shown (the
  * list, Schedule, a provider's page, search): its icon (`MedicationIcon`),
  * `label` as a quiet line above the name ("Prescribes"), its name and
- * strength (`title` in its place: search's marked name), `badge` at the
- * name's right edge (a search result's Stopped), `type` coloring the icon,
+ * strength (search marks its matches in them: `mark`), `badge` at the
+ * name's right edge (a search result's Stopped), what is in it as the first
+ * quiet line where the name doesn't say (`within`: the caller's own words for it, every amount said), `type` coloring the icon,
  * with its sub-pill on the icon's bottom right (the list's; B-2502),
  * `actions` (Given, Log, a menu) at the name's right, `children` as the quiet
  * lines under both, the row's width, with `status` (a dose's state pill) at
@@ -46,10 +48,11 @@ export function MedicationCard({
   groupId,
   stopped = false,
   removed = false,
-  title,
+  mark = keepUnits,
   open,
   label,
   badge,
+  within: givenWithin,
   type,
   actions,
   status,
@@ -58,16 +61,18 @@ export function MedicationCard({
   children,
   ...data
 }: {
-  medication: { id: string; name: string; strength: string | null; type?: MedicationType | null };
+  medication: TitledMedication & { id: string; type?: MedicationType | null };
   groupId: string;
   stopped?: boolean;
   removed?: boolean;
-  /** In place of the name and strength (search's marked name). */
-  title?: ReactNode;
+  /** Draws the name and the ingredients line from their text (search marks its matches). */
+  mark?: (text: string) => ReactNode;
   open?: (() => void) | null;
   /** A quiet line above the name. */
   label?: ReactNode;
   badge?: ReactNode;
+  /** What is in it, in place of the card's short line (the printed list's, with every amount); null for none. */
+  within?: string | null;
   /** Its type (default: the medication's): the icon in the type's color, and a sub-pill on its corner ("Rx", "OTC"). */
   type?: MedicationType | null;
   actions?: ReactNode;
@@ -79,10 +84,13 @@ export function MedicationCard({
 } & DataHooks) {
   const shownType = type === undefined ? (medication.type ?? null) : type;
   const t = useText(medications);
+  const words = useWords();
   const linkState = useMedicationLinkState();
   const muted = stopped || removed;
   const opens = !removed && open !== null;
-  const name = title ?? keepUnits(medicationTitle(medication));
+  const said = medicationCardText(medication, words);
+  const within = removed ? null : givenWithin === undefined ? said.within : givenWithin;
+  const name = mark(said.name);
   const nameClass = `${opens ? STRETCHED : "min-w-0 font-medium wrap-break-word"} ${removed ? "text-faint" : muted ? "text-muted" : ""}`;
   return (
     <ListRow
@@ -100,8 +108,9 @@ export function MedicationCard({
             {label}
           </p>
         )}
-        <div className="flex items-start gap-2">
-          <p className="flex min-w-0 flex-1 items-start justify-between gap-2">
+        {/* The actions go under a name whose longest word has no room beside them: a word isn't broken for them. */}
+        <div className="flex flex-wrap items-start gap-x-2 gap-y-1">
+          <p className="flex w-min max-w-full min-w-0 flex-auto items-start justify-between gap-2">
             {removed ? (
               <span className={nameClass} data-medication-name>
                 {t("card.removed")}
@@ -133,11 +142,16 @@ export function MedicationCard({
             {!removed && badge}
           </p>
           {!removed && actions && (
-            <div className="relative z-10 flex shrink-0 items-center gap-1" data-card-actions="">
+            <div className="relative z-10 ml-auto flex shrink-0 items-center gap-1" data-card-actions="">
               {actions}
             </div>
           )}
         </div>
+        {within && (
+          <p className="text-muted text-sm wrap-break-word" data-medication-ingredients="">
+            {mark(within)}
+          </p>
+        )}
         {!removed && status ? (
           <div className="flex items-end justify-between gap-2">
             <div className="min-w-0 flex-1">{children}</div>

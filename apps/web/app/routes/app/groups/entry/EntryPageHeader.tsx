@@ -3,7 +3,7 @@ import type { TitleState } from "./entryPage";
 import type { LiveEntry } from "./useLiveEntry";
 
 import { entryPage } from "@caretook/data/i18n";
-import { canHaveNoteDocument } from "@caretook/data/schema";
+import { canHaveNoteDocument, isPaperworkDetails } from "@caretook/data/schema";
 import { useState } from "react";
 import {
   CancelEventDialog,
@@ -21,12 +21,23 @@ import { canRemind } from "~/lib/calendars/remindMe";
 import { canReschedule } from "~/lib/appointments/eventReschedule";
 import { asksScope } from "~/lib/appointments/seriesScope";
 import { isLiveEntryKind } from "~/lib/live-notes/liveEntry";
+import { onDemo } from "~/lib/marketing/noindex";
+import { papersPdfOnly } from "~/lib/paperwork/pdfOnly";
+import { startScan } from "~/lib/scan/waitingScans";
+import { useFlag } from "~/lib/app-shell/flags";
+import { useGroup } from "~/lib/app-shell/group";
+import { resumeQuickEntry, useQuickEntryOffered } from "~/lib/assistant/quickEntryOpen";
 import { useNow } from "~/lib/live-notes/editors.sync";
 import { useText } from "~/lib/i18n/useText";
 import { useVisitPrep } from "~/components/visitPrep";
 import { EntryEvents } from "./EntryEvents";
 import { EntryFiles } from "./EntryFiles";
 import { EntryLabResults } from "./EntryLabResults";
+import { EntryMedications } from "./EntryMedications";
+import { dayKeyIn } from "~/lib/timeline/timelineDays";
+import { EntryPaperFiles } from "./EntryPaperFiles";
+import { EntryReading } from "./EntryReading";
+import { EntrySummary } from "./EntrySummary";
 import { EntryHeader, EntryTime } from "./EntryHeader";
 import { EntryPeopleSections } from "./EntryPeopleSections";
 import { EntryPlaceSection } from "./EntryPlaceRow";
@@ -56,13 +67,15 @@ const TICK_MS = 60_000;
  * start; for lab results, the report's values; then a section each: the linked
  * contacts (Seeing or About), an event's Going to, Caretakers and (events)
  * Roles, with the roles an event still to come needs; then its Tags and Files, and a note's or lab
- * results' Events.
+ * results' Events. A paper's stand in its own order: Files (a draft's chosen its own way,
+ * `EntryPaperFiles`), Summary, Medications, Events, then About; its Tags follow its to-dos, on the page.
  * On an upcoming series visit, the ⋯ menu's Edit, Reschedule, Cancel and
  * Delete, and a title, time or place typed here, ask Only this visit or
  * This and later visits first.
  */
 export function EntryPageHeader({
   live,
+  text,
   groupId,
   heading,
   title,
@@ -70,8 +83,11 @@ export function EntryPageHeader({
   pickDay,
   onPickTitle,
   editors,
+  printing,
 }: {
   live: LiveEntry;
+  /** The entry's words, live. */
+  text: string;
   groupId: string;
   heading: string;
   title: TitleState;
@@ -82,6 +98,8 @@ export function EntryPageHeader({
   /** A suggested title was chosen. */
   onPickTitle: (title: string) => void;
   editors: ReactNode;
+  /** The page's `usePrint`. Not its `busy`: the menu has closed, and one entry's dialog is up at once. */
+  printing: { print: () => void; error: string | null };
 }) {
   const { entry, canWrite, canEditFields, canSetUp, deleted, stored } = live;
   const now = useNow(TICK_MS);
@@ -132,6 +150,50 @@ export function EntryPageHeader({
     !entry.rescheduledTo &&
     isUpcoming(entry, new Date(now));
   const prep = useVisitPrep(groupId, canPrepare);
+  // A note's words read again for what is in them: a line of Jot's, whose readers are the device's own. The note stays.
+  const { userId } = useGroup();
+  const jotReads = useFlag("listScan");
+  const jotHere = useQuickEntryOffered();
+  const canReadAs =
+    canSetUp && stored && !deleted && entry.kind === "note" && jotReads && jotHere && !!text.trim();
+  const readAs = () => {
+    startScan(groupId, userId, { text }, { saved: true });
+    resumeQuickEntry();
+  };
+
+  // A paper's sections stand in an order of their own: Files, Summary, Medications, Events, About.
+  const paper = entry.kind === "paperwork";
+  const events = stored &&
+    (entry.kind === "note" || entry.kind === "labResults" || entry.kind === "paperwork") && (
+      <EntryEvents entry={entry} />
+    );
+  const files = stored && canHaveNoteDocument(entry.kind) && (
+    <EntryFiles
+      owner={{ entryId: entry.id }}
+      canAdd={live.canWriteText}
+      startOpen={paper}
+      pdfOnly={paper && papersPdfOnly()}
+    />
+  );
+  // A draft paper's files are chosen its own way, by whoever may add them (nobody on the demo).
+  // One whose check is open when it is deleted elsewhere stays to be saved as a new paper.
+  const canPickFiles = (live.canWriteText || deleted) && !onDemo();
+  const paperFiles = (
+    <EntryPaperFiles
+      entryId={entry.id}
+      day={dayKeyIn(entry.occurredAt, entry.timeZone)}
+      at={
+        live.daySet
+          ? { occurredAt: entry.occurredAt, allDay: entry.allDay, timeZone: entry.timeZone }
+          : undefined
+      }
+      title={currentTitle ?? ""}
+      summary={isPaperworkDetails(entry.details) ? entry.details.summary : ""}
+      deleted={deleted}
+      stored={stored ? files : null}
+      ensureStored={live.ensureStored}
+    />
+  );
 
   return (
     <>
@@ -182,6 +244,7 @@ export function EntryPageHeader({
                 label={t(`actionsLabel.${wordsKind(entry.kind)}`)}
                 onManageProviders={canManage ? providersSheet.open : undefined}
                 onManageCaretakers={canManage ? peopleSheet.open : undefined}
+                onReadAs={canReadAs ? readAs : undefined}
                 onPrepare={canPrepare ? () => prep.ask({ id: entry.id, title: entry.title }) : undefined}
                 onEdit={
                   stored && canSetUp && asksScope(entry, new Date())
@@ -206,7 +269,7 @@ export function EntryPageHeader({
                     : undefined
                 }
                 // Everyone can print; writers delete any entry, an Easy helper their own.
-                onPrint={stored ? () => window.print() : undefined}
+                onPrint={stored ? printing.print : undefined}
                 onDelete={
                   stored && canWrite
                     ? () => {
@@ -228,38 +291,47 @@ export function EntryPageHeader({
         via={entry.via && <ViaTag via={entry.via} />}
         repeat={<EntryRepeat live={live} />}
         sections={
-          !deleted && (
-            <PlaceFillProvider groupId={groupId} entryId={entry.id}>
-              {providersSheet.element}
-              {peopleSheet.element}
-              {entry.kind === "labResults" && <EntryLabResults live={live} groupId={groupId} />}
-              <EntryProvidersSection
-                {...people}
-                groupId={groupId}
-                canWrite={canSetUp}
-                title={currentTitle}
-                pending={pending}
-              />
-              {entry.kind === "event" && (
-                <EntryPlaceSection
-                  entryId={entry.id}
-                  place={entry.place}
-                  canWrite={canEditFields}
-                  editRevision={live.editRevision}
-                  onCommit={live.commitPlace}
+          <PlaceFillProvider groupId={groupId} entryId={entry.id}>
+            {/* A paper leads with what it is: its files, its summary and what it names. A check open on it outlives it. */}
+            {(deleted || (stored && canEditFields)) && <EntryReading live={live} groupId={groupId} />}
+            {paper && canPickFiles && paperFiles}
+            {!deleted && (
+              <>
+                {providersSheet.element}
+                {peopleSheet.element}
+                {paper && !canPickFiles && files}
+                {paper && <EntrySummary live={live} />}
+                {paper && stored && <EntryMedications entry={entry} />}
+                {paper && events}
+                {entry.kind === "labResults" && <EntryLabResults live={live} groupId={groupId} />}
+                <EntryProvidersSection
+                  {...people}
+                  groupId={groupId}
+                  canWrite={canSetUp}
+                  title={currentTitle}
+                  place={entry.kind === "event" ? entry.place : null}
+                  pending={pending}
                 />
-              )}
-              <EntryPeopleSections {...people} />
-              {stored && <EntryTagsSection entryId={entry.id} createdBy={entry.createdBy} label={heading} />}
-              {/* Events before Files: the Files band stays last, right above the editor. */}
-              {stored && (entry.kind === "note" || entry.kind === "labResults") && (
-                <EntryEvents entry={entry} />
-              )}
-              {stored && canHaveNoteDocument(entry.kind) && (
-                <EntryFiles owner={{ entryId: entry.id }} canAdd={live.canWriteText} />
-              )}
-            </PlaceFillProvider>
-          )
+                {entry.kind === "event" && (
+                  <EntryPlaceSection
+                    entryId={entry.id}
+                    place={entry.place}
+                    canWrite={canEditFields}
+                    editRevision={live.editRevision}
+                    onCommit={live.commitPlace}
+                  />
+                )}
+                <EntryPeopleSections {...people} />
+                {/* A paper's tags come last on its page, after its to-dos (the route's). */}
+                {stored && !paper && (
+                  <EntryTagsSection entryId={entry.id} createdBy={entry.createdBy} label={heading} />
+                )}
+                {/* Events before Files: the Files band stays last, right above the editor. */}
+                {!paper && events}
+                {!paper && files}
+              </>
+            )}
+          </PlaceFillProvider>
         }
         suggestion={
           canSetUp &&
@@ -295,7 +367,7 @@ export function EntryPageHeader({
         onChoose={live.chooseScope}
         onClose={() => live.chooseScope(null)}
       />
-      {(scope.error ?? removal.error) && <Message tone="error">{scope.error ?? removal.error}</Message>}
+      <Message tone="error">{scope.error ?? removal.error ?? printing.error}</Message>
     </>
   );
 }

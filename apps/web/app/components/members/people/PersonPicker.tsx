@@ -43,6 +43,7 @@ export function PersonPicker({
       onPick={onPick}
       onClose={onClose}
       focusOnMount
+      keepsDraft
     />
   );
 }

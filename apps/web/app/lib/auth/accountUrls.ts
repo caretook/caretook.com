@@ -1,3 +1,4 @@
+import { AGREE_PATH, PASSKEY_OFFER_PATH, RESET_PASSWORD_PATH } from "@caretook/data/domain";
 import { safeRedirect } from "../core/redirect";
 import { searchString } from "../core/urls";
 
@@ -34,7 +35,8 @@ const nextParam = (to: string | null | undefined) => {
   return next === safeRedirect(null) ? undefined : next;
 };
 
-const PASSKEY_OFFER = "/passkey-offer";
+/** Is the person signing in on their way back to an invite: do they have a way in already? */
+export const isInvited = (redirectTo: string) => redirectTo.startsWith(accountUrls.invite(""));
 
 export const accountUrls = {
   signIn: (method: SignInMethod = "password", redirectTo?: string | null) =>
@@ -53,7 +55,7 @@ export const accountUrls = {
     `/sign-in${searchString({ reason: `two-factor-${end}`, redirectTo: nextParam(redirectTo) })}`,
   /** Where an expired or used magic link lands (Better Auth adds `error=`). */
   magicLinkError: () => "/sign-in?with=email&expired=1",
-  resetPassword: () => "/reset-password",
+  resetPassword: () => RESET_PASSWORD_PATH,
   /** An invite link's page (the token is base64url, so it needs no escaping). */
   invite: (token: string) => `/invite/${encodeURIComponent(token)}`,
   /** The same page right after signing up on it; only the URL differs (B-666). */
@@ -64,20 +66,25 @@ export const accountUrls = {
   /** An app's invites page, where its admins invite people (`/accounts/<slug>/invites`). */
   appInvites: (slug: string, page?: number) =>
     `/accounts/${encodeURIComponent(slug)}/invites${searchString({ page: page && page > 1 ? String(page) : undefined })}`,
+  /** The page to type a staff access code into. */
+  enterCode: () => "/join",
   /** A staff access code's page (`/join/CARE-…`): an account and a new care group. */
   join: (code: string) => `/join/${encodeURIComponent(code)}`,
   /**
-   * The passkey offer after a sign-in without one (B-3117), then on to `next`.
+   * The passkey page after a sign-in without one (B-3117), then on to `next`:
+   * it asks for the account's passkey, or offers to set one up. The demo's
+   * email links to it too (`PASSKEY_ASK_URL`).
    * An offer already is left as it is: a link's sign-in on a two-factor
    * account carries it through the code step, and it wraps once.
    */
   passkeyOffer: (next?: string | null) => {
     const to = safeRedirect(next);
-    if (to === PASSKEY_OFFER || to.startsWith(`${PASSKEY_OFFER}?`)) return to;
-    return `${PASSKEY_OFFER}${searchString({ next: nextParam(to) })}`;
+    if (to === PASSKEY_OFFER_PATH || to.startsWith(`${PASSKEY_OFFER_PATH}?`)) return to;
+    return `${PASSKEY_OFFER_PATH}${searchString({ next: nextParam(to) })}`;
   },
   /** Caretook's terms, asked before anything else of an account that owes them, then on to `redirectTo`. */
-  agree: (redirectTo?: string | null) => `/agree${searchString({ redirectTo: nextParam(redirectTo) })}`,
+  agree: (redirectTo?: string | null) =>
+    `${AGREE_PATH}${searchString({ redirectTo: nextParam(redirectTo) })}`,
   verifyEmail: (email?: string | null, next?: string | null) =>
     `/verify-email${searchString({ email: email?.trim() || undefined, next: nextParam(next) })}`,
 };

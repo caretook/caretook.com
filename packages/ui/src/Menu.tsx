@@ -44,7 +44,7 @@ const LABEL = "min-w-0 flex-1 break-words";
 const SCROLL_MAX_HEIGHT = 320;
 // Without its inline padding: px-3, or a group's items under its label: pl-9, or pl-11 past its chip.
 const ITEM =
-  "rounded-field flex cursor-pointer items-center gap-2 py-2 outline-none data-[focused]:bg-base-200 data-[pressed]:bg-base-300 data-[disabled]:cursor-default data-[disabled]:opacity-50";
+  "rounded-field flex cursor-pointer gap-2 py-2 outline-none data-[focused]:bg-base-200 data-[pressed]:bg-base-300 data-[disabled]:cursor-default data-[disabled]:opacity-50";
 
 /**
  * A button that opens a menu (React Aria: tap or Enter/Space/arrows to
@@ -116,8 +116,11 @@ export function Menu({
   items: readonly MenuEntry[];
   placement?: "bottom start" | "bottom end";
   width?: keyof typeof WIDTH;
-  /** Long lists: caps the height (320px, less on a short screen) and scrolls. */
-  scrollable?: boolean;
+  /**
+   * Long lists: caps the height (320px, or the px given; less on a short screen) and scrolls. Give the px when
+   * every row should show wherever the screen has the room (the timeline's add menu).
+   */
+  scrollable?: boolean | number;
   /** The button's tooltip (e.g. the same words as an icon-only button's `label`). */
   title?: string;
   /** A 44px hit area around a smaller trigger (the /app header only). */
@@ -143,6 +146,7 @@ export function Menu({
   // Each open gets a new panel. Reopened during its fade-out, React Aria would take the fading panel back
   // as it is: its menu, already mounted, takes no focus, and the page outside it goes inert with focus
   // still on the trigger (lost to the body, so Escape can't close it). A new key drops the fading panel.
+  const [dialog, setDialog] = useState<Element>();
   const [opens, setOpens] = useState(0);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const entries = useMemo(() => normalizeMenu(items), [items]);
@@ -169,6 +173,7 @@ export function Menu({
         onOpenChange={(isOpen) => {
           if (pressed) setOpen(isOpen);
           if (isOpen) {
+            setDialog(triggerRef.current?.closest("dialog") ?? undefined);
             setExpanded(new Set());
             setOpens((n) => n + 1);
           } else setFirstFocus(undefined);
@@ -195,9 +200,11 @@ export function Menu({
         </Button>
         <Popover
           key={opens}
+          // In a native modal dialog all outside it is under it and inert: the menu opens inside.
+          UNSTABLE_portalContainer={dialog}
           placement={placement}
           // A prop, not a class: React Aria sets the max-height inline (less when there's less room).
-          maxHeight={scrollable ? SCROLL_MAX_HEIGHT : undefined}
+          maxHeight={typeof scrollable === "number" ? scrollable : scrollable ? SCROLL_MAX_HEIGHT : undefined}
           className={`${SURFACE} motion-overlay ${scrollable || control ? "overflow-y-auto" : ""}`}
         >
           <AriaMenu
@@ -332,15 +339,17 @@ function Section({ section }: { section: NormalizedSection }) {
   );
 }
 
-/** An item's or group's leading icon: its kind's chip when it has one, else a line icon. */
-function ItemIcon({ icon: Icon, chip }: Pick<MenuItem, "icon" | "chip">) {
+/** An item's or group's leading icon: its kind's chip when it has one, else a line icon. `top`: level with the first of its lines. */
+function ItemIcon({ icon: Icon, chip, top }: Pick<MenuItem, "icon" | "chip"> & { top?: boolean }) {
   if (!Icon) return null;
   if (chip) return <IconChip icon={Icon} accent={chip.accent} look={chip.look} size="sm" />;
-  return <Icon aria-hidden="true" className="size-4 shrink-0" />;
+  return <Icon aria-hidden="true" className={`size-4 shrink-0 ${top ? "mt-0.5" : ""}`} />;
 }
 
 /** A group's toggle, then (while it's expanded) its items, indented. */
 function groupEntries(group: NormalizedGroup, isExpanded: boolean, onToggle: () => void) {
+  // Level with the first line, as an `Item`'s; a chip, taller than a line, centres on it.
+  const top = !group.chip;
   const toggle = (
     <AriaMenuItem
       key={group.id}
@@ -349,11 +358,11 @@ function groupEntries(group: NormalizedGroup, isExpanded: boolean, onToggle: () 
       aria-expanded={isExpanded}
       shouldCloseOnSelect={false}
       onAction={onToggle}
-      className={`${ITEM} px-3`}
+      className={`${ITEM} ${top ? "items-start" : "items-center"} px-3`}
     >
-      <ItemIcon icon={group.icon} chip={group.chip} />
+      <ItemIcon icon={group.icon} chip={group.chip} top={top} />
       <span className={LABEL}>{group.label}</span>
-      <Chevron open={isExpanded} />
+      <Chevron open={isExpanded} className={`size-4 ${top ? "mt-0.5" : ""}`} />
     </AriaMenuItem>
   );
   if (!isExpanded) return [toggle];
@@ -367,6 +376,8 @@ function groupEntries(group: NormalizedGroup, isExpanded: boolean, onToggle: () 
 
 /** One item; `indent`: a group's, its padding under the group's label. */
 function Item({ item, selectable, indent }: { item: MenuItem; selectable?: boolean; indent?: string }) {
+  // Level with the first line, however many there are; a chip, taller than a line, centres on a lone label.
+  const top = !item.chip || !!item.description;
   return (
     <AriaMenuItem
       data-menu-group-item={!!indent || undefined}
@@ -376,21 +387,24 @@ function Item({ item, selectable, indent }: { item: MenuItem; selectable?: boole
       routerOptions={linkOptions(item)}
       isDisabled={item.isDisabled}
       onAction={selectable ? undefined : item.onAction}
-      className={`${ITEM} ${indent ?? "px-3"} ${item.tone === "danger" ? "text-error-ink" : item.muted ? "text-muted" : ""}`}
+      className={`${ITEM} ${top ? "items-start" : "items-center"} ${indent ?? "px-3"} ${item.tone === "danger" ? "text-error-ink" : item.muted ? "text-muted" : ""}`}
     >
       {({ isSelected }) => (
         <>
-          <ItemIcon icon={item.icon} chip={item.chip} />
+          <ItemIcon icon={item.icon} chip={item.chip} top={top} />
           {item.description ? (
             <span className="min-w-0 flex-1">
               <span className="block break-words">{item.label}</span>
-              <span className="text-muted block truncate text-sm">{item.description}</span>
+              <span className="text-muted block text-sm break-words">{item.description}</span>
             </span>
           ) : (
             <span className={LABEL}>{item.label}</span>
           )}
           {selectable && (
-            <Check aria-hidden="true" className={`size-4 shrink-0 ${isSelected ? "" : "invisible"}`} />
+            <Check
+              aria-hidden="true"
+              className={`size-4 shrink-0 ${top ? "mt-0.5" : ""} ${isSelected ? "" : "invisible"}`}
+            />
           )}
         </>
       )}

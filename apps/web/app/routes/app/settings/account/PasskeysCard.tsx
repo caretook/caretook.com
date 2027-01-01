@@ -1,18 +1,18 @@
-import { accountSettings } from "@caretook/data/i18n";
+import type { PasskeyRow, usePasskeys } from "./usePasskeys";
+
+import {
+  dateTimeFormat,
+  onlyPasskeySignsIn,
+  passwordAloneSignsIn,
+  passwordRefused,
+} from "@caretook/data/domain";
+import { accountSettings, auth, common } from "@caretook/data/i18n";
 import { Fingerprint, KeyRound } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { useState } from "react";
 import { SettingsCard } from "~/components/settings";
 import { Button, ConfirmDialog, EmptyState, List, ListRow, Message } from "~/components/ui";
-import { authClient } from "~/lib/auth/auth-client";
-import { authMessages, requestFailure, unreached } from "~/lib/auth/authMessages";
-import { clearPasskeyHere, markPasskeyHere, passkeysSupported } from "~/lib/auth/passkeyDevice";
-import { useOnce } from "~/lib/auth/useOnce";
 import { useFormat } from "~/lib/i18n/useFormat";
-import { textOf } from "~/lib/i18n/text";
 import { useText } from "~/lib/i18n/useText";
-
-/** A passkey as the list shows it. */
-type PasskeyRow = { id: string; name: string | null; aaguid: string | null; createdAt: string };
 
 /**
  * A few authenticators' names by their model's id (AAGUID), from the
@@ -33,114 +33,97 @@ const AUTHENTICATORS: Readonly<Record<string, string>> = {
   "53414d53-554e-4700-0000-000000000000": "Samsung Pass",
 };
 
-/** The list's answer as rows (Better Auth's client revives dates; a plain fetch leaves strings). */
-const rowsOf = (data: unknown): PasskeyRow[] =>
-  Array.isArray(data)
-    ? data.map((p: { id: string; name?: string | null; aaguid?: string | null; createdAt: unknown }) => ({
-        id: p.id,
-        name: p.name ?? null,
-        aaguid: p.aaguid ?? null,
-        createdAt: new Date(p.createdAt as string | Date).toISOString(),
-      }))
-    : [];
-
-/** Why adding a passkey didn't, as the card says it. */
-const addFailure = (error: { status?: number; code?: string; message?: string }) => {
-  const t = textOf(accountSettings);
-  if (error.code === "ERROR_AUTHENTICATOR_PREVIOUSLY_REGISTERED") return t("passkeys.already");
-  if (error.code?.startsWith("ERROR_") || error.code === "AUTH_CANCELLED") return t("passkeys.cancelled");
-  return requestFailure(error) ?? authMessages.failed;
+/** What signs this account in, or null while its passkeys aren't known. */
+const signInLine = (facts: {
+  hasPasskey: boolean | undefined;
+  twoFactorEnabled: boolean;
+  passkeyOnly: boolean;
+}) => {
+  if (facts.hasPasskey === undefined) return null;
+  if (onlyPasskeySignsIn(facts)) return "passkeys.onlyPasskey";
+  if (passwordRefused(facts)) return "passkeys.signsIn";
+  if (facts.hasPasskey) return "passkeys.signsInWithCode";
+  return null;
 };
 
 /**
- * Account settings' passkeys: each one by its authenticator's name (most
- * read "Passkey") and the day it was added, Add a passkey (this device's
+ * Account settings' passkeys: what signs this account in with or without one,
+ * each passkey by its authenticator's name (most
+ * read "Passkey") and the day it was added, with the time where two would
+ * read the same (B-4753), Add a passkey (this device's
  * Face ID, Touch ID or screen lock, or another it offers), and Remove behind
  * a confirm, as removing a device is: the row is gone from the server, and
- * the device can't add the same one back. Adding marks this device as
- * holding one (the offer after sign-in skips it); an empty list clears the
- * mark. Adding or removing emails the account (the server's). Staff with
- * none are told /admin needs one (B-3116; by role alone, from the session).
- * Needs a connection.
+ * the device can't add the same one back. Adding or removing emails the
+ * account (the server's). Staff with none are told /admin needs one (B-3116;
+ * by role alone, from the session). Needs a connection.
  */
-export function PasskeysCard({ userId, staff = false }: { userId: string; staff?: boolean }) {
+export function PasskeysCard({
+  passkeys,
+  twoFactorEnabled,
+  staff = false,
+}: {
+  passkeys: ReturnType<typeof usePasskeys>;
+  twoFactorEnabled: boolean;
+  staff?: boolean;
+}) {
   const t = useText(accountSettings);
+  const authText = useText(auth);
+  const c = useText(common);
   const format = useFormat();
-  const [rows, setRows] = useState<PasskeyRow[] | null>(null);
-  const [busy, setBusy] = useState<"adding" | "removing" | null>(null);
-  const [error, setError] = useState<string>();
-  const [notice, setNotice] = useState<string>();
+  const { rows, hasPasskey, passkeyOnly, busy, error, notice, add, remove } = passkeys;
   const [removing, setRemoving] = useState<PasskeyRow | null>(null);
-  const oneAtATime = useOnce();
-
-  /** The list's answer, shown; an empty one clears this device's mark. */
-  const show = useCallback(
-    ({ data, error: failed }: { data: unknown; error: { status?: number; code?: string } | null }) => {
-      if (failed) {
-        setError(requestFailure(failed) ?? authMessages.failed);
-        return;
-      }
-      const list = rowsOf(data);
-      if (list.length === 0) clearPasskeyHere(userId);
-      setRows(list);
-    },
-    [userId],
-  );
-  const load = () => authClient.passkey.listUserPasskeys().catch(unreached).then(show);
-
-  useEffect(() => {
-    void authClient.passkey.listUserPasskeys().catch(unreached).then(show);
-  }, [show]);
+  const line = signInLine({ hasPasskey, twoFactorEnabled, passkeyOnly });
+  // Before the first: what adding it changes. With two-factor on, the password alone doesn't sign in now either.
+  const changes =
+    hasPasskey === false && (passkeyOnly || passwordAloneSignsIn({ hasPasskey, twoFactorEnabled }));
+  // What removing the last one brings back: every other way in, or the password, on its own only without two-factor.
+  const lastOne =
+    hasPasskey &&
+    rows?.length === 1 &&
+    (passkeyOnly || passwordAloneSignsIn({ hasPasskey: false, twoFactorEnabled }));
+  const removeLast = passkeyOnly ? "passkeys.removeLastOnly" : "passkeys.removeLast";
 
   const nameOf = (row: PasskeyRow) =>
     row.name?.trim() || AUTHENTICATORS[row.aaguid?.trim().toLowerCase() ?? ""] || t("passkeys.fallbackName");
-
-  const add = () =>
-    oneAtATime(async () => {
-      setError(undefined);
-      setNotice(undefined);
-      if (!passkeysSupported()) {
-        setError(t("passkeys.unsupported"));
-        return;
-      }
-      setBusy("adding");
-      try {
-        const { error: failed } = await authClient.passkey.addPasskey().catch(unreached);
-        if (failed) {
-          setError(addFailure(failed));
-          return;
-        }
-        markPasskeyHere(userId);
-        setNotice(t("passkeys.addedNotice"));
-        await load();
-      } finally {
-        setBusy(null);
-      }
-    });
-
-  const remove = (row: PasskeyRow) =>
-    oneAtATime(async () => {
-      setRemoving(null);
-      setError(undefined);
-      setNotice(undefined);
-      setBusy("removing");
-      try {
-        const { error: failed } = await authClient.passkey.deletePasskey({ id: row.id }).catch(unreached);
-        if (failed) {
-          setError(requestFailure(failed) ?? authMessages.failed);
-          return;
-        }
-        setNotice(t("passkeys.removed"));
-        await load();
-      } finally {
-        setBusy(null);
-      }
-    });
+  /** The day inside a sentence: "today", "Saturday, March 14". */
+  const dayOf = (row: PasskeyRow) => {
+    const day = format.day(row.createdAt);
+    return day === c("time.today") || day === c("time.yesterday") ? day.toLocaleLowerCase() : day;
+  };
+  const addedOn = (row: PasskeyRow) => {
+    const date = dayOf(row);
+    const alike = (rows ?? []).filter(
+      (r) => r.id !== row.id && nameOf(r) === nameOf(row) && dayOf(r) === date,
+    );
+    if (!alike.length) return date;
+    const minute = format.time(row.createdAt);
+    if (!alike.some((r) => format.time(r.createdAt) === minute))
+      return t("passkeys.dateTime", { date, time: minute });
+    // Two of one minute say their seconds too, and two of one second a number, the first added first: the wrong
+    // one is never removed for want of a mark.
+    const seconds = dateTimeFormat(format.locale, { timeStyle: "medium" });
+    const time = seconds.format(new Date(row.createdAt));
+    const same = [row, ...alike]
+      .filter((r) => seconds.format(new Date(r.createdAt)) === time)
+      .sort((a, b) => +new Date(a.createdAt) - +new Date(b.createdAt) || (a.id < b.id ? -1 : 1));
+    const said = t("passkeys.dateTime", { date, time });
+    return same.length > 1 ? `${said} (${same.indexOf(row) + 1})` : said;
+  };
+  const removeMessage = (row: PasskeyRow) =>
+    [
+      t("passkeys.removeWhich", { name: nameOf(row), date: addedOn(row) }),
+      t("passkeys.removeMessage"),
+      ...(lastOne ? [t(removeLast)] : []),
+    ].join(" ");
 
   return (
     <SettingsCard id="passkeys" title={t("passkeys.title")}>
       <div className="space-y-4" data-passkeys="">
         <p>{t("passkeys.intro")}</p>
+        {line && <p>{t(line)}</p>}
+        {changes && (
+          <p>{authText(passkeyOnly ? "passkeyOffer.onlyPasskey" : "passkeyOffer.stopsPassword")}</p>
+        )}
         {rows === null && !error && <Message>{t("passkeys.loading")}</Message>}
         {rows && rows.length === 0 && <EmptyState>{t("passkeys.none")}</EmptyState>}
         {staff && rows?.length === 0 && <Message tone="warning">{t("passkeys.staffNeeded")}</Message>}
@@ -148,7 +131,7 @@ export function PasskeysCard({ userId, staff = false }: { userId: string; staff?
           <List>
             {rows.map((row) => {
               const name = nameOf(row);
-              const date = format.day(row.createdAt);
+              const date = addedOn(row);
               return (
                 <ListRow
                   key={row.id}
@@ -191,9 +174,12 @@ export function PasskeysCard({ userId, staff = false }: { userId: string; staff?
       <ConfirmDialog
         open={!!removing}
         title={t("passkeys.removeTitle")}
-        message={t("passkeys.removeMessage")}
+        message={removing ? removeMessage(removing) : ""}
         confirmLabel={t("passkeys.remove")}
-        onConfirm={() => removing && void remove(removing)}
+        onConfirm={() => {
+          if (removing) void remove(removing);
+          setRemoving(null);
+        }}
         onClose={() => setRemoving(null)}
       />
     </SettingsCard>

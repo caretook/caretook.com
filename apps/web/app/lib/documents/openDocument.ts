@@ -13,6 +13,7 @@ import {
 } from "./deviceFiles";
 import { FILE_AAD, PREVIEW_AAD, open, sniffType, unwrapFileKey } from "./documentFile";
 import { groupKeyFor } from "./groupKey";
+import { startLooking } from "./previewLinks";
 
 // Opening a document: a copy this device keeps (or holds waiting to upload)
 // opens first, with no connection or group key; otherwise the device asks for
@@ -26,7 +27,8 @@ import { groupKeyFor } from "./groupKey";
 // under its own id.
 
 export type OpenedDocument =
-  | { ok: true; url: string }
+  /** `file`: the same bytes; the page may show the URL but not fetch it (the CSP). */
+  | { ok: true; url: string; file: Blob }
   /** `mismatch`: its bytes aren't its type. `failed`: no link, no download or no key (offline, expired, removed). */
   | { ok: false; refusal: "mismatch" }
   | { ok: false; refusal: "failed"; error: unknown };
@@ -45,7 +47,8 @@ export async function openDocument(
     }
   }
   if (sniffType(bytes) !== mime) return { ok: false, refusal: "mismatch" };
-  return { ok: true, url: URL.createObjectURL(new Blob([bytes], { type: mime })) };
+  const file = new Blob([bytes], { type: mime });
+  return { ok: true, url: URL.createObjectURL(file), file };
 }
 
 /**
@@ -100,10 +103,14 @@ export async function loadPreview({
   if (userId) {
     const remembered = rememberedPreview(userId, id);
     if (remembered) return remembered;
+  }
+  const looking = startLooking();
+  if (userId) {
     // A kept copy that won't open is logged by id and the server's is tried.
     try {
       const kept = await openKeptPreview(userId, id, sealedId);
       if (kept) {
+        looking.done();
         rememberPreview(userId, id, kept, generation);
         return kept;
       }
@@ -111,9 +118,8 @@ export async function loadPreview({
       console.error(`Couldn't open document ${id}'s kept copy`, error);
     }
   }
-  const [groupKey, links] = await Promise.all([groupKeyFor(groupId), rpc.documents.links({ id })]);
-  if (!links.previewUrl) return null;
-  const response = await fetch(links.previewUrl);
+  const [groupKey, previewUrl] = await Promise.all([groupKeyFor(groupId), looking.link(id)]);
+  const response = await fetch(previewUrl);
   if (!response.ok) throw new Error(`The preview's download answered ${response.status}`);
   const fileKey = await unwrapFileKey(groupKey, wrappedKey, id);
   const bytes = await open(fileKey, new Uint8Array(await response.arrayBuffer()), PREVIEW_AAD(sealedId));

@@ -143,36 +143,10 @@ describe("the form's Repeat", () => {
     });
     await found(() => row(saved!.id)?.querySelector("[data-repeat-mark]"));
   });
-
-  test("the edit sheet reopens the repeat as chosen; Doesn't repeat makes an ordinary todo", async () => {
-    const device = await open(`${LIST}/${BINS_ID}/edit?who=everyone`);
-    const dialog = page.getByRole("dialog", { name: "Edit todo" });
-    const repeat = dialog.getByRole("button", { name: "Repeat: Repeats weekly on Monday" });
-    await expect.element(repeat).toBeEnabled();
-    await userEvent.click(repeat);
-    const sheet = page.getByRole("dialog", { name: "Repeat" });
-    await expect.element(sheet.getByRole("combobox", { name: "Repeat" })).toHaveValue("weekly");
-    await expect.element(sheet.getByRole("button", { name: "Mon" })).toHaveAttribute("aria-pressed", "true");
-    await userEvent.selectOptions(sheet.getByRole("combobox", { name: "Repeat" }), "none");
-    await userEvent.click(sheet.getByRole("button", { name: "Done" }));
-    await expect.element(dialog.getByRole("button", { name: "Repeat: Doesn't repeat" })).toBeInTheDocument();
-    await userEvent.click(dialog.getByRole("button", { name: "Save" }));
-
-    await expect.poll(() => device.location()).toBe(EVERYONE);
-    await expect
-      .poll(() => repeatOf(device, "Put the bins out"))
-      .toEqual({
-        id: BINS_ID,
-        repeat_rule: null,
-        repeat_starts_on: null,
-        repeat_id: null,
-      });
-    await expect.poll(() => row(BINS_ID)?.querySelector("[data-repeat-mark]") ?? null).toBeNull();
-  });
 });
 
 describe("a repeating todo in the list", () => {
-  test("has the mark, named for screen readers; a tick moves it to Done and brings the next under its day; Undo takes the next away", async () => {
+  test("has the mark, named for screen readers; a tick moves it to Done and brings the next under its day; Undo takes the next away; then the edit sheet reopens the repeat as chosen, and Doesn't repeat makes an ordinary todo", async () => {
     shortHold(TICK_HOLD_MS, LEAVE_MS);
     const device = await open();
     const mark = (await found(() => row(BINS_ID))).querySelector("[data-repeat-mark]");
@@ -200,6 +174,31 @@ describe("a repeating todo in the list", () => {
       { id: BINS_ID, done: 0, deleted: 0 },
       { id: NEXT.id, done: 0, deleted: 1 },
     ]);
+
+    await userEvent.click(page.getByRole("button", { name: "Actions for Put the bins out" }));
+    await userEvent.click(page.getByRole("menuitem", { name: "Edit" }));
+    const dialog = page.getByRole("dialog", { name: "Edit todo" });
+    const repeat = dialog.getByRole("button", { name: "Repeat: Repeats weekly on Monday" });
+    await expect.element(repeat).toBeEnabled();
+    await userEvent.click(repeat);
+    const sheet = page.getByRole("dialog", { name: "Repeat" });
+    await expect.element(sheet.getByRole("combobox", { name: "Repeat" })).toHaveValue("weekly");
+    await expect.element(sheet.getByRole("button", { name: "Mon" })).toHaveAttribute("aria-pressed", "true");
+    await userEvent.selectOptions(sheet.getByRole("combobox", { name: "Repeat" }), "none");
+    await userEvent.click(sheet.getByRole("button", { name: "Done" }));
+    await expect.element(dialog.getByRole("button", { name: "Repeat: Doesn't repeat" })).toBeInTheDocument();
+    await userEvent.click(dialog.getByRole("button", { name: "Save" }));
+
+    await expect.poll(() => device.location()).toBe(EVERYONE);
+    await expect
+      .poll(() => repeatOf(device, "Put the bins out"))
+      .toEqual({
+        id: BINS_ID,
+        repeat_rule: null,
+        repeat_starts_on: null,
+        repeat_id: null,
+      });
+    await expect.poll(() => row(BINS_ID)?.querySelector("[data-repeat-mark]") ?? null).toBeNull();
   });
 });
 

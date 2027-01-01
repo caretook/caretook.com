@@ -7,6 +7,7 @@ import { entryMembers as words } from "@caretook/data/i18n";
 import { describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { toTodos } from "~/lib/todos/todos.sync";
+import { clearToasts } from "~/components/ui";
 import { TodoRow } from "./TodoRow";
 import { renderWithDevice } from "../../../test/device";
 import { at, entryTodo, fx, todo, TEST_GROUP, TEST_TIME_ZONE, TEST_USER } from "../../../test/fixtures";
@@ -136,8 +137,7 @@ describe("a row Unassigned drops", () => {
   const gone = () => waitUntil(() => !ROW(), "the row gone");
 
   /** Takes the middle one, which leaves the list, then Undoes it; focus follows to `next` both ways. */
-  const takeAndUndo = async (todos: (typeof FREE)[], next: typeof FREE) => {
-    const device = await unassigned(todos);
+  const takeAndUndo = async (device: Device, next: typeof FREE) => {
     await userEvent.click(await found(CLAIM));
     await gone();
     expect(await holder(device)).toEqual(MINE);
@@ -146,11 +146,11 @@ describe("a row Unassigned drops", () => {
     await found(CLAIM);
     expect(await holder(device)).toEqual(NOBODYS);
     await focused(() => LINK(next.id));
-    return device;
   };
 
-  test("focus goes to the next row, and Undo brings it back; focus moved elsewhere then stays there", async () => {
-    const device = await takeAndUndo([BEFORE, FREE, AFTER], AFTER);
+  test("focus goes to the next row, and Undo brings it back; focus moved elsewhere then stays there; when it was the last, to the one before; the only row, to the page", async () => {
+    const device = await unassigned();
+    await takeAndUndo(device, AFTER);
     const control = await found(CLAIM);
     const elsewhere = await found(() => LINK(BEFORE.id) as HTMLElement | null);
     control.click();
@@ -158,14 +158,16 @@ describe("a row Unassigned drops", () => {
     await gone();
     await device.settle();
     expect(document.activeElement === elsewhere).toBe(true);
-  });
 
-  test("focus goes to the one before when it was the last, and Undo brings it back", async () => {
-    await takeAndUndo([BEFORE, FREE], BEFORE);
-  });
+    // Nobody's again, and last.
+    await device.sync([FREE]);
+    await device.unsync([AFTER]);
+    await waitUntil(() => !!CLAIM() && !ROW(AFTER.id), "the row last");
+    clearToasts();
+    await takeAndUndo(device, BEFORE);
 
-  test("the only row: focus goes to the page", async () => {
-    await unassigned([FREE]);
+    await device.unsync([BEFORE]);
+    await waitUntil(() => !ROW(BEFORE.id), "the row alone");
     (await found(CLAIM)).focus();
     await userEvent.keyboard("{Enter}");
     await gone();

@@ -4,7 +4,7 @@ import { endOfListText } from "~/lib/core/paging";
 import { useText } from "~/lib/i18n/useText";
 
 /**
- * The end of a growing list (the timeline, Upcoming's Past tab): a sentinel that loads the next page when it comes
+ * The end of a growing list (the timeline): a sentinel that loads the next page when it comes
  * within about a screen of the viewport, and one polite status that says
  * "Loading older…" while a page loads and "That's the beginning of the
  * timeline" once there's nothing older (shown, too). It sits after the last

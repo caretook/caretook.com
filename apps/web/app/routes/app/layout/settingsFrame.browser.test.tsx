@@ -14,6 +14,7 @@ import * as settingsLayout from "~/routes/app/settings/layout/route";
 import * as display from "~/routes/app/settings/display/route";
 import { renderWithDevice } from "../../../../test/device";
 import { found } from "../../../../test/found";
+import { framePartsIn } from "../../../../test/frameParts";
 import { fx, TEST_GROUP, TEST_USER } from "../../../../test/fixtures";
 import { PROBE } from "../../../../test/probe";
 
@@ -108,7 +109,9 @@ describe("a settings page, with a remembered group", () => {
   test("at 420: the tab bar, two halves of two sections, none current and no pill showing, no Jot circle; the last control clears the tab bar at the page's end, and a toast sits above the bar", async () => {
     await open({ width: 420, height: 480 });
     await expect.element(heading()).toBeVisible();
-    await expect.element(groupButton()).toHaveTextContent("Grandma June");
+    // Its Back to the list is in the group menu's place.
+    await expect.element(page.getByRole("banner").getByRole("link", { name: "Settings" })).toBeVisible();
+    await expect.poll(bar).not.toBeNull();
     expect(shown(bar())).toBe(true);
     expect(hrefs(barLinks())).toEqual(SECTION_PATHS);
     expect(bar()?.querySelector("[aria-current]")).toBeNull();
@@ -139,16 +142,18 @@ describe("a settings page, with a remembered group", () => {
   });
 
   test("the group menu has every entry; Finish setting up opens the group's first unfinished step", async () => {
-    const device = await open();
+    // The list: a subpage has its Back in the menu's place at this width.
+    const device = await open({ url: "/app/settings" });
+    await expect.element(groupButton()).toBeVisible();
+    await framePartsIn(device);
     await userEvent.click(groupButton());
-    // "Finish setting up" reads only the device, so it's here too once its chunk has loaded.
     await expect
       .poll(() => menuItems().slice(-5))
       .toEqual([
         textOf(frame)("group.finishSetup"),
         "Grandma June's profile",
         "Care periods",
-        "Print care booklet",
+        "Care booklet",
         "Group settings",
       ]);
     await userEvent.click(page.getByRole("menuitem", { name: textOf(frame)("group.finishSetup") }));
@@ -187,13 +192,13 @@ describe("the plain header", () => {
   });
 
   test("a membership removed while there drops the group's header", async () => {
-    const device = await open({ remembered: LOU.id, fixtures: louGroup });
+    const device = await open({ url: "/app/settings", remembered: LOU.id, fixtures: louGroup });
     await expect.element(groupButton()).toHaveTextContent("Grandpa Lou");
     await device.unsync([louMember]);
     await device.settle();
     await expect.element(groupButton()).not.toBeInTheDocument();
     expectPlain();
-    await expect.element(heading()).toBeVisible();
+    await expect.element(page.getByRole("heading", { name: "Settings", level: 1 })).toBeVisible();
   });
 
   test("/app keeps it", async () => {
@@ -212,7 +217,7 @@ describe("an easy role", () => {
     expect(headerLinks()).toEqual([]);
     expect(bar()).toBeNull();
     await userEvent.click(userButton());
-    await expect.poll(menuItems).toEqual(["Settings", "Help", "Report a problem", "Sign out"]);
+    await expect.poll(menuItems).toEqual(["Settings", "Reminders", "Help", "Report a problem", "Sign out"]);
   });
 
   test("its group is remembered too, so Settings opened from the group has it", async () => {

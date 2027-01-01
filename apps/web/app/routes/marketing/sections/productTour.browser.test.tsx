@@ -45,7 +45,8 @@ const swipeTo = (id: string, place: number) => {
  * A finger across most of an element, on to the next view (1) or back (-1),
  * then lifted. A lifted track slides on by the finger's speed, and one quick
  * enough passes two views, as on a phone. So each touch carries its own time,
- * a steady pace whatever the machine's, and is never sent before it.
+ * a steady pace whatever the machine's and well under that, and is never sent
+ * before it.
  */
 const swipe = async (el: HTMLElement, way: 1 | -1) => {
   // The browser takes points of the whole page; the test is in a frame of it.
@@ -75,7 +76,7 @@ const swipe = async (el: HTMLElement, way: 1 | -1) => {
   for (const across of [-0.25, -0.15, -0.05, 0.05, 0.15, 0.25, 0.35]) {
     while (now() < at) await new Promise(requestAnimationFrame);
     await touch("touchMove", across);
-    at += 0.035;
+    at += 0.05;
   }
   await touch("touchEnd");
 };
@@ -340,6 +341,41 @@ test("a second swipe over the seam, as the first still slides on to the copy, co
   }
 });
 
+test("a slide that pauses on a slow machine, as long as a stop, still ends on its view", async () => {
+  const views: TourView[] = ["a", "b", "c"].map((id) => ({ id, label: id, heading: id, body: [id] }));
+  await renderInRouter(<ProductTour id="slow" heading="Slow" views={views} layout="home" />);
+  await expect.poll(() => copies("slow")).toHaveLength(2);
+  const el = track("slow");
+  for (const at of [1, 0, 1, 0]) {
+    let stalled = false;
+    const stall = () => {
+      if (stalled || !(el.scrollLeft % el.clientWidth)) return;
+      stalled = true;
+      const until = performance.now() + 300;
+      while (performance.now() < until);
+    };
+    el.addEventListener("scroll", stall);
+    switches("slow")[at]?.click();
+    await expect.poll(() => stalled, { message: "paused part of the way" }).toBe(true);
+    await expect.poll(() => showing("slow", views)).toEqual(only(views[at]?.id));
+    el.removeEventListener("scroll", stall);
+  }
+});
+
+test("a track that never reaches the place asked for is moved again only so often, then left alone", async () => {
+  const views: TourView[] = ["a", "b", "c"].map((id) => ({ id, label: id, heading: id, body: [id] }));
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+  try {
+    await renderInRouter(<ProductTour id="stuck" heading="Stuck" views={views} layout="home" />);
+    await expect.poll(() => copies("stuck")).toHaveLength(2);
+    vi.spyOn(track("stuck"), "scrollTo").mockImplementation(() => undefined);
+    switches("stuck")[1]?.click();
+    await expect.poll(() => warn.mock.calls.length).toBe(1);
+  } finally {
+    warn.mockRestore();
+  }
+});
+
 test("a trackpad's move on a copy puts the track on the real view at once, not only once it stops", async () => {
   const views: TourView[] = ["a", "b", "c"].map((id) => ({ id, label: id, heading: id, body: [id] }));
   // Its stop never comes, so only the trackpad can move it: a poll would move this clock on, hence the frames below.
@@ -366,7 +402,7 @@ test("a trackpad's move on a copy puts the track on the real view at once, not o
 // On a phone a longer text puts its picture lower; the booklet's picture is wide and short, in a flipped group.
 test("the round buttons stand clear of, and halfway up, Features' pictures, and nothing scrolls sideways", async () => {
   await openMarketing("/features", { width: 320 });
-  const [first] = content.groups;
+  const first = content.groups.find((g) => g.id === "planning");
   const helpers = content.groups.find((g) => g.sections.some((s) => s.id === "booklet"));
   if (!first || !helpers) throw new Error("no group");
   const length = (s: (typeof first.sections)[number]) => s.paragraphs.join("").length;
@@ -385,6 +421,32 @@ test("the round buttons stand clear of, and halfway up, Features' pictures, and 
   await page.viewport(1280, 900);
   await beside(first, short?.id);
   await beside(helpers, "booklet");
+});
+
+// A near-square picture is wider than a phone's, so it leaves the buttons the least room.
+test.each(["home", "features"] as const)(
+  "the round buttons stand clear of a near-square picture on %s's look, and nothing scrolls sideways",
+  async (layout) => {
+    await page.viewport(320, 900);
+    const image = { name: "easy-list", alt: "A list" } as const;
+    const views: TourView[] = ["a", "b"].map((id) => ({ id, label: id, body: [id], image }));
+    await renderInRouter(<ProductTour id="pairs" heading="Pairs" views={views} layout={layout} />);
+    for (const width of [320, 1280]) {
+      await page.viewport(width, 900);
+      await besidePicture("pairs");
+      expect(scrollsSideways(), `at ${width}`).toBe(false);
+    }
+  },
+);
+
+test("Features' switches fade at the row's edge only where they don't fit, and a row that fits stays still", async () => {
+  await openMarketing("/features", { width: 320 });
+  const row = await found(() => document.querySelector<HTMLElement>('#easy-entry [role="group"]'));
+  await expect.poll(() => row.hasAttribute("data-overflows")).toBe(true);
+  expect(row.scrollWidth).toBeGreaterThan(row.clientWidth);
+  await page.viewport(420, 900);
+  await expect.poll(() => row.hasAttribute("data-overflows")).toBe(false);
+  expect(row.scrollWidth).toBe(row.clientWidth);
 });
 
 test("the pressed switch's underline, the app tabs' own, slides from the switch pressed before; under reduced motion a change is there at once", async () => {

@@ -11,4 +11,4 @@ The kinds fixes-bug keeps finding. Codex checks each PR against them; a slice ch
 - **Time, zone and order.** The wall clock, a zone mix or an unordered read decides a result. Check: fixed times, two zones, ORDER BY on every list. Guards: `caretook/no-wall-clock`, `caretook/ordered-reads`. B-322 (the Planner sorts by one zone and groups by another), B-1324 (Try again sends a set-aside write out of order).
 - **Races and deadlocks.** Two writes at once lock rows in no fixed order, or a check and its write split. Check: locks in one order (by id), check and write in one transaction. B-1281 (two account deletions deadlock), B-1294 (an invite written during a deletion deadlocks).
 
-One more guard: `caretook/typed-device-rows` refuses a raw device read whose row type isn't built from `DeviceRow`, so it can't drift from the schema.
+Two more guards: `caretook/platform-boundary` keeps platform, shared and product code apart ([platform](domain/platform.md)); `caretook/typed-device-rows` refuses a raw device read whose row type isn't built from `DeviceRow`, so it can't drift from the schema.

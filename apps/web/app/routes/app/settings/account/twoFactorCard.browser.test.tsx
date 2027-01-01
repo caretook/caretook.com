@@ -59,6 +59,8 @@ const authServer = (on = false) => {
     };
   };
   server.api["me.get"] = () => ({ id: TEST_USER.id, avatar: { color: null, icon: null } });
+  server.api["me.signInRule"] = () => ({ passkeyOnly: false });
+  server.api["/api/auth/passkey/list-user-passkeys"] = () => [];
   server.api["/api/auth/get-session"] = () => {
     server.log.push("session");
     return {
@@ -268,5 +270,73 @@ describe("the two-factor card", () => {
     await userEvent.dblClick(card().getByRole("button", { name: "Continue" }));
     await expect.element(card().getByCss("[data-setup-key]")).toBeVisible();
     expect(server.log.filter((path) => path === "enable")).toHaveLength(1);
+  });
+});
+
+// With a passkey on the account the card's own words change, and a change here
+// reaches the others: they share what's known (the rule itself: passkeysCard).
+describe("on an account with a passkey", () => {
+  const words = accountSettings.text;
+  const passkeys = () => page.getByRole("region", { name: "Passkeys" });
+  const withPasskey = (on: boolean) => {
+    const server = authServer(on);
+    server.api["/api/auth/passkey/list-user-passkeys"] = () => [
+      { id: "pk-1", name: null, aaguid: null, createdAt: "2026-03-14T10:00:00.000Z" },
+    ];
+    return server;
+  };
+
+  test("turning it off says first what that does to the password, and then the Passkeys card says it", async () => {
+    await open(withPasskey(true), true);
+    await expect.element(card().getByText(words.twoFactor.onPasskey)).toBeVisible();
+    await expect.element(passkeys().getByText(words.passkeys.signsInWithCode)).toBeVisible();
+    // Only turning it off does that.
+    await press("New backup codes");
+    await expect.element(card().getByLabelText(/Your password/)).toBeVisible();
+    expect(card().getByText(words.twoFactor.turnOffPasskey).elements()).toHaveLength(0);
+    await press("Cancel");
+    await press("Turn off");
+    await expect.element(card().getByText(words.twoFactor.turnOffPasskey)).toBeVisible();
+    await typePassword(PASSWORD);
+    await press("Turn off");
+    await expect.element(card().getByText(words.twoFactor.offPasskey)).toBeVisible();
+    await expect.element(passkeys().getByText(words.passkeys.signsIn)).toBeVisible();
+  });
+
+  test("where only a passkey signs in, the backup codes say another admin comes first, not that they sign in alone (B-4828)", async () => {
+    const server = withPasskey(true);
+    server.api["me.signInRule"] = () => ({ passkeyOnly: true });
+    await open(server, true);
+    await expect.element(card().getByText(words.twoFactor.onOnlyPasskey)).toBeVisible();
+    await press("New backup codes");
+    await typePassword(PASSWORD);
+    await press("Make new codes");
+    await expect.element(card().getByText(words.twoFactor.backupCodesOnlyPasskey)).toBeVisible();
+    expect(card().getByText(BACKUP_CODES_HELP).elements()).toHaveLength(0);
+    // One solid button on the page: the password card's own (B-4848).
+    const fill = (el: Element) => getComputedStyle(el).backgroundColor;
+    const save = page.getByRole("region", { name: "Password" }).getByRole("button", { name: /^Save/ });
+    expect(fill(card().getByRole("button", { name: "Done" }).element())).not.toBe(fill(save.element()));
+  });
+
+  test("while what signs in can't be told, the backup codes don't say what one does", async () => {
+    const server = withPasskey(true);
+    server.api["me.signInRule"] = () => Response.json({}, { status: 503 });
+    await open(server, true);
+    await press("New backup codes");
+    await typePassword(PASSWORD);
+    await press("Make new codes");
+    await expect.element(card().getByText(words.twoFactor.backupCodesKeep, { exact: true })).toBeVisible();
+    expect(shownCodes()).toEqual(NEW_CODES);
+  });
+
+  test("with none, turning it off says nothing of passkeys", async () => {
+    const server = authServer(true);
+    await open(server, true);
+    await expect.element(passkeys().getByText("No passkeys yet.")).toBeVisible();
+    await expect.element(card().getByText(words.twoFactor.on)).toBeVisible();
+    await press("Turn off");
+    await expect.element(card().getByLabelText(/Your password/)).toBeVisible();
+    expect(card().getByText(words.twoFactor.turnOffPasskey).elements()).toHaveLength(0);
   });
 });

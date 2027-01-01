@@ -2,6 +2,7 @@ import type {
   AsNeededTiming,
   DoseDetails,
   MedicationChangeDetails,
+  MedicationFill,
   MedicationForm,
   MedicationSchedule,
   MedicationStatus,
@@ -12,11 +13,25 @@ import type {
   PassTiming,
   ScheduleSlot,
 } from "./medication";
+import type { IngredientLine, MedicationIngredients, TitledMedication } from "./medicationIngredients";
 import type { PassLike } from "./medicationPass";
 import type { AsNeededToday, DoseSlot, DoseWarning, DueDoses } from "./dueDoses";
 
+import { addDays } from "../../../domain/core/entryTiming";
+import { foldSearchText } from "../../../domain/search/search";
+import { shownIngredientName } from "../../../domain/medications/ingredientCase";
 import { dayInZone, timeInZone } from "../../../domain/core/zonedDay";
-import { isIntervalTiming, isPassSlot, slotKey } from "./medication";
+import { isIntervalTiming, isPassSlot, refillOf, slotKey } from "./medication";
+import {
+  firstIngredients,
+  ingredientText,
+  ingredientTextPer,
+  isSameIngredients,
+  medicationTitle,
+  namedLines,
+  namesEveryIngredient,
+  strengthKey,
+} from "./medicationIngredients";
 import { passLabel, passTimingText, scheduleHasPass, scheduleWithPasses, sortPasses } from "./medicationPass";
 import { intervalText } from "./intervalText";
 import {
@@ -142,8 +157,8 @@ const slotLabels = (
 /**
  * "Morning and Evening", "Morning (1000 mg), Evening (500 mg) and 14:00",
  * "8:00 and 20:00", "Every 4 hours, from when given (500 mg)", "As needed,
- * up to 4 a day, at least 4 hours apart", "As needed, at least 1 hour apart",
- * "As needed, up to 4 a day", "As needed", "Schedule unknown". Passes read by name, in their order, then
+ * up to 4 in 24 hours, at least 4 hours apart", "As needed, at least 1 hour apart",
+ * "As needed, up to 4 in 24 hours", "As needed", "Schedule unknown". Passes read by name, in their order, then
  * times of their own; a slot's (or an interval's) amount shows when it
  * differs from `dose` (the medication's usual dose). In an interval pass it
  * reads as that alone: "Comfort, every 4 hours, from when given".
@@ -171,11 +186,173 @@ export const scheduleText = (
   return passTimingText(schedule, words) ?? t("schedule.asNeeded");
 };
 
-/** The name with its strength: "Lisinopril 10 mg". */
-export const medicationTitle = ({ name, strength }: { name: string; strength?: string | null }) =>
-  strength?.trim() ? `${name} ${strength.trim()}` : name;
+type WithIngredients = { name: string; ingredients: MedicationIngredients | null };
 
-/** A medication's form, dose and schedule, for a list row: "Tablet · 1 tablet · 8:00 and 20:00". */
+/**
+ * The ingredient lines worth showing beside the name: none for a plain
+ * medication, nor for one named line that is the medication itself
+ * ("Lisinopril 10 mg", lisinopril 10 mg), which its title already says. Either
+ * shows once its amount is said to be per something ("250 mg", per 5 mL).
+ */
+export const shownIngredients = ({ name, ingredients }: WithIngredients): IngredientLine[] => {
+  if (!ingredients || (!namedLines(ingredients).length && !ingredients.per)) return [];
+  const said =
+    ingredients.lines.length === 1 && !ingredients.per && namesEveryIngredient({ name, ingredients });
+  return said ? [] : ingredients.lines;
+};
+
+const SERVING =
+  /^(\d+(?:[.,/]\d+)?) (tablet|capsule|softgel|gumm|lozenge|scoop|teaspoon|tablespoon|packet)(?:s|y|ies)?$/i;
+type Serving = "tablet" | "capsule" | "softgel" | "lozenge" | "scoop" | "teaspoon" | "tablespoon" | "packet";
+/** A serving as a panel prints it, in the reader's language where it is one we know ("1 tablet"); else as printed. */
+const servingText = (per: string, words: Words) => {
+  const [, number, unit = ""] = (words.language !== ENGLISH.language && SERVING.exec(per.trim())) || [];
+  if (!number) return per;
+  const known = unit.toLowerCase();
+  // A half is said as one: "1/2 tableta".
+  const count = number.includes("/") ? 1 : Number(number.replace(",", "."));
+  return say(words)(`ingredients.serving.${known === "gumm" ? "gummy" : (known as Serving)}`, {
+    count,
+    number,
+  });
+};
+
+/** What the ingredients' amounts are for: "Amounts per 1 tablet". Null when nobody said. */
+export const ingredientsPerText = (ingredients: MedicationIngredients | null, words: Words = ENGLISH) =>
+  ingredients?.per ? say(words)("ingredients.per", { per: servingText(ingredients.per, words) }) : null;
+
+/**
+ * What is in it, short, for a card: "Acetaminophen, Guaifenesin", or "20
+ * ingredients". Null for a plain medication, and where its name says them all.
+ */
+export const ingredientSummary = (medication: WithIngredients, words: Words = ENGLISH) => {
+  const named = namedLines(medication.ingredients);
+  if (!named.length || namesEveryIngredient(medication)) return null;
+  return firstIngredients(named).length === named.length
+    ? named.map((line) => shownIngredientName(line.name)).join(", ")
+    : say(words)("ingredients.count", { count: named.length });
+};
+
+/**
+ * A medication's short name, for the timeline and wherever a dose is logged:
+ * "Lisinopril 10 mg", "Hydrocodone-acetaminophen 5-325 mg", and the name alone
+ * where its ingredients would have to be listed ("Daytime Cold").
+ */
+export const shortMedicationName = (medication: TitledMedication) => {
+  const { name, ingredients = null } = medication;
+  return medicationTitle(medication, { bare: ingredientSummary({ name, ingredients }) !== null });
+};
+
+/**
+ * The short name where someone picks a medication or gives a dose of it (a
+ * choice, a button, the dialog it opens): one that shares it with another
+ * (`toldApart`) says how it differs, "Daytime Cold (Acetaminophen 325 mg)".
+ */
+export const chosenMedicationName = (medication: TitledMedication) => {
+  const short = shortMedicationName(medication);
+  return medication.apart ? `${short} (${medication.apart})` : short;
+};
+
+/**
+ * What a card says of a medication: its short name, and under it (`within`)
+ * what is in it where the name doesn't say; with every strength where another
+ * has the same name (`toldApart`).
+ */
+export const medicationCardText = (medication: TitledMedication, words: Words = ENGLISH) => {
+  const { name, ingredients = null, apart } = medication;
+  return {
+    name: shortMedicationName(medication),
+    within:
+      (apart && ingredientsText({ name, ingredients }, words)) ||
+      ingredientSummary({ name, ingredients }, words),
+  };
+};
+
+const foldedName = (name: string | undefined) => foldSearchText(name ?? "").trim();
+
+/**
+ * How `one` differs from each of `others`, all of one short name, in as few
+ * ingredients as it takes (one, for one other), never the whole list: this is
+ * said on a button. One that holds only what another holds too says how many.
+ */
+const apartFrom = (
+  one: MedicationIngredients | null,
+  others: readonly (MedicationIngredients | null)[],
+  words: Words,
+) => {
+  if (!one || !namedLines(one).length) return null;
+  // An amount always says what it is for: "100 mg" of a liquid is no dose.
+  const linesOf = (it: MedicationIngredients | null) =>
+    (it?.lines ?? []).map((line) => ({
+      text: ingredientTextPer(line, it?.per),
+      key: JSON.stringify([
+        foldedName(line.name),
+        strengthKey(ingredientTextPer({ strength: line.strength }, it?.per)),
+      ]),
+    }));
+  const own = linesOf(one);
+  let left = others
+    .filter((other) => !isSameIngredients(one, other))
+    .map((other) => ({ keys: new Set(linesOf(other).map(({ key }) => key)), per: other?.per }));
+  const said: string[] = [];
+  while (left.length) {
+    const lacking = own.map(({ text, key }) => ({
+      text,
+      key,
+      by: left.filter(({ keys }) => !keys.has(key)),
+    }));
+    const best = lacking.reduce((most, line) => (line.by.length > most.by.length ? line : most));
+    if (!best.by.length) break;
+    said.push(best.text);
+    left = left.filter(({ keys }) => keys.has(best.key));
+  }
+  if (left.length)
+    said.push(
+      one.per && left.every(({ per }) => strengthKey(per) !== strengthKey(one.per))
+        ? one.per
+        : say(words)("ingredients.count", { count: own.length }),
+    );
+  return said.join(", ") || null;
+};
+
+/**
+ * The medications of a list a dose is logged from, each whose short name is
+ * another's too marked with what tells it from that one (`apart`), so nobody
+ * gives the wrong one of two strengths. `counts`: the ones someone can choose
+ * between, all unless given.
+ */
+export const toldApart = <M extends TitledMedication & { id: string }>(
+  medications: readonly M[],
+  words: Words = ENGLISH,
+  counts: (medication: M) => boolean = () => true,
+): (M & { apart?: string | null })[] => {
+  const named = medications.map((m) => ({
+    m,
+    short: counts(m) ? foldedName(shortMedicationName(m)) : null,
+  }));
+  return named.map(({ m, short }) => {
+    const others = named.filter((other) => short !== null && other.short === short && other.m.id !== m.id);
+    const apart = apartFrom(
+      m.ingredients ?? null,
+      others.map((other) => other.m.ingredients ?? null),
+      words,
+    );
+    return apart ? { ...m, apart } : m;
+  });
+};
+
+/** Every ingredient and what the amounts are for, as one text, for paper; null where there is nothing to add. */
+export const ingredientsText = (medication: WithIngredients, words: Words = ENGLISH) => {
+  const lines = shownIngredients(medication);
+  if (!lines.length) return null;
+  const per = ingredientsPerText(medication.ingredients, words);
+  return [lines.map(ingredientText).join(", "), ...(per ? [per] : [])].join(" · ");
+};
+
+/**
+ * A medication's form, dose and schedule, for a list row: "Tablet · 1 tablet · 8:00 and 20:00". `schedule`
+ * false leaves the schedule out, where the row says it another way ("Set schedule"); it can then be empty.
+ */
 export const medicationSummaryLine = (
   {
     form,
@@ -188,11 +365,12 @@ export const medicationSummaryLine = (
   },
   passes: readonly SchedulePass[] = [],
   words: Words = ENGLISH,
+  { schedule: withSchedule = true }: { schedule?: boolean } = {},
 ) =>
   [
     form ? labelWords({ medicationForm }, form, words) : null,
     dose?.trim() || null,
-    scheduleText(schedule, passes, dose, words),
+    withSchedule && scheduleText(schedule, passes, dose, words),
   ]
     .filter(Boolean)
     .join(" · ");
@@ -375,26 +553,89 @@ const stopOrRestart = (details: MedicationChangeDetails, words: Words): string |
 
 const capitalized = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
+/** A fill's day as it reads in a change: "Dec 20", with its year unless it is `year` (the save's). A calendar day: no zone moves it. */
+const fillDay = (day: string, year: string | undefined, words: Words) => {
+  const date = new Date(`${day}T00:00:00Z`);
+  if (Number.isNaN(date.getTime())) return day;
+  return dateTimeFormat(words.locale, {
+    timeZone: "UTC",
+    month: "short",
+    day: "numeric",
+    year: day.slice(0, 4) === year ? undefined : "numeric",
+  }).format(date);
+};
+
+/** What is known of a fill, in order: its quantity, the refills left and (`rx`) its Rx number. */
+const fillFacts = (fill: MedicationFill, words: Words, rx = false) => [
+  ...(fill.quantity?.trim() ? [fill.quantity.trim()] : []),
+  ...(fill.refillsLeft === null ? [] : [say(words)("change.refillsLeft", { count: fill.refillsLeft })]),
+  ...(rx && fill.rxNumber?.trim() ? [say(words)("change.rx", { number: fill.rxNumber.trim() })] : []),
+];
+
+/**
+ * A refill's own words, mid-sentence: "refilled Dec 20: 30 tablets, 2 refills
+ * left", what isn't known left out, and "refilled, date not known: …" where
+ * the day wasn't read. Null for a change with no refill.
+ */
+const refillText = (details: MedicationChangeDetails, savedAt: string | undefined, words: Words) => {
+  const refill = refillOf(details);
+  if (!refill) return null;
+  const t = say(words);
+  const refilled = refill.day
+    ? t("change.refilled", { date: fillDay(refill.day, savedAt?.slice(0, 4), words) })
+    : t("change.refilledUnknown");
+  const facts = fillFacts(refill.after, words);
+  return facts.length ? t("change.refillFacts", { refilled, facts: facts.join(", ") }) : refilled;
+};
+
+/**
+ * The fill a refill replaced, as the line under it in the history: "Before:
+ * filled Nov 20, 30 tablets, 3 refills left, Rx 1234567". Null for a change
+ * with no refill, or when the fill before had none of the four.
+ */
+export const refillBeforeText = (
+  details: MedicationChangeDetails,
+  words: Words = ENGLISH,
+  savedAt?: string,
+): string | null => {
+  const before = refillOf(details)?.before;
+  if (!before) return null;
+  const t = say(words);
+  const facts = [
+    ...(before.lastFilledOn
+      ? [t("change.filledOn", { date: fillDay(before.lastFilledOn, savedAt?.slice(0, 4), words) })]
+      : []),
+    ...fillFacts(before, words, true),
+  ];
+  return facts.length ? t("change.refillBefore", { facts: facts.join(", ") }) : null;
+};
+
 /**
  * What a change entry says: "Started", "Changed dose 1 tablet → 2 tablets",
  * "Added to Evening", "Morning amount 500 mg → 1000 mg", "Discontinued: side
  * effects", "Completed", "Resumed". A stop or restart saved with field edits
  * adds them ("Resumed; changed dose …"). `passes` (deleted ones too) name the
- * passes a schedule edit touched.
+ * passes a schedule edit touched. A refill reads "Refilled Dec 20: 30 tablets,
+ * 2 refills left", and is the last part of a change that did more. `savedAt`
+ * is the entry's time (ISO): a refill's day in its year reads without the year.
  */
 export const changeText = (
   details: MedicationChangeDetails,
   passes: readonly SchedulePass[] = [],
   words: Words = ENGLISH,
+  savedAt?: string,
 ): string => {
   if (details.change === "started") return say(words)("change.started");
   const edits = editsText(details, passes, words);
   const lead = stopOrRestart(details, words);
-  const parts = lead ? [lead, ...edits] : edits;
+  const refill =
+    refillText(details, savedAt, words) ??
+    (details.change === "refilled" ? say(words)("change.refilledUnknown") : null);
+  const parts = [...(lead ? [lead] : []), ...edits, ...(refill ? [refill] : [])];
   return parts.length ? capitalized(parts.join("; ")) : say(words)("change.changed");
 };
 
-/** As needed with its limits, inside a sentence: "as needed (up to 4 a day, at least 4 hours apart)". */
+/** As needed with its limits, inside a sentence: "as needed (up to 4 in 24 hours, at least 4 hours apart)". */
 const asNeededInChange = ({ maxPerDay: max, minMinutes }: AsNeededTiming, words: Words) => {
   const t = say(words);
   if (minMinutes) {
@@ -413,7 +654,7 @@ const timingInChange = (timing: PassTiming, time: string, words: Words) => {
 /**
  * What a pass-moved entry says: "Morning moved 8:00 → 8:30"; for a change of
  * timing, "Comfort: from 8:00 to every 4 hours, from when given" or "Comfort:
- * from every 4 hours, from when given to as needed (up to 4 a day)"; and when
+ * from every 4 hours, from when given to as needed (up to 4 in 24 hours)"; and when
  * only an interval's first dose moved, "Comfort: next dose time changed".
  */
 export const passMovedText = (
@@ -485,24 +726,27 @@ export const slotStateText = (
   }
 };
 
-/** An as-needed medication's day so far: "2 of 4 today", "1 today", "None today". */
+/**
+ * An as-needed medication's last 24 hours: "2 of 4 in the last 24 hours", "1
+ * in the last 24 hours", "None in the last 24 hours".
+ */
 export const asNeededCountText = (
   { count, max }: { count: number; max: number | null },
   words: Words = ENGLISH,
 ): string => {
   const t = say(words);
   if (max !== null) return t("asNeeded.ofMax", { given: count, max });
-  return count ? t("asNeeded.today", { given: count }) : t("asNeeded.none");
+  return count ? t("asNeeded.given", { given: count }) : t("asNeeded.none");
 };
 
 /** Yesterday's missed slots on one line: "Missed yesterday: Metformin 500 mg at 20:00 and …", or null. */
 export const missedText = (
-  slots: readonly (Pick<DoseSlot, "time"> & { medication: { name: string; strength?: string | null } })[],
+  slots: readonly (Pick<DoseSlot, "time"> & { medication: TitledMedication })[],
   words: Words = ENGLISH,
 ): string | null => {
   const t = say(words);
   const doses = slots.map((s) =>
-    t("dose.missedAt", { medication: medicationTitle(s.medication), time: clockText(s.time, words) }),
+    t("dose.missedAt", { medication: shortMedicationName(s.medication), time: clockText(s.time, words) }),
   );
   return doses.length ? t("dose.missedYesterday", { doses: listWords(doses, words) }) : null;
 };
@@ -517,7 +761,10 @@ export const doseWarningText = (warning: DoseWarning, timeZone: string, words: W
         givenAt: clockAt(warning.givenAt, timeZone, words),
       });
     case "overMax":
-      return t("dose.most", { given: warning.count, max: warning.max });
+      return t(warning.around ? "dose.mostAround" : "dose.most", {
+        given: warning.count,
+        max: warning.max,
+      });
     case "tooSoon":
       return t("dose.tooSoon", {
         givenAt: clockAt(warning.givenAt, timeZone, words),
@@ -527,9 +774,11 @@ export const doseWarningText = (warning: DoseWarning, timeZone: string, words: W
 };
 
 /**
- * When an as-needed medication's next dose is allowed, in words, while its
- * gap since the latest dose hasn't passed: "Next dose from 14:00", "Next dose
- * from 2:00 tomorrow" when it falls after the recipient's today. Else null.
+ * When an as-needed medication's next dose is allowed, in words, while that is
+ * ahead (`nextAt`): "Next dose from 14:00", "Next dose from 2:00 tomorrow" when
+ * it falls on the recipient's tomorrow, and "Next dose from 0:30 on Monday" a
+ * day later (24 hours from late on the night before the clocks go forward).
+ * Else null.
  */
 export const nextAllowedText = (
   item: Pick<AsNeededToday, "nextAt">,
@@ -538,8 +787,38 @@ export const nextAllowedText = (
 ): string | null => {
   if (!item.nextAt) return null;
   const time = clockAt(item.nextAt, due.timeZone, words);
-  const later = dayInZone(new Date(item.nextAt), due.timeZone) > due.day;
-  return say(words)(later ? "dose.nextFromTomorrow" : "dose.nextFrom", { time });
+  const t = say(words);
+  const day = dayInZone(new Date(item.nextAt), due.timeZone);
+  if (day <= due.day) return t("dose.nextFrom", { time });
+  if (day === addDays(due.day, 1)) return t("dose.nextFromTomorrow", { time });
+  const weekday = dateTimeFormat(words.locale ?? "en", { weekday: "long", timeZone: due.timeZone }).format(
+    new Date(item.nextAt),
+  );
+  return t("dose.nextFromDay", { time, day: weekday });
+};
+
+/**
+ * When a medication was last given, on the recipient's clock: "Last dose: today at 10:05", "yesterday at", else its
+ * day ("Dec 27 at", with the year when it isn't this one); null is "No dose logged yet".
+ */
+export const lastDoseText = (
+  givenAt: string | null,
+  due: Pick<DueDoses, "day" | "timeZone">,
+  words: Words = ENGLISH,
+): string => {
+  const t = say(words);
+  if (!givenAt) return t("dose.noneYet");
+  const time = clockAt(givenAt, due.timeZone, words);
+  const day = dayInZone(new Date(givenAt), due.timeZone);
+  if (day === due.day) return t("dose.lastToday", { time });
+  if (day === addDays(due.day, -1)) return t("dose.lastYesterday", { time });
+  const said = dateTimeFormat(words.locale ?? "en", {
+    month: "short",
+    day: "numeric",
+    ...(day.slice(0, 4) !== due.day.slice(0, 4) && { year: "numeric" }),
+    timeZone: due.timeZone,
+  }).format(new Date(givenAt));
+  return t("dose.lastOn", { day: said, time });
 };
 
 /**
@@ -565,8 +844,8 @@ export const extraDoseText = (
 const OVER_MAX = { 1: "dose.overMaxOnce", 2: "dose.overMaxTwice" } as const;
 
 /**
- * An as-needed day past its maximum, in words, or null within it: "Given 3
- * times today (most 2 a day): 8:00, 12:00 and 16:00".
+ * An as-needed medication past its maximum, in words, or null within it: "Given 3
+ * times in the last 24 hours (most 2): 8:00, 12:00 and 16:00".
  */
 export const overMaxText = (
   item: { count: number; max: number | null; extra: readonly unknown[]; givenAt: readonly string[] },
@@ -584,11 +863,11 @@ export const overMaxText = (
 
 /** A due slot as a Due now item or Dose sheet choice: "Metformin 500 mg · 20:00 dose, overdue". */
 export const dueSlotLabel = (
-  slot: Pick<DoseSlot, "time" | "state"> & { medication: { name: string; strength?: string | null } },
+  slot: Pick<DoseSlot, "time" | "state"> & { medication: TitledMedication },
   words: Words = ENGLISH,
 ): string =>
   say(words)(slot.state === "overdue" ? "dose.overdueSlot" : "dose.dueSlot", {
-    medication: medicationTitle(slot.medication),
+    medication: chosenMedicationName(slot.medication),
     time: clockText(slot.time, words),
   });
 
@@ -603,12 +882,15 @@ type PassWording = {
   state: "upcoming" | "due" | "overdue" | "done";
   partly: boolean;
   open: readonly unknown[];
-  slots: readonly { medication: { name: string; strength?: string | null } }[];
+  slots: readonly { medication: TitledMedication }[];
 };
 
 /** A pass's name, or, for a time of its own, its medication: "Morning", "Metformin 500 mg". */
-export const passTitle = (pass: Pick<PassWording, "name" | "slots">) =>
-  pass.name ?? (pass.slots[0] ? medicationTitle(pass.slots[0].medication) : "");
+export const passTitle = (pass: Pick<PassWording, "name" | "slots">, nameOf = shortMedicationName) =>
+  pass.name ?? (pass.slots[0] ? nameOf(pass.slots[0].medication) : "");
+
+/** A pass's title where it is given: of a time of its own, which of two medications of one name (`chosenMedicationName`). */
+const givenPassTitle = (pass: Pick<PassWording, "name" | "slots">) => passTitle(pass, chosenMedicationName);
 
 /** A pass's state as it reads: "Later", "Due", "Overdue", "Done"; while partly done, "Due · 1 left". */
 export const passStateText = (
@@ -654,7 +936,11 @@ export const givePassText = (
   words: Words = ENGLISH,
 ): string => {
   const named = pass.name?.trim();
-  const title = !named ? passTitle(pass) : words.language === "en" ? named.toLocaleLowerCase("en-US") : named;
+  const title = !named
+    ? givenPassTitle(pass)
+    : words.language === "en"
+      ? named.toLocaleLowerCase("en-US")
+      : named;
   const bare =
     !pass.name || /\b(meds|medications?|medicines?|pills|medicamentos?|medicinas?|pastillas)$/i.test(title);
   return say(words)(bare ? "pass.give" : "pass.giveMeds", { pass: title, open: pass.open.length });
@@ -664,7 +950,7 @@ export const givePassText = (
 export const givenAllLabel = (
   pass: Pick<PassWording, "name" | "slots" | "time">,
   words: Words = ENGLISH,
-): string => say(words)("pass.givenAll", { pass: passTitle(pass), time: clockText(pass.time, words) });
+): string => say(words)("pass.givenAll", { pass: givenPassTitle(pass), time: clockText(pass.time, words) });
 
 // ---------------------------------------------------------------------------
 // Pass logs on the timeline (`groupPassLogs`)

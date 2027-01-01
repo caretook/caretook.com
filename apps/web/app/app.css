@@ -38,6 +38,8 @@
    clear it too (B-325). */
 :root {
   --app-header-h: 0px;
+  /* The least room the phone bar shows a name in, the page's (`BarTitle`) or the group's (`FrameHeader`). In rem. */
+  --bar-name-least: 6rem;
 }
 :root:has([data-app-header]) {
   --app-header-h: calc(3rem + env(safe-area-inset-top, 0px));
@@ -56,8 +58,8 @@
    A transform only, set only while a pull lasts, so the page's layout never
    changes and fixed parts keep the viewport the rest of the time. The strip
    the pull uncovers above the page is the primary colour; the indicator stays
-   where it is, in that strip. The installed app's own overscroll bounce is
-   off, so the page moves only with this. */
+   where it is, in that strip. The page's own overscroll bounce is off
+   where the pull listens (`data-pulls`), so the page moves only with this. */
 @property --pull-y {
   syntax: "<length>";
   inherits: true;
@@ -72,14 +74,47 @@
 :root[data-pull] body {
   background-image: linear-gradient(var(--color-primary) var(--pull-y), transparent var(--pull-y));
 }
-@media (display-mode: standalone) {
-  :root:has([data-app-header]) {
-    overscroll-behavior-y: none;
+:root[data-pulls] {
+  overscroll-behavior-y: none;
+}
+
+/* The camera runs behind the page (lib/scan/useCapture.ts), where the scan leaves a see-through window. */
+:root[data-camera-behind],
+:root[data-camera-behind] body {
+  background: transparent;
+}
+:root[data-camera-behind]:has([data-scan-screen]) body {
+  visibility: hidden;
+}
+:root[data-camera-behind] [data-scan-screen] {
+  visibility: visible;
+}
+
+/* A scan that is over: its ways on (Start over, Keep scanning) come once the picture has shrunk, never under a
+   finger while they move. */
+@media (prefers-reduced-motion: no-preference) {
+  .scan-ways-on {
+    animation: scan-ways-on var(--motion-fast) var(--motion) var(--motion-ease) backwards;
   }
 }
-/* The iPhone and Android apps (entry.client.tsx): their web view says display-mode browser. */
-:root[data-native-app]:has([data-app-header]) {
-  overscroll-behavior-y: none;
+@keyframes scan-ways-on {
+  from {
+    opacity: 0;
+    visibility: hidden;
+  }
+}
+
+/* The scan's paste step opened from a sheet's card (Jot) stands in the card's place: one modal, never one over
+   another. The sheet's own dimming stays, so the step adds none. */
+[data-sheet="panel"]:has(dialog[data-scan-modal][open]) {
+  visibility: hidden;
+}
+[data-sheet="panel"] dialog[data-scan-modal] {
+  visibility: visible;
+}
+[data-sheet="panel"] dialog[data-scan-modal]::backdrop {
+  background: transparent;
+  backdrop-filter: none;
 }
 
 /* A day's sticky heading band (DayHeader): the page's own colour, opaque,
@@ -235,9 +270,10 @@
 /* The horizon at the foot of the start-up screen, and of the page loader
    standing in for it, sized alike so neither jumps: a fifth of the screen high,
    which clears the bar above it, and at least the screen wide. Placed so the
-   house is in view on a phone. An in-app page load has none. */
+   house is in view on a phone. It stays once that load is slow, behind the
+   frame. An in-app page load has none. */
 [data-app-loading],
-[data-page-loading-startup="steady"] {
+[data-page-loading-startup] {
   @apply horizon;
   background-position: 96% bottom;
   background-size: max(100%, 164dvh) auto;
@@ -407,13 +443,34 @@ body:has([data-page-loading-startup="steady"]) {
    rows that never split across pages. The /app frame's header and tab bar
    are `print:hidden`. Unlayered, so these win over daisyUI's theme tokens. */
 @media print {
+  /* Half an inch: what a home printer can hold. */
   @page {
-    margin: 12mm;
+    margin: 0.5in;
+    /* The booklet's foot (`usePrintFoot`), in the margin so it moves nothing; no other page sets it. Safari
+       prints no margin boxes. Dark enough for a black-and-white printer and a photocopy. */
+    @bottom-left {
+      content: var(--print-foot-start, none);
+      font-size: 9pt;
+      color: #595959;
+      white-space: nowrap;
+    }
+    @bottom-right {
+      content: var(--print-foot-end, none);
+      font-size: 9pt;
+      color: #595959;
+      white-space: nowrap;
+    }
   }
-  /* The weekly bedside sheet (`[page:weekly]` on its page) prints landscape. */
+  /* The wide sheets (`[page:weekly]`: the weekly chart, the booklet's Timeline
+     and as-needed log) are laid out landscape, then turned onto an upright
+     page: a landscape page sent to upright paper lost its right columns
+     (B-3854). Safari reads this rule but its print ignores the size (seen in
+     18.6 and in WebKit 27.2) and keeps the paper's own way round, so their
+     tables must fit upright paper too. */
   @page weekly {
     size: landscape;
-    margin: 10mm;
+    margin: 0.5in;
+    page-orientation: rotate-left;
   }
   :root,
   :root:not([data-theme]),
@@ -429,6 +486,10 @@ body:has([data-page-loading-startup="steady"]) {
   body {
     background: #fff;
     color: #000;
+  }
+  /* On screen the body fills the window; Safari keeps that height on paper, so a tall window printed a blank last sheet. */
+  body {
+    min-height: 0;
   }
   tr {
     break-inside: avoid;
@@ -555,14 +616,15 @@ body:has([data-page-loading-startup="steady"]) {
 
 /* The tappable scale (a `ChoiceGroup`): each number a tint of its color over a solid lower edge. The chosen
    one fills solid in its own color, its number a dark shade of it (at least 4.5:1 at every value, in both
-   themes: the status colors are light in each); its focus ring stays the kit's primary (`--btn-color`). */
+   themes: the status colors are light in each); its focus ring is the kit's. */
 .severity-scale label {
   box-shadow: inset 0 -4px var(--rating-color);
 }
 .severity-scale label:has(:checked) {
-  --btn-bg: var(--rating-color);
-  --btn-border: var(--rating-color);
-  --btn-fg: color-mix(in oklab, var(--rating-color) 30%, black);
+  border-color: var(--rating-color);
+  background-color: var(--rating-color);
+  color: color-mix(in oklab, var(--rating-color) 30%, black);
+  font-weight: 400;
 }
 .severity-scale label:not(:has(:checked)) {
   --btn-bg: color-mix(in oklab, var(--rating-color) 14%, var(--color-base-100));
@@ -659,5 +721,77 @@ body:has([data-page-loading-startup="steady"]) {
   to {
     max-height: 0;
     opacity: 0;
+  }
+}
+
+/* The example drawings in a camera's outline (`ScanExamples`): one after another (`--at` is each one's place,
+   `--from` its start, `--for` how long it shows, `--fade` a quicker fade for one that turns), each fading in and
+   out in each round. Where less motion is asked for each stands longer. */
+[data-scan-turn] {
+  opacity: 0;
+  animation: var(--fade, scan-example) var(--for) linear var(--from) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --scan-slow: 4s;
+  }
+  [data-scan-turn] {
+    animation: scan-example-slow var(--scan-slow) linear calc(var(--at) * var(--scan-slow)) both;
+  }
+}
+/* A list's sheet is drawn by the outline itself (`ScanOutline`), which gives it its place for as long. One fade
+   for the two, at the start and again at the end: as the one comes the other goes, by the same one reversed. */
+[data-scan-ahead],
+[data-scan-away] {
+  --lasts: var(--scan-slow, var(--for));
+  --fades: calc(var(--lasts) / 10);
+  --ends: calc(var(--lasts) - var(--fades));
+}
+[data-scan-ahead] {
+  animation:
+    scan-come var(--fades) linear both,
+    scan-come var(--fades) linear var(--ends) reverse forwards;
+}
+[data-scan-away] {
+  animation:
+    scan-come var(--fades) linear reverse both,
+    scan-come var(--fades) linear var(--ends) forwards;
+}
+@keyframes scan-come {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes scan-example {
+  0%,
+  100% {
+    opacity: 0;
+  }
+  21%,
+  79% {
+    opacity: 1;
+  }
+}
+@keyframes scan-example-turning {
+  0%,
+  100% {
+    opacity: 0;
+  }
+  10%,
+  90% {
+    opacity: 1;
+  }
+}
+@keyframes scan-example-slow {
+  0%,
+  100% {
+    opacity: 0;
+  }
+  12.5%,
+  87.5% {
+    opacity: 1;
   }
 }

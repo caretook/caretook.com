@@ -9,7 +9,7 @@ import type {
 
 import { dueDoses, resolveUnits } from "@caretook/data/schema";
 import { describe, expect, it } from "vitest";
-import { hasVisitPrep, visitPrepHeading, visitPrepSection, visitWindow } from "./visitPrep";
+import { coversVisit, hasVisitPrep, visitPrepHeading, visitPrepSection, visitWindow } from "./visitPrep";
 import type { PeriodSpan } from "@caretook/data/domain";
 import type { DatedLabResult } from "../timeline/labHistory.sync";
 
@@ -393,6 +393,13 @@ describe("visitPrepSection", () => {
   });
 
   it("lists medication changes in the window and the current medications", () => {
+    const FILL = {
+      lastFilledOn: "2026-09-28",
+      quantity: "30 tablets",
+      refillsLeft: 3,
+      rxNumber: "RX 1234567",
+    };
+    const REFILL = { ...FILL, lastFilledOn: "2026-10-28", refillsLeft: 2 };
     const lines = texts(
       visitPrepSection(
         data({
@@ -419,6 +426,19 @@ describe("visitPrepSection", () => {
             entry("medicationChange", "2026-10-01T18:00:00Z", {
               details: { medicationId: LISINOPRIL.id, change: "started" },
             }),
+            // A refill alone is no change in the treatment; saved with new directions, it is one line.
+            entry("medicationChange", "2026-10-28T18:00:00Z", {
+              details: { medicationId: LISINOPRIL.id, change: "refilled", before: FILL, after: REFILL },
+            }),
+            entry("medicationChange", "2026-10-30T18:00:00Z", {
+              details: {
+                medicationId: LISINOPRIL.id,
+                change: "changed",
+                fields: ["directions"],
+                before: { directions: "Once a day", ...FILL },
+                after: { directions: "Twice a day", ...REFILL },
+              },
+            }),
             entry("medicationChange", "2026-11-10T18:00:00Z", {
               details: {
                 change: "passMoved",
@@ -438,6 +458,7 @@ describe("visitPrepSection", () => {
       "Since your last visit · Oct 20 – Nov 19",
       "Medication changes",
       "Lisinopril 10 mg: Changed dose 1 tablet → 2 tablets (Oct 25)",
+      "Lisinopril 10 mg: Changed directions Once a day → Twice a day; refilled Oct 28: 30 tablets, 2 refills left (Oct 30)",
       "Oxybutynin 5 mg: Discontinued: side effects (Nov 3)",
       "Morning moved 8:00 → 8:30 (Nov 10)",
       "Current medications",
@@ -652,6 +673,14 @@ describe("visitPrepSection", () => {
     ]);
   });
 
+  it("says the earlier value's name where it was saved under another", () => {
+    const labs = [
+      lab("2026-08-03T17:00:00Z", { name: "Sodium, Serum", value: 138 }),
+      lab("2026-11-12T17:00:00Z", { name: "Sodium", value: 140 }),
+    ];
+    expect(visitPrepSection(data({ labs }), WINDOW).at(-1)?.text).toMatch(/138.*Sodium, Serum/);
+  });
+
   it("dates an all-day report by its own zone's day", () => {
     const allDay = { allDay: true, timeZone: "Pacific/Auckland" };
     // Midnight on Nov 10 in Auckland, when it was still Nov 9 for the recipient.
@@ -670,5 +699,243 @@ describe("hasVisitPrep", () => {
     expect(hasVisitPrep("Questions\nSince your last visit · Oct 20 – Nov 19\n• x")).toBe(true);
     expect(hasVisitPrep("Since your last visit we talked")).toBe(false);
     expect(hasVisitPrep("")).toBe(false);
+  });
+});
+
+describe("coversVisit", () => {
+  const prepared = (to: string, from = "Oct 20") =>
+    `Since your last visit · ${from} – ${to}\nVitals\n• x\n\nBring the log`;
+  const before = symptom("2026-11-10T17:00:00Z", "Nausea");
+  const world = data({ entries: [before], medications: [LISINOPRIL], passes: PASSES });
+
+  it("holds while nothing was logged after the prepared section's last day", () => {
+    expect(coversVisit(prepared("Nov 19"), world, WINDOW)).toBe(true);
+    expect(coversVisit(prepared("Nov 12"), world, WINDOW)).toBe(true);
+    expect(coversVisit(prepared("Nov 12").replace("Nov 12", "Nov 12 (updated Nov 12)"), world, WINDOW)).toBe(
+      true,
+    );
+    expect(coversVisit(prepared("Nov 9"), world, WINDOW)).toBe(false);
+  });
+
+  it("isn't undone by a stay that only goes on, but is by one that ended since", () => {
+    const stay = (endsAt: string | null) =>
+      data({ periods: [span("s1", "hospital", "2026-11-01T17:00:00Z", endsAt)] });
+    expect(coversVisit(prepared("Nov 12"), stay(null), WINDOW)).toBe(true);
+    expect(coversVisit(prepared("Nov 12"), stay("2026-11-15T17:00:00Z"), WINDOW)).toBe(false);
+  });
+
+  it("needs a line under the heading, not the notes' own further down", () => {
+    const heading = "Since your last visit · Oct 20 – Nov 19";
+    for (const rest of [
+      "",
+      "\nVitals\nSymptoms",
+      "\nVitals\n\nBring the log\n• Park at the back",
+      // The prepared lines deleted, and the writer's own list next.
+      "\n\n• Ask about parking",
+      "\n• Ask about parking",
+      "\nVitals\n\n• Ask about parking",
+    ])
+      expect(coversVisit(heading + rest, world, WINDOW)).toBe(false);
+  });
+
+  it("starts no later than the visit's own would, and may start before", () => {
+    expect(coversVisit(prepared("Nov 19", "Nov 10"), world, WINDOW)).toBe(false);
+    expect(coversVisit(prepared("Nov 19", "Oct 1"), world, WINDOW)).toBe(true);
+  });
+
+  // Prepared at 9 AM, a symptom at 3 PM: it must be on one part or the other.
+  it("on its last day, holds only what it says", () => {
+    const section = (entries: PrepEntry[], to = "2026-11-12T17:00:00Z") =>
+      visitPrepSection(data({ entries, now: new Date(to) }), { ...WINDOW, to })
+        .map(({ text, style }) => (style === "bullet" ? `• ${text}` : text))
+        .join("\n");
+    const morning = symptom("2026-11-12T16:00:00Z", "Cough");
+    const evening = symptom("2026-11-12T23:00:00Z", "Dizziness");
+    expect(coversVisit(section([before, morning]), data({ entries: [before, morning] }), WINDOW)).toBe(true);
+    expect(
+      coversVisit(section([before, morning]), data({ entries: [before, morning, evening] }), WINDOW),
+    ).toBe(false);
+    // One more of a symptom it has already.
+    const again = symptom("2026-11-12T23:00:00Z", "Cough");
+    expect(coversVisit(section([before, morning]), data({ entries: [before, morning, again] }), WINDOW)).toBe(
+      false,
+    );
+    // The same day still: printed that evening.
+    const tonight = { ...WINDOW, to: "2026-11-13T02:00:00Z" };
+    const world = data({ entries: [before, morning, evening], now: new Date(tonight.to) });
+    expect(coversVisit(section([before, morning]), world, tonight)).toBe(false);
+  });
+
+  // Lisinopril at 8:00; prepared Nov 12 at 9 AM, or the evening after.
+  it("is undone by a dose missed, skipped or refused that it doesn't say", () => {
+    const answers = (status: "given" | "refused" | "skipped", days: string[], createdAt?: string) =>
+      days.map((day) => ({
+        id: `${day}-${status}`,
+        occurredAt: `${day}T16:05:00.000Z`,
+        createdAt: createdAt ?? `${day}T16:05:00.000Z`,
+        details: { medicationId: LISINOPRIL.id, status, scheduledFor: "08:00", passId: "pass-am" },
+      }));
+    const window = { ...WINDOW, from: "2026-11-09T17:00:00Z", to: "2026-11-13T06:00:00Z" };
+    const taking = (doses: VisitPrepData["doses"], to = window.to) =>
+      data({ entries: [before], medications: [LISINOPRIL], passes: PASSES, doses, now: new Date(to) });
+    const section = (doses: VisitPrepData["doses"], to = "2026-11-12T17:00:00Z") =>
+      visitPrepSection(taking(doses, to), { ...window, to })
+        .map(({ text, style }) => (style === "bullet" ? `• ${text}` : text))
+        .join("\n");
+
+    const given = answers("given", ["2026-11-10", "2026-11-11"]);
+    const morning = answers("given", ["2026-11-12"]);
+    expect(coversVisit(section([...given, ...morning]), taking([...given, ...morning]), window)).toBe(true);
+    for (const status of ["refused", "skipped"] as const) {
+      const that = answers(status, ["2026-11-12"]);
+      expect(coversVisit(section(given), taking([...given, ...that]), window), status).toBe(false);
+      expect(coversVisit(section([...given, ...that]), taking([...given, ...that]), window), status).toBe(
+        true,
+      );
+    }
+    // Nothing logged that day: missed once it has ended.
+    const nextDay = { ...window, to: "2026-11-13T15:00:00Z" };
+    expect(coversVisit(section(given), taking(given, nextDay.to), nextDay)).toBe(false);
+    // One it says already, with more doses in all since.
+    const refused = [...answers("refused", ["2026-11-10"]), ...answers("given", ["2026-11-11"])];
+    expect(coversVisit(section(refused), taking([...refused, ...morning]), window)).toBe(true);
+    // An earlier day's, logged since.
+    const late = answers("refused", ["2026-11-10"], "2026-11-12T23:00:00Z");
+    const rest = [...answers("given", ["2026-11-11"]), ...morning];
+    expect(coversVisit(section(rest), taking([...late, ...rest]), window)).toBe(false);
+    // Given on an earlier day, corrected to refused once the section was in.
+    const all = [...given, ...morning];
+    const corrected = all.map((dose, n) =>
+      n === 0
+        ? {
+            ...dose,
+            updatedAt: "2026-11-12T23:00:00Z",
+            details: { ...dose.details, status: "refused" as const },
+          }
+        : dose,
+    );
+    expect(coversVisit(section(all), taking(corrected), window)).toBe(false);
+    expect(coversVisit(section(corrected), taking(corrected), window)).toBe(true);
+    // Deleted since, or moved to a later day: its own day is now missed, and the section doesn't say so.
+    const [first, ...others] = all;
+    const changed = {
+      occurredAt: first!.occurredAt,
+      createdAt: first!.createdAt,
+      updatedAt: "2026-11-12T23:00:00Z",
+    };
+    const deleted = { ...taking(others), goneDoses: [changed] };
+    expect(coversVisit(section(all), deleted, window)).toBe(false);
+    expect(coversVisit(section(others), deleted, window)).toBe(true);
+    const moved = [...others, { ...first!, ...changed, occurredAt: "2026-11-12T20:00:00.000Z" }];
+    expect(coversVisit(section(all), taking(moved), window)).toBe(false);
+    // The same for one logged on the prepared day itself, for the earlier day.
+    const sameDay = { ...changed, createdAt: "2026-11-12T15:00:00Z", updatedAt: "2026-11-12T23:00:00Z" };
+    expect(coversVisit(section(all), { ...taking(others), goneDoses: [sameDay] }, window)).toBe(false);
+    const movedToo = [...others, { ...first!, ...sameDay, occurredAt: "2026-11-12T20:00:00.000Z" }];
+    expect(coversVisit(section(all), taking(movedToo), window)).toBe(false);
+  });
+
+  // A tick undone, or put on another time, on Nov 13: the section of Nov 12 never counted it.
+  it("isn't undone by a dose first logged after its last day and deleted or moved since", () => {
+    const dose = (
+      day: string,
+      status: "given" | "refused",
+      times: { createdAt: string; updatedAt: string },
+    ) => ({
+      id: day,
+      occurredAt: `${day}T16:05:00.000Z`,
+      ...times,
+      details: { medicationId: LISINOPRIL.id, status, scheduledFor: "08:00", passId: "pass-am" },
+    });
+    const at = (createdAt: string, updatedAt = createdAt) => ({ createdAt, updatedAt });
+    const window = { ...WINDOW, from: "2026-11-09T17:00:00Z", to: "2026-11-13T20:00:00Z" };
+    const doses = [
+      dose("2026-11-10", "refused", at("2026-11-10T16:05:00.000Z")),
+      dose("2026-11-11", "given", at("2026-11-11T16:05:00.000Z")),
+      dose("2026-11-12", "given", at("2026-11-12T16:05:00.000Z")),
+    ];
+    const today = {
+      occurredAt: "2026-11-13T16:05:00.000Z",
+      ...at("2026-11-13T16:05:00.000Z", "2026-11-13T18:00:00.000Z"),
+    };
+    const taking = (own: typeof doses, goneDoses: VisitPrepData["goneDoses"] = []) => ({
+      ...data({ medications: [LISINOPRIL], passes: PASSES, doses: own, now: new Date(window.to) }),
+      goneDoses,
+    });
+    const given = dose("2026-11-13", "given", at("2026-11-13T18:00:00.000Z"));
+    const to = "2026-11-12T17:00:00Z";
+    const lines = visitPrepSection({ ...taking(doses), now: new Date(to) }, { ...window, to });
+    const missed = lines.filter(({ text }) => text.includes("refused"));
+    expect(missed).toHaveLength(1);
+    // The missed-dose line in the family's own words: only the doses as they stood tell it is old.
+    const reworded = lines
+      .map(({ text, style }) => (style !== "bullet" ? text : `• ${text}`))
+      .map((line) => (line.includes("refused") ? "• She refused one on Tuesday" : line))
+      .join("\n");
+    expect(coversVisit(reworded, taking([...doses, given]), window)).toBe(true);
+    expect(coversVisit(reworded, taking([...doses, given], [today]), window)).toBe(true);
+    expect(coversVisit(reworded, taking([...doses, { ...given, ...today }]), window)).toBe(true);
+    // One logged before that day ended may have been in it.
+    const counted = { ...today, createdAt: "2026-11-12T23:00:00.000Z" };
+    expect(coversVisit(reworded, taking([...doses, given], [counted]), window)).toBe(false);
+    // So may one for that day logged offline, that reached the server on the next.
+    const offline = { ...today, occurredAt: "2026-11-12T16:05:00.000Z" };
+    expect(coversVisit(reworded, taking([...doses, given], [offline]), window)).toBe(false);
+  });
+
+  it("is undone by a second medication's missed dose worded like the first's", () => {
+    const twin = { ...LISINOPRIL, id: "lisinopril-too" };
+    const refused = (medicationId: string) => ({
+      id: `refused-${medicationId}`,
+      occurredAt: "2026-11-12T16:05:00.000Z",
+      details: { medicationId, status: "refused" as const, scheduledFor: "08:00", passId: "pass-am" },
+    });
+    const given = (medicationId: string) => ({
+      ...refused(medicationId),
+      id: `given-${medicationId}`,
+      details: { ...refused(medicationId).details, status: "given" as const },
+    });
+    const window = { ...WINDOW, from: "2026-11-11T17:00:00Z", to: "2026-11-13T06:00:00Z" };
+    const taking = (doses: VisitPrepData["doses"]) =>
+      data({ medications: [LISINOPRIL, twin], passes: PASSES, doses, now: new Date(window.to) });
+    const section = (doses: VisitPrepData["doses"]) =>
+      visitPrepSection(taking(doses), window)
+        .map(({ text, style }) => (style === "bullet" ? `• ${text}` : text))
+        .join("\n");
+    const one = [refused(LISINOPRIL.id), given(twin.id)];
+    const both = [refused(LISINOPRIL.id), refused(twin.id)];
+    expect(coversVisit(section(one), taking(one), window)).toBe(true);
+    expect(coversVisit(section(one), taking(both), window)).toBe(false);
+    expect(coversVisit(section(both), taking(both), window)).toBe(true);
+    // Prepared twice, the first one's line is there twice, once in each section.
+    expect(coversVisit(`${section(one)}\n\n${section(one)}`, taking(both), window)).toBe(false);
+    expect(coversVisit(`${section(both)}\n\n${section(one)}`, taking(both), window)).toBe(true);
+  });
+
+  it("is undone by what was added since with an earlier date", () => {
+    const createdAt = "2026-11-15T17:00:00Z";
+    const late = { ...symptom("2026-11-05T17:00:00Z", "Fall"), createdAt };
+    expect(coversVisit(prepared("Nov 12"), data({ entries: [before, late] }), WINDOW)).toBe(false);
+    expect(coversVisit(prepared("Nov 12"), data({ entries: [{ ...before, createdAt: "" }] }), WINDOW)).toBe(
+      true,
+    );
+    const labs = [lab("2026-11-05T17:00:00Z", { name: "Sodium", value: 131, unit: "mmol/L" }, { createdAt })];
+    expect(coversVisit(prepared("Nov 12"), data({ labs }), WINDOW)).toBe(false);
+    expect(coversVisit(prepared("Nov 19"), data({ labs }), WINDOW)).toBe(true);
+    const stay = span("s1", "hospital", "2026-11-01T17:00:00Z", "2026-11-03T17:00:00Z");
+    const periods = [{ ...stay, period: { ...stay.period, createdAt } }];
+    expect(coversVisit(prepared("Nov 12"), data({ periods }), WINDOW)).toBe(false);
+  });
+
+  it("is not an earlier visit's section, even with nothing logged since", () => {
+    expect(coversVisit(prepared("Oct 12", "Sep 1"), data(), WINDOW)).toBe(false);
+    expect(coversVisit(prepared("Nov 19, 2025"), data(), WINDOW)).toBe(false);
+    // Prepared on the last visit's own day, for that visit.
+    expect(coversVisit(prepared("Oct 20", "Sep 1"), data(), WINDOW)).toBe(false);
+    // A visit a year ago: the same days, worded the same then.
+    const last = "2025-11-12T17:00:00Z";
+    const year = { from: last, to: WINDOW.to, lastVisit: { id: "v", title: null, occurredAt: last } };
+    expect(coversVisit(prepared("Nov 12", "Oct 1"), data(), year)).toBe(false);
+    expect(coversVisit(prepared("Nov 12", "Nov 12, 2025"), data(), year)).toBe(true);
   });
 });

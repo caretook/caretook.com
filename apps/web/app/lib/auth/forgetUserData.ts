@@ -8,6 +8,7 @@ import { forgetCalendarSettings } from "../calendars/calendarSettings";
 import { forgetRecentLines } from "../assistant/recentLines";
 import { forgetQuickEntryTips } from "../assistant/quickEntryTips";
 import { forgetRecentSearches } from "../search/recentSearches";
+import { forgetDeletedHere } from "../core/deletedHere";
 import { forgetRecentlyViewed } from "../core/recentlyViewed";
 import { forgetToggles } from "../assistant/easyModeToggle";
 import { clearRecentActions } from "../app-shell/recentActions";
@@ -17,6 +18,7 @@ import { endPushMark } from "../native/pushMark";
 import { forgetTakenPlans } from "../profiles/takenPlans";
 import { forgetUsageQueue } from "../usage-analytics/usage";
 import { clearChangesKept, pendingEntries } from "./keptChanges";
+import { forgetAdded } from "./onForget";
 
 /**
  * The forget list: everything a user leaves in this device's localStorage
@@ -24,9 +26,10 @@ import { clearChangesKept, pendingEntries } from "./keptChanges";
  * too), problem reports waiting to be sent or refused, last group, recent searches, recently viewed records, quick entry's recent lines and
  * tips panel, easy-mode toggles, and the usage events waiting to be sent
  * (`forgetUsageQueue`, everyone's, whatever `keepPending` says); and, in memory, the recent actions and what
- * their Undos keep (`clearRecentActions`), and the groups' file keys
+ * their Undos keep (`clearRecentActions`), what modules added themselves (`onForget`: scans not yet saved), and the groups' file keys
  * (`forgetGroupKeys`); in sessionStorage and memory, the insurance plans the
- * server took ahead of the device's copy (`forgetTakenPlans`); and, in IndexedDB, the device's kept and waiting files
+ * server took ahead of the device's copy (`forgetTakenPlans`) and the ids of records deleted here
+ * (`forgetDeletedHere`); and, in IndexedDB, the device's kept and waiting files
  * (`forgetDeviceFiles`, started here, its failure logged), and in the app the files handed to the share sheet (`forgetSharedFiles`) and the phone's push token (`endNativePush`); a browser forgets only whose reminders are on there (`endPushMark`). Sign-out runs it (`wipeDevice`), and so does opening
  * the local database for a different user (`open` in lib/sync/client.ts), so
  * the next person on a shared device sees none of it (B-317).
@@ -67,8 +70,11 @@ export const forgetUserData = ({
   forgetToggles();
   forgetUsageQueue();
   clearRecentActions();
+  // What product modules hold in memory and added themselves (`onForget`): a scan not yet saved.
+  forgetAdded();
   forgetGroupKeys();
   forgetTakenPlans();
+  forgetDeletedHere();
   let files = forgetDeviceFiles({ keepWaiting: keepPending }).catch((e: unknown) =>
     console.error("forgetDeviceFiles failed", e),
   );
@@ -76,6 +82,10 @@ export const forgetUserData = ({
   if (import.meta.env.BUILD_TARGET === "native")
     files = Promise.all([
       files,
+      // A passkey sign-in still out in the phone's browser, or on its way back: it signs nobody in.
+      import("../native/passkeySignIn")
+        .then(({ dropPasskeySignIn }) => dropPasskeySignIn())
+        .catch((e: unknown) => console.error("Forgetting a passkey sign-in failed", e)),
       import("../native/platform")
         .then(({ forgetSharedFiles }) => forgetSharedFiles())
         .catch((e: unknown) => console.error("forgetSharedFiles failed", e)),

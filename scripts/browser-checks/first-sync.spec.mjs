@@ -4,10 +4,13 @@
 // 1. Normal sign-in (fast first sync): straight to the timeline, no syncing state.
 // 2. Reload a synced timeline: no syncing state. Then a sheet's URL loaded as a
 //    page (a deep link after a full load) opens the sheet (closing it, filters
-//    kept, is timelineSheetUrls.browser.test.tsx's). Then a new care group
+//    kept, is timelineSheetUrls.browser.test.tsx's), and one that can't open is
+//    its list. Then a new care group
 //    (careGroup.create) syncs in, opens on its setup pages, and Later reaches
-//    its timeline.
-// 3. Slow first sync (the device's proxy holds PowerSync's traffic for HOLD_MS):
+//    its timeline. A viewer's add and edit addresses, loaded as a page, are their
+//    lists too, the Passes tab included (its only sheet is the add one).
+// 3. Slow first sync (the device's proxy holds PowerSync's traffic until the syncing
+//    state shows, and for HOLD_MS from the local database's opening):
 //    home shows "Syncing your care groups…" (never "not in a care group"), then
 //    goes straight to the timeline once the group arrives.
 // 4. Same, signing in to a deep link (the timeline): the syncing state, not a 404.
@@ -31,13 +34,12 @@
 // slow run is a new device (a new context: its own PowerSync database and shared worker).
 import { readFileSync } from "node:fs";
 import {
-  BASE,
+  DEV_FAMILY,
   PASSWORD,
   continueToPassword,
   expect,
   passwordSubmit,
   psql,
-  randomIp,
   signIn,
   test,
   waitFor,
@@ -57,6 +59,8 @@ const PS_URL =
   "http://localhost:8080";
 const PS_PORT = String(new URL(PS_URL).port || 80);
 const HOLD_MS = Number(process.env.HOLD_MS ?? 4000);
+/** A record id no seed has. */
+const GONE = "0b6f3c1e-5d1a-4c2e-9a77-3f1d2b8cffff";
 const IPHONE_UA =
   "Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1";
 
@@ -66,7 +70,7 @@ const RECORDER = `(() => {
   const t0 = performance.now(); const m = (window.__m = { seenPending: false, seenNoGroup: false, seen404: false });
   let asking = false, askedAt = -Infinity;
   const tick = () => {
-    const t = Math.round(performance.now() - t0);
+    const t = m.now = Math.round(performance.now() - t0);
     if (m.worker == null && !asking && t - askedAt >= 100 && navigator.serviceWorker) {
       asking = true; askedAt = t;
       navigator.serviceWorker.getRegistration()
@@ -81,13 +85,14 @@ const RECORDER = `(() => {
     if (document.querySelector("[data-first-sync-pending]")) { m.seenPending = true; m.pending ??= t; }
     if (text.includes("not in a care group")) m.seenNoGroup = true;
     if (text.includes("Not found")) m.seen404 = true;
-    if (document.querySelector(window.__ready || "ol > li") && m.firstRow == null) m.firstRow = t;
+    if (document.querySelector(window.__ready || "main ol > li") && m.firstRow == null) m.firstRow = t;
     requestAnimationFrame(tick);
   };
   tick(); return true; })()`;
 
-// What shows that a page has rendered: a timeline row, or a member in group settings.
-const READY = { timeline: "ol > li", "settings/members": "[data-section=members] li" };
+// What shows that a page has rendered: a timeline row, or a member in group settings. In `main`: a toast is a
+// list's item too, and the offer of the home screen comes over the syncing screen (B-5142).
+const READY = { timeline: "main ol > li", "settings/members": "[data-section=members] li" };
 
 const milestones = (page) => page.evaluate(() => ({ ...window.__m }));
 
@@ -103,12 +108,28 @@ async function signInTimed(page, { redirectTo, hold, proxy, ready = READY.timeli
   await page.locator('input[name="password"]').fill(PASSWORD);
   await page.evaluate(`window.__ready = ${JSON.stringify(ready)}`);
   await page.evaluate(RECORDER);
-  if (hold) {
-    proxy.hold(PS_PORT);
-    setTimeout(() => proxy.release(), HOLD_MS);
-  }
+  if (hold) proxy.hold(PS_PORT);
   await passwordSubmit(page).click();
+  if (hold) await heldLongEnough(page).finally(() => proxy.release());
   return waitForFirstRow(page);
+}
+
+/**
+ * Waits until the syncing state has shown and the local database has been open for HOLD_MS: a busy
+ * machine can take longer than that to open it. If it never shows, the test's own steps say so.
+ */
+async function heldLongEnough(page) {
+  const held = (ms) => {
+    const { pending, dbOpen, now } = window.__m;
+    return pending != null && dbOpen != null && now - dbOpen >= ms;
+  };
+  await waitFor(page, held, { arg: HOLD_MS, timeout: 30_000 }).catch(async (e) =>
+    console.log(
+      "the syncing state never showed:",
+      e.message,
+      JSON.stringify(await milestones(page).catch(() => null)),
+    ),
+  );
 }
 
 /** Waits for the recorder's first row, saying where the page stuck if it never comes. */
@@ -129,6 +150,17 @@ async function waitForFirstRow(page) {
   }
   // The milestones up to the first row are what's measured: nothing to wait for after it.
   return milestones(page);
+}
+
+/** A sheet's address opened as a page, by someone it doesn't open for, is the list under it, with no error. */
+async function opensItsList({ page, errors }, group, list, sheet, shows = "main h1") {
+  const address = `${list}/${sheet}`;
+  const before = errors.length;
+  await page.goto(`${group}/${address}`);
+  await page.waitForURL((url) => url.pathname === `${group}/${list}`, { timeout: 20_000 });
+  await expect(page.locator(shows).first(), address).toBeVisible({ timeout: 20_000 });
+  await expect(page.locator("[role=dialog]"), address).toHaveCount(0);
+  expect(errors.slice(before), address).toEqual([]);
 }
 
 test("a normal sign-in, a reload, a sheet's URL and a new group", { tag: "@smoke" }, async ({ device }) => {
@@ -176,22 +208,35 @@ test("a normal sign-in, a reload, a sheet's URL and a new group", { tag: "@smoke
     expect(errors.slice(before)).toEqual([]);
   });
 
+  await test.step("a gone record's sheet URL loaded as a page is its list, with no error", async () => {
+    for (const [list, sheet] of [
+      ["contacts", `${GONE}/edit`],
+      ["todos", `${GONE}/edit`],
+      ["periods", `${GONE}/edit`],
+      ["medications/schedule", `${GONE}/edit`],
+      ["medications/list", `${GONE}/edit`],
+      ["profile", `insurance/${GONE}`],
+    ])
+      await opensItsList({ page, errors }, path.replace(/\/timeline$/, ""), list, sheet);
+  });
+
   // A new care group: careGroup.create on the server, then the group syncs
-  // into this device and opens on its setup pages (the creator's first open);
-  // Later reaches its timeline. Deleted at once, so caretaker@ keeps one group
+  // into this device and opens on setup's first step (the creator's first open;
+  // on the web a page that offers the app comes before and after the steps once
+  // a store lists it: `LISTED` in storeLinks.ts); both steps skipped reach its
+  // timeline. Deleted at once, so caretaker@ keeps one group
   // for the steps below.
   try {
-    await test.step("a new care group syncs in and opens on its setup pages; Later reaches its timeline", async () => {
+    await test.step("a new care group syncs in and opens on its setup; skipping it all reaches its timeline", async () => {
       await page.goto("/app/groups/new");
       await page.locator('[data-new-group-form] [name="recipientName"]').fill(`${newGroupTag} Lou Example`);
       await page.locator('[data-new-group-form] button[type="submit"]').click();
       await page.waitForURL(
         (url) => /\/setup\/contacts$/.test(url.pathname) && !url.pathname.includes(groupId),
-        {
-          timeout: 20_000,
-        },
+        { timeout: 20_000 },
       );
-      await page.locator("[data-setup-later]").click();
+      await page.locator("[data-setup-page=providers] [data-setup-next=skip]").click();
+      await page.locator("[data-setup-page=medications] [data-setup-next=skip]").click();
       await page.waitForURL((url) => /\/timeline$/.test(url.pathname) && !url.pathname.includes(groupId), {
         timeout: 20_000,
       });
@@ -202,6 +247,40 @@ test("a normal sign-in, a reload, a sheet's URL and a new group", { tag: "@smoke
     );
   }
   console.log("errors:", errors);
+});
+
+test("a viewer's add or edit address opened as a page is its list", async ({ device }) => {
+  const { page, errors } = await device("viewer");
+  await signIn(page, "viewer@example.com");
+  await waitFor(page, isSynced, { timeout: 30_000 });
+  // From here the service worker serves the page, as on a device that has been here before.
+  await page.evaluate(() => navigator.serviceWorker.ready.then(() => true));
+  /** A record of the group's: the viewer is turned away for their role, not because it's gone. */
+  const idIn = (table) => {
+    const id = psql(
+      `SELECT id FROM ${table} WHERE group_id = '${DEV_FAMILY}' AND deleted_at IS NULL LIMIT 1`,
+    );
+    expect(id, `a seeded ${table}`).not.toBe("");
+    return id;
+  };
+  const medication = idIn("medication");
+  for (const [list, sheet, shows] of [
+    ["contacts", "new"],
+    ["contacts", `${idIn("provider")}/edit`],
+    ["todos", "new"],
+    ["todos", `${idIn("todo")}/edit`],
+    ["periods", "new"],
+    ["periods", `${idIn("care_period")}/edit`],
+    ["medications/schedule", "new"],
+    ["medications/schedule", `${medication}/edit`],
+    ["medications/list", "new"],
+    ["medications/list", `${medication}/edit`],
+    // The heading is the Medications page's, over every tab: this is the tab's own.
+    ["medications/passes", "new", "[data-passes-page]"],
+    ["profile", "conditions/new"],
+  ])
+    await test.step(`${list}/${sheet}`, () =>
+      opensItsList({ page, errors }, `/app/groups/${DEV_FAMILY}`, list, sheet, shows));
 });
 
 for (const deepLink of [null, "timeline", "settings/members"]) {
@@ -221,7 +300,7 @@ for (const deepLink of [null, "timeline", "settings/members"]) {
       JSON.stringify(m),
     );
     await test.step("a slow first sync shows the syncing state within ~1 s of the database opening", () => {
-      expect(m.pending, "the syncing state was shown").not.toBeNull();
+      expect(m.seenPending, "the syncing state was shown").toBe(true);
       expect(m.pending - m.dbOpen).toBeLessThan(1500);
     });
     await test.step("home never says 'not in a care group' before the first sync", () => {
@@ -243,26 +322,12 @@ for (const deepLink of [null, "timeline", "settings/members"]) {
 
 const IPHONE = { userAgent: IPHONE_UA, isMobile: true, hasTouch: true };
 
-/**
- * Without a shared worker, the sync stream would carry the fixture's x-forwarded-for,
- * which PowerSync's CORS preflight refuses. So only the app's origin gets it: the
- * server refuses a rate-limited call with no client IP.
- */
-async function syncsInPage(context) {
-  await context.setExtraHTTPHeaders({});
-  const ip = randomIp();
-  await context.route(`${BASE}/**`, (route) =>
-    route.continue({ headers: { ...route.request().headers(), "x-forwarded-for": ip } }),
-  );
-}
-
 test("a first launch already signed in", async ({ device }) => {
   const safari = await device("safari");
   await signIn(safari.page, "caretaker@example.com");
 
   const app = await device("home-screen", IPHONE);
   const { context, page, errors } = app;
-  await syncsInPage(context);
   await context.addCookies(await safari.context.cookies());
   expect((await context.storageState()).origins, "no localStorage").toEqual([]);
   expect(context.serviceWorkers(), "no service worker").toEqual([]);
@@ -309,6 +374,7 @@ async function fillGroup(page, tag) {
 
 async function sendGroup(page) {
   await page.locator('[data-new-group-form] button[type="submit"]').click();
+  // Its setup opens on the first step (on the page that offers the app, once a store lists it).
   await page.waitForURL((url) => /\/setup\/contacts$/.test(url.pathname), { timeout: 20_000 });
 }
 
@@ -386,7 +452,6 @@ test("the page in front takes the sync over from a sleeping one", async ({ devic
   await signIn(laptop.page, "member@example.com");
   const phone = await device("phone", IPHONE);
   const { context, page: first } = phone;
-  await syncsInPage(context);
   await signIn(first, "member@example.com");
   await waitFor(first, isSynced, { timeout: 30_000 });
   const front = await context.newPage();
@@ -472,8 +537,7 @@ test("a stream that went silent while the app was away is replaced on coming bac
   const laptop = await device("laptop");
   await signIn(laptop.page, "member@example.com");
   const phone = await device("phone", { ...IPHONE, offlineable: true });
-  const { context, page, proxy } = phone;
-  await syncsInPage(context);
+  const { page, proxy } = phone;
   await signIn(page, "member@example.com");
   await waitFor(page, isSynced, { timeout: 30_000 });
   await page.evaluate(() => (window.__sameLoad = true));
@@ -526,8 +590,7 @@ test("a page in the background leaves the notes free, and catches up once shown"
   const laptop = await device("laptop");
   await signIn(laptop.page, "member@example.com");
   const phone = await device("phone", IPHONE);
-  const { context, page } = phone;
-  await syncsInPage(context);
+  const { page } = phone;
   await signIn(page, "member@example.com");
   await waitFor(page, isSynced, { timeout: 30_000 });
   expect(await page.evaluate(holdsStream), "the page has the sync").toBe(true);
@@ -577,7 +640,6 @@ test("a page that finds the notes locked by another says so, and opens once they
   device,
 }) => {
   const { context, page: first } = await device("phone", IPHONE);
-  await syncsInPage(context);
   await signIn(first, "member@example.com");
   await waitFor(first, isSynced, { timeout: 30_000 });
   // A transaction that stays open until the test ends it, as in a page put to sleep there.

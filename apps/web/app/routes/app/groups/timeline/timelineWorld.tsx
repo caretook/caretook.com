@@ -19,7 +19,7 @@ import * as timelineWithBox from "./timelineWithBox";
 // filler for paging. What phase2.mjs used to check against the seeds, against
 // rows this file controls. Only `*.browser.test.tsx` files import it.
 
-const minutesAgo = (m: number) => at(new Date(Date.now() - m * 60_000));
+export const minutesAgo = (m: number) => at(new Date(Date.now() - m * 60_000));
 const daysAgo = (d: number, hour = 10) => {
   const t = new Date();
   t.setDate(t.getDate() - d);

@@ -192,7 +192,8 @@ describe("timeline rows", () => {
     expect(new Set(renders.replaced)).toEqual(new Set([LONG_NOTE.id]));
 
     // A medication changes: the entries naming it, no others.
-    await change([{ ...lisinopril, row: { ...lisinopril.row, strength: "20 mg" } }]);
+    const ingredients = JSON.stringify({ lines: [{ strength: "20 mg" }] });
+    await change([{ ...lisinopril, row: { ...lisinopril.row, ingredients } }]);
     const doseIds = new Set(doses.map((d) => d.id));
     expect(new Set(renders.ids)).toEqual(doseIds);
     expect(new Set(renders.replaced)).toEqual(doseIds);

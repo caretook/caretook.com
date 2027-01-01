@@ -9,6 +9,7 @@
 //
 // Groups: `entry` (the client entry), `root` (entry + the root route) and `app`
 // (root + the /app layout and its ancestors): what a first visit to /app loads.
+// `group` adds the group layout, which `app` doesn't hold (B-3825); Jot's box and the scan's code load after it (B-4083).
 // Then the public pages (B-966): `home` (/) and `sign-in`, each with its
 // ancestors, and `public`: what any public page loads (every route
 // chunks.mjs's routeKind doesn't count as the app's, with its ancestors).
@@ -87,6 +88,8 @@ export function buildListing({ routeManifest, chunkModules, textImporters = {}, 
     entry: entryChunks,
     root: load("root"),
     app: load(appRoute),
+    // What every page of a care group loads: the /app layout, then the group's.
+    group: load("group"),
     home: routes["routes/marketing/home/route"] ? load("routes/marketing/home/route") : [],
     "sign-in": routes["routes/sign-in"] ? load("routes/sign-in") : [],
     public: unique(publicRoutes.flatMap(load)),
@@ -138,6 +141,19 @@ export const OFFLINE_PAGE = "/offline.html";
 /** A translation's chunk, named after its module (packages/data/src/i18n/es/text-es-*.ts). */
 export const TEXT_CHUNK = /^text-[a-z]{2,3}-[^/]*\.js$/;
 
+/**
+ * The PDF reader with its package (the apps ship it; the website fetches it), a chunk named after its module (apps/web/app/lib/scan/webPdf.ts):
+ * most of a megabyte that few people ever ask for, so it is out of the precache list, and the worker keeps it on
+ * first use. Its own worker is an `.mjs`, which the list never took.
+ */
+export const PDF_CHUNK = /^webPdf-[^/]*\.js$/;
+
+/**
+ * The worker that sorts a paper of over 20 pages (apps/web/app/lib/paperwork/paperSort.worker.ts), 0.7 MB: out of the
+ * precache list for the same reason, and kept on first use.
+ */
+export const PAPER_SORT_CHUNK = /^paperSort\.worker-[^/]*\.js$/;
+
 /** The horizon's drawing, light and dark in one file (apps/web/app/components/brand/blue-ridge.svg, B-3271, B-3431). */
 export const HORIZON = /^blue-ridge-[^/]*\.svg$/;
 
@@ -163,7 +179,9 @@ export const textList = ({ files }) =>
  * `/assets/` file on first use (`keep` in serviceWorkerRoutes.ts).
  */
 export function precacheList({ files, shell = "/app", offline = OFFLINE_PAGE }) {
-  const precached = (f) => (/\.(js|css|woff2)$/.test(f) && !TEXT_CHUNK.test(f)) || HORIZON.test(f) || SQLITE_WASM.test(f);
+  const left = [TEXT_CHUNK, PDF_CHUNK, PAPER_SORT_CHUNK];
+  const precached = (f) =>
+    (/\.(js|css|woff2)$/.test(f) && !left.some((chunk) => chunk.test(f))) || HORIZON.test(f) || SQLITE_WASM.test(f);
   const assets = files.filter(precached).map((f) => `/assets/${f}`);
   return [shell, offline, ...[...new Set(assets)].sort()];
 }

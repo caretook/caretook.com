@@ -86,6 +86,9 @@ export default {
       inhaler: "Inhalador",
       drops: "Gotas",
       cream: "Crema",
+      ointment: "Ungüento",
+      spray: "Aerosol",
+      powder: "Polvo",
       other: "Otra",
     },
     medicationStatus: { current: "Actual", completed: "Completado", discontinued: "Suspendido" },
@@ -160,6 +163,7 @@ export default {
       conditionChange: "Cambio de afección",
       nutrition: "Nutrición",
       labResults: "Resultados de laboratorio",
+      paperwork: "Papeles médicos",
     },
     entryKinds: {
       note: "Notas",
@@ -171,6 +175,7 @@ export default {
       conditionChange: "Cambios de afecciones",
       nutrition: "Nutrición",
       labResults: "Resultados de laboratorio",
+      paperwork: "Papeles médicos",
     },
     quickEntryKind: {
       vital: "Signo vital",
@@ -180,6 +185,7 @@ export default {
       note: "Nota",
       event: "Evento",
       todo: "Tarea",
+      labResults: "Resultados de laboratorio",
       medication: "Medicamento nuevo",
       provider: "Contacto nuevo",
     },

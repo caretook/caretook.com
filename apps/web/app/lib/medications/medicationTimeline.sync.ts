@@ -1,12 +1,15 @@
-import type { MedicationType } from "@caretook/data/schema";
+import type { MedicationIngredients, MedicationType } from "@caretook/data/schema";
 import type { EntryMedication } from "./medicationEntries";
 import type { Computed } from "../sync/deviceRow";
 import type { DeviceRow, medications } from "../sync/schema";
 import type { EntryFilters, LocalQuery } from "../timeline/timeline.sync";
 
+import { parseIngredients, toldApart } from "@caretook/data/schema";
+import { activeWords } from "../i18n/useWords";
 import { useCallback, useMemo } from "react";
 import { useLiveRows } from "../sync/useLiveRows";
 import { entryWindow, fromLocalTimestamp, historyWindow } from "../timeline/timeline.sync";
+import { lastGivenQuery } from "./doseFeed.sync";
 import { isMedicationType } from "./medicationList";
 
 // Medications as the timeline needs them: the names behind its doses and
@@ -15,7 +18,7 @@ import { isMedicationType } from "./medicationList";
 
 export type EntryMedicationRow = DeviceRow<
   typeof medications,
-  "id" | "name" | "strength" | "type" | "deleted_at"
+  "id" | "name" | "ingredients" | "type" | "deleted_at"
 >;
 
 /** One the timeline's window names: `held` is 0 for one that isn't on the device. */
@@ -41,7 +44,7 @@ export const timelineMedicationsQuery = (
     : entryWindow(groupId, filters, limit);
   return {
     // Never `AS id`: the window's `ORDER BY … id` would then sort by it, and its limit pick other entries.
-    sql: `SELECT named.medication_id AS id, m.name, m.strength, m.type, m.deleted_at, m.id IS NOT NULL AS held
+    sql: `SELECT named.medication_id AS id, m.name, m.ingredients, m.type, m.deleted_at, m.id IS NOT NULL AS held
           FROM (SELECT json_extract(details, '$.medicationId') AS medication_id ${window.sql}) named
           LEFT JOIN medication m ON m.id = named.medication_id AND m.group_id = ?
           WHERE named.medication_id IS NOT NULL
@@ -53,7 +56,7 @@ export const timelineMedicationsQuery = (
 export const toEntryMedication = (row: EntryMedicationRow): EntryMedication => ({
   id: row.id,
   name: row.name ?? "",
-  strength: row.strength,
+  ingredients: parseIngredients(row.ingredients),
   type: isMedicationType(row.type) ? row.type : null,
   deletedAt: row.deleted_at ? fromLocalTimestamp(row.deleted_at) : null,
 });
@@ -98,7 +101,7 @@ export function useTimelineMedications(
  * A group has few, so one query for them all.
  */
 export const groupEntryMedicationsQuery = (groupId: string): LocalQuery => ({
-  sql: "SELECT id, name, strength, type, deleted_at FROM medication WHERE group_id = ? ORDER BY id",
+  sql: "SELECT id, name, ingredients, type, deleted_at FROM medication WHERE group_id = ? ORDER BY id",
   params: [groupId],
 });
 
@@ -116,7 +119,7 @@ export function useGroupEntryMedications(groupId: string) {
   );
 }
 
-export type DoseChoiceRow = DeviceRow<typeof medications, "id" | "name" | "strength" | "dose" | "type"> & {
+export type DoseChoiceRow = DeviceRow<typeof medications, "id" | "name" | "ingredients" | "dose" | "type"> & {
   last_given: string | null;
 };
 
@@ -124,37 +127,38 @@ export type DoseChoiceRow = DeviceRow<typeof medications, "id" | "name" | "stren
 export type DoseChoice = {
   id: string;
   name: string;
-  strength: string | null;
+  ingredients: MedicationIngredients | null;
   dose: string | null;
   type: MedicationType | null;
+  /** What tells it from another choice of the same short name (`toldApart`). */
+  apart?: string | null;
 };
 
 /**
  * The group's current medications (not deleted) for the Dose sheet: the
- * most recently given first, then the ones never given, each by name. Each
- * medication's last given dose comes from one pass over the group's given
- * doses, never a pass per medication (B-313).
+ * most recently given first (`lastGivenQuery`), then the ones never given, each
+ * by name.
  */
-export const doseChoicesQuery = (groupId: string): LocalQuery => ({
-  sql: `SELECT m.id, m.name, m.strength, m.dose, m.type, g.last_given
+export const doseChoicesQuery = (groupId: string): LocalQuery => {
+  const given = lastGivenQuery(groupId);
+  return {
+    sql: `SELECT m.id, m.name, m.ingredients, m.dose, m.type, g.last_given
         FROM medication m
-        LEFT JOIN (
-          SELECT json_extract(e.details, '$.medicationId') AS medication_id, MAX(e.occurred_at) AS last_given
-          FROM timeline_entry e
-          WHERE e.group_id = ? AND e.kind = 'dose' AND e.deleted_at IS NULL
-            AND json_extract(e.details, '$.status') = 'given'
-          GROUP BY medication_id
-        ) g ON g.medication_id = m.id
+        LEFT JOIN (${given.sql}) g ON g.medication_id = m.id
         WHERE m.group_id = ? AND m.deleted_at IS NULL AND m.status = 'current' AND m.name IS NOT NULL
         ORDER BY g.last_given IS NULL, g.last_given DESC, m.name COLLATE NOCASE, m.id`,
-  params: [groupId, groupId],
-});
+    params: [...given.params, groupId],
+  };
+};
 
 export const toDoseChoices = (rows: DoseChoiceRow[]): DoseChoice[] =>
-  rows.map((row) => ({
-    id: row.id,
-    name: row.name ?? "",
-    strength: row.strength,
-    dose: row.dose,
-    type: isMedicationType(row.type) ? row.type : null,
-  }));
+  toldApart(
+    rows.map((row) => ({
+      id: row.id,
+      name: row.name ?? "",
+      ingredients: parseIngredients(row.ingredients),
+      dose: row.dose,
+      type: isMedicationType(row.type) ? row.type : null,
+    })),
+    activeWords(),
+  );

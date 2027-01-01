@@ -46,3 +46,17 @@ export function JotIcon({ className }: { className?: string }) {
     </svg>
   );
 }
+
+/** How many lines wait in Jot, on the corner of a button that opens it: none shows nothing, past nine "9+". */
+export function JotCount({ count }: { count: number }) {
+  if (count <= 0) return null;
+  return (
+    <span
+      aria-hidden="true"
+      className="bg-warning text-warning-content pointer-events-none absolute -top-1 -right-1 flex h-5 min-w-5 items-center justify-center rounded-full px-1 text-xs font-bold tabular-nums"
+      data-jot-waiting=""
+    >
+      {count > 9 ? "9+" : count}
+    </span>
+  );
+}

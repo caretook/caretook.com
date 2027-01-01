@@ -18,6 +18,7 @@ import { useWords } from "~/lib/i18n/useWords";
  * - `editors`: who is editing the notes now (avatars).
  * - `actions`: Log on a current one, and the ⋯ menu (Edit, the status
  *   actions), for writers.
+ * - `note`: a line under its form and dose, before its tags.
  * - `showTags`: its tags under the details, live (`QuickTags`): chips
  *   for every role, × and Add tag for whoever may tag it.
  */
@@ -25,11 +26,13 @@ export function MedicationHeader({
   medication,
   editors,
   actions,
+  note,
   showTags = false,
 }: {
   medication: LocalMedication;
   editors?: ReactNode;
   actions?: ReactNode;
+  note?: ReactNode;
   showTags?: boolean;
 }) {
   const { role, userId } = useGroup();
@@ -51,7 +54,8 @@ export function MedicationHeader({
         // The list's icon (B-2510): its type's color and sub-pill; muted when stopped.
         <MedicationTypeIcon type={medication.type} muted={stopped} size="size-9" />
       }
-      title={keepUnits(medicationTitle(medication))}
+      // Its ingredients are the section under it.
+      title={keepUnits(medicationTitle(medication, { bare: true }))}
       titleProps={{ "data-medication-name": "" }}
       badges={
         stopped && (
@@ -59,19 +63,22 @@ export function MedicationHeader({
         )
       }
       details={
-        showTags && (mayTag || tags.length > 0) ? (
+        note || (showTags && (mayTag || tags.length > 0)) ? (
           <>
             {details}
-            <QuickTags
-              readOnly
-              target="medication"
-              recordId={medication.id}
-              label={medicationTitle(medication)}
-              createdBy={medication.createdBy}
-              max={null}
-              tags={tags}
-              className="mt-1"
-            />
+            {note}
+            {showTags && (mayTag || tags.length > 0) && (
+              <QuickTags
+                readOnly
+                target="medication"
+                recordId={medication.id}
+                label={medicationTitle(medication)}
+                createdBy={medication.createdBy}
+                max={null}
+                tags={tags}
+                className="mt-1"
+              />
+            )}
           </>
         ) : (
           details

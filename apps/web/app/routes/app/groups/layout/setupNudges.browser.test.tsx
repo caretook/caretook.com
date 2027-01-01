@@ -21,7 +21,7 @@ import { forgetShownNudges } from "./useSetupNudges";
 import { fixClock } from "../../../../../test/found";
 import { getByCss } from "../../../../../test/locators";
 import { Link } from "react-router";
-import { condition, fx, hoursAgo, TEST_GROUP, TEST_RECIPIENT, TEST_USER } from "../../../../../test/fixtures";
+import { fx, hoursAgo, TEST_GROUP, TEST_RECIPIENT, TEST_USER } from "../../../../../test/fixtures";
 
 // The setup nudges over the group's pages (the group layout's
 // `useSetupNudges`), on the offline test device with a fake clock: the help
@@ -243,7 +243,7 @@ describe("the setup nudges", () => {
     await expect.element(help).toBeVisible();
     await expect.element(tip).not.toBeInTheDocument();
     await userEvent.click(help.getByRole("button", { name: "Open" }));
-    await expect.poll(device.location).toBe(appUrls.setup(TEST_GROUP.id, "profile"));
+    await expect.poll(device.location).toBe(appUrls.setup(TEST_GROUP.id, "medications"));
   });
 
   test("setup left straight to account settings: back in the group, help shows at once, before its hour", async () => {
@@ -329,7 +329,7 @@ describe("the setup nudges", () => {
 
   test.each([
     ["providers", []],
-    ["period", [fx.provider(), condition(), fx.medication()]],
+    ["medications", [fx.provider()]],
   ] as const)("help names the first unfinished step, %s, opens it and goes", async (step, fixtures) => {
     knownSettings();
     const device = await openNew({

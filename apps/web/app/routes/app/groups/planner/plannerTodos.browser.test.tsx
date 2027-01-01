@@ -307,11 +307,7 @@ describe("subtasks on their own on the Planner tab", () => {
   const partOf = (todoId: string) => rowOf({ id: todoId })?.querySelector("[data-todo-part-of]");
   const filterButton = () => page.getByRole("button", { name: /^Filter(, \d+ on)?$/ });
   const tabHref = (label: string) =>
-    [
-      ...document.querySelectorAll<HTMLAnchorElement>(
-        'main nav[aria-label="Upcoming, past, todos or tags"] a',
-      ),
-    ]
+    [...document.querySelectorAll<HTMLAnchorElement>('main nav[aria-label="Upcoming, todos or tags"] a')]
       .find((a) => a.textContent?.trim() === label)
       ?.getAttribute("href");
 
@@ -335,10 +331,9 @@ describe("subtasks on their own on the Planner tab", () => {
     expect(await menuItems(PARENT_TITLE)).toContain("Add step");
     expect(await menuItems("Leave the keys with the sitter")).not.toContain("Add step");
 
-    // The view's chip, and the tabs carry it (Past too, for the way back).
+    // The view's chip, and the Todos tab carries it.
     await expect.element(filterButton()).toHaveAccessibleName("Filter, 1 on");
     expect(tabHref("Todos")).toBe(`/app/groups/${TEST_GROUP.id}/todos?subtasks=own`);
-    expect(tabHref("Past")).toBe(`${PLANNER}/past?subtasks=own`);
 
     // Clear all puts the trees back: tomorrow shows the step's branch under its dimmed parent, no card of its own.
     await userEvent.click(page.getByRole("button", { name: "Clear all" }));

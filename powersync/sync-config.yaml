@@ -19,6 +19,9 @@
 #   (`SELECT *`): a synced table lists all its columns, timestamps and audits
 #   included, except the few rolesSql grants whole (REPLICATION_WHOLE_TABLES).
 #
+# - Priorities: what the screens need is 2, the files' read text 3 (the lowest), so
+#   a new device is ready before the texts are down (`CARE_PRIORITY`, lib/sync/index.ts).
+#
 # The service reads this only at startup: `docker compose restart powersync` after a change.
 
 config:
@@ -28,6 +31,7 @@ streams:
   # Everything on a member's screens for their care groups: one bucket per group.
   care_groups:
     auto_subscribe: true
+    priority: 2
     with:
       my_groups: SELECT group_id FROM care_group_member WHERE user_id = auth.user_id()
     queries:
@@ -110,7 +114,7 @@ streams:
       # The medication list, soft-deleted ones included (so deletes reach
       # devices, and doses and changes on the timeline can still show the name).
       - >-
-        SELECT id, group_id, recipient_id, name, strength, form, dose, directions, reason, schedule,
+        SELECT id, group_id, recipient_id, name, ingredients, form, dose, directions, reason, schedule,
         status, started_on, stopped_on, stop_reason, stop_note, prescriber_id, pharmacy_id,
         last_filled_on, quantity, refills_left, rx_number,
         deleted_at, created_at, updated_at, created_by, updated_by,
@@ -184,6 +188,10 @@ streams:
       - >-
         SELECT id, group_id, entry_id, event_id, created_at, updated_at, created_by, updated_by
         FROM timeline_entry_event WHERE group_id IN my_groups
+      # Which medications a paper names: entry ↔ medication links (hard deletes).
+      - >-
+        SELECT id, group_id, entry_id, medication_id, created_at, updated_at, created_by, updated_by
+        FROM timeline_entry_medication WHERE group_id IN my_groups
       # The group's shared tags, and which records carry them (tags; hard deletes).
       - >-
         SELECT id, group_id, name, name_key, created_at, updated_at, created_by, updated_by, color
@@ -234,6 +242,7 @@ streams:
   # new role that isn't a writer must be excluded here too.
   care_group_writers:
     auto_subscribe: true
+    priority: 2
     with:
       writer_groups: >-
         SELECT group_id FROM care_group_member
@@ -261,6 +270,7 @@ streams:
   # manager must be excluded here too.
   care_group_managers:
     auto_subscribe: true
+    priority: 2
     with:
       manager_groups: >-
         SELECT group_id FROM care_group_member
@@ -274,9 +284,54 @@ streams:
         FROM recipient_document WHERE group_id IN manager_groups
         AND audience = 'admins' AND state = 'ready'
 
+  # The text read from the files above, by the same three rules, each beside
+  # its file's stream: who may see a file gets its text, nobody else. In streams
+  # of their own, at the lowest priority, so everything above comes down first.
+  # `kind` and `audience` are the file's own, held equal by the database: a join
+  # to the file would make each text its own bucket (a device may hold 1,000).
+  file_texts:
+    auto_subscribe: true
+    priority: 3
+    with:
+      my_groups: SELECT group_id FROM care_group_member WHERE user_id = auth.user_id()
+    query: >-
+      SELECT id, group_id, kind, audience, text, pages, pages_read, cut,
+      created_at, updated_at, created_by, updated_by
+      FROM recipient_document_text WHERE group_id IN my_groups
+      AND (kind = 'directive' OR kind = 'other' OR kind = 'entry' OR kind = 'note')
+      AND audience = 'everyone'
+  # As care_group_writers: every new role that isn't a writer must be excluded here too.
+  file_texts_writers:
+    auto_subscribe: true
+    priority: 3
+    with:
+      writer_groups: >-
+        SELECT group_id FROM care_group_member
+        WHERE user_id = auth.user_id() AND role != 'viewer' AND role != 'easy_helper' AND role != 'easy_viewer'
+    query: >-
+      SELECT id, group_id, kind, audience, text, pages, pages_read, cut,
+      created_at, updated_at, created_by, updated_by
+      FROM recipient_document_text WHERE group_id IN writer_groups
+      AND (audience = 'everyone' OR audience = 'writers')
+  # As care_group_managers: every new role that isn't a manager must be excluded here too.
+  file_texts_managers:
+    auto_subscribe: true
+    priority: 3
+    with:
+      manager_groups: >-
+        SELECT group_id FROM care_group_member
+        WHERE user_id = auth.user_id() AND role != 'caretaker' AND role != 'viewer'
+        AND role != 'easy_helper' AND role != 'easy_viewer'
+    query: >-
+      SELECT id, group_id, kind, audience, text, pages, pages_read, cut,
+      created_at, updated_at, created_by, updated_by
+      FROM recipient_document_text WHERE group_id IN manager_groups
+      AND audience = 'admins'
+
   # Co-members' public profiles (name, picture and avatar choice) for author names.
   member_profiles:
     auto_subscribe: true
+    priority: 2
     with:
       my_groups: SELECT group_id FROM care_group_member WHERE user_id = auth.user_id()
     query: >-

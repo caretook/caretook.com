@@ -13,6 +13,7 @@ import {
   Pencil,
   Printer,
   Repeat,
+  ScanText,
   Trash2,
   Undo2,
   UsersRound,
@@ -21,7 +22,6 @@ import { entries } from "@caretook/data/i18n";
 import { useManageTags } from "~/components/tags";
 import { Menu, MenuStub } from "~/components/ui";
 import { useText } from "~/lib/i18n/useText";
-import { canPrint } from "~/lib/native/platform";
 import { entryActionItems } from "./entryActionItems";
 
 /**
@@ -81,6 +81,7 @@ export function EntryActions({
   cancel,
   onManageProviders,
   onManageCaretakers,
+  onReadAs,
   onPrepare,
   onRemind,
   onPrint,
@@ -115,6 +116,8 @@ export function EntryActions({
   onManageProviders?: () => void;
   /** Opens the People sheet of a note or event (Manage people; the entry page). */
   onManageCaretakers?: () => void;
+  /** Reads a note's words for something to add, in Jot (Read as…; the entry page). */
+  onReadAs?: () => void;
   /** Opens visit prep for an upcoming event (Prepare). */
   onPrepare?: () => void;
   /** Opens the "Remind me" sheet for an upcoming note or event (any role). */
@@ -169,6 +172,8 @@ export function EntryActions({
           icon: UsersRound,
           onAction: onManageCaretakers,
         };
+      case "readAs":
+        return { id: "readAs", label: t("menu.readAs"), icon: ScanText, onAction: onReadAs };
       case "prepare":
         return { id: "prepare", label: t("menu.prepare"), icon: ClipboardList, onAction: onPrepare };
       case "remind":
@@ -191,10 +196,10 @@ export function EntryActions({
     canReschedule: !!cancel?.onReschedule,
     canManageProviders: !!onManageProviders,
     canManageCaretakers: !!onManageCaretakers,
+    canReadAs: !!onReadAs,
     canPrepare: !!onPrepare,
     canRemind: !!onRemind,
-    // Not in the app: a WebView has no print (lib/native).
-    canPrint: canPrint() && !!(onPrint || printHref),
+    canPrint: !!(onPrint || printHref),
     canCopyLink: !!onCopyLink,
     canDelete: !!onDelete,
   }).flatMap((action) => {

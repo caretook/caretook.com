@@ -2,6 +2,7 @@ import type { UploadColumns } from "./syncRegistry";
 
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { CARE_PRIORITY } from "../../../apps/web/app/lib/sync/careSynced";
 import { powerSyncSchema } from "../../../apps/web/app/lib/sync/schema";
 import { schemaTables } from "../../data/src/db/roles/schemaTables";
 import { deviceColumns } from "../../data/src/db/roles/syncConfig";
@@ -92,6 +93,21 @@ describe("the device schema, the sync config and the upload registry", () => {
 
   it("agree on every column", () => {
     expect(disagreements(DEVICE, SYNCED, UPLOAD_REGISTRY, DEVICE_ONLY_COLUMNS), WHERE).toEqual([]);
+  });
+
+  // A stream with no priority of its own gets PowerSync's default, 3: the first sync would be called done without it.
+  it("bring down all that the first sync waits for at its priority, and only the files' text after it", () => {
+    const [, streams = ""] = SYNC_CONFIG.split(/^streams:$/m);
+    const priorities = streams.split(/^(?= {2}\w+:)/m).flatMap((stream) => {
+      const name = /^ {2}(\w+):/.exec(stream)?.[1];
+      return name ? [[name, Number(/^ {4}priority: (\d+)/m.exec(stream)?.[1])] as const] : [];
+    });
+    expect(priorities.length).toBeGreaterThan(3);
+    for (const [name, priority] of priorities)
+      expect([name, priority]).toEqual([
+        name,
+        name.startsWith("file_texts") ? CARE_PRIORITY + 1 : CARE_PRIORITY,
+      ]);
   });
 
   it("uploads only device tables", () => {

@@ -2,7 +2,7 @@ import type { Route } from "./+types/route";
 
 import { useEffect } from "react";
 import { Outlet, redirect, useLocation, useNavigate } from "react-router";
-import { QuickEntrySheet } from "~/components/quick-entry";
+import { QuickEntrySheet } from "~/components/quick-entry/QuickEntrySheet";
 import { getGroup, GroupProvider, setGroup, useGroup } from "~/lib/app-shell/group";
 import { sessionContext } from "~/lib/auth/session";
 import { MemberLooksProvider } from "~/lib/care-groups/useMemberLooks";
@@ -23,15 +23,14 @@ import { useSetupNudges } from "./useSetupNudges";
 // `getGroup` from the loaders (see lib/app-shell/group.tsx for why not the middleware).
 //
 // A member with an easy role (Easy helper, Easy viewer) is sent to the
-// timeline from every other group route but their notes' and events' pages
+// timeline from every group route closed to them, or to their own page for it
 // (`lib/assistant/easyModeLock.ts`): by the middleware on each navigation, and
 // by `EasyRoleRedirect` when the role arrives by sync while they're on one.
 //
 // The person who sets the group up is sent to its setup pages on their first
-// open of it, from any group page, and a member who just joined to the
-// welcome page (`setupRedirect`). They get its setup nudges here, and other
-// members theirs by role, over every group page but the setup and welcome
-// pages (`useSetupNudges`).
+// open of it, from any group page (`setupRedirect`). They get its setup
+// nudges here, and other members theirs by role, over every group page but
+// the setup pages (`useSetupNudges`).
 //
 // The quick entry sheet is mounted here, once, for every group page; the
 // frame's header button opens it (`openQuickEntry`). So is the toast for a
@@ -77,7 +76,7 @@ export default function GroupLayout({ loaderData }: Route.ComponentProps) {
   );
 }
 
-/** An easy role that arrives (by sync) while you're on a page it closes: go to the timeline. */
+/** An easy role that arrives (by sync) while you're on a page it closes: go where the rule sends you. */
 function EasyRoleRedirect() {
   const { id, easyRole } = useGroup();
   const { pathname } = useLocation();

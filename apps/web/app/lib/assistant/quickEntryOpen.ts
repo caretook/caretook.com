@@ -75,6 +75,25 @@ export const afterSheetPaints = (focus: () => void) => {
 };
 
 /**
+ * Watch for a press on something in the sheet other than its field, from now until `stop`: it wins over a focus
+ * still on its way to the field. A key's or a screen reader's press is a click alone. A press outside the panel is the opener's own second tap (`useOpeningTapGuard`).
+ */
+export const watchForPress = (get: () => HTMLElement | null) => {
+  let came = false;
+  const onPress = ({ target }: Event) => {
+    if (!(target instanceof Element) || !target.closest('[data-sheet="panel"]')) return;
+    if (get()?.contains(target)) return;
+    came = true;
+    stop();
+  };
+  const stop = () => {
+    for (const type of ["pointerdown", "click"]) window.removeEventListener(type, onPress, true);
+  };
+  for (const type of ["pointerdown", "click"]) window.addEventListener(type, onPress, true);
+  return { came: () => came, stop };
+};
+
+/**
  * Open the quick entry sheet (on a group page; elsewhere nothing shows it)
  * with its field focused, the one way every opener opens it (Jot, Add an
  * entry, the keys). iOS raises the keyboard only for a `focus()` inside the
@@ -92,12 +111,29 @@ export const afterSheetPaints = (focus: () => void) => {
  */
 export const openQuickEntry = () => {
   const again = open;
+  resumed = false;
   flushSync(() => setOpen(true));
   const focus = () => {
     if (open) field?.()?.focus();
   };
-  if (again) focus();
-  else afterSheetPaints(focus);
+  if (again) return focus();
+  const press = watchForPress(() => field?.() ?? null);
+  afterSheetPaints(() => {
+    press.stop();
+    if (!press.came()) focus();
+  });
+};
+/** Whether the sheet is open because it came back (`resumeQuickEntry`), not by an opener. */
+let resumed = false;
+export const quickEntryResumed = () => resumed;
+/**
+ * Bring the sheet back after a page it left for (a scanned label's full form), where the frame offers it: with
+ * no keyboard, since what waits in it is looked at first.
+ */
+export const resumeQuickEntry = () => {
+  if (open || !offered) return;
+  resumed = true;
+  setOpen(true);
 };
 /** Close the quick entry sheet. */
 export const closeQuickEntry = () => setOpen(false);

@@ -99,7 +99,7 @@ function Segment({
   return (
     <DateSegment
       segment={segment}
-      className={`rounded tabular-nums outline-none data-[focused]:bg-primary data-[focused]:text-primary-content data-[placeholder]:not-data-[focused]:text-faint ${literal ? "whitespace-pre" : ""} ${!literal || (!between && text.trim()) ? "px-0.5" : ""}`}
+      className={`rounded tabular-nums outline-none data-[focused]:bg-primary data-[focused]:text-primary-content data-[placeholder]:not-data-[focused]:text-faint ${literal ? "whitespace-pre" : ""} ${!literal || (!between && text.trim()) ? "px-0.5 @max-[11rem]/day:px-0" : ""}`}
     >
       {between ? "  " : segment.text}
     </DateSegment>
@@ -282,7 +282,9 @@ export function DateFieldFrame<T extends DateValue>({
         {/* min-w-0: the fieldset is a grid, whose items otherwise grow to the
           segments' width and spill out of a narrow popover (B-71). The
           segments wrap (the time drops to a second line) before they'd clip. */}
-        <Group className="input h-auto min-h-10 w-full min-w-0 gap-1 py-0.5 pe-1">
+        <Group
+          className={`input h-auto min-h-10 w-full min-w-0 gap-1 py-0.5 pe-1 ${day ? "@container/day" : ""}`}
+        >
           {/* Captures the step keys before the segment's own handler (stepClamped).
             `data-date-field` is how a sheet's guard knows the parts after a remount. */}
           <div
@@ -345,7 +347,12 @@ function MonthCalendar({ inline = false, onPick }: { inline?: boolean; onPick?: 
   const words = useKitText();
   return (
     // React Aria chains this after the picker's own onChange (which sets the value).
-    <Calendar className={inline ? "w-full" : "w-72 max-w-full"} onChange={onPick && (() => onPick())}>
+    <Calendar
+      className={inline ? "w-full" : "w-72 max-w-full"}
+      onChange={onPick && (() => onPick())}
+      // Inline, the phone's Back closes it before what it stands in (`closeTopLayer`).
+      data-escape-first={inline ? "calendar" : undefined}
+    >
       <header className="mb-2 flex items-center gap-1">
         <Button slot="previous" aria-label={words.previousMonth} className={ICON_BUTTON}>
           <ChevronLeft className="size-4" aria-hidden="true" />

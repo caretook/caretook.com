@@ -89,6 +89,32 @@ if (navigator.locks && import.meta.env.BUILD_TARGET !== "native") {
 
 const powersyncUrl = () => import.meta.env.VITE_POWERSYNC_URL as string | undefined;
 
+/** How long a sync token may take. PowerSync limits its own requests (30 s), never this one. */
+export const TOKEN_ANSWER_MS = 15_000;
+
+/**
+ * `ask` with a signal that ends it: after `TOKEN_ANSWER_MS`, or with PowerSync's
+ * own, given up as it disconnects. PowerSync waits for a token on its way before
+ * it lets go of a connection, so one that never came held up every reconnect
+ * behind it, and a first sync for good (B-3187).
+ */
+const withinTokenLimit = async <T>(
+  ask: (signal: AbortSignal) => Promise<T>,
+  given?: AbortSignal,
+): Promise<T> => {
+  const limit = new AbortController();
+  const end = () => limit.abort();
+  if (given?.aborted) end();
+  given?.addEventListener("abort", end, { once: true });
+  const timer = setTimeout(end, TOKEN_ANSWER_MS);
+  try {
+    return await ask(limit.signal);
+  } finally {
+    clearTimeout(timer);
+    given?.removeEventListener("abort", end);
+  }
+};
+
 /** Not awaited: ending the session closes the database the refused call came from. */
 const askIfTheirs = (userId: string) => {
   if (!isOthersCopy(userId)) void askAfterRefusal(userId);
@@ -104,7 +130,7 @@ const askIfTheirs = (userId: string) => {
  * A 401 to either, while the file is theirs, asks about the session.
  */
 const connectorFor = (userId: string): PowerSyncBackendConnector => ({
-  async fetchCredentials() {
+  async fetchCredentials(givenUp?: AbortSignal) {
     const endpoint = powersyncUrl();
     if (!endpoint) return null;
     // Someone else's file or token counts as no session, and the next check
@@ -114,7 +140,10 @@ const connectorFor = (userId: string): PowerSyncBackendConnector => ({
       return null;
     };
     if (isOthersCopy(userId)) return notTheirs();
-    const { data, error } = await authClient.$fetch<{ token: string }>("/token", { method: "GET" });
+    const { data, error } = await withinTokenLimit(
+      (signal) => authClient.$fetch<{ token: string }>("/token", { method: "GET", signal }),
+      givenUp,
+    );
     // No session: stay offline-only until the user signs in again.
     if (error?.status === 401) {
       askIfTheirs(userId);

@@ -60,6 +60,9 @@ export default {
       required: "Escribe tu nuevo correo electrónico.",
     },
     password: {
+      // With a passkey on the account; the second sentence with two-factor on too.
+      withPasskey: "Tienes una llave de acceso, así que tu contraseña sola no basta para iniciar sesión.",
+      withCode: "Sirve con tu código de verificación en dos pasos.",
       title: "Contraseña",
       current: "Contraseña actual",
       new: "Contraseña nueva",
@@ -101,13 +104,25 @@ export default {
       adding: "Agregando…",
       remove: "Quitar",
       removeLabel: "Quitar {{name}}, agregada: {{date}}",
+      dateTime: "{{date}}, {{time}}",
       removeTitle: "¿Quitar esta llave de acceso?",
-      removeMessage:
-        "Ya no podrá iniciar sesión en tu cuenta. En ese dispositivo, inicia sesión con tu contraseña o con un enlace por correo.",
+      removeWhich: "{{name}}, agregada: {{date}}.",
+      removeMessage: "Ya no podrá iniciar sesión en tu cuenta.",
+      removeLast:
+        "Es tu única llave de acceso. Sin ella, tu contraseña, si tienes una, vuelve a iniciar sesión.",
+      removeLastOnly:
+        "Es tu única llave de acceso. Sin ella, tu contraseña o un enlace o código por correo vuelven a servir para iniciar sesión.",
+      onlyPasskey: "Solo una llave de acceso te permite iniciar sesión.",
+      signsIn:
+        "Inicias sesión con tu llave de acceso o con un enlace o código por correo. Tu contraseña sola no basta.",
+      signsInWithCode:
+        "Inicias sesión con tu llave de acceso. También con tu contraseña, o con un enlace o código por correo, más tu código de verificación en dos pasos.",
       removing: "Quitando…",
       removed: "Se quitó la llave de acceso.",
       addedNotice:
-        "Se agregó la llave de acceso. La próxima vez, inicia sesión con ella desde el cuadro del correo.",
+        "Se agregó la llave de acceso. La próxima vez, elige “{{button}}” en la página de inicio de sesión.",
+      addedNoticeDemo:
+        "Se agregó la llave de acceso. La próxima vez, inicia sesión con tu correo y úsala cuando te la pidamos.",
       cancelled: "No se agregó ninguna llave de acceso.",
       already: "Este dispositivo ya tiene una llave de acceso para tu cuenta.",
       unsupported: "Este navegador no puede crear llaves de acceso.",
@@ -116,6 +131,16 @@ export default {
       title: "Verificación en dos pasos",
       off: "Actívala para que se pida un código de una aplicación de autenticación cada vez que inicies sesión, de modo que tu contraseña sola no pueda abrir tu cuenta.",
       on: "Activada. Al iniciar sesión se pide el código de 6 dígitos de tu aplicación de autenticación.",
+      offPasskey:
+        "Actívala para que se pida un código de una aplicación de autenticación cuando inicies sesión sin tu llave de acceso. Tu contraseña volverá a iniciar sesión, con el código.",
+      onPasskey:
+        "Activada. Al iniciar sesión sin tu llave de acceso se pide el código de 6 dígitos de tu aplicación de autenticación.",
+      offOnlyPasskey:
+        "Solo una llave de acceso te permite iniciar sesión, así que no se pide ningún código. Actívala y, si algún día no tienes llave de acceso, al iniciar sesión se pedirá un código.",
+      onOnlyPasskey:
+        "Activada. Solo una llave de acceso te permite iniciar sesión, así que no se pide ningún código. Si algún día no tienes llave de acceso, al iniciar sesión se pedirá el código.",
+      turnOffPasskey:
+        "Con una llave de acceso y sin código de verificación en dos pasos, tu contraseña sola deja de iniciar sesión. Tu llave de acceso o un enlace o código por correo seguirán sirviendo.",
       turnOn: "Activar",
       turnOff: "Desactivar",
       newCodes: "Códigos de respaldo nuevos",
@@ -126,6 +151,9 @@ export default {
       turnedOff: "La verificación en dos pasos está desactivada.",
       backupCodes:
         "Guarda estos códigos de respaldo en un lugar seguro. Cada uno te permite iniciar sesión una vez si pierdes el teléfono. No se volverán a mostrar.",
+      backupCodesKeep: "Guarda estos códigos de respaldo en un lugar seguro: no se volverán a mostrar.",
+      backupCodesOnlyPasskey:
+        "Guarda estos códigos de respaldo en un lugar seguro: no se volverán a mostrar. Si pierdes tus llaves de acceso, otra persona administradora las quita primero; después, cada código te sirve una vez para iniciar sesión.",
       password: "Tu contraseña",
       wrongPassword: "Esa no es tu contraseña.",
       passwordRequired: "Escribe tu contraseña.",

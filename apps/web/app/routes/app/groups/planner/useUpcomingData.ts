@@ -14,21 +14,20 @@ import type { RecipientRow } from "~/lib/medications/medications.sync";
 import type { WithTrees } from "~/lib/todos/plannerTodos";
 import type { LocalTodo, SubtaskProgressRow, TodoRow } from "~/lib/todos/todos.sync";
 import type { TodoTickProgress } from "~/components/todos";
-import type { PastRows, UpcomingRows } from "./loadUpcoming";
-import type { ContactRow, PastTextRow, RescheduledTargetRow } from "~/lib/appointments/upcomingQueries.sync";
+import type { UpcomingRows } from "./loadUpcoming";
+import type { ContactRow, RescheduledTargetRow } from "~/lib/appointments/upcomingQueries.sync";
 import type { GroupTagRow, TagRow } from "~/lib/tags/tags.sync";
 import type { TodoTreeNode } from "~/lib/todos/todoTreeView";
-import type { UpcomingFilters, UpcomingShow } from "./upcomingFilters";
+import type { UpcomingFilters } from "./upcomingFilters";
 
 import { holderIdOf, readEntryPeople } from "@caretook/data/domain";
 import { activeTag } from "@caretook/data/schema";
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import { useGroup } from "~/lib/app-shell/group";
 import { useGroupRecordTags, useGroupTags } from "~/components/tags";
 import { matchesText, textTokens } from "~/lib/core/textFilter";
 import { localTimeZone } from "~/lib/core/format";
 import { isLiveEntryKind } from "~/lib/live-notes/liveEntry";
-import { nextLimit, PAGE_SIZE, pageWindow } from "~/lib/core/paging";
 import { useLiveQuery } from "~/lib/sync";
 import { recipientQuery } from "~/lib/medications/medications.sync";
 import { useNow } from "~/lib/live-notes/editors.sync";
@@ -36,7 +35,6 @@ import {
   dueTodosThrough,
   progressByParent,
   subtaskProgressQuery,
-  todosQuery,
   todoTreesQuery,
   toTodos,
 } from "~/lib/todos/todos.sync";
@@ -55,35 +53,26 @@ import { toEntryMemberLink } from "~/lib/timeline/entryMembers.sync";
 import { roleNamesOf } from "~/lib/timeline/groupRoles.sync";
 import { isUpcoming } from "~/lib/appointments/upcoming";
 import { showsTodo } from "~/lib/todos/todoList";
-import { plannerEntryFilters, showsEntry, upcomingEntryFilters } from "./upcomingFilters";
+import { showsEntry, upcomingEntryFilters } from "./upcomingFilters";
 import { useCurrentRows } from "./useCurrentRows";
 import { contactsByEntry } from "./upcomingContact";
-import { pastSections, upcomingSections } from "~/lib/appointments/upcomingDays";
+import { upcomingSections } from "~/lib/appointments/upcomingDays";
 import {
   isPlannerDay,
   isPlannerTree,
-  pastDoneTrees,
   plannerDayTrees,
   showsTodos,
   withDueTodos,
-  withPastTodos,
 } from "~/lib/todos/plannerTodos";
 import {
   inUpcomingHorizon,
-  pastAuthors,
-  pastDocumentsQuery,
-  pastQueries,
-  pastTextCondition,
-  pastTextCount,
-  pastTextQuery,
   rescheduledTargetsQuery,
   upcomingQueries,
 } from "~/lib/appointments/upcomingQueries.sync";
 
-// Upcoming's and the Past tab's data, live: the loaders read the first
-// render's rows (`loadUpcoming`, `loadPast`), and live queries here take
-// over, so other members' changes appear as they sync, and a clock moves
-// items from Upcoming to the Past as their time passes.
+// Upcoming's data, live: the loader reads the first render's rows
+// (`loadUpcoming`), and live queries here take over, so other members'
+// changes appear as they sync, and a clock drops items as their time passes.
 
 /** The name of the member who has a todo, or null. */
 const holderName = (todo: LocalTodo, nameOf: (userId: string) => string) => {
@@ -94,7 +83,7 @@ const holderName = (todo: LocalTodo, nameOf: (userId: string) => string) => {
 /** How often the clock ticks: an item leaves Upcoming within this long of its end. */
 export const UPCOMING_TICK_MS = 30_000;
 
-/** An entry, or a day's todo tree (on Past, a done one). */
+/** An entry, or a day's todo tree. */
 export type UpcomingListItem = WithTrees<TimelineEntry, LocalTodo>;
 
 export type UpcomingListData = {
@@ -109,9 +98,9 @@ export type UpcomingListData = {
   members: { userId: string; name: string }[];
   /** An entry's linked providers, in link order, with how to reach them. */
   contactsOf: (entryId: string) => LinkedContact[] | undefined;
-  /** The people on an entry and the roles it still needs (Upcoming only). */
+  /** The people on an entry and the roles it still needs. */
   peopleOf?: (entry: TimelineEntry) => EntryPeopleRead;
-  /** The names of the group's own roles, which the people's roles read as (Upcoming only). */
+  /** The names of the group's own roles, which the people's roles read as. */
   roleNames?: RoleNames;
   /** The group's members' rows, for the people's names and avatars. */
   memberRows: MemberRow[];
@@ -123,7 +112,7 @@ export type UpcomingListData = {
   tagsOf: (target: "entry" | "todo", id: string) => GroupTagRow[] | undefined;
   /** A parent todo's subtask progress (the list's one progress query). */
   progressOf?: (todoId: string) => TodoTickProgress | undefined;
-  /** With subtasks on their own (Upcoming only): a subtask's parent among the rows read, for "Part of". */
+  /** With subtasks on their own: a subtask's parent among the rows read, for "Part of". */
   parentOf?: (parentId: string) => LocalTodo | undefined;
 };
 
@@ -163,7 +152,7 @@ function useDocumentPreviews(documentsSql: LocalQuery, initial: NoteDocRow[]) {
   return useMemo(() => toPreviews(documentRows), [documentRows]);
 }
 
-/** Members, previews, contacts and reschedules: what both lists need besides their entries. */
+/** Members, previews, contacts and reschedules: what the list needs besides its entries. */
 function useListSupport(
   groupId: string,
   initial: { memberRows: MemberRow[]; targetRows: RescheduledTargetRow[] },
@@ -418,143 +407,5 @@ export function useUpcomingData({
     tagsOf: tagging.tagsOf,
     progressOf: tree.progressOf,
     parentOf: byId ? (parentId: string) => byId.get(parentId) : undefined,
-  };
-}
-
-export type PastData = UpcomingListData & {
-  /** The carried tags (`?tag=`) the group has, in the order written. */
-  pastTags: TagRow[];
-  /** How many past events and done todos match, every page (the result line's count). */
-  count: number;
-  /**
-   * Who logged a past event the tab would list, given the text and the carried tags (not the people
-   * chosen), as lower-cased ids. Only the open sheet calls it.
-   */
-  availableAuthors: () => Set<string>;
-  hasOlder: boolean;
-  loadingOlder: boolean;
-  loadOlder: () => void;
-};
-
-/**
- * The Past tab's events, live, paged like the timeline: scrolling near the
- * end grows the window by a page, and new authors, tags or text start from
- * one page. `authors` and `tags` (`?author=`, `?tag=`) are each any of
- * (`plannerEntryFilters`, as `loadPast` reads them). `q` (the search box) is
- * matched over every past event's text (`pastTextCondition`), and the
- * matching ids go into the paged local query, so an event older than the
- * loaded page is found too; `count` is every match the list shows. The text
- * is read for every author, and the authors narrow only the paged query and the count.
- * The done todos (`pastDoneTrees`: done trees on the day they were completed) go among
- * the events as far back as the events' pages reach (all of them once there is nothing
- * older, or under Todos); the tags and the text pick them as on Upcoming, and an author
- * hides them. `show` (Upcoming's Show) lists both, events only or todos only.
- */
-export function usePastEvents({
-  groupId,
-  show = "all",
-  authors,
-  tags,
-  q = "",
-  initial,
-}: {
-  groupId: string;
-  show?: UpcomingShow;
-  authors: readonly string[];
-  tags: readonly string[];
-  q?: string;
-  initial: PastRows;
-}): PastData {
-  const now = useNow(UPCOMING_TICK_MS);
-  const tagging = useListTags(groupId, initial, tags);
-  const pastTags = tagging.chosen;
-  const filtersBy = (people: readonly string[]) =>
-    plannerEntryFilters(
-      people,
-      tags,
-      tagging.tags.map((t) => t.id),
-    );
-  const anyAuthor = filtersBy([]);
-  const filterKey = `${authors.join(",")}\n${pastTags.map((t) => t.id).join(",")}\n${q.trim()}`;
-  const [paging, setPaging] = useState({ filterKey, limit: PAGE_SIZE });
-  const requested = paging.filterKey === filterKey ? paging.limit : PAGE_SIZE;
-
-  const previews = useDocumentPreviews(
-    pastDocumentsQuery(groupId, anyAuthor, initial.cutoff),
-    initial.documentRows,
-  );
-  const textSql = pastTextQuery(groupId, anyAuthor, initial.cutoff);
-  const textRows = useLiveQuery<PastTextRow>(textSql.sql, textSql.params, initial.textRows);
-  const match = useMemo(() => pastTextCondition(textRows, previews, q), [textRows, previews, q]);
-  const count = useMemo(
-    () => pastTextCount(textRows, previews, q, new Date(now), authors),
-    [textRows, previews, q, now, authors],
-  );
-
-  const queries = pastQueries(groupId, { ...filtersBy(authors), match }, requested, initial.cutoff);
-  const entries = useLiveRows<EntryRow>(queries.entries.sql, queries.entries.params, initial.entryRows);
-  const contacts = useLiveRows<ContactRow>(
-    queries.contacts.sql,
-    queries.contacts.params,
-    initial.contactRows,
-  );
-  const support = useListSupport(groupId, initial, contacts.rows, previews);
-  const page = pageWindow({
-    rowCount: entries.rows.length,
-    requested,
-    fresh: entries.fresh && contacts.fresh,
-  });
-
-  const at = new Date(now);
-  const zone = localTimeZone();
-  const withEvents = show !== "todos";
-  const shown = withEvents ? support.withPreview(toTimelineEntries(entries.rows.slice(0, page.limit))) : [];
-  const events = pastSections(shown, at, zone);
-  const hasOlder = withEvents && page.hasOlder;
-
-  // The done trees: one live query of the done todos the tab lists, built and placed here.
-  const doneSql = todosQuery(groupId, { done: true, doneListed: true });
-  const doneRows = useLiveQuery<TodoRow>(doneSql.sql, doneSql.params, initial.doneRows);
-  const doneTodos = useMemo(() => toTodos(doneRows), [doneRows]);
-  const recipientSql = recipientQuery(groupId);
-  const recipient = useLiveQuery<RecipientRow>(recipientSql.sql, recipientSql.params, initial.recipientRows);
-  const todoZone = recipient[0]?.time_zone || "UTC";
-  const tree = useSubtaskProgress(groupId, initial.progressRows);
-  const tokens = textTokens(q);
-  const chosenIds = new Set(pastTags.map((t) => t.id));
-  const todoMatch =
-    pastTags.length || tokens.length
-      ? (t: LocalTodo) =>
-          (!pastTags.length || !!tagging.todoTags.get(t.id)?.some((l) => chosenIds.has(l.id))) &&
-          matchesText(tokens, t.title, t.assigneeName ?? t.contact?.name, holderName(t, support.nameOf))
-      : undefined;
-  const withTodos = show !== "event" && showsTodos({ author: authors[0] ?? null });
-  const doneTrees = withTodos ? pastDoneTrees(doneTodos, at, todoZone, zone, todoMatch) : [];
-  // As far back as the events reach: an older tree comes with the page that reaches its day.
-  const since = hasOlder ? events.at(-1)?.key : undefined;
-  const listed = withPastTodos(events, doneTrees, at, zone, since);
-  const todoCount = countListed([{ key: "", label: "", items: doneTrees }]);
-  return {
-    sections: listed,
-    rescheduledOf: support.rescheduledOf,
-    now: at,
-    nameOf: support.nameOf,
-    imageOf: support.imageOf,
-    members: support.members,
-    contactsOf: support.contactsOf,
-    memberRows: support.memberRows,
-    todoZone,
-    tags: tagging.tags,
-    pastTags,
-    count: (withEvents ? count : 0) + todoCount,
-    availableAuthors: () => pastAuthors(textRows, previews, q, at),
-    tagsOf: tagging.tagsOf,
-    progressOf: tree.progressOf,
-    hasOlder,
-    loadingOlder: page.loading,
-    loadOlder: () => {
-      if (page.loading || !page.hasOlder) return;
-      setPaging({ filterKey, limit: nextLimit(page.limit) });
-    },
   };
 }

@@ -3,8 +3,15 @@ import type { GroupSetup } from "@caretook/data/schema";
 
 import { isOwnerRole } from "@caretook/data/permissions";
 import { GROUP_SETUP_STEPS } from "./groupSetupSteps";
+import { inSetupWindow } from "./setupWindow";
 
-export { GROUP_SETUP_STEPS, isGroupSetupStep, type GroupSetupStep } from "./groupSetupSteps";
+export {
+  GROUP_SETUP_STEPS,
+  isGroupSetupStep,
+  nextSetupStep,
+  setupStepAt,
+  type GroupSetupStep,
+} from "./groupSetupSteps";
 
 // The setup rules for a care group: who sets it up, which of
 // the setup pages' steps are done, whether the flow is finished, and whether
@@ -17,12 +24,8 @@ export { GROUP_SETUP_STEPS, isGroupSetupStep, type GroupSetupStep } from "./grou
 export type GroupSetupFacts = Readonly<{
   /** A live provider. */
   hasProvider: boolean;
-  /** A condition is recorded, or "No known conditions" is. */
-  hasConditions: boolean;
   /** A live medication. */
   hasMedication: boolean;
-  /** A live care period. */
-  hasCarePeriod: boolean;
   /**
    * The group's earliest member (by when they joined), whoever they are now.
    * `care_group.created_by` isn't used: `/join` groups record the system
@@ -33,15 +36,16 @@ export type GroupSetupFacts = Readonly<{
 
 const DONE: Record<GroupSetupStep, (facts: GroupSetupFacts) => boolean> = {
   providers: (f) => f.hasProvider,
-  profile: (f) => f.hasConditions,
   medications: (f) => f.hasMedication,
-  period: (f) => f.hasCarePeriod,
 };
+
+/** Whether a step holds anything yet. */
+export const setupStepDone = (step: GroupSetupStep, facts: GroupSetupFacts) => DONE[step](facts);
 
 /**
  * Whether this person sets the group up: its earliest member, while an
  * owner. That is the creator, the `/join` sign-up and the owner a staff
- * member invited; everyone else gets the welcome, never the setup pages.
+ * member invited; everyone else opens on the timeline, never the setup pages.
  */
 export const setsUpGroup = ({
   userId,
@@ -70,11 +74,21 @@ export const setupOpened = (groupSetup: GroupSetup | undefined, groupId: string)
   groupSetup?.[groupId]?.opened === true;
 
 /**
+ * Whether the setup pages have had their first open here: any open, for the
+ * website; one in the installed app, for the app (`inApp`), so setup begun on
+ * the web goes on in the app (B-3985).
+ */
+export const setupOpenedHere = (groupSetup: GroupSetup | undefined, groupId: string, inApp: boolean) =>
+  inApp ? groupSetup?.[groupId]?.openedInApp === true : setupOpened(groupSetup, groupId);
+
+/**
  * Where opening the group should go first, or null to open it as asked: the
  * first unfinished step, only when the settings are known (a new or wiped
  * device never redirects again), this person sets the group up, the flow
  * isn't finished, and the account has neither opened it nor dismissed the
- * old setup card for this group.
+ * old setup card for this group. The installed app (`inApp`) asks once more
+ * for a group opened only on the web, within the setup window: someone with
+ * an old group who installs the app isn't sent to its setup.
  */
 export const setupRedirectStep = ({
   groupId,
@@ -83,6 +97,9 @@ export const setupRedirectStep = ({
   facts,
   settingsKnown,
   settings,
+  inApp,
+  joinedAt,
+  now,
 }: {
   groupId: string;
   userId: string;
@@ -90,8 +107,15 @@ export const setupRedirectStep = ({
   facts: GroupSetupFacts;
   settingsKnown: boolean;
   settings: Readonly<{ groupSetup: GroupSetup; setupDismissed: readonly string[] }>;
+  /** `inInstalledApp()`. */
+  inApp: boolean;
+  /** When this person joined the group. */
+  joinedAt: string | null | undefined;
+  now: number;
 }): GroupSetupStep | null => {
   if (!settingsKnown || !setsUpGroup({ userId, role, facts })) return null;
-  if (setupOpened(settings.groupSetup, groupId) || settings.setupDismissed.includes(groupId)) return null;
+  if (setupOpenedHere(settings.groupSetup, groupId, inApp) || settings.setupDismissed.includes(groupId))
+    return null;
+  if (setupOpened(settings.groupSetup, groupId) && !inSetupWindow(joinedAt, now)) return null;
   return firstUnfinishedStep(facts);
 };

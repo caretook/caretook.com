@@ -34,6 +34,56 @@ const issuesOf = (input: unknown) => {
 };
 
 describe("medicationFromForm", () => {
+  it("reads ingredient lines in place of the strength, and the box's text once every saved line is removed", () => {
+    const content = (fields: [string, string][]) =>
+      medicationContentZSchema.parse(
+        medicationFromForm(form([["name", "Daytime Cold"], ["scheduleType", "asNeeded"], ...fields])).input,
+      ).ingredients;
+    expect(
+      content([
+        ["ingredientName", "acetaminophen"],
+        ["ingredientStrength", "325 mg"],
+        ["ingredientName", ""],
+        ["ingredientStrength", ""],
+        ["ingredientName", "guaifenesin"],
+        ["ingredientStrength", ""],
+        ["ingredientsPer", "15 mL"],
+      ]),
+    ).toEqual({
+      per: "15 mL",
+      lines: [{ name: "acetaminophen", strength: "325 mg" }, { name: "guaifenesin" }],
+    });
+    expect(
+      medicationFromForm(
+        form([
+          ["strength", "10 mg"],
+          ["ingredientsPer", ""],
+        ]),
+      ).input,
+    ).toMatchObject({
+      ingredients: { lines: [{ strength: "10 mg" }] },
+    });
+    expect(
+      content([
+        ["strength", ""],
+        ["ingredientsPer", ""],
+      ]),
+    ).toBeNull();
+    // Lines nobody touched aren't said at all.
+    const untouched = medicationFromForm(
+      form([
+        ["ingredientName", "zinc"],
+        ["ingredientStrength", "11 mg"],
+        ["ingredientsPer", ""],
+        ["ingredientsUntouched", "1"],
+      ]),
+    ).input;
+    expect(untouched).not.toHaveProperty("ingredients");
+    expect(untouched).not.toHaveProperty("strength");
+    // A form that never had lines says only the strength.
+    expect(medicationFromForm(form([["strength", "10 mg"]])).input).not.toHaveProperty("ingredients");
+  });
+
   it("reads a scheduled medication, dropping blank time rows", () => {
     const { input, slotRows, added } = medicationFromForm(
       form([
@@ -245,7 +295,7 @@ describe("medicationFromForm", () => {
         ["maxPerDay", "30"],
       ]),
     ).input;
-    expect(issuesOf(tooMany)).toEqual([{ path: "schedule.maxPerDay", message: "At most 24 a day" }]);
+    expect(issuesOf(tooMany)).toEqual([{ path: "schedule.maxPerDay", message: "At most 24 in 24 hours" }]);
     const tooLong = medicationFromForm(
       form([
         ["name", "A"],

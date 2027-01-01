@@ -1,4 +1,4 @@
-import type { WaitingEntry } from "~/lib/documents/uploadOutbox";
+import type { WaitingEntry } from "~/lib/documents/waitingFiles";
 
 import { profilePages, timelineForms } from "@caretook/data/i18n";
 import { CloudUpload, TriangleAlert } from "lucide-react";

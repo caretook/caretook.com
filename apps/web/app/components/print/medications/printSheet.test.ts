@@ -43,6 +43,24 @@ const provider = (patch: Partial<PrintProviderInput> & { id: string; name: strin
 const sheet = (medications: PrintMedicationInput[], providers: PrintProviderInput[] = []) =>
   printSheet({ recipient, groupName: "Edie's Family", medications, providers, now: NOW, locale: "en-US" });
 
+describe("ingredients", () => {
+  it("prints every one and what the amounts are for, in place of beside the name", () => {
+    const lines = ["zinc", "iron", "iodine", "copper", "calcium"].map((name) => ({ name, strength: "1 mg" }));
+    const ingredients = { per: "2 gummies", lines };
+    const all = "Zinc 1 mg, Iron 1 mg, Iodine 1 mg, Copper 1 mg, Calcium 1 mg · Amounts per 2 gummies";
+    const s = sheet([
+      med({ name: "Daily Multi", ingredients }),
+      med({ name: "Kids Multi", ingredients, status: "discontinued", stoppedOn: "2026-11-01" }),
+      med({ name: "Lisinopril", ingredients: { lines: [{ strength: "10 mg" }] } }),
+    ]);
+    expect(s.current.map((m) => [m.title, m.ingredients])).toEqual([
+      ["Daily Multi", all],
+      ["Lisinopril 10 mg", null],
+    ]);
+    expect(s.stopped.map((m) => [m.title, m.ingredients])).toEqual([["Kids Multi", all]]);
+  });
+});
+
 describe("days", () => {
   it("takes the day in the recipient's zone", () => {
     // 02:00 UTC on Nov 19 is still Nov 18 in Los Angeles.
@@ -129,7 +147,9 @@ describe("current medications", () => {
     );
     expect(s.current[0]).toEqual({
       id: "lis",
+      medication: expect.objectContaining({ id: "lis", name: "Lisinopril" }) as unknown,
       title: "Lisinopril 10 mg",
+      ingredients: null,
       form: "Tablet",
       dose: "1 tablet",
       directions: "With water",

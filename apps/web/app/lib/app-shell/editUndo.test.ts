@@ -1,6 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { feltSave } from "../core/savedTap";
 import { changedPrior, editUndoGuard, recordEdit, sameValue } from "./editUndo";
 import { clearRecentActions, recentActions, setRecentActionsDeps, undoAction } from "./recentActions";
+
+vi.mock("../core/savedTap", () => ({ feltSave: vi.fn() }));
 
 const GROUP = "group-1";
 let toasts: string[];
@@ -49,6 +52,22 @@ describe("changedPrior", () => {
 });
 
 describe("recordEdit", () => {
+  it("is felt once a save changed something, unless quiet", () => {
+    vi.mocked(feltSave).mockClear();
+    const edit = {
+      groupId: GROUP,
+      name: "A",
+      key: "t:1",
+      before: { title: "A" },
+      write: () => Promise.resolve({ ok: true }),
+    };
+    recordEdit({ ...edit, after: { title: "A" } });
+    recordEdit({ ...edit, after: { title: "B" }, quiet: true });
+    expect(feltSave).not.toHaveBeenCalled();
+    recordEdit({ ...edit, after: { title: "B" } });
+    expect(feltSave).toHaveBeenCalledTimes(1);
+  });
+
   it("records nothing when nothing changed", () => {
     const write = vi.fn(() => Promise.resolve({ ok: true }));
     expect(
@@ -111,6 +130,19 @@ describe("recordEdit", () => {
     expect(other?.label).toBe("Saved: Other");
     await undoAction(joined!.id);
     expect(write).toHaveBeenCalledWith({ title: "A", body: "x" });
+  });
+
+  it("a quiet save shows no toast and joins no other save to its record: each keeps its own Undo", async () => {
+    const write = vi.fn(() => Promise.resolve({ ok: true }));
+    const save = (before: Record<string, string>, after: Record<string, string>) =>
+      recordEdit({ groupId: GROUP, name: "B", key: "t:1", before, after, write, quiet: true });
+    const first = save({ refills: "1" }, { refills: "2" });
+    const second = save({ quantity: "30" }, { quantity: "60" });
+    expect(toasts).toEqual([]);
+    expect(second?.id).not.toBe(first?.id);
+    await undoAction(second!.id);
+    expect(write).toHaveBeenCalledWith({ quantity: "30" });
+    expect(write).toHaveBeenCalledTimes(1);
   });
 
   it("fails with the store's error when the write fails (the record gone)", async () => {

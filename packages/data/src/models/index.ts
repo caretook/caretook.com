@@ -200,6 +200,10 @@ import * as recipientDocumentModel from "./recipientDocument";
 export { recipientDocumentModel };
 export type * from "./recipientDocument/types";
 
+import * as recipientDocumentTextModel from "./recipientDocumentText";
+export { recipientDocumentTextModel };
+export type * from "./recipientDocumentText/types";
+
 import * as jobRunModel from "./jobRun";
 export { jobRunModel };
 export type * from "./jobRun/types";
@@ -231,6 +235,10 @@ export { registeredAppGroupModel };
 import * as timelineEntryEventModel from "./timelineEntryEvent";
 export { timelineEntryEventModel };
 export type * from "./timelineEntryEvent/types";
+
+import * as timelineEntryMedicationModel from "./timelineEntryMedication";
+export { timelineEntryMedicationModel };
+export type * from "./timelineEntryMedication/types";
 
 import * as providerPlaceModel from "./providerPlace";
 export { providerPlaceModel };

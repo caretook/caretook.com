@@ -11,7 +11,6 @@ describe("appUrls.planner", () => {
     );
     expect(appUrls.planner(G, { kind: null, author: null })).toBe(`/app/groups/${G}/planner`);
     expect(appUrls.planner(G, "?author=" + A)).toBe(`/app/groups/${G}/planner?author=${A}`);
-    expect(appUrls.plannerPast(G, { author: A })).toBe(`/app/groups/${G}/planner/past?author=${A}`);
   });
 
   it("adds an appointment through the time picker first, and a note without it", () => {

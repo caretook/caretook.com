@@ -1,17 +1,15 @@
 import type { OpenNeed } from "@caretook/data/domain";
 import type { Words } from "@caretook/data/i18n";
 import type { FilterSheetSection, FilterState, ListChoiceSpec } from "../../../../components/ui/filterModel";
-import type { ListExtraChip } from "../../../../components/ui/SheetFilterBar";
 import type { EntryFilters } from "../../../../lib/timeline/timeline.sync";
 import type { TodoWho } from "../../../../lib/todos/todoList";
 import type { TodoView } from "../../../../lib/todos/todoView";
 
-import { common, labelWords, planner } from "@caretook/data/i18n";
+import { labelWords, planner } from "@caretook/data/i18n";
 import { filterName } from "@caretook/data/labels/filters";
 import { TAG_PARAM } from "@caretook/data/schema";
 import { readListChoices } from "../../../../components/ui/filterModel";
 import { tagIdsOf } from "../../../../lib/tags/tagFilter";
-import { formatOrList } from "../../../../lib/core/format";
 import { activeWords } from "../../../../lib/i18n/useWords";
 import { choicesCondition, NO_CHOICES } from "../../../../lib/timeline/timelineFilterQuery.sync";
 import {
@@ -25,14 +23,11 @@ import { DEFAULT_WHO, WHO_PARAM, whoOf } from "../../../../lib/todos/todoList";
 import { SUBTASKS_PARAM, todoViewOf } from "../../../../lib/todos/todoView";
 import { todoSheetSections, todoSheetSpecs, todoSheetState } from "../todos/TodoFilters";
 
-// Upcoming's and Past's filters, each read here from the URL: what Upcoming
-// shows (`?kind=event`, events only; `?show=todos`, todos only), the authors
-// (`?author=`, repeated for several: set from a row's avatar on Upcoming,
-// Past's sheet's By), the tags (`?tag=`, repeated: a section on Upcoming, a
-// chip carried to Past), who it's assigned to (`?who=`, the Todos tab's)
-// and the todo view (`?subtasks=own`): sections on Upcoming, carried to Past
-// and back, though Past ignores them. Past has Upcoming's Show too, and its own By.
-// Pure, so web:unit tests it.
+// Upcoming's filters, each read here from the URL: what it shows
+// (`?kind=event`, events only; `?show=todos`, todos only), the authors
+// (`?author=`, repeated for several: the sheet's By), the tags (`?tag=`,
+// repeated), who it's assigned to (`?who=`, the Todos tab's) and the todo
+// view (`?subtasks=own`). Pure, so web:unit tests it.
 
 /** What Upcoming lists: everything (nothing chosen), events only, or todos only. */
 export const UPCOMING_SHOWS = ["all", "event", "todos"] as const;
@@ -59,16 +54,6 @@ const idsOf = (params: URLSearchParams, param: string) => [
   ...new Set(params.getAll(param).flatMap((v) => (isRowId(v.trim()) ? [v.trim().toLowerCase()] : []))),
 ];
 
-/**
- * The Past tab's filters other than Show (past events and done todos): who
- * logged them (`?author=`, user ids) and the tags (`?tag=`, carried from
- * Upcoming), each repeated for several. One value reads as it always has.
- */
-export const parsePastFilters = (search: string): { authors: string[]; tags: string[] } => {
-  const params = new URLSearchParams(search);
-  return { authors: idsOf(params, AUTHOR_PARAM), tags: tagIdsOf(params) };
-};
-
 /** Upcoming's filters, as the URL holds them. */
 export type UpcomingFilters = {
   show: UpcomingShow;
@@ -87,41 +72,19 @@ export type UpcomingFilters = {
  * (`?kind=vital`, `?kind=note`) reads as all; one value of each reads as it always has.
  */
 export const parseUpcomingFilters = (search: string): UpcomingFilters => {
+  const params = new URLSearchParams(search);
   const show = readListChoices(search, UPCOMING_SHOW_SPECS).chosen[SHOW_PARAM]?.[0];
   return {
     show: show === "event" || show === "todos" ? show : "all",
-    ...parsePastFilters(search),
+    authors: idsOf(params, AUTHOR_PARAM),
+    tags: tagIdsOf(params),
     view: todoViewOf(search),
     who: whoOf(search),
   };
 };
 
-/**
- * The shared entry queries' filters for the Planner's authors and tags: one
- * `narrow` condition (`choicesCondition` with Logged by and Tag only: any of
- * each, the two ANDed), the single `author` and `tag` left null. A tag the
- * group doesn't have (`groupTagIds`: deleted, or never its own) is no filter.
- */
-export const plannerEntryFilters = (
-  authors: readonly string[],
-  tags: readonly string[],
-  groupTagIds: readonly string[],
-): EntryFilters => {
-  const groupTags = new Map(groupTagIds.map((id) => [id.toLowerCase(), id]));
-  return {
-    kind: null,
-    author: null,
-    tag: null,
-    narrow: choicesCondition({
-      ...NO_CHOICES,
-      loggedBy: authors,
-      tags: tags.flatMap((id) => groupTags.get(id.toLowerCase()) ?? []),
-    }),
-  };
-};
-
-/** Past's By section's place in the URL: `?author=`, any of `ids` (lower-cased user ids). */
-export const pastBySpec = (ids: readonly string[]): ListChoiceSpec => ({
+/** The By section's place in the URL: `?author=`, any of `ids` (lower-cased user ids). */
+export const bySpec = (ids: readonly string[]): ListChoiceSpec => ({
   section: AUTHOR_PARAM,
   param: AUTHOR_PARAM,
   pick: "any",
@@ -129,22 +92,25 @@ export const pastBySpec = (ids: readonly string[]): ListChoiceSpec => ({
 });
 
 /**
- * Upcoming's entry filters: any of the authors, and events only when it shows
- * only events. Never the tags: the screen keeps the events with a chosen tag
+ * Upcoming's entry filters: any of the authors (one `narrow` condition, the
+ * single `author` and `tag` left null), and events only when it shows only
+ * events. Never the tags: the screen keeps the events with a chosen tag
  * itself (`useUpcomingData`), so a tag doesn't change the window's query.
  */
 export const upcomingEntryFilters = ({
   show,
   authors,
 }: Pick<UpcomingFilters, "show" | "authors">): EntryFilters => ({
-  ...plannerEntryFilters(authors, [], []),
   kind: show === "event" ? "event" : null,
+  author: null,
+  tag: null,
+  narrow: choicesCondition({ ...NO_CHOICES, loggedBy: authors }),
 });
 
 type Named = { id: string; name: string };
 
-/** The Show section, Upcoming's and Past's: pick one, Events or Todos; nothing chosen is both. */
-export const showSheetSection = (words: Words = activeWords()): FilterSheetSection => ({
+/** The Show section: pick one, Events or Todos; nothing chosen is both. */
+const showSheetSection = (words: Words = activeWords()): FilterSheetSection => ({
   id: SHOW_PARAM,
   title: labelWords({ filterName }, "show", words),
   pick: "one",
@@ -178,7 +144,7 @@ export const upcomingSheetState = (
 });
 
 /** `search` with `param` holding exactly `values`, where it stood or else at the end; the rest kept. */
-export const withValues = (search: string, param: string, values: readonly string[]) => {
+const withValues = (search: string, param: string, values: readonly string[]) => {
   const out = new URLSearchParams();
   let written = false;
   const put = () => {
@@ -192,32 +158,6 @@ export const withValues = (search: string, param: string, values: readonly strin
   put();
   const text = out.toString();
   return text ? `?${text}` : "";
-};
-
-/**
- * Past's tag chip (carried from Upcoming; Past has no Tag section): the
- * tags' names as one chip ("a or b": any of them); its x drops every `?tag=`, Undo puts them back.
- */
-export const pastTagChip = (tags: readonly Named[], words: Words = activeWords()): ListExtraChip[] => {
-  if (tags.length === 0) return [];
-  const label = formatOrList(
-    tags.map((t) => t.name),
-    words.language,
-  );
-  return [
-    {
-      id: "tag",
-      label,
-      name: words.of(common)("kit.clearFilter", { label }),
-      remove: (search) => withValues(search, TAG_PARAM, []),
-      restore: (search) =>
-        withValues(
-          search,
-          TAG_PARAM,
-          tags.map((t) => t.id),
-        ),
-    },
-  ];
 };
 
 /** `search` showing `show`: the other choice's parameter goes, the rest is kept. */
@@ -234,10 +174,8 @@ export const setShow = (search: string, show: UpcomingShow) => {
 };
 
 /**
- * The search a link carries to the Planner tab or to Past, the same both
- * ways: what it shows (Show is on both), every author, who, every tag and the
- * todo view (Past ignores the last two, but going back to Upcoming keeps
- * them), never anything else.
+ * The search a tab's link carries to Upcoming: what it shows, every author,
+ * who, every tag and the todo view, never anything else.
  */
 export const tabSearch = (search: string) => {
   const { show, authors, tags, view, who } = parseUpcomingFilters(search);
@@ -265,13 +203,6 @@ export const upcomingShowOnly = {
     return withValues(search, AUTHOR_PARAM, [id]);
   },
 };
-
-/**
- * Where Past's row links lead (`ShowOnlyContext`): as Upcoming's, a kind icon
- * to events only, an avatar to that one person (in place of any others).
- * Every `?tag=` and other filter stays.
- */
-export const pastShowOnly = upcomingShowOnly;
 
 /** What `showsEntry` reads of an entry's people (`readEntryPeople`'s result). */
 type EntryPeopleOn = { holds: (userId: string) => boolean; open: readonly OpenNeed[] };
@@ -322,27 +253,9 @@ export const emptyUpcomingText = (
   });
 };
 
-/** What an empty Past tab says, by what Show is on (All: past events and done todos), naming what else is on. */
-export const emptyPastText = (
-  authorName?: string | null,
-  q = "",
-  tagName?: string | null,
-  show: UpcomingShow = "all",
-  words: Words = activeWords(),
-) => {
-  const author = authorName ?? "";
-  const tag = tagName ?? "";
-  const text = q.trim();
-  return words.of(planner)(`emptyPast.${show}.${emptyVariant(author, tag, text)}`, { author, tag, text });
-};
-
 /** The search box's text from the URL (`?q=`, the timeline's parameter), normalized. */
 export const plannerQueryOf = (search: string) =>
   normalizeQuery(new URLSearchParams(search).get(QUERY_PARAM));
-
-/** The Past tab's end, once there's nothing older, by what Show is on. */
-export const pastEndText = (show: UpcomingShow = "all", words: Words = activeWords()) =>
-  words.of(planner)(`pastEnd.${show}`);
 
 /** Whether a navigation changed only the search box's text (the live queries follow it; the loader needn't run). */
 export const onlyQueryChanged = (current: URL, next: URL) => {

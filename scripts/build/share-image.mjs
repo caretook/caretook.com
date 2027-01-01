@@ -1,13 +1,13 @@
-// The share image: renders apps/web/public/og-default.svg (the lockup) to
-// og-default.png at 1200×630, in headless Chromium through Playwright, with
+// The share images: renders apps/web/public/og-default.svg (the lockup) and its
+// Spanish og-default.es.svg to PNGs beside them at 1200×630, in headless Chromium through Playwright, with
 // the site's typeface (apps/web/app/fonts/) so the words look as they do on
 // the site, and the horizon the SVG links to (components/brand/blue-ridge.svg)
-// put inline. Run it by hand after changing either, and commit both files:
+// put inline. Run it by hand after changing any, and commit the SVGs and PNGs:
 //
 //   node scripts/build/share-image.mjs
 //
-// Nothing runs it in a build or a check. The words in the SVG match home's
-// hero lockup and the alt text in routes/marketing/site/meta.ts
+// Nothing runs it in a build or a check. The words in each SVG match home's
+// hero lockup and the alt text in that language in routes/marketing/site/meta.ts
 // (site/meta.test.ts holds them together).
 import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -22,11 +22,12 @@ const face = (name, style) =>
     src: url("data:font/woff2;base64,${font(name)}") format("woff2"); }`;
 
 const HORIZON = "../app/components/brand/blue-ridge.svg";
-const card = readFileSync(file("public/og-default.svg"), "utf8");
-if (!card.includes(`href="${HORIZON}"`)) throw new Error(`og-default.svg has no image linking to ${HORIZON}`);
 const horizon = readFileSync(file(`public/${HORIZON}`)).toString("base64");
 
-const html = `<!doctype html>
+const pageOf = (name) => {
+  const card = readFileSync(file(`public/${name}.svg`), "utf8");
+  if (!card.includes(`href="${HORIZON}"`)) throw new Error(`${name}.svg has no image linking to ${HORIZON}`);
+  return `<!doctype html>
 <meta charset="utf-8">
 <style>
   ${face("AtkinsonHyperlegibleNext-Variable.woff2", "normal")}
@@ -35,15 +36,18 @@ const html = `<!doctype html>
   svg { display: block; }
 </style>
 ${card.replace(HORIZON, `data:image/svg+xml;base64,${horizon}`)}`;
+};
 
 const browser = await chromium.launch();
 try {
   const page = await browser.newPage({ viewport: { width: WIDTH, height: HEIGHT }, deviceScaleFactor: 1 });
-  await page.setContent(html);
-  await page.evaluate(() => document.fonts.ready);
-  const out = file("public/og-default.png");
-  writeFileSync(out, await page.screenshot({ type: "png", clip: { x: 0, y: 0, width: WIDTH, height: HEIGHT } }));
-  console.log(`wrote ${out}`);
+  for (const name of ["og-default", "og-default.es"]) {
+    await page.setContent(pageOf(name));
+    await page.evaluate(() => document.fonts.ready);
+    const out = file(`public/${name}.png`);
+    writeFileSync(out, await page.screenshot({ type: "png", clip: { x: 0, y: 0, width: WIDTH, height: HEIGHT } }));
+    console.log(`wrote ${out}`);
+  }
 } finally {
   await browser.close();
 }

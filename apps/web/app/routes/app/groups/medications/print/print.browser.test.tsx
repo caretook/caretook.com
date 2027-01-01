@@ -120,7 +120,7 @@ afterEach(async () => {
 
 /** The page's Back link ("← Medications"). */
 const backHref = () =>
-  [...document.querySelectorAll<HTMLElement>("main a")]
+  [...document.querySelectorAll<HTMLElement>("[data-page-back]")]
     .find((a) => a.textContent?.trim() === "Medications")
     ?.getAttribute("href") ?? null;
 
@@ -181,14 +181,39 @@ describe("the medication list sheet", () => {
 
   // The narrowest width and the dark theme at once: the hardest fit and black on white.
   test.each([[420, "dark"]] as const)(
-    "printed at %i (%s theme): no header, tab bar or buttons, the tables within the page, black on white",
+    "opened at %i (%s theme) and printed: no header, tab bar or buttons, the tables within the page, black on white",
     async (width, theme) => {
-      await open(`${MEDS}/print`, { width, theme });
+      const multi = fx.medication({
+        name: "Daily Multi",
+        type: "prescription",
+        ingredients: {
+          per: "2 gummies",
+          lines: ["zinc", "iron", "iodine", "copper"].map((name) => ({ name, strength: "1 mg" })),
+        },
+      });
+      await open(`${MEDS}/print`, { width, theme, fixtures: [world(), PENICILLIN, DIABETES, PAST, multi] });
       await waitUntil(
         () => [...document.querySelectorAll<HTMLElement>("main [data-print-medication]")].length >= 4,
         "the sheet",
       );
+      // On a phone's screen each current medication is its card; on its paper, the table's row.
+      const cards = () =>
+        [...document.querySelectorAll("main [data-print-card]")]
+          .filter(shown)
+          .map((c) => c.textContent.replaceAll("\u00a0", " "));
+      const rows = () =>
+        [...document.querySelectorAll("main tr[data-print-medication]")].filter(shown).length;
+      expect([cards().length, rows()]).toEqual([5, 0]);
+      expect(cards().find((text) => text?.includes("Lisinopril"))).toContain("Dr. Mira Lark");
+      // What is in one, with every amount, as the table says it.
+      const inside = document.querySelector(
+        `main tr[data-print-medication="${multi.id}"] [data-print-ingredients]`,
+      );
+      expect(cards().find((text) => text?.includes("Daily Multi"))).toContain(inside!.textContent);
       await commands.media("print");
+      // Letter paper's width inside its margins, whatever the screen's.
+      await page.viewport(720, 900);
+      expect([cards().length, rows()]).toEqual([0, 5]);
       const layout = printLayout("[data-print-sheet]", "td");
       expect(layout).toMatchObject({
         header: false,
@@ -278,7 +303,7 @@ describe("the weekly chart", () => {
       ],
       [`Evening · ${clockAs("20:00")}`, [["Metformin 500 mg", ["1 tablet"]]]],
       [clockAs("21:00"), [["Latanoprost 0.005%", ["1 drop in each eye"]]]],
-      ["As needed · write the time", [["Acetaminophen 500 mg", ["2 tablets", "Up to 4 a day"]]]],
+      ["As needed · write the time", [["Acetaminophen 500 mg", ["2 tablets", "Up to 4 in 24 hours"]]]],
     ]);
     expect(sheet.boxes).toBe(sheet.rows * 7);
     expect(sheet.asNeededLines).toBeGreaterThanOrEqual(2);
@@ -426,7 +451,7 @@ describe("the weekly chart", () => {
     await open(`${MEDS}/print/week`);
     await waitUntil(onWeek, "the weekly chart");
     const link = await found(() => document.querySelector<HTMLElement>("main [data-print-link]"));
-    await expect.element(page.getByRole("link", { name: "Print care booklet" })).toBeVisible();
+    await expect.element(page.getByRole("link", { name: "Care booklet" })).toBeVisible();
     expect(link.getAttribute("href")).toBe(appUrls.booklet(GROUP));
     expect(link.closest("[class~='print:hidden']")).not.toBeNull();
     await commands.media("print");
@@ -438,8 +463,12 @@ describe("the weekly chart", () => {
     async (width) => {
       await open(`${MEDS}/print/week`, { width });
       await waitUntil(onWeek, "the weekly chart");
-      const controls = await found(() => document.querySelector<HTMLElement>("main [data-print-controls]"));
-      const ends = [...controls.querySelectorAll("a, button")].map((el) => el.getBoundingClientRect());
+      await found(() => document.querySelector("main [data-print-controls]"));
+      const ends = [
+        ...document.querySelectorAll(
+          "[data-print-controls] a, [data-print-controls] button, [data-page-back]",
+        ),
+      ].map((el) => el.getBoundingClientRect());
       expect(ends).toHaveLength(3);
       expect(ends.every((r) => r.width > 0 && r.left >= 0 && r.right <= width)).toBe(true);
       expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(width);

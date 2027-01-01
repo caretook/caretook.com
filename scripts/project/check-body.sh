@@ -4,7 +4,7 @@
 # inside its lease, load gate, log and limits (Risa's check-run.sh), and
 # runs its own tooling tests after it; without the tool it runs alone. The
 # tool's check plan has decided MODE and the diff's own test files; this runs them.
-#   slice: typecheck, lint, format, every unit test, the integration and
+#   slice: typecheck, lint, format, the unit tests near the diff (below), the integration and
 #          component test files the diff adds or edits (the OWN files that still
 #          exist; a component file web:components:ny includes runs in both zones),
 #          the companion tests (check-companions.mjs: tests that reach a change by
@@ -31,6 +31,11 @@
 #   the docs budget, and the tests that read the help pages when it holds one; no more.
 #   One whose diff, past its Markdown, is only under scripts/ runs, of the unit
 #   tests, only project:unit's and those importing a change (scripts_only below).
+#   Any other one runs, of the unit tests, the ones that read files (a change reaches those
+#   with no import to follow), the diff's own, and those related to it by import, the
+#   nearest CARETOOK_CHECK_UNIT_BOUND (200) of them (unit-pick.mjs); it counts the
+#   rest, which GitHub's unit shards run before a landing. Every unit test when the diff or
+#   the tests can't be listed.
 #   One whose related integration tests are half of them or more says so.
 #   Past CARETOOK_CHECK_INT_BOUND (40) related integration tests, a slice or quick
 #   check runs the diff's own and companion tests and those nearest the change up to
@@ -83,12 +88,8 @@ lap() {
 trap 'lap; rm -rf "$work"' EXIT
 
 # bundle_path PATH: whether a change to PATH can change the web client's bundle.
-bundle_path() {
-  case $1 in
-    apps/web/* | packages/* | package.json | */package.json | pnpm-lock.yaml | pnpm-workspace.yaml) return 0 ;;
-  esac
-  return 1
-}
+# shellcheck source=bundle-path.sh
+source "$here/bundle-path.sh"
 # bundle_diff: whether the diff against BASE touches a bundle_path; a diff git
 # can't list counts as touching one. --no-renames lists both sides of a move, so a
 # file moved out of the app counts.
@@ -265,6 +266,32 @@ if [[ $mode != full ]] && ((md_only == 0)) && code_files=$(git diff --name-only 
     fi
   fi
 fi
+# The unit tests near the diff (unit-pick.mjs), for any diff but one of scripts/ alone.
+# unit_list: every unit test; unit_picks: those to run; unit_near=1 when they are picked.
+unit_near=0 unit_picks=$script_units unit_list=""
+unit_bound=${CARETOOK_CHECK_UNIT_BOUND:-200}
+[[ $unit_bound =~ ^[0-9]+$ ]] || unit_bound=200
+pick_units() {
+  local out dropped
+  git diff --name-only --no-renames "$base" -- > "$work/unit-diff" || return
+  files "${unit[@]}" "${since[@]}" > "$work/unit-related" || return
+  out=$(node "$here/unit-pick.mjs" "$unit_bound" "$work/units" "$work/unit-related" < "$work/unit-diff") || return
+  unit_picks=$(awk '$1 == "keep" { print $2 }' <<< "$out")
+  [[ -n $unit_picks ]] || return
+  dropped=$(grep -c '^drop ' <<< "$out" || true)
+  unit_what="the $(grep -c . <<< "$unit_picks") unit tests near the diff or that read files"
+  ((dropped == 0)) || unit_what+=" ($dropped more it relates, past the bound of $unit_bound, are left to the landing's CI tier)"
+}
+if [[ $mode != full ]] && ((md_only == 0)); then
+  if files "${unit[@]}" > "$work/units"; then unit_list=$(< "$work/units"); fi
+  if ((scripts_only == 0)); then
+    if [[ -n $unit_list ]] && pick_units; then unit_near=1
+    else
+      unit_picks=""
+      echo "Every unit test: the ones near the diff couldn't be picked" >&2
+    fi
+  fi
+fi
 if ((md_only)); then
   label=Slice; [[ $mode == slice ]] || label=Quick
   echo "$label check against ${base:0:7}: the diff changes only Markdown, so Prettier on its ${#md_files[@]} file(s), the guard tests that read Markdown by path$md_tests, the check-areas lint and the docs budget; no typecheck, lint or other test"
@@ -406,7 +433,7 @@ if ((md_only)); then
 fi
 static
 if [[ $mode == full ]]; then
-  projects=(--project '!tooling:browser' --project '!project:tooling')
+  projects=(--project '!tooling:browser' --project '!project:tooling' --project '!scan:sweep')
   tests tests
   begin docs; pnpm docs:budget
   begin build; pnpm build:budget
@@ -507,7 +534,7 @@ else
       no_related_list
     fi
   fi
-  all_list=$(files --project '!tooling:browser' --project '!project:tooling')
+  all_list=$(files --project '!tooling:browser' --project '!project:tooling' --project '!scan:sweep')
   all=$(grep -c . <<< "$all_list" || true)
   # A diff that reaches half the integration tests or more through what it imports (a
   # shared module or index, as the data models' or the errors') runs them all, past a
@@ -525,7 +552,7 @@ else
       echo "The diff reaches $reach of the $int_all integration tests through what it changes${shared:+ ($shared)}: a shared module reaches most of them, so the integration step runs long"
     fi
   fi
-  run=$( { if ((scripts_only)); then printf '%s\n' "$script_units"; else files "${unit[@]}"; fi
+  run=$( { if ((scripts_only || unit_near)); then printf '%s\n' "$unit_picks"; else printf '%s\n' "$unit_list"; fi
            if [[ $mode == quick ]]; then printf '%s\n' "$related"; fi
            if ((all_int)); then files --project integration; fi
            printf '%s\n' ${own_int[@]+"${own_int[@]}"} ${own_browser[@]+"${own_browser[@]}"}; } | sort -u | grep -c . || true)
@@ -540,8 +567,8 @@ else
   fi
   echo "$mode check: $run of $all test files ($what)"
   projects=("${unit[@]}")
-  if ((scripts_only)); then
-    while IFS= read -r f; do [[ -z $f ]] || targets+=("$f"); done <<< "$script_units"
+  if ((scripts_only || unit_near)); then
+    while IFS= read -r f; do [[ -z $f ]] || targets+=("$f"); done <<< "$unit_picks"
   fi
   tests unit
   targets=()

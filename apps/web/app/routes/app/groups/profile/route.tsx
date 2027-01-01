@@ -13,6 +13,7 @@ import { appUrls } from "~/lib/app-shell/appUrls";
 import { getGroup, useGroup } from "~/lib/app-shell/group";
 import { loadSettings } from "~/lib/app-shell/me";
 import { pageTitle } from "~/lib/app-shell/pageTitle";
+import { isFirstLoad } from "~/lib/core/revalidate";
 import { textOf } from "~/lib/i18n/text";
 import { useText } from "~/lib/i18n/useText";
 import { sessionContext } from "~/lib/auth/session";
@@ -114,6 +115,7 @@ export function shouldRevalidate({
   defaultShouldRevalidate,
 }: ShouldRevalidateFunctionArgs) {
   if (formMethod) return false;
+  if (isFirstLoad()) return true;
   const base = nextParams.groupId ? appUrls.profile(nextParams.groupId) : null;
   const under = (path: string) => !!base && (path === base || path.startsWith(`${base}/`));
   if (under(currentUrl.pathname) && under(nextUrl.pathname)) return false;

@@ -9,7 +9,7 @@ import { searchEntryIds, searchIndexStatus } from "~/lib/search/search.sync";
 import { syncUserId, watchLiveQuery } from "~/lib/sync";
 import { createEntry, removeEntry } from "~/lib/timeline/timeline.sync";
 import { resultsHeld } from "./database";
-import { closeDevices, renderWithDevice } from "./device";
+import { closeDevices, openDevice, renderWithDevice } from "./device";
 import { found, WAIT_TIMEOUT } from "./found";
 import { getByCss } from "./locators";
 import { fx, TEST_GROUP, TEST_USER } from "./fixtures";
@@ -392,6 +392,39 @@ describe("a closed device is let go, so a file can open any number of them", () 
       })
       .toBe(true);
   });
+});
+
+// Each database starts as a copy of the page's first, taken while that was empty (test/databaseTemplate.ts).
+test("a new device's database has the first one's schema and nothing written on another", async () => {
+  const schema = (device: Awaited<ReturnType<typeof openDevice>>) =>
+    device.query("SELECT type, name, sql FROM sqlite_master ORDER BY type, name");
+  const first = await openDevice({ fixtures: [fx.note({ text: "Written on the first" })] });
+  await first.db.powersync.execute("UPDATE timeline_entry SET title = 'Changed on the first'");
+  expect(await first.queued()).toHaveLength(1);
+  const next = await openDevice();
+  expect(await schema(next)).toEqual(await schema(first));
+  expect(await next.query("SELECT id FROM timeline_entry")).toEqual([]);
+  expect(await next.queued()).toEqual([]);
+});
+
+// The tables a query reads are remembered by its text (test/database.ts).
+test("a query already watched on one device is live on the next, with other parameters too", async () => {
+  const goesLive = async (device: Awaited<ReturnType<typeof openDevice>>, kind: string) => {
+    const seen: number[] = [];
+    const stop = new AbortController();
+    device.db.powersync.watchWithCallback(
+      "SELECT id FROM timeline_entry WHERE kind = ?",
+      [kind],
+      { onResult: (result) => void seen.push(result.rows?.length ?? 0) },
+      { signal: stop.signal },
+    );
+    await expect.poll(() => seen).toEqual([0]);
+    await device.sync(kind === "note" ? fx.note({ text: "New" }) : fx.symptom({ name: "Sore knee" }));
+    await expect.poll(() => seen).toEqual([0, 1]);
+    stop.abort();
+  };
+  await goesLive(await openDevice(), "note");
+  await goesLive(await openDevice(), "symptom");
 });
 
 describe("a session check a test leaves running", () => {

@@ -1,7 +1,8 @@
 import type { LucideIcon } from "lucide-react";
 import type { FocusEvent, MouseEvent, RefObject } from "react";
+import type { KitWords } from "./kit";
 
-import { CircleAlert } from "lucide-react";
+import { CircleAlert, CircleQuestionMark } from "lucide-react";
 import { useEffect, useLayoutEffect } from "react";
 
 import { PRESS_BG } from "./buttonClass";
@@ -92,19 +93,26 @@ export type TabParts = {
   count?: number;
   /** Form tabs: a dot saying the tab's fields hold something (read as "filled in"). */
   hasContent?: boolean;
+  /** Form tabs: a "?" in place of that dot, for a field on the tab that wants checking (read as "check it"). */
+  check?: boolean;
   /** Form tabs: an alert icon saying a field on the tab has an error (read as "has an error"). */
   error?: boolean;
 };
 
 /**
  * The tab's accessible name when it shows more than its label ("List, 12",
- * "Details, filled in, has an error"), else undefined (the label names it).
+ * "Details, filled in, has an error"), the markers in the kit's `words`, else
+ * undefined (the label names it).
  */
-export function tabName({ label, count, hasContent, error }: TabParts) {
+export function tabName(
+  { label, count, hasContent, check, error }: TabParts,
+  words: Pick<KitWords, "tabFilled" | "tabCheck" | "tabError">,
+) {
   const extras = [
     count === undefined ? undefined : String(count),
-    hasContent ? "filled in" : undefined,
-    error ? "has an error" : undefined,
+    hasContent ? words.tabFilled : undefined,
+    hasContent && check ? words.tabCheck : undefined,
+    error ? words.tabError : undefined,
   ].filter((part) => part !== undefined);
   return extras.length ? [label, ...extras].join(", ") : undefined;
 }
@@ -115,6 +123,7 @@ export function TabContent({
   icon: Icon,
   count,
   hasContent,
+  check,
   error,
   current,
 }: TabParts & { current: boolean }) {
@@ -128,7 +137,15 @@ export function TabContent({
           {count}
         </span>
       )}
-      {hasContent && !error && (
+      {/* A tab to check carries the "?" a value in doubt has everywhere: told from "filled in" by its shape. */}
+      {hasContent && !error && check && (
+        <CircleQuestionMark
+          aria-hidden="true"
+          data-tab-marker="check"
+          className="text-warning-ink size-4 shrink-0"
+        />
+      )}
+      {hasContent && !error && !check && (
         <span
           aria-hidden="true"
           data-tab-marker="content"

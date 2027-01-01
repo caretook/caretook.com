@@ -22,6 +22,15 @@ import { uuidV5 } from "../../../domain/core/uuidV5";
 import { MEDICATION_TYPES } from "../../../domain/medications/medicationTypeDisplay";
 import type { IntervalRule, IntervalRuleInput } from "./intervalRule";
 import { INTERVAL_LIMITS, intervalRuleZSchema } from "./intervalRule";
+import type { MedicationIngredients } from "./medicationIngredients";
+import {
+  ingredientsAfter,
+  ingredientsSaid,
+  isSameIngredients,
+  medicationIngredientsZSchema,
+  medicationStrength,
+  writtenIngredientsZSchema,
+} from "./medicationIngredients";
 
 // A care group's medication list: what the recipient takes, how and when,
 // who prescribed it and which pharmacy fills it. Each belongs to one group.
@@ -42,6 +51,9 @@ export const MEDICATION_FORMS = [
   "inhaler",
   "drops",
   "cream",
+  "ointment",
+  "spray",
+  "powder",
   "other",
 ] as const;
 export type MedicationForm = (typeof MEDICATION_FORMS)[number];
@@ -66,7 +78,7 @@ export type ScheduleSlot = { passId: string; amount?: string } | { time: string;
 /**
  * Every day in the slots' passes and at their own times (in the recipient's
  * time zone), every few hours (an `IntervalRule`, with an optional amount
- * for each dose), or as needed with an optional maximum per day and an
+ * for each dose), or as needed with an optional maximum in 24 hours and an
  * optional least gap between doses (`minMinutes`: whole hours, 1 to 24, as
  * an interval's `everyMinutes`, with its own messages: `asNeededGapZSchema`),
  * or unknown: nobody said when it's taken, so it has no slots (no due or
@@ -99,8 +111,9 @@ export const medicationSchema = pgTable(
     // Redundant while a group has one recipient; ready for several.
     recipientId: uuid("recipient_id").notNull(),
     name: text("name").notNull(),
-    // As written on the label: "10 mg", "250 mg/5 mL".
-    strength: text("strength"),
+    // What is in it and how strong, the one home of its strength (`medicationIngredients.ts`).
+    // The database keeps the text column `strength` it replaced, unread, until its drop.
+    ingredients: jsonb("ingredients").$type<MedicationIngredients>(),
     form: text("form", { enum: MEDICATION_FORMS }),
     // What's given each time: "1 tablet", "2 puffs".
     dose: text("dose"),
@@ -288,13 +301,13 @@ const asNeededGapZSchema = z
   .max(INTERVAL_LIMITS.maxMinutes, { error: "At most 24 hours" })
   .multipleOf(INTERVAL_LIMITS.stepMinutes, { error: "Use whole hours" });
 
-/** As needed, with an optional maximum a day and an optional least gap (a schedule's and a pass's timing's). */
+/** As needed, with an optional maximum in 24 hours and an optional least gap (a schedule's and a pass's timing's). */
 const asNeededZSchema = z.strictObject({
   type: z.literal("asNeeded"),
   maxPerDay: z
     .int({ error: "Enter a whole number" })
-    .min(1, { error: "At least 1 a day" })
-    .max(MEDICATION_LIMITS.maxPerDay, { error: `At most ${MEDICATION_LIMITS.maxPerDay} a day` })
+    .min(1, { error: "At least 1 in 24 hours" })
+    .max(MEDICATION_LIMITS.maxPerDay, { error: `At most ${MEDICATION_LIMITS.maxPerDay} in 24 hours` })
     .optional(),
   minMinutes: asNeededGapZSchema.optional(),
 });
@@ -401,10 +414,14 @@ export const slotAmount = (
   slot: { amount?: string | null } | null | undefined,
 ): string | null => slot?.amount?.trim() || medication.dose?.trim() || null;
 
-/** Every content field, as stored. */
+/**
+ * Every content field, as callers may write it. `strength` is input only: a
+ * text set onto the ingredients (`foldStrength`), never stored.
+ */
 const medicationFields = {
   name: z.string().trim().min(1, { error: "Enter a name" }).max(MEDICATION_LIMITS.name),
   strength: optionalText(MEDICATION_LIMITS.strength),
+  ingredients: medicationIngredientsZSchema.optional(),
   form: optionalEnum(MEDICATION_FORMS),
   dose: optionalText(MEDICATION_LIMITS.dose),
   directions: optionalText(MEDICATION_LIMITS.directions),
@@ -426,12 +443,9 @@ const medicationFields = {
     .nullish()
     .transform((v) => v ?? null),
   rxNumber: optionalText(MEDICATION_LIMITS.rxNumber),
-  // Nullable here (older rows, uploads from older builds); the forms require it.
+  // Optional everywhere: a name alone is a medication, and a scan sets a type only when it can tell.
   type: optionalEnum(MEDICATION_TYPES),
 };
-
-/** A type, required: what the medication form (and the Dose sheet's quick add) ask for. */
-export const medicationTypeZSchema = z.enum(MEDICATION_TYPES, { error: "Choose a type" });
 
 type StatusFields = {
   status: MedicationStatus;
@@ -464,6 +478,13 @@ const clearStopFields = <T extends StatusFields>(value: T): T =>
       ? { ...value, stopReason: null }
       : value;
 
+/** A strength given as a text becomes the ingredients' one line; given beside `ingredients`, those win. */
+const foldStrength = <T extends { strength: string | null; ingredients?: MedicationIngredients | null }>({
+  strength,
+  ingredients,
+  ...rest
+}: T) => ({ ...rest, ingredients: ingredientsAfter(null, { strength, ingredients }) });
+
 /**
  * A medication's content. Used on create, and on update against the merged
  * row. Which prescriber and pharmacy are allowed (a clinician or practice,
@@ -473,18 +494,9 @@ const clearStopFields = <T extends StatusFields>(value: T): T =>
 export const medicationContentZSchema = z
   .object(medicationFields)
   .superRefine(statusRules)
-  .transform(clearStopFields);
+  .transform((value) => foldStrength(clearStopFields(value)));
 export type MedicationContent = z.output<typeof medicationContentZSchema>;
 export type MedicationContentInput = z.input<typeof medicationContentZSchema>;
-
-/**
- * A medication's content as the medication form saves it: the same rules,
- * and a type is required (an old medication with none must be given one).
- */
-export const medicationFormContentZSchema = z
-  .object({ ...medicationFields, type: medicationTypeZSchema })
-  .superRefine(statusRules)
-  .transform(clearStopFields);
 
 /** Create input. `id` may come from an offline device; `recipientId` defaults to the group's recipient. */
 export const medicationCreateZSchema = z
@@ -495,20 +507,21 @@ export const medicationCreateZSchema = z
     ...medicationFields,
   })
   .superRefine(statusRules)
-  .transform(clearStopFields);
+  .transform((value) => foldStrength(clearStopFields(value)));
 export type MedicationCreateInput = z.input<typeof medicationCreateZSchema>;
 
 /** Upsert input (PowerSync's upload queue): a create whose `id` is required. */
 export const medicationUpsertZSchema = z
   .object({ id: z.uuid(), groupId: z.uuid(), recipientId: z.uuid().optional(), ...medicationFields })
   .superRefine(statusRules)
-  .transform(clearStopFields);
+  .transform((value) => foldStrength(clearStopFields(value)));
 export type MedicationUpsertInput = z.input<typeof medicationUpsertZSchema>;
 
 /** Update input: any content field. The group and recipient never change. */
 export const medicationUpdateZSchema = z.strictObject({
   name: medicationFields.name.optional(),
-  strength: z.string().nullish(),
+  strength: z.string().trim().max(MEDICATION_LIMITS.strength).nullish(),
+  ingredients: writtenIngredientsZSchema.optional(),
   form: z.enum(MEDICATION_FORMS).nullish(),
   dose: z.string().nullish(),
   directions: z.string().nullish(),
@@ -532,7 +545,7 @@ export type MedicationUpdateInput = z.input<typeof medicationUpdateZSchema>;
 /** A stored medication's content fields, ready to merge a patch over and re-validate. */
 export const medicationContentOf = (medication: MedicationContent): MedicationContent => ({
   name: medication.name,
-  strength: medication.strength,
+  ingredients: medication.ingredients,
   form: medication.form,
   dose: medication.dose,
   directions: medication.directions,
@@ -595,7 +608,7 @@ export const doseDetailsZSchema = z.strictObject({
 });
 export type DoseDetails = z.infer<typeof doseDetailsZSchema>;
 
-/** The fields whose changes are recorded on the timeline. Refill, reason, provider and type edits aren't. */
+/** The fields whose changes are recorded on the timeline. Reason, provider and type edits aren't; a refill is, by its own rule (`refillOf`). */
 export const MEDICATION_TRACKED_FIELDS = [
   "name",
   "strength",
@@ -606,7 +619,11 @@ export const MEDICATION_TRACKED_FIELDS = [
 ] as const;
 export type MedicationTrackedField = (typeof MEDICATION_TRACKED_FIELDS)[number];
 
-export const MEDICATION_CHANGES = ["started", "changed", "stopped", "resumed"] as const;
+/** What a fill is: its day, how much, how many refills are left and its Rx number. Kept in a change entry when a save is a refill. */
+export const MEDICATION_FILL_FIELDS = ["lastFilledOn", "quantity", "refillsLeft", "rxNumber"] as const;
+export type MedicationFillField = (typeof MEDICATION_FILL_FIELDS)[number];
+
+export const MEDICATION_CHANGES = ["started", "changed", "stopped", "resumed", "refilled"] as const;
 
 /**
  * The device's move of a medication's "started" entry when its start day is
@@ -614,6 +631,60 @@ export const MEDICATION_CHANGES = ["started", "changed", "stopped", "resumed"] a
  * moves it on the server (`medicationService.update`), so the upload drops it.
  */
 export const STARTED_MOVE_METADATA = "medication:startedMove";
+
+/**
+ * The upload's flag on an Undo's write of a medication's fill (`_metadata` on that PATCH): putting values back
+ * is no refill, whatever they say, so neither the device nor `medicationService.update` records one for it.
+ */
+export const FILL_UNDO_METADATA = "medication:fillUndo";
+
+/**
+ * The upload's flag on an Undo of adding several medications at once (the
+ * device's `_metadata` on each delete, and on the delete of each one's
+ * "started" entry): a medication someone has changed or used since it was
+ * added stays, with its entry. The device can't know: it may not have synced
+ * that yet. The medication's own delete takes its entry on the server, so
+ * the upload drops the entry's.
+ */
+export const MEDICATION_UNDO_ADD_METADATA = "medication:undoAdd";
+
+/** The tags and conditions one save put on the medication it added: the add's own, which its Undo takes back with it. */
+export type MedicationAddLinks = { tagIds: readonly string[]; conditionIds: readonly string[] };
+
+const addLinksZSchema = z.strictObject({
+  tagIds: z.array(z.uuid()).max(100),
+  conditionIds: z.array(z.uuid()).max(100),
+});
+
+/** The flag on the delete of a medication whose add also put `links` on it; the bare flag when it put none. */
+export const medicationUndoAddMetadata = (links?: MedicationAddLinks | null) =>
+  links && links.tagIds.length + links.conditionIds.length > 0
+    ? `${MEDICATION_UNDO_ADD_METADATA}:${JSON.stringify({ tagIds: links.tagIds, conditionIds: links.conditionIds })}`
+    : MEDICATION_UNDO_ADD_METADATA;
+
+/** What an undo-add flag says. `unread`: it named links that couldn't be read, so it names none (the caller logs it). */
+export type UndoAdd = MedicationAddLinks & { unread: boolean };
+
+/**
+ * Reads an upload's undo-add flag: null when `metadata` isn't one, else the
+ * links it names as the add's own (`medicationUndoAddMetadata`). The bare
+ * flag names none, and so does one that can't be read (`unread`): a link then
+ * counts as work since the add, and keeps the medication.
+ */
+export const undoAddOf = (metadata: string | null | undefined): UndoAdd | null => {
+  const none = { tagIds: [], conditionIds: [] };
+  if (metadata === MEDICATION_UNDO_ADD_METADATA) return { ...none, unread: false };
+  const named = `${MEDICATION_UNDO_ADD_METADATA}:`;
+  if (!metadata?.startsWith(named)) return null;
+  let said: unknown = null;
+  try {
+    said = JSON.parse(metadata.slice(named.length));
+  } catch {
+    // Not JSON: unread, as a wrong shape is.
+  }
+  const parsed = addLinksZSchema.safeParse(said);
+  return parsed.success ? { ...parsed.data, unread: false } : { ...none, unread: true };
+};
 export type MedicationChangeType = (typeof MEDICATION_CHANGES)[number];
 
 export const MEDICATION_STOP_STATUSES = [
@@ -621,8 +692,15 @@ export const MEDICATION_STOP_STATUSES = [
   "discontinued",
 ] as const satisfies readonly MedicationStatus[];
 
-/** Tracked fields at one moment: all of them for `started`, only the changed ones otherwise. */
+/**
+ * Tracked fields at one moment: all of them for `started`, only the changed ones otherwise. Of a refill, the
+ * fill's four facts too, all four on both sides.
+ */
 const medicationSummaryZSchema = z.strictObject({
+  lastFilledOn: z.string().nullable().optional(),
+  quantity: z.string().nullable().optional(),
+  refillsLeft: z.number().nullable().optional(),
+  rxNumber: z.string().nullable().optional(),
   name: z.string().optional(),
   strength: z.string().nullable().optional(),
   form: z.enum(MEDICATION_FORMS).nullable().optional(),
@@ -636,10 +714,13 @@ export type MedicationSummary = z.infer<typeof medicationSummaryZSchema>;
  * A `medicationChange` entry: written with the medication, never by hand.
  * - `started`: `after` has the tracked fields that are set.
  * - `changed`: `fields`, with `before` and `after` for just those.
- * - `stopped`: `stopStatus` (completed or discontinued), `stopReason`, `stopNote`.
+ * - `stopped`: `stopStatus` (completed or discontinued), `stopReason`, `stopNote`, and `stoppedOn`, the day it
+ *   was stopped as of (none: unknown, or an entry from before it was kept), which a restart clears from the row.
  * - `resumed`: back to current.
+ * - `refilled`: a new fill and nothing else; `before` and `after` hold the fill's four facts.
  * A stop or restart saved together with field edits carries `fields`,
- * `before` and `after` too.
+ * `before` and `after` too, and any of them saved with a refill carries the
+ * fill in `before` and `after` (`refillOf`).
  */
 export const medicationChangeDetailsZSchema = z.strictObject({
   medicationId: z.uuid(),
@@ -650,6 +731,7 @@ export const medicationChangeDetailsZSchema = z.strictObject({
   stopStatus: z.enum(MEDICATION_STOP_STATUSES).optional(),
   stopReason: z.enum(MEDICATION_STOP_REASONS).nullish(),
   stopNote: z.string().nullish(),
+  stoppedOn: z.iso.date().nullish(),
 });
 export type MedicationChangeDetails = z.infer<typeof medicationChangeDetailsZSchema>;
 
@@ -678,7 +760,19 @@ export const medicationChangeEntryDetailsZSchema = z.union([
 ]);
 export type MedicationChangeEntryDetails = z.infer<typeof medicationChangeEntryDetailsZSchema>;
 
-type ChangeSource = Pick<MedicationContent, MedicationTrackedField | "status" | "stopReason" | "stopNote">;
+type ChangeSource = Pick<
+  MedicationContent,
+  | Exclude<MedicationTrackedField, "strength">
+  | MedicationFillField
+  | "ingredients"
+  | "status"
+  | "stoppedOn"
+  | "stopReason"
+  | "stopNote"
+>;
+
+/** A fill's four facts. */
+export type MedicationFill = Pick<MedicationContent, MedicationFillField>;
 
 /**
  * Whether two schedules are the same: the same slots (in any order), with the
@@ -711,16 +805,100 @@ export const sameSchedule = (a: MedicationSchedule, b: MedicationSchedule) => {
   );
 };
 
+/** A tracked field as history keeps it: the strength is the whole text the ingredients make. */
+const trackedValue = (source: ChangeSource, field: MedicationTrackedField) =>
+  field === "strength" ? medicationStrength(source, { full: true }) : (source[field] ?? null);
+
+/**
+ * Whether a save changed what is in it with no word of that in the strength's
+ * text: what amounts with no strengths are for, or a line its name says too.
+ */
+const changedUnsaid = (a: ChangeSource, b: ChangeSource) =>
+  trackedValue(a, "strength") === trackedValue(b, "strength") &&
+  !isSameIngredients(a.ingredients, b.ingredients);
+
+/** Whether a save left a field as it was: the strength by what is in it, whose text also turns with the lines' order and the name. */
+
 const sameField = (field: MedicationTrackedField, a: ChangeSource, b: ChangeSource) =>
-  field === "schedule" ? sameSchedule(a.schedule, b.schedule) : (a[field] ?? null) === (b[field] ?? null);
+  field === "schedule"
+    ? sameSchedule(a.schedule, b.schedule)
+    : field === "strength"
+      ? isSameIngredients(a.ingredients, b.ingredients)
+      : trackedValue(a, field) === trackedValue(b, field);
 
 const summaryOf = (source: ChangeSource, fields: readonly MedicationTrackedField[]): MedicationSummary =>
-  Object.fromEntries(fields.map((field) => [field, source[field] ?? null]));
+  Object.fromEntries(fields.map((field) => [field, trackedValue(source, field)]));
+
+const fillOf = (source: Partial<MedicationFill>): MedicationFill => ({
+  lastFilledOn: source.lastFilledOn ?? null,
+  quantity: source.quantity ?? null,
+  refillsLeft: source.refillsLeft ?? null,
+  rxNumber: source.rxNumber ?? null,
+});
+
+const sameFill = (a: MedicationFill, b: MedicationFill) =>
+  MEDICATION_FILL_FIELDS.every((field) => a[field] === b[field]);
+
+/** An Rx number as it is compared: spacing and case aside. */
+const rxKey = (rx: string | null) => rx?.replace(/\s+/g, "").toLowerCase() || null;
+
+/** Whether the fill's day moved to a later one, or was set for the first time: the refill's own day. */
+const laterDay = (before: MedicationFill, after: MedicationFill) =>
+  !!after.lastFilledOn && (!before.lastFilledOn || after.lastFilledOn > before.lastFilledOn);
+
+/**
+ * Whether a save is a refill: the last filled day moved later or was first
+ * set; or, with no later day, the Rx number changed from one to another or
+ * the refills left went down (both sides having one). A quantity alone, a day
+ * set back or cleared and a first Rx number aren't.
+ */
+const isRefill = (before: MedicationFill, after: MedicationFill) => {
+  if (laterDay(before, after)) return true;
+  const [was, now] = [rxKey(before.rxNumber), rxKey(after.rxNumber)];
+  if (was && now && was !== now) return true;
+  return before.refillsLeft !== null && after.refillsLeft !== null && after.refillsLeft < before.refillsLeft;
+};
+
+/**
+ * The refill a change entry holds: the fill before and after, and the
+ * refill's day, null where it isn't known (the day stored is then the fill
+ * before's, never this one's). Null for an entry with no refill. The one way
+ * any reader asks.
+ */
+export const refillOf = (
+  details: Pick<MedicationChangeDetails, "before" | "after">,
+): { before: MedicationFill; after: MedicationFill; day: string | null } | null => {
+  if (!details.after || !("lastFilledOn" in details.after)) return null;
+  const [before, after] = [fillOf(details.before ?? {}), fillOf(details.after)];
+  return { before, after, day: laterDay(before, after) ? after.lastFilledOn : null };
+};
+
+/**
+ * Whether a save takes the last refill back. `last` is the medication's
+ * newest live change entry with a fill. True when the save changes any of the
+ * four facts, all four are now as that entry's `before` has them, and were as
+ * its `after` has them. Pure, and the one rule for the device and the server:
+ * such a save records no fill (without it, a changed Rx number taken back
+ * would read as one more refill).
+ */
+export const takesRefillBack = (
+  last: Pick<MedicationChangeDetails, "before" | "after"> | null | undefined,
+  before: MedicationFill,
+  after: MedicationFill,
+) => {
+  const refill = last ? refillOf(last) : null;
+  if (!refill) return false;
+  const [was, now] = [fillOf(before), fillOf(after)];
+  return !sameFill(was, now) && sameFill(now, refill.before) && sameFill(was, refill.after);
+};
 
 /**
  * What a save did to a medication, as a `medicationChange` entry's details
  * (without the medication's id), or null when nothing the timeline records
- * changed. `before` is null for a new medication.
+ * changed. `before` is null for a new medication. A refill (`isRefill`) puts
+ * the fill's four facts in `before` and `after`, beside whatever else the
+ * save did; alone, it is `refilled`. `takesBack`: the save takes the last
+ * refill back (`takesRefillBack`), so it records no fill.
  *
  * Pure, and shared: the service and the device both write the entry from it,
  * in the same transaction as the medication.
@@ -728,16 +906,28 @@ const summaryOf = (source: ChangeSource, fields: readonly MedicationTrackedField
 export const medicationChange = (
   before: ChangeSource | null,
   after: ChangeSource,
+  takesBack = false,
 ): Omit<MedicationChangeDetails, "medicationId"> | null => {
   if (!before) {
-    const set = MEDICATION_TRACKED_FIELDS.filter((field) => after[field] != null);
+    const set = MEDICATION_TRACKED_FIELDS.filter((field) => trackedValue(after, field) != null);
     return { change: "started", after: summaryOf(after, set) };
   }
 
   const fields = MEDICATION_TRACKED_FIELDS.filter((field) => !sameField(field, before, after));
-  const edits = fields.length
-    ? { fields, before: summaryOf(before, fields), after: summaryOf(after, fields) }
-    : {};
+  const refill = !takesBack && isRefill(fillOf(before), fillOf(after));
+  // Then every line is said, or the entry would read the same before and after.
+  const unsaid = changedUnsaid(before, after);
+  const strengthOf = ({ ingredients }: ChangeSource) =>
+    unsaid ? { strength: ingredientsSaid(ingredients) } : {};
+  const edits = {
+    ...(fields.length ? { fields } : {}),
+    ...(fields.length || refill
+      ? {
+          before: { ...summaryOf(before, fields), ...strengthOf(before), ...(refill ? fillOf(before) : {}) },
+          after: { ...summaryOf(after, fields), ...strengthOf(after), ...(refill ? fillOf(after) : {}) },
+        }
+      : {}),
+  };
 
   if (before.status !== after.status) {
     if (after.status === "current") return { change: "resumed", ...edits };
@@ -746,10 +936,12 @@ export const medicationChange = (
       stopStatus: after.status,
       stopReason: after.stopReason ?? null,
       stopNote: after.stopNote ?? null,
+      stoppedOn: after.stoppedOn ?? null,
       ...edits,
     };
   }
-  return fields.length ? { change: "changed", ...edits } : null;
+  if (fields.length) return { change: "changed", ...edits };
+  return refill ? { change: "refilled", ...edits } : null;
 };
 
 /** The namespace for change entry ids (a fixed, random UUID; never change it). */

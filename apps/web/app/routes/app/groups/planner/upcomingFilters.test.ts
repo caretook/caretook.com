@@ -4,14 +4,9 @@ import { serverText } from "@caretook/data/i18n/server";
 import { describe, expect, it } from "vitest";
 import { readListChoices, writeListChoices } from "../../../../components/ui/filterModel";
 import {
-  emptyPastText,
   emptyUpcomingText,
   onlyQueryChanged,
-  parsePastFilters,
-  pastEndText,
   parseUpcomingFilters,
-  pastTagChip,
-  plannerEntryFilters,
   setShow,
   showsEntry,
   tabSearch,
@@ -19,10 +14,7 @@ import {
   upcomingSheetSections,
   upcomingSheetSpecs,
   upcomingSheetState,
-  pastShowOnly,
   upcomingShowOnly,
-  UPCOMING_SHOWS,
-  type UpcomingShow,
 } from "./upcomingFilters";
 
 const A = "0b6f3c1e-5d1a-4c2e-9a77-3f1d2b8c00a1";
@@ -78,31 +70,6 @@ describe("upcomingEntryFilters", () => {
   });
 });
 
-describe("parsePastFilters", () => {
-  it("reads every author and tag, lower-cased and once each; a one-value link as before; anything else dropped", () => {
-    expect(parsePastFilters(`?kind=note&show=todos&author=${A}`)).toEqual({ authors: [A], tags: [] });
-    expect(parsePastFilters(`?tag=${T}`)).toEqual({ authors: [], tags: [T] });
-    expect(
-      parsePastFilters(
-        `?author=${B.toUpperCase()}&author=nobody&author=${A}&author=${B}&tag=${U}&tag=x&tag=${T}&q=hi`,
-      ),
-    ).toEqual({ authors: [B, A], tags: [U, T] });
-    expect(parsePastFilters("")).toEqual({ authors: [], tags: [] });
-  });
-});
-
-describe("plannerEntryFilters", () => {
-  it("narrows by any of the authors and any of the group's own tags, the single fields left null", () => {
-    const filters = plannerEntryFilters([A, B], [T, U], [T.toUpperCase()]);
-    expect(filters).toMatchObject({ kind: null, author: null, tag: null });
-    // A tag the group doesn't have is dropped; the group's own id is what's matched.
-    expect(filters.narrow?.params).toEqual([A, B, T.toUpperCase()]);
-    expect(filters.narrow?.sql).toContain("created_by IN (?, ?)");
-    expect(filters.narrow?.sql).toContain("tag_id IN (?)");
-    expect(plannerEntryFilters([], [U], [T]).narrow).toBeNull();
-  });
-});
-
 describe("setShow", () => {
   it("sets one choice, drops the other's parameter and keeps the rest", () => {
     expect(setShow(`?author=${A}`, "event")).toBe(`?kind=event&author=${A}`);
@@ -114,7 +81,7 @@ describe("setShow", () => {
 });
 
 describe("tabSearch", () => {
-  const to = (search: string, _tab?: "planner" | "past") => tabSearch(search).toString();
+  const to = (search: string) => tabSearch(search).toString();
   it("carries what it shows and the author, never the text; Todos wins over Events", () => {
     expect(to(`?kind=event&author=${A}&q=x`)).toBe(`kind=event&author=${A}`);
     expect(to(`?show=todos&author=${A}`)).toBe(`show=todos&author=${A}`);
@@ -123,25 +90,21 @@ describe("tabSearch", () => {
     expect(to(`?show=todos&tag=${T}`)).toBe(`show=todos&tag=${T}`);
   });
 
-  it("carries every author and tag to both tabs, a bad one dropped", () => {
-    for (const tab of ["planner", "past"] as const)
-      expect(to(`?author=${A}&tag=${T}&author=${B}&author=x&tag=${U}`, tab)).toBe(
-        `author=${A}&author=${B}&tag=${T}&tag=${U}`,
-      );
+  it("carries every author and tag, a bad one dropped", () => {
+    expect(to(`?author=${A}&tag=${T}&author=${B}&author=x&tag=${U}`)).toBe(
+      `author=${A}&author=${B}&tag=${T}&tag=${U}`,
+    );
   });
 
-  it("carries the todo view, ?subtasks=own, to both tabs (Past shows none, but the way back keeps it)", () => {
-    expect(to("?show=todos&subtasks=own&q=x", "planner")).toBe("show=todos&subtasks=own");
-    expect(to("?show=todos&subtasks=own", "past")).toBe("show=todos&subtasks=own");
-    expect(to("?subtasks=flat", "planner")).toBe("");
+  it("carries the todo view, ?subtasks=own", () => {
+    expect(to("?show=todos&subtasks=own&q=x")).toBe("show=todos&subtasks=own");
+    expect(to("?subtasks=flat")).toBe("");
   });
 
-  it("carries who (?who=) to both tabs, everyone and an unknown one as none", () => {
-    for (const tab of ["planner", "past"] as const) {
-      expect(to("?who=mine", tab)).toBe("who=mine");
-      expect(to("?who=unassigned&q=x", tab)).toBe("who=unassigned");
-      for (const search of ["?who=everyone", "?who=nobody", ""]) expect(to(search, tab)).toBe("");
-    }
+  it("carries who (?who=), everyone and an unknown one as none", () => {
+    expect(to("?who=mine")).toBe("who=mine");
+    expect(to("?who=unassigned&q=x")).toBe("who=unassigned");
+    for (const search of ["?who=everyone", "?who=nobody", ""]) expect(to(search)).toBe("");
   });
 });
 
@@ -150,8 +113,6 @@ describe("empty states", () => {
     expect(emptyUpcomingText("all")).toBe("No upcoming events or todos.");
     expect(emptyUpcomingText("event")).toBe("No upcoming events.");
     expect(emptyUpcomingText("todos", "Alex Rivera")).toBe("No upcoming todos by Alex Rivera.");
-    expect(emptyPastText()).toBe("No past events or done todos yet.");
-    expect(emptyPastText("Alex Rivera", "", null, "event")).toBe("No past events by Alex Rivera.");
   });
 
   it("names the search box's text", () => {
@@ -159,27 +120,6 @@ describe("empty states", () => {
     expect(emptyUpcomingText("event", "Alex Rivera", "eye")).toBe(
       "No upcoming events by Alex Rivera matching “eye”.",
     );
-    expect(emptyPastText(null, "eye")).toBe("No past events or done todos matching “eye”.");
-    expect(emptyPastText("Alex Rivera", "eye", null, "event")).toBe(
-      "No past events by Alex Rivera matching “eye”.",
-    );
-  });
-});
-
-describe("Past's words follow Show", () => {
-  // B-2588: under All, Past lists done todos too, so its end line and empty
-  // states can't be the events-only ones (in either language).
-  it("the end line and empty state name todos unless Show is Events", () => {
-    for (const words of [ENGLISH, wordsOf(serverText("es", { throwOnMissing: true }), "es")]) {
-      const end = (show: UpcomingShow) => pastEndText(show, words);
-      const empty = (show: UpcomingShow) => emptyPastText("Alex Rivera", "eye", "Urgent", show, words);
-      expect(new Set(UPCOMING_SHOWS.map(end)).size).toBe(3);
-      expect(new Set(UPCOMING_SHOWS.map(empty)).size).toBe(3);
-      expect(pastEndText(undefined, words)).toBe(end("all"));
-    }
-    expect(pastEndText("all")).toBe("That's the first event or done todo");
-    expect(pastEndText("event")).toBe("That's the first event");
-    expect(emptyPastText(null, "", null, "todos")).toBe("No done todos yet.");
   });
 });
 
@@ -189,7 +129,7 @@ describe("onlyQueryChanged", () => {
     expect(onlyQueryChanged(url("/p?author=a"), url("/p?author=a&q=eye"))).toBe(true);
     expect(onlyQueryChanged(url("/p?q=ey"), url("/p?q=eye"))).toBe(true);
     expect(onlyQueryChanged(url("/p?q=eye"), url("/p?author=a&q=eye"))).toBe(false);
-    expect(onlyQueryChanged(url("/p?q=eye"), url("/p/past?q=eye"))).toBe(false);
+    expect(onlyQueryChanged(url("/p?q=eye"), url("/p/tags?q=eye"))).toBe(false);
   });
 });
 
@@ -251,35 +191,9 @@ describe("Upcoming's row links", () => {
   });
 });
 
-describe("Past's row links", () => {
-  it("an avatar shows that one person in place of any others, every tag kept", () => {
-    expect(pastShowOnly.author(`?author=${A}&author=${B}&tag=${T}&tag=${U}`, B)).toBe(
-      `?author=${B}&tag=${T}&tag=${U}`,
-    );
-  });
-
-  it("the kind icon shows events only (Past lists todos too), every tag kept", () => {
-    expect(pastShowOnly.kind(`?tag=${T}&tag=${U}`, "event")).toBe(`?kind=event&tag=${T}&tag=${U}`);
-  });
-});
-
 describe("the Planner's tags", () => {
-  it("Past carries its tags as one chip, and none without one; x drops every tag, Undo puts them back", () => {
-    const [chip, ...rest] = pastTagChip([URGENT, { id: U, name: "Care home move" }]);
-    expect(rest).toEqual([]);
-    expect(chip).toMatchObject({
-      id: "tag",
-      label: "Urgent or Care home move",
-      name: "Urgent or Care home move: clear this filter",
-    });
-    expect(chip!.remove(`?tag=${T}&author=${A}&tag=${U}`)).toBe(`?author=${A}`);
-    expect(chip!.restore(`?author=${A}&q=x`)).toBe(`?author=${A}&q=x&tag=${T}&tag=${U}`);
-    expect(pastTagChip([])).toEqual([]);
-  });
-
   it("empty states name the tag", () => {
     expect(emptyUpcomingText("all", null, "", "Urgent")).toBe("No upcoming events or todos tagged “Urgent”.");
-    expect(emptyPastText(null, "", "Urgent")).toBe("No past events or done todos tagged “Urgent”.");
   });
 });
 

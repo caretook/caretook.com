@@ -1,6 +1,7 @@
+import { clockBackOnNext } from "../../../test/clockBack";
 import type { DeviceRoute } from "../../../test/device";
 
-import { afterEach, describe, expect, test, vi } from "vitest";
+import { afterEach, describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { clearUndo } from "~/lib/medications/passUndo";
 import * as settingsIndex from "~/routes/app/settings/index/route";
@@ -110,8 +111,7 @@ describe("the quick entry sheet", () => {
     const device = await open();
     await openSheet();
     await type("bp 120/80", ["vital"]);
-    // The clock goes back: the card's time is now ahead, which the write refuses.
-    vi.setSystemTime(Date.now() - 2 * 3_600_000);
+    clockBackOnNext("submit");
     await userEvent.click(saveButton());
     await waitUntil(() => cards()[0]?.querySelector("[data-quick-blocking]"), "why the card was refused");
     await sheetFits();

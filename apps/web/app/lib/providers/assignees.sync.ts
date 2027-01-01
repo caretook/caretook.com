@@ -10,7 +10,7 @@ import { isPersonType, PROVIDER_TYPES } from "@caretook/data/schema";
 import { sql } from "drizzle-orm";
 import { fromLocalTimestamp } from "../timeline/timeline.sync";
 import { linkedMemberSql, providerColumns } from "./providerPlaces.sync";
-import { newProviderRow, removeProvider, toProvider } from "./providers.sync";
+import { newProviderRow, removeProvider, toProvider, unusedProvider } from "./providers.sync";
 
 // Saved people as assignees, on this device: who the assign box offers, and
 // saving a typed name as a new person together with what they're given.
@@ -93,19 +93,7 @@ const untouched = (
   AND address IS NULL AND website IS NULL AND COALESCE(phones, '[]') = '[]'
   AND status IS NOT 'past' AND NOT COALESCE(is_primary, 0)
   AND member_user_id IS NULL AND emergency_rank IS NULL
-  AND NOT EXISTS (SELECT 1 FROM note_document WHERE id = provider.id)
-  AND NOT EXISTS (SELECT 1 FROM record_tag WHERE provider_id = provider.id)
-  AND NOT EXISTS (SELECT 1 FROM recipient_document WHERE provider_id = provider.id)
-  AND NOT EXISTS (SELECT 1 FROM provider_place WHERE provider_id = provider.id)
-  AND NOT EXISTS (SELECT 1 FROM timeline_entry_provider WHERE provider_id = provider.id)
-  AND NOT EXISTS (SELECT 1 FROM timeline_entry_member WHERE contact_id = provider.id)
-  AND NOT EXISTS (SELECT 1 FROM appointment_series_role WHERE contact_id = provider.id)
-  AND NOT EXISTS (SELECT 1 FROM todo WHERE deleted_at IS NULL AND provider.id IN (contact_id, provider_id))
-  AND NOT EXISTS (SELECT 1 FROM medication WHERE deleted_at IS NULL AND prescriber_id = provider.id)
-  AND NOT EXISTS (SELECT 1 FROM care_period WHERE deleted_at IS NULL AND place_provider_id = provider.id)
-  AND NOT EXISTS (SELECT 1 FROM condition_manager WHERE provider_id = provider.id)
-  AND NOT EXISTS (SELECT 1 FROM recipient_condition WHERE deleted_at IS NULL AND diagnosed_by_id = provider.id)
-  AND NOT EXISTS (SELECT 1 FROM appointment_series WHERE deleted_at IS NULL AND instr(provider_ids, provider.id))`;
+  AND ${unusedProvider()}`;
 
 /**
  * Undo `addAndAssign`: `unassign` takes back what they were given, if it's

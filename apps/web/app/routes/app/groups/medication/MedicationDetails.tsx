@@ -1,12 +1,14 @@
+import type { LocalPass } from "~/lib/medications/medicationPasses.sync";
 import type { LocalMedication } from "~/lib/medications/medications.sync";
 
 import { labelWords, medicationPrint } from "@caretook/data/i18n";
 import { medicationType } from "@caretook/data/labels/medicationTypes";
 import { Plus } from "lucide-react";
-import { Fragment } from "react";
+import { Fragment, useState } from "react";
 import { Fact, Facts } from "~/components/facts";
 import { RecordLink } from "~/components/links";
-import { EmptyState, Section } from "~/components/ui";
+import { ScheduleStrip } from "~/components/medications";
+import { EmptyState, Section, TEXT_CAP } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { keepUnits } from "~/lib/core/keepUnits";
 import { useText } from "~/lib/i18n/useText";
@@ -15,7 +17,6 @@ import { medicationSheetStateAt } from "~/lib/medications/medicationSheets";
 import { KIND_META } from "~/lib/timeline/entryDisplay";
 import { PROFILE_SHEET_STATE } from "~/lib/profiles/profileSheetLink";
 import { useZoneNote } from "~/lib/profiles/useZoneNote";
-import type { SchedulePass } from "@caretook/data/schema";
 import { formatDate, scheduleText, stoppedText } from "@caretook/data/schema";
 
 /**
@@ -23,7 +24,9 @@ import { formatDate, scheduleText, stoppedText } from "@caretook/data/schema";
  * (schedule, dose, directions, the conditions it's for, reason, dates), and
  * how and why it stopped. The short facts come first, two to a row. Only
  * what's set is shown, but for the type. Each condition opens its sheet over
- * the profile, and closing it comes back here.
+ * the profile, and closing it comes back here. While a current one has no
+ * schedule, writers get the `ScheduleStrip` in its place; it stays under the
+ * schedule once one is set, until the page is left.
  */
 export function MedicationDetails({
   groupId,
@@ -31,19 +34,27 @@ export function MedicationDetails({
   conditions,
   passes,
   recipientTimeZone,
+  canWrite,
 }: {
   groupId: string;
   medication: LocalMedication;
   /** The live conditions it's for, by name. */
   conditions: readonly { id: string; name: string }[];
   /** The group's passes, deleted ones too: the schedule reads by pass name. */
-  passes: readonly SchedulePass[];
+  passes: readonly LocalPass[];
   recipientTimeZone: string | null;
+  canWrite: boolean;
 }) {
   const t = useText(medicationPrint);
   const words = useWords();
   const zoneNote = useZoneNote(recipientTimeZone);
   const stopped = stoppedText(medication, undefined, words);
+  const schedules = canWrite && medication.status === "current";
+  const unset = medication.schedule.type === "unknown";
+  // The medication whose strip was shown here.
+  const [stripFor, setStripFor] = useState<string | null>(null);
+  if (schedules && unset && stripFor !== medication.id) setStripFor(medication.id);
+  const strip = schedules && (unset || stripFor === medication.id);
 
   return (
     <Section title={t("page.details.title")} id="details">
@@ -55,7 +66,9 @@ export function MedicationDetails({
         >
           <span>
             {stopped}
-            {medication.stopNote && <span className="block text-sm">{medication.stopNote}</span>}
+            {medication.stopNote && (
+              <span className={`block text-sm ${TEXT_CAP}`}>{medication.stopNote}</span>
+            )}
           </span>
         </div>
       )}
@@ -77,12 +90,21 @@ export function MedicationDetails({
           </Fact>
         )}
         <Fact data-detail="schedule" label={t("page.details.schedule")} wide>
-          {keepUnits(scheduleText(medication.schedule, passes, medication.dose, words))}
-          {zoneNote && <span className="text-muted block text-sm">{zoneNote}</span>}
+          {!(strip && unset) && (
+            <>
+              {keepUnits(scheduleText(medication.schedule, passes, medication.dose, words))}
+              {zoneNote && <span className="text-muted block text-sm">{zoneNote}</span>}
+            </>
+          )}
+          {strip && (
+            <div className={unset ? "mt-1" : "mt-2"}>
+              <ScheduleStrip key={medication.id} medication={medication} passes={passes} />
+            </div>
+          )}
         </Fact>
         {medication.directions && (
           <Fact data-detail="directions" label={t("page.details.directions")} wide>
-            {keepUnits(medication.directions)}
+            <span className={`block ${TEXT_CAP}`}>{keepUnits(medication.directions)}</span>
           </Fact>
         )}
         {conditions.length > 0 && (
@@ -105,7 +127,7 @@ export function MedicationDetails({
         )}
         {medication.reason && (
           <Fact data-detail="reason" label={t("page.details.reason")} wide>
-            {keepUnits(medication.reason)}
+            <span className={`block ${TEXT_CAP}`}>{keepUnits(medication.reason)}</span>
           </Fact>
         )}
       </Facts>

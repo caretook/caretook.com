@@ -13,15 +13,15 @@ import { AsNeededRow } from "./AsNeededRow";
 import {
   asNeededCountText,
   doseWarningText,
-  medicationTitle,
+  chosenMedicationName,
   nextAllowedText,
   passTimingText,
 } from "@caretook/data/schema";
 
 /**
- * An as-needed Med time on Today: its name and limits ("As needed, up to 4 a
- * day, at least 4 hours apart"), today's rounds ("1 of 4 today") and when the
- * next is allowed, and, for writers, **Given all** (one dose of each of its
+ * An as-needed Med time on Today: its name and limits ("As needed, up to 4 in
+ * 24 hours, at least 4 hours apart"), its rounds ("1 of 4 in the last 24 hours") and when the
+ * next is allowed (the round's `nextAt`), and, for writers, **Given all** (one dose of each of its
  * medications, given now, as one round; then Undo). Past its maximum or
  * within its gap Given all asks first ("Log anyway?") and still logs on
  * confirm. Below, each medication's own `AsNeededRow` with its own Log.
@@ -47,7 +47,7 @@ export function AsNeededPassGroup({
   const count = asNeededCountText({ count: round.count, max: round.timing.maxPerDay ?? null }, words);
   const titleOf = (medicationId: string) => {
     const item = round.medications.find((a) => a.medication.id === medicationId);
-    return item ? keepUnits(medicationTitle(item.medication)) : "";
+    return item ? keepUnits(chosenMedicationName(item.medication)) : "";
   };
 
   const tap = () => {
@@ -85,7 +85,7 @@ export function AsNeededPassGroup({
         </div>
         {canWrite && (
           <Button
-            variant="primary"
+            variant="outlined"
             size="sm"
             icon={CheckCheck}
             disabled={busy}

@@ -216,6 +216,63 @@ describe("the ways to sign in", () => {
     await expectOutlined("Send a new link and code", "Sign in");
   });
 
+  // The code's screen is no dead end: the app has no Back button. Neither way out asks the server.
+  test("the emailed code's screen leads to another email and to the address's password, keeping where to go, on a phone in both languages", async () => {
+    await page.viewport(390, 844);
+    const asked: string[] = [];
+    window.fetch = (input, init) => {
+      const { pathname } = new URL(new Request(input, init).url);
+      if (pathname === "/api/auth/get-session") return Promise.resolve(Response.json(null));
+      if (pathname === "/api/auth/sign-in/magic-link" || pathname === "/api/auth/sign-in/email") {
+        asked.push(pathname);
+        return Promise.resolve(Response.json({ status: true }));
+      }
+      return realFetch(input, init);
+    };
+    const to = "/app/groups/g-1/planner";
+    const long = `${"robin.long.address".repeat(3)}@example.test`;
+    for (const way of ["", "with=email&"]) {
+      const screen = await open(`/sign-in?${way}redirectTo=${encodeURIComponent(to)}`);
+      const toCode = async () => {
+        if (!way) await toPassword(long);
+        else await userEvent.fill(page.getByRole("textbox", { name: "Email" }), long);
+        await userEvent.click(page.getByRole("button", { name: "Email me a sign-in link" }));
+        await expect.element(page.getByRole("textbox", { name: "Code" })).toBeVisible();
+      };
+      await toCode();
+      for (const [language, other, password] of [
+        ["es", "Usar otro correo", "Usar tu contraseña"],
+        ["en", "Use another email", "Use your password instead"],
+      ] as const) {
+        await applyLanguage(language);
+        await expect.element(page.getByRole("link", { name: other })).toBeVisible();
+        await expect.element(page.getByRole("button", { name: password })).toBeVisible();
+        expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(window.innerWidth);
+      }
+      await userEvent.click(page.getByRole("link", { name: "Use another email" }));
+      await expect.element(page.getByRole("textbox", { name: "Email" })).toBeVisible();
+      await toCode();
+      const sent = asked.length;
+      await userEvent.click(page.getByRole("button", { name: "Use your password instead" }));
+      await expect.element(page.getByLabelText(labelled("Password"))).toBeVisible();
+      await expect.element(page.getByText(long, { exact: false })).toBeVisible();
+      expect(asked).toHaveLength(sent);
+      const kept = [...document.querySelectorAll<HTMLInputElement>('input[name="redirectTo"]')];
+      expect(new Set(kept.map((i) => i.value))).toEqual(new Set([to]));
+      await screen.unmount();
+    }
+  });
+
+  // An expired link's return opens on the email way: the password is one press away there too.
+  test("the email way's first step leads to the password for the address typed", async () => {
+    sessionAnswers(() => Response.json(null));
+    await open(accountUrls.magicLinkError());
+    await userEvent.fill(page.getByRole("textbox", { name: "Email" }), "robin@example.test");
+    await userEvent.click(page.getByRole("button", { name: "Use your password instead" }));
+    await expect.element(page.getByLabelText(labelled("Password"))).toBeVisible();
+    await expect.element(page.getByText("robin@example.test", { exact: false })).toBeVisible();
+  });
+
   // The server's 401 for a wrong password (sign-in.mjs's old second test).
   test("a wrong password says so, re-enables the button and stays on sign-in", async () => {
     window.fetch = (input, init) => {
@@ -237,7 +294,43 @@ describe("the ways to sign in", () => {
     await expect.element(page.getByRole("alert")).toHaveTextContent(authMessages.wrongPassword);
     await expect.element(page.getByRole("button", { name: "Sign in", exact: true })).toBeEnabled();
     expect(container.textContent).not.toContain("The app");
+    // The buttons it points at are in view, on the smallest phone too.
+    await page.viewport(320, 640);
+    for (const [language, ...names] of [
+      ["en", "Email me a sign-in link", "Sign in with a passkey"],
+      ["es", "Envíame un enlace para iniciar sesión", "Iniciar sesión con una llave de acceso"],
+    ] as const) {
+      await applyLanguage(language);
+      await expect.element(page.getByRole("alert")).toHaveTextContent(authMessages.wrongPassword);
+      await expect.element(page.getByText(authMessages.wrongPasswordHint)).toBeVisible();
+      for (const name of names) {
+        const button = page.getByRole("button", { name });
+        await expect.element(button).toBeVisible();
+        const { top, bottom } = button.element().getBoundingClientRect();
+        expect(top).toBeGreaterThanOrEqual(0);
+        expect(bottom).toBeLessThanOrEqual(window.innerHeight);
+      }
+      expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(window.innerWidth);
+    }
   });
+});
+
+// One solid button on a screen: the form's own.
+test("the header's Ask to join is outlined over the form, in either language (B-4806)", async () => {
+  sessionAnswers(() => Response.json(null));
+  await open("/sign-in");
+  const fill = (el: Element) => getComputedStyle(el).backgroundColor;
+  for (const [language, go] of [
+    ["en", "Continue"],
+    ["es", "Continuar"],
+  ] as const) {
+    await applyLanguage(language);
+    const button = page.getByRole("button", { name: go, exact: true });
+    await expect.element(button).toBeVisible();
+    const join = getByCss('[data-site-header] a[href$="#waitlist"]');
+    await expect.element(join).toBeVisible();
+    expect(fill(join.element())).not.toBe(fill(button.element()));
+  }
 });
 
 describe("someone sent by their assistant", () => {
@@ -387,24 +480,21 @@ describe("two-factor sign-in", () => {
     expect(auth.paths()).toContain("/api/auth/sign-in/email-otp");
   });
 
-  test("an emailed link's ?step=two-factor&redirectTo=… opens on the step, with the sign-in help, and lands there", async () => {
+  test("an emailed link's ?step=two-factor&redirectTo=… opens on the step, with the sign-in help; a wrong code says so and stays on the step, and the right one lands there", async () => {
     server();
     await open(accountUrls.twoFactor(TO));
     await expect.element(codeBox()).toBeVisible();
     await expectHelpLink();
-    await userEvent.fill(codeBox(), RIGHT_CODE);
-    await userEvent.click(page.getByRole("button", { name: "Sign in" }));
-    await expect.element(landed()).toHaveTextContent(TO);
-  });
-
-  test("a wrong code says so and stays on the step", async () => {
-    server();
-    await open(accountUrls.twoFactor(TO));
+    // A wrong code says so and stays on the step.
     await userEvent.fill(codeBox(), "000000");
     await userEvent.click(page.getByRole("button", { name: "Sign in" }));
     await expect.element(page.getByRole("alert")).toHaveTextContent(authMessages.twoFactorWrongCode);
     await expect.element(page.getByRole("button", { name: "Sign in" })).toBeEnabled();
     expect(landed().elements()).toHaveLength(0);
+
+    await userEvent.fill(codeBox(), RIGHT_CODE);
+    await userEvent.click(page.getByRole("button", { name: "Sign in" }));
+    await expect.element(landed()).toHaveTextContent(TO);
   });
 
   test("Use a backup code sends verifyBackupCode; a wrong one says so, the right one lands", async () => {
@@ -450,8 +540,9 @@ describe("two-factor sign-in", () => {
 
   // Better Auth locks the second step after 10 wrong codes in a row, and
   // answers even the right code with this 429 until the lock ends.
-  test("a locked second step says to wait 15 minutes, by either way, and stays on the step", async () => {
-    server({ verify: () => refused("ACCOUNT_TEMPORARILY_LOCKED", 429) });
+  test("a locked second step says to wait 15 minutes, by either way, and stays on the step; a plain rate limit on it keeps its own message", async () => {
+    let limit = "ACCOUNT_TEMPORARILY_LOCKED";
+    server({ verify: () => refused(limit, 429) });
     await open(accountUrls.twoFactor(TO));
     await userEvent.fill(codeBox(), RIGHT_CODE);
     await userEvent.click(page.getByRole("button", { name: "Sign in" }));
@@ -463,12 +554,9 @@ describe("two-factor sign-in", () => {
     await userEvent.click(page.getByRole("button", { name: "Sign in" }));
     await expect.element(page.getByRole("alert")).toHaveTextContent(authMessages.twoFactorLocked);
     expect(landed().elements()).toHaveLength(0);
-  });
 
-  test("a plain rate limit on the second step keeps its own message", async () => {
-    server({ verify: () => refused("TOO_MANY_REQUESTS", 429) });
-    await open(accountUrls.twoFactor(TO));
-    await userEvent.fill(codeBox(), RIGHT_CODE);
+    // A plain rate limit on the second step keeps its own message.
+    limit = "TOO_MANY_REQUESTS";
     await userEvent.click(page.getByRole("button", { name: "Sign in" }));
     await expect.element(page.getByRole("alert")).toHaveTextContent(authMessages.tooManyTries);
   });
@@ -582,7 +670,7 @@ describe("passkey sign-in", () => {
     return paths;
   };
 
-  test("the button signs in with no address and lands on redirectTo, marking this device", async () => {
+  test("the button signs in with no address and lands on redirectTo", async () => {
     device({ picked: () => Promise.resolve(assertion()) });
     const paths = server();
     await open(accountUrls.signIn("password", TO));
@@ -590,7 +678,6 @@ describe("passkey sign-in", () => {
     await expect.element(getByCss("[data-landed]")).toHaveTextContent(TO);
     expect(paths).toContain("/api/auth/passkey/verify-authentication");
     expect(paths).not.toContain("/api/auth/sign-in/email");
-    expect(localStorage.getItem("caretook:passkeyHere:u-1")).toBe("1");
   });
 
   test("a passkey picked from the email box's autofill signs in too", async () => {
@@ -715,6 +802,28 @@ describe("passkey sign-in", () => {
     await expect.element(getByCss("[data-landed]")).toHaveTextContent("/landed/admin/users");
   });
 
+  test("the button on the password step signs in and goes on; a cancel stays there, the address kept", async () => {
+    let cancel = true;
+    device({
+      picked: () =>
+        cancel
+          ? Promise.reject(new DOMException("cancelled", "NotAllowedError"))
+          : Promise.resolve(assertion()),
+    });
+    const paths = server();
+    await open(accountUrls.signIn("password", TO));
+    await toPassword("robin@example.test");
+    const button = page.getByRole("button", { name: "Sign in with a passkey" });
+    await userEvent.click(button);
+    await expect.element(page.getByRole("alert")).toHaveTextContent(authMessages.passkeyCancelled);
+    await expect.element(page.getByLabelText(labelled("Password"))).toBeVisible();
+    await expect.element(page.getByText("robin@example.test", { exact: false })).toBeVisible();
+    cancel = false;
+    await userEvent.click(button);
+    await expect.element(getByCss("[data-landed]")).toHaveTextContent(TO);
+    expect(paths).not.toContain("/api/auth/sign-in/email");
+  });
+
   test("a cancelled passkey stays on the email step, saying so", async () => {
     device({});
     const paths = server();
@@ -750,7 +859,7 @@ describe("older links", () => {
 // After a sign-in without a passkey, on to the offer with where it was going
 // (B-3117); a passkey sign-in never is. The offer itself is
 // passkey-offer/passkeyOffer.browser.test.tsx: here the device can make a
-// passkey and holds none, so it shows.
+// passkey and the account has none, so it shows.
 describe("the passkey offer after sign-in", () => {
   const TO = "/landed/groups/g-1/planner";
   const realPlatform =
@@ -774,6 +883,7 @@ describe("the passkey offer after sign-in", () => {
       }
       if (pathname === "/api/auth/sign-in/magic-link")
         return Promise.resolve(Response.json({ status: true }));
+      if (pathname === "/api/auth/passkey/list-user-passkeys") return Promise.resolve(Response.json([]));
       return realFetch(input, init);
     };
   };
@@ -893,6 +1003,19 @@ describe("passkey sign-in in the app", () => {
     sessionAnswers(() => Response.json(null));
     const screen = await open("/sign-in");
     await expect.element(page.getByRole("button", { name: "Continue" })).toBeVisible();
+    expect(page.getByRole("button", { name: "Sign in with a passkey" }).elements()).toHaveLength(0);
+    // Nor does a refused password name one.
+    const session = window.fetch.bind(window);
+    window.fetch = (input, init) =>
+      new URL(new Request(input, init).url).pathname === "/api/auth/sign-in/email"
+        ? Promise.resolve(Response.json({ code: "INVALID_EMAIL_OR_PASSWORD" }, { status: 401 }))
+        : session(input, init);
+    await toPassword();
+    await userEvent.fill(page.getByLabelText(labelled("Password")), "a fictional password");
+    await userEvent.click(page.getByRole("button", { name: "Sign in", exact: true }));
+    await expect.element(page.getByRole("alert")).toHaveTextContent(authMessages.wrongPassword);
+    await expect.element(page.getByText(authMessages.wrongPasswordHintEmailOnly)).toBeVisible();
+    expect(page.getByText(authMessages.wrongPasswordHint).elements()).toHaveLength(0);
     expect(page.getByRole("button", { name: "Sign in with a passkey" }).elements()).toHaveLength(0);
     await screen.unmount();
     await open("/sign-in?step=passkey");

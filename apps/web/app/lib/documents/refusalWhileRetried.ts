@@ -1,4 +1,4 @@
-import type { WaitingEntry } from "./uploadOutbox";
+import type { WaitingEntry } from "./waitingFiles";
 
 /**
  * A waiting file's refusal as screens show it, given `trying` (the ids

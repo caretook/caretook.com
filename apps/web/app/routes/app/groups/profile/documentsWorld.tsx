@@ -4,6 +4,7 @@ import type {
   FileAudience,
   FileNoteSubject,
   FileOwner,
+  FileText,
   GroupFileAudiences,
   StoredDocumentKind,
 } from "@caretook/data/domain";
@@ -91,6 +92,10 @@ export type DocumentStore = {
   documents: StoredDocument[];
   objects: Map<string, Uint8Array<ArrayBuffer>>;
   refusePuts?: number;
+  /** The texts sent beside the documents, by id. */
+  texts?: Map<string, FileText>;
+  /** The group's search takes no more words. */
+  textFull?: boolean;
   entries?: { id: string; createdBy: string }[];
   audiences: GroupFileAudiences;
 };
@@ -245,6 +250,16 @@ export const documentHandlers = (store: DocumentStore, role: GroupRole, push: ()
         expiresIn: LINK_SECONDS,
       };
     },
+    "documents.previewLinks": (input: unknown) => {
+      installFileStore(store);
+      const previews = (input as { ids: string[] }).ids.flatMap((id) => {
+        const found = visible({ id });
+        return found?.state === "ready" && found.previewKey && !found.deletedAt
+          ? [{ id, previewUrl: `${STORE_ORIGIN}/${found.previewKey}` }]
+          : [];
+      });
+      return { previews, expiresIn: LINK_SECONDS };
+    },
     "documents.begin": (input: unknown) => {
       installFileStore(store);
       const v = input as Input &
@@ -362,6 +377,15 @@ export const documentHandlers = (store: DocumentStore, role: GroupRole, push: ()
       await push();
       return apiDocument(found);
     },
+    "documents.setText": (input: unknown) => {
+      const found = find(input);
+      if (!found || found.state !== "ready") return refusal("documentService:notFound");
+      if (store.textFull) return refusal("documentService:textFull");
+      const { id, first, ...text } = input as { id: string; first?: boolean } & FileText;
+      store.texts ??= new Map();
+      if (!first || !store.texts.has(id)) store.texts.set(id, text);
+      return { id };
+    },
     "documents.remove": async (input: unknown) => {
       const refused = writers();
       const found = visible(input);
@@ -429,7 +453,7 @@ const owns = (store: DocumentStore, key: string) =>
  * Answer the links' PUT and GET from the store's objects, in front of the
  * device's own fetch (until the device closes and puts it back). Once per
  * device and store: the calls that hand out links do it, so it is in place
- * before any link is used. A test can end with a preview's `links` call still
+ * before any link is used. A test can end with a preview's `previewLinks` call still
  * on its way, whose answer then puts that test's store in front of the next
  * device: each store takes only its own documents' keys, so the next test's
  * uploads still reach theirs.

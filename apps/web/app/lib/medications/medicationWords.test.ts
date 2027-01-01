@@ -62,7 +62,12 @@ describe("allergies", () => {
 describe("the timeline's doses and changes", () => {
   it("name the medication, a removed one and one that isn't here", () => {
     const named = (deletedAt: string | null) =>
-      both((w) => medicationLabel({ name: "Lisinopril", strength: "10 mg", deletedAt }, w));
+      both((w) =>
+        medicationLabel(
+          { name: "Lisinopril", ingredients: { lines: [{ strength: "10 mg" }] }, deletedAt },
+          w,
+        ),
+      );
     expect(named(null)).toEqual(["Lisinopril 10 mg", "Lisinopril 10 mg"]);
     expect(named("2026-11-01T00:00:00Z")).toEqual(["Removed medication", "Medicamento eliminado"]);
     expect(both((w) => medicationLabel(null, w))).toEqual(["Medication", "Medicamento"]);
@@ -81,7 +86,7 @@ describe("the timeline's doses and changes", () => {
     const removed = {
       kind: "medicationChange" as const,
       details: { medicationId: "m", change: "started" as const },
-      medication: { id: "m", name: "", strength: null, deletedAt: "2026-11-01T00:00:00Z" },
+      medication: { id: "m", name: "", ingredients: null, deletedAt: "2026-11-01T00:00:00Z" },
     };
     expect(both((w) => medicationEntryText(removed as never, w)?.what)).toEqual([
       "Removed medication changed",
@@ -120,7 +125,7 @@ describe("numbers", () => {
       "cada hora, desde la hora prevista",
       "cada 8 horas, desde la hora prevista",
     ]);
-    expect(asNeededCountText({ count: 2, max: 4 }, SPANISH)).toBe("2 de 4 hoy");
+    expect(asNeededCountText({ count: 2, max: 4 }, SPANISH)).toBe("2 de 4 en las últimas 24 horas");
   });
 
   it("take the decimal mark of the reader's region", () => {

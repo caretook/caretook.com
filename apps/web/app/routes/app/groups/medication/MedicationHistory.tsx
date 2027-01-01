@@ -2,7 +2,7 @@ import type { MedicationEntry } from "~/lib/medications/medications.sync";
 import type { EntryRow, MemberRow } from "~/lib/timeline/timeline.sync";
 
 import { KindIcon } from "~/components/entry";
-import { EmptyState, Section } from "~/components/ui";
+import { EmptyState, Section, TEXT_CAP } from "~/components/ui";
 import { labelWords, medicationPrint } from "@caretook/data/i18n";
 import { entryKind } from "@caretook/data/labels/timeline";
 import { keepUnits } from "~/lib/core/keepUnits";
@@ -14,9 +14,9 @@ import { medicationEntriesQuery, toMedicationEntries } from "~/lib/medications/m
 import { membersQuery, toMember } from "~/lib/timeline/timeline.sync";
 import type { SchedulePass } from "@caretook/data/schema";
 import type { Words } from "@caretook/data/i18n";
-import { changeText, doseSlotText, doseText } from "@caretook/data/schema";
+import { changeText, doseSlotText, doseText, refillBeforeText } from "@caretook/data/schema";
 
-/** What an entry says, and the line under it (the slot and note, or the stop note). */
+/** What an entry says, and the line under it (the slot and note, the fill before a refill, or the stop note). */
 const entryLines = (
   entry: MedicationEntry,
   passes: readonly SchedulePass[],
@@ -28,7 +28,14 @@ const entryLines = (
       .join(" · ");
     return { text: doseText(entry.details, words), extra: extra || null };
   }
-  return { text: changeText(entry.details, passes, words), extra: entry.details.stopNote?.trim() || null };
+  // Under a refill, the fill it replaced; then a stop's note.
+  const extra = [
+    refillBeforeText(entry.details, words, entry.occurredAt),
+    entry.details.stopNote?.trim() || null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  return { text: changeText(entry.details, passes, words, entry.occurredAt), extra: extra || null };
 };
 
 /**
@@ -77,11 +84,13 @@ export function MedicationHistory({
               >
                 <KindIcon kind={entry.kind} size="sm" />
                 <div className="min-w-0 flex-1">
-                  <p className="wrap-break-word">
+                  <p className={`wrap-break-word ${TEXT_CAP}`}>
                     <span className="sr-only">{labelWords({ entryKind }, entry.kind, words)}: </span>
                     <span data-entry-text>{keepUnits(text)}</span>
                   </p>
-                  {extra && <p className="text-muted text-sm wrap-break-word">{keepUnits(extra)}</p>}
+                  {extra && (
+                    <p className={`text-muted text-sm wrap-break-word ${TEXT_CAP}`}>{keepUnits(extra)}</p>
+                  )}
                   <p className="text-muted text-sm">
                     {nameOf(entry.createdBy)} ·{" "}
                     <time dateTime={entry.occurredAt}>

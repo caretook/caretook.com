@@ -32,6 +32,7 @@ import * as filesSheet from "./files/route";
 import * as passSheet from "./pass/route";
 import * as timeline from "./route";
 import { GROUP_STORAGE_LIMIT } from "@caretook/data/domain";
+import { entryKind } from "@caretook/data/labels/timeline";
 import { profilePages, timelineForms } from "@caretook/data/i18n";
 import { forgetDeviceFiles, markRefused, wait, waiting } from "~/lib/documents/deviceFiles";
 import { apiCalls } from "../../../../../test/api";
@@ -184,6 +185,25 @@ describe("timeline files mark", () => {
         "the bruise's mark gone",
       );
       expect(countOf("Rash on the arm")).toBe("2");
+    });
+
+    test("a paper's row is headed, shows its summary and counts its files, the count no link of its own", async () => {
+      const summary = "Home after two nights. Start the water pill tomorrow.";
+      const TITLED = fx.paperwork({ title: "Discharge papers", summary });
+      const UNTITLED = fx.paperwork();
+      await openOn("viewer", [TITLED, UNTITLED, two(TITLED.id)]);
+      const mark = await found(() => markOf("Discharge papers"));
+      expect(mark.dataset.filesMark).toBe("2");
+      // Its files are on its page, which the row opens.
+      expect(mark.closest("a")).toBeNull();
+      expect(rowWith("Discharge papers")?.textContent).toContain(summary);
+      // An untitled paper with no summary and no file still says what it is.
+      const bare = await found(() =>
+        rows().find((li) =>
+          [...li.querySelectorAll("p")].some((p) => p.textContent?.trim() === entryKind.paperwork),
+        ),
+      );
+      expect(bare.querySelector("[data-files-mark]")).toBeNull();
     });
 
     test("easy mode: a tap opens the list, with as many files as it says", async () => {

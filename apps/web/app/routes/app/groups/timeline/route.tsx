@@ -7,15 +7,14 @@ import type { WhenRange } from "~/lib/timeline/timelineFilterQuery.sync";
 
 import { timeline } from "@caretook/data/i18n";
 import { activeTag } from "@caretook/data/schema";
-import { Outlet, useRevalidator } from "react-router";
-import { useEffect } from "react";
-import { AppLoading } from "~/components/brand";
+import { Outlet } from "react-router";
 import { Page, PrefetchPage } from "~/components/ui";
 import { useGroupTags } from "~/components/tags";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { getGroup, useGroup } from "~/lib/app-shell/group";
 import { loadSettings, useMySettings } from "~/lib/app-shell/me";
 import { pageTitle } from "~/lib/app-shell/pageTitle";
+import { isFirstLoad } from "~/lib/core/revalidate";
 import { textOf } from "~/lib/i18n/text";
 import { sessionContext } from "~/lib/auth/session";
 import { loadSearchPeriods, searchPeriodRange } from "~/lib/care-periods/periodSearch.sync";
@@ -26,6 +25,7 @@ import { parseFilters, readDay } from "~/lib/timeline/timelineFilters";
 import {
   choicePeriod,
   LOGGED_BY_SECTION,
+  nutritionOnly,
   queryChoices,
   readChoices,
   TAG_SECTION,
@@ -133,18 +133,18 @@ export async function clientLoader({ request, params, context }: Route.ClientLoa
     tags: () => readRows<TagRow>(db, tagsQuery(params.groupId)),
     second: ([status, periods], tags) => {
       const { match } = timelineSearch(params.groupId, filters.q, status);
-      const narrow = narrowFor(
-        choices,
-        now,
-        searchPeriodRange(periods, periodId),
-        (id) => !!tags && !!activeTag(id, tags),
-      );
+      const isTag = (id: string) => !!tags && !!activeTag(id, tags);
+      const narrow = narrowFor(choices, now, searchPeriodRange(periods, periodId), isTag);
       return Promise.all([
         loadTimelineRows(
           db,
           params.groupId,
           { kind: null, author: null, match, narrow },
-          { before, when: whenFor(choices, now, searchPeriodRange(periods, periodId)) },
+          {
+            before,
+            when: whenFor(choices, now, searchPeriodRange(periods, periodId)),
+            nutritionOnly: nutritionOnly(choices, filters.q, isTag),
+          },
         ),
         loadSettings(request, db.userId),
       ]);
@@ -178,29 +178,12 @@ export function shouldRevalidate({
   defaultShouldRevalidate,
 }: ShouldRevalidateFunctionArgs) {
   if (formMethod) return false;
+  if (isFirstLoad()) return true;
   if (nextParams.groupId && onlySheetChanged(nextParams.groupId, currentUrl, nextUrl)) return false;
   return defaultShouldRevalidate;
 }
 
-/**
- * A sheet URL that turns into the timeline on a full page load (an unknown kind, a viewer's sheet)
- * leaves the timeline with no data: its first load is dropped with the sheet's redirect, and
- * `shouldRevalidate` skips a change of sheet. So it loads once more, showing the app's loading
- * screen meanwhile (B-3096).
- */
-export default function Timeline(props: Route.ComponentProps) {
-  const loaderData = props.loaderData as Route.ComponentProps["loaderData"] | null;
-  if (!loaderData) return <ReloadTimeline />;
-  return <TimelineScreen {...props} />;
-}
-
-function ReloadTimeline() {
-  const { revalidate } = useRevalidator();
-  useEffect(() => void revalidate(), [revalidate]);
-  return <AppLoading />;
-}
-
-function TimelineScreen({ loaderData, params }: Route.ComponentProps) {
+export default function Timeline({ loaderData, params }: Route.ComponentProps) {
   const { userId, kind, author, q, vital, symptoms, day } = loaderData;
   const { groupId } = params;
   // The loader's settings come from the cache; a background refresh publishes any change.
@@ -214,15 +197,19 @@ function TimelineScreen({ loaderData, params }: Route.ComponentProps) {
   // The tag filter, while it's one of the group's tags (live: a deleted one is no filter).
   const tags = useGroupTags(groupId, loaderData.tagRows);
   const tag = activeTag(loaderData.tag, tags);
-  const narrow = narrowFor(
-    loaderData.choices,
-    new Date(loaderData.choicesAt),
-    period.range,
-    (id) => !!activeTag(id, tags),
-  );
+  const isTag = (id: string) => !!activeTag(id, tags);
+  const narrow = narrowFor(loaderData.choices, new Date(loaderData.choicesAt), period.range, isTag);
   const filters = { kind: null, author: null, match: search.match, narrow };
   const when = whenFor(loaderData.choices, new Date(loaderData.choicesAt), period.range);
-  const data = useTimelineData({ groupId, userId, filters, day, when, initial: loaderData });
+  const data = useTimelineData({
+    groupId,
+    userId,
+    filters,
+    day,
+    when,
+    nutritionOnly: nutritionOnly(loaderData.choices, q, isTag),
+    initial: loaderData,
+  });
   // The sheet's count: what a state of its own (ahead of the URL) shows, the search included, from
   // the list's inputs: its When presets count back from `choicesAt` up to the live cutoff, and a jump's window stops at its bound.
   const countQuery = (state: FilterState) =>
@@ -234,7 +221,7 @@ function TimelineScreen({ loaderData, params }: Route.ComponentProps) {
           state,
           new Date(loaderData.choicesAt),
           findPeriodChoice(period.choices, choicePeriod(state))?.range ?? null,
-          (id) => !!activeTag(id, tags),
+          isTag,
           data.now,
         ),
       },

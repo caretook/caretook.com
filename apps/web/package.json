@@ -7,7 +7,7 @@
     "dev:native": "BUILD_TARGET=native react-router dev",
     "build": "react-router build",
     "build:native": "BUILD_TARGET=native react-router build",
-    "start": "react-router-serve ./build/web/server/index.js",
+    "start": "node --import ../../scripts/project/host-headers.mjs node_modules/@react-router/serve/bin.cjs ./build/web/server/index.js",
     "typegen": "react-router typegen",
     "typecheck": "react-router typegen && tsc"
   },
@@ -50,6 +50,7 @@
     "i18next": "27.2.10",
     "isbot": "5.2.3",
     "lucide-react": "1.73.0",
+    "pdfjs-dist": "6.5.438",
     "qrcode": "1.5.4",
     "react": "19.3.1",
     "react-aria-components": "1.22.1",

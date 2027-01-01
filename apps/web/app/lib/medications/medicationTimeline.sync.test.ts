@@ -6,6 +6,7 @@ import {
   toDoseChoices,
   toEntryMedication,
 } from "./medicationTimeline.sync";
+import { lastGivenQuery } from "./doseFeed.sync";
 import { entryWindow } from "../timeline/timeline.sync";
 
 const one = (sql: string) => sql.replace(/\s+/g, " ").trim();
@@ -23,7 +24,7 @@ describe("timelineMedicationsQuery", () => {
   });
 
   it("tells a medication that isn't on the device from one the answer came too early for", () => {
-    const row = { name: null, strength: null, type: null, deleted_at: null };
+    const row = { name: null, ingredients: null, type: null, deleted_at: null };
     const medicationOf = timelineMedicationLookup([
       { ...row, id: "m1", name: "Lisinopril", held: 1 },
       { ...row, id: "m2", held: 0 },
@@ -38,14 +39,14 @@ describe("timelineMedicationsQuery", () => {
       toEntryMedication({
         id: "m1",
         name: "Lisinopril",
-        strength: "10 mg",
+        ingredients: '{"lines":[{"strength":"10 mg"}]}',
         type: "prescription",
         deleted_at: "2026-11-17T21:45:25.229000Z",
       }),
     ).toEqual({
       id: "m1",
       name: "Lisinopril",
-      strength: "10 mg",
+      ingredients: { lines: [{ strength: "10 mg" }] },
       type: "prescription",
       deletedAt: "2026-11-17T21:45:25.229Z",
     });
@@ -65,22 +66,47 @@ describe("doseChoicesQuery", () => {
 
   it("reads each medication's last given dose in one pass over the doses, not one per medication", () => {
     const { sql } = doseChoicesQuery("g1");
-    expect(one(sql)).toContain(
-      "LEFT JOIN ( SELECT json_extract(e.details, '$.medicationId') AS medication_id",
-    );
-    expect(one(sql)).toContain("GROUP BY medication_id ) g ON g.medication_id = m.id");
+    expect(sql).toContain(`LEFT JOIN (${lastGivenQuery("g1").sql}) g ON g.medication_id = m.id`);
     expect(sql).not.toContain("= m.id) AS last_given");
   });
 
   it("maps rows to choices", () => {
     expect(
       toDoseChoices([
-        { id: "m1", name: "Metformin", strength: "500 mg", dose: "1 tablet", type: "otc", last_given: null },
-        { id: "m2", name: "Iron", strength: null, dose: null, type: null, last_given: null },
+        {
+          id: "m1",
+          name: "Metformin",
+          ingredients: '{"lines":[{"strength":"500 mg"}]}',
+          dose: "1 tablet",
+          type: "otc",
+          last_given: null,
+        },
+        { id: "m2", name: "Iron", ingredients: null, dose: null, type: null, last_given: null },
+        {
+          id: "m3",
+          name: "Daytime Cold",
+          ingredients: '{"lines":[{"name":"acetaminophen","strength":"325 mg"}]}',
+          dose: "30 mL",
+          type: "otc",
+          last_given: null,
+        },
       ]),
     ).toEqual([
-      { id: "m1", name: "Metformin", strength: "500 mg", dose: "1 tablet", type: "otc" },
-      { id: "m2", name: "Iron", strength: null, dose: null, type: null },
+      {
+        id: "m1",
+        name: "Metformin",
+        ingredients: { lines: [{ strength: "500 mg" }] },
+        dose: "1 tablet",
+        type: "otc",
+      },
+      { id: "m2", name: "Iron", ingredients: null, dose: null, type: null },
+      {
+        id: "m3",
+        name: "Daytime Cold",
+        ingredients: { lines: [{ name: "acetaminophen", strength: "325 mg" }] },
+        dose: "30 mL",
+        type: "otc",
+      },
     ]);
   });
 });

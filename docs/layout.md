@@ -37,7 +37,7 @@ apps/web/                 @caretook/web (React Router 8, Vite 8)
                           groups/entry/ (loadEntry, useLiveEntry, EntryPageHeader, EntryHeader, EntryTitleRegion,
                           EntryTimeChip, EventTitleChips, ShareButton, share),
                           groups/providers/ (DirectoryFilters, DirectoryResults, PhoneFields, providerSheet, new/, edit/),
-                          groups/setup/ (layout/: SetupProgress, setupPages; providers/, profile/, medications/, period/, step/),
+                          groups/setup/ (layout/, AddedList; providers/, medications/, app/ (AppPush; ready/), step/),
                           groups/provider/ (loadProvider, useProviderNotes, ProviderDetails),
                           groups/settings/ (layout, index, details/ + DetailsForms, members/ + MembersList; api, groupSettings)
                           groups/planner/ (the Planner: Upcoming list, past/), groups/medications/, groups/medication/ (a medication's page),
@@ -47,7 +47,7 @@ apps/web/                 @caretook/web (React Router 8, Vite 8)
   app/routes/admin/       web only (staff: users, user, groups, group, access codes, print, new group, waitlist, audit, settings)
   app/routes/connectors/  web only (connect/, mcp/, well-known/: the connector pages, /mcp and OAuth discovery)
   app/routes/marketing/   web only; routes/api/auth.ts, routes/rpc.ts (web only); native-index.tsx
-  app/routes/sign-in.tsx, sign-out.tsx; app/routes/account/ (reset-password, verify-email, invite/, AuthCard)
+  app/routes/sign-in.tsx, sign-out.tsx; app/routes/account/ (reset-password, verify-email, sign-in-link/, invite/, AuthCard)
   app/routes/dev/mail/, dev/ui/ (the UI gallery), app/routes/api/cron/outbox.ts, cron/calendar.ts   web only (the dev mailbox; the outbox sweep; the calendar cron)
   app/routes/api/calendar/feed.ts, api/google/, api/reminders/unsubscribe.ts   web only (the iCal feed, Google connect, reminder unsubscribe)
   app/.server/            data.ts, auth.ts, api.ts, notifications.ts, calendarFeed.ts, devUi.ts: the server-only doors

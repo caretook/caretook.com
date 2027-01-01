@@ -30,7 +30,7 @@ const openAdd = (fixtures: Fixtures) =>
   openTimeline({ box: true, url: `${T}/new/symptom?kind=symptom`, role: "caretaker", fixtures });
 
 describe("the symptom sheet's suggestions", () => {
-  test("lists the group's catalog A to Z, and no other group's, and follows a type that arrives by sync", async () => {
+  test("lists the group's catalog A to Z, and no other group's, and follows a type that arrives by sync; still saves a name that isn't in the catalog", async () => {
     const device = await openAdd([
       symptomType("Nausea"),
       symptomType("Fall"),
@@ -44,10 +44,8 @@ describe("the symptom sheet's suggestions", () => {
     // It follows a type that arrives by sync.
     await device.sync(symptomType("Dizziness"));
     await expect.poll(suggestions).toEqual(["Dizziness", "Fall", "Knee pain", "Nausea"]);
-  });
 
-  test("still saves a name that isn't in the catalog", async () => {
-    await openAdd([symptomType("Nausea")]);
+    // It still saves a name that isn't in the catalog.
     await userEvent.fill(await found(NAME), "Sore elbow");
     await userEvent.click(await found(SUBMIT));
     await expect.poll(() => rowWith("Sore elbow")).toBeTruthy();

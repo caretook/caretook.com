@@ -8,6 +8,7 @@ import type {
 } from "@caretook/data/schema";
 import type { ActionResult, Refusal } from "../core/api";
 import type { Filled } from "../sync/deviceRow";
+import type { SyncTx } from "../medications/medications.sync";
 import type { SyncDb } from "../sync/index";
 import type { DeviceRow, timelineEntries, users } from "../sync/schema";
 import type { EntryFilters, LocalQuery } from "../timeline/timeline.sync";
@@ -32,17 +33,24 @@ import {
   PROVIDER_STATUSES,
   PROVIDER_TYPES,
   providerContentZSchema,
+  providerPlaceId,
   providerUpdateZSchema,
 } from "@caretook/data/schema";
-import { MEMBER_CONTACT_METADATA, scrubbedColumns } from "@caretook/data/domain";
+import { MEMBER_CONTACT_METADATA, providerUndoAddManyMetadata, scrubbedColumns } from "@caretook/data/domain";
 import { isGroupRoleName, type GroupRoleName } from "@caretook/data/permissions";
 import type { SQL } from "drizzle-orm";
 import { and, eq, getTableColumns, sql } from "drizzle-orm";
-import { members as memberText } from "@caretook/data/i18n";
+import { members as memberText, scan as scanText } from "@caretook/data/i18n";
 import { invalid, refuse } from "../core/api";
 import { textOf } from "../i18n/text";
 import { changedColumns } from "../core/changedColumns";
-import { noteDocuments, noteUpdates, providers, timelineEntryProviders } from "../sync/schema";
+import {
+  noteDocuments,
+  noteUpdates,
+  providers,
+  timelineEntryProviders,
+  type providerPlaces,
+} from "../sync/schema";
 import {
   canWrite,
   forbidden,
@@ -500,6 +508,29 @@ const SCRUBBED_PROVIDER = Object.entries(scrubbedColumns("provider"))
   );
 
 /**
+ * What a provider's row has when nothing is written, tagged or filed on it and nothing live names it: a
+ * condition for `removeProvider`'s `onlyIf`. `ownPlaces`: links to the places they are at that came with
+ * them, so don't count.
+ */
+export const unusedProvider = (
+  ownPlaces: readonly string[] = [],
+) => sql`NOT EXISTS (SELECT 1 FROM note_document WHERE id = provider.id)
+  AND NOT EXISTS (SELECT 1 FROM record_tag WHERE provider_id = provider.id)
+  AND NOT EXISTS (SELECT 1 FROM recipient_document WHERE provider_id = provider.id)
+  AND NOT EXISTS (SELECT 1 FROM provider_place WHERE provider_id = provider.id
+    AND id NOT IN (SELECT value FROM json_each(${JSON.stringify(ownPlaces)})))
+  AND NOT EXISTS (SELECT 1 FROM timeline_entry_provider l WHERE l.provider_id = provider.id
+    AND NOT EXISTS (SELECT 1 FROM timeline_entry e WHERE e.id = l.entry_id AND e.deleted_at IS NOT NULL))
+  AND NOT EXISTS (SELECT 1 FROM timeline_entry_member WHERE contact_id = provider.id)
+  AND NOT EXISTS (SELECT 1 FROM appointment_series_role WHERE contact_id = provider.id)
+  AND NOT EXISTS (SELECT 1 FROM todo WHERE deleted_at IS NULL AND provider.id IN (contact_id, provider_id))
+  AND NOT EXISTS (SELECT 1 FROM medication WHERE deleted_at IS NULL AND provider.id IN (prescriber_id, pharmacy_id))
+  AND NOT EXISTS (SELECT 1 FROM care_period WHERE deleted_at IS NULL AND place_provider_id = provider.id)
+  AND NOT EXISTS (SELECT 1 FROM condition_manager WHERE provider_id = provider.id)
+  AND NOT EXISTS (SELECT 1 FROM recipient_condition WHERE deleted_at IS NULL AND diagnosed_by_id = provider.id)
+  AND NOT EXISTS (SELECT 1 FROM appointment_series WHERE deleted_at IS NULL AND instr(provider_ids, provider.id))`;
+
+/**
  * Soft delete, so the deletion syncs and linked entries keep their link.
  * This device's copy is scrubbed as the server's trigger scrubs it, and what
  * that clears is returned (`kept`) for `restoreProvider`. A place that live
@@ -605,24 +636,30 @@ const linkableEntry = async (db: SyncDb, entryId: string) => {
   return { id: entry.id, groupId: entry.group_id };
 };
 
-/** A new link's row, timed after the entry's latest link so it reads back last (`linkTimes`). */
-const linkRow = async (groupId: string, entryId: string, providerId: string, db: SyncDb) => {
-  const now = nowTimestamp();
+const latestLink = async (db: SyncDb, entryId: string) => {
   const [latest] = await readRows<DeviceRow<typeof timelineEntryProviders, "created_at">>(db, {
     sql: "SELECT created_at FROM timeline_entry_provider WHERE entry_id = ? ORDER BY created_at DESC LIMIT 1",
     params: [entryId],
   });
-  const [linkedAt = now] = linkTimes(now, 1, latest?.created_at);
-  return {
-    id: entryProviderId(entryId, providerId),
-    groupId,
-    entryId,
-    providerId,
-    createdAt: linkedAt,
-    updatedAt: linkedAt,
-    createdBy: db.userId,
-    updatedBy: db.userId,
-  };
+  return latest?.created_at;
+};
+
+const newLinkRow = (db: SyncDb, groupId: string, entryId: string, providerId: string, linkedAt: string) => ({
+  id: entryProviderId(entryId, providerId),
+  groupId,
+  entryId,
+  providerId,
+  createdAt: linkedAt,
+  updatedAt: linkedAt,
+  createdBy: db.userId,
+  updatedBy: db.userId,
+});
+
+/** A new link's row, timed after the entry's latest link so it reads back last (`linkTimes`). */
+const linkRow = async (groupId: string, entryId: string, providerId: string, db: SyncDb) => {
+  const now = nowTimestamp();
+  const [linkedAt = now] = linkTimes(now, 1, await latestLink(db, entryId));
+  return newLinkRow(db, groupId, entryId, providerId, linkedAt);
 };
 
 const isLinked = async (db: SyncDb, id: string) =>
@@ -819,7 +856,7 @@ export const createProviderDocument = async (
 };
 
 /** A planned import's rows, validated, or the refusal. */
-const importRows = (db: SyncDb, groupId: string, plan: ImportPlan, now: string) => {
+const importRows = (db: SyncDb, groupId: string, plan: Pick<ImportPlan, "rows">, now: string) => {
   const rows: (typeof providers.$inferInsert)[] = [];
   for (const { id, content } of plan.rows) {
     const parsed = providerContentZSchema.safeParse(content);
@@ -866,6 +903,102 @@ export const importProviders = async (
   return { ok: true, results: plan.results };
 };
 
+/**
+ * What `addScannedProviders` added, for its Undo (`removeProviders`): people first, the places they are at
+ * last, and the links it made between them.
+ */
+export type AddedProviders = { ids: string[]; links: string[] };
+/** `row`: which of the chosen contacts was refused. */
+export type ProvidersWriteResult = ({ ok: true } & AddedProviders) | (Refusal & { row?: number });
+
+/**
+ * A read page's contacts (`planScannedContacts`'s rows and place links) checked, and the write that adds them, all or
+ * none, inside the caller's own local transaction: the rows first, places before the people at them, then the links,
+ * as an import writes its own. One bad row refuses them all, naming it. Only writers may.
+ */
+export const plannedProviders = async (
+  db: SyncDb,
+  groupId: string,
+  plan: Pick<ImportPlan, "rows" | "links">,
+): Promise<
+  { ok: true; added: AddedProviders; write: (tx: SyncTx) => Promise<void> } | (Refusal & { row?: number })
+> => {
+  if (!(await canWrite(db, groupId))) return forbidden as Refusal;
+  for (const { content, sourceId } of plan.rows) {
+    const parsed = providerContentZSchema.safeParse(content);
+    if (!parsed.success)
+      return { ...invalid(PROVIDER_INVALID, parsed.error), ...(sourceId && { row: Number(sourceId) }) };
+  }
+  const by = linkedNow(db, groupId);
+  const rows = importRows(db, groupId, plan, by.now);
+  if ("ok" in rows) return rows;
+  const places = new Set(plan.rows.filter((row) => isPlaceType(row.content.type)).map((row) => row.id));
+  const ids = plan.rows.map((row) => row.id);
+  return {
+    ok: true,
+    added: {
+      ids: [...ids.filter((id) => !places.has(id)), ...ids.filter((id) => places.has(id))],
+      links: plan.links.map(({ providerId, placeId }) => providerPlaceId(providerId, placeId)),
+    },
+    write: async (tx) => {
+      for (const row of rows) await tx.insert(providers).values(row);
+      await addPlaceLinks(tx, by, plan.links);
+    },
+  };
+};
+
+/** Add a scanned page's contacts (`plannedProviders`) in one local transaction of their own. */
+export const addScannedProviders = async (
+  db: SyncDb,
+  groupId: string,
+  plan: ImportPlan,
+): Promise<ProvidersWriteResult> => {
+  const planned = await plannedProviders(db, groupId, plan);
+  if (!planned.ok) return planned;
+  if (planned.added.ids.length) await db.drizzle.transaction(planned.write);
+  return { ok: true, ...planned.added };
+};
+
+/** The rows that link one entry to each of these contacts, in their order, timed after its latest link. */
+export const entryProviderRows = async (
+  db: SyncDb,
+  groupId: string,
+  entryId: string,
+  providerIds: readonly string[],
+) => {
+  const now = nowTimestamp();
+  const times = linkTimes(now, providerIds.length, await latestLink(db, entryId));
+  return providerIds.map((providerId, i) => newLinkRow(db, groupId, entryId, providerId, times[i] ?? now));
+};
+
+/**
+ * Undo `addScannedProviders`: each contact deleted as `removeProvider` deletes one, in the order given (the
+ * people before the places they are at, which can't go while someone is there). Only one nobody has changed
+ * or used since goes, judged by the delete itself, for an edit or a use may sync in until then; the server
+ * judges again at the upload, by what this device hasn't synced. One that stays is said.
+ */
+export const removeProviders = async (db: SyncDb, { ids, links }: AddedProviders): Promise<ActionResult> => {
+  // Its row was written once: an edit moves `updated_at`, here or as the server stamps it.
+  const onlyIf = sql`updated_at = created_at AND ${unusedProvider(links)}`;
+  // Each contact's flag names the link it was added with: the server excuses that one alone.
+  const own = await db.powersync.getAll<DeviceRow<typeof providerPlaces, "id" | "provider_id">>(
+    "SELECT id, provider_id FROM provider_place WHERE id IN (SELECT value FROM json_each(?)) ORDER BY id",
+    [JSON.stringify(links)],
+  );
+  const linkOf = new Map(own.map((link) => [link.provider_id, link.id]));
+  for (const id of ids) {
+    const metadata = providerUndoAddManyMetadata(linkOf.get(id));
+    const removed = await removeProvider(db, id, { onlyIf, metadata });
+    // Any other refusal is a place a kept person is at: said below, for the person is why.
+    if (removed === forbidden) return removed;
+  }
+  const left = await db.powersync.getAll<DeviceRow<typeof providers, "id">>(
+    "SELECT id FROM provider WHERE deleted_at IS NULL AND id IN (SELECT value FROM json_each(?)) ORDER BY id",
+    [JSON.stringify(ids)],
+  );
+  return left.length ? refuse(textOf(scanText)("undoKept")) : { ok: true };
+};
+
 // ---------------------------------------------------------------------------
 // The timeline's "with …" line
 // ---------------------------------------------------------------------------
@@ -882,6 +1015,13 @@ export const windowLinksQuery = (window: LocalQuery): LocalQuery => ({
         ORDER BY l.entry_id, l.created_at, l.id`,
   params: window.params,
 });
+
+/** The providers linked to the entries with these ids (a JSON array of them), in link order. */
+export const entriesLinksQuery = (entryIds: string): LocalQuery =>
+  windowLinksQuery({
+    sql: "FROM timeline_entry WHERE id IN (SELECT value FROM json_each(?))",
+    params: [entryIds],
+  });
 
 /**
  * The providers linked to the timeline's loaded entries: `historyQuery`'s

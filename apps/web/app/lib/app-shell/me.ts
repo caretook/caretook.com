@@ -184,6 +184,7 @@ const without = (pending: SettingsChange, sent: SettingsChange): SettingsChange 
       const retired = (entry.retired ?? []).filter((nudge) => !gone?.retired?.includes(nudge));
       const kept = {
         ...(entry.opened && !gone?.opened && { opened: true as const }),
+        ...(entry.openedInApp && !gone?.openedInApp && { openedInApp: true as const }),
         ...(retired.length > 0 && { retired }),
       };
       if (Object.keys(kept).length > 0) groups[groupId] = kept;

@@ -11,6 +11,7 @@ import { Outlet, useLocation } from "react-router";
 import { tagOptionMark } from "~/components/tags";
 import { useTodoTick } from "~/components/todos";
 import { pageTitle } from "~/lib/app-shell/pageTitle";
+import { isFirstLoad } from "~/lib/core/revalidate";
 import { sessionContext } from "~/lib/auth/session";
 import { formatOrList } from "~/lib/core/format";
 import { textOf } from "~/lib/i18n/text";
@@ -68,6 +69,7 @@ export function shouldRevalidate({
   defaultShouldRevalidate,
 }: ShouldRevalidateFunctionArgs) {
   if (formMethod) return false;
+  if (isFirstLoad()) return true;
   if (currentUrl.pathname === nextUrl.pathname) return false;
   if (nextParams.groupId && onlyTodoSheetChanged(nextParams.groupId, currentUrl, nextUrl)) return false;
   return defaultShouldRevalidate;

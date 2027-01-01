@@ -15,6 +15,7 @@ import {
   MapPin,
   Activity,
 } from "lucide-react";
+import { dateTimeFormatOf } from "@caretook/data/domain";
 import { labelWords, periodShell } from "@caretook/data/i18n";
 import { periodType, periodTypeNow, periodTypeShort } from "@caretook/data/labels/carePeriods";
 import { localeFor } from "../i18n/locale";
@@ -141,38 +142,23 @@ export const currentLineText = (
 // Times and days, in the recipient's zone
 // ---------------------------------------------------------------------------
 
-const formats = new Map<string, Intl.DateTimeFormat>();
-const format = (locale: string, name: string, options: Intl.DateTimeFormatOptions) => {
-  const key = `${locale}:${name}`;
-  let f = formats.get(key);
-  if (!f) {
-    f = new Intl.DateTimeFormat(locale, options);
-    formats.set(key, f);
-  }
-  return f;
-};
+const timeFormat = dateTimeFormatOf({ hour: "numeric", minute: "2-digit" });
+const yearFormat = dateTimeFormatOf({ year: "numeric" });
+const dayFormat = dateTimeFormatOf({ month: "short", day: "numeric" });
+const dayOfYearFormat = dateTimeFormatOf({ month: "short", day: "numeric", year: "numeric" });
 
 /** "2:20 PM" or "14:20" in the zone, by the language's locale. */
 export const timeText = (iso: string, timeZone: string, language = activeLanguage()) =>
-  format(localeFor(language), `t:${timeZone}`, {
-    timeZone,
-    hour: "numeric",
-    minute: "2-digit",
-  }).format(new Date(iso));
+  timeFormat(localeFor(language), timeZone).format(new Date(iso));
 
 /** A machine format (en-US only to compare): the year an instant falls in. */
 const yearOf = (instant: string | number | Date, timeZone: string) =>
-  format("en-US", `y:${timeZone}`, { timeZone, year: "numeric" }).format(new Date(instant));
+  yearFormat("en-US", timeZone).format(new Date(instant));
 
 /** "Nov 12", with the year when it isn't `now`'s ("Nov 12, 2025"). */
 export const dateText = (iso: string, timeZone: string, now: Date, language = activeLanguage()) => {
   const withYear = yearOf(iso, timeZone) !== yearOf(now, timeZone);
-  return format(localeFor(language), `d:${timeZone}:${withYear}`, {
-    timeZone,
-    month: "short",
-    day: "numeric",
-    year: withYear ? "numeric" : undefined,
-  }).format(new Date(iso));
+  return (withYear ? dayOfYearFormat : dayFormat)(localeFor(language), timeZone).format(new Date(iso));
 };
 
 /** A start: "Nov 12, 14:20", or "Nov 12" for a date-only start. */

@@ -444,7 +444,7 @@ describe("as-needed rows", () => {
         title: "Acetaminophen 500 mg",
         form: null,
         amount: "2 tablets",
-        limit: "Up to 4 a day",
+        limit: "Up to 4 in 24 hours",
         lines: AS_NEEDED_LINES,
       },
       {
@@ -473,10 +473,10 @@ describe("as-needed limits", () => {
     sheet([med({ name: "Pain", schedule })]).asNeeded[0]?.limit;
 
   it("read as the count, the gap, both or nothing", () => {
-    expect(limit({ type: "asNeeded", maxPerDay: 4 })).toBe("Up to 4 a day");
+    expect(limit({ type: "asNeeded", maxPerDay: 4 })).toBe("Up to 4 in 24 hours");
     expect(limit({ type: "asNeeded", minMinutes: 240 })).toBe("At least 4 hours apart");
     expect(limit({ type: "asNeeded", maxPerDay: 4, minMinutes: 240 })).toBe(
-      "Up to 4 a day, at least 4 hours apart",
+      "Up to 4 in 24 hours, at least 4 hours apart",
     );
     expect(limit({ type: "asNeeded" })).toBeNull();
   });
@@ -502,5 +502,93 @@ describe("the dose marks", () => {
       ["R", "refused", "Refused"],
     ]);
     expect(DOSE_MARKS.map((m) => m.state)).toEqual([...DOSE_STATUSES]);
+  });
+});
+
+describe("a stop set back to an earlier day, then a restart", () => {
+  const changesOf = (medicationId: string): ScheduleChange[] => [
+    {
+      id: "stop",
+      occurredAt: "2026-11-19T18:00:00Z",
+      details: { medicationId, change: "stopped", stoppedOn: "2026-11-17" },
+    },
+    { id: "again", occurredAt: "2026-11-19T18:05:00Z", details: { medicationId, change: "resumed" } },
+  ];
+  const later = new Date("2026-11-25T18:00:00Z");
+  const interval = (from: "due" | "given"): MedicationSchedule => ({
+    type: "interval",
+    everyMinutes: 480,
+    from,
+    startsAt: "2026-11-10T16:00:00.000Z",
+  });
+
+  it("has no boxes for the days it was stopped", () => {
+    const m = med({ name: "Lisinopril", schedule: { type: "scheduled", slots: [{ time: "20:00" }] } });
+    const s = sheet([m], "2026-11-16", later, changesOf(m.id));
+    expect(s.groups[0]!.rows[0]!.days).toEqual([true, false, false, true, true, true, true]);
+  });
+
+  it.each(["due", "given"] as const)("has no lines for them on an interval from %s", (from) => {
+    const m = med({ name: "Tylenol", schedule: interval(from) });
+    const s = sheet([m], "2026-11-16", later, changesOf(m.id));
+    const counts = Array.from({ length: 7 }, (_, d) =>
+      s.intervals.reduce((n, row) => n + row.lines.filter((line) => line[d] !== null).length, 0),
+    );
+    expect(counts.map((c) => c > 0)).toEqual([true, false, false, true, true, true, true]);
+  });
+
+  it.each(["due", "given"] as const)("keeps a morning taken before it that day, from %s", (from) => {
+    const m = med({ name: "Tylenol", schedule: interval(from) });
+    // Stopped 10:00 to 15:00 on the 17th, then the stop set back to that day.
+    const paused = [
+      { id: "s0", occurredAt: "2026-11-17T18:00:00Z", details: { medicationId: m.id, change: "stopped" } },
+      { id: "r0", occurredAt: "2026-11-17T23:00:00Z", details: { medicationId: m.id, change: "resumed" } },
+    ];
+    const s = sheet([m], "2026-11-16", later, [...paused, ...changesOf(m.id)]);
+    const has = (d: number) => s.intervals.some((row) => row.lines.some((line) => line[d] !== null));
+    expect([1, 2].map(has)).toEqual([true, false]);
+  });
+
+  const change = (
+    medicationId: string,
+    occurredAt: string,
+    kind: "stopped" | "resumed",
+    stoppedOn?: string,
+  ) => ({
+    id: `${kind} ${occurredAt}`,
+    occurredAt,
+    details: { medicationId, change: kind, ...(stoppedOn && { stoppedOn }) },
+  });
+  const daysWith = (m: ReturnType<typeof med>, changes: ScheduleChange[]) => {
+    const { intervals } = sheet([m], "2026-11-16", later, changes);
+    return Array.from({ length: 7 }, (_, d) =>
+      intervals.some((row) => row.lines.some((line) => line[d] !== null)),
+    );
+  };
+
+  it("has none for a day it was paused into and then set back over", () => {
+    const m = med({ name: "Tylenol", schedule: interval("given") });
+    const days = daysWith(m, [
+      change(m.id, "2026-11-18T07:00:00Z", "stopped"),
+      change(m.id, "2026-11-18T09:00:00Z", "resumed"),
+      ...changesOf(m.id),
+    ]);
+    // Paused from 23:00 on the 17th to 01:00 on the 18th; the stop set back to the 17th runs from that restart.
+    expect(days).toEqual([true, true, false, true, true, true, true]);
+  });
+
+  it("keeps a day it was taken only in the middle of", () => {
+    const m = med({ name: "Tylenol", schedule: interval("given") });
+    // On the 19th: a stop set back to the 17th at 09:00, taken 10:00 to 15:00, back at 22:00, and that last part
+    // set back over the next morning.
+    const days = daysWith(m, [
+      change(m.id, "2026-11-19T17:00:00Z", "stopped", "2026-11-17"),
+      change(m.id, "2026-11-19T18:00:00Z", "resumed"),
+      change(m.id, "2026-11-19T23:00:00Z", "stopped"),
+      change(m.id, "2026-11-20T06:00:00Z", "resumed"),
+      change(m.id, "2026-11-20T18:00:00Z", "stopped", "2026-11-19"),
+      change(m.id, "2026-11-20T18:05:00Z", "resumed"),
+    ]);
+    expect(days[3]).toBe(true);
   });
 });

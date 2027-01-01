@@ -71,9 +71,13 @@ export type SetupNudge = (typeof SETUP_NUDGES)[number];
 /** The most care groups whose setup one account remembers. */
 export const MAX_GROUP_SETUP = 500;
 
-/** One group's setup, as the account that set it up left it: the setup pages opened, and the nudges retired. */
+/**
+ * One group's setup, as the account that set it up left it: the setup pages
+ * opened (anywhere, and in the installed app), and the nudges retired.
+ */
 const groupSetupEntryZSchema = z.strictObject({
   opened: z.literal(true).optional(),
+  openedInApp: z.literal(true).optional(),
   retired: z.array(z.enum(SETUP_NUDGES)).max(SETUP_NUDGES.length).optional(),
 });
 export type GroupSetupEntry = z.infer<typeof groupSetupEntryZSchema>;
@@ -170,8 +174,8 @@ export const resolveGroupSetup = (prefs: UserPreferences | null | undefined): Gr
 
 /**
  * Two setup records as one, so a change made offline on one device never
- * undoes another device's: every group from both, `opened` once either has
- * it, and both lists of retired nudges. Nothing is ever unset. Keeps the
+ * undoes another device's: every group from both, `opened` and
+ * `openedInApp` once either has it, and both lists of retired nudges. Nothing is ever unset. Keeps the
  * newest groups within the cap (a group keeps its first place).
  */
 export const mergeGroupSetup = (
@@ -185,6 +189,7 @@ export const mergeGroupSetup = (
       const retired = [...new Set([...(before.retired ?? []), ...(entry.retired ?? [])])];
       merged[groupId] = {
         ...((before.opened || entry.opened) && { opened: true as const }),
+        ...((before.openedInApp || entry.openedInApp) && { openedInApp: true as const }),
         ...(retired.length > 0 && { retired }),
       };
     }

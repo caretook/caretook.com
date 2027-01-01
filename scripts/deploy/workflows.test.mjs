@@ -14,6 +14,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { DEPLOY_ENV_VARIABLES } from "../../apps/web/app/.server/deployEnv.ts";
 import { parseYaml as parseYamlStrict } from "../../packages/data/src/db/roles/syncConfig.ts";
+import { UNIT_PROJECTS } from "../ci/shards.mjs";
 
 /** The reader refuses an inline `{}` (the watch's empty permissions); those lines are checked as text. */
 const parseYaml = (text) => parseYamlStrict(text.replace(/^permissions: \{\}$/m, "permissions:"));
@@ -56,11 +57,15 @@ describe("the deploy workflows", () => {
       ".github/workflows/ci.yml",
       ".github/workflows/codeql.yml",
       ".github/workflows/db-access.yml",
+      ".github/workflows/deploy-environment.yml",
       ".github/workflows/deploy.yml",
       ".github/workflows/first-account.yml",
+      ".github/workflows/label-check-build.yml",
+      ".github/workflows/remove-passkeys.yml",
       ".github/workflows/reset-staging.yml",
       ".github/workflows/rotate-jwks.yml",
       ".github/workflows/seed-staging.yml",
+      ".github/workflows/testflight-archive.yml",
       ".github/workflows/watch.yml",
     ]);
   });
@@ -81,35 +86,50 @@ describe("the deploy workflows", () => {
     expect(Object.keys(deploy.on)).toEqual(["push", "workflow_dispatch"]);
     // Any change but one to the help site alone, which has its own deploy.
     expect(deploy.on.push).toEqual({ branches: ["staging", "main"], "paths-ignore": ["apps/docs/**"] });
-    expect(deploy.concurrency.group).toMatch(/production.*staging/);
-    expect(deploy.concurrency["cancel-in-progress"]).toBe("false");
-    expect(deploy.jobs.deploy.environment).toMatch(/main.*production.*staging/);
+    const target = "${{ inputs.environment || (github.ref_name == 'main' && 'production' || 'staging') }}";
+    expect(deploy.jobs.deploy.with.environment).toBe(target);
+    const one = parseYaml(read(".github/workflows/deploy-environment.yml"));
+    expect(Object.keys(one.on)).toEqual(["workflow_call"]);
+    expect(one.jobs.deploy.concurrency).toEqual({
+      group: "deploy-${{ inputs.environment }}",
+      "cancel-in-progress": "false",
+    });
+    expect(one.jobs.deploy.environment).toBe("${{ inputs.environment }}");
+    expect(one.jobs.deploy.env.DEPLOY_TARGET).toBe("${{ inputs.environment }}");
   });
 
-  it("deploys the demo by a manual run, from main only", () => {
+  it("deploys the demo after a green production deploy, or by a manual run, from main only (B-3037)", () => {
     const deploy = parseYaml(read(".github/workflows/deploy.yml"));
+    // `needs` with no status function in `if`: a failed or cancelled production deploy skips it.
+    expect(deploy.jobs.demo).toMatchObject({
+      needs: "deploy",
+      if: "github.event_name == 'push' && github.ref_name == 'main'",
+      uses: deploy.jobs.deploy.uses,
+      with: { environment: "demo" },
+    });
     expect(deploy.on.workflow_dispatch.inputs.environment.options).toEqual(["demo"]);
-    // The push mapping is kept; a dispatch takes the input.
-    const target = "${{ inputs.environment || (github.ref_name == 'main' && 'production' || 'staging') }}";
-    expect(deploy.concurrency.group).toBe(`deploy-${target}`);
-    expect(deploy.jobs.deploy.environment).toBe(target);
-    expect(deploy.jobs.deploy.env.DEPLOY_TARGET).toBe(target);
 
-    const guard = deploy.jobs.deploy.steps[0];
+    const guard = parseYaml(read(".github/workflows/deploy-environment.yml")).jobs.deploy.steps[0];
     expect(guard.id).toBe("guard");
-    expect(guard.if).toBe("github.event_name == 'workflow_dispatch'");
+    expect(guard.if).toBe("inputs.environment == 'demo'");
     const runGuard = (ref) =>
       spawnSync("bash", ["-c", guard.run], { env: { ...process.env, REF_NAME: ref }, encoding: "utf8" });
     expect(runGuard("main").status).toBe(0);
     for (const ref of ["staging", "dev", "prd/demo-site-3"]) expect(runGuard(ref).status).toBe(1);
   });
 
-  it.each(WORKFLOWS.filter((p) => !/\/(deploy|ci|codeql|chromium-image|watch)\.yml$/.test(p)))(
-    "%s runs only by hand",
-    (path) => {
-      expect(Object.keys(parseYaml(read(path)).on)).toEqual(["workflow_dispatch"]);
-    },
-  );
+  // The label check's build also runs on a push to its one branch (scripts/scan-check/labelCheckBuild.test.mjs), and
+  // TestFlight's archive on a push to a `testflight/` one (scripts/build/testflight.test.mjs).
+  it.each(
+    WORKFLOWS.filter(
+      (p) =>
+        !/\/(deploy|deploy-environment|ci|codeql|chromium-image|watch|label-check-build|testflight-archive)\.yml$/.test(
+          p,
+        ),
+    ),
+  )("%s runs only by hand", (path) => {
+    expect(Object.keys(parseYaml(read(path)).on)).toEqual(["workflow_dispatch"]);
+  });
 
   it("builds the Chromium image by hand or on a CI push that changes what goes into it", () => {
     const text = read(".github/workflows/chromium-image.yml");
@@ -161,23 +181,23 @@ describe("the deploy workflows", () => {
       expect(unit).not.toContain("tooling:browser");
     }
     // The real project split: a pattern Vitest ignores fails here.
-    const list = (project) =>
-      execFileSync("pnpm", ["exec", "vitest", "list", "--filesOnly", "--project", project], {
-        cwd: root,
-        encoding: "utf8",
-      });
-    expect(list("project:tooling")).not.toContain("project/browser-run.test.mjs");
-    expect(
-      list("tooling:browser")
-        .trim()
-        .split("\n")
-        .filter((l) => l.includes(".test.")),
-    ).toHaveLength(1);
-    expect(list("tooling:browser")).toContain("project/browser-run.test.mjs");
-    const step = jobs.integration.steps.find((s) => s.id === "browser-tooling");
+    const projects = ["project:tooling", "tooling:browser"];
+    const out = execFileSync(
+      "pnpm",
+      ["exec", "vitest", "list", "--filesOnly", "--json", ...projects.flatMap((p) => ["--project", p])],
+      { cwd: root, encoding: "utf8" },
+    );
+    /** @type {{ file: string, projectName: string }[]} */
+    const listed = JSON.parse(out.slice(out.indexOf("[")));
+    const isRunner = ({ file }) => file.endsWith("project/browser-run.test.mjs");
+    const [tooling, browser] = projects.map((p) => listed.filter((one) => one.projectName === p));
+    expect(tooling.length).toBeGreaterThan(1);
+    expect(tooling.some(isRunner)).toBe(false);
+    expect(browser.map(isRunner)).toEqual([true]);
+    const step = jobs["integration-1"].steps.find((s) => s.id === "browser-tooling");
     expect(step.run).toContain("--project tooling:browser");
     expect(step.if).toBe("${{ !cancelled() }}");
-    const report = jobs.integration.steps.find((s) => s.id === "report").run;
+    const report = jobs["integration-1"].steps.find((s) => s.id === "report").run;
     expect(report).toContain("ci-results/browser-tooling.json");
   }, 60_000);
 
@@ -185,9 +205,14 @@ describe("the deploy workflows", () => {
     const { jobs } = parseYaml(read(".github/workflows/ci.yml"));
     const tierOf = {
       static: "static",
+      lint: "static",
+      "lint-2": "static",
       "unit-1": "unit",
       "unit-2": "unit",
-      integration: "integration",
+      "integration-1": "integration",
+      "integration-2": "integration",
+      "integration-3": "integration",
+      "integration-4": "integration",
       "components-1": "components",
       "components-2": "components",
       "components-3": "components",
@@ -207,10 +232,13 @@ describe("the deploy workflows", () => {
     };
     const tierJobs = Object.keys(tierOf);
     expect([...Object.keys(jobs)].sort()).toEqual(["plan", ...tierJobs, "verdict"].sort());
-    // A narrowed run has one components job and one unit job, so the other shards have their own switch.
+    // A narrowed run has one job of each sharded tier, so the other shards have their own switch.
     const switchOf = {
       ...tierOf,
       "unit-2": "unit2",
+      "integration-2": "integration2",
+      "integration-3": "integration2",
+      "integration-4": "integration2",
       "components-2": "components2",
       "components-3": "components2",
       "components-4": "components2",
@@ -227,7 +255,13 @@ describe("the deploy workflows", () => {
     const upload = jobs.verdict.steps.at(-1);
     expect(upload.uses).toMatch(/^actions\/upload-artifact@[0-9a-f]{40}$/);
     expect(upload.with).toMatchObject({ name: "verdict", "retention-days": "7" });
-    expect(jobs.integration.services.postgres.ports).toEqual(["5435:5432"]);
+    for (const n of [1, 2, 3, 4]) {
+      const ids = jobs[`integration-${n}`].steps.map((s) => s.id);
+      expect(ids.indexOf("postgres")).toBe(ids.indexOf("test") - 1);
+      expect(jobs[`integration-${n}`].steps.find((s) => s.id === "postgres").run).toBe(
+        "bash scripts/ci/start-postgres.sh",
+      );
+    }
   });
 
   it.each([1, 2])("runs CI's unit shard %i, timed on its own, and reports it", (n) => {
@@ -395,12 +429,85 @@ describe("the deploy workflows", () => {
     });
   });
 
+  describe("the integration shards' Postgres", () => {
+    let dir;
+    beforeEach(() => {
+      dir = mkdtempSync(join(tmpdir(), "start-postgres-"));
+    });
+    afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+    /** Runs the real script against a docker whose pulls exit by the next of "codes". */
+    const run = (codes, ready = 0) => {
+      writeFileSync(
+        join(dir, "docker"),
+        `#!/bin/bash
+echo "$*" >> "$STUB_DIR/calls"
+case "$1" in
+  pull) codes=($STUB_CODES); n=$(grep -c "^pull " "$STUB_DIR/calls"); exit "\${codes[$((n - 1))]:-1}" ;;
+  exec) exit "$STUB_READY" ;;
+esac
+`,
+        { mode: 0o755 },
+      );
+      const { status } = spawnSync("/bin/bash", ["scripts/ci/start-postgres.sh"], {
+        cwd: root,
+        encoding: "utf8",
+        env: {
+          PATH: `${dir}:/usr/bin:/bin`,
+          STUB_DIR: dir,
+          STUB_CODES: codes.join(" "),
+          STUB_READY: String(ready),
+          CI_PG_PASSWORD: "fictional",
+          CI_PG_RETRY_SLEEP: "0",
+          CI_PG_READY_SLEEP: "0",
+        },
+        timeout: 15_000,
+      });
+      const calls = readFileSync(join(dir, "calls"), "utf8").trim().split("\n");
+      return {
+        status,
+        pulls: calls.filter((c) => c.startsWith("pull ")),
+        ran: calls.find((c) => c.startsWith("run ")),
+      };
+    };
+
+    it("comes from the first registry that gives it, the same image from each", () => {
+      const refused = run([1, 1, 0]);
+      expect(refused.status).toBe(0);
+      expect(refused.pulls).toHaveLength(3);
+      expect(new Set(refused.pulls.map((p) => p.split(" ").at(-1).split("/")[0])).size).toBe(3);
+      expect(new Set(refused.pulls.map((p) => p.split("postgres:")[1])).size).toBe(1);
+      expect(refused.pulls[0]).toMatch(/@sha256:[0-9a-f]{64}$/);
+      expect(refused.ran).toContain(refused.pulls[2].split(" ").at(-1));
+      expect(refused.ran).toContain("--publish 5435:5432");
+    });
+
+    it("fails the job, starting nothing, when every registry refuses twice", () => {
+      const none = run([]);
+      expect(none.status).toBe(1);
+      expect(none.pulls).toHaveLength(6);
+      expect(none.ran).toBeUndefined();
+    });
+
+    it("fails the job when Postgres never answers", () => {
+      expect(run([0], 1).status).toBe(1);
+    });
+
+    it("is the version the local databases run", () => {
+      const image = /^image=(.+)$/m.exec(read("scripts/ci/start-postgres.sh"))[1];
+      expect(read("docker-compose.yml")).toContain(`image: ${image}\n`);
+    });
+  });
+
   it("reruns through the test job, with quarantine steps that can't fail the run", () => {
     const { jobs } = parseYaml(read(".github/workflows/ci.yml"));
     for (const name of [
       "unit-1",
       "unit-2",
-      "integration",
+      "integration-1",
+      "integration-2",
+      "integration-3",
+      "integration-4",
       "components-1",
       "components-2",
       "components-3",
@@ -414,8 +521,8 @@ describe("the deploy workflows", () => {
       expect(jobs[name].steps.find((s) => s.id === "test").run).toMatch(/^node scripts\/ci\/test-job\.mjs /);
     for (const [name, id] of [
       ["unit-1", "quarantine"],
-      ["integration", "quarantine"],
-      ["integration", "quarantine-browser"],
+      ["integration-1", "quarantine"],
+      ["integration-1", "quarantine-browser"],
       ["components-1", "quarantine"],
     ]) {
       const step = jobs[name].steps.find((s) => s.id === id);
@@ -425,6 +532,9 @@ describe("the deploy workflows", () => {
     // One shard runs the quarantined tests, not every shard.
     for (const name of [
       "unit-2",
+      "integration-2",
+      "integration-3",
+      "integration-4",
       "components-2",
       "components-3",
       "components-4",
@@ -435,8 +545,52 @@ describe("the deploy workflows", () => {
       "components-9",
     ])
       expect(jobs[name].steps.some((s) => s.id === "quarantine")).toBe(false);
-    for (const name of ["static", "build", "browser"])
+    for (const name of ["static", "lint", "lint-2", "build", "browser"])
       expect(jobs[name].outputs.started).toContain("steps.started");
+  });
+
+  // Each static check runs in one job, whole, and no step may fail quietly.
+  it("runs the format, lint, types, docs budget and check areas between the static and lint jobs", () => {
+    const { jobs } = parseYaml(read(".github/workflows/ci.yml"));
+    const runs = (name) => jobs[name].steps.filter((s) => s.run).map((s) => s.run);
+    // Each half leaves out folders the other one lints: what neither names is in both.
+    const leftOut = ["lint", "lint-2"].map((name) => {
+      const run = runs(name).find((r) => r.startsWith("pnpm lint"));
+      return [...run.matchAll(/--ignore-pattern '([^']+)'/g)].map((m) => m[1]);
+    });
+    expect(leftOut.map((one) => one.length > 0)).toEqual([true, true]);
+    for (const a of leftOut[0])
+      for (const b of leftOut[1]) expect(a.startsWith(b) || b.startsWith(a), `${a} and ${b}`).toBe(false);
+    expect(runs("static")).toEqual(
+      expect.arrayContaining([
+        "pnpm format:check",
+        "pnpm typecheck",
+        "pnpm docs:budget",
+        "node scripts/project/check-areas.mjs lint",
+      ]),
+    );
+    for (const name of ["static", "lint", "lint-2"])
+      expect(jobs[name].steps.some((s) => s["continue-on-error"])).toBe(false);
+  });
+
+  it("runs in each unit shard exactly the projects the unit ceiling counts", () => {
+    const { jobs } = parseYaml(read(".github/workflows/ci.yml"));
+    for (const name of ["unit-1", "unit-2"]) {
+      const { run } = jobs[name].steps.find((s) => s.id === "test");
+      expect([...run.matchAll(/--project (\S+)/g)].map((m) => m[1]).sort()).toEqual(
+        [...UNIT_PROJECTS].sort(),
+      );
+    }
+  });
+
+  it("hands both unit shards the plan's list of tooling tests to leave out", () => {
+    const { jobs } = parseYaml(read(".github/workflows/ci.yml"));
+    expect(jobs.plan.outputs.skip_tooling).toBe("${{ steps.tooling.outputs.skip_tooling }}");
+    expect(jobs.plan.steps.find((s) => s.id === "tooling").run).toContain("scripts/ci/tooling-diff.mjs");
+    for (const name of ["unit-1", "unit-2"])
+      expect(jobs[name].env).toMatchObject({
+        CARETOOK_CI_SKIP_TOOLING: "${{ needs.plan.outputs.skip_tooling }}",
+      });
   });
 
   it("builds both targets in CI's build job, with no debug handle in either client", () => {
@@ -450,6 +604,18 @@ describe("the deploy workflows", () => {
     expect(run("grep")).toContain("caretookSync");
     // grep on a missing directory finds nothing, which would pass.
     expect(run("grep")).toContain('test -d "$dir" ||');
+  });
+
+  it("builds the Android app in the build job, on the native build, when the plan says so", () => {
+    const { plan, build } = parseYaml(read(".github/workflows/ci.yml")).jobs;
+    expect(plan.outputs.android).toBe("${{ steps.android.outputs.android }}");
+    expect(plan.steps.find((s) => s.id === "android").run).toContain("scripts/ci/android-diff.mjs");
+    const ids = build.steps.map((s) => s.id);
+    expect(ids.indexOf("android")).toBeGreaterThan(ids.indexOf("native"));
+    const step = build.steps.find((s) => s.id === "android");
+    expect(step.if).toContain("needs.plan.outputs.android == 'true'");
+    expect(step["continue-on-error"]).toBeUndefined();
+    expect(step.run).toMatch(/cap sync android[\s\S]*gradlew .*assembleDebug assembleRelease/);
   });
 
   it("runs the browser suite on the Docker stack, against a check build it serves itself", () => {
@@ -519,8 +685,7 @@ describe("the deploy workflows", () => {
   });
 
   it("runs the deploy's steps in order", () => {
-    const deploy = parseYaml(read(".github/workflows/deploy.yml"));
-    const steps = deploy.jobs.deploy.steps;
+    const { steps } = parseYaml(read(".github/workflows/deploy-environment.yml")).jobs.deploy;
     expect(steps.map((s) => s.id)).toEqual([
       "guard",
       "checkout",
@@ -551,7 +716,7 @@ describe("the deploy workflows", () => {
   });
 
   describe("the deploy's promote and rollback", () => {
-    const { steps, env: jobEnv } = parseYaml(read(".github/workflows/deploy.yml")).jobs.deploy;
+    const { steps, env: jobEnv } = parseYaml(read(".github/workflows/deploy-environment.yml")).jobs.deploy;
     const step = (id) => steps.find((s) => s.id === id);
 
     let dir;
@@ -702,7 +867,7 @@ describe("the deploy workflows", () => {
   });
 
   it("migrates and applies roles as the migrations role, in a deployed APP_ENV", () => {
-    const steps = parseYaml(read(".github/workflows/deploy.yml")).jobs.deploy.steps;
+    const steps = parseYaml(read(".github/workflows/deploy-environment.yml")).jobs.deploy.steps;
     for (const id of ["migrate", "roles"]) {
       const { env } = steps.find((s) => s.id === id);
       expect(env.MIGRATIONS_DATABASE_URL).toBe("${{ secrets.MIGRATIONS_DATABASE_URL }}");
@@ -712,7 +877,7 @@ describe("the deploy workflows", () => {
   });
 
   it("gives the env check every variable it knows", () => {
-    const steps = parseYaml(read(".github/workflows/deploy.yml")).jobs.deploy.steps;
+    const steps = parseYaml(read(".github/workflows/deploy-environment.yml")).jobs.deploy.steps;
     const { env } = steps.find((s) => s.id === "env");
     expect(Object.keys(env).sort()).toEqual([...DEPLOY_ENV_VARIABLES].sort());
   });
@@ -750,6 +915,7 @@ describe("the deploy workflows", () => {
 
   it.each([
     [".github/workflows/admin-grant.yml", ["email"]],
+    [".github/workflows/remove-passkeys.yml", ["email", "reason"]],
     [".github/workflows/db-access.yml", ["email", "reason", "case"]],
     [".github/workflows/rotate-jwks.yml", ["reason"]],
   ])("%s keeps what the operator typed out of the log and the summary", (path, typed) => {
@@ -784,7 +950,7 @@ describe("the deploy workflows", () => {
     const commands = rest.filter((line) => line.includes("pnpm"));
     expect(commands.length).toBeGreaterThan(0);
     for (const line of commands)
-      expect(line).toMatch(/\bpnpm --silent (admin:grant|db:access|auth:rotate-jwks) /);
+      expect(line).toMatch(/\bpnpm --silent (admin:grant|admin:remove-passkeys|db:access|auth:rotate-jwks) /);
     if (typed.includes("case")) {
       const at = rest.indexOf(caseCheck);
       expect(at).toBeGreaterThan(-1);
@@ -831,7 +997,11 @@ describe("the deploy workflows", () => {
     for (const step of [seedStep, reset.jobs.reset.steps.at(-1)]) {
       expect(step.env.INVITE_LINK_KEY).toBe("${{ secrets.INVITE_LINK_KEY }}");
     }
-    for (const path of [".github/workflows/admin-grant.yml", ".github/workflows/rotate-jwks.yml"]) {
+    for (const path of [
+      ".github/workflows/admin-grant.yml",
+      ".github/workflows/remove-passkeys.yml",
+      ".github/workflows/rotate-jwks.yml",
+    ]) {
       const doc = parseYaml(read(path));
       expect(doc.on.workflow_dispatch.inputs.environment.options).toEqual(["staging", "production", "demo"]);
     }
@@ -946,7 +1116,7 @@ describe("the pinned deploy tools", () => {
   });
 
   it("are installed frozen and on the PATH before the deploy runs a CLI", () => {
-    const steps = parseYaml(read(".github/workflows/deploy.yml")).jobs.deploy.steps;
+    const steps = parseYaml(read(".github/workflows/deploy-environment.yml")).jobs.deploy.steps;
     const install = steps.findIndex((s) => s.id === "deploy-tools");
     expect(steps[install].run).toContain("pnpm --dir tools/deploy install --frozen-lockfile");
     expect(steps[install].run).toContain(

@@ -17,7 +17,7 @@ import {
   NOW,
   NURSE,
   openPlanner,
-  PAST_URL,
+  TODOS_URL,
   PLANNER_URL,
   RIDE,
   SAM,
@@ -106,9 +106,7 @@ const chips = () =>
 const tab = (label: string) =>
   found(() =>
     [
-      ...document.querySelectorAll<HTMLAnchorElement>(
-        'main nav[aria-label="Upcoming, past, todos or tags"] a',
-      ),
+      ...document.querySelectorAll<HTMLAnchorElement>('main nav[aria-label="Upcoming, todos or tags"] a'),
     ].find((a) => a.textContent?.trim() === label),
   );
 const goTo = async (label: string) => {
@@ -159,7 +157,7 @@ describe("with the other filters", () => {
 });
 
 describe("the sheet, the chip and the tabs", () => {
-  test("a choice goes in the URL with its chip, counted; the chip drops it alone, Clear all every one; it stays on to Past, which ignores it, and back", async () => {
+  test("a choice goes in the URL with its chip, counted; the chip drops it alone, Clear all every one; it stays on to Todos and back", async () => {
     const device = await open("?kind=event");
     await choose(todoWho.unassigned);
     await expect.poll(() => chips()).toEqual(["Events", todoWho.unassigned]);
@@ -178,11 +176,8 @@ describe("the sheet, the chip and the tabs", () => {
 
     await choose(todoWho.mine);
     await shows(MY_EVENTS, [MINE, MOVE, BOXES]);
-    await goTo("Past");
-    await expect.poll(() => device.location()).toBe(`${PAST_URL}?who=mine`);
-    await expect.poll(() => titlesListed().length).toBeGreaterThan(3);
-    // Past's filter sheet has no Assigned to: no chip.
-    expect(document.querySelector('main ul[aria-label="Filters on"]')).toBeNull();
+    await goTo("Todos");
+    await expect.poll(() => device.location()).toBe(`${TODOS_URL}?who=mine`);
     await goTo("Upcoming");
     await expect.poll(() => device.location()).toBe(`${PLANNER_URL}?who=mine`);
     await shows(MY_EVENTS, [MINE, MOVE, BOXES]);

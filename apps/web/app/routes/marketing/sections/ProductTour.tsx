@@ -2,6 +2,7 @@ import type { Language } from "@caretook/data/language";
 import type { CSSProperties, KeyboardEvent, ReactNode, RefObject } from "react";
 
 import { ChevronLeft, ChevronRight } from "lucide-react";
+import { useEffect } from "react";
 
 import { HIT_AREA } from "~/components/ui/styles";
 import { TAB_UNDERLINE, useTabSlide } from "~/components/ui/tabLook";
@@ -38,6 +39,7 @@ export function ProductTour({
   footer,
   layout,
   flip = false,
+  picturesLeft = flip,
   anchors = false,
   eager = false,
 }: {
@@ -50,6 +52,8 @@ export function ProductTour({
   layout: keyof typeof LOOKS;
   /** The pictures on the left, on a cream band. */
   flip?: boolean;
+  /** The pictures on the left, the band as it is. */
+  picturesLeft?: boolean;
   /** Draw a link target per view (its `id` and `alsoAt`), and open the view the address names. */
   anchors?: boolean;
   /** Load the first picture at once. */
@@ -82,7 +86,7 @@ export function ProductTour({
         views
           .flatMap((view) => [view.id, ...(view.alsoAt ?? [])])
           .map((target) => <span key={target} id={target} className={`absolute top-0 ${look.offset}`} />)}
-      <div className={`${CONTAINER} ${GRID} ${look.grid} ${flip ? PICTURES_LEFT : PICTURES_RIGHT}`}>
+      <div className={`${CONTAINER} ${GRID} ${look.grid} ${picturesLeft ? PICTURES_LEFT : PICTURES_RIGHT}`}>
         <h2 id={headingId} className={`row-start-2 ${look.heading}`}>
           {heading}
         </h2>
@@ -168,8 +172,8 @@ function ViewText({ view, className }: { view: TourView; className?: string }) {
 }
 
 /**
- * A phone picture is sized to the screen's height; a desktop one takes the
- * column. With `beside` (round buttons stand beside it) each frame leaves 2 rem
+ * A phone picture is sized to the screen's height, a pair by its own width; a
+ * desktop one takes the column. With `beside` (round buttons stand beside it) each frame leaves 2 rem
  * each side for them, at every width.
  */
 function ViewPicture({
@@ -184,10 +188,12 @@ function ViewPicture({
   beside: boolean;
 }) {
   if (!view.image) return null;
-  const wide = screenshotFrame(view.image.name) === "desktop";
+  const frame = screenshotFrame(view.image.name);
+  const wide = frame === "desktop";
+  const width = { desktop: "w-full", pair: PAIR_WIDTH, phone: look.picture }[frame];
   return (
     <div className={`${SAMPLE} ${beside ? "px-8" : wide ? "px-2" : "min-[901px]:px-5"}`}>
-      <Screenshot image={view.image} eager={eager} className={wide ? "w-full" : look.picture} />
+      <Screenshot image={view.image} eager={eager} className={width} />
     </div>
   );
 }
@@ -199,6 +205,27 @@ const KEYS: Record<string, (index: number, count: number) => number> = {
   Home: () => 0,
   End: (_, count) => count - 1,
 };
+
+/**
+ * Marks a row whose switches are wider than it (`data-overflows`): only that one fades at its edge. It measures the
+ * switches, not the row's scroll width, which the room the mark adds would change.
+ */
+function useMarksOverflow(row: RefObject<HTMLElement | null>) {
+  useEffect(() => {
+    const el = row.current;
+    if (!el) return;
+    const mark = () => {
+      const [first, last] = [el.firstElementChild, el.lastElementChild];
+      if (!first || !last) return;
+      const width = last.getBoundingClientRect().right - first.getBoundingClientRect().left;
+      el.toggleAttribute("data-overflows", width > el.clientWidth + 1);
+    };
+    const observer = new ResizeObserver(mark);
+    observer.observe(el);
+    for (const child of el.children) observer.observe(child);
+    return () => observer.disconnect();
+  }, [row]);
+}
 
 function Switches({
   views,
@@ -217,6 +244,7 @@ function Switches({
 }) {
   const language = useSiteLanguage();
   const row = useRowInSight<HTMLDivElement>(shown);
+  useMarksOverflow(row);
   // The app's tabs' slide: the underline moves from the switch that was pressed.
   useTabSlide(row, shown, `tour:${controls}`);
 
@@ -326,6 +354,9 @@ const STEPS =
   "absolute inset-x-[max(-0.75rem,calc(var(--edge)-2.75rem))] flex h-0 items-center justify-between";
 // 36 px drawn in a 44 px target. The frame gives `main`'s buttons another height, corner and shadow.
 const STEP = "size-9! min-h-0! rounded-full! shadow-md!";
+/** A pair's width: the column's, up to a size its small print still reads at. */
+const PAIR_WIDTH =
+  "max-[901px]:w-[clamp(240px,38svh,360px)] max-[901px]:max-w-full min-[901px]:w-[min(100%,max(300px,40svh),400px)]";
 const PANEL =
   "relative min-w-0 flex-[0_0_100%] snap-start max-[901px]:flex max-[901px]:flex-col max-[901px]:px-px";
 const SAMPLE =
@@ -379,9 +410,10 @@ const LOOKS = {
   features: {
     offset: "max-[901px]:scroll-mt-[65px] min-[901px]:scroll-mt-32",
     grid: "max-[901px]:py-8 min-[901px]:grid-rows-[1fr_auto_auto_auto_auto_1fr] min-[901px]:gap-x-[clamp(2rem,5vw,5rem)] min-[901px]:py-12",
-    heading: "text-[clamp(2rem,3.3vw,2.9rem)] leading-[1.1] font-[650] tracking-[-0.045em]",
+    heading: "text-[clamp(2rem,3.3vw,2.9rem)] leading-[1.1] font-[650] tracking-[-0.045em] text-balance",
+    // A row too long for the phone fades at its right edge; the room after its last switch keeps that one clear.
     switches:
-      "gap-4 max-[901px]:mt-3 max-[901px]:overflow-x-auto max-[901px]:[scrollbar-width:none] min-[901px]:mt-[1.3rem] min-[901px]:flex-wrap",
+      "gap-4 max-[901px]:mt-3 max-[901px]:overflow-x-auto max-[901px]:data-overflows:pr-8 max-[901px]:data-overflows:[mask-image:linear-gradient(to_left,transparent,black_2rem)] max-[901px]:[scrollbar-width:none] min-[901px]:mt-[1.3rem] min-[901px]:flex-wrap",
     switch: "max-[901px]:tracking-[-0.025em] min-[901px]:px-[0.1rem]",
     switchText: { en: FEATURES_SWITCH_TEXT, es: FEATURES_SWITCH_TEXT },
     underline: "max-[901px]:bottom-0 min-[901px]:-bottom-px",

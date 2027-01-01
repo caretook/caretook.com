@@ -82,7 +82,7 @@ describe("timeline quick entry new items", () => {
       await userEvent.click(page.getByRole("button", { name: "Add medication" }));
       await expect.poll(() => device.location()).toMatch(/\/medications\/[0-9a-f-]{36}$/);
       const saved = await device.query<{ name: string; strength: string; form: string }>(
-        "SELECT name, strength, form FROM medication WHERE id <> ?",
+        "SELECT name, json_extract(ingredients, '$.lines[0].strength') AS strength, form FROM medication WHERE id <> ?",
         [LISINOPRIL.id],
       );
       expect(saved).toEqual([{ name: "Lisinopril", strength: "10 mg", form: "tablet" }]);

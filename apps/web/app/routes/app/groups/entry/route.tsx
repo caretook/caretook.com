@@ -7,7 +7,8 @@ import { canHaveNoteDocument } from "@caretook/data/schema";
 import { useMemo, useRef, useState } from "react";
 import { useLocation } from "react-router";
 import { EditorAvatars, LiveNotesEditor } from "~/components/notes";
-import { BackLink, Message, Notice, Page, TITLE_SUB, useLostFocus } from "~/components/ui";
+import { PageBack } from "~/components/shell";
+import { Message, Notice, Page, TITLE_SUB, useLostFocus } from "~/components/ui";
 import { START_AT_PARAM } from "~/lib/timeline/urls";
 import { WHEN_PARAM, WITH_PROVIDER_PARAM } from "~/lib/live-notes/urls";
 import { getGroup, useGroup } from "~/lib/app-shell/group";
@@ -17,6 +18,7 @@ import { titleFromText } from "~/lib/live-notes/noteTitle";
 import { createNoteDoc } from "~/lib/live-notes/notes.sync";
 import { sessionContext } from "~/lib/auth/session";
 import { onDemo } from "~/lib/marketing/noindex";
+import { papersPdfOnly } from "~/lib/paperwork/pdfOnly";
 import { getSync } from "~/lib/sync";
 import { entryKind } from "@caretook/data/labels/timeline";
 import { entryPage, entryShell, labelWords } from "@caretook/data/i18n";
@@ -25,8 +27,10 @@ import { useWords } from "~/lib/i18n/useWords";
 import { pageTitle } from "~/lib/app-shell/pageTitle";
 import { eventDraftFrom } from "~/lib/assistant/quickEntryDraft";
 import { EntryCancelledBanner } from "./EntryCancelledBanner";
+import { usePrint } from "~/components/print/controls";
 import { EntryPageHeader } from "./EntryPageHeader";
 import { EntryPrintView } from "./EntryPrintView";
+import { EntryTagsSection } from "./EntryTagsSection";
 import { EntryTodos } from "./EntryTodos";
 import { EventLinkedEntries } from "./EventLinkedEntries";
 import { entryTiming } from "~/lib/appointments/upcoming";
@@ -34,6 +38,7 @@ import { entryHeading, landingField, titleState, withEventDraft, wordsKind } fro
 import { loadEntry } from "./loadEntry";
 import { useEntryMentions } from "./useEntryMentions";
 import { useEntryPrint } from "./useEntryPrint";
+import { RefusesPhotos } from "./RefusesPhotos";
 import { useAddPhoto } from "./useAddPhoto";
 import { useLanding } from "./useLanding";
 import { useLiveEntry } from "./useLiveEntry";
@@ -41,7 +46,7 @@ import { useLiveEntry } from "./useLiveEntry";
 // Shared by web + native. A note (or an event, or lab results) is its live document: this page
 // is where it's written, by several people at once (Yjs), offline included.
 // Everything is local; edits sync through PowerSync like the rest of the
-// timeline. `/entries/new?kind=note|event|labResults` is a draft: the same route, so the
+// timeline. `/entries/new?kind=note|event|labResults|paperwork` is a draft: the same route, so the
 // editor stays mounted when it's saved (see useLiveEntry).
 
 export function meta({ loaderData }: Route.MetaArgs) {
@@ -100,6 +105,7 @@ function EntryPage({ loaderData, params }: Route.ComponentProps) {
   // The document's text, live (the print view's too): an untitled note's title follows it.
   const printed = useEntryPrint(loaderData.entry.id, loaderData.initial);
   const live = useLiveEntry(loaderData, groupId, printed.text);
+  const printing = usePrint();
   const { entry, canEditFields, canWriteText, deleted, saveError } = live;
   // Deleted by someone else: focus that was on what goes with it goes to the notice.
   // Its own delete leaves the page, however long after the row is gone that is.
@@ -127,7 +133,9 @@ function EntryPage({ loaderData, params }: Route.ComponentProps) {
   // A photo placed in the note is the stored entry's file, added by whoever may change its text (not on the demo).
   const owner = useMemo(() => ({ entryId: entry.id }), [entry.id]);
   const photo = useAddPhoto(owner);
-  const canAddPhoto = live.stored && canWriteText && !onDemo();
+  // On the website a paper takes PDFs only, so its text has no photo to add either.
+  const noPhotos = entry.kind === "paperwork" && papersPdfOnly();
+  const canAddPhoto = live.stored && canWriteText && !onDemo() && !noPhotos;
 
   const label = labelWords({ entryKind }, entry.kind, words);
   // When it was opened is enough: the heading only names an unnamed event's side of now.
@@ -152,9 +160,42 @@ function EntryPage({ loaderData, params }: Route.ComponentProps) {
     return (field === "title" ? title.editable : canWriteText) ? field : null;
   });
 
+  const notes = (notice?: string) => (
+    <LiveNotesEditor
+      key={entry.id}
+      ref={editor}
+      notice={notice}
+      label={t(`editorLabel.${wordsKind(entry.kind)}`)}
+      db={db}
+      documentId={entry.id}
+      groupId={groupId}
+      // A rescheduled event's notes carried on in the new one: these stay as they were.
+      canWrite={canWriteText}
+      initial={loaderData.initial}
+      autofocus={live.isNew && !loaderData.pickDay && landing !== "title"}
+      ensureSaved={live.ensureSaved}
+      // Everyone's chips show current providers and members as current.
+      providers={mentions.providers}
+      members={mentions.members}
+      // A pick links a provider, which only writers who set up do: an Easy helper types plain text.
+      mentionPopup={live.canSetUp}
+      onMention={mentions.onMention}
+      onAdd={mentions.onAdd}
+      onImport={mentions.onImport}
+      // The easy roles can't open a provider's page.
+      linkMentions={!easyRole}
+      owner={owner}
+      onAddPhoto={canAddPhoto ? photo.onAddPhoto : undefined}
+      // B-765: the same editor full screen, for a long note; readers too.
+      fullScreen={{
+        title: heading,
+        aside: <EditorAvatars documentId={entry.id} groupId={groupId} viewerId={db.userId} />,
+      }}
+    />
+  );
   return (
-    <Page className="print:p-0">
-      <BackLink
+    <Page width="frame" className="print:p-0">
+      <PageBack
         to={live.back.to}
         label={live.back.label}
         // Decided on leaving (B-690): a time edited here counts, and Back to the opener is a history step.
@@ -170,6 +211,7 @@ function EntryPage({ loaderData, params }: Route.ComponentProps) {
       <div className="space-y-4 print:hidden">
         <EntryPageHeader
           live={live}
+          text={printed.text}
           groupId={groupId}
           heading={heading}
           title={title}
@@ -179,6 +221,7 @@ function EntryPage({ loaderData, params }: Route.ComponentProps) {
             live.commitTitle(next);
             editor.current?.focus();
           }}
+          printing={printing}
           editors={!deleted && <EditorAvatars documentId={entry.id} groupId={groupId} viewerId={db.userId} />}
         />
         {!deleted && (
@@ -241,39 +284,14 @@ function EntryPage({ loaderData, params }: Route.ComponentProps) {
                 {t("earlierNotes")}
               </h2>
             )}
-            <LiveNotesEditor
-              key={entry.id}
-              ref={editor}
-              label={t(`editorLabel.${wordsKind(entry.kind)}`)}
-              db={db}
-              documentId={entry.id}
-              groupId={groupId}
-              // A rescheduled event's notes carried on in the new one: these stay as they were.
-              canWrite={canWriteText}
-              initial={loaderData.initial}
-              autofocus={live.isNew && !loaderData.pickDay && landing !== "title"}
-              ensureSaved={live.ensureSaved}
-              // Everyone's chips show current providers and members as current.
-              providers={mentions.providers}
-              members={mentions.members}
-              // A pick links a provider, which only writers who set up do: an Easy helper types plain text.
-              mentionPopup={live.canSetUp}
-              onMention={mentions.onMention}
-              onAdd={mentions.onAdd}
-              onImport={mentions.onImport}
-              // The easy roles can't open a provider's page.
-              linkMentions={!easyRole}
-              owner={owner}
-              onAddPhoto={canAddPhoto ? photo.onAddPhoto : undefined}
-              // B-765: the same editor full screen, for a long note; readers too.
-              fullScreen={{
-                title: heading,
-                aside: <EditorAvatars documentId={entry.id} groupId={groupId} viewerId={db.userId} />,
-              }}
-            />
+            {noPhotos ? <RefusesPhotos>{notes}</RefusesPhotos> : notes()}
             {/* Notes, events and lab results link todos; other kinds have no page here. */}
             {live.stored && canHaveNoteDocument(entry.kind) && (
               <EntryTodos entryId={entry.id} kind={entry.kind} />
+            )}
+            {/* A paper's tags stand last, after its to-dos; every other kind's are in the header. */}
+            {live.stored && entry.kind === "paperwork" && (
+              <EntryTagsSection entryId={entry.id} createdBy={entry.createdBy} label={heading} />
             )}
             {/* An event lists the vitals, doses, symptoms, notes and lab results linked to it. */}
             {live.stored && entry.kind === "event" && <EventLinkedEntries event={entry} name={heading} />}
@@ -282,7 +300,13 @@ function EntryPage({ loaderData, params }: Route.ComponentProps) {
         )}
       </div>
       {!deleted && live.stored && (
-        <EntryPrintView heading={heading} kindLabel={label} entry={entry} {...printed} />
+        <EntryPrintView
+          heading={heading}
+          kindLabel={label}
+          entry={entry}
+          {...printed}
+          print={printing.print}
+        />
       )}
     </Page>
   );

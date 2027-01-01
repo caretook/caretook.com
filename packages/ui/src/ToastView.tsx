@@ -13,6 +13,7 @@ import {
 } from "react-aria-components";
 import { Button } from "./Button";
 import { IconButton } from "./IconButton";
+import { HIT_AREA } from "./styles";
 import { useViewportInsets } from "./viewport";
 import {
   dismissToast,
@@ -39,13 +40,15 @@ import { useKitText } from "./kitWords";
  * The x stays at the top right, level with the message's first line (as tall
  * as the x: its padding); the actions share that line while they fit, else
  * wrap together under the message, and a label wider than the toast wraps.
+ * Each button takes a tap over 44px, about the toast's height (`HIT_AREA`).
  * Its actions are primary, but for a `secondAction`: a ghost button, with no
  * ring. Its fill is a softer, opaque navigation tint, and it rings its
  * primary actions in dark so they read on it (app.css, `--toast-fill`).
  * On phones the page gets room at its end for the stack (`stackRegion`), and a
  * centred sheet moves up out of its way (app.css).
  * Over an open `Sheet` it rises above it (app.css); React Aria's top-layer
- * mark on the region keeps it from being hidden, inert or an outside press,
+ * mark on the region keeps it from being hidden, inert or an outside press, and
+ * the same mark on each toast does for a region a sheet under another never saw come,
  * F6 goes to it, and a used toast gives its focus back (`leaveToast`).
  * It renders nothing on the server and while no toast is queued.
  */
@@ -187,6 +190,7 @@ function ToastItem({ toast }: { toast: QueuedToast<ToastContent> }) {
       ref={ref}
       {...data}
       data-toast=""
+      data-react-aria-top-layer=""
       data-exiting={exiting || undefined}
       className={`alert text-base-content border-(--toast-edge) bg-(--toast-fill) flex items-start gap-2 pr-2 shadow-lg outline-offset-2 ${nudge ? "py-1 text-sm" : "py-2"}`}
     >
@@ -195,7 +199,7 @@ function ToastItem({ toast }: { toast: QueuedToast<ToastContent> }) {
           <Text slot="title">{message}</Text>
         </AriaToastContent>
         {actions.length > 0 && (
-          <div className="flex max-w-full flex-wrap gap-2">
+          <div className="flex max-w-full flex-wrap gap-x-2 gap-y-3">
             {actions.map((action) => (
               <span
                 key={action.label}
@@ -205,7 +209,7 @@ function ToastItem({ toast }: { toast: QueuedToast<ToastContent> }) {
                 <Button
                   variant={action.second ? "ghost" : "primary"}
                   size="sm"
-                  className="h-auto min-h-(--size) min-w-0 shrink py-1 wrap-anywhere"
+                  className={`${HIT_AREA} min-w-0 shrink wrap-anywhere`}
                   onClick={() => runToastAction(toast, action)}
                 >
                   {action.label}
@@ -215,7 +219,7 @@ function ToastItem({ toast }: { toast: QueuedToast<ToastContent> }) {
           </div>
         )}
       </div>
-      <IconButton icon={X} label={words.dismiss} onPress={() => dismissToast(toast.key)} />
+      <IconButton icon={X} label={words.dismiss} onPress={() => dismissToast(toast.key)} hitArea />
     </AriaToast>
   );
 }

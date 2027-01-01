@@ -14,6 +14,7 @@ export const auth = defineNamespace("auth", {
     passkey: "Sign in with a passkey",
     signingInAs: "Signing in as {{email}}",
     otherEmail: "Use another email",
+    usePassword: "Use your password instead",
     sendEmail: "Email me a sign-in link",
     passkeyStep: "This page needs a passkey sign-in. Sign in with your passkey to go on.",
     backToApp: "Back to Caretook",
@@ -21,6 +22,7 @@ export const auth = defineNamespace("auth", {
     code: "Code",
     resend: "Send a new link and code",
     inviteOnly: "Caretook is invitation-only for now. No account yet? <ask>Ask to join</ask>.",
+    haveCode: "Have an access code?",
     help: "More about sign-in trouble on our help site",
   },
   appBrand: {
@@ -142,7 +144,16 @@ export const auth = defineNamespace("auth", {
       invalid: "That didn’t work. Reload the page and try again.",
     },
   },
-  // Caretook's terms, asked once of an account made through an app, before anything else in Caretook.
+  // The phone app's first page: asking the phone for an age group, and the stop under 13.
+  ageCheck: {
+    title: "Your age group",
+    why: "Some states require us to ask your phone for it.",
+    stopTitle: "You must be 13 or older to use Caretook",
+    stopWhy: "Your phone says this account is for someone under 13.",
+    haveAccount: "Have a Caretook account?",
+    deleteIt: "See how to delete it and its data.",
+    ageWrong: "Is the age wrong? Correct it in your phone's settings, then try again.",
+  },
   // After a sign-in without a passkey, on a device that can make one (B-3117).
   passkeyOffer: {
     title: "Set up a passkey · Caretook",
@@ -153,6 +164,17 @@ export const auth = defineNamespace("auth", {
     settingUp: "Setting up…",
     notNow: "Not now",
     cancelled: "No passkey was set up. Try again, or choose Not now.",
+    // Before setting one up, with two-factor off (Account settings says it too).
+    stopsPassword:
+      "Once you have a passkey, your password alone stops signing you in. Your passkey or an emailed link or code will.",
+    // Instead of it, for Caretook staff whom nothing but a passkey will sign in.
+    onlyPasskey:
+      "Once you have a passkey, only a passkey signs you in. Add one on a second device too, in case you lose the first.",
+    // An account that has a passkey is asked to use it instead.
+    askTitle: "Use your passkey · Caretook",
+    askHeading: "Use your passkey",
+    ask: "This account has a passkey. Sign in with it now, with Face ID, Touch ID or your screen lock.",
+    askCancelled: "No passkey was used. Try again, or choose Not now.",
   },
   // The passkey handback page (web only): the app's passkey sign-in, in the phone's browser.
   nativePasskey: {
@@ -168,6 +190,7 @@ export const auth = defineNamespace("auth", {
     goBack: "Go back to the Caretook app and try again.",
     refused: "That passkey sign-in didn’t finish. Try again, or continue with your email.",
   },
+  // Caretook's terms, asked once of an account made through an app, before anything else in Caretook.
   agree: {
     title: "Caretook’s terms · Caretook",
     heading: "Caretook’s terms",
@@ -189,6 +212,12 @@ export const auth = defineNamespace("auth", {
   // Every message about an address is the same whether or not it has an account.
   messages: {
     wrongPassword: "That email and password don't match an account.",
+    // Under it, for every address: the one place someone whose passkey turned their password off learns why.
+    wrongPasswordHint:
+      "If you set up a passkey, your password alone won't sign you in. Use your passkey, or an emailed link or code.",
+    // The same, on a device that can't use a passkey.
+    wrongPasswordHintEmailOnly:
+      "If you set up a passkey, your password alone won't sign you in. Use an emailed link or code.",
     signInSent:
       "Check your email. If {{email}} has a Caretook account, we've sent it a sign-in link and a 6-digit code. Tap the link, or type the code here. Both work for 5 minutes. If it doesn't come, check your spam folder.",
     wrongCode: "That code didn't work. Check it, or send a new one.",
@@ -200,8 +229,7 @@ export const auth = defineNamespace("auth", {
     resetSent:
       "Check your email. If {{email}} has a Caretook account, we've sent it a link to choose a new password. It works once, for an hour. If it doesn't come, check your spam folder.",
     resetExpired: "This link has expired or was already used. Ask for a new one.",
-    passwordChanged:
-      "Your password is changed, and you're signed out everywhere else. Sign in with the new one.",
+    passwordChanged: "Your password is changed, and you're signed out everywhere else.",
     passwordsDiffer: "The two passwords don't match.",
     passwordTooShort: "Use at least 12 characters.",
     passwordBreached: "This password has appeared in a data breach. Choose a different one.",

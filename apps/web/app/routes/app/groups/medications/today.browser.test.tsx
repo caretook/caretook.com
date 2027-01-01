@@ -241,18 +241,20 @@ describe("times of their own", () => {
 describe("as needed", () => {
   afterEach(() => vi.restoreAllMocks());
 
-  test("Log counts it; past the maximum the next Log asks first ('1 of 1 already given today') and saves on Log anyway", async () => {
+  test("Log counts it; past the maximum the next Log asks first ('1 of 1 already given in the last 24 hours') and saves on Log anyway", async () => {
     const device = await open([ONDANSETRON]);
     const row = () => TODAY()!.querySelector<HTMLElement>(`[data-as-needed="${ONDANSETRON.id}"]`)!;
-    expect(row().textContent).toContain("0 of 1 today");
+    expect(row().textContent).toContain("0 of 1 in the last 24 hours");
     await userEvent.click(await found(() => row().querySelector("[data-log-as-needed]")));
-    await expect.poll(() => row().textContent).toContain("1 of 1 today");
+    await expect.poll(() => row().textContent).toContain("1 of 1 in the last 24 hours");
     await expect.element(undoToast("Ondansetron logged")).toBeVisible();
     await userEvent.click(await found(() => row().querySelector("[data-log-as-needed]")));
-    await expect.poll(() => OPEN_DIALOG()?.textContent ?? "").toContain("1 of 1 already given today");
+    await expect
+      .poll(() => OPEN_DIALOG()?.textContent ?? "")
+      .toContain("1 of 1 already given in the last 24 hours");
     expect(await doses(device)).toHaveLength(1);
     await userEvent.click(await found(() => dialogButton("Log anyway")));
-    await expect.poll(() => row().textContent).toContain("2 of 1 today");
+    await expect.poll(() => row().textContent).toContain("2 of 1 in the last 24 hours");
     expect(await doses(device)).toMatchObject([
       { medicationId: ONDANSETRON.id, status: "given", amount: "1 tablet" },
       { medicationId: ONDANSETRON.id, status: "given", amount: "1 tablet" },
@@ -300,7 +302,7 @@ describe("as needed", () => {
     // The row has to show it undone: while it still counts the dose, Log asks first.
     await expect
       .poll(() => TODAY()?.querySelector(`[data-as-needed="${ONDANSETRON.id}"]`)?.textContent)
-      .toContain("0 of 1 today");
+      .toContain("0 of 1 in the last 24 hours");
     release();
     await userEvent.click(await logOf(ONDANSETRON.id));
     await userEvent.click(first);
@@ -310,7 +312,7 @@ describe("as needed", () => {
 
 describe("an as-needed Med time", () => {
   const KIT_TIMING = { type: "asNeeded", maxPerDay: 4, minMinutes: 240 } as const;
-  /** "Comfort kit": as needed, up to 4 a day, 4 hours apart; two medications in it, one with its own amount. */
+  /** "Comfort kit": as needed, up to 4 in 24 hours, 4 hours apart; two medications in it, one with its own amount. */
   const KIT = medicationPass({
     name: "Comfort kit",
     time: "08:00",
@@ -344,7 +346,7 @@ describe("an as-needed Med time", () => {
     expect(TODAY()?.querySelectorAll("[data-as-needed-pass]")).toHaveLength(1);
     expect(group()?.querySelector("[data-pass-name]")?.textContent).toBe("Comfort kit");
     expect(group()?.querySelector("[data-pass-timing]")?.textContent).toBe(passTimingText(KIT_TIMING));
-    expect(group()?.querySelector("[data-as-needed-count]")?.textContent).toBe("0 of 4 today");
+    expect(group()?.querySelector("[data-as-needed-count]")?.textContent).toBe("0 of 4 in the last 24 hours");
     expect(rowIn(group(), KIT_A.id)).toBeTruthy();
     expect(rowIn(group(), KIT_B.id)).toBeTruthy();
     // Each once: in its group, not again on its own.
@@ -353,7 +355,7 @@ describe("an as-needed Med time", () => {
     const own = rowIn(TODAY(), ONDANSETRON.id);
     expect(own).toBeTruthy();
     expect(group()?.contains(own)).toBe(false);
-    expect(own?.textContent).toContain("0 of 1 today");
+    expect(own?.textContent).toContain("0 of 1 in the last 24 hours");
 
     await userEvent.click(await found(() => group()?.querySelector("[data-given-all]")));
     await expect.element(undoToast("Comfort kit logged")).toBeVisible();
@@ -367,7 +369,7 @@ describe("an as-needed Med time", () => {
     expect(logged.find((d) => d.medicationId === KIT_B.id)?.amount).toBe("1 tablet");
     await expect
       .poll(() => group()?.querySelector("[data-as-needed-count]")?.textContent)
-      .toBe("1 of 4 today");
+      .toBe("1 of 4 in the last 24 hours");
     await expect.poll(() => group()?.querySelector("[data-as-needed-next]")?.textContent ?? "").not.toBe("");
 
     await undo("Comfort kit logged");
@@ -375,7 +377,7 @@ describe("an as-needed Med time", () => {
     await expect.poll(TOAST).toBeNull();
     await expect
       .poll(() => group()?.querySelector("[data-as-needed-count]")?.textContent)
-      .toBe("0 of 4 today");
+      .toBe("0 of 4 in the last 24 hours");
 
     await userEvent.click(await found(() => rowIn(group(), KIT_A.id)?.querySelector("[data-log-as-needed]")));
     await expect.element(undoToast("Kitaprofen logged")).toBeVisible();
@@ -449,6 +451,52 @@ describe("an as-needed Med time", () => {
       expect(await doses(device)).toHaveLength(1);
     },
   );
+});
+
+test("two medications of one name at other strengths say which is which on their cards and their Give buttons", async () => {
+  const twins = ["2 mg", "5 mg"].map((strength) =>
+    fx.medication({
+      name: "Example Thin",
+      ingredients: { lines: [{ name: "warfarin", strength }] },
+      schedule: { type: "scheduled", slots: [{ time: R1 }] },
+    }),
+  );
+  await open(twins);
+  for (const [i, strength] of ["2 mg", "5 mg"].entries()) {
+    const row = await found(() => slot(twins[i]!.id, R1));
+    const said = (text: string | null | undefined) => text?.replace(/\u00a0/g, " ");
+    expect(said(row.querySelector("[data-medication-ingredients]")?.textContent)).toContain(strength);
+    expect(said(row.querySelector("[data-give]")?.getAttribute("aria-label"))).toContain(strength);
+  }
+});
+
+test("one dose button stands out: the first round's or dose's still open, then the next one's once it is given", async () => {
+  const COMFORT = medicationPass({
+    name: "Comfort kit",
+    time: "08:00",
+    timing: pgJson({ type: "asNeeded", maxPerDay: 4 }),
+    sortOrder: 2,
+  });
+  await open([ROUNDS, ROUND_2, COMFORT, XA, WD, DONEPEZIL, inPass("Kitamol", COMFORT.id)]);
+  const next = () =>
+    [...document.querySelectorAll("main [data-next-dose]")].map(
+      (button) =>
+        button.closest<HTMLElement>("[data-slot]")?.dataset.slot ??
+        button.closest<HTMLElement>("[data-pass]")?.dataset.pass,
+    );
+  await expect.poll(next).toEqual([`pass:${ROUNDS.id}`]);
+  // An as-needed Med time is never due next: its Given all looks as a later round's does.
+  const fill = (root: Element | null | undefined) =>
+    getComputedStyle(root!.querySelector("[data-given-all]")!).backgroundColor;
+  const kit = await found(() => TODAY()?.querySelector(`[data-as-needed-pass="${COMFORT.id}"]`));
+  expect(fill(kit)).toBe(fill(card(ROUND_2.id)));
+  expect(fill(kit)).not.toBe(fill(card(ROUNDS.id)));
+  // A medication's own Given in the round isn't a second one.
+  await expand(ROUNDS.id);
+  expect(slot(XA.id, R1, card(ROUNDS.id))?.querySelector("[data-give]")).toBeTruthy();
+  expect(next()).toEqual([`pass:${ROUNDS.id}`]);
+  await userEvent.click(await found(() => card(ROUNDS.id)?.querySelector("[data-given-all]")));
+  await expect.poll(next).toEqual([`${DONEPEZIL.id}@${T1}`]);
 });
 
 describe("passes", () => {

@@ -1,7 +1,7 @@
 import { adminAuditLogModel, getDb, isError, SYSTEM_USER } from "@caretook/data";
 import { ORPCError } from "@orpc/server";
 import { describe, expect, it } from "vitest";
-import { createUser } from "../../../data/test/fixtures";
+import { createUser, givePasskeys } from "../../../data/test/fixtures";
 import { clientFor, codeOf } from "../testing";
 
 // admin.users.disable, enable and setRole: admins only, a
@@ -38,10 +38,23 @@ describe("admin.users.disable, enable and setRole", () => {
     expect(await auditActions(target.user.id)).toEqual([]);
   });
 
+  it("refuse a staff role to an account with no passkey, from admin to support too, saying what to do", async () => {
+    const staff = clientFor((await createUser("dsb-bare-actor", "admin")).ctx.authUser);
+    for (const from of ["member", "admin"] as const) {
+      const { user } = await createUser(`dsb-bare-${from}`, from);
+      const change = staff.admin.users.setRole({ userId: user.id, role: "support", reason: "Hired" });
+      await expect(change).rejects.toMatchObject({
+        code: "CONFLICT",
+        message: "They need a passkey first: ask them to add one in Account settings, Sign-in.",
+      });
+    }
+  });
+
   it("change a staff role, and refuse your own, with the staff rules' messages", async () => {
     const admin = await createUser("dsb-role-admin", "admin");
     const staff = clientFor(admin.ctx.authUser);
     const target = await createUser("dsb-role");
+    await givePasskeys(target.user.id);
     expect(
       await staff.admin.users.setRole({ userId: target.user.id, role: "support", reason: "Hired" }),
     ).toEqual({

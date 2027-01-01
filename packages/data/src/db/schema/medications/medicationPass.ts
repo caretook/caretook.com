@@ -31,13 +31,16 @@ import { intervalText } from "./intervalText";
 import {
   isIntervalTiming,
   isPassSlot,
+  MEDICATION_LIMITS,
   medicationScheduleZSchema,
   passTimingZSchema,
   sameSchedule,
   scheduleTimeZSchema,
+  slotAmount,
   toChangeTime,
 } from "./medication";
 import { uuidV5 } from "../../../domain/core/uuidV5";
+import { USUAL_TIMES } from "../../../domain/medications/usualTimes";
 
 // Defined with the change entry that records a timing (medication.ts).
 export { passTimingZSchema, type PassTiming } from "./medication";
@@ -108,8 +111,8 @@ export const MEDICATION_PASS_LIMITS = {
 
 /** Every new care group starts with these (`medicationPassService.addDefaults`). */
 export const DEFAULT_PASSES = [
-  { name: "Morning", time: "08:00" },
-  { name: "Evening", time: "20:00" },
+  { name: "Morning", time: USUAL_TIMES.morning },
+  { name: "Evening", time: USUAL_TIMES.evening },
 ] as const;
 
 const passFields = {
@@ -214,9 +217,9 @@ export const nextSortOrder = (passes: readonly PassLike[]) =>
   );
 
 /**
- * As needed with its limits, as it reads: "As needed, up to 4 a day, at least
- * 4 hours apart", "As needed, at least 1 hour apart", "As needed, up to 4 a
- * day", "As needed". An as-needed schedule reads the same (`scheduleText`).
+ * As needed with its limits, as it reads: "As needed, up to 4 in 24 hours, at least
+ * 4 hours apart", "As needed, at least 1 hour apart", "As needed, up to 4
+ * in 24 hours", "As needed". An as-needed schedule reads the same (`scheduleText`).
  */
 const asNeededText = ({ maxPerDay: max, minMinutes }: AsNeededTiming, words: Words) => {
   const t = words.of(medicationText);
@@ -293,17 +296,39 @@ export const scheduleWithPasses = (
 
 /**
  * Slots with a clock pass's slot made a time of its own at the pass's time,
- * the amount kept. A slot already at that time stays (keeping its amount,
- * else taking the pass's). Never parses, so slots still being edited (a time
+ * the amount kept. A slot already at that time joins it as one dose, as the
+ * two read at one time before ("1 tablet + 2 tablets"), a slot with no amount
+ * having the usual `dose`; joined past what an amount holds, that slot stays
+ * as it is. Never parses, so slots still being edited (a time
  * twice) are safe here, unlike in `withoutPass`.
  */
 export const withOwnTime = (
   slots: readonly ScheduleSlot[],
   pass: Pick<PassLike, "id" | "time">,
+  dose: string | null,
 ): ScheduleSlot[] => {
   const own = slots.find((slot) => !isPassSlot(slot) && slot.time === pass.time);
   const passSlot = slots.find((slot) => isPassSlot(slot) && slot.passId === pass.id);
-  const amount = own?.amount ?? passSlot?.amount;
+  // Neither has one of its own: still the usual dose, whatever it becomes.
+  const isUsual = !own?.amount && !passSlot?.amount;
+  const each = [passSlot, own].flatMap((slot) => (slot && slotAmount({ dose }, slot)) || []);
+  // One already part of the other (two Med times deleted at one time) isn't added again.
+  const partsOf = (amount: string) => amount.toLowerCase().split(" + ");
+  const countIn = (parts: string[], part: string) => parts.filter((p) => p === part).length;
+  const isPartOf = (a: string, b: string) =>
+    partsOf(a).every((part, _, parts) => countIn(parts, part) <= countIn(partsOf(b), part));
+  const [first, second] = each;
+  const joined =
+    !first || !second
+      ? each
+      : isPartOf(second, first)
+        ? [first]
+        : isPartOf(first, second)
+          ? [second]
+          : [first, second];
+  const whole = joined.join(" + ");
+  const fits = joined.length < 2 || whole.length <= MEDICATION_LIMITS.doseAmount;
+  const amount = isUsual ? null : fits ? whole : own?.amount;
   return [
     ...slots.filter((slot) => slot !== own && slot !== passSlot),
     amount ? { time: pass.time, amount } : { time: pass.time },
@@ -312,7 +337,7 @@ export const withOwnTime = (
 
 /**
  * A schedule with one pass taken out: its slot becomes a time of its own
- * (`withOwnTime`), and the result is parsed, so it throws on slots the schema
+ * (`withOwnTime`, with the medication's usual `dose`), and the result is parsed, so it throws on slots the schema
  * refuses.
  * A timed pass's slot becomes the medication's own interval schedule instead,
  * with the pass's rule, or its own as-needed one with the pass's limits (no
@@ -323,6 +348,7 @@ export const withOwnTime = (
 export const withoutPass = (
   schedule: MedicationSchedule,
   pass: Pick<PassLike, "id" | "time" | "timing">,
+  dose: string | null,
 ): MedicationSchedule => {
   if (!scheduleHasPass(schedule, pass.id) || schedule.type !== "scheduled") return schedule;
   if (pass.timing) {
@@ -330,7 +356,10 @@ export const withoutPass = (
     const { passId: _passId, ...own } = asPassSchedule(schedule, pass.id, pass.timing);
     return medicationScheduleZSchema.parse(own);
   }
-  return medicationScheduleZSchema.parse({ type: "scheduled", slots: withOwnTime(schedule.slots, pass) });
+  return medicationScheduleZSchema.parse({
+    type: "scheduled",
+    slots: withOwnTime(schedule.slots, pass, dose),
+  });
 };
 
 /**
@@ -341,6 +370,14 @@ export const withoutPass = (
  * A medication's own schedule edit is unflagged.
  */
 export const PASS_REWRITE_METADATA = "medication:passRewrite";
+
+/**
+ * The upload's flag on an Undo of adding a med time with a medication (the
+ * device's `_metadata` on its delete): one changed, or in another
+ * medication's schedule, since it was added stays. The device can't know: it
+ * may not have synced that yet.
+ */
+export const PASS_UNDO_ADD_METADATA = "medicationPass:undoAdd";
 
 /** One slot of a schedule at its time of day. */
 export type TimedSlot = {

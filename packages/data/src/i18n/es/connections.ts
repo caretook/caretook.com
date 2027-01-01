@@ -123,7 +123,7 @@ export default {
     },
     remind: {
       muted: "Sin recordatorios para este.",
-      off: "Tus recordatorios por correo están desactivados, así que no se envía nada para este. Actívalos en Calendario y recordatorios.",
+      off: "Tus recordatorios por correo están desactivados, así que no se envía nada para este. Actívalos en los ajustes de recordatorios de este grupo.",
       nothing: "No se envía nada: elige al menos una hora.",
       email: "Correo: {{when}}",
     },

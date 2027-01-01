@@ -40,6 +40,33 @@ describe("the auth client's bearer token (the native app)", () => {
     expect(kept).toBe("signed.new");
   });
 
+  it("keeps the token it has when an answer brings none, or its request was ended first", async () => {
+    let kept = "signed.old";
+    const client = createCaretookAuthClient(API, {
+      get: () => Promise.resolve(kept),
+      set: (token) => Promise.resolve(void (kept = token)),
+    });
+    vi.stubGlobal("fetch", () =>
+      Promise.resolve(Response.json({ message: "Another account" }, { status: 400 })),
+    );
+    await client.$fetch("/native-handback/redeem", { method: "POST", body: {} });
+    expect(kept).toBe("signed.old");
+    const ended = new AbortController();
+    let reached = false;
+    vi.stubGlobal("fetch", (_input: unknown, init?: RequestInit) => {
+      reached = true;
+      ended.abort();
+      return init?.signal?.aborted
+        ? Promise.reject(new DOMException("Aborted", "AbortError"))
+        : Promise.resolve(Response.json({}, { headers: { "set-auth-token": "signed.late" } }));
+    });
+    await expect(
+      client.$fetch("/native-handback/redeem", { method: "POST", body: {}, signal: ended.signal }),
+    ).rejects.toMatchObject({ name: "AbortError" });
+    expect(reached).toBe(true);
+    expect(kept).toBe("signed.old");
+  });
+
   it("sends no header with no token kept", async () => {
     const sent = stubNetwork();
     const client = createCaretookAuthClient(API, {

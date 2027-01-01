@@ -44,6 +44,13 @@ export const draftState = (
   draft: EntryDraft | DoseDraft | EventDraft | TodoDraft | NewMedicationDraft | NewProviderDraft,
 ) => ({ [QUICK_ENTRY_DRAFT]: draft, [DRAFT_OWNER]: syncUserId() });
 
+/** A history state without the draft it carried: what else it says (how its sheet was come to) stays. */
+export const withoutDraft = (state: unknown): unknown => {
+  if (typeof state !== "object" || state === null) return state;
+  const { [QUICK_ENTRY_DRAFT]: _draft, [DRAFT_OWNER]: _owner, ...rest } = state as Record<string, unknown>;
+  return rest;
+};
+
 /** The state's draft, if it's the person's whose copy is open. */
 const draftOf = <T>(state: unknown): T | null =>
   typeof state === "object" &&

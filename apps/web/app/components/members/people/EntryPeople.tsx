@@ -8,7 +8,7 @@ import type { EntryOfPeople } from "./useEntryPeople";
 import { isDefaultRole, offeredRoles } from "@caretook/data/domain";
 import { entryMembers as entryMembersText, listWords } from "@caretook/data/i18n";
 import { Fragment, useEffect, useId, useRef, useState } from "react";
-import { Button, ChipList, ConfirmDialog, FormRow, Message, toast } from "~/components/ui";
+import { Button, ChipList, ConfirmDialog, FormRow, Message, toast, holdSheets } from "~/components/ui";
 import { useGroup } from "~/lib/app-shell/group";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
@@ -96,9 +96,11 @@ export function EntryPeople({ entry }: { entry: EntryOfPeople }) {
     return res.ok ? { ...res, replaced: [] } : res;
   };
   const add = async (role: EntryMemberRole, person: AssignPick) => {
-    if (!("newPerson" in person)) return report(await put(person, role));
+    if (!("newPerson" in person)) return report(await holdSheets(put(person, role)));
     const db = getSync();
-    const res = await addAndAssign(db, groupId, person.newPerson, (newPerson) => put({ newPerson }, role));
+    const res = await holdSheets(
+      addAndAssign(db, groupId, person.newPerson, (newPerson) => put({ newPerson }, role)),
+    );
     report(res);
     if (!res.ok) return;
     // Those lost already can't come back.
@@ -111,12 +113,12 @@ export function EntryPeople({ entry }: { entry: EntryOfPeople }) {
     const db = getSync();
     const linkIds = people.flatMap((person) => person.linkIds);
     const theirs = rows.filter((row) => linkIds.includes(row.id));
-    const res = await unlinkMember(db, linkIds);
+    const res = await holdSheets(unlinkMember(db, linkIds));
     report(res);
     if (!res.ok) return;
     toast({
       message: t("remove.removed", { name: namesOf(people) }),
-      ...(undoable && { undo: () => void restoreMember(db, entry.id, theirs).then(report) }),
+      ...(undoable && { undo: () => void holdSheets(restoreMember(db, entry.id, theirs)).then(report) }),
       data: { "data-person-removed": "" },
     });
   };

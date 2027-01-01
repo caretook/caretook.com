@@ -1,7 +1,7 @@
 import type { DatabaseAnswer } from "~/lib/sync/firstSyncNumbers";
 
 import { useEffect, useState } from "react";
-import { countWaiting, getSync, syncUserId } from "~/lib/sync";
+import { countWaiting, firstSyncReconnectSince, getSync, syncUserId } from "~/lib/sync";
 import { firstSyncLine, NUMBERS_AFTER_MS } from "~/lib/sync/firstSyncNumbers";
 import { streamFigures } from "~/lib/sync/streamRecord";
 
@@ -40,6 +40,7 @@ const watchNumbers = (show: (line: string) => void) => {
         reload: isReload(),
         stream: streamFigures(window),
         connected: status ? status.connected : null,
+        reconnectingSince: firstSyncReconnectSince(),
         operations: progress
           ? { downloaded: progress.downloadedOperations, total: progress.totalOperations }
           : null,
@@ -56,7 +57,7 @@ const watchNumbers = (show: (line: string) => void) => {
 
 /**
  * A slow first sync's numbers at the bottom of the loading screen, in the
- * staging apps only (`showsFirstSyncNumbers`), for a screenshot that narrows
+ * staging only (`showsFirstSyncNumbers`), for a screenshot that narrows
  * down why it stalls. Temporary: it goes with B-3187. Read by one person, so
  * its text is plain English and not in the catalogs, and it's hidden from
  * screen readers, which would read it out each second. `visible`: the frame is

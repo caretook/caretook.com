@@ -1,5 +1,5 @@
 import type { LocalDocument } from "./documents.sync";
-import type { WaitingEntry } from "./uploadOutbox";
+import type { WaitingEntry } from "./waitingFiles";
 
 import { profilePages } from "@caretook/data/i18n";
 import { recordAction } from "../app-shell/recentActions";

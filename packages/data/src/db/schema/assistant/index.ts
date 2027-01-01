@@ -5,6 +5,7 @@ export {
   editDistance,
   HONORIFICS,
   KIND_LABELS,
+  labPartStart,
   nothingAtThatTime,
   nothingLeftToday,
   parseQuickEntry,

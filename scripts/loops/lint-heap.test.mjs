@@ -11,11 +11,14 @@ const heaps = (text) => [...text.matchAll(/--max-old-space-size=(\d+)/g)].map((m
 describe("the ESLint heap", () => {
   const { scripts } = JSON.parse(read("package.json"));
   const check = heaps(read("scripts/project/check-body.sh"));
+  // One in each of the lint's jobs.
   const ci = heaps(read(".github/workflows/ci.yml"));
+  const lints = read(".github/workflows/ci.yml").match(/^\s*(run: )?pnpm lint\b/gm);
 
   it("is set by the check and by CI", () => {
     expect(check).toHaveLength(1);
-    expect(ci).toHaveLength(1);
+    expect(lints?.length).toBeGreaterThan(0);
+    expect(ci).toHaveLength(lints.length);
     expect(check[0]).toBeGreaterThan(4096);
   });
 
@@ -26,6 +29,6 @@ describe("the ESLint heap", () => {
   });
 
   it("matches between the check and CI", () => {
-    expect(ci).toEqual(check);
+    expect([...new Set(ci)]).toEqual(check);
   });
 });

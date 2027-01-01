@@ -13,7 +13,15 @@ export const jot = defineNamespace("jot", {
   box: {
     placeholder: "Jot down what happened…",
     label: "What happened?",
+    /** The box itself didn't load; what was typed is still in its field. */
+    failed: "Jot couldn't load. Check your connection and try again.",
     dictationHint: "Tap the microphone on your keyboard to say it instead of typing.",
+    scan: "Scan a label, a list or a report",
+    pdf: "Choose PDF",
+    // Where a file is kept, not only read.
+    file: "PDF or photo",
+    scanPlaceholder: "Type, paste, or scan…",
+    pastePlaceholder: "Type or paste…",
     rules:
       "Commas separate logs, and a line with none splits where each log begins: a line with words of its own stays one note. Start a part with “n:” for a note or “e:” for an event. Examples: {{examples}}.",
     toSave: "To save",
@@ -21,6 +29,26 @@ export const jot = defineNamespace("jot", {
     go: "Go",
     saveAll_one: "Save all {{count}}",
     saveAll_other: "Save all {{count}}",
+  },
+  /** The box's own microphone (the phone apps), and what it asks about a line it heard. */
+  heard: {
+    speak: "Speak to Jot",
+    stop: "Stop listening",
+    starting: "Getting ready to listen…",
+    listening: "Listening…",
+    writing: "Writing it down…",
+    didYouSay: "Did you say {{name}}?",
+    didYouSayOneOf: "Heard “{{heard}}”. Did you say one of these?",
+    yes: "Yes, {{name}}",
+    keep: "Keep “{{heard}}”",
+    notOurs: "Heard “{{heard}}”, which isn't one of this group's medicines.",
+    whichMedicine: "Which medicine?",
+    cutOff: "The end may have been cut off.",
+    loud: "It's loud here: check the words.",
+    denied: "Caretook can't use the microphone.",
+    settings: "Open Settings",
+    failed: "Couldn't listen. Try again.",
+    unready: "Not ready to listen yet. Try again in a minute.",
   },
   /** What a reader's line says instead of cards. */
   reader: {
@@ -85,6 +113,7 @@ export const jot = defineNamespace("jot", {
       note: "Make it a note",
       event: "Make it an event",
       todo: "Make it a todo",
+      labResults: "Make it lab results",
       medication: "Make it a new medication",
       provider: "Make it a new contact",
     },

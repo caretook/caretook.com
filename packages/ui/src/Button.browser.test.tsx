@@ -48,6 +48,46 @@ describe("Button", () => {
     await expect.element(screen.getByRole("button", { name: "Decline" })).toBeDisabled();
   });
 
+  test("grows with its words: one line keeps its size's height, two lines keep room above and below; icon-only stays square (B-4750)", async () => {
+    const sizes = ["lg", "md", "sm", "xs"] as const;
+    await renderInRouter(
+      <div style={{ width: "9rem" }}>
+        {sizes.map((size) => (
+          <div key={size} data-of={size}>
+            <Button size={size}>Guardar</Button>
+            <Button size={size} block>
+              Iniciar sesión con una llave de acceso
+            </Button>
+            <Button size={size} icon={Plus} label="Agregar" />
+          </div>
+        ))}
+      </div>,
+    );
+    for (const size of sizes) {
+      const boxes = [...document.querySelectorAll(`[data-of="${size}"] > button`)];
+      const [one, two, icon] = boxes.map((button) => button.getBoundingClientRect()) as [
+        DOMRect,
+        DOMRect,
+        DOMRect,
+      ];
+      expect(icon.width, `${size}, an icon is square`).toBeCloseTo(icon.height, 1);
+      expect(one.height, `${size}, one line`).toBeCloseTo(icon.height, 1);
+      const range = document.createRange();
+      range.selectNodeContents(boxes[1]!);
+      const text = range.getBoundingClientRect();
+      expect(two.height, `${size}, wrapped`).toBeGreaterThan(one.height);
+      const { paddingTop, paddingBottom, lineHeight } = getComputedStyle(boxes[1]!);
+      const above = text.top - two.top;
+      const below = two.bottom - text.bottom;
+      // Fonts put their words a little higher or lower in the line: a sixth of it, no more.
+      const slack = parseFloat(lineHeight) / 6;
+      expect(parseFloat(paddingTop), `${size}, padded`).toBeGreaterThan(0);
+      expect(above, `${size}, above`).toBeGreaterThanOrEqual(parseFloat(paddingTop) - slack);
+      expect(below, `${size}, below`).toBeGreaterThanOrEqual(parseFloat(paddingBottom) - slack);
+      expect(Math.abs(above - below), `${size}, centred`).toBeLessThanOrEqual(slack);
+    }
+  });
+
   test("is a plain button by default, so it never submits a form by itself", async () => {
     let submits = 0;
     const { screen } = await renderInRouter(

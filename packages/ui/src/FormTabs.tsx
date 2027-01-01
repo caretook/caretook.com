@@ -3,6 +3,7 @@ import type { TabParts } from "./tabLook";
 
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
+import { useKitText } from "./kitWords";
 import { TAB_BAR, TabContent, pressedTab, tabClass, tabName, useTabBar } from "./tabLook";
 
 export type FormTab = TabParts & {
@@ -80,6 +81,7 @@ export function FormTabs({
   className?: string;
 }) {
   const base = useId();
+  const words = useKitText();
   const root = useRef<HTMLDivElement>(null);
   const bar = useRef<HTMLDivElement>(null);
   const [selectedId, setSelectedId] = useState(defaultTab ?? tabs[0]?.id);
@@ -194,7 +196,7 @@ export function FormTabs({
               aria-selected={isCurrent}
               aria-controls={panelId(tab.id)}
               tabIndex={isCurrent ? 0 : -1}
-              aria-label={tabName(parts)}
+              aria-label={tabName(parts, words)}
               className={tabClass(isCurrent)}
               {...pressedTab}
               onClick={() => setSelectedId(tab.id)}

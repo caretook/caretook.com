@@ -28,16 +28,17 @@
 @source "./";
 @source not "./**/*.test.{ts,tsx}";
 
-/* daisyUI themes follow the device: light by default, dark when preferred.
-   Its `alert` is left out: the kit has its own, below. */
+/* daisyUI's own themes are left out: the two below hold all of theirs, and a
+   stock `light` beside ours would win wherever Light is chosen (its selector
+   is the stronger one). Its `alert` is left out too: the kit has its own,
+   below. */
 @plugin "daisyui" {
   exclude: alert;
-  themes:
-    light --default,
-    dark --prefersdark;
+  themes: false;
 }
 
-/* Surfaces, tuned so sections read apart (stock daisyUI puts dark's three
+/* The themes follow the device: light by default, dark when preferred.
+   Surfaces, tuned so sections read apart (stock daisyUI puts dark's three
    bases within 4% lightness, borders darker than the cards they edge).
    The app's convention: base-200 is the page (`body`), base-100 a card on
    it, base-300 a card's border and divider and a quiet fill. Only the bases
@@ -106,6 +107,8 @@
   --quiet-outlined: light-dark(var(--color-base-100), var(--color-quiet-dark));
   --quiet-border: light-dark(var(--color-base-300), oklch(50% 0.025 270));
   --hue-content: light-dark(oklch(100% 0 0), oklch(22% 0.02 270));
+  --toggle-on: light-dark(var(--color-neutral), oklch(88% 0.015 270));
+  --toggle-on-content: light-dark(var(--color-neutral-content), oklch(22% 0.02 270));
 }
 /* The same, following `primary`; the plain colours above are the fallback. The
    `@supports` is written here because Tailwind's own falls back to a mix's
@@ -135,12 +138,178 @@
     );
   }
 }
+/* Where free text stops on a wide screen, about 75 characters: `TEXT_CAP`
+   (styles.ts) and the notes' lines read it, each in its own font's `ch`. */
+:root {
+  --text-cap: 75ch;
+}
 /* daisyUI draws a button with no colour of its own (rest, hover, press, edge)
    from `base-200`, so that button takes the quiet fill as its `base-200`. */
 .btn:where(
   :not(.btn-ghost, .btn-outline, .btn-soft, .btn-link, .btn-primary, .btn-neutral, .btn-error, .btn-warning)
 ) {
   --color-base-200: var(--color-quiet-btn);
+}
+/* A button grows with its words (B-4750): daisyUI's height is fixed, so words on
+   two lines filled it edge to edge. Its size is the least it is, with room above
+   and below the words that one line fits inside. An icon-only button and a radio
+   drawn as one keep daisyUI's. In daisyUI's layers, so a utility still wins. */
+@layer utilities.daisyui.l1.l2 {
+  .btn:not(.btn-square, .btn-circle, input) {
+    height: auto;
+    min-height: var(--size);
+    padding-block: 0.25rem;
+    line-height: 1.25;
+  }
+  .btn-xs:not(.btn-square, .btn-circle, input) {
+    padding-block: 0.125rem;
+  }
+}
+/* A toggle that is on and the current chip (`TOGGLE_ON`): daisyUI's `neutral`
+   is near-black in both themes, which on a dark page or card barely shows, so
+   in dark they turn over to a near-white fill with dark text (B-3738). */
+.btn-neutral {
+  --color-neutral: var(--toggle-on);
+  --color-neutral-content: var(--toggle-on-content);
+}
+/* A switch (`ToggleField`): off, its edge and knob are the page's ink; on, it is
+   filled with `primary`. daisyUI's is grey both ways, so only one that can't be
+   used keeps that pale look. */
+.toggle:not(:disabled) {
+  --input-color: var(--color-base-content);
+}
+.toggle:checked:not(:disabled) {
+  --input-color: var(--color-primary-content);
+  border-color: light-dark(var(--color-primary), var(--nav-current-ink));
+  background-color: var(--color-primary);
+}
+/* Paper is white and leaves the fill out: there the knob's side says it, in black whatever the theme. */
+@media print {
+  .toggle:not(:disabled),
+  .toggle:checked:not(:disabled) {
+    --input-color: black;
+    border-color: currentColor;
+    background-color: transparent;
+  }
+}
+/* An option of a few (`ChoiceGroup`, the feelings' tiles: `choice-option`, B-5197). The chosen one has a soft tint
+   of `primary`, a 1px edge and the words in the page's ink, plus a sign that is no colour: a check at the end of a
+   `grid`'s or `list`'s box, in the start padding of a joined row's (an `input`; the padding is every segment's, so
+   no width changes on a tap), or bold words over a bar on a small tile. The unchosen keep the quiet button's fill.
+   One that can't be changed takes the ink, dimmed, for all of it. Each rule weighs one class, so an app's own wins. */
+:root,
+[data-theme] {
+  --choice-fill: light-dark(oklch(95% 0.02 277), oklch(36% 0.06 277));
+  --choice-edge: light-dark(oklch(77% 0.12 277), oklch(47% 0.17 277));
+  --choice-mark: var(--primary-ink);
+  --choice-off-fill: light-dark(oklch(90% 0 0), oklch(45% 0.02 270));
+  --choice-off-words: var(--color-base-content);
+  --choice-off-rest: light-dark(oklch(50% 0 0), oklch(72% 0.02 270));
+}
+@supports (color: color-mix(in lab, red, red)) {
+  :root,
+  [data-theme] {
+    --choice-fill: light-dark(
+      color-mix(in oklab, var(--color-primary) 9%, var(--color-base-100)),
+      color-mix(in oklab, var(--color-primary) 22%, var(--color-base-100))
+    );
+    --choice-edge: light-dark(
+      color-mix(in oklab, var(--color-primary) 45%, var(--color-base-100)),
+      color-mix(in oklab, var(--color-primary) 70%, var(--color-base-100))
+    );
+    --choice-mark: light-dark(var(--color-primary), color-mix(in oklab, var(--color-primary) 45%, white));
+    --choice-off-fill: color-mix(in oklab, var(--color-base-content) 16%, var(--color-base-100));
+    --choice-off-words: color-mix(in oklab, var(--color-base-content) 78%, transparent);
+    --choice-off-rest: color-mix(in oklab, var(--color-base-content) 55%, transparent);
+  }
+}
+.choice-option {
+  position: relative;
+}
+input.choice-option {
+  padding-inline: 1.5rem;
+}
+:where([data-layout="list"], [data-layout="grid"]) > .choice-option {
+  /* The check and 5px before it, no more: at 320px a medicine's name keeps its one line. */
+  padding-inline-end: 1.625rem;
+}
+.choice-option:where(:checked, :has(> :checked)) {
+  --mark: var(--choice-mark);
+  z-index: 1;
+  border-color: var(--choice-edge);
+  background-color: var(--choice-fill);
+  color: var(--color-base-content);
+  box-shadow: none;
+  print-color-adjust: exact;
+}
+/* Can't be changed: the unchosen ones are flat and quieter than the chosen one, words, icons and faces alike (a
+   face is drawn in the words' colour), and none takes a hover, a press or a hand cursor. */
+.choice-option:where(:disabled, :has(> :disabled)) {
+  pointer-events: none;
+}
+.choice-option:where(:disabled:not(:checked), :has(> :disabled:not(:checked))) {
+  border-color: transparent;
+  background-color: var(--color-quiet-btn);
+  box-shadow: none;
+  color: var(--choice-off-rest);
+}
+.choice-option:where(:has(> :disabled:not(:checked))) > [data-choice-icon] {
+  /* Dimmed, its glyph still 3:1 on its circle in every accent. */
+  opacity: 0.7;
+}
+.choice-option:where(:checked:disabled, :has(> :checked:disabled)) {
+  --mark: currentColor;
+  border-color: transparent;
+  background-color: var(--choice-off-fill);
+  color: var(--choice-off-words);
+}
+.choice-option:where(:has(> :checked):not([data-layout="list"] > *, [data-layout="grid"] > *)) {
+  box-shadow: inset 0 -3px var(--mark);
+  font-weight: 700;
+}
+input.choice-option:checked::before,
+:is([data-layout="list"], [data-layout="grid"]) > .choice-option:has(> :checked)::after {
+  content: "";
+  position: absolute;
+  top: calc(50% - 0.4375rem);
+  width: 0.875rem;
+  height: 0.875rem;
+  background-color: var(--mark);
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+  print-color-adjust: exact;
+}
+input.choice-option:checked::before {
+  inset-inline-start: 0.375rem;
+}
+:is([data-layout="list"], [data-layout="grid"]) > .choice-option:has(> :checked)::after {
+  inset-inline-end: 0.4375rem;
+}
+/* A large joined row that doesn't fit on one line (`useFittingRow`): a box a row, laid out as a `list`'s. */
+[data-layout="row"][data-stacked] {
+  flex-direction: column;
+  gap: 0.5rem;
+  width: 100%;
+}
+:where([data-stacked]) > input.choice-option {
+  justify-content: flex-start;
+  width: 100%;
+  margin: 0;
+  border-radius: var(--radius-field);
+  padding-inline: 1.25rem 1.625rem;
+}
+:where([data-stacked]) > input.choice-option:checked::before {
+  inset-inline: auto 0.4375rem;
+}
+/* A high-contrast theme drops fills and shadows: there the chosen one takes the system's own chosen colours. */
+@media (forced-colors: active) {
+  .choice-option:where(:checked, :has(> :checked)) {
+    --mark: HighlightText;
+    forced-color-adjust: none;
+    border-color: Highlight;
+    background-color: Highlight;
+    color: HighlightText;
+  }
 }
 /* `bg-quiet-outlined` and `border-quiet-border` read them where they're used. */
 @theme inline {
@@ -281,6 +450,65 @@ fieldset:disabled :is(.input, .select, .textarea) {
 /* React Aria marks state with data attributes; Tailwind v4 styles them as
    data-[focused]:…, data-[selected]:… without a plugin. */
 
+/* `SliderField`: a native range, 44px to touch round a thin track, filled in `primary` up to its thumb
+   (`--slider-at`, 0 to 1). Each engine names its parts by itself, and drops a rule that names another's. */
+.slider {
+  --slider-thumb: 1.75rem;
+  --slider-track: linear-gradient(var(--color-primary), var(--color-primary)) no-repeat 0 /
+    calc(var(--slider-thumb) / 2 + (100% - var(--slider-thumb)) * var(--slider-at)) 100%
+    var(--color-field-border);
+  display: block;
+  width: 100%;
+  height: 2.75rem;
+  margin: 0;
+  appearance: none;
+  background: transparent;
+  border-radius: var(--radius-field);
+  cursor: pointer;
+}
+.slider::-webkit-slider-runnable-track {
+  height: 0.375rem;
+  border-radius: 999px;
+  background: var(--slider-track);
+}
+.slider::-moz-range-track {
+  height: 0.375rem;
+  border-radius: 999px;
+  background: var(--slider-track);
+}
+.slider::-webkit-slider-thumb {
+  appearance: none;
+  width: var(--slider-thumb);
+  height: var(--slider-thumb);
+  margin-top: -0.6875rem;
+  border: 2px solid var(--color-base-100);
+  border-radius: 999px;
+  background: var(--color-primary);
+  box-shadow: 0 0 0 1px var(--color-field-border);
+}
+.slider::-moz-range-thumb {
+  box-sizing: border-box;
+  width: var(--slider-thumb);
+  height: var(--slider-thumb);
+  border: 2px solid var(--color-base-100);
+  border-radius: 999px;
+  background: var(--color-primary);
+  box-shadow: 0 0 0 1px var(--color-field-border);
+}
+
+/* The ring stands round the thumb: round the whole 44px it would cut the words above. */
+.slider:focus-visible {
+  outline: none;
+}
+.slider:focus-visible::-webkit-slider-thumb {
+  outline: 2px solid var(--focus-ring, var(--color-primary));
+  outline-offset: 2px;
+}
+.slider:focus-visible::-moz-range-thumb {
+  outline: 2px solid var(--focus-ring, var(--color-primary));
+  outline-offset: 2px;
+}
+
 /* Keyboard focus is always visible (WCAG 2.4.7), in `--focus-ring` where an
    app sets one, else `primary` (`outline-focus-ring` as a utility). */
 :where(button, a, input, textarea, select, [role="menuitem"], [role="spinbutton"]):focus-visible {
@@ -314,9 +542,10 @@ fieldset:disabled :is(.input, .select, .textarea) {
    where the fills keep 3:1, and never on a second action, a ghost button), and
    focus inside it takes the same ink in dark.
 
-   Every `Sheet`'s overlay (--sheet-scrim) dims the page with a dark tint of
-   `primary` (35% of it mixed into black, at 45%) over a light blur
-   (`backdrop-blur-sm`, where supported), not plain black.
+   Every `Sheet`'s overlay and every native modal dialog (`.modal`: a question, a
+   help card) dim what is behind them with one mask: a dark tint of `primary`
+   (--sheet-scrim: 35% of it mixed into black, at 45%) over a light blur
+   (--sheet-blur, where supported), not plain black.
 
    Without `color-mix` they are plain: greys and black, readable with any `primary`.
    In dark the current link's fill is then a step off `base-300`, a bar's own surface there. */
@@ -330,6 +559,7 @@ fieldset:disabled :is(.input, .select, .textarea) {
   --toast-edge: var(--color-base-content);
   --toast-ring: light-dark(transparent, var(--nav-current-ink));
   --sheet-scrim: oklch(0% 0 0 / 45%);
+  --sheet-blur: 8px;
 }
 @supports (color: color-mix(in lab, red, red)) {
   :root {
@@ -502,6 +732,11 @@ body:has([data-sheet="overlay"]) [data-toast-region] {
 [data-collapse][data-open][data-settled] > * {
   overflow: visible;
 }
+/* Closed, the cell holds what is placed absolutely inside it (a screen-reader-only
+   legend), so that is clipped too and can't make the page taller. */
+[data-collapse]:not([data-open]) > * {
+  position: relative;
+}
 
 @utility motion-colors {
   @media (prefers-reduced-motion: no-preference) {
@@ -614,6 +849,12 @@ button.btn[aria-disabled="true"]:not(:disabled) {
 .modal-box {
   scale: 1;
 }
+/* The mask of a sheet, on the dialog itself (daisyUI hides its `::backdrop`, which older WebKit gives no
+   variables). It comes and goes on the transitions below. */
+.modal[open] {
+  background-color: var(--sheet-scrim);
+  backdrop-filter: blur(var(--sheet-blur));
+}
 /* A transition, not keyframes: React Aria ends the entry at once and the
    fade runs as `data-entering` goes (an entry animation it waits on can
    strand a menu in its entering state, unfocused); it waits for the exit's
@@ -650,12 +891,14 @@ button.btn[aria-disabled="true"]:not(:disabled) {
       overlay var(--motion) allow-discrete,
       visibility var(--motion) allow-discrete,
       background-color var(--motion) var(--motion-ease),
+      backdrop-filter var(--motion) var(--motion-ease),
       opacity var(--motion) var(--motion-ease);
   }
   .modal[open] {
     transition:
       visibility 0s allow-discrete,
       background-color var(--motion) var(--motion-ease),
+      backdrop-filter var(--motion) var(--motion-ease),
       opacity var(--motion) var(--motion-ease);
   }
   .modal-box {
@@ -718,4 +961,53 @@ button.btn[aria-disabled="true"]:not(:disabled) {
     transition-duration: var(--motion-exit);
     pointer-events: none;
   }
+  /* A full sheet's panel has no motion of its own. Without this the duration above would animate everything on
+     it (`transition-property` starts as `all`): a toast that comes as it closes changes its bottom padding
+     twice, the first change's transition is cancelled, and React Aria waits for it for good: the sheet stayed. */
+  [data-placement="full"] > [data-sheet="panel"] {
+    transition-property: none;
+  }
+  /* Swiped down (`useSheetSwipe`): let go, the panel alone slides, back to its place or on off the screen. */
+  [data-placement="full"] > [data-sheet="panel"]:is([data-swipe="back"], [data-swipe="out"]) {
+    transition: translate var(--motion) var(--motion-ease);
+  }
+  [data-placement="full"] > [data-sheet="panel"][data-swipe="out"] {
+    transition-duration: var(--motion-exit);
+  }
+  [data-sheet="overlay"][data-swipe="back"] {
+    transition:
+      opacity var(--motion) var(--motion-ease),
+      background-color var(--motion) var(--motion-ease),
+      backdrop-filter var(--motion) var(--motion-ease);
+  }
+}
+/* The dimming thins as the sheet is pulled: `--sheet-pull` is how much of the way down it is (0 to 1). */
+[data-sheet="overlay"][data-swipe] {
+  backdrop-filter: blur(calc(var(--sheet-blur) * (1 - var(--sheet-pull, 0))));
+}
+@supports (color: color-mix(in lab, red, red)) {
+  [data-sheet="overlay"][data-swipe] {
+    background-color: color-mix(
+      in oklab,
+      var(--sheet-scrim) calc(100% * (1 - var(--sheet-pull, 0))),
+      transparent
+    );
+  }
+}
+
+/*
+ * The part a person asked for, in a longer list opened at it (the scanner's how-to, B-4635): a quiet tint that
+ * stays, reaching out past the words so nothing shifts. Never a pressed or picked row's look, nor a found word's.
+ */
+.asked-for {
+  position: relative;
+  isolation: isolate;
+}
+.asked-for::before {
+  content: "";
+  position: absolute;
+  inset: -5px -10px;
+  z-index: -1;
+  border-radius: var(--radius-field);
+  background-color: var(--color-neutral-soft);
 }

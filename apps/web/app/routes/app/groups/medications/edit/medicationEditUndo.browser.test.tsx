@@ -1,10 +1,12 @@
+import type { MedicationIngredients } from "@caretook/data/schema";
+
 import { common, frame } from "@caretook/data/i18n";
 import { afterEach, describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { clearRecentActions, recentActions } from "~/lib/app-shell/recentActions";
 import { fromLocalTimestamp } from "~/lib/timeline/timeline.sync";
 import { renderWithDevice } from "../../../../../../test/device";
-import { condition, medicationCondition } from "../../../../../../test/fixtures";
+import { condition, fx, medicationCondition } from "../../../../../../test/fixtures";
 import { found, waitUntil } from "../../../../../../test/found";
 import { pickTime } from "../../../../../../test/timeSelect";
 import {
@@ -68,36 +70,122 @@ const medication = async (device: Device) => {
 const changes = async (device: Device) =>
   (await device.query<{ change: string }>(CHANGES_SQL, [LISINOPRIL.id])).map((c) => c.change);
 
-describe("a medication's edit Undo", () => {
-  test("Saved: <name>; Undo puts the old strength and schedule back, with a change entry of its own", async () => {
-    const device = await openMedication();
-    const original = await medication(device);
-    const history = await changes(device);
-    await userEvent.fill(await found(() => field("strength")), "20 mg");
+/** The first ingredient of that name, its card opened. */
+const openLine = async (name: string) =>
+  userEvent.click(
+    await found(() =>
+      [...(FORM()?.querySelectorAll("[data-ingredient]") ?? [])]
+        .find((line) => line.textContent?.startsWith(name))
+        ?.querySelector("button"),
+    ),
+  );
+
+describe("a medication's edit Undo of its ingredients", () => {
+  test("puts the earlier lines back", async () => {
+    const lines = [{ name: "zinc", strength: "11 mg" }, { name: "iron" }];
+    const multi = fx.medication({ name: "Daily Multi", ingredients: { per: "1 tablet", lines } });
+    const device = await renderWithDevice({
+      route: MEDICATION_ROUTES,
+      url: `${LIST}/${multi.id}/edit`,
+      role: "caretaker",
+      fixtures: [world(), multi],
+    });
+    const stored = async () =>
+      JSON.parse(
+        (
+          await device.query<{ ingredients: string }>("SELECT ingredients FROM medication WHERE id = ?", [
+            multi.id,
+          ])
+        )[0]?.ingredients ?? "null",
+      ) as unknown;
+    await openLine("Iron");
     await userEvent.click(
-      await found(() =>
-        FORM()?.querySelector<HTMLInputElement>(`[data-pass-slot="${EVENING.id}"] input[type="checkbox"]`),
-      ),
+      await found(() => FORM()?.querySelector<HTMLElement>('button[aria-label="Remove Iron"]')),
     );
     await userEvent.click(submit());
     await expect.poll(SHEET).toBeNull();
+    await expect.poll(stored).toEqual({ per: "1 tablet", lines: [lines[0]] });
+    await userEvent.click(undo(savedAs("Daily Multi")));
+    await expect.poll(stored).toEqual({ per: "1 tablet", lines });
+  });
+});
 
-    await expect.element(undo(savedAs("Lisinopril"))).toBeVisible();
-    expect(labels()).toEqual([savedAs("Lisinopril")]);
-    const edited = await medication(device);
-    expect(edited.strength).toBe("20 mg");
-    // Stored pass slots are sorted by pass id (the schema's order), and fixture ids are random.
-    expect(edited.schedule).toEqual({
-      type: "scheduled",
-      slots: expect.arrayContaining([{ passId: MORNING.id }, { passId: EVENING.id }]) as unknown,
+describe("a medication's edit of its dose, then of one ingredient's strength", () => {
+  test("leaves every ingredient's name as it was stored, two that differ only in case too", async () => {
+    const lines = [
+      { name: "zinc", strength: "9 mg" },
+      { name: "Zinc", strength: "2 mg" },
+    ];
+    const multi = fx.medication({ name: "Daily Multi", ingredients: { per: "1 tablet", lines } });
+    const device = await renderWithDevice({
+      route: MEDICATION_ROUTES,
+      url: `${LIST}/${multi.id}/edit`,
+      role: "caretaker",
+      fixtures: [world(), multi],
     });
-    expect((edited.schedule as { slots: unknown[] }).slots).toHaveLength(2);
-    expect(await changes(device)).toEqual([...history, "changed"]);
+    const stored = async () => {
+      const [row] = await device.query<{ dose: string; ingredients: string }>(
+        "SELECT dose, ingredients FROM medication WHERE id = ?",
+        [multi.id],
+      );
+      return { dose: row?.dose, ingredients: JSON.parse(row?.ingredients ?? "null") as unknown };
+    };
+    const save = async (change: () => Promise<void>) => {
+      await change();
+      await userEvent.click(submit());
+      await expect.poll(SHEET).toBeNull();
+    };
+    const reopen = async () => {
+      await userEvent.click(page.getByRole("button", { name: /^Actions/ }));
+      await userEvent.click(await found(() => menuItem("Edit")));
+    };
+    const as = (dose: string, ingredients: MedicationIngredients) =>
+      fx.medication({ id: multi.id, name: "Daily Multi", dose, ingredients });
+    // Another device spells one another way while the form is open on its dose: that stays.
+    const synced = { per: "1 tablet", lines: [{ name: "ZINC", strength: "9 mg" }, lines[1]!] };
+    await save(async () => {
+      await userEvent.fill(await found(() => field("dose")), "3 tablets");
+      await device.sync(as("1 tablet", synced));
+    });
+    await expect.poll(stored).toEqual({ dose: "3 tablets", ingredients: synced });
+    await device.sync(as("3 tablets", { per: "1 tablet", lines }));
+    await userEvent.click(page.getByRole("link", { name: /^Daily Multi/ }));
 
+    // Both then say the same but for their case: neither takes the other's.
+    await reopen();
+    await save(async () => {
+      await openLine("Zinc");
+      await userEvent.click(await found(() => FORM()?.querySelector('[data-ingredient-change="strength"]')));
+      await userEvent.fill(
+        await found(() => FORM()?.querySelector('input[name="ingredientStrength"]:not([type="hidden"])')),
+        "2 mg",
+      );
+    });
+    await expect.poll(stored).toEqual({
+      dose: "3 tablets",
+      ingredients: { per: "1 tablet", lines: [{ name: "zinc", strength: "2 mg" }, lines[1]] },
+    });
+  });
+});
+
+describe("a medication's edit Undo of two saves, a strength then an ingredient", () => {
+  test("goes back to the strength before the first", async () => {
+    const device = await openMedication();
+    const original = await medication(device);
+    await userEvent.fill(await found(() => field("strength")), "20 mg");
+    await userEvent.click(submit());
+    await expect.poll(SHEET).toBeNull();
+    await expect.element(undo(savedAs("Lisinopril"))).toBeVisible();
+
+    await userEvent.click(page.getByRole("link", { name: /^Lisinopril 20 mg/ }));
+    await userEvent.click(page.getByRole("button", { name: /^Actions/ }));
+    await userEvent.click(await found(() => menuItem("Edit")));
+    await userEvent.click(await found(() => FORM()?.querySelector<HTMLElement>("[data-add-ingredient]")));
+    await userEvent.fill(await found(() => field("ingredientName")), "lisinopril");
+    await userEvent.click(submit());
+    await expect.poll(SHEET).toBeNull();
     await userEvent.click(undo(savedAs("Lisinopril")));
     await expect.poll(() => medication(device)).toEqual(original);
-    expect(await changes(device)).toEqual([...history, "changed", "changed"]);
-    expect(labels()).toEqual([]);
   });
 });
 
@@ -132,22 +220,37 @@ describe("a medication's edit Undo of what it's for", () => {
       )
     ).map((r) => r.name);
 
-  test("a save that removes a condition and changes the strength is one Undo for both", async () => {
+  test("a save that removes a condition and changes the strength and schedule is one Undo for all, Saved: <name>, with a change entry of its own", async () => {
     const device = await open();
     const original = await medication(device);
+    const history = await changes(device);
     await remove("High blood pressure");
     await expect.poll(chips).toEqual([]);
     await userEvent.fill(await found(() => field("strength")), "20 mg");
+    await userEvent.click(
+      await found(() =>
+        FORM()?.querySelector<HTMLInputElement>(`[data-pass-slot="${EVENING.id}"] input[type="checkbox"]`),
+      ),
+    );
     await userEvent.click(submit());
     await expect.poll(SHEET).toBeNull();
     await expect.poll(() => linked(device)).toEqual([]);
-    expect((await medication(device)).strength).toBe("20 mg");
+    const edited = await medication(device);
+    expect(edited.strength).toBe("20 mg");
+    // Stored pass slots are sorted by pass id (the schema's order), and fixture ids are random.
+    expect(edited.schedule).toEqual({
+      type: "scheduled",
+      slots: expect.arrayContaining([{ passId: MORNING.id }, { passId: EVENING.id }]) as unknown,
+    });
+    expect((edited.schedule as { slots: unknown[] }).slots).toHaveLength(2);
+    expect(await changes(device)).toEqual([...history, "changed"]);
 
     await expect.element(undo(savedAs("Lisinopril"))).toBeVisible();
     expect(labels()).toEqual([savedAs("Lisinopril")]);
     await userEvent.click(undo(savedAs("Lisinopril")));
     await expect.poll(() => linked(device)).toEqual(["High blood pressure"]);
     await expect.poll(() => medication(device)).toEqual(original);
+    expect(await changes(device)).toEqual([...history, "changed", "changed"]);
     expect(labels()).toEqual([]);
   });
 

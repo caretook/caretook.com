@@ -1,8 +1,9 @@
 import type { DeviceRoute } from "../../../test/device";
 
 import { frame } from "@caretook/data/i18n";
-import { afterEach, describe, expect, test, vi } from "vitest";
+import { afterEach, describe, expect, onTestFinished, test, vi } from "vitest";
 import { userEvent } from "vitest/browser";
+import { resetAppOffer } from "~/lib/app-shell/appOffer";
 import { HELP_PAGES, HELP_SITE } from "~/lib/app-shell/helpSite";
 import { textOf } from "~/lib/i18n/text";
 import { renderWithDevice } from "../../../test/device";
@@ -17,7 +18,7 @@ import * as members from "../../routes/app/groups/settings/members/route";
 import * as recent from "../../routes/app/groups/settings/recent/route";
 import * as roles from "../../routes/app/groups/settings/roles/route";
 import * as tags from "../../routes/app/groups/settings/tags/route";
-import * as install from "../../routes/app/groups/setup/install/route";
+import * as setupApp from "../../routes/app/groups/setup/app/route";
 import * as setupLayout from "../../routes/app/groups/setup/layout/route";
 import * as providers from "../../routes/app/groups/setup/providers/route";
 import * as userSettingsLayout from "../../routes/app/settings/layout/route";
@@ -42,7 +43,7 @@ const ROUTES: DeviceRoute[] = [
     module: setupLayout,
     children: [
       { path: `${SETUP}/contacts`, module: providers },
-      { path: `${SETUP}/install`, module: install },
+      { path: `${SETUP}/app`, module: setupApp },
     ],
   },
 ];
@@ -129,7 +130,7 @@ describe("the help page links", () => {
     ["the Care periods page", "carePeriods", PERIODS, `${BASE}/periods`],
     ["Group settings' Roles", "eventRoles", ROUTES, `${BASE}/settings/roles`],
     ["Group settings' Tags", "tags", ROUTES, `${BASE}/settings/tags`],
-    ["the Print care booklet page", "booklet", BOOKLET, `${BASE}/booklet`],
+    ["the Care booklet page", "booklet", BOOKLET, `${BASE}/booklet`],
     ["Recent actions, with nothing in it", "undo", ROUTES, `${BASE}/settings/recent`],
   ] as const)("%s links to its page", async (_, name, route, url) => {
     await renderWithDevice({ route, url, role: "viewer", api: ONLINE });
@@ -137,9 +138,11 @@ describe("the help page links", () => {
     expect(shown.href).toBe(`${HELP_SITE}${HELP_PAGES[name]}`);
   });
 
-  test("the install page has no setup link", async () => {
-    await openSetup("install");
-    await found(() => document.querySelector("[data-setup-install]"));
+  test("the page that offers the app has no setup link", async () => {
+    onTestFinished(() => resetAppOffer());
+    resetAppOffer({ appleId: null, play: true });
+    await openSetup("app");
+    await found(() => document.querySelector("[data-app-push]"));
     expect(link("setup")).toBeNull();
   });
 });

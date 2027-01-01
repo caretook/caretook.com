@@ -68,7 +68,7 @@ export function DetailsCard({
           )}
         </>
       )}
-      <CalendarSaveLine status={status} />
+      {state.kind !== "unknown" && <CalendarSaveLine status={status} />}
     </SettingsCard>
   );
 }

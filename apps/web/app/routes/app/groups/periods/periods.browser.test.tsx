@@ -327,10 +327,15 @@ describe("adding a period", () => {
 });
 
 // The kind is a dropdown of the ten types, each with its icon, one ticked.
-describe("the type choice", () => {
-  test("at 360: a trigger with the chosen kind's name; the list is as wide as it, ten kinds with icons, one ticked", async () => {
+describe("the type choice and required fields (B-801)", () => {
+  test("at 360: a trigger with the chosen kind's name; the list is as wide as it, ten kinds with icons, one ticked; the add sheet marks the type and the start, and the unit or name only for Other; no label says optional; arrow keys move the choice", async () => {
     await open({ url: `${PERIODS_URL}/new`, width: 360 });
-    const trigger = await found(TYPE_TRIGGER);
+    await found(TYPE_TRIGGER);
+    expect(requiredLabels(FORM())).toEqual(["Where is care now?", "Started"]);
+    expect(saysOptional(FORM())).toBe(false);
+    await expect.poll(() => field("label")?.hasAttribute("aria-required")).toBe(false);
+
+    const trigger = TYPE_TRIGGER()!;
     expect(page.getByRole("button", { name: "Where is care now?: Choose one" }).element()).toBe(trigger);
     expect(chosenType()).toBe("");
     await userEvent.click(trigger);
@@ -351,6 +356,26 @@ describe("the type choice", () => {
     await expect.poll(() => document.activeElement).toBe(trigger);
     await userEvent.click(trigger);
     await expect.element(page.getByRole("menuitemradio", { name: "Hospital", exact: true })).toBeChecked();
+    await userEvent.keyboard("{Escape}");
+    await expect.poll(() => page.getByRole("menuitemradio").elements()).toHaveLength(0);
+    await expect.poll(() => requiredLabels(FORM())).toEqual(["Where is care now?", "Started"]);
+    expect(saysOptional(FORM())).toBe(false);
+
+    // ArrowUp opens the list on its last kind, Other; Enter picks it.
+    const focusedItem = () =>
+      document.activeElement?.getAttribute("role") === "menuitemradio"
+        ? document.activeElement.textContent
+        : null;
+    await expect.poll(() => document.activeElement).toBe(TYPE_TRIGGER());
+    await userEvent.keyboard("{ArrowUp}");
+    await expect.poll(focusedItem).toBe("Other");
+    await userEvent.keyboard("{Enter}");
+    await expect.poll(chosenType).toBe("other");
+    await expect.poll(() => document.activeElement).toBe(TYPE_TRIGGER());
+    await expect
+      .poll(() => requiredLabels(FORM()))
+      .toEqual(["Where is care now?", "Unit or name", "Started"]);
+    await expect.poll(() => field("label")?.getAttribute("aria-required")).toBe("true");
   });
 });
 
@@ -387,36 +412,6 @@ describe("the place fields", () => {
     await open({ url: `${PERIODS_URL}/${HOME_NOW.id}/edit` });
     await found(place);
     expect(place()?.inert).toBe(true);
-  });
-});
-
-describe("required fields (B-801)", () => {
-  test("the add sheet marks the type and the start, and the unit or name only for Other; no label says optional; arrow keys move the choice", async () => {
-    await open({ url: `${PERIODS_URL}/new` });
-    await found(TYPE_TRIGGER);
-    expect(requiredLabels(FORM())).toEqual(["Where is care now?", "Started"]);
-    expect(saysOptional(FORM())).toBe(false);
-    await expect.poll(() => field("label")?.hasAttribute("aria-required")).toBe(false);
-
-    await chooseType("Hospital");
-    await expect.poll(() => requiredLabels(FORM())).toEqual(["Where is care now?", "Started"]);
-    expect(saysOptional(FORM())).toBe(false);
-
-    // ArrowUp opens the list on its last kind, Other; Enter picks it.
-    const focusedItem = () =>
-      document.activeElement?.getAttribute("role") === "menuitemradio"
-        ? document.activeElement.textContent
-        : null;
-    await expect.poll(() => document.activeElement).toBe(TYPE_TRIGGER());
-    await userEvent.keyboard("{ArrowUp}");
-    await expect.poll(focusedItem).toBe("Other");
-    await userEvent.keyboard("{Enter}");
-    await expect.poll(chosenType).toBe("other");
-    await expect.poll(() => document.activeElement).toBe(TYPE_TRIGGER());
-    await expect
-      .poll(() => requiredLabels(FORM()))
-      .toEqual(["Where is care now?", "Unit or name", "Started"]);
-    await expect.poll(() => field("label")?.getAttribute("aria-required")).toBe("true");
   });
 });
 

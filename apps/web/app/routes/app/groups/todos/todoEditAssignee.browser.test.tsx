@@ -60,6 +60,12 @@ const save = async () => {
   await expect.poll(() => document.querySelector('[role="dialog"]')).toBeNull();
 };
 
+/** The last save's Undo: an earlier toast still fading out has one too, until it's gone. */
+const undo = async () => {
+  await expect.poll(() => document.querySelectorAll("[data-toast][data-exiting]").length).toBe(0);
+  await userEvent.click(page.getByRole("button", { name: "Undo" }));
+};
+
 const assigneeOf = async (device: Device) =>
   (
     await device.query<{ assignee_id: string | null; assignee_name: string | null }>(
@@ -69,43 +75,51 @@ const assigneeOf = async (device: Device) =>
   )[0];
 const patches = async (device: Device) =>
   (await device.queued()).map(({ op, type, data }) => ({ op, type, data: data ?? {} }));
-/** The one queued PATCH is the title's, and names no assignee column. */
-const expectOnlyTitle = async (device: Device) => {
-  const [patch, ...rest] = await patches(device);
+/** The one PATCH queued since `before` is the title's, and names no assignee column. */
+const expectOnlyTitle = async (device: Device, before: number) => {
+  const [patch, ...rest] = (await patches(device)).slice(before);
   expect(rest).toEqual([]);
   expect(patch).toMatchObject({ op: "PATCH", type: "todo", data: { title: "Call the clinic" } });
   expect(patch?.data).not.toHaveProperty("assignee_id");
   expect(patch?.data).not.toHaveProperty("assignee_name");
 };
 
+/** The sheet again, on the list, with another device's assignee on the todo (and its first title back). */
+const reopenWith = async (device: Device, assignee: Assignee) => {
+  await device.sync([row(assignee)]);
+  await device.settle();
+  await userEvent.click(page.getByRole("button", { name: "Actions for Call the pharmacy" }));
+  await userEvent.click(page.getByRole("menuitem", { name: "Edit" }));
+  await expect.element(dialog()).toBeInTheDocument();
+};
+
 describe("a title saved while the assignee changes elsewhere", () => {
   const JUDYS = { assigneeId: JUDY.id };
   const NOBODYS = {};
   const AUNTS = { assigneeName: "Aunt May" };
-  test.each([
-    { what: "cleared", from: JUDYS, to: NOBODYS },
-    { what: "taken over from a typed name", from: AUNTS, to: JUDYS },
-  ])("$what: it stays, and the upload names no assignee", async ({ from, to }) => {
-    const device = await edit(from);
-    await meanwhile(device, to);
-    await retitle();
-    await save();
-    expect(await assigneeOf(device)).toEqual({
-      assignee_id: (to as Assignee).assigneeId ?? null,
-      assignee_name: (to as Assignee).assigneeName ?? null,
-    });
-    await expectOnlyTitle(device);
-  });
-
-  test("a choice put back to the one it opened with is no change", async () => {
-    const device = await edit({ assigneeId: SAM.id });
-    await clear();
-    await choose("Sam Okafor");
-    await meanwhile(device, JUDYS);
-    await retitle();
-    await save();
-    expect(await assigneeOf(device)).toEqual({ assignee_id: JUDY.id, assignee_name: null });
-    await expectOnlyTitle(device);
+  test("cleared, taken over from a typed name, or a choice put back to the one it opened with: what arrived stays, and the upload names no assignee", async () => {
+    const cases: { from: Assignee; to: Assignee; putBack?: string }[] = [
+      { from: JUDYS, to: NOBODYS },
+      { from: AUNTS, to: JUDYS },
+      { from: { assigneeId: SAM.id }, to: JUDYS, putBack: "Sam Okafor" },
+    ];
+    const device = await edit(JUDYS);
+    for (const [n, { from, to, putBack }] of cases.entries()) {
+      if (n) await reopenWith(device, from);
+      const before = (await patches(device)).length;
+      if (putBack) {
+        await clear();
+        await choose(putBack);
+      }
+      await meanwhile(device, to);
+      await retitle();
+      await save();
+      expect(await assigneeOf(device)).toEqual({
+        assignee_id: to.assigneeId ?? null,
+        assignee_name: to.assigneeName ?? null,
+      });
+      await expectOnlyTitle(device, before);
+    }
   });
 });
 
@@ -140,7 +154,7 @@ describe("the assignee changed in the sheet", () => {
         )
       ).map((r) => r.name);
     expect(await held()).toEqual(["Dee"]);
-    await userEvent.click(page.getByRole("button", { name: "Undo" }));
+    await undo();
     await expect.poll(held).toEqual(["Bob Kowalski"]);
     await expect
       .poll(() => device.query("SELECT id FROM provider WHERE deleted_at IS NULL"))
@@ -179,7 +193,7 @@ describe("the assignee changed in the sheet", () => {
     await reopen();
     await retitle();
     await save();
-    await userEvent.click(page.getByRole("button", { name: "Undo" }));
+    await undo();
     await expect
       .poll(() => state(device))
       .toEqual({ title: "Call the pharmacy", contact_id: null, people: ["Bob Kowalski"] });
@@ -191,7 +205,7 @@ describe("the assignee changed in the sheet", () => {
     await reopen();
     await retitle();
     await save();
-    await userEvent.click(page.getByRole("button", { name: "Undo" }));
+    await undo();
     await expect
       .poll(() => state(device))
       .toEqual({ title: "Call the pharmacy", contact_id: BOB.id, people: ["Bob Kowalski"] });
@@ -210,29 +224,30 @@ describe("the assignee changed in the sheet", () => {
     await clear();
     await save();
     expect(await assigneeOf(device)).toEqual({ assignee_id: null, assignee_name: null });
-    await userEvent.click(page.getByRole("button", { name: "Undo" }));
+    await undo();
     await expect.poll(() => assigneeOf(device)).toEqual({ assignee_id: SAM.id, assignee_name: null });
     await expect.poll(() => device.query("SELECT id FROM provider WHERE deleted_at IS NULL")).toEqual([]);
   });
 
-  test.each([{ from: { assigneeId: SAM.id } }, { from: { assigneeName: "Aunt May" } }])(
-    "cleared, it's nobody's again: $from",
-    async ({ from }) => {
-      const device = await edit(from);
+  test("cleared, it's nobody's again, a member's or a typed name; cleared and not saved, leaving asks first", async () => {
+    const froms: Assignee[] = [{ assigneeId: SAM.id }, { assigneeName: "Aunt May" }];
+    const device = await edit(froms[0]!);
+    for (const [n, from] of froms.entries()) {
+      if (n) await reopenWith(device, from);
+      const before = (await patches(device)).length;
       await clear();
       await save();
       expect(await assigneeOf(device)).toEqual({ assignee_id: null, assignee_name: null });
-      const [patch] = await patches(device);
+      const patch = (await patches(device))[before];
       expect(patch).toMatchObject({ op: "PATCH", type: "todo" });
       expect(patch?.data).toHaveProperty("assigneeId" in from ? "assignee_id" : "assignee_name", null);
-    },
-  );
+    }
 
-  test("cleared and not saved, leaving asks first", async () => {
-    const device = await edit({ assigneeId: SAM.id });
+    await reopenWith(device, froms[0]!);
+    const queued = await patches(device);
     await clear();
     await userEvent.click(dialog().getByRole("button", { name: "Close" }));
     await expect.poll(() => document.querySelector("dialog[open]")).not.toBeNull();
-    expect(await patches(device)).toEqual([]);
+    expect(await patches(device)).toEqual(queued);
   });
 });

@@ -126,12 +126,14 @@ describe("the quick entry sheet's first open", () => {
   });
 
   test("the box's reads open while the page is idle, so its rows are there on the tap", async () => {
+    // The page's idle moment comes when the test says: a page kept busy (a loaded machine) can go the whole test
+    // without one.
+    const waiting: { run: () => void; by?: number }[] = [];
+    idleWindow.requestIdleCallback = (run, options) => waiting.push({ run, by: options?.timeout });
     const device = await render();
     await expect.element(quickButton()).toBeVisible();
-    // The page's idle moment, as the sheet takes it: its own idle callback, asked
-    // for on mount with the same cap, runs first. Uncapped, a page kept busy (a
-    // loaded machine) can go the whole test without an idle period.
-    await new Promise((resolve) => window.requestIdleCallback(resolve, { timeout: IDLE_TIMEOUT_MS }));
+    expect(waiting.map(({ by }) => by)).toContain(IDLE_TIMEOUT_MS);
+    waiting.forEach(({ run }) => run());
     await device.settle();
     await completesWithReadsHeld(device);
   });

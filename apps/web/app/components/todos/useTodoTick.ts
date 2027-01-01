@@ -7,6 +7,7 @@ import type { HeldTick } from "./heldTicks";
 import { todos as todoText } from "@caretook/data/i18n";
 import { useCallback, useRef, useState } from "react";
 import { amendAction, dropAction, recentActions, recordAction } from "~/lib/app-shell/recentActions";
+import { feltTick } from "~/lib/core/savedTap";
 import { textOf } from "~/lib/i18n/text";
 import { activeWords } from "~/lib/i18n/useWords";
 import { todoUndoLabel } from "~/lib/todos/todoUndo";
@@ -144,6 +145,7 @@ export function useTodoTick(groupId: string) {
           const result = await completeTodo(getSync(), target.id);
           // Already done (ticked elsewhere): nothing of this member's to undo.
           if (result.ok && result.ticked.length) {
+            feltTick();
             const ready = result.parentReady;
             const at = Date.now();
             const ticks = result.ticked.map((t) => ({ todoId: t.id, title: t.title, at }));
@@ -171,6 +173,7 @@ export function useTodoTick(groupId: string) {
         const held = own ? await stillTicked(getSync(), own.ticks) : [];
         const undoes = held.some((t) => t.todoId === todo.id);
         const result = undoes ? await reopenTicks(held) : await reopenTodo(getSync(), todo.id);
+        if (result.ok) feltTick();
         // Unless it was ticked again meanwhile.
         if (own && ticked.current.get(todo.id) === own) {
           if (result.ok) ticked.current.delete(todo.id);

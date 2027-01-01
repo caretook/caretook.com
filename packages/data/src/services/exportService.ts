@@ -33,12 +33,14 @@ import {
   recipientAllergyModel,
   recipientConditionModel,
   recipientDocumentModel,
+  recipientDocumentTextModel,
   recordTagModel,
   reminderOverrideModel,
   symptomTypeModel,
   tagModel,
   timelineEntryMemberModel,
   timelineEntryEventModel,
+  timelineEntryMedicationModel,
   timelineEntryNeedModel,
   timelineEntryModel,
   timelineEntryProviderModel,
@@ -130,6 +132,9 @@ export const EXPORT_SPEC = {
     timelineEntryEventSchema: table(timelineEntryEventModel, {
       parents: { entryId: "timelineEntrySchema", eventId: "timelineEntrySchema" },
     }),
+    timelineEntryMedicationSchema: table(timelineEntryMedicationModel, {
+      parents: { entryId: "timelineEntrySchema", medicationId: "medicationSchema" },
+    }),
     timelineEntryMemberSchema: table(timelineEntryMemberModel, {
       parents: { entryId: "timelineEntrySchema" },
     }),
@@ -176,6 +181,11 @@ export const EXPORT_SPEC = {
         todoId: "todoSchema",
       },
       rows: { state: { type: "eq", value: "ready" } },
+    }),
+    // The text read from those files; `kind` and `audience` are the file's.
+    recipientDocumentTextSchema: table(recipientDocumentTextModel, {
+      omit: ["kind", "audience"],
+      parents: { id: "recipientDocumentSchema" },
     }),
   },
   never: {

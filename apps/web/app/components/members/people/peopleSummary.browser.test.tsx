@@ -262,16 +262,17 @@ describe("which visits, when a writer fills a need", () => {
       "SELECT role, user_id, name FROM timeline_entry_member",
     );
 
-  test("a member in a built-in role on a repeating event: asked, and nothing written until answered", async () => {
+  // The question waits for its answer before any write: a row there means it wasn't asked.
+  test("a member in a built-in role on a repeating event, or a new person: asked, and nothing written or saved until answered", async () => {
     const device = await openFill("driver");
     await pickMark();
     await found(SCOPE);
     expect(await onIt(device)).toEqual([]);
-  });
 
-  // The question waits for its answer before any write: a row there means it wasn't asked.
-  test("a new person: asked too, and not saved until answered", async () => {
-    const device = await openFill("driver");
+    // Unanswered, then a new person.
+    await userEvent.keyboard("{Escape}");
+    await waitUntil(() => !SCOPE(), "the question closed");
+    await userEvent.click(await found(() => REGION()?.querySelector<HTMLElement>("[data-fill-need]")));
     await userEvent.keyboard("Ivo Marsh");
     await userEvent.click(
       page.getByRole("option", { name: fill(assign.add, { name: "Ivo Marsh" }), exact: true }),

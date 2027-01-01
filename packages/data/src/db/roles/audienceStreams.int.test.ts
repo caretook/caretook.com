@@ -2,7 +2,7 @@ import type { FileAudience, StoredDocumentKind } from "../../domain";
 
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { beforeAll, describe, expect, it } from "vitest";
 import { createWorld, ok } from "../../../test/fixtures";
 import { GROUP_ROLE_NAMES, isManagerRole } from "../../constants/roles";
@@ -15,11 +15,11 @@ import {
 } from "../../domain";
 import { providerService, timelineEntryService } from "../../services";
 import { getDb } from "../client";
-import { recipientDocumentSchema } from "../schema";
+import { recipientDocumentSchema, recipientDocumentTextSchema } from "../schema";
 import { SYNC_CONFIG_PATH } from "./applyRoles";
 import { parseYaml } from "./syncConfig";
 
-// Which recipient_document rows reach each member's device, as PowerSync
+// Which recipient_document rows, and which files' read texts, reach each member's device, as PowerSync
 // evaluates the real sync-config.yaml: every stream's queries on the table,
 // with their `with` parameter queries inlined and the member as
 // `auth.user_id()`, run on the test database. Together the streams must
@@ -47,12 +47,13 @@ const paramGroups = async (stream: string, name: string, userId: string) => {
   return rows.rows.map((r) => r.group_id);
 };
 
-/** The recipient_document ids every stream together sends `userId`'s device. */
-const documentIdsFor = async (userId: string) => {
+/** The ids of `table`'s rows every stream together sends `userId`'s device. */
+const streamedIds = async (table: "recipient_document" | "recipient_document_text", userId: string) => {
+  const from = new RegExp(`\\bFROM ${table}\\b`);
   const ids = new Set<string>();
   for (const stream of Object.values(streams())) {
     const queries = stream.queries ?? (stream.query ? [stream.query] : []);
-    for (const query of queries.filter((q) => /\bFROM recipient_document\b/.test(q))) {
+    for (const query of queries.filter((q) => from.test(q))) {
       let inlined = query;
       for (const [name, param] of Object.entries(stream.with ?? {}))
         inlined = inlined.replaceAll(new RegExp(`\\bIN ${name}\\b`, "g"), `IN (${param})`);
@@ -111,6 +112,16 @@ describe("the recipient_document streams", () => {
               createdBy: u.owner.user.id,
               updatedBy: u.owner.user.id,
             });
+          if (ready)
+            await getDb().insert(recipientDocumentTextSchema).values({
+              id,
+              groupId,
+              kind,
+              audience,
+              text: "Made-up words",
+              createdBy: u.owner.user.id,
+              updatedBy: u.owner.user.id,
+            });
         }
   });
 
@@ -120,13 +131,33 @@ describe("the recipient_document streams", () => {
         .filter((f) => f.ready && fileVisibleTo(f, role))
         .map((f) => `${f.kind} ${f.audience}`)
         .sort();
-      const got = await documentIdsFor(world.u[role].user.id);
+      const got = await streamedIds("recipient_document", world.u[role].user.id);
       const streamed = files
         .filter((f) => got.has(f.id))
         .map((f) => `${f.kind} ${f.audience}${f.ready ? "" : " pending"}`)
         .sort();
       expect({ role, streamed }).toEqual({ role, streamed: expected });
     }
+  });
+
+  it("give each role the read text of exactly the files it gets, also once an audience changes", async () => {
+    const check = async () => {
+      for (const role of GROUP_ROLE_NAMES) {
+        const userId = world.u[role].user.id;
+        const texts = await streamedIds("recipient_document_text", userId);
+        expect({ role, texts }).toEqual({ role, texts: await streamedIds("recipient_document", userId) });
+      }
+    };
+    await check();
+    const { id } = files.find((f) => f.ready && f.kind === ENTRY_FILE_KIND && f.audience === "everyone")!;
+    const viewer = world.u.viewer.user.id;
+    expect(await streamedIds("recipient_document_text", viewer)).toContain(id);
+    const move = (audience: FileAudience) =>
+      getDb().update(recipientDocumentSchema).set({ audience }).where(eq(recipientDocumentSchema.id, id));
+    await move("writers");
+    expect(await streamedIds("recipient_document_text", viewer)).not.toContain(id);
+    await check();
+    await move("everyone");
   });
 
   it("send manager_groups to owners and admins only", async () => {

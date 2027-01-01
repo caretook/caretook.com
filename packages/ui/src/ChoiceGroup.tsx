@@ -4,7 +4,7 @@ import { buttonClass } from "./buttonClass";
 import { CHOICE_BUTTON, FIELD_ERROR, FIELD_HELP, FIELD_LABEL } from "./styles";
 import { fieldControl } from "./fieldIds";
 import { RequiredLabel } from "./Required";
-import { useFittingColumns } from "./useFittingColumns";
+import { useFittingColumns, useFittingRow } from "./useFittingColumns";
 
 import { useId, useRef } from "react";
 import { useErrorText } from "./kit";
@@ -15,12 +15,12 @@ import { useErrorText } from "./kit";
  * than truncates.
  */
 const BOX_OPTION =
-  "relative h-auto py-2 leading-snug font-normal whitespace-normal has-checked:btn-primary has-focus-visible:outline-2 has-focus-visible:outline-offset-2";
+  "choice-option relative h-auto py-2 leading-snug font-normal whitespace-normal has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-focus-ring";
 const GRID_OPTION = `${BOX_OPTION} justify-start text-start`;
 
 /** An option's classes by `layout` and `size`. */
 const OPTION = {
-  row: { md: CHOICE_BUTTON, lg: `join-item ${buttonClass({ size: "lg" })}` },
+  row: { md: CHOICE_BUTTON, lg: `choice-option join-item ${buttonClass({ size: "lg" })}` },
   grid: {
     md: `${buttonClass({ size: "sm" })} min-h-10 ${GRID_OPTION}`,
     lg: `${buttonClass({ size: "lg" })} min-h-14 ${GRID_OPTION}`,
@@ -104,7 +104,8 @@ type Props<T extends string> = {
   trailing?: ReactNode;
   /**
    * `lg`: easy mode's big buttons in large type; a `grid` of them is one
-   * column when a label would wrap past two lines in half the width.
+   * column when a label would wrap past two lines in half the width, and a
+   * `row` that doesn't fit on one line is one box a row, full width.
    */
   size?: "md" | "lg";
 } & (
@@ -156,11 +157,9 @@ export function ChoiceGroup<T extends string>(props: Props<T>) {
   const control = fieldControl(id, { help: !!help, error: !!error, required });
   const boxed = layout !== "row";
   const group = useRef<HTMLDivElement>(null);
-  useFittingColumns(
-    group,
-    layout === "grid" && size === "lg",
-    JSON.stringify(options.map((option) => option.label)),
-  );
+  const labels = JSON.stringify(options.map((option) => option.label));
+  useFittingColumns(group, layout === "grid" && size === "lg", labels);
+  useFittingRow(group, layout === "row" && size === "lg", labels);
   const boxes = (
     <div
       ref={group}
@@ -191,9 +190,9 @@ export function ChoiceGroup<T extends string>(props: Props<T>) {
         return boxed ? (
           <label key={option.value} className={OPTION[layout][size]}>
             {radio}
-            {/* On the card's own colour, so a tinted icon reads on the chosen option's fill too. */}
+            {/* On the card's own colour, so a tinted icon reads on the chosen option's tint too. */}
             {option.icon && (
-              <span aria-hidden="true" className="bg-base-100 flex shrink-0 rounded-full">
+              <span aria-hidden="true" data-choice-icon="" className="bg-base-100 flex shrink-0 rounded-full">
                 {option.icon}
               </span>
             )}

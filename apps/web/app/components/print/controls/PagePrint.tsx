@@ -6,8 +6,8 @@ import { medicationPrint } from "@caretook/data/i18n";
 import { Button, Menu, PrefetchPage } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { useGroup } from "~/lib/app-shell/group";
+import { useBookletLinkState } from "~/lib/booklet/bookletLink";
 import { useText } from "~/lib/i18n/useText";
-import { canPrint } from "~/lib/native/platform";
 
 /** The booklet sheets a page's Print menu can list one by one, with their names. */
 export type NamedSheet = "front" | "routine" | "emergency" | "contacts";
@@ -21,8 +21,7 @@ export type NamedSheet = "front" | "routine" | "emergency" | "contacts";
  * the member's role doesn't get in the booklet is left out (the emergency
  * sheet, as its booklet page: `canReadRecipient(role, "details")`); the easy
  * roles, which get Not found on the booklet, see no Print at all. The
- * booklet's module is fetched now, so it opens offline. None in the app,
- * which can't print (people print from the web).
+ * booklet's module is fetched now, so it opens offline.
  */
 export function PagePrint({
   sheets,
@@ -35,7 +34,8 @@ export function PagePrint({
 }) {
   const group = useGroup();
   const t = useText(medicationPrint);
-  if (group.easyRole || !canPrint()) return null;
+  const state = useBookletLinkState();
+  if (group.easyRole) return null;
   const shown = sheets.filter((id) => id !== "emergency" || canReadRecipient(group.role, "details"));
   if (shown.length === 0 && items.length === 0) return null;
   const together = appUrls.booklet(group.id, shown);
@@ -44,6 +44,7 @@ export function PagePrint({
     return (
       <Button
         to={together}
+        state={state}
         prefetch="render"
         variant="ghost"
         size="sm"
@@ -59,6 +60,7 @@ export function PagePrint({
         label: t(`controls.sheets.${id as NamedSheet}`),
         icon: BookOpen,
         href: appUrls.booklet(group.id, [id]),
+        state,
       }))
     : [
         ...items,
@@ -67,6 +69,7 @@ export function PagePrint({
           label: t("controls.pageSheets"),
           icon: BookOpen,
           href: together,
+          state,
         },
       ];
   return (

@@ -278,13 +278,14 @@ describe("buildListing", () => {
       `"root":{"id":"root","module":"/assets/root.js","imports":["/assets/r.js"]},` +
       `"app":{"id":"app","parentId":"root","module":"/assets/app.js","imports":["/assets/r.js","/assets/x.js"]},` +
       `"routes/app/home/route":{"id":"routes/app/home/route","parentId":"app","module":"/assets/ah.js","imports":[]},` +
+      `"group":{"id":"group","parentId":"app","module":"/assets/g.js","imports":["/assets/x.js"]},` +
       `"routes/account/invite/route":{"id":"routes/account/invite/route","parentId":"root","module":"/assets/inv.js","imports":[]},` +
       `"marketing":{"id":"marketing","parentId":"root","module":"/assets/m.js","imports":[]},` +
       `"routes/marketing/home/route":{"id":"routes/marketing/home/route","parentId":"marketing","module":"/assets/mh.js","imports":["/assets/im.js"]},` +
       `"routes/sign-in":{"id":"routes/sign-in","parentId":"root","module":"/assets/si.js","imports":["/assets/ip.js"]}}};`,
   );
   const chunkModules = Object.fromEntries(
-    ["e", "r", "root", "app", "x", "ah", "inv", "m", "mh", "im", "si", "ip"].map((c) => [`assets/${c}.js`, []]),
+    ["e", "r", "root", "app", "x", "ah", "g", "inv", "m", "mh", "im", "si", "ip"].map((c) => [`assets/${c}.js`, []]),
   );
 
   it("lists the entry, root and /app shell chunks once each, with sizes and modules", () => {
@@ -292,6 +293,7 @@ describe("buildListing", () => {
     expect(l.groups.entry).toEqual(["assets/e.js", "assets/r.js"]);
     expect(l.groups.root).toEqual(["assets/e.js", "assets/r.js", "assets/root.js"]);
     expect(l.groups.app).toEqual(["assets/e.js", "assets/r.js", "assets/root.js", "assets/app.js", "assets/x.js"]);
+    expect(l.groups.group).toEqual([...l.groups.app, "assets/g.js"]);
     expect(l.chunks["assets/e.js"]).toEqual({ gzip: 10, modules: ["a"] });
     // Every chunk's modules, for the build-wide rules (`together`).
     expect(l.modules["assets/x.js"]).toEqual([]);

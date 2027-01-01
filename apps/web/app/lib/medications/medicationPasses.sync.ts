@@ -346,7 +346,7 @@ export const editPass = async (
   const planned: { rewrite: PassScheduleRewrite; write: (tx: SyncTx) => Promise<void> }[] = [];
   const plan = async (rewrites: typeof first, pass?: PendingPass) => {
     for (const { medication, schedule } of rewrites) {
-      const result = await planMedicationUpdate(db, medication.id, { schedule }, {}, {}, pass);
+      const result = await planMedicationUpdate(db, medication.id, { schedule }, {}, pass);
       if (!result.ok) return result;
       if (result.write)
         planned.push({
@@ -397,7 +397,11 @@ export const removePass = async (db: SyncDb, id: string): Promise<PassRemoval> =
   const meds = toMedications(await readRows<MedicationRow>(db, groupMedicationsQuery(existing.groupId)));
   const rewrites: PassRewrite[] = meds
     .filter((m) => scheduleHasPass(m.schedule, id))
-    .map((m) => ({ medicationId: m.id, prior: m.schedule, rewrite: withoutPass(m.schedule, existing) }))
+    .map((m) => ({
+      medicationId: m.id,
+      prior: m.schedule,
+      rewrite: withoutPass(m.schedule, existing, m.dose),
+    }))
     // The same check the medication's own save runs.
     .filter((m) => medicationUpdateZSchema.safeParse({ schedule: m.rewrite }).success);
   const now = nowTimestamp();

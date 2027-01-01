@@ -2,7 +2,7 @@ import type { TimelineEntry, Tx } from "../../db";
 import type { QuerySelectArgs } from "../base/queryHelpers";
 import type { IncludeDeleted } from "../base/softDeleteModel";
 
-import { and, desc, isNotNull, or, sql } from "drizzle-orm";
+import { and, desc, isNotNull, isNull, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE, SYSTEM_USER } from "../../constants";
 import { dbMayFail, txOrDb } from "../../db";
@@ -362,6 +362,56 @@ export const moveMedicationStarted = (medicationId: string, occurredAt: string, 
         .returning({ id: t.id }),
     "baseModel:update",
   );
+};
+
+/**
+ * A medication's live "started" entries, with when each was written. As the
+ * system; the caller has checked the actor may see the medication.
+ */
+export const medicationStarted = (medicationId: string, tx: Tx) => {
+  const t = timelineEntrySchema;
+  return dbMayFail(
+    () =>
+      tx
+        .select({ id: t.id, createdAt: t.createdAt })
+        .from(t)
+        .where(
+          and(
+            sql`${t.kind} = 'medicationChange'`,
+            sql`${t.details}->>'medicationId' = ${medicationId}`,
+            sql`${t.details}->>'change' = 'started'`,
+            isNull(t.deletedAt),
+          ),
+        ),
+    "timelineEntryModel:list",
+  );
+};
+
+/**
+ * The details of a medication's newest live change entry that holds a fill
+ * (a refill, alone or saved with another change), or null. As the system; the
+ * caller has checked the actor may write the medication.
+ */
+export const lastMedicationRefill = async (medicationId: string, tx: Tx) => {
+  const t = timelineEntrySchema;
+  const rows = await dbMayFail(
+    () =>
+      tx
+        .select({ details: t.details })
+        .from(t)
+        .where(
+          and(
+            sql`${t.kind} = 'medicationChange'`,
+            sql`${t.details}->>'medicationId' = ${medicationId}`,
+            sql`${t.details}->'after' ? 'lastFilledOn'`,
+            isNull(t.deletedAt),
+          ),
+        )
+        .orderBy(desc(t.occurredAt), desc(t.id))
+        .limit(1),
+    "timelineEntryModel:list",
+  );
+  return isError(rows) ? rows : (rows[0]?.details ?? null);
 };
 
 /**

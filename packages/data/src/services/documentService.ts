@@ -1,3 +1,4 @@
+import type { GroupRoleName } from "../constants/roles";
 import type { Tx } from "../db";
 import type { RecipientDocument, TimelineEntryKind } from "../db/schema";
 import type { FileOwner, ImageMime } from "../domain/documents/documentRules";
@@ -22,8 +23,10 @@ import {
   fileOwnerColumns,
   fileOwnerKey,
   fileOwnerOf,
+  fileTextZSchema,
   GROUP_STORAGE_LIMIT,
   isImageMime,
+  isTextFull,
   MAX_SEALED_BYTES,
   NOTE_FILE_KIND,
   PERSON_STORAGE_LIMIT,
@@ -47,6 +50,7 @@ import {
   medicationModel,
   providerModel,
   recipientDocumentModel,
+  recipientDocumentTextModel,
   timelineEntryModel,
   todoModel,
 } from "../models";
@@ -499,6 +503,41 @@ export const links = async (ctx: ServiceContext, id: string) => {
 };
 
 /**
+ * Links to the sealed previews of those of `ids` that are ready, have one and
+ * the actor may see (the model's reads), the files of a deleted entry or
+ * record apart. The rest are left out, with no reason given.
+ */
+export const previewLinks = async (ctx: ServiceContext, ids: readonly string[]) => {
+  const configured = storage();
+  const rows = await recipientDocumentModel.list({
+    ...ctx,
+    filter: { id: { type: "inArray", value: [...new Set(ids)] } },
+  });
+  if (isError(rows)) return rows;
+  if (!configured) return unavailable();
+  const { store } = configured;
+  const found = rows.data.flatMap((row) =>
+    row.state === "ready" && row.previewKey !== null ? [{ row, previewKey: row.previewKey }] : [],
+  );
+  const previews: { id: string; previewUrl: string }[] = [];
+  for (const groupId of new Set(found.map(({ row }) => row.groupId))) {
+    const inGroup = found.filter(({ row }) => row.groupId === groupId);
+    const owners = await liveOwners(
+      ctx,
+      groupId,
+      inGroup.map(({ row }) => row),
+    );
+    if (isError(owners)) return owners;
+    for (const { row, previewKey } of inGroup) {
+      const owner = fileOwnerOf(row);
+      if (owner && !owners.has(fileOwnerKey(owner))) continue;
+      previews.push({ id: row.id, previewUrl: await store.downloadUrl(previewKey, LINK_SECONDS) });
+    }
+  }
+  return { previews, expiresIn: LINK_SECONDS };
+};
+
+/**
  * Soft delete (writers; a file on an entry or a record: `ownerRefusal`). Its
  * bytes stay stored, so Undo can bring it back; it stops counting at once.
  */
@@ -538,6 +577,48 @@ export const documentUpdateZSchema = z
   });
 export type DocumentUpdateInput = z.input<typeof documentUpdateZSchema>;
 
+/** Null when the actor, of `role`, may change the document `file` (its name, mark, audience or read text); else the refusal. */
+const changeRefusal = async (ctx: ServiceContext, file: RecipientDocument, role: GroupRoleName, tx: Tx) => {
+  const owner = fileOwnerOf(file);
+  if (owner) return ownerRefusal(ctx, owner, tx);
+  return isWriterRole(role) ? null : newError({ code: "documentService:notAllowed" });
+};
+
+/** `first`: the text that came with the file, stored only where it has none, so one sent late never replaces a newer reading. */
+export const documentTextZSchema = z
+  .object({ id: z.uuid(), first: z.boolean().optional() })
+  .and(fileTextZSchema);
+export type DocumentTextInput = z.input<typeof documentTextZSchema>;
+
+/**
+ * Store the text read from a ready document, or replace it (read again), by
+ * whoever may change the document (`changeRefusal`). It is seen by whoever
+ * sees the file, and goes with it. A group whose other texts are full (`isTextFull`)
+ * takes none but one no longer than the file has already.
+ */
+export const setText = (ctx: ServiceContext, input: DocumentTextInput) =>
+  withTransaction(async (tx) => {
+    const parsed = documentTextZSchema.safeParse(input);
+    if (!parsed.success) return invalid("documentService:invalid", parsed.error);
+    const { id, first, ...values } = parsed.data;
+    const file = await recipientDocumentModel.getById(id, { ...ctx, tx });
+    if (isError(file)) return file;
+    if (!file || file.state !== "ready") return notFound();
+    const role = await memberRole(ctx, file.groupId, tx);
+    if (isError(role)) return role;
+    const refused = await changeRefusal(ctx, file, role, tx);
+    if (refused) return refused;
+    // Two texts at once can't both take the last room.
+    const locked = await recipientDocumentModel.lockLimits(file.groupId, actorId(ctx), tx);
+    if (locked) return locked;
+    const length = await recipientDocumentTextModel.groupTextLength(file.groupId, { of: id, tx });
+    if (isError(length)) return length;
+    if (isTextFull(length.others) && values.text.length > length.own)
+      return newError({ code: "documentService:textFull" });
+    const stored = await recipientDocumentTextModel.setFor(actorId(ctx), id, values, { tx, first });
+    return stored ?? notFound();
+  }, ctx);
+
 /**
  * Rename a ready document, set or clear its disturbing mark (a picture's
  * only) or change its audience (to one the actor may give), by whoever may
@@ -554,11 +635,8 @@ export const update = (ctx: ServiceContext, input: DocumentUpdateInput) =>
     if (!file || file.state !== "ready") return notFound();
     const role = await memberRole(ctx, file.groupId, tx);
     if (isError(role)) return role;
-    const owner = fileOwnerOf(file);
-    if (owner) {
-      const refused = await ownerRefusal(ctx, owner, tx);
-      if (refused) return refused;
-    } else if (!isWriterRole(role)) return newError({ code: "documentService:notAllowed" });
+    const refused = await changeRefusal(ctx, file, role, tx);
+    if (refused) return refused;
     if (audience !== undefined) {
       const refused = audienceRefusal(file.kind, audience, role);
       if (refused) return refused;

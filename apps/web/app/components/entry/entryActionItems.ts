@@ -11,6 +11,7 @@ export type EntryAction =
   | "cancel"
   | "uncancel"
   | "delete"
+  | "readAs"
   | "prepare"
   | "remind"
   | "print"
@@ -28,6 +29,7 @@ export type EntryAction =
  * Manage contacts, then Manage people (each its own sheet; the entry
  * page's, for a note or event the caller can change the people of), come
  * after Edit, then
+ * Read as… (a note's, on its page: its words read for medicines, contacts or lab results) and
  * Prepare (visit prep) for an upcoming event the caller can
  * prepare, Remind me (the member's own reminder for this one; any role)
  * before Print for an upcoming event, and Print before Delete for every note and event the caller can
@@ -48,6 +50,7 @@ export function entryActionItems(
     canReschedule = false,
     canManageProviders = false,
     canManageCaretakers = false,
+    canReadAs = false,
     canPrepare = false,
     canRemind = false,
     canPrint = false,
@@ -61,6 +64,7 @@ export function entryActionItems(
     canReschedule?: boolean;
     canManageProviders?: boolean;
     canManageCaretakers?: boolean;
+    canReadAs?: boolean;
     canPrepare?: boolean;
     canRemind?: boolean;
     canPrint?: boolean;
@@ -74,6 +78,7 @@ export function entryActionItems(
   if (canEdit && !canHaveNoteDocument(kind) && !isSystemWrittenKind(kind)) items.push("edit");
   if (canManageProviders && canHaveNoteDocument(kind)) items.push("manageProviders");
   if (canManageCaretakers && canHaveNoteDocument(kind)) items.push("manageCaretakers");
+  if (canReadAs && kind === "note") items.push("readAs");
   if (canPrepare && kind === "event") items.push("prepare");
   if (canReschedule && kind === "event") items.push("reschedule");
   if (canCancel && kind === "event") items.push(cancelled ? "uncancel" : "cancel");

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 
 import type * as StreamRecord from "./streamRecord";
 import type * as SyncTurn from "./syncTurn";
 
-import { clear, closeKept, open } from "./client";
+import { clear, closeKept, open, TOKEN_ANSWER_MS } from "./client";
 import { closeSync, openSync } from "./index";
 import { inTurn } from "../auth/deviceTurn";
 import { NETWORK_ANSWER_MS } from "../auth/sessionRules";
@@ -78,7 +78,10 @@ vi.mock("../native/platform", () => ({
   },
 }));
 vi.mock("../search/searchTables.sync", () => ({ dropSearchTables: () => Promise.resolve() }));
-vi.mock("../auth/auth-client", () => ({ authClient: {} }));
+const askToken = vi.hoisted(() =>
+  vi.fn<(path: string, options: { signal: AbortSignal }) => Promise<unknown>>(),
+);
+vi.mock("../auth/auth-client", () => ({ authClient: { $fetch: askToken } }));
 vi.mock("../core/rpc", () => ({ rpc: {} }));
 // The forget list clears the recent actions, whose toasts' React Aria queue can't load on the stubbed `window`.
 vi.mock("../../components/ui/toastQueue", () => ({ toast: () => "", dismissToast: () => undefined }));
@@ -228,6 +231,54 @@ describe("open: wiping the previous person's copy", () => {
     await open("u1");
     expect(connected).toHaveBeenCalledOnce();
     expect(disconnectAndClear).not.toHaveBeenCalled();
+  });
+});
+
+describe("open: the sync token (B-3187)", () => {
+  type Connector = { fetchCredentials: (givenUp?: AbortSignal) => Promise<unknown> };
+  let connector: Connector;
+  beforeEach(async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal("window", {});
+    vi.stubGlobal("localStorage", memoryStorage());
+    vi.stubEnv("VITE_POWERSYNC_URL", "https://sync.example.com");
+    localStorage.setItem("caretook:sync-owner", "u1");
+    connected.mockClear();
+    // A server that never answers.
+    askToken.mockImplementation(
+      (_path, { signal }) =>
+        new Promise((_resolve, reject) => {
+          const end = () => reject(new Error("Given up"));
+          if (signal.aborted) end();
+          signal.addEventListener("abort", end);
+        }),
+    );
+    await open("u1");
+    connector = connected.mock.calls[0]![0] as Connector;
+  });
+  afterEach(() => {
+    askToken.mockReset();
+    vi.useRealTimers();
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+  });
+
+  it("is given up after its limit, so PowerSync tries again", async () => {
+    const ended = vi.fn();
+    connector.fetchCredentials().catch(ended);
+    await vi.advanceTimersByTimeAsync(TOKEN_ANSWER_MS - 1);
+    expect(ended).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(ended).toHaveBeenCalledOnce();
+  });
+
+  it("is given up as PowerSync disconnects, before or after it was asked for", async () => {
+    const disconnect = new AbortController();
+    const asked = expect(connector.fetchCredentials(disconnect.signal)).rejects.toThrow("Given up");
+    disconnect.abort();
+    await asked;
+    await expect(connector.fetchCredentials(disconnect.signal)).rejects.toThrow("Given up");
+    expect(vi.getTimerCount()).toBe(0);
   });
 });
 

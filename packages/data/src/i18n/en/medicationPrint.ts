@@ -10,6 +10,7 @@ export const medicationPrint = defineNamespace("medicationPrint", {
     deleted: "This medication was deleted.",
     // The button in an empty section; `providers.add` and `refills.add` are its full name.
     add: "Add",
+    ingredients: { title: "Ingredients", showAll: "Show all {{count}}" },
     details: {
       title: "Details",
       type: "Type",
@@ -118,11 +119,11 @@ export const medicationPrint = defineNamespace("medicationPrint", {
     // A pass and its time.
     pass: "{{name}} · {{time}}",
     limit: {
-      max: "Up to {{max}} a day",
+      max: "Up to {{max}} in 24 hours",
       gap_one: "At least {{count}} hour apart",
       gap_other: "At least {{count}} hours apart",
-      maxGap_one: "Up to {{max}} a day, at least {{count}} hour apart",
-      maxGap_other: "Up to {{max}} a day, at least {{count}} hours apart",
+      maxGap_one: "Up to {{max}} in 24 hours, at least {{count}} hour apart",
+      maxGap_other: "Up to {{max}} in 24 hours, at least {{count}} hours apart",
     },
     // A week's range, by the parts it is made of: the months, days and years.
     range: {
@@ -140,7 +141,9 @@ export const medicationPrint = defineNamespace("medicationPrint", {
   },
   controls: {
     print: "Print",
-    booklet: "Print care booklet",
+    // The phone's print dialog didn't open.
+    failed: "Couldn't open printing. Try again, or print from a web browser at caretook.com.",
+    booklet: "Care booklet",
     // A page header's Print menu: the care booklet with this page's sheets ticked.
     pageSheets: "This page's care booklet sheets",
     // A page header's Print menu, one booklet sheet each.

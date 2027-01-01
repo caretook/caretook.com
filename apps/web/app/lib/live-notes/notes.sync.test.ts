@@ -2,8 +2,8 @@ import type { SyncDb } from "../sync/index";
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 import * as Y from "yjs";
-import { bindNoteDoc } from "./notes.sync";
-import { buildNoteDoc, fromBase64 } from "@caretook/data/domain";
+import { bindNoteDoc, documentState } from "./notes.sync";
+import { buildNoteDoc, encodeNoteDoc, fromBase64, noteDocFromText, noteText } from "@caretook/data/domain";
 
 type Row = { id: string; data: string };
 
@@ -94,5 +94,24 @@ describe("bindNoteDoc", () => {
     expect(textOf(rows)).toBe("Took her pills at 8");
     unbind();
     doc.destroy();
+  });
+});
+
+describe("documentState", () => {
+  const dbWith = (row: { snapshot: string | null; updates: string[] }) =>
+    ({
+      powersync: {
+        getAll: () => Promise.resolve([{ id: "d1", text: "", ...row, updates: JSON.stringify(row.updates) }]),
+      },
+    }) as unknown as SyncDb;
+
+  it("is null for an empty document, so a delete's Undo brings back none; one with words only in its pending updates has its state", async () => {
+    expect(await documentState(dbWith({ snapshot: null, updates: [] }), "d1")).toBeNull();
+    const erased = encodeNoteDoc(noteDocFromText(""));
+    expect(await documentState(dbWith({ snapshot: erased, updates: [] }), "d1")).toBeNull();
+
+    const pending = encodeNoteDoc(noteDocFromText("Bring the word cards."));
+    const state = await documentState(dbWith({ snapshot: null, updates: [pending] }), "d1");
+    expect(noteText(buildNoteDoc(state))).toBe("Bring the word cards.");
   });
 });

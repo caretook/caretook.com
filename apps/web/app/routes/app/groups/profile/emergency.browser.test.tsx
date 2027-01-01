@@ -246,18 +246,8 @@ describe("the owner's sheet", () => {
     expect(emergencyNames()).toEqual([SAM.name, `${ME}*`, "Nora Example", RITA.name]);
   });
 
-  test("a number that syncs in while it's asked for puts its member on the list", async () => {
-    const device = await openProfile({ url: sheetUrl("emergency") });
-    await pick(RITA.name);
-    await expect.poll(phoneFor).toBe(RITA.id);
-    device.server.members.find((m) => m.userId === RITA.id)!.phone = "(555) 010-7003";
-    await device.sync(rowsFor(device.server, "owner"));
-    await expect.poll(phoneFor).toBeNull();
-    await expect.poll(draft).toEqual([...NAMES, RITA.name]);
-  });
-
-  test("a number that can't be saved says so beside the fields, with what was typed and the order kept", async () => {
-    await openProfile({
+  test("a number that can't be saved says so beside the fields, with what was typed and the order kept; a number that syncs in while it's asked for puts its member on the list", async () => {
+    const device = await openProfile({
       url: sheetUrl("emergency"),
       api: { "careGroup.updateMemberDetails": () => refusal("memberSharingService:notAllowed") },
     });
@@ -274,6 +264,45 @@ describe("the owner's sheet", () => {
     await userEvent.click(fields.getByRole("button", { name: "Cancel" }));
     await expect.poll(phoneFor).toBeNull();
     await expect.poll(() => document.activeElement?.hasAttribute("data-add-emergency")).toBe(true);
+
+    // Asked for again after Cancel, a number that syncs in while it's asked for puts its member on the list.
+    await pick(RITA.name);
+    await expect.poll(phoneFor).toBe(RITA.id);
+    device.server.members.find((m) => m.userId === RITA.id)!.phone = "(555) 010-7003";
+    await device.sync(rowsFor(device.server, "owner"));
+    await expect.poll(phoneFor).toBeNull();
+    await expect.poll(draft).toEqual([SAM.name, ME, "Nora Example", RITA.name]);
+  });
+
+  test("closing over a number typed for a member and not saved asks; with its row removed, it doesn't", async () => {
+    await openProfile({ url: sheetUrl("emergency") });
+    await expect.poll(draft).toEqual(NAMES);
+    await pick(RITA.name);
+    const fields = page.getByRole("group", { name: `Add a phone number for ${RITA.name}` });
+    const number = fields.getByRole("textbox", { name: "Phone 1 number" });
+    await userEvent.fill(number, "(555) 010-7003");
+    const close = page.getByRole("button", { name: "Close", exact: true });
+    await userEvent.click(close);
+    await userEvent.click(page.getByRole("button", { name: "Keep editing" }));
+    await expect.element(number).toHaveValue("(555) 010-7003");
+    // The form's own Cancel leaves the route: kept, the sheet can still be closed.
+    await userEvent.click(page.getByRole("button", { name: "Cancel", exact: true }).last());
+    await userEvent.click(page.getByRole("button", { name: "Keep editing" }));
+    await expect.element(number).toHaveValue("(555) 010-7003");
+    await userEvent.click(fields.getByRole("button", { name: "Remove phone 1" }));
+    await userEvent.click(close);
+    await expect.element(getByCss("[role=dialog]")).not.toBeInTheDocument();
+  });
+
+  test("closing over a new name typed in the add box asks, and Keep editing keeps it", async () => {
+    await openProfile({ url: sheetUrl("emergency") });
+    await expect.poll(draft).toEqual(NAMES);
+    await userEvent.click(addButton());
+    await userEvent.fill(box(), "Ivo Marsh");
+    await userEvent.click(getByCss("[data-sheet-title] button"));
+    await userEvent.click(page.getByRole("button", { name: "Keep editing" }));
+    await expect.element(box()).toHaveValue("Ivo Marsh");
+    await expect.element(box()).toHaveFocus();
   });
 
   test("a primary contact off the list shows as the checked choice, and None clears it", async () => {

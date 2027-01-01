@@ -3,10 +3,10 @@ import type { CreateResult } from "~/lib/core/api";
 import type { ProviderRow } from "~/lib/providers/providers.sync";
 
 import { setup } from "@caretook/data/i18n";
-import { useCallback, useId, useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { ProviderForm, ProviderListItem } from "~/components/providers";
 import { useGroupRecordTags } from "~/components/tags";
-import { Card, List, TITLE_SUB } from "~/components/ui";
+import { Card } from "~/components/ui";
 import { getGroup, useGroup } from "~/lib/app-shell/group";
 import { sessionContext } from "~/lib/auth/session";
 import { saveHeldTags } from "~/lib/tags/saveHeldTags";
@@ -16,11 +16,12 @@ import { placeNameMap, placeNames } from "~/lib/providers/providerPlaces";
 import { createProvider, providersQuery, toProviders } from "~/lib/providers/providers.sync";
 import { useLiveQuery } from "~/lib/sync";
 import { readRows } from "~/lib/timeline/timeline.sync";
+import { AddedList } from "../AddedList";
 
 // Shared by web + native. The setup flow's providers step: the provider form
 // on the page, posting here, written on the device as the directory's add
 // sheet writes it (offline too), then a fresh form; above it, what's added,
-// live, as the directory lists it (with each one's tags).
+// live, as the directory lists it (with each one's tags), past five folded (`AddedList`).
 
 export async function clientLoader({ context }: Route.ClientLoaderArgs) {
   const group = getGroup(context);
@@ -52,30 +53,22 @@ export default function SetupProviders({ loaderData }: Route.ComponentProps) {
   // Each save starts a new, empty form.
   const [formKey, setFormKey] = useState(0);
   const added = useCallback(() => setFormKey((k) => k + 1), []);
-  const addedId = useId();
   return (
     <>
-      {providers.length > 0 && (
-        <section aria-labelledby={addedId} className="space-y-2" data-setup-added="">
-          <h2 id={addedId} className={TITLE_SUB}>
-            {t("added.title")}
-          </h2>
-          <List label={t("added.providers")}>
-            {providers.map((p) => (
-              <ProviderListItem
-                key={p.id}
-                provider={p}
-                places={placeNames(p, names)}
-                tags={recordTags.get(p.id)}
-                condensed
-              />
-            ))}
-          </List>
-        </section>
-      )}
+      <AddedList label={t("added.providers")} items={providers}>
+        {(p) => (
+          <ProviderListItem
+            key={p.id}
+            provider={p}
+            places={placeNames(p, names)}
+            tags={recordTags.get(p.id)}
+            condensed
+          />
+        )}
+      </AddedList>
       <Card title={t("add.provider")}>
-        {/* Starts on Practice, so clinicians added next have theirs to pick (B-2630). */}
-        <ProviderForm key={formKey} initialType="practice" providers={providers} onDone={added} />
+        {/* Starts on Person, as everywhere: a name is enough, and most of who helps is a person. */}
+        <ProviderForm key={formKey} providers={providers} onDone={added} setup />
       </Card>
     </>
   );

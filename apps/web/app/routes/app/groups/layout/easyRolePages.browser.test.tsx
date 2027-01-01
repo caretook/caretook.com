@@ -98,17 +98,15 @@ describe("the easy roles' Planner", () => {
       expect(document.querySelector("nav[data-tab-bar]")).toBeNull();
       // No Add, tabs, filters or row menus, and no filter links on the rows.
       expect(page.getByRole("button", { name: "Add" }).elements()).toHaveLength(0);
-      expect(page.getByRole("navigation", { name: "Upcoming, past, todos or tags" }).elements()).toHaveLength(
-        0,
-      );
+      expect(page.getByRole("navigation", { name: "Upcoming, todos or tags" }).elements()).toHaveLength(0);
       expect(page.getByRole("button", { name: /^Filter/ }).elements()).toHaveLength(0);
       expect(document.querySelectorAll('main button[aria-label^="Actions for"]')).toHaveLength(0);
       expect(document.querySelectorAll('main a[aria-label^="Show only"]')).toHaveLength(0);
       expect(deadLinks()).toEqual([]);
 
-      // The way back, above the title.
+      // The way back, in the header: its hit area is 44px tall around a smaller look.
       const back = page.getByRole("link", { name: "Timeline", exact: true });
-      expect(back.element().getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
+      expect(parseFloat(getComputedStyle(back.element(), "::before").height)).toBeGreaterThanOrEqual(44);
       await userEvent.click(back);
       await expect.poll(device.location).toBe(TIMELINE);
       await waitUntil(isEasy, "the easy view again");

@@ -2,8 +2,7 @@ import type { Language } from "../db/schema/app-shell/language";
 import type { ReminderLead } from "../db/schema";
 import type { Tx } from "../db";
 
-import { and, eq, getTableColumns, gte, inArray, isNull, lt, notInArray, or, sql } from "drizzle-orm";
-import { EASY_ROLE_NAMES } from "../constants";
+import { and, eq, getTableColumns, gte, inArray, isNull, lt, or, sql } from "drizzle-orm";
 import { dbMayFail, txOrDb } from "../db";
 import {
   careGroupMemberSchema,
@@ -287,8 +286,7 @@ export type DosePushGroup = { groupId: string; timeZone: string; members: DosePu
 
 /**
  * Every group where a current member, not disabled, has a dose switch on: its
- * recipient's zone and those members. Reminder emails needn't be on. A member
- * with an easy role gets none: they can't open the settings to stop them.
+ * recipient's zone and those members, whatever their role. Reminder emails needn't be on.
  */
 export const dosePushInputs = () => readDosePush();
 
@@ -347,7 +345,6 @@ const readDosePush = async (one?: { groupId: string; tx?: Tx }): Promise<DosePus
         and(
           or(eq(setting.doseDueOn, true), eq(setting.doseUnmarkedOn, true)),
           isNull(userSchema.disabledAt),
-          notInArray(careGroupMemberSchema.role, [...EASY_ROLE_NAMES]),
           one && eq(setting.groupId, one.groupId),
         ),
       )

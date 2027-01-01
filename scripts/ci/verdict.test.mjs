@@ -15,6 +15,8 @@ import {
   readCeiling,
   summarizeJob,
   summarizeVitest,
+  tierTime,
+  unitTierTime,
 } from "./verdict.mjs";
 
 // Risa's CI folder: its package exports tier-data.mjs, and its reader and fixtures sit beside it.
@@ -28,6 +30,8 @@ const brakes = ["packages/api/src/sync*.test.ts"];
 const unitNeeds = (/** @type {object} */ unit) => ({
   plan: ok,
   static: ok,
+  lint: ok,
+  "lint-2": ok,
   build: ok,
   "unit-1": unit,
   "unit-2": ok,
@@ -50,13 +54,18 @@ const unitVerdict = (/** @type {object} */ unit, extra = {}) =>
   buildVerdict({ ...base, tier: "unit", needs: unitNeeds(unit), brakes, ...extra });
 
 describe("the verdict's kinds", () => {
-  it.each(["static", "build"])("a failed %s job past its setup is a brake", (job) => {
+  it.each(["static", "lint", "lint-2", "build"])("a failed %s job past its setup is a brake", (job) => {
     const needs = {
       plan: ok,
       static: ok,
+      lint: ok,
+      "lint-2": ok,
       "unit-2": ok,
       "unit-1": ok,
-      integration: ok,
+      "integration-1": ok,
+      "integration-2": ok,
+      "integration-3": ok,
+      "integration-4": ok,
       "components-1": ok,
       "components-2": ok,
       "components-3": ok,
@@ -77,7 +86,7 @@ describe("the verdict's kinds", () => {
   });
 
   it("a static job that died in its setup is infra", () => {
-    const needs = { plan: ok, build: ok, static: { result: "failure" } };
+    const needs = { plan: ok, build: ok, lint: ok, "lint-2": ok, static: { result: "failure" } };
     expect(buildVerdict({ ...base, tier: "static", needs })).toMatchObject({
       kind: "infra",
       infra: { jobs: ["static"] },
@@ -120,9 +129,14 @@ describe("the verdict's kinds", () => {
       plan: ok,
       build: ok,
       static: ok,
+      lint: ok,
+      "lint-2": ok,
       "unit-2": ok,
       "unit-1": failing({ files: ["a.test.ts"], tests: [test("a.test.ts")] }),
-      integration: { result: "failure" },
+      "integration-1": ok,
+      "integration-2": { result: "failure" },
+      "integration-3": ok,
+      "integration-4": ok,
     };
     expect(buildVerdict({ ...base, tier: "integration", needs: partial }).kind).toBe("infra");
   });
@@ -198,6 +212,8 @@ describe("the verdict's kinds", () => {
         plan: ok,
         build: ok,
         static: ok,
+        lint: ok,
+        "lint-2": ok,
         "unit-2": ok,
         "unit-1": ok,
         integration: { result: "skipped" },
@@ -212,7 +228,7 @@ describe("the verdict's kinds", () => {
     const v = buildVerdict({
       ...base,
       tier: "integration",
-      needs: { plan: ok, static: { result: "skipped" }, "unit-2": ok, "unit-1": ok, integration: ok },
+      needs: { plan: ok, static: { result: "skipped" }, "unit-2": ok, "unit-1": ok, "integration-1": ok },
       narrowed: { target, files },
     });
     expect(v).toMatchObject({ kind: "green", narrowed: true, narrowedFiles: files, target });
@@ -384,6 +400,8 @@ describe("the verdict", () => {
         plan: ok,
         build: ok,
         static: ok,
+        lint: ok,
+        "lint-2": ok,
         "unit-2": ok,
         "unit-1": ok,
         integration: { result: "skipped" },
@@ -405,6 +423,8 @@ describe("the verdict", () => {
         plan: ok,
         build: ok,
         static: ok,
+        lint: ok,
+        "lint-2": ok,
         "unit-2": ok,
         "unit-1": { result: "failure", outputs: { failures } },
       },
@@ -421,21 +441,34 @@ describe("the verdict", () => {
       buildVerdict({
         ...base,
         tier: "unit",
-        needs: { plan: ok, build: ok, static: ok, "unit-2": ok, "unit-1": { result: "skipped" } },
+        needs: {
+          plan: ok,
+          build: ok,
+          static: ok,
+          lint: ok,
+          "lint-2": ok,
+          "unit-2": ok,
+          "unit-1": { result: "skipped" },
+        },
       }).kind,
     ).toBe("infra");
     expect(
       buildVerdict({ ...base, tier: "static", needs: { plan: { result: "failure" } } }).failed.jobs,
-    ).toEqual(["plan", "static", "build"]);
+    ).toEqual(["plan", "static", "lint", "lint-2", "build"]);
   });
 
   it("waits for every job the tier ran: a full run needs its components and build", () => {
     const needs = {
       plan: ok,
       static: ok,
+      lint: ok,
+      "lint-2": ok,
       "unit-2": ok,
       "unit-1": ok,
-      integration: ok,
+      "integration-1": ok,
+      "integration-2": ok,
+      "integration-3": ok,
+      "integration-4": ok,
       "components-1": ok,
       "components-2": ok,
       "components-3": ok,
@@ -738,6 +771,7 @@ describe("the component tier's ceiling", () => {
       "app/ny.browser.test.tsx": 10,
     },
     "web:components:ny": { "app/ny.browser.test.tsx": 9 },
+    "ui:components": { "src/kit.browser.test.tsx": 20 },
   };
   /** A Vitest report of files, each [path under apps/web, seconds, tests]. */
   const report = (/** @type {[string, number, number][]} */ files) => ({
@@ -755,7 +789,7 @@ describe("the component tier's ceiling", () => {
       ["r/components-1.json"],
       "/w",
       (p) => (p === "r/components-1.json" ? report(files) : null),
-      durations,
+      (reports) => tierTime(reports, "/w", durations),
     );
   const passed = (/** @type {object} */ summary) => ({
     result: "success",
@@ -770,10 +804,15 @@ describe("the component tier's ceiling", () => {
     const needs = /** @type {Record<string, any>} */ ({
       plan: ok,
       static: ok,
+      lint: ok,
+      "lint-2": ok,
       build: ok,
       "unit-1": ok,
       "unit-2": ok,
-      integration: ok,
+      "integration-1": ok,
+      "integration-2": ok,
+      "integration-3": ok,
+      "integration-4": ok,
       ...Object.fromEntries(SHARDS.map((j) => [j, passed(shard([]))])),
       "components-1": first,
       ...more,
@@ -815,6 +854,20 @@ describe("the component tier's ceiling", () => {
     expect(text).toContain("apps/web/app/new.browser.test.tsx");
     expect(text).toContain("7 tests");
     expect(v.failed.jobs).not.toContain("components");
+  });
+
+  it("books the kit's component tests at their own table's seconds, as files it knows", () => {
+    const { v, text } = run(
+      passed(
+        shard([
+          ["app/a.browser.test.tsx", 100, 4],
+          ["app/b.browser.test.tsx", 50, 2],
+          ["../../packages/ui/src/kit.browser.test.tsx", 20, 3],
+        ]),
+      ),
+    );
+    expect(ceilingBreach(v)).toMatchObject({ seconds: 170, verdict: "warn" });
+    expect(text).not.toContain("kit.browser.test.tsx");
   });
 
   it("only warns over the ceiling when the run added nothing", () => {
@@ -1019,4 +1072,142 @@ describe("a shard's pace", () => {
       ),
     ).toBe(1.2);
   });
+});
+
+describe("the unit tier's ceiling", () => {
+  // Fictional files. The slow tooling test is one tooling-diff.mjs names.
+  const SLOW = "project/check-body.test.mjs";
+  const durations = {
+    "data:unit": { "src/a.test.ts": 60 },
+    "web:unit": { "app/b.test.ts": 30 },
+    "project:tooling": { [SLOW]: 50 },
+  };
+  /** A unit shard's job, from [path from the root, seconds] files and what the run left out. */
+  const shard = (/** @type {[string, number][]} */ files, /** @type {string[]} */ skipped = []) => ({
+    result: "success",
+    outputs: {
+      failures: JSON.stringify(
+        summarizeJob(
+          ["r/unit-1.json"],
+          "/w",
+          (p) =>
+            p === "r/unit-1.json"
+              ? {
+                  testResults: files.map(([file, seconds]) => ({
+                    name: `/w/${file}`,
+                    status: "passed",
+                    startTime: 1000,
+                    endTime: 1000 + seconds * 1000,
+                    assertionResults: [{ fullName: "t", status: "passed" }],
+                  })),
+                }
+              : null,
+          (reports) => unitTierTime(reports, "/w", durations, skipped),
+        ),
+      ),
+    },
+  });
+  const run = (/** @type {object} */ first, /** @type {object} */ second, unitCeiling = 145) => {
+    /** @type {string[]} */ const texts = [];
+    const needs = { ...unitNeeds(first), "unit-2": second };
+    const summary = (/** @type {string} */ t) => texts.push(t);
+    return {
+      v: buildVerdict({ ...base, tier: "unit", needs, unitCeiling, summary }),
+      text: texts.join("\n"),
+    };
+  };
+  const A = "packages/data/src/a.test.ts";
+  const B = "apps/web/app/b.test.ts";
+  const TOOL = `scripts/${SLOW}`;
+
+  it("books table seconds, whatever the runner's speed, and refuses nothing under it", () => {
+    for (const pace of [0.7, 1, 1.9]) {
+      const { v, text } = run(
+        shard([
+          [A, 60 * pace],
+          [TOOL, 50 * pace],
+        ]),
+        shard([[B, 30 * pace]]),
+      );
+      expect(v.kind).toBe("green");
+      expect(text).toContain("Unit tests: 140 s booked");
+    }
+  });
+
+  it("is a time verdict once a new file takes it over, naming the file", () => {
+    const { v, text } = run(
+      shard([[A, 60]]),
+      shard([
+        [B, 30],
+        [TOOL, 50],
+        ["apps/web/app/new.test.ts", 9],
+      ]),
+    );
+    expect(v.kind).toBe("time");
+    expect(v.time).toEqual({
+      jobs: ["unit"],
+      breaches: [
+        { job: "unit", measure: "ceiling 145 s, booked", seconds: 149, verdict: "fail", armed: true },
+      ],
+    });
+    expect(text).toContain("apps/web/app/new.test.ts");
+  });
+
+  it("stays a flake over the ceiling, which can refuse a landing, and lists the breach too", () => {
+    const over = shard([
+      [B, 30],
+      [TOOL, 50],
+      ["apps/web/app/new.test.ts", 9],
+    ]);
+    const flaked = JSON.parse(over.outputs.failures);
+    Object.assign(flaked, { files: [B], tests: [test(B)], rerun: { files: [], tests: [] } });
+    const { v } = run(shard([[A, 60]]), {
+      ...over,
+      outputs: { ...over.outputs, failures: JSON.stringify(flaked) },
+    });
+    expect(v.kind).toBe("flake");
+    expect(v.time).toMatchObject({ jobs: ["unit"], breaches: [{ job: "unit", verdict: "fail" }] });
+  });
+
+  it("counts a tooling test the run left out once, so its absence makes no room", () => {
+    const { v, text } = run(
+      shard([[A, 60]], [SLOW]),
+      shard(
+        [
+          [B, 30],
+          ["apps/web/app/new.test.ts", 9],
+        ],
+        [SLOW],
+      ),
+    );
+    expect(text).toContain("149 s booked");
+    expect(v.kind).toBe("time");
+  });
+
+  it("judges nothing with a shard failed or no ceiling", () => {
+    const over = shard([["apps/web/app/new.test.ts", 999]]);
+    expect(run(over, { result: "failure" }).v.time.breaches).toEqual([]);
+    expect(run(over, shard([]), /** @type {any} */ (null)).v.time.breaches).toEqual([]);
+  });
+});
+
+describe("a tier's split jobs", () => {
+  const needs = Object.fromEntries(["plan", ...jobsFor("components").jobs].map((j) => [j, ok]));
+
+  it.each(jobsFor("components").jobs)(
+    "a run whose %s failed, was skipped, cancelled or is missing isn't green",
+    (job) => {
+      expect(buildVerdict({ ...base, tier: "components", needs }).kind).toBe("green");
+      for (const result of ["failure", "skipped", "cancelled"])
+        expect(
+          buildVerdict({ ...base, tier: "components", needs: { ...needs, [job]: { result } } }),
+          result,
+        ).toMatchObject({
+          kind: "infra",
+          failed: { jobs: [job] },
+        });
+      const { [job]: _, ...without } = needs;
+      expect(buildVerdict({ ...base, tier: "components", needs: without }).kind).toBe("infra");
+    },
+  );
 });

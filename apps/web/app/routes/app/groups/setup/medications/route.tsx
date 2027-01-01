@@ -3,9 +3,9 @@ import type { CreateResult } from "~/lib/core/api";
 import type { MedicationRow } from "~/lib/medications/medications.sync";
 
 import { setup } from "@caretook/data/i18n";
-import { useCallback, useId, useMemo, useState } from "react";
-import { MedicationCard, MedicationForm } from "~/components/medications";
-import { Card, List, TITLE_SUB } from "~/components/ui";
+import { useCallback, useMemo, useState } from "react";
+import { MedicationCard, MedicationForm, ScheduleStrip, useScheduleOffer } from "~/components/medications";
+import { Card } from "~/components/ui";
 import { getGroup, useGroup } from "~/lib/app-shell/group";
 import { sessionContext } from "~/lib/auth/session";
 import { saveHeldTags } from "~/lib/tags/saveHeldTags";
@@ -17,12 +17,13 @@ import { checkMedicationConditions, setMedicationConditions } from "~/lib/profil
 import { useZoneNote } from "~/lib/profiles/useZoneNote";
 import { useLiveQuery } from "~/lib/sync";
 import { readRows } from "~/lib/timeline/timeline.sync";
+import { AddedList } from "../AddedList";
 
 // Shared by web + native. The setup flow's medications step: the medication
 // form on the page (only its first screen,
 // with the providers and conditions), posting here, written on the device as the list's add sheet writes it
 // (offline too), then a fresh form; above it, what's added, live, as the
-// list shows each one.
+// list shows each one, past five folded (`AddedList`), one just scanned first, with its schedule to set.
 
 export async function clientLoader({ context }: Route.ClientLoaderArgs) {
   const group = getGroup(context);
@@ -42,7 +43,7 @@ export async function clientAction({ request, context }: Route.ClientActionArgs)
   const { input, added, slotRows, conditionIds } = medicationFromForm(form);
   const badConditions = await checkMedicationConditions(db, group.id, conditionIds);
   if (badConditions) return badConditions;
-  const result = await createMedication(db, group.id, input, added, { requireType: true });
+  const result = await createMedication(db, group.id, input, added);
   if (!result.ok) return { ...result, issues: issuesForSlotRows(result.issues, slotRows) };
   if (conditionIds.length) await setMedicationConditions(db, result.id, conditionIds);
   await saveHeldTags(db, group.id, "medication", [result.id], form);
@@ -61,22 +62,31 @@ export default function SetupMedications({ loaderData }: Route.ComponentProps) {
   const zoneNote = useZoneNote(recipient?.timeZone ?? null);
   // Each save starts a new, empty form.
   const [formKey, setFormKey] = useState(0);
-  const added = useCallback(() => setFormKey((k) => k + 1), []);
-  const addedId = useId();
+  // The one just added from a bottle's or box's check: first, with its schedule's strip, until the next add.
+  const [offered, setOffered] = useState<string | null>(null);
+  const added = useCallback(() => {
+    setFormKey((k) => k + 1);
+    setOffered(null);
+  }, []);
+  const ids = medications.map((m) => m.id);
+  useScheduleOffer(groupId, ids, setOffered);
+  const items = useMemo(
+    () => [...medications].sort((a, b) => Number(b.id === offered) - Number(a.id === offered)),
+    [medications, offered],
+  );
   return (
     <>
-      {medications.length > 0 && (
-        <section aria-labelledby={addedId} className="space-y-2" data-setup-added="">
-          <h2 id={addedId} className={TITLE_SUB}>
-            {t("added.title")}
-          </h2>
-          <List label={t("added.medications")}>
-            {medications.map((m) => (
-              <MedicationCard key={m.id} medication={m} groupId={groupId} stopped={m.status !== "current"} />
-            ))}
-          </List>
-        </section>
-      )}
+      <AddedList label={t("added.medications")} items={items}>
+        {(m) => (
+          <MedicationCard key={m.id} medication={m} groupId={groupId} stopped={m.status !== "current"}>
+            {m.id === offered && m.status === "current" && (
+              <div className="relative z-10 my-2 empty:hidden">
+                <ScheduleStrip medication={m} passes={passes} />
+              </div>
+            )}
+          </MedicationCard>
+        )}
+      </AddedList>
       <Card title={t("add.medication")}>
         <MedicationForm
           key={formKey}

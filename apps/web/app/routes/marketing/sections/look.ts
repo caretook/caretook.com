@@ -61,6 +61,11 @@ export const H1 = "text-4xl leading-tight font-bold tracking-tight text-balance 
 export const H2 = "text-3xl leading-tight font-bold tracking-tight text-balance sm:text-[2.55rem]";
 export const H3 = "text-xl font-semibold";
 
+/** The size of a Home section's heading, and of its Jot section's, the page's largest. */
+const HOME_HEADING = "leading-[1.12] font-[650] tracking-[-0.04em] text-balance";
+export const HOME_H2 = `text-[clamp(1.75rem,3vw,2.5rem)] ${HOME_HEADING}`;
+export const HOME_H2_LARGE = `text-[clamp(2rem,8.5vw,3.5rem)] ${HOME_HEADING}`;
+
 /** The founders' own words, quoted: Georgia by name, as `font-serif` is another face in Safari. */
 export const SERIF = "font-[family-name:Georgia,serif] italic";
 

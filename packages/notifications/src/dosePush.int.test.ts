@@ -285,18 +285,24 @@ describe("sweepDosePush", { timeout: 30_000 }, () => {
     await deletion;
   });
 
-  it("sends a member moved to an easy role nothing", async () => {
-    const { ana, cy, groupId, switches } = await setup();
-    await switches(cy, { doseDueOn: true });
-    await phoneOf(cy);
-    const [member] = ok(
-      await careGroupMemberService.list(ana.ctx, {
-        filter: { groupId: { type: "eq", value: groupId }, userId: { type: "eq", value: cy.user.id } },
-      }),
-    ).data;
-    ok(await careGroupMemberService.updateRole(ana.ctx, { id: member!.id, role: "easy_viewer" }));
-    expect(await sweep(EIGHT)).toEqual({ groups: 0, queued: 0, ids: [] });
-  });
+  it.each(["easy_helper", "easy_viewer"] as const)(
+    "sends a member moved to %s the kinds they turned on, and nothing once they're off",
+    async (role) => {
+      const { ana, cy, groupId, switches } = await setup();
+      await switches(cy, { doseDueOn: true, doseUnmarkedOn: true });
+      await phoneOf(cy);
+      const [member] = ok(
+        await careGroupMemberService.list(ana.ctx, {
+          filter: { groupId: { type: "eq", value: groupId }, userId: { type: "eq", value: cy.user.id } },
+        }),
+      ).data;
+      ok(await careGroupMemberService.updateRole(ana.ctx, { id: member!.id, role }));
+      expect(await said((await sweep(EIGHT)).ids)).toEqual([[cy.user.id, "Due at 8:00 AM"]]);
+      // Turned off with the easy role: the server takes their change too.
+      await switches(cy, { doseUnmarkedOn: false });
+      expect((await sweep(HOUR_LATER)).ids).toEqual([]);
+    },
+  );
 
   it("goes on past a group that fails, and answers with an error", async () => {
     const [first, second] = [await setup(), await setup()];

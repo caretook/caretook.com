@@ -182,6 +182,7 @@ export const CALL_LIMITS: Record<string, CallEntry> = {
   "me.setAvatar": signedIn,
   "me.setName": signedIn,
   "me.twoFactor": signedIn,
+  "me.signInRule": signedIn,
   "me.acceptTerms": signedIn,
   "me.contact": signedIn,
   "me.updateContact": signedIn,
@@ -338,7 +339,9 @@ export const CALL_LIMITS: Record<string, CallEntry> = {
   "documents.begin": signedIn,
   "documents.confirm": signedIn,
   "documents.links": signedIn,
+  "documents.previewLinks": signedIn,
   "documents.update": signedIn,
+  "documents.setText": signedIn,
   "documents.remove": signedIn,
   "documents.restore": signedIn,
   "documents.usage": signedIn,
@@ -520,6 +523,12 @@ export const CALL_LIMITS: Record<string, CallEntry> = {
     limits: [],
     unlimited: "a client-only page: no server loader or action; its form goes to magic-link/verify",
   },
+  // The same page, for a sign-in headed where the app has no page.
+  "/sign-in-link/web": {
+    kind: "public",
+    limits: [],
+    unlimited: "a client-only page: no server loader or action; its form goes to magic-link/verify",
+  },
   // The native app's passkey handback page; its calls are passkey sign-in's and native-handback/mint, listed above.
   "/native/passkey": {
     kind: "public",
@@ -532,5 +541,7 @@ export const CALL_LIMITS: Record<string, CallEntry> = {
     limits: [],
     unlimited: "a static page: no server loader or action",
   },
+  // "Get the app": a redirect by the user agent to a store or the site's home.
+  "/get": { kind: "public", limits: [], unlimited: "a redirect: no read, no write, nothing recorded" },
   "/dev/*": { kind: "public", limits: [], unlimited: "a 404 in production" },
 };

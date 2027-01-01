@@ -3,12 +3,21 @@ import type { ActionResult, CreateResult, FieldIssue } from "~/lib/core/api";
 import type { LocalProvider } from "~/lib/providers/providers.sync";
 import type { ReactNode } from "react";
 
-import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { Fragment, lazy, Suspense, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useFetcher } from "react-router";
-import { common, labelWords, providerParts, providerShell } from "@caretook/data/i18n";
+import {
+  common,
+  labelWords,
+  providerParts,
+  providerShell,
+  scan as scanText,
+  setup as setupText,
+} from "@caretook/data/i18n";
 import { providerType } from "@caretook/data/labels/providers";
 import { canBeAt, canHavePlaces, PROVIDER_LIMITS } from "@caretook/data/schema";
 import { PhoneFields } from "~/components/contact";
+import { OrTypeOne } from "~/components/install";
+import { ScanButton } from "~/components/scan";
 import { HeldTags } from "~/components/tags";
 import {
   CheckField,
@@ -19,6 +28,7 @@ import {
   MoreFields,
   revealField,
 } from "~/components/ui";
+import { useFlag } from "~/lib/app-shell/flags";
 import { useSaveOnce } from "~/lib/core/useSaveOnce";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
@@ -40,6 +50,9 @@ const FIRST_PHONE = "phones.0.number";
 
 const issueFor = (issues: FieldIssue[], path: string) => issues.find((i) => i.path === path)?.message;
 
+/** The scan's screen and its rules: only once it's opened. */
+const ContactScan = lazy(() => import("./ContactScan"));
+
 /**
  * Add or edit a provider. Posts to the clientAction of the route it's on
  * (a provider sheet's, the setup page's), which writes on the device; the shared Zod schema's messages show on the
@@ -55,7 +68,9 @@ export function ProviderForm({
   providers,
   draft,
   onDone,
+  onScanned,
   onCancel,
+  setup = false,
 }: {
   /** Editing this provider; omit to add one. */
   provider?: LocalProvider;
@@ -65,8 +80,12 @@ export function ProviderForm({
   providers: readonly LocalProvider[];
   /** After a save; adding one passes the new provider's id. The form itself never navigates. */
   onDone: (id?: string) => void;
+  /** Adding: a scanned page's contacts were saved, and the form holds nothing of the person's to keep. */
+  onScanned?: () => void;
   /** Omit for no Cancel (the setup page's form stays on its page). */
   onCancel?: () => void;
+  /** On setup's step: the scan button names what to scan, and a rule sets it apart from typing one in. */
+  setup?: boolean;
 }) {
   const t = useText(providerParts);
   const shell = useText(providerShell);
@@ -75,6 +94,12 @@ export function ProviderForm({
   const fetcher = useFetcher<ActionResult | CreateResult>();
   const { submitOnce } = useSaveOnce(fetcher.state, fetcher.data);
   const formRef = useRef<HTMLFormElement>(null);
+  const scanWords = useText(scanText);
+  const setupWords = useText(setupText);
+  const listScan = useFlag("listScan");
+  const [scanning, setScanning] = useState(false);
+  /** The form holds something of the person's: typed or picked, or what quick entry started it with. */
+  const edited = useRef(!!draft);
   const [type, setType] = useState<ProviderType>(provider?.type ?? initialType);
   // A past provider is never primary (B-2510): ticking one unticks the other.
   const [primary, setPrimary] = useState(provider?.isPrimary ?? false);
@@ -261,12 +286,14 @@ export function ProviderForm({
     </>
   );
 
-  return (
+  const form = (
     <fetcher.Form
       method="post"
       ref={formRef}
       className="space-y-1"
       noValidate
+      onInput={() => (edited.current = true)}
+      onChange={() => (edited.current = true)}
       onSubmit={submitOnce()}
       data-provider-form
     >
@@ -343,5 +370,35 @@ export function ProviderForm({
         cancel={onCancel ? { label: tCommon("kit.cancel"), onCancel } : undefined}
       />
     </fetcher.Form>
+  );
+  if (provider) return form;
+  return (
+    <>
+      {/* Above the form, as Add medication has it. */}
+      <ScanButton
+        paste={scanWords("paste.button")}
+        pdf={scanWords("paste.buttonPdf")}
+        scans={listScan}
+        pastes={listScan}
+        onClick={() => setScanning(true)}
+      >
+        {setup ? setupWords("scanFirst.providers") : scanWords("contact.button")}
+      </ScanButton>
+      {setup && <OrTypeOne scans={listScan} pastes={listScan} />}
+      {form}
+      {scanning && (
+        <Suspense>
+          <ContactScan
+            providers={providers}
+            onScanned={() => {
+              setScanning(false);
+              // The scan saved its own rows. The form, which they never touched, closes only when empty.
+              if (!edited.current) onScanned?.();
+            }}
+            onCancel={() => setScanning(false)}
+          />
+        </Suspense>
+      )}
+    </>
   );
 }

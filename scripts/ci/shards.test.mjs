@@ -29,6 +29,7 @@ import {
   shardKey,
   shardSpecs,
   tierShortfall,
+  UNIT_PROJECTS,
   tierTotal,
 } from "./shards.mjs";
 import { MIN_RUNS, startupSeconds, suitePace, t95 } from "./suite-pace.mjs";
@@ -98,6 +99,33 @@ describe("balanceShards", () => {
       3,
     );
     expect(none.map((s) => s.length)).toEqual([3, 2, 2]);
+  });
+
+  it("an even count holds for each group, so one shard doesn't get all of the slow-to-import files", () => {
+    // By totals alone: the zeros go to one shard until it is full, in key order.
+    const items = [
+      { key: "a-long", seconds: 9, group: "a" },
+      ...Array.from({ length: 7 }, (_, i) => ({ key: `a${i}`, seconds: 0, group: "a" })),
+      ...Array.from({ length: 8 }, (_, i) => ({ key: `w${i}`, seconds: 0, group: "w" })),
+      { key: "w-new", group: "w" },
+    ];
+    const web = (/** @type {string[]} */ keys) => keys.filter((key) => key.startsWith("w")).length;
+    const shards = balanceShards(items, 2, { evenCount: true });
+    expect(shards.map(web).sort()).toEqual([4, 5]);
+    expect(shards.map((keys) => keys.length - web(keys))).toEqual([4, 4]);
+    expect(shards.flat().sort()).toEqual(items.map((i) => i.key).sort());
+    expect(balanceShards([...items].reverse(), 2, { evenCount: true })).toEqual(shards);
+    const ungrouped = items.map(({ key, seconds }) => ({ key, seconds }));
+    expect(balanceShards(ungrouped, 2, { evenCount: true }).map(web).sort()).not.toEqual([4, 5]);
+  });
+
+  it("a first shard busy with steps of its own gets that much less, and no file is lost", () => {
+    const shards = balanceShards(ITEMS, 3, { evenCount: true, firstBusy: 30 });
+    const [first, ...others] = shards.map((keys) => total(keys, SECONDS));
+    for (const other of others)
+      expect(Math.abs(first + 30 - other)).toBeLessThanOrEqual(Math.max(...Object.values(SECONDS)));
+    expect(shards.flat().sort()).toEqual(Object.keys(SECONDS).sort());
+    expect(shards).not.toEqual(balanceShards(ITEMS, 3, { evenCount: true }));
   });
 
   it("the same input gives the same shards, in any order", () => {
@@ -236,7 +264,7 @@ describe("shardSpecs (the sequencer's shard step)", () => {
 
   it("CI's two unit shards split the committed table by time, each with half the files", () => {
     expect(UNIT_JOBS).toEqual(["unit-1", "unit-2"]);
-    const items = tableItems((project) => !isComponents(project));
+    const items = tableItems((project) => UNIT_PROJECTS.includes(project));
     const seconds = Object.fromEntries(items.map((i) => [i.key, i.seconds]));
     const shards = balanceShards(items, UNIT_JOBS.length, { evenCount: true });
     const totals = shards.map((keys) => total(keys, seconds));
@@ -325,7 +353,7 @@ describe("refreshing the table", () => {
     expect(() => refresh("abc", { gh: () => "", write: () => {}, log: () => {} })).toThrow(/a run id/);
     expect(() =>
       refresh("1", { gh: () => JSON.stringify({ jobs: [] }), write: () => {}, log: () => {} }),
-    ).toThrow(/no unit-N or components-N jobs/);
+    ).toThrow(/no unit-N or integration-N or components-N jobs/);
   });
 
   it("takes each file's median over several runs, so one runner's pace doesn't set it", () => {
@@ -445,6 +473,83 @@ describe("refreshing the table", () => {
     expect(PROJECT_ROOTS).toEqual(
       Object.fromEntries(projects.map(({ test }) => [test.name, (test.root ?? ".").replace(/^\.\//, "")])),
     );
+  });
+
+  describe("of named tiers alone (--tiers)", () => {
+    const SLOW = "project/check-body.test.mjs";
+    const previous = {
+      integration: { "packages/x/old.int.test.ts": 5 },
+      "project:tooling": { [SLOW]: 60, "project/quick.test.mjs": 1 },
+      "web:components": { "app/a.browser.test.tsx": 40 },
+      "web:unit": { "app/a.test.ts": 9 },
+    };
+    /** A refresh of runs whose unit shards log `lines` and integration shards one file. */
+    const book = (/** @type {string[]} */ args, /** @type {string[]} */ lines, conclusion = "success") => {
+      const jobs = [...UNIT_JOBS, "integration-1", ...COMPONENT_JOBS].map((name, i) => ({
+        name,
+        databaseId: i + 1,
+        conclusion,
+      }));
+      const log = (/** @type {string[]} */ ...files) =>
+        ["##[group]Run node scripts/ci/test-job.mjs --shard=1/3", ...files].join("\n");
+      const text = (/** @type {string} */ name) =>
+        name.startsWith("unit")
+          ? log(...lines)
+          : log(" ✓  integration  packages/x/new.int.test.ts (1 test) 7000ms");
+      /** @type {string[]} */ const read = [];
+      /** @type {any} */ let table = null;
+      /** @type {any} */ let ceilings = { "web:components": 900, unit: 400 };
+      const { runIds, tiers } = refreshArgs(args);
+      refresh(
+        runIds,
+        {
+          gh: (a) => {
+            if (a[0] === "run") return JSON.stringify({ jobs });
+            const { name } = jobs[Number(/jobs\/(\d+)\//.exec(a[2] ?? "")?.[1]) - 1];
+            read.push(name);
+            return text(name);
+          },
+          write: (t) => (table = JSON.parse(t)),
+          log: () => {},
+          ceiling: {
+            previous: () => previous,
+            read: () => ceilings,
+            write: (t) => (ceilings = JSON.parse(t)),
+            filePrune: () => false,
+            warn: () => {},
+          },
+        },
+        { tiers },
+      );
+      return { read, table, ceilings };
+    };
+    const UNIT_LINES = [" ✓  web:unit  app/b.test.ts (1 test) 20000ms"];
+
+    it("reads their shards only and keeps the other tiers' entries and ceiling", () => {
+      const { read, table, ceilings } = book(["--tiers", "unit,integration", "1"], UNIT_LINES);
+      expect([...new Set(read)].sort()).toEqual(["integration-1", ...UNIT_JOBS]);
+      expect(table["web:components"]).toEqual(previous["web:components"]);
+      expect(table.integration).toEqual({ "packages/x/new.int.test.ts": 7 });
+      expect(table["web:unit"]).toEqual({ "app/b.test.ts": 20 });
+      // 20 s, and the 60 s of the tooling test the runs left out: 80 s and 3%, up to ten.
+      expect(ceilings).toEqual({ "web:components": 900, unit: 90 });
+    });
+
+    it("keeps a slow tooling test's entry only while no run measured it", () => {
+      expect(book(["1"], UNIT_LINES).table["project:tooling"]).toEqual({ [SLOW]: 60 });
+      const ran = book(["1"], [...UNIT_LINES, ` ✓  project:tooling  ${SLOW} (1 test) 50000ms`]);
+      expect(ran.table["project:tooling"]).toEqual({ [SLOW]: 50 });
+    });
+
+    it("leaves the unit projects' tables whole when only another tier is read", () => {
+      const { table } = book(["--tiers", "integration", "1"], UNIT_LINES);
+      expect(table["project:tooling"]).toEqual(previous["project:tooling"]);
+      expect(table["web:unit"]).toEqual(previous["web:unit"]);
+    });
+
+    it("leaves the unit ceiling alone on a run whose unit shards didn't all pass", () => {
+      expect(book(["--tiers", "unit", "1"], UNIT_LINES, "failure").ceilings.unit).toBe(400);
+    });
   });
 
   it("books a change that halved every file only with --no-pace", () => {
@@ -690,14 +795,15 @@ describe("the ceiling's ratchet", () => {
     expect(ratchetCeiling({ total, previousTotal, ceiling: 3670 }).prune).toBe(prune);
   });
 
-  it("sums only the web:components tier", () => {
+  it("sums the web:components tier and the kit's component tests, which run in its shards", () => {
     expect(
       tierTotal({
         "web:components": { a: 10.25, b: 2.1 },
         "web:components:ny": { a: 31.5 },
+        "ui:components": { b: 4 },
         "data:unit": { c: 1 },
       }),
-    ).toBe(12.4);
+    ).toBe(16.4);
     expect(tierTotal({})).toBe(0);
   });
 
@@ -1197,12 +1303,15 @@ describe("the refresh of a suite-wide change", () => {
       noPace: false,
       change: { pace: 0.95, commit: CHANGE },
       changedSince: null,
+      tiers: null,
     });
     for (const [args, why] of /** @type {[string[], RegExp][]} */ ([
       [["--pace", "0.95"], /go together/],
       [["--change", CHANGE], /go together/],
       [["--pace", "0.95", "--change", CHANGE, "123"], /no run ids/],
       [["--pace", "0.95", "--change", CHANGE, "--no-pace"], /no --no-pace/],
+      [["--pace", "0.95", "--change", CHANGE, "--tiers", "unit"], /--tiers with it/],
+      [["--tiers", "units", "1"], /takes unit, integration, components/],
       [["--pace", "1.2", "--change", CHANGE], /between 0 and 1/],
       [["--pace", "0", "--change", CHANGE], /between 0 and 1/],
       [["--pace", "0.0", "--change", CHANGE], /between 0 and 1/],

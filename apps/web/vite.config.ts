@@ -1,5 +1,6 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { basename, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 
 import { reactRouter } from "@react-router/dev/vite";
 import tailwindcss from "@tailwindcss/vite";
@@ -79,6 +80,27 @@ const textChunks = (): Plugin => ({
   },
 });
 
+// A build prerenders its pages through a preview server, which loads the server build only when the
+// first page is asked for, inside the 10 s React Router gives each page (it has no setting for it). On a
+// busy machine the load alone took longer and failed the build. Loaded here, before the server starts,
+// it has the time it needs, and the first page finds it loaded.
+const loadBeforePrerender = (): Plugin => ({
+  name: "caretook:load-before-prerender",
+  async configurePreviewServer({ config }) {
+    // React Router sets it only while a build prerenders.
+    if (process.env.IS_RR_BUILD_REQUEST !== "yes") return;
+    // One server build, or, by Vercel's preset, a bundle for each kind of function: React Router gives
+    // each an environment of its own, and loads them all for the first page.
+    const entries = Object.entries(config.environments)
+      .filter(([name]) => name === "ssr" || name.startsWith("ssrBundle_"))
+      .map(([, { build }]) => resolve(config.root, build.outDir, "index.js"))
+      .filter((entry) => existsSync(entry));
+    // Not Vite's logger: React Router silences this server's.
+    if (!entries.length) console.warn("no server build to load before prerendering");
+    for (const entry of entries) await import(pathToFileURL(entry).href);
+  },
+});
+
 // Native has no marketing pages, so an unused marketing import (AuthCard's
 // header, dropped there) must take the site's links and words with it: no
 // marketing module does anything on load, and Rolldown can't tell by itself.
@@ -142,6 +164,7 @@ export default defineConfig({
     !process.env.VITEST && reactRouter(),
     chunkModules(),
     textChunks(),
+    loadBeforePrerender(),
     dropMarketing(),
     demoStart(),
     ...clientChunks.plugins,

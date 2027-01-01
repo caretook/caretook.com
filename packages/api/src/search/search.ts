@@ -32,7 +32,8 @@ export const search = {
    * -word or -"phrase" exclusions; only exclusions, or nothing, finds nothing.
    * `kinds`, `from`, `to` and `authorId` narrow the entries. Entries come
    * best match first; pass `nextCursor` back as `cursor` for more (providers
-   * and medications come with the first page only). Snippets are plain text.
+   * and medications come with the first page only). The texts read from an
+   * entry's files count, those the caller sees. Snippets are plain text.
    */
   query: authedProcedure
     .input(
@@ -49,7 +50,7 @@ export const search = {
       }),
     )
     .handler(async ({ context, input }) => {
-      const result = unwrap(await searchService.search(context, input));
+      const result = unwrap(await searchService.search(context, { ...input, fileText: true }));
       return {
         entries: result.entries.map(toSearchHit),
         nextCursor: result.nextCursor,

@@ -9,6 +9,7 @@ import { entryKind } from "@caretook/data/labels/timeline";
 import { isConditionChangeDetails } from "@caretook/data/schema";
 import { useEffect, useRef, useState } from "react";
 import { Highlight, TEXT_CAP } from "~/components/ui";
+import { useEntryFileText } from "~/lib/documents/documentText.sync";
 import { conditionChangeRow, entrySummary } from "~/lib/timeline/entryDisplay";
 import { RichText } from "~/lib/i18n/RichText";
 import { keepUnits } from "~/lib/core/keepUnits";
@@ -23,7 +24,7 @@ import { MedicationHeading } from "./MedicationEntryText";
 import { NoteRichText } from "./NoteRichText";
 import { SeverityBadge } from "./SeverityBadge";
 import type { HighlightRange, ParsedSearch } from "@caretook/data/domain";
-import { highlightRanges, snippetIfHidden } from "@caretook/data/domain";
+import { highlightRanges, notesSnippet, snippetIfHidden } from "@caretook/data/domain";
 
 /** The people line (`peopleLine`, `passPeopleLine`), the same on an entry and on a round. */
 export function PeopleLine({ text, ranges }: { text: string; ranges?: readonly HighlightRange[] }) {
@@ -40,7 +41,8 @@ export function PeopleLine({ text, ranges }: { text: string; ranges?: readonly H
  * or change's medication and what happened; a condition change's "Added
  * Type 2 diabetes" and its before → after lines; a deleted one's "Removed
  * medication changed" or "Removed condition changed"), its vital readings, who it was
- * with (linked providers), its people (the timeline's line), a dose's or stop's note, and its text, in that order. The first of those can share a line
+ * with (linked providers), its people (the timeline's line), a dose's or stop's note, a paper's summary
+ * (two lines in a row, as its text), and its text, in that order. The first of those can share a line
  * with `aside` (the card's live dot and time), and `underLead` is the line right
  * under it (a row's time in the entry's own zone); `footer` comes last. Rows clamp
  * the text to two lines (`clamp`, with "More"); cards show all of it, a
@@ -48,7 +50,7 @@ export function PeopleLine({ text, ranges }: { text: string; ranges?: readonly H
  *
  * With `search` (a parsed `?q=`), matched words are marked, and a clamped
  * note's or event's text whose match is past the clamp gets a snippet line
- * around it (`snippetIfHidden`). A lab report's matched tests come first.
+ * around it (`snippetIfHidden`), and a match that is only in the text read from its files gets one from there. A lab report's matched tests come first.
  */
 export function EntryBody({
   entry,
@@ -84,7 +86,7 @@ export function EntryBody({
 }) {
   const t = useText(entries);
   const words = useWords();
-  const { heading, severity, readings, body } = entrySummary(entry, units, words, search);
+  const { heading, severity, readings, summary, body } = entrySummary(entry, units, words, search);
   const medication = medicationEntryText(entry);
   const condition =
     entry.kind === "conditionChange" && isConditionChangeDetails(entry.details)
@@ -142,6 +144,12 @@ export function EntryBody({
         <Highlight text={medication.note} ranges={marks(medication.note)} />
       </p>
     ),
+    summary &&
+      (clamp ? (
+        <ClampedText key="summary" text={summary} ranges={marks(summary)} />
+      ) : (
+        <FullText key="summary" text={summary} ranges={marks(summary)} />
+      )),
     body &&
       (clamp ? (
         <ClampedText key="body" text={body} ranges={marks(body)} />
@@ -154,6 +162,17 @@ export function EntryBody({
       <p key="snippet" className={`text-muted text-sm break-words ${TEXT_CAP}`} data-snippet>
         <Highlight text={snippet.text} ranges={snippet.ranges} />
       </p>
+    ),
+    search && clamp && (
+      <FileSnippet
+        key="file-snippet"
+        entryId={entry.id}
+        search={search}
+        shown={[heading, summary, body, people, medication?.what, medication?.note, ...readings].concat(
+          condition ? [condition.heading, ...condition.lines] : [],
+          providers?.map((p) => p.name) ?? [],
+        )}
+      />
     ),
   ].filter(Boolean);
   // A reading stays on one line, so where the widest has no room beside `aside`, `aside` takes a line of its
@@ -182,6 +201,26 @@ export function EntryBody({
       {rest}
       {footer}
     </div>
+  );
+}
+
+/** The words around a match that is only in the text read from the entry's files, where nothing `shown` has it. */
+function FileSnippet({
+  entryId,
+  search,
+  shown,
+}: {
+  entryId: string;
+  search: ParsedSearch;
+  shown: readonly (string | null | undefined)[];
+}) {
+  const snippet = notesSnippet(shown, useEntryFileText(entryId), search);
+  return (
+    snippet && (
+      <p className={`text-muted text-sm break-words ${TEXT_CAP}`} data-snippet="file">
+        <Highlight text={snippet.text} ranges={snippet.ranges} />
+      </p>
+    )
   );
 }
 

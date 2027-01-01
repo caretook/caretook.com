@@ -3,6 +3,7 @@ import type { PassLike, PassTiming, TimedSlot } from "./medicationPass";
 
 import { addDays } from "../../../domain/core/entryTiming";
 import { dayInZone, zonedInstant } from "../../../domain/core/zonedDay";
+import { isForNightBefore } from "../../../domain/medications/slotDay";
 import { intervalWindowMinutes } from "./intervalRule";
 import { normalizeSchedule, passTimingZSchema } from "./medication";
 import { scheduleHasPass, scheduleWithPasses, slotTimes } from "./medicationPass";
@@ -24,6 +25,11 @@ export type IntervalSchedule = Extract<MedicationSchedule, { type: "interval" }>
  * interval med time's rule (its `passId` set) does so only where the med time
  * itself changed: a medication joining it starts when it joins. `setAt` (ms), on one that
  * starts so, is when the rule was really set or the medication added.
+ * A mistaken stop doesn't split a from-given rule: restarted less than an
+ * interval after, with no other schedule in between, on its own rule or in the
+ * same Med time as before, it reads as never stopped, so a dose that came due
+ * meanwhile is still due. After a longer one it starts again. Once a Med time
+ * is deleted, its past reads as the medication's own.
  */
 export type IntervalSpan = { rule: IntervalSchedule; from: number; to: number; setAt?: number };
 
@@ -94,6 +100,17 @@ export type ScheduleHistory = {
     dose: { occurredAt: string; details: DoseSlotName },
     windowMinutes?: number,
   ) => DoseSlotName | null;
+  /** Whether its schedule at a moment (ms) was clock times: not every few hours, as needed or unknown. */
+  isOnClock: (ms: number) => boolean;
+  /**
+   * Whether a moment (ms) is one a stop was set back over: typed later, as of
+   * a day at or before it, then restarted. It was still taken then as far as
+   * anyone knew, so a slot there stays where a dose answers it, and is never
+   * missed where none does. Never before the restart ahead of that stop.
+   */
+  isStoppedAsOf: (ms: number) => boolean;
+  /** Whether it was being taken at a moment (ms), a short stop that splits no interval left out too. */
+  isTakenAt: (ms: number) => boolean;
   /** The usual dose at a moment (ms): the medication's dose then, as its change entries undo it. */
   doseAt: (ms: number) => string | null;
   /**
@@ -129,6 +146,8 @@ type Parsed =
       ms: number;
       id: string;
       change: string;
+      /** Of a stop: "YYYY-MM-DD", the day it was stopped as of, when the entry says. */
+      stoppedOn?: string;
       /** The zone it was written in, when the entry says. */
       zone?: string;
       before: MedicationSchedule | null;
@@ -163,6 +182,8 @@ const parseChange = (
     };
   }
   if (d.medicationId !== medicationId || typeof d.change !== "string") return null;
+  // A refill alone changes no schedule and no dose.
+  if (d.change === "refilled") return null;
   const was = record(d.before);
   const before = was?.schedule;
   const own = {
@@ -171,6 +192,7 @@ const parseChange = (
     id,
     change: d.change,
     ...(timeZone ? { zone: timeZone } : {}),
+    ...(d.change === "stopped" && typeof d.stoppedOn === "string" ? { stoppedOn: d.stoppedOn } : {}),
     before: before ? normalizeSchedule(before) : null,
   };
   if (!was || !("dose" in was)) return own;
@@ -305,15 +327,20 @@ export function scheduleHistory({
     });
   };
 
-  /** Whether a day around `ms` really had a slot at `time` (in `passId`, when given) within the window. */
+  /**
+   * Whether a day around `ms` really had a slot at `time` (in `passId`, when given) within the window, or it's last night's.
+   * Never last night's once on an interval: that dose is the interval's, or its card stays overdue once given.
+   */
   const hadSlotNear = (ms: number, time: string, passId: string | null, windowMinutes: number) => {
     const day = dayInZone(new Date(ms), timeZone);
+    const isLastNight = readSchedule(stateAt(ms)).type !== "interval" && isForNightBefore(ms, time, timeZone);
     return [addDays(day, -1), day, addDays(day, 1)].some((d) =>
       slotsOn(d).some(
         (s) =>
           s.time === time &&
           (!passId || s.passId === passId) &&
-          Math.abs(zonedInstant(d, time, timeZone).getTime() - ms) <= windowMinutes * MINUTE,
+          (Math.abs(zonedInstant(d, time, timeZone).getTime() - ms) <= windowMinutes * MINUTE ||
+            (d === addDays(day, -1) && isLastNight)),
       ),
     );
   };
@@ -343,6 +370,15 @@ export function scheduleHistory({
   };
 
   const doseAt = (ms: number) => stateAt(ms).dose;
+  const isOnClock = (ms: number) => readSchedule(stateAt(ms)).type === "scheduled";
+
+  const setBack = own.flatMap(({ change, stoppedOn, ms }) => {
+    if (change !== "stopped" || !stoppedOn || stoppedOn >= dayInZone(new Date(ms), timeZone)) return [];
+    const restart = own.find((c) => c.ms < ms && c.change === "resumed")?.ms ?? Number.NEGATIVE_INFINITY;
+    return [{ from: Math.max(zonedInstant(stoppedOn, "00:00", timeZone).getTime(), restart), to: ms }];
+  });
+  const isStoppedAsOf = (ms: number) => setBack.some(({ from, to }) => ms >= from && ms < to);
+  const isTakenAt = (ms: number) => stateAt(ms).taking;
 
   // Oldest first, each state from its change to the next; a stop with no entry ends at `stoppedOn`.
   const stopMs =
@@ -351,6 +387,8 @@ export function scheduleHistory({
       : Number.POSITIVE_INFINITY;
   const intervals: IntervalSpan[] = [];
   const oldestFirst = [...spans].reverse();
+  // The state the last interval ends with.
+  let lastState = -1;
   for (const [i, { from: spanFrom, state: s, by }] of oldestFirst.entries()) {
     const rule = s.taking ? readSchedule(s) : null;
     if (rule?.type !== "interval") continue;
@@ -358,7 +396,16 @@ export function scheduleHistory({
     const end = Math.min(oldestFirst[i + 1]?.from ?? Number.POSITIVE_INFINITY, stopMs);
     if (start >= end) continue;
     const last = intervals.at(-1);
-    if (last && last.to === start && sameRule(last.rule, rule)) {
+    const isShortStop =
+      !!last &&
+      by?.type === "own" &&
+      by.change === "resumed" &&
+      rule.from === "given" &&
+      (last.rule.passId ?? null) === (rule.passId ?? null) &&
+      start - last.to < rule.everyMinutes * MINUTE &&
+      oldestFirst.slice(lastState + 1, i).every((between) => !between.state.taking);
+    lastState = i;
+    if (last && (last.to === start || isShortStop) && sameRule(last.rule, rule)) {
       intervals[intervals.length - 1] = { ...last, rule, to: end };
     } else {
       // Not after another rule (added, switched from clock slots or as needed,
@@ -368,8 +415,13 @@ export function scheduleHistory({
       const earlier =
         began && !(last && last.to === start) && first < start && first >= start - rule.everyMinutes * MINUTE;
       // Never before its start day.
+      // Nor back into the same rule before a restart that has its first dose already.
       const opens = earlier
-        ? Math.max(first - intervalWindowMinutes(rule.everyMinutes) * MINUTE, startDay)
+        ? Math.max(
+            first - intervalWindowMinutes(rule.everyMinutes) * MINUTE,
+            startDay,
+            last && last.to > first && sameRule(last.rule, rule) ? last.to : Number.NEGATIVE_INFINITY,
+          )
         : start;
       intervals.push({ rule, from: opens, to: end, ...(earlier && { setAt: start }) });
     }
@@ -377,5 +429,5 @@ export function scheduleHistory({
   const intervalsBetween = (fromMs: number, toMs: number) =>
     intervals.filter((span) => span.to > fromMs && span.from < toMs);
 
-  return { takenOn, slotsOn, doseName, doseAt, intervalsBetween };
+  return { takenOn, slotsOn, doseName, doseAt, isOnClock, isStoppedAsOf, isTakenAt, intervalsBetween };
 }

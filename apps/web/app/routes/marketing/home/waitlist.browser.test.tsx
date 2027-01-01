@@ -1,9 +1,14 @@
+import type { SubmitGuard } from "../sections/PublicForm";
+
+import { hydrateRoot } from "react-dom/client";
+import { renderToString } from "react-dom/server";
 import { describe, expect, test, vi } from "vitest";
 import { userEvent } from "vitest/browser";
 import { apiCalls } from "../../../../test/api";
 import { fixClock } from "../../../../test/found";
 import { address, goBack, goTo, openMarketing } from "../marketingWorld";
 import { waitlistSource } from "../sections/forms";
+import { usePublicForm } from "../sections/PublicForm";
 import { homeContent } from "./content";
 import { homeContentEs } from "./content.es";
 import { labelled } from "../../../../test/required";
@@ -226,5 +231,37 @@ describe("the waitlist form", () => {
     answer();
     await expect.element(screen.getByRole("status").getByText(copy.thanks.heading)).toBeVisible();
     expect(calls.of(JOIN)).toHaveLength(1);
+  });
+});
+
+describe("a prerendered form", () => {
+  test("counts the time the page was there before its code, in whole ms as the API takes them", async () => {
+    const sent = vi.fn<(guard: SubmitGuard) => void>();
+    const Form = () => (
+      <form onSubmit={usePublicForm((_, guard) => Promise.resolve(sent(guard)), "en").onSubmit}>
+        <button>Send</button>
+      </form>
+    );
+    // A browser's clock gives fractions of a ms.
+    const clock = vi.spyOn(performance, "now").mockReturnValue(MIN_FORM_MS + 0.3);
+    const host = document.createElement("div");
+    host.innerHTML = renderToString(<Form />);
+    document.body.append(host);
+    const root = hydrateRoot(host, <Form />);
+    try {
+      await expect
+        .poll(() => {
+          host.querySelector("button")?.click();
+          return sent.mock.calls.length;
+        })
+        .toBeGreaterThan(0);
+      const elapsed = sent.mock.calls[0]?.[0].elapsedMs;
+      expect(elapsed).toBeGreaterThanOrEqual(MIN_FORM_MS);
+      expect(Number.isInteger(elapsed), String(elapsed)).toBe(true);
+    } finally {
+      clock.mockRestore();
+      root.unmount();
+      host.remove();
+    }
   });
 });

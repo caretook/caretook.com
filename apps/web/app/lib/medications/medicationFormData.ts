@@ -3,6 +3,7 @@ import type {
   DueDoses,
   IntervalAnchor,
   MedicationForm,
+  MedicationIngredients,
   MedicationSchedule,
   MedicationType,
   PassLike,
@@ -13,14 +14,15 @@ import type { NewMedicationPass, NewWithMedication } from "./medications.sync";
 
 import {
   currentRound,
-  doseSlotDay,
   intervalWindowMinutes,
   isIntervalPassSlot,
   isIntervalTiming,
+  isPassSlot,
   MEDICATION_FORMS,
+  normalizeSchedule,
   passKeyOf,
 } from "@caretook/data/schema";
-import { dayInZone, MEDICATION_TYPES } from "@caretook/data/domain";
+import { dayInZone, doseSlotDay, MEDICATION_TYPES } from "@caretook/data/domain";
 
 import { formString } from "../core/form";
 
@@ -35,6 +37,13 @@ export const FIELD = {
   /** Prescription, otc, supplement or other (required on save). */
   type: "type",
   strength: "strength",
+  /** An ingredient line's name and strength, one each per line, so they line up. */
+  ingredientName: "ingredientName",
+  ingredientStrength: "ingredientStrength",
+  /** What the lines' amounts are for. Posted whenever the form speaks for the ingredients: with lines, or with all of a saved medication's removed. */
+  ingredientsPer: "ingredientsPer",
+  /** Posted while a saved medication's lines stand as the form opened with them: the save leaves them alone. */
+  ingredientsUntouched: "ingredientsUntouched",
   form: "form",
   dose: "dose",
   directions: "directions",
@@ -79,7 +88,9 @@ export type MedicationFormInput = {
   name: string;
   /** None chosen (an old medication) is null: the save refuses it. */
   type: MedicationType | null;
-  strength: string;
+  /** A plain medication's Strength box. With ingredient lines, `ingredients` in its place; neither where a saved one's lines weren't touched. */
+  strength?: string;
+  ingredients?: MedicationIngredients | null;
   form: MedicationForm | null;
   dose: string;
   directions: string;
@@ -118,6 +129,29 @@ const isForm = (value: string): value is MedicationForm =>
 
 const isType = (value: string): value is MedicationType =>
   (MEDICATION_TYPES as readonly string[]).includes(value);
+
+/**
+ * The form's ingredients: its lines, or, with all of a saved medication's
+ * lines removed, the Strength box's text as the one line. From a form that
+ * never had a line, only the Strength text, which the save sets by its own
+ * rule: it never takes away lines someone else has added since. Lines nobody
+ * touched aren't said at all, so what another device made of them stays.
+ */
+const strengthFields = (form: FormData): Pick<MedicationFormInput, "strength" | "ingredients"> => {
+  if (form.has(FIELD.ingredientsUntouched)) return {};
+  const strength = formString(form, FIELD.strength);
+  if (!form.has(FIELD.ingredientsPer)) return { strength };
+  const text = (value: FormDataEntryValue | undefined) => (typeof value === "string" ? value : "");
+  const strengths = form.getAll(FIELD.ingredientStrength);
+  const lines = form
+    .getAll(FIELD.ingredientName)
+    .map((name, i) => ({ name: text(name), strength: text(strengths[i]) }));
+  return {
+    ingredients: lines.length
+      ? { per: formString(form, FIELD.ingredientsPer), lines }
+      : { lines: [{ strength }] },
+  };
+};
 
 /**
  * The medication in a submitted form. A scheduled medication's slots are the
@@ -202,7 +236,7 @@ export const medicationFromForm = (form: FormData, current?: MedicationSchedule)
     input: {
       name: formString(form, FIELD.name),
       type: isType(rawType) ? rawType : null,
-      strength: formString(form, FIELD.strength),
+      ...strengthFields(form),
       form: isForm(rawForm) ? rawForm : null,
       dose: formString(form, FIELD.dose),
       directions: formString(form, FIELD.directions),
@@ -221,6 +255,30 @@ export const medicationFromForm = (form: FormData, current?: MedicationSchedule)
     conditionIds: [
       ...new Set(form.getAll(FIELD.conditionId).flatMap((v) => (typeof v === "string" && v ? [v] : []))),
     ],
+  };
+};
+
+/**
+ * The schedule the form holds now, for the words that say it: null while it isn't one yet (no hours typed, a
+ * time listed twice). A new med time reads as its clock time. `text` tells one from another, a new med time's
+ * name and what isn't finished included.
+ */
+export const postedSchedule = (form: FormData): { schedule: MedicationSchedule | null; text: string } => {
+  const { input, added } = medicationFromForm(form);
+  const made = new Map(added.passes?.map((pass) => [pass.id, pass]));
+  const schedule: MedicationSchedule =
+    input.schedule.type === "scheduled"
+      ? {
+          type: "scheduled",
+          slots: input.schedule.slots.map((slot) => {
+            const pass = isPassSlot(slot) ? made.get(slot.passId) : undefined;
+            return pass ? { time: pass.time, ...(slot.amount && { amount: slot.amount }) } : slot;
+          }),
+        }
+      : input.schedule;
+  return {
+    schedule: normalizeSchedule(schedule),
+    text: JSON.stringify([schedule, added.passes?.map((pass) => pass.name)]),
   };
 };
 
@@ -246,7 +304,7 @@ const latestBy = (times: readonly string[], now: Date) =>
  * A medication's last due time, last answer and next open interval dose, as
  * `dueDoses` reads them (`matched`: each slot, its dose and its extra ones),
  * with its last answer from before yesterday (`lastAnswers`) when nothing
- * since answered it, and an as-needed one's doses given today.
+ * since answered it, and an as-needed one's doses of the last 24 hours.
  */
 export const intervalAnchors = ({
   due,
@@ -264,7 +322,7 @@ export const intervalAnchors = ({
     ...own.flatMap((s) => [...(s.dose ? [s.dose] : []), ...s.extra]),
     ...lastAnswers.filter((d) => d.details.medicationId === medicationId),
   ].map((d) => d.occurredAt);
-  // An as-needed one's doses answer no slot: today's given ones count.
+  // An as-needed one's doses answer no slot: the last 24 hours' given ones count.
   const asNeeded = due.asNeeded.find((a) => a.medication.id === medicationId)?.givenAt ?? [];
   const interval = own.filter((s) => s.medication.schedule.type === "interval");
   return {

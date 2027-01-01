@@ -2,7 +2,7 @@
 
 Read this before writing Spanish. Append terms; never redefine one.
 
-**Voice:** neutral Latin American Spanish, "tú", plain and warm. Sentence case. No regional slang. A whole sentence is one key. Avoid wording that has to agree with the reader's gender ("Iniciaste sesión", not "Estás conectado"). Caretook, Jot and units are never translated. The screens say "Event", never "Appointment".
+**Voice:** neutral Latin American Spanish, "tú", plain and warm. Sentence case. No regional slang. A whole sentence is one key. Avoid wording that has to agree with the reader's gender ("Iniciaste sesión", not "Estás conectado"). Caretook, Jot (the product) and units are never translated; the verb "jot down", in a sentence with its ordinary meaning, is ("anotar": "Anótalo una vez"). The screens say "Event", never "Appointment".
 
 | English                          | Spanish                                                   |
 | -------------------------------- | --------------------------------------------------------- |

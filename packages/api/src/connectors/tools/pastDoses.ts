@@ -6,6 +6,7 @@ import {
   isError,
   medicationPassService,
   medicationService,
+  medicationStrength,
   medicationTitle,
   newError,
   normalizeSchedule,
@@ -19,7 +20,14 @@ import { zonedIso } from "../time";
 import { DAY_MS, entriesBetween, LIST_PAGE_MAX } from "./readSupport";
 import { asMember, loadGroup, loadMembers } from "./shared";
 import { doseIds, idSuffix } from "./textIds";
-import { addDays, dayInZone, dueFeedWindow, isDueFeedMedication, startOfDay } from "@caretook/data/domain";
+import {
+  addDays,
+  dateTimeFormat,
+  dayInZone,
+  dueFeedWindow,
+  isDueFeedMedication,
+  startOfDay,
+} from "@caretook/data/domain";
 
 /** `past_doses` reads this many days by default (ending today), and at most MAX. */
 export const PAST_DOSES_DEFAULT_DAYS = 7;
@@ -54,7 +62,7 @@ const input = z.object({
 
 /** "Friday", for a "YYYY-MM-DD" day. */
 const weekdayOf = (day: string) =>
-  new Date(`${day}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "long", timeZone: "UTC" });
+  dateTimeFormat("en-US", { weekday: "long", timeZone: "UTC" }).format(new Date(`${day}T12:00:00Z`));
 
 /** Whole days from `a` to `b`, both "YYYY-MM-DD". */
 const daysBetween = (a: string, b: string) =>
@@ -63,7 +71,7 @@ const daysBetween = (a: string, b: string) =>
 /** One slot as the assistant sees it, in the recipient's zone (`todays_doses`' fields). */
 const toSlot = (slot: DoseSlot, timeZone: string, who: Map<string, string | null>) => ({
   medicationId: slot.medication.id,
-  medication: medicationTitle(slot.medication),
+  medication: medicationTitle(slot.medication, { full: true }),
   amount: slot.amount,
   time: slot.time,
   at: zonedIso(slot.at, timeZone),
@@ -157,7 +165,8 @@ export const pastDoses = defineTool({
         {
           id: m.id,
           name: m.name,
-          strength: m.strength,
+          strength: medicationStrength(m, { full: true }),
+          ingredients: m.ingredients,
           dose: m.dose,
           schedule,
           status: m.status,
@@ -202,7 +211,7 @@ export const pastDoses = defineTool({
       rounds: d.rounds.map((r) => ({
         // The med time's id; null for a medication's own time.
         passId: r.passId,
-        name: r.name ?? (r.slots[0] ? medicationTitle(r.slots[0].medication) : r.time),
+        name: r.name ?? (r.slots[0] ? medicationTitle(r.slots[0].medication, { full: true }) : r.time),
         time: r.time,
         slots: r.slots.map((s) => toSlot(s, timeZone, who)),
       })),

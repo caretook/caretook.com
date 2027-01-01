@@ -1,5 +1,6 @@
 import type { Words } from "@caretook/data/i18n";
 import type {
+  MedicationIngredients,
   MedicationType,
   TimelineEntryDetails,
   TimelineEntryKind,
@@ -14,6 +15,7 @@ import {
   changeText,
   doseText,
   passMovedText,
+  chosenMedicationName,
 } from "@caretook/data/schema";
 import { activeWords } from "../i18n/useWords";
 
@@ -29,7 +31,8 @@ export { changeText, doseText, passMovedText, scheduleText } from "@caretook/dat
 export type EntryMedication = {
   id: string;
   name: string;
-  strength: string | null;
+  /** What is in it: decides whether its strength is said beside the name. */
+  ingredients: MedicationIngredients | null;
   /** Colors a dose's icon (`KindIcon`). */
   type?: MedicationType | null;
   /** ISO 8601, or null. A deleted medication is still named, but its page is gone. */
@@ -46,18 +49,30 @@ export type WithMedication = {
 };
 
 /**
- * "Lisinopril 10 mg", or just the name without a strength; "Removed
- * medication" once it's deleted; "Medication" when it isn't on the device.
+ * "Lisinopril 10 mg", or just the name without a strength or with its
+ * ingredients listed elsewhere (`chosenMedicationName`); "Removed medication" once it's deleted; "Medication" when it isn't on the device.
  */
 export const medicationLabel = (
-  medication: (Pick<EntryMedication, "name" | "strength"> & { deletedAt?: string | null }) | null | undefined,
+  medication:
+    | {
+        name: string;
+        ingredients: MedicationIngredients | null;
+        apart?: string | null;
+        deletedAt?: string | null;
+      }
+    | null
+    | undefined,
   words: Words = activeWords(),
 ) =>
   !medication
     ? words.of(medications)("entry.medication")
     : medication.deletedAt
       ? words.of(medications)("card.removed")
-      : [medication.name, medication.strength?.trim()].filter(Boolean).join(" ");
+      : chosenMedicationName({
+          name: medication.name,
+          ingredients: medication.ingredients,
+          apart: medication.apart,
+        });
 
 /** The medication a dose's or change's details name, or null for any other entry. */
 export const medicationIdOf = (entry: {
@@ -112,6 +127,8 @@ export const medicationEntryText = (
   entry: {
     kind: TimelineEntryKind;
     details: TimelineEntryDetails | null;
+    /** ISO 8601: a refill's day in this entry's year reads without the year. */
+    occurredAt?: string | Date | null;
   } & WithMedication,
   words: Words = activeWords(),
 ): { what: string; note: string | null; standalone?: true; removed?: true } | null => {
@@ -127,7 +144,12 @@ export const medicationEntryText = (
     return { what: words.of(medications)("entry.removedChanged"), note: null, removed: true };
   if (entry.kind === "medicationChange" && isMedicationChangeDetails(entry.details))
     return {
-      what: changeText(entry.details, entry.schedulePasses, words),
+      what: changeText(
+        entry.details,
+        entry.schedulePasses,
+        words,
+        entry.occurredAt ? new Date(entry.occurredAt).toISOString() : undefined,
+      ),
       note: entry.details.stopNote?.trim() || null,
     };
   return null;

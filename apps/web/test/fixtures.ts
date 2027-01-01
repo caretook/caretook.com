@@ -4,6 +4,7 @@ import type {
   ConditionChangeType,
   DoseStatus,
   MedicationChangeType,
+  MedicationIngredients,
   MedicationSchedule,
   NutritionDetails,
   SymptomDetails,
@@ -17,6 +18,7 @@ import {
   entryNeedId,
   entryProviderId,
   entryEventId,
+  entryMedicationId,
   providerPlaceId,
   entryTodoId,
   groupRoleId,
@@ -25,6 +27,7 @@ import {
   tagKey,
   tagName,
   medicationConditionId,
+  withStrength,
   seriesHolderRoleId,
   symptomTypeRow,
 } from "@caretook/data/schema";
@@ -244,7 +247,10 @@ const document = ({
 };
 
 /** A note's row, or lab results' (kept as a note is); with `text`, its live document too. Neither has a body. */
-const noteLike = (kind: "note" | "labResults", { text, ...v }: EntryValues & { text?: string }) => {
+const noteLike = (
+  kind: "note" | "labResults" | "paperwork",
+  { text, ...v }: EntryValues & { text?: string },
+) => {
   const entry = entryBase(kind, { title: null, body: null, ...v });
   const doc =
     text === undefined
@@ -264,6 +270,10 @@ const note = (v: EntryValues & { text?: string } = {}) => noteLike("note", v);
 
 /** Lab results: untitled unless named. */
 const labResults = (v: EntryValues & { text?: string } = {}) => noteLike("labResults", v);
+
+/** A paper: untitled unless named; with `summary`, its details. */
+const paperwork = ({ summary, ...v }: EntryValues & { text?: string; summary?: string } = {}) =>
+  noteLike("paperwork", { ...(summary ? { details: pgJson({ summary }) } : {}), ...v });
 
 /** An event (a future one is an appointment); with `text`, its document. */
 const event = ({ text, ...v }: EntryValues & { text?: string } = {}) => {
@@ -389,17 +399,24 @@ const link = (entryId: string, providerId: string, v: Partial<Values<"timelineEn
   });
 };
 
+/** `strength` is a text as people give it, stored as the one ingredient line; `ingredients` for named ones. */
 const medication = ({
   schedule = { type: "scheduled", slots: [{ time: "08:00" }] },
+  strength = "10 mg",
+  ingredients = withStrength(null, strength),
   ...v
-}: Partial<Omit<Values<"medications">, "schedule">> & { schedule?: MedicationSchedule } = {}) => {
+}: Partial<Omit<Values<"medications">, "schedule" | "ingredients">> & {
+  schedule?: MedicationSchedule;
+  strength?: string | null;
+  ingredients?: MedicationIngredients | null;
+} = {}) => {
   const created = hoursAgo(24 * 30);
   return row("medications", {
     id: newId(),
     groupId,
     recipientId,
     name: "Lisinopril",
-    strength: "10 mg",
+    ingredients: ingredients && pgJson(ingredients),
     form: "tablet",
     dose: "1 tablet",
     // `type: null` for one added before types.
@@ -441,6 +458,7 @@ export const fx = {
   person,
   note,
   labResults,
+  paperwork,
   event,
   symptom,
   vital,
@@ -808,6 +826,28 @@ export const entryEvent = (
   });
 };
 
+// --- Entry medications -------------------------------------------------------
+
+/** A paper linked to a medication it names. */
+export const entryMedication = (
+  entryId: string,
+  medicationId: string,
+  v: Partial<Values<"timelineEntryMedications">> = {},
+) => {
+  const created = hoursAgo(1);
+  return row("timelineEntryMedications", {
+    id: entryMedicationId(entryId, medicationId),
+    groupId,
+    entryId,
+    medicationId,
+    createdAt: created,
+    updatedAt: created,
+    createdBy: TEST_USER.id,
+    updatedBy: TEST_USER.id,
+    ...v,
+  });
+};
+
 // --- Provider places ---------------------------------------------------------
 
 /** A person (or a lab) works at a place. */
@@ -966,6 +1006,25 @@ export const recipientDocument = (v: Partial<Values<"recipientDocuments">> = {})
     disturbingReason: null,
     audience: "everyone",
     deletedAt: null,
+    createdAt: created,
+    updatedAt: created,
+    createdBy: TEST_USER.id,
+    updatedBy: TEST_USER.id,
+    ...v,
+  });
+};
+
+/** The text read from the file `id`. */
+export const recipientDocumentText = (v: Partial<Values<"recipientDocumentTexts">> & { id: string }) => {
+  const created = hoursAgo(24);
+  return row("recipientDocumentTexts", {
+    groupId,
+    kind: "entry",
+    audience: "everyone",
+    text: "Follow up with your primary care doctor.",
+    pages: null,
+    pagesRead: null,
+    cut: 0,
     createdAt: created,
     updatedAt: created,
     createdBy: TEST_USER.id,

@@ -14,6 +14,7 @@ import type { TimelineDay } from "~/lib/timeline/timelineDays";
 import type { PeriodMarker } from "~/lib/care-periods/periodMarkers";
 import type { LocalCarePeriod } from "~/lib/care-periods/carePeriods.sync";
 import type { TimelinePeriods } from "./timelinePeriods";
+import type { SummaryScope } from "~/lib/timeline/daySummary.sync";
 import type { WhenRange } from "~/lib/timeline/timelineFilterQuery.sync";
 
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -57,7 +58,7 @@ import { periodMarkers } from "~/lib/care-periods/periodMarkers";
 import { aheadQueries } from "./aheadQueries";
 import { useTimelinePeriods } from "./timelinePeriods";
 import { useHistoryCutoff } from "./useHistoryCutoff";
-import { daySummaryQuery, summariesOff, summarySince } from "~/lib/timeline/daySummary.sync";
+import { daySummaryQuery, summaryScope, summarySince } from "~/lib/timeline/daySummary.sync";
 import { keepPaging, startPaging, wasKept } from "./timelinePaging";
 import { isJumpState } from "~/lib/timeline/timelineJump";
 import { jumpNotice } from "~/lib/timeline/timelineJumpText";
@@ -104,8 +105,10 @@ export type TimelineData = {
   periods: TimelinePeriods;
   /** The boundary markers in the loaded window, newest first (all older ones once the beginning is loaded). Ignore the filters. */
   markers: PeriodMarker<LocalCarePeriod>[];
-  /** The day summaries' entries: the loaded days, whole, and the 7 days before them; null while a filter or search is on. */
+  /** The day summaries' entries: the loaded days, whole, and the 7 days before them; null when the scope is `none`. */
   summaryEntries: TimelineEntry[] | null;
+  /** What they are: every kind's, only food and drink's (filtered to Nutrition alone), or none. */
+  summaryScope: SummaryScope;
   /** This mount started from a kept window, rows and all (Back to it: `timelinePaging.ts`). */
   restored: boolean;
   /** This mount came back to a history entry the timeline has already been on (even at one page). */
@@ -201,6 +204,7 @@ export function useTimelineData({
   filters,
   day = null,
   when = null,
+  nutritionOnly = false,
   initial,
 }: {
   groupId: string;
@@ -208,6 +212,8 @@ export function useTimelineData({
   /** The When choice's range (a preset, custom days or a care period): what's ahead (the Today card) keeps to it. */
   when?: WhenRange | null;
   filters: EntryFilters;
+  /** Filtered to Nutrition and nothing else (the filter set's `nutritionOnly`, as the loader was given it). */
+  nutritionOnly?: boolean;
   /** The day jumped to (`?day=`); the loader's `before` is its window's bound. */
   day?: string | null;
   initial: TimelineRows;
@@ -331,14 +337,14 @@ export function useTimelineData({
   // without its rows (past the cap) loads like any page, from the loader's one.
   const [settled, setSettled] = useState(restored ? requested : PAGE_SIZE);
   const zone = localTimeZone();
-  // The day summaries read whole days, from the oldest shown day's baseline; nothing while filtered.
-  const summariesHidden = summariesOff(filters);
+  // The day summaries read whole days, from the oldest shown day's baseline, of the scope's kinds.
+  const scope = summaryScope(filters, nutritionOnly);
   const oldestHeld = held.slice(0, settled).at(-1)?.occurred_at;
   const summarySql = daySummaryQuery(
     groupId,
     summarySince(oldestHeld ? fromLocalTimestamp(oldestHeld) : null, cutoff, zone),
     cutoff,
-    summariesHidden,
+    scope,
     before,
   );
   const summaries = useLiveRows<EntryRow>(
@@ -520,7 +526,8 @@ export function useTimelineData({
     next: nextUp(toTimelineEntries(nextRows), now, zone),
     periods,
     markers,
-    summaryEntries: summariesHidden ? null : toTimelineEntries(summaryRows),
+    summaryEntries: scope === "none" ? null : toTimelineEntries(summaryRows),
+    summaryScope: scope,
     restored: !!start.rows,
     returning,
     jump: day

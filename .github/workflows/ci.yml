@@ -3,7 +3,7 @@
 # pull request, no push to dev, staging or main, no schedule.
 #
 # The tier picks the jobs, each tier including the ones before it
-# (scripts/ci/tiers.mjs): static (with the build job: bundle budget, native build), unit,
+# (scripts/ci/tiers.mjs): static (with the two lint jobs, and the build job: bundle budget, native build), unit,
 # integration, components, full (no job of its own), candidate (the browser suite on the
 # Docker stack), release (two more suite runs, each its own job since one job's limit holds one suite, and the component
 # tests and suite in the second zone, scripts/ci/zones.mjs). The last job writes the verdict and uploads it as the
@@ -11,8 +11,9 @@
 # once (scripts/ci/test-job.mjs), and a failed browser check likewise
 # (scripts/ci/browser-job.mjs); a quarantine step runs the quarantined tests and
 # can't fail the run. The unit and component test steps are timed (--time-gate):
-# each shows its seconds and verdict in its job summary, and an armed breach fails
-# it. A commit carrying .ci-narrowed.json runs only its files' jobs.
+# each shows its seconds and verdict in its job summary; a breach only warns. What
+# refuses growth is the verdict's ceiling on each tier's booked seconds (ceilings.json). A commit carrying
+# .ci-narrowed.json runs only its files' jobs.
 #
 # Secrets: none. The test env is fictional and generated per job
 # (scripts/ci/env.mjs). The repo is public, so run logs are public.
@@ -53,6 +54,9 @@ jobs:
       release: ${{ steps.tier.outputs.release }}
       components2: ${{ steps.tier.outputs.components2 }}
       unit2: ${{ steps.tier.outputs.unit2 }}
+      integration2: ${{ steps.tier.outputs.integration2 }}
+      skip_tooling: ${{ steps.tooling.outputs.skip_tooling }}
+      android: ${{ steps.android.outputs.android }}
       pg_password: ${{ steps.password.outputs.pg_password }}
       chromium_image: ${{ steps.chromium-image.outputs.image }}
     steps:
@@ -70,6 +74,20 @@ jobs:
         env:
           CI_REF: ${{ github.ref_name }}
         run: node scripts/ci/tiers.mjs "$CI_REF" | tee -a "$GITHUB_OUTPUT"
+      # The slow tests of our own tooling run only when the diff can change their result.
+      - id: tooling
+        name: Find the tooling tests to leave out
+        env:
+          CI_REF: ${{ github.ref_name }}
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/ci/tooling-diff.mjs "$CI_REF" | tee -a "$GITHUB_OUTPUT"
+      # The build job makes the Android app only when the diff can change its build.
+      - id: android
+        name: Decide on the Android build
+        env:
+          CI_REF: ${{ github.ref_name }}
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/ci/android-diff.mjs "$CI_REF" | tee -a "$GITHUB_OUTPUT"
       # The throwaway Postgres's password, generated per run and fictional. Real
       # password auth: the integration tests assert that Postgres refuses a login.
       - id: password
@@ -109,13 +127,6 @@ jobs:
       - id: format
         name: Format
         run: pnpm format:check
-      - id: lint
-        name: Lint
-        if: ${{ !cancelled() }}
-        # Type-aware ESLint outgrew 6 GB (about 6.7 GB at its peak); Node's default is about 4 GB.
-        env:
-          NODE_OPTIONS: --max-old-space-size=8192
-        run: pnpm lint
       - id: typecheck
         name: Typecheck
         if: ${{ !cancelled() }}
@@ -129,6 +140,70 @@ jobs:
         if: ${{ !cancelled() }}
         run: node scripts/project/check-areas.mjs lint
 
+  # Out of the static job, whose steps ran 7 to 8 minutes one after another with it (B-4689), and in two
+  # halves that take about as long, since whole it ended after most test jobs (B-4909). Each half leaves out
+  # only folders the other one lints, so a new folder is in both until it is dealt to one.
+  lint:
+    needs:
+      - plan
+    if: ${{ needs.plan.outputs.static == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      started: ${{ steps.started.outputs.started }}
+    steps:
+      - id: checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - id: setup
+        uses: ./.github/actions/setup
+      - id: env
+        name: Fictional env
+        run: node scripts/ci/env.mjs >> "$GITHUB_ENV"
+      - id: started
+        name: Setup finished
+        run: echo "started=true" >> "$GITHUB_OUTPUT"
+      - id: lint
+        name: Lint (the screens and the help site)
+        # Type-aware ESLint outgrew 6 GB (about 6.7 GB at its peak); Node's default is about 4 GB.
+        env:
+          NODE_OPTIONS: --max-old-space-size=8192
+        run: >-
+          pnpm lint --ignore-pattern 'packages/' --ignore-pattern 'scripts/' --ignore-pattern 'apps/web/app/lib/'
+
+  lint-2:
+    needs:
+      - plan
+    if: ${{ needs.plan.outputs.static == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      started: ${{ steps.started.outputs.started }}
+    steps:
+      - id: checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - id: setup
+        uses: ./.github/actions/setup
+      - id: env
+        name: Fictional env
+        run: node scripts/ci/env.mjs >> "$GITHUB_ENV"
+      - id: started
+        name: Setup finished
+        run: echo "started=true" >> "$GITHUB_OUTPUT"
+      - id: lint
+        name: Lint (packages, scripts and the app's lib)
+        # Type-aware ESLint outgrew 6 GB (about 6.7 GB at its peak); Node's default is about 4 GB.
+        env:
+          NODE_OPTIONS: --max-old-space-size=8192
+        run: >-
+          pnpm lint --ignore-pattern 'apps/docs/' --ignore-pattern 'apps/web/test/'
+          --ignore-pattern 'apps/web/app/components/' --ignore-pattern 'apps/web/app/routes/'
+
   # Two shards (balanced by scripts/ci/shard-sequencer.mjs), each timed as its own
   # unit measure; the first runs the quarantined tests, and a narrowed run only it.
   unit-1:
@@ -136,7 +211,9 @@ jobs:
       - plan
     if: ${{ needs.plan.outputs.unit == 'true' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    env:
+      CARETOOK_CI_SKIP_TOOLING: ${{ needs.plan.outputs.skip_tooling }}
+    timeout-minutes: 30
     outputs:
       failures: ${{ steps.report.outputs.failures }}
     steps:
@@ -178,22 +255,15 @@ jobs:
         name: Report the failures
         if: ${{ !cancelled() }}
         run: node scripts/ci/verdict.mjs summarize ci-results/unit-1.json >> "$GITHUB_OUTPUT"
-      - id: jot
-        name: Jot's phrase rates (can't fail the run)
-        if: ${{ !cancelled() }}
-        continue-on-error: true
-        # Past the job's own limit the job fails, so a hung fetch stops here first.
-        timeout-minutes: 4
-        env:
-          JOT_BASE: ${{ needs.plan.outputs.candidate == 'true' && 'staging' || 'dev' }}
-        run: pnpm test:jot --if-changed "$JOT_BASE"
 
   unit-2:
     needs:
       - plan
     if: ${{ needs.plan.outputs.unit2 == 'true' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    env:
+      CARETOOK_CI_SKIP_TOOLING: ${{ needs.plan.outputs.skip_tooling }}
+    timeout-minutes: 30
     outputs:
       failures: ${{ steps.report.outputs.failures }}
     steps:
@@ -226,29 +296,18 @@ jobs:
         if: ${{ !cancelled() }}
         run: node scripts/ci/verdict.mjs summarize ci-results/unit-2.json >> "$GITHUB_OUTPUT"
 
-  integration:
+  # Four shards, each on its own Postgres: one job took 417 to 644 s (B-4689), and one of three often
+  # ended last of a run (B-4909). The first also runs the browser tooling test and the quarantined
+  # tests, so it is dealt that much less
+  # (scripts/ci/shards.mjs), and is a narrowed run's only one.
+  integration-1:
     needs:
       - plan
     if: ${{ needs.plan.outputs.integration == 'true' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     outputs:
       failures: ${{ steps.report.outputs.failures }}
-    services:
-      postgres:
-        # The official image from AWS's public mirror: Docker Hub refuses runners' anonymous pulls (429).
-        image: public.ecr.aws/docker/library/postgres:18.7-alpine
-        env:
-          POSTGRES_USER: caretook
-          POSTGRES_DB: caretook
-          POSTGRES_PASSWORD: ${{ needs.plan.outputs.pg_password }}
-        ports:
-          - "5435:5432"
-        options: >-
-          --health-cmd "pg_isready -h 127.0.0.1 -U caretook -d caretook"
-          --health-interval 2s
-          --health-timeout 5s
-          --health-retries 15
     steps:
       - id: checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -267,11 +326,16 @@ jobs:
           git config --global user.email "ci@example.com"
           git config --global init.defaultBranch main
           git switch --create ci-run
+      - id: postgres
+        name: Start Postgres
+        env:
+          CI_PG_PASSWORD: ${{ needs.plan.outputs.pg_password }}
+        run: bash scripts/ci/start-postgres.sh
       - id: test
-        name: Integration tests
+        name: Integration tests (shard 1 of 4)
         run: >-
-          node scripts/ci/test-job.mjs --project integration --reporter=default
-          --reporter=json --outputFile.json=ci-results/integration.json
+          node scripts/ci/test-job.mjs --project integration --shard=1/4 --reporter=default
+          --reporter=json --outputFile.json=ci-results/integration-1.json
       # Here, not in the unit job: it launches the real Playwright runner and
       # shell scripts, and took most of that job's time.
       - id: browser-tooling
@@ -288,7 +352,7 @@ jobs:
         continue-on-error: true
         run: >-
           node scripts/ci/test-job.mjs --quarantine --project integration --reporter=default
-          --reporter=json --outputFile.json=ci-results/integration.json
+          --reporter=json --outputFile.json=ci-results/integration-1.json
       - id: quarantine-browser
         name: Quarantined tests (can't fail the run)
         if: ${{ !cancelled() }}
@@ -302,14 +366,125 @@ jobs:
         name: Report the failures
         if: ${{ !cancelled() }}
         run: >-
-          node scripts/ci/verdict.mjs summarize ci-results/integration.json
+          node scripts/ci/verdict.mjs summarize ci-results/integration-1.json
           ci-results/browser-tooling.json >> "$GITHUB_OUTPUT"
+
+  integration-2:
+    needs:
+      - plan
+    if: ${{ needs.plan.outputs.integration2 == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      failures: ${{ steps.report.outputs.failures }}
+    steps:
+      - id: checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - id: setup
+        uses: ./.github/actions/setup
+      - id: env
+        name: Fictional env
+        env:
+          CI_PG_PASSWORD: ${{ needs.plan.outputs.pg_password }}
+        run: node scripts/ci/env.mjs >> "$GITHUB_ENV"
+      - id: postgres
+        name: Start Postgres
+        env:
+          CI_PG_PASSWORD: ${{ needs.plan.outputs.pg_password }}
+        run: bash scripts/ci/start-postgres.sh
+      - id: test
+        name: Integration tests (shard 2 of 4)
+        run: >-
+          node scripts/ci/test-job.mjs --project integration --shard=2/4 --reporter=default
+          --reporter=json --outputFile.json=ci-results/integration-2.json
+      - id: report
+        name: Report the failures
+        if: ${{ !cancelled() }}
+        run: node scripts/ci/verdict.mjs summarize ci-results/integration-2.json >> "$GITHUB_OUTPUT"
+
+  integration-3:
+    needs:
+      - plan
+    if: ${{ needs.plan.outputs.integration2 == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      failures: ${{ steps.report.outputs.failures }}
+    steps:
+      - id: checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - id: setup
+        uses: ./.github/actions/setup
+      - id: env
+        name: Fictional env
+        env:
+          CI_PG_PASSWORD: ${{ needs.plan.outputs.pg_password }}
+        run: node scripts/ci/env.mjs >> "$GITHUB_ENV"
+      - id: postgres
+        name: Start Postgres
+        env:
+          CI_PG_PASSWORD: ${{ needs.plan.outputs.pg_password }}
+        run: bash scripts/ci/start-postgres.sh
+      - id: test
+        name: Integration tests (shard 3 of 4)
+        run: >-
+          node scripts/ci/test-job.mjs --project integration --shard=3/4 --reporter=default
+          --reporter=json --outputFile.json=ci-results/integration-3.json
+      - id: report
+        name: Report the failures
+        if: ${{ !cancelled() }}
+        run: node scripts/ci/verdict.mjs summarize ci-results/integration-3.json >> "$GITHUB_OUTPUT"
+
+  integration-4:
+    needs:
+      - plan
+    if: ${{ needs.plan.outputs.integration2 == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      failures: ${{ steps.report.outputs.failures }}
+    steps:
+      - id: checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - id: setup
+        uses: ./.github/actions/setup
+      - id: env
+        name: Fictional env
+        env:
+          CI_PG_PASSWORD: ${{ needs.plan.outputs.pg_password }}
+        run: node scripts/ci/env.mjs >> "$GITHUB_ENV"
+      - id: postgres
+        name: Start Postgres
+        env:
+          CI_PG_PASSWORD: ${{ needs.plan.outputs.pg_password }}
+        run: bash scripts/ci/start-postgres.sh
+      - id: test
+        name: Integration tests (shard 4 of 4)
+        run: >-
+          node scripts/ci/test-job.mjs --project integration --shard=4/4 --reporter=default
+          --reporter=json --outputFile.json=ci-results/integration-4.json
+      - id: report
+        name: Report the failures
+        if: ${{ !cancelled() }}
+        run: node scripts/ci/verdict.mjs summarize ci-results/integration-4.json >> "$GITHUB_OUTPUT"
 
   # Nine shards: one job took 13 minutes, past the 10-minute limit, and two ran 12–15
   # once the second zone joined them (B-372); with four, three ran past the 300-second
   # aim (test-time-gates-2) and the slowest past 330 s at runner pace (B-1037); with
   # five, then six, the slowest ran past the 360-second cutoff on a slow runner (B-1230);
   # with eight, three ran 360–377 s with every test passing (B-1446). So nine.
+  # Every test shard's limit is 30 minutes: a runner five times slow took 17 for one that takes
+  # 3.5, and a 20-minute limit cut its rerun off, which lost the run its verdict (B-5250). A hung
+  # file is stopped long before, by progress-reporter.mjs.
   # Plain jobs, not a matrix, because a matrix's jobs share one set of outputs.
   components-1:
     needs:
@@ -317,7 +492,7 @@ jobs:
     if: ${{ needs.plan.outputs.components == 'true' }}
     runs-on: ubuntu-latest
     container: ${{ needs.plan.outputs.chromium_image }}
-    timeout-minutes: 20
+    timeout-minutes: 30
     outputs:
       failures: ${{ steps.report.outputs.failures }}
     steps:
@@ -358,7 +533,7 @@ jobs:
     if: ${{ needs.plan.outputs.components2 == 'true' }}
     runs-on: ubuntu-latest
     container: ${{ needs.plan.outputs.chromium_image }}
-    timeout-minutes: 20
+    timeout-minutes: 30
     outputs:
       failures: ${{ steps.report.outputs.failures }}
     steps:
@@ -392,7 +567,7 @@ jobs:
     if: ${{ needs.plan.outputs.components2 == 'true' }}
     runs-on: ubuntu-latest
     container: ${{ needs.plan.outputs.chromium_image }}
-    timeout-minutes: 20
+    timeout-minutes: 30
     outputs:
       failures: ${{ steps.report.outputs.failures }}
     steps:
@@ -426,7 +601,7 @@ jobs:
     if: ${{ needs.plan.outputs.components2 == 'true' }}
     runs-on: ubuntu-latest
     container: ${{ needs.plan.outputs.chromium_image }}
-    timeout-minutes: 20
+    timeout-minutes: 30
     outputs:
       failures: ${{ steps.report.outputs.failures }}
     steps:
@@ -460,7 +635,7 @@ jobs:
     if: ${{ needs.plan.outputs.components2 == 'true' }}
     runs-on: ubuntu-latest
     container: ${{ needs.plan.outputs.chromium_image }}
-    timeout-minutes: 20
+    timeout-minutes: 30
     outputs:
       failures: ${{ steps.report.outputs.failures }}
     steps:
@@ -494,7 +669,7 @@ jobs:
     if: ${{ needs.plan.outputs.components2 == 'true' }}
     runs-on: ubuntu-latest
     container: ${{ needs.plan.outputs.chromium_image }}
-    timeout-minutes: 20
+    timeout-minutes: 30
     outputs:
       failures: ${{ steps.report.outputs.failures }}
     steps:
@@ -528,7 +703,7 @@ jobs:
     if: ${{ needs.plan.outputs.components2 == 'true' }}
     runs-on: ubuntu-latest
     container: ${{ needs.plan.outputs.chromium_image }}
-    timeout-minutes: 20
+    timeout-minutes: 30
     outputs:
       failures: ${{ steps.report.outputs.failures }}
     steps:
@@ -562,7 +737,7 @@ jobs:
     if: ${{ needs.plan.outputs.components2 == 'true' }}
     runs-on: ubuntu-latest
     container: ${{ needs.plan.outputs.chromium_image }}
-    timeout-minutes: 20
+    timeout-minutes: 30
     outputs:
       failures: ${{ steps.report.outputs.failures }}
     steps:
@@ -596,7 +771,7 @@ jobs:
     if: ${{ needs.plan.outputs.components2 == 'true' }}
     runs-on: ubuntu-latest
     container: ${{ needs.plan.outputs.chromium_image }}
-    timeout-minutes: 20
+    timeout-minutes: 30
     outputs:
       failures: ${{ steps.report.outputs.failures }}
     steps:
@@ -630,7 +805,7 @@ jobs:
     # Every whole run; a narrowed run has no static tier.
     if: ${{ needs.plan.outputs.static == 'true' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     outputs:
       started: ${{ steps.started.outputs.started }}
     steps:
@@ -654,6 +829,18 @@ jobs:
         name: Native build
         if: ${{ !cancelled() }}
         run: pnpm build:native
+      # The one check that compiles the app's own Kotlin and Java, on the native build above. The
+      # minified release too: only there does a missing keep rule or a release-only lint error show.
+      # Unsigned, with no google-services.json, and never kept: nothing here is shipped.
+      - id: android
+        name: Android app
+        if: ${{ !cancelled() && steps.native.outcome == 'success' && needs.plan.outputs.android == 'true' }}
+        timeout-minutes: 14
+        run: |
+          export JAVA_HOME="$JAVA_HOME_21_X64"
+          NATIVE_PLATFORM=android pnpm --filter @caretook/web exec cap sync android
+          cd apps/web/android
+          ./gradlew --no-daemon assembleDebug assembleRelease
       # A production client must not carry the debug handles (B-341): the
       # local database and the module hook (lib/sync/index.ts). The web client is
       # the one `build:budget` built above, in its own directory.
@@ -668,10 +855,22 @@ jobs:
               exit 1
             fi
           done
+      # Here, not in a unit job: it takes over two minutes when a phrase list or the parser changed,
+      # which made that job the run's last, and this one ends early. So only a whole run reports the
+      # rates: a narrowed one starts no build job (run `pnpm test:jot` by hand for them).
+      - id: jot
+        name: Jot's phrase rates (can't fail the run)
+        if: ${{ !cancelled() && needs.plan.outputs.unit == 'true' }}
+        continue-on-error: true
+        # Past the job's own limit the job fails, so a hung fetch stops here first.
+        timeout-minutes: 4
+        env:
+          JOT_BASE: ${{ needs.plan.outputs.candidate == 'true' && 'staging' || 'dev' }}
+        run: pnpm test:jot --if-changed "$JOT_BASE"
 
   # The browser suite on the Docker stack, against a check build this job serves
-  # itself, through the plain runner (scripts/project/browser-run.sh, no lease). The checks' caps
-  # total about 26 minutes, and setup takes the rest of the limit.
+  # itself, through the plain runner (scripts/project/browser-run.sh, no lease). The suite
+  # usually takes about 12 minutes; browser-job.mjs's BUDGET_S ends it, hung checks and all, inside the limit.
   browser:
     needs:
       - plan
@@ -966,7 +1165,7 @@ jobs:
     if: ${{ needs.plan.outputs.release == 'true' }}
     runs-on: ubuntu-latest
     container: ${{ needs.plan.outputs.chromium_image }}
-    timeout-minutes: 20
+    timeout-minutes: 30
     outputs:
       failures: ${{ steps.report.outputs.failures }}
     steps:
@@ -1002,7 +1201,7 @@ jobs:
     if: ${{ needs.plan.outputs.release == 'true' }}
     runs-on: ubuntu-latest
     container: ${{ needs.plan.outputs.chromium_image }}
-    timeout-minutes: 20
+    timeout-minutes: 30
     outputs:
       failures: ${{ steps.report.outputs.failures }}
     steps:
@@ -1036,9 +1235,14 @@ jobs:
     needs:
       - plan
       - static
+      - lint
+      - lint-2
       - unit-1
       - unit-2
-      - integration
+      - integration-1
+      - integration-2
+      - integration-3
+      - integration-4
       - components-1
       - components-2
       - components-3

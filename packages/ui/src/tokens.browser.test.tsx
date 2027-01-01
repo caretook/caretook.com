@@ -1,12 +1,13 @@
 import type { BadgeTone } from "./badgeClass";
 import type { MessageTone } from "./Message";
 
+import { Pin } from "lucide-react";
 import { describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 
 import { over, ratio, rgba, surfaceOf, textContrast } from "../test";
 import { renderInRouter } from "../test/render";
-import { Badge, Button, Field, LINK, Message, Notice } from "./index";
+import { Badge, Button, ChipGroup, Field, IconButton, LINK, Message, Notice } from "./index";
 import { ComboBox } from "./combobox";
 
 // The secondary-text tokens (theme.css) keep WCAG AA (4.5:1) on both surfaces in
@@ -145,6 +146,49 @@ describe("quiet buttons", () => {
     expect(bg(outlined)).toEqual(bg(card));
     expect(bg(held)).toEqual(bg(card));
   });
+});
+
+// A toggle that is on, and the current chip, stand out from the surface and from the ones that are off.
+test.each(THEMES)("a pressed button and a picked chip show in %s", async (theme) => {
+  await renderInRouter(
+    <>
+      {SURFACES.map((surface) => (
+        <div key={surface} className={`${surface} p-2`} data-surface={surface}>
+          {[true, false].map((pressed) => (
+            <IconButton
+              key={String(pressed)}
+              label={pressed ? "Bold" : "Italic"}
+              icon={Pin}
+              pressed={pressed}
+              onPress={() => {}}
+            />
+          ))}
+          <ChipGroup
+            label="Days"
+            actions={[true, false].map((pressed) => ({
+              id: String(pressed),
+              label: pressed ? "Picked" : "Other",
+              pressed,
+              onPress: () => {},
+            }))}
+          />
+        </div>
+      ))}
+    </>,
+    { theme },
+  );
+  for (const surface of SURFACES) {
+    const buttons = [...box(`[data-surface="${surface}"]`).querySelectorAll("button")];
+    const fills = (on: boolean) =>
+      buttons.filter((b) => b.getAttribute("aria-pressed") === String(on)).map((b) => surfaceOf(b));
+    expect(fills(true)).toHaveLength(2);
+    for (const fill of fills(true)) {
+      expect(ratio(fill, surfaceOf(box(`[data-surface="${surface}"]`))), surface).toBeGreaterThanOrEqual(3);
+      for (const off of fills(false)) expect(ratio(fill, off), surface).toBeGreaterThanOrEqual(3);
+    }
+    for (const on of buttons.filter((b) => b.getAttribute("aria-pressed") === "true"))
+      expect(textContrast(on), surface).toBeGreaterThanOrEqual(4.5);
+  }
 });
 
 const round = (n: number) => Math.round(n * 100) / 100;

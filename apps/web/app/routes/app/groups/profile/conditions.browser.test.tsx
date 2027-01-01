@@ -121,6 +121,10 @@ describe("the card", () => {
   });
 });
 
+const END_SQL = "SELECT status, end_year, end_month FROM recipient_condition WHERE name = ?";
+const statusChoice = (value: "active" | "resolved") =>
+  getByCss(`[role=dialog] form[data-condition-form] input[name="status"][value="${value}"]`);
+
 describe("adding", () => {
   test("with a suggestion: picked from the list, with a since; it clears No known conditions", async () => {
     const device = await open("owner", { fixtures: fx.recipient({ ...JUNE, noKnownConditionsAt: at() }) });
@@ -184,16 +188,19 @@ describe("adding", () => {
 });
 
 describe("a condition's end", () => {
-  const END_SQL = "SELECT status, end_year, end_month FROM recipient_condition WHERE name = ?";
-  const resolvedChoice = (value: "active" | "resolved") =>
-    getByCss(`[role=dialog] form[data-condition-form] input[name="status"][value="${value}"]`);
-
-  test("editing a past one's saves it", async () => {
-    const device = await open("owner", {
-      fixtures: recorded,
-      url: conditionUrl(PNEUMONIA.id),
-    });
+  test("editing one with a month starts with the year marked; an end before the start is refused on the end's year; editing a past one's saves it", async () => {
+    const device = await open("owner", { fixtures: recorded, url: conditionUrl(PNEUMONIA.id) });
     await userEvent.click(await found(() => SHEET()?.querySelector("a[data-edit-condition]")));
+    await found(FORM);
+    await expect.poll(() => requiredLabels(FORM())).toEqual(["Condition", "Year started"]);
+    await userEvent.fill(await found(() => field("endYear") as HTMLInputElement), "2024");
+    await userEvent.click(page.getByRole("button", { name: "Save" }));
+    await expect.poll(() => field("endYear")?.getAttribute("aria-invalid")).toBe("true");
+    await expect.element(page.getByText("It can't end before it started")).toBeVisible();
+    expect(await device.query(END_SQL, ["Pneumonia"])).toEqual([
+      { status: "resolved", end_year: null, end_month: null },
+    ]);
+
     await userEvent.fill(await found(() => field("endYear") as HTMLInputElement), "2025");
     await userEvent.selectOptions(field("endMonth") as HTMLSelectElement, "December");
     await userEvent.click(page.getByRole("button", { name: "Save" }));
@@ -208,42 +215,10 @@ describe("a condition's end", () => {
     await found(FORM);
     expect([field("endYear"), field("endMonth")]).toEqual([null, null]);
   });
-
-  test("switching a new one from past back to Active hides its end and stores none", async () => {
-    const device = await open("owner", { url: `${PROFILE_URL}/conditions/new` });
-    await userEvent.fill(await found(nameInput), "Asthma");
-    await userEvent.keyboard("{Tab}");
-    await userEvent.click(resolvedChoice("resolved"));
-    await userEvent.fill(await found(() => field("endYear") as HTMLInputElement), "2020");
-    await userEvent.selectOptions(field("endMonth") as HTMLSelectElement, "May");
-    await userEvent.click(resolvedChoice("active"));
-    await expect.poll(() => [field("endYear"), field("endMonth")]).toEqual([null, null]);
-    await userEvent.click(page.getByRole("button", { name: "Add condition" }));
-    await expect.poll(device.location).toBe(PROFILE_URL);
-    expect(await device.query(END_SQL, ["Asthma"])).toEqual([
-      { status: "active", end_year: null, end_month: null },
-    ]);
-  });
-
-  test("editing one with a month starts with the year marked; an end before the start is refused on the end's year", async () => {
-    const device = await open("owner", {
-      fixtures: recorded,
-      url: `${conditionUrl(PNEUMONIA.id)}/edit`,
-    });
-    await found(FORM);
-    await expect.poll(() => requiredLabels(FORM())).toEqual(["Condition", "Year started"]);
-    await userEvent.fill(await found(() => field("endYear") as HTMLInputElement), "2024");
-    await userEvent.click(page.getByRole("button", { name: "Save" }));
-    await expect.poll(() => field("endYear")?.getAttribute("aria-invalid")).toBe("true");
-    await expect.element(page.getByText("It can't end before it started")).toBeVisible();
-    expect(await device.query(END_SQL, ["Pneumonia"])).toEqual([
-      { status: "resolved", end_year: null, end_month: null },
-    ]);
-  });
 });
 
 describe("required fields (B-801)", () => {
-  test("the add form marks the name, and the year only while a month is chosen; no label says optional; a month without a year and an empty name are refused on their fields", async () => {
+  test("the add form marks the name, and the year only while a month is chosen; no label says optional; a month without a year and an empty name are refused on their fields; switched from past back to Active, a new one hides its end and stores none", async () => {
     const device = await open("owner", { url: `${PROFILE_URL}/conditions/new` });
     await found(FORM);
     expect(requiredLabels(FORM())).toEqual(["Condition"]);
@@ -271,6 +246,19 @@ describe("required fields (B-801)", () => {
     await userEvent.click(page.getByRole("button", { name: "Add condition" }));
     await expect.poll(() => field("sinceYear")?.getAttribute("aria-invalid")).toBe("true");
     expect(await device.query(ROWS_SQL)).toEqual([]);
+
+    // Switched from past back to Active, a new one hides its end and stores none.
+    await userEvent.selectOptions(field("sinceMonth") as HTMLSelectElement, "No month");
+    await userEvent.click(statusChoice("resolved"));
+    await userEvent.fill(await found(() => field("endYear") as HTMLInputElement), "2020");
+    await userEvent.selectOptions(field("endMonth") as HTMLSelectElement, "May");
+    await userEvent.click(statusChoice("active"));
+    await expect.poll(() => [field("endYear"), field("endMonth")]).toEqual([null, null]);
+    await userEvent.click(page.getByRole("button", { name: "Add condition" }));
+    await expect.poll(device.location).toBe(PROFILE_URL);
+    expect(await device.query(END_SQL, ["Asthma"])).toEqual([
+      { status: "active", end_year: null, end_month: null },
+    ]);
   });
 });
 
@@ -297,7 +285,7 @@ describe("a condition's sheet", () => {
     await expect.poll(() => !SHEET() && device.location()).toBe(PROFILE_URL);
   });
 
-  test("deletes only after the confirm and its warning: the sheet closes and it's gone, scrubbed (a soft delete)", async () => {
+  test("deletes only after the confirm and its warning: the sheet closes and it's gone, scrubbed (a soft delete); a resolved one's confirm keeps the warning without the resolve hint", async () => {
     const device = await open("owner", { fixtures: recorded, url: conditionUrl(HBP.id) });
     await userEvent.click(
       await found(() => SHEET()?.querySelector<HTMLButtonElement>("[data-delete-condition]")),
@@ -328,17 +316,16 @@ describe("a condition's sheet", () => {
     // Scrubbed here as the server scrubs it.
     expect(row).toMatchObject({ name: "", since_year: null });
     expect(row?.deleted_at).toBeTruthy();
-  });
 
-  test("a resolved one's confirm keeps the warning without the resolve hint", async () => {
-    await open("owner", { fixtures: recorded, url: conditionUrl(PNEUMONIA.id) });
+    // A resolved one's confirm keeps the warning, without the resolve hint.
+    await userEvent.click(page.getByRole("link", { name: /Pneumonia/ }));
     await userEvent.click(
       await found(() => SHEET()?.querySelector<HTMLButtonElement>("[data-delete-condition]")),
     );
     await expect.element(dialogButton("Delete")).toBeEnabled();
-    const dialog = document.querySelector<HTMLDialogElement>("dialog[open]");
-    expect(dialog?.textContent).not.toContain("mark it resolved");
-    expect(dialog?.querySelector("[data-condition-delete-warning]")).not.toBeNull();
+    const resolved = document.querySelector<HTMLDialogElement>("dialog[open]");
+    expect(resolved?.textContent).not.toContain("mark it resolved");
+    expect(resolved?.querySelector("[data-condition-delete-warning]")).not.toBeNull();
   });
 
   test("the toast's Undo brings it back with its note and status; the PATCH carries the kept history, newest first", async () => {

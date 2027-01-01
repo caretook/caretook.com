@@ -11,6 +11,7 @@ const line = (facts: Partial<FirstSyncFacts> = {}) =>
     reload: false,
     stream: { pieces: 14, readingSince: NOW - 9_000 },
     connected: true,
+    reconnectingSince: null,
     operations: { downloaded: 980, total: 1000 },
     database: { state: "answered", tookMs: 3.6 },
     ...facts,
@@ -34,6 +35,13 @@ describe("firstSyncLine", () => {
     );
   });
 
+  it("says a reconnect hasn't ended, and since when", () => {
+    expect(line()).not.toContain("reconnecting");
+    expect(line({ connected: false, reconnectingSince: NOW - 21_000 })).toContain(
+      " · not connected · reconnecting for 21 s · ",
+    );
+  });
+
   it("says the database doesn't answer, and for how long", () => {
     expect(line({ database: { state: "asked", at: NOW - 7_000 } })).toMatch(/database no answer for 7 s$/);
     expect(line({ database: { state: "failed" } })).toMatch(/database failed$/);
@@ -42,15 +50,10 @@ describe("firstSyncLine", () => {
 });
 
 describe("showsFirstSyncNumbers", () => {
-  it("is a native staging build's alone", () => {
-    expect(showsFirstSyncNumbers("native", "staging")).toBe(true);
-    for (const [target, env] of [
-      ["web", "staging"],
-      [undefined, "staging"],
-      ["native", "production"],
-      ["native", undefined],
-    ] as const)
-      expect(showsFirstSyncNumbers(target, env), `${target} ${env}`).toBe(false);
+  it("is staging's alone, web and native", () => {
+    expect(showsFirstSyncNumbers("staging")).toBe(true);
+    for (const env of ["production", "demo", "", undefined])
+      expect(showsFirstSyncNumbers(env), `${env}`).toBe(false);
   });
 
   it("shows before the first reconnect changes what it says", () => {

@@ -18,8 +18,8 @@ const SIGN_IN =
   "Sign in as `member@example.com` (owner, two groups), `caretaker@example.com` or `viewer@example.com`; the password is `SEED_USER_PASSWORD` in `packages/data/.env`.";
 
 /** The bullets to try a landing, for MAIN's to-test file or (no MAIN) the ready report. */
-export function tryLines(main = "", reset = resetCommand()) {
-  const run = `Run \`pnpm dev\` in ${main} (after \`pnpm install\`, or \`${reset}\` if the notes below say so) and open http://localhost:5173.`;
+export function tryLines(main = "") {
+  const run = `Run \`pnpm dev\` in ${main} (after \`pnpm install\`, and what the notes below say) and open http://localhost:5173.`;
   return main ? [run, SIGN_IN] : [SIGN_IN];
 }
 
@@ -27,8 +27,13 @@ export function tryLines(main = "", reset = resetCommand()) {
 export function notes(/** @type {string[]} */ changed, reset = resetCommand()) {
   const any = (/** @type {RegExp} */ re) => changed.some((f) => re.test(f));
   const out = [];
-  if (any(/^packages\/data\/src\/db\/(migrations|seeds)\//))
-    out.push(`migrations or seeds changed: run \`${reset}\` in the main checkout after landing`);
+  // A reset migrates too, but clears the data: only new seeds need it.
+  if (any(/^packages\/data\/src\/db\/seeds\//))
+    out.push(`seeds changed: run \`${reset}\` in the main checkout after landing (it clears the data)`);
+  if (any(/^packages\/data\/src\/db\/migrations\//))
+    out.push(
+      "migrations changed: the web services migrate the main checkout's database before they restart; with none running, or on a notice that one was not restarted, run `pnpm datastore:migrate` there (it keeps the data)",
+    );
   if (any(/^powersync\//))
     out.push(
       "the sync config changed: run `docker compose restart powersync` in the main checkout after landing",

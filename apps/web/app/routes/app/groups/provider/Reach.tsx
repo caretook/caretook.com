@@ -5,6 +5,7 @@ import type { ContactAction } from "~/lib/providers/contactActions";
 import { providerParts } from "@caretook/data/i18n";
 import { Fact } from "~/components/facts";
 import { ContactActions, ROW_HIT_AREAS, ROW_HIT_ROOM } from "~/components/providers";
+import { TEXT_CAP } from "~/components/ui";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
 import { phoneActions, phoneLabelText } from "~/lib/providers/contactActions";
@@ -13,7 +14,9 @@ import { phoneActions, phoneLabelText } from "~/lib/providers/contactActions";
 export function Reach({ actions, children }: { actions: ContactAction[]; children: ReactNode }) {
   return (
     <span className={`flex min-h-11 items-center gap-3 ${ROW_HIT_AREAS} ${ROW_HIT_ROOM}`}>
-      <span className="min-w-0 flex-1 font-medium wrap-anywhere">{children}</span>
+      <span className="min-w-0 flex-1 font-medium wrap-anywhere">
+        <span className={`block ${TEXT_CAP}`}>{children}</span>
+      </span>
       <ContactActions actions={actions} />
     </span>
   );

@@ -18,7 +18,7 @@ export const frame = defineNamespace("frame", {
     finishSetup: "Finish setting up",
     profile: "{{name}}'s profile",
     periods: "Care periods",
-    booklet: "Print care booklet",
+    booklet: "Care booklet",
     settings: "Group settings",
     search: "Search this care group",
   },
@@ -26,6 +26,7 @@ export const frame = defineNamespace("frame", {
     menuFor: "Account menu for {{name}}",
     menu: "Account",
     settings: "Settings",
+    reminders: "Reminders",
     /** Opens the help site, which is in English. */
     help: "Help",
     report: "Report a problem",
@@ -97,6 +98,10 @@ export const frame = defineNamespace("frame", {
     release: "Release to refresh",
     refreshing: "Refreshing",
   },
+  searchFull: {
+    message: "Search is full: new files' words won't be found.",
+    files: "See which files",
+  },
   announcement: {
     info: "Announcement",
     warning: "Important announcement",
@@ -130,17 +135,23 @@ export const frame = defineNamespace("frame", {
   },
   /** Help pressed with no connection. */
   helpOffline: "Help needs a connection. Try again when you're back online.",
+  /** The Jot button with lines waiting in it, unsaved. */
+  jotWaiting_one: "Jot, {{count}} waiting",
+  jotWaiting_other: "Jot, {{count}} waiting",
   undoFailed: "Couldn't undo that. Try again.",
   /** An edit's Undo toast, for every kind of record. */
   saved: "Saved: {{name}}",
   /** A series' "This and later" delete's Undo toast. */
   deletedLater: "Deleted: {{title}} and later visits",
+  /** The same for a "This and later" cancel, and for a change of time, title, place or repeat. */
+  cancelledLater: "Cancelled: {{title}} and later visits",
+  savedLater: "Saved: {{title}} and later visits",
+  /** That Undo refused: it would overwrite someone's work since. */
+  undoLaterChanged: "Can't undo: these visits have changed or started since.",
   nudge: {
     help: {
       providers: "Add the contacts who help with {{name}}'s care?",
-      profile: "Add {{name}}'s conditions?",
       medications: "Add {{name}}'s medications?",
-      period: "Say where {{name}}'s care is happening?",
     },
     entry: "Jot down your first entry?",
     invite: "Invite someone to help with {{name}}'s care?",

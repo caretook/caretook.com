@@ -19,3 +19,6 @@ apps/web/android/
 /plans/*-history.md
 # The brand kit: design files kept byte for byte (docs/layout.md).
 docs/brand/
+# Scan recordings of the printed made-up labels: compact, as the phone gave them (docs/domain/scan.md).
+apps/web/test/scan-recordings/*.json
+!apps/web/test/scan-recordings/baseline.json

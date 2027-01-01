@@ -1,7 +1,7 @@
 import { defineNamespace } from "../namespace";
 
 // The care booklet: its setup screen, the page header, the cover, and the reference pages (front, routine,
-// medication list, weekly chart, emergency sheet, providers, contacts, medication changes).
+// medication list, weekly chart, emergency sheet, providers, contacts).
 export const booklet = defineNamespace("booklet", {
   setup: {
     meta: "Care booklet",
@@ -53,12 +53,6 @@ export const booklet = defineNamespace("booklet", {
       purpose:
         "Who to call: the emergency order, the care team, contacts with after-hours numbers, and pharmacies.",
     },
-    medicationChanges: {
-      title: "Medication changes",
-      purpose: "Rows to write down medication changes, for a member to confirm in Caretook.",
-      marks:
-        "Write each change on its own row and tick New, Changed or Stopped. A Caretook member confirms each change in the app before it counts.",
-    },
   },
   cover: {
     inBooklet: "In this booklet",
@@ -93,17 +87,8 @@ export const booklet = defineNamespace("booklet", {
   },
   writeIn: {
     date: "Date",
-    change: "Change",
-    medicine: "Medicine and strength",
-    dose: "Dose and when",
-    orderedBy: "Who ordered it",
     initials: "Initials",
     time: "Time",
     done: "Done",
-    changeKinds: {
-      new: "New",
-      changed: "Changed",
-      stopped: "Stopped",
-    },
   },
 });

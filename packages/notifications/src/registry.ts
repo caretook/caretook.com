@@ -12,6 +12,7 @@ import { passkeyChanged } from "./templates/passkeyChanged";
 import { problemReport } from "./templates/problemReport";
 import { appointmentReminder, todoDue } from "./templates/reminders";
 import { resetPassword } from "./templates/resetPassword";
+import { passkeyOnlySignIn } from "./templates/passkeyOnlySignIn";
 import { signInEmail } from "./templates/signInEmail";
 import { staffGroupChange } from "./templates/staffGroupChange";
 import { testMessage } from "./templates/testMessage";
@@ -48,6 +49,7 @@ export const NOTIFICATIONS = {
   appInvite,
   waitlistInvite,
   passkeyChanged,
+  passkeyOnlySignIn,
 } as const;
 
 export type Notifications = typeof NOTIFICATIONS;

@@ -17,6 +17,7 @@ import { Button, Page, PageHeader } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { getGroup, useGroup } from "~/lib/app-shell/group";
 import { pageTitle } from "~/lib/app-shell/pageTitle";
+import { isFirstLoad } from "~/lib/core/revalidate";
 import { sectionAccent } from "~/lib/app-shell/sectionAccents";
 import { directoryChoices, directoryList, parseDirectoryFilters } from "~/lib/providers/providerDirectory";
 import { peopleList } from "~/lib/providers/peopleList";
@@ -81,6 +82,7 @@ export function shouldRevalidate({
   defaultShouldRevalidate,
 }: ShouldRevalidateFunctionArgs) {
   if (formMethod) return false;
+  if (isFirstLoad()) return true;
   if (currentUrl.pathname === nextUrl.pathname) return false;
   if (nextParams.groupId && onlyProviderSheetChanged(nextParams.groupId, currentUrl, nextUrl)) return false;
   return defaultShouldRevalidate;

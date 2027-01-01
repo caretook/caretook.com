@@ -300,7 +300,7 @@ export const medications = sqliteTable(
     groupId: text("group_id"),
     recipientId: text("recipient_id"),
     name: text("name"),
-    strength: text("strength"),
+    ingredients: text("ingredients"),
     form: text("form"),
     dose: text("dose"),
     directions: text("directions"),
@@ -670,6 +670,29 @@ export const timelineEntryEvents = sqliteTable(
 );
 
 /**
+ * Which medications a paper names: entry ↔ medication links, many to many.
+ * The id comes from the ordered pair (`entryMedicationId`); unlinking deletes
+ * the row. Readers join live rows at both ends.
+ */
+export const timelineEntryMedications = sqliteTable(
+  "timeline_entry_medication",
+  {
+    id: text("id").primaryKey(),
+    groupId: text("group_id"),
+    entryId: text("entry_id"),
+    medicationId: text("medication_id"),
+    createdAt: text("created_at"),
+    updatedAt: text("updated_at"),
+    createdBy: text("created_by"),
+    updatedBy: text("updated_by"),
+  },
+  (t) => [
+    index("timeline_entry_medication_entry").on(t.entryId),
+    index("timeline_entry_medication_medication").on(t.medicationId),
+  ],
+);
+
+/**
  * A care group's shared tags (tags). The id comes from the group, the folded
  * name and a counter (`tagId`); `name_key` is the folded name. Hard deletes.
  */
@@ -860,6 +883,33 @@ export const recipientDocuments = sqliteTable(
 );
 
 /**
+ * The text read from a file, under the file's own id: only for the files this
+ * member sees, and read through a live file (`documentText.sync.ts`). Comes
+ * down only: the documents service writes it.
+ */
+export const recipientDocumentTexts = sqliteTable(
+  "recipient_document_text",
+  {
+    id: text("id").primaryKey(),
+    groupId: text("group_id"),
+    // The file's own, held equal by the server.
+    kind: text("kind"),
+    audience: text("audience"),
+    text: text("text"),
+    // Both null for a picture.
+    pages: integer("pages"),
+    pagesRead: integer("pages_read"),
+    // 1 when the text stops at DOCUMENT_TEXT_MAX.
+    cut: integer("cut"),
+    createdAt: text("created_at"),
+    updatedAt: text("updated_at"),
+    createdBy: text("created_by"),
+    updatedBy: text("updated_by"),
+  },
+  (t) => [index("recipient_document_text_group").on(t.groupId)],
+);
+
+/**
  * Local only (never synced, never uploaded; cleared with the local copy): one
  * row per change the server didn't save (B-285). `outcome` is
  * `refused` (a 4xx: the server's `code` and `issues`, JSON text) or
@@ -929,7 +979,9 @@ export const drizzleSchema = {
   groupRoles,
   appointmentSeriesRoles,
   recipientDocuments,
+  recipientDocumentTexts,
   timelineEntryEvents,
+  timelineEntryMedications,
   providerPlaces,
   unsavedChanges,
 };
@@ -942,7 +994,7 @@ export const drizzleSchema = {
  * rewrite, B-1006) and `timeline_entry_member` (the people a reschedule
  * copies, and a claim), `recipient_condition` (an Undo's kept change
  * history, `keptSummaries`), `medication_pass` (an Undo's kept schedules) and `timeline_entry` (an event's place filled from a provider's office) and
- * `provider` (an Undo of saving a new person). Drizzle queries keep `drizzleSchema`.
+ * `provider` (an Undo of saving a new person), `tag` (an Undo of a record that made it) and `care_period` (an Undo of a stay a paper's save made). Drizzle queries keep `drizzleSchema`.
  * `unsaved_change` is local only: no stream, no upload, no sync-matrix row
  * (`LOCAL_ONLY_TABLES`, which the agreement tests skip).
  */
@@ -955,6 +1007,8 @@ export const powerSyncSchema = {
   medicationPasses: { tableDefinition: medicationPasses, options: { trackMetadata: true } },
   timelineEntries: { tableDefinition: timelineEntries, options: { trackMetadata: true } },
   providers: { tableDefinition: providers, options: { trackMetadata: true } },
+  tags: { tableDefinition: tags, options: { trackMetadata: true } },
+  carePeriods: { tableDefinition: carePeriods, options: { trackMetadata: true } },
   unsavedChanges: { tableDefinition: unsavedChanges, options: { localOnly: true } },
 };
 

@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   asNeededCountText,
   changeText,
+  refillBeforeText,
   doseWarningText,
   extraDoseText,
   overMaxText,
@@ -13,7 +14,6 @@ import {
   formatDate,
   listText,
   medicationSummaryLine,
-  medicationTitle,
   scheduleChangeParts,
   scheduleText,
   scheduleZoneNote,
@@ -28,6 +28,16 @@ import {
   passTitle,
   clockAt,
 } from "./medicationDisplay";
+import {
+  ingredientsPerText,
+  ingredientsText,
+  ingredientSummary,
+  chosenMedicationName,
+  shortMedicationName,
+  shownIngredients,
+  toldApart,
+} from "./medicationDisplay";
+import { medicationTitle } from "./medicationIngredients";
 import { REMOVED_PASS } from "./medicationPass";
 import {
   medicationChange,
@@ -94,7 +104,7 @@ describe("schedule wording", () => {
     expect(scheduleText({ type: "scheduled", slots: [{ passId: GONE }] }, PASSES)).toBe("Every day");
   });
   it("says as needed, with the maximum when there is one", () => {
-    expect(scheduleText({ type: "asNeeded", maxPerDay: 4 })).toBe("As needed, up to 4 a day");
+    expect(scheduleText({ type: "asNeeded", maxPerDay: 4 })).toBe("As needed, up to 4 in 24 hours");
     expect(scheduleText({ type: "asNeeded" })).toBe("As needed");
   });
   it("says as needed with a gap, alone or after the maximum, in English and Spanish", () => {
@@ -105,8 +115,8 @@ describe("schedule wording", () => {
     ];
     expect(both({ type: "asNeeded" })).toEqual(["As needed", "Según se necesite"]);
     expect(both({ type: "asNeeded", maxPerDay: 4 })).toEqual([
-      "As needed, up to 4 a day",
-      "Según se necesite, hasta 4 al día",
+      "As needed, up to 4 in 24 hours",
+      "Según se necesite, hasta 4 en 24 horas",
     ]);
     expect(both({ type: "asNeeded", minMinutes: 240 })).toEqual([
       "As needed, at least 4 hours apart",
@@ -117,12 +127,12 @@ describe("schedule wording", () => {
       "Según se necesite, con al menos 1 hora entre dosis",
     ]);
     expect(both({ type: "asNeeded", maxPerDay: 4, minMinutes: 240 })).toEqual([
-      "As needed, up to 4 a day, at least 4 hours apart",
-      "Según se necesite, hasta 4 al día, con al menos 4 horas entre dosis",
+      "As needed, up to 4 in 24 hours, at least 4 hours apart",
+      "Según se necesite, hasta 4 en 24 horas, con al menos 4 horas entre dosis",
     ]);
     expect(both({ type: "asNeeded", maxPerDay: 1, minMinutes: 60 })).toEqual([
-      "As needed, up to 1 a day, at least 1 hour apart",
-      "Según se necesite, hasta 1 al día, con al menos 1 hora entre dosis",
+      "As needed, up to 1 in 24 hours, at least 1 hour apart",
+      "Según se necesite, hasta 1 en 24 horas, con al menos 1 hora entre dosis",
     ]);
   });
   it("says an unknown schedule is unknown, not as needed, in English and Spanish", () => {
@@ -220,6 +230,86 @@ describe("medication wording", () => {
     expect(medicationTitle({ name: "Lisinopril", strength: " " })).toBe("Lisinopril");
     expect(medicationTitle({ name: "Lisinopril", strength: null })).toBe("Lisinopril");
   });
+  it("shortens a name to what the timeline and the dose screens say", () => {
+    const short = (name: string, lines: { name?: string; strength?: string }[], per?: string) =>
+      shortMedicationName({ name, ingredients: { lines, ...(per && { per }) } });
+    expect(short("Lisinopril", [{ strength: "10 mg" }])).toBe("Lisinopril 10 mg");
+    // What a plain one's amount is for stays: 250 mg alone would be another strength.
+    expect(short("Amoxicillin", [{ strength: "250 mg" }], "5 mL")).toBe("Amoxicillin 250 mg/5 mL");
+    expect(
+      short("Hydrocodone-acetaminophen", [
+        { name: "acetaminophen", strength: "325 mg" },
+        { name: "hydrocodone", strength: "5 mg" },
+      ]),
+    ).toBe("Hydrocodone-acetaminophen 5-325 mg");
+    expect(short("Daytime Cold", [{ name: "acetaminophen", strength: "325 mg" }], "15 mL")).toBe(
+      "Daytime Cold",
+    );
+    expect(shortMedicationName({ name: "Iron", ingredients: null })).toBe("Iron");
+  });
+  it("tells two of one short name apart by what differs, and leaves every other as it is", () => {
+    type Lines = { name?: string; strength?: string }[];
+    const names = (...medicines: [name: string, lines: Lines, per?: string][]) =>
+      toldApart(
+        medicines.map(([name, lines, per], i) => ({
+          id: String(i),
+          name,
+          ingredients: { lines, ...(per && { per }) },
+        })),
+      ).map((m) => chosenMedicationName(m));
+    const cold = (strength: string): Lines => [
+      { name: "guaifenesin", strength: "200 mg" },
+      { name: "acetaminophen", strength },
+    ];
+    expect(names(["Cold", cold("325 mg")], ["cold", cold("650 mg")], ["Thin", cold("1 mg")])).toEqual([
+      "Cold (Acetaminophen 325 mg)",
+      "cold (Acetaminophen 650 mg)",
+      "Thin",
+    ]);
+    expect(names(["Cold", cold("325 mg")], ["Cold", [{ name: "zinc" }]])).toEqual([
+      "Cold (Guaifenesin 200 mg)",
+      "Cold (Zinc)",
+    ]);
+    // Only what the amounts are for differs.
+    expect(
+      names(
+        ["Cold", [{ name: "zinc", strength: "5 mg" }], "5 mL"],
+        ["Cold", [{ name: "zinc", strength: "5 mg" }], "15 mL"],
+      ),
+    ).toEqual(["Cold (Zinc 5 mg/5 mL)", "Cold (Zinc 5 mg/15 mL)"]);
+    expect(names(["Warfarin", [{ strength: "2 mg" }]], ["Warfarin", [{ strength: "5 mg" }]])).toEqual([
+      "Warfarin 2 mg",
+      "Warfarin 5 mg",
+    ]);
+    expect(names(["Cold", cold("325 mg")], ["Cold", cold("325 mg")])).toEqual(["Cold", "Cold"]);
+    // A liquid's amount never goes without what it is for, whatever else differs.
+    const zinc = (strength: string): Lines => [{ name: "zinc", strength }];
+    expect(names(["Cold", zinc("100 mg"), "5 mL"], ["Cold", zinc("200 mg"), "5 mL"])).toEqual([
+      "Cold (Zinc 100 mg/5 mL)",
+      "Cold (Zinc 200 mg/5 mL)",
+    ]);
+    expect(
+      names(["Cold", zinc("5 mg"), "5 mL"], ["Cold", zinc("5 mg"), "15 mL"], ["Cold", [{ name: "iron" }]]),
+    ).toEqual(["Cold (Zinc 5 mg/5 mL)", "Cold (Zinc 5 mg/15 mL)", "Cold (Iron)"]);
+    // One ingredient is enough, however long the lists; one that holds nothing of its own says how many.
+    const many = (...last: Lines): Lines => [
+      ...["biotin", "folate", "iodine", "niacin"].map((name) => ({ name, strength: "1 mg" })),
+      ...last,
+    ];
+    expect(names(["Multi", many()], ["Multi", many({ name: "iron", strength: "18 mg" })])).toEqual([
+      "Multi (4 ingredients)",
+      "Multi (Iron 18 mg)",
+    ]);
+    // Where nobody chooses (the timeline, a round's title) the name stays short.
+    const [one] = toldApart(
+      ["325 mg", "650 mg"].map((strength) => ({
+        id: strength,
+        name: "Cold",
+        ingredients: { lines: cold(strength) },
+      })),
+    );
+    expect(passTitle({ name: null, slots: [{ medication: one! }] })).toBe("Cold");
+  });
   it("summarises form, dose and schedule, leaving out what's missing", () => {
     expect(
       medicationSummaryLine({
@@ -243,7 +333,10 @@ describe("medication wording", () => {
     ).toBe("Tablet · 1 tablet · Morning (2 tablets) and Evening");
     expect(
       medicationSummaryLine({ form: null, dose: "", schedule: { type: "asNeeded", maxPerDay: 4 } }),
-    ).toBe("As needed, up to 4 a day");
+    ).toBe("As needed, up to 4 in 24 hours");
+    const unset = { form: "tablet", dose: "1 tablet", schedule: { type: "unknown" } } as const;
+    expect(medicationSummaryLine(unset)).toBe("Tablet · 1 tablet · Schedule unknown");
+    expect(medicationSummaryLine(unset, [], undefined, { schedule: false })).toBe("Tablet · 1 tablet");
   });
   it("formats a calendar day without shifting it", () => {
     expect(formatDate("2026-11-10", "en-US")).toBe("Nov 10, 2026");
@@ -296,6 +389,67 @@ describe("dose wording", () => {
 });
 
 describe("change wording", () => {
+  it("says a refill, the fill before it, and what isn't known left out, in both languages", () => {
+    const SPANISH = wordsOf(serverText("es", { throwOnMissing: true }), "es");
+    const before = {
+      lastFilledOn: "2026-11-20",
+      quantity: "30 tablets",
+      refillsLeft: 3,
+      rxNumber: "1234567",
+    };
+    const after = { lastFilledOn: "2026-12-20", quantity: "30 tablets", refillsLeft: 2, rxNumber: "1234567" };
+    const refill = { medicationId: MED, change: "refilled" as const, before, after };
+    const SAVED = "2026-12-20T18:00:00.000Z";
+    expect(changeText(refill, [], undefined, SAVED)).toBe("Refilled Dec 20: 30 tablets, 2 refills left");
+    expect(refillBeforeText(refill, undefined, SAVED)).toBe(
+      "Before: filled Nov 20, 30 tablets, 3 refills left, Rx 1234567",
+    );
+    expect(changeText(refill, [], SPANISH, SAVED)).toBe(
+      "Se resurtió el 20 dic: 30 tablets, quedan 2 resurtidos",
+    );
+    expect(refillBeforeText(refill, SPANISH, SAVED)).toBe(
+      "Antes: surtido el 20 nov, 30 tablets, quedan 3 resurtidos, receta 1234567",
+    );
+    // A day of another year than the save's says its year; a calendar day, whatever the zone.
+    expect(changeText(refill, [], undefined, "2027-01-02T03:00:00.000Z")).toBe(
+      "Refilled Dec 20, 2026: 30 tablets, 2 refills left",
+    );
+
+    // The day wasn't read: the stored one is the fill before's, never said as this one's.
+    const noDay = { ...refill, after: { ...before, refillsLeft: 2, rxNumber: "7654321" } };
+    expect(changeText(noDay, [], undefined, SAVED)).toBe(
+      "Refilled, date not known: 30 tablets, 2 refills left",
+    );
+    expect(changeText(noDay, [], SPANISH, SAVED)).toBe(
+      "Se resurtió, fecha desconocida: 30 tablets, quedan 2 resurtidos",
+    );
+
+    const bare = { lastFilledOn: null, quantity: null, refillsLeft: null, rxNumber: null };
+    const first = { ...refill, before: bare, after: { ...bare, lastFilledOn: "2026-12-20" } };
+    expect(changeText(first, [], undefined, SAVED)).toBe("Refilled Dec 20");
+    expect(refillBeforeText(first, undefined, SAVED)).toBeNull();
+    expect(refillBeforeText({ medicationId: MED, change: "resumed" })).toBeNull();
+
+    // Saved with an edit, the refill is one more part after it.
+    expect(
+      changeText(
+        {
+          medicationId: MED,
+          change: "changed",
+          fields: ["dose"],
+          before: { dose: "1 tablet", ...before },
+          after: { dose: "2 tablets", ...after },
+        },
+        [],
+        undefined,
+        SAVED,
+      ),
+    ).toBe("Changed dose 1 tablet → 2 tablets; refilled Dec 20: 30 tablets, 2 refills left");
+    // Its medication deleted, the fill is stripped: it still says what it was.
+    expect(changeText({ medicationId: MED, change: "refilled", before: {}, after: {} })).toBe(
+      "Refilled, date not known",
+    );
+  });
   it("says started and resumed", () => {
     expect(changeText({ medicationId: MED, change: "started", after: { name: "Lisinopril" } })).toBe(
       "Started",
@@ -380,7 +534,7 @@ describe("change wording", () => {
         },
         PASSES,
       ),
-    ).toBe("Changed schedule Morning and Evening → As needed, up to 2 a day");
+    ).toBe("Changed schedule Morning and Evening → As needed, up to 2 in 24 hours");
     expect(scheduleChangeParts({ type: "asNeeded" }, at({ passId: MORNING }))).toBeNull();
   });
   it("names a deleted pass, its name cleared by the delete, Removed med time (data-rights)", () => {
@@ -455,9 +609,9 @@ describe("Today wording", () => {
   });
 
   it("counts as-needed doses", () => {
-    expect(asNeededCountText({ count: 2, max: 4 })).toBe("2 of 4 today");
-    expect(asNeededCountText({ count: 1, max: null })).toBe("1 today");
-    expect(asNeededCountText({ count: 0, max: null })).toBe("None today");
+    expect(asNeededCountText({ count: 2, max: 4 })).toBe("2 of 4 in the last 24 hours");
+    expect(asNeededCountText({ count: 1, max: null })).toBe("1 in the last 24 hours");
+    expect(asNeededCountText({ count: 0, max: null })).toBe("None in the last 24 hours");
   });
 
   it("puts yesterday's missed doses on one line", () => {
@@ -470,7 +624,7 @@ describe("Today wording", () => {
     ).toBe("Missed yesterday: Metformin 500 mg at 8:00 and Lisinopril 10 mg at 20:00");
   });
 
-  it("words a double dose and an as-needed day past its maximum", () => {
+  it("words a double dose and an as-needed medication past its maximum", () => {
     const at = (occurredAt: string) => ({ id: occurredAt, occurredAt, details: {} as never });
     const given = { state: "given" as const, dose: at("2026-11-19T16:00:00Z") };
     expect(extraDoseText({ ...given, extra: [at("2026-11-19T16:20:00Z")] }, LA)).toBe(
@@ -482,7 +636,7 @@ describe("Today wording", () => {
     expect(extraDoseText({ ...given, extra: [] }, LA)).toBeNull();
     const givenAt = ["2026-11-19T16:00:00Z", "2026-11-19T20:00:00Z", "2026-11-20T00:00:00Z"];
     expect(overMaxText({ count: 3, max: 2, extra: [givenAt[2]], givenAt }, LA)).toBe(
-      "Given 3 times today (most 2 a day): 8:00, 12:00 and 16:00",
+      "Given 3 times in the last 24 hours (most 2): 8:00, 12:00 and 16:00",
     );
     expect(overMaxText({ count: 2, max: 2, extra: [], givenAt: givenAt.slice(0, 2) }, LA)).toBeNull();
   });
@@ -492,7 +646,7 @@ describe("Today wording", () => {
       doseWarningText({ type: "alreadyGiven", time: "08:00", givenAt: "2026-11-19T16:05:00Z" }, LA),
     ).toBe("The 8:00 dose was already given at 8:05.");
     expect(doseWarningText({ type: "overMax", count: 4, max: 4 }, LA)).toBe(
-      "4 of 4 already given today, the most a day.",
+      "4 of 4 already given in the last 24 hours, the maximum.",
     );
     expect(dueSlotLabel({ medication, time: "20:00", state: "due" })).toBe("Metformin 500 mg · 20:00 dose");
     expect(dueSlotLabel({ medication, time: "08:00", state: "overdue" })).toBe(
@@ -632,5 +786,45 @@ describe("the medication sentences follow the clock (B-2079)", () => {
     expect(
       plain(slotStateText({ state: "given", dose: { occurredAt: given } } as never, "UTC", US)),
     ).toContain("8:05 PM");
+  });
+});
+
+describe("a medication's ingredients beside its name", () => {
+  const of = (name: string, ...names: string[]) => ({
+    name,
+    ingredients: { lines: names.map((one) => ({ name: one, strength: "1 mg" })) },
+  });
+  const many = (count: number) =>
+    of("Daily Multi", ...Array.from({ length: count }, (_, i) => `vitamin ${i}`));
+
+  it("sums them up for a list: the names, or how many", () => {
+    expect(ingredientSummary(many(5))).toBe("Vitamin 0, Vitamin 1, Vitamin 2, Vitamin 3, Vitamin 4");
+    expect(ingredientSummary(many(6))).toBe("6 ingredients");
+    expect(ingredientSummary(of("Zinc-iron", "zinc", "iron"))).toBeNull();
+    const plain = { name: "Lisinopril", ingredients: { lines: [{ strength: "10 mg" }] } };
+    expect([ingredientSummary(plain), ingredientSummary({ ...plain, ingredients: null })]).toEqual([
+      null,
+      null,
+    ]);
+  });
+
+  it("shows none where the title says it all already", () => {
+    expect(shownIngredients(of("Zinc-iron", "zinc", "iron"))).toHaveLength(2);
+    expect(shownIngredients(of("Zinc", "zinc"))).toEqual([]);
+    expect(shownIngredients({ name: "Zinc", ingredients: { lines: [{ strength: "11 mg" }] } })).toEqual([]);
+    expect(ingredientsText(of("Zinc", "zinc"))).toBeNull();
+    const nameless = { per: "5 mL", lines: [{ strength: "250 mg" }] };
+    expect(ingredientsText({ name: "Zinc", ingredients: nameless })).toBe("250 mg · Amounts per 5 mL");
+    const per = { ...of("Zinc", "zinc").ingredients, per: "1 tablet" };
+    expect(ingredientsText({ name: "Zinc", ingredients: per })).toBe("Zinc 1 mg · Amounts per 1 tablet");
+  });
+
+  it("says a printed serving in the reader's language where it knows the unit, else as printed", () => {
+    const es = wordsOf(serverText("es", { throwOnMissing: true }), "es");
+    const said = (per: string) => ingredientsPerText({ per, lines: [] }, es);
+    expect(said("1 tablet")).toBe("Cantidades por 1 tableta");
+    expect(said("2 Gummies")).toBe("Cantidades por 2 gomitas");
+    expect(said("1/2 teaspoon")).toBe("Cantidades por 1/2 cucharadita");
+    expect(said("1 tablet (5 g)")).toBe("Cantidades por 1 tablet (5 g)");
   });
 });

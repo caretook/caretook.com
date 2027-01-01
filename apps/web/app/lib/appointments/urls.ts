@@ -12,9 +12,6 @@ export const appointmentUrls = {
    * search string) and they're kept.
    */
   planner: (groupId: string, search?: Search) => `${groupHome(groupId)}/planner${searchString(search)}`,
-  /** The Planner's Past tab (past events, newest first), with its filters carried through. */
-  plannerPast: (groupId: string, search?: Search) =>
-    `${groupHome(groupId)}/planner/past${searchString(search)}`,
   /** The Planner's Tags tab (every tag A to Z, with its items), with its own filters only. */
   plannerTags: (groupId: string, search?: Search) =>
     `${groupHome(groupId)}/planner/tags${searchString(search)}`,

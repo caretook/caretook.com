@@ -1,6 +1,7 @@
 import { type MockInstance, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
+  FLAGS,
   FLAGS_KEY,
   clearFlagOverrides,
   flagOn,
@@ -39,6 +40,17 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllEnvs();
   warn.mockRestore();
+});
+
+describe("FLAGS", () => {
+  it("has off in production what the stores were told is off", () => {
+    const off = (Object.keys(FLAGS) as (keyof typeof FLAGS)[]).filter((name) => !FLAGS[name].production);
+    expect(
+      off.sort(),
+      "The App Store's words and answers (ops/app-store.md) and the release steps (ops/runbook.md, the main gate) " +
+        "go by which switches are on in production: read both again before changing this list.",
+    ).toEqual(["jotMicAndroid", "listAsk", "usageCounts"]);
+  });
 });
 
 describe("flagOn", () => {

@@ -31,21 +31,6 @@ const closeMenu = async () => {
 };
 
 describe("an entry's ⋯ menu", () => {
-  test("a writer's items all have icons, and Manage tags follows Edit and opens the picker", async () => {
-    await openTimeline({ role: "caretaker", fixtures: [SAM, MINE, SAMS] });
-    await waitUntil(() => rows().length === 2, "two rows");
-    await openMenu("Cough");
-    expect(names().slice(0, 2)).toEqual(["Edit", "Manage tags"]);
-    for (const item of items()) expect(item.querySelector("svg"), item.textContent ?? "").not.toBeNull();
-    await userEvent.click(await found(() => items().find((m) => m.textContent?.trim() === "Manage tags")));
-    await waitUntil(() => !!document.querySelector("[data-sheet=panel]"), "the tag picker");
-    // Both rows are symptoms: the title names this one by its time, not the other's.
-    const title = document.querySelector("[data-sheet=panel]")?.textContent;
-    expect(title).toContain(`Tags: ${nameOf("Cough")}`);
-    expect(nameOf("Cough")).not.toBe(nameOf("Dizzy"));
-    expect(title).not.toContain(`Tags: ${nameOf("Dizzy")}`);
-  });
-
   test("a viewer has no Manage tags", async () => {
     await openTimeline({ role: "viewer", fixtures: [SAM, MINE, SAMS] });
     await waitUntil(() => rows().length === 2, "two rows");
@@ -88,7 +73,7 @@ describe("a row's ⋯ before its first press", () => {
     expect(focused()).toBe(actionsOf("Cough"));
   });
 
-  test("mounts none of the menu's parts until pressed, then opens with its items by pointer or Space", async () => {
+  test("mounts none of the menu's parts until pressed, then opens with its items by pointer or Space; a writer's all have icons, and Manage tags follows Edit and opens the picker", async () => {
     await openTimeline({ role: "caretaker", fixtures: [SAM, MINE, SAMS] });
     await waitUntil(() => rows().length === 2, "two rows");
     // Copy link's "Link copied" status and its fallback dialog come with the menu.
@@ -110,6 +95,18 @@ describe("a row's ⋯ before its first press", () => {
     expect(names()).toEqual(byPointer);
     expect(menuParts("Dizzy")).toBe(2);
     await closeMenu();
+
+    // A writer's items all have icons, and Manage tags follows Edit and opens the picker.
+    await openMenu("Cough");
+    expect(names().slice(0, 2)).toEqual(["Edit", "Manage tags"]);
+    for (const item of items()) expect(item.querySelector("svg"), item.textContent ?? "").not.toBeNull();
+    await userEvent.click(await found(() => items().find((m) => m.textContent?.trim() === "Manage tags")));
+    await waitUntil(() => !!document.querySelector("[data-sheet=panel]"), "the tag picker");
+    // Both rows are symptoms: the title names this one by its time, not the other's.
+    const title = document.querySelector("[data-sheet=panel]")?.textContent;
+    expect(title).toContain(`Tags: ${nameOf("Cough")}`);
+    expect(nameOf("Cough")).not.toBe(nameOf("Dizzy"));
+    expect(title).not.toContain(`Tags: ${nameOf("Dizzy")}`);
   });
 
   test("opens from the keyboard with its first item focused (its last on ArrowUp), and Escape returns focus", async () => {

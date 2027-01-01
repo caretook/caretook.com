@@ -1,6 +1,6 @@
 import type { Language } from "@caretook/data/language";
 
-import { dayLabel } from "@caretook/data/domain";
+import { dateTimeFormatOf, dayLabel } from "@caretook/data/domain";
 import { common } from "@caretook/data/i18n";
 import { localeFor } from "../i18n/locale";
 import { activeLanguage, textOf } from "../i18n/text";
@@ -19,33 +19,19 @@ let deviceTimeZone: string | null = null;
  */
 export const localTimeZone = () => (deviceTimeZone ??= new Intl.DateTimeFormat().resolvedOptions().timeZone);
 
-// One formatter per locale and options, made once: building one is far slower
-// than using it, and the timeline formats every row's time on each render (B-793).
-const dateFormats = new Map<string, Intl.DateTimeFormat>();
-const dateFormat = (language: Language, name: string, options: Intl.DateTimeFormatOptions) => {
-  const key = `${language}|${name}|${options.timeZone ?? ""}`;
-  let format = dateFormats.get(key);
-  if (!format) {
-    format = new Intl.DateTimeFormat(localeFor(language), options);
-    dateFormats.set(key, format);
-  }
-  return format;
-};
-const dayFormat = (language: Language) =>
-  dateFormat(language, "day", { weekday: "long", month: "long", day: "numeric" });
-const shortDayFormat = (language: Language) =>
-  dateFormat(language, "short", { month: "short", day: "numeric" });
-const timeFormat = (language: Language, timeZone?: string) =>
-  dateFormat(language, "time", { hour: "numeric", minute: "2-digit", timeZone });
+const dayFormat = dateTimeFormatOf({ weekday: "long", month: "long", day: "numeric" });
+const timeFormat = dateTimeFormatOf({ hour: "numeric", minute: "2-digit" });
+const hourFormat = dateTimeFormatOf({ hour: "numeric" });
+const orderFormat = dateTimeFormatOf({ day: "numeric", month: "numeric" });
 
 /** A date as a row, a heading or a notice names it: "Jun 9", "June 9", "Jun 9, 2026", "Wed, Nov 18", "Wed, Nov 18, 2026". */
 const DATE_STYLES = {
-  monthDay: { month: "short", day: "numeric" },
-  longMonthDay: { month: "long", day: "numeric" },
-  monthDayYear: { month: "short", day: "numeric", year: "numeric" },
-  weekday: { weekday: "short", month: "short", day: "numeric" },
-  weekdayYear: { weekday: "short", month: "short", day: "numeric", year: "numeric" },
-} as const satisfies Record<string, Intl.DateTimeFormatOptions>;
+  monthDay: dateTimeFormatOf({ month: "short", day: "numeric" }),
+  longMonthDay: dateTimeFormatOf({ month: "long", day: "numeric" }),
+  monthDayYear: dateTimeFormatOf({ month: "short", day: "numeric", year: "numeric" }),
+  weekday: dateTimeFormatOf({ weekday: "short", month: "short", day: "numeric" }),
+  weekdayYear: dateTimeFormatOf({ weekday: "short", month: "short", day: "numeric", year: "numeric" }),
+};
 
 /** The calendar date an instant falls on in `timeZone`. A day key's is its UTC one. */
 export const formatDate = (
@@ -53,7 +39,13 @@ export const formatDate = (
   style: keyof typeof DATE_STYLES,
   timeZone: string,
   language = activeLanguage(),
-) => dateFormat(language, style, { ...DATE_STYLES[style], timeZone }).format(new Date(at));
+) => DATE_STYLES[style](localeFor(language), timeZone).format(new Date(at));
+
+/** Whether the reader writes the day before the month ("5/12" for December 5). */
+export const isDayFirst = (language = activeLanguage()) =>
+  orderFormat(localeFor(language), "UTC")
+    .formatToParts(0)
+    .find(({ type }) => type === "day" || type === "month")?.type === "day";
 
 /** The shared words, in a given language: whichever is on screen, they go with the formats around them. */
 const words = (language: Language) => {
@@ -68,15 +60,15 @@ export const formatDay = (iso: string, language = activeLanguage()) => {
   yesterday.setDate(today.getDate() - 1);
   if (date.toDateString() === today.toDateString()) return words(language)("today");
   if (date.toDateString() === yesterday.toDateString()) return words(language)("yesterday");
-  return dayFormat(language).format(date);
+  return dayFormat(localeFor(language)).format(date);
 };
 
 export const formatTime = (iso: string, language = activeLanguage()) =>
-  timeFormat(language).format(new Date(iso));
+  timeFormat(localeFor(language)).format(new Date(iso));
 
 /** An hour of the day alone, for a picker: "8 AM". */
 export const formatHour = (hour: number, language = activeLanguage()) =>
-  dateFormat(language, "hour", { hour: "numeric", timeZone: "UTC" }).format(Date.UTC(2000, 0, 1, hour));
+  hourFormat(localeFor(language), "UTC").format(Date.UTC(2000, 0, 1, hour));
 
 /** Where the care recipient lives: their zone and, when set, the place as people say it ("Springfield, OR"). */
 export type HomePlace = { timeZone: string | null; place: string | null };
@@ -94,7 +86,7 @@ export const formatTimeInZone = (
   const timeZone = home?.timeZone;
   if (!timeZone || timeZone === localTimeZone()) return null;
   const place = home.place || (timeZone.split("/").at(-1)?.replaceAll("_", " ") ?? timeZone);
-  const time = timeFormat(language, timeZone).format(new Date(iso));
+  const time = timeFormat(localeFor(language), timeZone).format(new Date(iso));
   return textOf(common)("time.inPlace", { time, place, lng: language });
 };
 
@@ -123,7 +115,7 @@ const ageOf = (iso: string, now: number) => {
 export const formatAgo = (iso: string, now = Date.now(), language = activeLanguage()) => {
   const age = ageOf(iso, now);
   if (!age) return words(language)("justNow");
-  if (age === "date") return shortDayFormat(language).format(new Date(iso));
+  if (age === "date") return DATE_STYLES.monthDay(localeFor(language)).format(new Date(iso));
   return relative(language).format(-age.count, age.unit);
 };
 
@@ -166,9 +158,9 @@ export const formatOrList = (items: readonly string[], language = activeLanguage
 };
 
 const DAY_FIRST = {
-  day: { day: "numeric", month: "short", year: "numeric" },
-  moment: { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" },
-} as const satisfies Record<string, Intl.DateTimeFormatOptions>;
+  day: dateTimeFormatOf({ day: "numeric", month: "short", year: "numeric" }),
+  moment: dateTimeFormatOf({ day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }),
+};
 
 /** A day ("2 Mar 2026") or a moment ("19 Nov, 9:05") with the day first in English, in `timeZone` (else the device's). */
 export const formatDayFirst = (
@@ -176,7 +168,7 @@ export const formatDayFirst = (
   style: keyof typeof DAY_FIRST,
   timeZone?: string,
   language = activeLanguage(),
-) => new Date(at).toLocaleString(britishFor(language), { ...DAY_FIRST[style], timeZone });
+) => DAY_FIRST[style](britishFor(language), timeZone).format(new Date(at));
 
 /** A number, to `digits` decimals at most. */
 export const formatNumber = (value: number, digits = 1, language = activeLanguage()) =>

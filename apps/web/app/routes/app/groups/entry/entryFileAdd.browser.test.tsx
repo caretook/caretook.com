@@ -139,10 +139,10 @@ const pick = async (file: File) => {
 };
 
 describe("the stand-in file store", () => {
-  // A test can end with a preview's `links` call on its way, answered once the next device is open.
+  // A test can end with a preview's `previewLinks` call on its way, answered once the next device is open.
   test("an earlier test's late answer doesn't take this test's uploads", async () => {
     const handlers = (store: DocumentStore) => documentHandlers(store, "owner", () => Promise.resolve());
-    handlers(newDocumentStore())["documents.links"]({ id: newId() });
+    handlers(newDocumentStore())["documents.previewLinks"]({ ids: [newId()] });
     const mine = handlers(newDocumentStore());
     const file = { id: newId(), kind: "entry", entryId: EVENT.id, name: "Rash", mime: "image/jpeg" };
     const begun = mine["documents.begin"]({ ...file, fileBytes: 3, previewBytes: null, wrappedKey: "key" });

@@ -14,6 +14,7 @@ import {
   MEDICATION_ROUTES,
   medicationUrl,
   METFORMIN,
+  openAddMedication,
   pageAction,
   world,
 } from "./medicationWorld";
@@ -108,7 +109,7 @@ describe("tags on a medication", () => {
     expect((await device.queued()).filter((w) => w.type === "medication")).toEqual([]);
   });
 
-  test("the edit sheet tags and untags at once, never through Save; the sheet's Tags button is gone", async () => {
+  test("the edit sheet tags and untags at once, never through Save; the sheet's Tags button is gone; the add sheet's tags are saved with the medication", async () => {
     const device = await open(`${LIST}/${METFORMIN.id}/edit`);
     await found(() => document.querySelector("[role=dialog] [data-medication-tags]"));
     expect(sheetChips()).toBe("");
@@ -127,10 +128,11 @@ describe("tags on a medication", () => {
     await expect.poll(sheetChips).toBe("");
     expect(await linksOf(device, METFORMIN.id)).toEqual([]);
     expect((await device.queued()).filter((w) => w.type === "medication")).toEqual([]);
-  });
 
-  test("the add sheet's tags are saved with the medication", async () => {
-    const device = await open(`${LIST}/new`);
+    // And the add sheet's tags are saved with the medication.
+    await userEvent.keyboard("{Escape}");
+    await expect.poll(() => !document.querySelector("[role=dialog]") && device.location()).toBe(LIST);
+    await openAddMedication();
     await userEvent.fill(
       await found(() => document.querySelector<HTMLInputElement>('[data-medication-form] [name="name"]')),
       "Fictional balm",
@@ -160,25 +162,6 @@ describe("tags on a medication", () => {
 });
 
 describe("the list's Tag filter", () => {
-  test("?tag= narrows the list, keeps the status and the search, and shows a chip", async () => {
-    const device = await open(LIST);
-    await choose("Heart");
-    await expect.poll(() => params(device).tag).toBe(HEART.id);
-    await expect.poll(() => listNames(CURRENT)).toEqual(["Lisinopril 10 mg"]);
-    expect(listNames(STOPPED)).toEqual(["Amoxicillin 500 mg"]);
-    expect(filterChips()).toEqual(["Heart"]);
-
-    await choose(STATUS_LABELS.completed);
-    // Typing at once: the choice's navigation can render after the first keystroke,
-    // and the box keeps every one.
-    const search = await found(SEARCH);
-    await userEvent.type(search, "amox");
-    await expect.poll(() => search.value).toBe("amox");
-    await expect.poll(() => params(device)).toEqual({ q: "amox", status: "completed", tag: HEART.id });
-    await expect.poll(() => listNames("Completed medications")).toEqual(["Amoxicillin 500 mg"]);
-    expect(listNames(CURRENT)).toEqual([]);
-  });
-
   test("a keystroke before a filter choice renders keeps the choice", async () => {
     const device = await open(`${LIST}?status=completed&tag=${HEART.id}`);
     const search = await found(SEARCH);
@@ -198,8 +181,8 @@ describe("the list's Tag filter", () => {
     await expect.poll(() => params(device)).toEqual({ q: "l", tag: HEART.id });
   });
 
-  test("a writer's list row chips are plain, with no ⋯; each Tag choice leads with its tag's swatch, an uncolored tag's an empty ring", async () => {
-    await open(LIST);
+  test("a writer's list row chips are plain, with no ⋯; each Tag choice leads with its tag's swatch, an uncolored tag's an empty ring; ?tag= narrows the list, keeps the status and the search, and shows a chip", async () => {
+    const device = await open(LIST);
     await expect.poll(() => rowChips(LISINOPRIL.id)).toBe("Care home move,Heart,+1");
     expect(document.querySelector(`${row(LISINOPRIL.id)} button[aria-label^="Remove tag"]`)).toBeNull();
     expect(document.querySelector(`${row(METFORMIN.id)} [data-quick-tag-add]`)).toBeNull();
@@ -212,6 +195,25 @@ describe("the list's Tag filter", () => {
         .querySelector<HTMLElement>("[data-tag-swatch]")?.dataset.tagSwatch;
     expect(swatch("Heart")).toBe("coral");
     expect(swatch("Knee")).toBe("");
+
+    // Closed again: ?tag= narrows the list, keeps the status and the search, and shows a chip.
+    await userEvent.keyboard("{Escape}");
+    await expect.element(SHEET()).not.toBeInTheDocument();
+    await choose("Heart");
+    await expect.poll(() => params(device).tag).toBe(HEART.id);
+    await expect.poll(() => listNames(CURRENT)).toEqual(["Lisinopril 10 mg"]);
+    expect(listNames(STOPPED)).toEqual(["Amoxicillin 500 mg"]);
+    expect(filterChips()).toEqual(["Heart"]);
+
+    await choose(STATUS_LABELS.completed);
+    // Typing at once: the choice's navigation can render after the first keystroke,
+    // and the box keeps every one.
+    const search = await found(SEARCH);
+    await userEvent.type(search, "amox");
+    await expect.poll(() => search.value).toBe("amox");
+    await expect.poll(() => params(device)).toEqual({ q: "amox", status: "completed", tag: HEART.id });
+    await expect.poll(() => listNames("Completed medications")).toEqual(["Amoxicillin 500 mg"]);
+    expect(listNames(CURRENT)).toEqual([]);
   });
 
   test("a group with no tags shows no Tag section", async () => {

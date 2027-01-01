@@ -42,6 +42,7 @@ describe("todoOriginFromState (B-2471)", () => {
     expect(from("https://evil.example/app")).toEqual(LIST);
     expect(from(`/app/groups/other/timeline`)).toEqual(LIST);
     expect(from(`${HOME}/todos/new`)).toEqual(LIST);
+    expect(from(`${HOME}/planner/tags`)).toEqual(LIST);
     expect(from(`${HOME}/medications/schedule`)).toEqual(LIST);
   });
 

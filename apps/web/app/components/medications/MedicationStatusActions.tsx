@@ -226,7 +226,7 @@ export function MedicationStatusActions({
                   </Button>
                 </>
               ) : (
-                <Button variant="outlined" size="sm" icon={RotateCcw} disabled={busy} onClick={restart}>
+                <Button variant="outlined" size="sm" icon={RotateCcw} busy={busy} onClick={restart}>
                   {t("status.restart")}
                 </Button>
               )}

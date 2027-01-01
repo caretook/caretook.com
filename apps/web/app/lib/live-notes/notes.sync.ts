@@ -8,7 +8,14 @@ import * as Y from "yjs";
 import { noteUpdates } from "../sync/schema";
 import { toLocalTimestamp } from "../timeline/timeline.sync";
 import { noteRichText } from "./noteRichText";
-import { buildNoteDoc, encodeNoteDoc, fromBase64, noteText, toBase64 } from "@caretook/data/domain";
+import {
+  buildNoteDoc,
+  encodeNoteDoc,
+  fromBase64,
+  noteHasContent,
+  noteText,
+  toBase64,
+} from "@caretook/data/domain";
 
 export { readNoteStart, type NoteDocParts } from "./noteStart.sync";
 
@@ -29,8 +36,8 @@ export type NoteDocRow = DeviceRow<typeof noteDocuments, "id" | "snapshot" | "te
 /**
  * The live documents of the entries a list shows, with their pending updates
  * (as a JSON array of base64), for their previews. `window` is the list's
- * `FROM timeline_entry …` clause (`historyWindow`, `upcomingWindow`,
- * `pastEventsFrom`): a document's id is its entry's, so only the documents of
+ * `FROM timeline_entry …` clause (`historyWindow`, `upcomingWindow`):
+ * a document's id is its entry's, so only the documents of
  * the entries in it are read, never the whole group's (B-313).
  */
 export const windowDocumentsQuery = (groupId: string, window: LocalQuery): LocalQuery => ({
@@ -105,7 +112,7 @@ export const previewRichText = (row: NoteDocRow): NoteBlock[] | null => {
 
 /**
  * A document's whole state (its snapshot and pending updates) as one Yjs
- * update (base64), or null when it has none or can't be read: what a
+ * update (base64), or null when it's empty or can't be read: what a
  * delete keeps so its Undo can put the text back (`restoreEntry`).
  */
 export const documentState = async (db: SyncDb, id: string) => {
@@ -113,7 +120,8 @@ export const documentState = async (db: SyncDb, id: string) => {
   if (!row) return null;
   try {
     const doc = buildNoteDoc(row.snapshot, pendingUpdates(row));
-    const state = encodeNoteDoc(doc);
+    // An empty one stays none: written back, it would make the record look as if it had notes.
+    const state = noteHasContent(doc) ? encodeNoteDoc(doc) : null;
     doc.destroy();
     return state;
   } catch {

@@ -1,6 +1,7 @@
 import type { Language } from "@caretook/data/language";
 
 import type { PageMeta } from "./types";
+import { dateTimeFormat } from "@caretook/data/domain";
 
 /**
  * The legal pages' content shape (privacy policy, terms, consumer health data
@@ -8,19 +9,20 @@ import type { PageMeta } from "./types";
  * in its own `content.ts`; the layout is `LegalPage.tsx`.
  *
  * Text is plain strings. An internal link is written `[text](/path)` or
- * `[text](#section-id)`, and one to the demo `[text](https://demo.caretook.com/path)`; anything else in square brackets, such as
- * `[privacy email]`, is a placeholder and shows as written.
+ * `[text](#section-id)`, one to the demo `[text](https://demo.caretook.com/path)` and an email address
+ * `[text](mailto:address)`; anything else in square brackets, such as `[privacy email]`, is a
+ * placeholder and shows as written.
  */
 
-/** A block of formal text: a paragraph, a bulleted list, or a subheading. */
-export type LegalBlock = string | { list: string[] } | { subheading: string };
+/** A block of formal text: a paragraph, a bulleted list, numbered steps, or a subheading. */
+export type LegalBlock = string | { list: string[] } | { steps: string[] } | { subheading: string };
 
 export type LegalSection = {
   /** The heading's anchor id: lowercase words joined by hyphens, unique on the page. */
   id: string;
   heading: string;
-  /** The plain-language summary, shown first ("In plain words"). */
-  summary: string;
+  /** The plain-language summary, shown first ("In plain words"); none when the text is plain already. */
+  summary?: string;
   /** The formal text below the summary. */
   formal: LegalBlock[];
   /** A section to act on: the page sets it on a tinted card. */
@@ -49,9 +51,9 @@ export const fillWords = (words: string, values: Record<string, string>): string
 
 export type InlinePart = string | { text: string; href: string };
 
-const LINK = /\[([^\]]+)\]\(((?:\/|#|https:\/\/demo\.caretook\.com\/)[^)\s]*)\)/g;
+const LINK = /\[([^\]]+)\]\(((?:\/|#|https:\/\/demo\.caretook\.com\/|mailto:)[^)\s]*)\)/g;
 
-/** Splits text into plain runs and links: `[text](/path)`, `[text](#id)` or the demo's own address. */
+/** Splits text into plain runs and links: `[text](/path)`, `[text](#id)`, an email link or the demo's own address. */
 export function inlineParts(text: string): InlinePart[] {
   const parts: InlinePart[] = [];
   let last = 0;
@@ -67,10 +69,10 @@ export function inlineParts(text: string): InlinePart[] {
 
 /** "2026-11-18" → "November 18, 2026" or "18 de noviembre de 2026" (UTC, so prerender and the browser agree). */
 export function formatLegalDate(iso: string, language: Language = "en"): string {
-  return new Date(`${iso}T00:00:00Z`).toLocaleDateString(language === "en" ? "en-US" : language, {
+  return dateTimeFormat(language === "en" ? "en-US" : language, {
     year: "numeric",
     month: "long",
     day: "numeric",
     timeZone: "UTC",
-  });
+  }).format(new Date(`${iso}T00:00:00Z`));
 }

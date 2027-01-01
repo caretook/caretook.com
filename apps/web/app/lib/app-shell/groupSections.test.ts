@@ -31,10 +31,10 @@ describe("GROUP_SECTIONS", () => {
     expect(planner.path(G)).toBe(appUrls.planner(G));
   });
 
-  it("puts the Past tab, the Todos tab, and a todo's page and sheets in Planner", () => {
+  it("puts the Tags tab, the Todos tab, and a todo's page and sheets in Planner", () => {
     for (const path of [
       appUrls.planner(G),
-      appUrls.plannerPast(G),
+      appUrls.plannerTags(G),
       appUrls.todos(G),
       appUrls.newTodo(G),
       appUrls.todo(G, "t1"),
@@ -42,10 +42,10 @@ describe("GROUP_SECTIONS", () => {
     ])
       expect(activeSection(path, G)?.section.id, path).toBe("planner");
     expect(sectionCurrent(planner, appUrls.planner(G), G)).toBe("page");
-    expect(sectionCurrent(planner, appUrls.plannerPast(G), G)).toBe("true");
+    expect(sectionCurrent(planner, appUrls.plannerTags(G), G)).toBe("true");
     expect(sectionCurrent(planner, appUrls.todos(G), G)).toBe("true");
     expect(sectionCurrent(planner, appUrls.todo(G, "t1"), G)).toBe("true");
-    expect(sectionCurrent(timeline, appUrls.plannerPast(G), G)).toBeUndefined();
+    expect(sectionCurrent(timeline, appUrls.plannerTags(G), G)).toBeUndefined();
   });
 
   it("has nothing for the old Upcoming and Tasks paths", () => {

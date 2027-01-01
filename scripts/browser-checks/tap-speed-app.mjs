@@ -18,21 +18,35 @@
 // with 1 when one is over in two timings.
 //
 // The simulator runs on the Mac's processor: a phone is slower.
-import { execFileSync, spawn } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { createServer, request as httpRequest } from "node:http";
+import { spawn } from "node:child_process";
+import { writeFileSync } from "node:fs";
+import { createServer } from "node:http";
 import os from "node:os";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 
-import { DEV_FAMILY, PASSWORD, psql, randomIp } from "./fixtures.mjs";
-import { TAP_NOTE, TAPS, tapSource } from "./tap-list.mjs";
+import { DEV_FAMILY, PASSWORD, psql } from "./fixtures.mjs";
+import {
+  ANY_SIMULATOR,
+  buildApp,
+  builtApp,
+  fail,
+  install,
+  passOnTo,
+  root,
+  serverAnswers,
+  signInPage,
+  simctl,
+  simulator,
+  step,
+  xcode,
+} from "./iphone-app.mjs";
+import { MAX_PRESSES, TAP_NOTE, TAPS, tapSource } from "./tap-list.mjs";
 import { overLimits, stalls, summary, table } from "./tap-table.mjs";
 
 const ROUNDS = Number(process.env.TAP_ROUNDS ?? 7);
 const only = new RegExp(process.env.TAP_ONLY ?? "");
 const DEVICE = "Caretook taps";
-const APP_ID = "com.caretook.app";
+const SCRIPT = "tap-speed.js";
 /**
  * This script's own server, which the app is built against: it passes the app's
  * requests on to the worktree's, with a client address (a check build refuses a
@@ -43,71 +57,21 @@ const CONTROL_PORT = Number(process.env.TAP_CONTROL_PORT ?? 7391);
 /** The page says nothing for this long: it's stuck. */
 const SILENCE_MS = 90_000;
 
-const root = fileURLToPath(new URL("../../", import.meta.url));
-const ios = join(root, "apps/web/ios/App");
 const out = join(os.tmpdir(), "caretook-tap-speed");
-const fail = (message) => {
-  console.error(message);
-  process.exit(1);
-};
-
 const port = process.env.PORT ?? fail("PORT: the worktree's WEB_PORT");
-const run = (command, args, options = {}) =>
-  execFileSync(command, args, {
-    encoding: "utf8",
-    maxBuffer: 1 << 28,
-    stdio: ["ignore", "pipe", "pipe"],
-    ...options,
-  });
-const simctl = (...args) => run("xcrun", ["simctl", ...args]);
-const step = (what) => console.log(`${new Date().toTimeString().slice(0, 8)} ${what}`);
-
-/** The app's first request, as the app sends it: the server must name its origin back. */
-async function serverAnswers() {
-  const origin = "capacitor://localhost";
-  const answer = await fetch(`http://localhost:${port}/api/auth/get-session`, { headers: { origin } }).catch(
-    (error) => fail(`no server at http://localhost:${port} (${error.message})`),
-  );
-  if (answer.headers.get("access-control-allow-origin") !== origin)
-    fail(
-      "the server refuses the app: start it with NATIVE_APP_ORIGINS=1 (NATIVE_APP_ORIGINS=1 risa serve --restart --built)",
-    );
-}
 
 /**
  * The page's side: signs in, then takes the taps in turn. A classic script,
  * loaded before the app's own.
  */
-function pageDriver({ control, group, password, names, rounds, hold }) {
+function pageDriver(signIn, { control, group, password, names, rounds, presses, hold }) {
   const tell = (path, body) =>
     fetch(`${control}${path}`, { method: "POST", body: JSON.stringify(body) })
       .then((answer) => answer.json())
       .catch(() => ({}));
   const { page } = window.__tap;
-  const signIn = async () => {
-    await page.until(() => page.one('input[name="email"], [data-tab-bar], main a'), "the app", 60_000);
-    const email = page.one('input[name="email"]');
-    if (email) {
-      page.type(email, "member@example.com");
-      page.one('button[name="intent"][value="continue"]').click();
-      const field = await page.until(() => page.one('input[name="password"]'), "the password");
-      await page.quiet();
-      page.type(field, password);
-      await page.quiet();
-      page.one('form:has(input[name="password"]) button[type="submit"]').click();
-    }
-    await page.until(() => location.pathname.startsWith("/app"), "the app after signing in", 60_000);
-    await page.until(() => window.__reactRouterDataRouter?.state.navigation.state === "idle", "the router");
-    // The first sync brings the group in.
-    for (let i = 0; i < 40 && !page.screen("Timeline"); i++) {
-      await window.__reactRouterDataRouter.navigate(`${group}/timeline`);
-      await page.quiet(1000);
-    }
-    await page.until(() => page.screen("Timeline"), "the timeline", 60_000);
-    await page.quiet(1500);
-  };
   const start = async () => {
-    await signIn();
+    await signIn(page, { group, password });
     await tell("/note", { note: "signed in" });
     // Then once more for those the script finds over their limits.
     for (let timed = names; timed?.length; { again: timed } = await tell("/done", {})) {
@@ -115,7 +79,7 @@ function pageDriver({ control, group, password, names, rounds, hold }) {
         for (const name of timed) {
           let timing;
           for (let press = 1; !timing || timing.missed; press++) {
-            if (press > 3) throw new Error(`${name}: three presses missed it`);
+            if (press > presses) throw new Error(`${name}: ${presses} presses missed it`);
             if (timing) await tell("/note", { note: `${name}: the press missed it, again` });
             const at = await window.__tap.start(name, group);
             window.__tap.arm();
@@ -136,82 +100,30 @@ function pageDriver({ control, group, password, names, rounds, hold }) {
 const taps = TAPS.filter((tap) => !tap.wide && only.test(tap.name));
 
 function build() {
-  step("building the app's pages");
-  mkdirSync(out, { recursive: true });
-  writeFileSync(
-    join(out, "native.log"),
-    run("node", ["scripts/build/native.mjs", "ios", "--port", String(CONTROL_PORT)], { cwd: root }),
-  );
-  const pages = join(ios, "App/public");
-  const html = readFileSync(join(pages, "index.html"), "utf8");
-  const entry = /assets\/entry\.client[^"']*\.js/.exec(html)?.[0] ?? fail("the build has no entry chunk");
-  // Filled in on each run (`pageScript`), so --no-build takes a changed timer or list.
-  writeFileSync(join(pages, "tap-speed.js"), "");
-  const file = join(pages, entry);
-  writeFileSync(file, `import "/tap-speed.js";\n${readFileSync(file, "utf8")}`);
-  step("building the app (Release)");
-  const xcode = (args, log) => {
-    try {
-      writeFileSync(join(out, log), run("xcodebuild", args));
-    } catch (error) {
-      writeFileSync(join(out, log), `${error.stdout}\n${error.stderr}`);
-      fail(`xcodebuild failed: ${join(out, log)}`);
-    }
-  };
-  const simulator = ["-destination", "generic/platform=iOS Simulator", "ARCHS=arm64", "ONLY_ACTIVE_ARCH=NO"];
-  xcode(
-    ["-project", join(ios, "App.xcodeproj"), "-scheme", "App", "-configuration", "Release",
-      "-derivedDataPath", join(out, "app"), ...simulator, "CODE_SIGN_IDENTITY=-", "build"],
-    "app.log",
-  ); // prettier-ignore
+  buildApp({ out, control: CONTROL_PORT, script: SCRIPT });
   step("building the touches");
   xcode(
     ["-project", join(root, "scripts/browser-checks/tap-speed-app/TapSpeed.xcodeproj"), "-scheme", "TapSpeed",
-      "-derivedDataPath", join(out, "touches"), ...simulator, "build-for-testing"],
-    "touches.log",
+      "-derivedDataPath", join(out, "touches"), ...ANY_SIMULATOR, "build-for-testing"],
+    join(out, "touches.log"),
   ); // prettier-ignore
-}
-
-/** The simulator of this script's own, booted: made on the first run, with no window. */
-function simulator() {
-  const devices = Object.values(JSON.parse(simctl("list", "devices", "available", "-j")).devices).flat();
-  let device = devices.find((d) => d.name === DEVICE);
-  if (!device) {
-    // The newest iOS here, and its newest plain iPhone.
-    const runtime = JSON.parse(simctl("list", "runtimes", "available", "-j")).runtimes.findLast(
-      (r) => r.platform === "iOS",
-    );
-    const phone = runtime?.supportedDeviceTypes
-      .map((type) => ({ ...type, number: Number(/^iPhone (\d+)$/.exec(type.name)?.[1] ?? 0) }))
-      .reduce((a, b) => (b.number > a.number ? b : a));
-    if (!phone?.number) fail("no iPhone simulator in Xcode (Settings, Components)");
-    device = {
-      udid: simctl("create", DEVICE, phone.identifier, runtime.identifier).trim(),
-      state: "Shutdown",
-    };
-  }
-  if (device.state !== "Booted") simctl("boot", device.udid);
-  simctl("bootstatus", device.udid, "-b");
-  return device.udid;
 }
 
 /** The timer, the taps and the page's side of this script, in the built app. */
 const pageScript = () =>
-  `${tapSource()}\n(${pageDriver})(${JSON.stringify({
+  `${tapSource()}\n(${pageDriver})(${signInPage}, ${JSON.stringify({
     control: `http://localhost:${CONTROL_PORT}/tap`,
     group: `/app/groups/${DEV_FAMILY}`,
     password: PASSWORD,
     names: taps.map((tap) => tap.name),
     rounds: ROUNDS,
+    presses: MAX_PRESSES,
     hold: 0.08,
   })});`;
 
-const app = join(out, "app/Build/Products/Release-iphonesimulator/App.app");
-await serverAnswers();
+await serverAnswers(port);
 if (!process.argv.includes("--no-build")) build();
-if (!existsSync(app)) fail("no build yet: run it without --no-build");
-
-writeFileSync(join(app, "public/tap-speed.js"), pageScript());
+const app = builtApp({ out, script: SCRIPT, source: pageScript() });
 
 const runs = new Map(taps.map((tap) => [tap.name, []]));
 const rowsNow = () =>
@@ -246,25 +158,7 @@ const heard = (ms = SILENCE_MS) => {
   clearTimeout(silence);
   silence = setTimeout(() => end("the page went silent"), ms);
 };
-const clientIp = randomIp();
-/** The app's own request, sent on to the worktree's server. */
-const passOn = (request, response) => {
-  const onward = httpRequest(
-    {
-      host: "localhost",
-      port,
-      path: request.url,
-      method: request.method,
-      headers: { ...request.headers, host: `localhost:${port}`, "x-forwarded-for": clientIp },
-    },
-    (answer) => {
-      response.writeHead(answer.statusCode, answer.headers);
-      answer.pipe(response);
-    },
-  );
-  onward.on("error", () => response.destroy());
-  request.pipe(onward);
-};
+const passOn = passOnTo(port);
 const control = createServer(async (request, response) => {
   if (!request.url.startsWith("/tap/")) return passOn(request, response);
   response.setHeader("access-control-allow-origin", "*");
@@ -293,15 +187,9 @@ const control = createServer(async (request, response) => {
 }).listen(CONTROL_PORT, "127.0.0.1");
 control.keepAliveTimeout = 0;
 
-const udid = simulator();
+const udid = simulator({ name: DEVICE });
 step("simulator ready");
-// A fresh copy, so each run starts from the sign-in page and a first sync.
-try {
-  simctl("uninstall", udid, APP_ID);
-} catch {
-  // Not installed yet.
-}
-simctl("install", udid, app);
+install(udid, app);
 heard(100_000);
 const touches = spawn(
   "xcodebuild",

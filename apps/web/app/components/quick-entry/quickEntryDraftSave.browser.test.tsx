@@ -86,6 +86,8 @@ const onNew = async (url: string) => {
   });
   await go(url);
   await found(EDITOR);
+  // A new entry's editor takes the focus a moment after it shows: typed into before that, the title loses its text to it.
+  await waitUntil(() => document.activeElement === EDITOR(), "the editor's focus");
   return device;
 };
 
@@ -162,6 +164,8 @@ describe("a draft's first save under Jot", () => {
     await openJot();
     await begun();
     await userEvent.keyboard("n: Went for");
+    // The box itself, once it has loaded, not the field that stood in for it (`QuickEntryOpening`).
+    await found(() => document.querySelector("section[data-quick-entry]"));
     const box = BOX();
     const sheets = watchSheets();
     release();

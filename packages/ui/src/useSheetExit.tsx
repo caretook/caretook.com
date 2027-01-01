@@ -9,6 +9,7 @@ import {
   useBlocker,
 } from "react-router";
 import { isSamePage } from "./samePage";
+import { sheetKept } from "./sheetKept";
 
 // A sheet's exit, owned here so none of its callers change. A dismissal
 // (Close, Escape, a tap outside) plays the exit and then tells the caller; a
@@ -265,6 +266,7 @@ export function useSheetExit({
     const blocker = held.current;
     held.current = null;
     if (blocker?.state === "blocked") blocker.reset();
+    sheetKept();
   }, [setAsking]);
 
   // "Discard": the close that was asked about goes ahead, with its exit.

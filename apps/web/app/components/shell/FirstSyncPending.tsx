@@ -32,7 +32,7 @@ export function FirstSyncPending({ actions = firstSyncActions }: { actions?: typ
   return (
     <>
       <PageLoading {...display} startup onRetry={() => retryFirstSync(actions)} data-first-sync-pending="" />
-      {showsFirstSyncNumbers(import.meta.env.BUILD_TARGET, import.meta.env.APP_ENV) && !done && (
+      {showsFirstSyncNumbers(import.meta.env.APP_ENV) && !done && (
         <Suspense fallback={null}>
           <FirstSyncNumbers />
         </Suspense>

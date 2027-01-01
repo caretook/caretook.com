@@ -7,8 +7,10 @@ import type * as SearchModuleNs from "../search/search.sync";
 
 import sqliteWasm from "@journeyapps/wa-sqlite/dist/wa-sqlite-async.wasm?url";
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
-import { claimReload } from "../app-shell/staleChunk";
-import { FIRST_SYNC_RELOAD_GUARD_MS, FIRST_SYNC_RELOAD_KEY } from "./firstSyncRecovery";
+import { claimReload, reloadAllowedIn, type ReloadEnv } from "../app-shell/staleChunk";
+import { CARE_PRIORITY, careSynced } from "./careSynced";
+import { FIRST_SYNC_RELOAD_GUARD_MS, FIRST_SYNC_RELOAD_KEY, followReconnects } from "./firstSyncRecovery";
+import { followPresses, isPressing } from "./pressHold";
 import { clearRemembered } from "./remembered";
 import { advanceStartup, resetStartup } from "./startup";
 import { isTurnLost, syncStall } from "./syncStall";
@@ -98,6 +100,7 @@ export const openSync = async (userId: string): Promise<SyncDb> => {
           groupRoles: await import("../timeline/groupRoles.sync"),
           seriesRoles: await import("../appointments/seriesRoles.sync"),
           entryEvents: await import("../timeline/entryEvents.sync"),
+          entryMedications: await import("../timeline/entryMedications.sync"),
         });
       }
       // The search index follows the database (built in the background).
@@ -253,12 +256,13 @@ export const countWaiting = async (): Promise<number> => {
 export const FIRST_SYNC_WAIT_MS = 1_000;
 
 /**
- * "First sync is done": this device has finished its first full download,
- * so a missing row really is missing. True at once on later visits (and
+ * "First sync is done": this device has finished its first full download of
+ * what the screens need (the files' read text may still be coming), so a
+ * missing row really is missing. True at once on later visits (and
  * offline), since PowerSync keeps it with the local copy.
  */
 export const isFirstSyncDone = (db: SyncDb): boolean =>
-  testFirstSyncDone ?? !!db.powersync.currentStatus.hasSynced;
+  testFirstSyncDone ?? careSynced(db.powersync.currentStatus);
 
 /**
  * Wait for the first full download on a new device, so screens don't flash
@@ -274,30 +278,38 @@ export const waitForFirstSync = async (db: SyncDb, ms = FIRST_SYNC_WAIT_MS): Pro
   }
   trackFirstSync(db);
   const signal = AbortSignal.timeout(ms);
-  await db.powersync.waitForFirstSync({ signal }).catch(() => undefined);
+  await db.powersync.waitForFirstSync({ signal, priority: CARE_PRIORITY }).catch(() => undefined);
   return isFirstSyncDone(db);
+};
+
+const firstSyncReconnects = followReconnects();
+
+/** When the first sync's reconnect under way began (null: none is): for `shell/FirstSyncNumbers`. */
+export const firstSyncReconnectSince = firstSyncReconnects.since;
+
+const reloadEnv = (): ReloadEnv => {
+  let storage: Storage | null = null;
+  try {
+    storage = window.sessionStorage;
+  } catch {
+    // Blocked storage: no guard, so no reload on its own.
+  }
+  return { build: import.meta.env.BUILD_TARGET, storage, now: Date.now() };
 };
 
 /** What a stuck first sync's recovery does to the open database and the page (`./firstSyncRecovery`). */
 export const firstSyncActions: FirstSyncActions = {
   connected: () => !!ready?.powersync.currentStatus.connected,
+  hung: firstSyncReconnects.hung,
+  downloaded: () => ready?.powersync.currentStatus.downloadProgress?.downloadedOperations ?? null,
   reconnect: () => {
-    ready?.reconnect?.().catch((e: unknown) => console.error("Couldn't reconnect the sync", e));
+    const reconnect = ready?.reconnect?.();
+    if (!reconnect) return;
+    firstSyncReconnects.follow(reconnect);
+    reconnect.catch((e: unknown) => console.error("Couldn't reconnect the sync", e));
   },
-  mayReload: () => {
-    let storage: Storage | null = null;
-    try {
-      storage = window.sessionStorage;
-    } catch {
-      // Blocked storage: no guard, so no reload on its own.
-    }
-    return claimReload(
-      { build: import.meta.env.BUILD_TARGET, storage, now: Date.now() },
-      FIRST_SYNC_RELOAD_KEY,
-      FIRST_SYNC_RELOAD_GUARD_MS,
-      true,
-    );
-  },
+  mayReload: () => claimReload(reloadEnv(), FIRST_SYNC_RELOAD_KEY, FIRST_SYNC_RELOAD_GUARD_MS, true),
+  reloadIn: () => reloadAllowedIn(reloadEnv(), FIRST_SYNC_RELOAD_KEY, FIRST_SYNC_RELOAD_GUARD_MS),
   reload: () => window.location.reload(),
 };
 
@@ -350,6 +362,9 @@ export const firstSyncFinished = (): boolean => !!ready && isFirstSyncDone(ready
 // Back to the timeline answered over three frames and rendered it three times
 // first (0.75-0.95 s on a laptop, past 5 s at a 4x CPU throttle, as on a loaded
 // CI runner; held, 0.5 s and 1.9 s). Loader data is on screen meanwhile.
+//
+// While a finger is down it waits too (`isPressing`), or rows that move under
+// it lose the tap (B-3319).
 let waiting: (() => void)[] | null = null;
 let waitingSince = 0;
 /** Watches whose first result hasn't come in yet, each by its `key` (cleared at sign-out). */
@@ -367,6 +382,7 @@ const scheduleFlush = () => {
   setTimeout(run, FRAMELESS_FLUSH_MS);
 };
 const flushResults = () => {
+  if (isPressing()) return scheduleFlush();
   if (owedFirst.size > 0 && performance.now() - waitingSince < FIRST_RESULTS_HOLD_MS) return scheduleFlush();
   round += 1;
   const due = waiting;
@@ -454,6 +470,7 @@ const logQueryFailure = (db: SyncDb, signal: AbortSignal, error: unknown) => {
 };
 
 const openWatch = (db: SyncDb, key: string): SharedWatch => {
+  followPresses();
   const shared: SharedWatch = { controller: new AbortController(), subscribers: new Set(), rows: null };
   const { signal } = shared.controller;
   const [watchSql, watchParams] = JSON.parse(key) as [string, unknown[]];
@@ -603,7 +620,7 @@ const toState = (s: SyncStatus, counts: Counts): SyncState => ({
   stalled: syncStall.get().stalled,
   uploading: !!s.dataFlowStatus.uploading,
   downloading: !!s.dataFlowStatus.downloading,
-  hasSynced: !!s.hasSynced,
+  hasSynced: careSynced(s),
   uploadFailed: !!s.dataFlowStatus.uploadError && !isTurnLost(s.dataFlowStatus.uploadError),
   ...counts,
 });

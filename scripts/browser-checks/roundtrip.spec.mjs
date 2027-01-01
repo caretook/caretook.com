@@ -1,7 +1,7 @@
 // Two-member sync of the sheet's entries (symptoms), plus offline, the viewer
 // and sign-out. Notes and events are their documents and have their own
 // check (live-notes.spec.mjs); this one covers the sheet path reaching the other
-// member: add, edit, delete (the sheets' validation, When's date picker and
+// member: add (shown before the server has it), edit, delete (the sheets' validation, When's date picker and
 // their screens are component tests: timelineSheets.browser.test.tsx), an entry
 // written offline (through a switchable proxy, because Playwright's offline
 // doesn't cut PowerSync's stream), a weekly series made offline and its "this
@@ -118,16 +118,48 @@ async function addSymptom(page, name, shown) {
   await page.locator('[role=dialog] input[name="symptomName"]').fill(name);
   let submitted = Date.now();
   await press(page, SUBMIT);
-  await wf(page, `!${SHEET} || !!${GATE_ADD}${shown ? ` || !!(${shown})` : ""}`);
+  // Long, for a busy machine: what is held is what comes first, never how fast it is.
+  await wf(page, `!${SHEET} || !!${GATE_ADD}${shown ? ` || !!(${shown})` : ""}`, 30_000);
   if (await page.evaluate(`!!${GATE_ADD}`)) {
     submitted = Date.now();
     await press(page, GATE_ADD);
   }
   const [shownMs] = await Promise.all([
-    shown ? wf(page, shown).then(() => Date.now() - submitted) : undefined,
-    wf(page, `!${SHEET}`),
+    shown ? wf(page, shown, 30_000).then(() => Date.now() - submitted) : undefined,
+    wf(page, `!${SHEET}`, 30_000),
   ]);
   return shownMs;
+}
+/** Usual on a quiet machine, ms, for an added entry to show on its own device: over it is said, never failed. */
+const SHOWN_USUAL = 2000;
+/** Holds the device's uploads that carry `text` on their way to the server until `release()`; `asked()`: how many were sent. */
+async function holdUploads(page, text) {
+  const url = "**/rpc/sync/upload";
+  let asked = 0;
+  let release = () => {};
+  const released = new Promise((done) => (release = done));
+  const going = [];
+  await page.route(url, async (route) => {
+    // The queue goes up a batch at a time: another write, held, would keep this one from being sent at all.
+    const holds = route.request().postData()?.includes(text) ?? false;
+    if (holds) asked++;
+    // One the device gave up on meanwhile is sent again by it, so this fails nothing here; said, because a
+    // real failure to let it go would otherwise show only as the other member's row never coming.
+    const on = (holds ? released : Promise.resolve())
+      .then(() => route.continue())
+      .catch((e) => console.log(`WARN: an upload didn't go on: ${e.message}`));
+    going.push(on);
+    await on;
+  });
+  return {
+    asked: () => asked,
+    release: async () => {
+      release();
+      // Before the hold is taken off: that lets the held ones go by itself, and their own way on then fails.
+      await Promise.all(going);
+      await page.unroute(url);
+    },
+  };
 }
 async function timeUntil(page, expr, ms = 20_000) {
   const t0 = Date.now();
@@ -136,7 +168,8 @@ async function timeUntil(page, expr, ms = 20_000) {
 }
 async function signIn(page, email) {
   await fixtureSignIn(page, email);
-  await wf(page, `document.querySelectorAll("main ol > li").length > 0`, 30_000);
+  // The whole first sync, on a machine that may be busy: against a hang alone.
+  await wf(page, `document.querySelectorAll("main ol > li").length > 0`, 120_000);
 }
 
 // The device's local database (window.caretookSync on a check build): reads,
@@ -219,7 +252,8 @@ const NOISE =
 test("two members' sheet entries converge; offline, refused uploads, the viewer and sign-out", async ({
   device,
 }) => {
-  test.setTimeout(170_000);
+  // Against a hang alone: each wait below has a limit of its own, and a busy machine takes several times the usual minute.
+  test.setTimeout(420_000);
   const dA = await device("member", { offlineable: true });
   const dB = await device("caretaker", { offlineable: true });
   const dC = await device("viewer", { offlineable: true });
@@ -255,6 +289,10 @@ test("two members' sheet entries converge; offline, refused uploads, the viewer 
     recipientId: psql(`SELECT id FROM care_recipient WHERE group_id = '${DEV_FAMILY}' ORDER BY id LIMIT 1`),
     userId: memberId,
   });
+  // A run that was stopped left its allergy, and "No known allergies" is refused while one is on file.
+  psql(
+    `UPDATE recipient_allergy SET deleted_at = now() WHERE group_id = '${DEV_FAMILY}' AND substance LIKE 'RT-% matrix allergy' AND deleted_at IS NULL`,
+  );
   // "No known allergies" as the run found it: the matrix toggles it and puts it back.
   const recordedAt = psql(
     `SELECT no_known_allergies_at FROM care_recipient WHERE id = '${matrix.recipientId}'`,
@@ -267,12 +305,23 @@ test("two members' sheet entries converge; offline, refused uploads, the viewer 
 
     // 1. Add on A, appears on B, stored as A.
     const name = `${tag} knee pain`;
+    // Its upload is held on the way, so what shows can only be the device's own copy: an add that waited for the
+    // server would never show here. By order, not by the clock: a busy machine is slow at everything.
+    const uploads = await holdUploads(A, name);
     const localMs = await addSymptom(A, name, rowWith(name));
+    const sent = await until(async () => uploads.asked() > 0);
+    const stored = psql(`SELECT count(*) FROM timeline_entry WHERE details->>'name' = '${name}'`);
+    await check(
+      "add: shows on this device before the server has it",
+      sent === true && stored === "0",
+      `uploads held: ${uploads.asked()}, rows on the server: ${stored}`,
+    );
+    await uploads.release();
     const remoteMs = await timeUntil(B, rowWith(name));
-    // Printed on a pass too (the full log), to see how near the budget it runs.
-    console.log(`add: shown on this device in ${localMs} ms (budget 2000 ms)`);
-    await check("add: shows on this device at once", localMs < 2000, `${localMs} ms`);
-    await check("add: reaches the other member", true, `${remoteMs + localMs} ms after submit`);
+    console.log(
+      `${localMs > SHOWN_USUAL ? "WARN: " : ""}add: shown on this device in ${localMs} ms (usually under ${SHOWN_USUAL} ms)`,
+    );
+    await check("add: reaches the other member", true, `${remoteMs} ms after its upload went on`);
     const author = await waitForSql(
       `SELECT u.email FROM timeline_entry e JOIN "user" u ON u.id = e.created_by WHERE e.details->>'name' = '${name}'`,
       (r) => r !== "",
@@ -893,8 +942,8 @@ test("two members' sheet entries converge; offline, refused uploads, the viewer 
     // 6b''. A removed member's device (B-373): a fictional
     // caretaker joins, syncs the group (the matrix's rows included), and the
     // owner removes them through careGroup.removeMember; every row of the
-    // group, and the co-members' profiles, must leave their device. Their
-    // welcome is already opened, so signing in lands on the timeline.
+    // group, and the co-members' profiles, must leave their device. They
+    // didn't set the group up, so signing in lands on the timeline.
     const tRemoved = Date.now();
     psql(`
       WITH u AS (
@@ -988,7 +1037,7 @@ test("two members' sheet entries converge; offline, refused uploads, the viewer 
     // title back. Client-side navigation through the tab bar's Planner and
     // its Todos tab: no new page loads or sign-ins.
     const plannerTab = `document.querySelector('nav[data-tab-bar] a[href="/app/groups/${DEV_FAMILY}/planner"]')`;
-    const todosTab = `document.querySelector('main nav[aria-label="Upcoming, past, todos or tags"] a[href="/app/groups/${DEV_FAMILY}/todos"]')`;
+    const todosTab = `document.querySelector('main nav[aria-label="Upcoming, todos or tags"] a[href="/app/groups/${DEV_FAMILY}/todos"]')`;
     const openTodos = async (page) => {
       await press(page, plannerTab);
       await wf(page, todosTab, 20_000);

@@ -8,7 +8,7 @@
 import os from "node:os";
 import { chromium, webkit } from "@playwright/test";
 import { BASE, DEV_FAMILY, expect, psql, randomIp, signIn, test } from "./fixtures.mjs";
-import { TAP_NOTE, TAPS, tapSource } from "./tap-list.mjs";
+import { MAX_PRESSES, TAP_NOTE, TAPS, tapSource } from "./tap-list.mjs";
 import { overLimits, stalls, summary, table } from "./tap-table.mjs";
 
 const ROUNDS = Number(process.env.TAP_ROUNDS ?? 7);
@@ -17,6 +17,11 @@ const HOLD = 80;
 const GROUP = `/app/groups/${DEV_FAMILY}`;
 /** `TAP_ONLY=Jot`: only the taps whose name has it. */
 const only = (tap) => new RegExp(process.env.TAP_ONLY ?? "").test(tap.name);
+/** `TAP_ENGINE=webkit` (or `chromium`): that engine alone, half the time. */
+const ENGINES = [webkit, chromium].filter(
+  (type) => !process.env.TAP_ENGINE || type.name() === process.env.TAP_ENGINE,
+);
+if (!ENGINES.length) throw new Error(`TAP_ENGINE is webkit or chromium, not ${process.env.TAP_ENGINE}`);
 
 const PHONE = { viewport: { width: 420, height: 900 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 };
 const WIDE = { viewport: { width: 1280, height: 900 } };
@@ -40,6 +45,17 @@ async function start(type) {
 }
 
 async function press(page, name) {
+  // The target moved between finding it and the press (a row came in above it): nothing was timed. A
+  // press that lands and then does nothing isn't tried again: that's a tap a person loses.
+  for (let tried = 1; tried <= MAX_PRESSES; tried++) {
+    const timing = await pressOnce(page, name);
+    if (!timing.missed) return timing;
+    console.log(`${name}: the press missed it (${tried} of ${MAX_PRESSES})`);
+  }
+  throw new Error(`${name}: ${MAX_PRESSES} presses missed it`);
+}
+
+async function pressOnce(page, name) {
   const { x, y } = await page.evaluate(([n, g]) => window.__tap.start(n, g), [name, GROUP]);
   // The mouse comes to rest first, so its hover isn't taken for the press.
   await page.mouse.move(x, y);
@@ -48,12 +64,10 @@ async function press(page, name) {
   await page.mouse.down();
   await page.waitForTimeout(HOLD);
   await page.mouse.up();
-  const timing = await page.evaluate(() => window.__tap.result());
-  if (timing.missed) throw new Error(`${name}: the press missed it`);
-  return timing;
+  return page.evaluate(() => window.__tap.result());
 }
 
-for (const type of [webkit, chromium]) {
+for (const type of ENGINES) {
   test(`taps in ${type.name()}`, async ({}, testInfo) => {
     test.setTimeout(24 * 60_000);
     const browser = await start(type);

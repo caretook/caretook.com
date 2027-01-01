@@ -491,13 +491,23 @@ describe("wave 129 review", () => {
     expect(parse(line).flatMap((p) => p.readings[0]!.actions.map((a) => a.type))).not.toContain("logDose");
   });
 
-  test("a long story of sentences parses in near-linear time", () => {
-    const line = "She ate well. ".repeat(300);
+  test("a long story of sentences parses in near-linear time", { timeout: 60_000 }, () => {
     const empty = { medications: [], providers: [], members: [] };
-    const started = performance.now();
-    const parts = parse(line, empty);
-    expect(performance.now() - started).toBeLessThan(1000);
-    expect(parts.map((p) => p.readings[0]!.kind)).toEqual(["note"]);
+    const story = (sentences: number) => {
+      const line = "She ate well. ".repeat(sentences);
+      const started = process.threadCpuUsage();
+      const parts = parse(line, empty);
+      const { user, system } = process.threadCpuUsage(started);
+      expect(parts.map((p) => p.readings[0]!.kind)).toEqual(["note"]);
+      return user + system;
+    };
+    // By this thread's own CPU time: a machine busy with other work makes a parse wait, never cost more of it.
+    // Its growth, not its seconds, which are the machine's: four times the sentences take about 4 times as long,
+    // and would take 16 if each sentence read the story again. The best run of each, so a busy moment doesn't count.
+    const short = Math.min(...Array.from({ length: 10 }, () => story(75)));
+    let long = Infinity;
+    for (let run = 0; run < 3 && long >= short * 10; run++) long = Math.min(long, story(300));
+    expect(long / short).toBeLessThan(10);
   });
 
   describe("a full stop after a dose's unit", () => {
@@ -937,10 +947,10 @@ describe("a dose's amount, time and status past a comma", () => {
     ],
     // A detail the dose already said is a note of its own.
     ["Metformin given at 6am, 7:10 AM", [[MET, "given", "1 tablet", null, sixAm], ["note"]]],
-    // A count the dose already said is its amount; another one is a note.
-    ["gave 2 metformin, 3 tablets", [[MET, "given", "2 tablets", null, now], ["note"]]],
+    // Two counts: which one was given is asked (B-4029).
+    ["gave 2 metformin, 3 tablets", [[MET, "given", null, "3 tablets", now]]],
     // A count before the name is one even when it equals the saved strength.
-    ["gave 10 lisinopril, 3 tablets", [[LIS, "given", "10 tablets", null, now], ["note"]]],
+    ["gave 10 lisinopril, 3 tablets", [[LIS, "given", null, "3 tablets", now]]],
     // A number after the name at its strength is no count: the amount joins.
     ["gave lisinopril 10, 3 tablets", [[LIS, "given", "3 tablets", null, now]]],
     // A clock time joins the day the dose was given on.

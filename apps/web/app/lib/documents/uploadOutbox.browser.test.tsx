@@ -17,15 +17,17 @@ import { openTestDatabase } from "../../../test/database";
 import { renderWithDevice } from "../../../test/device";
 import { newId, TEST_GROUP, TEST_RECIPIENT, TEST_USER } from "../../../test/fixtures";
 import { addDocument } from "./addDocument";
-import { forgetDeviceFiles, markConfirmed, wait, waiting } from "./deviceFiles";
+import { forgetDeviceFiles, markConfirmed, wait, waiting, waitingCount } from "./deviceFiles";
 import { newFileKey } from "./documentFile";
 import { runKeptFiles } from "./keptFiles";
 import {
   discardWaiting,
   drainOutbox,
+  retryWaiting,
   rewait,
   settleArrived,
   STORE_FORBIDDEN_TRIES,
+  undoWaiting,
   useWaiting,
 } from "./uploadOutbox";
 
@@ -91,7 +93,25 @@ const start = async () => {
   const store = newDocumentStore();
   const synced: { device?: Device } = {};
   const begins: string[] = [];
-  const server = { slowDown: false, holdRows: false, noEntry: false };
+  const server = {
+    slowDown: false,
+    holdRows: false,
+    noEntry: false,
+    failText: 0,
+    textFull: false,
+    refuseRestore: false,
+    restores: 0,
+    /** A confirm fails before the server takes it; a removal's answer is lost after. */
+    failConfirm: false,
+    /** The server takes a confirm, and its answer is lost. */
+    loseConfirm: false,
+    loseRemoval: false,
+    /** Runs once a removal is carried out, before it is answered. */
+    onRemoved: async () => {},
+    /** Runs as a file is begun, or as it is confirmed. */
+    onBegin: async () => {},
+    onConfirm: async () => {},
+  };
   const handlers = documentHandlers(store, ROLE, async () => {
     if (!server.holdRows) await synced.device?.sync(documentRows(store, ROLE));
   });
@@ -100,10 +120,34 @@ const start = async () => {
     role: ROLE,
     api: {
       ...handlers,
-      "documents.begin": (input: unknown) => {
+      "documents.remove": async (input: unknown) => {
+        const answer = await handlers["documents.remove"](input);
+        await server.onRemoved();
+        return server.loseRemoval ? new Response("", { status: 500 }) : answer;
+      },
+      "documents.confirm": async (input: unknown) => {
+        if (server.failConfirm) return new Response("", { status: 500 });
+        const answer = await handlers["documents.confirm"](input);
+        await server.onConfirm();
+        return server.loseConfirm ? new Response("", { status: 500 }) : answer;
+      },
+      "documents.begin": async (input: unknown) => {
+        await server.onBegin();
         begins.push((input as { id: string }).id);
         if (server.noEntry) return refusal("documentService:notFound");
         return server.slowDown ? tooManyRequests() : handlers["documents.begin"](input);
+      },
+      "documents.restore": (input: unknown) => {
+        server.restores += 1;
+        if (server.noEntry) return refusal("documentService:notFound");
+        return server.refuseRestore
+          ? refusal("documentService:notAllowed")
+          : handlers["documents.restore"](input);
+      },
+      "documents.setText": (input: unknown) => {
+        if (server.textFull) return refusal("documentService:textFull");
+        if (server.failText === 0) return handlers["documents.setText"](input);
+        return new Response("", { status: server.failText });
       },
     },
   });
@@ -129,6 +173,104 @@ const addOffline = async (device: Device, target: { kind: "other" } | { entryId:
 };
 
 const waitingIds = async () => (await waiting(TEST_USER.id)).map((entry) => entry.id);
+
+describe("the text read from a file", () => {
+  const READ = { text: "Drink plenty of water.", pages: 2, pagesRead: 2, cut: false };
+  const add = async (device: Device, hold: boolean) => {
+    const added = await addDocument(device.db, {
+      groupId: TEST_GROUP.id,
+      target: { kind: "other" },
+      name: "Fictional visit report",
+      file: new File([await drawnJpeg()], "page.jpg", { type: "image/jpeg" }),
+      text: READ,
+      forUser: TEST_USER.id,
+      hold,
+    });
+    if (!added.ok) throw new Error("It wasn't added");
+    return added.id;
+  };
+
+  test("goes after its file, online and from the outbox, where it waits sealed", async () => {
+    const { device, store } = await start();
+    const online = await add(device, false);
+    expect(store.texts?.get(online)).toEqual(READ);
+    const held = await add(device, true);
+    const [entry] = await waiting(TEST_USER.id);
+    expect(new TextDecoder().decode(entry?.text)).not.toContain("water");
+    await drainOutbox(device.db, device.user.id);
+    expect(store.texts?.get(held)).toEqual(READ);
+    expect(await waitingIds()).toEqual([]);
+  });
+
+  test("a failed send is tried again alone, though the file's row has arrived", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { device, store, server, begins, ready } = await start();
+    for (const hold of [true, false]) {
+      server.failText = 503;
+      const id = await add(device, hold);
+      await drainOutbox(device.db, device.user.id);
+      expect(await ready(id)).toEqual([{ id }]);
+      await settleArrived(TEST_USER.id, new Set([id]));
+      expect(await waitingIds()).toEqual([id]);
+      // Uploaded: signing out loses no file.
+      expect(await waitingCount(TEST_USER.id)).toBe(0);
+      server.failText = 0;
+      await drainOutbox(device.db, device.user.id);
+      expect(store.texts?.get(id)).toEqual(READ);
+      expect(begins.filter((begun) => begun === id)).toHaveLength(1);
+      expect(await waitingIds()).toEqual([]);
+    }
+  });
+
+  test("a text that waited never replaces a newer reading of its file", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { device, store, server } = await start();
+    server.failText = 503;
+    const id = await add(device, true);
+    await drainOutbox(device.db, device.user.id);
+    // Read again on another device meanwhile.
+    const newer = { ...READ, text: "Drink plenty of water, and rest." };
+    (store.texts ??= new Map()).set(id, newer);
+    server.failText = 0;
+    await drainOutbox(device.db, device.user.id);
+    expect(store.texts.get(id)).toEqual(newer);
+    expect(await waitingIds()).toEqual([]);
+  });
+
+  test("one the server still fails after a day is let go, and its sealed file with it", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { device, server, ready } = await start();
+    server.failText = 503;
+    const id = await add(device, true);
+    await drainOutbox(device.db, device.user.id);
+    await drainOutbox(device.db, device.user.id);
+    expect(await waitingIds()).toEqual([id]);
+    const now = Date.now();
+    const clock = vi.spyOn(Date, "now").mockReturnValue(now + 25 * 60 * 60 * 1000);
+    try {
+      await drainOutbox(device.db, device.user.id);
+    } finally {
+      // Files added in one moment have no order: later tests need the clock to run.
+      clock.mockRestore();
+    }
+    expect(await waitingIds()).toEqual([]);
+    expect(await ready(id)).toEqual([{ id }]);
+  });
+
+  test.each([
+    ["refused", { failText: 400 }],
+    ["a full group's", { textFull: true }],
+  ])("a text that is %s is let go, its file kept", async (_what, answers) => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { device, store, server, ready } = await start();
+    Object.assign(server, answers);
+    const id = await add(device, true);
+    await drainOutbox(device.db, device.user.id);
+    expect(await ready(id)).toEqual([{ id }]);
+    expect(store.texts?.get(id)).toBeUndefined();
+    expect(await waitingIds()).toEqual([]);
+  });
+});
 
 describe("the outbox", () => {
   test("offline it waits on the device, counted for sign-out; back online it uploads and goes", async () => {
@@ -388,6 +530,232 @@ describe("the outbox", () => {
     expect(begins).toEqual([id]);
   });
 
+  test.each(["onBegin", "onConfirm"] as const)(
+    "a file taken back while it uploads (%s) doesn't come back, and its Undo brings it",
+    async (moment) => {
+      const { device, server, ready } = await start();
+      const id = await addOffline(device, { kind: "other" }, "Fictional scan");
+      online = true;
+      let removed: Awaited<ReturnType<typeof discardWaiting>> = null;
+      server[moment] = async () => {
+        removed ??= await discardWaiting(id);
+      };
+      await drainOutbox(device.db, device.user.id);
+      const live = () =>
+        device.query("SELECT id FROM recipient_document WHERE id = ? AND deleted_at IS NULL", [id]);
+      expect(removed).not.toBeNull();
+      expect(await live()).toEqual([]);
+
+      server[moment] = async () => {};
+      await rewait(removed!);
+      await drainOutbox(device.db, device.user.id);
+      expect(await ready(id)).toEqual([{ id }]);
+      expect(await live()).toEqual([{ id }]);
+    },
+  );
+
+  test("a file removed before its row arrives is removed on the server, and its Undo restores it", async () => {
+    const { device, store, server, ready } = await start();
+    const id = await addOffline(device, { kind: "other" }, "Fictional scan");
+    online = true;
+    server.holdRows = true;
+    await drainOutbox(device.db, device.user.id);
+    expect(await waitingIds()).toEqual([id]);
+    const removed = await discardWaiting(id);
+    await drainOutbox(device.db, device.user.id);
+    server.holdRows = false;
+    await device.sync(documentRows(store, ROLE));
+    const live = () =>
+      device.query("SELECT id FROM recipient_document WHERE id = ? AND deleted_at IS NULL", [id]);
+    expect(await live()).toEqual([]);
+
+    await rewait(removed!);
+    await drainOutbox(device.db, device.user.id);
+    expect(await ready(id)).toEqual([{ id }]);
+    expect(await live()).toEqual([{ id }]);
+  });
+
+  test("a removal the server couldn't hear of outlives a reload, and is told at the next start", async () => {
+    const { device, store, server } = await start();
+    const id = await addOffline(device, { kind: "other" }, "Fictional scan");
+    online = true;
+    server.holdRows = true;
+    await drainOutbox(device.db, device.user.id);
+    online = false;
+    await discardWaiting(id);
+    await drainOutbox(device.db, device.user.id);
+    expect(store.documents.find((one) => one.id === id)?.deletedAt).toBeNull();
+
+    // The page starts again: its modules hold nothing of what went before.
+    vi.resetModules();
+    const fresh = await import("./deviceFiles");
+    expect(await fresh.owedRemovals(TEST_USER.id)).toEqual([id]);
+    online = true;
+    await drainOutbox(device.db, device.user.id);
+    expect(store.documents.find((one) => one.id === id)?.deletedAt).not.toBeNull();
+    expect(await fresh.owedRemovals(TEST_USER.id)).toEqual([]);
+  });
+
+  test("a file removed as it is confirmed goes from the server too, though its text then fails", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { device, store, server } = await start();
+    const added = await addDocument(device.db, {
+      groupId: TEST_GROUP.id,
+      target: { kind: "other" },
+      name: "Fictional visit report",
+      file: new File([await drawnJpeg()], "page.jpg", { type: "image/jpeg" }),
+      text: { text: "Drink plenty of water.", pages: 1, pagesRead: 1, cut: false },
+      forUser: TEST_USER.id,
+      hold: true,
+    });
+    if (!added.ok) throw new Error("It wasn't added");
+    server.failText = 500;
+    let removed = false;
+    server.onConfirm = async () => {
+      if (!removed) await discardWaiting(added.id);
+      removed = true;
+    };
+    await drainOutbox(device.db, device.user.id);
+    await drainOutbox(device.db, device.user.id);
+    expect(store.documents.find((one) => one.id === added.id)?.deletedAt).not.toBeNull();
+  });
+
+  test.each([
+    { asked: "once", drains: 1 },
+    { asked: "again, and answered that it's gone", drains: 2 },
+  ])("an Undo restores a file whose removal's answer was lost (asked $asked)", async ({ drains }) => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { device, store, server, ready } = await start();
+    const id = await addOffline(device, { kind: "other" }, "Fictional scan");
+    online = true;
+    server.holdRows = true;
+    await drainOutbox(device.db, device.user.id);
+    online = false;
+    const removed = await discardWaiting(id);
+    await drainOutbox(device.db, device.user.id);
+    online = true;
+    server.loseRemoval = true;
+    for (let n = 0; n < drains; n++) await drainOutbox(device.db, device.user.id);
+    expect(store.documents.find((one) => one.id === id)?.deletedAt).not.toBeNull();
+    server.holdRows = false;
+    await device.sync(documentRows(store, ROLE));
+
+    await rewait(removed!);
+    await drainOutbox(device.db, device.user.id);
+    expect(store.documents.find((one) => one.id === id)?.deletedAt).toBeNull();
+    expect(await ready(id)).toEqual([{ id }]);
+  });
+
+  test("an Undo while the server removes the file restores it, though its row arrives in between", async () => {
+    const { device, store, server } = await start();
+    const id = await addOffline(device, { kind: "other" }, "Fictional scan");
+    online = true;
+    server.holdRows = true;
+    await drainOutbox(device.db, device.user.id);
+    let removed: Awaited<ReturnType<typeof discardWaiting>> = null;
+    let undone = false;
+    server.onRemoved = async () => {
+      await rewait(removed!);
+      await settleArrived(TEST_USER.id, new Set([id]));
+      undone = true;
+    };
+    online = false;
+    removed = await discardWaiting(id);
+    await drainOutbox(device.db, device.user.id);
+    online = true;
+    await drainOutbox(device.db, device.user.id);
+    await drainOutbox(device.db, device.user.id);
+    expect(undone).toBe(true);
+    expect(store.documents.find((one) => one.id === id)?.deletedAt).toBeNull();
+  });
+
+  test("an Undo uploads a file whose confirm never got through", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { device, server, ready } = await start();
+    const id = await addOffline(device, { kind: "other" }, "Fictional scan");
+    online = true;
+    server.failConfirm = true;
+    await drainOutbox(device.db, device.user.id);
+    const removed = await discardWaiting(id);
+    await drainOutbox(device.db, device.user.id);
+    server.failConfirm = false;
+    await rewait(removed!);
+    await drainOutbox(device.db, device.user.id);
+    await drainOutbox(device.db, device.user.id);
+    expect(await ready(id)).toEqual([{ id }]);
+  });
+
+  test("an Undo of a file whose confirm's answer was lost, on a note deleted meanwhile, restores it once the note is back", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { device, store, server, ready } = await start();
+    const id = await addOffline(device, { kind: "other" }, "Fictional scan");
+    online = true;
+    server.holdRows = true;
+    server.loseConfirm = true;
+    await drainOutbox(device.db, device.user.id);
+    const removed = await discardWaiting(id);
+    await drainOutbox(device.db, device.user.id);
+    expect(store.documents.find((one) => one.id === id)?.deletedAt).not.toBeNull();
+    server.holdRows = false;
+    server.loseConfirm = false;
+    await device.sync(documentRows(store, ROLE));
+
+    // What it's on is gone: the server answers both a restore and a new upload that it isn't there.
+    server.noEntry = true;
+    await rewait(removed!);
+    await drainOutbox(device.db, device.user.id);
+    await expect.poll(async () => (await waiting(TEST_USER.id))[0]?.refused).toBe("documentService:notFound");
+
+    server.noEntry = false;
+    await retryWaiting(device.db, { id });
+    expect(store.documents.find((one) => one.id === id)?.deletedAt).toBeNull();
+    expect(await ready(id)).toEqual([{ id }]);
+  });
+
+  test("an Undo asks the server by itself, and one it refuses keeps the file and its refusal until a retry", async () => {
+    const { device, store, server, ready } = await start();
+    const id = await addOffline(device, { kind: "other" }, "Fictional scan");
+    online = true;
+    server.holdRows = true;
+    await drainOutbox(device.db, device.user.id);
+    const removed = await discardWaiting(id);
+    await drainOutbox(device.db, device.user.id);
+    server.holdRows = false;
+    await device.sync(documentRows(store, ROLE));
+
+    server.refuseRestore = true;
+    await rewait(removed!);
+    await expect.poll(() => probe()?.waiting).toBe("Fictional scan:documentService:notAllowed");
+    expect(server.restores).toBe(1);
+    await drainOutbox(device.db, device.user.id);
+    await drainOutbox(device.db, device.user.id);
+    expect(server.restores).toBe(1);
+    expect((await waiting(TEST_USER.id)).map((entry) => entry.refused)).toEqual([
+      "documentService:notAllowed",
+    ]);
+
+    server.refuseRestore = false;
+    expect(await retryWaiting(device.db, { id })).toBe(false);
+    expect(await ready(id)).toEqual([{ id }]);
+    expect(store.documents.find((one) => one.id === id)?.deletedAt).toBeNull();
+  });
+
+  test("the files of an undone save go with an entry the server let go, and upload to one it kept", async () => {
+    const { device, server, ready } = await start();
+    const id = await addOffline(device, { kind: "other" }, "Fictional scan");
+    await undoWaiting([id]);
+    online = true;
+    await drainOutbox(device.db, device.user.id);
+    expect(await ready(id)).toEqual([{ id }]);
+
+    const gone = await addOffline(device, { kind: "other" }, "Fictional last page");
+    await undoWaiting([gone]);
+    online = true;
+    server.noEntry = true;
+    await drainOutbox(device.db, device.user.id);
+    expect(await waitingIds()).toEqual([]);
+  });
+
   test("a refusal stays with its code; removing it has Undo", async () => {
     const { device, store } = await start();
     const id = await addOffline(device, { kind: "other" }, "Fictional scan");
@@ -420,6 +788,7 @@ describe("the outbox", () => {
       const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
       const warnings = () => warn.mock.calls.filter(([said]) => String(said).startsWith("Outbox:"));
       let signedInAgain: Device["db"] | undefined;
+      const reads: (() => void)[] = [];
       try {
         const { device, server, begins } = await start();
         const { powersync } = device.db;
@@ -430,8 +799,10 @@ describe("the outbox", () => {
         online = true;
         const listening = new Set<object>();
         const registerListener = powersync.registerListener.bind(powersync);
+        // The drain's own: it alone listens for the close. The screen's queries listen for other things, when they like.
         vi.spyOn(powersync, "registerListener").mockImplementation((listener) => {
           const unlisten = registerListener(listener);
+          if (!("closing" in listener)) return unlisten;
           listening.add(listener);
           return () => {
             listening.delete(listener);
@@ -440,7 +811,6 @@ describe("the outbox", () => {
         });
         // The read under test waits here, then fails as a closed database's does (or, past the server's
         // "not found", still answers: the note isn't on its way); those before it answer.
-        const reads: (() => void)[] = [];
         const closedError = () => new Error("Client has already been closed");
         const held = () =>
           powersync.closed
@@ -448,12 +818,17 @@ describe("the outbox", () => {
             : new Promise<never>((resolve, reject) => {
                 reads.push(() => (server.noEntry ? resolve({ waits: 0 } as never) : reject(closedError())));
               });
+        // Only the drain's reads: the screen's own go through, however late they come.
         const get = powersync.get.bind(powersync);
+        const getAll = powersync.getAll.bind(powersync);
         let asked = 0;
-        if (confirmed) vi.spyOn(powersync, "getAll").mockImplementation(held);
+        if (confirmed)
+          vi.spyOn(powersync, "getAll").mockImplementation((sql, params) =>
+            sql === "SELECT id FROM recipient_document WHERE id = ?" ? held() : getAll(sql, params),
+          );
         else
           vi.spyOn(powersync, "get").mockImplementation((sql, params) =>
-            asked++ < begun ? get(sql, params) : held(),
+            !sql.includes("ps_crud") || asked++ < begun ? get(sql, params) : held(),
           );
 
         const drained = drainOutbox(device.db, TEST_USER.id);
@@ -479,6 +854,8 @@ describe("the outbox", () => {
           [second, undefined, true],
         ]);
       } finally {
+        // A failure above leaves no drain waiting: it holds the lock the next test's drain takes.
+        for (const answer of reads) answer();
         warn.mockRestore();
         await signedInAgain?.powersync.close();
       }

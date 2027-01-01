@@ -223,7 +223,7 @@ describe("a note in one tap", () => {
 });
 
 describe("an event in one tap, and title chips", () => {
-  test('Event: the title field on top, chips that save nothing; typing saves it as "Event" with "Add a title"; chips stay, writers get the toolbar', async () => {
+  test('Event: the title field on top, chips that save nothing; typing saves it as "Event" with "Add a title"; chips stay, writers get the toolbar; on another draft, typing a title hides the chips and clearing it brings them back, and a chip saves the event with that title, the cursor in the document', async () => {
     const device = await open(TIMELINE);
     await waitUntil(() => !!addButton());
     const before = await counts(device);
@@ -251,10 +251,12 @@ describe("an event in one tap, and title chips", () => {
     await waitUntil(() => TITLE()?.value === pick && CHIPS().length === 0, "the chip's title");
     await expect.poll(async () => (await stored(device, id))?.title).toBe(pick);
     await waitUntil(() => TITLE()?.placeholder === "Title", "the named event's placeholder");
-  });
 
-  test("on a draft, typing a title hides the chips and clearing it brings them back; a chip then saves the event with that title, the cursor in the document", async () => {
-    const device = await open(`/app/groups/${GROUP}/entries/new?kind=event`);
+    // Another draft: typing a title hides the chips, and clearing it brings them back.
+    await userEvent.click(await found(() => button("Go back")));
+    await waitUntil(() => !!addButton());
+    await addFrom("Event");
+    await waitUntil(() => device.location().endsWith("?kind=event") && editorFocused(), "the next draft");
     const chip = () => CHIPS().find((b) => b.textContent?.trim() === "Physical therapy");
     await waitUntil(chip, "the chips");
     // Required by aria-required (its label is hidden, so no *) until it's saved.
@@ -266,10 +268,10 @@ describe("an event in one tap, and title chips", () => {
     await userEvent.clear(await found(TITLE));
     await userEvent.click(await found(chip));
     await expect.poll(() => device.location()).toMatch(ON_ENTRY);
-    const id = idOf(device.location());
+    const nextId = idOf(device.location());
     await waitUntil(() => TITLE()?.value === "Physical therapy" && !TITLE()?.hasAttribute("aria-required"));
     expect(CHIPS().length).toBe(0);
-    await expect.poll(async () => (await stored(device, id))?.title).toBe("Physical therapy");
+    await expect.poll(async () => (await stored(device, nextId))?.title).toBe("Physical therapy");
     expect(editorFocused()).toBe(true);
   });
 });
@@ -761,44 +763,6 @@ describe("appointments", () => {
       .toBe(later.getTime());
   });
 
-  test("minutes step by 15 from a saved 9:10; end time: an hour after the start by default; before the start is an error Done refuses; saved as a range", async () => {
-    const start = ahead();
-    start.setMinutes(10);
-    const appt = fx.event({ title: "Cardiology", occurredAt: at(start), text: "" });
-    const device = await open(entryPath(appt.id), { fixtures: [base(), appt] });
-    await waitUntil(() => !!TIME_CHIP());
-    await userEvent.click(await found(TIME_CHIP));
-    await waitUntil(() => seg("minute")?.textContent === "10", "the saved minute");
-    (await found(() => seg("minute"))).focus();
-    await userEvent.keyboard("{ArrowUp}");
-    await waitUntil(() => seg("minute")?.textContent === "15", "the next quarter");
-    await userEvent.keyboard("{ArrowDown}");
-    await waitUntil(() => seg("minute")?.textContent === "00", "the quarter before");
-    // Nothing is saved until Done.
-    expect(Date.parse((await stored(device, appt.id))?.occurred_at ?? "")).toBe(start.getTime());
-    expect(device.location()).toContain(appt.id);
-    await waitUntil(() => !!button("Add an end time"));
-    await userEvent.click(await found(() => button("Add an end time")));
-    await waitUntil(() => !!seg("hour", 1));
-    expect(seg("hour", 1)?.textContent).toBe("10");
-    seg("hour", 1)!.focus();
-    await userEvent.keyboard("{ArrowDown}{ArrowDown}");
-    await waitUntil(() => !!CHIP_DIALOG()?.textContent?.includes(END_BEFORE_START), "the field error");
-    await userEvent.click(await found(() => button("Done")));
-    await device.settle();
-    expect(CHIP_DIALOG()).toBeTruthy();
-    seg("hour", 1)!.focus();
-    await userEvent.keyboard("{ArrowUp}{ArrowUp}{ArrowUp}");
-    await waitUntil(() => !CHIP_DIALOG()!.textContent.includes(END_BEFORE_START));
-    await userEvent.click(await found(() => button("Done")));
-    await waitUntil(() => !CHIP_DIALOG());
-    await expect
-      .poll(async () => Date.parse((await stored(device, appt.id))!.ends_at ?? ""))
-      .toBe(ahead().getTime() + 2 * 3_600_000);
-    // The header re-renders from the live query after the write lands.
-    await waitUntil(() => /–/.test(HEADER_TIME()?.textContent ?? ""), "the range in the header");
-  });
-
   // B-691: the chip's panel is already a popover, so its calendars open inline in it.
   const box = (el: Element) => el.getBoundingClientRect();
   const grids = () => [...document.querySelectorAll<HTMLElement>("[role=grid]")];
@@ -843,6 +807,44 @@ describe("appointments", () => {
     await expect.poll(() => box(done).bottom).toBeLessThanOrEqual(box(popover).bottom + 0.5);
     await userEvent.click(done);
     await waitUntil(() => !CHIP_DIALOG(), "the panel to close");
+  });
+
+  test("minutes step by 15 from a saved 9:10; end time: an hour after the start by default; before the start is an error Done refuses; saved as a range", async () => {
+    const start = ahead();
+    start.setMinutes(10);
+    const appt = fx.event({ title: "Cardiology", occurredAt: at(start), text: "" });
+    const device = await open(entryPath(appt.id), { fixtures: [base(), appt] });
+    await waitUntil(() => !!TIME_CHIP());
+    await userEvent.click(await found(TIME_CHIP));
+    await waitUntil(() => seg("minute")?.textContent === "10", "the saved minute");
+    (await found(() => seg("minute"))).focus();
+    await userEvent.keyboard("{ArrowUp}");
+    await waitUntil(() => seg("minute")?.textContent === "15", "the next quarter");
+    await userEvent.keyboard("{ArrowDown}");
+    await waitUntil(() => seg("minute")?.textContent === "00", "the quarter before");
+    // Nothing is saved until Done.
+    expect(Date.parse((await stored(device, appt.id))?.occurred_at ?? "")).toBe(start.getTime());
+    expect(device.location()).toContain(appt.id);
+    await waitUntil(() => !!button("Add an end time"));
+    await userEvent.click(await found(() => button("Add an end time")));
+    await waitUntil(() => !!seg("hour", 1));
+    expect(seg("hour", 1)?.textContent).toBe("10");
+    seg("hour", 1)!.focus();
+    await userEvent.keyboard("{ArrowDown}{ArrowDown}");
+    await waitUntil(() => !!CHIP_DIALOG()?.textContent?.includes(END_BEFORE_START), "the field error");
+    await userEvent.click(await found(() => button("Done")));
+    await device.settle();
+    expect(CHIP_DIALOG()).toBeTruthy();
+    seg("hour", 1)!.focus();
+    await userEvent.keyboard("{ArrowUp}{ArrowUp}{ArrowUp}");
+    await waitUntil(() => !CHIP_DIALOG()!.textContent.includes(END_BEFORE_START));
+    await userEvent.click(await found(() => button("Done")));
+    await waitUntil(() => !CHIP_DIALOG());
+    await expect
+      .poll(async () => Date.parse((await stored(device, appt.id))!.ends_at ?? ""))
+      .toBe(ahead().getTime() + 2 * 3_600_000);
+    // The header re-renders from the live query after the write lands.
+    await waitUntil(() => /–/.test(HEADER_TIME()?.textContent ?? ""), "the range in the header");
   });
 
   test("Escape closes the calendar first, then the panel; opening Ends' calendar closes Starts'", async () => {

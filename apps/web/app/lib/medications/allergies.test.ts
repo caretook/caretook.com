@@ -71,6 +71,17 @@ describe("allergyMatches", () => {
     expect(match("Sulfa drugs, topical")).toEqual(["Sulfa drugs"]);
   });
 
+  it("matches an ingredient's name as it does the medication's", () => {
+    const within = (...names: string[]) => allergyMatches("Daytime Cold", all, names).map((a) => a.substance);
+    expect(within("acetaminophen", "codeine phosphate")).toEqual(["Codéine"]);
+    expect(within("acetaminophen", "guaifenesin")).toEqual([]);
+    // Words of two ingredients never make one substance.
+    expect(allergyMatches("Zinc", [{ ...sulfa, substance: "Zinc oxide" }], ["oxide gel"])).toHaveLength(1);
+    expect(
+      allergyMatches("Balm", [{ ...sulfa, substance: "Zinc oxide" }], ["zinc gel", "oxide gel"]),
+    ).toEqual([]);
+  });
+
   it("matches every word of the name in the substance", () => {
     expect(match("Sulfa")).toEqual(["Sulfa drugs"]);
   });

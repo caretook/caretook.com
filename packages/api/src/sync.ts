@@ -7,12 +7,20 @@ import {
   isClash,
   isError,
   logError,
+  medicationChangeId,
   newError,
   noteDocumentService,
+  toChangeTime,
   uploadReceiptService,
   withTransaction,
 } from "@caretook/data";
-import { KEPT_SUMMARIES_MAX, KEPT_SUMMARIES_TABLES, SYNC_WRITE_LIMIT } from "@caretook/data/domain";
+import {
+  KEPT_SUMMARIES_MAX,
+  KEPT_SUMMARIES_TABLES,
+  recordUndoAddOf,
+  SYNC_BATCH_LIMIT,
+  SYNC_WRITE_LIMIT,
+} from "@caretook/data/domain";
 import { z } from "zod";
 import { unwrap } from "./errors";
 import { limitedProcedure } from "./procedures";
@@ -59,10 +67,7 @@ import { applyOp, text } from "./syncRegistry";
 // its write's transaction opens (Postgres can't store it in text or jsonb,
 // so it would fail every time).
 
-/** Ops per request, unless every op is one write (then up to `SYNC_WRITE_LIMIT`). */
-export const SYNC_BATCH_LIMIT = 100;
-
-/** An op's metadata, at most: a short flag, except a kept-summaries payload (below). */
+/** An op's metadata, at most: a short flag, except a kept-summaries payload or an Undo's own rows (below). */
 const METADATA_MAX = 64;
 
 const crudOpZSchema = z
@@ -79,11 +84,12 @@ const crudOpZSchema = z
     // The device's key for this change, the same each time it is sent.
     key: z.string().max(64).nullish(),
   })
-  // Only a PATCH of a table that keeps summaries carries the longer payload (an Undo's kept history).
+  // Only a PATCH of a table that keeps summaries carries the longer payload (an Undo's kept history), or one
+  // whose flag names the rows its save made beside it.
   .refine(
     (op) =>
       (op.metadata?.length ?? 0) <= METADATA_MAX ||
-      (op.op === "PATCH" && KEPT_SUMMARIES_TABLES.includes(op.table)),
+      (op.op === "PATCH" && (KEPT_SUMMARIES_TABLES.includes(op.table) || !!recordUndoAddOf(op.metadata))),
     { message: `Too big: expected string to have <=${METADATA_MAX} characters`, path: ["metadata"] },
   );
 export type CrudOp = z.infer<typeof crudOpZSchema>;
@@ -214,6 +220,20 @@ const takeReceipts = (userId: string, ops: CrudOp[], tx: Tx) =>
   );
 
 /**
+ * Whether a refused change entry is the device's copy of a medication save
+ * this write already applied: the service wrote no entry for it, because the
+ * server kept what the save would have changed (someone else's named
+ * ingredients). The copy is dropped, so the rest of the save stands.
+ */
+const isUnneededCopy = (op: CrudOp, error: AppError, applied: CrudOp[]) =>
+  error.code === "timelineEntryService:systemWrittenKind" &&
+  op.op === "PUT" &&
+  applied.some(({ op: kind, table, id, data }) => {
+    const at = kind === "PATCH" && table === "medication" ? toChangeTime(text(data?.updated_at) ?? "") : null;
+    return !!at && medicationChangeId(id, at) === op.id;
+  });
+
+/**
  * One write in one transaction: its receipts first, then every op that isn't
  * a repeat through its handler with the write's `tx`, rolled back at the first op that isn't applied (that op's
  * index and error). A NUL refuses before the transaction opens.
@@ -233,7 +253,7 @@ const applyWrite = async (
     for (const [at, op] of ops.entries()) {
       if (op.key && repeats.has(op.key)) continue;
       const outcome = await runOp({ ...context, tx }, op);
-      if (isError(outcome)) {
+      if (isError(outcome) && !isUnneededCopy(op, outcome, ops.slice(0, at))) {
         stopped = { at, error: outcome };
         return outcome;
       }

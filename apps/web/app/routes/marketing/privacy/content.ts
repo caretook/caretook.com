@@ -16,7 +16,7 @@ export const content = {
       "How Caretook collects, uses and protects your information and your family's health information, and the choices you have.",
   },
   heading: "Privacy policy",
-  lastUpdated: "2026-12-23",
+  lastUpdated: "2026-12-31",
   draft: false,
   intro: [
     "Caretook helps a family keep track of someone's care. That means you trust us with health information about a person you love. This policy explains what we collect, why, who can see it, and what you can do about it.",
@@ -61,7 +61,7 @@ export const content = {
             "The person being cared for: name, preferred name, date of birth, pronouns, language, time zone, blood type, code status (their wishes in an emergency), allergies, medical conditions, notes for helpers and daily routine; their phone numbers, email and address; and their insurance plans.",
             "Emergency contacts outside the group: the name, relationship and phone number of people who may not have an account.",
             "Care records: timeline entries (notes, symptoms and severity, vital sign readings, events), medications, their schedules and doses, todos, care periods (where the person was cared for, and when), tags, and the contacts you save (names, specialties or relationships, phone numbers, emails, addresses, websites and notes). We keep who added and changed them, and when.",
-            "Documents and photos you add, such as an ID, an insurance card, a medical directive or a photo on an entry.",
+            "Documents and photos you add, such as an ID, an insurance card, a medical directive or a photo on an entry, and the text read from the ones you put into Jot or add as Paperwork.",
             "If you connect Google Calendar (coming soon): the key Google gives us to your Caretook calendar, stored encrypted; the calendar's id and name; which of its events match which records; and when it last synced, with any error. Within 7 days of a disconnect, all of this is gone except the dates and the last error, which stay until your account or the care group is deleted.",
             "What you agreed to: which version of our legal documents and of each consent, and when.",
             "If you ask to join Caretook or write to us: your email address, first name, who you care for and how you heard about us (all optional except email), with the page and link that brought you; or your name, email, topic and message.",
@@ -76,10 +76,15 @@ export const content = {
             "Connection logs: our web host and our sync service record technical information when your device connects (such as IP address, browser type and request times), used for security and to keep the Service running. They are kept for up to 30 days.",
             "Visits to our public pages: we count how many times each page is opened each day, in each language, how many of those visits came from outside our site, and the name of the website that sent them (such as google.com, never the full address). We keep only these daily totals. They use no cookies, store nothing on your device and hold nothing that says who you are, such as an IP address. We count them ourselves, with no analytics company.",
             "If you turn on notifications on a device, the address and keys its browser gives us, or the token Apple or Google gives our app on your phone, so we can send that device its reminders. We keep it until you turn them off there, you sign out on that device, or the device's push service tells us it no longer works.",
+            "If you point our phone app's scanner at a label, a list or another page, the reading happens on your phone. We keep no picture, and neither it nor the words read are sent to us: we get only what you then save. On an iPhone, Apple counts scans (how many, how long and how much text, never the words), only from people who agreed to share analytics with Apple and app makers. In the Android app the reading is done by Google's text and barcode readers. Google says they never send it the picture or the words read. They do send Google usage numbers: your phone's make and model, its Android version, our app's name and version, an identifier for that installation, and how the reader ran, such as speeds, sizes, error codes and which actions it took. On our website, if you fill in medications, contacts or lab results from a PDF on their own forms, the PDF is read in your browser: we get neither the file nor its words, only what you then save.",
+            "On an iPhone that has Apple's on-device model, a photo of a health device's screen (a blood pressure cuff, a pulse oximeter, a thermometer or a scale) is read by that model, on your phone. The photo is kept only until you save or cancel, and neither it nor the numbers are sent to Apple or to us: we get only the reading you then save.",
+            "If you speak to Jot in our iPhone app, the listening happens on your phone. We keep no sound, and neither it nor the words heard are sent to us: we get only what you then save.",
+            "When you first open our phone app, it asks your phone for your age group, because some states require it. The answer is never sent to us; the app remembers on your phone only whether it may open.",
+            "If you put a file into Jot (a PDF, or a photo you choose), or add one as Paperwork, we keep it, encrypted, as that entry's file once the entry is saved, like any document you add. That includes a photo of a medication list or a label. If you switch off \"Keep this document\", or have Jot read the file as a medication list, a label or contacts instead, we keep no file and get only what you then save. The file is read on your phone, or for a PDF on our website, in your browser, and no AI service is used to read it. The text read from a file we keep is stored with it on our servers, as readable text like a note's, so that the people who can see the file can also read and search its words.",
             "On your device, the app keeps a copy of your care groups' records so it works offline, and remembers small things such as your theme and recent searches. Signing out deletes the offline copy from that device, along with any changes not sent yet, after a warning. If your session ends another way while changes are waiting to be sent, the copy stays on the device for you for up to 30 days, and is cleared the next time the app opens after that. The words of a problem report you write without a connection, never a picture, also wait on your device until they are sent or you discard them, and the same rules apply to them.",
           ],
         },
-        "We do not use advertising cookies, tracking pixels, cross-site trackers or third-party analytics on the website or in the app.",
+        "We do not use advertising cookies, tracking pixels or cross-site trackers on the website or in the app. We use no third-party analytics, except the numbers about scans described above: Google's in the Android app, and Apple's on an iPhone whose owner agreed to share them.",
       ],
     },
     {
@@ -105,7 +110,7 @@ export const content = {
       id: "sharing",
       heading: "Who can see your information",
       summary:
-        "The people in your care group, the service providers that run Caretook for us, the calendars or AI assistants that members choose to connect, and the service that delivers notifications to a device where you turn them on. If you give through our Support page, Stripe processes the payment (see [Supporting Caretook](#supporting)). No one else, unless the law requires it. We never sell your information.",
+        "The people in your care group, the service providers that run Caretook for us, the calendars or AI assistants that members choose to connect, and the service that delivers notifications to a device where you turn them on, and, in our Android app, Google's text reader, which gets usage numbers when you scan something, never the picture or the words. If you give through our Support page, Stripe processes the payment (see [Supporting Caretook](#supporting)). No one else, unless the law requires it. We never sell your information.",
       formal: [
         { subheading: "Your care group" },
         "Care records are shared with the members of the care group they belong to, according to each member's role (owner, admin, caretaker, viewer, or an easier version of the last two). Every member of the group can see the home address of the person being cared for, and the name, relationship and phone number of emergency contacts outside the group. Only owners, admins and caretakers see the phone numbers, email and insurance of the person being cared for, and ID and insurance documents. Co-members can see your name, your picture and your contact details: the ones entered for that group, or else the ones on your account that you chose to show that group; owners and admins can also see whether you confirmed your email address and when you last signed in. If you are invited by email, or ask to join through a link, the group's owners and admins can see your email address; when you ask to join, we also email it to them. Care groups are invitation-only, and an invitation is how information in a group is shared with a new person. Before someone agrees to anything, an invitation shows them the name of the person being cared for. Please see [Consent before sharing](#consent).",
@@ -117,6 +122,8 @@ export const content = {
         "If you choose to connect your own AI assistant, the information you can see in the groups you connect it to is sent to the AI vendor you chose. See [Connecting your own AI assistant](#own-assistant).",
         { subheading: "Notifications on your devices" },
         "Notifications are off unless you turn them on for a device. If you do, each reminder of an event, a todo or a dose goes through the service that delivers notifications to that device: Apple's for an iPhone, Google's (Firebase Cloud Messaging) for an Android phone, or the push service of your browser's maker (such as Google, Apple or Mozilla) for a browser. A browser's message is encrypted, so its push service can't read it. On a phone, Apple or Google can read the notification, so it says only that there is an event, that a todo is due, or that something is due or not marked yet, and when (such as \"Event today at 9:00 AM\", \"Todo due today\" or \"Not marked yet: 8:00 AM\"): never the name of the person being cared for, a medicine, a title, a place or a contact. These services also see the device's address and when each message is sent. They are not our service providers: they work under their own terms, not a contract with us. Notifications stop on a device when you turn them off there or sign out on it.",
+        { subheading: "Scanning on Android" },
+        "If you scan a label, a list or another page in our Android app, Google's text and barcode readers do the reading on your phone and send Google the usage numbers listed under Information collected automatically. Google doesn't get the picture, the words read or your name from us. Google is not our service provider here: its own terms apply to what it receives.",
         { subheading: "Service providers" },
         "We use service providers to host the Service, store and sync data, send email, and run the AI tools our staff may use. We use them only to run the Service. Each handles information under its own published terms. Our current service providers are:",
         {
@@ -170,10 +177,10 @@ export const content = {
       id: "ai",
       heading: "AI features",
       summary:
-        "Caretook itself doesn't use AI on your care group's records (connecting your own assistant is your choice: see the next section). Our staff may use AI tools to help answer support messages, sort problem reports and handle account admin. We only use AI companies that don't train on this information and keep it only for a limited time. If we add AI features for care records, we'll only use AI providers that don't keep your data or train on it, and we'll update this policy first.",
+        "When Caretook uses AI on your care group's records, it runs on your own device. We get only what you save, and nothing goes to an AI company (connecting your own assistant is your choice: see the next section). Our staff may use AI tools to help answer support messages, sort problem reports and handle account admin. We only use AI companies that don't train on this information and keep it only for a limited time. If we add AI features for care records, we'll only use AI providers that don't keep your data or train on it, and we'll update this policy first.",
       formal: [
         "Our staff may use AI tools to help answer the messages people send us, to process problem reports, with any picture, and to handle account admin, using the account details described under [How we use it](#how-we-use-it). A message or a problem report may show health information. The companies that run these tools act for us, under their terms for business customers. They may not use this information to train their models, and may keep it only for a limited time. We don't give these tools your care group's records, apart from what a message or a report's picture shows.",
-        "The Service does not currently send care records to artificial intelligence (AI) providers. If we offer AI features in the future (for example, summarizing a timeline), we will use only AI providers that are contractually prohibited from retaining the information we send beyond what is needed to process the request and from using it to train or improve their models. We will update this policy, and ask for your consent where the law requires it, before any such feature processes your information.",
+        "The Service does not currently send care records to artificial intelligence (AI) providers. The one AI model used on care information, the one on an iPhone that reads a health device's screen, runs on the phone itself and sends nothing. If we offer AI features in the future (for example, summarizing a timeline), we will use only AI providers that are contractually prohibited from retaining the information we send beyond what is needed to process the request and from using it to train or improve their models. We will update this policy, and ask for your consent where the law requires it, before any such feature processes your information.",
       ],
     },
     {
@@ -207,7 +214,7 @@ export const content = {
         "Care records are encrypted in transit and where we store them, and access is limited by role. Caretook staff don't browse your care information. We look only when you ask for help that needs it, or to investigate a security problem or a bug that may have exposed or damaged your information. We also read the problem reports people send us, which may show it. No system is perfect, so we also plan for what happens if something goes wrong.",
       formal: [
         "We use administrative and technical safeguards appropriate to the sensitivity of health information. They include encryption in transit (TLS); encryption at rest for our databases and their backups, our sync copies, the documents and photos you add, and the email the Service sends; role-based access controls checked on our servers for every read and every change; hashed passwords; and short-lived access tokens. Staff access to care records is limited to the cases described under [How we use it](#how-we-use-it), and our rules require us to record it and to tell the care group's owners afterwards. Problem reports are the exception described there.",
-        "Documents and photos are also encrypted on your device before they are sent. We hold the keys, so that your group's members can open them: this is not end-to-end encryption.",
+        "Documents and photos are also encrypted on your device before they are sent. The text read from them is not: it is stored like a note's. We hold the keys, so that your group's members can open them: this is not end-to-end encryption.",
         "The offline copy on your device is protected by your device's own security (such as its passcode and storage protections); we do not encrypt it ourselves, except for documents and photos. Signing out deletes it. If your session ends another way while changes are waiting to be sent, it can stay for up to 30 days (see [What we collect](#what-we-collect)). Please keep your device locked and sign out of shared devices.",
         "No method of transmission or storage is completely secure, and we cannot guarantee absolute security.",
       ],
@@ -247,7 +254,7 @@ export const content = {
         { subheading: "Entries and other records" },
         "In the app, members whose role allows it can delete entries, and any member can leave a care group. When an entry is deleted, its words are cleared from our database at once. Some facts stay, hidden from the group, until the group is deleted: facts such as the entry's type, time and author, a symptom's name, which medication a dose was for and its status, what kind of change the entry recorded, and its links to tags, contacts and todos.",
         "Deleting another record, such as a medication, a contact, a todo, a care period or a repeating event, also clears its words and leaves facts such as its dates, status and repeat rules. Doses already logged stay whole, and an earlier entry can keep the name of a deleted contact or medication time.",
-        "A document or photo that is removed, or that is on a deleted entry, contact, medication, todo or care period, is deleted with its name after 30 days.",
+        "A document or photo that is removed, or that is on a deleted entry, contact, medication, todo or care period, is deleted with its name and the text read from it after 30 days.",
         { subheading: "A care group" },
         "An owner can delete a care group. Its records are deleted from our database at once, for every member, and its documents and photos within days. What stays, without anyone's name, is the record of what people agreed to when they joined the group, asked to join it or invited someone. Our log of staff actions stays too: it notes the deletion, and if our staff set the group up or invited an owner, it can include the group's name and that owner's email address.",
         { subheading: "Copies" },
@@ -284,7 +291,7 @@ export const content = {
         "You can see, correct, download or delete your information, and withdraw consent. We give these rights to everyone, wherever you live, and we won't treat you differently for using them.",
       formal: [
         "Subject to verification, you may ask to access, correct, delete or receive a copy of your personal information, to learn which third parties it has been shared with, and to withdraw consent. Depending on where you live, you may have additional rights under laws such as Washington's My Health My Data Act or the California Consumer Privacy Act. We honor these requests for all users.",
-        "You can do most of this yourself in the app. Settings, Account has Download my data: a file with your account and everything you can see in your care groups. Documents and photos are listed in it, not included.",
+        "You can do most of this yourself in the app. Settings, Account has Download my data: a file with your account and everything you can see in your care groups. Documents and photos are listed in it, not included; the text read from them is.",
         "To make a request, write to privacy@caretook.com or use the [contact page](/contact). If we decline a request, you may appeal (see the [Consumer health data notice](/health-data-privacy#appeals)). We will not discriminate against you for exercising your rights.",
       ],
     },
@@ -301,9 +308,9 @@ export const content = {
       id: "children",
       heading: "Children",
       summary:
-        "Accounts are for adults. A family may keep records about a child they care for, but children shouldn't sign up themselves.",
+        "Accounts are for people 13 and older. A family may keep records about a child they care for, but children under 13 shouldn't sign up themselves.",
       formal: [
-        "The Service is not directed to children, and you must be at least 18 years old to create an account. A parent or legal guardian may record care information about a child in their care. If you believe a child has created an account, contact us and we will delete it.",
+        "The Service is not directed to children under 13, and you must be at least 13 years old to create an account. If you are under 18, you need a parent's or legal guardian's permission. A parent or legal guardian may record care information about a child in their care. If you believe a child under 13 has created an account, contact us and we will delete it.",
       ],
     },
     {

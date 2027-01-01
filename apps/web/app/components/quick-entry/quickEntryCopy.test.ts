@@ -96,7 +96,7 @@ describe("quickEntryExamples", () => {
 describe("quickEntryCopy's English constants", () => {
   test("are the catalog's English", () => {
     expect({ QUICK_ENTRY_PLACEHOLDER, GO_TO_AHEAD, READER_REFUSAL }).toEqual({
-      QUICK_ENTRY_PLACEHOLDER: jot.text.box.placeholder,
+      QUICK_ENTRY_PLACEHOLDER: jot.text.box.pastePlaceholder,
       GO_TO_AHEAD: jot.text.command.ahead,
       READER_REFUSAL: jot.text.reader.refusal,
     });

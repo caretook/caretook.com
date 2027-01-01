@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   doseSheetHome,
   editMedicationGuard,
+  fromJot,
   MEDICATION_SHEET_STATE,
   medicationSheetPart,
   medicationSheetStateAt,
@@ -10,6 +11,7 @@ import {
   newPassGuard,
   onlyMedicationSheetChanged,
   openedFromApp,
+  openedFromJot,
   openedFromPasses,
   PASS_SHEET_STATE,
   sheetTab,
@@ -141,7 +143,7 @@ describe("openedFromApp", () => {
 
 describe("medicationSheetPart", () => {
   it("is the part a link asked for, which still closes back to its opener; null for any other state", () => {
-    for (const part of ["providers", "refills"] as const) {
+    for (const part of ["providers", "refills", "schedule"] as const) {
       expect(medicationSheetPart(medicationSheetStateAt(part))).toBe(part);
       expect(openedFromApp(medicationSheetStateAt(part))).toBe(true);
     }
@@ -153,6 +155,16 @@ describe("medicationSheetPart", () => {
       null,
     ])
       expect(medicationSheetPart(state)).toBeNull();
+  });
+});
+
+describe("openedFromJot", () => {
+  it("is the mark on Jot's own link, which keeps what else the state says", () => {
+    const state = fromJot(medicationSheetStateAt("schedule"));
+    expect(openedFromJot(state)).toBe(true);
+    expect(medicationSheetPart(state)).toBe("schedule");
+    for (const other of [medicationSheetStateAt("schedule"), { jot: true }, null])
+      expect(openedFromJot(other)).toBe(false);
   });
 });
 

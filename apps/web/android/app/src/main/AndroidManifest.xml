@@ -1,12 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <application
         android:allowBackup="false"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="false"
         android:icon="@mipmap/ic_launcher"
-        android:label="@string/app_name"
+        android:label="${appLabel}"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
         android:theme="@style/AppTheme">
@@ -14,7 +15,7 @@
         <activity
             android:configChanges="orientation|keyboardHidden|keyboard|screenSize|locale|smallestScreenSize|screenLayout|uiMode|navigation|density"
             android:name=".MainActivity"
-            android:label="@string/title_activity_main"
+            android:label="${appLabel}"
             android:theme="@style/AppTheme.NoActionBarLaunch"
             android:launchMode="singleTask"
             android:exported="true">
@@ -32,7 +33,7 @@
                 <data android:scheme="com.caretook.app" android:host="native" />
             </intent-filter>
 
-            <!-- App Links: the paths the app opens (lib/native/appLinks.ts; assetlinks.json, routes/web/wellKnown.ts). -->
+            <!-- App Links: the paths the app opens (APP_LINK_PATHS, packages/data/src/domain/auth/appLinks.ts; assetlinks.json, routes/web/wellKnown.ts). -->
             <intent-filter android:autoVerify="true">
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
@@ -45,6 +46,8 @@
                 <data android:pathPrefix="/invite/" />
                 <data android:path="/join" />
                 <data android:pathPrefix="/join/" />
+                <data android:path="/sign-in-link" />
+                <data android:path="/reset-password" />
             </intent-filter>
 
         </activity>
@@ -58,11 +61,57 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/file_paths"></meta-data>
         </provider>
+
+        <!-- A reminder's look: the mark in one color, and the channel made at start (ReminderChannel.kt). -->
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_icon"
+            android:resource="@drawable/ic_stat_caretook" />
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_color"
+            android:resource="@color/notification" />
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_channel_id"
+            android:value="@string/reminders_channel_id" />
+        <!-- Google's push library would register the phone with Google at the app's first start, before the app has
+             asked for an age group: it waits until someone turns reminders on, when the push plugin's `register`
+             turns this on by itself. -->
+        <meta-data
+            android:name="firebase_messaging_auto_init_enabled"
+            android:value="false" />
+
+        <!-- Google's readers would start here at every start of the app, and then send Google usage numbers: they
+             start at the first scan instead, once the person has been told (LabelReader.kt). -->
+        <provider
+            android:name="com.google.mlkit.common.internal.MlKitInitProvider"
+            android:authorities="${applicationId}.mlkitinitprovider"
+            android:exported="false"
+            tools:node="remove" />
     </application>
 
     <!-- Permissions -->
 
+    <!-- A file field that asks for the camera ("Take a photo") opens it only if the app may see a camera app:
+         without this Android answers that there is none, and the photo picker opens in its place. -->
+    <queries>
+        <intent>
+            <action android:name="android.media.action.IMAGE_CAPTURE" />
+        </intent>
+        <!-- The phone's own listener, for Jot's microphone (DictationPlugin.kt). -->
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
+        </intent>
+    </queries>
+
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Reminder pushes (Android 13 and later ask for it). -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Scan label. A phone without a camera still gets the app. -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera.any" android:required="false" />
+    <!-- The permission implies these two, and Google Play then asks for them: say they aren't needed either. -->
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />
+    <!-- Jot's microphone. The permission implies one, and a device without it still gets the app. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-feature android:name="android.hardware.microphone" android:required="false" />
 </manifest>

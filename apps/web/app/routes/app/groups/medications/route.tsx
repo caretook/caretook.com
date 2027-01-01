@@ -21,7 +21,8 @@ import { useAddMenu } from "./useAddMenu";
 // filters and every medication) and Passes (`passes/`, the group's rounds).
 // The add, edit and allergies sheets open over Schedule or the list (their
 // children), the add-pass sheet over Passes. Plain `medications` opens
-// Schedule (`index/`).
+// Schedule (`index/`). On Schedule the `+` is outlined, whatever is due, so the
+// next dose's button is the page's one solid one.
 
 export const meta = () => [{ title: pageTitle(textOf(medicationPages)("title")) }];
 
@@ -30,7 +31,8 @@ export default function Medications({ params }: Route.ComponentProps) {
   const t = useText(medicationPages);
   const section = sectionAccent("medications", { easy: group.easyRole });
   const { pathname, search } = useLocation();
-  const add = useAddMenu(params.groupId, medicationTabOf(params.groupId, pathname), search);
+  const tab = medicationTabOf(params.groupId, pathname);
+  const add = useAddMenu(params.groupId, tab, search);
   const tabs = useMemo(
     () => [
       { label: t("tabs.schedule"), to: appUrls.medicationSchedule(params.groupId) },
@@ -50,6 +52,7 @@ export default function Medications({ params }: Route.ComponentProps) {
           group.canWrite && {
             label: t("add"),
             menuLabel: t("add"),
+            variant: tab === "schedule" ? "outlined" : "primary",
             items: add.items,
             "data-add-medication": "",
           }

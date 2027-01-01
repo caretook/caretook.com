@@ -1,4 +1,4 @@
-import type { ComponentProps } from "react";
+import type { ComponentProps, ReactNode } from "react";
 
 import { useState } from "react";
 import { describe, expect, test, vi } from "vitest";
@@ -330,4 +330,55 @@ describe("a toast over a sheet", () => {
     await expect.element(sheet().getByRole("button", { name: "Delete" })).toHaveFocus();
     expect(getByCss('[data-sheet="panel"]').element().contains(document.activeElement)).toBe(true);
   });
+});
+
+/** Two sheets, the second opened from the first. */
+function TwoSheets() {
+  const [open, setOpen] = useState(0);
+  const sheetAt = (at: number, title: string, children: ReactNode) => (
+    <Sheet isOpen={open >= at} onOpenChange={(on) => !on && setOpen(at - 1)} title={title} placement="center">
+      {children}
+    </Sheet>
+  );
+  return (
+    <>
+      <button type="button" onClick={() => setOpen(1)}>
+        Open the sheet
+      </button>
+      <ToastRegion />
+      {sheetAt(
+        1,
+        "Lower",
+        <button type="button" onClick={() => setOpen(2)}>
+          Open another
+        </button>,
+      )}
+      {sheetAt(2, "Upper", <p>A fictional line</p>)}
+    </>
+  );
+}
+
+// The lower sheet hides what comes to the page after it, but for what React Aria marks: it never saw a region come
+// that first showed over the upper one, so a toast in it was hidden and inert once the upper one had closed.
+test("a toast's Undo works over two sheets, and over the lower one once the upper has closed", async () => {
+  await renderInRouter(<TwoSheets />);
+  await userEvent.click(page.getByRole("button", { name: "Open the sheet" }));
+  await userEvent.click(page.getByRole("button", { name: "Open another" }));
+  const upper = page.getByRole("dialog", { name: "Upper" });
+  await expect.element(upper).toBeVisible();
+  const first = vi.fn();
+  showToast(first);
+  await expect.element(it()).toBeVisible();
+  toast({ message: "Dose logged", timeout: null });
+  await userEvent.click(inToast("Undo"));
+  expect(first).toHaveBeenCalledOnce();
+
+  await userEvent.click(upper.getByRole("button", { name: "Close" }));
+  await expect.element(upper).not.toBeInTheDocument();
+  const second = vi.fn();
+  showToast(second);
+  await expect.element(it()).toBeVisible();
+  await userEvent.click(inToast("Undo"));
+  expect(second).toHaveBeenCalledOnce();
+  await expect.element(page.getByRole("dialog", { name: "Lower" })).toBeVisible();
 });

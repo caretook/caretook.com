@@ -1,3 +1,4 @@
+import { RESET_PASSWORD_PATH } from "@caretook/data/domain";
 import { emails } from "@caretook/data/i18n/server";
 import { z } from "zod";
 import { defineNotification } from "../define";
@@ -21,7 +22,7 @@ export const resetPassword = defineNotification({
         <EmailLayout language={language} preview={t("resetPassword.preview")}>
           <Paragraph>{greeting(data.name, words)}</Paragraph>
           <Paragraph>{t("resetPassword.body")}</Paragraph>
-          <ButtonLink href={link("/reset-password", { token: data.token })}>
+          <ButtonLink href={link(RESET_PASSWORD_PATH, { token: data.token })}>
             {t("resetPassword.button")}
           </ButtonLink>
           <Muted>{t("resetPassword.footer")}</Muted>

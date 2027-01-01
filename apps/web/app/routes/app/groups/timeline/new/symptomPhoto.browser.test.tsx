@@ -209,7 +209,7 @@ describe("a photo picked while logging a symptom", () => {
       .toBe("swelling.jpg:waiting");
   });
 
-  test("a text file picked beside a photo is refused at once, named with its reason; the rest is kept; two files refused while both are checked are both named", async () => {
+  test("a text file picked beside a photo is refused at once, named with its reason; the rest is kept; two files refused while both are checked are both named; a file of a type that isn't allowed reaching the row: a toast and the row say why, with no Retry", async () => {
     const { device } = await open();
     await nameIt("Fictional bruise");
     await pick(await photo("bruise.jpg"));
@@ -244,28 +244,8 @@ describe("a photo picked while logging a symptom", () => {
     expect(await entries(device)).toMatchObject([{ kind: "symptom" }]);
     await expect.poll(async () => (await waiting(TEST_USER.id)).map((f) => f.name)).toEqual(["bruise.jpg"]);
     expect(notices()).toEqual([]);
-  });
 
-  test("a file that can't be read when picked is kept for the save, and the failed check is logged", async () => {
-    await open();
-    const warned = vi.spyOn(console, "warn").mockImplementation(() => {});
-    const unreadable = new Error("Fictional unreadable file");
-    const file = Object.assign(new File(["Fictional"], "rash.jpg"), {
-      arrayBuffer: () => Promise.reject(unreadable),
-    });
-    await pick(file);
-    await expect.poll(() => warned.mock.calls.some((call) => call.includes(unreadable))).toBe(true);
-    expect(JSON.stringify(warned.mock.calls)).not.toContain("rash.jpg");
-    expect(picked()).toEqual(["rash.jpg"]);
-    expect(refusedLine()).toBe("");
-    warned.mockRestore();
-  });
-
-  test("a file of a type that isn't allowed reaching the row: a toast and the row say why, with no Retry", async () => {
-    const { device } = await open();
-    await nameIt("Fictional bruise");
-    await pick(await photo("bruise.jpg"));
-    await save();
+    // A file of a type that isn't allowed reaching the row anyway.
     const [symptom] = await entries(device);
     await attachEntryFile(
       device.db,
@@ -284,6 +264,21 @@ describe("a photo picked while logging a symptom", () => {
     await userEvent.keyboard("{Enter}");
     await expect.poll(notices).toEqual([]);
     expect(document.activeElement).toBe(rowLink());
+  });
+
+  test("a file that can't be read when picked is kept for the save, and the failed check is logged", async () => {
+    await open();
+    const warned = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const unreadable = new Error("Fictional unreadable file");
+    const file = Object.assign(new File(["Fictional"], "rash.jpg"), {
+      arrayBuffer: () => Promise.reject(unreadable),
+    });
+    await pick(file);
+    await expect.poll(() => warned.mock.calls.some((call) => call.includes(unreadable))).toBe(true);
+    expect(JSON.stringify(warned.mock.calls)).not.toContain("rash.jpg");
+    expect(picked()).toEqual(["rash.jpg"]);
+    expect(refusedLine()).toBe("");
+    warned.mockRestore();
   });
 
   test("one of two files the device can't store: Retry on the row adds that one, once, when there's room", async () => {

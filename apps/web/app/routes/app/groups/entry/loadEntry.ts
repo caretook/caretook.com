@@ -9,6 +9,7 @@ import { canHaveNoteDocument } from "@caretook/data/schema";
 import { data } from "react-router";
 import { startAtFrom } from "~/lib/timeline/urls";
 import { WHEN_PICK } from "~/lib/live-notes/urls";
+import { isFlagOn } from "~/lib/app-shell/flags";
 import { localTimeZone } from "~/lib/core/format";
 import { activeWords } from "~/lib/i18n/useWords";
 import { labelWords } from "@caretook/data/i18n";
@@ -53,7 +54,7 @@ const notFound = () => data("Not found", { status: 404 });
  * The entry, its document and pending updates, or a new draft
  * (`entryId` = `new`, `kind` from `?kind=`, `?when=pick` to ask for the
  * day first, `?provider=` for an appointment with them, and `?at=` to start at that time). Anything not on the device, not
- * a kind with a page, or (for a draft) not allowed, is a 404.
+ * a kind with a page, or (for a draft) not allowed (a paper's while its flag is off), is a 404.
  */
 export async function loadEntry(
   db: SyncDb,
@@ -80,7 +81,9 @@ export async function loadEntry(
   // The heading is for the tab's title (the page builds its own where it shows it): the words in use as it loads.
   const words = activeWords();
   if (entryId === NEW_ENTRY) {
-    if (!isLiveEntryKind(kind) || !canLog) throw notFound();
+    // A paper is started only while its flag is on; one that exists always opens (below).
+    if (!isLiveEntryKind(kind) || !canLog || (kind === "paperwork" && !isFlagOn("paperwork")))
+      throw notFound();
     // Only a live provider in this group; anything else is dropped.
     const provider =
       kind === "event" && withProvider ? await readLiveProviderId(db, withProvider, groupId) : null;

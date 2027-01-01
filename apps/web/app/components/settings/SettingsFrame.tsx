@@ -4,7 +4,8 @@ import type { SettingsItem } from "~/lib/app-shell/settingsNav";
 import { ChevronRight, ExternalLink } from "lucide-react";
 import { useEffect } from "react";
 import { Link, Outlet, useLocation, useNavigate, useNavigation } from "react-router";
-import { BackLink, Page, PRESS_BG, TITLE_PAGE } from "~/components/ui";
+import { PageBack } from "~/components/shell";
+import { Page, PRESS_BG, TITLE_PAGE } from "~/components/ui";
 import { isSettingsList, SETTINGS_WIDE_QUERY, settingsCurrent } from "~/lib/app-shell/settingsNav";
 
 /** A row after the subpages that leaves the app: never a subpage, so never current. */
@@ -133,7 +134,7 @@ export function SettingsFrame({
       </nav>
       {!atList && (
         <div className="min-w-0 flex-1 space-y-4">
-          <BackLink to={listPath} label={title} className="md:hidden" />
+          <PageBack to={listPath} label={title} className="md:hidden" />
           <Outlet />
         </div>
       )}

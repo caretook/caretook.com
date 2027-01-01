@@ -2,7 +2,7 @@ import type { Language } from "@caretook/data/language";
 import type { Route } from "./+types/route";
 
 import { Link } from "react-router";
-import { SERIF } from "../sections/look";
+import { CONTAINER, HOME_H2, HOME_H2_LARGE, LEAD, SERIF } from "../sections/look";
 import { ProductTour } from "../sections/ProductTour";
 import { CtaPair, Hero } from "../sections/Sections";
 import { metaLanguage, useSiteLanguage } from "../site/language";
@@ -11,7 +11,9 @@ import { STORY_OPENING } from "../about/story";
 import { ENGLISH, foundersPath, pagePath } from "../site/pages";
 import { homeContent } from "./content";
 import { homeContentEs } from "./content.es";
+import { AppBand } from "./AppBand";
 import { DemoStart } from "./DemoStart";
+import { JotFilm } from "./JotFilm";
 
 /** The page in each language; the route (`/` or `/es`) says which. */
 const CONTENT: Record<Language, typeof homeContentEs> = { en: homeContent, es: homeContentEs };
@@ -30,8 +32,6 @@ export function meta({ matches }: Route.MetaArgs) {
 
 /** A link under a section's text. */
 const MORE = "inline-block min-h-11 py-2 text-base font-semibold text-primary-ink hover:underline";
-/** The size of a Home section's heading. */
-const HEADING = "text-[clamp(1.75rem,3vw,2.5rem)] leading-[1.12] font-[650] tracking-[-0.04em] text-balance";
 /** A Home section's two columns from 901 px, one block below. */
 const PAIR =
   "mx-auto max-w-6xl min-[901px]:grid min-[901px]:grid-cols-2 min-[901px]:items-center min-[901px]:gap-16";
@@ -60,6 +60,29 @@ function HomePage() {
   return (
     <>
       <Hero content={words.hero} />
+      <section
+        id={words.jot.id}
+        aria-labelledby={`${words.jot.id}-heading`}
+        className="scroll-mt-16 bg-(--cream)"
+      >
+        <div className={`${CONTAINER} ${PAIR} grid gap-6 py-10 min-[901px]:!items-start min-[901px]:py-16`}>
+          {/* Centered on the film alone (its height), so opening the words under it moves nothing here. */}
+          <div className="flex min-w-0 flex-col justify-center min-[901px]:min-h-137">
+            <h2 id={`${words.jot.id}-heading`} className={HOME_H2_LARGE}>
+              {words.jot.heading}
+            </h2>
+            {words.jot.body.map((line) => (
+              <p key={line} className={`mt-3 text-pretty ${LEAD}`}>
+                {line}
+              </p>
+            ))}
+          </div>
+          <div className="mx-auto w-full max-w-110">
+            <JotFilm content={words.jot.film} />
+          </div>
+        </div>
+      </section>
+      <AppBand content={words.app} />
       <div className="relative">
         {OLD_LINKS.map((id) => (
           <span key={id} id={id} className="absolute top-0 scroll-mt-16" />
@@ -69,6 +92,7 @@ function HomePage() {
           heading={words.tour.heading}
           views={words.tour.views}
           layout="home"
+          picturesLeft
           footer={
             <Link
               to={pagePath("features", language)}
@@ -94,7 +118,7 @@ function HomePage() {
             </Link>
           </aside>
           <div className="max-[901px]:bg-(--wash) max-[901px]:px-4 max-[901px]:py-8 max-[901px]:sm:px-6">
-            <h2 id={`${words.promise.id}-heading`} className={HEADING}>
+            <h2 id={`${words.promise.id}-heading`} className={HOME_H2}>
               {words.promise.heading}
             </h2>
             <p className="my-4 leading-[1.6]">{words.promise.body}</p>
@@ -110,7 +134,7 @@ function HomePage() {
         className="mx-auto grid max-w-6xl scroll-mt-20 px-4 py-9 max-[901px]:sm:px-6 min-[901px]:grid-cols-2 min-[901px]:items-center min-[901px]:gap-16 min-[901px]:px-6 min-[901px]:py-14 min-[1024px]:px-8"
       >
         <div>
-          <h2 id={`${words.price.id}-heading`} className={HEADING}>
+          <h2 id={`${words.price.id}-heading`} className={HOME_H2}>
             {words.price.heading}
           </h2>
           <p className="my-4 leading-[1.6] text-pretty">{words.price.body}</p>

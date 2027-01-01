@@ -3,7 +3,7 @@ import type { EntryDraft } from "~/lib/assistant/quickEntryDraft";
 import type { TimelineEntry } from "~/lib/core/rpc";
 
 import { useEffect, useState } from "react";
-import { common, timelineForms } from "@caretook/data/i18n";
+import { common, scan as scanText, timelineForms } from "@caretook/data/i18n";
 import {
   isKnownReading,
   isNutritionDetails,
@@ -12,12 +12,19 @@ import {
   TIMELINE_LIMITS,
 } from "@caretook/data/schema";
 import { HeldTags } from "~/components/tags";
+import { DisplayWhy } from "~/components/display-scan/DisplayWhy";
 import { Field, FormFooter, Message, revealField, unfinishedDay } from "~/components/ui";
 import { DateTimeField } from "~/components/ui/date";
 import { useGroup } from "~/lib/app-shell/group";
 import { onDemo } from "~/lib/marketing/noindex";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
+import { DisplayScan } from "~/components/display-scan/DisplayScan";
+import { ScanButton } from "~/components/scan/ScanButton";
+import { isWebsite } from "~/lib/native/platform";
+import { useDisplayMissing } from "~/lib/scan/displayRead";
+import { getSync } from "~/lib/sync";
+import { addScannedVitals } from "~/lib/timeline/addScannedVitals";
 import { FeelingFields } from "./FeelingFields";
 import { issueForIn } from "./formIssues";
 import { NewEntryFiles } from "./NewEntryFiles";
@@ -101,6 +108,11 @@ export function EntryForm({
     return () => cancelAnimationFrame(frame);
   }, [result, formRef]);
   const issueFor = (...paths: string[]) => issueForIn(words, issues, ...paths);
+  const scanWords = useText(scanText);
+  const displayMissing = useDisplayMissing();
+  // Whatever reading the form was opened for (a tile's, the menu's), in the apps, on every phone: the same camera,
+  // any device. On the website the numbers are typed.
+  const scansDisplay = kind === "vital" && !entry && !isWebsite();
   // Editing fills the form from the entry; a draft fills a new one the same way.
   const filled = entry ?? draft ?? undefined;
   const { id: groupId } = useGroup();
@@ -148,6 +160,21 @@ export function EntryForm({
       {entry && <input type="hidden" name="id" value={entry.id} />}
       <input type="hidden" name="kind" value={kind} />
 
+      {/* Why this phone reads no device's screen: the photos are taken all the same, their numbers typed. */}
+      {scansDisplay && <DisplayWhy why={displayMissing} />}
+      {/* Photos of the devices, checked beside their numbers, each saved as its own reading. */}
+      {scansDisplay && (
+        <DisplayScan
+          save={(readings, left) => addScannedVitals(getSync(), groupId, readings, left)}
+          onSaved={onDone}
+        >
+          {(open) => (
+            <ScanButton pastes={false} photos onClick={open}>
+              {scanWords("display.title")}
+            </ScanButton>
+          )}
+        </DisplayScan>
+      )}
       {kind === "vital" && (
         <VitalReadingsFields
           key={resetKey}

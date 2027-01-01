@@ -1,6 +1,6 @@
-import { House, Hospital, Pill } from "lucide-react";
+import { Frown, House, Hospital, Meh, Pill, Smile } from "lucide-react";
 import { useState } from "react";
-import { ChoiceGroup, IconChip } from "../../index";
+import { CHOICE_TILE, ChoiceGroup, IconChip } from "../../index";
 import { Example } from "../Example";
 
 const UNITS = [
@@ -28,6 +28,10 @@ const MEDICATIONS = [
     icon: <IconChip icon={Pill} accent="teal" size="sm" />,
   },
 ] as const;
+
+const STATUSES = ["Given", "Skipped", "Refused"].map((label) => ({ value: label, label }));
+
+const DAYS = ["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"].map((label) => ({ value: label, label }));
 
 const SCALE = Array.from({ length: 11 }, (_, n) => ({ value: String(n), label: String(n) }));
 
@@ -99,6 +103,82 @@ export function ChoiceGroupSection() {
           value={rating}
           onChange={setRating}
         />
+      </Example>
+      <Example label="Five and seven in one row, and a large row">
+        <div className="w-full space-y-3">
+          <ChoiceGroup name="five" label="Meals" layout="five" options={SCALE.slice(1, 6)} defaultValue="2" />
+          <ChoiceGroup name="seven" label="Day" layout="seven" options={DAYS} defaultValue="Tu" />
+          <ChoiceGroup name="units-large" label="Units" size="lg" options={UNITS} defaultValue="metric" />
+        </div>
+      </Example>
+      <Example label="A large row that doesn't fit on one line: one box a row">
+        <div className="w-72 max-w-full">
+          <ChoiceGroup name="status" label="Status" size="lg" options={STATUSES} defaultValue="Given" />
+        </div>
+      </Example>
+      <Example label="One that can't be changed now">
+        <div className="w-full space-y-3">
+          <ChoiceGroup name="units-off" label="Units" options={UNITS} defaultValue="metric" disabled />
+          <ChoiceGroup
+            name="place-off"
+            label="Where is care now?"
+            layout="grid"
+            options={PLACES}
+            defaultValue="home"
+            disabled
+          />
+          <ChoiceGroup
+            name="medication-off"
+            label="Medication"
+            layout="list"
+            options={MEDICATIONS}
+            defaultValue="a"
+            disabled
+          />
+          <ChoiceGroup
+            name="rating-off"
+            label="How strong, 0 to 10?"
+            layout="scale"
+            options={SCALE}
+            defaultValue="3"
+            disabled
+          />
+          <ChoiceGroup
+            name="five-off"
+            label="Meals"
+            layout="five"
+            options={SCALE.slice(1, 6)}
+            defaultValue="2"
+            disabled
+          />
+          <ChoiceGroup
+            name="seven-off"
+            label="Day"
+            layout="seven"
+            options={DAYS}
+            defaultValue="Tu"
+            disabled
+          />
+          <div role="radiogroup" aria-label="Faces" className="flex gap-2">
+            {[Smile, Meh, Frown].map((Face, n) => (
+              <label
+                key={n}
+                className={`${CHOICE_TILE} h-auto min-h-16 flex-1 flex-col gap-1 px-1 py-2 text-lg`}
+              >
+                <input
+                  type="radio"
+                  name="faces-off"
+                  defaultChecked={n === 1}
+                  disabled
+                  aria-label={String(n)}
+                  className="sr-only"
+                />
+                <Face aria-hidden="true" className="size-7" />
+                <span aria-hidden="true">{n}</span>
+              </label>
+            ))}
+          </div>
+        </div>
       </Example>
     </>
   );

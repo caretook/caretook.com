@@ -63,6 +63,7 @@ export function stepGroup(/** @type {string[]} */ args) {
   if (projects.includes("web:components")) return "components";
   if (projects.includes("tooling:browser")) return "browser-tooling";
   if (projects.includes("integration")) return "integration";
+  if (projects.includes("scan:sweep")) return "scan-sweep";
   return "unit";
 }
 

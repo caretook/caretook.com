@@ -12,6 +12,7 @@ import { newGroupRoutes } from "./routes/app/groups/new/routes";
 import { periodRoutes } from "./routes/app/groups/periods/routes";
 import { profileRoutes } from "./routes/app/groups/profile/routes";
 import { providerRoutes } from "./routes/app/groups/providers/routes";
+import { reminderRoutes } from "./routes/app/groups/reminders/routes";
 import { searchRoutes } from "./routes/app/groups/search/routes";
 import { setupRoutes } from "./routes/app/groups/setup/routes";
 import { groupSettingsRoutes } from "./routes/app/groups/settings/routes";
@@ -56,6 +57,7 @@ const appRoutes = [
         ...jotRoutes,
         ...welcomeRoutes,
         ...labResultRoutes,
+        ...reminderRoutes,
       ]),
       ...newGroupRoutes,
     ]),
@@ -82,8 +84,10 @@ const webRoutes = [
   ...marketingRoutes,
   route("api/auth/*", "routes/api/auth.ts"),
   // The sign-in email's link: a button, so a link preview can't use it up (B-3109).
-  // Web only, as emailed links open the site and the endpoint it goes on to is here.
+  // The app has a page of its own at the same path (`nativeLinkRoutes`): this one's form needs the site's cookies.
   route("sign-in-link", "routes/account/sign-in-link/route.tsx"),
+  // The same page where the app doesn't open it, for a sign-in headed where the app has no page (`signInLinkPath`).
+  route("sign-in-link/web", "routes/account/sign-in-link/route.tsx", { id: "sign-in-link-web" }),
   // The app's passkey sign-in, in the phone's browser on this origin: web only,
   // as the app's own origin can't use passkeys.
   route("native/passkey", "routes/account/native-passkey/route.tsx"),
@@ -91,6 +95,8 @@ const webRoutes = [
   // The phones' files for opening our links in the app (routes/web/wellKnown.ts).
   route(".well-known/apple-app-site-association", "routes/web/apple-app-site-association.ts"),
   route(".well-known/assetlinks.json", "routes/web/assetlinks.ts"),
+  // "Get the app": a phone to its store, anything else to the site's home (routes/web/get.ts).
+  route("get", "routes/web/get.ts"),
   route("rpc/*", "routes/rpc.ts"),
   route("api/v1/*", "routes/apps/v1/route.ts"),
   ...notificationRoutes,
@@ -104,13 +110,21 @@ const webRoutes = [
 // Native-only: the bundled app has no marketing site, so "/" goes straight to /app.
 const nativeRoutes = [index("routes/native-index.tsx")];
 
+// The sign-in email's link in the app: the website's page at this path sends a form the app can't.
+const nativeLinkRoutes = [route("sign-in-link", "routes/account/sign-in-link/app/route.tsx")];
+
+// A check build (scripts/build/native.mjs --label-check) opens on the scan's own check; no other build has it.
+const checkRoutes = [index("routes/dev/scan-check/route.tsx")];
+
 // The web-only routes sit in a pathless layout whose middleware adds the
 // security headers to resource routes (routes/web/route.ts; documents get them
 // in entry.server.tsx).
-export const composeRoutes = (native: boolean) =>
+export const composeRoutes = (native: boolean, labelCheck = false) =>
   [
-    ...(native ? nativeRoutes : [layout("routes/web/route.ts", { id: "web" }, webRoutes)]),
+    ...(native
+      ? [...(labelCheck ? checkRoutes : nativeRoutes), ...nativeLinkRoutes]
+      : [layout("routes/web/route.ts", { id: "web" }, webRoutes)]),
     ...appRoutes,
   ] satisfies RouteConfig;
 
-export default composeRoutes(isNative);
+export default composeRoutes(isNative, process.env.LABEL_CHECK === "1");

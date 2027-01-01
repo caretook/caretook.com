@@ -164,19 +164,19 @@ describe("made an Easy helper with a provider on the draft", () => {
     expect(LOST()).toBeNull();
   });
 
-  for (const { what, el } of [
-    { what: "its search", el: SEARCH },
-    { what: "a contact's ×", el: REMOVE },
-  ])
-    test(`focus in the sheet, on ${what}, goes to the notice as the sheet closes`, async () => {
-      const device = await openDraft();
+  test("focus in the sheet, on its search or a contact's ×, goes to the notice as the sheet closes", async () => {
+    const device = await openDraft();
+    for (const el of [SEARCH, REMOVE]) {
       await openSheet();
       (await found(el)).focus();
       await becomeThen(device, "easy_helper");
       await expect.poll(SHEET).toBeNull();
       const ok = await found(() => LOST()?.querySelector("button"));
       await expect.poll(() => document.activeElement === ok).toBe(true);
-    });
+      await become(device, "caretaker");
+      await expect.poll(chips).toEqual([TRAN.row.name]);
+    }
+  });
 
   test("a provider deleted meanwhile is no error either", async () => {
     const device = await openDraft();
@@ -209,8 +209,12 @@ describe("made an Easy helper with a provider on the draft", () => {
     expect((await device.query("SELECT id FROM appointment_series")).length).toBe(0);
   });
 
-  test("the role back before the save: the provider is back, and linked", async () => {
+  test("made a viewer, they have nothing to save: nothing is said of a provider; the role back before the save: the provider is back, and linked", async () => {
     const device = await openDraft();
+    await become(device, "viewer");
+    expect(LOST()).toBeNull();
+    expect(await device.queued()).toEqual([]);
+    await become(device, "caretaker");
     await become(device, "easy_helper");
     await found(LOST);
     await become(device, "caretaker");
@@ -256,11 +260,4 @@ test("a provider taken off first: nothing is said of one", async () => {
   expect(LOST()).toBeNull();
   await typeIn(TITLE, "Checkup{Enter}");
   await savedUnlinked(device, { title: "Checkup" });
-});
-
-test("made a viewer, they have nothing to save: nothing is said of a provider", async () => {
-  const device = await openDraft();
-  await become(device, "viewer");
-  expect(LOST()).toBeNull();
-  expect(await device.queued()).toEqual([]);
 });

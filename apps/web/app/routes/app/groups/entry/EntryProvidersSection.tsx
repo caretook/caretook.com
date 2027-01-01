@@ -35,18 +35,21 @@ const NOT_READ_YET: ProviderRow[] = [];
  * link); writers link and take them off with Manage contacts in the page's ⋯
  * menu. While nothing is linked,
  * writers also get up to 5 suggested providers (named in the title or text,
- * linked to entries with this title before, or linked recently), each linked
+ * working at the event's place, linked to entries with this title before, or
+ * linked recently), each linked
  * in one tap, which fills an event's empty place too (`usePlaceFill`); on a
  * draft that saves it first (`ensureStored`), and the editor stays
  * where it is. Viewers see the chips only. With nothing linked and nothing suggested,
  * the section isn't shown.
  * Closed, it shows each linked provider's type icon and a count, or "None" and
- * how many are suggested.
+ * how many are suggested; a place chosen while the page is open, with people who
+ * work there, opens it, so the choice shows who to add.
  */
 export function EntryProvidersSection({
   groupId,
   canWrite,
   title,
+  place,
   entry,
   pending,
   ensureStored,
@@ -57,6 +60,8 @@ export function EntryProvidersSection({
   canWrite: boolean;
   /** The title as it is now (typed or saved), for suggestions. */
   title: string | null;
+  /** An event's stored place: who works there is suggested. */
+  place: string | null;
 }) {
   const t = useText(entryMembersText);
   const text = useText(sectionText);
@@ -75,7 +80,14 @@ export function EntryProvidersSection({
   const filled = usePlaceFill();
   const suggesting = canWrite && linked.length === 0;
   // Only while nothing is linked: no suggesting on every key typed in the title.
-  const suggested = useProviderSuggestions({ groupId, entryId: entry.id, title: suggesting ? title : null });
+  const { suggested, staffed } = useProviderSuggestions({
+    groupId,
+    entryId: entry.id,
+    title: suggesting ? title : null,
+    place: suggesting ? place : null,
+  });
+  // The place there was as the page opened: only one chosen since opens the section.
+  const [placeBefore] = useState(place);
 
   const link = async (providerId: string) => {
     if (!(await ensureStored())) return setError(text("providers.notSaved"));
@@ -119,6 +131,7 @@ export function EntryProvidersSection({
         )
       }
       showEmpty={suggesting && suggested.length > 0}
+      offering={staffed && place !== placeBefore}
     >
       {chips.length > 0 && <ChipList label={text("providers.linked")} chips={chips} />}
       {suggesting && <ProviderSuggestions suggested={suggested} onPick={(id) => void link(id)} />}

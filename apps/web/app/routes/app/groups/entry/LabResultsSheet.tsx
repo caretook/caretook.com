@@ -1,9 +1,10 @@
 import type { LabFlag, LabResult } from "@caretook/data/schema";
-import type { ReadResults, ResultBlock, ResultDraft, ResultField } from "./labResultsForm";
+import type { OwnLabTest } from "~/lib/timeline/labTestPicks";
+import type { ReadResults, ResultBlock, ResultDraft, ResultField } from "~/lib/timeline/labResultsForm";
 
 import { common, entrySections, vitalText } from "@caretook/data/i18n";
-import { LAB_FLAGS } from "@caretook/data/schema";
-import { useEffect, useRef, useState } from "react";
+import { LAB_FLAGS, LAB_VALUE_LIMITS } from "@caretook/data/schema";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ADD_ROW_LOOK,
   AddRow,
@@ -14,23 +15,31 @@ import {
   Message,
   Sheet,
 } from "~/components/ui";
-import { useText } from "~/lib/i18n/useText";
+import { ComboBox } from "~/components/ui/combobox";
+import { feltSave } from "~/lib/core/savedTap";
+import { useLanguage, useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
-import { numberMarks, readResults, resultBlock } from "./labResultsForm";
+import { useOwnLabTests } from "~/lib/timeline/labHistory.sync";
+import { labTestPicks } from "~/lib/timeline/labTestPicks";
+import { numberMarks, readResults, resultBlock } from "~/lib/timeline/labResultsForm";
 
 /**
  * A report's values by hand: a block per test, each with Remove, then "Add
  * another test", which only appends (with none yet, one blank block is there).
+ * A test's name is suggested as it is typed, the group's own first; a pick
+ * fills an empty unit too, and any other name can be typed.
  * Save writes the whole list, leaving out a block with nothing in it; saved
  * unchanged, it writes nothing. A refused save shows each problem on its field
  * and keeps what was typed.
  */
 export function LabResultsSheet({
+  groupId,
   results,
   onSave,
   saveError,
   onClose,
 }: {
+  groupId: string;
   results: LabResult[];
   /** Writes the whole list; resolves to whether it was saved. */
   onSave: (results: LabResult[]) => Promise<boolean>;
@@ -41,6 +50,7 @@ export function LabResultsSheet({
   const t = useText(entrySections);
   const kit = useText(common);
   const { locale } = useWords();
+  const own = useOwnLabTests(groupId);
   // As it opened: a sync while it's open changes neither the fields nor what they're compared with.
   const [marks] = useState(() => numberMarks(locale));
   const [stored] = useState(results);
@@ -92,8 +102,10 @@ export function LabResultsSheet({
     saving.current = true;
     setBusy(true);
     try {
-      if (await onSave(read.results)) onClose();
-      else setRefused(true);
+      if (await onSave(read.results)) {
+        feltSave("form");
+        onClose();
+      } else setRefused(true);
     } finally {
       saving.current = false;
       setBusy(false);
@@ -121,6 +133,7 @@ export function LabResultsSheet({
           <ResultFields
             key={block.key}
             block={block}
+            own={own}
             errors={problems?.errors.get(block.key)}
             onChange={(patch) => change(block.key, patch)}
             onRemove={() => remove(block.key)}
@@ -151,11 +164,14 @@ const NO_FLAG = "none";
 /** One test's fields, under its name as a heading with Remove (a vital reading's look). */
 function ResultFields({
   block: { key, draft },
+  own,
   errors,
   onChange,
   onRemove,
 }: {
   block: ResultBlock;
+  /** The group's tests, for the name's suggestions. */
+  own: readonly OwnLabTest[];
   errors: Partial<Record<ResultField, string>> | undefined;
   onChange: (patch: Partial<ResultDraft>) => void;
   onRemove: () => void;
@@ -164,13 +180,8 @@ function ResultFields({
   const kit = useText(common);
   const flags = useText(vitalText);
   const name = draft.name.trim() || t("labResults.newTest");
-  const field = (which: "name" | "result" | "unit" | "low" | "high" | "rangeText", required = false) => (
-    <Field
-      kind="input"
-      label={t(`labResults.${which === "name" ? "test" : which}`)}
-      error={errors?.[which]}
-      required={required}
-    >
+  const field = (which: "result" | "unit" | "low" | "high" | "rangeText", required = false) => (
+    <Field kind="input" label={t(`labResults.${which}`)} error={errors?.[which]} required={required}>
       {(control) => (
         <input
           {...control}
@@ -202,7 +213,13 @@ function ResultFields({
         </Button>
       </legend>
       <div className="w-full">
-        {field("name", true)}
+        <TestField
+          name={inputName(key, "name")}
+          draft={draft}
+          own={own}
+          error={errors?.name}
+          onChange={onChange}
+        />
         <div className="grid grid-cols-2 gap-x-2">
           {field("result", true)}
           {field("unit")}
@@ -223,5 +240,47 @@ function ResultFields({
         />
       </div>
     </fieldset>
+  );
+}
+
+/**
+ * A test's name: a combo box whose text is the name, with suggestions once you type (`labTestPicks`), each beside
+ * the other name that found it. Only a pick fills it, and fills the unit with it where that is still empty.
+ */
+function TestField({
+  name,
+  draft,
+  own,
+  error,
+  onChange,
+}: {
+  name: string;
+  draft: ResultDraft;
+  own: readonly OwnLabTest[];
+  error: string | undefined;
+  onChange: (patch: Partial<ResultDraft>) => void;
+}) {
+  const t = useText(entrySections);
+  const language = useLanguage();
+  const picks = useMemo(() => labTestPicks(draft.name, own, language), [draft.name, own, language]);
+  return (
+    <Field kind="input" label={t("labResults.test")} error={error} required>
+      {(control) => (
+        <ComboBox
+          label={t("labResults.test")}
+          options={picks.map((pick) => ({ id: pick.name, label: pick.name, description: pick.also }))}
+          inputValue={draft.name}
+          onInputChange={(typed) => onChange({ name: typed })}
+          onSelect={(picked) => {
+            const unit = picks.find((pick) => pick.name === picked)?.unit;
+            onChange({ name: picked, ...(unit && !draft.unit.trim() && { unit }) });
+          }}
+          emptyText={t("labResults.noSuggestions")}
+          opensOn="typing"
+          submitsOnEnter
+          control={{ ...control, name, maxLength: LAB_VALUE_LIMITS.name }}
+        />
+      )}
+    </Field>
   );
 }

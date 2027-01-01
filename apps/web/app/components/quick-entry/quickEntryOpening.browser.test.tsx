@@ -98,7 +98,7 @@ describe("quick entry plain", () => {
       await applyLanguage("es");
       const device = await open();
       const words = textOf(jot);
-      expect(BOX()?.placeholder).toBe(words("plainBox.placeholder"));
+      expect(BOX()?.placeholder).toBe(words("box.pastePlaceholder"));
       expect(BOX()?.placeholder).not.toBe(QUICK_ENTRY_PLACEHOLDER);
       await expect.element(sheet().getByText(words("plainBox.help"))).toBeVisible();
       expect(SUGGEST().query()).toBeNull();
@@ -312,6 +312,7 @@ describe("quick entry cards spanish", () => {
     text: "fell",
     reading: { kind: "note", label: "Note", actions: [], confidence: 1, warnings: [] },
     index: 0,
+    answers: [],
     alternatives: [],
     kindChoices: [],
     blocking: [WARNING],

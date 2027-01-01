@@ -1,7 +1,7 @@
 import type { LocalProvider } from "~/lib/providers/providers.sync";
 import type { ProviderFit, ProviderNoun } from "~/lib/providers/providerPicker";
 
-import { useId, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { providerParts } from "@caretook/data/i18n";
 import { ChipList, Message } from "~/components/ui";
 import { ComboBox } from "~/components/ui/combobox";
@@ -32,6 +32,7 @@ export function ProviderPickerField({
   fits,
   providers,
   initialId,
+  initialNew,
   error,
 }: {
   /** `data-provider-picker`'s value: which picker this is. */
@@ -49,15 +50,31 @@ export function ProviderPickerField({
   fits: ProviderFit;
   providers: readonly LocalProvider[];
   initialId: string | null;
+  /** With no `initialId`: a new contact's name to start with, written only on Save. */
+  initialNew?: string;
   error?: string;
 }) {
   const t = useText(providerParts);
   const words = useWords();
   const labelId = useId();
   const [choice, setChoice] = useState<Choice>(
-    initialId ? { kind: "existing", id: initialId } : { kind: "none" },
+    initialId
+      ? { kind: "existing", id: initialId }
+      : initialNew
+        ? { kind: "new", name: initialNew }
+        : { kind: "none" },
   );
   const [text, setText] = useState("");
+  // A pick or a removal changes the field as typing does: the form hears it as an input (its "edited", a
+  // scanned value's mark), which the hidden inputs alone never say.
+  const root = useRef<HTMLDivElement>(null);
+  // Told from the choice itself, never from "the first run": a dev build runs a mount's effects twice.
+  const last = useRef(choice);
+  useEffect(() => {
+    if (last.current === choice) return;
+    last.current = choice;
+    root.current?.dispatchEvent(new Event("input", { bubbles: true }));
+  }, [choice]);
   const options = useMemo(
     () => pickerOptions(providers, fits, text, {}, words),
     [providers, fits, text, words],
@@ -72,7 +89,7 @@ export function ProviderPickerField({
         : t(`picker.${noun}.chosen`);
 
   return (
-    <div className="fieldset" data-provider-picker={pickerId}>
+    <div ref={root} className="fieldset" data-provider-picker={pickerId}>
       <span id={labelId} className="fieldset-legend">
         {legend}
       </span>

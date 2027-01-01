@@ -9,8 +9,9 @@ import { appUrls } from "~/lib/app-shell/appUrls";
 import { currentInstallWay, promptInstall, resetInstall, watchInstall } from "~/lib/app-shell/install";
 import { installListeners } from "~/lib/app-shell/installWatch";
 import { cacheSettings, forgetSettings } from "~/lib/app-shell/me";
-import { useProfileSheetState } from "~/lib/app-shell/setupFlow";
+import { PROFILE_SHEET_STATE } from "~/lib/profiles/profileSheetLink";
 import { textOf } from "~/lib/i18n/text";
+import { installTestDatabase } from "~/lib/sync";
 import { renderWithDevice } from "../../../../test/device";
 import { TEST_GROUP, TEST_USER } from "../../../../test/fixtures";
 import { fixClock, found } from "../../../../test/found";
@@ -28,8 +29,7 @@ const ANDROID_CHROME =
   "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Mobile Safari/537.36";
 const COMPUTER = "Mozilla/5.0 (X11; Linux x86_64)";
 const TIMELINE = appUrls.timeline(TEST_GROUP.id);
-const SETUP = appUrls.setup(TEST_GROUP.id, "profile");
-const WELCOME = appUrls.welcome(TEST_GROUP.id);
+const SETUP = appUrls.setup(TEST_GROUP.id, "medications");
 const CACHE = `caretook:settings:${TEST_USER.id}`;
 const KNOWN = `${CACHE}:known`;
 const DISMISSED = `${CACHE}:install-tip`;
@@ -39,9 +39,8 @@ const SHEET = appUrls.newAllergy(TEST_GROUP.id);
 const MEDICATIONS = appUrls.medicationSchedule(TEST_GROUP.id);
 const TIMELINE_SHEET = appUrls.newSheet(TEST_GROUP.id, "symptom");
 
-/** Links to the pages the tests go to, the sheet's with the state a real link at this place carries, and the browser's Back. */
+/** Links to the pages the tests go to, the sheet's with the state a real link carries, and the browser's Back. */
 function Links() {
-  const sheetState = useProfileSheetState();
   const navigate = useNavigate();
   return (
     <>
@@ -55,7 +54,7 @@ function Links() {
       <Link to={PROFILE} data-go="profile">
         To the profile
       </Link>
-      <Link to={SHEET} state={sheetState} data-go="sheet">
+      <Link to={SHEET} state={PROFILE_SHEET_STATE} data-go="sheet">
         To the allergies
       </Link>
       <Link to={MEDICATIONS} data-go="medications">
@@ -216,7 +215,6 @@ describe("doesn't show", () => {
     expect(tips()).toEqual([]);
     vi.unstubAllEnvs();
     resetInstall();
-    await userEvent.click(getByCss('[data-go="timelineSheet"]'));
     await expect.element(tip("ios")).toBeVisible();
   });
 
@@ -248,6 +246,19 @@ describe("doesn't show", () => {
     await expect.element(tip()).toBeVisible();
   });
 
+  // It came over "Syncing your care groups…" (B-5181).
+  test("on a new device, before the first sync is done; it comes once it is", async () => {
+    device(IPHONE);
+    const opened = await renderWithDevice({ route: PAGES, url: TIMELINE, frame: true, firstSyncDone: false });
+    await expect.poll(() => installListeners.size).toBeGreaterThan(0);
+    await opened.settle();
+    expect(tips()).toEqual([]);
+    await installTestDatabase(opened.db, { firstSyncDone: true });
+    // PowerSync's word that its status changed, as at the first sync's end.
+    opened.connect(true);
+    await expect.element(tip("ios")).toBeVisible();
+  });
+
   test("once the account has said never; and it goes when never is said on another device", async () => {
     device(IPHONE);
     localStorage.setItem(CACHE, JSON.stringify({ installTip: "never" }));
@@ -260,7 +271,7 @@ describe("doesn't show", () => {
     expect(localStorage.getItem(DISMISSED)).toBeNull();
   });
 
-  test("over a sheet opened from a setup page, over the profile and Medications, and over a sheet on the timeline; it comes back on the timeline", async () => {
+  test("over a setup page, a profile sheet, the profile and Medications, and over a sheet on the timeline; it comes back on the timeline", async () => {
     device(IPHONE);
     const opened = await open();
     await expect.element(tip()).toBeVisible();
@@ -268,10 +279,6 @@ describe("doesn't show", () => {
     await expect.element(tip()).not.toBeInTheDocument();
     await go("sheet");
     await expect.poll(opened.location).toBe(SHEET);
-    await opened.settle();
-    expect(tips()).toEqual([]);
-    // A sheet opened from that sheet is in the flow too.
-    await go("sheet");
     await opened.settle();
     expect(tips()).toEqual([]);
     await go("profile");
@@ -445,23 +452,26 @@ describe("its buttons", () => {
   });
 });
 
-test.each([appUrls.setupInstall(TEST_GROUP.id), WELCOME])("opening %s counts as seen", async (url) => {
-  device(IPHONE);
-  const opened = await open(url);
-  expect(tips()).toEqual([]);
-  expect(localStorage.getItem(DISMISSED)).not.toBeNull();
-  await go("timeline");
-  await expect.poll(opened.location).toBe(TIMELINE);
-  await opened.settle();
-  expect(tips()).toEqual([]);
-  await expect.element(page.getByRole("link", { name: "To setup" })).toBeVisible();
-});
+test.each([appUrls.setupApp(TEST_GROUP.id), appUrls.setupAppReady(TEST_GROUP.id)])(
+  "opening %s, which offers the app in a store, counts as seen",
+  async (url) => {
+    device(IPHONE);
+    const opened = await open(url);
+    expect(tips()).toEqual([]);
+    expect(localStorage.getItem(DISMISSED)).not.toBeNull();
+    await go("timeline");
+    await expect.poll(opened.location).toBe(TIMELINE);
+    await opened.settle();
+    expect(tips()).toEqual([]);
+    await expect.element(page.getByRole("link", { name: "To setup" })).toBeVisible();
+  },
+);
 
-test("a prompt refused on an install page brings no tip after it", async () => {
+test("a prompt refused on a page that offers the app brings no tip after it", async () => {
   device(ANDROID_CHROME);
   const { answer } = offerPrompt();
-  const opened = await open(appUrls.setupInstall(TEST_GROUP.id));
-  // What the page's Install button calls (the page here is a stand-in).
+  const opened = await open(appUrls.setupApp(TEST_GROUP.id));
+  // What an Install button calls (the page here is a stand-in).
   promptInstall();
   answer("dismissed");
   await expect.poll(currentInstallWay).toBe("chrome");

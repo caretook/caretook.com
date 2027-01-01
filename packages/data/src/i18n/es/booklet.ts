@@ -59,12 +59,6 @@ export default {
         purpose:
           "A quién llamar: el orden de emergencia, el equipo de cuidado, los contactos con números fuera de horario y las farmacias.",
       },
-      medicationChanges: {
-        title: "Cambios de medicamentos",
-        purpose: "Filas para anotar cambios de medicamentos, para que un miembro los confirme en Caretook.",
-        marks:
-          "Anota cada cambio en su propia fila y marca Nuevo, Cambiado o Suspendido. Un miembro de Caretook confirma cada cambio en la app antes de que cuente.",
-      },
     },
     cover: {
       inBooklet: "Qué hay en esta libreta",
@@ -99,18 +93,9 @@ export default {
     },
     writeIn: {
       date: "Fecha",
-      change: "Cambio",
-      medicine: "Medicamento y concentración",
-      dose: "Dosis y cuándo",
-      orderedBy: "Quién lo indicó",
       initials: "Iniciales",
       time: "Hora",
       done: "Listo",
-      changeKinds: {
-        new: "Nuevo",
-        changed: "Cambiado",
-        stopped: "Suspendido",
-      },
     },
   },
 } satisfies Translation<typeof booklet>;

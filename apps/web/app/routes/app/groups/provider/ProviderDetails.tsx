@@ -6,13 +6,13 @@ import { Pencil } from "lucide-react";
 import { Fact, Facts } from "~/components/facts";
 import { RecordLink } from "~/components/links";
 import { ProviderTypeIcon } from "~/components/providers";
-import { Button, Section } from "~/components/ui";
+import { Button, Section, TEXT_CAP } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
 import { allActions } from "~/lib/providers/contactActions";
 import { placesOfQuery, toProviders } from "~/lib/providers/providers.sync";
-import { PROVIDER_SHEET_STATE } from "~/lib/providers/providerSheetLink";
+import { OWN_PAGE_SHEET_STATE } from "~/lib/providers/providerSheetLink";
 import { kindSet, saysRelationship } from "~/lib/providers/providerText";
 import { useLiveQuery } from "~/lib/sync";
 import { PhoneFact, Reach } from "./Reach";
@@ -68,7 +68,7 @@ export function ProviderDetails({ provider, canEdit }: { provider: LocalProvider
         <Facts data-provider-details="">
           {relationship && (
             <Fact label={parts(`form.specialty.${provider.type}`)} wide data-detail="relationship">
-              <span className="font-medium">{relationship}</span>
+              <span className={`block font-medium ${TEXT_CAP}`}>{relationship}</span>
             </Fact>
           )}
           {place && (
@@ -95,7 +95,7 @@ export function ProviderDetails({ provider, canEdit }: { provider: LocalProvider
           )}
           {hours && (
             <Fact label={parts("form.hours")} wide data-detail="hours">
-              <span className="font-medium">{hours}</span>
+              <span className={`block font-medium ${TEXT_CAP}`}>{hours}</span>
             </Fact>
           )}
         </Facts>
@@ -104,7 +104,7 @@ export function ProviderDetails({ provider, canEdit }: { provider: LocalProvider
         <Button
           to={appUrls.editProvider(provider.groupId, provider.id)}
           // Closing the sheet comes back here.
-          state={PROVIDER_SHEET_STATE}
+          state={OWN_PAGE_SHEET_STATE}
           variant="outlined"
           size="sm"
           icon={Pencil}

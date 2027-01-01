@@ -81,6 +81,15 @@ const CELL_PAD = 0.5;
 const STEP = 2.5; // the size-6 box and gap-4, as the box column's w-10 in the head
 const indent = (depth: number) => ({ paddingLeft: `${CELL_PAD + depth * STEP}rem` });
 
+/** The box a row is signed off in, on a printed todo and a handwritten one alike. */
+const InitialsBox = () => (
+  <span
+    className="border-base-content inline-block h-7 w-16 border-2 align-middle"
+    data-todo-initials=""
+    aria-hidden="true"
+  />
+);
+
 function TodosSheet({ groupId, initial, now }: BookletSheetProps<TodosRows>) {
   const headingId = useId();
   const group = useGroup();
@@ -142,14 +151,13 @@ function TodosSheet({ groupId, initial, now }: BookletSheetProps<TodosRows>) {
                   {row.assignee}
                 </td>
                 <td className={CELL}>
-                  <span
-                    className="border-base-content inline-block h-7 w-16 border-2 align-middle"
-                    data-todo-initials=""
-                    aria-hidden="true"
-                  />
+                  <InitialsBox />
                 </td>
               </tr>
             ))}
+          </tbody>
+          {/* Together on one sheet: one that runs over takes them all, never a sheet for one empty row. */}
+          <tbody className="print:break-inside-avoid">
             {Array.from({ length: TODO_WRITE_IN_ROWS }, (_, n) => (
               <tr key={`write-in-${n}`} className="h-12" data-booklet-write-in="">
                 <td className={CELL}>
@@ -158,7 +166,9 @@ function TodosSheet({ groupId, initial, now }: BookletSheetProps<TodosRows>) {
                 <td className={CELL} />
                 <td className={CELL} />
                 <td className={CELL} />
-                <td className={CELL} />
+                <td className={CELL}>
+                  <InitialsBox />
+                </td>
               </tr>
             ))}
           </tbody>

@@ -2,14 +2,17 @@ import type { UnitChoices } from "../timeline/vitals";
 import type { AssistantAction } from "./assistantActions";
 
 import { nutritionDetailsOf } from "./assistantActions";
+import { dateTimeFormat } from "../../../domain/core/dateFormat";
 import { dayLabel } from "../../../domain/core/dayLabel";
 import { common } from "../../../i18n/en/common";
 import { planText } from "../../../i18n/en/planText";
 import { vitalText } from "../../../i18n/en/vitalText";
 import { ENGLISH, listWords, type Words } from "../../../i18n/words";
-import { doseText, medicationTitle } from "../medications/medicationDisplay";
+import { doseText } from "../medications/medicationDisplay";
+import { medicationTitle, type TitledMedication } from "../medications/medicationIngredients";
 import { dueText, todoRepeatLine } from "../../../domain/todos/todoDisplay";
 import { isKnownReading } from "../timeline/vitals";
+import { labResultLine } from "../timeline/labValueText";
 import { formatReading } from "../timeline/vitalText";
 import { nutritionLine, nutritionTitle } from "../timeline/nutritionText";
 
@@ -22,7 +25,7 @@ export type PreviewContext = {
   units: UnitChoices;
   now: Date;
   /** The group's medications and providers by id, for their names. */
-  medications: ReadonlyMap<string, { name: string; strength?: string | null }>;
+  medications: ReadonlyMap<string, TitledMedication>;
   providers: ReadonlyMap<string, { name: string }>;
   /** The group's passes by id, with how many medications are still open in each today. */
   passes?: ReadonlyMap<string, { name: string; open?: number }>;
@@ -75,7 +78,7 @@ export const whenText = (
     tomorrow: say("time.tomorrow"),
   });
   if (allDay) return t("when.allDay", { day });
-  const time = new Intl.DateTimeFormat(written, { hour: "numeric", minute: "2-digit", timeZone }).format(at);
+  const time = dateTimeFormat(written, { hour: "numeric", minute: "2-digit", timeZone }).format(at);
   return day === today ? time : t("when.at", { day, time });
 };
 
@@ -114,7 +117,7 @@ export const actionPreview = (
     action.occurredAt,
     {
       ...context,
-      allDay: action.type === "addEvent" && !!action.allDay,
+      allDay: (action.type === "addEvent" || action.type === "addLabResults") && !!action.allDay,
     },
     words,
   );
@@ -171,5 +174,15 @@ export const actionPreview = (
         detail: joined(action.text, action.place, withText(action.providerIds, context, words)),
         when,
       };
+    case "addLabResults": {
+      // Each result as its entry's page shows it: "Sodium 131 mmol/L, Low · Potassium 4.1".
+      const results = joined(...(action.results ?? []).map((result) => labResultLine(result, words)));
+      const [title, ...rest] = [action.title?.trim(), results, action.text].filter(Boolean);
+      return {
+        title: title ?? "",
+        detail: joined(...rest, withText(action.providerIds, context, words)),
+        when,
+      };
+    }
   }
 };

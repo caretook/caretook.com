@@ -9,10 +9,20 @@ import {
   sealDocument,
   tinyPdf,
 } from "~/routes/app/groups/profile/documentsWorld";
+import { page } from "vitest/browser";
+import { render } from "vitest-browser-react";
+import { installTestDatabase } from "~/lib/sync";
 import { renderWithDevice } from "../../../test/device";
 import { newId, TEST_USER } from "../../../test/fixtures";
 import { forgetDeviceFiles, keptIds, openKept } from "./deviceFiles";
-import { runKeptFiles, setKept, useKept, useKeptIds, type KeptFilesRun } from "./keptFiles";
+import {
+  runKeptFiles,
+  setKept,
+  useKept,
+  useKeptFilesRunner,
+  useKeptIds,
+  type KeptFilesRun,
+} from "./keptFiles";
 
 // The kept files' runner over the stand-in server and store: what's wanted
 // (a default kind, or on the keep list) is fetched and kept while online, one
@@ -73,6 +83,20 @@ const start = async (seeds: SeededDocument[], { watched = "" } = {}) => {
 const kept = async () => (await keptIds(TEST_USER.id)).sort();
 
 describe("kept files", () => {
+  test("the /app frame starts the runner by itself (B-3825)", async () => {
+    const store: DocumentStore = newDocumentStore();
+    const id = newId();
+    store.documents.push(await sealDocument(store, { id, kind: "directive", name: "DNR form" }));
+    await renderWithDevice({
+      element: <p>Fictional screen</p>,
+      role: ROLE,
+      frame: true,
+      fixtures: documentRows(store, ROLE),
+      api: documentHandlers(store, ROLE, () => Promise.resolve()),
+    });
+    await expect.poll(kept).toEqual([id]);
+  });
+
   test("a default kind is kept and opens; another kind only once it's on the keep list", async () => {
     const pdf = tinyPdf();
     const { ids } = await start([
@@ -226,4 +250,14 @@ describe("kept files", () => {
       }
     },
   );
+});
+
+test("the runner's code arriving once the database is let go (a sign-out) starts nothing", async () => {
+  await installTestDatabase(null);
+  function Late() {
+    useKeptFilesRunner(TEST_USER.id);
+    return <p>Still here</p>;
+  }
+  await render(<Late />);
+  await expect.element(page.getByText("Still here")).toBeVisible();
 });

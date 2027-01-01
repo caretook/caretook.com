@@ -22,6 +22,10 @@ export const VITAL_WORDS: [string[], VitalType][] = [
   [["oxygen", "sats"], "spo2"],
   [["o2", "sat"], "spo2"],
   [["o2", "sats"], "spo2"],
+  [["oxygen", "level"], "spo2"],
+  [["oxygen", "levels"], "spo2"],
+  [["o2", "level"], "spo2"],
+  [["o2", "levels"], "spo2"],
   [["oxygen"], "spo2"],
   [["spo2"], "spo2"],
   [["sp02"], "spo2"],
@@ -39,9 +43,19 @@ export const VITAL_WORDS: [string[], VitalType][] = [
   [["weighs"], "weight"],
   [["weighed"], "weight"],
   [["wt"], "weight"],
+  [["blood", "sugar", "level"], "bloodGlucose"],
+  [["blood", "sugar", "levels"], "bloodGlucose"],
   [["blood", "sugar"], "bloodGlucose"],
+  [["blood", "sugars"], "bloodGlucose"],
+  [["blood", "glucose", "level"], "bloodGlucose"],
+  [["blood", "glucose", "levels"], "bloodGlucose"],
   [["blood", "glucose"], "bloodGlucose"],
+  [["sugar", "level"], "bloodGlucose"],
+  [["sugar", "levels"], "bloodGlucose"],
   [["sugar"], "bloodGlucose"],
+  [["sugars"], "bloodGlucose"],
+  [["glucose", "level"], "bloodGlucose"],
+  [["glucose", "levels"], "bloodGlucose"],
   [["glucose"], "bloodGlucose"],
   [["bg"], "bloodGlucose"],
   [["bs"], "bloodGlucose"],
@@ -104,6 +118,9 @@ export const UNIT_WORDS: Record<
   hours: { fixed: ["sleep"] },
   "/min": { fixed: ["respiratoryRate"] },
 };
+
+/** The sugar unit whose first half is a dose's, as written or said: "mg/dL", "milligrams per deciliter". */
+export const SUGAR_PER_VOLUME = /(?:mg|milligrams?)\s*(?:\/|\b(?:per|a)\b)\s*(?:dl|decilit(?:er|re)s?)\b/gi;
 
 /** Units that say which vital a number is, without a keyword ("65 kg", "72 bpm", "99.1°F"). */
 export const IMPLYING_UNITS: Record<string, VitalType> = {
