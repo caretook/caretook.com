@@ -1,6 +1,7 @@
 import type { DrugNames, SupplementList } from "@caretook/data/domain";
+import type { NewMedicineNames } from "@caretook/data/schema";
 
-import { genericOfDrug, isDoseWord, JOINED, medicineKey } from "@caretook/data/domain";
+import { genericOfDrug, isDoseWord, JOINED, medicineKey, nearDrug } from "@caretook/data/domain";
 
 export type MedicineLists = { names: DrugNames; supplements: SupplementList };
 
@@ -52,5 +53,31 @@ export const whoseMedicine = (lists: MedicineLists, medications: readonly { name
   return (name: string) => {
     if (generic(name) === null) return words.has(name.toLowerCase()) ? "ours" : undefined;
     return keys.has(keyOf(name)) ? "ours" : allKnown ? "other" : "known";
+  };
+};
+
+/**
+ * What the lists say of a medicine to add (`QuickEntryContext.newMedicines`): a listed name that is none of the
+ * group's, and the one listed name near one no list has. Asked at each key typed, and the near name goes through the
+ * whole list: the last answers are kept.
+ */
+export const newMedicineNames = (
+  lists: MedicineLists,
+  medications: readonly { name: string }[],
+): NewMedicineNames => {
+  const whose = whoseMedicine(lists, medications);
+  const isListed = isListedMedicine(lists);
+  const kept = new Map<string, string | null>();
+  return {
+    isNew: (name) => isListed(name) && whose(name) !== "ours",
+    near: (name) => {
+      if (isListed(name)) return null;
+      const known = kept.get(name);
+      if (known !== undefined) return known;
+      if (kept.size >= 100) kept.clear();
+      const near = nearDrug(name, lists.names);
+      kept.set(name, near);
+      return near;
+    },
   };
 };

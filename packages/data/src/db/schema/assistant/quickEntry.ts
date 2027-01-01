@@ -21,7 +21,12 @@ import {
 import { findVocabulary, vocabularyWord } from "../../../domain/assistant/quickEntryVocabulary";
 import { fieldsFor, isOverCut, truncate } from "../../../domain/assistant/quickEntryFields";
 import { readRepeat } from "../../../domain/assistant/quickEntryRepeat";
-import { keepsNewItemLine, readNewItem } from "./quickEntryNewItem";
+import {
+  keepsNewItemLine,
+  type NewMedicineNames,
+  readListedMedicine,
+  readNewItem,
+} from "./quickEntryNewItem";
 import {
   AMOUNT_UNITS,
   COMPLETION_SUBJECTS,
@@ -176,6 +181,8 @@ export type QuickEntryContext = {
   recipient?: string;
   /** Whether a name is a medicine's that the app's lists have, the group's or not. Left out, no other is known. */
   isMedicine?: (name: string) => boolean;
+  /** What those lists say of a medicine to add. */
+  newMedicines?: NewMedicineNames;
 };
 
 /** A member of the group, as a todo's assignee. */
@@ -4928,12 +4935,16 @@ const todoReading = (s: PartState, confidence: number): QuickEntryReading => {
 };
 
 /** A medication or provider to add: no actions; its card's Save opens the Add sheet filled in. */
-const newItemReading = (draft: NewItemDraft, confidence: number): QuickEntryReading => ({
+const newItemReading = (
+  draft: NewItemDraft,
+  confidence: number,
+  near?: string | null,
+): QuickEntryReading => ({
   kind: draft.kind,
   label: KIND_LABELS[draft.kind],
   actions: [],
   confidence,
-  warnings: [],
+  warnings: near ? [{ message: `Not on our medicine list. Did you mean ${near}?`, blocking: false }] : [],
   newItem: draft,
 });
 
@@ -5317,7 +5328,8 @@ const parsePart = (
     return { ...stateOf(spec, wordsLeft(rest, found.used)), repeatRule: repeat.rule };
   };
   // A medication or provider to add ("new med lisinopril 10 mg daily") keeps its words.
-  const newItem = forced === null && !keepNote ? readNewItem(body, context.providers) : null;
+  const newItem =
+    forced === null && !keepNote ? readNewItem(body, context.providers, context.newMedicines) : null;
   const repeated = (forced === null && !newItem) || forced === "todo" ? repeatState() : null;
   const s = forced === "todo" && repeated ? repeated : plain;
   // A note incident ("911", "the ER"), or a contact verb with a provider
@@ -5350,7 +5362,7 @@ const parsePart = (
   } else {
     // "new med lisinopril 10 mg", "add provider Dr Kim": ahead of any loose match to what the group has.
     readings = [
-      ...(newItem ? [newItemReading(newItem.draft, newItem.confidence)] : []),
+      ...(newItem ? [newItemReading(newItem.draft, newItem.confidence, newItem.near)] : []),
       ...vitalReadings(s, false),
       ...passReadings(s, false),
       ...doseReadings(s, false),
@@ -8770,7 +8782,19 @@ export const parseQuickEntry = (typed: string, context: QuickEntryContext): Quic
     }
     parts.push(...groups.flatMap(settle));
   }
-  return { parts: mergeVitals(takenBackLater(parts, context)) };
+  return { parts: withListedMedicine(mergeVitals(takenBackLater(parts, context)), text, context) };
+};
+
+/** A line that is one listed medicine the group lacks and nothing more, offered as one to add: no log is read in it. */
+const withListedMedicine = (parts: QuickEntryPart[], line: string, context: QuickEntryContext) => {
+  const [part] = parts;
+  if (!context.newMedicines || parts.length !== 1 || part!.text !== line.trim()) return parts;
+  const quiet = ["note", "event", "todo"];
+  if (part!.readings.some((r) => r.newItem || (!quiet.includes(r.kind) && r.confidence >= 0.5))) return parts;
+  const listed = readListedMedicine(line, context.newMedicines);
+  if (!listed) return parts;
+  const readings = [...part!.readings, newItemReading(listed.draft, listed.confidence)];
+  return [{ ...part!, readings: readings.sort((a, b) => b.confidence - a.confidence) }];
 };
 
 /**

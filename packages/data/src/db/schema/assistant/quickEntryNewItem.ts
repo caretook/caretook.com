@@ -50,6 +50,14 @@ export type NewProviderDraft = {
 
 export type NewItemDraft = NewMedicationDraft | NewProviderDraft;
 
+/** What the app's lists say of a medicine's name. Left out, no name is known. */
+export type NewMedicineNames = {
+  /** Whether the lists have it, exactly, and the group doesn't by any of its names. */
+  isNew: (name: string) => boolean;
+  /** The one listed name a letter or two off, for a name no list has: to show, never to put in its place. */
+  near: (name: string) => string | null;
+};
+
 /** A practice or pharmacy a new clinician can be "at". */
 type Practice = { id: string; name: string; type: ProviderType };
 
@@ -200,21 +208,62 @@ const readProvider = (words: readonly Word[], practices: readonly Practice[]): N
 // The line
 // ---------------------------------------------------------------------------
 
+/** Words that open how often a medicine is taken: after a listed name they are its directions. */
+const HOW_OFTEN =
+  /^(?:once|twice|(?:\d+|two|three|four) ?(?:x|times)|daily|nightly|weekly|every|each|at (?:bedtime|night)|in the (?:morning|evening)|as needed|prn|bid|tid|qid|qhs)\b/i;
+/** "started on eliquis", "started taking metformin": no part of the name. */
+const AFTER_STARTED = new Set(["on", "taking"]);
+
+/** A listed name the group doesn't have, with nothing after it but how often ("metformin twice a day"); else as read. */
+const readListed = (words: readonly Word[], names: NewMedicineNames | undefined) => {
+  const draft = readMedication(words);
+  if (!names || names.isNew(draft.name)) return { draft, isNew: !!names };
+  for (const count of [3, 2, 1]) {
+    const directions = joinRaw(words.slice(count));
+    const name = capitalize(joinRaw(words.slice(0, count)));
+    if (draft.strength || draft.form || !HOW_OFTEN.test(directions) || !names.isNew(name)) continue;
+    return {
+      draft: { ...draft, name, directions: orNull(directions, MEDICATION_LIMITS.directions) },
+      isNew: true,
+    };
+  }
+  return { draft, isNew: false };
+};
+
 /** How sure a reading of a new item is: above a loose name match's dose or note. */
 const NEW_ITEM_CONFIDENCE = 0.97;
 /** "started metformin" with no strength or form may be something else started: offered, not first. */
 const STARTED_ALONE_CONFIDENCE = 0.35;
+/** "metformin 500 mg twice a day" says no act: just above the repeating todo its "daily" makes. */
+const LISTED_ALONE_CONFIDENCE = 0.86;
+
+/**
+ * A whole line that is a listed medicine the group doesn't have, its strength, its form and how often, and nothing
+ * else: a medication to add. First with a strength or directions; by its name alone, or with an amount that may
+ * be a dose ("insulin 10 units"), only offered. Pure.
+ */
+export const readListedMedicine = (
+  text: string,
+  names: NewMedicineNames,
+): { draft: NewMedicationDraft; confidence: number } | null => {
+  const { draft, isNew } = readListed(wordsIn(text), names);
+  if (!isNew || (draft.directions && !HOW_OFTEN.test(draft.directions))) return null;
+  const isSure = !!draft.directions || (!!draft.strength && /^[\d.]+ (?:mg|mcg|g)$/.test(draft.strength));
+  return { draft, confidence: isSure ? LISTED_ALONE_CONFIDENCE : STARTED_ALONE_CONFIDENCE };
+};
 
 /**
  * The new medication or provider a part asks for, when it opens with one of
  * the vocabulary's new-item phrases, with how sure that is; null otherwise.
  * "started" needs a medication's name after it, and ranks first only with a
- * strength or a form ("started lisinopril 10 mg"). Pure.
+ * strength or a form ("started lisinopril 10 mg"), or a name `names` has. `near`: a listed name its own,
+ * which no list has, is a letter or two off. Pure.
  */
 export const readNewItem = (
   text: string,
   practices: readonly Practice[],
-): { draft: NewItemDraft; confidence: number } | null => {
+  names?: NewMedicineNames,
+): { draft: NewItemDraft; confidence: number; near?: string | null } | null => {
   const words = wordsIn(text);
   const opening = openingNewItem(words.map((w) => w.w));
   if (!opening) return null;
@@ -227,10 +276,13 @@ export const readNewItem = (
       ),
       confidence: NEW_ITEM_CONFIDENCE,
     };
-  const draft = readMedication(rest);
-  if (opening.entry.wholeLine) return { draft, confidence: NEW_ITEM_CONFIDENCE };
+  const said = opening.entry.wholeLine || !AFTER_STARTED.has(rest[0]?.w ?? "") ? rest : rest.slice(1);
+  const { draft, isNew } = readListed(said, names);
+  const near = !isNew && draft.name ? names?.near(draft.name) : null;
+  if (opening.entry.wholeLine) return { draft, confidence: NEW_ITEM_CONFIDENCE, near };
   if (!draft.name) return null;
-  return { draft, confidence: draft.strength || draft.form ? NEW_ITEM_CONFIDENCE : STARTED_ALONE_CONFIDENCE };
+  const isSure = isNew || draft.strength || draft.form;
+  return { draft, confidence: isSure ? NEW_ITEM_CONFIDENCE : STARTED_ALONE_CONFIDENCE, near };
 };
 
 /** Whether a line opens with a phrase that keeps it whole ("add provider Dr Kim, cardiology"). */
